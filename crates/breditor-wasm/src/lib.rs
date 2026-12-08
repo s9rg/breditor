@@ -49,6 +49,9 @@ pub use engine_result::BreditorEngineResult;
 pub use error::BreditorError;
 pub use intent::BreditorIntentResult;
 pub use observation::BreditorObservation;
+/// Extension manifest and diagnostics for the rich extension SDK (`docs/EXTENSION_SDK.md`).
+#[cfg(feature = "experimental-rich-content")]
+pub use profile::diagnose_profile_bootstrap_json;
 pub use profile::{
     BreditorCompiledProfile, BreditorCompiledProfileDescriptor, BreditorCompiledProfileResult,
     BreditorProfileGeneration,

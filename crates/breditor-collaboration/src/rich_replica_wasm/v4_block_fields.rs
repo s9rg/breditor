@@ -11,7 +11,13 @@ impl RichReplicaProbe {
     /// section-open commands; "0" for V1–V3 owners.
     #[must_use]
     pub fn v4_block_fields_version(&self) -> String {
-        if matches!(self.inner.rich_language_version(), 4 | 5) { "1" } else { "0" }.into()
+        if matches!(self.inner.rich_language_version(), 4..=6) { "1" } else { "0" }.into()
+    }
+    /// "1" when this V6 owner accepts the list-marker commands (`set_bullet_style`,
+    /// `set_list_item_value` and the `decimal-leading-zero` numbering style); "0" otherwise.
+    #[must_use]
+    pub fn list_marker_version(&self) -> String {
+        if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
     }
     /// Expand or collapse one section; collapsing moves a hidden selection to the summary end.
     pub fn set_details_open(

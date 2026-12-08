@@ -14,10 +14,11 @@ use crate::{Error, register::Stamp};
 use breditor_core::{
     codec::DocumentJsonCodecV2,
     rich_content::{
-        RichBookmarkError, RichBookmarkName, RichDocument, RichLayoutChange, RichListNumberStyle,
-        RichListNumberingPatch,
+        RichBookmarkError, RichBookmarkName, RichBulletStyle, RichDocument, RichLayoutChange,
+        RichListNumberStyle, RichListNumberingPatch,
         actions::{
-            RichActionError, SetBookmark as CoreSetBookmark, SetDetailsOpen as CoreSetDetailsOpen,
+            RichActionError, SetBookmark as CoreSetBookmark, SetBulletStyle as CoreSetBulletStyle,
+            SetDetailsOpen as CoreSetDetailsOpen, SetListItemValue as CoreSetListItemValue,
             SetListNumbering as CoreSetListNumbering,
         },
     },
@@ -29,6 +30,9 @@ use std::collections::BTreeMap;
 
 const LIST_STYLE: &str = "breditor/list-style";
 const LIST_REVERSED: &str = "breditor/list-reversed";
+const BULLET_STYLE: &str = "breditor/bullet-style";
+const ITEM_VALUE: &str = "breditor/list-item-value";
+const LIST_LEGAL: &str = "breditor/list-legal";
 const BOOKMARK: &str = "breditor/bookmark";
 const DETAILS_OPEN: &str = "breditor/details-open";
 const LINK: &str = "breditor-inline/link";
@@ -62,6 +66,21 @@ fn require_v4(doc: &LoroDoc) -> Result<(), Error> {
         Err(Error::Contract("shared V4 block field requires model 14"))
     }
 }
+/// A present field must hold its value; an explicit `null` is not a synonym for keep.
+fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Error> {
+    bool::deserialize(d).map(Some)
+}
+/// Whether this replica's language admits the V6 list markers and legal numbering.
+fn markers(doc: &LoroDoc) -> Result<bool, Error> {
+    Ok(super::super::protocol::Protocol::read(doc)?.list_markers())
+}
+fn require_markers(doc: &LoroDoc) -> Result<(), Error> {
+    if markers(doc)? {
+        Ok(())
+    } else {
+        Err(Error::Contract("shared list marker requires model 16"))
+    }
+}
 /// Map a native bookmark failure to a stable, payload-free shared error.
 fn bookmark_error(error: &RichActionError) -> Error {
     match error {
@@ -89,7 +108,8 @@ pub enum ListStyleChange {
     Keep,
     /// Remove the explicit style (the host/user-agent default).
     Clear,
-    /// `decimal`, `lower-alpha`, `upper-alpha`, `lower-roman` or `upper-roman`.
+    /// `decimal`, `lower-alpha`, `upper-alpha`, `lower-roman` or `upper-roman`; shared V6
+    /// also admits `decimal-leading-zero`.
     Set(String),
 }
 
@@ -107,24 +127,36 @@ pub struct SetListNumbering {
     /// `Some(true)` reverses, `Some(false)` removes reversal, `None` keeps (explicit null).
     #[serde(deserialize_with = "Option::deserialize")]
     pub reversed: Option<bool>,
+    /// Shared V6 only: `Some(true)` stores legal multi-level numbering, `Some(false)` removes
+    /// it, `None` (omitted) keeps it. Never serialized when absent, so V4/V5 journal bytes stay exact.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub legal: Option<bool>,
 }
 impl SetListNumbering {
-    fn patch(&self) -> Result<RichListNumberingPatch, Error> {
+    fn patch(&self, markers: bool) -> Result<RichListNumberingPatch, Error> {
         let style = match &self.style {
             ListStyleChange::Keep => RichLayoutChange::Keep,
             ListStyleChange::Clear => RichLayoutChange::Clear,
             ListStyleChange::Set(token) => RichLayoutChange::Set(
                 RichListNumberStyle::from_token(token)
+                    .and_then(|style| style.admit(markers).ok())
                     .ok_or(Error::Contract("shared list numbering style token"))?,
             ),
         };
-        RichListNumberingPatch::try_new(style, self.reversed, None)
+        if self.legal.is_some() && !markers {
+            return Err(Error::Contract("shared list marker requires model 16"));
+        }
+        RichListNumberingPatch::try_with_legal(style, self.reversed, None, self.legal)
             .map_err(|_| Error::Contract("shared list numbering intent"))
     }
     pub(super) fn prepare(&self, doc: &LoroDoc) -> Result<(), Error> {
         require_v4(doc)?;
         prepare(doc, &self.list, LIST_STYLE)?;
-        prepare(doc, &self.list, LIST_REVERSED)
+        prepare(doc, &self.list, LIST_REVERSED)?;
+        if self.legal.is_some() {
+            prepare(doc, &self.list, LIST_LEGAL)?;
+        }
+        Ok(())
     }
     pub(super) fn apply(
         &self,
@@ -133,7 +165,7 @@ impl SetListNumbering {
         document: &RichDocument,
         stamp: Stamp,
     ) -> Result<(), Error> {
-        let patch = self.patch()?;
+        let patch = self.patch(markers(doc)?)?;
         let action = CoreSetListNumbering::capture(
             document,
             &super::super::paragraphs::id(&self.list)?,
@@ -156,6 +188,97 @@ impl SetListNumbering {
         if let Some(reversed) = patch.reversed() {
             write(doc, &self.list, LIST_REVERSED, reversed.then_some(Value::Bool(true)), stamp)?;
         }
+        if let Some(legal) = patch.legal() {
+            write(doc, &self.list, LIST_LEGAL, legal.then_some(Value::Bool(true)), stamp)?;
+        }
+        super::super::paragraphs::verify(doc, codec, edit.document())
+    }
+}
+
+/// Shared V6: set or clear (`None`) one bullet list's stored marker (owned field).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetBulletStyle {
+    /// Stable bullet-list block identity.
+    pub list: String,
+    /// `disc`, `circle` or `square`, or an explicit null to clear.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub style: Option<String>,
+}
+impl SetBulletStyle {
+    pub(super) fn prepare(&self, doc: &LoroDoc) -> Result<(), Error> {
+        require_markers(doc)?;
+        prepare(doc, &self.list, BULLET_STYLE)
+    }
+    pub(super) fn apply(
+        &self,
+        doc: &LoroDoc,
+        codec: &DocumentJsonCodecV2,
+        document: &RichDocument,
+        stamp: Stamp,
+    ) -> Result<(), Error> {
+        require_markers(doc)?;
+        let style = self
+            .style
+            .as_deref()
+            .map(|token| {
+                RichBulletStyle::from_token(token)
+                    .ok_or(Error::Contract("shared bullet style token"))
+            })
+            .transpose()?;
+        let action = CoreSetBulletStyle::capture(
+            document,
+            &super::super::paragraphs::id(&self.list)?,
+            style,
+        )
+        .map_err(|_| Error::Contract("shared bullet style capture"))?;
+        let Some(edit) = action
+            .apply(&super::super::paragraphs::context(codec), document)
+            .map_err(|_| Error::Contract("shared bullet style admission"))?
+        else {
+            return Ok(());
+        };
+        write(doc, &self.list, BULLET_STYLE, style.map(|style| json!(style.code())), stamp)?;
+        super::super::paragraphs::verify(doc, codec, edit.document())
+    }
+}
+
+/// Shared V6: set or clear (`None`) one list item's explicit ordinal (owned field).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetListItemValue {
+    /// Stable list-item block identity.
+    pub item: String,
+    /// Positive ordinal, or an explicit null to clear.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub value: Option<u32>,
+}
+impl SetListItemValue {
+    pub(super) fn prepare(&self, doc: &LoroDoc) -> Result<(), Error> {
+        require_markers(doc)?;
+        prepare(doc, &self.item, ITEM_VALUE)
+    }
+    pub(super) fn apply(
+        &self,
+        doc: &LoroDoc,
+        codec: &DocumentJsonCodecV2,
+        document: &RichDocument,
+        stamp: Stamp,
+    ) -> Result<(), Error> {
+        require_markers(doc)?;
+        let action = CoreSetListItemValue::capture(
+            document,
+            &super::super::paragraphs::id(&self.item)?,
+            self.value,
+        )
+        .map_err(|_| Error::Contract("shared list item value capture"))?;
+        let Some(edit) = action
+            .apply(&super::super::paragraphs::context(codec), document)
+            .map_err(|_| Error::Contract("shared list item value admission"))?
+        else {
+            return Ok(());
+        };
+        write(doc, &self.item, ITEM_VALUE, self.value.map(|value| json!(value)), stamp)?;
         super::super::paragraphs::verify(doc, codec, edit.document())
     }
 }

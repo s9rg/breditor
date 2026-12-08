@@ -29,7 +29,7 @@ import type {RichInputRuleId,RichInputRuleOutcome,RichTypographyOptions} from "@
 import type {RichWritingToolsRead} from "@breditor/experimental-rich-content";
 import {RichWritingEvents,RichWritingReadRegistry,type RichWritingToolsHostState} from "@breditor/experimental-rich-content/rendering";
 import {prepareRichPlaceholder,RichPlaceholderPresentation,richPlaceholderStyles} from "@breditor/experimental-rich-content/rendering";
-import {richCoordinatorShortcuts,type RichShortcutEntry} from "@breditor/experimental-rich-content/rendering";
+import {admitRichControlShortcuts,richCoordinatorShortcuts,type RichShortcutEntry} from "@breditor/experimental-rich-content/rendering";
 import {attachRichExternalToolbar,checkRichToolbarContainer,richExternalToolbarStyles,type RichExternalToolbar} from "@breditor/experimental-rich-content/rendering";
 import {mountSharedV4BlockFieldDom,sharedV4RenderOptions} from "./v4_block_fields_dom.js";
 import {isRichMultiBlockTextDrop,mountRichTextDragPort} from "@breditor/experimental-rich-content/rendering";
@@ -127,6 +127,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   const ui=resolveRichUi(options.ui);ui.checkControls(options.toolbar??[...defaultSharedToolbarFor<P>(),...moveSharedToolbarFor<P>()]);this.#footnotes=options.inlinePresentation!==undefined&&richInlinePresentationHasFootnotes(options.inlinePresentation);this.#ui=ui;
   const admitted=options.toolbar??[...defaultSharedToolbarFor<P>(),...moveSharedToolbarFor<P>()],seen=new Set<string>();
   for(const control of admitted){if(seen.has(control.id))throw Error(`Duplicate shared toolbar control ${JSON.stringify(control.id)}`);seen.add(control.id);}
+  admitRichControlShortcuts(admitted);
   const layout=options.toolbarLayout===undefined?undefined:planRichToolbarLayout(options.toolbarLayout,[...seen]);
   if(options.toolbarContainer!==undefined)checkRichToolbarContainer(options.toolbarContainer,root);
   const d=root.ownerDocument,style=createRichStyleElement(d,styles+standardInlineStylesV1+toolbarControlStyles+(structuralBlockStylesV2+richPageBreakStyles+richLegalListStyles).replaceAll("[data-breditor-rich]","[data-breditor-shared]")+(options.scrollableTables?richTableScrollStyles:"")+(this.#document?sharedDocumentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorShared"]="";

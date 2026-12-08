@@ -19,7 +19,7 @@ import {
  compileInlineFormatRecipes,createInlineFormatRenderManifest,resolveInlineFormatRenderAttributes,isCanonicalLanguageTagV1,isImageLinkHrefV1,imageLinkRenderAttributesV1,isImageLinkHrefV2,imageLinkRenderAttributesV2,
  type BrowserProfileFormatDescriptor,type InlineFormatRenderRecipe,type InlineFormatRenderAttribute,
 } from "@breditor/experimental-rich-content/rendering";
-import {groupMentionRuns,mentionOf,richMentionFormat,richMentionIdProperty,richMentionKindProperty,richMentionLabelProperty} from "@breditor/experimental-rich-content/rendering";
+import {groupMentionRuns,mentionOf,richMentionFormat,richMentionIdProperty,richMentionKindProperty,richMentionLabelProperty,richMentionPrefixProperty} from "@breditor/experimental-rich-content/rendering";
 import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionScopedDisplayStyles,richMentionTextAttribute,type RichMentionRenderer} from "@breditor/experimental-rich-content/rendering";
 import {bookmarkAttributes,internalLinkAttributes,internalLinkOf,isBookmarkName} from "@breditor/experimental-rich-content/rendering";
 import {groupRubyRuns,richRubyAnnotationMaxBytes,richRubyAnnotationProperty,richRubyClass,richRubyFormat} from "@breditor/experimental-rich-content/rendering";
@@ -272,6 +272,16 @@ export const staticMentionFormatV4:BrowserProfileFormatDescriptor=Object.freeze(
  {name:richMentionIdProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:128}},
  {name:richMentionKindProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:3,maximumUtf8Bytes:4}},
  {name:richMentionLabelProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:256}},
+])} as BrowserProfileFormatDescriptor);
+/**
+ * @internal Rich V6 `breditor/mention` revision 2 (Rust `mention_format_v6`): an open kind token and a
+ * stored prefix; the chip text is prefix + label and the chip adds `data-mention-prefix`.
+ */
+export const staticMentionFormatV6:BrowserProfileFormatDescriptor=Object.freeze({kind:richMentionFormat,revision:2,properties:Object.freeze([
+ {name:richMentionIdProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:128}},
+ {name:richMentionKindProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:32}},
+ {name:richMentionLabelProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:256}},
+ {name:richMentionPrefixProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:16}},
 ])} as BrowserProfileFormatDescriptor);
 /**
  * @internal The opt-in ruby V1 extension format (`breditor-ruby/ruby`, docs/RUBY_ANNOTATIONS.md). It has
@@ -566,7 +576,8 @@ class Renderer {
    const type=own(format,"type") as string,properties=own(format,"properties") as Record<string,unknown>;
    if(seen.has(type))this.#fail("format","Duplicate format literal",formatPath);
    seen.add(type);
-   const declaration=catalogByKind.get(type);
+   // A mention literal with a stored prefix is the V6 revision; the union grammar admits both.
+   const declaration=type===richMentionFormat&&Object.hasOwn(properties,richMentionPrefixProperty)?staticMentionFormatV6:catalogByKind.get(type);
    if(!declaration){
     if(this.#skip){this.skipped.push({kind:"format",type:type.slice(0,256),path:formatPath});continue;}
     this.#fail("unknown-format",`Unknown format kind ${JSON.stringify(type.slice(0,64))}`,formatPath);
@@ -742,7 +753,7 @@ class Renderer {
   }
   return html;
  }
- /** V4 mentions: whole `@label` units become chips around their styled pieces. */
+ /** V4 mentions: whole `@label` units (V6: prefix + label) become chips around their styled pieces. */
  #inlineChildren(node:Element):string {
   const runs=node.children.filter((child):child is Text=>child.kind==="text");
   const rebuild=(run:Text,text:string,formats:readonly Text["formats"][number][])=>Object.freeze({kind:"text" as const,text,formats});

@@ -61,7 +61,7 @@ fn mention_of(run: &Value) -> Option<&Value> {
     run["formats"].as_array()?.iter().find(|format| format["type"] == MENTION)
 }
 
-/// Strip the mention format from every stretch that is not whole `@label` units.
+/// Strip the mention format from every stretch that is not whole `{prefix}label` units.
 pub(super) fn repair_mentions(runs: &mut Vec<Value>) {
     let mut start = 0;
     while start < runs.len() {
@@ -75,8 +75,11 @@ pub(super) fn repair_mentions(runs: &mut Vec<Value>) {
         }
         let text: String =
             runs[start..end].iter().filter_map(|run| run["text"].as_str()).collect::<String>();
-        let unit =
-            value["properties"]["breditor/mention-label"].as_str().map(|label| format!("@{label}"));
+        // V6 stores the trigger prefix; V4/V5 mentions are always `@`.
+        let prefix = value["properties"]["breditor/mention-prefix"].as_str().unwrap_or("@");
+        let unit = value["properties"]["breditor/mention-label"]
+            .as_str()
+            .map(|label| format!("{prefix}{label}"));
         let whole = unit.is_some_and(|unit| {
             !text.is_empty()
                 && text.len().is_multiple_of(unit.len())
@@ -194,12 +197,20 @@ pub(super) fn project_properties(kind: &str, properties: &mut serde_json::Map<St
     }
 }
 
-/// Numbering properties belong only to ordered lists; a concurrent kind change to a
-/// bullet list keeps them causal (for selective Undo) but never projects them.
+/// Numbering properties (including V6 legal numbering) belong only to ordered lists (and the
+/// V6 bullet marker only to bullet lists, the V6 item ordinal only to list items); a concurrent kind change keeps
+/// them causal (for selective Undo) but never projects them.
 pub(super) fn project_list_numbering(kind: &str, properties: &mut serde_json::Map<String, Value>) {
     if kind != "breditor/ordered-list" {
         properties.remove("breditor/list-style");
         properties.remove("breditor/list-reversed");
+        properties.remove("breditor/list-legal");
+    }
+    if kind != "breditor/bullet-list" {
+        properties.remove("breditor/bullet-style");
+    }
+    if kind != "breditor/list-item" {
+        properties.remove("breditor/list-item-value");
     }
 }
 
@@ -258,6 +269,18 @@ mod tests {
         let ((), count) = counted(|| repair_mentions(&mut runs));
         assert_eq!(count, 1);
         assert_eq!(runs, vec![run("x@Azznny", &json!([]))]);
+    }
+    #[test]
+    fn prefixed_v6_mention_units_use_their_stored_prefix() {
+        let ticket = json!({"type":MENTION,"properties":{"breditor/mention-id":"t","breditor/mention-kind":"ticket","breditor/mention-label":"T-7","breditor/mention-prefix":"#"}});
+        let mut runs = vec![run("#T-7#T-7", &json!([ticket]))];
+        let original = runs.clone();
+        let ((), count) = counted(|| repair_mentions(&mut runs));
+        assert_eq!((runs, count), (original, 0));
+        // The `@` spelling of a `#` mention is not a whole unit.
+        let mut runs = vec![run("@T-7", &json!([ticket]))];
+        let ((), count) = counted(|| repair_mentions(&mut runs));
+        assert_eq!((runs, count), (vec![run("@T-7", &json!([]))], 1));
     }
     #[test]
     fn sections_tables_images_and_bookmarks_repair_deterministically() {

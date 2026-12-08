@@ -367,6 +367,16 @@ canonical `mailto:`, `tel:` or `sms:`). `create_standard_language_v5`
 choice; older relays cannot parse it and refuse the room, and V4 and V5 writer
 groups refuse each other's rooms. See `docs/RICH_LANGUAGE_V5.md`.
 
+### Explicit rich language V6 rooms
+
+`Room::create_language_v6` (`init-v6`) selects configuration 6/model 16/journal
+17: rich V6, V5 plus the V1 parity grammar slices (`docs/RICH_LANGUAGE_V6.md`).
+`create_standard_language_v6` (`init-standard-v6`) also composes standard inline
+V1, matching the SDK's `breditor-editor/standard@6` preset. The
+`seedLanguageV6` durable record (and the `languageV6` atomic transport profile)
+retains the exact configuration and preset choice; older relays cannot parse it
+and refuse the room, and V5 and V6 writer groups refuse each other's rooms.
+
 ### Explicit layout V3 rooms
 
 `Room::create_layout_v3` (`init-v3`) selects configuration 3/model 13/journal 14.

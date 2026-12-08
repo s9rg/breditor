@@ -1,0 +1,76 @@
+import {test,expect} from "@playwright/test";
+// Rich extension SDK conformance over the real Rust/Wasm V4 owner (docs/EXTENSION_SDK.md): the resolved extension
+// manifest and diagnostics, keymap admission before mount, isolated presentation decorations and the read-only
+// developer inspector. None of them publishes or changes stored content.
+const bootstrap=extensions=>JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:9,schema:{name:"example/sdk",version:4},extensions});
+const extension=(name,dependencies=[],format=`${name}-mark`)=>({id:{name,version:1},dependencies:dependencies.map(n=>({name:n,version:1})),conflicts:[],inlineFormats:[{kind:format,revision:1}],inlineFormatPropertyContracts:[],inlineFormatToggles:[],inlineFormatSets:[]});
+test.beforeEach(async({page})=>{
+ await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
+ await page.evaluate(async()=>{
+  const api=await import("/rich.js");
+  const text=value=>value?[{kind:"text",text:value,formats:[]}]:[];
+  const node=(type,id,children=[])=>({kind:"element",type:`breditor/${type}`,entityId:null,properties:{"breditor/block-id":id},children});
+  const root={kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children:[node("paragraph","a",text("First line")),node("paragraph","b"),node("paragraph","c",text("Third line"))]};
+  const canonical=value=>Array.isArray(value)?value.map(canonical):value!==null&&typeof value==="object"?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
+  const profile=api.compileStandardRichProfileV4(window.rich.wasm,JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:9,schema:{name:"example/sdk",version:4},extensions:[]}));
+  const presentation=api.createStandardRichInlinePresentationV1(profile.inlineCatalogJson()),binding=profile.descriptor();
+  const create=()=>profile.createEditor(JSON.stringify({format:"breditor/document",formatVersion:2,schema:binding.schema,schemaFingerprint:binding.schemaFingerprint,root:canonical(root)}));
+  const host=document.createElement("main");host.style.cssText="max-width:640px;margin:40px";document.body.prepend(host);window.errors=[];
+  const core=create(),editor=api.mountRichEditor(host,{core,inlinePresentation:presentation,toolbar:api.createRichToolbarV4(core,presentation),onError:error=>window.errors.push(String(error))});
+  window.sdk={api,core,editor,create,presentation,host};
+ });
+});
+
+test("the extension manifest resolves dependencies and diagnostics name the rejected declaration",async({page})=>{
+ const result=await page.evaluate(({ok,missing})=>{const {api}=window.sdk;return {ok:api.diagnoseRichProfileExtensions(window.rich.wasm,ok),missing:api.diagnoseRichProfileExtensions(window.rich.wasm,missing)};},
+  {ok:bootstrap([extension("example/child",["example/base"]),extension("example/base")]),missing:bootstrap([extension("example/child",["example/base"])])});
+ expect(result.ok).toEqual({ok:true,extensions:[{id:"example/base@1",dependencies:[],conflicts:[],inlineFormats:["example/base-mark"]},{id:"example/child@1",dependencies:["example/base@1"],conflicts:[],inlineFormats:["example/child-mark"]}]});
+ expect(result.missing).toMatchObject({ok:false,code:"breditor_wasm.profile_compilation",declaration:0});
+ expect(result.missing.message).toContain("example/child@1");expect(result.missing.message).toContain("example/base@1");
+});
+
+test("duplicate control chords are refused before the editor mounts anything",async({page})=>{
+ const result=await page.evaluate(()=>{const {api,create,presentation}=window.sdk,core=create(),host=document.createElement("div");document.body.append(host);
+  const shout={id:"x-shout",label:"Shout",shortcut:"shift+j",command:()=>null};
+  try{api.mountRichEditor(host,{core,inlinePresentation:presentation,toolbar:[shout,{...shout,id:"x-other"}]});return "mounted";}catch(error){return {message:String(error.message),children:host.childNodes.length};}});
+ expect(result).toEqual({message:'Toolbar controls "x-shout" and "x-other" both bind the shortcut "shift+j"',children:0});
+});
+
+test("decorations follow the document on an inert overlay; a throwing decorator is isolated",async({page})=>{
+ await page.evaluate(()=>{const {api,editor}=window.sdk;window.decorationErrors=[];
+  window.placeholders=api.mountRichDecorations(editor,{decorate:state=>state.blocks.filter(block=>!block.text).map(block=>({block:block.id,kind:"placeholder",label:"Write something"}))});
+  window.broken=api.mountRichDecorations(editor,{onError:error=>window.decorationErrors.push(String(error)),decorate:()=>{throw new Error("decorator failure");}});});
+ const placeholder=page.locator('[data-breditor-decorations] [data-decoration=placeholder][data-decoration-block="b"]');
+ await expect(placeholder).toHaveText("Write something");
+ // Painted over the empty block, not inside the editable surface.
+ const [box,line]=await Promise.all([placeholder.boundingBox(),page.locator('[data-rich-text="b"]').boundingBox()]);
+ expect(Math.abs(box.y-line.y)).toBeLessThan(2);expect(Math.abs(box.x-line.x)).toBeLessThan(2);
+ expect(await page.locator('.breditor-rich-surface [data-breditor-decorations]').count()).toBe(0);
+ expect(await page.evaluate(()=>window.decorationErrors)).toEqual(["Error: decorator failure"]);
+ const before=await page.evaluate(()=>window.sdk.core.view().documentJson);
+ // Typing into the empty block is an ordinary edit; the placeholder goes away on the next publication.
+ await page.locator('[data-rich-text="b"]').click();await page.keyboard.type("Hi");
+ await expect(placeholder).toHaveCount(0);
+ const after=await page.evaluate(()=>({doc:window.sdk.core.view().documentJson,errors:window.errors,reports:window.decorationErrors.length,broken:window.broken.state().failed}));
+ expect(after.doc).not.toBe(before);expect(after.doc).toContain('"text":"Hi"');expect(after.errors).toEqual([]);
+ expect(after.broken).toBe(true);expect(after.reports).toBeGreaterThanOrEqual(2);
+ await page.evaluate(()=>{window.placeholders.dispose();window.broken.dispose();});
+ await expect(page.locator("[data-breditor-decorations]")).toHaveCount(0);
+});
+
+test("the inspector projects revision, selection, rendered text and command state, then detaches without publishing",async({page})=>{
+ await page.evaluate(()=>{const {api,editor}=window.sdk;window.updates=[];window.inspector=api.attachRichInspector(editor,{onUpdate:snapshot=>window.updates.push(snapshot.revision)});});
+ const first=await page.evaluate(()=>window.inspector.snapshot());
+ expect(first.differences).toEqual([]);expect(first.blocks.map(block=>block.id)).toEqual(["a","b","c"]);
+ expect(first.controls.find(control=>control.id==="bold")).toMatchObject({rendered:true});
+ await page.locator('[data-rich-text="a"]').click();await page.keyboard.press("End");await page.keyboard.type("!");
+ await expect.poll(()=>page.evaluate(()=>window.inspector.snapshot().blocks[0].model)).toBe("First line!");
+ const second=await page.evaluate(()=>window.inspector.snapshot());
+ expect(second.revision).not.toBe(first.revision);expect(second.differences).toEqual([]);expect(second.selection).toMatchObject({kind:"text",anchor:{block:"a"}});
+ const revision=await page.evaluate(()=>{window.inspector.detach();return window.sdk.core.view().revision;});
+ const count=await page.evaluate(()=>window.updates.length);
+ await page.keyboard.type("?");
+ expect(await page.evaluate(()=>window.updates.length)).toBe(count);
+ expect(await page.evaluate(r=>window.sdk.core.view().revision!==r,revision)).toBe(true);
+ expect(await page.evaluate(()=>window.errors)).toEqual([]);
+});

@@ -176,7 +176,7 @@ fn undo_all(a: &mut RichReplica) -> Result {
     Ok(())
 }
 fn numbering(list: &str, style: ListStyleChange, reversed: Option<bool>) -> Command {
-    Command::SetListNumbering(SetListNumbering { list: list.into(), style, reversed })
+    Command::SetListNumbering(SetListNumbering { list: list.into(), style, reversed, legal: None })
 }
 fn style(token: &str) -> ListStyleChange {
     ListStyleChange::Set(token.into())

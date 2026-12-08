@@ -12,7 +12,8 @@ function visual(local:LocalEditorOptions,shared:SharedEditorSessionOptions){
  void openLocalEditor({...local,richLanguage:3});void openSharedEditor({...shared,richLanguage:3});
  void openLocalEditor({...local,richLanguage:4});void openSharedEditor({...shared,richLanguage:4});
  void openLocalEditor({...local,richLanguage:5});void openSharedEditor({...shared,richLanguage:5});
- // @ts-expect-error Unknown future grammars must not inherit V5 behavior.
- void openSharedEditor({...shared,richLanguage:6});
+ void openLocalEditor({...local,richLanguage:6});void openSharedEditor({...shared,richLanguage:6});
+ // @ts-expect-error Unknown future grammars must not inherit V6 behavior.
+ void openSharedEditor({...shared,richLanguage:7});
 }
 void [visual,createLayoutRichToolbarV3,createLayoutSharedToolbarV3,rawLayout];

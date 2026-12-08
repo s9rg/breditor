@@ -8,7 +8,7 @@ impl RichReplicaProbe {
     /// String1 means this owner selected V3 or V4; old V1/V2 owners report String0.
     #[must_use]
     pub fn block_layout_version(&self) -> String {
-        if matches!(self.inner.model_version(), 13..=15) { "1" } else { "0" }.into()
+        if matches!(self.inner.model_version(), 13..=16) { "1" } else { "0" }.into()
     }
     /// Read original native selection layout after the exact opaque observation guard.
     pub fn block_layout_state_json(

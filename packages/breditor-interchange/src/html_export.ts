@@ -71,8 +71,8 @@ export class HtmlExport {
     return rubyUnits(nodes).map(unit=>unit.kind==="nodes"?this.#plain(unit.nodes):`<ruby>${this.#plain(unit.runs)}<rp>(</rp><rt>${t(unit.annotation)}</rt><rp>)</rp></ruby>`).join("");
   }
   #plain(nodes:readonly Node[]):string{return mentionUnits(nodes).map(unit=>{
-    // V4: each whole mention is one inert entity span around its styled pieces.
-    if(unit.kind==="mention")return `<span class="breditor-mention" data-mention-kind="${a(unit.mention.kind)}" data-mention-id="${a(unit.mention.id)}">${this.inline(unit.pieces)}</span>`;
+    // V4: each whole mention is one inert entity span around its styled pieces; V6 names its prefix.
+    if(unit.kind==="mention")return `<span class="breditor-mention" data-mention-kind="${a(unit.mention.kind)}" data-mention-id="${a(unit.mention.id)}"${unit.mention.prefix!==undefined?` data-mention-prefix="${a(unit.mention.prefix)}"`:""}>${this.inline(unit.pieces)}</span>`;
     const n=unit.node;
     this.#visit();if(n.kind!=="text"){this.b.loss("block-structure");return t(nodeText(n));}
     const formats=scriptResolved(n.formats,this.b);
