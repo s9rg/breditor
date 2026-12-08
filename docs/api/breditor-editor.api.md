@@ -6030,6 +6030,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     checkRetainedAssetReferences?(read: RichRetainedAssetReferencesRead, expectedRevision?: string): void;
     supportsPlaceholder?(): boolean;
     placeholderEmpty?(expectedRevision?: string): boolean;
+    generalTextDropVersion?(): string;
     supportsWritingTools?(): boolean;
     writingTools?(expectedRevision?: string): RichWritingToolsRead;
     supportsMarkdownInputRules?(): boolean;
@@ -15041,6 +15042,7 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
         kind: "text";
     }>, clipboardJson: string, right: string, prefix: string, revision?: string): boolean;
     supportsGeneralTextDrop(): boolean;
+    supportsCrossContainerTextMove(): boolean;
     dropGeneralText(source: Extract<RichSelection, {
         kind: "text";
     }>, target: RichPoint, effect: "move" | "copy", prefix: string, right: string, revision?: string): boolean;

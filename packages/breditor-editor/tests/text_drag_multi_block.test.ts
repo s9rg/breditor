@@ -50,6 +50,13 @@ describe("multi-block drop planning",()=>{
   expect(resolve(span(["c",1],["ip",1]),point("a",0))).toEqual({kind:"rejected",reason:"source"});
   expect(resolve(span(["n",0],["jp",1]),point("a",0))).toEqual({kind:"rejected",reason:"source"});
   expect(resolve(span(["c",1],["ip",1]),point("a",0),"copy")).toMatchObject({kind:"drop"});
+  // Owners with cross-container moves (drop version 2) move those ranges too; Rust stays the authority.
+  const wide=(source:Extract<RichSelection,{kind:"text"}>,target:ReturnType<typeof point>)=>resolveRichTextDrop(m,source,target,"move",{crossContainerMoves:true});
+  expect(wide(span(["c",1],["ip",1]),point("a",0))).toEqual({kind:"drop",drop:{source:span(["c",1],["ip",1]),target:point("a",0),effect:"move"}});
+  expect(wide(span(["n",0],["jp",1]),point("a",0))).toMatchObject({kind:"drop"});
+  // The other rules still hold.
+  expect(wide(span(["c",1],["ip",1]),point("c",2))).toEqual({kind:"rejected",reason:"inside_source"});
+  expect(wide(span(["c",1],["ip",1]),point("k",1))).toEqual({kind:"rejected",reason:"incompatible"});
   // Several blocks cannot land in a code block or a caption.
   expect(resolve(span(["a",1],["b",1]),point("k",1))).toEqual({kind:"rejected",reason:"incompatible"});
   expect(resolve(span(["a",1],["b",1]),point("cap",1))).toEqual({kind:"rejected",reason:"incompatible"});
@@ -101,6 +108,25 @@ describe("multi-block drags in the editors",()=>{
    expect(errors).toEqual([]);
   }finally{dom.dispose();}
  });
+ it("local: a cross-container move is offered only when the owner reports drop version 2",()=>{
+  for(const version of [undefined,"1","2"]){
+   let revision=1;const root=tree(),commands:RichCommand[]=[],selection=span(["c",1],["ip",1]);
+   const core={view:()=>view(root,revision,selection),supportsReadOnly:()=>true,closeTypingGroup:vi.fn(()=>false),
+    ...(version?{generalTextDropVersion:()=>version}:{}),
+    clipboard:vi.fn(()=>({format:"breditor/rich-clipboard-transfer",formatVersion:1,kind:"flow",structuredJson:'{"kind":"flow"}',plainText:"i\nip"})),
+    execute:vi.fn((command:RichCommand)=>{commands.push(command);revision++;return "content";}),dispose:vi.fn()} as unknown as RichCoreEditor;
+   const host=document.createElement("div");document.body.append(host);
+   const dom=new RichDomEditor(host,{core,toolbar:[],onError:()=>{}});
+   try{
+    caretAt(dom.surface,[["a",0]]);const data=new Transfer();
+    drag(dom.surface,"dragstart",data);drag(dom.surface,"dragover",data,0);
+    const cursor=host.querySelector<HTMLElement>(".breditor-text-drop-cursor")!;
+    expect(cursor.dataset["dropRejected"]).toBe(version==="2"?undefined:"source");
+    drag(dom.surface,"drop",data,0);
+    expect(commands.map(command=>command.kind)).toEqual(version==="2"?["dropGeneralText"]:[]);
+   }finally{dom.dispose();}
+  }
+ });
  it("shared: one guarded drop_general_text call, never a replace_text_range batch",()=>{
   let revision=0;const selection=span(["a",1],["b",2]),calls:{input:Record<string,unknown>;observed:string}[]=[];
   const sharedView=()=>({...view(tree(),revision,selection),format:"breditor/shared-rich-view"});
@@ -113,7 +139,7 @@ describe("multi-block drags in the editors",()=>{
   const core=new SharedRichEditor(raw as unknown as SharedRustOwner),host=document.createElement("div");document.body.append(host);
   const errors:unknown[]=[];const dom=mountSharedEditor(host,{core,coreOwnership:"borrow",toolbar:[],onError:e=>errors.push(e)} as never);
   try{
-   expect(core.supportsGeneralTextDrop()).toBe(true);
+   expect(core.supportsGeneralTextDrop()).toBe(true);expect(core.supportsCrossContainerTextMove()).toBe(false);
    caretAt(dom.surface,[["c",1]]);const data=new Transfer();
    drag(dom.surface,"dragstart",data);drag(dom.surface,"drop",data,0);
    expect(raw.dispatch).not.toHaveBeenCalled();
@@ -122,6 +148,12 @@ describe("multi-block drags in the editors",()=>{
    expect(typeof calls[0]!.input["prefix"]).toBe("string");expect(calls[0]!.input["right"]).not.toBe(calls[0]!.input["prefix"]);
    expect(errors).toEqual([]);
   }finally{dom.dispose();core.dispose();}
+ });
+ it("shared: drop version 2 also reports cross-container moves",()=>{
+  const raw={descriptor_json:()=>JSON.stringify({format:"breditor/shared-rich-owner",abiVersion:1,modelVersion:11,journalVersion:12}),observe:()=>{const frozen=JSON.stringify({...view(tree(),0,null),format:"breditor/shared-rich-view"});return {view_json:()=>frozen,free:()=>{}};},free:vi.fn(),
+   general_text_drop_version:()=>"2",drop_general_text:vi.fn(()=>true)};
+  const core=new SharedRichEditor(raw as unknown as SharedRustOwner);
+  try{expect(core.supportsGeneralTextDrop()).toBe(true);expect(core.supportsCrossContainerTextMove()).toBe(true);}finally{core.dispose();}
  });
  it("shared: an owner without the capability reports an error and publishes nothing",()=>{
   const raw={descriptor_json:()=>JSON.stringify({format:"breditor/shared-rich-owner",abiVersion:1,modelVersion:11,journalVersion:12}),observe:()=>{const frozen=JSON.stringify({...view(tree(),0,span(["a",1],["b",2])),format:"breditor/shared-rich-view"});return {view_json:()=>frozen,free:()=>{}};},free:vi.fn(),

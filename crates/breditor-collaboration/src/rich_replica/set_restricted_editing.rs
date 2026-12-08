@@ -112,15 +112,6 @@ impl RichReplica {
     }
 }
 
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PolicyRecord {
-    format: String,
-    #[serde(rename = "formatVersion")]
-    format_version: u8,
-    editable: Vec<String>,
-}
-
 impl RichReplica {
     /// JSON form of [`Self::set_restricted_editing_guarded`]: `null` or
     /// `{"format":"breditor/rich-restricted-policy","formatVersion":1,"editable":[...]}`.
@@ -131,27 +122,7 @@ impl RichReplica {
         observation: &SharedObservation,
         input: &str,
     ) -> Result<bool, Error> {
-        if input.len() > 1024 * 1024 {
-            return Err(Error::Limit("restricted editing policy bytes"));
-        }
-        let record: Option<PolicyRecord> = serde_json::from_str(input)
-            .map_err(|_| Error::Contract("restricted editing policy"))?;
-        let policy = record
-            .map(|record| {
-                if record.format != "breditor/rich-restricted-policy" || record.format_version != 1
-                {
-                    return Err(Error::Contract("restricted editing policy"));
-                }
-                let ids = record
-                    .editable
-                    .into_iter()
-                    .map(breditor_core::rich_content::BlockId::try_new)
-                    .collect::<Result<Vec<_>, _>>()
-                    .map_err(|_| Error::Contract("restricted editing policy"))?;
-                RichRestrictedPolicy::try_new(ids)
-                    .map_err(|_| Error::Limit("restricted editing regions"))
-            })
-            .transpose()?;
+        let policy = super::restricted_policy_from_json(input)?;
         self.set_restricted_editing_guarded(observation, policy)
     }
 }

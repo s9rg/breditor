@@ -54,7 +54,7 @@ exactly as the Rust selection admission snaps them.
 | `drop` | A move or copy of the source range to the target. |
 | `unchanged` | A move to either edge of its own source. Nothing is published. |
 | `rejected: inside_source` | The target lies strictly inside the dragged range, in reading order for a multi-block range. |
-| `rejected: source` | The selection is not a nonempty text range, or it is a move of a multi-block range that crosses containers (see [Multi-block drops](#multi-block-drops)). Node, grid and document selections can be dragged out, but not dropped inside the editor. |
+| `rejected: source` | The selection is not a nonempty text range, or, on an owner older than drop version 2, a move of a multi-block range that crosses containers (see [Multi-block drops](#multi-block-drops)). Node, grid and document selections can be dragged out, but not dropped inside the editor. |
 | `rejected: not_editable` | The pointer is not over editable text. |
 | `rejected: incompatible` | Formatted text into a code block, or a multi-block range into a code block, caption or section summary. |
 | `rejected: read_only` | The editor is read-only. |
@@ -109,10 +109,20 @@ as one Undo step. The planner and the native owner apply these rules:
 
 - **Inside the source.** A target strictly between the range's start and end, in reading order,
   is `inside_source`. A move to either end of its own range is `unchanged`.
-- **What can move.** A move needs a range the native joined replacement deletes: blocks of one
-  flow (sibling paragraphs and headings, with any images or tables between them), or the leading
-  blocks of sibling list or task items. Other ranges, such as one that starts in a paragraph and
-  ends inside a list item, are refused as `source` for a move but can still be copied.
+- **What can move.** Any multi-block text range. The source is deleted exactly as Delete deletes
+  the same selection. Blocks of one flow (sibling paragraphs and headings, with any images or
+  tables between them) and the leading blocks of sibling list or task items use the joined
+  deletion: the first block keeps its prefix plus the last block's suffix. A range that crosses
+  containers, such as the tail of a quote and the start of the paragraph after it, uses the
+  covered deletion: both boundary blocks are trimmed in place (never joined), wholly covered
+  blocks are removed, and a retained table cell, container body or list item whose required
+  paragraph would be left empty gets a fresh empty paragraph (a floor). Floor identities come
+  from the drop's allocation, after the capture's. A selection across containers is a general
+  range, so it can be dragged at all only where general range editing is on (local
+  `rangeEditing: "general-v1"`, shared `enableGeneralRanges()`), as for Copy and Delete.
+  Cross-container moves need drop version 2
+  (local `generalTextDropVersion()`, shared `general_text_drop_version()`); older owners refuse
+  them as `source`, and any range can still be copied.
 - **Where it can land.** The target block is split around the drop, so it must be a paragraph or
   a heading outside a caption. A code block, a caption or a section summary is `incompatible`.
 - **Result.** The dropped content is the same capture Copy makes, re-keyed with fresh block
@@ -135,16 +145,23 @@ clipboard allocation and suffix identity:
 staged snapshots: the joined `ReplaceTextRange` deletion of the source (move only), then at the
 target mapped through it a `ReplaceTextRange` insertion of the leading text, a `SplitTextBlock`,
 an `InsertBlocks` of the middle blocks and a `ReplaceTextRange` insertion of the trailing text.
-They are dispatched as one group. A target inside the source, a single-block source and a
-cross-container move are refused with `breditor_rich.text_drop`. Identities are allocated only
-after the source and target are admitted, and every refusal publishes nothing.
+They are dispatched as one group. A cross-container move plans a `ReplaceCoveredRange` deletion
+(with its floors) in place of the joined one. A target inside the source and a single-block
+source are refused with `breditor_rich.text_drop`. Identities are allocated only after the source
+and target are admitted, and every refusal publishes nothing.
 
 **Shared editor.** One guarded call, `SharedRichEditor.dropGeneralText(source, target, effect,
-prefix, right)`, on owners with `general_text_drop_version() === "1"`. Rust plans the same native
-drop and lowers it to one batch of existing commands: `paste_flow_at_text` at the original caret
-(or `split_text_block` when no whole block sits in between), `replace_text_range` insertions of
-the two merged ends, then the joined `replace_text_range` deletion of the source, mapped through
-them. The final tree is the one the local owner publishes. It is one writer-local Undo step, and
+prefix, right)`, on owners with `general_text_drop_version()` `"1"` or `"2"`
+(`supportsCrossContainerTextMove()` is true for `"2"`). Rust plans the same native drop and lowers
+it to one batch of existing commands: `paste_flow_at_text` at the original caret (or
+`split_text_block` when no whole block sits in between), `replace_text_range` insertions of the
+two merged ends, then the source deletion mapped through them. A joined deletion is one
+`replace_text_range`. A cross-container deletion is the core's covered plan, re-planned against
+the tree the insertions leave: floor `paste_blocks` with the same floor identities, one
+`replace_text_range` trim per boundary block and `delete_block` for wholly covered blocks. Core
+checks that inserting first and deleting last reaches the same tree as deleting first, and
+otherwise refuses the move (it can still be copied). The final tree is the one the local owner
+publishes. It is one writer-local Undo step, and
 no new replicated command or merge rule is added. A peer's concurrent edit converges like any
 other edit against these commands and survives the writer's Undo. Journal replay and checkpoints
 restore the batch exactly.
@@ -180,13 +197,19 @@ on one page that pastes into the target and leaves the source unchanged. The sha
 `experiments/shared-browser/text-drag.spec.mjs` drives the same real drags against two
 shared Rust/Wasm writers in the same three engines: a move into an image caption converges on
 both peers and one writer-local Undo reverts it, a drag in the second writer keeps the
-peer's concurrent edit through its Undo, and a drop into the source publishes nothing. Native Safari, touch-initiated drag (iPadOS
+peer's concurrent edit through its Undo, and a drop into the source publishes nothing.
+Cross-container moves (the tail of a quote and the start of the next paragraph) are driven with
+real mouse drags by `experiments/rich-browser/text-drag-cross-container.spec.mjs` (one native
+command and one Undo step) and `experiments/shared-browser/text-drag-cross-container.spec.mjs`
+(one shared batch, convergence, and an Undo that keeps the peer's concurrent edits to both
+trimmed blocks). The native contracts are `crates/breditor-wasm/tests/rich_drop_general_text.rs`
+and `crates/breditor-collaboration/tests/shared_general_text_drop_contracts.rs`, which pin the
+same trees, floors included, for local and shared owners. Native Safari, touch-initiated drag (iPadOS
 and Android) and assistive-technology drag were not tested.
 
 ## Not covered
 
-- Moving a multi-block range that crosses containers (it can be copied), and node, grid or
-  document selections. They can be dragged out as a copy. Use the block drag handle
+- Moving node, grid or document selections. They can be dragged out as a copy. Use the block drag handle
   ([BLOCK_DRAG.md](BLOCK_DRAG.md), [SHARED_BLOCK_DRAG.md](SHARED_BLOCK_DRAG.md)) to move
   whole blocks. The handle moves a selected range of sibling blocks as one Undo step, and
   it supports touch and pen with a long press.

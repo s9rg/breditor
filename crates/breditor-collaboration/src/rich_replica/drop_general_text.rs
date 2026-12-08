@@ -5,7 +5,9 @@
 //! into the target. It is lowered target side first: `paste_flow_at_text` at the original caret
 //! (or `split_text_block` when no whole block sits in between), `replace_text_range` insertions
 //! of the two merged ends, then the joined `replace_text_range` deletion of the source mapped
-//! through them. The final tree is the one the local owner publishes. No new replicated command or merge rule is added, so peers and journals read the
+//! through them. A cross-container move lowers the core's covered deletion re-planned against the
+//! insert-first tree instead (floor `paste_blocks`, per-block `replace_text_range` trims and
+//! `delete_block`). The final tree is the one the local owner publishes. No new replicated command or merge rule is added, so peers and journals read the
 //! batch with the existing semantics. Contract: core `local_session/drop_general_text.rs`.
 use super::{
     ClipboardNamespace, Command, PendingFormatsUpdate, RichReplica, SelectionUpdate,
@@ -56,8 +58,8 @@ impl RichReplica {
     /// writer-local Undo step. Returns `false` for a move to an edge of its own source.
     /// Clipboard identities are drawn from `prefix`; `right` names the target's fresh suffix.
     /// # Errors
-    /// Stale/read-only guards reject before decoding. Single-block, cross-container (move),
-    /// inside-source and inadmissible drops publish nothing.
+    /// Stale/read-only guards reject before decoding. Single-block, inside-source and
+    /// inadmissible drops publish nothing.
     pub fn drop_general_text_json_guarded(
         &mut self,
         observation: &SharedObservation,
@@ -134,13 +136,7 @@ impl RichReplica {
             );
             commands.push(insert(&start, plan.trailing())?);
         }
-        if let Some((anchor, focus)) = plan.deferred_deletion() {
-            commands.push(Command::ReplaceTextRange(ReplaceTextRange {
-                anchor: TextPoint::from_core(anchor)?,
-                focus: TextPoint::from_core(focus)?,
-                runs: vec![],
-            }));
-        }
+        commands.extend(self.source_deletion(&plan)?);
         let (anchor, focus) = plan.selection();
         self.apply_with_state(
             commands,
@@ -149,6 +145,35 @@ impl RichReplica {
                 focus: TextPoint::from_core(focus)?,
             })),
             PendingFormatsUpdate::Map,
+        )
+    }
+
+    /// The source deletion, lowered last and mapped through the target-side insertions. A
+    /// cross-container move lowers the core's covered plan, re-planned against the insert-first
+    /// tree, with the same floor IDs (floor `paste_blocks`, per-block trims, `delete_block`).
+    fn source_deletion(&self, plan: &RichGeneralTextDropPlan) -> Result<Vec<Command>, Error> {
+        let Some((anchor, focus)) = plan.deferred_deletion() else {
+            return Ok(vec![]);
+        };
+        let (anchor, focus) = (TextPoint::from_core(anchor)?, TextPoint::from_core(focus)?);
+        let Some(later) = plan.deferred_plan() else {
+            return Ok(vec![Command::ReplaceTextRange(ReplaceTextRange {
+                anchor,
+                focus,
+                runs: vec![],
+            })]);
+        };
+        let request = super::general_range_plan::request(
+            &self.codec,
+            &Selection::TextRange { anchor, focus },
+            &TextFragment::empty(),
+        )?;
+        super::general_range_plan::commands(
+            &self.codec,
+            later,
+            request,
+            plan.floors(),
+            plan.document(),
         )
     }
 }
