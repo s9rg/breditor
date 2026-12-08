@@ -434,9 +434,10 @@ when any p95 exceeds 50 ms or the document exceeds 64 KB. The panel must stay
 current (`aria-busy="false"`, counts shown) through the measured edits.
 
 On the Apple M1 Pro reference host the worst p95 was 6 ms in Chromium 151,
-8 ms in Firefox 153 and 5 ms in WebKit 26.5, with no difference between panel
-off and on. The panel's own refresh is debounced (120 ms by default) and is not
-on the input path. [Writing-panel budget evidence](archive/qualification/2026-12-08-installed-writing-panel-input-budget.json)
+8 ms in Firefox 153 and 5 ms in WebKit 26.5, with no difference in
+input-to-editor latency between panel off and on. The panel's own refresh is
+debounced (120 ms by default) and falls outside this measurement; the run checks
+afterwards that the panel settles on the owner's current revision and counts. [Writing-panel budget evidence](archive/qualification/2026-12-08-installed-writing-panel-input-budget.json)
 
 ### Installed typing and Undo at the count limit
 

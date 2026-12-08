@@ -115,9 +115,14 @@ test("measure installed local typing, paste and Undo through browser input",asyn
   }
   expect(await page.evaluate(()=>window.inputTiming.errors)).toEqual([]);
   if(dimensions.writingPanel){
-   // The panel stays mounted and current through the measured edits.
-   await expect(page.locator("#writing-panel [data-breditor-writing]")).toHaveAttribute("aria-busy","false");
-   await expect(page.locator('#writing-panel [data-writing-count="words"]')).not.toHaveText("");
+   // After the measured edits the panel settles on the owner's current revision and shows its counts.
+   await expect.poll(()=>page.evaluate(()=>{
+    const {editor,panel}=window.inputTiming,{metadata,error}=panel.state();
+    if(error)return `panel error: ${error}`;
+    if(!metadata||metadata.revision!==editor.writing().writingState().revision)return "stale";
+    const shown=Object.entries(metadata.counts).every(([field,value])=>{const cell=document.querySelector(`#writing-panel [data-writing-count="${field}"]`);return !cell||cell.textContent===value;});
+    return shown&&document.querySelector("#writing-panel [data-breditor-writing]")?.getAttribute("aria-busy")==="false"?"current":"pending";
+   }),{timeout:5000}).toBe("current");
   }
   if(envelope)expect(await page.evaluate(()=>{
    const {undoDepth,redoDepth}=window.inputTiming.editor.view();
