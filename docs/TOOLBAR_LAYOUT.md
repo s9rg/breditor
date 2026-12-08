@@ -73,7 +73,12 @@ and `groupWhenFull` combined with any row break.
 - Aggregated state, read from the members' last Rust-derived readings, never
   recomputed: `data-breditor-group-state` is `active` if any member reads
   pressed, else `mixed` if any reads mixed, else `inactive` if any member is a
-  pressed-state control, else `stateless`. The button is `aria-disabled="true"`
+  pressed-state control, else `stateless`. For `active` and `mixed` the
+  button also gets `aria-describedby` pointing at a hidden localized note
+  ("Contains an active option" / "Contains a partly applied option", catalog
+  keys `toolbarGroupActive` and `toolbarGroupMixed`), so assistive technology
+  announces the combined state with the button; `inactive` and `stateless`
+  have no description. The button is `aria-disabled="true"`
   (and will not open, and is skipped by roving) when every member is disabled;
   an open group closes when it becomes disabled.
 - Mouse: pressing the button keeps the editor focus and native selection (like

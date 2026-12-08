@@ -1,6 +1,6 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
 import {RichDomEditor} from "../../breditor-experimental-rich-content/src/controller.js";
-import {mountRichMenuBar,mountRichShortcutHelp,mountRichFloatingMenu,mountRichBalloonBlockLayout} from "../../breditor-experimental-rich-content/src/editor_shell.js";
+import {mountRichMenuBar,mountRichShortcutHelp,mountRichFloatingMenu,mountRichBlockToolbar,mountRichBalloonBlockLayout} from "../../breditor-experimental-rich-content/src/editor_shell.js";
 import {mountRichSelectionToolbar,mountRichContextMenu} from "../../breditor-experimental-rich-content/src/context_ui.js";
 import {richActiveShortcuts,richCoordinatorShortcuts,parseRichShellShortcut,formatRichShortcut} from "../../breditor-experimental-rich-content/src/shortcut_registry.js";
 import {defaultRichUi} from "../../breditor-experimental-rich-content/src/ui_locale.js";
@@ -261,6 +261,49 @@ describe("editor shell borrows the admitted toolbar contract",()=>{
    expect(()=>mountRichFloatingMenu(f.dom)).toThrow("already has a block menu");
    expect(richActiveShortcuts(f.dom).find(entry=>entry.id==="ui:floating-menu")?.keys).toEqual([{key:"F10",alt:true}]);
    expect(f.errors).toEqual([]);floating.dispose();expect(el.isConnected).toBe(false);
+  });
+  it(`${mode}: block toolbar follows the caret's non-empty block and opens its configured controls`,()=>{
+   const f=fixture(mode),floating=mountRichFloatingMenu(f.dom),block=mountRichBlockToolbar(f.dom,{controls:["bullet","undo","table"],hideDisabled:false}),surface=f.dom.surface,{button,element:el}=block;
+   // Exactly the configured controls, in order; the disabled one stays listed but is never focusable.
+   expect(block.state().controls).toEqual(["bullet","undo","table"]);expect(el.getAttribute("role")).toBe("toolbar");expect(el.getAttribute("aria-label")).toBe("Block actions");
+   expect(button.getAttribute("aria-label")).toBe("Block actions");expect(button.getAttribute("aria-haspopup")).toBe("true");expect(button.getAttribute("aria-controls")).toBe(el.id);expect(button.tabIndex).toBe(-1);
+   f.select(caret);f.dom.focus();block.refresh();
+   expect(block.state()).toMatchObject({visible:true,open:false,block:"a"});expect(button.hidden).toBe(false);expect(el.hidden).toBe(true);expect(document.activeElement).toBe(surface);
+   // A text range belongs to the selection toolbar; an empty paragraph to the mounted empty-line block menu.
+   f.select(range);f.dom.focus();block.refresh();expect(block.state().visible).toBe(false);
+   f.select(empty);f.dom.focus();block.refresh();floating.refresh();expect(block.state().visible).toBe(false);expect(floating.state().visible).toBe(true);
+   // Alt+F10 opens it at a caret in a non-empty block and focuses the first enabled control; arrows skip the disabled one.
+   f.select(caret);f.dom.focus();block.refresh();
+   key(surface,{key:"F10",altKey:true});expect(block.state().open).toBe(true);expect(button.getAttribute("aria-expanded")).toBe("true");expect(document.activeElement).toBe(action(el,"bullet"));
+   expect(action(el,"undo").disabled).toBe(true);
+   key(document.activeElement!,{key:"ArrowRight"});expect(document.activeElement).toBe(action(el,"table"));
+   key(document.activeElement!,{key:"Escape"});expect(block.state().open).toBe(false);expect(document.activeElement).toBe(surface);expect(f.calls).toEqual([]);
+   // The button opens it too, without moving editing focus on press; a command runs once and returns focus to the text.
+   const press=new Event("pointerdown",{bubbles:true,cancelable:true});button.dispatchEvent(press);expect(press.defaultPrevented).toBe(true);
+   button.click();expect(block.state().open).toBe(true);expect(document.activeElement).toBe(action(el,"bullet"));
+   action(el,"bullet").click();expect(f.calls.map(c=>c.id)).toEqual(["bullet"]);expect(document.activeElement).toBe(surface);
+   block.refresh();expect(block.state().open).toBe(false);
+   // A disabled control makes no edit.
+   button.click();action(el,"undo").click();expect(f.calls.map(c=>c.id)).toEqual(["bullet"]);block.close();
+   // Read-only and composition hide it; focus elsewhere hides it.
+   f.setReadOnly(true);block.refresh();expect(block.state().visible).toBe(false);f.setReadOnly(false);f.dom.focus();block.refresh();expect(block.state().visible).toBe(true);
+   const outside=document.createElement("input");document.body.append(outside);outside.focus();block.refresh();expect(block.state().visible).toBe(false);expect(block.open()).toBe(false);
+   expect(()=>mountRichBlockToolbar(f.dom)).toThrow("already has a block toolbar");
+   expect(()=>mountRichBlockToolbar(f.dom,{controls:["nope"]})).toThrow("not admitted");
+   expect(richActiveShortcuts(f.dom).find(entry=>entry.id==="ui:block-toolbar")?.keys).toEqual([{key:"F10",alt:true}]);
+   expect(f.errors).toEqual([]);block.dispose();floating.dispose();expect(button.isConnected).toBe(false);expect(el.isConnected).toBe(false);
+   expect(richActiveShortcuts(f.dom).some(entry=>entry.id==="ui:block-toolbar")).toBe(false);
+  });
+  it(`${mode}: balloon-block preset mounts the opt-in block toolbar beside the selection balloon`,()=>{
+   const f=fixture(mode),layout=mountRichBalloonBlockLayout(f.dom,{blockToolbar:{controls:["bullet","table"]}});
+   expect(layout.blockToolbar?.state().controls).toEqual(["bullet","table"]);
+   f.dom.focus();expect(layout.selectionToolbar?.state().visible).toBe(true);expect(layout.blockToolbar?.state().visible).toBe(false);
+   f.select(caret);f.dom.focus();layout.blockToolbar!.refresh();layout.selectionToolbar!.refresh();
+   expect(layout.blockToolbar?.state().visible).toBe(true);expect(layout.selectionToolbar?.state().visible).toBe(false);
+   f.select(empty);f.dom.focus();layout.blockToolbar!.refresh();layout.floatingMenu!.refresh();expect(layout.floatingMenu?.state().visible).toBe(true);expect(layout.blockToolbar?.state().visible).toBe(false);
+   const button=layout.blockToolbar!.button;layout.dispose();expect(button.isConnected).toBe(false);
+   expect(mountRichBalloonBlockLayout(f.dom).blockToolbar).toBeNull();
+   expect(()=>mountRichBalloonBlockLayout(f.dom,{blockToolbar:null as never})).toThrow(TypeError);
   });
   it(`${mode}: balloon-block preset composes the floating presentations and restores the toolbar`,()=>{
    const f=fixture(mode),layout=mountRichBalloonBlockLayout(f.dom);

@@ -77,7 +77,7 @@ mentionLabel:"الإشارات",mentionLoading:"جارٍ تحميل الاقتر
  // Editor shell (separate block).
  menuBarLabel:"قائمة المحرر",menuEdit:"تحرير",menuInsert:"إدراج",menuFormat:"تنسيق",menuTable:"جدول",
  menuTools:"أدوات",menuHelp:"مساعدة",menuKeyboardShortcuts:"اختصارات لوحة المفاتيح",
- floatingMenuLabel:"إدراج كتلة",toolbarShowMoreItems:"عرض المزيد من العناصر",
+ floatingMenuLabel:"إدراج كتلة",blockToolbarLabel:"إجراءات الكتلة",toolbarShowMoreItems:"عرض المزيد من العناصر",toolbarGroupActive:"يحتوي على خيار مفعّل",toolbarGroupMixed:"يحتوي على خيار مطبّق جزئيًا",
  shortcutHelpTitle:"اختصارات لوحة المفاتيح",shortcutHelpIntro:"الاختصارات النشطة في هذا المحرر.",shortcutHelpClose:"إغلاق",shortcutHelpOr:"أو",shortcutHelpEmpty:"لا توجد اختصارات نشطة.",
  shortcutGroupHistory:"السجل",shortcutGroupFormatting:"تنسيق النص",shortcutGroupBlocks:"الكتل",
  shortcutGroupNavigation:"التنقل والتحديد",shortcutGroupCommands:"الأوامر",shortcutGroupInterface:"واجهة المحرر",
@@ -85,7 +85,7 @@ mentionLabel:"الإشارات",mentionLoading:"جارٍ تحميل الاقتر
  shortcutSelectAll:"تحديد الكل",shortcutHardBreak:"سطر جديد داخل الكتلة",shortcutExitCode:"الخروج من الكتلة البرمجية",
  shortcutAlignLeft:"محاذاة لليسار",shortcutAlignCenter:"توسيط",shortcutAlignRight:"محاذاة لليمين",shortcutAlignJustify:"ضبط",
  shortcutFlowBefore:"الانتقال قبل الكائن المجاور",shortcutFlowAfter:"الانتقال بعد الكائن المجاور",
- shortcutFocusToolbar:"نقل التركيز إلى شريط الأدوات العائم",shortcutFocusEditorToolbar:"نقل التركيز إلى شريط أدوات المحرر",shortcutFocusBlockMenu:"نقل التركيز إلى قائمة الكتل في السطر الفارغ",shortcutContextMenu:"فتح قائمة السياق",shortcutFocusMenuBar:"نقل التركيز إلى شريط القوائم",
+ shortcutFocusToolbar:"نقل التركيز إلى شريط الأدوات العائم",shortcutFocusEditorToolbar:"نقل التركيز إلى شريط أدوات المحرر",shortcutFocusBlockMenu:"نقل التركيز إلى قائمة الكتل في السطر الفارغ",shortcutFocusBlockToolbar:"نقل التركيز إلى شريط إجراءات الكتلة",shortcutContextMenu:"فتح قائمة السياق",shortcutFocusMenuBar:"نقل التركيز إلى شريط القوائم",
  shortcutOpenHelp:"عرض اختصارات لوحة المفاتيح",shortcutLeaveUi:"إغلاق قائمة أو مربع حوار والعودة إلى النص",shortcutMoveBlockUp:"نقل الكتلة لأعلى",shortcutMoveBlockDown:"نقل الكتلة لأسفل",
  keyControl:"Ctrl",keyCommand:"Command",keyAlt:"Alt",keyOption:"Option",keyShift:"Shift",
  specialCharactersSearch:"البحث عن الرموز",specialCharactersCategory:"الفئة",specialCharactersAll:"كل الفئات",specialCharactersGrid:"رموز خاصة",

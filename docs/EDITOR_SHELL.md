@@ -200,6 +200,48 @@ of block controls beside the caret of an **empty paragraph**:
   under right-to-left chrome), vertically centred on the line, clamped to the
   viewport; an empty block without a caret rectangle uses its first line.
 
+## Block toolbar
+
+`mountRichBlockToolbar(host, options)` (`mountBlockToolbar` in `@breditor/editor`
+and `@breditor/editor/collaboration`, `mountSharedBlockToolbar` in
+`@breditor/collaboration`) is the adjacent block command surface of the
+balloon-block layout (CKEditor's block toolbar). A small labelled button
+(`[data-breditor-block-toolbar-button]`, accessible name **Block actions**,
+catalog key `blockToolbarLabel`) follows the block that holds a collapsed caret
+and opens a `role="toolbar"` popup of block controls.
+
+- **Controls.** `controls` lists admitted control ids in order (unknown ids
+  reject at mount); the default is `richBlockToolbarDefaults` filtered to the
+  admitted toolbar (paragraph types, lists, quotes, code block, indent and block
+  layout). Each item is the borrowed toolbar widget, so it shows the same
+  Rust-derived state, runs the same single command (one Undo step) and returns
+  focus to the text. `hideDisabled` (default `true`) hides disabled controls;
+  with `false` they stay listed in order, disabled and skipped by the arrows, and
+  a press makes no edit.
+- **When it shows.** Only while the editor (or the block toolbar) has focus,
+  the editor is writable and not composing, the selection is a caret, and at
+  least one listed control is enabled. A non-collapsed text range belongs to the
+  selection toolbar. When the empty-line block menu is mounted, an empty
+  paragraph belongs to it, so the two never show together. `state().block`
+  names the block (`data-rich-text` / `data-rich-block`) the button stands for.
+- **Placement.** `position: fixed` beside the block's first line on its
+  inline-start side (inline-end side under right-to-left chrome), clamped to the
+  viewport; the popup opens below the button, or above it near the bottom edge.
+- **Keyboard.** Alt+F10 in the text opens it on its first enabled control while
+  the button is visible (registered as `ui:block-toolbar`, "Move focus to the
+  block actions toolbar", catalog key `shortcutFocusBlockToolbar`). In the
+  popup, Left/Right (mirrored for right-to-left chrome), Home and End rove;
+  Escape closes it and returns focus (and the Rust selection) to the text.
+  The button is not a Tab stop (`tabindex="-1"`), like the other floating
+  surfaces.
+- **Pointer.** Pressing the button does not move focus out of the text; a click
+  opens (or closes) the popup and focuses its first enabled control.
+- **Lifecycle.** The popup closes when a command returns focus to the text,
+  when the caret moves to another block (its controls would otherwise act on a
+  block it was not opened for), and when focus leaves both the text and the
+  toolbar. `dispose()` removes the button, the popup and its shortcut entries
+  and returns focus to the text when it was inside.
+
 ## Balloon and balloon-block layouts
 
 Breditor does not add editor types: a layout is a composition of the existing
@@ -210,12 +252,14 @@ presentations around the same coordinator.
 | Classic | The coordinator's fixed toolbar (default), optionally with the menu bar |
 | Decoupled | `toolbarContainer` / `mountToolbar(container)` ([External toolbar container](#external-toolbar-container-decoupled-layout)), optionally the menu bar in any `container` |
 | Balloon | `mountSelectionToolbar` + hide the fixed toolbar |
-| Balloon block | Balloon + `mountFloatingMenu` (empty lines) + the block drag handle (`mountRichBlockDrag` / `mountSharedBlockDrag`) for the per-block handle |
+| Balloon block | Balloon + `mountFloatingMenu` (empty lines) + `mountBlockToolbar` (non-empty blocks) + the block drag handle (`mountRichBlockDrag` / `mountSharedBlockDrag`) for the per-block handle |
 | Inline | The fixed toolbar or menu bar mounted into a host container shown on focus |
 
 `mountRichBalloonBlockLayout(host, options)` is the small preset: it mounts the
 selection toolbar, the block menu and the shortcut help (each can be `false` or
-receive its options) and hides the fixed toolbar (`hideToolbar`, default
+receive its options), and the [block toolbar](#block-toolbar) when
+`blockToolbar` is `true` or its options (default `false`, so existing layouts
+are unchanged; `layout.blockToolbar` is then `null`), and hides the fixed toolbar (`hideToolbar`, default
 `true`; controls stay admitted and keyboard shortcuts keep working). `dispose()`
 disposes what it mounted and restores the toolbar's `hidden` state. The drag
 handle stays a separate mount because it needs the coordinator itself

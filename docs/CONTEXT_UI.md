@@ -97,8 +97,8 @@ so toolbar styles apply), `label`, `onError`; the menu also takes `hideDisabled`
 
 ## Editor shell
 
-The menu bar, keyboard shortcut help dialog and empty-line block menu
-([EDITOR_SHELL.md](EDITOR_SHELL.md)) are built on this same host port. The
+The menu bar, keyboard shortcut help dialog, empty-line block menu and block
+toolbar ([EDITOR_SHELL.md](EDITOR_SHELL.md)) are built on this same host port. The
 selection toolbar and context menu register their chords (Alt+F10, Shift+F10,
 the Menu key, Escape) in the editor's read-only shortcut registry while mounted,
 so the help dialog lists them.
@@ -116,8 +116,9 @@ editor root (decoupled layout: `toolbarContainer`, `mountToolbar(container)`,
 `BreditorToolbarSlot`; see
 [EDITOR_SHELL.md](EDITOR_SHELL.md#external-toolbar-container-decoupled-layout)).
 That moves the coordinator's own toolbar element, so the contextual UI keeps
-borrowing the same widgets. While the selection toolbar is visible it keeps
-Alt+F10; otherwise Alt+F10 reaches the external toolbar.
+borrowing the same widgets. While the selection toolbar, the empty-line block
+menu or the block toolbar is visible it keeps Alt+F10; otherwise Alt+F10 reaches
+the external toolbar.
 
 ## Teardown
 
@@ -132,6 +133,10 @@ lease so a new instance can mount. Disposing the editor disposes both surfaces.
 - Geometry is read from the DOM selection range; when the browser exposes no rect
   the focused block or the surface rectangle is used.
 - Verified with jsdom contract tests for local and shared coordinators
-  (`packages/breditor-editor/tests/context_ui_contract.test.ts`); real-browser
-  geometry, screen-reader announcement and IME behavior are not yet covered by
-  Playwright acceptance.
+  (`packages/breditor-editor/tests/context_ui_contract.test.ts`,
+  `editor_shell_contract.test.ts`) and Playwright specs over real Wasm owners in
+  Chromium, Firefox and WebKit (`experiments/rich-browser/editor-shell.spec.mjs`,
+  `toolbar-layout.spec.mjs`, `experiments/shared-browser/editor-shell.spec.mjs`).
+  Accessible names, roles, states and descriptions are checked through
+  Playwright's accessibility queries; testing with screen readers by outside
+  people is outside the approved V1 scope.
