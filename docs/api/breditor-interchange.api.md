@@ -10,6 +10,11 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - ClipboardTransfer
 - EmailHtmlOptions
 - EmailHtmlPreset
+- EmailProfile
+- EmailProfileDiagnostic
+- EmailProfileFeature
+- EmailProfileOptions
+- EmailProfileResult
 - HtmlImportLimitName
 - HtmlImportLimitOptions
 - HtmlImportLimits
@@ -33,8 +38,11 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - ResolvedEmailPreset
 - RichInterchange
 - TruncatingLimitLossCode
+- createEmailProfile
 - createRichInterchange
 - emailHtmlLimits (= emailLimits)
+- emailProfileFeatures
+- emailUnsupportedFeatures
 - exportEmailHtml
 - exportHtmlPage
 - htmlImportLimitBounds
@@ -93,6 +101,22 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - epubLimits
 - exportEpub
 - exportEpubWithImages
+
+### `@breditor/interchange/odt`
+
+- OdtAsyncExportOptions
+- OdtErrorCode
+- OdtExportOptions
+- OdtImageBinding
+- OdtLoss
+- OdtLossCode
+- OdtResult
+- exportOdt
+- exportOdtWithImages
+- odtContentType
+- odtContractV1
+- odtImageBindings
+- odtLimits (= docxLimits)
 
 ### `@breditor/interchange/portable-html`
 
@@ -282,6 +306,60 @@ interface EmailHtmlPreset {
     readonly contentBackground?: string;
     readonly preheader?: string;
 }
+```
+
+### EmailProfile
+
+```ts
+interface EmailProfile {
+    readonly format: "breditor/email-profile";
+    readonly formatVersion: 1;
+    readonly layout: ResolvedEmailPreset;
+    readonly features: Readonly<Record<EmailProfileFeature, boolean>>;
+    readonly safeStyles: readonly string[];
+    readonly controls: readonly string[];
+    readonly exports: readonly ["fragment", "page"];
+    exportHtml(owner: InterchangeOwner, clipboardJson: string, page?: HtmlPageMetadata): InterchangeResult<string>;
+}
+```
+
+### EmailProfileDiagnostic
+
+```ts
+interface EmailProfileDiagnostic {
+    readonly code: "unknown-option" | "unsupported-feature" | "invalid-value";
+    readonly path: string;
+    readonly message: string;
+}
+```
+
+### EmailProfileFeature
+
+```ts
+type EmailProfileFeature = keyof typeof emailProfileFeatures;
+```
+
+### EmailProfileOptions
+
+```ts
+interface EmailProfileOptions {
+    readonly preset?: EmailHtmlPreset;
+    readonly features?: Readonly<Record<string, boolean>>;
+    readonly exportImage?: (asset: ImportedAsset) => string | undefined;
+}
+```
+
+### EmailProfileResult
+
+```ts
+type EmailProfileResult = Readonly<{
+    ok: true;
+    profile: EmailProfile;
+    diagnostics: readonly [];
+}> | Readonly<{
+    ok: false;
+    diagnostics: readonly EmailProfileDiagnostic[];
+}>;
 ```
 
 ### EpubAsyncExportOptions
@@ -559,6 +637,65 @@ interface MarkdownExportOptions {
 }
 ```
 
+### OdtAsyncExportOptions
+
+```ts
+interface OdtAsyncExportOptions extends Omit<OdtExportOptions, "image"> {
+    readonly loadImage?: (binding: OdtImageBinding) => Promise<Uint8Array | ArrayBuffer | Blob | undefined> | Uint8Array | ArrayBuffer | Blob | undefined;
+}
+```
+
+### OdtErrorCode
+
+```ts
+type OdtErrorCode = "invalid-source" | "resource-limit" | "asset-policy";
+```
+
+### OdtExportOptions
+
+```ts
+interface OdtExportOptions {
+    readonly image?: (binding: OdtImageBinding) => Uint8Array | undefined;
+    readonly title?: string;
+    readonly language?: string;
+    readonly pageSize?: "letter" | "a4";
+}
+```
+
+### OdtImageBinding
+
+```ts
+type OdtImageBinding = DocxImageBinding;
+```
+
+### OdtLoss
+
+```ts
+type OdtLoss = DocxLoss & {
+    readonly code: OdtLossCode;
+};
+```
+
+### OdtLossCode
+
+```ts
+type OdtLossCode = Exclude<DocxLossCode, "contents-entry">;
+```
+
+### OdtResult
+
+```ts
+type OdtResult<T> = Readonly<{
+    ok: true;
+    value: T;
+    losses: readonly OdtLoss[];
+}> | Readonly<{
+    ok: false;
+    error: OdtErrorCode;
+    losses: readonly OdtLoss[];
+}>;
+```
+
 ### PortableHtmlDocumentOwner
 
 ```ts
@@ -646,6 +783,12 @@ type TruncatingLimitLossCode = "resource-limit-attributes" | "resource-limit-att
 interface XmlDocumentSource {
     documentJson(): string;
 }
+```
+
+### createEmailProfile
+
+```ts
+function createEmailProfile(options?: EmailProfileOptions): EmailProfileResult;
 ```
 
 ### createRichInterchange
@@ -754,6 +897,40 @@ const emailLimits: Readonly<{
 }>;
 ```
 
+### emailProfileFeatures
+
+```ts
+const emailProfileFeatures: Readonly<{
+    readonly headings: true;
+    readonly lists: true;
+    readonly taskLists: true;
+    readonly quotes: true;
+    readonly codeBlocks: true;
+    readonly rules: true;
+    readonly tables: true;
+    readonly images: true;
+    readonly links: true;
+    readonly bold: true;
+    readonly italic: true;
+    readonly underline: true;
+    readonly strike: true;
+    readonly inlineCode: true;
+    readonly subscript: true;
+    readonly superscript: true;
+    readonly textColor: true;
+    readonly backgroundColor: true;
+    readonly textSize: true;
+    readonly fontFamily: false;
+    readonly alignment: true;
+}>;
+```
+
+### emailUnsupportedFeatures
+
+```ts
+const emailUnsupportedFeatures: readonly string[];
+```
+
 ### epubContentType
 
 ```ts
@@ -838,6 +1015,18 @@ function exportEpubWithImages(documentJson: string, options: EpubAsyncExportOpti
 function exportHtmlPage(owner: InterchangeOwner, clipboardJson: string, metadata: HtmlPageMetadata, options?: Pick<InterchangeOptions, "exportImage">): InterchangeResult<string>;
 ```
 
+### exportOdt
+
+```ts
+function exportOdt(documentJson: string, options?: OdtExportOptions): OdtResult<Uint8Array>;
+```
+
+### exportOdtWithImages
+
+```ts
+function exportOdtWithImages(documentJson: string, options?: OdtAsyncExportOptions): Promise<OdtResult<Uint8Array>>;
+```
+
 ### exportPortableHtml
 
 ```ts
@@ -917,6 +1106,28 @@ const markdownContentsLimits: Readonly<{
     labelUnits: 512;
     titleChars: 256;
 }>;
+```
+
+### odtContentType
+
+```ts
+const odtContentType = "application/vnd.oasis.opendocument.text";
+```
+
+### odtContractV1
+
+```ts
+const odtContractV1: Readonly<{
+    readonly version: 1;
+    readonly format: "odf-1.3-text";
+    readonly zip: "store-only-fixed-timestamp-v1";
+}>;
+```
+
+### odtImageBindings
+
+```ts
+function odtImageBindings(documentJson: string): OdtResult<readonly OdtImageBinding[]>;
 ```
 
 ### portableHtmlRasterLimits

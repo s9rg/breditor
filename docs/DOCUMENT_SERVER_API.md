@@ -162,6 +162,8 @@ is off by default; see [Isolated decode](#isolated-decode).
 | PUT | `/documents/v1/rooms/{room}/service-access` | owner | `{ "editor": bool }` grants/revokes the service principal |
 | GET | `/documents/v1/rooms/{room}/members` | Reader | the owner and current grants ([Members](#members)) |
 | PUT | `/documents/v1/rooms/{room}/members/{principal}` | owner | `{ "role": "editor"\|"reader"\|null }` grants, changes or revokes a role |
+| GET | `/documents/v1/rooms/{room}/members/{principal}/restriction` | owner or that member | the member's room-authority restricted-editing policy (`policy`: canonical `breditor/rich-restricted-policy` V1 or `null`) |
+| PUT | `/documents/v1/rooms/{room}/members/{principal}/restriction` | owner | `{ "policy": {...}\|null }` restricts the member to editable regions or lifts it; fences its live leases ([Restricted editing](RESTRICTED_EDITING.md#room-authority-relay-enforcement)) |
 | POST | `/documents/v1/rooms/{room}/injections` | injector + Editor | server-side content injection |
 | GET | `/documents/v1/usage` | any account | the caller's tenant limits, usage and refusal counters ([Tenant quotas](#tenant-quotas)) |
 | GET | `/documents/v1/tenants/usage` | `administrators` | the same for every configured or active tenant |

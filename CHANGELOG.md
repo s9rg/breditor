@@ -14,6 +14,48 @@ its durable formats and Wasm transport.
   Chrome drill (`supported-history-limits.spec.mjs`) qualifies the client
   policy up to the archive bound.
 
+- Add `@breditor/interchange/odt`: a dependency-free, deterministic
+  OpenDocument Text (ODF 1.3) exporter with the DOCX writer's fidelity map,
+  bounds and loss codes, host images and synchronous or asynchronous image
+  loading. DOCX import is now also verified through real native Wasm
+  admission in Chromium, Firefox and WebKit.
+  [ODT export](docs/DOCUMENT_CONVERSION.md#odt-export)
+- Dragging a text selection that crosses containers now moves it instead of
+  only copying it, for example the tail of a quote together with the start of
+  the paragraph after it. The source is deleted exactly as Delete deletes that
+  selection: both boundary blocks are trimmed in place, wholly covered blocks
+  are removed, and a retained cell, body or list item that would be left without
+  its paragraph gets a fresh empty one. It is still one Undo step, locally (one
+  native `dropGeneralText` command) and in shared editors (one guarded batch of
+  existing commands that peers and journals already understand). Owners report
+  the capability as drop version 2: local `generalTextDropVersion()`, shared
+  `general_text_drop_version()` and `SharedRichEditor.supportsCrossContainerTextMove()`.
+  [Inline drag](docs/INLINE_DRAG.md#multi-block-drops)
+- Record the opt-in rich local autosave workflow as qualified on installed
+  artifacts: the V1 ledger cites the installed native Chrome autosave records
+  alongside the three-engine installed run; re-running them on the exact
+  release-candidate artifacts belongs to the final RC gate.
+- Enforce restricted editing as room authority on the reference relay. The
+  owner assigns a per-account `breditor/rich-restricted-policy`
+  (`Room::restrict_editing`, `PUT /documents/v1/rooms/{room}/members/{principal}/restriction`),
+  recorded durably and ordered with accepted groups. Every writer group and
+  accepted suggestion effect of that account that would change protected
+  content is refused whole before it is stored (`group_rejected`, reason
+  `restricted`), and a policy change fences the account's live leases.
+  `PreparedWriterGroup::admitted_by_restricted_policy` exposes the same native
+  rule to other authorities. [Restricted editing](docs/RESTRICTED_EDITING.md#room-authority-relay-enforcement)
+
+- Add source-view editor aids: inert syntax highlighting and an accessible
+  tag-completion list (`editorAids` on `mountSourceView` and the source
+  toolbar controls), a modal source dialog (`openSourceDialog`) with focus
+  return, and one-step Apply for lossless drafts (`oneStepApply`).
+  [HTML source view](docs/HTML_SOURCE_VIEW.md#editor-aids)
+- Add `createEmailProfile`, the email editor setup helper: it validates the
+  layout preset and content features, publishes the effective capabilities,
+  safe inline styles and standard toolbar control ids, binds an export that
+  applies the profile as output policy, and returns specific diagnostics for
+  unknown, invalid and email-unsupported options.
+  [Email profile](docs/RICH_INTERCHANGE.md#email-profile)
 - Add rich language V6 (docs/RICH_LANGUAGE_V6.md), explicitly selected with
   `richLanguage: 6` locally (`compileStandardRichProfileV6`,
   `createLocalProfileV6`, bootstrap format 11, `createRichToolbarV6`): V5 plus

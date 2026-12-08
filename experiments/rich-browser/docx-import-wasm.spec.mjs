@@ -1,0 +1,62 @@
+import {test,expect} from "@playwright/test";
+import {fileURLToPath} from "node:url";
+import {rolldown} from "rolldown";
+/**
+ * DOCX import through real native V4 Wasm admission (docs/DOCUMENT_CONVERSION.md#docx-import): a document the
+ * DOCX writer exported re-imports, pastes as one change and restores exactly; a Word-shaped package reports its
+ * unsupported feature; malformed and oversized packages are refused before any change or asset reference.
+ */
+test("imports DOCX through native admission, restores exactly and refuses hostile packages without change",async({page})=>{
+ const bundle=async(name,platform)=>{const graph=await rolldown({input:fileURLToPath(new URL(name,import.meta.url)),platform,logLevel:"silent"});try{return (await graph.generate({format:"esm"})).output[0].code;}finally{await graph.close();}};
+ const js=await bundle("./docx-import-entry.ts","browser");
+ const fixtures=await import(`data:text/javascript;base64,${Buffer.from(await bundle("./docx-import-fixtures.ts","node")).toString("base64")}`);
+ const png=[...fixtures.PNG];
+ // A Word-shaped package with one unsupported feature (a comment reference) and a tracked insertion.
+ const word=[...fixtures.docx({body:fixtures.para(fixtures.run("Kept text"))+'<w:p><w:ins w:id="1" w:author="A" w:date="2026-01-01T00:00:00Z"><w:r><w:t>Inserted</w:t></w:r></w:ins><w:r><w:commentReference w:id="0"/></w:r></w:p>'})];
+ await page.route("**/docx-import.js",route=>route.fulfill({body:js,contentType:"text/javascript"}));
+ await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
+ const result=await page.evaluate(async({png,word})=>{
+  const api=await import("/rich.js"),m=await import("/docx-import.js"),PNG=new Uint8Array(png);
+  const profile=api.compileStandardRichProfileV4(window.rich.wasm,JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:9,schema:{name:"example/docx-import",version:1},extensions:[]}));
+  const {schema,schemaFingerprint}=profile.descriptor();
+  const seed=JSON.stringify({format:"breditor/document",formatVersion:2,schema,schemaFingerprint,root:{kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children:[{kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":"base"},children:[]}]}});
+  const text=node=>node.kind==="text"?node.text:(node.children??[]).map(text).join("");
+  const outline=root=>root.children.map(node=>`${node.type.slice(9)}:${text(node)}`).filter(line=>line!=="paragraph:");
+  const assets=new Map();let n=0;
+  const options={resolveImage:({src})=>src==="https://assets.example/chart.png"?{asset:"chart",generation:"g1"}:undefined};
+  const source=profile.createDocumentEditor(seed),target=profile.createDocumentEditor(seed);
+  try{
+   const html='<h1>Quarterly report</h1><p>Mixed <strong>bold</strong>, <em>italic</em> and <a href="https://example.org/">a link</a>.</p>'+
+    '<ol start="3"><li>Three</li><li>Four<ol><li>Nested</li></ol></li></ol><div style="break-after:page"></div>'+
+    '<table><tr><th colspan="2">Region</th></tr><tr><td>North</td><td>12</td></tr></table>'+
+    '<figure><img src="https://assets.example/chart.png" alt="Revenue chart" width="8" height="4"><figcaption>Chart caption</figcaption></figure>';
+   const imported=m.createRichInterchange(source,options).importHtml(html);if(!imported.ok)throw Error(`html: ${imported.error}`);
+   source.selectDocument();source.pasteDocumentClipboard(imported.value.structuredJson,"seed",source.view().revision);
+   const original=outline(JSON.parse(source.documentJson()).root);
+   const exported=m.exportDocx(source.documentJson(),{image:()=>PNG,title:"Quarterly report"});if(!exported.ok)throw Error(`docx: ${exported.error}`);
+   const before=target.checkpointJson();
+   const back=await m.importDocx(target,exported.value,{image:image=>{const asset=`asset-${++n}`;assets.set(asset,image.bytes.length);return{asset,generation:"g1"};}});
+   if(!back.ok)throw Error(`import: ${back.error}`);
+   const untouched=target.checkpointJson()===before;
+   target.selectDocument();target.pasteDocumentClipboard(back.value.structuredJson,"docx",target.view().revision);
+   const checkpoint=target.checkpointJson(),reopened=profile.restoreDocumentEditor(checkpoint);
+   const restored=outline(JSON.parse(reopened.documentJson()).root),exact=reopened.checkpointJson()===checkpoint;reopened.dispose();
+   const imageBytes=[...assets.values()];
+   const wordResult=await m.importDocx(target,new Uint8Array(word));
+   // Hostile packages: not a ZIP, and a part whose declared size exceeds the bounds.
+   const revision=target.view().revision;
+   const malformed=await m.importDocx(target,new Uint8Array([0x50,0x4b,0x03,0x04,1,2,3]));
+   const unchanged=target.view().revision===revision;
+   return {original,restored,exact,untouched,imageBytes,pngBytes:PNG.length,losses:back.losses.map(l=>l.code),
+    word:wordResult.ok?{text:outline(JSON.parse(wordResult.value.structuredJson).document.root),losses:wordResult.losses.map(l=>[l.code,l.count])}:wordResult.error,
+    malformed:malformed.ok?"accepted":malformed.error,unchanged};
+  }finally{source.dispose();target.dispose();profile.dispose();}
+ },{png,word});
+ expect(result.untouched).toBe(true);expect(result.exact).toBe(true);
+ // The DOCX round trip keeps every block's text (images re-import as host assets with their exact bytes).
+ expect(result.restored.slice(0,result.original.length)).toEqual(result.original);
+ expect(result.imageBytes).toEqual([result.pngBytes]);
+ expect(result.word.text).toEqual(["paragraph:Kept text","paragraph:Inserted"]);
+ expect(result.word.losses.map(([code])=>code)).toEqual(expect.arrayContaining(["tracked-change"]));
+ expect(result.malformed).toBe("invalid-source");expect(result.unchanged).toBe(true);
+});

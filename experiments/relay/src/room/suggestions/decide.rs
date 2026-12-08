@@ -108,6 +108,8 @@ impl Room {
             DecisionPreparation::New(effect) => {
                 if let Some(effect) = &effect {
                     check_assets(&effect.receiver)?;
+                    // A restricted reviewer cannot accept an effect on protected content.
+                    self.check_restricted_group(principal, &effect.receiver)?;
                 }
                 let metadata = effect.as_ref().map(|prepared| prepared.effect.clone());
                 let frame = effect.as_ref().map(|prepared| prepared.frame.clone());
