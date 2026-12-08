@@ -234,6 +234,9 @@ concerns how editors present it:
 - The title renders as `h1[data-document-title]`. It carries
   `aria-roledescription` from the UI string `documentTitleRole` ("Document
   title"), so assistive technology tells it apart from a body level-1 heading.
+  It stays a level-1 heading for heading navigation, but screen readers that
+  honour role descriptions speak "Document title" in place of "heading", so the
+  level may not be announced for the title; body headings are unchanged.
 - An empty title shows the localized `documentTitlePlaceholder` as CSS
   generated content and also gets it as its `aria-label`, because generated
   content is not a reliable accessible name. Typing removes the label, so the
@@ -245,9 +248,10 @@ concerns how editors present it:
   (with its placeholder) or the restored text exactly.
 
 `experiments/rich-browser/document-title-field.spec.mjs` checks these in
-Chromium, Firefox and WebKit over the real V6 owner; shared editors use the
-same renderer (`experiments/shared-browser/v6-document-title.spec.mjs` covers
-shared editing).
+Chromium, Firefox and WebKit over the real V6 owner. Shared editors render the
+title with the same module, so they get the same attributes, but no shared
+browser test asserts them; `experiments/shared-browser/v6-document-title.spec.mjs`
+covers shared title editing.
 
 ## Not included
 
