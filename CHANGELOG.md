@@ -19,6 +19,13 @@ its durable formats and Wasm transport.
   Style, as the one-shot plain-text paste escape for automatic Markdown
   detection; the Markdown paste spec now pastes through the real system
   clipboard in Chromium, Firefox and WebKit.
+- Keep the reference document server's automatic version snapshot trigger
+  across restarts. The baseline now comes from durable log order (the newest
+  `Automatic snapshot`, or catalog enabling), so changes pending at shutdown
+  are still counted and are snapshotted at most `afterSeconds` after start, or
+  at once when they already reach `afterChanges`. Removing the policy stops new
+  automatic entries and leaves retained ones unchanged.
+  [Document server API](docs/DOCUMENT_SERVER_API.md)
 - Search Replace All now refuses a mixed protected/editable request as a
   whole: when any result touches a footnote anchor or would inherit a mention or
   footnote format, local and shared Replace All fail with
