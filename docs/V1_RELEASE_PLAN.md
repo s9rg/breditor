@@ -27,16 +27,19 @@ As of the ledger review on 2026-12-01 (`c7f5e4c`):
   `release-ci` passed on 2026-12-08: all 855 engineering stages have passing
   runs on candidate `f715175`.
 - **Gates open (7 of 12):**
-  - `compatibility`: an approved V1 source API surface, plus shared upgrade and
-    rollback routes. Historical fixtures for ABI 2 to 4 and earlier languages and
+  - `compatibility`: the V1 source API surface was approved on 2026-12-07.
+    The pinned shared input-rule reader and the shared upgrade and rollback
+    routes remain. Historical fixtures for ABI 2 to 4 and earlier languages and
     journals already restore or refuse on purpose.
   - `browser-reliability`: a supported-environment policy or a fix for the
     historical WebKit initial-projection fault, plus repeated native Safari
     sessions.
   - `accessibility-input-mobile`: the automated keyboard, accessibility-tree,
     composition and emulated-touch checks on the final integrated artifact.
-  - `performance-and-size`: approved supported sizes and memory budgets on
-    named hardware. Measurements exist; the budgets are not approved.
+  - `performance-and-size`: latency and memory budgets on named hardware were
+    approved on 2026-12-07 ([approved budgets](SIZE_BUDGETS.md#approved-v1-performance-budgets)).
+    Runs at the remaining supported limits and the final candidate
+    measurements remain.
   - `public-relay-hardening`: TLS, identity and tenant integration, quotas,
     containment and deployment tests for a public relay.
   - `storage-lifecycle`: a supported document lifetime, log rotation, asset

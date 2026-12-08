@@ -1,6 +1,7 @@
 # V1 source API review inventory
 
-> **Frozen.** The routes below are the V1 public API. Their declaration shapes
+> **Approved and frozen.** The project owner approved this surface as the V1
+> public API on 2026-12-07. The routes below are the V1 public API. Their declaration shapes
 > are snapshotted in [`docs/api/`](api) and governed by the
 > [API change policy](API_CHANGE_POLICY.md). `npm run check:api` regenerates
 > and checks the snapshots together with the name inventories described here.
@@ -8,10 +9,11 @@
 The [installed source inventory](../scripts/fixtures/editor-consumer/source-boundary.json)
 records the `@breditor/browser` and `@breditor/editor` package routes, their
 declared resolution conditions, runtime export names, and TypeScript-only
-export names. It is a candidate review baseline. The [compatibility
-policy](COMPATIBILITY.md) defines existing release promises. A V1 decision must
-approve the intended support surface and the change policy for each included
-route.
+export names. It is the approved V1 baseline. The [compatibility
+policy](COMPATIBILITY.md) defines the release promises, and the
+[API change policy](API_CHANGE_POLICY.md) governs every included route. Any
+change to the inventory or the declaration snapshots needs review under that
+policy.
 
 - `@breditor/browser` is the existing framework-neutral application entry.
   Its advanced, presentation and autosave subpaths appear separately in the

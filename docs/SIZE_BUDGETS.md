@@ -11,6 +11,47 @@ Content limits (document size, tables, images, history and peers) and their
 refusal codes are separate from these download and latency budgets. See
 [SUPPORTED_LIMITS.md](SUPPORTED_LIMITS.md).
 
+## Approved V1 performance budgets
+
+Approved by the project owner on 2026-12-07. These budgets are set from the
+measurements recorded below, with headroom. The supported content sizes are
+the ones in [SUPPORTED_LIMITS.md](SUPPORTED_LIMITS.md), and the download
+ceilings are the existing default-package ceilings. Neither is raised by this
+approval. A V1 candidate must stay within every budget on the named reference
+hardware. A regression past a budget blocks the release candidate unless a
+later approval changes it.
+
+Reference hardware and browsers:
+
+- **Desktop:** Apple M1 Pro, Chromium 151 / Chrome 158, Firefox 153 and
+  WebKit 26.5.
+- **Hosted:** a four-vCPU x86-64 Linux GitHub runner (AMD EPYC or Intel
+  Xeon), with the same pinned Playwright engines.
+
+| Workload | Budget | Measured (basis) |
+|---|---|---|
+| Typing, paste and Undo p95 in a paragraph document up to 64 KB, all engines | ≤ 50 ms | ≤ 17 ms (hosted run 46485188421) |
+| Typing and Undo p95 in a 1,024-cell table document, Chromium | ≤ 120 ms | 86 ms hosted, 42–45 ms M1 Pro |
+| Typing and Undo p95 in a 1,024-cell table document, Firefox and WebKit | ≤ 300 ms | 190 / 204 ms hosted; Firefox paste Undo 187 ms on M1 Pro |
+| Local image admission through IndexedDB flush (≤ 10 MiB raster) | ≤ 300 ms | 62–170 ms |
+| Offline replay and exact rendering after reconnect (four-peer raster case) | ≤ 3 s | 0.74–1.69 s |
+| Relay restart through document convergence | ≤ 1 s | 0.19–0.48 s |
+| Native relay cold start with the saturated 129-file WAL fixture | ≤ 250 ms | 60.7 ms |
+| 30-minute local session, ordinary multi-paragraph document: peak Wasm linear memory | ≤ 16 MiB | 5.19 MiB |
+| 30-minute local session, ordinary document: peak used JavaScript heap | ≤ 16 MiB | 6.84 MiB |
+| 30-minute local session, near-limit (1 MiB) single text leaf: Wasm linear memory | ≤ 160 MiB | 114.69 MiB |
+| 30-minute local session, near-limit single text leaf: peak renderer RSS | ≤ 512 MiB | 404.31 MiB |
+| Shared 160-cycle generation soak: peak sampled renderer RSS | ≤ 1,024 MiB | 632–839 MiB |
+| Shared 160-cycle generation soak: Wasm linear memory after close | ≤ 256 MiB | 218–224.9 MiB |
+| Shared 160-cycle generation soak with ten exact reopens, hosted runner | ≤ 480 s | 289.6–346.2 s |
+| Editor errors during any long-session or soak run | 0 | 0 |
+
+A measurement that only exists in one engine does not establish the budget in
+the others. The release-candidate tier must measure each budget on the exact
+candidate artifacts. Workloads at the remaining supported limits (for example
+8 MiB of text and the 10,000 property-value table in every engine) need
+recorded runs before the `performance-and-size` gate passes.
+
 The reference application had grown to 228,193 gzip bytes, over its 225,000
 budget. Language direction tables (#420) added 2,394 bytes and the shared
 link policy (#421) added 1,183. The fixed showcase build now recovers the
