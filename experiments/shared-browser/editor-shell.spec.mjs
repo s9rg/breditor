@@ -32,7 +32,10 @@ test("a menu bar command is one guarded shared dispatch: one publication, one Un
  const after=await page.evaluate(async()=>{const t=window.shellTest;await t.synchronize();const intro=JSON.parse(t.b.documentJson()).root.children[0].children;
   return {publications:t.publications,depth:t.a.view().undoDepth,active:t.active(),peer:intro.map(c=>[c.text,c.formats.length]),same:t.a.documentJson()===t.b.documentJson(),errors:t.errors};});
  expect(after).toEqual({publications:["local"],depth:depth+1,active:"surface",peer:[["Intro",1],[" text",0]],same:true,errors:[]});
- await expect(page.locator('#a [data-shared-action="bold"]').first()).toHaveAttribute("aria-pressed","true");
+ // The toolbar button states the toggle as aria-pressed; the menu bar's item, a menuitemcheckbox, as aria-checked only.
+ await expect(page.locator('#a .breditor-shared-toolbar [data-shared-action="bold"]')).toHaveAttribute("aria-pressed","true");
+ const item=page.locator('#a [data-breditor-menubar] [data-shared-action="bold"]');
+ await expect(item).toHaveAttribute("aria-checked","true");await expect(item).not.toHaveAttribute("aria-pressed",/.*/);
  const undone=await page.evaluate(async()=>{const t=window.shellTest;t.a.undo();await t.synchronize();return {peer:JSON.parse(t.b.documentJson()).root.children[0].children.map(c=>[c.text,c.formats.length]),publications:t.publications};});
  expect(undone).toEqual({peer:[["Intro text",0]],publications:["local","local"]});
 });

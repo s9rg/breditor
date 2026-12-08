@@ -19,6 +19,13 @@ const leases=new WeakMap<HTMLElement,Set<Kind>>();
 /** @internal Whether this editor currently has the given contextual presentation mounted. */
 export function contextUiMounted(surface:HTMLElement,kind:Kind):boolean{return leases.get(surface)?.has(kind)===true;}
 const GAP=8;
+/** @internal Menu semantics for a borrowed widget button. The widget keeps owning its toggle state; from the first
+ * decoration on it writes that state as aria-checked, so a toggle is a menuitemcheckbox and a plain command a menuitem. */
+export function richMenuItemRole(item:HTMLElement):void{
+ item.dataset["breditorStateAttribute"]="aria-checked";
+ const checked=item.getAttribute("aria-checked")??item.getAttribute("aria-pressed");item.removeAttribute("aria-pressed");
+ if(checked===null){item.setAttribute("role","menuitem");item.removeAttribute("aria-checked");}else{item.setAttribute("role","menuitemcheckbox");item.setAttribute("aria-checked",checked);}
+}
 /** @internal */
 export interface Mounted {ui:RichUiLocale;d:Document;element:HTMLElement;views:readonly RichContextControlView[];ids:readonly string[];abort:AbortController;release():void;report(error:unknown):void}
 /** @internal Shared by the editor shell's empty-line block menu. */
@@ -137,9 +144,7 @@ export function mountRichContextMenu(host:RichContextUiHost,options:RichContextM
   for(const view of views){
    const item=itemOf(view),enabled=enabledView(view);view.element.hidden=hideDisabled&&!enabled;item.tabIndex=-1;
    if(item!==view.button){item.setAttribute("role","menuitem");continue;}
-   // The shared widget owns aria-pressed on every refresh; mirror it into menu semantics without taking it over.
-   const pressed=item.getAttribute("aria-pressed");
-   if(pressed===null){item.setAttribute("role","menuitem");item.removeAttribute("aria-checked");}else{item.setAttribute("role","menuitemcheckbox");item.setAttribute("aria-checked",pressed);}
+   richMenuItemRole(item);
   }
  };
  const items=()=>views.filter(view=>!view.element.hidden&&enabledView(view)).map(itemOf);

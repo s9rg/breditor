@@ -95,7 +95,7 @@ test("portable HTML inlines bounded ancestor-scoped stylesheet rules",async({pag
   }finally{host.remove();}
  });
  expect(result).toEqual({inside:"rgb(34, 68, 102)",outside:"rgb(119, 136, 153)",italic:"italic",background:"rgba(0, 0, 0, 0)",
-  styleNodes:0,losses:[{code:"unsupported-style",count:2,effect:"loss"}],unchanged:true});
+  styleNodes:0,losses:[{code:"unsupported-style",count:1,effect:"loss"}],unchanged:true});
  expect(external).toEqual([]);
 });
 
@@ -173,5 +173,6 @@ test("interchange maps image links for the V4 owner only",async({page})=>{
  expect(result.back[0]).toEqual({"breditor/image-href":"https://example.com/x"});
  expect(result.v3).toEqual([{},{}]);
  // V1–V3 conversion is unchanged: the figure anchor falls back and the links are dropped.
- expect(result.v3losses).toEqual([["block-structure",2],["unsafe-link",1],["unsupported-element",1]]);
+ // A stray <figcaption> is an ordinary paragraph (docs/HTML_CSS_POLICY.md).
+ expect(result.v3losses).toEqual([["block-structure",1],["unsafe-link",1]]);
 });
