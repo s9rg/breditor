@@ -319,9 +319,41 @@ keys except `breditor_rich.boundary`, so the list cannot drift. A new native cod
 all five locales in the same change. Three-part feature codes with their own
 catalog strings (`breditor_rich.image_url.*`) are not in `refusals`.
 
-Shared (collaboration) owners report errors as display strings without a stable
-code, and relay or host-adapter codes (`permission_denied`, …) are open-ended;
-neither is part of the shipped `refusals`. Hosts add their own entries by
+### Shared owner refusals
+
+The shared (collaboration) Rust owner throws payload-free English display
+strings across its Wasm boundary. `SharedRichEditor` converts every string
+thrown while it runs a command or publication into a `SharedEditorError` that
+keeps the exact message and adds a stable code (`sharedNativeErrorCode`,
+exported from `@breditor/collaboration` with `sharedNativeErrorCodes`):
+
+| Code | Meaning |
+| --- | --- |
+| `breditor_shared.read_only` | the shared editor is read-only |
+| `breditor_shared.restricted` | the change touches protected content |
+| `breditor_shared.stale` | a stale causal version or review observation |
+| `breditor_shared.selection` | an invalid offset, anchor or unmappable selection |
+| `breditor_shared.request` | a malformed request or other contract violation |
+| `breditor_shared.limit` | a size budget was exceeded |
+| `breditor_shared.move_block` | a refused block move (the typed reason stays in the message) |
+| `breditor_shared.search_query`, `breditor_shared.search_replacement`, `breditor_shared.search_stale` | search refusals |
+| `breditor_shared.replica` | a writer collision or journal replay mismatch |
+| `breditor_shared.refused` | any other shared refusal, for example from a newer runtime |
+
+Codes are chosen by exact message or fixed prefix, never from payload text. The
+messages are pinned by `crates/breditor-collaboration/tests/fixtures/shared-error-messages.json`,
+which a Rust test checks against the owner's display strings and a vitest test
+checks against the classifier, so a changed Rust message cannot silently lose
+its code. Every shipped catalog maps every `breditor_shared.*` code in
+`refusals` (the contract test discovers them like the other native codes), and
+`refusalUnknown` covers a `breditor_shared.*` code it does not know. Errors the
+SDK raises itself keep their existing `SharedEditorError` codes (`read_only`,
+`stale_observation`, `disposed`, …), and non-string failures (a Wasm trap)
+pass through unchanged. Native reads outside commands and publications still
+throw the bare string.
+
+Relay or host-adapter codes (`permission_denied`, …) are open-ended and are not
+part of the shipped `refusals`. Hosts add their own entries by
 spreading: `{...uiDe, refusals: {...uiDe.refusals, permission_denied: "Keine Berechtigung."}}`. Locales and panel refusals are recognized across
 copies of the module (registered symbols), so a locale from one bundle works
 with panels from another.
@@ -337,8 +369,8 @@ with panels from another.
   [SHARED_RICH_V4.md](SHARED_RICH_V4.md).
 - Translations beyond the five [shipped catalogs](#shipped-translations).
   Special-character *names* (as opposed to categories), host-supplied controls,
-  slash items and named presets, and non-native refusal codes stay English in
-  them. The
+  slash items and named presets, SDK-minted shared codes (`read_only`, …) and
+  other non-native refusal codes stay English in them. The
   separate Arabic fixture in `packages/breditor-editor/tests/ui_locale_ar.ts`
   remains test-only; tests that pin exact Arabic text use it.
 - Thrown `Error.message` text stays English by design (see above). Without a

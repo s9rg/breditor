@@ -6,6 +6,14 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Shared refusals are coded: a display string the shared Rust owner throws
+  during a command or publication now reaches callers as a
+  `SharedEditorError` with the same message and a stable `breditor_shared.*`
+  code (`sharedNativeErrorCode`, `sharedNativeErrorCodes` in
+  `@breditor/collaboration`). The five shipped UI catalogs translate every
+  code, so localized status lines no longer show English shared refusals.
+  Callers that compared the thrown value with a string should read
+  `error.message`. [UI localization](docs/UI_LOCALIZATION.md)
 - Review external change sets change by change
   (`createRichExternalChangeSetReview`): strict untrusted admission through the
   agent tool contract, per-change Accept as one guarded publication and Undo

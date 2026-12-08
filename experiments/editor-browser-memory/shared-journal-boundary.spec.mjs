@@ -97,7 +97,7 @@ test("measure the shared journal limit in the installed editor", async ({ page, 
   expect(samples.length).toBeGreaterThan(0);
   if (firstFailure) {
     expect(firstFailure.code ?? firstFailure.failure).toMatch(
-      /^(?:session_budget|feasibility budget exceeded: rich journal bytes)$/,
+      /^(?:session_budget|breditor_shared\.limit|feasibility budget exceeded: rich journal bytes)$/,
     );
     expect(reopen.recovered).toEqual([true, true]);
   }
