@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- The German, French, Spanish, Ukrainian and Arabic UI catalogs now name all
+  177 built-in special characters (`specialCharacters.characters`), so the
+  picker's tooltips, accessible names and search are localized; English names
+  still match in search. [UI localization](docs/UI_LOCALIZATION.md)
 - Add AI chat, inline completion and formatted-scope requests to the opt-in AI
   tools, plus a provider registry with deterministic local reference providers.
   - Chat (`createAiConversation`, `mountAiChat`) only sees excerpts the user
