@@ -295,6 +295,20 @@ impl DocumentServer {
         Self::open_identity_rooms(directory, origins, identity, config, clock, false, None)
     }
 
+    /// [`Self::open_with_identity`] that also records duplicate raster admissions in every room
+    /// from startup, for host retention sweeps ([`Self::open_with_asset_retention`]).
+    /// # Errors
+    /// As [`Self::open_with_identity`].
+    pub fn open_with_identity_and_asset_retention(
+        directory: &FsPath,
+        origins: Authentication,
+        identity: DocumentServerIdentity,
+        config: DocumentServerConfiguration,
+        clock: DocumentServerClock,
+    ) -> Result<Self> {
+        Self::open_identity_rooms(directory, origins, identity, config, clock, true, None)
+    }
+
     /// Open with a host identity adapter and supervised one-shot raster admission in every room.
     /// The trusted executable must implement this release's `raster-worker-v1` mode.
     /// Use `record_admissions` to enable the admission tracking required by retention sweeps.

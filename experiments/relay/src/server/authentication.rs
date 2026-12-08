@@ -74,6 +74,23 @@ impl Authentication {
         }
         Ok(Self { accounts, origins: origins(c.origins)? })
     }
+    /// The origin allowlist of a `breditor/relay-auth` V1 file whose `accounts` is empty, for a
+    /// document server whose identities come from an [`IdentityAdapter`]. A file that still lists
+    /// static accounts is refused, so no account silently stops (or keeps) authenticating.
+    /// # Errors
+    /// Rejects unknown fields/versions, any account and invalid origins.
+    pub fn origins_from_json(input: &str) -> Result<Self> {
+        if input.len() > 256 * 1024 {
+            return Err(Error::Contract("authentication configuration budget"));
+        }
+        let c: Configuration = serde_json::from_str(input)?;
+        if c.format != "breditor/relay-auth" || c.format_version != 1 || !c.accounts.is_empty() {
+            return Err(Error::Contract(
+                "identity-provider mode needs a relay-auth file with origins and no accounts",
+            ));
+        }
+        Self::origins_only(c.origins)
+    }
     /// An exact browser-Origin allowlist with no static accounts, for a document server whose
     /// identities come from an [`IdentityAdapter`] (see `DocumentServer::open_with_identity`).
     /// Every static-account check against it fails.

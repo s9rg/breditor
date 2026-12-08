@@ -1,7 +1,7 @@
 # Relay TLS
 
-The reference relay (`experiments/relay`, `breditor-collab-relay serve`) can serve
-HTTPS and WSS itself. TLS is optional on loopback and required for any other
+The reference relay (`experiments/relay`, `breditor-collab-relay serve` and
+`serve-documents`) can serve HTTPS and WSS itself. TLS is optional on loopback and required for any other
 address.
 
 ## Flags
@@ -9,7 +9,15 @@ address.
 ```sh
 breditor-collab-relay serve <room.log> <auth.json> <address> \
   [--tls-cert <chain.pem> --tls-key <key.pem>] [--public] [--isolated-raster] [--operations <file>]
+breditor-collab-relay serve-documents <rooms> <auth.json> <api.json> <address> \
+  [--tls-cert <chain.pem> --tls-key <key.pem>] [--public] [--identity <identity.json>] \
+  [--isolated-raster] [--operations <file>]
 ```
+
+`serve-documents` follows the same flags and address rules. With
+`--identity` it authenticates through an external identity provider instead of
+`auth.json` accounts ([Identity adapters](IDENTITY_ADAPTERS.md#serve-documents---identity));
+a SIGHUP then reloads both the certificate pair and the revocation file.
 
 - `--tls-cert` and `--tls-key` must be given together. The certificate file
   is a PEM chain with the end-entity certificate first. The key file holds one
@@ -77,8 +85,9 @@ sending SIGHUP avoids this.
 
 This is transport security for the reference relay. It does not add client
 certificate authentication, OCSP stapling, ACME, HTTP/2 or rate limiting.
-Rate limits are the per-tenant quota work. Authentication is unchanged: bearer
-tokens from `auth.json`, plus the browser Origin allowlist.
+Rate limits are the per-tenant quota work. Authentication is bearer tokens from
+`auth.json` (or, for `serve-documents --identity`, an external identity
+provider), plus the browser Origin allowlist.
 
 ## Dependencies
 
