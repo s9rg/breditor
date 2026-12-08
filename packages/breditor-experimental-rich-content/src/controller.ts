@@ -8,6 +8,7 @@ import {id,presentationModel,sourceCell,text,type RichModel} from "./model.js";
 import {paintSelection,render,requireRenderOptions,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,type RenderOptions} from "./render.js";
 import {PlainTextRender} from "./plain_text_render.js";
 import {richPageBreakStyles} from "./page_break.js";
+import {contentsTarget,richTableOfContentsStyles} from "./table_of_contents.js";
 import {richBookmarkStyles} from "./bookmark.js";
 import {richLegalListStyles} from "./list_structure.js";
 import {readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,isCurrentCaretTarget} from "./selection.js";
@@ -174,7 +175,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.status=document.createElement("p");this.status.className="breditor-rich-status";this.status.setAttribute("role","status");ui.applyChrome(this.status);
   this.#markdownPaste=new MarkdownPasteSession(markdownPaste,{ui,anchor:this.status,notice:options.markdownPasteNotice===true,onEvent:event=>this.#options.onMarkdownPaste?.(event),report:error=>this.#report(error),signal:this.#abort.signal});
   this.#placeholder=placeholder?new RichPlaceholderPresentation(this.surface,placeholder.label):undefined;
-  const style=createRichStyleElement(document,styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richBookmarkStyles+richLegalListStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();
+  const style=createRichStyleElement(document,styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richTableOfContentsStyles+richBookmarkStyles+richLegalListStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();
   if(layout){
    const byId=new Map(admitted.map(control=>[control.id,control] as const));
    this.#layout=arrangeRichToolbar({toolbar:this.toolbar,plan:layout,ui,signal:this.#abort.signal,focusEditor:()=>this.focus(),mount:(container,id,hook)=>{const control=byId.get(id)!,view=this.#mountControl(container,control,this.#abort.signal,hook);this.#controls.push({control,view});return view;}});
@@ -201,6 +202,10 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.surface.addEventListener("click",event=>this.#taskCheck(event),{signal:this.#abort.signal});
   // V4 image links are inert while editing: activation never navigates the editable surface.
   for(const type of ["click","auxclick"])this.surface.addEventListener(type,event=>this.#inertImageLink(event),{capture:true,signal:this.#abort.signal});
+  // V6 contents block: an entry scrolls to its heading and puts the caret there (no authoring).
+  this.surface.addEventListener("click",event=>{const block=contentsTarget(this.surface,event);if(block===undefined)return;event.preventDefault();event.stopPropagation();
+   this.surface.querySelector<HTMLElement>(`[data-rich-text="${CSS.escape(block)}"]`)?.scrollIntoView({block:"start"});
+   if(this.#model.nodes.has(block))this.#attempt(()=>this.execute({kind:"setSelection",selection:{kind:"text",anchor:{block,offset:"0",affinity:"after"},focus:{block,offset:"0",affinity:"after"}}}));},{capture:true,signal:this.#abort.signal});
   if(this.#bookmarks)for(const type of ["click","auxclick"])this.surface.addEventListener(type,event=>this.#internalLink(event),{capture:true,signal:this.#abort.signal});
   // V4 sections never toggle natively while editing: a summary click only places the caret,
   // and any browser-initiated toggle (find-in-page, fragment reveal) is reverted to document state.

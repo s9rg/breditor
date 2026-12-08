@@ -26,7 +26,7 @@ export interface ClipboardAllocation {prefix:string;replica:string;counter:strin
 /** Full admitted literals are retained for removals; Rust chooses all selected targets. */
 export type RichSelectionFormatChange={kind:"set"|"remove";formatsJson:string}|{kind:"patch";formatsJson:string;properties:readonly string[]};
 /** Follow-up kinds admitted by `replaceTriggerThen`; each addresses blocks by identity, never text offsets. */
-export type RichTriggerCompositeKind="setHeading"|"setCodeBlock"|"wrapList"|"setListKind"|"wrapTaskList"|"wrapBlockquote"|"wrapDetails"|"insertHorizontalRule"|"insertTable"|"insertBlocks"|"insertPageBreak";
+export type RichTriggerCompositeKind="setHeading"|"setCodeBlock"|"wrapList"|"setListKind"|"wrapTaskList"|"wrapBlockquote"|"wrapDetails"|"insertHorizontalRule"|"insertTable"|"insertBlocks"|"insertPageBreak"|"insertTableOfContents";
 export type RichTriggerCompositeCommand=Extract<RichCommand,{kind:RichTriggerCompositeKind}>;
 /** Step kinds admitted by `commandGroup` (text range, inline format and block-identity flow commands). */
 export type RichCommandGroupKind="replaceTextRange"|"replaceGeneralRangePlainText"|"setInlineFormat"|"changeInlineFormats"|"setHeading"|"insertBlocks"|"replaceBlocks"|"moveBlock";
@@ -87,6 +87,9 @@ export type RichCommand =
  /** Rich V4: insert one page break (fresh block `block`) at a document-root position as one
   * history group; the selection is kept. A non-root position is refused. */
  |{kind:"insertPageBreak";data:{position:FlowPosition;block:string}}
+ /** Rich V6 slice 11: one root-level contents block (`maxLevel` 1–6, default all levels). */
+ |{kind:"insertTableOfContents";data:{position:FlowPosition;block:string;maxLevel?:number}}
+ |{kind:"deleteTableOfContents";data:{block:string;paragraph:string}}
  /** Rich V4: delete one page break as one history group. `paragraph` is a fresh floor used only
   * when nothing else would remain; a node-selected page break recovers like `deleteAtom`. */
  |{kind:"deletePageBreak";data:{block:string;paragraph:string}}

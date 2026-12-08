@@ -96,6 +96,9 @@ export type SharedCommand=
  /** Rich V6 (model 16): insert (`block` names the fresh title), replace the text of, or remove (`text: null`) the document title. */
  |Op<"set_document_title",{block?:string;text:string|null}>
  |Op<"delete_page_break",{block:string;paragraph:string|null}>
+ /** Rich V6 slice 11: one root-level contents block (`max_level` 1–6, omitted for all levels). */
+ |Op<"insert_table_of_contents",{block:string;before:string|null;max_level?:number}>
+ |Op<"delete_table_of_contents",{block:string;paragraph:string|null}>
  |Op<"add_table_caption",{block:string;caption:string}>
  |Op<"remove_table_caption",{block:string}>;
 export interface SharedDispatch {commands:readonly SharedCommand[];selectionUpdate?:{kind:"map"}|{kind:"set";value:RichSelection|null};pendingFormatsUpdate?:{kind:"map"}|{kind:"set";value:readonly FormatLiteral[]|null}}
@@ -233,7 +236,7 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  change_selection_case?(observation:unknown,input:string):boolean;
  insert_mention?(observation:unknown,input:string):boolean;
  set_image_link?(observation:unknown,input:string):boolean;
- v4_block_fields_version?():string;list_marker_version?():string;mention_kind_version?():string;document_title_version?():string;text_direction_version?():string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
+ v4_block_fields_version?():string;list_marker_version?():string;mention_kind_version?():string;document_title_version?():string;table_of_contents_version?():string;text_direction_version?():string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
  block_layout_state_json?(observation:unknown):string;
  change_selection_layout?(observation:unknown,input:string):boolean;
  typing_history_version?():string;

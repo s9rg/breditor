@@ -52,6 +52,7 @@ pub(crate) fn required_properties(kind: &str) -> &'static [&'static str] {
         | "breditor/code-block"
         | "breditor/horizontal-rule"
         | "breditor/page-break"
+        | "breditor/table-of-contents"
         | "breditor/task-list"
         | "breditor/details"
         | "breditor/details-summary"

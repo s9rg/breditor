@@ -32,7 +32,7 @@ const inlineTags:ReadonlySet<string>=new Set(["span","b","strong","i","em","u","
 const blockDisplays:ReadonlySet<string>=new Set(["block","flex","grid","flow-root","list-item","table"]);
 const captionInline=(node:HtmlElement):boolean=>node.childNodes.every(child=>!isElement(child)||
   (inlineTags.has(child.tagName)||["br","ruby","rt","rp"].includes(child.tagName))&&captionInline(child));
-const knownAttributes=new Set(["style","class","id","dir","align","lang","href","target","rel","src","alt","width","height","start","value","rowspan","colspan","span","type","checked","disabled","data-breditor-placeholder","data-breditor-document-title","data-breditor-cell-partition","data-breditor-cell-row","data-breditor-cell-column","data-breditor-cell-header"]);
+const knownAttributes=new Set(["style","class","id","dir","align","lang","href","target","rel","src","alt","width","height","start","value","rowspan","colspan","span","type","checked","disabled","data-breditor-placeholder","data-breditor-document-title","data-breditor-table-of-contents","data-max-level","data-level","data-breditor-cell-partition","data-breditor-cell-row","data-breditor-cell-column","data-breditor-cell-header"]);
 const structuralRoles=new Set(["presentation","none","list","listitem"]);
 // Google Docs checklist items carry their checked state as ARIA; task conversion consumes it.
 const taskRoleAttributes:ReadonlySet<string>=new Set(["role","aria-checked"]);
@@ -44,7 +44,7 @@ const wordBullets=/^[·•●○◦▪■□◆◇►➢➤✓✔\-–—*o§Ø�
 /** Target-owner capabilities read once by the adapter; they select conversion, never admission. */
 export interface ImportCapabilities {readonly listNumbering:boolean;
   /** Rich V6 list markers: `decimal-leading-zero`, a stored bullet marker and explicit item ordinals. */
-  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
+  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
 /** Rich V4 native text-language format (Rust `text_language.rs`). */
 export const textLanguageFormat="breditor/text-language",textLanguageTag="breditor/language-tag";
 /** Rich V6 explicit run direction (Rust `text_direction.rs`): 1 ltr, 2 rtl. */
@@ -434,6 +434,13 @@ export class HtmlConversion {
       }
       // A further text leaf of a Notion to-do: its text, as a paragraph of the task's body.
       if(this.#notionLeaves.has(node)){flush();output.push(...this.prose(node.childNodes,state));continue;}
+      // V6: a marked `<nav data-breditor-table-of-contents>` is one contents block; its listed entries are derived
+      // from the headings, so they are not imported. Older owners keep importing the nav's list.
+      if(this.capabilities.tableOfContents===true&&node.tagName==="nav"&&attribute(node,"data-breditor-table-of-contents")!==undefined){
+        flush();const raw=attribute(node,"data-max-level"),level=raw!==undefined&&/^[1-6]$/u.test(raw)?Number(raw):undefined;
+        if(raw!==undefined&&level===undefined)this.b.loss("unsupported-attribute");
+        output.push(element(this.b,"table-of-contents",[],level===undefined?{}:{"breditor/max-level":level}));continue;
+      }
       // V4: Google Docs' hidden `<hr style="page-break-before:always;display:none">` and our own
       // `<div style="break-after:page"></div>` are page-break carriers: each is exactly one page break.
       if((node.tagName==="hr"||node.tagName==="div"&&!this.#hidden(node))&&this.#breakCarrier(node)){flush();this.style(node,state);output.push(this.#pageBreak(false));continue;}
@@ -539,13 +546,14 @@ export class HtmlConversion {
     if(!this.capabilities.pageBreaks)return children;
     const strip=(node:Element):void=>{
       const before=node.children.length;
-      node.children=node.children.filter(child=>{if(child.kind==="element"&&child.type==="breditor/page-break"){this.b.loss("block-structure");return false;}return true;});
+      // V6 contents blocks are root-only too.
+      node.children=node.children.filter(child=>{if(child.kind==="element"&&(child.type==="breditor/page-break"||child.type==="breditor/table-of-contents")){this.b.loss("block-structure");return false;}return true;});
       for(const child of node.children)if(child.kind==="element")strip(child);
       const emptied=node.children.length!==before&&(node.children.length===0||node.type==="breditor/details"&&node.children.length===1);
       if(emptied)node.children.push(element(this.b,"paragraph"));
       if(node.children.length!==before&&(node.type==="breditor/list-item"||node.type==="breditor/task-item")){const first=node.children[0];if(first?.kind!=="element"||!["breditor/paragraph","breditor/heading"].includes(first.type))node.children.unshift(element(this.b,"paragraph"));}
     };
-    for(const child of children)if(child.type!=="breditor/page-break")strip(child);
+    for(const child of children)if(child.type!=="breditor/page-break"&&child.type!=="breditor/table-of-contents")strip(child);
     const isBreak=(node:Element|undefined)=>node?.type==="breditor/page-break";
     const output:Element[]=[];
     for(const [index,child] of children.entries()){

@@ -69,6 +69,12 @@ impl MarkdownWriter<'_> {
         let (mut last, mut flip) = ("", false);
         let mut out = Vec::with_capacity(items.len());
         for item in items {
+            // V6: Markdown has no contents construct; the block is dropped with a notice.
+            if item.as_element().is_some_and(|element| element.kind == "breditor/table-of-contents")
+            {
+                self.html.budget.loss("markdown-feature");
+                continue;
+            }
             let kind = match item.as_element().map(|element| element.kind.as_str()) {
                 Some("breditor/ordered-list") => "ordered",
                 Some("breditor/bullet-list" | "breditor/task-list") => "bullet",
