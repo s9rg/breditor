@@ -718,6 +718,7 @@
         "InlineFormatRenderRecipe",
         "InlineFormatRenderSafeLanguageTagV1Policy",
         "InlineFormatRenderSafeRgb24V1Policy",
+        "InlineFormatRenderSafeTextDirectionV1Policy",
         "InlineFormatRenderSafeTextSizeV1Policy",
         "LanguageTagDirectionV1"
       ]

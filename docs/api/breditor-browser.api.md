@@ -672,6 +672,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - InlineFormatRenderRecipe
 - InlineFormatRenderSafeLanguageTagV1Policy
 - InlineFormatRenderSafeRgb24V1Policy
+- InlineFormatRenderSafeTextDirectionV1Policy
 - InlineFormatRenderSafeTextSizeV1Policy
 - LanguageTagDirectionV1
 - MAX_IMAGE_LINK_HREF_V1_BYTES
@@ -2933,7 +2934,7 @@ interface InlineFormatRenderAttribute {
 ### InlineFormatRenderAttributePolicy
 
 ```ts
-type InlineFormatRenderAttributePolicy = InlineFormatRenderSafeLinkV1Policy | InlineFormatRenderSafeLinkV2Policy | InlineFormatRenderSafeTextColorV1Policy | InlineFormatRenderSafeRgb24V1Policy | InlineFormatRenderSafeTextSizeV1Policy | InlineFormatRenderSafeIntegerTokenV1Policy | InlineFormatRenderSafeLanguageTagV1Policy;
+type InlineFormatRenderAttributePolicy = InlineFormatRenderSafeLinkV1Policy | InlineFormatRenderSafeLinkV2Policy | InlineFormatRenderSafeTextColorV1Policy | InlineFormatRenderSafeRgb24V1Policy | InlineFormatRenderSafeTextSizeV1Policy | InlineFormatRenderSafeIntegerTokenV1Policy | InlineFormatRenderSafeLanguageTagV1Policy | InlineFormatRenderSafeTextDirectionV1Policy;
 ```
 
 ### InlineFormatRenderElement
@@ -3026,6 +3027,15 @@ interface InlineFormatRenderSafeRgb24V1Policy {
 ```ts
 interface InlineFormatRenderSafeTextColorV1Policy {
     readonly kind: "safeTextColorV1";
+}
+```
+
+### InlineFormatRenderSafeTextDirectionV1Policy
+
+```ts
+interface InlineFormatRenderSafeTextDirectionV1Policy {
+    readonly kind: "safeTextDirectionV1";
+    readonly propertyName: string;
 }
 ```
 

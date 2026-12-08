@@ -504,6 +504,9 @@ pub enum RichActionError {
     /// Typed V4 text-language profile or tag admission failed.
     #[error(transparent)]
     TextLanguage(#[from] super::RichTextLanguageError),
+    /// Typed V6 per-run text-direction profile or value admission failed.
+    #[error(transparent)]
+    TextDirection(#[from] super::RichTextDirectionError),
     /// Typed V4 mention profile, target or value admission failed.
     #[error(transparent)]
     Mention(#[from] super::RichMentionError),

@@ -12,6 +12,9 @@
 //! most one `breditor/document-title` plain-text block (persisted type revision 1); its
 //! plain-text, line-break and byte laws are sealed V6 rich rules checked by validation.
 //!
+//! Slice 7 (per-run text direction): a new inline format `breditor/text-direction` with one
+//! required integer `breditor/direction` (1 ltr, 2 rtl), independent of text language.
+//!
 //! Slice 14 (mention kinds and prefixes): the `breditor/mention` format admits an open kind
 //! token and a required stored prefix (persisted type revision 2 of the format).
 use super::{
@@ -70,7 +73,33 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
             *format = mention_format_v6();
         }
     }
+    spec.inline_formats.push(text_direction_format());
     spec
+}
+
+/// V6 slice 7: one required integer, 1 (ltr) or 2 (rtl).
+fn text_direction_format() -> InlineFormatSpec {
+    use crate::{document::PropertyInteger, rich_content::text_direction};
+    let kind = QualifiedName::from_known_static(text_direction::RICH_TEXT_DIRECTION_FORMAT);
+    let bound = |value| {
+        PropertyInteger::try_new(value).unwrap_or_else(|_| unreachable!("trusted direction code"))
+    };
+    let value_type = InlineFormatPropertyTypeV1::try_integer(Some(bound(1)), Some(bound(2)))
+        .unwrap_or_else(|_| unreachable!("trusted direction bounds"));
+    let contract = InlineFormatPropertyContractV1::new_core(
+        kind.clone(),
+        vec![InlineFormatPropertySpecV1::new(
+            QualifiedName::from_known_static(text_direction::RICH_TEXT_DIRECTION_PROPERTY),
+            PropertyPresenceV1::Required,
+            value_type,
+        )],
+    );
+    InlineFormatSpec {
+        kind,
+        owner: DeclarationOwner::Breditor,
+        revision: PersistedTypeRevision::one(),
+        property_contract: Some(contract),
+    }
 }
 
 /// V6 mention: four required strings; the open kind grammar, the prefix grammar and the

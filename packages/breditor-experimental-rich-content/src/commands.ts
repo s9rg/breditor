@@ -143,6 +143,8 @@ export type RichCommand =
  /** Rich V4 only: set (a well-formed BCP 47 tag, any letter case; Rust stores the canonical
   * case) or clear (`null`) the language of the native selection; a caret changes pending formats. */
  |{kind:"setTextLanguage";data:{language:string|null}}
+ /** Rich V6 slice 7: explicit run direction over the selection (`null` clears; a caret changes pending formats). */
+ |{kind:"setTextDirection";data:{direction:"ltr"|"rtl"|null}}
  /** Rich V4 only: set, replace or clear (`href:null`) one image's link in one history group.
   * The href must already be canonical (`canonicalImageLinkHref`); a decorative image cannot be linked. */
  |{kind:"setImageLink";data:import("./core.js").RichImageLinkIntent}

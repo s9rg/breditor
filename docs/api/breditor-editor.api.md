@@ -6238,6 +6238,12 @@ type RichCommand = {
     };
 }
  | {
+    kind: "setTextDirection";
+    data: {
+        direction: "ltr" | "rtl" | null;
+    };
+}
+ | {
     kind: "setImageLink";
     data: import("<package>").RichImageLinkIntent;
 }
@@ -6549,6 +6555,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsListNumbering?(): boolean;
     supportsListMarkers?(): boolean;
     supportsTextLanguage?(): boolean;
+    supportsTextDirection?(): boolean;
     supportsCaseChange?(): boolean;
     supportsImageLinks?(): boolean;
     supportsDetails?(): boolean;
@@ -15676,6 +15683,8 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsRubyAnnotations(): boolean;
     supportsFootnotes(): boolean;
     supportsImageLinks(): boolean;
+    supportsTextDirection(): boolean;
+    setTextDirection(direction: "ltr" | "rtl" | null, revision?: string): boolean;
     setTextLanguage(language: string | null, revision?: string): boolean;
     insertMention(selection: Extract<RichSelection, {
         kind: "text";
@@ -16656,6 +16665,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     bookmark_version?(): string;
     inline_commands_v4_version?(): string;
     set_text_language?(observation: unknown, input: string): boolean;
+    set_text_direction?(observation: unknown, input: string): boolean;
     case_change_version?(): string;
     change_selection_case?(observation: unknown, input: string): boolean;
     insert_mention?(observation: unknown, input: string): boolean;
@@ -16664,6 +16674,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     list_marker_version?(): string;
     mention_kind_version?(): string;
     document_title_version?(): string;
+    text_direction_version?(): string;
     set_details_open?(observation: unknown, block: string, open: boolean): boolean;
     bookmark_index_json?(observation: unknown): string;
     block_layout_state_json?(observation: unknown): string;
@@ -26479,6 +26490,7 @@ type SharedProtocolBinding = {
     listMarkerVersion?: never;
     mentionKindVersion?: never;
     documentTitleVersion?: never;
+    textDirectionVersion?: never;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
 }) | ({
@@ -26491,6 +26503,7 @@ type SharedProtocolBinding = {
     listMarkerVersion: 1;
     mentionKindVersion: 1;
     documentTitleVersion: 1;
+    textDirectionVersion: 1;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
 });

@@ -193,6 +193,8 @@ export function createInlineFormatRenderManifest(
             scalarClass = "breditor-inline-text-size";
           } else if (attributes.kind === "safeLanguageTagV1") {
             scalarClass = "breditor-text-language";
+          } else if (attributes.kind === "safeTextDirectionV1") {
+            scalarClass = "breditor-text-direction";
           }
         }
         if (
