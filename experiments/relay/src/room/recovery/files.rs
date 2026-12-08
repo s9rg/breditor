@@ -1,7 +1,7 @@
 //! Inactive private recovery directory, exact streaming checks and owned-prefix publication.
 use crate::{Error, Result};
 use std::{
-    fs::{self, File, OpenOptions, TryLockError},
+    fs::{self, File, OpenOptions},
     io::{Read, Write},
     path::{Component, Path, PathBuf},
 };
@@ -20,10 +20,7 @@ pub(super) fn sync(root: &Path) -> Result<()> {
     Ok(())
 }
 pub(super) fn lock(file: &File) -> Result<()> {
-    file.try_lock().map_err(|e| match e {
-        TryLockError::WouldBlock => Error::Locked,
-        TryLockError::Error(e) => Error::Io(e),
-    })
+    crate::fork_barrier::try_lock(file)
 }
 pub(super) fn guard_lock(root: &Path, held: &File) -> Result<()> {
     let path = fs::symlink_metadata(root.join(".lock"))?;

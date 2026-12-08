@@ -1,0 +1,12 @@
+# Library spawns and lock attempts go through src/fork_barrier.rs, so a child process can never
+# keep a lock the relay has just released. The lint is denied only for the library (src/lib.rs).
+disallowed-methods = [
+    { path = "std::fs::File::try_lock", reason = "use crate::fork_barrier::try_lock" },
+    { path = "std::fs::File::try_lock_shared", reason = "use crate::fork_barrier::try_lock_shared" },
+    { path = "std::process::Command::spawn", reason = "use crate::fork_barrier::spawn" },
+    { path = "std::process::Command::output", reason = "use crate::fork_barrier::output" },
+    { path = "std::process::Command::status", reason = "use crate::fork_barrier::status" },
+    { path = "tokio::process::Command::spawn", reason = "use crate::fork_barrier::spawn_tokio" },
+    { path = "tokio::process::Command::output", reason = "use crate::fork_barrier::spawn_tokio" },
+    { path = "tokio::process::Command::status", reason = "use crate::fork_barrier::spawn_tokio" },
+]

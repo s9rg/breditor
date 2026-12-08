@@ -85,7 +85,7 @@ fn source_capture_and_fence_exclude_real_process_claims_and_queued_native_work()
         )
     });
     let child = if exclusive {
-        Some(Command::new(env::current_exe()?).args(["--exact","server::deployment_fence::tests::handover_exclusion::source_capture_and_fence_exclude_real_process_claims_and_queued_native_work","--nocapture","--test-threads=1"]).env(CHILD,json!({"root":d.authority(),"identity":authority.identity(),"expected":previous}).to_string()).output())
+        Some(crate::fork_barrier::output(Command::new(env::current_exe()?).args(["--exact","server::deployment_fence::tests::handover_exclusion::source_capture_and_fence_exclude_real_process_claims_and_queued_native_work","--nocapture","--test-threads=1"]).env(CHILD,json!({"root":d.authority(),"identity":authority.identity(),"expected":previous}).to_string())))
     } else {
         None
     };

@@ -329,10 +329,7 @@ impl Outbox {
         regular_or_absent(&directory.join(LOCK))?;
         let lock = private(OpenOptions::new().read(true).write(true).create(true))
             .open(directory.join(LOCK))?;
-        lock.try_lock().map_err(|e| match e {
-            std::fs::TryLockError::WouldBlock => Error::Locked,
-            std::fs::TryLockError::Error(e) => Error::Io(e),
-        })?;
+        crate::fork_barrier::try_lock(&lock)?;
         let stage = directory.join(COMPACTING);
         if regular_or_absent(&stage)? {
             // Never renamed into place, so it was never acknowledged state.

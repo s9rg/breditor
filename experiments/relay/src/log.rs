@@ -3,7 +3,7 @@
 use crate::{Error, Recovery, Result, Role, protocol::Receipt};
 use serde::{Deserialize, Serialize};
 use std::{
-    fs::{File, OpenOptions, TryLockError},
+    fs::{File, OpenOptions},
     io::{Seek, SeekFrom, Write},
     path::Path,
 };
@@ -225,10 +225,7 @@ pub(crate) struct Log {
     read_only_after_append: Option<std::path::PathBuf>,
 }
 fn lock(file: &File) -> Result<()> {
-    file.try_lock().map_err(|e| match e {
-        TryLockError::WouldBlock => Error::Locked,
-        TryLockError::Error(e) => Error::Io(e),
-    })
+    crate::fork_barrier::try_lock(file)
 }
 fn options() -> OpenOptions {
     let mut options = OpenOptions::new();
