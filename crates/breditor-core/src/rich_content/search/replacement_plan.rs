@@ -76,14 +76,15 @@ impl RichSearchReplacePlan {
     pub fn edits(&self) -> &[RichSearchTextEdit] {
         &self.edits
     }
-    /// Planned hits, including identities which deliberately create no edit and
-    /// excluding protected hits that Replace All skipped.
+    /// Planned hits, including identities which deliberately create no edit.
     #[must_use]
     pub const fn selected_matches(&self) -> usize {
         self.selected_matches
     }
-    /// Hits Replace All skipped because they touch a footnote anchor or would inherit
-    /// an entity format; never edited.
+    /// Protected hits in this plan. Always zero: since the V1 hidden-content policy a
+    /// protected hit refuses the whole plan with [`RichSearchError::Protected`]
+    /// (read the count before replacing with `RichSearchResults::protected_matches`).
+    /// Retained for API stability.
     #[must_use]
     pub const fn protected_matches(&self) -> usize {
         self.protected_matches
@@ -157,15 +158,6 @@ impl Domain {
 /// One loaded domain and its footnote-anchor byte ranges.
 type CachedDomain<'a> = (&'a BlockId, Domain, Vec<(usize, usize)>);
 
-/// What a plan does with a protected hit (footnote anchor or entity inheritance).
-#[derive(Clone, Copy, Eq, PartialEq)]
-pub(super) enum ProtectedHits {
-    /// Replace One: refuse the whole plan with [`RichSearchError::Protected`].
-    Refuse,
-    /// Replace All: leave the hit unchanged and count it.
-    Skip,
-}
-
 /// Whether replacement must leave this hit unchanged (a footnote anchor it touches, or an
 /// entity format its replacement would inherit).
 fn is_protected(domain: &Domain, anchors: &[(usize, usize)], span: &Range<usize>) -> bool {
@@ -173,7 +165,7 @@ fn is_protected(domain: &Domain, anchors: &[(usize, usize)], span: &Range<usize>
         || protected::inherits_entity(&domain.formats(span.start))
 }
 /// Matches every replacement plan treats as protected: Replace One refuses them and Replace
-/// All skips them. It depends only on the retained source and the hit, not on the replacement.
+/// All refuses the whole request while any exist. It depends only on the retained source and the hit, not on the replacement.
 pub(super) fn protected_count(results: &RichSearchResults) -> Result<usize, RichSearchError> {
     let mut count = 0;
     let mut cached: Option<CachedDomain<'_>> = None;
@@ -197,7 +189,6 @@ pub(super) fn build(
     results: &RichSearchResults,
     indices: impl IntoIterator<Item = usize>,
     replacement: &RichSearchReplacement,
-    policy: ProtectedHits,
 ) -> Result<RichSearchReplacePlan, RichSearchError> {
     let template = Template::compile(replacement, results)?;
     let mut plan = RichSearchReplacePlan {
@@ -220,12 +211,10 @@ pub(super) fn build(
         let (_, domain, anchors) = cached.as_ref().ok_or(RichSearchError::Invariant)?;
         let span =
             found.captures.first().and_then(Clone::clone).ok_or(RichSearchError::Invariant)?;
+        // Replace One and Replace All refuse the whole plan on any protected hit,
+        // so a mixed protected/editable request never installs a partial change.
         if is_protected(domain, anchors, &span) {
-            if policy == ProtectedHits::Refuse {
-                return Err(RichSearchError::Protected);
-            }
-            plan.protected_matches += 1;
-            continue;
+            return Err(RichSearchError::Protected);
         }
         plan.selected_matches += 1;
         let Some(text) = template.expand(

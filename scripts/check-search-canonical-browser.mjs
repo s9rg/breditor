@@ -62,10 +62,24 @@ export async function checkSearchCanonicalBrowser(page){
    assert.deepEqual(refused[key],before[key],`Protected replacement changed ${key}`);
   }
 
+  // A mixed protected/editable Replace All refuses the entire change: the control is disabled with a
+  // localized reason, and the programmatic request is refused by the native owner without any write.
+  assert.equal(await action("replaceAll").isDisabled(),true);
+  assert.match(await root.locator("[data-search-status]").textContent(),/Protected matches: 1; Replace All unavailable/u);
+  const mixedRefusal=await page.evaluate(()=>window.canonicalSearch.panel.replaceAll().then(()=>null,error=>error.code??String(error)));
+  assert.equal(mixedRefusal,protectedCode);
+  const mixed=await snapshot();
+  for(const key of ["checkpoint","documentJson","selection","undoDepth","redoDepth"]){
+   assert.deepEqual(mixed[key],before[key],`Mixed Replace All changed ${key}`);
+  }
+  // A separate query of only the eligible hits ("cafés" in the anchor block is not a whole word "café").
+  await root.locator('[data-search-field="words"]').check();
+  await page.waitForFunction(()=>window.canonicalSearch.panel.state().count==="2");
+  assert.equal(await action("replaceAll").isDisabled(),false);
   await action("replaceAll").click();
   await page.waitForFunction(()=>{
    const {editor,panel}=window.canonicalSearch;
-   return !panel.state().busy&&panel.state().count==="1"&&editor.view().undoDepth===1;
+   return !panel.state().busy&&panel.state().count==="0"&&editor.view().undoDepth===1;
   });
   const replaced=await snapshot(),original=JSON.parse(before.documentJson),expected=structuredClone(original);
   const [markedBlock,plainBlock]=expected.root.children;
@@ -75,7 +89,8 @@ export async function checkSearchCanonicalBrowser(page){
   assert.equal(await root.locator('[data-rich-text="canonical-marks"] strong').textContent(),"Found");
   assert.match(await root.locator("[data-rich-footnote]").textContent(),/^café in the note body/u);
   assert.deepEqual([replaced.undoDepth,replaced.redoDepth],[1,0]);
-  assert.deepEqual(replaced.errors,refused.errors);
+  assert.deepEqual(replaced.errors.slice(0,refused.errors.length),refused.errors);
+  assert.ok(replaced.errors.every(error=>error.code===protectedCode));
   assert.equal(replaced.panel.error,null);
 
   await page.evaluate(()=>{
@@ -83,14 +98,14 @@ export async function checkSearchCanonicalBrowser(page){
    editor.focus();
   });
   await page.keyboard.press(process.platform==="darwin"?"Meta+z":"Control+z");
-  await page.waitForFunction(()=>window.canonicalSearch.panel.state().count==="3");
+  await page.waitForFunction(()=>window.canonicalSearch.panel.state().count==="2");
   const undone=await snapshot();
   assert.equal(undone.documentJson,before.documentJson);
   assert.deepEqual(undone.selection,before.selection);
   assert.deepEqual([undone.undoDepth,undone.redoDepth],[0,1]);
-  assert.deepEqual(undone.errors,refused.errors);
+  assert.deepEqual(undone.errors,replaced.errors);
   return {matches,selections,geometry:"nonzero active highlight on styled decomposed text",protectedReplaceOne:protectedCode,
-   protectedRefusalPreservedExactCheckpoint:true,replacedEditableHits:2,remainingProtectedHits:1,
+   protectedRefusalPreservedExactCheckpoint:true,mixedReplaceAll:protectedCode,replacedEditableHits:2,remainingProtectedHits:1,
    undoDepthAfterReplaceAll:replaced.undoDepth,undoDepthAfterUndo:undone.undoDepth,redoDepthAfterUndo:undone.redoDepth,
    sourceDocumentSha256:hash(before.documentJson),replacedDocumentSha256:hash(replaced.documentJson),restoredDocumentSha256:hash(undone.documentJson)};
  }finally{

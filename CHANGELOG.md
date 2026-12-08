@@ -6,6 +6,18 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Search Replace All now refuses a mixed protected/editable request as a
+  whole: when any result touches a footnote anchor or would inherit a mention or
+  footnote format, local and shared Replace All fail with
+  `breditor_rich.search_protected` and change nothing (previously they skipped
+  those hits). Replace the editable hits through a separate eligible-only
+  query. `RichSearchReplacePlan::protected_matches` is now always zero. The
+  borrowed search panel adds a localized **Match equivalent characters**
+  checkbox for canonical Unicode matching (disabled while Regular expression is
+  checked), disables Replace All while results include protected matches and
+  says why in its status line (new catalog keys `searchCanonical` and
+  `searchProtected` in every shipped locale).
+  [Search hidden-content policy](docs/RICH_SEARCH.md#hidden-and-non-editable-content)
 - Open the opt-in HTML source view on ordinary (original-selection) editors,
   local and shared (`documentSource()`, `LocalEditor.source()`,
   `SharedEditorSession.source()`, `createSourceViewControl<"original">`,

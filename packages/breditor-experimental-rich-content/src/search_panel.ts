@@ -15,23 +15,22 @@ export interface RichSearchPanel {refresh():void;focus():void;close():void;next(
 const hosts=new WeakSet<HTMLElement>();
 class SearchPanel<R extends RichSearchResults> implements RichSearchPanel {
  readonly #root:HTMLElement;readonly #host:RichSearchHost<R>;readonly #options:RichSearchPanelOptions;readonly #element:HTMLDivElement;readonly #abort:AbortController;
- readonly #pattern:HTMLInputElement;readonly #regex:HTMLInputElement;readonly #case:HTMLInputElement;readonly #words:HTMLInputElement;readonly #wrap:HTMLInputElement;readonly #replacement:HTMLInputElement;readonly #captures:HTMLInputElement;readonly #status:HTMLParagraphElement;
+ readonly #pattern:HTMLInputElement;readonly #regex:HTMLInputElement;readonly #case:HTMLInputElement;readonly #words:HTMLInputElement;readonly #canonical:HTMLInputElement;readonly #wrap:HTMLInputElement;readonly #replacement:HTMLInputElement;readonly #captures:HTMLInputElement;readonly #status:HTMLParagraphElement;
  readonly #next:HTMLButtonElement;readonly #previous:HTMLButtonElement;readonly #one:HTMLButtonElement;readonly #all:HTMLButtonElement;
  readonly #unsubscribe:()=>void;readonly #overlay:RichSearchOverlay<R>|undefined;readonly #delay:number;readonly #ui:RichUiLocale;
- readonly #unicode:"exact"|"canonical";
- #results:R|undefined;#key="";#active:string|null=null;#error:string|null=null;#shown:string|null=null;#pending=false;#open=true;#disposed=false;#scheduled=false;#queryComposing=false;#clipped=false;#timer:ReturnType<typeof setTimeout>|undefined;
+ #results:R|undefined;#key="";#active:string|null=null;#error:string|null=null;#shown:string|null=null;#pending=false;#open=true;#disposed=false;#scheduled=false;#queryComposing=false;#clipped=false;#protected="0";#timer:ReturnType<typeof setTimeout>|undefined;
  constructor(root:HTMLElement,host:RichSearchHost<R>,options:RichSearchPanelOptions){
   if(hosts.has(root)||root===host.surface||root.contains(host.surface)||host.surface.contains(root)||root.ownerDocument!==host.surface.ownerDocument)throw Error("Search controls require an unused separate host outside the editing surface");
   const initial=host.searchState();if(initial.closed||!initial.available)throw Error("Use an open editor with complete native search capabilities");
   const query=JSON.parse(JSON.stringify(options.initialQuery??{pattern:"",mode:"literal",caseSensitive:false,wholeWords:false})) as RichSearchQuery,replacement=JSON.parse(JSON.stringify(options.initialReplacement??{text:"",mode:"literal"})) as RichSearchReplacement;
   if(typeof query.pattern!=="string"||(query.mode!=="literal"&&query.mode!=="regex")||typeof query.caseSensitive!=="boolean"||typeof query.wholeWords!=="boolean"||(query.unicode!==undefined&&query.unicode!=="exact"&&query.unicode!=="canonical")||typeof replacement.text!=="string"||(replacement.mode!=="literal"&&replacement.mode!=="captures"))throw new TypeError("Expected explicit search and replacement options");
   const delay=options.debounceMs??120;if(!Number.isSafeInteger(delay)||delay<0||delay>1000||options.wrap!==undefined&&typeof options.wrap!=="boolean"||options.decorations!==undefined&&typeof options.decorations!=="boolean")throw new TypeError("Expected a bounded search delay and Boolean presentation options");
-  this.#unicode=query.unicode??"exact";this.#root=root;this.#host=host;this.#options={...options};this.#delay=delay;const ui=this.#ui=host.uiLocale?.()??defaultRichUi;
+  this.#root=root;this.#host=host;this.#options={...options};this.#delay=delay;const ui=this.#ui=host.uiLocale?.()??defaultRichUi;
   const d=root.ownerDocument,realm=d.defaultView as unknown as {AbortController:typeof AbortController};this.#abort=new realm.AbortController();this.#element=d.createElement("div");this.#element.dataset["breditorSearch"]="";this.#element.setAttribute("role","search");this.#element.setAttribute("aria-label",options.label??ui.text("searchLabel"));ui.applyChrome(this.#element);
   const style=createRichStyleElement(d,styles);this.#element.append(style);
   const field=(name:string,label:string,value:string)=>{const wrapper=d.createElement("label"),input=d.createElement("input");wrapper.textContent=label;input.dataset["searchField"]=name;input.type="text";input.value=value;wrapper.append(input);this.#element.append(wrapper);return input;};
   const check=(name:string,label:string,value:boolean)=>{const wrapper=d.createElement("label"),input=d.createElement("input");input.dataset["searchField"]=name;input.type="checkbox";input.checked=value;wrapper.append(input,d.createTextNode(label));this.#element.append(wrapper);return input;};
-  this.#pattern=field("pattern",ui.text("searchFind"),query.pattern);this.#regex=check("regex",ui.text("searchRegex"),query.mode==="regex");this.#case=check("case",ui.text("searchMatchCase"),query.caseSensitive);this.#words=check("words",ui.text("searchWholeWords"),query.wholeWords);this.#wrap=check("wrap",ui.text("searchWrap"),options.wrap??true);
+  this.#pattern=field("pattern",ui.text("searchFind"),query.pattern);this.#regex=check("regex",ui.text("searchRegex"),query.mode==="regex");this.#case=check("case",ui.text("searchMatchCase"),query.caseSensitive);this.#words=check("words",ui.text("searchWholeWords"),query.wholeWords);this.#canonical=check("canonical",ui.text("searchCanonical"),query.unicode==="canonical");this.#wrap=check("wrap",ui.text("searchWrap"),options.wrap??true);
   this.#replacement=field("replacement",ui.text("searchReplaceWith"),replacement.text);this.#captures=check("captures",ui.text("searchExpandCaptures"),replacement.mode==="captures");
   const button=(name:string,label:string,run:()=>void)=>{const node=d.createElement("button");node.type="button";node.dataset["searchAction"]=name;node.textContent=label;node.addEventListener("click",run,{signal:this.#abort.signal});this.#element.append(node);return node;};
   const action=(run:()=>Promise<void>)=>{void run().catch(()=>{/* Operation already reports its guarded failure. */});};
@@ -46,19 +45,21 @@ class SearchPanel<R extends RichSearchResults> implements RichSearchPanel {
   try{unsubscribe=host.subscribeSearch(()=>this.#schedule());overlay=options.decorations===false?undefined:new RichSearchOverlay(host,clipped=>{this.#clipped=clipped;this.#controls();});this.#unsubscribe=unsubscribe;this.#overlay=overlay;hosts.add(root);root.replaceChildren(this.#element);this.refresh();}
   catch(error){unsubscribe?.();overlay?.dispose();hosts.delete(root);this.#abort.abort();throw error;}
  }
- // Canonical equivalence is literal-only; a regex toggle keeps code-point matching.
- #query():RichSearchQuery{const mode=this.#regex.checked?"regex":"literal",query:RichSearchQuery={pattern:this.#pattern.value,mode,caseSensitive:this.#case.checked,wholeWords:this.#words.checked};if(mode==="literal"&&this.#unicode==="canonical")query.unicode="canonical";return query;}
+ // Canonical equivalence is literal-only: while Regular expression is checked the toggle is disabled and
+ // keeps its value, and the query uses code-point matching.
+ #query():RichSearchQuery{const mode=this.#regex.checked?"regex":"literal",query:RichSearchQuery={pattern:this.#pattern.value,mode,caseSensitive:this.#case.checked,wholeWords:this.#words.checked};if(mode==="literal"&&this.#canonical.checked)query.unicode="canonical";return query;}
  #replacementValue():RichSearchReplacement{return{text:this.#replacement.value,mode:this.#captures.checked?"captures":"literal"};}
  #schedule():void{if(this.#disposed||this.#scheduled)return;this.#scheduled=true;queueMicrotask(()=>{this.#scheduled=false;this.refresh();});}
- #clearResults():void{const result=this.#results;this.#results=undefined;this.#active=null;this.#key="";this.#overlay?.set(undefined,null);result?.dispose();}
+ #clearResults():void{const result=this.#results;this.#results=undefined;this.#active=null;this.#key="";this.#protected="0";this.#overlay?.set(undefined,null);result?.dispose();}
  #report(error:unknown):void{this.#error=error instanceof Error?error.message:String(error);this.#shown=this.#ui.describe(error,this.#error);this.#controls();try{this.#options.onError?.(error);}catch{/* Reporting cannot rewind publication. */}}
  #controls():void{
   if(this.#disposed)return;const state=this.#host.searchState(),count=this.#results?.metadata().count??"0",blocked=state.closed||state.busy||state.composing||this.#queryComposing||this.#pending||!this.#open,read=blocked||count==="0"||!state.available;
-  this.#next.disabled=this.#previous.disabled=read;this.#one.disabled=this.#all.disabled=read||!state.canReplace;
-  for(const field of [this.#pattern,this.#regex,this.#case,this.#words,this.#wrap,this.#replacement,this.#captures])field.disabled=state.closed||this.#pending;
+  this.#next.disabled=this.#previous.disabled=read;this.#one.disabled=read||!state.canReplace;this.#all.disabled=read||!state.canReplace||this.#protected!=="0";
+  for(const field of [this.#pattern,this.#regex,this.#case,this.#words,this.#canonical,this.#wrap,this.#replacement,this.#captures])field.disabled=state.closed||this.#pending;
+  if(this.#regex.checked)this.#canonical.disabled=true;
   const ui=this.#ui,part=(status:string,key:"panelReadOnly"|"searchReplaceUnavailable"|"searchPaintLimit")=>ui.text("panelStatusPart",{status,part:ui.text(key)});
   let summary=this.#active===null?ui.text("searchCount",{count}):ui.text("searchPosition",{index:Number(this.#active)+1,count});
-  if(state.readOnly)summary=part(summary,"panelReadOnly");else if(!state.canReplace)summary=part(summary,"searchReplaceUnavailable");if(this.#clipped)summary=part(summary,"searchPaintLimit");
+  if(state.readOnly)summary=part(summary,"panelReadOnly");else if(!state.canReplace)summary=part(summary,"searchReplaceUnavailable");else if(this.#protected!=="0")summary=ui.text("panelStatusPart",{status:summary,part:ui.text("searchProtected",{count:this.#protected})});if(this.#clipped)summary=part(summary,"searchPaintLimit");
   this.#status.textContent=state.closed?ui.text("panelEditorClosed"):state.composing?ui.text("searchComposingEditor"):this.#queryComposing?ui.text("searchComposingQuery"):this.#pending?ui.text("searchPending"):this.#shown??summary;
  }
  refresh():void{
@@ -67,7 +68,7 @@ class SearchPanel<R extends RichSearchResults> implements RichSearchPanel {
   if(state.busy||state.composing||this.#queryComposing||this.#pending){this.#overlay?.set(undefined,null);this.#controls();return;}
   const query=this.#query(),key=JSON.stringify(query);let valid=this.#key===key&&this.#results!==undefined;
   if(valid)try{this.#host.checkSearchResults(this.#results!,state.revision);}catch{valid=false;}
-  if(!valid){this.#clearResults();this.#error=this.#shown=null;if(query.pattern)try{this.#results=this.#host.findText(query,state.revision);this.#key=key;}catch(error){this.#report(error);}}
+  if(!valid){this.#clearResults();this.#error=this.#shown=null;if(query.pattern)try{this.#results=this.#host.findText(query,state.revision);this.#key=key;this.#protected=this.#results.protectedCount?.()??"0";}catch(error){this.#report(error);}}
   this.#controls();this.#overlay?.set(this.#results,this.#active);
  }
  async #action(kind:"next"|"previous"|"one"|"all"):Promise<void>{

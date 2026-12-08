@@ -6,11 +6,11 @@ import type {RichUiPanelStrings,RichUiNoticeCode} from "../../breditor-experimen
 
 export const arabicPanelStrings:RichUiPanelStrings={
  panelEditorClosed:"المحرر مغلق",panelReadOnly:"للقراءة فقط",panelStatusPart:"{status} · {part}",panelSentences:"{first} {second}",panelListSeparator:"، ",panelGroupSeparator:"؛ ",
- searchLabel:"بحث واستبدال",searchFind:"بحث",searchRegex:"تعبير نمطي",searchMatchCase:"مطابقة حالة الأحرف",searchWholeWords:"كلمات كاملة",searchWrap:"التفاف",
+ searchLabel:"بحث واستبدال",searchFind:"بحث",searchRegex:"تعبير نمطي",searchMatchCase:"مطابقة حالة الأحرف",searchWholeWords:"كلمات كاملة",searchWrap:"التفاف",searchCanonical:"مطابقة الأحرف المتكافئة",
  searchReplaceWith:"استبدال بـ",searchExpandCaptures:"توسيع المجموعات",searchPrevious:"السابق",searchNext:"التالي",searchReplace:"استبدال",searchReplaceAll:"استبدال الكل",searchClose:"إغلاق",
  searchComposingEditor:"أنهِ الكتابة في المحرر للبحث",searchComposingQuery:"أنهِ إدخال نص البحث",searchPending:"جارٍ تطبيق إجراء البحث",
  searchCount:"النتائج: {count}",searchPosition:"{index} من {count}",
- searchReplaceUnavailable:"الاستبدال يتطلب استعادة تدعم البحث",searchPaintLimit:"بلغ التمييز حده؛ كل النتائج ما زالت قابلة للتنقل",
+ searchReplaceUnavailable:"الاستبدال يتطلب استعادة تدعم البحث",searchPaintLimit:"بلغ التمييز حده؛ كل النتائج ما زالت قابلة للتنقل",searchProtected:"نتائج محمية: {count}؛ «استبدال الكل» غير متاح",
  searchErrorClosed:"أدوات البحث مغلقة",searchErrorBusy:"إجراءات البحث تنتظر انتهاء عملية المحرر الحالية أو الكتابة",searchErrorReplace:"الاستبدال يتطلب محررًا قابلًا للتحرير يدعم البحث",
  searchStartFailed:"تعذّر تشغيل أدوات البحث: {error}",
  writingLabel:"أدوات الكتابة",writingOutlineLabel:"مخطط العناوين",
