@@ -520,8 +520,18 @@ editing yields at most one snapshot per T seconds and an idle room none).
   A refusal appends nothing, is counted, and starts a new trigger window, so a
   full or disabled catalog is retried at most once per window.
 - `DocumentServer::automatic_snapshot_counters()` reports `published`,
-  `identical` (skipped) and `refused` across rooms. Trigger state is in memory:
-  after a restart the window starts again from the room's current groups.
+  `identical` (skipped) and `refused` across rooms.
+- Restart: the trigger baseline comes from durable log order, not memory. It is
+  the number of groups the newest automatic snapshot (the service principal's
+  newest `Automatic snapshot` version) covers, or, before the first one, the
+  groups accepted before the catalog was enabled. Changes accepted after that
+  point and before a restart stay pending: the count trigger still counts them
+  (and fires at start once they reach N), and the time window restarts at server
+  start, so they are snapshotted at most T seconds after a restart without any
+  new edit.
+- Disabling: remove `automaticSnapshots` and restart. No new automatic entries
+  are published; retained snapshots are immutable catalog entries and are never
+  changed or removed.
 
 **Versions panel.** `createDocumentVersionsClient`
 (`packages/breditor-editor/src/document_versions_client.ts`) is a typed client
@@ -1070,8 +1080,7 @@ denial on every endpoint above, mid-session revocation and key rotation; see
 Identity-provider integration is limited to the reference OIDC/JWT adapter
 with a host-supplied JWKS ([Identity adapters](IDENTITY_ADAPTERS.md#not-done)
 lists its gaps). No public SDK route or browser run for the internal versions
-panel, no
-persisted automatic-snapshot trigger window across restart, no automatic
+panel, no automatic
 catalog pruning, an audit-log read or rotation
 endpoint (rotation is the host-side `rotate_version_audit_log` call), bulk import/export, DOCX/EPUB/email export, HTML/Markdown import over this API, image URLs in exports, injection of suggestions (routing
 server edits into the review/suggestion lane), outbound TLS, or per-room injection idempotency keys beyond the stale-revision rule.
