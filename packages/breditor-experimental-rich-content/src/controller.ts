@@ -223,7 +223,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
     // Another editor on the page accepted this drag as a move. Remove exactly the dragged range, and only when
     // nothing has changed this document since the drag began (otherwise the drop stays a copy).
     if(this.#options.core.view().documentJson!==documentJson||this.#model.view.readOnly===true)return;
-    this.execute({kind:"setSelection",selection:source});
+    // Keep focus in the target the user dropped into; a queued selection would leave a stale model, so stay a copy.
+    if(this.execute({kind:"setSelection",selection:source},false)==="queued")return;
     const model=this.#model,context={...this.#context(),model},multi=source.anchor.block!==source.focus.block;
     const command:RichCommand|DocumentIntent|null=this.#general&&multi?{kind:"replaceGeneralRangePlainText",data:{selection:source,text:"",prefix:this.#allocate("range")}}:deleteSelection(context);
     if(!command)return;

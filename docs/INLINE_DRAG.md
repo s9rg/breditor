@@ -179,8 +179,10 @@ Delete would. The move is two publications in two owners (one may be local and t
 so it is not atomic: each editor gets its own Undo step, and undoing the source restores its text
 without touching the target. The source removes its range only when its document is still the one
 the drag started from; if anything changed it in the meantime (typing, a remote peer edit), the
-source keeps its text and the drop is a copy. A read-only source, a drop the target refuses or a
-paste that changes nothing also leave the source unchanged.
+source keeps its text and the drop is a copy. A read-only source, a drop the target refuses, a
+paste that changes nothing and a paste that does not complete during the drop (an opt-in Markdown
+paste prompt, say) also leave the source unchanged, as does a whole-document (select-all)
+selection, which drags as a copy. Focus stays in the target.
 
 Each mounted editor records its open drag under its private drag type in a page-level registry;
 the target looks up the source there, so this works only between editors in the same JavaScript

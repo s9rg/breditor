@@ -86,6 +86,7 @@ test("a drag into another editor on the page moves: the target pastes, then the 
  // One Undo step in each editor: the source lost exactly "ne|tw", the open ends joined as Delete joins them.
  await expect.poll(()=>texts(page,"a")).toEqual(["oo","three","four","five"]);
  expect(await depth(page,"a")).toBe(undo.a+1);
+ expect(await page.evaluate(()=>document.querySelector("#b").contains(document.activeElement))).toBe(true);
  // The source's Undo restores its text and leaves the target's paste alone.
  await page.evaluate(()=>window.textDrag.undo("a"));
  expect(await texts(page,"a")).toEqual(["one","two","three","four","five"]);
@@ -106,6 +107,18 @@ test("the copy modifier keeps the source; a source changed during the drag also 
  await dragWith(page,from,to,{during:()=>page.evaluate(()=>window.textDrag.type("a","p5",4,"!"))});
  await expect.poll(()=>depth(page,"b")).toBe(undo+2);
  expect(await texts(page,"a")).toEqual(["one","two","three","four","five!"]);
+ await clean(page);
+});
+
+test("a drag from a local editor into a shared editor moves; focus stays in the target",async({page})=>{
+ await ready(page,"cross");
+ const undo=await depth(page,"a");
+ const from=await select(page,"b",["q1",1],["q2",2]),to=await endOf(page,"a","p5");
+ await drag(page,from,to);
+ await expect.poll(()=>depth(page,"a")).toBe(undo+1);
+ const target=(await texts(page,"a")).join("|");expect(target).toContain("lpha");expect(target).toContain("be");
+ await expect.poll(()=>texts(page,"b")).toEqual(["ata"]);
+ expect(await page.evaluate(()=>document.querySelector("#a").contains(document.activeElement))).toBe(true);
  await clean(page);
 });
 
