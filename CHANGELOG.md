@@ -6,6 +6,18 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich V6 documents can carry a document title (`breditor/document-title`):
+  one optional plain-text block (no formats or line breaks, at most 1024 bytes)
+  that is always the root's first child. Enter in the title moves to the body
+  and never splits it, Backspace and Delete never merge it with the body, a
+  multi-line paste keeps the first line in the title, and selection formatting
+  skips it. Commands `setDocumentTitle`, `enterDocumentBody` and
+  `pasteDocumentTitle`, reads `supportsDocumentTitle()` and `documentTitle()`,
+  shared `set_document_title`, descriptor `documentTitleVersion: 1`. HTML
+  (`<h1 data-breditor-document-title>`), the page `<title>`, DOCX (`Title`
+  style and `dc:title`) and Markdown (a leading `# ` line with a notice) carry
+  it. V1–V5 refuse it.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md#13-document-title)
 - Review external change sets change by change
   (`createRichExternalChangeSetReview`): strict untrusted admission through the
   agent tool contract, per-change Accept as one guarded publication and Undo

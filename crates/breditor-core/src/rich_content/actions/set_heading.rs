@@ -31,6 +31,10 @@ impl SetHeading {
         if super::super::details::is_summary_node(source) {
             return Err(RichActionError::TextTarget);
         }
+        // A V6 document title never converts to or from another block kind.
+        if super::super::document_title::is_title_node(source) {
+            return Err(crate::rich_content::RichDocumentTitleError::Target.into());
+        }
         let text = fragment(source)?;
         let draft = if let Some(level) = level {
             RichBlockDraft::heading(block, level, &text)?

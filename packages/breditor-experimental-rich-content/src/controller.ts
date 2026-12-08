@@ -338,6 +338,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  /** Commands prepared by asynchronous hosts should pass their observed revision. */
  execute(command:RichCommand,focus=true,expectedRevision=this.#model.view.revision):RichCommandOutcome|"queued" {
   if(isDocumentIntent(command))throw Error("Use the named document-selection DOM methods, not the original execute protocol");
+  // V6: inserting a document title needs a fresh identity; allocate one when the host omits it.
+  if(command.kind==="setDocumentTitle"&&command.data.block===undefined&&command.data.text!==null)command={kind:"setDocumentTitle",data:{text:command.data.text,block:this.#allocate("title")}};
   if(!this.#valuePolicy)return this.#executeIntent(command,focus,expectedRevision);
   // Admission always runs on the decoded command; existing values are read only if a literal needs them.
   const guarded=applyStandardInlineValuePolicyToCommand(this.#valuePolicy,command,this.#carriedValues());
@@ -464,6 +466,10 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  supportsTriggerComposite():boolean{this.#live();return this.#options.core.supportsTriggerComposite?.()===true;}
  /** Whether the native owner is rich V6 with mention kinds and stored prefixes (mention feeds are then prefixed). */
  supportsMentionKinds():boolean{this.#live();return this.#options.core.supportsMentionKinds?.()===true;}
+ /** Rich V6 document title (`setDocumentTitle`, `enterDocumentBody`, `pasteDocumentTitle`). */
+ supportsDocumentTitle():boolean{this.#live();return this.#options.core.supportsDocumentTitle?.()===true;}
+ /** The V6 document title text, or `null` when the document has none (always `null` before V6). */
+ documentTitle():string|null{this.#live();return this.#options.core.documentTitle?.()??null;}
  /** Whether the native owner runs `commandGroup` (several commands as one Undo step). */
  supportsCommandGroup():boolean{this.#live();return this.#options.core.supportsCommandGroup?.()===true;}
  checkpointJson():string {this.#live();return this.#options.core.checkpointJson();}
@@ -804,7 +810,15 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   if(input.markdownPaste&&selection?.kind==="text"&&(model.nodes.get(selection.focus.block)?.type==="breditor/code-block"||(JSON.parse(input.fragment) as {kind:string}).kind==="flow"&&this.#options.core.supportsClipboardTextPolicy?.()===true&&this.#options.core.projectClipboardText!(selection,input.fragment,revision)!==null))input={fragment:"",plain:input.markdownPaste.plain,formats:[]};
   const clipboard=input.fragment;
   let projection:RichClipboardTextProjection|undefined,command:RichCommand|DocumentIntent;
-  if(selection?.kind==="document"&&this.#document){if(clipboard)command={kind:"pasteDocumentClipboard",clipboardJson:clipboard,prefix:this.#allocate("paste")};else{if(!input.plain)return;command={kind:"replaceDocumentPlainText",paragraph:this.#allocate("p"),text:input.plain};}}
+  // V6 document title: plain text only; the first line stays in the title and each further
+  // line becomes a paragraph at the body start (one history step).
+  const title=selection?.kind==="text"&&selection.anchor.block===selection.focus.block?model.nodes.get(selection.anchor.block):undefined;
+  if(title?.type==="breditor/document-title"){
+   const plain=input.plain;if(!plain)return;
+   const lines=plain.split(/\r\n|\n|\r/u).length-1;
+   command={kind:"pasteDocumentTitle",data:{text:plain,paragraphs:Array.from({length:lines},()=>this.#allocate("p"))}};
+  }
+  else if(selection?.kind==="document"&&this.#document){if(clipboard)command={kind:"pasteDocumentClipboard",clipboardJson:clipboard,prefix:this.#allocate("paste")};else{if(!input.plain)return;command={kind:"replaceDocumentPlainText",paragraph:this.#allocate("p"),text:input.plain};}}
   else if(clipboard){const kind=(JSON.parse(clipboard) as {kind:string}).kind,allocation={prefix:this.#allocate("paste"),replica:"1",counter:String(this.#counter++),lamport:revision};
    if(kind==="text"){if(this.#general&&selection?.kind==="text"){if(this.#options.core.supportsGeneralInlinePaste?.()!==true)throw Error("Use matching native general inline clipboard paste");command={kind:"pasteGeneralInlineClipboard",data:{selection,clipboardJson:clipboard,prefix:allocation.prefix}};}else command={kind:"pasteInlineClipboard",data:{clipboardJson:clipboard}};}
    else if(kind==="grid"&&selection?.kind==="grid")command={kind:"pasteGridClipboard",data:{clipboardJson:clipboard,allocation}};

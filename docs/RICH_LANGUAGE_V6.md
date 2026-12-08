@@ -75,7 +75,7 @@ commands and report its interchange values as losses, as they do today.
 | 10 | Running header, footer and page fields | pagination / `page-headers-footers-and-number-fields` | |
 | 11 | Contents block | table-of-contents / `movable-persisted-table-of-contents` | |
 | 12 | Embeds, media, math and diagrams | widgets-and-embeds / media, audio/video, math, diagram and Mermaid cases | |
-| 13 | Document title | editing-aids / `document-title-field` | grammar here; UI by the ui-sdk session |
+| 13 | Document title | editing-aids / `document-title-field` | implemented (local, shared, interchange, placeholder rendering); richer UI by the ui-sdk session |
 | 14 | Mention kinds and prefixes | mentions-slash / `mention-identity-trigger-and-output` | implemented (local, shared, interchange, prefixed feeds); richer UI by the ui-sdk session |
 
 ### 1. List markers
@@ -259,33 +259,73 @@ specifies, now in V6:
 Owner-approved addition.
 
 - A text block `breditor/document-title` (persisted type revision 1). The root
-  admits at most one, and only as its first child. Absence is valid, so a host
-  that wants a title field creates one; there is no per-profile switch, which
-  would make fingerprints host-specific.
-- Plain text only. No inline formats, no line breaks, at most 1024 bytes, and
-  empty is allowed (the UI shows a placeholder).
-- Native editing rules: Enter at any title position moves the caret to the
-  start of the first body block, creating an empty paragraph if there is none,
-  and never splits the title. Backspace at the start of the first body block
-  moves to the title end and never merges. Delete at the title end does
-  nothing. A multi-block paste into the title keeps the first line there and
-  inserts the rest at the body start. Block-kind changes never convert to or
-  from a title.
+  admits at most one, and only as its first child: the root grammar gains a
+  leading optional group, so the title is never flow anywhere else. Absence is
+  valid, so a host that wants a title field creates one; there is no
+  per-profile switch, which would make fingerprints host-specific. A document
+  with a title still needs at least one body block.
+- Plain text only. No inline formats, no line breaks (LF or CR), at most 1024
+  UTF-8 bytes, and empty is allowed (the editor shows a localized placeholder,
+  `documentTitlePlaceholder`).
+- Native editing rules:
+  - Enter anywhere in the title never splits it. Selected title text is
+    deleted, then the caret moves to the start of the first body block when
+    that is a root paragraph, heading or code block; otherwise an empty
+    paragraph is inserted at the body start and the caret goes there. A caret
+    move alone is not a history step.
+  - Backspace at the start of the first body block moves to the title end and
+    never merges. Delete at the title end and Backspace at the title start do
+    nothing.
+  - A paste into the title is plain text: the first line stays in the title and
+    each further line (split at CR LF, LF or CR) becomes a paragraph at the
+    body start, in one history step.
+  - Block-kind changes never convert to or from a title, and a title is never
+    split, joined or moved; no other block moves before it.
+  - Selection formatting skips the title's text (a select-all Bold formats the
+    body), and pending formats are refused at a title caret. Markdown and
+    autolink input rules never apply inside it.
+  - A range that crosses the title boundary keeps both blocks distinct. A
+    whole-document selection covers the title, so a whole-document replacement
+    (select-all typing, Delete or paste) replaces it too.
+  - A title copied out of its place, or pasted anywhere but a whole-document
+    replacement, becomes an ordinary level-1 heading.
 - Reads and commands:
-  - Rust `RichDocumentTitle::read` (`Option<String>`) and the action
-    `SetDocumentTitle(Option<text>)`, which inserts, replaces or removes the
-    title as one guarded history group.
-  - Wasm and JavaScript `documentTitle(): string | null` and the command
-    `setDocumentTitle {text: string | null}`.
+  - Rust `RichDocumentTitle::read` (`Option<String>`), `RichDocumentTitle::block`
+    and `RichDocumentTitle::admits`. The action is
+    `SetDocumentTitle::capture(document, block, text)`: `Some(text)` replaces
+    the title text (keeping its identity) or inserts a title with the fresh
+    `block` identity; `None` removes it. This deviates from the planned
+    `SetDocumentTitle(Option<text>)` only by the identity an insertion needs,
+    as every other block birth names one. The local owner adds
+    `set_document_title`, `enter_document_body` and `paste_document_title_text`,
+    each one history group.
+  - Wasm `documentTitleVersion()`, `documentTitleJson()` and the commands
+    `setDocumentTitle {text, block?}` (`text: null` removes),
+    `enterDocumentBody {paragraph}` and `pasteDocumentTitle {text, paragraphs}`.
+    JavaScript `supportsDocumentTitle()` and `documentTitle(): string | null`;
+    `RichDomEditor.execute` allocates `block` when a host omits it.
   - Typing inside the title uses the ordinary text commands on its block id.
-  - Shared: the `set_document_title` command and ordinary text replication.
+  - Shared: `set_document_title {block?, text}` (`text` is required and may be
+    `null`) and ordinary `insert_text` / `delete_text` replication. The
+    projection keeps the first title first; any other title, and a title that
+    would project inside a container, shows as a level-1 heading; title text
+    projects without formats or line breaks and cut at 1024 bytes, so
+    concurrent typing past the bound stays causal but is not shown.
 - Capability: `supports_rich_document_title()`, descriptor
-  `documentTitleVersion: 1`, JavaScript `supportsDocumentTitle()`.
-- Interchange: HTML `<h1 data-breditor-document-title>` both ways, and the
-  page export's `<title>`. DOCX writes a `Title`-style first paragraph plus
-  `dc:title`, and import maps them back. Markdown has no title construct, so
+  `documentTitleVersion: 1` (local and shared), JavaScript
+  `supportsDocumentTitle()`.
+- Interchange: HTML `<h1 data-breditor-document-title>` both ways (Rust and
+  TypeScript exporters byte-identical, `v6-document-title` goldens). Only a
+  marked heading that is the first imported block becomes the title; formats or
+  line breaks in it report `block-structure`. `exportHtmlPage` fills an empty
+  host `title` from the document title. DOCX writes a `Title`-style first
+  paragraph (the style is added only then, so other output is unchanged) and
+  fills an absent host `dc:title`; import maps a leading `Title` paragraph back
+  (a later one stays a level-1 heading with `style-approximation`, and
+  `dc:title` alone does not create a title). Markdown has no title construct, so
   the title exports as a leading `# ` line with a `markdown-feature` notice and
-  re-imports as a heading.
+  re-imports as a heading. ODT writes it as a level-1 heading
+  (`style-approximation`).
 
 ### 14. Mention kinds and prefixes
 
@@ -358,3 +398,4 @@ shared commands and fields of slices 1 and 2.
 | Shared | `SharedRichProfile::from_schema_v6` / `from_configuration_json_v6` / `from_standard_configuration_json_v6` (configuration format 6, causal model 16, journal 17; descriptor `listMarkerVersion: 1`); commands `set_bullet_style`, `set_list_item_value` and `set_list_numbering {set:"decimal-leading-zero", legal}` (the `legal` field is omitted from the wire form when absent, so V4/V5 journals stay byte-exact); owned fields `property:breditor/bullet-style`, `property:breditor/list-item-value`, `property:breditor/list-legal`, hidden (never lost) by projection after a concurrent kind change; Wasm `list_marker_version()`; JavaScript `compileRichSharedProfileV6`, `compileStandardRichSharedProfileV6`, `createRichSharedToolbarV6`, `SharedRichEditor.supportsListMarkers()`, `setBulletStyle`, `setListItemValue`, `setListNumbering {legal}`; `@breditor/editor/collaboration` `richLanguage: 6`, `createRichSharedProfileV6`, `richSharedProfileConfigurationV6` |
 | Relay | `Room::create_language_v6` / `create_standard_language_v6`, the durable `SeedLanguageV6` tag, atomic transport `LanguageV6`, document server `languageVersion: 6`, `init-v6` / `init-standard-v6` |
 | Shared tests | Rust `crates/breditor-collaboration/tests/shared_v6_list_markers.rs`, `experiments/relay/tests/language_v6_room.rs`; vitest `shared_v6_list_markers.test.ts`, `shared_language_v6_contract.test.ts` (editor); Playwright `experiments/shared-browser/v6-list-markers.spec.mjs` (Chromium, Firefox, WebKit) |
+| Slice 13 tests | Rust `crates/breditor-core/tests/rich_document_title_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_document_title.rs` (and its research mirror); vitest `document_title_v6.test.ts` (rich-content, interchange); the `v6-document-title` export goldens; Playwright `experiments/rich-browser/document-title-v6.spec.mjs` (Chromium, Firefox, WebKit) |

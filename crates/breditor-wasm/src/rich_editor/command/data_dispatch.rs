@@ -138,6 +138,11 @@ fn candidate_v4(
         CommandTag::UnwrapDetails => super::details::unwrap(owner, observation, input),
         CommandTag::SetDetailsOpen => super::details::set_open(owner, observation, input),
         CommandTag::EnterDetailsBody => super::details::enter_body(owner, observation, input),
+        CommandTag::SetDocumentTitle => super::document_title::set(owner, observation, input),
+        CommandTag::EnterDocumentBody => {
+            super::document_title::enter_body(owner, observation, input)
+        }
+        CommandTag::PasteDocumentTitle => super::document_title::paste(owner, observation, input),
         CommandTag::InsertMention => super::insert_mention::execute(owner, observation, input),
         CommandTag::AddTableCaption => super::table_caption::add(owner, observation, input),
         CommandTag::RemoveTableCaption => super::table_caption::remove(owner, observation, input),

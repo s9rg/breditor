@@ -38,7 +38,7 @@ export class ImportLosses {
   has(code:DocxImportLossCode):boolean{return this.#map.has(code);}
   list():readonly DocxImportLoss[]{return Object.freeze([...this.#map].sort(([a],[b])=>a<b?-1:1).map(([code,count])=>Object.freeze({code,count,effect:"loss" as const})));}
 }
-export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean}
+export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean}
 export type TrackedChangePolicy="accept"|"reject"|"refuse";
 export interface ResolvedImage {readonly asset:string;readonly generation:string}
 export interface ConvertOptions {
@@ -129,14 +129,31 @@ export class DocxConverter {
   }
 
   // ---- body ----------------------------------------------------------------------------
+  readonly #titleCandidates=new WeakSet<Element>();
   body(body:XmlElement):Element[] {
     const items=this.#flow(elements(body),false);
-    const out=this.#build(items,true);
+    const out=this.#documentTitle(this.#build(items,true));
     this.#finishBookmarks();
     if(this.#comments.size)this.losses.add("comment",this.#comments.size);
     if(!out.length)out.push(element(this.b,"paragraph"));
     for(const node of out)this.#normalize(node,0);
     return out;
+  }
+  /**
+   * Rich V6 owners (`supportsDocumentTitle`): a first body paragraph in Word's Title style is the
+   * document title, as plain text (formats, line breaks or more than 1024 bytes report
+   * `style-approximation`). A later Title paragraph stays a level-1 heading (`style-approximation`).
+   */
+  #documentTitle(out:Element[]):Element[] {
+    if(!this.options.capabilities.documentTitle)return out;
+    for(const [index,node] of out.entries())if(index>0&&this.#titleCandidates.has(node))this.losses.add("style-approximation");
+    const first=out[0];if(!first||!this.#titleCandidates.has(first))return out;
+    let text="",lossy=Object.keys(first.properties).some(key=>key!=="breditor/block-id"&&key!=="breditor/level");
+    for(const run of first.children){if(run.kind==="text"){text+=run.text;if(run.formats.length)lossy=true;}else lossy=true;}
+    let plain=text.replace(/\r\n|[\n\r]/gu," ");if(plain!==text)lossy=true;
+    while(new TextEncoder().encode(plain).length>1024){plain=Array.from(plain).slice(0,-1).join("");lossy=true;}
+    if(lossy)this.losses.add("style-approximation");
+    return [element(this.b,"document-title",plain?[{kind:"text",text:plain,formats:[]}]:[]),...(out.length>1?out.slice(1):[element(this.b,"paragraph")])];
   }
   /** Report cell bullet losses after recovery of list ancestry, and merge equivalent text runs. */
   #normalize(node:Element,listDepth:number):void {
@@ -202,7 +219,8 @@ export class DocxConverter {
     let level:number|undefined;
     const outline=intAttr(child(pPr,W,"outlineLvl"),"val")??s.outlineLevel(styleId);
     if(semantic?.role==="heading")level=semantic.level;
-    else if(semantic?.role==="title"){level=1;this.losses.add("style-approximation");}
+    // V6 owners keep a leading Title paragraph as the document title (see `body`).
+    else if(semantic?.role==="title"){level=1;if(!this.options.capabilities.documentTitle)this.losses.add("style-approximation");}
     else if(outline!==undefined&&outline>=0&&outline<=8)level=outline+1;
     if(level!==undefined&&level>6){level=6;this.losses.add("style-approximation");}
     // Numbering: direct, else from the style. A style-numbered heading keeps its heading.
@@ -262,7 +280,9 @@ export class DocxConverter {
       // A rule paragraph: the Breditor style, or an empty paragraph with only a bottom border.
       if(!nodes.length&&!special&&(semanticRole==="rule"||props.bottomBorderOnly)){if(semanticRole!=="rule")this.losses.add("style-approximation");push(element(this.b,"horizontal-rule"),false);return;}
       if(props.border)this.losses.add("unsupported-style");
-      push(element(this.b,level!==undefined?"heading":"paragraph",nodes,{...layout,...(level!==undefined?{"breditor/level":level}:{})}),true);
+      const block=element(this.b,level!==undefined?"heading":"paragraph",nodes,{...layout,...(level!==undefined?{"breditor/level":level}:{})});
+      if(semantic?.role==="title")this.#titleCandidates.add(block);
+      push(block,true);
     };
     for(const seg of segments){
       const head=seg[0];if(!head)continue;

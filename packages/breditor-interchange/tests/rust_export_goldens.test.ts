@@ -211,6 +211,9 @@ function appended():Case[] {
   return [
     // V6 mention kinds and prefixes: open kinds, 1-4 scalar prefixes, an escaped label and a styled piece.
     c("v6-mention-kinds",doc(p([t("Fix "),t("#T-7",prefixed("ticket","t-7","T-7","#")),t(" for "),t("+Ann",prefixed("user","u-1","Ann","+")),t(" & "),t("::a<b>",prefixed("x-ref","r.1","a<b>","::"))]),p([t("$B",prefixed("stock","b","BB","$"),strong),t("B",prefixed("stock","b","BB","$"))])),"v6"),
+    // V6 document title: an escaped plain-text title before the body, and an empty title.
+    c("v6-document-title",doc(el("document-title",{},runs([t("Plan <A> & \"B\"")])),p("Body"),el("heading",{level:1},runs([t("Ordinary heading")]))),"v6"),
+    c("v6-document-title-empty",doc(el("document-title",{},[]),p("Body")),"v6"),
   ];
 }
 

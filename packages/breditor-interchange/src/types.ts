@@ -30,6 +30,8 @@ export interface InterchangeOwner {
    * the original conversion: a `<span class="breditor-mention" …>` imports as its plain `@label` text. */
   supportsMentions?():boolean;
   supportsMentionKinds?():boolean;
+  /** Rich V6 document title: `<h1 data-breditor-document-title>` imports as the title. */
+  supportsDocumentTitle?():boolean;
   /** Rich V4 owners admit one trailing table caption paragraph. Absent or false keeps the
    * original conversion: `<caption>` content becomes ordinary flow before the table (`block-structure`). */
   supportsTableCaptions?():boolean;

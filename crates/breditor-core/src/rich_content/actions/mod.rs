@@ -66,6 +66,7 @@ mod set_bookmark;
 mod set_code_block;
 mod set_code_language;
 mod set_details_open;
+mod set_document_title;
 mod set_heading;
 mod set_image_alt;
 mod set_image_caption;
@@ -145,6 +146,7 @@ pub use set_bookmark::SetBookmark;
 pub use set_code_block::{CodeFormatPolicy, SetCodeBlock};
 pub use set_code_language::SetCodeLanguage;
 pub use set_details_open::SetDetailsOpen;
+pub use set_document_title::SetDocumentTitle;
 pub use set_heading::SetHeading;
 pub use set_image_alt::SetImageAlt;
 pub use set_image_caption::SetImageCaption;
@@ -249,6 +251,8 @@ pub enum RichAction {
     UnwrapDetails(UnwrapDetails),
     /// Expand or collapse one section (persisted document state).
     SetDetailsOpen(SetDetailsOpen),
+    /// Insert, replace or remove the V6 document title.
+    SetDocumentTitle(SetDocumentTitle),
     /// Split one rich text block with an explicit fresh right-block identity.
     SplitTextBlock(SplitTextBlock),
     /// Join two adjacent rich text blocks, retaining the left identity.
@@ -390,6 +394,7 @@ impl RichAction {
             Self::WrapDetails(action) => action.apply(context, document),
             Self::UnwrapDetails(action) => action.apply(context, document),
             Self::SetDetailsOpen(action) => action.apply(context, document),
+            Self::SetDocumentTitle(action) => action.apply(context, document),
             Self::SplitTextBlock(action) => action.apply(context, document),
             Self::JoinTextBlocks(action) => action.apply(context, document),
             Self::SetHeading(action) => action.apply(context, document),
@@ -487,6 +492,9 @@ pub enum RichActionError {
     /// Typed V4 collapsible-section profile, target or shape admission failed.
     #[error(transparent)]
     Details(#[from] super::RichDetailsError),
+    /// Typed V6 document-title profile, text or target admission failed.
+    #[error(transparent)]
+    DocumentTitle(#[from] super::RichDocumentTitleError),
     /// Typed V4 table-caption profile, target or existing-caption admission failed.
     #[error(transparent)]
     TableCaption(#[from] super::RichTableCaptionError),

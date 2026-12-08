@@ -66,6 +66,7 @@ impl Protocol {
         matches!(kind, "breditor/paragraph" | "breditor/heading")
             || (self.structural() && kind == "breditor/code-block")
             || (self.v4() && kind == "breditor/details-summary")
+            || (self.document_title() && kind == "breditor/document-title")
     }
     pub fn flow(self, kind: &str) -> bool {
         matches!(
@@ -93,7 +94,9 @@ impl Protocol {
     /// Text blocks owning the four bounded layout fields. A V4 section summary is a text
     /// line that carries no block layout.
     pub fn layout_owner(self, kind: &str) -> bool {
-        self.layout() && self.text(kind) && kind != "breditor/details-summary"
+        self.layout()
+            && self.text(kind)
+            && !matches!(kind, "breditor/details-summary" | "breditor/document-title")
     }
     /// The V4 slices: rich V4 and, unchanged, rich V5 and V6.
     pub const fn v4(self) -> bool {
@@ -106,6 +109,10 @@ impl Protocol {
     /// The safeLinkV2 link policy: rich V5 and V6.
     pub const fn safe_link_v2(self) -> bool {
         matches!(self, Self::LanguageV5 | Self::LanguageV6)
+    }
+    /// The V6 document title (slice 13): an optional leading root text block.
+    pub const fn document_title(self) -> bool {
+        matches!(self, Self::LanguageV6)
     }
     /// The V6 list markers and stored legal numbering (slices 1–2).
     pub const fn list_markers(self) -> bool {
@@ -218,6 +225,9 @@ impl Protocol {
         if self.list_markers() {
             descriptor["listMarkerVersion"] = serde_json::json!(1);
             descriptor["mentionKindVersion"] = serde_json::json!(1);
+        }
+        if self.document_title() {
+            descriptor["documentTitleVersion"] = serde_json::json!(1);
         }
     }
     pub fn require_structural(doc: &LoroDoc) -> Result<(), Error> {

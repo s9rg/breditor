@@ -54,6 +54,11 @@ pub(super) fn validate(
             v4()?;
             require(&value.block, "breditor/table")?;
         }
+        Command::SetDocumentTitle(_) => {
+            if !protocol.document_title() {
+                return Err(Error::Contract("shared document title requires model 16"));
+            }
+        }
         _ => return Ok(false),
     }
     Ok(true)

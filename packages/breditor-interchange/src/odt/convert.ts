@@ -195,6 +195,8 @@ export class OdtWriter {
         if(!intIn(level,1,6)){this.losses.add("unsupported-attribute");return this.#paragraph(node,"Standard",this.inline(node.children),ctx,{breakBefore});}
         return this.#paragraph(node,`Heading_20_${level}`,this.inline(node.children),ctx,{heading:level,breakBefore});
       }
+      // V6 document title: ODF has no title paragraph role here; it is a level-1 heading.
+      case "breditor/document-title":this.losses.add("style-approximation");return this.#paragraph(node,"Heading_20_1",this.inline(node.children),ctx,{heading:1,breakBefore});
       case "breditor/blockquote":return first(this.blocks(node.children,{...ctx,quote:ctx.quote+1},depth+1));
       case "breditor/details":this.losses.add("block-structure");return first(this.blocks(node.children,ctx,depth+1));
       case "breditor/details-summary":return this.#paragraph(node,"Breditor_20_Section_20_Summary",this.inline(node.children),ctx,{breakBefore});

@@ -173,6 +173,7 @@ function compiledProfile(result,language=1) {
     // Rich V6 owners report each V6 slice; V1–V5 descriptors never carry one.
     if(language===6?descriptor.listMarkerVersion!==1:descriptor.listMarkerVersion!==undefined)throw new RichCommandError("breditor_rich.list_marker_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.mentionKindVersion!==1:descriptor.mentionKindVersion!==undefined)throw new RichCommandError("breditor_rich.mention_kind_runtime","Use the matching explicitly selected rich V6 profile");
+    if(language===6?descriptor.documentTitleVersion!==1:descriptor.documentTitleVersion!==undefined)throw new RichCommandError("breditor_rich.document_title_runtime","Use the matching explicitly selected rich V6 profile");
     // Rich V5 and V6 owners report the safeLinkV2 link URL policy; V1–V4 descriptors never carry it.
     if(language===5||language===6?descriptor.linkPolicyVersion!==2:descriptor.linkPolicyVersion!==undefined)throw new RichCommandError("breditor_rich.link_policy_runtime","Use the matching explicitly selected rich V5 profile");
     return new RichCoreProfile(raw, descriptor);
@@ -465,6 +466,10 @@ class RichCoreEditor {
   supportsFootnotes(){this.#live();return footnoteOwners.has(this);}
   supportsMentions(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.mentionVersion==="function"&&raw.mentionVersion()==="1";}
   supportsMentionKinds(){const raw=this.#live();return this.#language===6&&typeof raw.mentionKindVersion==="function"&&raw.mentionKindVersion()==="1";}
+  /** Rich V6 document title: `setDocumentTitle`, `enterDocumentBody`, `pasteDocumentTitle` and `documentTitle()`. */
+  supportsDocumentTitle(){const raw=this.#live();return this.#language===6&&typeof raw.documentTitleVersion==="function"&&raw.documentTitleVersion()==="1";}
+  /** The V6 document title text, or `null` when the document has none (always `null` before V6). */
+  documentTitle(){const raw=this.#live();if(!this.supportsDocumentTitle()||typeof raw.documentTitleJson!=="function")return null;return JSON.parse(raw.documentTitleJson());}
   supportsTriggerComposite(){const raw=this.#live();return typeof raw.triggerCompositeVersion==="function"&&raw.triggerCompositeVersion()==="1";}
   supportsCommandGroup(){const raw=this.#live();return typeof raw.commandGroupVersion==="function"&&raw.commandGroupVersion()==="1";}
   supportsTableCaptions(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.tableCaptionVersion==="function"&&raw.tableCaptionVersion()==="1";}

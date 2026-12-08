@@ -65,6 +65,15 @@ export type RichCommand =
  |{kind:"setDetailsOpen";data:{block:string;open:boolean}}
  /** Enter from a summary caret: a fresh first body paragraph (expanding a collapsed section). */
  |{kind:"enterDetailsBody";data:{paragraph:string}}
+ /** Rich V6 document title: insert (`block` names the fresh identity; `RichDomEditor.execute`
+  * allocates one when it is omitted), replace the text of, or remove (`text: null`) the title. */
+ |{kind:"setDocumentTitle";data:{text:string|null;block?:string}}
+ /** Rich V6: Enter in the title moves to the body start (`paragraph` is used only when the body
+  * does not start with a text block). */
+ |{kind:"enterDocumentBody";data:{paragraph:string}}
+ /** Rich V6: plain paste into the title; the first line stays there and each further line
+  * becomes a paragraph (identities from `paragraphs`, in order) at the body start. */
+ |{kind:"pasteDocumentTitle";data:{text:string;paragraphs:readonly string[]}}
  /** Rich V4: add one empty trailing caption (fresh block `caption`) to a table and place
   * the caret in it, as one history group. A table that already has a caption is refused. */
  |{kind:"addTableCaption";data:{table:string;caption:string}}

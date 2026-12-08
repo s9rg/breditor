@@ -704,6 +704,14 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  supportsMentions():boolean{return this.supportsInlineCommandsV4();}
  /** Rich V6 mention kinds and stored prefixes (`insert_mention` with `prefix`). */
  supportsMentionKinds():boolean{return this.richLanguageVersion()===6&&this.supportsMentions()&&this.#live().mention_kind_version?.()==="1";}
+ /** Rich V6 document title (`set_document_title`; typing through `insert_text` / `delete_text`). */
+ supportsDocumentTitle():boolean{return this.richLanguageVersion()===6&&this.#live().document_title_version?.()==="1";}
+ /** The V6 document title text, or `null` when the document has none (always `null` before V6). */
+ documentTitle():string|null{
+  if(!this.supportsDocumentTitle())return null;
+  const root=(JSON.parse(this.documentJson()) as {root:{children:{type?:string;children?:{text?:string}[]}[]}}).root,first=root.children[0];
+  return first?.type==="breditor/document-title"?(first.children??[]).map(run=>run.text??"").join(""):null;
+ }
  /** The owner's schema includes the opt-in ruby V1 extension (`breditor-ruby/ruby`), the same rule as local owners;
   * interchange then maps `<ruby>`. Owners without the additive catalog read report false. */
  supportsRubyAnnotations():boolean{const raw=this.#live();if(this.#ruby===undefined){try{this.#ruby=typeof raw.inline_catalog_json==="function"&&((JSON.parse(raw.inline_catalog_json()) as {formats?:unknown[]}).formats??[]).some(format=>isRichRubyDeclaration(format as never));}catch{this.#ruby=false;}}return this.#ruby;}
