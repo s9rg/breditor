@@ -208,7 +208,7 @@ function renderContents(document:unknown,options:StaticRenderOptions,includeStyl
  const nonce=staticStyleNonce(options.nonce);
  const style=includeStyles?[
   renderer.print?`<style data-breditor-print=""${nonce}>${richPrintStyles(renderer.print)}</style>`:"",
-  options.legalListNumbering===true?`<style data-breditor-legal-lists=""${nonce}>${richLegalListStyles}</style>`:"",
+  options.legalListNumbering===true||renderer.hasLegalMarkers?`<style data-breditor-legal-lists=""${nonce}>${richLegalListStyles}</style>`:"",
   renderer.hasCodeColors?`<style data-breditor-code-highlighting=""${nonce}>${staticCodeHighlightingStyles}</style>`:"",
   renderer.hasMentionDisplay?`<style data-breditor-mentions=""${nonce}>${staticMentionDisplayStyles}</style>`:"",
  ].join(""):"";
@@ -299,6 +299,8 @@ const directions=["ltr","rtl","auto"] as const;
 
 /** Ordered-list marker types of rich V4, identical to `applyListNumbering` and Rust `list_numbering.rs`. */
 const listTypes=["1","a","A","i","I"] as const;
+/** Rich V6 stored bullet markers by native code 1–3. */
+const bulletTypes=["disc","circle","square"] as const;
 
 /** Rich child grammar: the union of rich languages V1–V3 plus the V4 list numbering,
  * image-link properties, collapsible sections (`breditor/details`, Rust `details.rs`), table
@@ -315,9 +317,9 @@ const grammar:Readonly<Record<string,Grammar>>={
  "breditor/paragraph":{children:"text",minimum:0,required:["block-id"],optional:[...layout,"bookmark"]},
  "breditor/heading":{children:"text",minimum:0,required:["block-id","level"],optional:[...layout,"bookmark"]},
  "breditor/code-block":{children:"text",minimum:0,required:["block-id"],optional:["language",...layout,"bookmark"]},
- "breditor/bullet-list":{children:["breditor/list-item"],minimum:1,required:["block-id"]},
- "breditor/ordered-list":{children:["breditor/list-item"],minimum:1,required:["block-id","start"],optional:["list-style","list-reversed"]},
- "breditor/list-item":{children:flowWithTables,minimum:1,required:["block-id"],firstTextBlock:true},
+ "breditor/bullet-list":{children:["breditor/list-item"],minimum:1,required:["block-id"],optional:["bullet-style"]},
+ "breditor/ordered-list":{children:["breditor/list-item"],minimum:1,required:["block-id","start"],optional:["list-style","list-reversed","list-legal"]},
+ "breditor/list-item":{children:flowWithTables,minimum:1,required:["block-id"],optional:["list-item-value"],firstTextBlock:true},
  "breditor/task-list":{children:["breditor/task-item"],minimum:1,required:["block-id"]},
  "breditor/task-item":{children:flowWithTables,minimum:1,required:["block-id","checked"],firstTextBlock:true},
  "breditor/blockquote":{children:flowWithTables,minimum:1,required:["block-id"]},
@@ -599,7 +601,9 @@ class Renderer {
   id("block-id");
   switch(type){
    case "breditor/heading":integer("level",1,6);break;
-   case "breditor/ordered-list":integer("start",1,MAX_ORDINAL);if(Object.hasOwn(result,"list-style"))integer("list-style",1,5);if(Object.hasOwn(result,"list-reversed")&&result["list-reversed"]!==true)this.#fail("property","List reversal is only canonical as true",at("list-reversed"));break;
+   case "breditor/ordered-list":integer("start",1,MAX_ORDINAL);if(Object.hasOwn(result,"list-style"))integer("list-style",1,6);if(Object.hasOwn(result,"list-reversed")&&result["list-reversed"]!==true)this.#fail("property","List reversal is only canonical as true",at("list-reversed"));if(Object.hasOwn(result,"list-legal")&&result["list-legal"]!==true)this.#fail("property","Legal numbering is only canonical as true",at("list-legal"));break;
+   case "breditor/bullet-list":if(Object.hasOwn(result,"bullet-style"))integer("bullet-style",1,3);break;
+   case "breditor/list-item":if(Object.hasOwn(result,"list-item-value"))integer("list-item-value",1,MAX_ORDINAL);break;
    case "breditor/task-item":boolean("checked");break;
    case "breditor/details":if(Object.hasOwn(result,"details-open")&&result["details-open"]!==true)this.#fail("property","Section open state is only canonical as true",at("details-open"));break;
    case "breditor/code-block":if(Object.hasOwn(result,"language")&&(typeof result["language"]!=="string"||!codeLanguage.test(result["language"])))this.#fail("property","Invalid code language token",at("language"));break;
@@ -691,12 +695,14 @@ class Renderer {
   }
   return html+escapeHtmlText(source.slice(offset));
  }
- /** Derive legal markers once from the admitted tree (opt-in). */
+ /** Derive legal markers once from the admitted tree. */
  legal(root:Element):void {
-  if(!this.#legal)return;
+  // Every chain with the host option; otherwise only rich V6 chains that store legal numbering.
   const elements=(node:Element):Element[]=>node.children.filter((child):child is Element=>child.kind==="element");
-  this.#markers=legalListMarkersWith<Element>(root,{type:node=>node.type,children:elements,start:node=>node.properties["start"],reversed:node=>node.properties["list-reversed"]===true});
+  this.#markers=legalListMarkersWith<Element>(root,{type:node=>node.type,children:elements,start:node=>node.properties["start"],reversed:node=>node.properties["list-reversed"]===true,value:node=>node.properties["list-item-value"],legal:node=>node.properties["list-legal"]===true,all:this.#legal});
  }
+ /** Whether any item carries a legal marker (the legal-list stylesheet is then included). */
+ get hasLegalMarkers():boolean{return this.#markers.size>0;}
  #blockAttributes(node:Element,text:boolean):string {
   if(!this.#ids)return "";
   const id=escapeHtmlAttribute(String(node.properties["block-id"]));
@@ -773,9 +779,11 @@ class Renderer {
  }
  /** Ancestor list containers of the node being rendered (bullet markers cycle by this depth). */
  #listDepth=0;
+ /** Type of the element whose children are being written (an item ordinal shows only in an ordered list). */
+ #parentKind:string|undefined;
  #flowChildren(node:Element):string {
-  const list=isListContainer(node.type);if(list)this.#listDepth++;
-  try{return node.children.map(child=>this.#flow(child)).join("");}finally{if(list)this.#listDepth--;}
+  const list=isListContainer(node.type),outer=this.#parentKind;if(list)this.#listDepth++;this.#parentKind=node.type;
+  try{return node.children.map(child=>this.#flow(child)).join("");}finally{if(list)this.#listDepth--;this.#parentKind=outer;}
  }
  #flow(node:Node):string {
   if(node.kind==="text")return this.#inline(node);
@@ -794,9 +802,10 @@ class Renderer {
     return `<pre${this.#blockAttributes(node,true)}${this.#layout(node)}${this.#bookmark(node)}${language}><code>${code??(node.children.length?inner():"<br>")}</code></pre>`;
    }
    // Default bullet cycle (disc, circle, square): explicit only where the user agent stops cycling (live parity).
-   case "breditor/bullet-list":{const marker=explicitBulletListMarker(this.#listDepth);return `<ul${this.#blockAttributes(node,false)}${marker!==undefined?` type="${marker}"`:""}>${inner()}</ul>`;}
-   case "breditor/ordered-list":return `<ol${this.#blockAttributes(node,false)} start="${String(p["start"])}"${p["list-style"]!==undefined?` type="${listTypes[(p["list-style"] as number)-1]!}"`:""}${p["list-reversed"]===true?" reversed":""}${this.#legal?' data-rich-legal="" role="list"':""}>${inner()}</ol>`;
-   case "breditor/list-item":{const marker=this.#markers.get(node);return `<li${this.#blockAttributes(node,false)}${marker!==undefined?` data-rich-legal-marker="${escapeHtmlAttribute(marker)}"`:""}>${inner()}</li>`;}
+   // A rich V6 stored marker wins over the cycle.
+   case "breditor/bullet-list":{const marker=typeof p["bullet-style"]==="number"?bulletTypes[p["bullet-style"]-1]!:explicitBulletListMarker(this.#listDepth);return `<ul${this.#blockAttributes(node,false)}${marker!==undefined?` type="${marker}"`:""}>${inner()}</ul>`;}
+   case "breditor/ordered-list":return `<ol${this.#blockAttributes(node,false)} start="${String(p["start"])}"${p["list-style"]===6?' style="list-style-type:decimal-leading-zero"':p["list-style"]!==undefined?` type="${listTypes[(p["list-style"] as number)-1]!}"`:""}${p["list-reversed"]===true?" reversed":""}${node.children.some(item=>this.#markers.has(item as Element))?' data-rich-legal="" role="list"':""}>${inner()}</ol>`;
+   case "breditor/list-item":{const marker=this.#markers.get(node),value=this.#parentKind==="breditor/ordered-list"&&typeof p["list-item-value"]==="number"?` value="${String(p["list-item-value"])}"`:"";return `<li${this.#blockAttributes(node,false)}${value}${marker!==undefined?` data-rich-legal-marker="${escapeHtmlAttribute(marker)}"`:""}>${inner()}</li>`;}
    case "breditor/task-list":return `<ul${this.#blockAttributes(node,false)} data-task-list="" role="list">${inner()}</ul>`;
    case "breditor/task-item":{
     const value=this.#ids?escapeHtmlAttribute(String(p["block-id"])):"",id=this.#ids?` data-rich-task="${value}"`:"";

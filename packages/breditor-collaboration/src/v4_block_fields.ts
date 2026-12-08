@@ -6,7 +6,9 @@ import type {ActionContext,SharedToolbarControl} from "./actions.js";
 import type {SharedCommand,SharedSelectionPolicy} from "./types.js";
 import type {SharedRichEditor} from "./core.js";
 
-export type SharedListNumberStyle=typeof listNumberStyles[number];
+/** Shared V4/V5 marker styles: rich V6's `decimal-leading-zero` is not admitted by shared V4/V5 rooms. */
+export type SharedListNumberStyle=Exclude<typeof listNumberStyles[number],"decimal-leading-zero">;
+const sharedListNumberStyles=listNumberStyles.filter((style):style is SharedListNumberStyle=>style!=="decimal-leading-zero");
 /** Same intent as the local `setListNumbering`: omitted fields keep, `style:null` clears, `reversed:false` removes. */
 export interface SharedListNumberingIntent {list:string;style?:SharedListNumberStyle|null;reversed?:boolean;start?:number}
 export interface SharedSetBookmarkIntent {block:string;name:string|null}
@@ -29,7 +31,7 @@ function plain(input:unknown,required:readonly string[],optional:readonly string
 export function sharedListNumberingCommands(input:unknown):SharedCommand[]{
  const r=plain(input,["list"],["style","reversed","start"],"List numbering"),list=r["list"],style=r["style"],reversed=r["reversed"],start=r["start"];
  if(typeof list!=="string")throw new TypeError("List numbering list must be a block identity string");
- if(style!==undefined&&style!==null&&!(listNumberStyles as readonly unknown[]).includes(style))throw new TypeError("Unknown numbering style");
+ if(style!==undefined&&style!==null&&!(sharedListNumberStyles as readonly unknown[]).includes(style))throw new TypeError("Unknown numbering style");
  if(reversed!==undefined&&typeof reversed!=="boolean")throw new TypeError("Counting order must be a Boolean");
  if(start!==undefined&&(typeof start!=="number"||!Number.isSafeInteger(start)||start<1||start>MAX_ORDINAL))throw new TypeError("Starting number is outside its supported range");
  const commands:SharedCommand[]=[];
@@ -97,7 +99,7 @@ export function sharedV4BlockFieldControls<P extends SharedSelectionPolicy="orig
    run(c,_value,fields={}){
     bound(c);const list=sharedSelectedOrderedList(model(c));if(!list)return;const current=listNumberingOf(list)!,intent:SharedListNumberingIntent={list:id(list)};
     const style=fields["style"],order=fields["order"],start=fields["start"];
-    if(style){if(style!=="default"&&!(listNumberStyles as readonly string[]).includes(style))throw new TypeError("Unknown numbering style");const next=style==="default"?undefined:listNumberStyles.indexOf(style as SharedListNumberStyle)+1;if(next!==current.style)intent.style=style==="default"?null:style as SharedListNumberStyle;}
+    if(style){if(style!=="default"&&!(sharedListNumberStyles as readonly string[]).includes(style))throw new TypeError("Unknown numbering style");const next=style==="default"?undefined:listNumberStyles.indexOf(style as SharedListNumberStyle)+1;if(next!==current.style)intent.style=style==="default"?null:style as SharedListNumberStyle;}
     if(order){if(order!=="ascending"&&order!=="reversed")throw new TypeError("Unknown counting order");if((order==="reversed")!==current.reversed)intent.reversed=order==="reversed";}
     if(start){if(!/^[1-9][0-9]*$/.test(start))throw new TypeError("Enter a whole starting number");const n=Number(start);if(!Number.isSafeInteger(n)||n>MAX_ORDINAL)throw new TypeError("Starting number is outside its supported range");if(n!==current.start)intent.start=n;}
     if(Object.keys(intent).length>1)core.setListNumbering(intent,c.revision);

@@ -20,6 +20,19 @@ pub struct BreditorRichProfile {
 
 #[wasm_bindgen]
 impl BreditorRichProfile {
+    /// Compile explicit bootstrap V11 into rich V6 (V5 plus the V1 parity grammar slices,
+    /// `docs/RICH_LANGUAGE_V6.md`) without inline additions. V1–V5 factories keep their grammar.
+    #[must_use]
+    #[wasm_bindgen(js_name=fromBootstrapJsonV6)]
+    pub fn from_bootstrap_json_v6(input: &str) -> BreditorRichProfileResult {
+        Self::language_v6(input, false)
+    }
+    /// Compile explicit bootstrap V11 V6 with the bounded standard inline V1 preset.
+    #[must_use]
+    #[wasm_bindgen(js_name=fromStandardBootstrapJsonV6)]
+    pub fn from_standard_bootstrap_json_v6(input: &str) -> BreditorRichProfileResult {
+        Self::language_v6(input, true)
+    }
     /// Compile explicit bootstrap V10 into rich V5 (V4 plus the `safeLinkV2` link policy)
     /// without inline additions. V1–V4 factories keep their exact grammar.
     #[must_use]
@@ -104,7 +117,7 @@ impl BreditorRichProfile {
     pub fn descriptor_json(&self) -> BreditorStringResult {
         let mut value = serde_json::json!({"kind":"rich","abiVersion":super::BREDITOR_RICH_ABI_VERSION,
             "schema":{"name":self.schema.id().name().as_str(),"version":self.schema.id().version().get()},"schemaFingerprint":self.schema.fingerprint().to_string()});
-        if matches!(self.schema.rich_content_revision(), Some(2..=5)) {
+        if matches!(self.schema.rich_content_revision(), Some(2..=6)) {
             value["richLanguageVersion"] = serde_json::json!(self.schema.rich_content_revision());
             value["taskStructureVersion"] = serde_json::json!(1);
         }
@@ -113,6 +126,10 @@ impl BreditorRichProfile {
         }
         if self.schema.supports_rich_list_numbering() {
             value["listNumberingVersion"] = serde_json::json!(1);
+        }
+        // Rich V6 only; V1–V5 descriptors stay byte-exact.
+        if self.schema.supports_rich_list_markers() {
+            value["listMarkerVersion"] = serde_json::json!(1);
         }
         if self.schema.supports_rich_text_language() {
             value["textLanguageVersion"] = serde_json::json!(1);
@@ -190,6 +207,12 @@ impl BreditorRichProfile {
     }
 }
 impl BreditorRichProfile {
+    fn language_v6(input: &str, standard: bool) -> BreditorRichProfileResult {
+        match crate::profile::decode_rich_schema_v6(input, standard) {
+            Ok(schema) => BreditorRichProfileResult::success(Self { schema: Arc::new(schema) }),
+            Err(error) => BreditorRichProfileResult::failure(error),
+        }
+    }
     fn language_v5(input: &str, standard: bool) -> BreditorRichProfileResult {
         match crate::profile::decode_rich_schema_v5(input, standard) {
             Ok(schema) => BreditorRichProfileResult::success(Self { schema: Arc::new(schema) }),

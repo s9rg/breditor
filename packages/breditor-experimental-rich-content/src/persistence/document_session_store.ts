@@ -1,23 +1,23 @@
 import type {RichHistoryPolicy} from "../core.js";
 import {LocalCheckpointDatabase} from "./local_checkpoint_database.js";
-/** Rich languages 1–3 keep record V1. Frozen rich V4 and rich V5 additionally bind the exact schema
+/** Rich languages 1–3 keep record V1. Frozen rich V4, rich V5 and rich V6 additionally bind the exact schema
  * fingerprint of the matching native profile (`profile.descriptor().schemaFingerprint`). */
 export type RichDocumentSessionStoreOptions=
  |{richLanguage:1|2|3;history?:RichHistoryPolicy;maxBytes?:number;schemaFingerprint?:never}
- |{richLanguage:4|5;schemaFingerprint:string;history?:RichHistoryPolicy;maxBytes?:number};
+ |{richLanguage:4|5|6;schemaFingerprint:string;history?:RichHistoryPolicy;maxBytes?:number};
 const documentKey="current:document-v1",recordFormat="breditor/local-document-checkpoint-record";
 const fingerprintPattern=/^sha256:[0-9a-f]{64}$/;
-/** Record V1 (languages 1–3) and record V2 (frozen V4 or V5 with its schema fingerprint). */
+/** Record V1 (languages 1–3) and record V2 (frozen V4, V5 or V6 with its schema fingerprint). */
 const recordKeys={1:"checkpointJson,format,formatVersion,history,richLanguage",2:"checkpointJson,format,formatVersion,history,richLanguage,schemaFingerprint"} as const;
 /** Explicit document-family storage. The original current-string key is never overwritten. */
 export class RichDocumentSessionStore {
- #database:LocalCheckpointDatabase;readonly #language:1|2|3|4|5;readonly #history:RichHistoryPolicy;readonly #fingerprint:string|null;
+ #database:LocalCheckpointDatabase;readonly #language:1|2|3|4|5|6;readonly #history:RichHistoryPolicy;readonly #fingerprint:string|null;
  readonly maxBytes:number;
- private constructor(database:LocalCheckpointDatabase,language:1|2|3|4|5,history:RichHistoryPolicy,fingerprint:string|null){this.#database=database;this.#language=language;this.#history=history;this.#fingerprint=fingerprint;this.maxBytes=database.maxBytes;}
+ private constructor(database:LocalCheckpointDatabase,language:1|2|3|4|5|6,history:RichHistoryPolicy,fingerprint:string|null){this.#database=database;this.#language=language;this.#history=history;this.#fingerprint=fingerprint;this.maxBytes=database.maxBytes;}
  static async open(name:string,options:RichDocumentSessionStoreOptions):Promise<RichDocumentSessionStore>{
-  if(!options||![1,2,3,4,5].includes(options.richLanguage)||(options.history!==undefined&&options.history!=="explicit"&&options.history!=="typing-v1"))throw Error("Expected explicit local document language/history policy");
+  if(!options||![1,2,3,4,5,6].includes(options.richLanguage)||(options.history!==undefined&&options.history!=="explicit"&&options.history!=="typing-v1"))throw Error("Expected explicit local document language/history policy");
   // V4 (frozen) and V5 persist only bound to one exact fingerprint; V1–V3 records stay unchanged.
-  const bound=options.richLanguage===4||options.richLanguage===5;
+  const bound=options.richLanguage===4||options.richLanguage===5||options.richLanguage===6;
   const fingerprint=bound?options.schemaFingerprint:undefined;
   if(bound&&(typeof fingerprint!=="string"||!fingerprintPattern.test(fingerprint)))throw Error(`Rich language ${options.richLanguage} storage requires the exact native schema fingerprint`);
   if(!bound&&"schemaFingerprint" in options&&options.schemaFingerprint!==undefined)throw Error("Only rich language 4 and 5 storage binds a schema fingerprint");
@@ -25,7 +25,7 @@ export class RichDocumentSessionStore {
   return new RichDocumentSessionStore(await LocalCheckpointDatabase.open(name,maxBytes),language,history,fingerprint??null);
  }
  historyPolicy():RichHistoryPolicy{this.#database.assertLive();return this.#history;}
- richLanguageVersion():1|2|3|4|5{this.#database.assertLive();return this.#language;}
+ richLanguageVersion():1|2|3|4|5|6{this.#database.assertLive();return this.#language;}
  /** The exact bound V4/V5 schema fingerprint, or null for languages 1–3. */
  schemaFingerprint():string|null{this.#database.assertLive();return this.#fingerprint;}
  #check(checkpointJson:string):number{
