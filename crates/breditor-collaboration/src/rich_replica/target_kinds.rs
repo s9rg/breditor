@@ -108,6 +108,12 @@ impl TargetKinds {
                 }
             }
             Command::AddTableCaption(value) => self.insert(&value.caption, "breditor/paragraph")?,
+            // Replacing keeps the existing title; only an insertion declares its identity.
+            Command::SetDocumentTitle(value) => {
+                if let Some(block) = &value.block {
+                    self.0.insert(block.clone(), "breditor/document-title".into());
+                }
+            }
             _ => return Ok(false),
         }
         Ok(true)

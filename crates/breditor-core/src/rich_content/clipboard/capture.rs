@@ -135,6 +135,11 @@ fn text(
         .iter()
         .map(super::super::details::summary_as_paragraph)
         .collect::<Result<Vec<_>, _>>()?;
+    // A V6 title sliced out of its place is an ordinary level-1 heading in the record.
+    let nodes = nodes
+        .iter()
+        .map(super::super::document_title::title_as_heading)
+        .collect::<Result<Vec<_>, _>>()?;
     let nodes = nodes
         .iter()
         .map(|node| semantic_table::normalize(document, node))

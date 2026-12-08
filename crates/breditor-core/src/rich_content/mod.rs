@@ -19,6 +19,7 @@ pub(crate) mod clipboard;
 mod code_language;
 mod collapse_document_selection;
 pub(crate) mod details;
+pub(crate) mod document_title;
 mod drafts;
 mod export;
 mod flow_position;
@@ -64,6 +65,7 @@ pub(crate) mod table_caption;
 mod table_draft;
 mod table_geometry;
 mod table_paste_draft;
+pub(crate) mod text_direction;
 pub(crate) mod text_language;
 mod writing_tools;
 
@@ -98,6 +100,10 @@ pub use code_language::{CodeLanguage, CodeLanguageError};
 pub use collapse_document_selection::collapse_document_selection;
 pub use details::{
     RICH_DETAILS_KIND, RICH_DETAILS_MAX_DEPTH, RICH_DETAILS_SUMMARY_KIND, RichDetailsError,
+};
+pub use document_title::{
+    RICH_DOCUMENT_TITLE_KIND, RICH_DOCUMENT_TITLE_MAX_BYTES, RichDocumentTitle,
+    RichDocumentTitleError,
 };
 pub use drafts::{RichBlockDraft, RichDraftError, TableCellDraft, TableColumnDraft, TableRowDraft};
 pub use export::{
@@ -208,6 +214,10 @@ pub use structural_drafts::{RichTaskItemDraft, RichTaskListDraft};
 pub use table_caption::RichTableCaptionError;
 pub use table_draft::TableDraft;
 pub use table_paste_draft::{TableCellPasteDraft, TablePasteDraft, TablePasteMerge};
+pub use text_direction::{
+    RICH_TEXT_DIRECTION_FORMAT, RICH_TEXT_DIRECTION_PROPERTY, RichTextDirection,
+    RichTextDirectionError,
+};
 pub use text_language::{
     RICH_LANGUAGE_TAG_MAX_BYTES, RICH_LANGUAGE_TAG_MIN_BYTES, RICH_TEXT_LANGUAGE_FORMAT,
     RICH_TEXT_LANGUAGE_TAG_PROPERTY, RichLanguageTag, RichTextLanguageError,
