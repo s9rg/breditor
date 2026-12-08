@@ -18,6 +18,10 @@ its durable formats and Wasm transport.
   numbers); the reference relay has explicit V6 rooms (`init-v6`,
   `languageVersion: 6`). V5 and V6 rooms, journals and writers refuse each
   other. [Rich language V6](docs/RICH_LANGUAGE_V6.md)
+- Breaking (owner-approved under docs/API_CHANGE_POLICY.md): the closed
+  `richLanguage` option and `richLanguageVersion()` result unions now include
+  `6`, since rich language V6 is selectable. Exhaustive switches over the
+  language must handle 6; nothing changes for hosts that never select it.
 - Add rich language V6 (docs/RICH_LANGUAGE_V6.md), explicitly selected with
   `richLanguage: 6` locally (`compileStandardRichProfileV6`,
   `createLocalProfileV6`, bootstrap format 11, `createRichToolbarV6`): V5 plus
