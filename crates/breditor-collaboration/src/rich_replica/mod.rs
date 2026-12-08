@@ -102,6 +102,7 @@ mod replace_general_selection_text;
 mod replace_general_typing_text;
 mod replace_plain_text_range;
 mod replay_projections;
+mod restricted_authority;
 mod retained_asset_references;
 mod retained_asset_references_json;
 mod retained_branch_input_bytes;
@@ -165,6 +166,9 @@ pub use packet_asset_references::{
 pub use presence::PresenceResolution;
 pub use presence::{DocumentPresenceResolution, DocumentPresenceSelection};
 pub use profile::SharedRichProfile;
+pub use restricted_authority::{
+    MAX_RESTRICTED_POLICY_BYTES, restricted_policy_from_json, restricted_policy_json,
+};
 pub use retained_asset_references::SHARED_ASSET_REFERENCE_MAX_CAUSAL_ATOMS;
 pub use review_anchor::{
     ReviewAnchorClipboard, ReviewAnchorLoss, ReviewAnchorQuote, ReviewAnchorResolution,

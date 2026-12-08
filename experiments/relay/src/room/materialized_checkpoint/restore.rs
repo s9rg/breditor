@@ -98,6 +98,7 @@ impl Checkpoint {
             replica,
             asset_binding,
             roles: self.roles,
+            restrictions: BTreeMap::new(),
             writers: BTreeMap::new(),
             leases: BTreeMap::new(),
             receipts: BTreeMap::new(),
@@ -116,6 +117,12 @@ impl Checkpoint {
         }
         for principal in room.roles.keys() {
             access::principal(principal)?;
+        }
+        if self.restrictions.len() > super::super::MAX_PRINCIPALS {
+            return Err(Error::Contract("relay checkpoint room bounds"));
+        }
+        for (principal, policy) in self.restrictions {
+            room.restore_restriction(principal, &policy)?;
         }
         let mut writers = self.writers;
         writers.sort_unstable_by_key(|entry| entry.writer.parse::<u64>().unwrap_or(0));

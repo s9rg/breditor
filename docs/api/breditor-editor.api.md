@@ -221,6 +221,8 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - RichWritingToolsRead
 - RuntimeInput
 - SlashCommandEditor
+- SourceDialogOptions (= RichSourceDialogOptions)
+- SourceEditorAidsOptions (= RichSourceEditorAidsOptions)
 - SourceViewControlOptions (= RichSourceViewControlOptions)
 - StandardSlashItemId (= RichStandardSlashItemId)
 - StaticAssetBinding
@@ -320,6 +322,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - mountWritingTools (= mountRichWritingTools)
 - openLocalDocumentEditor
 - openLocalEditor
+- openSourceDialog (= openRichSourceDialog)
 - prepareRichRasterRendition
 - prepareRichRasterUrl
 - profileBootstrapJsonV4
@@ -334,6 +337,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - rubyProfileBootstrapJsonV4
 - rubySchemaFingerprintV4
 - slashCommandHost
+- sourceAdmittedTags (= richSourceAdmittedTags)
 - standardInlineKindsV1
 - standardInlinePropertiesV1
 - standardInlineStylesV1
@@ -6039,6 +6043,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     checkRetainedAssetReferences?(read: RichRetainedAssetReferencesRead, expectedRevision?: string): void;
     supportsPlaceholder?(): boolean;
     placeholderEmpty?(expectedRevision?: string): boolean;
+    generalTextDropVersion?(): string;
     supportsWritingTools?(): boolean;
     writingTools?(expectedRevision?: string): RichWritingToolsRead;
     supportsMarkdownInputRules?(): boolean;
@@ -7750,6 +7755,25 @@ interface RichSlashProviderRequest {
 }
 ```
 
+### RichSourceDialogOptions
+
+```ts
+interface RichSourceDialogOptions extends Omit<RichSourceViewOptions, "onClose"> {
+    opener?: HTMLElement;
+    onClose?: () => void;
+}
+```
+
+### RichSourceEditorAidsOptions
+
+```ts
+interface RichSourceEditorAidsOptions {
+    readonly tags?: readonly string[];
+    readonly highlight?: boolean;
+    readonly completion?: boolean;
+}
+```
+
 ### RichSourceView
 
 ```ts
@@ -7782,6 +7806,8 @@ interface RichSourceViewOptions {
     onError?: (error: unknown) => void;
     onApply?: (outcome: RichCommandOutcome | "queued") => void;
     onClose?: () => void;
+    editorAids?: boolean | RichSourceEditorAidsOptions;
+    oneStepApply?: boolean;
 }
 ```
 
@@ -15066,6 +15092,7 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
         kind: "text";
     }>, clipboardJson: string, right: string, prefix: string, revision?: string): boolean;
     supportsGeneralTextDrop(): boolean;
+    supportsCrossContainerTextMove(): boolean;
     dropGeneralText(source: Extract<RichSelection, {
         kind: "text";
     }>, target: RichPoint, effect: "move" | "copy", prefix: string, right: string, revision?: string): boolean;
@@ -19614,6 +19641,12 @@ function openLocalEditor(options: LocalEditorOptions & {
 function openLocalEditor(options: LocalEditorOptions): Promise<LocalEditor>;
 ```
 
+### openRichSourceDialog
+
+```ts
+function openRichSourceDialog(host: RichDocumentSourceHost, options?: RichSourceDialogOptions): RichSourceView;
+```
+
 ### openSharedDocumentEditor
 
 ```ts
@@ -20147,6 +20180,12 @@ const richSharedProfileConfigurationV5: SharedProfileConfigurationV5;
 
 ```ts
 const richSharedProfileConfigurationV6: SharedProfileConfigurationV6;
+```
+
+### richSourceAdmittedTags
+
+```ts
+const richSourceAdmittedTags: readonly string[];
 ```
 
 ### richSpecialCharacterCategories

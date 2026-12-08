@@ -602,6 +602,10 @@ impl DocumentServer {
                 "/documents/v1/rooms/{room}/members/{principal}",
                 axum::routing::put(set_member_role),
             )
+            .route(
+                "/documents/v1/rooms/{room}/members/{principal}/restriction",
+                get(member_restriction).put(set_member_restriction),
+            )
             .route("/documents/v1/rooms/{room}/injections", axum::routing::post(inject))
             .route(
                 "/documents/v1/rooms/{room}/versions",
@@ -764,6 +768,8 @@ macro_rules! ran {
 // Declared after the handler macros so the version handlers can use them.
 #[cfg(test)]
 mod restore_tests;
+#[cfg(test)]
+mod restriction_api_tests;
 #[cfg(test)]
 mod version_api_tests;
 mod versions;
@@ -1270,6 +1276,114 @@ async fn set_member_role(
     member_list(&name, &owner, &members)
 }
 
+fn restriction_reply(room: &str, principal: &str, policy: Option<&str>) -> Response {
+    let policy = policy.and_then(|json| serde_json::from_str::<Value>(json).ok());
+    reply(
+        StatusCode::OK,
+        &json!({"format":"breditor/relay-room-restriction","formatVersion":1,"room":room,
+            "principal":principal,"policy":policy}),
+    )
+}
+/// A member's room-authority restricted-editing policy (`null` when unrestricted). Readable by
+/// the owner and by that member only.
+async fn member_restriction(
+    State(server): State<DocumentServer>,
+    Path((name, target)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    let (principal, permit) = admitted!(server, headers);
+    if crate::access::principal(&target).is_err() {
+        return code(StatusCode::BAD_REQUEST, "invalid_request");
+    }
+    let entry = room!(server, name);
+    let lookup = target.clone();
+    let policy = ran!(
+        server
+            .run(&entry.host, &permit, move |room| room.editing_restriction(&principal, &lookup))
+            .await
+    );
+    restriction_reply(&name, &target, policy.as_deref())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct MemberRestriction {
+    // Required: `null` lifts the restriction, an absent field is a malformed request.
+    #[serde(deserialize_with = "Option::deserialize")]
+    policy: Option<Value>,
+}
+/// Owner-only: restrict a member to editable regions (`breditor/rich-restricted-policy` V1) or
+/// lift the restriction (`null`). Enforced by the room on every later writer group and accepted
+/// suggestion effect of that member; the member's live writer leases are fenced. Repeating the
+/// current policy appends nothing.
+async fn set_member_restriction(
+    State(server): State<DocumentServer>,
+    Path((name, target)): Path<(String, String)>,
+    headers: HeaderMap,
+    request: Request,
+) -> Response {
+    let (principal, permit) = admitted!(server, headers);
+    let body = ran!(server.read_body(request).await);
+    let request: MemberRestriction = match serde_json::from_slice(&body) {
+        Ok(request) => request,
+        Err(error) => return failure(&error.into()),
+    };
+    if crate::access::principal(&target).is_err() {
+        return code(StatusCode::BAD_REQUEST, "invalid_request");
+    }
+    if server.inner.config.service_principal.as_deref() == Some(target.as_str()) {
+        return code(StatusCode::CONFLICT, "service_principal");
+    }
+    let policy = request.policy.map(|policy| policy.to_string());
+    let entry = room!(server, name);
+    let (host, quotas, room_name, lookup) =
+        (entry.host.clone(), server.inner.quotas.clone(), name.clone(), target.clone());
+    let outcome = ran!(
+        server
+            .run(&entry.host, &permit, move |room| {
+                if !room.is_owner(&principal)? {
+                    return Err(Error::Permission);
+                }
+                if lookup == room.owner() {
+                    return Ok(None);
+                }
+                // Like a role grant, setting a policy is metered; lifting one, or repeating the
+                // current policy in any equivalent spelling, never is.
+                let wanted = match policy.as_deref() {
+                    Some(json) => {
+                        breditor_collab_feasibility::rich_replica::restricted_policy_from_json(
+                            json,
+                        )?
+                        .map(|parsed| {
+                            breditor_collab_feasibility::rich_replica::restricted_policy_json(
+                                &parsed,
+                            )
+                        })
+                    }
+                    None => None,
+                };
+                if wanted.is_some()
+                    && room.editing_restriction(&principal, &lookup)? != wanted
+                    && let Err(refusal) = quotas.admit_write(&room_name)
+                {
+                    return Ok(Some(Err(refusal)));
+                }
+                if room.restrict_editing(&principal, &lookup, policy.as_deref())? {
+                    quotas.refresh_log(&room_name);
+                    // Wake fenced sockets even if the caller left.
+                    host.notify();
+                }
+                Ok(Some(Ok(room.editing_restriction(&principal, &lookup)?)))
+            })
+            .await
+    );
+    match outcome {
+        None => code(StatusCode::CONFLICT, "owner_role"),
+        Some(Err(refusal)) => refusal.response(),
+        Some(Ok(policy)) => restriction_reply(&name, &target, policy.as_deref()),
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct InjectRequest<Commands = Vec<Value>> {
@@ -1333,7 +1447,8 @@ async fn inject(
                 // separately must hold Editor (checked by the service writer).
                 room.require_editor(&principal)?;
                 let mut writer = service.lock().map_err(|_| Error::NeedsRecovery)?;
-                let outcome = match writer.inject(room, store.as_ref(), &base, commands) {
+                let outcome = match writer.inject(room, &principal, store.as_ref(), &base, commands)
+                {
                     Ok(outcome) => {
                         if matches!(outcome, injection::Outcome::Durable(_)) {
                             quotas.refresh_log(&name);

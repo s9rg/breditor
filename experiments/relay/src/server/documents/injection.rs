@@ -192,12 +192,13 @@ impl ServiceWriter {
     pub(super) fn inject(
         &mut self,
         room: &mut Room,
+        requester: &str,
         assets: Option<&HttpRasterStore>,
         base: &str,
         commands: Vec<Command>,
     ) -> std::result::Result<Outcome, Failure> {
         // Native stale-coordinate refusal: `apply_at` repeats the revision check on the replica.
-        self.write(room, assets, base, |replica| Ok(replica.apply_at(base, commands)?))
+        self.write(room, requester, assets, base, |replica| Ok(replica.apply_at(base, commands)?))
     }
     /// Restore an immutable catalog version as one NEW forward edit at exactly `base`: the native
     /// guarded restore plan pastes the version's content under fresh identities and deletes the
@@ -206,12 +207,13 @@ impl ServiceWriter {
     pub(super) fn restore(
         &mut self,
         room: &mut Room,
+        requester: &str,
         assets: Option<&HttpRasterStore>,
         base: &str,
         packet: &str,
         prefix: &str,
     ) -> std::result::Result<Outcome, Failure> {
-        self.write(room, assets, base, |replica| {
+        self.write(room, requester, assets, base, |replica| {
             let observed = replica.observe()?;
             let plan =
                 replica.prepare_document_version_restore_guarded(&observed, packet, prefix)?;
@@ -219,9 +221,11 @@ impl ServiceWriter {
         })
     }
     /// Author one local edit at exactly `base` and admit it as one durable writer group.
+    /// The requesting account's restricted-editing policy applies to the group as well.
     fn write(
         &mut self,
         room: &mut Room,
+        requester: &str,
         assets: Option<&HttpRasterStore>,
         base: &str,
         edit: impl FnOnce(&mut RichReplica) -> std::result::Result<bool, Failure>,
@@ -231,7 +235,8 @@ impl ServiceWriter {
         }
         room.require_editor(&self.principal)?;
         let mut session = self.ready(room)?;
-        let result = Self::author(room, assets, &self.principal, &mut session, base, edit);
+        let result =
+            Self::author(room, assets, &self.principal, requester, &mut session, base, edit);
         match result {
             Ok(Outcome::Durable(receipt)) => {
                 session.injections += 1;
@@ -258,6 +263,7 @@ impl ServiceWriter {
         room: &mut Room,
         assets: Option<&HttpRasterStore>,
         principal: &str,
+        requester: &str,
         session: &mut Session,
         base: &str,
         edit: impl FnOnce(&mut RichReplica) -> std::result::Result<bool, Failure>,
@@ -286,15 +292,21 @@ impl ServiceWriter {
             return Err(Failure::Relay(Error::Contract("service injection must be one group")));
         }
         let group = group.as_str().ok_or(Error::Contract("service writer group"))?;
-        let admission = room.admit_checked(principal, &session.lease, group, |prepared| {
-            if let Some(store) = assets {
-                let missing = store.missing_publication_assets(prepared)?;
-                if !missing.is_empty() {
-                    return Err(Failure::Refused(Refusal::AssetsRequired(missing)));
+        let admission = room.admit_checked_for(
+            principal,
+            &session.lease,
+            group,
+            Some(requester),
+            |prepared| {
+                if let Some(store) = assets {
+                    let missing = store.missing_publication_assets(prepared)?;
+                    if !missing.is_empty() {
+                        return Err(Failure::Refused(Refusal::AssetsRequired(missing)));
+                    }
                 }
-            }
-            Ok(())
-        })?;
+                Ok(())
+            },
+        )?;
         match admission {
             Admission::Durable(receipt) => Ok(Outcome::Durable(receipt)),
             Admission::Pending { .. } => {

@@ -134,6 +134,8 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   /** Native document-level prompt eligibility; independent of counts and saved settings. */
   supportsPlaceholder?():boolean;
   placeholderEmpty?(expectedRevision?:string):boolean;
+  /** `"2"` when `dropGeneralText` also moves multi-block ranges across containers. */
+  generalTextDropVersion?():string;
   /** Complete optional native accepted-document counts and outline; no JS fallback. */
   supportsWritingTools?():boolean;
   writingTools?(expectedRevision?:string):RichWritingToolsRead;
