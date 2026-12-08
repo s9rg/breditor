@@ -22,7 +22,8 @@ test.beforeEach(async({page})=>{
   const core=open(profile),host=document.createElement("main"),errors=[];document.body.append(host);
   const editor=api.mountRichEditor(host,{core,inlinePresentation:presentation,toolbar:api.createRichToolbarV6(core,presentation),onError:error=>errors.push(String(error))});
   const tickets=[{kind:"ticket",id:"t-7",label:"T-7"},{kind:"ticket",id:"t-8",label:"T-8"}],people=[{kind:"user",id:"u-1",label:"Ann"}];
-  const mentions=api.mountRichMentions(editor,{core,feeds:[{trigger:"#",kinds:["ticket"],items:tickets},{trigger:"@",kinds:["user"],items:people}],onError:error=>errors.push(String(error))});
+  // No `core`: the mounted editor itself reports the V6 slice, so the feeds are prefixed.
+  const mentions=api.mountRichMentions(editor,{feeds:[{trigger:"#",kinds:["ticket"],items:tickets},{trigger:"@",kinds:["user"],items:people}],onError:error=>errors.push(String(error))});
   const select=(block,start,end=start)=>({kind:"setSelection",selection:{kind:"text",anchor:{block,offset:String(start),affinity:"after"},focus:{block,offset:String(end),affinity:"after"}}});
   const runs=(block="p")=>JSON.parse(core.documentJson()).root.children.find(n=>n.properties["breditor/block-id"]===block).children;
   window.m={api,bootstrap,open,profile,core,editor,host,errors,select,runs,createRichInterchange,mentions};

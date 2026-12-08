@@ -8,7 +8,8 @@ import {sharedSlashCommandHost,type SharedSlashCommandEditor} from "./shared_sla
 
 /** Satisfied by `SharedEditorSession` and `SharedDocumentEditorSession`. */
 export interface SharedMentionEditor<P extends SharedSelectionPolicy=SharedSelectionPolicy> extends Omit<SharedSlashCommandEditor<P>,"toolbarControls"> {
- readonly core:Pick<SharedRichEditor<SharedSelectionPolicy>,"supportsMentions">;
+ /** `supportsMentionKinds` (rich V6) makes every mention feed prefixed. */
+ readonly core:Pick<SharedRichEditor<SharedSelectionPolicy>,"supportsMentions">&Partial<Pick<SharedRichEditor<SharedSelectionPolicy>,"supportsMentionKinds">>;
 }
 /** Mount opt-in `@` mention suggestions over a shared V4 session. Dispose before closing the session. */
 export function mountMentions<P extends SharedSelectionPolicy>(editor:SharedMentionEditor<P>,options:Omit<SharedMentionOptions,"core">):SharedMentions {

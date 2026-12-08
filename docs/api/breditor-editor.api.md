@@ -12226,7 +12226,7 @@ interface SharedListNumberingIntent {
 
 ```ts
 interface SharedMentionEditor<P extends SharedSelectionPolicy = SharedSelectionPolicy> extends Omit<SharedSlashCommandEditor<P>, "toolbarControls"> {
-    readonly core: Pick<SharedRichEditor<SharedSelectionPolicy>, "supportsMentions">;
+    readonly core: Pick<SharedRichEditor<SharedSelectionPolicy>, "supportsMentions"> & Partial<Pick<SharedRichEditor<SharedSelectionPolicy>, "supportsMentionKinds">>;
 }
 ```
 
@@ -18383,6 +18383,7 @@ interface SlashCommandEditor {
     execute(command: RichCommand, focus?: boolean, revision?: string): RichCommandOutcome | "queued";
     focus(): void;
     supportsTriggerComposite?(): boolean;
+    supportsMentionKinds?(): boolean;
 }
 ```
 
@@ -24404,6 +24405,7 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     replaceSearchAll(results: RichSearchResults, replacement: RichSearchReplacement, revision?: string): Promise<void>;
     view(): RichEditorView<P>;
     supportsTriggerComposite(): boolean;
+    supportsMentionKinds(): boolean;
     supportsCommandGroup(): boolean;
     checkpointJson(): string;
     checkpointJsonAsync(signal?: AbortSignal): Promise<string>;

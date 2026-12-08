@@ -3,7 +3,8 @@
  *
  * Every publication is one native shared command with the local slice semantics and one Undo step:
  * `setTextLanguage` (selection formatting of `breditor/text-language`; a caret changes pending
- * formats only), `insertMention` (the typed `<trigger><query>` replaced by the stored `@label` + one plain space) and
+ * formats only), `insertMention` (the typed `<trigger><query>` replaced by the stored `@label`, or on V6 the
+ * feed's stored prefix + label, + one plain space) and
  * `setImageLink` (href and new window as ONE paired replicated field). Rust admits every value again;
  * JavaScript only snapshots primitive intent.
  */

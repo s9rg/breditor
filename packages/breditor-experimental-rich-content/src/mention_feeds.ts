@@ -1,5 +1,5 @@
 /**
- * Host-declared V4 mention feeds: several trigger graphemes over the frozen mention model.
+ * Host-declared mention feeds: several trigger graphemes over the V4 mention model, prefixed on V6.
  *
  * A feed maps one trigger (for example `@` to people and pages, `#` to tags) to a non-empty subset
  * of the closed kinds `user`, `page` and `tag` and to its own suggestion source. Feeds are validated
@@ -11,7 +11,7 @@
  * Feeds change browser routing only. The stored grammar is unchanged: whatever trigger was typed,
  * choosing a suggestion publishes the existing guarded `insertMention` (local) or `insert_mention`
  * (shared) command over the typed `<trigger><query>` range, which stores the exact V4 text `@` +
- * label in one Undo step. A provider may only offer the kinds its feed declares.
+ * label (V6: the feed's prefix + label, below) in one Undo step. A provider may only offer the kinds its feed declares.
  *
  * On a rich V6 owner (`supportsMentionKinds()`), feeds are prefixed: kinds are open tokens
  * `[a-z][a-z0-9-]{0,31}` and every inserted mention stores the feed's `prefix` (by default its

@@ -117,6 +117,9 @@ fn v4_and_v5_refuse_a_prefix_and_an_open_kind_and_keep_their_entity_bytes() -> R
         )?);
         assert_eq!(runs(&a)?[1]["text"], "@U");
     }
+    // An explicit `null` prefix is refused, never read as an absent prefix.
+    let null = json!({"kind":"user","id":"u","label":"U","prefix":null});
+    assert!(serde_json::from_value::<MentionEntity>(null).is_err());
     let entity: MentionEntity =
         serde_json::from_value(json!({"kind":"user","id":"u","label":"U"}))?;
     assert_eq!(serde_json::to_value(&entity)?, json!({"kind":"user","id":"u","label":"U"}));

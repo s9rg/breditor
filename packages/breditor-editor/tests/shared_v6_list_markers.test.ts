@@ -102,3 +102,13 @@ describe("shared V6 mention kinds and prefixes",()=>{
   }
  });
 });
+
+describe("local SDK mention host",()=>{
+ it("forwards the V6 mention-kind probe so mention feeds are prefixed",async()=>{
+  const {slashCommandHost}=await import("../src/slash_commands.js");
+  const editor={surface:{},search:()=>({searchState:()=>null,subscribeSearch:()=>()=>{}}),view:()=>null,execute:()=>"applied",focus:()=>{},supportsMentionKinds:()=>true};
+  expect(slashCommandHost(editor as never).supportsMentionKinds?.()).toBe(true);
+  const {supportsMentionKinds:_,...older}=editor;
+  expect(slashCommandHost(older as never).supportsMentionKinds).toBeUndefined();
+ });
+});

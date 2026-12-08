@@ -33,8 +33,12 @@ struct Request {
     kind: String,
     id: String,
     label: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "present_prefix")]
     prefix: Option<String>,
+}
+/// A present prefix must be a string; an explicit `null` is refused, never read as absent.
+fn present_prefix<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(d).map(Some)
 }
 
 /// Decode one entity reference `{"kind": "user"|"page"|"tag", "id": …, "label": …}`; a rich

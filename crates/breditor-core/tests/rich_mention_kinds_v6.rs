@@ -173,6 +173,11 @@ fn strict_mention_intent_requires_the_prefix_only_in_v6() -> Result {
         decode_rich_mention(&v5, r#"{"kind":"user","id":"u","label":"Ann","prefix":"@"}"#).is_err()
     );
     assert!(decode_rich_mention(&v5, r#"{"kind":"team","id":"u","label":"Ann"}"#).is_err());
+    // An explicit `null` prefix is refused in every language, never read as an absent prefix.
+    for context in [&v5, &v6] {
+        let null = r#"{"kind":"user","id":"u","label":"Ann","prefix":null}"#;
+        assert!(decode_rich_mention(context, null).is_err());
+    }
     assert_eq!(
         decode_rich_mention(&v5, r#"{"kind":"user","id":"u","label":"Ann"}"#)?.text(),
         "@Ann"
