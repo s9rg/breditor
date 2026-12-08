@@ -99,7 +99,6 @@
   "element-type-return-diagnostics.test.mjs": 1,
   "ensure-csp-runtimes.test.mjs": 1,
   "exception-constructor-probe.test.mjs": 1,
-  "failed-hosted-artifact-candidate-harness.test.mjs": 1,
   "fixture-completion.test.mjs": 1,
   "flat-local-admission.test.mjs": 16,
   "flat-local-constructor.test.mjs": 10,

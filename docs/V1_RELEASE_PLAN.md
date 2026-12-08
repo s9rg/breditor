@@ -133,6 +133,5 @@ recorders write under `target/`.
 
 Strict provenance returns at the 1.0 release candidate: exact-commit
 coverage of every stage, archive and binary hashes, and retained artifacts.
-`scripts/check-candidate-coverage.mjs` and
-`scripts/check-hosted-candidate-artifact.mjs` remain available for that
-review.
+`scripts/check-candidate-coverage.mjs --require-hosted` remains available for
+that review.
