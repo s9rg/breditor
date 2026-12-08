@@ -585,10 +585,12 @@ interface InterchangeOwner {
     supportsListNumbering?(): boolean;
     supportsListMarkers?(): boolean;
     supportsTextLanguage?(): boolean;
+    supportsTextDirection?(): boolean;
     supportsImageLinks?(): boolean;
     supportsDetails?(): boolean;
     supportsMentions?(): boolean;
     supportsMentionKinds?(): boolean;
+    supportsDocumentTitle?(): boolean;
     supportsTableCaptions?(): boolean;
     supportsPageBreaks?(): boolean;
     supportsBookmarks?(): boolean;

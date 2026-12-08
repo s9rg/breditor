@@ -58,7 +58,9 @@ impl ReplaceTextRange {
                     // the general planner keeps both boundary blocks distinct instead.
                     matches!(
                         node.kind().as_str(),
-                        "breditor/code-block" | "breditor/details-summary"
+                        "breditor/code-block"
+                            | "breditor/details-summary"
+                            | "breditor/document-title"
                     )
                 })
             })
@@ -180,6 +182,7 @@ pub(super) fn removed_text(
             | "breditor/heading"
             | "breditor/code-block"
             | "breditor/details-summary"
+            | "breditor/document-title"
     ) {
         let id = BlockId::try_new(
             ast_properties::string(element, "block-id").map_err(|_| RichActionError::Rewrite)?,

@@ -196,12 +196,26 @@ export interface RichTextDragPort {
  crossContainerMoves?():boolean;
  /** Publish one guarded same-editor drop planned at `revision`; throw when the owner refuses it. */
  drop(drop:RichTextDrop,revision:string):void;
- /** A drop from outside this editor: place the caret at `target` and run the ordinary paste path. */
- paste(data:DataTransfer,target:RichPoint):void;
+ /**
+  * A drop from outside this editor: place the caret at `target` and run the ordinary paste path.
+  * Return true when the paste changed the document; a move between editors removes the source only then.
+  */
+ paste(data:DataTransfer,target:RichPoint):boolean|void;
+ /**
+  * Remove exactly `source` after another editor on the page accepted it as a moved drop. Refuse (return false)
+  * unless this owner's document is still `documentJson`, the publication the drag started from. Without this
+  * method a drag out of this editor is always a copy.
+  */
+ removeDragSource?(source:RichTextDropSource,documentJson:string):boolean;
  /** The existing file-drop path. */
  files(files:readonly File[]):void;
 }
 export interface RichTextDrag {readonly cursor:HTMLDivElement;dispose():void}
+
+/** The open drag of each mounted editor on this page, keyed by its private drag type. */
+interface RichTextDragSession {readonly writable:boolean;remove():boolean}
+const dragSessions=new Map<string,RichTextDragSession>();
+const dragMark=/^application\/x-breditor-drag-[0-9a-f]{16}$/;
 
 /** Mount native inline drag-and-drop on an owner through its port. Both rich DOM editors call it. */
 export function mountRichTextDragPort(port:RichTextDragPort):RichTextDrag{
@@ -221,6 +235,8 @@ export function mountRichTextDragPort(port:RichTextDragPort):RichTextDrag{
   cursor.dataset["state"]=rejected?"invalid":"valid";if(rejected)cursor.dataset["dropRejected"]=rejected;else delete cursor.dataset["dropRejected"];
  };
  const internal=(data:DataTransfer):boolean=>[...data.types].includes(mark);
+ /** A drag that started in another Breditor editor on this page and can still be moved out of it. */
+ const sibling=(data:DataTransfer):RichTextDragSession|undefined=>{for(const type of data.types)if(type!==mark&&dragMark.test(type)){const session=dragSessions.get(type);if(session?.writable)return session;}return undefined;};
  const files=(data:DataTransfer):boolean=>!internal(data)&&[...data.types].includes("Files");
  /** Claim the event with dropEffect "none" so the browser shows its no-drop cursor. */
  const refuse=(event:DragEvent,data:DataTransfer):void=>{event.preventDefault();data.dropEffect="none";};
@@ -235,7 +251,12 @@ export function mountRichTextDragPort(port:RichTextDragPort):RichTextDrag{
   // a collapsed caret, say) is refused rather than left to edit the surface natively.
   // The browser's own serialization of the selected DOM is replaced by exactly the Copy flavors.
   try{data.clearData();if(!port.copy(data)){event.preventDefault();return;}data.setData(mark,"1");}catch{event.preventDefault();return;}
-  data.effectAllowed=port.model().view.readOnly===true?"copy":"copyMove";
+  const model=port.model(),readOnly=model.view.readOnly===true,selection=model.view.selection,documentJson=model.view.documentJson;
+  data.effectAllowed=readOnly?"copy":"copyMove";
+  // Another editor on the page may accept this drag as a move; it asks this editor to remove the source afterwards.
+  const remove=port.removeDragSource;
+  if(remove&&!readOnly&&selection?.kind==="text"&&typeof documentJson==="string")dragSessions.set(mark,{writable:true,remove:()=>remove(selection,documentJson)});
+  else dragSessions.delete(mark);
  },{signal});
  surface.addEventListener("dragover",event=>{
   const data=event.dataTransfer;if(!data)return;
@@ -250,7 +271,7 @@ export function mountRichTextDragPort(port:RichTextDragPort):RichTextDrag{
    return;
   }
   if(!located||port.model().view.readOnly===true||port.state().composing){hide();refuse(event,data);return;}
-  show(located,null);event.preventDefault();data.dropEffect="copy";
+  show(located,null);event.preventDefault();data.dropEffect=sibling(data)&&richTextDropEffect(event)==="move"?"move":"copy";
  },{signal});
  surface.addEventListener("dragleave",event=>{const next=event.relatedTarget as Node|null;if(!next||!surface.contains(next))hide();},{signal});
  surface.addEventListener("drop",event=>{
@@ -267,9 +288,15 @@ export function mountRichTextDragPort(port:RichTextDragPort):RichTextDrag{
    if(resolution.kind==="drop")port.drop(resolution.drop,port.model().view.revision);
    return;
   }
-  if(port.model().view.readOnly!==true)port.paste(data,located.point);
+  if(port.model().view.readOnly===true)return;
+  // A move from another editor on the page: paste here first, then that editor removes its source only when
+  // its document is unchanged since the drag began. The two owners publish separately (one Undo step each);
+  // when the source refuses, the drop stays a copy.
+  const from=richTextDropEffect(event)==="move"?sibling(data):undefined;
+  const pasted=port.paste(data,located.point);
+  if(from&&pasted===true)from.remove();
  },{signal});
- d.addEventListener("dragend",()=>hide(),{signal,capture:true});
- signal.addEventListener("abort",()=>layer.remove(),{once:true});
+ d.addEventListener("dragend",()=>{hide();dragSessions.delete(mark);},{signal,capture:true});
+ signal.addEventListener("abort",()=>{layer.remove();dragSessions.delete(mark);},{once:true});
  return {cursor,dispose(){abort.abort();}};
 }

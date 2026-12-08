@@ -40,6 +40,7 @@ mod resize_image;
 mod set_block_layout;
 mod set_code_block;
 mod set_code_language;
+mod set_document_title;
 mod set_format;
 mod set_header;
 mod set_heading;
@@ -113,6 +114,7 @@ use serde::{Deserialize, Serialize};
 pub use set_block_layout::SetBlockLayout;
 pub use set_code_block::{CodeFormatPolicy, SetCodeBlock};
 pub use set_code_language::SetCodeLanguage;
+pub use set_document_title::SetDocumentTitle;
 pub use set_format::SetFormat;
 pub use set_header::SetHeader;
 pub use set_heading::SetHeading;
@@ -321,6 +323,8 @@ pub enum Command {
     AddTableCaption(AddTableCaption),
     /// V4: remove a table's caption; an absent caption is a no-op.
     RemoveTableCaption(RemoveTableCaption),
+    /// Insert, replace the text of or remove the V6 document title (model 16).
+    SetDocumentTitle(SetDocumentTitle),
     /// Move a later item paragraph/heading and its following flow into a fresh sibling item.
     SplitListItemBlock(SplitListItemBlock),
 }
@@ -480,6 +484,7 @@ impl Command {
             Self::DeletePageBreak(value) => value.prepare(doc)?,
             Self::AddTableCaption(value) => value.prepare(doc)?,
             Self::RemoveTableCaption(value) => value.prepare(doc)?,
+            Self::SetDocumentTitle(value) => value.prepare(doc, document)?,
         }
         Ok(())
     }
@@ -581,6 +586,7 @@ impl Command {
             Self::DeletePageBreak(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::AddTableCaption(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::RemoveTableCaption(value) => value.apply(doc, codec, document, stamp),
+            Self::SetDocumentTitle(value) => value.apply(doc, codec, document, stamp, ordinal),
         }
     }
 }

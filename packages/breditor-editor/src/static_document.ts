@@ -235,9 +235,15 @@ export const staticInlineCatalogV1:readonly BrowserProfileFormatDescriptor[]=Obj
 ] as BrowserProfileFormatDescriptor[]);
 /** Rich V4 native text-language format (Rust `text_language.rs`). */
 const LANGUAGE="breditor/text-language",LANGUAGE_TAG="breditor/language-tag";
-/** @internal Standard inline V1 catalog plus the rich V4 `breditor/text-language` format. */
+/** Rich V6 explicit run direction (Rust `text_direction.rs`): 1 ltr, 2 rtl. */
+const DIRECTION="breditor/text-direction",DIRECTION_PROPERTY="breditor/direction";
+/**
+ * @internal Standard inline V1 catalog plus the rich V4 `breditor/text-language` format and the rich V6
+ * `breditor/text-direction` format (older documents never carry it, so their output is unchanged).
+ */
 export const staticInlineCatalogV4:readonly BrowserProfileFormatDescriptor[]=Object.freeze([...staticInlineCatalogV1,
  {kind:LANGUAGE,revision:1,properties:[{name:LANGUAGE_TAG,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:2,maximumUtf8Bytes:35}}]},
+ {kind:DIRECTION,revision:1,properties:[{name:DIRECTION_PROPERTY,presence:"required",valueType:integerType(1,2)}]},
 ] as BrowserProfileFormatDescriptor[]);
 const free:readonly [string,InlineFormatRenderRecipe["element"]][]=[[K.strong,"strong"],[K.italic,"em"],[K.underline,"u"],[K.strike,"s"],[K.code,"code"],[K.subscript,"sub"],[K.superscript,"sup"]];
 /** @internal Outer-to-inner recipes, identical to the live standard inline V1 presentation. */
@@ -256,12 +262,13 @@ export const staticInlineRecipesV1:readonly InlineFormatRenderRecipe[]=compileIn
  */
 export const staticInlineRecipesV4:readonly InlineFormatRenderRecipe[]=compileInlineFormatRecipes(staticInlineCatalogV4,createInlineFormatRenderManifest({recipes:[
  ...free.map(([formatKind,element])=>({formatKind,element})),
- {formatKind:K.link,element:"a",classes:["breditor-link"],before:[...Object.values(K).filter(kind=>kind!==K.link),LANGUAGE],attributes:{kind:"safeLinkV1",hrefProperty:P.href,openInNewWindowProperty:P.newWindow}},
+ {formatKind:K.link,element:"a",classes:["breditor-link"],before:[...Object.values(K).filter(kind=>kind!==K.link),LANGUAGE,DIRECTION],attributes:{kind:"safeLinkV1",hrefProperty:P.href,openInNewWindowProperty:P.newWindow}},
  {formatKind:K.textColor,element:"span",classes:["breditor-inline-text-color"],attributes:{kind:"safeRgb24V1",propertyName:P.rgb24,channel:"text"}},
  {formatKind:K.backgroundColor,element:"span",classes:["breditor-inline-background-color"],attributes:{kind:"safeRgb24V1",propertyName:P.rgb24,channel:"background"}},
  {formatKind:K.textSize,element:"span",classes:["breditor-inline-text-size"],attributes:{kind:"safeTextSizeV1",propertyName:P.pixels}},
  {formatKind:K.fontFamily,element:"span",classes:["breditor-inline-font-family"],attributes:{kind:"safeIntegerTokenV1",propertyName:P.family,tokens:[{value:1,token:"system"},{value:2,token:"sans"},{value:3,token:"serif"},{value:4,token:"mono"}]}},
  {formatKind:LANGUAGE,element:"span",classes:["breditor-text-language"],attributes:{kind:"safeLanguageTagV1",propertyName:LANGUAGE_TAG}},
+ {formatKind:DIRECTION,element:"span",classes:["breditor-text-direction"],after:[LANGUAGE],attributes:{kind:"safeTextDirectionV1",propertyName:DIRECTION_PROPERTY}},
 ]}));
 /**
  * @internal Rich V4 `breditor/mention` declaration (Rust `mention.rs`). It has no inline
@@ -323,7 +330,9 @@ const flowWithTables=[...flowKinds,"breditor/table"];
 interface Grammar {readonly children:readonly string[]|"text"|"none";readonly minimum:number;readonly maximum?:number;readonly required:readonly string[];readonly optional?:readonly string[];readonly firstTextBlock?:boolean}
 const layout=["block-align","block-direction","block-indent","line-height-percent"];
 const grammar:Readonly<Record<string,Grammar>>={
- "breditor/document":{children:[...flowWithTables,"breditor/page-break"],minimum:1,required:["document-id"]},
+ "breditor/document":{children:["breditor/document-title",...flowWithTables,"breditor/page-break"],minimum:1,required:["document-id"]},
+ /** Rich V6: at most one plain-text title, only as the root's first child (Rust `document_title.rs`). */
+ "breditor/document-title":{children:"text",minimum:0,required:["block-id"]},
  "breditor/paragraph":{children:"text",minimum:0,required:["block-id"],optional:[...layout,"bookmark"]},
  "breditor/heading":{children:"text",minimum:0,required:["block-id","level"],optional:[...layout,"bookmark"]},
  "breditor/code-block":{children:"text",minimum:0,required:["block-id"],optional:["language",...layout,"bookmark"]},
@@ -549,10 +558,16 @@ class Renderer {
    if(child.kind==="text"){if(rule.children!=="text")this.#fail("grammar","Text is not allowed here",childPath);}
    else if(rule.children==="text"||rule.children==="none"||!rule.children.includes(child.type))this.#fail("grammar",`${child.type} is not allowed inside ${type}`,childPath);
    if(child.kind==="element"&&(child.type==="breditor/details-summary")!==(section&&index===0))this.#fail("grammar","A collapsible section has exactly one leading summary",childPath);
+   if(child.kind==="element"&&child.type==="breditor/document-title"&&(type!=="breditor/document"||index!==0||raw.length<2))this.#fail("grammar","A document title is the root's first child, before at least one block",childPath);
    if(type==="breditor/table"&&child.kind==="element"&&(child.type==="breditor/paragraph")!==(index===raw.length-1&&child.type==="breditor/paragraph"))this.#fail("grammar","A table caption is one paragraph after every row",childPath);
    admitted.push(child);
   }
   if(section)this.#detailsDepth--;
+  // V6 title: plain text without line breaks, at most 1024 UTF-8 bytes.
+  if(type==="breditor/document-title"){
+   const value=admitted.map(child=>child.kind==="text"?child.text:"").join("");
+   if(admitted.some(child=>child.kind==="text"&&child.formats.length>0)||/[\n\r]/u.test(value)||new TextEncoder().encode(value).length>1024)this.#fail("grammar","A document title is plain text without line breaks, at most 1024 bytes",path);
+  }
   if(rule.firstTextBlock){
    const first=raw[0],firstType=isRecord(first)?own(first,"type"):undefined;
    if(firstType!=="breditor/paragraph"&&firstType!=="breditor/heading")this.#fail("grammar","List item must begin with a paragraph or heading",path);
@@ -829,6 +844,8 @@ class Renderer {
    case "breditor/page-break":return `<div${this.#blockAttributes(node,false)}${this.#ids?` data-rich-page-break="${escapeHtmlAttribute(String(p["block-id"]))}"`:""}${pageBreakAttributes(this.#pageBreak).map(a=>` ${a.name}="${escapeHtmlAttribute(a.value)}"`).join("")}></div>`;
    // Native disclosure: `open` mirrors persisted state; readers may toggle the static output freely.
    case "breditor/details":return `<details${this.#blockAttributes(node,false)}${this.#ids?` data-rich-details="${escapeHtmlAttribute(String(p["block-id"]))}"`:""}${p["details-open"]===true?' open=""':""}>${inner()}</details>`;
+   // V6 document title: a marked plain-text level-1 heading.
+   case "breditor/document-title":return `<h1${this.#blockAttributes(node,true)} data-breditor-document-title="">${node.children.length?this.#inlineChildren(node):"<br>"}</h1>`;
    case "breditor/details-summary":return `<summary${this.#blockAttributes(node,true)}>${node.children.length?inner():"<br>"}</summary>`;
    case "breditor/image":return this.#image(node);
    case "breditor/table":return this.#table(node);

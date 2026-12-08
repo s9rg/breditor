@@ -192,7 +192,10 @@ pub fn plan_rich_markdown_input_rule(
         return Ok(None);
     }
     let source = Source::read(document, focus)?;
-    if source.node.kind().as_str() == "breditor/code-block" || !source.prefix.ends_with(trigger) {
+    // A V6 document title is plain text: no Markdown shortcut (inline or block) applies.
+    if matches!(source.node.kind().as_str(), "breditor/code-block" | "breditor/document-title")
+        || !source.prefix.ends_with(trigger)
+    {
         return Ok(None);
     }
     // A section summary stays a summary: block-level shortcuts never convert it.
