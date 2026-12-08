@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- The installed input-latency harness gains a `writing-panel` workload that
+  enforces the approved V1 budget (typing, paste and Undo p95 at most 50 ms in
+  a document up to 64 KB) with the writing panel off and on in Chromium,
+  Firefox and WebKit. [Writing tools](docs/RICH_WRITING_TOOLS.md)
 - The German, French, Spanish, Ukrainian and Arabic UI catalogs now name all
   177 built-in special characters (`specialCharacters.characters`), so the
   picker's tooltips, accessible names and search are localized; English names
