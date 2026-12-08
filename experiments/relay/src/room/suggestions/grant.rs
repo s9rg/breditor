@@ -22,6 +22,24 @@ impl Room {
             can_reject: review,
         })
     }
+    /// Whether the room's suggestion lane is enabled (any current reader may ask).
+    /// # Errors
+    /// Denied readers and uncertain storage reject.
+    pub fn document_suggestions_enabled(&self, principal: &str) -> Result<bool> {
+        self.reader(principal)?;
+        Ok(self.suggestions.is_some())
+    }
+    /// The stored suggestion role of `principal` (the owner always reviews); `None` when none.
+    /// # Errors
+    /// A disabled lane or uncertain storage reject.
+    pub fn suggestion_role(&self, principal: &str) -> Result<Option<SuggestionRole>> {
+        let state = self.suggestions_state()?;
+        Ok(if principal == self.owner {
+            Some(SuggestionRole::Review)
+        } else {
+            state.roles.get(principal).copied()
+        })
+    }
     pub(super) fn check_suggestion_decision_right(
         &self,
         principal: &str,

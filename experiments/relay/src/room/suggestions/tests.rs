@@ -375,3 +375,82 @@ fn owned_accept_replay_rejects_wrong_stream_account_choice_and_observer_promotio
     }
     Ok(())
 }
+
+/// Review-aware export: pending, accepted and rejected proposals with attribution and decisions,
+/// the proposed intent as published, and no credential material.
+#[cfg(feature = "server")]
+#[test]
+fn review_export_distinguishes_pending_accepted_and_rejected_with_attribution() -> TestResult {
+    let files = Files::new()?;
+    let (mut room, accept) = start(&files)?;
+    let configuration = json!({"format":"breditor/shared-rich-profile","formatVersion":3,"schema":{"name":"example/suggestion-replay","version":1},"extensions":[]}).to_string();
+    let profile = SharedRichProfile::from_standard_configuration_json_v3(&configuration)?;
+    let mut ids = Vec::new();
+    for (title, text) in [("Rejected wording", "No "), ("Still pending", "Later ")] {
+        let source = profile.join_frame("room".into(), "901".into(), &room.catchup("alice")?)?;
+        let packet = source.capture_document_suggestion_guarded(
+            &source.observe()?,
+            title,
+            ReviewPrincipalId::try_new("alice")?,
+            "1",
+            DocumentSuggestionDraft {
+                scope: DocumentSuggestionScope::Commands,
+                edit: DocumentSuggestionEdit::Commands(vec![Command::InsertText(InsertText {
+                    block: "p".into(),
+                    offset: 0,
+                    text: text.into(),
+                })]),
+            },
+        )?;
+        let DocumentSuggestionAdmission::Durable(published) =
+            room.publish_document_suggestion("alice", &packet)?
+        else {
+            return Err("expected publication".into());
+        };
+        ids.push(published.publication.suggestion.id);
+    }
+    assert!(matches!(
+        room.decide_document_suggestion("bob", &accept)?,
+        DocumentSuggestionDecisionAdmission::Durable(_)
+    ));
+    let reject = SuggestionDecisionRequest {
+        suggestion_id: ids[0].clone(),
+        decision: SuggestionDecision::Reject,
+        ..accept.clone()
+    };
+    assert!(matches!(
+        room.decide_document_suggestion("bob", &reject)?,
+        DocumentSuggestionDecisionAdmission::Durable(_)
+    ));
+    room.grant("owner", "carol", Some(Role::Reader))?;
+    let export = room.document_review_export("carol")?;
+    let summary: Vec<_> = export
+        .iter()
+        .map(|s| {
+            (
+                s.title.as_str(),
+                s.status,
+                s.author.as_str(),
+                s.decision.as_ref().map(|d| d.principal.as_str()),
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            ("Pending native insertion", ReviewExportStatus::Accepted, "alice", Some("bob")),
+            ("Rejected wording", ReviewExportStatus::Rejected, "alice", Some("bob")),
+            ("Still pending", ReviewExportStatus::Pending, "alice", None),
+        ]
+    );
+    assert_eq!(export[2].id, ids[1]);
+    let text = serde_json::to_string(&export)?;
+    assert!(text.contains("\"Later \""), "the proposed intent is exported as published");
+    for secret in ["resumeHash", "token", "lease", "credential"] {
+        assert!(!text.contains(secret), "{secret} must never appear in a review export");
+    }
+    // Revoked readers cannot export.
+    room.grant("owner", "carol", None)?;
+    assert!(matches!(room.document_review_export("carol"), Err(Error::Permission)));
+    Ok(())
+}

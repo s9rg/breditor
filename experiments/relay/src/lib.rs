@@ -107,6 +107,8 @@ pub use room::{
     RelaySegmentClientJournal, RelaySegmentClientJournalPin, RelaySegmentDocumentJournalFamily,
     RelaySegmentJournalOwner, RelaySegmentReviewJournalFamily,
 };
+#[cfg(feature = "server")]
+pub use room::{ReviewExportDecision, ReviewExportStatus, ReviewExportSuggestion};
 pub use room::{
     ServerNativeBoundaryAppend, ServerNativeHistoryBoundary, ServerNativeHistoryCapacity,
     ServerNativeHistoryDescriptor, ServerNativeHistoryFamily, ServerNativeHistoryLane,

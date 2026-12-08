@@ -1316,6 +1316,49 @@ Undo/Redo. The same run retains mixed comments/versions and permanent Reader
 regressions. This functional qualification uses the paired application Wasm and
 an unchanged native host; saved packet meanings and package versions are unchanged.
 
+### External change-set review
+
+`createRichExternalChangeSetReview(host, input)` (`@breditor/experimental-rich-content`,
+`external-change-set-review@1`) reviews text and formatting differences generated
+outside the editor, such as a diff service, another editor or an import, change
+by change. `input` is untrusted JSON:
+
+```json
+{ "format": "breditor/external-change-set", "formatVersion": 1, "revision": "<current revision>",
+  "changes": [ { "id": "c1", "title": "Greeting", "tool": "replace_range",
+                 "args": { "block": "a", "start": 0, "end": 5, "text": "Howdy" } } ] }
+```
+
+- The envelope is admitted strictly: exact fields, at most 1 MiB and 64
+  changes. Each change has exactly `id`, `tool`, `args` and an optional plain
+  `title`. `tool` is one of the agent edit tools (`replace_range`,
+  `set_format`, `insert_blocks`, `delete_blocks`, `set_block_type`), and `args`
+  is validated by the [agent tool contract](AI_AGENT_TOOLS.md#untrusted-input):
+  schema, document, ranges and the native grammar. A change with extra keys,
+  an out-of-range offset, an unknown block, a supplied `revision` or an
+  unsupported kind is listed as `invalid` with its error and can never reach
+  native editing. Markup-looking text is plain text.
+- The set must name the current revision; otherwise every change is `stale`.
+- `accept(id)` applies that one change as one guarded native publication and
+  one Undo step. `reject(id)` discards it without any effect. `stage(id)` files
+  it as a tracked suggestion with its own identity through the host's
+  suggestion system (`proposeAgentPlan`) and refuses `unsupported` without one.
+- A change whose target block changed since the set's revision becomes `stale`
+  and is refused before publication; other live content is untouched, and
+  disjoint changes still apply.
+- `items()` returns display-only before/after data from the agent review,
+  which grants no editing authority.
+
+### Review-aware export
+
+The reference document server's opt-in review export lists the accepted
+document together with every proposal's status (`pending`, `accepted`,
+`rejected`), author, title, host time, decision and published intent, without
+any transport credential or queued packet
+([Document server API](DOCUMENT_SERVER_API.md#review-aware-export)). The
+accepted-only export stays separate. Room owners administer suggestion lanes
+and `propose`/`review` roles over the same API.
+
 ## Durable comments and anchors
 
 A thread has a durable identity, author, original anchor, messages and resolution

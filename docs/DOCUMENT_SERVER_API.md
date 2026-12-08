@@ -164,6 +164,10 @@ is off by default; see [Isolated decode](#isolated-decode).
 | PUT | `/documents/v1/rooms/{room}/members/{principal}` | owner | `{ "role": "editor"\|"reader"\|null }` grants, changes or revokes a role |
 | GET | `/documents/v1/rooms/{room}/members/{principal}/restriction` | owner or that member | the member's room-authority restricted-editing policy (`policy`: canonical `breditor/rich-restricted-policy` V1 or `null`) |
 | PUT | `/documents/v1/rooms/{room}/members/{principal}/restriction` | owner | `{ "policy": {...}\|null }` restricts the member to editable regions or lifts it; fences its live leases ([Restricted editing](RESTRICTED_EDITING.md#room-authority-relay-enforcement)) |
+| POST | `/documents/v1/rooms/{room}/suggestions` | owner | enable the room's suggestion lane (writer-transport V2 rooms only); `201` when newly enabled, `200` when already enabled |
+| GET | `/documents/v1/rooms/{room}/suggestions/permissions` | member | the caller's own `{role, canPropose, canAccept, canReject}`; `409 suggestions_not_enabled` before the lane exists |
+| PUT | `/documents/v1/rooms/{room}/members/{principal}/suggestion-role` | owner | `{ "role": "propose"\|"review"\|null }`; Accept also needs the member's current Editor role, Reject only `review`. Setting a role is metered like a role grant |
+| GET | `/documents/v1/rooms/{room}/review-export` | Reader | opt-in (`review.export`) review-aware export: the accepted document and every proposal with its status (see [Review-aware export](#review-aware-export)) |
 | POST | `/documents/v1/rooms/{room}/injections` | injector + Editor | server-side content injection |
 | GET | `/documents/v1/usage` | any account | the caller's tenant limits, usage and refusal counters ([Tenant quotas](#tenant-quotas)) |
 | GET | `/documents/v1/tenants/usage` | `administrators` | the same for every configured or active tenant |
@@ -183,10 +187,13 @@ Per-room WebSockets and assets keep their original protocol under
 
 **Create** body: `{ "room", "languageVersion": 1|2|3|4|5, "standard": bool,
 "configuration": <shared-rich-profile>, "document": <Document V2>,
-"serviceAccess": bool }`. It calls the same explicit `Room::create*`
+"serviceAccess": bool, "writerTransport"?: "atomic-v2" }`. It calls the same explicit `Room::create*`
 constructors as `init`/`init-v2`/`init-v3`/`init-v4`/`init-v5` (no grammar inference, no
 overwrite). `serviceAccess: true` records an ordinary owner-authored durable
 grant of Editor to the service principal; nothing is granted implicitly.
+`writerTransport: "atomic-v2"` creates an explicit writer-transport V2 room
+(`Room::create_atomic_transport_v2` with the matching language profile), which
+the suggestion lane and tracked changes require; any other value is refused.
 
 **Snapshot**: `{ "format": "breditor/relay-document-snapshot", "formatVersion": 1,
 "room", "documentId", "revision", "writerTransportVersion", "document" }`.
@@ -1076,6 +1083,29 @@ Identity adapters (`experiments/relay/tests/identity_adapters.rs`): the same
 server behind the OIDC/JWT adapter, with every identity error class, role
 denial on every endpoint above, mid-session revocation and key rotation; see
 [Identity adapters](IDENTITY_ADAPTERS.md#tests).
+
+## Review-aware export
+
+`GET /documents/v1/rooms/{room}/review-export` (off unless the configuration
+sets `"review": { "export": true }`; Reader access) answers
+
+```json
+{ "format": "breditor/relay-review-export", "formatVersion": 1, "room": "...",
+  "revision": "...", "document": <accepted Document V2>,
+  "suggestions": [ { "id": "sha256:...", "title": "...", "author": "alice",
+    "createdAtMs": "...", "publishedSequence": "...",
+    "status": "pending" | "accepted" | "rejected",
+    "decision": { "principal": "bob", "sequence": "..." } | null,
+    "proposed": <the proposal's immutable native intent> } ] }
+```
+
+The accepted-only export remains `GET /documents/v1/rooms/{room}` (and
+`?format=html|markdown`): it contains accepted content only. The review export
+adds each proposal in publication order with its authenticated author, title,
+host time, state and deciding account; `proposed` is the intent exactly as
+published. It contains no writer credentials, leases, tokens, client outboxes
+or queued mutation packets, none of which exist in the room's suggestion state.
+A room without a suggestion lane exports an empty list.
 
 ## Not done
 

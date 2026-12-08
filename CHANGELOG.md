@@ -6,6 +6,15 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Review external change sets change by change
+  (`createRichExternalChangeSetReview`): strict untrusted admission through the
+  agent tool contract, per-change Accept as one guarded publication and Undo
+  step, Reject with no effect, Stage as a tracked suggestion, and stale targets
+  refused before publication. The reference document server adds suggestion
+  lane and role administration, writer-transport V2 room creation
+  (`writerTransport: "atomic-v2"`) and an opt-in review-aware export.
+  [Rich review](docs/RICH_REVIEW.md#external-change-set-review)
+
 - Add `@breditor/interchange/odt`: a dependency-free, deterministic
   OpenDocument Text (ODF 1.3) exporter with the DOCX writer's fidelity map,
   bounds and loss codes, host images and synchronous or asynchronous image

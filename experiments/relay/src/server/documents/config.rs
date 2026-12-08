@@ -38,6 +38,8 @@ struct Raw {
     #[serde(default)]
     versions: RawVersions,
     #[serde(default)]
+    review: RawReview,
+    #[serde(default)]
     limits: RawLimits,
     #[serde(default)]
     webhooks: RawWebhooks,
@@ -60,6 +62,19 @@ struct RawInjection {
     enabled: bool,
     #[serde(default)]
     injectors: Vec<String>,
+}
+/// Compiled `review` options.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct ReviewOptions {
+    /// `GET /documents/v1/rooms/{room}/review-export` is served.
+    pub(super) export: bool,
+}
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RawReview {
+    /// `GET /documents/v1/rooms/{room}/review-export` (off by default).
+    #[serde(default)]
+    export: bool,
 }
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -157,6 +172,8 @@ pub struct DocumentServerConfiguration {
     pub(super) creators: BTreeSet<String>,
     pub(super) administrators: BTreeSet<String>,
     pub(super) injection: bool,
+    /// `review`: opt-in review endpoints.
+    pub(super) review: ReviewOptions,
     pub(super) injectors: BTreeSet<String>,
     /// `versions.restore`: version restore through the service writer (off by default).
     pub(super) version_restore: bool,
@@ -357,6 +374,7 @@ impl DocumentServerConfiguration {
             creators: principals(raw.creators)?,
             administrators: principals(raw.administrators)?,
             injection: raw.injection.enabled,
+            review: ReviewOptions { export: raw.review.export },
             injectors: principals(raw.injection.injectors)?,
             version_restore: raw.versions.restore,
             version_publish: raw.versions.publish,
