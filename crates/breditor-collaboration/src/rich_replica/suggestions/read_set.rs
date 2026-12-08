@@ -487,7 +487,8 @@ impl<'a> ReadSet<'a> {
             }
             Command::WrapDetails(value) => self.siblings(&value.first, &value.last)?,
             Command::UnwrapDetails(value) => self.placed(&value.wrapper)?,
-            Command::InsertPageBreak(_) => self.children(None)?,
+            // A V6 title change reads the root order too: the title is the root's leading child.
+            Command::InsertPageBreak(_) | Command::SetDocumentTitle(_) => self.children(None)?,
             Command::DeletePageBreak(value) => self.placed(&value.block)?,
             Command::AddTableCaption(value) => self.table_shape(&value.block)?,
             Command::RemoveTableCaption(value) => self.table_shape(&value.block)?,

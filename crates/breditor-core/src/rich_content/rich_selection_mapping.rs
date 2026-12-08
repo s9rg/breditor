@@ -114,6 +114,7 @@ fn caret_block(node: &NodeRef, affinity: Affinity) -> Option<&ElementNode> {
             | "breditor/heading"
             | "breditor/code-block"
             | "breditor/details-summary"
+            | "breditor/document-title"
     ) {
         return Some(element);
     }
@@ -138,6 +139,7 @@ fn same_selection_kind(left: &ElementNode, right: &ElementNode) -> bool {
                 | "breditor/heading"
                 | "breditor/code-block"
                 | "breditor/details-summary"
+                | "breditor/document-title"
         )
     };
     let list_kind = |node: &ElementNode| {

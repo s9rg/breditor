@@ -285,6 +285,7 @@ fn is_text(node: &ElementNode) -> bool {
             | "breditor/heading"
             | "breditor/code-block"
             | "breditor/details-summary"
+            | "breditor/document-title"
     )
 }
 fn element<'a>(

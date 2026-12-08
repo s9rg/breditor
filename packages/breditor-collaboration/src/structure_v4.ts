@@ -12,7 +12,7 @@ import {SharedEditorError} from "./shared_editor_error.js";
 import {sharedSelectedDetails} from "./v4_block_fields.js";
 import type {SharedCommand,SharedDispatch,SharedSelectionPolicy,RichSelection} from "./types.js";
 
-const details="breditor/details",summary="breditor/details-summary",pageBreak="breditor/page-break";
+const details="breditor/details",summary="breditor/details-summary",pageBreak="breditor/page-break",title="breditor/document-title";
 /** The six shared V4 structure command kinds (all require a model-14 owner). */
 export const sharedStructureCommandKindsV4:readonly SharedCommand["kind"][]=Object.freeze(["wrap_details","unwrap_details","insert_page_break","delete_page_break","add_table_caption","remove_table_caption"]);
 
@@ -101,6 +101,11 @@ export function createSharedStructureControlsV4<P extends SharedSelectionPolicy=
  */
 export function sharedStructureBoundaryV4(c:SharedIntentContext,backward:boolean,node:ElementNode,parent:ElementNode):boolean|undefined{
  if(!supported(c))return undefined;
+ // V6 title boundaries never merge: Delete at the title end and Backspace at its start do
+ // nothing, and Backspace at the first body block's start moves to the title end.
+ if(node.type===title)return true;
+ const previous=parent.children[parent.children.indexOf(node)-1];
+ if(backward&&previous?.kind==="element"&&previous.type===title){const end={block:id(previous),offset:String(text(previous).length),affinity:"before" as const};c.core.select({kind:"text",anchor:end,focus:{...end}},c.revision);return true;}
  if(parent.type==="breditor/table"){if(backward&&text(node)==="")c.core.dispatch(captionRequest(c.model,id(parent)),c.revision);return true;}
  const index=parent.children.indexOf(node),other=parent.children[index+(backward?-1:1)];
  if(node.type===summary){
@@ -124,6 +129,7 @@ export function sharedStructureEnterV4(c:SharedIntentContext):boolean|undefined{
  const s=c.model.view.selection;if(s?.kind!=="text")return undefined;
  const node=selectedText(c.model)??c.model.nodes.get(s.focus.block),parent=node?c.model.parents.get(id(node)):undefined;if(!node||!parent)return undefined;
  if(parent.type==="breditor/table"&&s.anchor.block===s.focus.block){c.core.hardBreak(c.revision);return true;}
+ if(node.type===title&&s.anchor.block===s.focus.block){sharedEnterDocumentBody(c,node,s);return true;}
  if(node.type!==summary)return undefined;
  if(s.anchor.block!==s.focus.block||s.anchor.offset!==s.focus.offset)return true;
  const collapsed=property(parent,"details-open")!==true;
@@ -132,5 +138,50 @@ export function sharedStructureEnterV4(c:SharedIntentContext):boolean|undefined{
  const commands:SharedCommand[]=[{kind:"insert_blocks",data:{parent:id(parent),before:first?.kind==="element"?id(first):null,nodes:[emptyParagraph(paragraph)]}}];
  if(collapsed)commands.push({kind:"set_details_open",data:{block:id(parent),open:true}});
  c.core.dispatch({commands,selectionUpdate:{kind:"set",value:caret(paragraph)},pendingFormatsUpdate:{kind:"set",value:null}},c.revision);
+ return true;
+}
+
+/** The root's first body block after a V6 title, and whether it can take a caret at its start. */
+function bodyStart(model:RichPresentationModel):{block:ElementNode|undefined;text:boolean}{
+ const block=model.root.children.find((child,index)=>index>0&&child.kind==="element") as ElementNode|undefined;
+ return {block,text:block!==undefined&&["breditor/paragraph","breditor/heading","breditor/code-block"].includes(block.type)};
+}
+/**
+ * Enter in the V6 document title never splits it, as the local `enterDocumentBody`: selected title
+ * text is deleted, and the caret moves to the start of the first body block when that is a root text
+ * block; otherwise an empty paragraph is inserted at the body start. One guarded dispatch.
+ */
+function sharedEnterDocumentBody(c:SharedIntentContext,node:ElementNode,s:Extract<RichSelection,{kind:"text"}>):void{
+ const a=Number(s.anchor.offset),f=Number(s.focus.offset),start=Math.min(a,f),length=Math.abs(a-f),body=bodyStart(c.model);
+ const commands:SharedCommand[]=length?[{kind:"delete_text",data:{block:id(node),offset:start,length}}]:[];
+ let target:string;
+ if(body.text&&body.block)target=id(body.block);
+ else{target=c.allocate("p");commands.push({kind:"insert_blocks",data:{parent:null,before:body.block?id(body.block):null,nodes:[emptyParagraph(target)]}});}
+ if(!commands.length){c.core.select(caret(target,0),c.revision);return;}
+ c.core.dispatch({commands,selectionUpdate:{kind:"set",value:caret(target,0)},pendingFormatsUpdate:{kind:"set",value:null}},c.revision);
+}
+/**
+ * Plain paste into the V6 title, as the local `pasteDocumentTitle`: the first line replaces the
+ * title selection and each further line becomes a paragraph at the body start. One guarded dispatch.
+ */
+export function sharedPasteDocumentTitle(c:SharedIntentContext,plain:string):boolean{
+ const s=c.model.view.selection;if(s?.kind!=="text"||s.anchor.block!==s.focus.block)return false;
+ const node=c.model.nodes.get(s.anchor.block);if(node?.type!==title)return false;
+ const [line="",...rest]=plain.split(/\r\n|\n|\r/u);
+ const a=Number(s.anchor.offset),f=Number(s.focus.offset),start=Math.min(a,f),length=Math.abs(a-f),body=bodyStart(c.model);
+ // The first line is cut on a character boundary to the title's remaining 1024-byte budget.
+ const encoder=new TextEncoder(),value=text(node);let budget=1024-encoder.encode(value.slice(0,start)).length-encoder.encode(value.slice(start+length)).length,first="";
+ for(const char of line){const size=encoder.encode(char).length;if(size>budget)break;first+=char;budget-=size;}
+ const commands:SharedCommand[]=[];
+ if(length)commands.push({kind:"delete_text",data:{block:id(node),offset:start,length}});
+ if(first)commands.push({kind:"insert_text",data:{block:id(node),offset:start,text:first}});
+ let end=caret(id(node),start+first.length);
+ if(rest.length){
+  const ids=rest.map(()=>c.allocate("p"));
+  commands.push({kind:"insert_blocks",data:{parent:null,before:body.block?id(body.block):null,nodes:rest.map((line,index)=>emptyParagraph(ids[index]!,line))}});
+  end=caret(ids[ids.length-1]!,rest[rest.length-1]!.length);
+ }
+ if(!commands.length)return true;
+ c.core.dispatch({commands,selectionUpdate:{kind:"set",value:end},pendingFormatsUpdate:{kind:"set",value:null}},c.revision);
  return true;
 }

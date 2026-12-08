@@ -553,6 +553,30 @@ action. It keeps drafts and the explicit policy across refreshes; an empty title
 retains the predecessor's title. It does not automatically switch a rejecting
 policy to preservation after a conflict.
 
+**Mixed text-and-format proposals.** The same text rebase also accepts one
+text intent (an insertion, deletion or rich range replacement) together with
+formatting steps, for example a proposal that bolds a word and replaces another.
+The text intent is proved exactly as a sole text proposal (the complete
+original scalar set and structural witnesses), and every formatting step is
+proved exactly as in a format-only rebase (surviving originals, a changed value
+of the edited format kind conflicts). The child is one ordinary command batch:
+the formatting steps on their mapped originals, then one `ReplaceTextRange`
+over the mapped current range with the original runs. Any text or format
+refusal refuses the whole proposal; no step is dropped, narrowed or applied
+alone. Formatting steps may precede the text intent in any block; a step after
+it must address another block while the text intent stays inside one block,
+because only then are its offsets source offsets. Other orderings, and batches
+with more than one text intent, stay `unsupported`. A general compound must be
+the sole command of its batch, so a mixed revision cannot keep intervening peer
+text: intervening text refuses it (`intervening_text`) under either policy, and
+`prefix` is not consumed. Format refusals use the existing text conflict
+reasons (`range`, `formatting_changed`). The panel's “Rebase text suggestion”
+action therefore covers mixed proposals with no new capability or SDK type.
+`crates/breditor-collaboration/tests/suggestion_text_rebase_contracts.rs`
+covers both orderings with peer text before the originals, pure capture, the
+exact proposed result, unsupported orderings, and whole refusal on a changed
+format, deleted formatted originals and intervening text under both policies.
+
 The masked compound is described in the proposal-only SDK command union. The
 ordinary `SharedCommand` union and existing default constructors are unchanged;
 JavaScript does not derive masks, copy peer text into runs or reconstruct an

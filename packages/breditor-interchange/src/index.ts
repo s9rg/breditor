@@ -26,7 +26,7 @@ function nativeInterchange(owner:InterchangeOwner){
 }
 function ownerCapabilities(owner:InterchangeOwner){
   // Read once: an owner's compiled language never changes. Native admission still decides validity.
-  return Object.freeze({listNumbering:owner.supportsListNumbering?.()===true,listMarkers:owner.supportsListMarkers?.()===true,textLanguage:owner.supportsTextLanguage?.()===true,imageLinks:owner.supportsImageLinks?.()===true,details:owner.supportsDetails?.()===true,mentions:owner.supportsMentions?.()===true,mentionKinds:owner.supportsMentionKinds?.()===true,tableCaptions:owner.supportsTableCaptions?.()===true,pageBreaks:owner.supportsPageBreaks?.()===true,bookmarks:owner.supportsBookmarks?.()===true,ruby:owner.supportsRubyAnnotations?.()===true,footnotes:owner.supportsFootnotes?.()===true});
+  return Object.freeze({listNumbering:owner.supportsListNumbering?.()===true,listMarkers:owner.supportsListMarkers?.()===true,textLanguage:owner.supportsTextLanguage?.()===true,textDirection:owner.supportsTextDirection?.()===true,imageLinks:owner.supportsImageLinks?.()===true,details:owner.supportsDetails?.()===true,mentions:owner.supportsMentions?.()===true,mentionKinds:owner.supportsMentionKinds?.()===true,documentTitle:owner.supportsDocumentTitle?.()===true,tableCaptions:owner.supportsTableCaptions?.()===true,pageBreaks:owner.supportsPageBreaks?.()===true,bookmarks:owner.supportsBookmarks?.()===true,ruby:owner.supportsRubyAnnotations?.()===true,footnotes:owner.supportsFootnotes?.()===true});
 }
 /** Separate explicit dependency: importing/mounting the editor never enables foreign clipboard admission. */
 export function createRichInterchange(owner:InterchangeOwner,options:InterchangeOptions={}):RichInterchange {
@@ -57,12 +57,15 @@ export function createRichInterchange(owner:InterchangeOwner,options:Interchange
   });
 }
 
-/** Serialize an admitted clipboard snapshot as a complete page with host-supplied metadata. */
+/**
+ * Serialize an admitted clipboard snapshot as a complete page with host-supplied metadata. On a rich
+ * V6 owner an empty host `title` takes the document title (`breditor/document-title`), if any.
+ */
 export function exportHtmlPage(owner:InterchangeOwner,clipboardJson:string,metadata:HtmlPageMetadata,
   options:Pick<InterchangeOptions,"exportImage">={}):InterchangeResult<string> {
   let losses:readonly InterchangeLoss[]=Object.freeze([]);
   try{
-    const opening=htmlPageOpening(metadata);
+    const opening=htmlPageOpening(metadata?.title===""&&owner.supportsDocumentTitle?.()===true?{...metadata,title:documentTitleOf(owner,clipboardJson)}:metadata);
     const fragment=createRichInterchange(owner,options).exportHtml(clipboardJson);
     if(!fragment.ok)return fragment;
     losses=fragment.losses;
@@ -70,6 +73,13 @@ export function exportHtmlPage(owner:InterchangeOwner,clipboardJson:string,metad
     if(value.length>limits.outputBytes||bytes(value)>limits.outputBytes)fail("resource-limit");
     return Object.freeze({ok:true,value,losses});
   }catch(error){return Object.freeze({ok:false,error:error instanceof ConversionFailure?error.code:"native-admission",losses});}
+}
+
+/** The admitted snapshot's V6 document title text, or "" without one. */
+function documentTitleOf(owner:InterchangeOwner,clipboardJson:string):string{
+  sourceWithinBudget(clipboardJson);
+  const record=JSON.parse(nativeInterchange(owner).validate.call(owner,clipboardJson).structuredJson) as {document:{root:{children:Node[]}}},first=record.document.root.children[0];
+  return first?.kind==="element"&&first.type==="breditor/document-title"?first.children.map(run=>run.kind==="text"?run.text:"").join(""):"";
 }
 
 const emailOptionFields=new Set(["exportImage","page","preset"]);

@@ -435,15 +435,18 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
   const block=(n:Node,depth:number,flip=false):string=>{
     if(depth>limits.depth)failLimit("depth");if(n.kind!=="element")fail("native-admission");
     const fallback=()=>{b.loss("markdown-feature");const out=html.blocks([n],depth);if(contents)recordFallbackHeadings(n,out,githubHeadings);return htmlBlock(out);};
-    if(n.type==="breditor/paragraph"||n.type==="breditor/heading"){
+    // V6: Markdown has no title construct. The title is written as a leading level-1
+    // heading (re-importing as a heading) with a `markdown-feature` notice.
+    const title=n.type==="breditor/document-title";if(title)b.loss("markdown-feature");
+    if(n.type==="breditor/paragraph"||n.type==="breditor/heading"||title){
       // V4: bookmarks (a block property) and internal links have no CommonMark syntax: exact HTML.
       if(bookmarks&&hasInternalLink(n.children))return fallback();
       if(!n.children.length||!simpleInline(n,n.type==="breditor/paragraph")||!inlineRoundTrips(n.children,inlineMarkdown(n.children,new Budget())))return fallback();
-      if(n.type!=="breditor/heading")return inlineMarkdown(n.children,b,marker);
+      if(n.type==="breditor/paragraph")return inlineMarkdown(n.children,b,marker);
       let text="";
       const inline=inlineMarkdown(n.children,b,footnote=>{const value=marker(footnote);text+=String(githubNotes);return value;},run=>{text+=run;});
       githubHeadings.set(n,{text,html:false});
-      return `${"#".repeat(Number(property(n,"level")))} ${inline}`;
+      return `${"#".repeat(title?1:Number(property(n,"level")))} ${inline}`;
     }
     if(n.type==="breditor/horizontal-rule")return"---";
     if(n.type==="breditor/code-block"){

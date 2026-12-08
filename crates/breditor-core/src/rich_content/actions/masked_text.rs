@@ -55,6 +55,7 @@ pub(super) fn is_text(kind: &str) -> bool {
             | "breditor/heading"
             | "breditor/code-block"
             | "breditor/details-summary"
+            | "breditor/document-title"
     )
 }
 pub(super) fn slice(

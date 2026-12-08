@@ -12,6 +12,31 @@ its durable formats and Wasm transport.
   changed during the drag, it keeps its text and the drop is a copy. Custom
   `RichTextDragPort` hosts opt in with `removeDragSource`; `paste` may now
   return whether it changed the document. [Inline drag](docs/INLINE_DRAG.md)
+- Rebase mixed text-and-format suggestions natively. A proposal with one text
+  edit and formatting steps is carried onto the current document as one whole
+  revision through the existing text rebase, and any conflict refuses the whole
+  proposal. [Rich review](docs/RICH_REVIEW.md)
+- Rich language V6 explicit per-run text direction (slice 7): the inline
+  format `breditor/text-direction` (1 ltr, 2 rtl) overrides the direction
+  derived from a run's language. `setTextDirection` / shared
+  `set_text_direction` set or clear it over the selection in one Undo step,
+  `supportsTextDirection()` and descriptor `textDirectionVersion: 1` report it,
+  and the V6 toolbars gain **Run direction**. HTML export writes `dir`, HTML
+  import reads an inline `dir`, DOCX writes and reads `w:rtl`. The browser
+  render policy union gains `safeTextDirectionV1`.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md)
+- Rich V6 documents can carry a document title (`breditor/document-title`):
+  one optional plain-text block (no formats or line breaks, at most 1024 bytes)
+  that is always the root's first child. Enter in the title moves to the body
+  and never splits it, Backspace and Delete never merge it with the body, a
+  multi-line paste keeps the first line in the title, and selection formatting
+  skips it. Commands `setDocumentTitle`, `enterDocumentBody` and
+  `pasteDocumentTitle`, reads `supportsDocumentTitle()` and `documentTitle()`,
+  shared `set_document_title`, descriptor `documentTitleVersion: 1`. HTML
+  (`<h1 data-breditor-document-title>`), the page `<title>`, DOCX (`Title`
+  style and `dc:title`) and Markdown (a leading `# ` line with a notice) carry
+  it. V1–V5 refuse it.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md#13-document-title)
 - The German, French, Spanish, Ukrainian and Arabic UI catalogs now name all
   177 built-in special characters (`specialCharacters.characters`), so the
   picker's tooltips, accessible names and search are localized; English names
