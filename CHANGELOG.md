@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Report a relay refusal of a restricted account's change as the distinct error
+  `restricted_edit_refused` (sync status `denied`) instead of a generic
+  `group_rejected`, so hosts can reopen from the room.
+  [Restricted editing](docs/RESTRICTED_EDITING.md#room-authority-relay-enforcement)
 - The German, French, Spanish, Ukrainian and Arabic UI catalogs now name all
   177 built-in special characters (`specialCharacters.characters`), so the
   picker's tooltips, accessible names and search are localized; English names
