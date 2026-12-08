@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Report a relay refusal of a restricted account's change as the distinct error
+  `restricted_edit_refused` (sync status `denied`) instead of a generic
+  `group_rejected`, so hosts can reopen from the room.
+  [Restricted editing](docs/RESTRICTED_EDITING.md#room-authority-relay-enforcement)
 - Dragging text from one editor into another on the same page now moves it
   (Option on macOS / Ctrl elsewhere copies): the target pastes, then the source
   removes the dragged range, with one Undo step in each editor. When the source
