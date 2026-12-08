@@ -213,6 +213,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    model:()=>this.#model,state:()=>({busy:this.#busy,composing:!!this.#composition}),
    copy:data=>{this.#sync();return this.#transfer(data)!==null;},
    closeTypingGroup:()=>this.#boundary(),
+   crossContainerMoves:()=>this.#options.core.generalTextDropVersion?.()==="2",
    drop:(drop,revision)=>this.#attempt(()=>{this.execute(isRichMultiBlockTextDrop(drop)
     ?{kind:"dropGeneralText",data:{source:drop.source,target:drop.target,effect:drop.effect,allocation:{prefix:this.#allocate("drag"),replica:"1",counter:String(this.#counter++),lamport:revision},right:this.#allocate("p")}}
     :{kind:"dropText",data:{source:drop.source,target:drop.target,effect:drop.effect}},true,revision);}),

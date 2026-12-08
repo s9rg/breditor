@@ -6,6 +6,17 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Dragging a text selection that crosses containers now moves it instead of
+  only copying it, for example the tail of a quote together with the start of
+  the paragraph after it. The source is deleted exactly as Delete deletes that
+  selection: both boundary blocks are trimmed in place, wholly covered blocks
+  are removed, and a retained cell, body or list item that would be left without
+  its paragraph gets a fresh empty one. It is still one Undo step, locally (one
+  native `dropGeneralText` command) and in shared editors (one guarded batch of
+  existing commands that peers and journals already understand). Owners report
+  the capability as drop version 2: local `generalTextDropVersion()`, shared
+  `general_text_drop_version()` and `SharedRichEditor.supportsCrossContainerTextMove()`.
+  [Inline drag](docs/INLINE_DRAG.md#multi-block-drops)
 - Pass every example of the GFM 0.29 spec. Markdown import now writes the
   0.29-gfm HTML spellings (table `align`, `<del>`, a space after task
   checkboxes, one `<strong>` for directly nested bold) without changing any

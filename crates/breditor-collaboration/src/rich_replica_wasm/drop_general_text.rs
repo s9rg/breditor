@@ -4,10 +4,11 @@ use wasm_bindgen::prelude::*;
 #[cfg_attr(feature = "research", wasm_bindgen)]
 #[cfg_attr(not(feature="research"),wasm_bindgen(js_class=SharedEditorOwner))]
 impl RichReplicaProbe {
-    /// String1 supports one guarded multi-block text move or copy as one Undo step.
+    /// `"2"`: one guarded multi-block text move or copy as one Undo step, including moves
+    /// across containers (boundaries trimmed in place). `"1"` owners copied those only.
     #[allow(clippy::unused_self)]
     pub fn general_text_drop_version(&self) -> String {
-        "1".to_owned()
+        "2".to_owned()
     }
     /// `{source, target, effect: "move"|"copy", prefix, right}`; `false` when unchanged.
     pub fn drop_general_text(
