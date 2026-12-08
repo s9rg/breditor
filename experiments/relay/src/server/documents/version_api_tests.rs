@@ -23,6 +23,16 @@ impl Drop for Fixture {
         let _ = std::fs::remove_dir_all(&self.directory);
     }
 }
+/// A unique temporary directory name: the clock alone can repeat across parallel tests.
+fn unique(prefix: &str) -> TestResult<std::path::PathBuf> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    Ok(std::env::temp_dir().join(format!(
+        "{prefix}-{}-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    )))
+}
 fn configuration() -> String {
     json!({"format":"breditor/shared-rich-profile","formatVersion":4,
         "schema":{"name":"example/document-api","version":4},"extensions":[]})
@@ -52,11 +62,7 @@ async fn route(
 }
 impl Fixture {
     async fn new(versions: Value) -> TestResult<Self> {
-        let directory = std::env::temp_dir().join(format!(
-            "breditor-version-api-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos()
-        ));
+        let directory = unique("breditor-version-api")?;
         std::fs::create_dir(&directory)?;
         let (token, hash) = Authentication::issue_token()?;
         let accounts = json!({"format":"breditor/relay-auth","formatVersion":1,
@@ -140,12 +146,15 @@ impl Fixture {
         let config = json!({"format":"breditor/relay-document-api","formatVersion":1,
             "servicePrincipal":"service:documents","creators":["alice"],
             "injection":{"enabled":true,"injectors":["alice"]},"versions":versions});
-        let placeholder = std::env::temp_dir().join(format!(
-            "breditor-version-api-placeholder-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos()
-        ));
+        let placeholder = unique("breditor-version-api-placeholder")?;
         std::fs::create_dir(&placeholder)?;
+        struct Remove(std::path::PathBuf);
+        impl Drop for Remove {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let _placeholder = Remove(placeholder.clone());
         let old = std::mem::replace(
             &mut self.server,
             DocumentServer::open(
@@ -164,7 +173,6 @@ impl Fixture {
                 Err(crate::Error::Locked) => tokio::time::sleep(Duration::from_millis(50)).await,
                 opened => {
                     self.server = opened?;
-                    std::fs::remove_dir_all(&placeholder)?;
                     return Ok(());
                 }
             }

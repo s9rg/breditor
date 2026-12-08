@@ -20,11 +20,13 @@
 //! Restart: the trigger baseline is recovered from durable log order, not process memory. It is
 //! the number of accepted groups the newest automatic snapshot covers (the service principal's
 //! newest catalog version named [`SNAPSHOT_NAME`]); without one it is the count when the catalog
-//! was enabled, and with no catalog the room's current count. Groups accepted after that snapshot but before a restart stay pending: the
-//! count threshold still counts them, and the time window restarts at server start, so unsaved
-//! changes are snapshotted at most `afterSeconds` after a restart even when no new edit arrives.
-//! Removing `versions.automaticSnapshots` and restarting stops new automatic entries; already
-//! retained snapshots are immutable catalog entries and are never altered.
+//! was enabled, and with no catalog the room's current count. Groups accepted after that point
+//! and before a restart stay pending: the count threshold still counts them, and the time window
+//! restarts at server start, so unsaved changes are snapshotted at most `afterSeconds` after a
+//! restart even when no new edit arrives. Only appended snapshots are durable decisions: a due
+//! decision that was skipped as identical or refused is decided once more after a restart, which
+//! appends nothing new unless the content differs. Removing `versions.automaticSnapshots` and
+//! restarting stops new automatic entries; retained snapshots are immutable and never altered.
 use super::{super::Host, DocumentServerClock, HttpRasterStore};
 use crate::{DocumentVersionAdmission, Error, Result};
 use std::sync::{
