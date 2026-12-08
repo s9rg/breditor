@@ -6,6 +6,12 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Dragging text from one editor into another on the same page now moves it
+  (Option on macOS / Ctrl elsewhere copies): the target pastes, then the source
+  removes the dragged range, with one Undo step in each editor. When the source
+  changed during the drag, it keeps its text and the drop is a copy. Custom
+  `RichTextDragPort` hosts opt in with `removeDragSource`; `paste` may now
+  return whether it changed the document. [Inline drag](docs/INLINE_DRAG.md)
 - The German, French, Spanish, Ukrainian and Arabic UI catalogs now name all
   177 built-in special characters (`specialCharacters.characters`), so the
   picker's tooltips, accessible names and search are localized; English names

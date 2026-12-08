@@ -171,13 +171,23 @@ restore the batch exactly.
 A drop that did not start in this editor goes through the ordinary paste path. This
 includes other applications and other Breditor editors on the same page.
 
-**Between two editors on one page** a drop is a copy. The target pastes the private rich
-clipboard flavor, so formats and structure arrive as they would from Copy and Paste, with fresh
-identities. The source editor keeps its text, even for a drag that would move inside one
-editor. A move between editors can't be atomic: the two editors have independent owners and
-Undo histories (one may be local and the other shared), and the source's `dragend` is not
-delivered when its node is re-rendered during the drag. To move, cut in the source and paste
-in the target. The caret is
+**Between two editors on one page** a plain drop moves the text; the copy modifier (Option on
+macOS, Ctrl elsewhere) copies. The target pastes the private rich clipboard flavor, so formats and
+structure arrive as they would from Copy and Paste, with fresh identities. Then, only if that
+paste changed the target's document, the source editor removes exactly the dragged range, as
+Delete would. The move is two publications in two owners (one may be local and the other shared),
+so it is not atomic: each editor gets its own Undo step, and undoing the source restores its text
+without touching the target. The source removes its range only when its document is still the one
+the drag started from; if anything changed it in the meantime (typing, a remote peer edit), the
+source keeps its text and the drop is a copy. A read-only source, a drop the target refuses or a
+paste that changes nothing also leave the source unchanged.
+
+Each mounted editor records its open drag under its private drag type in a page-level registry;
+the target looks up the source there, so this works only between editors in the same JavaScript
+realm. The record is cleared on `dragend`, on the next drag from that editor and when the editor
+is disposed, so a source detached mid-drag never leaves a stale move behind. Hosts that implement
+their own `RichTextDragPort` opt in with `removeDragSource`; without it a drag out of that editor
+is always a copy. The caret is
 placed at the drop position, then the same code that handles `paste` reads the
 `DataTransfer` (private rich JSON, the configured HTML/Markdown interchange, or plain
 text). A read-only editor refuses foreign drops. Files keep the existing file-drop
@@ -192,8 +202,9 @@ macOS starts a text-selection drag only after the press is held briefly, so the 
 before moving. No engine needed a fallback. The installed-editor spec
 `experiments/editor-browser/text-drag.spec.mjs` drives real mouse drags of multi-block
 selections in the three engines: a local move with one Undo step, a shared move that converges
-on the peer and keeps an unsynchronized peer edit through Undo, and a drag between two editors
-on one page that pastes into the target and leaves the source unchanged. The shared browser spec
+on the peer and keeps an unsynchronized peer edit through Undo, and drags between two editors
+on one page: a local→local move (one Undo step in each editor), the copy modifier, a source edited
+mid-drag that stays a copy, and a shared→local move. The shared browser spec
 `experiments/shared-browser/text-drag.spec.mjs` drives the same real drags against two
 shared Rust/Wasm writers in the same three engines: a move into an image caption converges on
 both peers and one writer-local Undo reverts it, a drag in the second writer keeps the
@@ -215,7 +226,8 @@ and Android) and assistive-technology drag were not tested.
   it supports touch and pen with a long press.
 - Touch-initiated inline text drag. It is left to the platform and is not tested. Touch
   block moves use the block drag handle.
-- Moving between two editors. The target pastes, and the source keeps its content (see
-  [Drops from outside](#drops-from-outside)).
+- An atomic move between two editors. A move is two separate publications with one Undo step in
+  each editor, and falls back to a copy when the source changed during the drag (see
+  [Drops from outside](#drops-from-outside)). Editors in different windows or frames copy.
 - Auto-scrolling while dragging is left to the browser.
 - Keyboard equivalent: Cut and Paste.
