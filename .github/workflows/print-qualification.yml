@@ -84,8 +84,8 @@
           "run": "/Applications/Firefox.app/Contents/MacOS/firefox --version\nplutil -extract CFBundleShortVersionString raw /Applications/Safari.app/Contents/Info.plist\nxcrun swiftc --version\nsw_vers"
         },
         {
-          "name": "Build the rich runtime and SDK packages",
-          "run": "npm run build --workspace @breditor/browser\ncargo fetch --locked --manifest-path Cargo.toml\nnode scripts/build-rich-runtime.mjs"
+          "name": "Build the rich and shared runtimes and SDK packages",
+          "run": "npm run build --workspace @breditor/browser\nnpx tsc -p packages/breditor-experimental-rich-content/tsconfig.json\nnpx tsc -p packages/breditor-collaboration/tsconfig.json\ncargo fetch --locked --manifest-path Cargo.toml\nnode scripts/build-rich-runtime.mjs\ncargo fetch --locked --manifest-path crates/breditor-collaboration/Cargo.toml\nnode scripts/build-collaboration-runtime.mjs"
         },
         {
           "name": "Install the packed interchange consumer",

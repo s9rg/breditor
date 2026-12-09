@@ -101,7 +101,7 @@ test("printed output qualification runs the three-engine print check on macOS wi
   assert.match(step.uses, /@[0-9a-f]{40}$/);
  }
  const runs = job.steps.map(step => step.run).filter(Boolean).join("\n");
- for (const command of ["node scripts/build-rich-runtime.mjs", "node scripts/check-interchange-package.mjs", "node scripts/check-measured-print-output.mjs"]) {
+ for (const command of ["node scripts/build-rich-runtime.mjs", "node scripts/build-collaboration-runtime.mjs", "node scripts/check-interchange-package.mjs", "node scripts/check-measured-print-output.mjs"]) {
   assert.ok(runs.includes(command), command);
  }
  assert.ok(job.steps.every(step => step["continue-on-error"] === undefined));
