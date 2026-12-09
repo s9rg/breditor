@@ -1,0 +1,119 @@
+{
+  "name": "Printed output qualification (macOS)",
+  "run-name": "Printed output qualification / ${{ github.sha }}",
+  "on": {
+    "workflow_dispatch": {},
+    "pull_request": {
+      "branches": ["main"],
+      "paths": [
+        ".github/workflows/print-qualification.yml",
+        "scripts/check-measured-print-output.mjs",
+        "scripts/print-engines.mjs",
+        "scripts/fixtures/print/**",
+        "scripts/fixtures/interchange-consumer/measured-print-output.mjs",
+        "packages/breditor-experimental-rich-content/src/print.ts"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "print-qualification-${{ github.event.pull_request.number || github.ref }}",
+    "cancel-in-progress": "${{ github.event_name == 'pull_request' }}"
+  },
+  "env": {
+    "CARGO_TERM_COLOR": "never",
+    "CARGO_INCREMENTAL": "0"
+  },
+  "jobs": {
+    "printed-output": {
+      "name": "Measured pagination vs. Chromium, Firefox and WebKit PDFs",
+      "runs-on": "macos-15",
+      "timeout-minutes": 60,
+      "defaults": {
+        "run": {
+          "shell": "bash"
+        }
+      },
+      "steps": [
+        {
+          "name": "Check out the selected source",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 1
+          }
+        },
+        {
+          "name": "Install the baseline Node toolchain",
+          "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+          "with": {
+            "node-version": "22.14.0",
+            "cache": "npm"
+          }
+        },
+        {
+          "name": "Install the paired Rust/Wasm toolchain",
+          "run": "rustup toolchain install 1.98.0 --profile minimal --component clippy --component rustfmt --target wasm32-unknown-unknown"
+        },
+        {
+          "name": "Restore the wasm-bindgen CLI",
+          "id": "bindgen",
+          "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/bin/wasm-bindgen",
+            "key": "wasm-bindgen-cli-0.2.127-${{ runner.os }}-${{ runner.arch }}-print"
+          }
+        },
+        {
+          "name": "Install the wasm-bindgen CLI",
+          "if": "${{ steps.bindgen.outputs.cache-hit != 'true' }}",
+          "run": "cargo install wasm-bindgen-cli --version 0.2.127 --locked --bin wasm-bindgen"
+        },
+        {
+          "name": "Install workspace dependencies",
+          "run": "npm ci --ignore-scripts --no-audit --no-fund"
+        },
+        {
+          "name": "Install Playwright Chromium",
+          "run": "node node_modules/@playwright/test/cli.js install chromium"
+        },
+        {
+          "name": "Report the print engines",
+          "run": "/Applications/Firefox.app/Contents/MacOS/firefox --version\nplutil -extract CFBundleShortVersionString raw /Applications/Safari.app/Contents/Info.plist\nxcrun swiftc --version\nsw_vers"
+        },
+        {
+          "name": "Use LLVM archive tools for Wasm C objects",
+          "run": "# Xcode 16's ar/ranlib write wasm32 archives that rustc cannot read (psm: section too large).\nLLVM=\"$(brew --prefix llvm 2>/dev/null || true)\"\nif [ ! -x \"$LLVM/bin/llvm-ar\" ]; then brew install llvm; LLVM=\"$(brew --prefix llvm)\"; fi\n\"$LLVM/bin/llvm-ar\" --version\n{\n  echo \"AR_wasm32_unknown_unknown=$LLVM/bin/llvm-ar\"\n  echo \"RANLIB_wasm32_unknown_unknown=$LLVM/bin/llvm-ranlib\"\n  echo \"CC_wasm32_unknown_unknown=$LLVM/bin/clang\"\n} >> \"$GITHUB_ENV\""
+        },
+        {
+          "name": "Build the rich and shared runtimes and SDK packages",
+          "run": "npm run build --workspace @breditor/browser\nnpx tsc -p packages/breditor-experimental-rich-content/tsconfig.json\nnpx tsc -p packages/breditor-collaboration/tsconfig.json\ncargo fetch --locked --manifest-path Cargo.toml\nnode scripts/build-rich-runtime.mjs\ncargo fetch --locked --manifest-path crates/breditor-collaboration/Cargo.toml\nnode scripts/build-collaboration-runtime.mjs"
+        },
+        {
+          "name": "Install the packed interchange consumer",
+          "run": "node scripts/check-interchange-package.mjs"
+        },
+        {
+          "name": "Measured pagination vs. printed PDFs in three engines",
+          "run": "node scripts/check-measured-print-output.mjs"
+        },
+        {
+          "name": "Retain the receipt and PDFs",
+          "if": "${{ always() }}",
+          "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+          "with": {
+            "name": "printed-output-${{ github.sha }}-${{ github.run_attempt }}",
+            "path": "target/measured-print-output.json\ntarget/measured-print-output-*/*.pdf",
+            "if-no-files-found": "warn",
+            "retention-days": 30,
+            "include-hidden-files": false,
+            "overwrite": false,
+            "archive": true
+          }
+        }
+      ]
+    }
+  }
+}

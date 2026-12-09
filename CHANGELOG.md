@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Printed output is now checked in Chromium, Firefox and WebKit
+  (`scripts/check-measured-print-output.mjs`, macOS workflow
+  `print-qualification.yml`): every engine prints the measured page count,
+  forced break and table rows of the pinned fixture. The documented tolerances
+  record that only Chromium prints the running header and page numbers, and
+  that WebKit does not repeat table header rows.
+  [Printed output tolerances](docs/PAGINATION_AND_PRINT.md#printed-output-tolerances)
 - Touch block dragging is qualified under Playwright's Android Chromium (Pixel 7)
   and iOS WebKit (iPhone 15) device profiles in the regular rich-browser runs;
   a physical-device check is on the release-candidate checklist.
