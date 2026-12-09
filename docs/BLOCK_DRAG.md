@@ -107,7 +107,9 @@ handle carries one block at a time, exactly as before.
 
 The handle also works with touch and pen through Pointer Events. See
 [SHARED_BLOCK_DRAG.md](SHARED_BLOCK_DRAG.md#touch-and-pen). A touch drop sends the same
-single `moveBlock` (or range `commandGroup`) as a mouse drop.
+single `moveBlock` (or range `commandGroup`) as a mouse drop. Touch is qualified under the
+Android Chromium and iOS WebKit device profiles (owner decision 2026-12-08); a physical-device
+check is on the release-candidate checklist.
 
 ## Not covered
 

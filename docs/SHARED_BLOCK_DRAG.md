@@ -269,8 +269,13 @@ The handle uses Pointer Events for every pointer type. It never uses HTML5 drag 
   File drop keeps its existing `onFiles` path.
 - Moving a non-contiguous selection, or a range that is not siblings in one container,
   other than through its lowest common container as described above.
-- Touch drag was exercised with Chromium's CDP touch input and jsdom pointer events. It
-  was not tested on iOS Safari, Android Chrome or with a real stylus.
+- Touch drag is qualified with Playwright device emulation (owner decision 2026-12-08):
+  `experiments/rich-browser/block-drag-touch.spec.mjs` runs Chromium as an Android phone
+  (Pixel 7 profile, trusted CDP touch input) and WebKit as an iPhone (iPhone 15 profile,
+  touch-pointer events), plus a desktop touch context in Firefox, with jsdom pointer-event
+  tests beside them. Physical iOS and Android devices and a real stylus are not tested in CI;
+  a real-device check is a release-candidate checklist item in
+  [V1_RELEASE_PLAN.md](V1_RELEASE_PLAN.md#known-risks-and-manual-checks).
 
 Native drag-and-drop of selected inline text (one guarded `replace_text_range` batch, a
 general drop cursor, and foreign drops through the paste path) is always on and documented

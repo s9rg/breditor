@@ -23,6 +23,19 @@ The 12 MiB threshold leaves 4 MiB of the 16 MiB hard file budget as
 headroom; the original single-journal family reached that budget in round 109
 of the two-peer edit/Undo boundary workload in installed Chrome.
 
+### Latency within the supported policy
+
+Local typing and Undo replay the active generation's retained history, so their
+cost follows the active generation's entry count, which automatic rollover
+bounds at 750 entries. In the installed Chrome drill (Apple M1 Pro,
+[2026-12-08-installed-history-latency.json](archive/qualification/2026-12-08-installed-history-latency.json)),
+the author's typing p95 rose from 15 ms at 50 entries to 94 ms at 661 entries,
+and Undo p95 from 14 ms to 101 ms, linear in the entry count. The original
+single-journal record reached 219 ms typing p95 by round 100. Admitting a full
+update frame grows with total history (to about 0.7–0.9 s per frame near the
+archive bound) because this workload exchanges full frames; relays deliver
+incremental frames.
+
 ## Relay
 
 | Limit | Supported | Hard bound | Beyond the hard bound |

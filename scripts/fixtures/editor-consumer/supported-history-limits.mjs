@@ -12,6 +12,13 @@ import {SharedSegmentedPersistentSession,restoreSharedSegmentedEditor} from "@br
 import {seed,range} from "./seed.mjs";
 
 const check=(condition,message)=>{if(!condition)throw new Error(message);};
+const WINDOW=25;
+/** p50/p95 of one window of per-round timings (milliseconds, rounded to 0.1). */
+function percentiles(values){
+ if(!values.length)return null;
+ const sorted=values.toSorted((a,b)=>a-b),at=fraction=>Math.round(sorted[Math.ceil(sorted.length*fraction)-1]*10)/10;
+ return {samples:sorted.length,p50Ms:at(.5),p95Ms:at(.95),maxMs:Math.round(sorted.at(-1)*10)/10};
+}
 const MAX_ROUNDS=2000;
 const MIN_AUTOMATIC_SEALS=3;
 
@@ -43,15 +50,28 @@ export async function verifySupportedHistoryLimits(reportProgress){
   await open();
   const initialSealed=[info(alice).sealedGenerations,info(bob).sealedGenerations];
   let round=0,lastSealed=[...initialSealed],marker=null,predecessorChecked=false,refusal=null;
+  // Local typing and Undo time the author's synchronous core calls; receive times the receiver's
+  // admission of each full update frame (whose size grows with total history in this workload).
+  const latency=[],timings={typing:[],undo:[],receive:[]};
+  const closeWindow=()=>{
+   if(!timings.typing.length)return;
+   latency.push({lastRound:round,authorActiveEntries:capacity(alice).activeEntries.used,receiverActiveEntries:capacity(bob).activeEntries.used,receiverSealed:lastSealed[1]-initialSealed[1],
+    typing:percentiles(timings.typing),undo:percentiles(timings.undo),receive:percentiles(timings.receive)});
+   for(const list of Object.values(timings))list.length=0;
+  };
   while(round<MAX_ROUNDS){
    round++;
    if(round%10===0)reportProgress(`Round ${round}, automatic seals ${lastSealed[0]-initialSealed[0]}/${lastSealed[1]-initialSealed[1]}`);
    try{
     alice.core.select(range("deep-head",0));
+    let at=performance.now();
     if(!alice.core.type("supported "))throw new Error("edit refused");
-    await send(alice,bob);
+    timings.typing.push(performance.now()-at);
+    at=performance.now();await send(alice,bob);timings.receive.push(performance.now()-at);
+    at=performance.now();
     if(!alice.core.undo())throw new Error("undo refused");
-    await send(alice,bob);
+    timings.undo.push(performance.now()-at);
+    at=performance.now();await send(alice,bob);timings.receive.push(performance.now()-at);
     await flush();
    }catch(error){
     refusal={round,error:String(error)};
@@ -66,6 +86,7 @@ export async function verifySupportedHistoryLimits(reportProgress){
     }
    }
    lastSealed=sealed;
+   if(round%WINDOW===0)closeWindow();
    const bobSeals=sealed[1]-initialSealed[1];
    // After Bob's second automatic seal, Bob authors one edit he keeps across his next seal.
    if(bobSeals>=2&&marker===null){
@@ -101,6 +122,7 @@ export async function verifySupportedHistoryLimits(reportProgress){
     predecessorChecked=true;
    }
   }
+  closeWindow();
   const automatic=seals.length;
   check(automatic>=MIN_AUTOMATIC_SEALS,`Expected at least ${MIN_AUTOMATIC_SEALS} automatic seals, got ${automatic}`);
   check(predecessorChecked,"The predecessor Undo/Redo check must have run");
@@ -116,7 +138,7 @@ export async function verifySupportedHistoryLimits(reportProgress){
   const exact=[alice,bob].map((peer,index)=>peer.recovered&&peer.core.checkpointJson()===current[index]);
   check(exact.every(Boolean),"Both writers must reopen at their last durable cut after the refusal");
   const result={passed:true,rounds:refusal.round,seals,predecessorUndoRedo:true,
-   refusal:{...refusal,saveStatus:states},reopenedLastDurable:true,
+   refusal:{...refusal,saveStatus:states},reopenedLastDurable:true,latency,
    finalCheckpointBytes:usage.map(u=>u.checkpointBytes),generationFiles:usage.map(u=>u.generationFiles),
    errorsReported:errors.length,elapsedMs:Math.round(performance.now()-started)};
   await close();

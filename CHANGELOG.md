@@ -13,6 +13,10 @@ its durable formats and Wasm transport.
   record that only Chromium prints the running header and page numbers, and
   that WebKit does not repeat table header rows.
   [Printed output tolerances](docs/PAGINATION_AND_PRINT.md#printed-output-tolerances)
+- Touch block dragging is qualified under Playwright's Android Chromium (Pixel 7)
+  and iOS WebKit (iPhone 15) device profiles in the regular rich-browser runs;
+  a physical-device check is on the release-candidate checklist.
+  [Shared block drag](docs/SHARED_BLOCK_DRAG.md#touch-and-pen)
 - The V6 document title is announced as distinct from body headings
   (`aria-roledescription` from the new UI string `documentTitleRole`, in all
   five catalogs), and an empty title is named by its placeholder.
