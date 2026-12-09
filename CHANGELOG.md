@@ -6,6 +6,36 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Touch block dragging is qualified under Playwright's Android Chromium (Pixel 7)
+  and iOS WebKit (iPhone 15) device profiles in the regular rich-browser runs;
+  a physical-device check is on the release-candidate checklist.
+  [Shared block drag](docs/SHARED_BLOCK_DRAG.md#touch-and-pen)
+- The V6 document title is announced as distinct from body headings
+  (`aria-roledescription` from the new UI string `documentTitleRole`, in all
+  five catalogs), and an empty title is named by its placeholder.
+  [Editing aids](docs/EDITING_AIDS.md#document-title)
+- The installed input-latency harness gains a `writing-panel` workload that
+  enforces the approved V1 budget (typing, paste and Undo p95 at most 50 ms in
+  a document up to 64 KB) with the writing panel off and on in Chromium,
+  Firefox and WebKit. [Writing tools](docs/RICH_WRITING_TOOLS.md)
+- Multi-root sets round-trip as one HTML fragment: `exportRootSetHtml` and
+  `importRootSetHtml` in `@breditor/interchange` (minor, additive API). Moving
+  or retagging the focused root now keeps its focus and caret.
+  [Whole-set interchange](docs/MULTIPLE_ROOTS.md#whole-set-interchange)
+- Report a relay refusal of a restricted account's change as the distinct error
+  `restricted_edit_refused` (sync status `denied`) instead of a generic
+  `group_rejected`, so hosts can reopen from the room.
+  [Restricted editing](docs/RESTRICTED_EDITING.md#room-authority-relay-enforcement)
+- Dragging text from one editor into another on the same page now moves it
+  (Option on macOS / Ctrl elsewhere copies): the target pastes, then the source
+  removes the dragged range, with one Undo step in each editor. When the source
+  changed during the drag, it keeps its text and the drop is a copy. Custom
+  `RichTextDragPort` hosts opt in with `removeDragSource`; `paste` may now
+  return whether it changed the document. [Inline drag](docs/INLINE_DRAG.md)
+- Rebase mixed text-and-format suggestions natively. A proposal with one text
+  edit and formatting steps is carried onto the current document as one whole
+  revision through the existing text rebase, and any conflict refuses the whole
+  proposal. [Rich review](docs/RICH_REVIEW.md)
 - Rich language V6 explicit per-run text direction (slice 7): the inline
   format `breditor/text-direction` (1 ltr, 2 rtl) overrides the direction
   derived from a run's language. `setTextDirection` / shared

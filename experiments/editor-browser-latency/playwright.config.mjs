@@ -11,6 +11,7 @@ const outputNames={
  tables:"installed-table-input-latency",
  "table-boundary":"installed-table-boundary-input-latency",
  "document-envelope":"installed-document-envelope-input-latency",
+ "writing-panel":"installed-writing-panel-input-latency",
 };
 const desktop={
  chrome:{...devices["Desktop Chrome"],channel:"chrome"},

@@ -14,15 +14,19 @@ import {runCandidateChecks} from "./verify-candidate.mjs";
 const full=candidateReleasePlan({profile:"full",environment:{}});
 const workflow=JSON.parse(readFileSync(new URL("../.github/workflows/candidate-qualification.yml",import.meta.url),"utf8"));
 
-test("nightly runs native, the numbered script contracts and the browser matrices",()=>{
+test("nightly runs native, the numbered script contracts, native suggestion/revision delivery and the browser matrices",()=>{
  const numbered=candidateShardIds.filter(id=>/^script-contracts-[0-9]+$/u.test(id));
  assert.ok(numbered.length>=1);
- assert.deepEqual(candidateTiers.nightly.shards,["native",...numbered]);
+ const delivery=["native-suggestion-delivery","native-revision-delivery"];
+ assert.deepEqual(candidateTiers.nightly.shards,["native",...numbered,...delivery]);
+ // Both delivery shards stay in the release candidate too.
+ assert.ok(delivery.every(id=>candidateTiers["release-candidate"].shards.includes(id)));
  assert.deepEqual(candidateTiers.nightly.profiles,["default-matrix","editor-browser-matrix","rich-browser-matrix","shared-browser-matrix"]);
  const nightly=candidateDispatchMatrix({event:"schedule"});
  assert.equal(nightly.tier,"nightly");
  assert.deepEqual(nightly.direct.map(row=>[row.profile,row.shard]),[["full","native"],...candidateTiers.nightly.profiles.map(profile=>[profile,"none"])]);
- assert.deepEqual(nightly.prebuilt.map(row=>row.shard),numbered);
+ assert.deepEqual(nightly.prebuilt.map(row=>row.shard),[...numbered,...delivery]);
+ assert.ok(nightly.direct.length<=candidateTierParallelism.direct+candidateTierParallelism.prebuilt);
  assert.ok(nightly.prebuilt.every(row=>row.prebuilt&&row.profile==="full"&&row.architecture==="x64"));
  assert.equal(nightly.prerequisites,"nightly");
  assert.deepEqual(candidateDispatchMatrix({event:"workflow_dispatch",tier:"nightly"}),nightly);
