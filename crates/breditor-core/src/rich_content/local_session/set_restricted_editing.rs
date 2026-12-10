@@ -94,3 +94,32 @@ impl RichLocalSession {
         }
     }
 }
+
+impl RichLocalSession {
+    /// V6 inline exceptions: input at (or inside) a span that the restricted policy names
+    /// joins that span, whatever the caret affinity, so typing at a span boundary extends
+    /// the span inward rather than editing the protected text beside it.
+    pub(super) fn inward_range_formats(
+        &self,
+        point: &crate::rich_content::RichTextPoint,
+        formats: crate::document::FormatSet,
+    ) -> crate::document::FormatSet {
+        use crate::rich_content::editable_range;
+        let Some(policy) = self.restricted.as_deref() else { return formats };
+        let Some((id, _, _)) = policy.range_at(&self.state.document, point.block(), point.offset())
+        else {
+            return formats;
+        };
+        if editable_range::range_of(&formats).as_ref() == Some(&id) {
+            return formats;
+        }
+        let Ok(mark) = editable_range::format(&id) else { return formats };
+        let mut values = formats
+            .iter()
+            .filter(|f| !editable_range::is_editable_range(f))
+            .cloned()
+            .collect::<Vec<_>>();
+        values.push(mark);
+        crate::document::FormatSet::try_from_formats(values).unwrap_or(formats)
+    }
+}

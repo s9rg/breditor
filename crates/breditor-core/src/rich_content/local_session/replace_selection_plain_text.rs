@@ -48,7 +48,7 @@ impl RichLocalSession {
             self.state.pending_formats.clone(),
             self.state.revision,
         )?;
-        let formats = state.effective_caret_formats()?;
+        let formats = self.inward_range_formats(start, state.effective_caret_formats()?);
         let fragment = if text.is_empty() {
             TextFragment::empty()
         } else {

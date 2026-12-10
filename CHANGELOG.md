@@ -6,6 +6,15 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Restricted editing can open inline exceptions in rich V6 documents. The new
+  `breditor/editable-range` format marks a span by `range-id`, and
+  `setRestrictedEditing({editable, ranges})` names spans next to block regions.
+  Inside a named span anything may change. The protected text around it stays
+  exact, typing at the span's edge extends it inward, and edits that cross its
+  edge are refused whole, locally, in shared rooms and on the relay. Copies and
+  exports omit the mark. New: descriptor `editableRangeVersion: 1` and
+  `supportsEditableRanges()`. V1–V5 refuse the format.
+  [Restricted editing](docs/RESTRICTED_EDITING.md#inline-exceptions-v6-slice-9)
 - Advanced list structure is qualified for keyboard and assistive technology in
   Chromium, Firefox and WebKit. The documents tested contain a multi-block
   item, a skip item and legal numbering. axe finds no WCAG 2.2 A/AA violation,

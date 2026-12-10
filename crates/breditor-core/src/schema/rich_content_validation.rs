@@ -66,6 +66,7 @@ impl ValidationState<'_> {
             self.rich_issue(ValidationCode::RichContentContract, path, reason);
         }
         self.validate_rich_details(element, path);
+        self.validate_rich_editable_ranges_of_block(element, path);
         self.validate_rich_bookmark(element, path);
         if self.schema.supports_rich_table_of_contents()
             && crate::rich_content::table_of_contents::supports_kind(kind)
@@ -260,6 +261,52 @@ impl ValidationState<'_> {
     pub(super) fn leave_rich_scope(&mut self, (table, details): (bool, bool)) {
         self.rich_table_depth -= usize::from(table);
         self.rich_details_depth -= usize::from(details);
+    }
+
+    /// V6: a range identity follows the content-identity grammar.
+    pub(super) fn validate_rich_editable_range(
+        &mut self,
+        format: &Format,
+        path: &NodePathCursor,
+        index: usize,
+    ) {
+        use crate::rich_content::editable_range;
+        if !self.schema.supports_rich_editable_ranges()
+            || !editable_range::is_editable_range(format)
+        {
+            return;
+        }
+        if editable_range::range_id(format).is_none() {
+            let name =
+                QualifiedName::from_known_static(editable_range::RICH_EDITABLE_RANGE_ID_PROPERTY);
+            self.format_property_issue(
+                ValidationCode::RichContentContract,
+                path,
+                index,
+                &name,
+                ValidationDetail::None,
+                "editable range identity is not a content identity".to_owned(),
+            );
+        }
+    }
+
+    /// V6: each range id is one contiguous span of one text block, unique in the document.
+    fn validate_rich_editable_ranges_of_block(
+        &mut self,
+        element: &ElementNode,
+        path: &NodePathCursor,
+    ) {
+        if !self.schema.supports_rich_editable_ranges() {
+            return;
+        }
+        match crate::rich_content::editable_range::block_ranges(element) {
+            Err(reason) => self.rich_issue(ValidationCode::RichContentContract, path, reason),
+            Ok(ids) => {
+                for id in ids {
+                    self.retain_rich_identity("range", id.as_str(), path);
+                }
+            }
+        }
     }
 
     /// V4: a text-language value must be the canonical bounded BCP 47 form.

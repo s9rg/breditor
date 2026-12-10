@@ -80,6 +80,15 @@ impl RichReplica {
                 .map(|region| region.block.as_str().to_owned())
                 .collect::<Vec<_>>();
             view["restricted"] = json!({"editable":editable,"selectionEditable":self.restricted_selection_editable()?});
+            // V6 inline exceptions: named range ids, only when the policy names any.
+            if policy.ranges().len() > 0 {
+                view["restricted"]["ranges"] = json!(
+                    policy
+                        .ranges()
+                        .map(breditor_core::rich_content::RangeId::as_str)
+                        .collect::<Vec<_>>()
+                );
+            }
         }
         if document_scope {
             view["selectionEditing"] = json!("document-v1");
