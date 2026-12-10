@@ -73,14 +73,16 @@ export class SharedRootSetHistory {
  }
  /** Drop entries whose group no longer heads its root's stack (evicted by bounded history, or reordered). */
  #top(stack:"undo"|"redo"):SharedRootSetHistoryEntry|undefined{
-  const entries=stack==="undo"?this.#undo:this.#redo;
+  const entries=stack==="undo"?this.#undo:this.#redo;let dropped=false,found:SharedRootSetHistoryEntry|undefined;
   while(entries.length){
    const entry=entries[entries.length-1]!,root=this.#roots.get(entry.root);
    const probe=root?.core.historyProbe();
-   if(probe&&(stack==="undo"?probe.undoTop:probe.redoTop)===entry.key)return entry;
-   entries.pop();
+   if(probe&&(stack==="undo"?probe.undoTop:probe.redoTop)===entry.key){found=entry;break;}
+   entries.pop();dropped=true;
   }
-  return undefined;
+  // Subscribers see the pruned journal too.
+  if(dropped)this.#emit();
+  return found;
  }
  canUndo():boolean{return !this.#disposed&&this.#top("undo")!==undefined;}
  canRedo():boolean{return !this.#disposed&&this.#top("redo")!==undefined;}
