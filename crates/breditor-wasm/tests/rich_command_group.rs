@@ -217,7 +217,10 @@ fn refusals_publish_nothing() -> Result {
 }
 
 fn wrap(first: &str, last: &str, container: &str, items: &[&str], start: Option<u32>) -> Value {
-    data("wrapList", json!({"first":first,"last":last,"container":container,"items":items,"start":start}))
+    data(
+        "wrapList",
+        json!({"first":first,"last":last,"container":container,"items":items,"start":start}),
+    )
 }
 
 #[test]
@@ -236,8 +239,12 @@ fn cross_parent_list_conversion_is_one_undo_unit() -> Result {
         ];
         assert_eq!(run(&mut a, &group(&steps)), "content", "V{language}");
         let converted = document(&a)?;
-        let kinds: Vec<_> =
-            converted["children"].as_array().ok_or("children")?.iter().map(|n| n["type"].clone()).collect();
+        let kinds: Vec<_> = converted["children"]
+            .as_array()
+            .ok_or("children")?
+            .iter()
+            .map(|n| n["type"].clone())
+            .collect();
         assert_eq!(kinds, vec![json!("breditor/bullet-list"); 3], "V{language}");
         assert_eq!(view(&a)?["undoDepth"], 2);
         assert_eq!(run(&mut a, &json!({"kind":"undo"})), "undo");
