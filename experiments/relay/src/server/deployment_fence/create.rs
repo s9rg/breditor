@@ -48,7 +48,7 @@ impl RoomDeploymentAuthority {
         let directory = File::open(&root)?;
         let mut file = options().create_new(true).open(root.join("authority.log"))?;
         location::check(&root, &directory, &file)?;
-        crate::fork_barrier::try_lock(&file)?;
+        crate::fork_barrier::try_lock_in_place(&file, true)?;
         let identity = RoomDeploymentIdentity {
             format: "breditor/room-deployment-authority".into(),
             format_version,

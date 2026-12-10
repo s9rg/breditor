@@ -1,4 +1,5 @@
 //! Held inode custody. A matching content hash cannot replace the actually locked source.
+use crate::fork_barrier::LockedFile;
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 #[cfg(not(unix))]
@@ -87,12 +88,11 @@ impl FileIdentity {
         Ok(())
     }
 }
-pub(super) fn open(path: &Path) -> Result<File> {
+pub(super) fn open(path: &Path) -> Result<LockedFile> {
     if !std::fs::symlink_metadata(path)?.is_file() {
         return Err(Error::Contract("log generation file type"));
     }
-    let file = super::super::options().open(path)?;
-    super::super::lock(&file)?;
+    let file = super::super::lock(super::super::options().open(path)?)?;
     FileIdentity::of(&file)?.guard(&file, path)?;
     Ok(file)
 }

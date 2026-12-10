@@ -8,6 +8,7 @@ use super::{
     packed_wal::HeldWal,
     receipt::{ServerLogGenerationDescriptor, ServerLogGenerationReceipt},
 };
+use crate::fork_barrier::LockedFile;
 use crate::{Error, Result};
 use std::{
     fs::File,
@@ -20,7 +21,7 @@ use std::{
 pub(super) struct HeldManifest {
     pub hash: [u8; 32],
     pub value: Manifest,
-    pub file: File,
+    pub file: LockedFile,
     pub bytes: Vec<u8>,
     pub identity: FileIdentity,
     pub stamp: FileStamp,
@@ -31,13 +32,13 @@ pub(in crate::log) struct Generations {
     pub(super) segment: Option<super::segment::SegmentCustody>,
     pub(super) history: Vec<HeldManifest>,
     pub(super) closed: Vec<Arc<HeldWal>>,
-    pub(super) head: File,
+    pub(super) head: LockedFile,
     pub(super) head_bytes: Vec<u8>,
     pub(super) head_identity: FileIdentity,
     pub(super) active_identity: FileIdentity,
     pub(super) active_stamp: FileStamp,
     pub(in crate::log) opening_length: Option<u64>,
-    pub(super) ready: File,
+    pub(super) ready: LockedFile,
     pub(super) ready_name: &'static str,
     pub(super) ready_bytes: Vec<u8>,
     pub(super) ready_identity: FileIdentity,

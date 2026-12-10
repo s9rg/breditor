@@ -3,6 +3,7 @@ use super::{
     super::ServerLogGenerationRecoveryStateIdentity,
     PreparedNativeGenerationActivationIdentity as Identity,
 };
+use crate::fork_barrier::LockedFile;
 use crate::{
     Error, Result, ServerLogGenerationRoomBackup, ServerLogGenerationRoomBackupFile, credentials,
     log::generations::{GenerationDirectory, GenerationFileStamp, GenerationFileWitness},
@@ -13,7 +14,7 @@ use crate::{
 };
 use sha2::{Digest, Sha256};
 use std::{
-    fs::{self, File},
+    fs::{self},
     io::Write,
     path::Path,
     sync::{
@@ -26,8 +27,8 @@ pub(in crate::server) struct Store {
     pub identity: Identity,
     pub buffered: std::sync::OnceLock<ServerLogGenerationRoomBackup>,
     pub(super) backup: ServerLogGenerationRoomBackupFile,
-    pub(super) archive: File,
-    pub(super) intent: File,
+    pub(super) archive: LockedFile,
+    pub(super) intent: LockedFile,
     pub(super) archive_stamp: GenerationFileStamp,
     pub(super) intent_stamp: GenerationFileStamp,
     pub(super) read_gate: Mutex<()>,
@@ -45,7 +46,7 @@ impl Store {
         root: &Path,
         input: Inputs,
         stop: &Interruption,
-        write: impl FnOnce(&mut File) -> Result<ServerLogGenerationRoomBackupFile>,
+        write: impl FnOnce(&mut LockedFile) -> Result<ServerLogGenerationRoomBackupFile>,
     ) -> Result<Self> {
         deployment_fence::handover_selection(&input.previous, &[0; 32])?;
         let directory = GenerationDirectory::create(root)?;
