@@ -3,7 +3,7 @@ export * from "./dist/browser/render.js";
 export * from "./dist/browser/selection.js";
 export {standardInlineStylesV1} from "./dist/browser/standard_inline_v1.js";
 export {richPageBreakStyles} from "./dist/browser/page_break.js";
-export {contentsTarget,richTableOfContentsStyles,richTableOfContentsKind,richTableOfContentsClass,richTableOfContentsMaxLevelProperty,tableOfContentsEntries,tableOfContentsMaxLevel,createTableOfContentsElement,isTableOfContents,tableOfContentsToolbarControls,type RichTableOfContentsEntry} from "./dist/browser/table_of_contents.js";
+export {contentsKey,contentsTarget,richTableOfContentsStyles,richTableOfContentsKind,richTableOfContentsClass,richTableOfContentsMaxLevelProperty,tableOfContentsEntries,tableOfContentsMaxLevel,createTableOfContentsElement,isTableOfContents,tableOfContentsToolbarControls,type RichTableOfContentsEntry} from "./dist/browser/table_of_contents.js";
 export type {RichView,RichDocumentView,RichSelection,RichDocumentSelection,RichSelectionPolicy,RichPoint,RichCell,FormatLiteral,RichInlineFormatState,RichInlineFormatStateRead} from "./dist/browser/core.js";
 export {mountToolbarControl,toolbarControlStyles,type RichToolbarField,type RichToolbarReading,type RichControlPresentation,type RichControlPanelPort,type RichControlAttachPort,type RichControlView} from "./dist/browser/toolbar_control_view.js";
 export * from "./dist/browser/standard_inline_controls.js";

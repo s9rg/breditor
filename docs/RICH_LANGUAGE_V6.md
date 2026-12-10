@@ -303,7 +303,10 @@ Implemented:
   `insertTableOfContents(block, before, maxLevel?)`.
 - Editors render a non-editable `nav.breditor-table-of-contents` listing the
   current headings up to `max-level` (or "No headings yet"); activating an entry
-  scrolls to the heading and puts the caret there without a content commit. The
+  scrolls to the heading and puts the caret there without a content commit; from
+  the keyboard, Enter on the node-selected block makes its first entry active
+  (the surface keeps focus and names it with `aria-activedescendant`), the
+  arrow keys, Home and End move it, Enter follows it and Escape leaves. The
   **Contents** control (local and shared V6 toolbars) inserts one after the
   selection's root block with an optional deepest level. The status line names a
   selected block ("Contents selected").
@@ -320,7 +323,10 @@ Implemented:
   result lists the headings, which get `_Toc` bookmarks (shared with the opt-in
   `contents` export option). Markdown has no contents construct: the block is
   dropped with `markdown-feature`. The static renderer lists the headings with
-  its contents ids at the block's position.
+  its contents ids at the block's position (`tableOfContentsLabel` and
+  `tableOfContentsEmptyLabel` options localize its name and empty state).
+  Microsoft Word for Mac opens the DOCX with one table of contents whose cached
+  and updated entries match (`scripts/capture-word-contents-check.mjs`).
 
 ### 12. Embeds, media, math and diagrams
 

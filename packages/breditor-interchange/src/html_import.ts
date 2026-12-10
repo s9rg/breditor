@@ -32,7 +32,7 @@ const inlineTags:ReadonlySet<string>=new Set(["span","b","strong","i","em","u","
 const blockDisplays:ReadonlySet<string>=new Set(["block","flex","grid","flow-root","list-item","table"]);
 const captionInline=(node:HtmlElement):boolean=>node.childNodes.every(child=>!isElement(child)||
   (inlineTags.has(child.tagName)||["br","ruby","rt","rp"].includes(child.tagName))&&captionInline(child));
-const knownAttributes=new Set(["style","class","id","dir","align","lang","href","target","rel","src","alt","width","height","start","value","rowspan","colspan","span","type","checked","disabled","data-breditor-placeholder","data-breditor-document-title","data-breditor-table-of-contents","data-max-level","data-level","data-breditor-cell-partition","data-breditor-cell-row","data-breditor-cell-column","data-breditor-cell-header"]);
+const knownAttributes=new Set(["style","class","id","dir","align","lang","href","target","rel","src","alt","width","height","start","value","rowspan","colspan","span","type","checked","disabled","data-breditor-placeholder","data-breditor-document-title","data-breditor-table-of-contents","data-breditor-cell-partition","data-breditor-cell-row","data-breditor-cell-column","data-breditor-cell-header"]);
 const structuralRoles=new Set(["presentation","none","list","listitem"]);
 // Google Docs checklist items carry their checked state as ARIA; task conversion consumes it.
 const taskRoleAttributes:ReadonlySet<string>=new Set(["role","aria-checked"]);
@@ -438,7 +438,7 @@ export class HtmlConversion {
       if(this.#notionLeaves.has(node)){flush();output.push(...this.prose(node.childNodes,state));continue;}
       // V6: a marked `<nav data-breditor-table-of-contents>` is one contents block; its listed entries are derived
       // from the headings, so they are not imported. Older owners keep importing the nav's list.
-      if(this.capabilities.tableOfContents===true&&node.tagName==="nav"&&attribute(node,"data-breditor-table-of-contents")!==undefined){
+      if(this.capabilities.tableOfContents===true&&node.tagName==="nav"&&!this.#hidden(node)&&attribute(node,"data-breditor-table-of-contents")!==undefined){
         flush();const raw=attribute(node,"data-max-level"),level=raw!==undefined&&/^[1-6]$/u.test(raw)?Number(raw):undefined;
         if(raw!==undefined&&level===undefined)this.b.loss("unsupported-attribute");
         output.push(element(this.b,"table-of-contents",[],level===undefined?{}:{"breditor/max-level":level}));continue;

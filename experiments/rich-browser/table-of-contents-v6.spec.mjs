@@ -66,3 +66,21 @@ test("node-selected Delete removes the block in one Undo step and a checkpoint r
  await expect(page.locator("nav.breditor-table-of-contents a")).toHaveText(["Intro","Details","Deep"]);
  expect(await page.evaluate(()=>window.t.errors)).toEqual([]);
 });
+
+test("keyboard: Enter on the selected block activates the entries; arrows move and Enter navigates",async({page})=>{
+ await page.evaluate(()=>{const t=window.t;t.editor.execute({kind:"insertTableOfContents",data:{position:{parent:{kind:"document"},before:"h1"},block:"toc"}});t.editor.execute({kind:"setSelection",selection:{kind:"node",block:"toc"}});t.editor.focus();});
+ const links=page.locator("nav.breditor-table-of-contents a"),active=page.locator("nav.breditor-table-of-contents a[data-active]");
+ await expect(links).toHaveText(["Intro","Details","Deep"]);
+ const depth=await page.evaluate(()=>window.t.core.view().undoDepth);
+ await page.keyboard.press("Enter");
+ await expect(active).toHaveText("Intro");
+ // The surface keeps focus and names the active entry.
+ expect(await page.evaluate(()=>{const s=document.querySelector(".breditor-rich-surface");return [document.activeElement===s,s.getAttribute("aria-activedescendant")===document.querySelector("nav.breditor-table-of-contents a[data-active]").id];})).toEqual([true,true]);
+ await page.keyboard.press("ArrowDown");await expect(active).toHaveText("Details");
+ await page.keyboard.press("End");await expect(active).toHaveText("Deep");
+ await page.keyboard.press("ArrowUp");await expect(active).toHaveText("Details");
+ await page.keyboard.press("Enter");
+ await expect.poll(()=>page.evaluate(()=>window.t.core.view().selection?.focus?.block)).toBe("h2");
+ expect(await page.evaluate(()=>[window.t.core.view().undoDepth,window.t.ids().includes("toc")])).toEqual([depth,true]);
+ expect(await page.evaluate(()=>window.t.errors)).toEqual([]);
+});
