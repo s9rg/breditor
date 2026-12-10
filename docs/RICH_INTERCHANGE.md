@@ -310,6 +310,12 @@ The two scripts are exclusive in conversion, matching the editor commands
 | DOCX | `w:vertAlign w:val="subscript"\|"superscript"`. A stored conflict writes `superscript` and reports `style-approximation`. |
 | XML | Lossless: each stored literal, including both on one run, is a `breditor:format`. |
 
+Captured producers: GitHub's Markdown renderer, Chromium, Firefox and WebKit
+clipboard copies of its render, Cocoa HTML Writer and Word for Mac's clipboard all
+keep every script run (`H<sub>2</sub>O`, `10<sup>-2</sup>`, adjacent `x<sub>i</sub><sup>2</sup>`)
+through import, native admission, Markdown and HTML (see the captured fixtures under
+"Task items" below).
+
 Tests: `packages/breditor-interchange/tests/scripts.test.ts` (each direction,
 producer markup, HTML, Markdown and paste-to-DOCX round trips, and a
 `vertical-align`-only source that imports as script formats, exports as
@@ -383,6 +389,7 @@ markup onto that shape for all owners (no capability is needed). The rules live 
 | Google Docs: `<li role="checkbox" aria-checked="true\|false">` with a leading `<img aria-roledescription="checkbox">`, or with `list-style-type: none` | yes | `aria-checked="true"` |
 | A leading `<img aria-roledescription="checkbox" alt="checked\|unchecked">` without the item role | yes | `alt="checked"` |
 | A leading `☐` (unchecked), `☑` or `☒` (checked) glyph in an item whose `list-style-type` (its own, or inherited from its list, inline or from a stylesheet) is `none` | yes; the glyph and the spaces after it are dropped | `☑`/`☒` |
+| Word desktop `mso-list` paragraphs whose list marker (the `mso-list:Ignore` span) is exactly `☐`, `☑` or `☒`, as Word writes for checkbox-glyph bullets and for Breditor's own DOCX task numbering | yes; consecutive ones form one task list nested by `levelN`, even across Word's separate open and checked lists (`lN`), and report no `list-numbering` | `☑`/`☒` |
 
 Ordinary items in the same list stay ordinary: a run of task items and a run of
 ordinary items become adjacent task and bullet lists, as before. Notion writes
@@ -432,6 +439,19 @@ mentions (`<time>@December 4, 2026</time>`) keep their text and report
 `unsupported-element`; person mentions (`<span class="user">@Ada</span>`) keep
 their text; page-DOM mention tokens keep their text and report their editor
 attributes and styles.
+
+Captured producer output (not reconstructions) backs these rules too:
+`scripts/capture-script-task-fixtures.mjs` records GitHub's own Markdown renderer
+(`gh api markdown`), Chromium, Firefox and WebKit's clipboard copies of that render,
+AppKit's Cocoa HTML Writer and Microsoft Word for Mac's clipboard for one checklist
+with subscripts and superscripts, in
+`packages/breditor-interchange/tests/fixtures/captured/script-task/`. Each is compared
+with one outline written from the source
+(`packages/breditor-interchange/tests/captured_script_task.test.ts`) and admitted,
+pasted, reopened and re-imported through the real Wasm owner in Chromium, Firefox and
+WebKit (`experiments/rich-browser/task-list-paste.spec.mjs`). Cocoa HTML Writer writes
+no checkboxes, so its items are plain list items; that is the producer's output, not an
+import loss.
 
 False positives are avoided by position and context:
 

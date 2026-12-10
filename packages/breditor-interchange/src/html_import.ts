@@ -79,7 +79,9 @@ interface PageBreaks {readonly before:boolean;readonly after:boolean}
  * `styles` (numbering-capable owners only) parallels `numbers` (or has one entry when `numbers` is empty) with each
  * reading's V4 marker code; undefined is decimal. Absent keeps the original decimal-only reconstruction.
  */
-interface FlatItem {level:number;group:string;ordered:boolean;numbers:number[];styles?:(number|undefined)[];body:(state:StyleState)=>Element[]}
+interface FlatItem {level:number;group:string;ordered:boolean;numbers:number[];styles?:(number|undefined)[];body:(state:StyleState)=>Element[];
+  /** A task item (Word checkbox-glyph bullet `☐` open, `☑`/`☒` checked) and its state. */
+  checked?:boolean}
 const romanPattern=/^m{0,3}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})$/;
 function roman(value:string):number|null {
   if(!value||!romanPattern.test(value))return null;const digits:Record<string,number>={i:1,v:5,x:10,l:50,c:100,d:500,m:1000};let total=0;
@@ -456,7 +458,9 @@ export class HtmlConversion {
         continue;
       }
       const word=this.#wordItem(node);
-      if(word){flush();const items=[word];for(let j=i+1;j<nodes.length;j++){const n=nodes[j]!;if(blank(n)){i=j;continue;}const next=isElement(n)?this.#wordItem(n):null;if(!next||next.group!==word.group)break;items.push(next);i=j;}output.push(...this.#flatLists(items,state));continue;}
+      // One list continues while its items share a group (`lN`/`lfoM`); Word gives checkbox-glyph items a
+      // separate list per state, so a task item directly after a task item also continues it.
+      if(word){flush();const items=[word];for(let j=i+1;j<nodes.length;j++){const n=nodes[j]!;if(blank(n)){i=j;continue;}const next=isElement(n)?this.#wordItem(n):null;if(!next||next.group!==word.group&&!(next.checked!==undefined&&items.at(-1)!.checked!==undefined))break;items.push(next);i=j;}output.push(...this.#flatLists(items,state));continue;}
       if(this.#flatList(node)){
         flush();const items=this.#flatListItems(node,state);
         for(let j=i+1;j<nodes.length;j++){const n=nodes[j]!;if(blank(n)){i=j;continue;}if(!isElement(n)||!this.#flatList(n))break;items.push(...this.#flatListItems(n,state));i=j;}
@@ -779,7 +783,10 @@ export class HtmlConversion {
         const todo=[...node.childNodes];let marker:HtmlElement|undefined;
         while(todo.length){const n=todo.shift()!;if(isElement(n)){if(this.css(n).get("mso-list")?.toLowerCase()==="ignore"){marker=n;break;}todo.unshift(...n.childNodes);}}
         if(marker){
-          this.#markers.add(marker);const parsed=wordMarker(plainText(marker).replace(/\u00a0/g," ").trim());
+          this.#markers.add(marker);const text=plainText(marker).replace(/\u00a0/g," ").trim();
+          // A checkbox-glyph bullet (the DOCX writer's task numbering, or a Word checklist bullet) is a task item.
+          if(/^[☐☑☒]$/u.test(text)){item={level,group:`${m[1]}:${m[3]}`,ordered:false,numbers:[],checked:text!=="☐",body:state=>this.prose(node.childNodes,this.style(node,state))};this.#word.set(node,item);return item;}
+          const parsed=wordMarker(text);
           // Unrecognized marker text (custom "Step %1:" formats) keeps list structure as bullets and reports it.
           // Numbering-capable owners keep letter and roman markers as native list styles (`styled`).
           const v4=this.capabilities.listNumbering;if(!parsed||!(v4?parsed.styled:parsed.exact))this.b.loss("list-numbering");
@@ -890,7 +897,7 @@ export class HtmlConversion {
     if(items[0]!.level!==1)this.b.loss("block-structure");
     for(const item of items){
       while(stack.length&&stack.at(-1)!.level>item.level)stack.pop();
-      let top=stack.at(-1),list:Element;const kind=item.ordered?"ordered-list":"bullet-list",same=top?.level===item.level?top:undefined;
+      let top=stack.at(-1),list:Element;const kind=item.checked!==undefined?"task-list":item.ordered?"ordered-list":"bullet-list",same=top?.level===item.level?top:undefined;
       let number:number|null=null,style:number|undefined;
       if(item.ordered){
         // Continue the open list with the reading (ordinal and, for V4 owners, marker style) it expects next.
@@ -902,7 +909,7 @@ export class HtmlConversion {
       const props=number===null?{}:{"breditor/start":number,...(style===undefined?{}:{"breditor/list-style":style})};
       if(!top||top.level<item.level){if(top&&item.level!==top.level+1)this.b.loss("block-structure");list=element(this.b,kind,[],props);if(top)top.item.children.push(list);else output.push(list);top={level:item.level,list,item:list,next:number,style};stack.push(top);}
       else if(top.list.type!==`breditor/${kind}`||number!==null&&number!==top.next||style!==top.style){list=element(this.b,kind,[],props);if(stack.length>1)stack[stack.length-2]!.item.children.push(list);else output.push(list);top.list=list;top.style=style;}
-      top.item=element(this.b,"list-item",item.body(state));top.list.children.push(top.item);top.next=number===null?null:number+1;
+      top.item=item.checked===undefined?element(this.b,"list-item",item.body(state)):element(this.b,"task-item",item.body(state),{"breditor/checked":item.checked});top.list.children.push(top.item);top.next=number===null?null:number+1;
     }
     return output;
   }
