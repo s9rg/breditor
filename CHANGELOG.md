@@ -6,6 +6,14 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- PDF and legacy Word (.doc) conversion as a server-side tool
+  (`scripts/convert-document.mjs`): PDF prints the static print HTML in headless
+  Chromium, and .doc converts the DOCX export with LibreOffice. A conformance check
+  (`scripts/check-document-conversion.mjs`) validates the EPUB with EPUBCheck and
+  the ODT against the ODF 1.3 RELAX NG schemas, and opens the DOCX, ODT and .doc
+  in LibreOffice. DOCX export now puts a separator paragraph between adjacent
+  tables, which Word and LibreOffice otherwise join into one table.
+  [PDF and .doc export](docs/DOCUMENT_CONVERSION.md#pdf-and-doc-export)
 - Rich language V6 contents block (slice 11): a root-level
   `breditor/table-of-contents` block with an optional `max-level` lists the
   current headings (entries are derived, never stored) and navigates to them.

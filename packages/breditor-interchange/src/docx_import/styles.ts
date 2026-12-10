@@ -18,7 +18,7 @@ export function intAttr(el:XmlElement|undefined,local:string):number|undefined {
   const v=wAttr(el,local);if(v===undefined||!/^-?\d{1,10}$/.test(v.trim()))return undefined;const n=Number(v.trim());return Number.isSafeInteger(n)?n:undefined;
 }
 
-export type SemanticStyle="heading"|"title"|"quote"|"caption"|"code"|"breditor-code"|"rule"|"toc"|"list";
+export type SemanticStyle="heading"|"title"|"quote"|"caption"|"code"|"breditor-code"|"rule"|"toc"|"list"|"table-separator";
 interface StyleDef {readonly id:string;readonly type:string;readonly name:string;readonly basedOn:string|undefined;readonly pPr:XmlElement|undefined;readonly rPr:XmlElement|undefined;readonly isDefault:boolean}
 
 export class Styles {
@@ -88,8 +88,10 @@ function semanticName(name:string,id:string):{role:SemanticStyle;level?:number}|
     case "html preformatted":case "source code":case "preformatted text":case "plain text":return{role:"code"};
     case "breditor horizontal rule":case "horizontal line":return{role:"rule"};
     case "list paragraph":return{role:"list"};
+    case "breditor table separator":return{role:"table-separator"};
   }
   if(id==="BreditorCodeBlock")return{role:"breditor-code"};
+  if(id==="BreditorTableSeparator")return{role:"table-separator"};
   return undefined;
 }
 

@@ -283,6 +283,8 @@ export class DocxConverter {
         const nodes:Node[]=[];append(this.b,nodes,code,[]);push(element(this.b,"code-block",nodes,{...layout}),true);return;
       }
       const nodes:Node[]=[];for(const r of runs)if(r.kind==="text")append(this.b,nodes,r.text,r.formats);
+      // The empty separator the DOCX writer puts between adjacent tables is not content.
+      if(!nodes.length&&!special&&semanticRole==="table-separator")return;
       // A rule paragraph: the Breditor style, or an empty paragraph with only a bottom border.
       if(!nodes.length&&!special&&(semanticRole==="rule"||props.bottomBorderOnly)){if(semanticRole!=="rule")this.losses.add("style-approximation");push(element(this.b,"horizontal-rule"),false);return;}
       if(props.border)this.losses.add("unsupported-style");

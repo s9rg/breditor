@@ -196,6 +196,19 @@ describe("DOCX export (@breditor/interchange/docx)",()=>{
     const table=el("table",{"table-id":"t",columns:[{id:"a",width:120}],merges:[],"retracted-merges":[]},[el("table-row",{"row-id":"r"},[cell("a",false,p(t("x")))])]);
     const xml=open(ok(exportDocx(doc(table)))).xml("word/document.xml");expect(kids(kids(xml,"w:body")[0]!).map(c=>c.name)).toEqual(["w:tbl","w:p","w:sectPr"]);
   });
+  it("separates adjacent tables with an empty separator paragraph that import drops",async()=>{
+    const table=(id:string,text:string)=>el("table",{"table-id":id,columns:[{id:`${id}c`,width:120}],merges:[],"retracted-merges":[]},[el("table-row",{"row-id":`${id}r`},[cell(`${id}c`,false,p(t(text)))])]);
+    const bytes=ok(exportDocx(doc(table("t1","one"),table("t2","two"),p(t("after")),table("t3","three"))));
+    const {xml}=open(bytes),body=kids(xml("word/document.xml"),"w:body")[0]!;
+    // Word and LibreOffice join directly adjacent w:tbl elements; a table after a paragraph needs nothing.
+    expect(kids(body).map(c=>c.name==="w:p"?`p:${styleOf(c)??""}`:c.name)).toEqual(["w:tbl","p:BreditorTableSeparator","w:tbl","p:","w:tbl","p:","w:sectPr"]);
+    expect(all(xml("word/styles.xml"),"w:style").map(s=>s.attributes["w:styleId"])).toContain("BreditorTableSeparator");
+    expect(all(open(ok(exportDocx(doc(table("t1","one"))))).xml("word/styles.xml"),"w:style").map(s=>s.attributes["w:styleId"])).not.toContain("BreditorTableSeparator");
+    const {importDocx}=await import("../src/docx_import.js"),{stagingOwner,rootOf,semantic}=await import("./docx_import_support.js");
+    const back=await importDocx(stagingOwner().owner,bytes);
+    expect((semantic(rootOf(back)) as {children:{type:string}[]}).children.map(c=>c.type)).toEqual(["breditor/table","breditor/table","breditor/paragraph","breditor/table"]);
+    expect(codes(back)).toEqual({});
+  });
   it("rejects malformed input and enforces bounds",()=>{
     const error=(r:DocxResult<unknown>)=>r.ok?"ok":r.error;
     expect(error(exportDocx("{"))).toBe("invalid-source");
