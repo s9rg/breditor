@@ -6,6 +6,9 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Keep one Undo/Redo order across the rooms of a shared multi-root set:
+  `SharedRootSetHistory` over the new shared history probe (`historyProbe()`).
+  [Multiple roots](docs/MULTIPLE_ROOTS.md#shared-collaboration-specified-deferred)
 - Rich language V6 contents block (slice 11): a root-level
   `breditor/table-of-contents` block with an optional `max-level` lists the
   current headings (entries are derived, never stored) and navigates to them.

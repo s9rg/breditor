@@ -275,16 +275,31 @@ grammar and the existing shared crate do not have.
    last-writer-wins attributes and add-wins membership; a removed root's room is
    retained (detached), as CKEditor keeps detached roots in the model.
 
-Why deferred: the shared replica Wasm exposes undo/redo counts but no
-commit/join probe, so a shared journal cannot yet distinguish a new group from a
-merged one without new shared-crate API; and the set manifest is a new
-replicated contract (wire format, relay validation, archive inclusion) that the
-existing shared crate does not provide. Both are additive; neither needs a
-grammar change. Until then, a shared multi-root editor is N independent shared
-editors without a common Undo order.
+**Implemented: the commit/join probe and the client journal (step 2).** The
+shared owner reports `history_probe_json()` (`historyProbe()` on
+`SharedRichEditor`, capability `history_probe_version() === "1"`): the
+engine-owned keys of this writer's newest Undo and Redo groups and both depths.
+A new key after a local publication is a new group; the same key is a joined
+typing group; a key moving between the stacks is an Undo or Redo. Peers' groups
+never appear. `SharedRootSetHistory` (`@breditor/collaboration`) tracks the
+shared cores of a set's rooms with it and keeps one chronological journal of
+this writer's groups across rooms: global `undo()`/`redo()` reverse or reapply
+the newest group in the room that owns it, a new edit anywhere clears the global
+Redo, an Undo done directly inside one room moves its entry, and groups a room
+no longer holds (bounded history) are skipped. Joining a set does not adopt a
+root's earlier history. The journal is client state: nothing is persisted or
+replicated. `crates/breditor-collaboration/tests/rich_typing_history_contracts.rs`
+proves the probe (new group, joined typing, peers ignored, Undo/Redo moves) and
+`packages/breditor-editor/tests/shared_root_set_history.test.ts` the journal.
+
+**Still deferred: the set manifest (step 3).** Root membership, order and
+attributes need a replicated contract (wire format, relay validation, archive
+inclusion) that the shared crate does not provide yet. Until it lands, a shared
+multi-root editor is N shared rooms with one common Undo order, whose
+membership the host keeps.
 
 ## Not done
 
-- Shared multi-root (above).
+- The shared set manifest (above); shared multi-root membership is host-kept.
 - Whole-set Markdown and DOCX (they stay per root); cross-root Find/Replace
   (search runs per root).

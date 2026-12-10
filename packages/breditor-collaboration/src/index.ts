@@ -346,3 +346,4 @@ export {createSharedFormattingProductivityToolbar} from "./formatting_productivi
 export {mountSharedEmojiSuggestions,mountSharedEmojiShortcodes,createSharedEmojiToolbar,sharedEmojiReplacement,type SharedEmojiExecution,type SharedEmojiSuggestionOptions,type SharedEmojiSuggestions,type SharedEmojiShortcodeOptions} from "./emoji.js";
 export {createSharedSourceViewControl} from "./source_view.js";
 export {insertSharedImageFromUrl,sharedImageUrlControl,type SharedImageUrlHost} from "./insert_image_url.js";
+export {SharedRootSetHistory,type SharedRootHistoryCore,type SharedRootSetHistoryEntry,type SharedRootSetHistoryState,type SharedRootSetHistoryOptions} from "./root_set_history.js";
