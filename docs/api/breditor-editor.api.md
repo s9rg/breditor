@@ -19002,6 +19002,8 @@ interface StaticRenderOptions {
     blockIds?: boolean;
     limits?: StaticRenderLimits;
     pageBreakLabel?: string;
+    tableOfContentsLabel?: string;
+    tableOfContentsEmptyLabel?: string;
     footnoteLabels?: {
         readonly notes?: string;
         readonly reference?: string;

@@ -4,7 +4,7 @@ export {render,requireRenderOptions,paintSelection,refreshAssets,applyEditingPol
 export {readNative,readTarget,restoreNative,restoreDocumentNative,nativeSelectsDocument,isCurrentCaretTarget} from "./dist/browser/selection.js";
 export {standardInlineStylesV1} from "./dist/browser/standard_inline_v1.js";
 export {richPageBreakStyles} from "./dist/browser/page_break.js";
-export {contentsTarget,richTableOfContentsStyles,richTableOfContentsKind,richTableOfContentsClass,richTableOfContentsMaxLevelProperty,tableOfContentsEntries,tableOfContentsMaxLevel,createTableOfContentsElement,isTableOfContents,tableOfContentsToolbarControls} from "./dist/browser/table_of_contents.js";
+export {contentsKey,contentsTarget,richTableOfContentsStyles,richTableOfContentsKind,richTableOfContentsClass,richTableOfContentsMaxLevelProperty,tableOfContentsEntries,tableOfContentsMaxLevel,createTableOfContentsElement,isTableOfContents,tableOfContentsToolbarControls} from "./dist/browser/table_of_contents.js";
 export {mountToolbarControl,toolbarControlStyles} from "./dist/browser/toolbar_control_view.js";
 export {standardInlineControls,standardSelectionInlineControls,selectionFormatChanges,pendingStandardFormats,standardRemovalLiteral,standardDefaultHighlightColor} from "./dist/browser/standard_inline_controls.js";
 export {taskContext} from "./dist/browser/task_actions_v2.js";

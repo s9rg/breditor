@@ -70,7 +70,7 @@ export function createTableOfContentsElement(document:Document,node:ElementNode,
  const list=document.createElement("ol");
  for(const entry of entries){
   const item=document.createElement("li"),link=document.createElement("a");
-  item.dataset["level"]=String(entry.level);link.href="#";link.dataset["richTocTarget"]=entry.block;link.textContent=entry.text;
+  item.dataset["level"]=String(entry.level);link.href="#";link.tabIndex=-1;link.id=`breditor-toc-${block}-${list.childElementCount}`;link.dataset["richTocTarget"]=entry.block;link.textContent=entry.text;
   item.append(link);list.append(item);
  }
  nav.append(list);return nav;
@@ -78,7 +78,8 @@ export function createTableOfContentsElement(document:Document,node:ElementNode,
 export const richTableOfContentsStyles=`[data-breditor-rich] .${richTableOfContentsClass},[data-breditor-shared] .${richTableOfContentsClass}{margin:12px 0;padding:8px 12px;border-inline-start:3px solid #94a3b8;cursor:default;user-select:none;-webkit-user-select:none}`+
  `:is([data-breditor-rich],[data-breditor-shared]) .${richTableOfContentsClass} ol{list-style:none;margin:0;padding:0}`+
  [2,3,4,5,6].map(level=>`:is([data-breditor-rich],[data-breditor-shared]) .${richTableOfContentsClass} li[data-level="${level}"]{padding-inline-start:${(level-1)*1.25}em}`).join("")+
- `:is([data-breditor-rich],[data-breditor-shared]) .${richTableOfContentsClass}-empty{margin:0;color:GrayText}`;
+ `:is([data-breditor-rich],[data-breditor-shared]) .${richTableOfContentsClass}-empty{margin:0;color:GrayText}`+
+ `:is([data-breditor-rich],[data-breditor-shared]) .${richTableOfContentsClass} a[data-active]{outline:2px solid Highlight;outline-offset:2px}`;
 
 type ContentsOwner={richLanguageVersion?():number;supportsTableOfContents?():boolean};
 /**
@@ -100,6 +101,33 @@ export function tableOfContentsToolbarControls<P extends RichSelectionPolicy>(co
 }
 /** Read-only: whether `model` contains a contents block (used by navigation and editing aids). */
 export function hasTableOfContents(model:RichPresentationModel):boolean{return [...model.nodes.values()].some(isTableOfContents);}
+/**
+ * Keyboard path to the entries (capture `keydown` on the surface, which keeps focus: engines differ on focusing a
+ * link inside an editing host). Enter on a node-selected contents block makes its first entry active
+ * (`data-active`, and the surface's `aria-activedescendant`); ArrowDown/ArrowUp/Home/End move the active entry,
+ * Enter follows it and Escape leaves the entries. Returns true when the key was handled.
+ */
+export function contentsKey(surface:HTMLElement,event:KeyboardEvent,selectedNode:string|undefined):boolean{
+ if(selectedNode===undefined||event.altKey||event.ctrlKey||event.metaKey)return false;
+ const nav=[...surface.querySelectorAll<HTMLElement>("[data-rich-table-of-contents]")].find(element=>element.dataset["richTableOfContents"]===selectedNode);
+ const links=nav?[...nav.querySelectorAll<HTMLAnchorElement>("a[data-rich-toc-target]")]:[];
+ if(!nav||!links.length)return false;
+ const current=links.findIndex(link=>link.hasAttribute("data-active"));
+ const activate=(index:number):void=>{
+  for(const link of links)link.removeAttribute("data-active");
+  const link=links[index]!;link.setAttribute("data-active","");link.scrollIntoView({block:"nearest"});
+  surface.setAttribute("aria-activedescendant",link.id);
+ };
+ if(current<0){
+  if(event.key!=="Enter"||event.shiftKey)return false;
+  event.preventDefault();activate(0);return true;
+ }
+ const next=event.key==="ArrowDown"?Math.min(current+1,links.length-1):event.key==="ArrowUp"?Math.max(current-1,0):event.key==="Home"?0:event.key==="End"?links.length-1:undefined;
+ if(next!==undefined){event.preventDefault();activate(next);return true;}
+ if(event.key==="Enter"){event.preventDefault();surface.removeAttribute("aria-activedescendant");links[current]!.click();return true;}
+ if(event.key==="Escape"){event.preventDefault();links[current]!.removeAttribute("data-active");surface.removeAttribute("aria-activedescendant");return true;}
+ return false;
+}
 /** The heading an activated contents entry targets, or undefined when `event` is not on an entry of `surface`. */
 export function contentsTarget(surface:HTMLElement,event:Event):string|undefined{
  const target=event.target,link=target instanceof Element?target.closest<HTMLElement>("a[data-rich-toc-target]"):null;

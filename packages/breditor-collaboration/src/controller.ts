@@ -1,7 +1,7 @@
 import {sharedPasteDocumentTitle} from "./structure_v4.js";
 import {createRichStyleElement,isStructuralRichLanguage,richMentionScopedDisplayStyles,createDocumentSourceHost} from "@breditor/experimental-rich-content/rendering";
 import type {RichDocumentSourceHost} from "@breditor/experimental-rich-content";
-import {id,text,sourceCell,render,requireRenderOptions,paintSelection,refreshAssets,readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,standardInlineStylesV1,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,richPageBreakStyles,richTableOfContentsStyles,contentsTarget,richLegalListStyles,type RichModel,type RenderOptions} from "@breditor/experimental-rich-content/rendering";
+import {id,text,sourceCell,render,requireRenderOptions,paintSelection,refreshAssets,readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,standardInlineStylesV1,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,richPageBreakStyles,richTableOfContentsStyles,contentsTarget,contentsKey,richLegalListStyles,type RichModel,type RenderOptions} from "@breditor/experimental-rich-content/rendering";
 import {SharedRichEditor,SharedEditorError} from "./core.js";
 import {admitStandardInlineClipboard,applyStandardInlineValuePolicyToSharedDispatch,createStandardInlineValuePolicyV1,standardInlineCarriedValues,type StandardInlineValueNotice,type StandardInlineValuePolicyV1} from "@breditor/experimental-rich-content";
 import {bold,boundaryDelete,caret,cellBlock,enter,positionAfter,removeSelection,type ActionContext,type SharedToolbarControl} from "./actions.js";
@@ -153,6 +153,8 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   const signal=this.#abort.signal;
   this.surface.addEventListener("beforeinput",event=>{this.#input(event as InputEvent);if(!this.#composition&&!(event as InputEvent).isComposing)revealCaretAfterInput(this.surface);},{signal});
   this.surface.addEventListener("input",()=>{if(!this.#composition)this.#refresh(false,true);},{signal});
+  // V6 contents block: Enter on a selected block reaches its entries; arrows, Enter and Escape work inside them.
+  this.surface.addEventListener("keydown",event=>{const s=this.#model.view.selection;if(contentsKey(this.surface,event,s?.kind==="node"?s.block:undefined))event.stopImmediatePropagation();},{capture:true,signal});
   this.surface.addEventListener("keydown",event=>this.#key(event),{signal});
   if(this.#markdownPaste.enabled){this.surface.addEventListener("keyup",event=>this.#markdownPaste.keyup(event),{signal});this.surface.addEventListener("blur",()=>this.#markdownPaste.blur(),{signal});}
   this.surface.addEventListener("pointerdown",event=>this.#pick(event),{signal});
