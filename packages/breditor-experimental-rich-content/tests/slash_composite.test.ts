@@ -32,7 +32,7 @@ describe("native slash composite boundary (replaceTriggerThen)",()=>{
   expect(JSON.parse(execute.mock.calls[0]![1] as string)).toEqual(command);
  });
  it("mirrors the Rust allowlist exactly",()=>{
-  expect([...richTriggerCompositeKinds]).toEqual(["setHeading","setCodeBlock","wrapList","setListKind","wrapTaskList","wrapBlockquote","wrapDetails","insertHorizontalRule","insertTable","insertBlocks","insertPageBreak"]);
+  expect([...richTriggerCompositeKinds]).toEqual(["setHeading","setCodeBlock","wrapList","setListKind","wrapTaskList","wrapBlockquote","wrapDetails","insertHorizontalRule","insertTable","insertBlocks","insertPageBreak","insertTableOfContents"]);
   expect(Object.isFrozen(richTriggerCompositeKinds)).toBe(true);
  });
 });

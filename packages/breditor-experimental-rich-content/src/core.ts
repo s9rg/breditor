@@ -235,6 +235,8 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   supportsTableCaptions?():boolean;
   /** Rich V4 root-level page breaks (`insertPageBreak`, `deletePageBreak`); an older owner may omit it. */
   supportsPageBreaks?():boolean;
+  /** Rich V6 slice 11: the root-level contents block (`insertTableOfContents`). */
+  supportsTableOfContents?():boolean;
   /** Rich V4 bookmarks and internal links (`setBookmark`, `renameBookmark`); an older owner may omit it. */
   supportsBookmarks?():boolean;
   /** Rich V4: exact bookmark/internal-link inventory, including dangling links, of the current snapshot. */

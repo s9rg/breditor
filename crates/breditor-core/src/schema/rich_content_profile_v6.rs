@@ -8,6 +8,10 @@
 //! explicit ordinal (`breditor/list-item-value`); those three element kinds move to
 //! persisted type revision 2.
 //!
+//! Slice 11 (contents block): the root flow additionally admits an atomic, content-free
+//! `breditor/table-of-contents` block (persisted type revision 1) with an optional
+//! `max-level` 1–6 checked by validation; its entries are derived, never stored.
+//!
 //! Slice 13 (document title): the root's children gain a leading optional group of at
 //! most one `breditor/document-title` plain-text block (persisted type revision 1); its
 //! plain-text, line-break and byte laws are sealed V6 rich rules checked by validation.
@@ -46,6 +50,23 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
                 .unwrap_or_else(|_| unreachable!("trusted nonzero list revision"));
         }
     }
+    let contents = super::rich_content_profile::name("table-of-contents");
+    for element in &mut spec.elements {
+        if element.kind.as_str() == "breditor/document"
+            && let Some(flow) = element.children.groups.last_mut()
+        {
+            flow.kinds.push(ChildKind::Element(contents.clone()));
+        }
+    }
+    spec.elements.push(ElementSpec {
+        kind: contents,
+        owner: DeclarationOwner::Breditor,
+        revision: PersistedTypeRevision::one(),
+        allows_properties: true,
+        property_contract: None,
+        allows_entity_id: false,
+        children: ChildConstraint::repeated(ChildKind::Text, 0, Some(0)),
+    });
     let title = super::rich_content_profile::name("document-title");
     for element in &mut spec.elements {
         if element.kind.as_str() == "breditor/document" {

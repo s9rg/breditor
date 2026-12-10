@@ -46,6 +46,20 @@ pub(super) fn validate(
             v4()?;
             require(&value.block, "breditor/page-break")?;
         }
+        Command::InsertTableOfContents(value) => {
+            if !protocol.document_title() {
+                return Err(Error::Contract("shared contents block requires model 16"));
+            }
+            if let Some(before) = &value.before {
+                kind(before)?;
+            }
+        }
+        Command::DeleteTableOfContents(value) => {
+            if !protocol.document_title() {
+                return Err(Error::Contract("shared contents block requires model 16"));
+            }
+            require(&value.block, "breditor/table-of-contents")?;
+        }
         Command::AddTableCaption(value) => {
             v4()?;
             require(&value.block, "breditor/table")?;

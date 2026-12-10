@@ -89,7 +89,8 @@ impl Protocol {
     }
     /// V4 root-only kinds: admitted directly below the document and nowhere else.
     pub fn root_only(self, kind: &str) -> bool {
-        self.v4() && kind == "breditor/page-break"
+        (self.v4() && kind == "breditor/page-break")
+            || (self.document_title() && kind == "breditor/table-of-contents")
     }
     /// Text blocks owning the four bounded layout fields. A V4 section summary is a text
     /// line that carries no block layout.
@@ -228,6 +229,8 @@ impl Protocol {
         }
         if self.document_title() {
             descriptor["documentTitleVersion"] = serde_json::json!(1);
+            // Slice 11: the root-level contents block (`insert_table_of_contents`).
+            descriptor["tableOfContentsVersion"] = serde_json::json!(1);
             // Slice 7: explicit per-run text direction (`set_text_direction`).
             descriptor["textDirectionVersion"] = serde_json::json!(1);
         }

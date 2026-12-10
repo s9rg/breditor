@@ -428,7 +428,9 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
   // Every heading of the output with the text GitHub derives its id from (contents section only).
   const githubHeadings:GithubHeadings=new Map();
   // Adjacent lists sharing a marker merge into one Markdown list, so each next one alternates `-`/`*` or `.`/`)`.
-  const sequence=(items:readonly Node[],depth:number):string=>{
+  const sequence=(source:readonly Node[],depth:number):string=>{
+    // V6: Markdown has no contents construct; a contents block is dropped with a notice.
+    const items=source.filter(v=>!(v.kind==="element"&&v.type==="breditor/table-of-contents"&&(b.loss("markdown-feature"),true)));
     let last="",flip=false;
     return items.map(v=>{const kind=v.kind!=="element"?"":v.type==="breditor/ordered-list"?"ordered":v.type==="breditor/bullet-list"||v.type==="breditor/task-list"?"bullet":"";flip=kind!==""&&kind===last&&!flip;last=kind;return block(v,depth,flip);}).join("\n\n");
   };

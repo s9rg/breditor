@@ -507,6 +507,9 @@ pub enum RichActionError {
     /// Typed V6 per-run text-direction profile or value admission failed.
     #[error(transparent)]
     TextDirection(#[from] super::RichTextDirectionError),
+    /// Typed V6 contents-block profile, target, placement or level admission failed.
+    #[error(transparent)]
+    TableOfContents(#[from] super::RichTableOfContentsError),
     /// Typed V4 mention profile, target or value admission failed.
     #[error(transparent)]
     Mention(#[from] super::RichMentionError),
