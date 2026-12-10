@@ -19,6 +19,11 @@ pub struct IndentListItems {
     pub last: String,
     /// Required only when no compatible trailing list exists.
     pub new_nested: Option<NestedList>,
+    /// Rich V6 (model 16): indent a run starting at the list's first item into `new_nested`
+    /// inside this fresh skip item. Omitted from the wire form when absent (V4/V5 journals
+    /// stay byte-exact).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skip_item: Option<String>,
 }
 impl IndentListItems {
     pub(super) fn prepare(&self, doc: &LoroDoc) -> Result<(), Error> {
@@ -30,6 +35,9 @@ impl IndentListItems {
                 "breditor/bullet-list",
                 None,
             )?;
+        }
+        if let Some(skip) = &self.skip_item {
+            super::super::list_structure::reserve_skip_item(doc, skip)?;
         }
         super::super::list_structure::prepare(doc)
     }
@@ -46,13 +54,24 @@ impl IndentListItems {
             .as_ref()
             .map(|value| Ok::<_, Error>((id(&value.block)?, value.style.core()?)))
             .transpose()?;
-        let action = CoreIndent::capture(
-            document,
-            &id(&self.container)?,
-            &id(&self.first)?,
-            &id(&self.last)?,
-            nested,
-        )
+        let action = if let Some(skip) = &self.skip_item {
+            CoreIndent::capture_into_skip_item(
+                document,
+                &id(&self.container)?,
+                &id(&self.first)?,
+                &id(&self.last)?,
+                &id(skip)?,
+                nested.ok_or(Error::Contract("shared skip item needs its nested list"))?,
+            )
+        } else {
+            CoreIndent::capture(
+                document,
+                &id(&self.container)?,
+                &id(&self.first)?,
+                &id(&self.last)?,
+                nested,
+            )
+        }
         .map_err(|_| Error::Contract("shared list indent capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)

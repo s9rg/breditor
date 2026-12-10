@@ -6,6 +6,18 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich V6 lists can skip a level: a skip item is a list item whose only child
+  is a nested list, so that list starts one level deeper with no item of its
+  own. Tab or Indent on a list's first item creates one, and an outdent or
+  Backspace that empties it removes it, each one Undo step. It shows no marker.
+  New: `indentListItems` `skipItem`, `supportsSkipItems()`, descriptor
+  `skipItemVersion: 1` and shared `indent_list_items` `skip_item`. HTML
+  (`<li style="list-style-type:none">`) and DOCX (an `w:ilvl` jump) carry it
+  both ways, and Markdown keeps HTML. V1–V5 refuse it. Breaking for Rust
+  callers: the public `rich_replica::actions::IndentListItems` struct gains a
+  `skip_item: Option<String>` field, so struct literals must add
+  `skip_item: None`. The wire form is unchanged when it is absent.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md#3-skip-level-list-items)
 - Convert a text range across different parents to one list kind with Bullet
   list or Numbered list, as one Undo step locally and in shared editors. Real
   clipboard paste over Select All and full keyboard ranges is now browser-tested.

@@ -90,12 +90,14 @@ pub fn generate(input: &str) -> Result<Value> {
             block: "nested".into(),
             style: ListStyle::Ordered { start: 7 },
         }),
+        skip_item: None,
     })])?;
     a.apply(vec![Command::IndentListItems(IndentListItems {
         container: "list".into(),
         first: "item-3".into(),
         last: "item-3".into(),
         new_nested: None,
+        skip_item: None,
     })])?;
     let mut b = RichReplica::join(codec, "room".into(), "9007199254740995".into(), a.updates()?)?;
     a.set_selection(Some(&caret("end", 3)))?;

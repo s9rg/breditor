@@ -110,6 +110,7 @@ fn indent(first: &str, last: &str, nested: bool) -> Command {
         last: last.into(),
         new_nested: nested
             .then(|| NestedList { block: "nested".into(), style: ListStyle::Ordered { start: 7 } }),
+        skip_item: None,
     })
 }
 

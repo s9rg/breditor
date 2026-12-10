@@ -246,6 +246,15 @@ function textDirection():Case[] {
   ];
 }
 
+/** V6 skip-level list items, after every earlier case so no earlier block id renumbers. */
+function skipItems():Case[] {
+  const c=(name:string,root:Element):Case=>({name,profile:"v6",root});
+  const skip=(list:Element)=>el("list-item",{},[list]);
+  return [
+    c("v6-skip-items",doc(ol([skip(ol([li(p("deep"))])),li(p("two"))]),ul(skip(ul(skip(ul(li(p("third level")))))),li(p("top"))))),
+  ];
+}
+
 /** V6 contents block cases (slice 11), after every earlier case so no earlier block id renumbers. */
 function tableOfContents():Case[] {
   const c=(name:string,root:Element):Case=>({name,profile:"v6",root});
@@ -263,7 +272,7 @@ type Outcome={ok:true;value:string;losses:unknown[]}|{ok:false;error:string;loss
 const outcome=(result:InterchangeResult<string>):Outcome=>result.ok?{ok:true,value:result.value,losses:[...result.losses]}:{ok:false,error:result.error,losses:[...result.losses]};
 function goldens():string {
   ids=0;
-  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents()];
+  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...skipItems()];
   const lines=cases.map(c=>{
     const owner=stagingOwner(c.profile!=="v3",c.profile==="v5"||c.profile==="v6"?2:1),exporter=createRichInterchange(owner),source=JSON.stringify({document:{root:c.root}});
     // Documents with images are also exported under the golden image URL policy (`imagedHtml`/`imagedMarkdown`).

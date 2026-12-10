@@ -24,6 +24,10 @@ struct Record {
     last: String,
     #[serde(deserialize_with = "nullable")]
     nested: Option<Nested>,
+    /// Rich V6: indenting the list's first item wraps the run into `nested` inside this fresh
+    /// skip item. Omitted otherwise (older records keep their exact shape).
+    #[serde(default, rename = "skipItem")]
+    skip_item: Option<String>,
 }
 pub(super) fn execute(
     owner: &mut RichLocalSession,
@@ -35,12 +39,31 @@ pub(super) fn execute(
         .nested
         .map(|value| Ok((checked(BlockId::try_new(value.block))?, list_kind(value.start)?)))
         .transpose()?;
-    let action = checked(IndentListItems::capture(
-        owner.state().document(),
-        &checked(BlockId::try_new(record.container))?,
-        &checked(BlockId::try_new(record.first))?,
-        &checked(BlockId::try_new(record.last))?,
-        nested,
-    ))?;
+    let (container, first, last) = (
+        checked(BlockId::try_new(record.container))?,
+        checked(BlockId::try_new(record.first))?,
+        checked(BlockId::try_new(record.last))?,
+    );
+    let action = if let Some(skip_item) = record.skip_item {
+        if !owner.context().schema().supports_rich_skip_items() {
+            return Err(crate::rich_editor::error::rejected("breditor_rich.skip_item_runtime"));
+        }
+        checked(IndentListItems::capture_into_skip_item(
+            owner.state().document(),
+            &container,
+            &first,
+            &last,
+            &checked(BlockId::try_new(skip_item))?,
+            nested.ok_or_else(super::invalid)?,
+        ))?
+    } else {
+        checked(IndentListItems::capture(
+            owner.state().document(),
+            &container,
+            &first,
+            &last,
+            nested,
+        ))?
+    };
     dispatch(owner, observation, RichAction::IndentListItems(action))
 }

@@ -65,7 +65,7 @@ commands and report its interchange values as losses, as they do today.
 | --- | --- | --- | --- |
 | 1 | List markers | list-properties / `bullet-marker-styles`, `advanced-numbering-and-item-overrides` | implemented (local, shared, interchange) |
 | 2 | Stored legal numbering | list-structure-advanced / `stored-legal-multilevel-numbering` (and list-properties) | implemented (local, shared, interchange) |
-| 3 | Skip-level list items | list-structure-advanced / `skip-level-list-items` | |
+| 3 | Skip-level list items | list-structure-advanced / `skip-level-list-items` | implemented (local, shared, interchange) |
 | 4 | Table and cell presentation | advanced-tables / `table-and-cell-style-controls`, `table-caption-edit-and-placement` | |
 | 5 | Layout and nested tables | advanced-tables / `layout-table-presentation` | |
 | 6 | Image layout and hotlinked images | advanced-images / `image-inline-break-and-wrap-layouts`, reference images | |
@@ -123,14 +123,37 @@ commands and report its interchange values as losses, as they do today.
 [LIST_STRUCTURE.md](LIST_STRUCTURE.md) Slice A.
 
 - A list item may hold exactly one nested list and no head (a *skip item*).
+  `breditor/list-item` moves to persisted type revision 3; the shape is a
+  sealed V6 rule (task items never skip). It consumes its ordinal like HTML's
+  placeholder `<li>`, shows no marker of its own (legal or derived), and never
+  holds a caret.
 - Indenting the first item of a list wraps it into a fresh skip item, and an
-  outdent that empties a skip item removes it.
-- A caret is never inside a skip item, and it shows no marker of its own.
-- Shared: an owned `skip-level` field suppresses the derived head, and
-  concurrent edits that empty a skip item are normalized.
-- Interchange: HTML `<li style="list-style-type:none"><ol>…`. Markdown reports
-  `markdown-feature` and falls back to HTML. In DOCX the deeper item's
-  `w:ilvl` jumps.
+  outdent that empties a skip item removes it. Each is one exact Undo step.
+  Backspace at the start of the first item inside a skip item outdents it, and
+  Backspace at the start of an item after a skip item moves to the end of the
+  skip item's last text (a skip item has no head to join). WebKit fires no
+  `beforeinput` for Backspace at the very start of a document, so there the
+  outdent is Shift+Tab. A range delete or copy that keeps a skip item's one
+  list keeps the skip item.
+- Rust `IndentListItems::capture_into_skip_item`; Wasm and JavaScript
+  `indentListItems {…, skipItem}`, `skipItemVersion()` and
+  `supportsSkipItems()`; descriptor `skipItemVersion: 1`. The editors' Indent
+  control and Tab use it on a list's first item.
+- Shared: `indent_list_items` gains `skip_item` (omitted from the wire form when
+  absent). An item born as a skip item, seeded or indented, carries an
+  immutable `skip-level` marker in place of an owned field. It projects with no
+  derived head while it holds exactly one list. A concurrent edit that empties
+  it or adds a block after its list normalizes it to an ordinary item with an
+  empty derived head.
+- Interchange: HTML `<li style="list-style-type:none"><ol>…` both ways (Rust
+  and TypeScript byte-identical, `v6-skip-items` golden), including a list
+  placed directly in a list before any item. A plain `<li>` holding only a list
+  still draws its marker, so it keeps an empty head. Markdown reports
+  `markdown-feature` and falls back to HTML. DOCX writes no paragraph for the
+  skip item, so the deeper item's `w:ilvl` jumps; later items of an ordered
+  list are renumbered by Word (`list-numbering`). DOCX import turns an `w:ilvl`
+  jump into skip items; a later shallower paragraph of the same bullet list
+  continues the skipped level's list.
 
 ### 4. Table and cell presentation
 
@@ -495,6 +518,7 @@ shared commands and fields of slices 1 and 2.
 | Shared tests | Rust `crates/breditor-collaboration/tests/shared_v6_list_markers.rs`, `experiments/relay/tests/language_v6_room.rs`; vitest `shared_v6_list_markers.test.ts`, `shared_language_v6_contract.test.ts` (editor); Playwright `experiments/shared-browser/v6-list-markers.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 7 | Rust `RichTextDirection`, `supports_rich_text_direction()`, `RichLocalSession::set_text_direction`, codec `decode_rich_text_direction_command`; Wasm `textDirectionVersion()`, descriptor `textDirectionVersion: 1`, `setTextDirection`; shared `set_text_direction`, `text_direction_version()`; JavaScript `supportsTextDirection()`, `richTextDirectionRecipeV6`, `textDirectionControl`; browser policy `safeTextDirectionV1`; interchange `dir` (HTML) and `w:rtl` (DOCX) |
 | Slice 7 tests | Rust `crates/breditor-core/tests/rich_text_direction_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_text_direction.rs` (and its research mirror); vitest `text_direction_v6.test.ts` (rich-content, interchange); the `v6-text-direction` export golden; Playwright `experiments/rich-browser/text-direction-v6.spec.mjs` and `experiments/shared-browser/v6-text-direction.spec.mjs` (Chromium, Firefox, WebKit) |
+| Slice 3 tests | Rust `crates/breditor-core/tests/rich_skip_items_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_skip_items.rs` (and its research mirror); vitest `skip_items_v6.test.ts` (interchange); the `v6-skip-items` export golden; Playwright `experiments/rich-browser/skip-items-v6.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 11 | Rust `RICH_TABLE_OF_CONTENTS_KIND`, `table_of_contents_entries`, `supports_rich_table_of_contents()`, `RichLocalSession::insert_table_of_contents` / `delete_table_of_contents`; Wasm `insertTableOfContents`, `deleteTableOfContents`, `tableOfContentsVersion()`; shared `insert_table_of_contents`, `delete_table_of_contents`, `table_of_contents_version()`; JavaScript `supportsTableOfContents()`, `tableOfContentsToolbarControls`, `tableOfContentsEntries`, `createTableOfContentsElement`; interchange `nav` (HTML), `TOC` field (DOCX) |
 | Slice 11 tests | Rust `crates/breditor-core/tests/rich_table_of_contents_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_table_of_contents.rs` (and its research mirror); vitest `table_of_contents_v6.test.ts` (interchange); the `v6-table-of-contents` export goldens; Playwright `experiments/rich-browser/table-of-contents-v6.spec.mjs` and `experiments/shared-browser/v6-table-of-contents.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 13 tests | Rust `crates/breditor-core/tests/rich_document_title_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_document_title.rs` (and its research mirror); vitest `document_title_v6.test.ts` (rich-content, interchange); the `v6-document-title` export goldens; Playwright `experiments/rich-browser/document-title-v6.spec.mjs` (Chromium, Firefox, WebKit) |

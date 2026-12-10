@@ -49,6 +49,25 @@ const NUMBERING: [&str; 5] = [
     "breditor/list-legal",
 ];
 
+/// V6: reserve a fresh skip item (a list item born with no head) and its `skip-level` marker.
+pub(super) fn reserve_skip_item(doc: &LoroDoc, block: &str) -> Result<(), Error> {
+    if !super::protocol::Protocol::read(doc)?.list_markers() {
+        return Err(Error::Contract("shared skip item requires model 16"));
+    }
+    reserve(doc, block, "breditor/list-item", None)?;
+    model::metadata(doc, block)?.insert("skip-level", true)?;
+    Ok(())
+}
+
+/// Whether `block` was born as a V6 skip item (it may project with no derived head).
+pub(super) fn skip_level(doc: &LoroDoc, block: &str) -> bool {
+    model::optional_metadata(doc, block).is_some_and(|meta| {
+        meta.get("skip-level").is_some_and(|value| {
+            value.into_value().ok().and_then(|value| value.into_bool().ok()) == Some(true)
+        })
+    })
+}
+
 /// A task birth's immutable defaults include its explicit initial completion.
 pub(super) fn reserve_task(doc: &LoroDoc, block: &str, checked: bool) -> Result<(), Error> {
     let node = json!({"kind":"element","type":"breditor/task-item","entityId":null,

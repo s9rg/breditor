@@ -38,7 +38,7 @@ export class ImportLosses {
   has(code:DocxImportLossCode):boolean{return this.#map.has(code);}
   list():readonly DocxImportLoss[]{return Object.freeze([...this.#map].sort(([a],[b])=>a<b?-1:1).map(([code,count])=>Object.freeze({code,count,effect:"loss" as const})));}
 }
-export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean}
+export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean}
 export type TrackedChangePolicy="accept"|"reject"|"refuse";
 export interface ResolvedImage {readonly asset:string;readonly generation:string}
 export interface ConvertOptions {
@@ -176,6 +176,13 @@ export class DocxConverter {
       merged.push(child);
     }
     node.children=merged;
+    // A skip wrapper that later content reached (a second list, a continuation paragraph) is no longer
+    // a skip item: it gets an empty head, as an older language's gap does.
+    if(node.type==="breditor/list-item"){
+      const first=merged[0],headed=first?.kind==="element"&&(first.type==="breditor/paragraph"||first.type==="breditor/heading");
+      const skip=merged.length===1&&first?.kind==="element"&&(first.type==="breditor/bullet-list"||first.type==="breditor/ordered-list");
+      if(!headed&&!skip){this.losses.add("block-structure");merged.unshift(element(this.b,"paragraph"));}
+    }
   }
   #flow(nodes:readonly XmlElement[],inTable:boolean):Item[] {
     const items:Item[]=[];
@@ -742,7 +749,7 @@ export class DocxConverter {
   }
   #lists(items:Item[],inTable:boolean):Element[] {
     const out:Element[]=[];
-    interface Open {level:number;list:Element;item:Element;numId:number;abstractId:string;kind:string;next:number|null;prev:number|null;indent:number;reversed:boolean;legal:boolean}
+    interface Open {level:number;list:Element;item:Element;numId:number;abstractId:string;kind:string;next:number|null;prev:number|null;indent:number;reversed:boolean;legal:boolean;skipWrapper?:boolean}
     const stack:Open[]=[];
     for(const item of items){
       const info=item.list;
@@ -755,7 +762,7 @@ export class DocxConverter {
         // ordinary new list, as before.
         let itemValue:number|undefined;
         if(top&&top.level===info.ilvl){
-          const sameKind=top.kind===shape.kind&&(shape.kind==="breditor/task-list"||shape.kind==="breditor/bullet-list"&&top.numId===info.numId||
+          const sameKind=top.kind===shape.kind&&(shape.kind==="breditor/task-list"||shape.kind==="breditor/bullet-list"&&(top.numId===info.numId||top.skipWrapper===true&&top.abstractId===info.resolved.abstractId)||
             shape.ordered&&(top.numId===info.numId||top.abstractId===info.resolved.abstractId));
           const same=sameKind&&(!shape.ordered||number===top.next||this.#reverses(top,number));
           if(!same&&sameKind&&shape.ordered&&this.options.capabilities.listMarkers===true&&!top.reversed&&top.numId!==info.numId&&number!==null&&number>1&&top.list.properties["breditor/list-style"]===shape.style)itemValue=number;
@@ -769,8 +776,11 @@ export class DocxConverter {
           if(number!==null&&top.next!==number){top.reversed=true;top.list.properties["breditor/list-reversed"]=true;}
           top.list.children.push(listItem);top.item=listItem;top.prev=number;top.next=number===null?null:number+1;continue;
         }
-        const parent=stack.at(-1);
-        if(parent&&info.ilvl>parent.level+1||!parent&&info.ilvl>0)this.losses.add("block-structure");
+        const parent=stack.at(-1),gap=parent?info.ilvl-parent.level-1:info.ilvl;
+        // Rich V6 keeps each skipped level as a skip item (a level with no item of its own); older
+        // languages nest the deeper list directly (`block-structure`). Task lists never skip.
+        const skips=gap>0&&this.options.capabilities.skipItems===true&&shape.kind!=="breditor/task-list"?gap:0;
+        if(gap>0&&!skips)this.losses.add("block-structure");
         const props:Record<string,unknown>={};
         if(shape.numberingLoss)this.losses.add("list-numbering");
         if(shape.ordered){
@@ -790,7 +800,18 @@ export class DocxConverter {
           if(inTable)this.#cellBulletGlyphs.set(list,glyph);
           else this.#bulletGlyph(list,glyph,stack.length);
         }
-        if(parent)parent.item.children.push(list);else out.push(list);
+        // Skipped levels, outermost first. Each wrapper stays open so a later shallower paragraph of the same
+        // bullet list continues it. An ordered wrapper never continues: Word does not count the missing
+        // paragraph, so the next shallower item starts a new list with Word's own number.
+        let holder:Element|undefined=parent?.item;
+        const firstLevel=parent?parent.level+1:0;
+        for(let i=0;i<skips;i++){
+          const skip=element(this.b,"list-item",[]),wrapper=element(this.b,shape.kind.slice("breditor/".length),[skip],shape.kind==="breditor/ordered-list"?{"breditor/start":1}:{});
+          if(holder)holder.children.push(wrapper);else out.push(wrapper);
+          stack.push({level:firstLevel+i,list:wrapper,item:skip,numId:info.numId,abstractId:info.resolved.abstractId,kind:shape.kind,next:null,prev:null,indent:720*(firstLevel+i+1),reversed:false,legal:false,skipWrapper:true});
+          holder=skip;
+        }
+        if(holder)holder.children.push(list);else out.push(list);
         stack.push({level:info.ilvl,list,item:listItem,numId:info.numId,abstractId:info.resolved.abstractId,kind:shape.kind,next:number===null?null:number+1,prev:number,indent:info.resolved.level.indent??720*(info.ilvl+1),reversed:false,legal:shape.legal===true});
         continue;
       }

@@ -578,7 +578,9 @@ class Renderer {
   }
   if(rule.firstTextBlock){
    const first=raw[0],firstType=isRecord(first)?own(first,"type"):undefined;
-   if(firstType!=="breditor/paragraph"&&firstType!=="breditor/heading")this.#fail("grammar","List item must begin with a paragraph or heading",path);
+   // Rich V6 skip item: a list item whose only child is one nested list (Rust `skip_item.rs`).
+   const skip=type==="breditor/list-item"&&raw.length===1&&(firstType==="breditor/bullet-list"||firstType==="breditor/ordered-list");
+   if(firstType!=="breditor/paragraph"&&firstType!=="breditor/heading"&&!skip)this.#fail("grammar","List item must begin with a paragraph or heading",path);
   }
   if(type==="breditor/ordered-list"&&(props["start"] as number)+Math.max(raw.length-1,0)>MAX_ORDINAL)this.#fail("grammar","Ordered list final ordinal exceeds its ceiling",path);
   return Object.freeze({kind:"element",type,properties:props,children:Object.freeze(admitted),path});
@@ -848,7 +850,7 @@ class Renderer {
    // A rich V6 stored marker wins over the cycle.
    case "breditor/bullet-list":{const marker=typeof p["bullet-style"]==="number"?bulletTypes[p["bullet-style"]-1]!:explicitBulletListMarker(this.#listDepth);return `<ul${this.#blockAttributes(node,false)}${marker!==undefined?` type="${marker}"`:""}>${inner()}</ul>`;}
    case "breditor/ordered-list":return `<ol${this.#blockAttributes(node,false)} start="${String(p["start"])}"${p["list-style"]===6?' style="list-style-type:decimal-leading-zero"':p["list-style"]!==undefined?` type="${listTypes[(p["list-style"] as number)-1]!}"`:""}${p["list-reversed"]===true?" reversed":""}${node.children.some(item=>this.#markers.has(item as Element))?' data-rich-legal="" role="list"':""}>${inner()}</ol>`;
-   case "breditor/list-item":{const marker=this.#markers.get(node),value=this.#parentKind==="breditor/ordered-list"&&typeof p["list-item-value"]==="number"?` value="${String(p["list-item-value"])}"`:"";return `<li${this.#blockAttributes(node,false)}${value}${marker!==undefined?` data-rich-legal-marker="${escapeHtmlAttribute(marker)}"`:""}>${inner()}</li>`;}
+   case "breditor/list-item":{const skip=node.children.length===1&&node.children[0]!.kind==="element"&&(node.children[0]!.type==="breditor/bullet-list"||node.children[0]!.type==="breditor/ordered-list");if(skip)return `<li${this.#blockAttributes(node,false)} data-rich-skip-item="" style="list-style-type:none">${inner()}</li>`;const marker=this.#markers.get(node),value=this.#parentKind==="breditor/ordered-list"&&typeof p["list-item-value"]==="number"?` value="${String(p["list-item-value"])}"`:"";return `<li${this.#blockAttributes(node,false)}${value}${marker!==undefined?` data-rich-legal-marker="${escapeHtmlAttribute(marker)}"`:""}>${inner()}</li>`;}
    case "breditor/task-list":return `<ul${this.#blockAttributes(node,false)} data-task-list="" role="list">${inner()}</ul>`;
    case "breditor/task-item":{
     const value=this.#ids?escapeHtmlAttribute(String(p["block-id"])):"",id=this.#ids?` data-rich-task="${value}"`:"";
