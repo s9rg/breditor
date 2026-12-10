@@ -106,9 +106,12 @@ describe("captured subscript/superscript and task-list producers",()=>{
     // Only Word's presentation styles are reported; no list-numbering or block-structure loss.
     expect(Object.keys(codes).sort()).toEqual(["style-approximation","unsupported-style"]);
   });
-  it("a Word checkbox glyph that is a run's bullet, not a list paragraph, keeps the paragraph",()=>{
+  it("Word: a checkbox-glyph paragraph and an ordinary Word bullet stay separate lists; tasks nest in a numbered list",()=>{
     const html='<p class=MsoNormal style="margin-left:36pt;text-indent:-18pt;mso-list:l0 level1 lfo1"><![if !supportLists]><span style="mso-list:Ignore">☑<span style="font:7pt">&nbsp; </span></span><![endif]>Done</p><p class=MsoNormal style="mso-list:l1 level1 lfo2"><![if !supportLists]><span style="mso-list:Ignore">•</span><![endif]>Bullet</p>';
     expect(outline(root(staging().importHtml(html)))).toEqual(["task-list","  task-item [x]","    paragraph Done","bullet-list","  list-item","    paragraph Bullet"]);
+    // A numbered Word list with checkbox sub-items (same `lN`) keeps the nesting: the tasks are the item's nested list.
+    const item=(level:number,list:number,marker:string,text:string)=>`<p class=MsoListParagraph style="mso-list:l${list} level${level} lfo${list+1}"><![if !supportLists]><span style="mso-list:Ignore">${marker}<span>&nbsp; </span></span><![endif]>${text}</p>`;
+    expect(outline(root(staging().importHtml(item(1,0,"1.","Plan")+item(2,0,"☐","Open")+item(2,0,"☒","Done")+item(1,0,"2.","Ship"))))).toEqual(["ordered-list","  list-item","    paragraph Plan","    task-list","      task-item [ ]","        paragraph Open","      task-item [x]","        paragraph Done","  list-item","    paragraph Ship"]);
   });
   it("captured tasks and scripts survive Markdown and HTML export and re-import",()=>{
     const adapter=staging();

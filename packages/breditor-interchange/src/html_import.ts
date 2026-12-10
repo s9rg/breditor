@@ -451,7 +451,9 @@ export class HtmlConversion {
         continue;
       }
       const word=this.#wordItem(node);
-      if(word){flush();const items=[word];for(let j=i+1;j<nodes.length;j++){const n=nodes[j]!;if(blank(n)){i=j;continue;}const next=isElement(n)?this.#wordItem(n):null;if(!next||next.group!==word.group)break;items.push(next);i=j;}output.push(...this.#flatLists(items,state));continue;}
+      // One list continues while its items share a group (`lN`/`lfoM`); Word gives checkbox-glyph items a
+      // separate list per state, so a task item directly after a task item also continues it.
+      if(word){flush();const items=[word];for(let j=i+1;j<nodes.length;j++){const n=nodes[j]!;if(blank(n)){i=j;continue;}const next=isElement(n)?this.#wordItem(n):null;if(!next||next.group!==word.group&&!(next.checked!==undefined&&items.at(-1)!.checked!==undefined))break;items.push(next);i=j;}output.push(...this.#flatLists(items,state));continue;}
       if(this.#flatList(node)){
         flush();const items=this.#flatListItems(node,state);
         for(let j=i+1;j<nodes.length;j++){const n=nodes[j]!;if(blank(n)){i=j;continue;}if(!isElement(n)||!this.#flatList(n))break;items.push(...this.#flatListItems(n,state));i=j;}
@@ -775,9 +777,7 @@ export class HtmlConversion {
         if(marker){
           this.#markers.add(marker);const text=plainText(marker).replace(/\u00a0/g," ").trim();
           // A checkbox-glyph bullet (the DOCX writer's task numbering, or a Word checklist bullet) is a task item.
-          // Word gives open and checked items separate lists (`lN`), so every task item shares one group and
-          // consecutive ones rebuild one nested task list.
-          if(/^[☐☑☒]$/u.test(text)){item={level,group:"task",ordered:false,numbers:[],checked:text!=="☐",body:state=>this.prose(node.childNodes,this.style(node,state))};this.#word.set(node,item);return item;}
+          if(/^[☐☑☒]$/u.test(text)){item={level,group:`${m[1]}:${m[3]}`,ordered:false,numbers:[],checked:text!=="☐",body:state=>this.prose(node.childNodes,this.style(node,state))};this.#word.set(node,item);return item;}
           const parsed=wordMarker(text);
           // Unrecognized marker text (custom "Step %1:" formats) keeps list structure as bullets and reports it.
           // Numbering-capable owners keep letter and roman markers as native list styles (`styled`).
