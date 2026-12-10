@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Word for Mac checklists paste as one nested task list: list paragraphs whose
+  marker is a `☐`, `☑` or `☒` glyph (including Breditor's own DOCX task lists
+  opened in Word) become task items with their checked state, even though Word
+  splits open and checked items into separate lists. Captured GitHub, browser,
+  Cocoa and Word output now backs the task-list and subscript/superscript
+  interchange tests (`scripts/capture-script-task-fixtures.mjs`).
+  [Task items](docs/RICH_INTERCHANGE.md#task-items-from-github-notion-and-google-docs)
 - Printed output is now checked in Chromium, Firefox and WebKit
   (`scripts/check-measured-print-output.mjs`, macOS workflow
   `print-qualification.yml`): every engine prints the measured page count,
