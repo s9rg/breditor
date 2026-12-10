@@ -246,12 +246,24 @@ function textDirection():Case[] {
   ];
 }
 
+/** V6 contents block cases (slice 11), after every earlier case so no earlier block id renumbers. */
+function tableOfContents():Case[] {
+  const c=(name:string,root:Element):Case=>({name,profile:"v6",root});
+  return [
+    // A level-limited block before the headings it lists (escaped labels, one deeper heading left out),
+    // and an unlimited one after them.
+    c("v6-table-of-contents",doc(el("table-of-contents",{"max-level":2},[]),el("heading",{level:1},runs([t("Intro <A> & \"B\"")])),p("Body"),el("heading",{level:2},runs([t("Details")])),el("heading",{level:3},runs([t("Deep")])),el("table-of-contents",{},[]))),
+    // No headings: an empty list.
+    c("v6-table-of-contents-empty",doc(el("table-of-contents",{},[]),p("Only text"))),
+  ];
+}
+
 // ---- export and compare -------------------------------------------------------------------------
 type Outcome={ok:true;value:string;losses:unknown[]}|{ok:false;error:string;losses:unknown[]};
 const outcome=(result:InterchangeResult<string>):Outcome=>result.ok?{ok:true,value:result.value,losses:[...result.losses]}:{ok:false,error:result.error,losses:[...result.losses]};
 function goldens():string {
   ids=0;
-  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection()];
+  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents()];
   const lines=cases.map(c=>{
     const owner=stagingOwner(c.profile!=="v3",c.profile==="v5"||c.profile==="v6"?2:1),exporter=createRichInterchange(owner),source=JSON.stringify({document:{root:c.root}});
     // Documents with images are also exported under the golden image URL policy (`imagedHtml`/`imagedMarkdown`).

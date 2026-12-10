@@ -89,14 +89,31 @@ export class ContentsCollector {
   /** Title paragraph plus the field; empty when no heading is listed (like the HTML navigation). */
   xml():string {
     if(!this.entries.length)return "";
-    // The heading itself already reports stripped controls; the entry shows breaks and tabs as spaces.
-    const clean=(text:string)=>esc(text.replace(/[\t\n\r]/g," ").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g,""));
-    const instruction=` TOC \\o "${this.options.minLevel}-${this.options.maxLevel}" \\h \\z \\u `;
-    let out=`<w:p><w:pPr><w:pStyle w:val="TOCHeading"/></w:pPr><w:r><w:t xml:space="preserve">${clean(this.options.title)}</w:t></w:r></w:p>`;
-    this.entries.forEach((entry,index)=>{
+    return `<w:p><w:pPr><w:pStyle w:val="TOCHeading"/></w:pPr><w:r><w:t xml:space="preserve">${clean(this.options.title)}</w:t></w:r></w:p>`+
+      this.#field(this.options.minLevel,this.options.maxLevel);
+  }
+  /**
+   * Rich V6 contents block (slice 11): the same `TOC` field at the block's position, listing headings from
+   * `minLevel` to the block's `maxLevel`. With no listed heading it is one empty field paragraph, so Word can
+   * still fill it on update.
+   */
+  blockXml(maxLevel:number):string {
+    const max=Math.max(this.options.minLevel,Math.min(maxLevel,this.options.maxLevel));
+    if(!this.entries.some(entry=>entry.level<=max)){
+      const instruction=` TOC \\o "${this.options.minLevel}-${max}" \\h \\z \\u `;
+      return `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">${esc(instruction)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`;
+    }
+    return this.#field(this.options.minLevel,max);
+  }
+  #field(minLevel:number,maxLevel:number):string {
+    const instruction=` TOC \\o "${minLevel}-${maxLevel}" \\h \\z \\u `;
+    let out="";
+    this.entries.filter(entry=>entry.level<=maxLevel).forEach((entry,index)=>{
       const begin=index===0?`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">${esc(instruction)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`:"";
       out+=`<w:p><w:pPr><w:pStyle w:val="TOC${entry.level}"/></w:pPr>${begin}<w:hyperlink w:anchor="${escAttr(entry.bookmark)}" w:history="1"><w:r><w:t xml:space="preserve">${clean(entry.label)}</w:t></w:r></w:hyperlink></w:p>`;
     });
     return out+'<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
   }
 }
+// The heading itself already reports stripped controls; the entry shows breaks and tabs as spaces.
+const clean=(text:string)=>esc(text.replace(/[\t\n\r]/g," ").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g,""));

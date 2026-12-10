@@ -27,6 +27,7 @@ pub(crate) fn export_root(
     images: Option<&ImageUrls<'_>>,
 ) -> Outcome<String> {
     let mut writer = HtmlWriter::new(std::mem::take(budget), bookmarks, images);
+    writer.contents = contents_headings(nodes);
     let result = writer.blocks(nodes, 0).map(|blocks| blocks + &writer.notes_section());
     *budget = writer.budget;
     bounded(result?)
@@ -47,6 +48,53 @@ pub(crate) struct HtmlWriter<'a> {
     compact: usize,
     /// Footnote texts in output order; each marker's number is its position + 1.
     pub(crate) notes: Vec<String>,
+    /// V6 contents blocks: every heading of the exported tree, collected only when it holds a
+    /// contents block (headings then carry a navigation `id`).
+    contents: Option<Vec<ContentsHeading>>,
+}
+
+/// One heading a V6 contents block lists: level, bookmark name, block identity and plain text.
+struct ContentsHeading {
+    level: i64,
+    bookmark: Option<String>,
+    block: String,
+    text: String,
+}
+
+/// `contentsHeadings`: the headings of `nodes` in reading order when any contents block exists.
+fn contents_headings(nodes: &[Node]) -> Option<Vec<ContentsHeading>> {
+    fn has(nodes: &[Node]) -> bool {
+        nodes.iter().any(|node| match node {
+            Node::Element(e) => e.kind == "breditor/table-of-contents" || has(&e.children),
+            Node::Text(_) => false,
+        })
+    }
+    fn walk(nodes: &[Node], out: &mut Vec<ContentsHeading>) {
+        for node in nodes {
+            let Node::Element(e) = node else { continue };
+            if e.kind == "breditor/heading" {
+                if let (Some(level), Some(block)) = (
+                    integer_in(e.property("level"), 1, 6),
+                    e.property("block-id").and_then(Value::as_str),
+                ) {
+                    out.push(ContentsHeading {
+                        level,
+                        bookmark: e.property("bookmark").and_then(Value::as_str).map(str::to_owned),
+                        block: block.to_owned(),
+                        text: node.text().replace('\n', " "),
+                    });
+                }
+            } else {
+                walk(&e.children, out);
+            }
+        }
+    }
+    if !has(nodes) {
+        return None;
+    }
+    let mut out = Vec::new();
+    walk(nodes, &mut out);
+    Some(out)
 }
 
 /// `scriptResolved`: a run carrying both sub- and superscript exports as superscript only.
@@ -74,6 +122,7 @@ impl<'a> HtmlWriter<'a> {
             ordered: false,
             compact: 0,
             notes: Vec::new(),
+            contents: None,
         }
     }
     fn visit(&mut self) -> Outcome<()> {
@@ -312,6 +361,30 @@ impl<'a> HtmlWriter<'a> {
         }
         Ok(format!(" id=\"{BOOKMARK_ID_PREFIX}{}\"", a(name.as_str().unwrap_or_default())?))
     }
+    /// `<nav data-breditor-table-of-contents>`: one `<li>` per heading up to `max-level`.
+    fn contents(&self, node: &Element) -> Outcome<String> {
+        let max = integer_in(node.property("max-level"), 1, 6);
+        let attribute = max.map(|level| format!(" data-max-level=\"{level}\"")).unwrap_or_default();
+        let mut items = String::new();
+        for heading in self.contents.iter().flatten() {
+            if heading.level > max.unwrap_or(6) {
+                continue;
+            }
+            // A heading's bookmark anchor when bookmarks are exported, else its `toc-` id.
+            let target = match (&heading.bookmark, self.bookmarks) {
+                (Some(name), true) => format!("{BOOKMARK_ID_PREFIX}{name}"),
+                _ => format!("toc-{}", heading.block),
+            };
+            let _ = write!(
+                items,
+                "<li data-level=\"{}\"><a href=\"#{}\">{}</a></li>",
+                heading.level,
+                a(&target)?,
+                t(&heading.text)?
+            );
+        }
+        Ok(format!("<nav data-breditor-table-of-contents{attribute}><ol>{items}</ol></nav>"))
+    }
     fn layout(node: &Element) -> String {
         let mut style = vec!["white-space:pre-wrap".to_owned()];
         if let Some(align) = integer_in(node.property("block-align"), 1, 6) {
@@ -379,7 +452,14 @@ impl<'a> HtmlWriter<'a> {
                 let Some(rank) = integer_in(node.property("level"), 1, 6) else {
                     return fail(RichExportErrorCode::NativeAdmission);
                 };
-                let anchor = self.anchor(node)?;
+                let mut anchor = self.anchor(node)?;
+                // A document with a contents block gives every heading a navigation target.
+                if anchor.is_empty()
+                    && self.contents.is_some()
+                    && let Some(id) = node.property("block-id").and_then(Value::as_str)
+                {
+                    anchor = format!(" id=\"toc-{}\"", a(id)?);
+                }
                 let layout = Self::layout(node);
                 format!("<h{rank}{anchor}{layout}>{}</h{rank}>", self.inline(&node.children)?)
             }
@@ -428,6 +508,8 @@ impl<'a> HtmlWriter<'a> {
             "breditor/page-break" => {
                 "<div style=\"break-after:page;page-break-after:always\"></div>".to_owned()
             }
+            // V6: a contents block lists the current headings up to its `max-level`.
+            "breditor/table-of-contents" => self.contents(node)?,
             "breditor/bullet-list" => {
                 // A stored V6 marker always wins; otherwise the derived depth cycle.
                 let stored = node.property("bullet-style");

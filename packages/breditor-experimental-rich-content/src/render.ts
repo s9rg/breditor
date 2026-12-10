@@ -11,6 +11,7 @@ import {wrapImageLink} from "./image_link.js";
 import {createMentionChip,groupMentionRuns} from "./mention.js";
 import {requireRichMentionRenderer,richMentionChipPresentation,type RichMentionRenderer} from "./mention_presentation.js";
 import {createPageBreakElement,richPageBreakKind} from "./page_break.js";
+import {createTableOfContentsElement,richTableOfContentsKind} from "./table_of_contents.js";
 import {bookmarkAttributes,bookmarkNames,bookmarkOf,internalLinkAttributes,internalLinkOf} from "./bookmark.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {richTaskCheckLabel} from "./task_check_label.js";
@@ -207,6 +208,8 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   if(node.type==="breditor/image")return image(node);
   // V4 page break: a non-editable, node-selectable marker that forces a page break when printed.
   if(node.type===richPageBreakKind)return createPageBreakElement(document,node,chrome().text("pageBreakLabel"));
+  // V6 contents block: a non-editable, node-selectable list derived from the current headings.
+  if(node.type===richTableOfContentsKind)return createTableOfContentsElement(document,node,value.root,{label:chrome().text("tableOfContentsLabel"),empty:chrome().text("tableOfContentsEmpty")});
   if(node.type==="breditor/horizontal-rule"){
    const rule=document.createElement("hr");rule.contentEditable="false";rule.dataset["richBlock"]=id(node);rule.dataset["selectNode"]=id(node);return rule;
   }

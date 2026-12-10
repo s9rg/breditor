@@ -21,6 +21,8 @@ export interface InterchangeOwner {
   supportsTextLanguage?():boolean;
   /** Rich V6 slice 7: explicit per-run text direction. */
   supportsTextDirection?():boolean;
+  /** Rich V6 slice 11: the root-level contents block. */
+  supportsTableOfContents?():boolean;
   /** Rich V4 owners admit image links (`breditor/image-href`). Absent or false keeps the
    * original conversion: an `<a href>` around an `<img>` is dropped (an unsafe href still reports
    * `unsafe-link`), and `<figure><a><img></a></figure>` falls back with `block-structure`. */

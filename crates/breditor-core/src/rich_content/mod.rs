@@ -64,6 +64,7 @@ mod structural_drafts;
 pub(crate) mod table_caption;
 mod table_draft;
 mod table_geometry;
+pub(crate) mod table_of_contents;
 mod table_paste_draft;
 pub(crate) mod text_direction;
 pub(crate) mod text_language;
@@ -213,6 +214,11 @@ pub use standard_script_state_v1::{StandardScriptStateV1, inspect_standard_scrip
 pub use structural_drafts::{RichTaskItemDraft, RichTaskListDraft};
 pub use table_caption::RichTableCaptionError;
 pub use table_draft::TableDraft;
+pub use table_of_contents::{
+    RICH_TABLE_OF_CONTENTS_KIND, RICH_TABLE_OF_CONTENTS_LABEL_BYTES,
+    RICH_TABLE_OF_CONTENTS_MAX_ENTRIES, RichTableOfContentsEntry, RichTableOfContentsError,
+    table_of_contents_entries,
+};
 pub use table_paste_draft::{TableCellPasteDraft, TablePasteDraft, TablePasteMerge};
 pub use text_direction::{
     RICH_TEXT_DIRECTION_FORMAT, RICH_TEXT_DIRECTION_PROPERTY, RichTextDirection,

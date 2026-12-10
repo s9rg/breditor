@@ -297,6 +297,13 @@ impl CompiledSchema {
         matches!(self.rich_content_revision(), Some(6))
     }
 
+    /// Whether this exact language admits the root-level contents block (rich V6).
+    #[cfg(feature = "experimental-rich-content")]
+    #[must_use]
+    pub const fn supports_rich_table_of_contents(&self) -> bool {
+        matches!(self.rich_content_revision(), Some(6))
+    }
+
     /// Whether this exact language admits the explicit per-run text-direction format (rich V6).
     #[cfg(feature = "experimental-rich-content")]
     #[must_use]

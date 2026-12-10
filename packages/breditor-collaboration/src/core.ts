@@ -679,6 +679,14 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  supportsPageBreaks():boolean{return this.supportsSharedStructureV4();}
  wrapDetails(first:string,last:string,wrapper:string,summary:string,revision?:string):boolean{return this.dispatch(sharedStructureRequestV4(this,{kind:"wrap_details",data:{first,last,wrapper,summary,open:true}}),revision);}
  unwrapDetails(wrapper:string,revision?:string):boolean{return this.dispatch(sharedStructureRequestV4(this,{kind:"unwrap_details",data:{wrapper}}),revision);}
+ /** Rich V6 slice 11: the root-level contents block (`insert_table_of_contents` / `delete_table_of_contents`). */
+ supportsTableOfContents():boolean{return this.richLanguageVersion()===6&&this.#live().table_of_contents_version?.()==="1";}
+ /** Insert one contents block before `before` (append when null), listing headings up to `maxLevel` (all when omitted). */
+ insertTableOfContents(block:string,before:string|null,maxLevel?:number,revision?:string):boolean{
+  if(!this.supportsTableOfContents())throw new SharedEditorError("table_of_contents_unavailable","Use an explicitly selected native shared V6 owner");
+  if(maxLevel!==undefined&&!(Number.isInteger(maxLevel)&&maxLevel>=1&&maxLevel<=6))throw new SharedEditorError("table_of_contents_level","Contents level must be 1 to 6");
+  return this.dispatch({commands:[{kind:"insert_table_of_contents",data:{block,before,...(maxLevel===undefined?{}:{max_level:maxLevel})}}]},revision);
+ }
  insertPageBreak(block:string,before:string|null,revision?:string):boolean{return this.dispatch(sharedStructureRequestV4(this,{kind:"insert_page_break",data:{block,before}}),revision);}
  deletePageBreak(block:string,paragraph:string|null,revision?:string):boolean{return this.dispatch(sharedStructureRequestV4(this,{kind:"delete_page_break",data:{block,paragraph}}),revision);}
  addTableCaption(table:string,caption:string,revision?:string):boolean{return this.dispatch(sharedStructureRequestV4(this,{kind:"add_table_caption",data:{block:table,caption}}),revision);}
