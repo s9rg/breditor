@@ -29,6 +29,13 @@ function setList(ctx:SharedIntentContext,orderedList:boolean):void{
  const a=parent.children.findIndex(n=>n.kind==="element"&&id(n)===start.block),b=parent.children.findIndex(n=>n.kind==="element"&&id(n)===end.block),items=parent.children.slice(a,b+1).filter((n):n is ElementNode=>n.kind==="element"&&isText(n)).map(()=>ctx.allocate("item"));
  publish(ctx,[{kind:"wrap_list",data:{first:start.block,last:end.block,container:ctx.allocate("list"),items,style}}]);
 }
+/** List controls: a cross-parent range is available only when it plans as one dispatch. */
+function listEnabled(ctx:SharedIntentContext,orderedList:boolean):boolean{
+ if(!flowEnabled(ctx))return false;
+ const s=ctx.model.view.selection;if(s?.kind!=="text")return false;
+ if(listContext(ctx.model)||ctx.model.parents.get(s.anchor.block)===ctx.model.parents.get(s.focus.block))return true;
+ return crossParentListSteps(ctx.model,orderedList)!==null;
+}
 function newTable(ctx:SharedIntentContext):SharedNode{
  const columns=[{id:ctx.allocate("column"),width:160},{id:ctx.allocate("column"),width:160}];
  return {kind:"element",type:"breditor/table",entityId:null,properties:{"breditor/block-id":ctx.allocate("table-block"),"breditor/table-id":ctx.allocate("table"),"breditor/columns":columns,"breditor/merges":[],"breditor/retracted-merges":[]},children:[0,1].map(()=>({kind:"element",type:"breditor/table-row",entityId:null,properties:{"breditor/block-id":ctx.allocate("row-block"),"breditor/row-id":ctx.allocate("row")},children:columns.map(c=>({kind:"element",type:"breditor/table-cell",entityId:null,properties:{"breditor/block-id":ctx.allocate("cell"),"breditor/column-id":c.id,"breditor/header":false},children:[paragraph(ctx.allocate("p"))]}))}))};
@@ -44,8 +51,8 @@ const commonToolbar:readonly SharedCommonToolbarControl[]=[
    if(targets.length)publish(c,targets.map(block=>({kind:"set_heading",data:{block,level}})));
   },
  })),
- {id:"bullet",label:"Bullet list",enabled:flowEnabled,run:c=>setList(c,false)},
- {id:"numbered",label:"Numbered list",enabled:flowEnabled,run:c=>setList(c,true)},
+ {id:"bullet",label:"Bullet list",enabled:c=>listEnabled(c,false),run:c=>setList(c,false)},
+ {id:"numbered",label:"Numbered list",enabled:c=>listEnabled(c,true),run:c=>setList(c,true)},
  {id:"unlist",label:"Remove list",enabled:c=>!!listContext(c.model),run:c=>{const l=listContext(c.model)!;publish(c,[{kind:"unwrap_list",data:{container:id(l.list)}}]);}},
  {id:"indent",label:"Indent",enabled:c=>(listContext(c.model)?.first??0)>0,run:c=>{const l=listContext(c.model)!,prior=l.items[l.first-1]!,nested=prior.children.find(n=>n.kind==="element"&&(n.type==="breditor/bullet-list"||n.type==="breditor/ordered-list"));publish(c,[{kind:"indent_list_items",data:{container:id(l.list),first:id(l.items[l.first]!),last:id(l.items[l.last]!),new_nested:nested?null:{block:c.allocate("nested"),style:l.list.type==="breditor/ordered-list"?{kind:"ordered",start:1}:{kind:"bullet"}}}}]);}},
  {id:"outdent",label:"Outdent",enabled:c=>!!listContext(c.model),run:c=>{const l=listContext(c.model)!,parent=c.model.parents.get(id(l.list));publish(c,[{kind:"outdent_list_items",data:{container:id(l.list),first:id(l.items[l.first]!),last:id(l.items[l.last]!),fresh_tail:parent?.type!=="breditor/list-item"&&l.last<l.items.length-1?c.allocate("list-tail"):null}}]);}},

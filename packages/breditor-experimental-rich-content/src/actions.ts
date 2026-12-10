@@ -192,6 +192,15 @@ const flowTextEnabled=(context:IntentContext):boolean=>{
  }
  return true;
 };
+/** List controls: a cross-parent range is available only when it plans and the runtime can run the plan. */
+const listEnabled=(context:IntentContext,ordered:boolean):boolean=>{
+ if(!flowTextEnabled(context))return false;
+ const value=context.model,selection=value.view.selection;if(selection?.kind!=="text")return false;
+ if(value.parents.get(selection.anchor.block)===value.parents.get(selection.focus.block))return true;
+ if(listContext(value))return true;
+ const steps=crossParentListSteps(value,ordered);
+ return !!steps&&(steps.length===1||context.core?.supportsCommandGroupLists?.()===true);
+};
 const anyTextEnabled=(context:IntentContext):boolean=>context.model.view.selection?.kind==="text";
 // A V4 section summary keeps its kind: heading/paragraph conversion is unavailable there.
 // A V6 document title keeps its kind too.
@@ -234,8 +243,8 @@ const commonToolbar:readonly Omit<ToolbarControl<RichSelectionPolicy>,"owner">[]
  {id:"bold",label:"Bold",enabled:textEnabled,command:bold},
  {id:"heading",label:"Heading 2",enabled:c=>isMultiBlockKindRange(c.model,c.rangeEditing==="general-v1")?blockKindCommand(c,2)!==null:headingEnabled(c),command:c=>blockKindCommand(c,2)},
  {id:"paragraph",label:"Paragraph",enabled:c=>isMultiBlockKindRange(c.model,c.rangeEditing==="general-v1")?blockKindCommand(c,null)!==null:blockKindEnabled(c),command:c=>blockKindCommand(c,null)},
- {id:"bullet",label:"Bullet list",enabled:flowTextEnabled,command:c=>listCommand(c,null)},
- {id:"numbered",label:"Numbered list",enabled:flowTextEnabled,command:c=>listCommand(c,1)},
+ {id:"bullet",label:"Bullet list",enabled:c=>listEnabled(c,false),command:c=>listCommand(c,null)},
+ {id:"numbered",label:"Numbered list",enabled:c=>listEnabled(c,true),command:c=>listCommand(c,1)},
  {id:"unlist",label:"Remove list",enabled:c=>listContext(c.model)!==undefined,command:c=>{const list=listContext(c.model);return list?{kind:"unwrapList",data:{list:id(list.list)}}:null;}},
  {id:"indent",label:"Indent",enabled:c=>(listContext(c.model)?.first??0)>0,command:c=>{const list=listContext(c.model);if(!list)return null;const previous=list.items[list.first-1],last=previous?.children[previous.children.length-1],kind=list.list.type,start=kind==="breditor/ordered-list"?Number(property(list.list,"start"))+list.first:null;return {kind:"indentListItems",data:{container:id(list.list),first:id(list.items[list.first]!),last:id(list.items[list.last]!),nested:last?.kind==="element"&&last.type===kind?null:{block:c.allocate("list"),start}}};}},
  {id:"outdent",label:"Outdent",enabled:c=>listContext(c.model)!==undefined,command:c=>{const list=listContext(c.model);return list?{kind:"outdentListItems",data:{container:id(list.list),first:id(list.items[list.first]!),last:id(list.items[list.last]!),tail:list.first>0&&list.last<list.items.length-1?c.allocate("list"):null}}:null;}},
