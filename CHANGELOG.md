@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Convert a text range across different parents to one list kind with Bullet
+  list or Numbered list, as one Undo step locally and in shared editors. Real
+  clipboard paste over Select All and full keyboard ranges is now browser-tested.
+  [Select All](docs/SELECT_ALL.md)
 - Rich language V6 contents block (slice 11): a root-level
   `breditor/table-of-contents` block with an optional `max-level` lists the
   current headings (entries are derived, never stored) and navigates to them.

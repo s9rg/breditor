@@ -1,3 +1,4 @@
+import {crossParentListSteps} from "./range_list_kind.js";
 import {isStructuralRichLanguage} from "./rich_language.js";
 // Browser command preparation only. The Rust owner checks and commits each complete semantic action.
 import type {FlowPosition,FormatLiteral,RichCell,RichCommand,RichCoreEditor,RichSelection,TableCellDraft,TableDraft} from "./core.js";
@@ -163,7 +164,15 @@ function listCommand(context:IntentContext,start:number|null):RichCommand|null {
  const selection=context.model.view.selection;if(selection?.kind!=="text")return null;
  const value=context.model,aIndex=value.textBlocks.findIndex(node=>id(node)===selection.anchor.block),fIndex=value.textBlocks.findIndex(node=>id(node)===selection.focus.block);
  const first=aIndex<=fIndex?selection.anchor.block:selection.focus.block,last=aIndex<=fIndex?selection.focus.block:selection.anchor.block,parent=value.parents.get(first);
- if(!parent||parent!==value.parents.get(last))return null;
+ if(!parent)return null;
+ // Endpoints in different parents: every covered prose block joins a list of this kind, as one native group.
+ if(parent!==value.parents.get(last)){
+  const steps=crossParentListSteps(value,start!==null);
+  if(!steps||steps.length>1&&context.core?.supportsCommandGroupLists?.()!==true)return null;
+  const commands=steps.map(step=>step.kind==="setKind"?{kind:"setListKind" as const,data:{list:step.list,start}}
+   :{kind:"wrapList" as const,data:{first:step.first,last:step.last,container:context.allocate("list"),items:Array.from({length:step.items},()=>context.allocate("item")),start}});
+  return commands.length===1?commands[0]!:{kind:"commandGroup",data:{commands}};
+ }
  const begin=parent.children.findIndex(node=>node.kind==="element"&&id(node)===first),end=parent.children.findIndex(node=>node.kind==="element"&&id(node)===last);
  const heads=parent.children.slice(begin,end+1).filter((node):node is ElementNode=>node.kind==="element"&&isProse(node));
  return {kind:"wrapList",data:{first,last,container:context.allocate("list"),items:heads.map(()=>context.allocate("item")),start}};
@@ -183,6 +192,15 @@ const flowTextEnabled=(context:IntentContext):boolean=>{
   if(parent?.type==="breditor/image"||parent?.type==="breditor/table"||parent?.type==="breditor/task-item"&&parent.children[0]===node||node&&(isSummary(node)||isTitle(node)))return false;
  }
  return true;
+};
+/** List controls: a cross-parent range is available only when it plans and the runtime can run the plan. */
+const listEnabled=(context:IntentContext,ordered:boolean):boolean=>{
+ if(!flowTextEnabled(context))return false;
+ const value=context.model,selection=value.view.selection;if(selection?.kind!=="text")return false;
+ if(value.parents.get(selection.anchor.block)===value.parents.get(selection.focus.block))return true;
+ if(listContext(value))return true;
+ const steps=crossParentListSteps(value,ordered);
+ return !!steps&&(steps.length===1||context.core?.supportsCommandGroupLists?.()===true);
 };
 const anyTextEnabled=(context:IntentContext):boolean=>context.model.view.selection?.kind==="text";
 // A V4 section summary keeps its kind: heading/paragraph conversion is unavailable there.
@@ -226,8 +244,8 @@ const commonToolbar:readonly Omit<ToolbarControl<RichSelectionPolicy>,"owner">[]
  {id:"bold",label:"Bold",enabled:textEnabled,command:bold},
  {id:"heading",label:"Heading 2",enabled:c=>isMultiBlockKindRange(c.model,c.rangeEditing==="general-v1")?blockKindCommand(c,2)!==null:headingEnabled(c),command:c=>blockKindCommand(c,2)},
  {id:"paragraph",label:"Paragraph",enabled:c=>isMultiBlockKindRange(c.model,c.rangeEditing==="general-v1")?blockKindCommand(c,null)!==null:blockKindEnabled(c),command:c=>blockKindCommand(c,null)},
- {id:"bullet",label:"Bullet list",enabled:flowTextEnabled,command:c=>listCommand(c,null)},
- {id:"numbered",label:"Numbered list",enabled:flowTextEnabled,command:c=>listCommand(c,1)},
+ {id:"bullet",label:"Bullet list",enabled:c=>listEnabled(c,false),command:c=>listCommand(c,null)},
+ {id:"numbered",label:"Numbered list",enabled:c=>listEnabled(c,true),command:c=>listCommand(c,1)},
  {id:"unlist",label:"Remove list",enabled:c=>listContext(c.model)!==undefined,command:c=>{const list=listContext(c.model);return list?{kind:"unwrapList",data:{list:id(list.list)}}:null;}},
  {id:"indent",label:"Indent",enabled:c=>(listContext(c.model)?.first??0)>0,command:c=>{const list=listContext(c.model);if(!list)return null;const previous=list.items[list.first-1],last=previous?.children[previous.children.length-1],kind=list.list.type,start=kind==="breditor/ordered-list"?Number(property(list.list,"start"))+list.first:null;return {kind:"indentListItems",data:{container:id(list.list),first:id(list.items[list.first]!),last:id(list.items[list.last]!),nested:last?.kind==="element"&&last.type===kind?null:{block:c.allocate("list"),start}}};}},
  {id:"outdent",label:"Outdent",enabled:c=>listContext(c.model)!==undefined,command:c=>{const list=listContext(c.model);return list?{kind:"outdentListItems",data:{container:id(list.list),first:id(list.items[list.first]!),last:id(list.items[list.last]!),tail:list.first>0&&list.last<list.items.length-1?c.allocate("list"):null}}:null;}},

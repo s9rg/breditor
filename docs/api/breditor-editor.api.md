@@ -6581,6 +6581,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsFootnotes?(): boolean;
     supportsTriggerComposite?(): boolean;
     supportsCommandGroup?(): boolean;
+    supportsCommandGroupLists?(): boolean;
     supportsTableCaptions?(): boolean;
     supportsPageBreaks?(): boolean;
     supportsTableOfContents?(): boolean;
@@ -24946,7 +24947,7 @@ interface RichCheckedImageUrlPolicy extends RichImageUrlFetchPolicy {
 ### RichCommandGroupKind
 
 ```ts
-type RichCommandGroupKind = "replaceTextRange" | "replaceGeneralRangePlainText" | "setInlineFormat" | "changeInlineFormats" | "setHeading" | "insertBlocks" | "replaceBlocks" | "moveBlock";
+type RichCommandGroupKind = "replaceTextRange" | "replaceGeneralRangePlainText" | "setInlineFormat" | "changeInlineFormats" | "setHeading" | "insertBlocks" | "replaceBlocks" | "moveBlock" | "wrapList" | "setListKind";
 ```
 
 ### RichCommandGroupStep

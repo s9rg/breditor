@@ -29,7 +29,7 @@ export type RichSelectionFormatChange={kind:"set"|"remove";formatsJson:string}|{
 export type RichTriggerCompositeKind="setHeading"|"setCodeBlock"|"wrapList"|"setListKind"|"wrapTaskList"|"wrapBlockquote"|"wrapDetails"|"insertHorizontalRule"|"insertTable"|"insertBlocks"|"insertPageBreak"|"insertTableOfContents";
 export type RichTriggerCompositeCommand=Extract<RichCommand,{kind:RichTriggerCompositeKind}>;
 /** Step kinds admitted by `commandGroup` (text range, inline format and block-identity flow commands). */
-export type RichCommandGroupKind="replaceTextRange"|"replaceGeneralRangePlainText"|"setInlineFormat"|"changeInlineFormats"|"setHeading"|"insertBlocks"|"replaceBlocks"|"moveBlock";
+export type RichCommandGroupKind="replaceTextRange"|"replaceGeneralRangePlainText"|"setInlineFormat"|"changeInlineFormats"|"setHeading"|"insertBlocks"|"replaceBlocks"|"moveBlock"|"wrapList"|"setListKind";
 export type RichCommandGroupStep=Extract<RichCommand,{kind:RichCommandGroupKind}>;
 export type RichCommand =
  |{kind:"replaceGeneralRangeText";data:{selection:Extract<RichSelection,{kind:"text"}>;runs:readonly {text:string;formatsJson:string}[];prefix:string}}

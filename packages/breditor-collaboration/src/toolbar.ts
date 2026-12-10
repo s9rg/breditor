@@ -1,4 +1,4 @@
-import {id,isText,property,sourceCell,selectedImage,selectedTable,isMultiBlockKindRange,rangeBlockKindTargets,type ElementNode} from "@breditor/experimental-rich-content/rendering";
+import {id,isText,property,sourceCell,selectedImage,selectedTable,isMultiBlockKindRange,rangeBlockKindTargets,crossParentListSteps,type ElementNode} from "@breditor/experimental-rich-content/rendering";
 import {bold,caret,cellBlock,imageNode,listContext,ordered,paragraph,positionAfter,publish,removeSelection,type SharedIntentContext,type SharedCommonToolbarControl,type SharedToolbarControl} from "./actions.js";
 import type {SharedCommand,SharedNode,RichCell,SharedSelectionPolicy} from "./types.js";
 const table=(ctx:SharedIntentContext)=>selectedTable(ctx.model),image=(ctx:SharedIntentContext)=>selectedImage(ctx.model);
@@ -18,9 +18,23 @@ function blockKindTargets(ctx:SharedIntentContext,level:number|null):readonly st
 }
 function setList(ctx:SharedIntentContext,orderedList:boolean):void{
  const list=listContext(ctx.model),style=orderedList?{kind:"ordered" as const,start:1}:{kind:"bullet" as const};if(list){publish(ctx,[{kind:"set_list_kind",data:{container:id(list.list),style}}]);return;}
- const s=ctx.model.view.selection;if(s?.kind!=="text")return;const[start,end]=ordered(ctx.model,s),parent=ctx.model.parents.get(start.block);if(!parent||ctx.model.parents.get(end.block)!==parent)throw Error("List wrapping requires sibling flow blocks");
+ const s=ctx.model.view.selection;if(s?.kind!=="text")return;const[start,end]=ordered(ctx.model,s),parent=ctx.model.parents.get(start.block);if(!parent)return;
+ // Endpoints in different parents: every covered prose block joins a list of this kind, as one shared dispatch.
+ if(ctx.model.parents.get(end.block)!==parent){
+  const steps=crossParentListSteps(ctx.model,orderedList);if(!steps)throw Error("This range cannot be converted to one list kind");
+  publish(ctx,steps.map(step=>step.kind==="setKind"?{kind:"set_list_kind",data:{container:step.list,style}}
+   :{kind:"wrap_list",data:{first:step.first,last:step.last,container:ctx.allocate("list"),items:Array.from({length:step.items},()=>ctx.allocate("item")),style}}));
+  return;
+ }
  const a=parent.children.findIndex(n=>n.kind==="element"&&id(n)===start.block),b=parent.children.findIndex(n=>n.kind==="element"&&id(n)===end.block),items=parent.children.slice(a,b+1).filter((n):n is ElementNode=>n.kind==="element"&&isText(n)).map(()=>ctx.allocate("item"));
  publish(ctx,[{kind:"wrap_list",data:{first:start.block,last:end.block,container:ctx.allocate("list"),items,style}}]);
+}
+/** List controls: a cross-parent range is available only when it plans as one dispatch. */
+function listEnabled(ctx:SharedIntentContext,orderedList:boolean):boolean{
+ if(!flowEnabled(ctx))return false;
+ const s=ctx.model.view.selection;if(s?.kind!=="text")return false;
+ if(listContext(ctx.model)||ctx.model.parents.get(s.anchor.block)===ctx.model.parents.get(s.focus.block))return true;
+ return crossParentListSteps(ctx.model,orderedList)!==null;
 }
 function newTable(ctx:SharedIntentContext):SharedNode{
  const columns=[{id:ctx.allocate("column"),width:160},{id:ctx.allocate("column"),width:160}];
@@ -37,8 +51,8 @@ const commonToolbar:readonly SharedCommonToolbarControl[]=[
    if(targets.length)publish(c,targets.map(block=>({kind:"set_heading",data:{block,level}})));
   },
  })),
- {id:"bullet",label:"Bullet list",enabled:flowEnabled,run:c=>setList(c,false)},
- {id:"numbered",label:"Numbered list",enabled:flowEnabled,run:c=>setList(c,true)},
+ {id:"bullet",label:"Bullet list",enabled:c=>listEnabled(c,false),run:c=>setList(c,false)},
+ {id:"numbered",label:"Numbered list",enabled:c=>listEnabled(c,true),run:c=>setList(c,true)},
  {id:"unlist",label:"Remove list",enabled:c=>!!listContext(c.model),run:c=>{const l=listContext(c.model)!;publish(c,[{kind:"unwrap_list",data:{container:id(l.list)}}]);}},
  {id:"indent",label:"Indent",enabled:c=>(listContext(c.model)?.first??0)>0,run:c=>{const l=listContext(c.model)!,prior=l.items[l.first-1]!,nested=prior.children.find(n=>n.kind==="element"&&(n.type==="breditor/bullet-list"||n.type==="breditor/ordered-list"));publish(c,[{kind:"indent_list_items",data:{container:id(l.list),first:id(l.items[l.first]!),last:id(l.items[l.last]!),new_nested:nested?null:{block:c.allocate("nested"),style:l.list.type==="breditor/ordered-list"?{kind:"ordered",start:1}:{kind:"bullet"}}}}]);}},
  {id:"outdent",label:"Outdent",enabled:c=>!!listContext(c.model),run:c=>{const l=listContext(c.model)!,parent=c.model.parents.get(id(l.list));publish(c,[{kind:"outdent_list_items",data:{container:id(l.list),first:id(l.items[l.first]!),last:id(l.items[l.last]!),fresh_tail:parent?.type!=="breditor/list-item"&&l.last<l.items.length-1?c.allocate("list-tail"):null}}]);}},

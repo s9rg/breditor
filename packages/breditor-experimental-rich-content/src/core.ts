@@ -229,6 +229,8 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   supportsTriggerComposite?():boolean;
   /** Native `commandGroup` (several commands as one Undo step); an older owner may omit it. */
   supportsCommandGroup?():boolean;
+  /** `commandGroup` also admits `wrapList` and `setListKind` steps (cross-parent list conversion). */
+  supportsCommandGroupLists?():boolean;
   /** Rich V4 table captions (`addTableCaption`, `removeTableCaption`); an older owner may omit it. */
   supportsTableCaptions?():boolean;
   /** Rich V4 root-level page breaks (`insertPageBreak`, `deletePageBreak`); an older owner may omit it. */
