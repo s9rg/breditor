@@ -117,6 +117,9 @@ export function boundaryDelete(context:IntentContext,backward:boolean):RichComma
   // V6: Backspace at the start of the first item inside a skip item outdents it (no join upward).
   const outer=value.parents.get(id(list.list));
   if(backward&&list.first===0&&list.list.type!=="breditor/task-list"&&outer&&isSkipItem(outer))return commonToolbar.find(control=>control.id==="outdent")!.command(context);
+  // A previous skip item has no head to join: Backspace moves to the end of its last text instead.
+  const prior=backward?list.items[list.first-1]:undefined;
+  if(prior&&isSkipItem(prior)){const end=lastTextBlock(prior);return end?caretAt(id(end),text(end).length,"before"):null;}
   const current=list.first,other=backward?current-1:current+1;
   const a=list.items[Math.min(current,other)],b=list.items[Math.max(current,other)];
   return a&&b?{kind:list.list.type==="breditor/task-list"?"joinTaskItems":"joinListItems",data:{container:id(list.list),left:id(a),right:id(b)}}:null;
@@ -291,3 +294,9 @@ export function listTab(context:IntentContext,backward:boolean):RichCommand|null
 }
 /** Same controls with an explicit extended context; never cast an extended owner to an old view. */
 export function defaultToolbarFor<P extends RichSelectionPolicy>():readonly ToolbarControl<P>[]{return commonToolbar;}
+
+/** The last text block inside a node, in document order (for a skip item: its deepest last item's text). */
+function lastTextBlock(node:ElementNode):ElementNode|undefined{
+ for(let i=node.children.length-1;i>=0;i--){const child=node.children[i];if(child?.kind!=="element")continue;if(isText(child))return child;const found=lastTextBlock(child);if(found)return found;}
+ return undefined;
+}

@@ -100,6 +100,15 @@ export function boundaryDelete(ctx:SharedIntentContext,backward:boolean):boolean
  // Multi-block item: Backspace in an empty leading block keeps it as a later block of the previous item.
  const merge=backward?multiBlockListBackspace(ctx.model):undefined;if(merge){publish(ctx,[{kind:"join_list_items",data:{...merge,blocks:true}}],caret(id(node)));return true;}
  const task=taskContext(ctx.model);if(task&&parent.type==="breditor/task-item"&&parent.children[0]===node){const index=task.first,other=index+(backward?-1:1),left=task.items[Math.min(index,other)],right=task.items[Math.max(index,other)];if(left&&right){publish(ctx,[{kind:"join_task_items",data:{container:id(task.container),left:id(left),right:id(right)}}]);return true;}return false;}
+ // V6: a previous skip item has no head to join: Backspace moves to the end of its last text instead.
+ {const list=listContext(ctx.model);if(backward&&list&&parent.type==="breditor/list-item"&&parent.children[0]===node){
+  const prior=list.items[list.first-1],only=prior?.children.length===1?prior.children[0]:undefined;
+  if(prior&&only?.kind==="element"&&(only.type==="breditor/bullet-list"||only.type==="breditor/ordered-list")){
+   const last=(n:ElementNode):ElementNode|undefined=>{for(let i=n.children.length-1;i>=0;i--){const c=n.children[i];if(c?.kind!=="element")continue;if(isText(c))return c;const f=last(c);if(f)return f;}return undefined;};
+   const end=last(prior);if(end){const point={block:id(end),offset:String(text(end).length),affinity:"before" as const};ctx.core.select({kind:"text",anchor:point,focus:{...point}},ctx.revision);}
+   return true;
+  }
+ }}
  // V6: Backspace at the start of the first item inside a skip item outdents it (no join upward).
  const skipList=listContext(ctx.model),skipOwner=skipList?ctx.model.parents.get(id(skipList.list)):undefined;
  if(backward&&skipList&&skipList.first===0&&parent.type==="breditor/list-item"&&parent.children[0]===node&&skipOwner?.type==="breditor/list-item"&&skipOwner.children.length===1){

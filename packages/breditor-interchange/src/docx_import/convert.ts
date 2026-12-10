@@ -176,6 +176,13 @@ export class DocxConverter {
       merged.push(child);
     }
     node.children=merged;
+    // A skip wrapper that later content reached (a second list, a continuation paragraph) is no longer
+    // a skip item: it gets an empty head, as an older language's gap does.
+    if(node.type==="breditor/list-item"){
+      const first=merged[0],headed=first?.kind==="element"&&(first.type==="breditor/paragraph"||first.type==="breditor/heading");
+      const skip=merged.length===1&&first?.kind==="element"&&(first.type==="breditor/bullet-list"||first.type==="breditor/ordered-list");
+      if(!headed&&!skip){this.losses.add("block-structure");merged.unshift(element(this.b,"paragraph"));}
+    }
   }
   #flow(nodes:readonly XmlElement[],inTable:boolean):Item[] {
     const items:Item[]=[];
@@ -742,7 +749,7 @@ export class DocxConverter {
   }
   #lists(items:Item[],inTable:boolean):Element[] {
     const out:Element[]=[];
-    interface Open {level:number;list:Element;item:Element;numId:number;abstractId:string;kind:string;next:number|null;prev:number|null;indent:number;reversed:boolean;legal:boolean}
+    interface Open {level:number;list:Element;item:Element;numId:number;abstractId:string;kind:string;next:number|null;prev:number|null;indent:number;reversed:boolean;legal:boolean;skipWrapper?:boolean}
     const stack:Open[]=[];
     for(const item of items){
       const info=item.list;
@@ -755,7 +762,7 @@ export class DocxConverter {
         // ordinary new list, as before.
         let itemValue:number|undefined;
         if(top&&top.level===info.ilvl){
-          const sameKind=top.kind===shape.kind&&(shape.kind==="breditor/task-list"||shape.kind==="breditor/bullet-list"&&top.numId===info.numId||
+          const sameKind=top.kind===shape.kind&&(shape.kind==="breditor/task-list"||shape.kind==="breditor/bullet-list"&&(top.numId===info.numId||top.skipWrapper===true&&top.abstractId===info.resolved.abstractId)||
             shape.ordered&&(top.numId===info.numId||top.abstractId===info.resolved.abstractId));
           const same=sameKind&&(!shape.ordered||number===top.next||this.#reverses(top,number));
           if(!same&&sameKind&&shape.ordered&&this.options.capabilities.listMarkers===true&&!top.reversed&&top.numId!==info.numId&&number!==null&&number>1&&top.list.properties["breditor/list-style"]===shape.style)itemValue=number;
@@ -793,12 +800,18 @@ export class DocxConverter {
           if(inTable)this.#cellBulletGlyphs.set(list,glyph);
           else this.#bulletGlyph(list,glyph,stack.length);
         }
-        let placed:Element=list;
+        // Skipped levels, outermost first. Each wrapper stays open so a later shallower paragraph of the same
+        // bullet list continues it. An ordered wrapper never continues: Word does not count the missing
+        // paragraph, so the next shallower item starts a new list with Word's own number.
+        let holder:Element|undefined=parent?.item;
+        const firstLevel=parent?parent.level+1:0;
         for(let i=0;i<skips;i++){
-          const wrapper=shape.kind==="breditor/ordered-list"?{"breditor/start":1}:{};
-          placed=element(this.b,shape.kind.slice("breditor/".length),[element(this.b,"list-item",[placed])],wrapper);
+          const skip=element(this.b,"list-item",[]),wrapper=element(this.b,shape.kind.slice("breditor/".length),[skip],shape.kind==="breditor/ordered-list"?{"breditor/start":1}:{});
+          if(holder)holder.children.push(wrapper);else out.push(wrapper);
+          stack.push({level:firstLevel+i,list:wrapper,item:skip,numId:info.numId,abstractId:info.resolved.abstractId,kind:shape.kind,next:null,prev:null,indent:720*(firstLevel+i+1),reversed:false,legal:false,skipWrapper:true});
+          holder=skip;
         }
-        if(parent)parent.item.children.push(placed);else out.push(placed);
+        if(holder)holder.children.push(list);else out.push(list);
         stack.push({level:info.ilvl,list,item:listItem,numId:info.numId,abstractId:info.resolved.abstractId,kind:shape.kind,next:number===null?null:number+1,prev:number,indent:info.resolved.level.indent??720*(info.ilvl+1),reversed:false,legal:shape.legal===true});
         continue;
       }

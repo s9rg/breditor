@@ -219,3 +219,39 @@ fn export_hides_the_skip_marker_and_markdown_keeps_html() -> Result {
     assert!(markdown.losses.iter().any(|loss| loss.code == "markdown-feature"));
     Ok(())
 }
+
+#[test]
+fn a_range_delete_or_copy_over_part_of_a_skip_item_keeps_the_skip_item() -> Result {
+    use breditor_core::rich_content::{RichClipboardFragment, RichSelection};
+    let c = context(6)?;
+    let deep = ordered("deep", vec![text_item("a"), text_item("c")]);
+    let raw = root(vec![
+        fixture::paragraph("intro", "Intro"),
+        ordered("num", vec![item("s", vec![deep]), text_item("b")]),
+    ]);
+    let point = |block: &str, offset: u64| -> Result<RichTextPoint> {
+        Ok(RichTextPoint::new(id(block)?, TextOffset::try_new(offset)?, Affinity::After))
+    };
+    // From the intro into the skip item's first nested item.
+    let range =
+        RichSelectionKind::TextRange { anchor: point("intro", 2)?, focus: point("a-p", 1)? };
+    let document = admit(&c, &raw)?;
+    let copy = RichClipboardFragment::copy_general_selection(
+        &c,
+        &document,
+        &RichSelection::try_new(&document, range.clone())?,
+    )?
+    .ok_or("copy")?;
+    let copied = encode(&c, copy.document())?;
+    let list = &copied["children"][1];
+    assert_eq!(list["children"][0]["children"].as_array().map(Vec::len), Some(1), "{copied}");
+    assert_eq!(list["children"][0]["children"][0]["type"], "breditor/ordered-list");
+    let mut a = session(&c, &raw)?;
+    a.replace_general_range_plain_text(&a.snapshot(), &range, "", &[])?;
+    let after = encode(&c, a.state().document())?;
+    let skip = &after["children"][1]["children"][0];
+    assert_eq!(skip["properties"]["breditor/block-id"], "s", "{after}");
+    assert_eq!(skip["children"].as_array().map(Vec::len), Some(1), "{after}");
+    assert_eq!(skip["children"][0]["type"], "breditor/ordered-list");
+    Ok(())
+}

@@ -36,6 +36,8 @@ describe("rich V6 skip items: HTML and Markdown",()=>{
   expect(rootOf(back).children.map(shape)).toEqual([{type:"ordered-list",items:[{skip:{type:"ordered-list",items:[["a"]]}},["b"]]}]);
   const old=createRichInterchange(owner(false)).importHtml(html.value);
   expect(rootOf(old).children.map(shape)).toEqual([{type:"ordered-list",items:[["",{type:"ordered-list",items:[["a"]]}],["b"]]}]);
+  // A plain <li> holding only a list still draws its marker: it keeps an empty head.
+  expect(rootOf(createRichInterchange(owner(true)).importHtml("<ul><li><ul><li>a</li></ul></li></ul>")).children.map(shape)).toEqual([{type:"bullet-list",items:[["",{type:"bullet-list",items:[["a"]]}]]}]);
   // A list placed directly in a list before any item (Google Docs, Cocoa) is a skip item too.
   const direct=createRichInterchange(owner(true)).importHtml("<ul><ul><li>a</li></ul><li>b</li></ul>");
   expect(codes(direct)).toEqual({});
@@ -58,6 +60,10 @@ describe("rich V6 skip items: DOCX",()=>{
   const staged=stagingOwner();(staged.owner as {supportsSkipItems?:()=>boolean}).supportsSkipItems=()=>true;
   const back=await importDocx(staged.owner,word.value);
   expect(rootOf(back).children.map(shape)[0]).toEqual({type:"ordered-list",items:[{skip:{type:"ordered-list",items:[["a"]]}}]});
+  // A later shallower bullet paragraph of the same Word list continues the skip wrapper's list.
+  const bullets=exportDocx(JSON.stringify({format:"breditor/document",formatVersion:2,root:{...skipped,children:[el("bullet-list","bul",[el("list-item","s",[el("bullet-list","deep",[item("a")])]),item("b")])]}}));
+  if(!bullets.ok)throw Error(bullets.error);
+  expect(rootOf(await importDocx(staged.owner,bullets.value)).children.map(shape)).toEqual([{type:"bullet-list",items:[{skip:{type:"bullet-list",items:[["a"]]}},["b"]]}]);
   const old=await importDocx(stagingOwner().owner,word.value);
   expect(codes(old)).toMatchObject({"block-structure":1});
  });

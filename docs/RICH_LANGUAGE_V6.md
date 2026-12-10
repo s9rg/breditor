@@ -129,8 +129,12 @@ commands and report its interchange values as losses, as they do today.
   holds a caret.
 - Indenting the first item of a list wraps it into a fresh skip item, and an
   outdent that empties a skip item removes it. Each is one exact Undo step.
-  Backspace at the start of the first item inside a skip item outdents it. A
-  range delete or copy that keeps a skip item's one list keeps the skip item.
+  Backspace at the start of the first item inside a skip item outdents it, and
+  Backspace at the start of an item after a skip item moves to the end of the
+  skip item's last text (a skip item has no head to join). WebKit fires no
+  `beforeinput` for Backspace at the very start of a document, so there the
+  outdent is Shift+Tab. A range delete or copy that keeps a skip item's one
+  list keeps the skip item.
 - Rust `IndentListItems::capture_into_skip_item`; Wasm and JavaScript
   `indentListItems {…, skipItem}`, `skipItemVersion()` and
   `supportsSkipItems()`; descriptor `skipItemVersion: 1`. The editors' Indent
@@ -143,11 +147,13 @@ commands and report its interchange values as losses, as they do today.
   empty derived head.
 - Interchange: HTML `<li style="list-style-type:none"><ol>…` both ways (Rust
   and TypeScript byte-identical, `v6-skip-items` golden), including a list
-  placed directly in a list before any item. Markdown reports
+  placed directly in a list before any item. A plain `<li>` holding only a list
+  still draws its marker, so it keeps an empty head. Markdown reports
   `markdown-feature` and falls back to HTML. DOCX writes no paragraph for the
   skip item, so the deeper item's `w:ilvl` jumps; later items of an ordered
   list are renumbered by Word (`list-numbering`). DOCX import turns an `w:ilvl`
-  jump into skip items.
+  jump into skip items; a later shallower paragraph of the same bullet list
+  continues the skipped level's list.
 
 ### 4. Table and cell presentation
 

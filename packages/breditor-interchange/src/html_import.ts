@@ -775,8 +775,9 @@ export class HtmlConversion {
       if(!current||current.type!==`breditor/${kind}`){current=element(this.b,kind,[],ordered&&!task?listProps():task?{}:{...bulletProps});output.push(current);}
       if(task&&ordered)this.b.loss("list-numbering");
       const body=this.flow(child.childNodes,this.style(child,state,marker?.source==="docs-role"?taskRoleAttributes:undefined),insideTable);
-      // Rich V6: an item whose only content is one nested list is a skip item (a level with no item).
-      const skip=this.capabilities.skipItems===true&&!task&&body.length===1&&(body[0]!.type==="breditor/bullet-list"||body[0]!.type==="breditor/ordered-list");
+      // Rich V6: an item that draws no marker of its own (`list-style-type:none`) and holds only one nested
+      // list is a skip item (a level with no item). A plain `<li><ul>` still shows its marker: it keeps an empty head.
+      const skip=this.capabilities.skipItems===true&&!task&&this.#markerNone(child,listNone)&&body.length===1&&(body[0]!.type==="breditor/bullet-list"||body[0]!.type==="breditor/ordered-list");
       if(!skip&&(!body.length||!['breditor/paragraph','breditor/heading'].includes(body[0]!.type)))body.unshift(element(this.b,"paragraph"));
       if(marker?.checked&&marker.struck)unstrikeChecked(body[0]);
       current.children.push(element(this.b,task?"task-item":"list-item",body,task?{"breditor/checked":marker.checked}:itemValue!==undefined?{"breditor/list-item-value":itemValue}:{}));ordinal+=step;
