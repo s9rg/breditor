@@ -480,6 +480,7 @@ class RichCoreEditor {
   documentTitle(){const raw=this.#live();if(!this.supportsDocumentTitle()||typeof raw.documentTitleJson!=="function")return null;return JSON.parse(raw.documentTitleJson());}
   supportsTriggerComposite(){const raw=this.#live();return typeof raw.triggerCompositeVersion==="function"&&raw.triggerCompositeVersion()==="1";}
   supportsCommandGroup(){const raw=this.#live();return typeof raw.commandGroupVersion==="function"&&raw.commandGroupVersion()==="1";}
+  supportsCommandGroupLists(){const raw=this.#live();return this.supportsCommandGroup()&&typeof raw.commandGroupListVersion==="function"&&raw.commandGroupListVersion()==="1";}
   supportsTableCaptions(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.tableCaptionVersion==="function"&&raw.tableCaptionVersion()==="1";}
   supportsBookmarks(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.bookmarkVersion==="function"&&raw.bookmarkVersion()==="1";}
   bookmarkIndex(){this.#live();if(!this.supportsBookmarks()||typeof this.#observation.bookmarkIndexJson!=="function")throw new RichCommandError("breditor_rich.bookmark_unavailable","Use an explicitly selected matching rich V4 owner");return JSON.parse(read(this.#observation.bookmarkIndexJson()));}

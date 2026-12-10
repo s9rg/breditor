@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Convert a text range across different parents to one list kind with Bullet
+  list or Numbered list, as one Undo step locally and in shared editors. Real
+  clipboard paste over Select All and full keyboard ranges is now browser-tested.
+  [Select All](docs/SELECT_ALL.md)
 - Printed output is now checked in Chromium, Firefox and WebKit
   (`scripts/check-measured-print-output.mjs`, macOS workflow
   `print-qualification.yml`): every engine prints the measured page count,

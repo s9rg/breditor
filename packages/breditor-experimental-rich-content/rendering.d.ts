@@ -13,6 +13,7 @@ export {flowEdgeEligible,selectedFlowAtom} from "./dist/browser/flow_controls.js
 export {atomArrowPlan,atomKeyCommands,crossedBlock,caretProbe,selectedAtomAnnouncement,type AtomArrowPlan,type VerticalProbe} from "./dist/browser/atom_arrow_navigation.js";
 export {captionArrowCommands} from "./dist/browser/table_caption_navigation.js";
 export {isMultiBlockKindRange,rangeBlockKindTargets} from "./dist/browser/range_block_kind.js";
+export {crossParentListSteps,type RichListConversionStep} from "./dist/browser/range_list_kind.js";
 export * from "./dist/browser/block_layout_presentation.js";
 export * from "./dist/browser/block_layout_controls.js";
 export * from "./dist/browser/block_layout_serialization.js";

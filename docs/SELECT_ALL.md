@@ -39,8 +39,21 @@ Wider changes and ranges beyond the native coverage-read size leave the document
 and history intact. The selection keeps its anchor and focus. The original range mode retains its focus-block behavior.
 
 Bullet list and Numbered list wrap sibling blocks. When both endpoints belong
-to one list, those controls can change the list's kind. Other cross-parent list
-conversions are still pending.
+to one list, those controls can change the list's kind.
+
+**Cross-parent ranges.** When the endpoints have different parents (for
+example from a paragraph through a numbered list into a quote), every covered
+prose block ends up in a list of the requested kind
+(`crossParentListSteps`): each list the range touches changes kind (lists that
+already have it are left alone), and each maximal run of adjacent covered prose
+siblings outside a list is wrapped, one item per block. Separate lists stay
+separate. The steps run as **one** native command group locally (`wrapList`
+and `setListKind` are admitted group steps when `supportsCommandGroupLists()`
+reports `commandGroupListVersion() === "1"`) and as one shared dispatch in
+shared editors, so the conversion is one Undo step and refusing any step
+publishes nothing. A covered block that is not prose (code, a caption, a cell,
+a section summary, a title or a task head) makes the conversion unavailable;
+nothing is partly converted.
 
 For delete, replace, inline formats and block layout, forward and backward full
 ranges produce byte-identical documents and the same caret. Formatting a full range produces exactly the Select All formatting result,
@@ -77,7 +90,15 @@ document, the selection nor either history stack.
   WebKit with real keyboard input. It covers Ctrl/Cmd+A followed by Backspace,
   Delete, typing, paste, Bold and alignment, the code refusal, disabled
   block-type controls, and forward and backward keyboard ranges with Undo and
-  Redo. Paste is the one input not typed on the keyboard: it is a dispatched
-  `paste` event with a `text/plain` transfer, not the OS clipboard.
+  Redo. One paste test dispatches a `paste` event with a `text/plain` transfer;
+  two more use the OS clipboard (keyboard copy from a text field, then a
+  keyboard paste) over Select All and over full forward and backward ranges.
+- `experiments/rich-browser/cross-parent-lists.spec.mjs` (Chromium, Firefox,
+  WebKit): a range from a paragraph through a numbered list into a quote becomes
+  bullets everywhere as one Undo step; with code in the range the list controls
+  are disabled. `crates/breditor-wasm/tests/rich_command_group.rs` and
+  `crates/breditor-collaboration/tests/rich_replica_list_contracts.rs` cover the
+  native group and the shared dispatch (one selective step that keeps a peer's
+  edit).
 
 Both Rust contracts share `crates/breditor-core/tests/support/select_all_matrix.rs`.

@@ -1,3 +1,4 @@
+import {crossParentListSteps} from "./range_list_kind.js";
 import {isStructuralRichLanguage} from "./rich_language.js";
 // Browser command preparation only. The Rust owner checks and commits each complete semantic action.
 import type {FlowPosition,FormatLiteral,RichCell,RichCommand,RichCoreEditor,RichSelection,TableCellDraft,TableDraft} from "./core.js";
@@ -162,7 +163,15 @@ function listCommand(context:IntentContext,start:number|null):RichCommand|null {
  const selection=context.model.view.selection;if(selection?.kind!=="text")return null;
  const value=context.model,aIndex=value.textBlocks.findIndex(node=>id(node)===selection.anchor.block),fIndex=value.textBlocks.findIndex(node=>id(node)===selection.focus.block);
  const first=aIndex<=fIndex?selection.anchor.block:selection.focus.block,last=aIndex<=fIndex?selection.focus.block:selection.anchor.block,parent=value.parents.get(first);
- if(!parent||parent!==value.parents.get(last))return null;
+ if(!parent)return null;
+ // Endpoints in different parents: every covered prose block joins a list of this kind, as one native group.
+ if(parent!==value.parents.get(last)){
+  const steps=crossParentListSteps(value,start!==null);
+  if(!steps||steps.length>1&&context.core?.supportsCommandGroupLists?.()!==true)return null;
+  const commands=steps.map(step=>step.kind==="setKind"?{kind:"setListKind" as const,data:{list:step.list,start}}
+   :{kind:"wrapList" as const,data:{first:step.first,last:step.last,container:context.allocate("list"),items:Array.from({length:step.items},()=>context.allocate("item")),start}});
+  return commands.length===1?commands[0]!:{kind:"commandGroup",data:{commands}};
+ }
  const begin=parent.children.findIndex(node=>node.kind==="element"&&id(node)===first),end=parent.children.findIndex(node=>node.kind==="element"&&id(node)===last);
  const heads=parent.children.slice(begin,end+1).filter((node):node is ElementNode=>node.kind==="element"&&isProse(node));
  return {kind:"wrapList",data:{first,last,container:context.allocate("list"),items:heads.map(()=>context.allocate("item")),start}};
