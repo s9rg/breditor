@@ -57,6 +57,13 @@ impl BreditorRichEditor {
         if self.inner.context().schema().supports_rich_table_of_contents() { "1" } else { "0" }
             .into()
     }
+    /// String1 selects the rich V6 embeds (`insertEmbed`, `setEmbed`, `deleteEmbed`); String0
+    /// means unsupported.
+    #[must_use]
+    #[wasm_bindgen(js_name=embedVersion)]
+    pub fn embed_version(&self) -> String {
+        if self.inner.context().schema().supports_rich_embeds() { "1" } else { "0" }.into()
+    }
     /// String1 selects the rich V6 explicit per-run text direction (`setTextDirection`);
     /// String0 means unsupported.
     #[must_use]

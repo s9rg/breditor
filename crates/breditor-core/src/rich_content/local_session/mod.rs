@@ -69,6 +69,7 @@ mod set_text_language;
 mod snapshot;
 mod state;
 mod table_caption;
+mod embed;
 mod table_of_contents;
 pub(crate) mod typing_history;
 pub(crate) mod typing_state;

@@ -63,9 +63,12 @@ mod wrap_list;
 mod wrap_task_list;
 // Shared rich language V4 structure (sections, page breaks, table captions).
 mod delete_page_break;
+mod delete_embed;
 mod delete_table_of_contents;
 mod insert_page_break;
+mod insert_embed;
 mod insert_table_of_contents;
+mod set_embed;
 mod table_caption_v4;
 mod unwrap_details;
 mod wrap_details;
@@ -78,6 +81,7 @@ pub use delete_block::DeleteBlock;
 pub use delete_column::DeleteColumn;
 pub use delete_horizontal_rule::DeleteHorizontalRule;
 pub use delete_page_break::DeletePageBreak;
+pub use delete_embed::DeleteEmbed;
 pub use delete_table_of_contents::DeleteTableOfContents;
 pub use delete_text::DeleteText;
 pub use exit_task_item::ExitTaskItem;
@@ -90,7 +94,9 @@ pub use insert_horizontal_rule::InsertHorizontalRule;
 pub use insert_mention::{InsertMention, MentionEntity};
 pub use insert_page_break::InsertPageBreak;
 pub use insert_row::InsertRow;
+pub use insert_embed::InsertEmbed;
 pub use insert_table_of_contents::InsertTableOfContents;
+pub use set_embed::SetEmbed;
 pub use insert_text::InsertText;
 pub use join_list_items::JoinListItems;
 pub use join_task_items::JoinTaskItems;
@@ -327,6 +333,12 @@ pub enum Command {
     InsertTableOfContents(InsertTableOfContents),
     /// Rich V6 slice 11: delete one contents block.
     DeleteTableOfContents(DeleteTableOfContents),
+    /// Rich V6 slice 12: insert one embed at a flow position.
+    InsertEmbed(InsertEmbed),
+    /// Rich V6 slice 12: replace one embed's stored fields.
+    SetEmbed(SetEmbed),
+    /// Rich V6 slice 12: delete one embed.
+    DeleteEmbed(DeleteEmbed),
     /// V4: add one fresh empty caption paragraph to a table without a caption.
     AddTableCaption(AddTableCaption),
     /// V4: remove a table's caption; an absent caption is a no-op.
@@ -492,6 +504,9 @@ impl Command {
             Self::DeletePageBreak(value) => value.prepare(doc)?,
             Self::InsertTableOfContents(value) => value.prepare(doc)?,
             Self::DeleteTableOfContents(value) => value.prepare(doc)?,
+            Self::InsertEmbed(value) => value.prepare(doc)?,
+            Self::SetEmbed(value) => value.prepare(doc)?,
+            Self::DeleteEmbed(value) => value.prepare(doc)?,
             Self::AddTableCaption(value) => value.prepare(doc)?,
             Self::RemoveTableCaption(value) => value.prepare(doc)?,
             Self::SetDocumentTitle(value) => value.prepare(doc, document)?,
@@ -596,6 +611,9 @@ impl Command {
             Self::DeletePageBreak(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::InsertTableOfContents(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::DeleteTableOfContents(value) => value.apply(doc, codec, document, stamp, ordinal),
+            Self::InsertEmbed(value) => value.apply(doc, codec, document, stamp, ordinal),
+            Self::SetEmbed(value) => value.apply(doc, codec, document, stamp),
+            Self::DeleteEmbed(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::AddTableCaption(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::RemoveTableCaption(value) => value.apply(doc, codec, document, stamp),
             Self::SetDocumentTitle(value) => value.apply(doc, codec, document, stamp, ordinal),

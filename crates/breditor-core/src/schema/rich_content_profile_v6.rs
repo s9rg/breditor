@@ -12,6 +12,10 @@
 //! `breditor/table-of-contents` block (persisted type revision 1) with an optional
 //! `max-level` 1–6 checked by validation; its entries are derived, never stored.
 //!
+//! Slice 12 (embeds): every flow group that admits a horizontal rule additionally admits an
+//! atomic, content-free `breditor/embed` (persisted type revision 1) whose closed kind and
+//! canonical data are checked by validation.
+//!
 //! Slice 13 (document title): the root's children gain a leading optional group of at
 //! most one `breditor/document-title` plain-text block (persisted type revision 1); its
 //! plain-text, line-break and byte laws are sealed V6 rich rules checked by validation.
@@ -60,6 +64,25 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
     }
     spec.elements.push(ElementSpec {
         kind: contents,
+        owner: DeclarationOwner::Breditor,
+        revision: PersistedTypeRevision::one(),
+        allows_properties: true,
+        property_contract: None,
+        allows_entity_id: false,
+        children: ChildConstraint::repeated(ChildKind::Text, 0, Some(0)),
+    });
+    // Slice 12: an embed is admitted wherever a horizontal rule is.
+    let embed = super::rich_content_profile::name("embed");
+    let rule = ChildKind::Element(super::rich_content_profile::name("horizontal-rule"));
+    for element in &mut spec.elements {
+        for group in &mut element.children.groups {
+            if group.kinds.contains(&rule) {
+                group.kinds.push(ChildKind::Element(embed.clone()));
+            }
+        }
+    }
+    spec.elements.push(ElementSpec {
+        kind: embed,
         owner: DeclarationOwner::Breditor,
         revision: PersistedTypeRevision::one(),
         allows_properties: true,

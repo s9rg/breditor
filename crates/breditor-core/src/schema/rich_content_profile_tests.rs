@@ -234,6 +234,7 @@ fn explicit_v5_is_exactly_v4_grammar_with_its_own_rule_revision_and_link_policy(
     );
     assert!(!v5.supports_rich_text_direction());
     assert!(!v5.supports_rich_table_of_contents());
+    assert!(!v5.supports_rich_embeds());
     assert!(!v5.supports_text_splice_operations());
     assert!(!v5.supports_base_text_operations());
     assert!(!v5.supports_flat_list_operations());
@@ -265,6 +266,21 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
         assert_ne!(lookalike.elements.get(&name), Some(&element));
         lookalike.elements.insert(name, element);
     }
+    // Slice 12: the embed element, admitted in every flow group that admits a rule.
+    let embed = QualifiedName::try_new("breditor/embed")?;
+    let mut widened = 0;
+    for (name, element) in &v6.definition().elements {
+        let admits = element.children.groups.iter().any(|group| {
+            group.kinds.contains(&crate::schema::compiler::ChildKind::Element(embed.clone()))
+        });
+        // The root was already taken from V6 above (slices 11 and 13).
+        if (*name == embed || admits) && name.as_str() != "breditor/document" {
+            assert_ne!(lookalike.elements.get(name), Some(element), "{name}");
+            lookalike.elements.insert(name.clone(), element.clone());
+            widened += 1;
+        }
+    }
+    assert!(widened > 4, "embed admitted in root and container flow");
     assert_eq!(lookalike.elements, v6.definition().elements);
     // Slice 14: only the mention format changes (open kind, required prefix, revision 2).
     let mention = QualifiedName::try_new(crate::rich_content::RICH_MENTION_FORMAT)?;
@@ -291,6 +307,7 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
             && v6.supports_rich_text_language()
             && v6.supports_rich_text_direction()
             && v6.supports_rich_table_of_contents()
+            && v6.supports_rich_embeds()
             && v6.supports_rich_image_links()
             && v6.supports_rich_details()
             && v6.supports_rich_table_captions()

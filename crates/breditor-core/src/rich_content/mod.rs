@@ -60,6 +60,7 @@ mod selection_format_state;
 mod standard_inline_v1;
 mod standard_inline_value_policy_v1;
 mod standard_script_state_v1;
+pub(crate) mod embed;
 mod structural_drafts;
 pub(crate) mod table_caption;
 mod table_draft;
@@ -214,6 +215,12 @@ pub use standard_script_state_v1::{StandardScriptStateV1, inspect_standard_scrip
 pub use structural_drafts::{RichTaskItemDraft, RichTaskListDraft};
 pub use table_caption::RichTableCaptionError;
 pub use table_draft::TableDraft;
+pub use embed::{
+    RICH_EMBED_KIND, RICH_EMBED_MATH_BYTES, RICH_EMBED_MAX_START, RICH_EMBED_SOURCE_BYTES,
+    RICH_EMBED_TITLE_BYTES, RICH_EMBED_URL_BYTES, RichEmbedError, RichEmbedFields, RichEmbedKind,
+    html_snippet as rich_embed_html_snippet, iframe_url_admitted as rich_embed_iframe_url_admitted,
+    provider_id_admitted as rich_embed_provider_id_admitted, provider_url as rich_embed_provider_url,
+};
 pub use table_of_contents::{
     RICH_TABLE_OF_CONTENTS_KIND, RICH_TABLE_OF_CONTENTS_LABEL_BYTES,
     RICH_TABLE_OF_CONTENTS_MAX_ENTRIES, RichTableOfContentsEntry, RichTableOfContentsError,

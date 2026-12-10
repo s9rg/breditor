@@ -110,6 +110,17 @@ impl RichBlockDraft {
         }
         Ok(Self::from_node(element("table-of-contents", properties, vec![])?))
     }
+    /// V6 atomic embed with an explicit stable identity and checked fields.
+    ///
+    /// Admission (V6 only, flow positions) is deferred to the complete-tree proof.
+    /// # Errors
+    /// Rejects an internal AST construction invariant.
+    pub fn embed(
+        id: &BlockId,
+        fields: &super::RichEmbedFields,
+    ) -> Result<Self, RichDraftError> {
+        Ok(Self::from_node(fields.element(id).map_err(|_| RichDraftError::Invariant)?))
+    }
 }
 
 /// Task item with an explicit checked bit, leading prose block and retained rich tail.

@@ -139,6 +139,13 @@ fn element(
             }
         }
     }
+    // V6 slice 12: an embed's fields are one atomic register (`set_embed` replaces it whole).
+    if kind == "breditor/embed" {
+        let keys: Vec<String> = properties.keys().cloned().collect();
+        let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+        let patch = paired(&mut properties, &keys, vec![]);
+        crate::register::write(&effects, "embed", stamp, serde_json::to_string(&patch)?.into())?;
+    }
     text_properties(doc, &effects, kind, &mut properties, stamp)?;
     if let Some(columns) = properties.remove("breditor/columns") {
         seed_columns(doc, &block, &columns, stamp)?;
