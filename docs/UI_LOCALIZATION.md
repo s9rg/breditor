@@ -214,6 +214,12 @@ The translations follow the terminology of common word processors in each
 language. Native speakers have not reviewed them yet. Corrections are ordinary
 string edits and stay within the contract.
 
+**Owner decision 2026-12-08:** V1 ships these five catalogs as they are,
+checked only by the contract tests above. Native-speaker review happens after
+V1; until then it is a known risk (listed in
+[V1_RELEASE_PLAN.md](V1_RELEASE_PLAN.md#known-risks-and-manual-checks)), not a
+release blocker.
+
 ## Mirroring
 
 Under `ui.direction: "rtl"`:

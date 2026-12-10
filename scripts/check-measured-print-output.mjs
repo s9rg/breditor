@@ -1,7 +1,12 @@
-/** Compare a fresh installed native fixture’s measured screen flow with Chromium PDF pages. */
+/**
+ * Compare a fresh installed native fixture's measured screen flow with real printed PDF pages in Chromium (page.pdf),
+ * Firefox (Firefox.app over WebDriver BiDi) and WebKit (the system WebKit print path), on macOS with PDFKit.
+ * docs/PAGINATION_AND_PRINT.md#printed-output-tolerances states what must match exactly in each engine.
+ */
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
+import {createServer} from "node:http";
 import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync} from "node:fs";
 import {join, relative} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -9,6 +14,7 @@ import {chromium} from "playwright";
 import {rolldown} from "rolldown";
 import {pixel,pixelAsset} from "./fixtures/interchange-consumer/pixel.mjs";
 import {sourceEvidence} from "./candidate-release/evidence.mjs";
+import {firefoxVersion,printWithFirefox,printWithWebKit,webkitVersion} from "./print-engines.mjs";
 
 assert.equal(process.platform,"darwin","The optional PDF comparison uses macOS PDFKit");
 const root = fileURLToPath(new URL("../",import.meta.url));
@@ -64,10 +70,25 @@ try {
 } finally {rmSync(archiveProof,{recursive:true,force:true});}
 
 const fixtureOrigin = "http://127.0.0.1:49839";
-const html = `<!doctype html><meta charset="utf-8"><style>
+const style = `<style>
 body{margin:0;font:14px/20px Menlo,monospace} p,figure{margin:0} table{width:100%;border-collapse:collapse}
 tr{height:80px} figure img{display:block;object-fit:fill} .breditor-page-break{min-height:1px}
-</style><main data-breditor-rich></main><script type="module" src="/fixture.mjs"></script>`;
+</style><main data-breditor-rich></main>`;
+const html = `<!doctype html><meta charset="utf-8">${style}<script type="module" src="/fixture.mjs"></script>`;
+const runningHeader = 'Release handoff "PDF" <proof>';
+const fixtureArgs = {asset:pixelAsset,raster:`data:image/png;base64,${pixel.toString("base64")}`,runningHeader};
+/** One scenario rendered on load, for the engines printed outside Playwright (`/print?scenario=…`). */
+const printHtml = `<!doctype html><meta charset="utf-8">${style}<script type="module">
+await import("/fixture.mjs");
+try{
+  const {show,...native}=await globalThis.createMeasuredPrintFixture(${JSON.stringify(fixtureArgs).replace(/</g,"\\u003c")});
+  const screen=await show(new URLSearchParams(location.search).get("scenario"));
+  globalThis.printResult=JSON.stringify({native,screen});
+}catch(error){globalThis.printResult=JSON.stringify({error:String(error?.message??error),code:error?.code??null});}
+globalThis.printReady=true;
+</script>`;
+const serve = path => path==="/"?{type:"text/html",body:html}:path==="/print"?{type:"text/html",body:printHtml}:
+  path==="/fixture.mjs"?{type:"text/javascript",body:output[0].code}:path==="/fixture.wasm"?{type:"application/wasm",body:wasm}:undefined;
 const readPdfPages = `function run(args) {
   ObjC.import('PDFKit');
   const file = $.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(args[0]));
@@ -75,71 +96,117 @@ const readPdfPages = `function run(args) {
   for (let index=0; index<file.pageCount; index++) pages.push(ObjC.unwrap(file.pageAtIndex(index).string));
   return JSON.stringify(pages);
 }`;
+const pdfText = path => JSON.parse(execFileSync("/usr/bin/osascript",["-l","JavaScript","-e",readPdfPages,path],{encoding:"utf8",timeout:10000}));
+const scenarios = ["initial","edited","undone","resized","reopened"];
+const expectedRows = Array.from({length:16},(_,index)=>String(index+1).padStart(2,"0"));
+const expectedNative = {undone:true,reopened:true,journalExact:true,redoPreserved:true,edited:true,resized:true,hadHistory:true};
+/**
+ * What every engine must print exactly (docs/PAGINATION_AND_PRINT.md#printed-output-tolerances): the forced break
+ * on its own page boundary, every table row once in order with none before the break, and the last row on the last
+ * page. Page-margin boxes and repeated header rows are engine features, recorded per page and checked per engine.
+ */
+function analyze(engine,scenario,pages,screen){
+  const label = `${engine} ${scenario}`;
+  const flat = text => text.replace(/\s+/g," ");
+  const forcedIndex = pages.findIndex(text=>text.includes("AfterForcedBreak"));
+  assert.ok(forcedIndex>0,`${label}: forced break`);
+  assert.ok(pages[0].includes("BeforeForcedBreak"),label);
+  assert.ok(pages.slice(0,forcedIndex).every(text=>!text.includes("AfterForcedBreak")&&!/FixtureRow\d{2}/.test(text)),label);
+  const rowsPerPage = pages.map(text=>[...text.matchAll(/FixtureRow(\d{2})/g)].map(match=>match[1]));
+  assert.deepEqual(rowsPerPage.flat(),expectedRows,`${label}: table rows`);
+  assert.equal(rowsPerPage.at(-1).at(-1),"16",label);
+  const measuredForced = screen.measured.pages.findIndex(page=>page.reason==="forced");
+  return {
+    measuredPages:screen.measured.pages.length,measuredForcedPage:measuredForced+1,pdfPages:pages.length,forcedPage:forcedIndex+1,
+    rowsPerPage:rowsPerPage.map(rows=>rows.length),
+    runningHeaderPages:pages.filter(text=>flat(text).split(runningHeader).length===2).length,
+    numberedPages:pages.filter((text,index)=>JSON.stringify([...text.matchAll(/\b(\d+)\s*\/\s*(\d+)\b/g)].map(match=>[Number(match[1]),Number(match[2])]))===JSON.stringify([[index+1,pages.length]])).length,
+    repeatedHeaderPages:pages.slice(forcedIndex).filter(text=>text.includes("RepeatFixtureHeader")).length,
+  };
+}
 const pdfRoot = mkdtempSync(join(target,"measured-print-output-"));
-const runningHeader = 'Release handoff "PDF" <proof>';
-const browser = await chromium.launch();
+const server = createServer((request,response)=>{
+  const found = serve(new URL(request.url,fixtureOrigin).pathname);
+  if(!found){response.writeHead(404).end();return;}
+  response.writeHead(200,{"content-type":found.type,"cache-control":"no-store"}).end(found.body);
+});
+await new Promise(resolve=>server.listen(Number(new URL(fixtureOrigin).port),"127.0.0.1",resolve));
+const results = {chromium:{},firefox:{},webkit:{}};
+let native,browser,browserVersion;
 try {
+  browser = await chromium.launch();
+  browserVersion = browser.version();
   const page = await browser.newPage();
   await page.route("**/*",route=>{
     const {origin,pathname:path} = new URL(route.request().url());
-    if(origin!==fixtureOrigin)return route.abort();
-    if(path==="/")return route.fulfill({contentType:"text/html",body:html});
-    if(path==="/fixture.mjs")return route.fulfill({contentType:"text/javascript",body:output[0].code});
-    if(path==="/fixture.wasm")return route.fulfill({contentType:"application/wasm",body:wasm});
-    return route.abort();
+    const found = origin===fixtureOrigin?serve(path):undefined;
+    return found?route.fulfill({contentType:found.type,body:found.body}):route.abort();
   });
   await page.goto(fixtureOrigin);
   await page.waitForFunction(()=>typeof globalThis.createMeasuredPrintFixture==="function");
-  const native = await page.evaluate(async raster=>{
+  native = await page.evaluate(async args=>{
     let fixture;
-    try { fixture = await globalThis.createMeasuredPrintFixture(raster); }
+    try { fixture = await globalThis.createMeasuredPrintFixture(args); }
     catch(error){throw Error(`Native print fixture failed (${error.code??"unknown"}): ${error.message}`,{cause:error});}
     const {show,...native} = fixture;
     globalThis.showMeasuredPrintFixture = show;
     return native;
-  },{asset:pixelAsset,raster:`data:image/png;base64,${pixel.toString("base64")}`,runningHeader});
-  assert.deepEqual(native,{undone:true,reopened:true,journalExact:true,redoPreserved:true,edited:true,resized:true,hadHistory:true});
-  const results = {};
-  const expectedRows = Array.from({length:16},(_,index)=>String(index+1).padStart(2,"0"));
-  for(const scenario of ["initial","edited","undone","resized","reopened"]){
+  },fixtureArgs);
+  assert.deepEqual(native,expectedNative);
+  for(const scenario of scenarios){
     const screen = await page.evaluate(name=>globalThis.showMeasuredPrintFixture(name),scenario);
     assert.equal(screen.measurementPreserved,true);
-    const path = join(pdfRoot,`${scenario}.pdf`);
+    const path = join(pdfRoot,`chromium-${scenario}.pdf`);
     const pdf = await page.pdf({path,preferCSSPageSize:true});
-    const pages = JSON.parse(execFileSync("/usr/bin/osascript",["-l","JavaScript","-e",readPdfPages,path],{encoding:"utf8",timeout:10000}));
-    const forcedIndex = screen.measured.pages.findIndex(page=>page.reason==="forced");
-    assert.equal(pages.length,screen.measured.pages.length,scenario);
-    for(const [index,text] of pages.entries()){
-      assert.equal(text.replace(/\s+/g," ").split(runningHeader).length,2,`Expected one running header on ${scenario} page ${index+1}`);
-      const counters=[...text.matchAll(/\b(\d+)\s*\/\s*(\d+)\b/g)].map(match=>[Number(match[1]),Number(match[2])]);
-      assert.deepEqual(counters,[[index+1,pages.length]],`${scenario} page counter`);
-    }
-    assert.ok(forcedIndex>0);
-    assert.ok(pages[0].includes("BeforeForcedBreak"));
-    assert.ok(pages.slice(0,forcedIndex).every(text=>!text.includes("AfterForcedBreak")));
-    assert.ok(pages[forcedIndex].includes("AfterForcedBreak"));
-    assert.ok(pages.slice(forcedIndex).every(text=>text.includes("RepeatFixtureHeader")));
-    const rowsPerPage = pages.map(text=>[...text.matchAll(/FixtureRow(\d{2})/g)].map(match=>match[1]));
-    assert.ok(rowsPerPage.slice(0,forcedIndex).every(rows=>rows.length===0));
-    assert.deepEqual(rowsPerPage.flat(),expectedRows,scenario);
-    assert.equal(rowsPerPage.at(-1).at(-1),"16");
-    results[scenario]={screen:screen.measured,rasterHeight:screen.rasterHeight,pdfPages:pages.length,
-      forcedPage:forcedIndex+1,runningHeaderPages:pages.length,numberedPages:pages.length,
-      repeatedHeaderPages:pages.length-forcedIndex,rowsPerPage:rowsPerPage.map(rows=>rows.length),
+    results.chromium[scenario]={screen:screen.measured,rasterHeight:screen.rasterHeight,...analyze("chromium",scenario,pdfText(path),screen),
       pdfPath:relative(target,path),pdfSha256:digest(pdf)};
   }
-  assert.deepEqual(results.undone.screen,results.initial.screen);
-  assert.deepEqual(results.reopened.screen,results.initial.screen);
-  assert.ok(results.edited.pdfPages>results.initial.pdfPages);
-  assert.ok(results.resized.rasterHeight>results.initial.rasterHeight);
-  assert.ok(results.resized.screen.pages.find(page=>page.reason==="forced").topCssPx>
-    results.initial.screen.pages.find(page=>page.reason==="forced").topCssPx);
-  assert.deepEqual(sourceEvidence(root),source);
-  const evidence={format:"breditor/measured-print-output",formatVersion:1,source,browser:browser.version(),font:"Menlo 14px/20px",
-    os:execFileSync("/usr/bin/sw_vers",["-productVersion"],{encoding:"utf8"}).trim(),
-    wasmSha256:digest(wasm),archives:archives.map(({name,sha256})=>({name,sha256})),native,results};
-  const pendingReceipt = join(pdfRoot,"measured-print-output.json");
-  writeFileSync(pendingReceipt,JSON.stringify(evidence,null,2)+"\n");
-  renameSync(pendingReceipt,join(target,"measured-print-output.json"));
-  console.log(JSON.stringify(evidence,null,2));
-} finally {await browser.close();}
+  for(const engine of ["firefox","webkit"]){
+    for(const scenario of scenarios){
+      const path = join(pdfRoot,`${engine}-${scenario}.pdf`),url = `${fixtureOrigin}/print?scenario=${scenario}`,probe = {ready:"globalThis.printReady===true",result:"globalThis.printResult"};
+      const reported = JSON.parse(engine==="firefox"?await printWithFirefox(url,path,probe):await printWithWebKit(root,target,url,path,probe));
+      if(reported.error)throw Error(`${engine} print fixture failed (${reported.code??"unknown"}): ${reported.error}`);
+      assert.deepEqual(reported.native,expectedNative,`${engine} native fixture`);
+      assert.equal(reported.screen.measurementPreserved,true);
+      results[engine][scenario]={screen:reported.screen.measured,rasterHeight:reported.screen.rasterHeight,
+        ...analyze(engine,scenario,pdfText(path),reported.screen),pdfPath:relative(target,path),pdfSha256:digest(readFileSync(path))};
+    }
+  }
+} finally {await browser?.close();await new Promise(resolve=>server.close(resolve));}
+/**
+ * Printed-output tolerances (docs/PAGINATION_AND_PRINT.md#printed-output-tolerances). For this pinned fixture every
+ * engine's PDF has exactly the measured page count and forced page; rows on a page may differ from Chromium's by at
+ * most one (row-height rounding moves at most one row across an automatic boundary). Page-margin boxes print only in
+ * Chromium, and WebKit does not repeat <thead> rows; those are asserted too, so an engine that adds support fails
+ * here until the document is updated.
+ */
+const features = {chromium:{marginBoxes:true,repeatedHeader:true},firefox:{marginBoxes:false,repeatedHeader:true},webkit:{marginBoxes:false,repeatedHeader:false}};
+for(const [engine,byScenario] of Object.entries(results)){
+  for(const scenario of scenarios){
+    const result = byScenario[scenario],label = `${engine} ${scenario}`,{marginBoxes,repeatedHeader} = features[engine];
+    assert.equal(result.pdfPages,result.measuredPages,`${label}: printed pages equal the measured preview`);
+    assert.equal(result.forcedPage,result.measuredForcedPage,`${label}: forced page equals the measured preview`);
+    const reference = results.chromium[scenario].rowsPerPage;
+    assert.equal(result.rowsPerPage.length,reference.length,label);
+    assert.ok(result.rowsPerPage.every((rows,index)=>Math.abs(rows-reference[index])<=1),`${label}: rows per page within one row of Chromium`);
+    assert.equal(result.runningHeaderPages,marginBoxes?result.pdfPages:0,`${label}: running header pages`);
+    assert.equal(result.numberedPages,marginBoxes?result.pdfPages:0,`${label}: numbered pages`);
+    assert.equal(result.repeatedHeaderPages,repeatedHeader?result.pdfPages-result.forcedPage+1:1,`${label}: header row pages`);
+  }
+  assert.deepEqual(byScenario.undone.screen,byScenario.initial.screen,`${engine}: Undo restores the measured flow`);
+  assert.deepEqual(byScenario.reopened.screen,byScenario.initial.screen,`${engine}: a cold reopen restores the measured flow`);
+  assert.ok(byScenario.edited.pdfPages>byScenario.initial.pdfPages,`${engine}: the edit adds pages`);
+  assert.ok(byScenario.resized.rasterHeight>byScenario.initial.rasterHeight,engine);
+  assert.ok(byScenario.resized.screen.pages.find(page=>page.reason==="forced").topCssPx>
+    byScenario.initial.screen.pages.find(page=>page.reason==="forced").topCssPx,`${engine}: the resize moves the forced boundary`);
+}
+assert.deepEqual(sourceEvidence(root),source);
+const evidence={format:"breditor/measured-print-output",formatVersion:2,source,font:"Menlo 14px/20px",paper:"A4 portrait, 25.4 mm margins",
+  os:execFileSync("/usr/bin/sw_vers",["-productVersion"],{encoding:"utf8"}).trim(),
+  engines:{chromium:browserVersion,firefox:firefoxVersion(),webkit:webkitVersion()},features,
+  wasmSha256:digest(wasm),archives:archives.map(({name,sha256})=>({name,sha256})),native,results};
+const pendingReceipt = join(pdfRoot,"measured-print-output.json");
+writeFileSync(pendingReceipt,JSON.stringify(evidence,null,2)+"\n");
+renameSync(pendingReceipt,join(target,"measured-print-output.json"));
+console.log(JSON.stringify({...evidence,results:Object.fromEntries(Object.entries(results).map(([engine,byScenario])=>[engine,
+  Object.fromEntries(Object.entries(byScenario).map(([scenario,{screen,...rest}])=>[scenario,rest]))]))},null,2));

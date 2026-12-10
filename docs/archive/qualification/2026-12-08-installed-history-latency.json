@@ -1,0 +1,555 @@
+{
+ "format": "breditor/installed-history-latency",
+ "formatVersion": 1,
+ "date": "2026-12-08",
+ "source": {
+  "baseCommit": "214493a65289e27c7420076320e0dea22c5fa4a2",
+  "note": "Measured from this branch's working tree; the measured product code equals the base commit."
+ },
+ "host": {
+  "cpu": "Apple M1 Pro",
+  "os": "macOS"
+ },
+ "supportedPolicy": {
+  "scope": "Installed Chrome supported-history-limits drill (automatic rollover at 12 MiB / 750 entries). Typing and Undo time the author's synchronous shared-core calls; receive times the receiver admitting each full update frame (full frames grow with total history in this workload; relays deliver incremental frames).",
+  "browserVersion": "158.0.8127.108",
+  "rounds": 328,
+  "receiverSeals": [
+   85,
+   154,
+   213,
+   266,
+   314
+  ],
+  "latency": [
+   {
+    "lastRound": 25,
+    "authorActiveEntries": 50,
+    "receiverActiveEntries": 50,
+    "receiverSealed": 0,
+    "typing": {
+     "samples": 25,
+     "p50Ms": 13.3,
+     "p95Ms": 14.7,
+     "maxMs": 19.3
+    },
+    "undo": {
+     "samples": 25,
+     "p50Ms": 12.2,
+     "p95Ms": 14.3,
+     "maxMs": 14.6
+    },
+    "receive": {
+     "samples": 50,
+     "p50Ms": 40.4,
+     "p95Ms": 68.7,
+     "maxMs": 70.8
+    }
+   },
+   {
+    "lastRound": 50,
+    "authorActiveEntries": 100,
+    "receiverActiveEntries": 100,
+    "receiverSealed": 0,
+    "typing": {
+     "samples": 25,
+     "p50Ms": 17.7,
+     "p95Ms": 19.1,
+     "maxMs": 20.3
+    },
+    "undo": {
+     "samples": 25,
+     "p50Ms": 16.3,
+     "p95Ms": 18.7,
+     "maxMs": 18.8
+    },
+    "receive": {
+     "samples": 50,
+     "p50Ms": 107.9,
+     "p95Ms": 140.4,
+     "maxMs": 146.3
+    }
+   },
+   {
+    "lastRound": 75,
+    "authorActiveEntries": 150,
+    "receiverActiveEntries": 150,
+    "receiverSealed": 0,
+    "typing": {
+     "samples": 25,
+     "p50Ms": 22.3,
+     "p95Ms": 25.1,
+     "maxMs": 25.4
+    },
+    "undo": {
+     "samples": 25,
+     "p50Ms": 22.1,
+     "p95Ms": 25.6,
+     "maxMs": 30.6
+    },
+    "receive": {
+     "samples": 50,
+     "p50Ms": 191.2,
+     "p95Ms": 223.6,
+     "maxMs": 226.8
+    }
+   },
+   {
+    "lastRound": 100,
+    "authorActiveEntries": 200,
+    "receiverActiveEntries": 30,
+    "receiverSealed": 1,
+    "typing": {
+     "samples": 25,
+     "p50Ms": 27.1,
+     "p95Ms": 30,
+     "maxMs": 30.3
+    },
+    "undo": {
+     "samples": 25,
+     "p50Ms": 28.3,
+     "p95Ms": 30.7,
+     "maxMs": 31.1
+    },
+    "receive": {
+     "samples": 50,
+     "p50Ms": 136.8,
+     "p95Ms": 257.2,
+     "maxMs": 498.6
+    }
+   },
+   {
+    "lastRound": 125,
+    "authorActiveEntries": 250,
+    "receiverActiveEntries": 80,
+    "receiverSealed": 1,
+    "typing": {
+     "samples": 25,
+     "p50Ms": 32.5,
+     "p95Ms": 36.4,
+     "maxMs": 36.7
+    },
+    "undo": {
+     "samples": 25,
+     "p50Ms": 35.2,
+     "p95Ms": 40,
+     "maxMs": 47.2
+    },
+    "receive": {
+     "samples": 50,
+     "p50Ms": 196.8,
+     "p95Ms": 229.6,
+     "maxMs": 238.4
+    }
+   },
+   {
+    "lastRound": 150,
+    "authorActiveEntries": 300,
+    "receiverActiveEntries": 130,
+    "receiverSealed": 1,
+    "typing": {
+     "samples": 25,
+     "p50Ms": 38.4,
+     "p95Ms": 42.8,
+     "maxMs": 42.8
+    },
+    "undo": {
+     "samples": 25,
+     "p50Ms": 39.9,
+     "p95Ms": 53.3,
+     "maxMs": 55.7
+    },
+    "receive": {
+     "samples": 50,
+     "p50Ms": 280,
+     "p95Ms": 328.9,
+     "maxMs": 337.5
+    }
+   },
+   {
+    "lastRound": 175,
+    "authorActiveEntries": 351,
+    "receiverActiveEntries": 44,
+    "receiverSealed": 2,
+    "typing": {
+     "samples": 25,
+     "p50Ms": 46.9,
+     "p95Ms": 52.2,
+     "maxMs": 53.7
+    },
+    "undo": {
+     "samples": 25,
+     "p50Ms": 49.5,
+     "p95Ms": 54.1,
+     "maxMs": 54.2
+    },
+    "receive": {
+     "samples": 50,
+     "p50Ms": 290.7,
+     "p95Ms": 390,
+     "maxMs": 669.8
+    }
+   },
+   {
+    "lastRound": 200,
+    "authorActiveEntries": 401,
+    "receiverActiveEntries": 94,
+    "receiverSealed": 2,
+    "typing": {
+     "samples": 25,
+     "p50Ms": 54.4,
+     "p95Ms": 58.8,
+     "maxMs": 59.8
+    },
+    "undo": {
+     "samples": 25,
+     "p50Ms": 56.9,
+     "p95Ms": 67.3,
+     "maxMs": 70.1
+    },
+    "receive": {
+     "samples": 50,
+     "p50Ms": 423.4,
+     "p95Ms": 501.5,
+     "maxMs": 528.3
+    }
+   },
+   {
+    "lastRound": 225,
+    "authorActiveEntries": 455,
+    "receiverActiveEntries": 29,
+    "receiverSealed": 3,
+    "typing": {
+     "samples": 25,
+     "p50Ms": 61.8,
+     "p95Ms": 70.8,
+     "maxMs": 70.9
+    },
+    "undo": {
+     "samples": 25,
+     "p50Ms": 71.8,
+     "p95Ms": 74.5,
+     "maxMs": 88.9
+    },
+    "receive": {
+     "samples": 50,
+     "p50Ms": 501.9,
+     "p95Ms": 564.3,
+     "maxMs": 1089.5
+    }
+   },
+   {
+    "lastRound": 250,
+    "authorActiveEntries": 505,
+    "receiverActiveEntries": 79,
+    "receiverSealed": 3,
+    "typing": {
+     "samples": 25,
+     "p50Ms": 73.2,
+     "p95Ms": 87.8,
+     "maxMs": 91.3
+    },
+    "undo": {
+     "samples": 25,
+     "p50Ms": 77.8,
+     "p95Ms": 92.8,
+     "maxMs": 94.2
+    },
+    "receive": {
+     "samples": 50,
+     "p50Ms": 513.5,
+     "p95Ms": 631.4,
+     "maxMs": 758
+    }
+   },
+   {
+    "lastRound": 275,
+    "authorActiveEntries": 555,
+    "receiverActiveEntries": 19,
+    "receiverSealed": 4,
+    "typing": {
+     "samples": 25,
+     "p50Ms": 78,
+     "p95Ms": 81.7,
+     "maxMs": 82
+    },
+    "undo": {
+     "samples": 25,
+     "p50Ms": 84.1,
+     "p95Ms": 89.2,
+     "maxMs": 90.3
+    },
+    "receive": {
+     "samples": 50,
+     "p50Ms": 578.7,
+     "p95Ms": 732,
+     "maxMs": 1285.1
+    }
+   },
+   {
+    "lastRound": 300,
+    "authorActiveEntries": 605,
+    "receiverActiveEntries": 69,
+    "receiverSealed": 4,
+    "typing": {
+     "samples": 25,
+     "p50Ms": 82.6,
+     "p95Ms": 88,
+     "maxMs": 91
+    },
+    "undo": {
+     "samples": 25,
+     "p50Ms": 88.1,
+     "p95Ms": 93.8,
+     "maxMs": 97.4
+    },
+    "receive": {
+     "samples": 50,
+     "p50Ms": 611.1,
+     "p95Ms": 761,
+     "maxMs": 790.2
+    }
+   },
+   {
+    "lastRound": 325,
+    "authorActiveEntries": 655,
+    "receiverActiveEntries": 22,
+    "receiverSealed": 5,
+    "typing": {
+     "samples": 25,
+     "p50Ms": 88.7,
+     "p95Ms": 90.7,
+     "maxMs": 90.8
+    },
+    "undo": {
+     "samples": 25,
+     "p50Ms": 96.3,
+     "p95Ms": 101.1,
+     "maxMs": 103.3
+    },
+    "receive": {
+     "samples": 50,
+     "p50Ms": 697.4,
+     "p95Ms": 874.8,
+     "maxMs": 1501.7
+    }
+   },
+   {
+    "lastRound": 328,
+    "authorActiveEntries": 661,
+    "receiverActiveEntries": 27,
+    "receiverSealed": 5,
+    "typing": {
+     "samples": 3,
+     "p50Ms": 88.5,
+     "p95Ms": 93.9,
+     "maxMs": 93.9
+    },
+    "undo": {
+     "samples": 3,
+     "p50Ms": 97.8,
+     "p95Ms": 101.5,
+     "maxMs": 101.5
+    },
+    "receive": {
+     "samples": 5,
+     "p50Ms": 673.6,
+     "p95Ms": 709.8,
+     "maxMs": 709.8
+    }
+   }
+  ]
+ },
+ "firefoxTyping": {
+  "scope": "Installed shared-typing-history spec, V2 paste/composition/hard-break/forward-deletion case: wall time of each instrumented core method call (typeUser, deleteUserRange, closeTypingGroup, select), in call order.",
+  "firefox": [
+   {
+    "method": "select",
+    "ms": 69
+   },
+   {
+    "method": "typeUser",
+    "ms": 166
+   },
+   {
+    "method": "typeUser",
+    "ms": 262
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 89
+   },
+   {
+    "method": "typeUser",
+    "ms": 208
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 86
+   },
+   {
+    "method": "typeUser",
+    "ms": 188
+   },
+   {
+    "method": "select",
+    "ms": 109
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 8
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 7
+   },
+   {
+    "method": "deleteUserRange",
+    "ms": 152
+   },
+   {
+    "method": "deleteUserRange",
+    "ms": 1080
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 94
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 8
+   },
+   {
+    "method": "select",
+    "ms": 106
+   },
+   {
+    "method": "typeUser",
+    "ms": 157
+   },
+   {
+    "method": "typeUser",
+    "ms": 1346
+   },
+   {
+    "method": "typeUser",
+    "ms": 164
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 90
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 7
+   },
+   {
+    "method": "typeUser",
+    "ms": 162
+   },
+   {
+    "method": "typeUser",
+    "ms": 1563
+   },
+   {
+    "method": "typeUser",
+    "ms": 205
+   }
+  ],
+  "chromium": [
+   {
+    "method": "select",
+    "ms": 17.3
+   },
+   {
+    "method": "typeUser",
+    "ms": 35.2
+   },
+   {
+    "method": "typeUser",
+    "ms": 39.7
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 14.8
+   },
+   {
+    "method": "typeUser",
+    "ms": 28
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 14
+   },
+   {
+    "method": "typeUser",
+    "ms": 30.8
+   },
+   {
+    "method": "select",
+    "ms": 17.4
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 0.9
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 0.9
+   },
+   {
+    "method": "deleteUserRange",
+    "ms": 25.5
+   },
+   {
+    "method": "deleteUserRange",
+    "ms": 157.5
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 15.7
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 1.2
+   },
+   {
+    "method": "select",
+    "ms": 17.3
+   },
+   {
+    "method": "typeUser",
+    "ms": 25.2
+   },
+   {
+    "method": "typeUser",
+    "ms": 181.6
+   },
+   {
+    "method": "typeUser",
+    "ms": 148.1
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 15.4
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 1.1
+   },
+   {
+    "method": "typeUser",
+    "ms": 26.2
+   },
+   {
+    "method": "typeUser",
+    "ms": 220
+   },
+   {
+    "method": "typeUser",
+    "ms": 178.9
+   }
+  ],
+  "interpretation": "Firefox core calls are about 5-7x slower than Chromium. The slowest calls (Chromium 158-220 ms; Firefox 1080-1563 ms) are the same calls in both engines. Firefox calls above 750 ms still split a real typing burst into separate history groups; this remains a responsiveness gap, improved from the 2026-10-16 record (1715-3344 ms)."
+ }
+}

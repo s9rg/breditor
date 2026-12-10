@@ -1,8 +1,25 @@
-import {test,expect} from "@playwright/test";
+import {test as base,expect,devices} from "@playwright/test";
 // Chromium uses trusted touch input through CDP. Firefox and WebKit use trusted taps
 // for selection and DOM touch-pointer events for the drag, against the same Rust/Wasm owner.
+// Owner decision 2026-12-08: touch is qualified with Playwright device emulation, so each engine's page runs
+// under a mobile device profile where one exists: Chromium as Android (Pixel 7) and WebKit as iOS (iPhone 15),
+// with their mobile user agent, touch, isMobile and device scale factor. Firefox has no mobile emulation and
+// keeps a desktop touch context. A physical-device check is on the release checklist (docs/V1_RELEASE_PLAN.md).
 // A tall viewport keeps the whole demo document on screen, so drop points need no scrolling.
-test.use({hasTouch:true,viewport:{width:1280,height:1800}});
+const profiles={chromium:"Pixel 7",webkit:"iPhone 15"};
+const test=base.extend({page:async({browser,browserName,baseURL},use)=>{
+ const name=profiles[browserName],{defaultBrowserType:_,viewport,...device}=name?devices[name]:{viewport:{width:1280}};
+ const context=await browser.newContext({...device,hasTouch:true,baseURL,viewport:{width:viewport.width,height:4000}});
+ const page=await context.newPage();
+ try{await use(page);}finally{await context.close();}
+}});
+test("the touch page runs under the engine's mobile device profile",async({page,browserName})=>{
+ const facts=await page.evaluate(()=>({points:navigator.maxTouchPoints,agent:navigator.userAgent,width:innerWidth}));
+ // Chromium emulates an Android phone with touch points; WebKit an iPhone (its macOS build reports no touch
+ // points, so the drags below use touch-pointer events); Firefox keeps a desktop touch context.
+ if(browserName==="chromium"){expect(facts.agent).toContain("Android");expect(facts.points).toBeGreaterThan(0);}
+ if(browserName==="webkit"){expect(facts.agent).toContain("iPhone");expect(facts.width).toBe(393);}
+});
 const top=page=>page.evaluate(()=>JSON.parse(window.demo.editor.view().documentJson).root.children.map(node=>node.properties["breditor/block-id"]));
 const undoDepth=page=>page.evaluate(()=>window.demo.editor.view().undoDepth);
 const centre=box=>({x:box.x+box.width/2,y:box.y+box.height/2});

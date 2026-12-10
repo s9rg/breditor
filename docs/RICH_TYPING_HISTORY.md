@@ -270,6 +270,15 @@ tests check boundaries against captured hints; real-Wasm tests separately prove
 exact grouping at 750 ms and separation above it. No timing window or release
 deadline is raised to mask latency.
 
+The 2026-12-08 installed measurement
+([record](archive/qualification/2026-12-08-installed-history-latency.json))
+times every instrumented core call of the V2 mixed-document case. Firefox calls
+are about 5–7 times slower than Chromium. The slowest calls (Chromium 158–220 ms,
+Firefox 1.1–1.6 s, down from 1.7–3.3 s on 2026-10-16) are the same calls in
+both engines. Firefox calls above 750 ms still split a real typing burst, so
+this remains an open responsiveness item. The spec attaches these timings on
+every run (`typing-method-wall-ms`).
+
 Installed boundary tests cover formatting, movement, queued peers during
 composition, asynchronous images and React retirement in all three engines.
 Sustained responsiveness and the remaining general selection/navigation/interchange

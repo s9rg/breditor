@@ -80,3 +80,29 @@ test("PR interchange units validate XML goldens with xmllint instead of skipping
  assert.match(runs, /apt-get install [^\n]*libxml2-utils/u);
  assert.equal(JSON.stringify(job).includes("BREDITOR_SKIP_XMLLINT"), false);
 });
+
+test("printed output qualification runs the three-engine print check on macOS with pinned actions", () => {
+ const workflow = load("print-qualification.yml");
+ assert.deepEqual(Object.keys(workflow.on), ["workflow_dispatch", "pull_request"]);
+ assert.deepEqual(workflow.on.pull_request.branches, ["main"]);
+ // The paths filter covers the check, its engine drivers and the print layer, so changes to them run it.
+ for (const path of ["scripts/check-measured-print-output.mjs", "scripts/print-engines.mjs", "scripts/fixtures/print/**",
+  "packages/breditor-experimental-rich-content/src/print.ts", ".github/workflows/print-qualification.yml"]) {
+  assert.ok(workflow.on.pull_request.paths.includes(path), path);
+ }
+ assert.deepEqual(workflow.permissions, {contents: "read"});
+ assert.deepEqual(Object.keys(workflow.jobs), ["printed-output"]);
+ const job = workflow.jobs["printed-output"];
+ assert.match(job["runs-on"], /^macos-\d+$/);
+ const candidateSteps = load("candidate-qualification.yml").jobs.qualify.steps;
+ const pinned = new Set([...candidateSteps, ...load("pr-checks.yml").jobs["editor-units"].steps].map(step => step.uses).filter(Boolean));
+ for (const step of job.steps.filter(step => step.uses)) {
+  assert.ok(pinned.has(step.uses), `${step.name} uses an action pinned elsewhere`);
+  assert.match(step.uses, /@[0-9a-f]{40}$/);
+ }
+ const runs = job.steps.map(step => step.run).filter(Boolean).join("\n");
+ for (const command of ["node scripts/build-rich-runtime.mjs", "node scripts/build-collaboration-runtime.mjs", "node scripts/check-interchange-package.mjs", "node scripts/check-measured-print-output.mjs"]) {
+  assert.ok(runs.includes(command), command);
+ }
+ assert.ok(job.steps.every(step => step["continue-on-error"] === undefined));
+});

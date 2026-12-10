@@ -7,6 +7,11 @@ const paragraph=page=>page.locator('#a [data-rich-text="p"]');
 async function ready(page,path){await page.goto(path);await expect(page.locator("#ready")).toHaveText("Ready");await page.evaluate(()=>{window.typingDiagnostic=[];const t=window.sharedV2??window.durableSdk;if(!t)return;const core=t.a.core;for(const name of ["typeUser","deleteUserRange","closeTypingGroup","select"]){const method=core[name].bind(core);core[name]=(...args)=>{const entry={method:name,args,start:performance.now(),before:core.view().revision};window.typingDiagnostic.push(entry);try{return method(...args);}finally{entry.end=performance.now();entry.after=core.view().revision;entry.depth=core.view().undoDepth;}};}});}
 async function caret(page,name,block="p",offset=1){await page.evaluate(({name,block,offset})=>{const t=window[name];t.a.select(t.range(block,offset));t.a.focus();},{name,block,offset});}
 // Real key delivery can exceed 750ms while this candidate is busy in Rust/toolbar reads.
+// Each run attaches the wall time of every instrumented core method (responsiveness evidence, not a deadline).
+test.afterEach(async({page},testInfo)=>{
+ const calls=await page.evaluate(()=>(window.typingDiagnostic??[]).map(entry=>({method:entry.method,ms:Math.round(((entry.end??entry.start)-entry.start)*10)/10}))).catch(()=>[]);
+ await testInfo.attach("typing-method-wall-ms",{contentType:"application/json",body:JSON.stringify(calls)});
+});
 // Assert the exact declared clock contract, not an assumption about machine speed.
 // The real-Wasm probe separately forces <=750/>750 hints and proves actual grouping.
 async function burstUnits(page,method,count){return page.evaluate(({method,count})=>{const entries=window.typingDiagnostic.filter(e=>e.method===method).slice(-count),index=method==="typeUser"?1:2;if(entries.length!==count)throw Error("Missing native user-input calls");return entries.reduce((units,e,i)=>units+(i===0||BigInt(e.args[index])-BigInt(entries[i-1].args[index])>750n?1:0),0);},{method,count});}

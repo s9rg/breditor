@@ -16,6 +16,17 @@ its durable formats and Wasm transport.
   and imports it back; DOCX writes a `TOC` field; Markdown drops it with a
   notice. `RichTriggerCompositeKind` gains `insertTableOfContents`.
   [Rich language V6](docs/RICH_LANGUAGE_V6.md)
+- Printed output is now checked in Chromium, Firefox and WebKit
+  (`scripts/check-measured-print-output.mjs`, macOS workflow
+  `print-qualification.yml`): every engine prints the measured page count,
+  forced break and table rows of the pinned fixture. The documented tolerances
+  record that only Chromium prints the running header and page numbers, and
+  that WebKit does not repeat table header rows.
+  [Printed output tolerances](docs/PAGINATION_AND_PRINT.md#printed-output-tolerances)
+- Touch block dragging is qualified under Playwright's Android Chromium (Pixel 7)
+  and iOS WebKit (iPhone 15) device profiles in the regular rich-browser runs;
+  a physical-device check is on the release-candidate checklist.
+  [Shared block drag](docs/SHARED_BLOCK_DRAG.md#touch-and-pen)
 - The V6 document title is announced as distinct from body headings
   (`aria-roledescription` from the new UI string `documentTitleRole`, in all
   five catalogs), and an empty title is named by its placeholder.
