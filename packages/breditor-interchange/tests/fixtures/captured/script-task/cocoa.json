@@ -1,0 +1,19 @@
+{
+  "format": "breditor/captured-clipboard",
+  "formatVersion": 1,
+  "producer": {
+    "application": "cocoa-html-writer",
+    "version": "CocoaVersion 2685.7",
+    "method": "textutil: github.json render -> RTF document -> Cocoa HTML Writer",
+    "platform": "macos",
+    "os": "macOS 26.6.2"
+  },
+  "source": "github.json",
+  "capturedAt": "2026-12-10",
+  "types": [
+    "text/html",
+    "text/plain"
+  ],
+  "html": "<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\n<html>\n<head>\n  <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\n  <meta http-equiv=\"Content-Style-Type\" content=\"text/css\">\n  <title></title>\n  <meta name=\"Generator\" content=\"Cocoa HTML Writer\">\n  <meta name=\"CocoaVersion\" content=\"2685.7\">\n  <style type=\"text/css\">\n    p.p1 {margin: 0.0px 0.0px 14.9px 0.0px; font: 18.0px Times; -webkit-text-stroke: #000000}\n    p.p3 {margin: 0.0px 0.0px 12.0px 0.0px; font: 12.0px Times; -webkit-text-stroke: #000000}\n    li.li2 {margin: 0.0px 0.0px 0.0px 0.0px; font: 12.0px Times; -webkit-text-stroke: #000000}\n    span.s1 {font-kerning: none}\n    span.s2 {font: 10.0px Times; font-kerning: none}\n    span.s3 {font: 13.0px Courier; font-kerning: none}\n    ol.ol1 {list-style-type: decimal}\n    ul.ul1 {list-style-type: disc}\n    ul.ul2 {list-style-type: circle}\n  </style>\n</head>\n<body>\n<p class=\"p1\"><span class=\"s1\"><b>Release checklist</b></span></p>\n<ul class=\"ul1\">\n  <li class=\"li2\"><span class=\"s1\">Ship the <b>H</b></span><span class=\"s2\"><b><sub>2</sub></b></span><span class=\"s1\"><b>O</b> sensor patch</span></li>\n  <li class=\"li2\"><span class=\"s1\">Calibrate to 10</span><span class=\"s2\"><sup>-2</sup></span><span class=\"s1\"> °C</span></li>\n  <ul class=\"ul2\">\n    <li class=\"li2\"><span class=\"s1\">Nested <i>done</i> with x</span><span class=\"s2\"><sub>i</sub><sup>2</sup><sup></sup></span></li>\n    <li class=\"li2\"><span class=\"s1\">Nested open with </span><span class=\"s3\">code</span></li>\n  </ul>\n  <li class=\"li2\"><span class=\"s1\">plain bullet</span></li>\n</ul>\n<ol class=\"ol1\">\n  <li class=\"li2\"><span class=\"s1\">Ordered task</span></li>\n  <li class=\"li2\"><span class=\"s1\">Ordered done</span></li>\n</ol>\n<p class=\"p3\"><span class=\"s1\">E = mc</span><span class=\"s2\"><sup>2</sup></span><span class=\"s1\"> and CO</span><span class=\"s2\"><sub>2</sub></span><span class=\"s1\">.</span></p>\n</body>\n</html>\n",
+  "text": "Release checklist\nShip the H2O sensor patch\nCalibrate to 10-2 °C\nNested done with xi2\nNested open with code\nplain bullet\nOrdered task\nOrdered done\nE = mc2 and CO2.\n"
+}
