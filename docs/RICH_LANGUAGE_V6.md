@@ -74,7 +74,7 @@ commands and report its interchange values as losses, as they do today.
 | 9 | Inline editable exceptions | restricted-editing / `restricted-inline-exceptions` | |
 | 10 | Running header, footer and page fields | pagination / `page-headers-footers-and-number-fields` | |
 | 11 | Contents block | table-of-contents / `movable-persisted-table-of-contents` | |
-| 12 | Embeds, media, math and diagrams | widgets-and-embeds / media, audio/video, math, diagram and Mermaid cases | |
+| 12 | Embeds, media, math and diagrams | widgets-and-embeds / media, audio/video, math, diagram and Mermaid cases | block, value law, local, shared, interchange and inert rendering implemented; host renderers and authoring (12b) and inline math (12c) follow |
 | 13 | Document title | editing-aids / `document-title-field` | implemented (local, shared, interchange, placeholder rendering); richer UI by the ui-sdk session |
 | 14 | Mention kinds and prefixes | mentions-slash / `mention-identity-trigger-and-output` | implemented (local, shared, interchange, prefixed feeds); richer UI by the ui-sdk session |
 
@@ -336,6 +336,75 @@ Implemented:
 - Export writes provider URLs, `<audio>` / `<video>`, MathML or LaTeX, and
   Mermaid code blocks, with losses where the target cannot hold them.
 
+Implemented (12a, the block):
+
+- Rust `RICH_EMBED_KIND` (`breditor/embed`, persisted type revision 1, no
+  children), admitted in every V6 flow group that admits a horizontal rule
+  (root, list and task items, quotes, sections, table cells). Its stored fields
+  are `embed-kind` (`video`, `audio`, `iframe`, `math`, `mermaid`, `html`), an
+  optional `title` (at most 256 UTF-8 bytes, no control characters) and, per
+  kind, one closed field set, checked by one value law (`RichEmbedFields`,
+  `RichEmbedError`):
+  - provider video: `provider` (`youtube`, `vimeo`, `twitch`),
+    `provider-media` (`video`; Twitch also `clip` and `channel`), a
+    `provider-id` in the provider's id syntax, `start` (1–359999 seconds,
+    videos only), `privacy` (`true`, YouTube only: youtube-nocookie.com) and
+    an optional `width`/`height` pair (1–4096);
+  - asset video: `asset-id`/`asset-generation`, an optional poster pair and an
+    optional captions pair with a canonical `captions-language`, and a size;
+  - audio: one asset pair;
+  - iframe: a canonical `https:` `safeLinkV1` `url` (at most 2048 bytes), a
+    required `title` and a size;
+  - math (at most 8 KiB), Mermaid and HTML (at most 24 KiB): a nonblank
+    `source` without NUL or CR. HTML must already be in the canonical snippet
+    subset (`rich_embed_html_snippet`): allow-listed text elements only,
+    attributes `title`, `lang`, `dir`, `href` (on `a`, `safeLinkV1`),
+    `colspan`/`rowspan` (cells, 1–1000) and `start` (`ol`, 1–9999) sorted by
+    name, fixed escaping and depth 64. Nothing in the subset can run script,
+    load a resource or style the page.
+- Local `insert_embed(position, block, fields)`, `set_embed(block, fields)`
+  (replaces the whole field set) and `delete_embed(block, paragraph)`, one
+  history group each; the embed is a node-selectable flow atom like a rule.
+  Wasm `insertEmbed {position, block, fields}`, `setEmbed {block, fields}`,
+  `deleteEmbed {block, paragraph}`, `embedVersion()`, descriptor
+  `embedVersion: 1`; the insert is admitted after a slash trigger.
+  JavaScript `supportsEmbeds()`; a V6 descriptor without the slice is
+  `breditor_rich.embed_runtime`.
+- Shared `insert_embed {block, parent, before, fields}`,
+  `set_embed {block, fields}` and `delete_embed {block, paragraph}`. The field
+  set is one owned register (`embed`): concurrent edits resolve to one
+  writer's whole set, so no mixture of two kinds is ever materialized.
+  Retained asset references include embed media, posters and captions. Wasm
+  `embed_version()`, descriptor `embedVersion: 1`,
+  `SharedRichEditor.supportsEmbeds()`, `insertEmbed` and `setEmbed`.
+- Rendering is inert unless the host opts in per kind (`RenderOptions.embeds`,
+  `RichEmbedHost`): provider videos and iframes render a link until
+  `providers` / `iframeOrigins` allow-list them, then a sandboxed `iframe`
+  (fixed `sandbox`, `referrerpolicy="strict-origin-when-cross-origin"`, lazy,
+  Twitch `parent` from `twitchParents`); media resolve through `media`; math
+  and Mermaid render through host `math` / `mermaid` functions with the source
+  as fallback; HTML renders only with `html: true`. Links in an editing
+  surface are inert. The **Media embed** (URL: a recognized YouTube, Vimeo or
+  Twitch address, or any canonical `https:` page), **Equation**, **Diagram**
+  and **HTML snippet** controls (local and shared V6 toolbars) insert one after
+  the selection, or edit a selected embed of their kind; HTML is sanitized into
+  the subset first. The status line names a selected embed.
+- HTML: provider and iframe embeds are `<figure data-breditor-embed>` with
+  their fields as `data-*` attributes and a link; media are
+  `<video>`/`<audio controls>` with `src`, `poster` and a captions `<track>`
+  from the host `exportImage` policy (`media-reference` when none resolves);
+  math and Mermaid are `<pre><code class="language-latex|mermaid">`; HTML is
+  the stored snippet in `<div data-breditor-embed="html">`. Rust and
+  TypeScript are byte-identical (`v6-embed-*` goldens). Import on a V6 owner
+  reads those forms back (re-checking every field and re-sanitizing snippets),
+  and also provider and `https:` `<iframe>`s and `<video>`/`<audio>` whose
+  sources the host `resolveMedia` maps to assets. Markdown fences untitled math
+  and Mermaid (` ```math `, ` ```mermaid `, re-importing as code blocks);
+  other embeds stay HTML. DOCX and ODT write the source, or the title and
+  address, as text with `unsupported-element`. The static renderer writes the
+  same inert forms (links, media through `resolveAsset`, source) and never a
+  stored HTML snippet.
+
 ### 13. Document title
 
 Owner-approved addition.
@@ -491,4 +560,6 @@ shared commands and fields of slices 1 and 2.
 | Slice 7 tests | Rust `crates/breditor-core/tests/rich_text_direction_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_text_direction.rs` (and its research mirror); vitest `text_direction_v6.test.ts` (rich-content, interchange); the `v6-text-direction` export golden; Playwright `experiments/rich-browser/text-direction-v6.spec.mjs` and `experiments/shared-browser/v6-text-direction.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 11 | Rust `RICH_TABLE_OF_CONTENTS_KIND`, `table_of_contents_entries`, `supports_rich_table_of_contents()`, `RichLocalSession::insert_table_of_contents` / `delete_table_of_contents`; Wasm `insertTableOfContents`, `deleteTableOfContents`, `tableOfContentsVersion()`; shared `insert_table_of_contents`, `delete_table_of_contents`, `table_of_contents_version()`; JavaScript `supportsTableOfContents()`, `tableOfContentsToolbarControls`, `tableOfContentsEntries`, `createTableOfContentsElement`; interchange `nav` (HTML), `TOC` field (DOCX) |
 | Slice 11 tests | Rust `crates/breditor-core/tests/rich_table_of_contents_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_table_of_contents.rs` (and its research mirror); vitest `table_of_contents_v6.test.ts` (interchange); the `v6-table-of-contents` export goldens; Playwright `experiments/rich-browser/table-of-contents-v6.spec.mjs` and `experiments/shared-browser/v6-table-of-contents.spec.mjs` (Chromium, Firefox, WebKit) |
+| Slice 12 | Rust `RICH_EMBED_KIND`, `RichEmbedFields`, `RichEmbedError`, `rich_embed_provider_url`, `rich_embed_html_snippet`, `supports_rich_embeds()`, `RichLocalSession::insert_embed` / `set_embed` / `delete_embed`; Wasm `insertEmbed`, `setEmbed`, `deleteEmbed`, `embedVersion()`; shared `insert_embed`, `set_embed`, `delete_embed`, `embed_version()`; JavaScript `supportsEmbeds()`, `embedToolbarControls`, `embedControlDefinitions`, `createEmbedElement`, `recognizeProviderUrl`, `sanitizeEmbedHtml`, `RichEmbedHost`; interchange `resolveMedia`, `media-reference` |
+| Slice 12 tests | Rust `crates/breditor-core/tests/rich_embeds_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_embeds.rs` (and its research mirror); vitest `embed_v6.test.ts` (rich-content, interchange), `static_embed.test.ts` (editor); the `v6-embed-*` export goldens; Playwright `experiments/rich-browser/embeds-v6.spec.mjs` and `experiments/shared-browser/v6-embeds.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 13 tests | Rust `crates/breditor-core/tests/rich_document_title_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_document_title.rs` (and its research mirror); vitest `document_title_v6.test.ts` (rich-content, interchange); the `v6-document-title` export goldens; Playwright `experiments/rich-browser/document-title-v6.spec.mjs` (Chromium, Firefox, WebKit) |

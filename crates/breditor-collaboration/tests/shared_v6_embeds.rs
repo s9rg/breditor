@@ -133,3 +133,30 @@ fn invalid_fields_and_targets_are_refused_and_shared_v5_refuses_embeds() -> Resu
     assert_eq!(doc["root"]["children"][0]["properties"]["breditor/embed-kind"], "mermaid");
     Ok(())
 }
+
+#[test]
+fn retained_asset_references_keep_every_media_binding_an_embed_ever_held() -> Result {
+    let p = profile(6)?;
+    let mut seeded = body();
+    seeded.insert(
+        0,
+        block("embed", "a", "", json!({"breditor/embed-kind":"audio","breditor/asset-id":"song","breditor/asset-generation":"g1"})),
+    );
+    let mut a = p.create(&source(&p, seeded), "101".into())?;
+    let fields = json!({"embed-kind":"video","asset-id":"clip","asset-generation":"g1","poster-asset-id":"poster","poster-asset-generation":"g1"});
+    assert!(a.apply(vec![Command::InsertEmbed(InsertEmbed {
+        block: "v".into(),
+        parent: None,
+        before: None,
+        fields: fields.as_object().cloned().unwrap_or_default(),
+    })])?);
+    // Replacing the audio with a provider video drops its binding from current content only.
+    assert!(a.apply(vec![Command::SetEmbed(SetEmbed { block: "a".into(), fields: video(1) })])?);
+    let retained: Vec<String> = a
+        .retained_asset_references_guarded(&a.observe()?)?
+        .into_iter()
+        .map(|reference| reference.asset().as_str().to_owned())
+        .collect();
+    assert_eq!(retained, ["clip", "poster", "song"]);
+    Ok(())
+}

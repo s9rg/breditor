@@ -28,6 +28,7 @@ import {legalListMarkersWith,richLegalListStyles,explicitBulletListMarker,isList
 import {richTaskCheckLabel} from "@breditor/experimental-rich-content/rendering";
 import {pageBreakAttributes,richPrintStyles,resolveRichPrintLayout,richUiStringsEn,type RichPrintOptions,type RichPrintLayout} from "@breditor/experimental-rich-content/rendering";
 import {headingHierarchy,richTableOfContentsClass,type HeadingBranch} from "@breditor/experimental-rich-content/rendering";
+import {embedFieldsAdmitted,providerUrl} from "@breditor/experimental-rich-content/rendering";
 import {CodeSyntaxBudget,codeSyntaxPalette} from "@breditor/experimental-rich-content/rendering";
 
 /** Immutable image binding handed to the host resolver; mirrors the live `AssetBinding`. */
@@ -55,7 +56,8 @@ export interface StaticRenderOptions {
   * Synchronous host asset lookup. Returned URLs pass the static image URL policy:
   * canonical credential-free http(s), a root-relative path, or a bounded base64
   * `data:image/(png|jpeg|gif|webp|avif)` URL. Anything else leaves the image unresolved.
-  * Promises are not awaited; SSR output must be synchronous.
+  * Promises are not awaited; SSR output must be synchronous. Rich V6 embed media (video, audio, poster and
+  * captions) resolve through it too, with `image` set to the embed's block id.
   */
  resolveAsset?:(binding:StaticAssetBinding)=>string|undefined|null;
  /** `"error"` (default) throws on unknown node types or inline format kinds; `"skip"` omits and reports them. */
@@ -323,7 +325,9 @@ const bulletTypes=["disc","circle","square"] as const;
  * image-link properties, collapsible sections (`breditor/details`, Rust `details.rs`), table
  * captions (one trailing `breditor/paragraph` after a table's rows, Rust `table_caption.rs`) and
  * page breaks (`breditor/page-break`, document root only, Rust `page_break.rs`). */
-const flowKinds=["paragraph","heading","bullet-list","ordered-list","image","blockquote","code-block","horizontal-rule","task-list","details"].map(local=>`breditor/${local}`);
+const flowKinds=["paragraph","heading","bullet-list","ordered-list","image","blockquote","code-block","horizontal-rule","task-list","details","embed"].map(local=>`breditor/${local}`);
+/** Rich V6 slice 12 embed fields (Rust `embed.rs`); values are checked by the shared embed law. */
+const embedProperties=["embed-kind","title","provider","provider-media","provider-id","start","privacy","asset-id","asset-generation","poster-asset-id","poster-asset-generation","captions-asset-id","captions-asset-generation","captions-language","url","width","height","source"];
 /** V4: at most this many sections on any root-to-leaf path (Rust `RICH_DETAILS_MAX_DEPTH`). */
 const MAX_DETAILS_DEPTH=8;
 const flowWithTables=[...flowKinds,"breditor/table"];
@@ -344,6 +348,8 @@ const grammar:Readonly<Record<string,Grammar>>={
  "breditor/blockquote":{children:flowWithTables,minimum:1,required:["block-id"]},
  "breditor/horizontal-rule":{children:"none",minimum:0,maximum:0,required:["block-id"]},
  "breditor/page-break":{children:"none",minimum:0,maximum:0,required:["block-id"]},
+ // Rich V6 slice 12: an atomic embed wherever a horizontal rule is.
+ "breditor/embed":{children:"none",minimum:0,maximum:0,required:["block-id","embed-kind"],optional:embedProperties.slice(1)},
  // Rich V6 slice 11: a root-only atomic contents block with an optional `max-level` 1–6.
  "breditor/table-of-contents":{children:"none",minimum:0,maximum:0,required:["block-id"]},
  "breditor/details":{children:["breditor/details-summary",...flowWithTables],minimum:2,required:["block-id"],optional:["details-open"]},
@@ -634,6 +640,11 @@ class Renderer {
    case "breditor/bullet-list":if(Object.hasOwn(result,"bullet-style"))integer("bullet-style",1,3);break;
    case "breditor/list-item":if(Object.hasOwn(result,"list-item-value"))integer("list-item-value",1,MAX_ORDINAL);break;
    case "breditor/task-item":boolean("checked");break;
+   case "breditor/embed":{
+    const fields=Object.fromEntries(Object.entries(result).filter(([name])=>name!=="block-id")) as Record<string,string|number|boolean>;
+    // A stored HTML snippet is never written by this renderer (see `#embed`), so only its size and characters matter.
+    if(!embedFieldsAdmitted(fields,{html:()=>true}))this.#fail("property","Embed fields outside the rich contract",path);break;
+   }
    case "breditor/details":if(Object.hasOwn(result,"details-open")&&result["details-open"]!==true)this.#fail("property","Section open state is only canonical as true",at("details-open"));break;
    case "breditor/code-block":if(Object.hasOwn(result,"language")&&(typeof result["language"]!=="string"||!codeLanguage.test(result["language"])))this.#fail("property","Invalid code language token",at("language"));break;
    case "breditor/table-row":id("row-id");break;
@@ -851,6 +862,7 @@ class Renderer {
    }
    case "breditor/blockquote":return `<blockquote${this.#blockAttributes(node,false)}>${inner()}</blockquote>`;
    case "breditor/horizontal-rule":return `<hr${this.#blockAttributes(node,false)}>`;
+   case "breditor/embed":return this.#embed(node);
    // V4 page break: the live marker's attributes minus editing affordances (`break-after:page`).
    case "breditor/table-of-contents":{const level=p["max-level"];return `\u0000TOC${typeof level==="number"&&Number.isInteger(level)&&level>=1&&level<=6?level:6}\u0000`;}
    case "breditor/page-break":return `<div${this.#blockAttributes(node,false)}${this.#ids?` data-rich-page-break="${escapeHtmlAttribute(String(p["block-id"]))}"`:""}${pageBreakAttributes(this.#pageBreak).map(a=>` ${a.name}="${escapeHtmlAttribute(a.value)}"`).join("")}></div>`;
@@ -864,6 +876,32 @@ class Renderer {
   }
   // Unreachable: admission only produces grammar types handled above.
   return this.#fail("unknown-node","Unhandled node type",node.path);
+ }
+ /**
+  * V6 embed, inert: provider videos and pages are links (never iframes), asset media resolve through `resolveAsset`
+  * as `<video>`/`<audio controls>`, math and Mermaid keep their source as code, and HTML snippets are not
+  * written (a static page has no host renderer opt-in): their title or an empty marker stands in.
+  */
+ #embed(node:Element):string {
+  const p=node.properties,kind=String(p["embed-kind"]),title=typeof p["title"]==="string"?p["title"]:undefined;
+  const block=this.#ids?` data-rich-block="${escapeHtmlAttribute(String(p["block-id"]))}"`:"";
+  const open=`${block} data-breditor-embed="${escapeHtmlAttribute(kind)}"${title!==undefined?` title="${escapeHtmlAttribute(title)}"`:""}`;
+  const link=(url:string)=>`<a href="${escapeHtmlAttribute(url)}" rel="noopener noreferrer">${escapeHtmlText(title??url)}</a>`;
+  if(kind==="video"&&typeof p["provider"]==="string"){
+   const url=providerUrl(p["provider"],String(p["provider-media"]),String(p["provider-id"]),typeof p["start"]==="number"?p["start"]:undefined)!;
+   return `<figure${open}>${link(url)}</figure>`;
+  }
+  if(kind==="iframe")return `<figure${open}>${link(String(p["url"]))}</figure>`;
+  if(kind==="math"||kind==="mermaid")return `<pre${open}><code class="language-${kind==="math"?"latex":"mermaid"}">${escapeHtmlText(String(p["source"]))}</code></pre>`;
+  if(kind==="html")return `<div${open}>${title!==undefined?escapeHtmlText(title):""}</div>`;
+  const resolve=(prefix:string):string|undefined=>{
+   if(!this.#resolve||typeof p[`${prefix}asset-id`]!=="string")return undefined;
+   try{const value=this.#resolve(Object.freeze({image:String(p["block-id"]),asset:String(p[`${prefix}asset-id`]),generation:String(p[`${prefix}asset-generation`])}));return typeof value==="string"?staticImageUrl(value):undefined;}catch{return undefined;}
+  };
+  const src=resolve(""),poster=kind==="video"?resolve("poster-"):undefined,captions=kind==="video"?resolve("captions-"):undefined;
+  const size=kind==="video"&&typeof p["width"]==="number"?` width="${String(p["width"])}" height="${String(p["height"])}"`:"";
+  const track=captions?`<track kind="captions" srclang="${escapeHtmlAttribute(String(p["captions-language"]))}" src="${escapeHtmlAttribute(captions)}">`:"";
+  return `<${kind}${open} controls=""${src?` src="${escapeHtmlAttribute(src)}"`:""}${poster?` poster="${escapeHtmlAttribute(poster)}"`:""}${size} data-asset-state="${src?"ready":"unresolved"}">${track}${title!==undefined?escapeHtmlText(title):""}</${kind}>`;
  }
  #image(node:Element):string {
   const p=node.properties,binding=Object.freeze({image:String(p["image-id"]),asset:String(p["asset-id"]),generation:String(p["asset-generation"])});

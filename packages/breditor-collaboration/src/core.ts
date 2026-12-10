@@ -687,6 +687,18 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
   if(maxLevel!==undefined&&!(Number.isInteger(maxLevel)&&maxLevel>=1&&maxLevel<=6))throw new SharedEditorError("table_of_contents_level","Contents level must be 1 to 6");
   return this.dispatch({commands:[{kind:"insert_table_of_contents",data:{block,before,...(maxLevel===undefined?{}:{max_level:maxLevel})}}]},revision);
  }
+ /** Rich V6 slice 12: embeds (`insert_embed` / `set_embed` / `delete_embed`). */
+ supportsEmbeds():boolean{return this.richLanguageVersion()===6&&this.#live().embed_version?.()==="1";}
+ /** Insert one embed with checked `fields` in `parent`'s flow (the root when null) before `before` (append when null). */
+ insertEmbed(block:string,parent:string|null,before:string|null,fields:Readonly<Record<string,string|number|boolean>>,revision?:string):boolean{
+  if(!this.supportsEmbeds())throw new SharedEditorError("embed_unavailable","Use an explicitly selected native shared V6 owner");
+  return this.dispatch({commands:[{kind:"insert_embed",data:{block,parent,before,fields}}]},revision);
+ }
+ /** Replace every stored field of embed `block`. */
+ setEmbed(block:string,fields:Readonly<Record<string,string|number|boolean>>,revision?:string):boolean{
+  if(!this.supportsEmbeds())throw new SharedEditorError("embed_unavailable","Use an explicitly selected native shared V6 owner");
+  return this.dispatch({commands:[{kind:"set_embed",data:{block,fields}}]},revision);
+ }
  insertPageBreak(block:string,before:string|null,revision?:string):boolean{return this.dispatch(sharedStructureRequestV4(this,{kind:"insert_page_break",data:{block,before}}),revision);}
  deletePageBreak(block:string,paragraph:string|null,revision?:string):boolean{return this.dispatch(sharedStructureRequestV4(this,{kind:"delete_page_break",data:{block,paragraph}}),revision);}
  addTableCaption(table:string,caption:string,revision?:string):boolean{return this.dispatch(sharedStructureRequestV4(this,{kind:"add_table_caption",data:{block:table,caption}}),revision);}

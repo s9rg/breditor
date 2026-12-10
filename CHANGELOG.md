@@ -6,6 +6,22 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich language V6 embeds (slice 12a): an atomic `breditor/embed` block, wherever
+  a horizontal rule is admitted, holds a YouTube, Vimeo or Twitch video (start
+  time, YouTube privacy mode, size), a host asset video (poster, captions) or
+  audio, a titled `https:` iframe, LaTeX, Mermaid, or an HTML snippet in a
+  canonical inert subset, all checked by one native value law. Local
+  `insertEmbed` / `setEmbed` / `deleteEmbed` and shared `insert_embed` /
+  `set_embed` / `delete_embed` (one register per field set) are one Undo step
+  each; descriptors carry `embedVersion: 1`. Rendering is inert until the host
+  opts in per kind with `RenderOptions.embeds` (sandboxed provider and origin
+  allow-listed iframes, media URLs, math and Mermaid renderers, HTML). New
+  **Media embed**, **Equation**, **Diagram** and **HTML snippet** controls on
+  the V6 toolbars. HTML export and import (byte-identical native exporter),
+  Markdown math and Mermaid fences, DOCX/ODT text stand-ins, the static
+  renderer, the interchange `resolveMedia` option and the `media-reference`
+  notice.
+
 - Rich language V6 contents block (slice 11): a root-level
   `breditor/table-of-contents` block with an optional `max-level` lists the
   current headings (entries are derived, never stored) and navigates to them.

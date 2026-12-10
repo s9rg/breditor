@@ -451,6 +451,14 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
       return `${"#".repeat(title?1:Number(property(n,"level")))} ${inline}`;
     }
     if(n.type==="breditor/horizontal-rule")return"---";
+    // V6 slice 12: untitled math and Mermaid are fenced (re-importing as code blocks, with a `markdown-feature`
+    // notice); every other embed is HTML (Rust `markdown.rs`).
+    if(n.type==="breditor/embed"&&property(n,"title")===undefined&&(property(n,"embed-kind")==="math"||property(n,"embed-kind")==="mermaid")){
+      b.loss("markdown-feature");
+      const raw=String(property(n,"source")??""),content=raw.endsWith("\n")?raw:`${raw}\n`;
+      const fence="`".repeat(Math.max(3,...[...content.matchAll(/`+/g)].map(m=>m[0].length+1)));
+      return `${fence}${property(n,"embed-kind")==="math"?"math":"mermaid"}\n${content}${fence}`;
+    }
     if(n.type==="breditor/code-block"){
       if(Object.keys(n.properties).some(k=>!["breditor/block-id","breditor/language"].includes(k)))return fallback();
       const content=n.children.map(t=>(t as Text).text).join("");
