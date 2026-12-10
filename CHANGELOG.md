@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Advanced list structure is qualified for keyboard and assistive technology in
+  Chromium, Firefox and WebKit. The documents tested contain a multi-block
+  item, a skip item and legal numbering. axe finds no WCAG 2.2 A/AA violation,
+  authored items keep their order in the accessibility tree, and Tab,
+  Shift+Tab, Enter and Backspace restructure lists while focus stays in the
+  editor.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md#3-skip-level-list-items)
 - Rich V6 lists can skip a level: a skip item is a list item whose only child
   is a nested list, so that list starts one level deeper with no item of its
   own. Tab or Indent on a list's first item creates one, and an outdent or

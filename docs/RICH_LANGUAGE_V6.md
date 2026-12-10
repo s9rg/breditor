@@ -135,6 +135,10 @@ commands and report its interchange values as losses, as they do today.
   `beforeinput` for Backspace at the very start of a document, so there the
   outdent is Shift+Tab. A range delete or copy that keeps a skip item's one
   list keeps the skip item.
+- Accessibility: ARIA has no skipped level, so, as in HTML, a skip item stays a
+  list item, with no text, name or marker, around the deeper list. Authored
+  items keep their text and order (`list-structure-a11y.spec.mjs`, with axe
+  WCAG 2.2 A/AA).
 - Rust `IndentListItems::capture_into_skip_item`; Wasm and JavaScript
   `indentListItems {…, skipItem}`, `skipItemVersion()` and
   `supportsSkipItems()`; descriptor `skipItemVersion: 1`. The editors' Indent
