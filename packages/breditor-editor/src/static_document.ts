@@ -239,6 +239,8 @@ export const staticInlineCatalogV1:readonly BrowserProfileFormatDescriptor[]=Obj
 const LANGUAGE="breditor/text-language",LANGUAGE_TAG="breditor/language-tag";
 /** Rich V6 explicit run direction (Rust `text_direction.rs`): 1 ltr, 2 rtl. */
 const DIRECTION="breditor/text-direction",DIRECTION_PROPERTY="breditor/direction";
+/** Rich V6 inline math (Rust `inline_math.rs`): shown as its LaTeX source text, like the live baseline. */
+const INLINE_MATH="breditor/inline-math",INLINE_MATH_SOURCE="breditor/math-source";
 /**
  * @internal Standard inline V1 catalog plus the rich V4 `breditor/text-language` format and the rich V6
  * `breditor/text-direction` format (older documents never carry it, so their output is unchanged).
@@ -246,6 +248,7 @@ const DIRECTION="breditor/text-direction",DIRECTION_PROPERTY="breditor/direction
 export const staticInlineCatalogV4:readonly BrowserProfileFormatDescriptor[]=Object.freeze([...staticInlineCatalogV1,
  {kind:LANGUAGE,revision:1,properties:[{name:LANGUAGE_TAG,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:2,maximumUtf8Bytes:35}}]},
  {kind:DIRECTION,revision:1,properties:[{name:DIRECTION_PROPERTY,presence:"required",valueType:integerType(1,2)}]},
+ {kind:INLINE_MATH,revision:1,properties:[{name:INLINE_MATH_SOURCE,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:1024}}]},
 ] as BrowserProfileFormatDescriptor[]);
 const free:readonly [string,InlineFormatRenderRecipe["element"]][]=[[K.strong,"strong"],[K.italic,"em"],[K.underline,"u"],[K.strike,"s"],[K.code,"code"],[K.subscript,"sub"],[K.superscript,"sup"]];
 /** @internal Outer-to-inner recipes, identical to the live standard inline V1 presentation. */
@@ -262,7 +265,7 @@ export const staticInlineRecipesV1:readonly InlineFormatRenderRecipe[]=compileIn
  * over a V4 catalog: V1 recipes plus `<span class="breditor-text-language" lang="…">`. A V1–V3
  * document never carries the language format, so its output is unchanged.
  */
-export const staticInlineRecipesV4:readonly InlineFormatRenderRecipe[]=compileInlineFormatRecipes(staticInlineCatalogV4,createInlineFormatRenderManifest({recipes:[
+export const staticInlineRecipesV4:readonly InlineFormatRenderRecipe[]=compileInlineFormatRecipes(staticInlineCatalogV4.filter(format=>format.kind!==INLINE_MATH),createInlineFormatRenderManifest({recipes:[
  ...free.map(([formatKind,element])=>({formatKind,element})),
  {formatKind:K.link,element:"a",classes:["breditor-link"],before:[...Object.values(K).filter(kind=>kind!==K.link),LANGUAGE,DIRECTION],attributes:{kind:"safeLinkV1",hrefProperty:P.href,openInNewWindowProperty:P.newWindow}},
  {formatKind:K.textColor,element:"span",classes:["breditor-inline-text-color"],attributes:{kind:"safeRgb24V1",propertyName:P.rgb24,channel:"text"}},
@@ -617,6 +620,7 @@ class Renderer {
     copy[property.name]=item;
    }
    if(declaration.kind===richMentionFormat&&!mentionOf({type,properties:copy}))this.#fail("format","Format literal property is outside its declared domain",formatPath);
+   if(declaration.kind===INLINE_MATH&&(!String(copy[INLINE_MATH_SOURCE]).trim()||/\p{Cc}/u.test(String(copy[INLINE_MATH_SOURCE]))))this.#fail("format","Format literal property is outside its declared domain",formatPath);
    admitted.push({type,properties:Object.freeze(copy)});
   }
   return Object.freeze({kind:"text",text,formats:Object.freeze(admitted)});
@@ -797,7 +801,18 @@ class Renderer {
   let items;
   try{items=groupMentionRuns(runs,rebuild,true);}
   catch{return this.#fail("grammar","Mention text must be whole copies of @ plus its label",node.path);}
-  const mentions=(list:ReturnType<typeof groupMentionRuns<Text>>)=>list.map(item=>{
+  // V6 inline math (no recipe): each stretch of one source is one `span.breditor-inline-math`, as live.
+  const mathSource=(run:Text):string|undefined=>{const value=run.formats.find(format=>format.type===INLINE_MATH)?.properties[INLINE_MATH_SOURCE];return typeof value==="string"?value:undefined;};
+  const mentions=(list:ReturnType<typeof groupMentionRuns<Text>>)=>{
+   let out="",open:string|undefined;
+   for(const item of list){
+    const source=item.kind==="run"?mathSource(item.run):undefined;
+    if(source!==open){if(open!==undefined)out+="</span>";if(source!==undefined)out+='<span class="breditor-inline-math" data-inline-math="">';open=source;}
+    out+=unit(item);
+   }
+   return open!==undefined?`${out}</span>`:out;
+  };
+  const unit=(item:ReturnType<typeof groupMentionRuns<Text>>[number]):string=>{
    if(item.kind==="run")return this.#inline(item.run);
    let chip=richMentionChipPresentation(item.mention,this.#mentionPresentation);
    // Attribute names are checked again at emission; anything else falls back to the default chip.
@@ -812,7 +827,7 @@ class Renderer {
    // The stored pieces are hidden from screen readers only when the output carries the stylesheet
    // whose `::before` names the chip; a fragment (no stylesheet) keeps them readable.
    return `<span${open}><span ${richMentionTextAttribute}=""${this.#mentionStyles?' aria-hidden="true"':""}>${pieces}</span></span>`;
-  }).join("");
+  };
   // Opt-in ruby extension: group equal annotations; mentions are grouped within each segment.
   const ruby=(list:readonly Text[],grouped?:ReturnType<typeof groupMentionRuns<Text>>)=>{
    if(!list.some(run=>run.formats.some(format=>format.type===richRubyFormat)))return mentions(grouped??groupMentionRuns(list,rebuild));

@@ -12,7 +12,7 @@ import {createMentionChip,groupMentionRuns} from "./mention.js";
 import {requireRichMentionRenderer,richMentionChipPresentation,type RichMentionRenderer} from "./mention_presentation.js";
 import {createPageBreakElement,richPageBreakKind} from "./page_break.js";
 import {createTableOfContentsElement,richTableOfContentsKind} from "./table_of_contents.js";
-import {createEmbedElement,embedFields,requireRichEmbedHost,richEmbedClass,richEmbedKind,type RichEmbedHost} from "./embed.js";
+import {createEmbedElement,groupInlineMathRuns,embedFields,requireRichEmbedHost,richEmbedClass,richEmbedKind,type RichEmbedHost} from "./embed.js";
 import {bookmarkAttributes,bookmarkNames,bookmarkOf,internalLinkAttributes,internalLinkOf} from "./bookmark.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {richTaskCheckLabel} from "./task_check_label.js";
@@ -200,10 +200,20 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
  let parentKind:string|undefined;
  const anchor=(element:HTMLElement,node:ElementNode):void=>{const name=bookmarks?bookmarkOf(node):undefined;if(name!==undefined)for(const attribute of bookmarkAttributes(name))element.setAttribute(attribute.name,attribute.value);};
  // V4 mentions render as inert chips grouping their styled pieces (text blocks and summaries).
- const mentions=(runs:readonly TextNode[]):Node[]=>groupMentionRuns(runs,(run,text,formats)=>({...run,text,formats})).map(item=>item.kind==="run"?flow(item.run):createMentionChip(document,item.mention,item.pieces.map(flow),options.mentionPresentation?richMentionChipPresentation(item.mention,options.mentionPresentation):undefined));
+ // V6 inline math (slice 12a baseline): each stretch of one source is one inert span showing its source text.
+ const mathInline=(runs:readonly TextNode[]):Node[]=>{
+  const out:Node[]=[];let plain:TextNode[]=[];
+  for(const item of groupInlineMathRuns(runs,(run,formats)=>({...run,formats}))){
+   if(item.kind==="run"){plain.push(item.run);continue;}
+   out.push(...mentionInline(plain));plain=[];
+   const span=document.createElement("span");span.className="breditor-inline-math";span.dataset["inlineMath"]="";span.append(...mentionInline(item.pieces));out.push(span);
+  }
+  out.push(...mentionInline(plain));return out;
+ };
+ const mentionInline=(runs:readonly TextNode[]):Node[]=>groupMentionRuns(runs,(run,text,formats)=>({...run,text,formats})).map(item=>item.kind==="run"?flow(item.run):createMentionChip(document,item.mention,item.pieces.map(flow),options.mentionPresentation?richMentionChipPresentation(item.mention,options.mentionPresentation):undefined));
  // Opt-in ruby extension: each group of equal annotations is one `<ruby>` around its base pieces.
  const ruby=options.inlinePresentation!==undefined&&richInlinePresentationHasRuby(options.inlinePresentation);
- const rubyInline=(runs:readonly TextNode[]):Node[]=>!ruby?mentions(runs):groupRubyRuns(runs,(run,formats)=>({...run,formats})).flatMap(segment=>segment.kind==="plain"?mentions(segment.runs):[createRubyElement(document,segment.annotation,mentions(segment.runs))]);
+ const rubyInline=(runs:readonly TextNode[]):Node[]=>!ruby?mathInline(runs):groupRubyRuns(runs,(run,formats)=>({...run,formats})).flatMap(segment=>segment.kind==="plain"?mathInline(segment.runs):[createRubyElement(document,segment.annotation,mathInline(segment.runs))]);
  // Opt-in footnote extension: a marker after each reference's anchor, numbered in render (document)
  // order, and the notes list as the surface's next sibling.
  const footnotes=options.inlinePresentation!==undefined&&richInlinePresentationHasFootnotes(options.inlinePresentation),notes:RichFootnote[]=[];

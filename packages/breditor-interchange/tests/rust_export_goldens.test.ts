@@ -274,6 +274,8 @@ function embeds():Case[] {
     // Sources: untitled math/Mermaid fence in Markdown (one needs a longer fence), titled ones and HTML stay HTML.
     c("v6-embed-sources",doc(e({"embed-kind":"math",source:"\\frac{a}{b} < c & d"}),e({"embed-kind":"mermaid",source:"graph TD\n  A-->B\n```"}),e({"embed-kind":"math",source:"x^2",title:"Square"}),
       e({"embed-kind":"html",source:'<p dir="ltr" title="a &quot;b&quot;">Hi &amp; <b>bold</b><br><a href="https://example.com/">link</a></p><ol start="3"><li>three</li></ol>'}),p("After"))),
+    // Inline math (grammar only in 12a): the exporters keep its source text with `unsupported-style`.
+    c("v6-inline-math",doc(p([t("Area "),t("\\pi r^2 < x",f("breditor/inline-math",{"breditor/math-source":"\\pi r^2 < x"})),t(" and "),t("y",strong,f("breditor/inline-math",{"breditor/math-source":"y"}))]))),
   ];
 }
 

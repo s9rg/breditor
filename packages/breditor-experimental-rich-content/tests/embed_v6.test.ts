@@ -2,7 +2,7 @@
 // Rich V6 embeds (docs/RICH_LANGUAGE_V6.md slice 12): provider URL recognition, the canonical HTML snippet
 // sanitizer, the field value law mirrored from Rust and inert-by-default presentation.
 import {describe,expect,it} from "vitest";
-import {createEmbedElement,embedFieldsAdmitted,embedFieldsFromPastedText,embedFieldsFromUrl,providerPlayerUrl,providerUrl,recognizeProviderUrl,sanitizeEmbedHtml} from "../src/embed.js";
+import {createEmbedElement,requireRichEmbedHost,richEmbedSandbox,embedFieldsAdmitted,embedFieldsFromPastedText,embedFieldsFromUrl,providerPlayerUrl,providerUrl,recognizeProviderUrl,sanitizeEmbedHtml} from "../src/embed.js";
 import type {ElementNode} from "../src/model.js";
 
 const node=(fields:Record<string,unknown>):ElementNode=>({kind:"element",type:"breditor/embed",entityId:null,properties:{"breditor/block-id":"e",...Object.fromEntries(Object.entries(fields).map(([k,v])=>[`breditor/${k}`,v]))},children:[]} as unknown as ElementNode);
@@ -73,5 +73,51 @@ describe("rich V6 embeds",()=>{
   const audio=createEmbedElement(document,node({"embed-kind":"audio","asset-id":"song","asset-generation":"g1",title:"Song"}),{media:({asset})=>`https://cdn.example/${asset}`});
   expect(audio.querySelector("audio")?.getAttribute("src")).toBe("https://cdn.example/song");
   expect(createEmbedElement(document,node({"embed-kind":"audio","asset-id":"song","asset-generation":"g1"}),undefined).dataset["embedState"]).toBe("unresolved");
+ });
+ describe("security: allowlist sanitizing, sandboxing and no network at admission",()=>{
+  const hostile=[
+   `<script>alert(1)</script>`,`<p onclick="alert(1)" onmouseover=x>a</p>`,`<a href="javascript:alert(1)">a</a>`,`<a href=" JaVaScRiPt:alert(1)">a</a>`,
+   `<a href="data:text/html,<script>x</script>">a</a>`,`<img src=x onerror=alert(1)>`,`<iframe src="https://evil.example/"></iframe>`,`<svg><script>x</script></svg>`,
+   `<p style="background:url(https://evil.example/)">a</p>`,`<form action="https://evil.example/"><input></form>`,`<object data="x"></object>`,`<link rel=stylesheet href=x>`,
+   `<math><mi xlink:href="javascript:x">a</mi></math>`,`<p class="x" id="y">a</p>`,`<template><script>x</script></template>`,`<noscript><img src=x></noscript>`,
+  ];
+  it("refuses every hostile snippet at admission and strips it when sanitizing",()=>{
+   for(const source of hostile){
+    expect(embedFieldsAdmitted({"embed-kind":"html",source}),source).toBe(false);
+    const clean=sanitizeEmbedHtml(document,source)?.html??"";
+    expect(clean,source).not.toMatch(/<(script|img|iframe|svg|math|form|input|object|link|style|template|noscript)\b|\son\w+=|javascript:|data:|style=|class=|id=/i);
+   }
+  });
+  it("re-sanitizes a forged stored snippet on render",()=>{
+   const forged=node({"embed-kind":"html",source:`<p onclick="alert(1)">a<script>alert(2)</script><a href="javascript:x">b</a></p>`});
+   const body=createEmbedElement(document,forged,{html:true}).querySelector(".breditor-embed-html")!;
+   expect(body.innerHTML).toBe(`<p>a<a tabindex="-1">b</a></p>`);
+  });
+  it("frames only allow-listed https sources, never the page's own origin, always sandboxed",()=>{
+   const frame=(url:string,origins:string[])=>createEmbedElement(document,node({"embed-kind":"iframe",url,title:"t"}),{iframeOrigins:origins}).querySelector("iframe");
+   expect(frame("https://maps.example/x",[])).toBeNull();
+   expect(frame("http://maps.example/x",["https://maps.example"])).toBeNull();
+   expect(frame("javascript:alert(1)",["https://maps.example"])).toBeNull();
+   expect(frame("https://maps.example.evil.example/x",["https://maps.example"])).toBeNull();
+   const self=new URL(window.location.href).origin;
+   if(self.startsWith("https:"))expect(frame(`${self}/x`,[self])).toBeNull();
+   expect(frame("https://maps.example/x",["https://maps.example"])?.getAttribute("sandbox")).toBe(richEmbedSandbox);
+   expect(()=>createEmbedElement(document,node({"embed-kind":"iframe",url:"https://maps.example/x",title:"t"}),undefined)).not.toThrow();
+   for(const bad of [{iframeOrigins:["http://maps.example"]},{iframeOrigins:["https://maps.example/path"]},{providers:["dailymotion"]},{twitchParents:["evil.example/x"]},{html:"yes"},{math:"x"}])
+    expect(()=>requireRichEmbedHost(bad),JSON.stringify(bad)).toThrow(TypeError);
+   const video=node({"embed-kind":"video",provider:"youtube","provider-media":"video","provider-id":"dQw4w9WgXcQ"});
+   expect(createEmbedElement(document,video,{providers:["vimeo"]}).querySelector("iframe")).toBeNull();
+   expect(createEmbedElement(document,video,{providers:["youtube"]}).querySelector("iframe")?.src.startsWith("https://www.youtube.com/embed/")).toBe(true);
+  });
+  it("never fetches while recognizing, admitting or sanitizing",()=>{
+   const original=globalThis.fetch;let calls=0;globalThis.fetch=(()=>{calls++;return Promise.reject(new Error("no network"));}) as typeof fetch;
+   try{
+    recognizeProviderUrl("https://youtu.be/dQw4w9WgXcQ");embedFieldsFromUrl("https://example.com/");
+    for(const source of hostile){sanitizeEmbedHtml(document,source);embedFieldsAdmitted({"embed-kind":"html",source});}
+    expect(calls).toBe(0);
+   }finally{globalThis.fetch=original;}
+   // Sanitizing parses into an inert template: no element with a loadable source is ever created in the document.
+   expect(document.querySelectorAll("img,script,iframe").length).toBe(0);
+  });
  });
 });

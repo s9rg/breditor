@@ -9,6 +9,23 @@ import {id,type ElementNode} from "./model.js";
 import {isImageLinkHrefV1} from "@breditor/browser/presentation";
 import {canonicalTextLanguage} from "./text_language.js";
 
+/** Rich V6 inline math (Rust `inline_math.rs`): an atomic valued inline format over the exact text of its LaTeX
+ * source. Slice 12a stores and renders it as source text; authoring and host rendering are slice 12c. */
+export const richInlineMathFormat="breditor/inline-math";
+export const richInlineMathSourceProperty="breditor/math-source";
+/** Group runs into stretches of one equal inline math literal (`math`, its pieces without the literal) and others. */
+export function groupInlineMathRuns<R extends {readonly text:string;readonly formats:readonly {readonly type:string;readonly properties:Readonly<Record<string,unknown>>}[]}>(runs:readonly R[],rebuild:(run:R,formats:R["formats"])=>R):({kind:"run";run:R}|{kind:"math";source:string;pieces:R[]})[]{
+ const items:({kind:"run";run:R}|{kind:"math";source:string;pieces:R[]})[]=[];
+ const sourceOf=(run:R):string|undefined=>{const value=run.formats.find(format=>format.type===richInlineMathFormat)?.properties[richInlineMathSourceProperty];return typeof value==="string"?value:undefined;};
+ for(const run of runs){
+  const source=sourceOf(run);
+  if(source===undefined){items.push({kind:"run",run});continue;}
+  const piece=rebuild(run,run.formats.filter(format=>format.type!==richInlineMathFormat)),last=items.at(-1);
+  if(last?.kind==="math"&&last.source===source)last.pieces.push(piece);else items.push({kind:"math",source,pieces:[piece]});
+ }
+ return items;
+}
+
 /** Atomic, content-free embed kind, admitted wherever a horizontal rule is. */
 export const richEmbedKind="breditor/embed";
 /** Class shared by the live and static embeds. */
@@ -232,7 +249,8 @@ export function embedFieldsAdmitted(fields:RichEmbedFields,options:{readonly htm
  * - `video`/`iframe`: allow-listed providers / exact iframe origins render a sandboxed `iframe` (fixed `sandbox`,
  *   `referrerpolicy="strict-origin-when-cross-origin"`, `loading="lazy"`); YouTube privacy uses youtube-nocookie.com.
  * - `media`: resolve an audio/video/poster/caption asset binding to a URL (as images do).
- * - `math`/`mermaid`: render `source` into `target` (return or resolve false to keep the source fallback).
+ * - `math`/`mermaid`: render `source` into `target` (return or resolve false to keep the source fallback). Core never
+ *   runs Mermaid or a math engine; a host Mermaid renderer must use `securityLevel: "strict"`.
  * - `html`: render the stored sanitized snippet (it is inert; still opt-in).
  */
 export interface RichEmbedHost {
@@ -269,7 +287,12 @@ export function providerPlayerUrl(fields:RichEmbedFields,host:RichEmbedHost|unde
  if(media==="channel")return `https://player.twitch.tv/?channel=${encodeURIComponent(value)}&${parent}`;
  return `https://player.twitch.tv/?video=v${value}${start?`&time=${twitchTime(start)}`:""}&${parent}`;
 }
-const iframeAllowed=(url:string,host:RichEmbedHost|undefined):boolean=>{try{return host?.iframeOrigins?.includes(new URL(url).origin)===true;}catch{return false;}};
+/** A generic iframe renders only for a canonical `https:` URL whose origin the host listed and that is not the
+ * embedding page's own origin (`allow-scripts allow-same-origin` on a same-origin frame would lift the sandbox). */
+const iframeAllowed=(document:Document,url:string,host:RichEmbedHost|undefined):boolean=>{
+ if(!iframeUrlAdmitted(url))return false;
+ try{const origin=new URL(url).origin;return host?.iframeOrigins?.includes(origin)===true&&origin!==document.defaultView?.location.origin;}catch{return false;}
+};
 export interface RichEmbedLabels {readonly embed:string;readonly video:string;readonly audio:string;readonly iframe:string;readonly math:string;readonly mermaid:string;readonly html:string;readonly unavailable:string}
 export const defaultRichEmbedLabels:RichEmbedLabels=Object.freeze({embed:"Embed",video:"Video",audio:"Audio",iframe:"Embedded page",math:"Equation",mermaid:"Diagram",html:"HTML snippet",unavailable:"Media unavailable"});
 function frame(document:Document,src:string,title:string,fields:RichEmbedFields):HTMLIFrameElement{
@@ -290,7 +313,7 @@ export function createEmbedElement(document:Document,node:ElementNode,host:RichE
  const title=typeof fields["title"]==="string"?fields["title"]:undefined,name=labels[kind as keyof RichEmbedLabels]??labels.embed;
  figure.setAttribute("aria-label",title?`${name}: ${title}`:name);
  const caption=(text:string):void=>{const element=document.createElement("figcaption");element.textContent=text;figure.append(element);};
- const fallbackLink=(href:string,text:string):void=>{const link=document.createElement("a");link.href=href;link.textContent=text;link.rel="noopener noreferrer";link.target="_blank";link.tabIndex=-1;
+ const fallbackLink=(href:string,text:string):void=>{if(!iframeUrlAdmitted(href)){caption(text);return;}const link=document.createElement("a");link.href=href;link.textContent=text;link.rel="noopener noreferrer";link.target="_blank";link.tabIndex=-1;
   // Inert while editing (a click selects the embed); a read-only surface follows it.
   link.addEventListener("click",event=>{if(link.closest('[contenteditable="true"]'))event.preventDefault();});const p=document.createElement("p");p.append(link);figure.append(p);};
  const sourceBlock=(language:string):HTMLElement=>{const pre=document.createElement("pre"),code=document.createElement("code");code.className=`language-${language}`;code.textContent=String(fields["source"]??"");pre.append(code);figure.append(pre);return pre;};
@@ -319,7 +342,7 @@ export function createEmbedElement(document:Document,node:ElementNode,host:RichE
   }else{caption(`${labels.unavailable}${title?`: ${title}`:""}`);figure.dataset["embedState"]="unresolved";}
  }else if(kind==="iframe"){
   const url=String(fields["url"]??"");
-  if(iframeAllowed(url,host)){figure.append(frame(document,url,title??url,fields));figure.dataset["embedState"]="ready";}
+  if(iframeAllowed(document,url,host)){figure.append(frame(document,url,title??url,fields));figure.dataset["embedState"]="ready";}
   else{fallbackLink(url,title??url);figure.dataset["embedState"]="placeholder";}
  }else if(kind==="math"||kind==="mermaid"){
   const renderer=kind==="math"?host?.math:host?.mermaid,fallback=sourceBlock(kind==="math"?"latex":"mermaid");

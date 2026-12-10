@@ -28,4 +28,9 @@ describe("static renderer: rich V6 embeds",()=>{
   expect(code(()=>html([embed("v",{"embed-kind":"video",provider:"vimeo","provider-media":"video","provider-id":"1",privacy:true})]))).toBe("property");
   expect(code(()=>html([embed("v",{"embed-kind":"video",provider:"youtube","provider-media":"video","provider-id":"dQw4w9WgXcQ",script:"x"})]))).toBe("property");
  });
+ it("shows V6 inline math as its source and refuses a multi-line source",()=>{
+  const math=(source:string)=>({type:"breditor/inline-math",properties:{"breditor/math-source":source}});
+  expect(html([p("m",[text("Area "),text("\\pi r^2",[math("\\pi r^2")])])],{blockIds:false})).toBe('<p>Area <span class="breditor-inline-math" data-inline-math="">\\pi r^2</span></p>');
+  expect(code(()=>html([p("m",[text("a\nb",[math("a\nb")])])]))).toBe("format");
+ });
 });

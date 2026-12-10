@@ -118,7 +118,32 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
         }
     }
     spec.inline_formats.push(text_direction_format());
+    spec.inline_formats.push(inline_math_format());
     spec
+}
+
+/// V6 slice 12: inline math, one required bounded source string; the single-line rule and the
+/// whole-unit immutability law are sealed V6 rich rules checked by validation.
+fn inline_math_format() -> InlineFormatSpec {
+    use crate::rich_content::inline_math;
+    let kind = QualifiedName::from_known_static(inline_math::RICH_INLINE_MATH_FORMAT);
+    let value_type =
+        InlineFormatPropertyTypeV1::try_string(1, inline_math::RICH_INLINE_MATH_SOURCE_BYTES)
+            .unwrap_or_else(|_| unreachable!("trusted inline math bounds"));
+    let contract = InlineFormatPropertyContractV1::new_core(
+        kind.clone(),
+        vec![InlineFormatPropertySpecV1::new(
+            QualifiedName::from_known_static(inline_math::RICH_INLINE_MATH_SOURCE_PROPERTY),
+            PropertyPresenceV1::Required,
+            value_type,
+        )],
+    );
+    InlineFormatSpec {
+        kind,
+        owner: DeclarationOwner::Breditor,
+        revision: PersistedTypeRevision::one(),
+        property_contract: Some(contract),
+    }
 }
 
 /// V6 slice 7: one required integer, 1 (ltr) or 2 (rtl).

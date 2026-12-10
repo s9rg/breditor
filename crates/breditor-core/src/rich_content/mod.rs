@@ -61,6 +61,7 @@ mod standard_inline_v1;
 mod standard_inline_value_policy_v1;
 mod standard_script_state_v1;
 pub(crate) mod embed;
+pub(crate) mod inline_math;
 mod structural_drafts;
 pub(crate) mod table_caption;
 mod table_draft;
@@ -215,6 +216,10 @@ pub use standard_script_state_v1::{StandardScriptStateV1, inspect_standard_scrip
 pub use structural_drafts::{RichTaskItemDraft, RichTaskListDraft};
 pub use table_caption::RichTableCaptionError;
 pub use table_draft::TableDraft;
+pub use inline_math::{
+    RICH_INLINE_MATH_FORMAT, RICH_INLINE_MATH_SOURCE_BYTES, RICH_INLINE_MATH_SOURCE_PROPERTY,
+    inline_math_source_admitted as rich_inline_math_source_admitted,
+};
 pub use embed::{
     RICH_EMBED_KIND, RICH_EMBED_MATH_BYTES, RICH_EMBED_MAX_START, RICH_EMBED_SOURCE_BYTES,
     RICH_EMBED_TITLE_BYTES, RICH_EMBED_URL_BYTES, RichEmbedError, RichEmbedFields, RichEmbedKind,

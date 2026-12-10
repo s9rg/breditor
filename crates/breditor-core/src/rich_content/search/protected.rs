@@ -59,7 +59,9 @@ pub(super) fn inherits_entity(formats: &FormatSet) -> bool {
 }
 
 fn is_entity(kind: &str) -> bool {
-    kind == RICH_MENTION_FORMAT || kind == RICH_FOOTNOTE_FORMAT_V1
+    kind == RICH_MENTION_FORMAT
+        || kind == RICH_FOOTNOTE_FORMAT_V1
+        || kind == crate::rich_content::RICH_INLINE_MATH_FORMAT
 }
 
 #[cfg(test)]
