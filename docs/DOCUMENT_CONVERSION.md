@@ -194,7 +194,7 @@ and pagination are Word's.
 | Code block | one `BreditorCodeBlock` paragraph (monospace, shaded), lines as `w:br` | language → `unsupported-attribute`; inline formats inside → `unsupported-style` |
 | Horizontal rule | `BreditorHorizontalRule` paragraph (bottom border) | — |
 | Page break (`breditor/page-break`, if the schema has it) | `w:br w:type="page"` | — |
-| Table | `w:tbl`, fixed layout, `w:tblGrid` from native column widths (px × 15 twips), single borders. Two adjacent tables get an empty `BreditorTableSeparator` paragraph between them (2 pt, no spacing), because Word and LibreOffice join directly adjacent `w:tbl` elements into one table; import drops that empty paragraph again | invalid widths → `table-geometry` |
+| Table | `w:tbl`, fixed layout, `w:tblGrid` from native column widths (px × 15 twips), single borders. Two adjacent tables get an empty `BreditorTableSeparator` paragraph between them (1 pt, no spacing; a caption written before the second table already separates them), because Word and LibreOffice join directly adjacent `w:tbl` elements into one table; import drops that empty paragraph again | invalid widths → `table-geometry` |
 | Merged cells | `w:gridSpan` + `w:vMerge restart/continue` | non-empty covered source cells: content appended to the merged cell → `table-geometry` |
 | Header cells | leading all-header rows → `w:tblHeader` (repeat on each page); header cells shaded | header cells outside leading rows → `style-approximation` |
 | Table caption (V4) | `Caption`-style paragraph before the table | — |
