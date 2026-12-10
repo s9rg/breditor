@@ -18,6 +18,64 @@ its durable formats and Wasm transport.
   `skip_item: Option<String>` field, so struct literals must add
   `skip_item: None`. The wire form is unchanged when it is absent.
   [Rich language V6](docs/RICH_LANGUAGE_V6.md#3-skip-level-list-items)
+- Convert a text range across different parents to one list kind with Bullet
+  list or Numbered list, as one Undo step locally and in shared editors. Real
+  clipboard paste over Select All and full keyboard ranges is now browser-tested.
+  [Select All](docs/SELECT_ALL.md)
+- Rich language V6 contents block (slice 11): a root-level
+  `breditor/table-of-contents` block with an optional `max-level` lists the
+  current headings (entries are derived, never stored) and navigates to them.
+  `insertTableOfContents` / shared `insert_table_of_contents` and the delete
+  commands are one Undo step each, moves are ordinary block moves, the V6
+  toolbars gain **Contents**, and `supportsTableOfContents()` / descriptor
+  `tableOfContentsVersion: 1` report it. HTML exports a `nav` with heading ids
+  and imports it back; DOCX writes a `TOC` field; Markdown drops it with a
+  notice. `RichTriggerCompositeKind` gains `insertTableOfContents`.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md)
+- Word for Mac checklists paste as one nested task list: list paragraphs whose
+  marker is a `☐`, `☑` or `☒` glyph (including Breditor's own DOCX task lists
+  opened in Word) become task items with their checked state, even though Word
+  splits open and checked items into separate lists. Captured GitHub, browser,
+  Cocoa and Word output now backs the task-list and subscript/superscript
+  interchange tests (`scripts/capture-script-task-fixtures.mjs`).
+  [Task items](docs/RICH_INTERCHANGE.md#task-items-from-github-notion-and-google-docs)
+- Printed output is now checked in Chromium, Firefox and WebKit
+  (`scripts/check-measured-print-output.mjs`, macOS workflow
+  `print-qualification.yml`): every engine prints the measured page count,
+  forced break and table rows of the pinned fixture. The documented tolerances
+  record that only Chromium prints the running header and page numbers, and
+  that WebKit does not repeat table header rows.
+  [Printed output tolerances](docs/PAGINATION_AND_PRINT.md#printed-output-tolerances)
+- Touch block dragging is qualified under Playwright's Android Chromium (Pixel 7)
+  and iOS WebKit (iPhone 15) device profiles in the regular rich-browser runs;
+  a physical-device check is on the release-candidate checklist.
+  [Shared block drag](docs/SHARED_BLOCK_DRAG.md#touch-and-pen)
+- The V6 document title is announced as distinct from body headings
+  (`aria-roledescription` from the new UI string `documentTitleRole`, in all
+  five catalogs), and an empty title is named by its placeholder.
+  [Editing aids](docs/EDITING_AIDS.md#document-title)
+- The installed input-latency harness gains a `writing-panel` workload that
+  enforces the approved V1 budget (typing, paste and Undo p95 at most 50 ms in
+  a document up to 64 KB) with the writing panel off and on in Chromium,
+  Firefox and WebKit. [Writing tools](docs/RICH_WRITING_TOOLS.md)
+- Multi-root sets round-trip as one HTML fragment: `exportRootSetHtml` and
+  `importRootSetHtml` in `@breditor/interchange` (minor, additive API). Moving
+  or retagging the focused root now keeps its focus and caret.
+  [Whole-set interchange](docs/MULTIPLE_ROOTS.md#whole-set-interchange)
+- Report a relay refusal of a restricted account's change as the distinct error
+  `restricted_edit_refused` (sync status `denied`) instead of a generic
+  `group_rejected`, so hosts can reopen from the room.
+  [Restricted editing](docs/RESTRICTED_EDITING.md#room-authority-relay-enforcement)
+- Dragging text from one editor into another on the same page now moves it
+  (Option on macOS / Ctrl elsewhere copies): the target pastes, then the source
+  removes the dragged range, with one Undo step in each editor. When the source
+  changed during the drag, it keeps its text and the drop is a copy. Custom
+  `RichTextDragPort` hosts opt in with `removeDragSource`; `paste` may now
+  return whether it changed the document. [Inline drag](docs/INLINE_DRAG.md)
+- Rebase mixed text-and-format suggestions natively. A proposal with one text
+  edit and formatting steps is carried onto the current document as one whole
+  revision through the existing text rebase, and any conflict refuses the whole
+  proposal. [Rich review](docs/RICH_REVIEW.md)
 - Rich language V6 explicit per-run text direction (slice 7): the inline
   format `breditor/text-direction` (1 ltr, 2 rtl) overrides the direction
   derived from a run's language. `setTextDirection` / shared

@@ -22,6 +22,14 @@ export function rasterPublicationError(reply:Record<string,unknown>):SharedRelay
  if(new Set(assets).size!==assets.length)throw new SharedRelayError("protocol_error");
  return new SharedRelayError("asset_bytes_required",assets);
 }
+/**
+ * A room-authority refusal of a restricted account's change (`group_rejected` with reason `restricted`):
+ * the relay judged the complete group against the account's restricted-editing policy and stored nothing.
+ * Distinct from other rejected groups so a host can reopen from the room's catch-up.
+ */
+export function restrictedEditError(reply:Record<string,unknown>):SharedRelayError|undefined{
+ return reply["kind"]==="error"&&reply["code"]==="group_rejected"&&reply["reason"]==="restricted"?new SharedRelayError("restricted_edit_refused"):undefined;
+}
 export function object(value:unknown):Record<string,unknown>{if(!value||typeof value!=="object"||Array.isArray(value))throw new SharedRelayError("protocol_error");return value as Record<string,unknown>;}
 export function string(value:unknown,max:number):string{if(typeof value!=="string"||value.length>max)throw new SharedRelayError("protocol_error");return value;}
 export function counter(value:unknown):string{const n=string(value,10);if(!/^(0|[1-9][0-9]*)$/.test(n)||BigInt(n)>2147483647n)throw new SharedRelayError("protocol_error");return n;}

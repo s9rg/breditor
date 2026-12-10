@@ -5968,6 +5968,20 @@ type RichCommand = {
     };
 }
  | {
+    kind: "insertTableOfContents";
+    data: {
+        position: FlowPosition;
+        block: string;
+        maxLevel?: number;
+    };
+} | {
+    kind: "deleteTableOfContents";
+    data: {
+        block: string;
+        paragraph: string;
+    };
+}
+ | {
     kind: "deletePageBreak";
     data: {
         block: string;
@@ -6570,8 +6584,10 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsFootnotes?(): boolean;
     supportsTriggerComposite?(): boolean;
     supportsCommandGroup?(): boolean;
+    supportsCommandGroupLists?(): boolean;
     supportsTableCaptions?(): boolean;
     supportsPageBreaks?(): boolean;
+    supportsTableOfContents?(): boolean;
     supportsBookmarks?(): boolean;
     bookmarkIndex?(): import("<package>").RichBookmarkIndex;
     selectionCoverage?(scope?: "selection" | "document"): RichSelectionCoverageRead;
@@ -8927,6 +8943,9 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly pageBreakLabel: string;
     readonly printPreviewLabel: string;
     readonly documentTitlePlaceholder: string;
+    readonly tableOfContentsLabel: string;
+    readonly tableOfContentsEmpty: string;
+    readonly documentTitleRole: string;
     readonly pagedViewLabel: string;
     readonly pagedZoomOut: string;
     readonly pagedZoomIn: string;
@@ -8944,6 +8963,7 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly atomSelectedImageAlt: string;
     readonly atomSelectedRule: string;
     readonly atomSelectedPageBreak: string;
+    readonly atomSelectedTableOfContents: string;
     readonly atomSelectedTable: string;
     readonly footnoteSelected: string;
     readonly footnoteDeleted: string;
@@ -10341,6 +10361,14 @@ type SharedCommand = Op<"paste_flow_at_text", {
     block?: string;
     text: string | null;
 }> | Op<"delete_page_break", {
+    block: string;
+    paragraph: string | null;
+}>
+ | Op<"insert_table_of_contents", {
+    block: string;
+    before: string | null;
+    max_level?: number;
+}> | Op<"delete_table_of_contents", {
     block: string;
     paragraph: string | null;
 }> | Op<"add_table_caption", {
@@ -15662,6 +15690,8 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsPageBreaks(): boolean;
     wrapDetails(first: string, last: string, wrapper: string, summary: string, revision?: string): boolean;
     unwrapDetails(wrapper: string, revision?: string): boolean;
+    supportsTableOfContents(): boolean;
+    insertTableOfContents(block: string, before: string | null, maxLevel?: number, revision?: string): boolean;
     insertPageBreak(block: string, before: string | null, revision?: string): boolean;
     deletePageBreak(block: string, paragraph: string | null, revision?: string): boolean;
     addTableCaption(table: string, caption: string, revision?: string): boolean;
@@ -16680,6 +16710,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     list_marker_version?(): string;
     mention_kind_version?(): string;
     document_title_version?(): string;
+    table_of_contents_version?(): string;
     skip_item_version?(): string;
     text_direction_version?(): string;
     set_details_open?(observation: unknown, block: string, open: boolean): boolean;
@@ -18979,6 +19010,8 @@ interface StaticRenderOptions {
     blockIds?: boolean;
     limits?: StaticRenderLimits;
     pageBreakLabel?: string;
+    tableOfContentsLabel?: string;
+    tableOfContentsEmptyLabel?: string;
     footnoteLabels?: {
         readonly notes?: string;
         readonly reference?: string;
@@ -24921,7 +24954,7 @@ interface RichCheckedImageUrlPolicy extends RichImageUrlFetchPolicy {
 ### RichCommandGroupKind
 
 ```ts
-type RichCommandGroupKind = "replaceTextRange" | "replaceGeneralRangePlainText" | "setInlineFormat" | "changeInlineFormats" | "setHeading" | "insertBlocks" | "replaceBlocks" | "moveBlock";
+type RichCommandGroupKind = "replaceTextRange" | "replaceGeneralRangePlainText" | "setInlineFormat" | "changeInlineFormats" | "setHeading" | "insertBlocks" | "replaceBlocks" | "moveBlock" | "wrapList" | "setListKind";
 ```
 
 ### RichCommandGroupStep
@@ -26049,7 +26082,7 @@ type RichTriggerCompositeCommand = Extract<RichCommand, {
 ### RichTriggerCompositeKind
 
 ```ts
-type RichTriggerCompositeKind = "setHeading" | "setCodeBlock" | "wrapList" | "setListKind" | "wrapTaskList" | "wrapBlockquote" | "wrapDetails" | "insertHorizontalRule" | "insertTable" | "insertBlocks" | "insertPageBreak";
+type RichTriggerCompositeKind = "setHeading" | "setCodeBlock" | "wrapList" | "setListKind" | "wrapTaskList" | "wrapBlockquote" | "wrapDetails" | "insertHorizontalRule" | "insertTable" | "insertBlocks" | "insertPageBreak" | "insertTableOfContents";
 ```
 
 ### RichTypographyOptions
@@ -26499,8 +26532,9 @@ type SharedProtocolBinding = {
     listMarkerVersion?: never;
     mentionKindVersion?: never;
     documentTitleVersion?: never;
-    textDirectionVersion?: never;
+    tableOfContentsVersion?: never;
     skipItemVersion?: never;
+    textDirectionVersion?: never;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
 }) | ({
@@ -26513,8 +26547,9 @@ type SharedProtocolBinding = {
     listMarkerVersion: 1;
     mentionKindVersion: 1;
     documentTitleVersion: 1;
-    textDirectionVersion: 1;
+    tableOfContentsVersion: 1;
     skipItemVersion: 1;
+    textDirectionVersion: 1;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
 });

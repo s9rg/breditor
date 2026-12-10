@@ -67,6 +67,12 @@ impl ValidationState<'_> {
         }
         self.validate_rich_details(element, path);
         self.validate_rich_bookmark(element, path);
+        if self.schema.supports_rich_table_of_contents()
+            && crate::rich_content::table_of_contents::supports_kind(kind)
+            && let Err(reason) = crate::rich_content::table_of_contents::validate(element)
+        {
+            self.rich_issue(ValidationCode::RichContentContract, path, reason);
+        }
         if kind != "breditor/document"
             && let Ok(id) = ast_properties::string(element, "block-id")
             && BlockId::try_new(id).is_ok()
@@ -120,6 +126,8 @@ impl ValidationState<'_> {
             || (schema.supports_rich_image_links() && image_link::allows_property(kind, name))
             || (schema.supports_rich_details() && details::allows_property(kind, name))
             || (schema.supports_rich_bookmarks() && bookmark::allows_property(kind, name))
+            || (schema.supports_rich_table_of_contents()
+                && crate::rich_content::table_of_contents::allows_property(kind, name))
     }
 
     /// V4 ordered-list numbering and the V6 list markers (bullet marker, item ordinal).

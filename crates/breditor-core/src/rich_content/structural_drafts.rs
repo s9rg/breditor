@@ -94,6 +94,22 @@ impl RichBlockDraft {
             vec![],
         )?))
     }
+    /// V6 atomic contents block with an explicit stable identity and an optional deepest
+    /// listed heading level (1–6). Its entries are derived, never stored.
+    ///
+    /// Admission (V6 only, document root only) is deferred to the complete-tree proof.
+    /// # Errors
+    /// Rejects an internal AST construction invariant.
+    pub fn table_of_contents(id: &BlockId, max_level: Option<u8>) -> Result<Self, RichDraftError> {
+        let mut properties = vec![("block-id", PropertyValue::from_string(id.as_str()))];
+        if let Some(level) = max_level {
+            properties.push((
+                super::table_of_contents::MAX_LEVEL,
+                super::table_of_contents::level_value(level),
+            ));
+        }
+        Ok(Self::from_node(element("table-of-contents", properties, vec![])?))
+    }
 }
 
 /// Task item with an explicit checked bit, leading prose block and retained rich tail.

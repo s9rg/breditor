@@ -86,6 +86,12 @@ export function createSharedStructureControlsV4<P extends SharedSelectionPolicy=
    run:c=>{const n=sharedSelectedDetails(c.model);if(n)publish(c,[{kind:"unwrap_details",data:{wrapper:id(n)}}]);}},
   {id:"page-break",label:"Page break",enabled:c=>{const s=c.model.view.selection;return s!==null&&s?.kind!=="document"&&sharedRootBlockOfSelection(c.model)!==undefined;},
    run:c=>publish(c,[{kind:"insert_page_break",data:{block:c.allocate("page-break"),before:sharedPageBreakBefore(c.model)}}])},
+  // Rich V6 slice 11: Contents, after the selection's root block (like Page break).
+  ...((core as {supportsTableOfContents?():boolean}).supportsTableOfContents?.()===true?[{id:"table-of-contents",label:"Contents",fields:Object.freeze([{id:"level",label:"Deepest heading level",type:"select" as const,options:[{value:"all",label:"All levels"},...[1,2,3,4,5,6].map(level=>({value:String(level),label:`Level ${level}`}))]}]),
+   enabled:(c:ActionContext<P>)=>{const s=c.model.view.selection;return s!==null&&s?.kind!=="document"&&sharedRootBlockOfSelection(c.model)!==undefined;},
+   run:(c:ActionContext<P>,_value?:string,fields:Readonly<Record<string,string>>={})=>{const raw=fields["level"]??"all",level=raw==="all"?undefined:Number(raw);
+    if(level!==undefined&&!(Number.isInteger(level)&&level>=1&&level<=6))throw new TypeError("Unknown contents level");
+    c.core.dispatch({commands:[{kind:"insert_table_of_contents",data:{block:c.allocate("contents"),before:sharedPageBreakBefore(c.model),...(level===undefined?{}:{max_level:level})}}]},c.revision);}} satisfies SharedToolbarControl<P>]:[]),
   {id:"table-caption",label:"Table caption",enabled:c=>selectedTable(c.model)!==undefined,
    read:c=>{const table=selectedTable(c.model);return table?{kind:"uniform",pressed:sharedTableCaptionOf(table)!==undefined}:{kind:"unavailable"};},
    run:c=>{const table=selectedTable(c.model);if(!table)return;const caption=sharedTableCaptionOf(table);c.core.dispatch(captionRequest(c.model,id(table),caption?undefined:c.allocate("caption")),c.revision);}},

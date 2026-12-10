@@ -122,6 +122,9 @@ export interface ConvertOptions {
   readonly listQuoteStyleId:(level:number)=>string;
   /** Opt-in table of contents: headings it lists get a `_Toc` bookmark. */
   readonly contents?:ContentsCollector|undefined;
+  /** Rich V6 contents blocks: the collector they list, supplied by `exportDocx` when the document has one
+   * (the opt-in `contents` collector when both are present). */
+  readonly blockContents?:ContentsCollector|undefined;
 }
 export class DocxWriter {
   readonly losses=new LossLedger();
@@ -342,7 +345,7 @@ export class DocxWriter {
       case "breditor/document-title":this.documentTitle=node.children.map(run=>isRecord(run)&&run["kind"]==="text"?String(run["text"]):"").join("");return this.#paragraph(node,"Title",this.inline(node.children),ctx);
       case "breditor/heading":{
         const level=prop(node,"level");if(!intIn(level,1,6)){this.losses.add("unsupported-attribute");return this.#paragraph(node,undefined,this.inline(node.children),ctx);}
-        const ordinal=this.#headings++,bookmark=this.options.contents?.admit(node,level,ordinal,()=>this.losses.add("contents-entry"));
+        const ordinal=this.#headings++,bookmark=(this.options.contents??this.blockContents)?.admit(node,level,ordinal,()=>this.losses.add("contents-entry"));
         return this.#paragraph(node,`Heading${level}`,this.inline(node.children),ctx,bookmark);
       }
       case "breditor/blockquote":{
@@ -362,6 +365,8 @@ export class DocxWriter {
       }
       case "breditor/horizontal-rule":return this.#paragraph(undefined,"BreditorHorizontalRule","",ctx);
       case "breditor/page-break":return this.#flushMarker(ctx)+this.#emit('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+      // V6 contents block: a `TOC` field at its position, resolved after every heading is collected.
+      case "breditor/table-of-contents":{const max=prop(node,"max-level");return this.#flushMarker(ctx)+this.#emit(`\u0001TOC${intIn(max,1,6)?max:6}\u0001`);}
       case "breditor/bullet-list":case "breditor/ordered-list":case "breditor/task-list":return this.#flushMarker(ctx)+this.#list(node,ctx,depth);
       case "breditor/image":return this.#image(node,ctx,depth);
       case "breditor/table":return this.#flushMarker(ctx)+this.#table(node,ctx,depth);
@@ -550,10 +555,13 @@ export class DocxWriter {
     return captionXml+this.#emit(`<w:tbl>${tblPr}${grid}${body}</w:tbl>`);
   }
   /** Body XML; a trailing table gets the empty paragraph Word itself would add. */
+  /** Rich V6: the collector a contents block lists, when the document has one (shares an opt-in one). */
+  get blockContents():ContentsCollector|undefined{return this.options.blockContents;}
   body(root:JsonElement):string {
     const collect=(node:JsonNode,depth:number):void=>{if(depth>docxLimits.depth||node.kind!=="element")return;const name=node.properties[bookmarkProperty];if(isBookmarkName(name))this.#bookmarks.add(name);for(const child of node.children)collect(child,depth+1);};
     collect(root,0);
-    const xml=this.blocks(root.children,rootCtx,1),body=xml.endsWith("</w:p>")?xml:`${xml}<w:p/>`;
+    const raw=this.blocks(root.children,rootCtx,1),contents=this.blockContents;
+    const xml=contents?raw.replace(/\u0001TOC([1-6])\u0001/gu,(_,level:string)=>contents.blockXml(Number(level))):raw,body=xml.endsWith("</w:p>")?xml:`${xml}<w:p/>`;
     // Placement "start": the contents precede the first body block.
     return (this.options.contents?this.#emit(this.options.contents.xml()):"")+body;
   }

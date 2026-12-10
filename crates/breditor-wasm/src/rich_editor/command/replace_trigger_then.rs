@@ -38,6 +38,7 @@ const fn admitted(tag: CommandTag) -> bool {
             | CommandTag::InsertTable
             | CommandTag::InsertBlocks
             | CommandTag::InsertPageBreak
+            | CommandTag::InsertTableOfContents
     )
 }
 

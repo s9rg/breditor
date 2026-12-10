@@ -59,13 +59,13 @@ export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, Rich
  // Rich V4 page breaks and the opt-in print preview (page_break.ts, print.ts).
  readonly pageBreakLabel:string;readonly printPreviewLabel:string;
  // Rich V6 document title placeholder (render.ts).
- readonly documentTitlePlaceholder:string;
+ readonly documentTitlePlaceholder:string;readonly tableOfContentsLabel:string;readonly tableOfContentsEmpty:string;readonly documentTitleRole:string;
  // Opt-in paged editing view (paged_view.ts).
  readonly pagedViewLabel:string;readonly pagedZoomOut:string;readonly pagedZoomIn:string;readonly pagedZoomReset:string;readonly pagedZoomValue:string;
  readonly pagedPreviousPage:string;readonly pagedNextPage:string;readonly pagedPageNumber:string;readonly pagedPageOf:string;readonly pagedPageStatus:string;
  // Opt-in footnote extension (footnote.ts): the notes list region and the marker/back-link names.
  readonly footnotesLabel:string;readonly footnoteReferenceLabel:string;readonly footnoteBackLabel:string;
- readonly atomSelectedImage:string;readonly atomSelectedImageAlt:string;readonly atomSelectedRule:string;readonly atomSelectedPageBreak:string;readonly atomSelectedTable:string;readonly footnoteSelected:string;readonly footnoteDeleted:string;readonly footnotesDeleted:string;
+ readonly atomSelectedImage:string;readonly atomSelectedImageAlt:string;readonly atomSelectedRule:string;readonly atomSelectedPageBreak:string;readonly atomSelectedTableOfContents:string;readonly atomSelectedTable:string;readonly footnoteSelected:string;readonly footnoteDeleted:string;readonly footnotesDeleted:string;
  // Opt-in scrollable table viewports (render.ts `scrollableTables`).
  readonly tableScrollRegion:string;readonly tableScrollLeft:string;readonly tableScrollRight:string;
  // Name of a task checkbox whose task text is empty (task_check_label.ts; non-empty tasks are named by their text).
@@ -111,13 +111,13 @@ export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
  // Rich V4 page breaks and the opt-in print preview (page_break.ts, print.ts).
  pageBreakLabel:"Page break",printPreviewLabel:"Print preview: page boundaries are approximate",
  // Rich V6 document title placeholder (render.ts).
- documentTitlePlaceholder:"Title",
+ documentTitlePlaceholder:"Title",tableOfContentsLabel:"Contents",tableOfContentsEmpty:"No headings yet",documentTitleRole:"Document title",
  // Opt-in paged editing view (paged_view.ts).
  pagedViewLabel:"Page view",pagedZoomOut:"Zoom out",pagedZoomIn:"Zoom in",pagedZoomReset:"Reset zoom to 100%",pagedZoomValue:"{percent}%",
  pagedPreviousPage:"Previous page",pagedNextPage:"Next page",pagedPageNumber:"Page number",pagedPageOf:"of {count}",pagedPageStatus:"Page {page} of {count}",
  // Opt-in footnote extension (footnote.ts).
  footnotesLabel:"Footnotes",footnoteReferenceLabel:"Footnote {number}",footnoteBackLabel:"Back to reference {number}",
- atomSelectedImage:"Image selected",atomSelectedImageAlt:"Image selected: {alt}",atomSelectedRule:"Horizontal rule selected",atomSelectedPageBreak:"Page break selected",atomSelectedTable:"Table selected",footnoteSelected:"Footnote {number} selected; press again to delete it",footnoteDeleted:"Footnote {number} deleted",footnotesDeleted:"{count} footnotes deleted",
+ atomSelectedImage:"Image selected",atomSelectedImageAlt:"Image selected: {alt}",atomSelectedRule:"Horizontal rule selected",atomSelectedPageBreak:"Page break selected",atomSelectedTableOfContents:"Contents selected",atomSelectedTable:"Table selected",footnoteSelected:"Footnote {number} selected; press again to delete it",footnoteDeleted:"Footnote {number} deleted",footnotesDeleted:"{count} footnotes deleted",
  // Opt-in scrollable table viewports (render.ts `scrollableTables`).
  tableScrollRegion:"Table {number}",tableScrollLeft:"Scroll table {number} left",tableScrollRight:"Scroll table {number} right",
  // Name of a task checkbox whose task text is empty (task_check_label.ts).

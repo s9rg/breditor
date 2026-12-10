@@ -11,6 +11,7 @@ import {wrapImageLink} from "./image_link.js";
 import {createMentionChip,groupMentionRuns} from "./mention.js";
 import {requireRichMentionRenderer,richMentionChipPresentation,type RichMentionRenderer} from "./mention_presentation.js";
 import {createPageBreakElement,richPageBreakKind} from "./page_break.js";
+import {createTableOfContentsElement,richTableOfContentsKind} from "./table_of_contents.js";
 import {bookmarkAttributes,bookmarkNames,bookmarkOf,internalLinkAttributes,internalLinkOf} from "./bookmark.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {richTaskCheckLabel} from "./task_check_label.js";
@@ -207,6 +208,8 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   if(node.type==="breditor/image")return image(node);
   // V4 page break: a non-editable, node-selectable marker that forces a page break when printed.
   if(node.type===richPageBreakKind)return createPageBreakElement(document,node,chrome().text("pageBreakLabel"));
+  // V6 contents block: a non-editable, node-selectable list derived from the current headings.
+  if(node.type===richTableOfContentsKind)return createTableOfContentsElement(document,node,value.root,{label:chrome().text("tableOfContentsLabel"),empty:chrome().text("tableOfContentsEmpty")});
   if(node.type==="breditor/horizontal-rule"){
    const rule=document.createElement("hr");rule.contentEditable="false";rule.dataset["richBlock"]=id(node);rule.dataset["selectNode"]=id(node);return rule;
   }
@@ -226,8 +229,11 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   if(node.type==="breditor/document-title"){
    // V6 document title: a plain-text level-1 heading; an empty title shows a placeholder.
    const title=document.createElement("h1");title.dataset["richBlock"]=id(node);title.dataset["richText"]=id(node);title.dataset["documentTitle"]="";
-   title.setAttribute(documentTitlePlaceholderAttribute,chrome().text("documentTitlePlaceholder"));
-   if(node.children.length===0){title.dataset["documentTitleEmpty"]="";title.append(document.createElement("br"));}
+   const placeholder=chrome().text("documentTitlePlaceholder");title.setAttribute(documentTitlePlaceholderAttribute,placeholder);
+   // Assistive technology hears the title as distinct from a body heading, and an empty title by its placeholder
+   // (CSS generated content is not a reliable accessible name).
+   title.setAttribute("aria-roledescription",chrome().text("documentTitleRole"));
+   if(node.children.length===0){title.dataset["documentTitleEmpty"]="";title.setAttribute("aria-label",placeholder);title.append(document.createElement("br"));}
    appendInline(title,node);appendTrailingBreak(title,node);return title;
   }
   if(node.type==="breditor/details-summary"){

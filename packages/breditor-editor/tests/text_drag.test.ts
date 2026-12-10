@@ -226,6 +226,35 @@ describe("mentions and disposal",()=>{
   expect(sharedTextDrop(m,{source:range("q",0,1),target:point("m",3),effect:"copy"}).commands[0]).toEqual({kind:"replace_text_range",data:{anchor:point("m",5),focus:point("m",5),runs:[{text:"x",formats:[]}]}});
   expect(()=>sharedTextDrop(m,{source:range("m",0,6),target:point("m",3),effect:"move"})).toThrow(RangeError);
  });
+ it("a drop into another mounted editor moves: the target pastes, then the source removes its range",()=>{
+  const mount=(id:string,readOnly=false)=>{
+   const surface=document.createElement("div"),anchor=document.createElement("p"),abort=new AbortController();surface.innerHTML=`<p data-rich-text="q">xyz</p>`;surface.id=id;document.body.append(surface,anchor);
+   const current=view(tree(),1,range("p",2,4),readOnly);
+   const port={surface,anchor,signal:abort.signal,model:()=>model(current),state:()=>({busy:false,composing:false}),copy:()=>true,closeTypingGroup:vi.fn(),drop:vi.fn(),
+    paste:vi.fn(()=>true),removeDragSource:vi.fn((_source:unknown,documentJson:string)=>documentJson===current.documentJson),files:vi.fn()} satisfies RichTextDragPort;
+   return {port,surface,abort,mounted:mountRichTextDragPort(port),current};
+  };
+  const a=mount("a"),b=mount("b");caretAt(b.surface,[["q",1]]);
+  // A plain drop: B pastes, then A removes exactly the dragged range of the document it started from.
+  let data=new Transfer();drag(a.surface,"dragstart",data);
+  drag(b.surface,"dragover",data,{x:0});expect(data.dropEffect).toBe("move");
+  drag(b.surface,"drop",data,{x:0});
+  expect(b.port.paste).toHaveBeenCalledTimes(1);expect(a.port.removeDragSource).toHaveBeenCalledWith(range("p",2,4),a.current.documentJson);
+  expect(b.port.drop).not.toHaveBeenCalled();expect(a.port.drop).not.toHaveBeenCalled();
+  // The copy modifier (Ctrl off macOS in this jsdom platform) never asks the source.
+  a.port.removeDragSource.mockClear();data=new Transfer();drag(a.surface,"dragstart",data);
+  drag(b.surface,"dragover",data,{x:0,ctrlKey:true,altKey:true});expect(data.dropEffect).toBe("copy");
+  drag(b.surface,"drop",data,{x:0,ctrlKey:true,altKey:true});expect(a.port.removeDragSource).not.toHaveBeenCalled();
+  // A paste that changed nothing keeps the source; so does a drag whose session ended (dragend).
+  b.port.paste.mockReturnValueOnce(false);data=new Transfer();drag(a.surface,"dragstart",data);drag(b.surface,"drop",data,{x:0});expect(a.port.removeDragSource).not.toHaveBeenCalled();
+  data=new Transfer();drag(a.surface,"dragstart",data);drag(document,"dragend",data);drag(b.surface,"drop",data,{x:0});expect(a.port.removeDragSource).not.toHaveBeenCalled();
+  // A read-only source offers no move: the target shows and performs a copy.
+  const c=mount("c",true);data=new Transfer();drag(c.surface,"dragstart",data);drag(b.surface,"dragover",data,{x:0});expect(data.dropEffect).toBe("copy");
+  drag(b.surface,"drop",data,{x:0});expect(c.port.removeDragSource).not.toHaveBeenCalled();
+  // A disposed source forgets its session.
+  data=new Transfer();drag(a.surface,"dragstart",data);a.mounted.dispose();drag(b.surface,"drop",data,{x:0});expect(a.port.removeDragSource).not.toHaveBeenCalled();
+  for(const e of [a,b,c]){e.mounted.dispose();e.abort.abort();}
+ });
  it("dispose removes the drop cursor layer and every listener",()=>{
   const surface=document.createElement("div"),anchor=document.createElement("p"),abort=new AbortController();surface.innerHTML='<p data-rich-text="q">xyz</p>';document.body.append(surface,anchor);
   caretAt(surface,[["q",1]]);

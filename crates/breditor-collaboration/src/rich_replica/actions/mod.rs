@@ -63,7 +63,9 @@ mod wrap_list;
 mod wrap_task_list;
 // Shared rich language V4 structure (sections, page breaks, table captions).
 mod delete_page_break;
+mod delete_table_of_contents;
 mod insert_page_break;
+mod insert_table_of_contents;
 mod table_caption_v4;
 mod unwrap_details;
 mod wrap_details;
@@ -76,6 +78,7 @@ pub use delete_block::DeleteBlock;
 pub use delete_column::DeleteColumn;
 pub use delete_horizontal_rule::DeleteHorizontalRule;
 pub use delete_page_break::DeletePageBreak;
+pub use delete_table_of_contents::DeleteTableOfContents;
 pub use delete_text::DeleteText;
 pub use exit_task_item::ExitTaskItem;
 pub use indent_list_items::IndentListItems;
@@ -87,6 +90,7 @@ pub use insert_horizontal_rule::InsertHorizontalRule;
 pub use insert_mention::{InsertMention, MentionEntity};
 pub use insert_page_break::InsertPageBreak;
 pub use insert_row::InsertRow;
+pub use insert_table_of_contents::InsertTableOfContents;
 pub use insert_text::InsertText;
 pub use join_list_items::JoinListItems;
 pub use join_task_items::JoinTaskItems;
@@ -319,6 +323,10 @@ pub enum Command {
     InsertPageBreak(InsertPageBreak),
     /// V4: delete one page break with an explicit optional fresh floor paragraph.
     DeletePageBreak(DeletePageBreak),
+    /// Rich V6 slice 11: insert one root-level contents block.
+    InsertTableOfContents(InsertTableOfContents),
+    /// Rich V6 slice 11: delete one contents block.
+    DeleteTableOfContents(DeleteTableOfContents),
     /// V4: add one fresh empty caption paragraph to a table without a caption.
     AddTableCaption(AddTableCaption),
     /// V4: remove a table's caption; an absent caption is a no-op.
@@ -482,6 +490,8 @@ impl Command {
             Self::UnwrapDetails(value) => value.prepare(doc, lowering)?,
             Self::InsertPageBreak(value) => value.prepare(doc)?,
             Self::DeletePageBreak(value) => value.prepare(doc)?,
+            Self::InsertTableOfContents(value) => value.prepare(doc)?,
+            Self::DeleteTableOfContents(value) => value.prepare(doc)?,
             Self::AddTableCaption(value) => value.prepare(doc)?,
             Self::RemoveTableCaption(value) => value.prepare(doc)?,
             Self::SetDocumentTitle(value) => value.prepare(doc, document)?,
@@ -584,6 +594,8 @@ impl Command {
             Self::UnwrapDetails(value) => value.apply(doc, codec, document, stamp, lowering),
             Self::InsertPageBreak(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::DeletePageBreak(value) => value.apply(doc, codec, document, stamp, ordinal),
+            Self::InsertTableOfContents(value) => value.apply(doc, codec, document, stamp, ordinal),
+            Self::DeleteTableOfContents(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::AddTableCaption(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::RemoveTableCaption(value) => value.apply(doc, codec, document, stamp),
             Self::SetDocumentTitle(value) => value.apply(doc, codec, document, stamp, ordinal),

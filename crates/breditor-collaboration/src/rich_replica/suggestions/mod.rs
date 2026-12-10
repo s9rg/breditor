@@ -19,6 +19,7 @@ mod rebase_suggestion_format;
 mod rebase_suggestion_text;
 mod rebase_text_intent;
 mod rebase_text_masked;
+mod rebase_text_mixed;
 mod rebase_text_target;
 mod revision_packet;
 mod source_evaluation;

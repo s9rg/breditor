@@ -56,6 +56,14 @@ impl BreditorRichEditor {
     pub fn mention_kind_version(&self) -> String {
         if self.inner.context().schema().supports_rich_mention_kinds() { "1" } else { "0" }.into()
     }
+    /// String1 selects the rich V6 contents block (`insertTableOfContents`,
+    /// `deleteTableOfContents`); String0 means unsupported.
+    #[must_use]
+    #[wasm_bindgen(js_name=tableOfContentsVersion)]
+    pub fn table_of_contents_version(&self) -> String {
+        if self.inner.context().schema().supports_rich_table_of_contents() { "1" } else { "0" }
+            .into()
+    }
     /// String1 selects the rich V6 explicit per-run text direction (`setTextDirection`);
     /// String0 means unsupported.
     #[must_use]

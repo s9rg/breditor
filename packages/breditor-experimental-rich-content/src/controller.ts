@@ -8,6 +8,7 @@ import {id,presentationModel,sourceCell,text,type RichModel} from "./model.js";
 import {paintSelection,render,requireRenderOptions,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,type RenderOptions} from "./render.js";
 import {PlainTextRender} from "./plain_text_render.js";
 import {richPageBreakStyles} from "./page_break.js";
+import {contentsKey,contentsTarget,richTableOfContentsStyles} from "./table_of_contents.js";
 import {richBookmarkStyles} from "./bookmark.js";
 import {richLegalListStyles} from "./list_structure.js";
 import {readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,isCurrentCaretTarget} from "./selection.js";
@@ -174,7 +175,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.status=document.createElement("p");this.status.className="breditor-rich-status";this.status.setAttribute("role","status");ui.applyChrome(this.status);
   this.#markdownPaste=new MarkdownPasteSession(markdownPaste,{ui,anchor:this.status,notice:options.markdownPasteNotice===true,onEvent:event=>this.#options.onMarkdownPaste?.(event),report:error=>this.#report(error),signal:this.#abort.signal});
   this.#placeholder=placeholder?new RichPlaceholderPresentation(this.surface,placeholder.label):undefined;
-  const style=createRichStyleElement(document,styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richBookmarkStyles+richLegalListStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();
+  const style=createRichStyleElement(document,styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richTableOfContentsStyles+richBookmarkStyles+richLegalListStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();
   if(layout){
    const byId=new Map(admitted.map(control=>[control.id,control] as const));
    this.#layout=arrangeRichToolbar({toolbar:this.toolbar,plan:layout,ui,signal:this.#abort.signal,focusEditor:()=>this.focus(),mount:(container,id,hook)=>{const control=byId.get(id)!,view=this.#mountControl(container,control,this.#abort.signal,hook);this.#controls.push({control,view});return view;}});
@@ -189,6 +190,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   if(this.#model.view.readOnly===true)this.status.textContent=ui.text("richStatusReadOnly",{revision:this.#model.view.revision});
   this.surface.addEventListener("beforeinput",event=>{this.#input(event as InputEvent);if(!this.#composition&&!(event as InputEvent).isComposing)revealCaretAfterInput(this.surface);},{signal:this.#abort.signal});
   this.surface.addEventListener("input",()=>{if(!this.#composition)this.#reconcile();},{signal:this.#abort.signal});
+  // V6 contents block: Enter on a selected block reaches its entries; arrows, Enter and Escape work inside them.
+  this.surface.addEventListener("keydown",event=>{const s=this.#model.view.selection;if(contentsKey(this.surface,event,s?.kind==="node"?s.block:undefined))event.stopImmediatePropagation();},{capture:true,signal:this.#abort.signal});
   this.surface.addEventListener("keydown",event=>this.#key(event),{signal:this.#abort.signal});
   if(this.#markdownPaste.enabled){this.surface.addEventListener("keyup",event=>this.#markdownPaste.keyup(event),{signal:this.#abort.signal});this.surface.addEventListener("blur",()=>this.#markdownPaste.blur(),{signal:this.#abort.signal});}
   this.surface.addEventListener("pointerdown",event=>this.#pick(event),{signal:this.#abort.signal});
@@ -201,6 +204,10 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.surface.addEventListener("click",event=>this.#taskCheck(event),{signal:this.#abort.signal});
   // V4 image links are inert while editing: activation never navigates the editable surface.
   for(const type of ["click","auxclick"])this.surface.addEventListener(type,event=>this.#inertImageLink(event),{capture:true,signal:this.#abort.signal});
+  // V6 contents block: an entry scrolls to its heading and puts the caret there (no authoring).
+  this.surface.addEventListener("click",event=>{const block=contentsTarget(this.surface,event);if(block===undefined)return;event.preventDefault();event.stopPropagation();
+   this.surface.querySelector<HTMLElement>(`[data-rich-text="${CSS.escape(block)}"]`)?.scrollIntoView({block:"start"});
+   if(this.#model.nodes.has(block))this.#attempt(()=>this.execute({kind:"setSelection",selection:{kind:"text",anchor:{block,offset:"0",affinity:"after"},focus:{block,offset:"0",affinity:"after"}}}));},{capture:true,signal:this.#abort.signal});
   if(this.#bookmarks)for(const type of ["click","auxclick"])this.surface.addEventListener(type,event=>this.#internalLink(event),{capture:true,signal:this.#abort.signal});
   // V4 sections never toggle natively while editing: a summary click only places the caret,
   // and any browser-initiated toggle (find-in-page, fragment reveal) is reverted to document state.
@@ -218,7 +225,17 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    drop:(drop,revision)=>this.#attempt(()=>{this.execute(isRichMultiBlockTextDrop(drop)
     ?{kind:"dropGeneralText",data:{source:drop.source,target:drop.target,effect:drop.effect,allocation:{prefix:this.#allocate("drag"),replica:"1",counter:String(this.#counter++),lamport:revision},right:this.#allocate("p")}}
     :{kind:"dropText",data:{source:drop.source,target:drop.target,effect:drop.effect}},true,revision);}),
-   paste:(data,target)=>{this.#boundary();this.#attempt(()=>{this.execute({kind:"setSelection",selection:{kind:"text",anchor:target,focus:target}});this.#pasteTransfer(data);});},
+   paste:(data,target)=>{this.#boundary();let changed=false;this.#attempt(()=>{this.execute({kind:"setSelection",selection:{kind:"text",anchor:target,focus:target}});const before=this.#options.core.view().documentJson;this.#pasteTransfer(data);changed=this.#options.core.view().documentJson!==before;});return changed;},
+   removeDragSource:(source,documentJson)=>{let removed=false;this.#boundary();this.#attempt(()=>{
+    // Another editor on the page accepted this drag as a move. Remove exactly the dragged range, and only when
+    // nothing has changed this document since the drag began (otherwise the drop stays a copy).
+    if(this.#options.core.view().documentJson!==documentJson||this.#model.view.readOnly===true)return;
+    // Keep focus in the target the user dropped into; a queued selection would leave a stale model, so stay a copy.
+    if(this.execute({kind:"setSelection",selection:source},false)==="queued")return;
+    const model=this.#model,context={...this.#context(),model},multi=source.anchor.block!==source.focus.block;
+    const command:RichCommand|DocumentIntent|null=this.#general&&multi?{kind:"replaceGeneralRangePlainText",data:{selection:source,text:"",prefix:this.#allocate("range")}}:deleteSelection(context);
+    if(!command)return;
+    this.#executeIntent(command,false,model.view.revision);removed=this.#options.core.view().documentJson!==documentJson;});return removed;},
    files:files=>this.#files(files)});
   this.surface.addEventListener("compositionstart",()=>this.#startComposition(),{signal:this.#abort.signal});
   this.surface.addEventListener("compositionend",event=>this.#endComposition(event.data),{signal:this.#abort.signal});

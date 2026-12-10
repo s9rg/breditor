@@ -1,0 +1,18 @@
+{
+  "format": "breditor/captured-clipboard",
+  "formatVersion": 1,
+  "producer": {
+    "application": "github-markdown",
+    "version": "api.github.com /markdown (GFM)",
+    "method": "gh api markdown -f mode=gfm, response body as returned",
+    "platform": "macos",
+    "os": "macOS 26.6.2"
+  },
+  "source": "SOURCE in scripts/capture-script-task-fixtures.mjs",
+  "capturedAt": "2026-12-10",
+  "types": [
+    "text/html"
+  ],
+  "html": "<h2>Release checklist</h2>\n<ul class=\"contains-task-list\">\n<li class=\"task-list-item\"><input type=\"checkbox\" id=\"\" disabled=\"\" class=\"task-list-item-checkbox\" aria-label=\"Completed task\" checked=\"\"> Ship the <strong>H<sub>2</sub>O</strong> sensor patch</li>\n<li class=\"task-list-item\"><input type=\"checkbox\" id=\"\" disabled=\"\" class=\"task-list-item-checkbox\" aria-label=\"Incomplete task\"> Calibrate to 10<sup>-2</sup> °C\n<ul class=\"contains-task-list\">\n<li class=\"task-list-item\"><input type=\"checkbox\" id=\"\" disabled=\"\" class=\"task-list-item-checkbox\" aria-label=\"Completed task\" checked=\"\"> Nested <em>done</em> with x<sub>i</sub><sup>2</sup></li>\n<li class=\"task-list-item\"><input type=\"checkbox\" id=\"\" disabled=\"\" class=\"task-list-item-checkbox\" aria-label=\"Incomplete task\"> Nested open with <code class=\"notranslate\">code</code></li>\n</ul>\n</li>\n<li>plain bullet</li>\n</ul>\n<ol class=\"contains-task-list\">\n<li class=\"task-list-item\"><input type=\"checkbox\" id=\"\" disabled=\"\" class=\"task-list-item-checkbox\" aria-label=\"Incomplete task\"> Ordered task</li>\n<li class=\"task-list-item\"><input type=\"checkbox\" id=\"\" disabled=\"\" class=\"task-list-item-checkbox\" aria-label=\"Completed task\" checked=\"\"> Ordered done</li>\n</ol>\n<p>E = mc<sup>2</sup> and CO<sub>2</sub>.</p>",
+  "text": "## Release checklist\n\n- [x] Ship the **H<sub>2</sub>O** sensor patch\n- [ ] Calibrate to 10<sup>-2</sup> °C\n  - [x] Nested *done* with x<sub>i</sub><sup>2</sup>\n  - [ ] Nested open with `code`\n- plain bullet\n\n1. [ ] Ordered task\n2. [x] Ordered done\n\nE = mc<sup>2</sup> and CO<sub>2</sub>.\n"
+}

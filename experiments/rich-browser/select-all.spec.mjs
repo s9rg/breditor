@@ -95,6 +95,37 @@ test("Select All then paste replaces everything with the pasted text",async({pag
  await oneExactStep(page,before);expect((await state(page)).errors).toEqual([]);
 });
 
+// The OS clipboard, not a dispatched event: real keyboard copy from a text field, then a real keyboard paste.
+async function copyToClipboard(page,value){
+ await page.evaluate(value=>{const field=document.createElement("textarea");field.id="clipboard-source";field.value=value;document.body.append(field);},value);
+ await page.locator("#clipboard-source").focus();await page.keyboard.press("ControlOrMeta+a");await page.keyboard.press("ControlOrMeta+c");
+ await page.evaluate(()=>document.querySelector("#clipboard-source").remove());
+}
+test("Select All then a real clipboard paste replaces everything with the copied text",async({page,context,browserName})=>{
+ if(browserName==="chromium")await context.grantPermissions(["clipboard-read","clipboard-write"]);
+ await mount(page,{code:true});await copyToClipboard(page,"From the clipboard");
+ await selectAll(page);const before=await state(page);
+ await page.keyboard.press("ControlOrMeta+v");
+ await expect.poll(async()=>(await state(page)).outline).not.toBe(before.outline);
+ freshParagraph((await state(page)).outline,"From the clipboard");
+ await oneExactStep(page,before);expect((await state(page)).errors).toEqual([]);
+});
+test("a full keyboard range then a real clipboard paste replaces the same content forward and backward",async({page,context,browserName})=>{
+ if(browserName==="chromium")await context.grantPermissions(["clipboard-read","clipboard-write"]);
+ const results=[];
+ for(const [from,extend] of [[docStart,extendEnd],[docEnd,extendStart]]){
+  await mount(page);await copyToClipboard(page,"Clip");
+  await page.locator('[data-rich-text="start"]').click();await page.keyboard.press(from);await page.keyboard.press(extend);
+  const before=await state(page);
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect.poll(async()=>(await state(page)).outline).not.toBe(before.outline);
+  results.push((await state(page)).outline);
+  await oneExactStep(page,before);
+ }
+ expect(results[0]).toBe(results[1]);
+ expect((await state(page)).errors).toEqual([]);
+});
+
 test("Select All then Bold formats every text run and keeps every atom",async({page})=>{
  await mount(page);await selectAll(page);const before=await state(page);
  await page.keyboard.press("ControlOrMeta+b");

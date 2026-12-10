@@ -1,0 +1,19 @@
+{
+  "format": "breditor/captured-clipboard",
+  "formatVersion": 1,
+  "producer": {
+    "application": "chromium",
+    "version": "151.0.7922.34",
+    "method": "Playwright: github.json render in article.markdown-body, select all, platform copy shortcut, paste event clipboardData",
+    "platform": "macos",
+    "os": "macOS 26.6.2"
+  },
+  "source": "github.json",
+  "capturedAt": "2026-12-10",
+  "types": [
+    "text/plain",
+    "text/html"
+  ],
+  "html": "<h2 style=\"color: rgb(0, 0, 0); font-family: Times; font-style: normal; font-variant-ligatures: normal; font-variant-caps: normal; letter-spacing: normal; orphans: 2; text-align: start; text-indent: 0px; text-transform: none; widows: 2; word-spacing: 0px; -webkit-text-stroke-width: 0px; white-space: normal; text-decoration-thickness: initial; text-decoration-style: initial; text-decoration-color: initial;\">Release checklist</h2><ul class=\"contains-task-list\" style=\"color: rgb(0, 0, 0); font-family: Times; font-size: medium; font-style: normal; font-variant-ligatures: normal; font-variant-caps: normal; font-weight: 400; letter-spacing: normal; orphans: 2; text-align: start; text-indent: 0px; text-transform: none; widows: 2; word-spacing: 0px; -webkit-text-stroke-width: 0px; white-space: normal; text-decoration-thickness: initial; text-decoration-style: initial; text-decoration-color: initial;\"><li class=\"task-list-item\"><input type=\"checkbox\" id=\"\" disabled=\"\" class=\"task-list-item-checkbox\" aria-label=\"Completed task\" checked=\"\"><span> </span>Ship the<span> </span><strong>H<sub>2</sub>O</strong><span> </span>sensor patch</li><li class=\"task-list-item\"><input type=\"checkbox\" id=\"\" disabled=\"\" class=\"task-list-item-checkbox\" aria-label=\"Incomplete task\"><span> </span>Calibrate to 10<sup>-2</sup><span> </span>°C<ul class=\"contains-task-list\"><li class=\"task-list-item\"><input type=\"checkbox\" id=\"\" disabled=\"\" class=\"task-list-item-checkbox\" aria-label=\"Completed task\" checked=\"\"><span> </span>Nested<span> </span><em>done</em><span> </span>with x<sub>i</sub><sup>2</sup></li><li class=\"task-list-item\"><input type=\"checkbox\" id=\"\" disabled=\"\" class=\"task-list-item-checkbox\" aria-label=\"Incomplete task\"><span> </span>Nested open with<span> </span><code class=\"notranslate\">code</code></li></ul></li><li>plain bullet</li></ul><ol class=\"contains-task-list\" style=\"color: rgb(0, 0, 0); font-family: Times; font-size: medium; font-style: normal; font-variant-ligatures: normal; font-variant-caps: normal; font-weight: 400; letter-spacing: normal; orphans: 2; text-align: start; text-indent: 0px; text-transform: none; widows: 2; word-spacing: 0px; -webkit-text-stroke-width: 0px; white-space: normal; text-decoration-thickness: initial; text-decoration-style: initial; text-decoration-color: initial;\"><li class=\"task-list-item\"><input type=\"checkbox\" id=\"\" disabled=\"\" class=\"task-list-item-checkbox\" aria-label=\"Incomplete task\"><span> </span>Ordered task</li><li class=\"task-list-item\"><input type=\"checkbox\" id=\"\" disabled=\"\" class=\"task-list-item-checkbox\" aria-label=\"Completed task\" checked=\"\"><span> </span>Ordered done</li></ol><p style=\"color: rgb(0, 0, 0); font-family: Times; font-size: medium; font-style: normal; font-variant-ligatures: normal; font-variant-caps: normal; font-weight: 400; letter-spacing: normal; orphans: 2; text-align: start; text-indent: 0px; text-transform: none; widows: 2; word-spacing: 0px; -webkit-text-stroke-width: 0px; white-space: normal; text-decoration-thickness: initial; text-decoration-style: initial; text-decoration-color: initial;\">E = mc<sup>2</sup><span> </span>and CO<sub>2</sub>.</p>",
+  "text": "Release checklist\n Ship the H2O sensor patch\n Calibrate to 10-2 °C\n Nested done with xi2\n Nested open with code\nplain bullet\n Ordered task\n Ordered done\nE = mc2 and CO2."
+}

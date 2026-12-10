@@ -99,6 +99,22 @@ ones, and only a release candidate pays for full qualification.
       the approval in the `final-rc` row. Then `npm run check:v1` must pass.
    4. Package publication and public deployment need separate approval.
 
+## Known risks and manual checks
+
+Owner decisions 2026-12-08:
+
+- **Real-device touch check (release checklist item).** Touch block dragging is
+  qualified in CI with Playwright touch emulation (iOS WebKit and Android
+  Chromium device profiles). Before tagging a release candidate, a person
+  repeats the long-press block drag on one physical iOS device and one physical
+  Android device and records the result in the `final-rc` row. A failure is
+  triaged like any other release-candidate finding.
+- **Translations are not native-reviewed (known risk).** V1 ships the German,
+  French, Spanish, Ukrainian and Arabic UI catalogs checked only by the
+  contract tests ([UI_LOCALIZATION.md](UI_LOCALIZATION.md#shipped-translations)).
+  Native-speaker review is planned after V1; wording problems are fixed as
+  ordinary string edits.
+
 ## How evidence is recorded
 
 During the alpha, a CI result is cited in the ledger as a GitHub Actions run

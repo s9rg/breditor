@@ -36,7 +36,11 @@ pub fn selected_flow_atom(
     };
     if !matches!(
         block(document, id)?.kind().as_str(),
-        "breditor/image" | "breditor/table" | "breditor/horizontal-rule" | "breditor/page-break"
+        "breditor/image"
+            | "breditor/table"
+            | "breditor/horizontal-rule"
+            | "breditor/page-break"
+            | "breditor/table-of-contents"
     ) || document.flow_position_before(id).is_none()
     {
         return Err(RichSelectionError::TargetKind);

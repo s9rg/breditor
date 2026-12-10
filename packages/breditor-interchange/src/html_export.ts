@@ -33,6 +33,9 @@ export class HtmlExport {
     readonly preparedImage?:(binding:ImportedAsset)=>string|undefined,readonly email=false,
     readonly emailDirection:"ltr"|"rtl"|"auto"="ltr"){}
   #visited=0;
+  /** V6 contents blocks: every heading of the exported tree, collected only when it holds a contents block
+   * (headings then carry a navigation `id`), identical to Rust `contents_headings`. */
+  contents:readonly ContentsHeading[]|undefined;
   /** Ancestor list containers of the node being written (bullet markers cycle by this depth). */
   #listDepth=0;
   /** Whether the children being written belong to an ordered list (rich V6 item ordinals show only there). */
@@ -116,6 +119,17 @@ export class HtmlExport {
     this.b.loss("unsupported-style");return value;
   }
   /** V4 bookmark: `id="bm-<name>"` from an admitted name only. */
+  #contents(node:Element):string {
+    const stored=property(node,"max-level"),max=typeof stored==="number"&&Number.isInteger(stored)&&stored>=1&&stored<=6?stored:undefined;
+    let items="";
+    for(const heading of this.contents??[]){
+      if(heading.level>(max??6))continue;
+      // A heading's bookmark anchor when bookmarks are exported, else its `toc-` id.
+      const target=heading.bookmark!==undefined&&this.bookmarks?`${bookmarkIdPrefix}${heading.bookmark}`:`toc-${heading.block}`;
+      items+=`<li data-level="${heading.level}"><a href="#${a(target)}">${t(heading.text)}</a></li>`;
+    }
+    return `<nav data-breditor-table-of-contents${max===undefined?"":` data-max-level="${max}"`}><ol>${items}</ol></nav>`;
+  }
   #anchor(node:Element):string {
     const name=property(node,"bookmark");if(name===undefined||!this.bookmarks)return "";
     if(!isBookmarkName(name))fail("native-admission");return ` id="${bookmarkIdPrefix}${a(name)}"`;
@@ -143,7 +157,10 @@ export class HtmlExport {
       const list=isListContainer(node.type),body=()=>{if(list)this.#listDepth++;const ordered=this.#ordered;this.#ordered=node.type==="breditor/ordered-list";try{return this.blocks(node.children,depth+1);}finally{if(list)this.#listDepth--;this.#ordered=ordered;}};
       switch(node.type){
         case "breditor/paragraph":return `<p${this.#anchor(node)}${this.#layout(node,"p",this.#compact?1:0)}>${this.inline(node.children)}</p>`;
-        case "breditor/heading":{const rank=property(node,"level");if(typeof rank!=="number"||!Number.isInteger(rank)||rank<1||rank>6)fail("native-admission");return `<h${rank}${this.#anchor(node)}${this.#layout(node,`h${rank}`)}>${this.inline(node.children)}</h${rank}>`;}
+        case "breditor/heading":{const rank=property(node,"level");if(typeof rank!=="number"||!Number.isInteger(rank)||rank<1||rank>6)fail("native-admission");
+          // A document with a contents block gives every heading a navigation target.
+          let anchor=this.#anchor(node);const id=property(node,"block-id");if(!anchor&&this.contents!==undefined&&typeof id==="string")anchor=` id="toc-${a(id)}"`;
+          return `<h${rank}${anchor}${this.#layout(node,`h${rank}`)}>${this.inline(node.children)}</h${rank}>`;}
         // V6: the document title is a marked level-1 heading of plain text.
         case "breditor/document-title":return `<h1 data-breditor-document-title${this.#style("h1")}>${this.inline(node.children)}</h1>`;
         case "breditor/blockquote":return `<blockquote${this.#style("blockquote")}>${body()}</blockquote>`;
@@ -157,6 +174,8 @@ export class HtmlExport {
         case "breditor/horizontal-rule":return `<hr${this.#style("hr")}>`;
         // V4 page break: an empty block forcing a page after it (modern and legacy CSS spellings).
         case "breditor/page-break":return '<div style="break-after:page;page-break-after:always"></div>';
+        // V6 contents block: one `<li>` per current heading up to `max-level` (entries are never stored).
+        case "breditor/table-of-contents":return this.#contents(node);
         // The default bullet cycle (disc, circle, square) as CSS where browsers stop cycling (depth 3+).
         // A rich V6 stored marker always wins over the cycle.
         case "breditor/bullet-list":{
@@ -263,12 +282,12 @@ const emailFamilies=["","system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-se
 export function exportEmailRoot(nodes:Node[],b:Budget,options:InterchangeOptions,kind:"text"|"flow"|"grid",bookmarks=false,
   direction:"ltr"|"rtl"|"auto"="ltr"):string {
   if(kind==="text")b.loss("block-structure");
-  const writer=new HtmlExport(b,options,bookmarks,undefined,true,direction),result=writer.blocks(nodes)+writer.notesSection();
+  const writer=new HtmlExport(b,options,bookmarks,undefined,true,direction);writer.contents=contentsHeadings(nodes);const result=writer.blocks(nodes)+writer.notesSection();
   if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
 }
 export function exportHtmlRoot(nodes:Node[],b:Budget,options:InterchangeOptions,kind:"text"|"flow"|"grid",bookmarks=false,
   preparedImage?:(binding:ImportedAsset)=>string|undefined):string {
-  const writer=new HtmlExport(b,options,bookmarks,preparedImage),wrapper=nodes[0];
+  const writer=new HtmlExport(b,options,bookmarks,preparedImage),wrapper=nodes[0];writer.contents=contentsHeadings(nodes);
   if(kind==="text"&&(nodes.length!==1||wrapper?.kind!=="element"||wrapper.type!=="breditor/paragraph"))fail("native-admission");
   if(kind==="text"&&wrapper?.kind==="element"&&Object.keys(wrapper.properties).some(k=>k!=="breditor/block-id"))b.loss("block-structure");
   const result=kind==="text"&&wrapper?.kind==="element"?`<span style="white-space:pre-wrap">${writer.inline(wrapper.children)}</span>${writer.notesSection()}`:writer.blocks(nodes)+writer.notesSection();if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
@@ -278,4 +297,24 @@ export function exportHtmlRoot(nodes:Node[],b:Budget,options:InterchangeOptions,
 function explicitDirection(format:Literal):"ltr"|"rtl"|null{
   const value=format.properties["breditor/direction"];
   return value===1?"ltr":value===2?"rtl":null;
+}
+
+/** One heading a V6 contents block lists. */
+export interface ContentsHeading {readonly level:number;readonly bookmark:string|undefined;readonly block:string;readonly text:string}
+/** `contents_headings`: the headings of `nodes` in reading order when any contents block exists. */
+export function contentsHeadings(nodes:readonly Node[]):readonly ContentsHeading[]|undefined {
+  const has=(list:readonly Node[]):boolean=>list.some(node=>node.kind==="element"&&(node.type==="breditor/table-of-contents"||has(node.children)));
+  if(!has(nodes))return undefined;
+  const out:ContentsHeading[]=[];
+  const walk=(list:readonly Node[]):void=>{
+    for(const node of list){
+      if(node.kind!=="element")continue;
+      if(node.type==="breditor/heading"){
+        const level=property(node,"level"),block=property(node,"block-id"),bookmark=property(node,"bookmark");
+        if(typeof level==="number"&&Number.isInteger(level)&&level>=1&&level<=6&&typeof block==="string")
+          out.push({level,bookmark:typeof bookmark==="string"?bookmark:undefined,block,text:nodeText(node).replaceAll("\n"," ")});
+      }else walk(node.children);
+    }
+  };
+  walk(nodes);return out;
 }

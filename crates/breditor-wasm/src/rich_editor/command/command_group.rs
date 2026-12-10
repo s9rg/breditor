@@ -4,8 +4,8 @@
 //! inner command is decoded and field-checked by the ordinary closed command decoder and its
 //! kind checked against the allowlist BEFORE anything runs; each then runs through its normal
 //! implementation against the publication left by the previous ones. Only text-range, inline
-//! format and block-identity flow commands are admitted: no selection, typing, clipboard,
-//! history, nested group or trigger composite.
+//! format and block-identity flow commands (including list wrapping and list kind) are admitted:
+//! no selection, typing, clipboard, history, nested group or trigger composite.
 use super::{Command, CommandTag, support::decode};
 use crate::{BreditorError, rich_editor::error};
 use breditor_core::rich_content::{
@@ -34,6 +34,8 @@ const fn admitted(tag: CommandTag) -> bool {
             | CommandTag::InsertBlocks
             | CommandTag::ReplaceBlocks
             | CommandTag::MoveBlock
+            | CommandTag::WrapList
+            | CommandTag::SetListKind
     )
 }
 

@@ -297,6 +297,54 @@ specifies, now in V6:
 - Insert, move and delete are ordinary block commands with one Undo step each.
 - Static and DOCX export render the entries (DOCX as a `TOC` field).
 
+Implemented:
+
+- Rust `RICH_TABLE_OF_CONTENTS_KIND`, `RichTableOfContentsError`,
+  `table_of_contents_entries(document, max_level)` (headings in reading order,
+  the title excluded, at most 1024 entries, labels cut to 256 UTF-8 bytes),
+  `RichBlockDraft::table_of_contents`, `supports_rich_table_of_contents()`.
+  The V6 root flow admits the block (persisted type revision 1, no children);
+  validation bounds `max-level` to 1–6. It is a node-selectable flow atom like a
+  page break: whole-atom deletion, flow navigation and MoveBlock apply.
+- Local `insert_table_of_contents(position, block, max_level)` (root positions
+  only) and `delete_table_of_contents(block, paragraph)`, one history group
+  each. Wasm `insertTableOfContents {position, block, maxLevel?}`,
+  `deleteTableOfContents {block, paragraph}`, `tableOfContentsVersion()`,
+  descriptor `tableOfContentsVersion: 1`; the insert is admitted after a slash
+  trigger (`replaceTriggerThen`). JavaScript `supportsTableOfContents()`; a V6
+  descriptor without the slice is `breditor_rich.table_of_contents_runtime`.
+- Shared `insert_table_of_contents {block, before, max_level?}` and
+  `delete_table_of_contents {block, paragraph}` (root-only like page breaks;
+  moves use `move_block`), Wasm `table_of_contents_version()`, descriptor
+  `tableOfContentsVersion: 1`, `SharedRichEditor.supportsTableOfContents()` and
+  `insertTableOfContents(block, before, maxLevel?)`.
+- Editors render a non-editable `nav.breditor-table-of-contents` listing the
+  current headings up to `max-level` (or "No headings yet"); activating an entry
+  scrolls to the heading and puts the caret there without a content commit; from
+  the keyboard, Enter on the node-selected block makes its first entry active
+  (the surface keeps focus and names it with `aria-activedescendant`), the
+  arrow keys, Home and End move it, Enter follows it and Escape leaves. The
+  **Contents** control (local and shared V6 toolbars) inserts one after the
+  selection's root block with an optional deepest level. The status line names a
+  selected block ("Contents selected").
+- HTML: `<nav data-breditor-table-of-contents data-max-level="N"><ol><li
+  data-level="L"><a href="#…">…</a></li>…</ol></nav>`; a document holding a
+  contents block gives every heading without a bookmark the id
+  `toc-<block-id>` (with a bookmark, its `bm-` anchor), and documents without
+  one export exactly as before. Rust and TypeScript are byte-identical
+  (`v6-table-of-contents` goldens). Import on a V6 owner turns a marked `nav`
+  into one block (its listed entries are derived, so they are not imported); a
+  block inside a container is removed with `block-structure`; older owners
+  import the list as ordinary content.
+- DOCX: a `TOC \o "1-N" \h \z \u` field at the block's position whose cached
+  result lists the headings, which get `_Toc` bookmarks (shared with the opt-in
+  `contents` export option). Markdown has no contents construct: the block is
+  dropped with `markdown-feature`. The static renderer lists the headings with
+  its contents ids at the block's position (`tableOfContentsLabel` and
+  `tableOfContentsEmptyLabel` options localize its name and empty state).
+  Microsoft Word for Mac opens the DOCX with one table of contents whose cached
+  and updated entries match (`scripts/capture-word-contents-check.mjs`).
+
 ### 12. Embeds, media, math and diagrams
 
 - A root and container flow atom, `breditor/embed`, with a closed `kind`:
@@ -465,4 +513,6 @@ shared commands and fields of slices 1 and 2.
 | Slice 7 | Rust `RichTextDirection`, `supports_rich_text_direction()`, `RichLocalSession::set_text_direction`, codec `decode_rich_text_direction_command`; Wasm `textDirectionVersion()`, descriptor `textDirectionVersion: 1`, `setTextDirection`; shared `set_text_direction`, `text_direction_version()`; JavaScript `supportsTextDirection()`, `richTextDirectionRecipeV6`, `textDirectionControl`; browser policy `safeTextDirectionV1`; interchange `dir` (HTML) and `w:rtl` (DOCX) |
 | Slice 7 tests | Rust `crates/breditor-core/tests/rich_text_direction_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_text_direction.rs` (and its research mirror); vitest `text_direction_v6.test.ts` (rich-content, interchange); the `v6-text-direction` export golden; Playwright `experiments/rich-browser/text-direction-v6.spec.mjs` and `experiments/shared-browser/v6-text-direction.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 3 tests | Rust `crates/breditor-core/tests/rich_skip_items_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_skip_items.rs` (and its research mirror); vitest `skip_items_v6.test.ts` (interchange); the `v6-skip-items` export golden; Playwright `experiments/rich-browser/skip-items-v6.spec.mjs` (Chromium, Firefox, WebKit) |
+| Slice 11 | Rust `RICH_TABLE_OF_CONTENTS_KIND`, `table_of_contents_entries`, `supports_rich_table_of_contents()`, `RichLocalSession::insert_table_of_contents` / `delete_table_of_contents`; Wasm `insertTableOfContents`, `deleteTableOfContents`, `tableOfContentsVersion()`; shared `insert_table_of_contents`, `delete_table_of_contents`, `table_of_contents_version()`; JavaScript `supportsTableOfContents()`, `tableOfContentsToolbarControls`, `tableOfContentsEntries`, `createTableOfContentsElement`; interchange `nav` (HTML), `TOC` field (DOCX) |
+| Slice 11 tests | Rust `crates/breditor-core/tests/rich_table_of_contents_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_table_of_contents.rs` (and its research mirror); vitest `table_of_contents_v6.test.ts` (interchange); the `v6-table-of-contents` export goldens; Playwright `experiments/rich-browser/table-of-contents-v6.spec.mjs` and `experiments/shared-browser/v6-table-of-contents.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 13 tests | Rust `crates/breditor-core/tests/rich_document_title_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_document_title.rs` (and its research mirror); vitest `document_title_v6.test.ts` (rich-content, interchange); the `v6-document-title` export goldens; Playwright `experiments/rich-browser/document-title-v6.spec.mjs` (Chromium, Firefox, WebKit) |

@@ -149,6 +149,7 @@ impl RichBlockDraft {
                     | "breditor/code-block"
                     | "breditor/horizontal-rule"
                     | "breditor/page-break"
+                    | "breditor/table-of-contents"
                     | "breditor/task-list"
                     | "breditor/details"
             )

@@ -233,6 +233,7 @@ fn explicit_v5_is_exactly_v4_grammar_with_its_own_rule_revision_and_link_policy(
             && v5.supports_rich_mentions()
     );
     assert!(!v5.supports_rich_text_direction());
+    assert!(!v5.supports_rich_table_of_contents());
     assert!(!v5.supports_text_splice_operations());
     assert!(!v5.supports_base_text_operations());
     assert!(!v5.supports_flat_list_operations());
@@ -256,8 +257,9 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
         assert_eq!(element.revision.get(), 1);
         element.revision = crate::schema::PersistedTypeRevision::try_new(2)?;
     }
-    // Slice 13: a new title element and the root's leading optional title group.
-    for kind in ["breditor/document-title", "breditor/document"] {
+    // Slice 13: a new title element and the root's leading optional title group; slice 11: the
+    // root-only contents block element, admitted in the root's flow group.
+    for kind in ["breditor/document-title", "breditor/table-of-contents", "breditor/document"] {
         let name = QualifiedName::try_new(kind)?;
         let element = v6.definition().elements.get(&name).ok_or("title element")?.clone();
         assert_ne!(lookalike.elements.get(&name), Some(&element));
@@ -288,6 +290,7 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
             && v6.supports_rich_list_numbering()
             && v6.supports_rich_text_language()
             && v6.supports_rich_text_direction()
+            && v6.supports_rich_table_of_contents()
             && v6.supports_rich_image_links()
             && v6.supports_rich_details()
             && v6.supports_rich_table_captions()

@@ -61,6 +61,12 @@ impl RichReplicaProbe {
     pub fn skip_item_version(&self) -> String {
         if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
     }
+    /// "1" only for an explicit shared V6 owner (model 16): the root-level contents block
+    /// (`insert_table_of_contents` / `delete_table_of_contents` in the command batch).
+    #[must_use]
+    pub fn table_of_contents_version(&self) -> String {
+        if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
+    }
     /// "1" only for an explicit shared V6 owner (model 16): the optional leading document
     /// title (`set_document_title`, typing through `insert_text` / `delete_text`).
     #[must_use]

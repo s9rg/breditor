@@ -26,7 +26,7 @@ const FLOW_WITH_TABLES=[...FLOW,"breditor/table"];
  * section's body admits flow; its summary is not a movable block (the section moves whole). */
 const ADMITS:Readonly<Record<string,readonly string[]>>={
  // V4 page breaks are admitted only by the document root.
- "breditor/document":[...FLOW_WITH_TABLES,"breditor/page-break"],"breditor/blockquote":FLOW_WITH_TABLES,
+ "breditor/document":[...FLOW_WITH_TABLES,"breditor/page-break","breditor/table-of-contents"],"breditor/blockquote":FLOW_WITH_TABLES,
  "breditor/list-item":FLOW_WITH_TABLES,"breditor/task-item":FLOW_WITH_TABLES,
  "breditor/table-cell":FLOW,"breditor/details":FLOW_WITH_TABLES,
  "breditor/bullet-list":["breditor/list-item"],"breditor/ordered-list":["breditor/list-item"],

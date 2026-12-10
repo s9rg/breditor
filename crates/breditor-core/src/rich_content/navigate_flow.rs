@@ -180,7 +180,8 @@ pub(super) fn edge_stop(
             "breditor/image"
             | "breditor/table"
             | "breditor/horizontal-rule"
-            | "breditor/page-break" => Some(RichSelectionKind::Node(identity(node)?)),
+            | "breditor/page-break"
+            | "breditor/table-of-contents" => Some(RichSelectionKind::Node(identity(node)?)),
             "breditor/bullet-list"
             | "breditor/ordered-list"
             | "breditor/list-item"

@@ -98,6 +98,7 @@ mod split_task_item;
 mod split_text_block;
 mod support;
 mod table_caption;
+mod table_of_contents;
 mod undo;
 mod unwrap_blockquote;
 mod unwrap_list;
@@ -200,6 +201,8 @@ enum CommandTag {
     RemoveTableCaption,
     InsertPageBreak,
     DeletePageBreak,
+    InsertTableOfContents,
+    DeleteTableOfContents,
     SetBookmark,
     RenameBookmark,
     OutdentListItems,
