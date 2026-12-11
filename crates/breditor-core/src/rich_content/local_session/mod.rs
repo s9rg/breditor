@@ -63,6 +63,7 @@ mod retained_asset_references;
 #[cfg(test)]
 mod retained_text_measurement;
 mod select_document;
+mod set_bookmark_anchor;
 mod set_pending_formats;
 mod set_read_only;
 mod set_restricted_editing;

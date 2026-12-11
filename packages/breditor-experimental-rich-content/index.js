@@ -13,7 +13,7 @@ const rubyOwners=new WeakSet();
 import {isRichFootnoteDeclaration} from "./dist/browser/footnote.js";
 /** Owners whose profile declares the exact footnote V1 extension (interchange capability). */
 const footnoteOwners=new WeakSet();
-import {encodeSetBookmarkIntent,encodeRenameBookmarkIntent} from "./dist/browser/bookmark.js";
+import {encodeSetBookmarkIntent,encodeRenameBookmarkIntent,encodeBookmarkAnchorIntent} from "./dist/browser/bookmark.js";
 import {parseRichSearchMetadata} from "./dist/browser/search_metadata.js";
 import {parseRichWritingTools} from "./dist/browser/writing_tools_metadata.js";
 import {RichRetainedAssetReferenceRegistry} from "./dist/browser/retained_asset_references_registry.js";
@@ -101,7 +101,7 @@ export {createRichToolbarV4,createRichToolbarV5,createRichToolbarV6,listNumberin
 export {imageLinkControls,imageLinkOf,canonicalImageLinkHref,richImageHrefProperty,richImageLinkNewWindowProperty} from "./dist/browser/index.js";
 export {detailsToolbarControls,detailsOpen,selectedDetails,detailsInterval,richDetailsKind,richDetailsSummaryKind,richDetailsOpenProperty} from "./dist/browser/index.js";
 export {tableCaptionToolbarControls,tableCaptionOf,isTableCaption,selectedTableCaption,richTableCaptionKind} from "./dist/browser/index.js";
-export {bookmarkToolbarControls,bookmarkOf,bookmarkNames,bookmarkTarget,checkBookmarkName,isBookmarkName,internalLinkName,internalLinkOf,internalLinkFormat,bookmarkAttributes,internalLinkAttributes,bookmarkElementId,encodeSetBookmarkIntent,encodeRenameBookmarkIntent,richBookmarkProperty,richBookmarkNameMaxLength,richBookmarkIdPrefix,richBookmarkStyles} from "./dist/browser/index.js";
+export {bookmarkToolbarControls,bookmarkOf,bookmarkNames,bookmarkTarget,checkBookmarkName,isBookmarkName,internalLinkName,internalLinkOf,internalLinkFormat,bookmarkAttributes,internalLinkAttributes,bookmarkElementId,encodeSetBookmarkIntent,encodeRenameBookmarkIntent,encodeBookmarkAnchorIntent,anchorOf,richBookmarkAnchorFormat,richBookmarkAnchorNameProperty,richBookmarkProperty,richBookmarkNameMaxLength,richBookmarkIdPrefix,richBookmarkStyles} from "./dist/browser/index.js";
 export {pageBreakToolbarControls,pageBreakPosition,rootBlockOfSelection,isPageBreak,richPageBreakKind,richPageBreakClass,richPageBreakStyle,richPageBreakStyles,pageBreakAttributes} from "./dist/browser/index.js";
 export {richInlineMathFormat,richInlineMathSourceProperty,groupInlineMathRuns,inlineMathControlDefinition,selectedInlineMath,richInlineMathSourceBytes,embedToolbarControls,embedControlDefinitions,selectedEmbed,requireRichEmbedHost,embedFields,embedFieldsAdmitted,embedFieldsFromUrl,embedFieldsFromPastedText,recognizeProviderUrl,providerUrl,providerPlayerUrl,providerIdAdmitted,iframeUrlAdmitted,sanitizeEmbedHtml,serializeEmbedHtml,htmlSnippetAttributeAdmitted,richEmbedHtmlPolicy,createEmbedElement,isEmbed,richEmbedKind,richEmbedKinds,richEmbedClass,richEmbedLimits,richEmbedStyles,richEmbedSandbox,richEmbedHtmlElements,defaultRichEmbedLabels} from "./dist/browser/embed.js";
 export {createKatexMathRenderer,createMermaidDiagramRenderer} from "./dist/browser/embed_renderers.js";
@@ -182,6 +182,7 @@ function compiledProfile(result,language=1) {
     // Rich V6 owners report each V6 slice; V1–V5 descriptors never carry one.
     if(language===6?descriptor.listMarkerVersion!==1:descriptor.listMarkerVersion!==undefined)throw new RichCommandError("breditor_rich.list_marker_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.mentionKindVersion!==1:descriptor.mentionKindVersion!==undefined)throw new RichCommandError("breditor_rich.mention_kind_runtime","Use the matching explicitly selected rich V6 profile");
+    if(language===6?descriptor.inlineBookmarkVersion!==1:descriptor.inlineBookmarkVersion!==undefined)throw new RichCommandError("breditor_rich.inline_bookmark_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.editableRangeVersion!==1:descriptor.editableRangeVersion!==undefined)throw new RichCommandError("breditor_rich.editable_range_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.skipItemVersion!==1:descriptor.skipItemVersion!==undefined)throw new RichCommandError("breditor_rich.skip_item_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.documentTitleVersion!==1:descriptor.documentTitleVersion!==undefined)throw new RichCommandError("breditor_rich.document_title_runtime","Use the matching explicitly selected rich V6 profile");
@@ -398,7 +399,7 @@ class RichCoreEditor {
     if (expectedRevision !== undefined && expectedRevision !== this.#observation.revision) {
       throw new RichCommandError("breditor_rich.stale_observation", "The command was prepared from an older rich view");
     }
-    const input = typeof command === "string" ? command : JSON.stringify(command?.kind==="changeSelectionLayout"?{...command,data:JSON.parse(encodeBlockLayoutPatch(command.data))}:command?.kind==="setListNumbering"?{...command,data:encodeListNumberingPatch(command.data)}:command?.kind==="setTextLanguage"?{...command,data:encodeTextLanguageIntent(command.data)}:command?.kind==="setTextDirection"?{...command,data:encodeTextDirectionIntent(command.data)}:command?.kind==="setImageLink"?{...command,data:encodeImageLinkIntent(command.data)}:command?.kind==="insertMention"?{...command,data:encodeMentionIntent(command.data)}:command?.kind==="setBookmark"?{...command,data:encodeSetBookmarkIntent(command.data)}:command?.kind==="renameBookmark"?{...command,data:encodeRenameBookmarkIntent(command.data)}:command);
+    const input = typeof command === "string" ? command : JSON.stringify(command?.kind==="changeSelectionLayout"?{...command,data:JSON.parse(encodeBlockLayoutPatch(command.data))}:command?.kind==="setListNumbering"?{...command,data:encodeListNumberingPatch(command.data)}:command?.kind==="setTextLanguage"?{...command,data:encodeTextLanguageIntent(command.data)}:command?.kind==="setTextDirection"?{...command,data:encodeTextDirectionIntent(command.data)}:command?.kind==="setImageLink"?{...command,data:encodeImageLinkIntent(command.data)}:command?.kind==="insertMention"?{...command,data:encodeMentionIntent(command.data)}:command?.kind==="setBookmark"?{...command,data:encodeSetBookmarkIntent(command.data)}:command?.kind==="renameBookmark"?{...command,data:encodeRenameBookmarkIntent(command.data)}:command?.kind==="setBookmarkAnchor"?{...command,data:encodeBookmarkAnchorIntent(command.data)}:command);
     return this.#publish(raw.execute(this.#observation,input));
   }
   #publish(result){
@@ -482,6 +483,8 @@ class RichCoreEditor {
   supportsMentions(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.mentionVersion==="function"&&raw.mentionVersion()==="1";}
   supportsMentionKinds(){const raw=this.#live();return this.#language===6&&typeof raw.mentionKindVersion==="function"&&raw.mentionKindVersion()==="1";}
   /** Rich V6 inline editable exceptions: the `breditor/editable-range` format and policy `ranges`. */
+  /** Rich V6 inline bookmarks: the `breditor/bookmark-anchor` format and `setBookmarkAnchor`. */
+  supportsInlineBookmarks(){const raw=this.#live();return this.#language===6&&typeof raw.inlineBookmarkVersion==="function"&&raw.inlineBookmarkVersion()==="1";}
   supportsEditableRanges(){const raw=this.#live();return this.#language===6&&typeof raw.editableRangeVersion==="function"&&raw.editableRangeVersion()==="1";}
   /** Rich V6 skip-level list items: `indentListItems` with `skipItem`. */
   supportsSkipItems(){const raw=this.#live();return this.#language===6&&typeof raw.skipItemVersion==="function"&&raw.skipItemVersion()==="1";}

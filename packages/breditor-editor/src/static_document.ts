@@ -473,6 +473,9 @@ class Renderer {
  #nodes=0;#textBytes=0;#detailsDepth=0;
  /** V4 bookmark names seen during admission (unique per document). */
  readonly #bookmarks=new Set<string>();
+ /** V6 inline anchor names seen during admission, and those whose first stretch was rendered. */
+ readonly #anchors=new Set<string>();
+ readonly #anchored=new Set<string>();
  readonly #linkPolicy:1|2;readonly #legal:boolean;#markers:ReadonlyMap<Element,string>=new Map();
  readonly #contentsOptions:Readonly<StaticTableOfContentsOptions>|undefined;
  readonly #contentsHeadings=new Map<string,ContentsHeading>();
@@ -620,6 +623,13 @@ class Renderer {
     if(Object.keys(properties).length!==1||typeof id!=="string"||!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(id))this.#fail("format","Invalid editable range literal",formatPath);
     continue;
    }
+   // A rich V6 inline bookmark anchor (Rust `bookmark.rs`): a bookmark name, never also a block bookmark.
+   if(type==="breditor/bookmark-anchor"){
+    const name=properties["breditor/name"];
+    if(Object.keys(properties).length!==1||!isBookmarkName(name)||this.#bookmarks.has(name))this.#fail("format","Invalid bookmark anchor literal",formatPath);
+    this.#anchors.add(name);admitted.push({type,properties:Object.freeze({"breditor/name":name})});
+    continue;
+   }
    // A mention literal with a stored prefix is the V6 revision; the union grammar admits both.
    const declaration=type===richMentionFormat&&Object.hasOwn(properties,richMentionPrefixProperty)?staticMentionFormatV6:catalogByKind.get(type);
    if(!declaration){
@@ -694,7 +704,7 @@ class Renderer {
   if(Object.hasOwn(result,"bookmark")){
    const name=result["bookmark"];
    if(!isBookmarkName(name))this.#fail("property","Invalid bookmark name",at("bookmark"));
-   if(this.#bookmarks.has(name))this.#fail("property","Duplicate bookmark name",at("bookmark"));
+   if(this.#bookmarks.has(name)||this.#anchors.has(name))this.#fail("property","Duplicate bookmark name",at("bookmark"));
    this.#bookmarks.add(name);
   }
   if(Object.hasOwn(result,"block-align"))integer("block-align",1,6);
@@ -807,8 +817,14 @@ class Renderer {
    for(const attribute of attributes)open+=` ${attribute.name}="${escapeHtmlAttribute(attribute.value)}"`;
    // V4 internal link `#name`: `href="#bm-name"`, or a broken marker for a dangling target.
    const internal=recipe.formatKind===K.link?internalLinkOf(literal):undefined;
-   if(internal!==undefined)for(const attribute of internalLinkAttributes(internal,this.#bookmarks.has(internal)))open+=` ${attribute.name}="${escapeHtmlAttribute(attribute.value)}"`;
+   if(internal!==undefined)for(const attribute of internalLinkAttributes(internal,this.#bookmarks.has(internal)||this.#anchors.has(internal)))open+=` ${attribute.name}="${escapeHtmlAttribute(attribute.value)}"`;
    html=`${open}>${html}</${recipe.element}>`;
+  }
+  // V6 inline anchor: a structural span, as in the live renderer; the name's first stretch carries its id.
+  const anchor=selected.get("breditor/bookmark-anchor")?.properties["breditor/name"];
+  if(typeof anchor==="string"){
+   const first=!this.#anchored.has(anchor);this.#anchored.add(anchor);
+   html=`<span data-rich-bookmark-anchor="${escapeHtmlAttribute(anchor)}"${first?bookmarkAttributes(anchor).map(a=>` ${a.name}="${escapeHtmlAttribute(a.value)}"`).join(""):""}>${html}</span>`;
   }
   return html;
  }

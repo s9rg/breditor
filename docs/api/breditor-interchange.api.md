@@ -619,6 +619,7 @@ interface InterchangeOwner {
     supportsMentionKinds?(): boolean;
     supportsDocumentTitle?(): boolean;
     supportsSkipItems?(): boolean;
+    supportsInlineBookmarks?(): boolean;
     supportsTableCaptions?(): boolean;
     supportsPageBreaks?(): boolean;
     supportsBookmarks?(): boolean;

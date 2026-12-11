@@ -283,8 +283,27 @@ pub(super) fn project_list_numbering(kind: &str, properties: &mut serde_json::Ma
     }
 }
 
-/// Document-order uniqueness of bookmark names over the projected tree.
+/// Document-order uniqueness of bookmark names over the projected tree. A block bookmark
+/// whose name a V6 inline anchor also carries (concurrent edits) is dropped too: a name is
+/// a block bookmark or an inline anchor, never both.
 pub(super) fn dedupe_bookmarks(nodes: &mut [Value]) {
+    fn anchors(node: &Value, out: &mut BTreeSet<String>) {
+        for child in node["children"].as_array().into_iter().flatten() {
+            if child["kind"] == "element" {
+                anchors(child, out);
+                continue;
+            }
+            for format in child["formats"].as_array().into_iter().flatten() {
+                if format["type"] == breditor_core::rich_content::RICH_BOOKMARK_ANCHOR_FORMAT
+                    && let Some(name) = format["properties"]
+                        [breditor_core::rich_content::RICH_BOOKMARK_ANCHOR_NAME_PROPERTY]
+                        .as_str()
+                {
+                    out.insert(name.to_owned());
+                }
+            }
+        }
+    }
     fn visit(node: &mut Value, seen: &mut BTreeSet<String>) {
         if let Some(properties) = node["properties"].as_object_mut()
             && let Some(name) = properties.get(BOOKMARK).and_then(Value::as_str).map(str::to_owned)
@@ -302,6 +321,9 @@ pub(super) fn dedupe_bookmarks(nodes: &mut [Value]) {
         }
     }
     let mut seen = BTreeSet::new();
+    for node in nodes.iter() {
+        anchors(node, &mut seen);
+    }
     for node in nodes {
         visit(node, &mut seen);
     }

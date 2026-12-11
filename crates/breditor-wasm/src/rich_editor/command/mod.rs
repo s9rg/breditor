@@ -78,6 +78,7 @@ mod replace_text_range;
 mod replace_trigger_then;
 mod resize_image;
 mod resize_table_column;
+mod set_bookmark_anchor;
 mod set_code_block;
 mod set_code_language;
 mod set_heading;
@@ -190,6 +191,7 @@ enum CommandTag {
     SetListItemValue,
     SetTextLanguage,
     SetTextDirection,
+    SetBookmarkAnchor,
     SetImageLink,
     WrapDetails,
     UnwrapDetails,

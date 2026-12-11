@@ -13,6 +13,13 @@ its durable formats and Wasm transport.
   [Rich typing history](docs/RICH_TYPING_HISTORY.md#shared-replay-projection-reuse)
 - The intermittent WebKit pilot failure ("Open editor" stays disabled) is
   classified as a WebKit engine fault, not a product defect.
+- Rich V6 inline bookmarks: a bookmark can now mark a stretch of text inside a
+  paragraph (`breditor/bookmark-anchor`; local `setBookmarkAnchor`, shared and
+  local `renameBookmark` rewrite every stretch and its `#name` links in one
+  step). Internal links jump to it, copies drop it, HTML exports
+  `<span id="bm-name">` and DOCX `w:bookmarkStart`/`w:bookmarkEnd` inside the
+  paragraph, and V6 importers read both back.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md#8-inline-bookmarks)
 - Rich V6 inline math can be authored and rendered: the Inline math control
   inserts or edits a LaTeX formula inside text (local `insertInlineMath`,
   shared `insert_inline_math`, one Undo step), the host's renderer draws each

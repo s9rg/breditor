@@ -7,6 +7,7 @@ import {
 import type {FormatLiteral} from "./core.js";
 import {richMentionFormat} from "./mention.js";
 import {richEditableRangeFormat} from "./editable_range.js";
+import {richBookmarkAnchorFormat} from "./bookmark.js";
 import {isRichRubyDeclaration,richRubyFormat} from "./ruby.js";
 import {isRichFootnoteDeclaration,richFootnoteFormat} from "./footnote.js";
 
@@ -94,7 +95,7 @@ export function createRichInlinePresentation(catalogJson:string,manifest:unknown
  // declaration that merely reuses its kind needs an ordinary recipe.
  // The exact footnote V1 extension format renders as a marker after its anchor (`footnote.ts`).
  const ruby=formats.some(format=>isRichRubyDeclaration(format)),footnotes=formats.some(format=>isRichFootnoteDeclaration(format));
- const recipesOuterToInner=compileInlineFormatRecipes(formats.filter(format=>format.kind!==richMentionFormat&&format.kind!=="breditor/inline-math"&&format.kind!==richEditableRangeFormat&&!(ruby&&format.kind===richRubyFormat)&&!(footnotes&&format.kind===richFootnoteFormat)),createInlineFormatRenderManifest(manifest));
+ const recipesOuterToInner=compileInlineFormatRecipes(formats.filter(format=>format.kind!==richMentionFormat&&format.kind!=="breditor/inline-math"&&format.kind!==richEditableRangeFormat&&format.kind!==richBookmarkAnchorFormat&&!(ruby&&format.kind===richRubyFormat)&&!(footnotes&&format.kind===richFootnoteFormat)),createInlineFormatRenderManifest(manifest));
  const presentation=Object.freeze({schema,recipesOuterToInner});owned.set(presentation,{formats:new Map(formats.map(format=>[format.kind,format])),ruby,footnotes});return presentation;
 }
 /** Reject forged or foreign presentations before a controller mutates its host. */

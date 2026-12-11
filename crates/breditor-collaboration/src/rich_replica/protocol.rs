@@ -231,6 +231,8 @@ impl Protocol {
             descriptor["skipItemVersion"] = serde_json::json!(1);
             // Slice 9: inline editable exceptions (`breditor/editable-range`).
             descriptor["editableRangeVersion"] = serde_json::json!(1);
+            // Slice 8: inline bookmarks (`breditor/bookmark-anchor`).
+            descriptor["inlineBookmarkVersion"] = serde_json::json!(1);
         }
         if self.document_title() {
             descriptor["documentTitleVersion"] = serde_json::json!(1);

@@ -13,13 +13,14 @@ import {linkPolicyOf} from "./safe_url.js";
 import {mentionFormat,mentionFromSpan,inlineMathFormat,inlineMathFromSpan,inlineMathLiteral,isInlineMathSource} from "./mention.js";
 import {isRubyAnnotation,rubyFormat,rubyLiteral} from "./ruby.js";
 import {footnoteFormat,footnoteLiteral,isFootnoteText,lastGraphemeLength} from "./footnote.js";
-import {anchorName,bookmarkProperty,internalLinkFormat} from "./bookmark.js";
+import {anchorName,bookmarkAnchorFormat,bookmarkAnchorLiteral,bookmarkProperty,internalLinkFormat} from "./bookmark.js";
 import {unwrapEmailPresentation} from "./html_email_import.js";
 import {bulletMarker,bulletMarkerKeyword,bulletMarkers} from "./bullet_markers.js";
 import {classTokens,githubLinkMetadata,notionClipboardSource,notionLeaf,notionTodoBlock,notionTodoParts,taskMarker,unstrikeChecked,type NotionTodoParts} from "./task_items.js";
 /** Attributes consumed by a recognized V4 mention span. */
 const mentionAttributes:ReadonlySet<string>=new Set(["data-mention-kind","data-mention-id"]);
 const inlineMathAttributes:ReadonlySet<string>=new Set(["data-breditor-math"]);
+const inlineBookmarkAttributes:ReadonlySet<string>=new Set(["id"]);
 /** Pandoc's `<span class="math inline">\(source\)</span>` or a `<span class="math-inline">\(source\)</span>` without
  * this exporter's attribute: exactly one `\(…\)` around an admitted source. */
 function delimitedInlineMath(tag:string,className:string|undefined,text:string):string|undefined{
@@ -63,7 +64,7 @@ const htmlNodeAdapter:EmbedHtmlAdapter<HtmlNode>={
 /** Target-owner capabilities read once by the adapter; they select conversion, never admission. */
 export interface ImportCapabilities {readonly listNumbering:boolean;
   /** Rich V6 list markers: `decimal-leading-zero`, a stored bullet marker and explicit item ordinals. */
-  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
+  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`). */readonly inlineBookmarks?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
 /** Rich V4 native text-language format (Rust `text_language.rs`). */
 export const textLanguageFormat="breditor/text-language",textLanguageTag="breditor/language-tag";
 /** Rich V6 explicit run direction (Rust `text_direction.rs`): 1 ltr, 2 rtl. */
@@ -361,6 +362,15 @@ export class HtmlConversion {
          if(exact){const next=this.style(node,parent,inlineMathAttributes);next.formats.set(inlineMathFormat,exact);walk(node.childNodes,next);continue;}
          const delimited=delimitedInlineMath(node.tagName,attribute(node,"class"),text);
          if(delimited!==undefined){const next=this.style(node,parent);next.formats.set(inlineMathFormat,inlineMathLiteral(delimited));this.#inlineText(output,delimited,next);continue;}
+        }
+        // V6 slice 8: a `<span id>` (this exporter's `bm-name`, or a bare name) inside a block is an inline bookmark
+        // over its text. A name already taken by a bookmark keeps its text only (`unsupported-attribute`).
+        if(this.capabilities.inlineBookmarks&&node.tagName==="span"){
+         const raw=attribute(node,"id"),name=raw===undefined?undefined:anchorName(raw);
+         if(name!==undefined&&!this.#bookmarkNames.has(name)){
+          this.#bookmarkNames.add(name);
+          const next=this.style(node,parent,inlineBookmarkAttributes);next.formats.set(bookmarkAnchorFormat,bookmarkAnchorLiteral(name));walk(node.childNodes,next);continue;
+         }
         }
         // V4: the exact exported mention span becomes a mention over its `@label` text.
         const mention=this.capabilities.mentions?mentionFromSpan(node.tagName,name=>attribute(node,name),plainText(node),this.capabilities.mentionKinds===true):undefined;

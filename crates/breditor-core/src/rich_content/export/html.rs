@@ -3,11 +3,11 @@ use super::{
     Budget, ImageUrls, Outcome, RichExportErrorCode, bounded, fail, limits,
     model::{Element, Literal, Node, Run, integer_in, js_string},
     policy::{
-        BOOKMARK_ID_PREFIX, FootnoteUnit, HREF, LINK_FORMAT, MentionUnit, NEW_WINDOW, RUBY_FORMAT,
-        RubyUnit, escape_attribute as a, escape_text as t, explicit_bullet_marker, footnote_units,
-        has_footnotes, has_ruby, internal_link, is_bookmark_name, is_emittable_href,
-        is_list_container, is_stored_href, language_direction, mention_units, opens_new_window,
-        ruby_units, safe_url,
+        AnchorUnit, BOOKMARK_ID_PREFIX, FootnoteUnit, HREF, LINK_FORMAT, MentionUnit, NEW_WINDOW,
+        RUBY_FORMAT, RubyUnit, anchor_units, escape_attribute as a, escape_text as t,
+        explicit_bullet_marker, footnote_units, has_anchor, has_footnotes, has_ruby, internal_link,
+        is_bookmark_name, is_emittable_href, is_list_container, is_stored_href, language_direction,
+        mention_units, opens_new_window, ruby_units, safe_url,
     },
 };
 use serde_json::Value;
@@ -51,6 +51,8 @@ pub(crate) struct HtmlWriter<'a> {
     /// V6 contents blocks: every heading of the exported tree, collected only when it holds a
     /// contents block (headings then carry a navigation `id`).
     contents: Option<Vec<ContentsHeading>>,
+    /// V6 inline anchor names already written: only a name's first stretch gets its `id`.
+    anchors: Vec<String>,
 }
 
 /// One heading a V6 contents block lists: level, bookmark name, block identity and plain text.
@@ -123,6 +125,7 @@ impl<'a> HtmlWriter<'a> {
             compact: 0,
             notes: Vec::new(),
             contents: None,
+            anchors: Vec::new(),
         }
     }
     fn visit(&mut self) -> Outcome<()> {
@@ -149,6 +152,36 @@ impl<'a> HtmlWriter<'a> {
     }
 
     pub(crate) fn inline(&mut self, nodes: &[Node]) -> Outcome<String> {
+        if !has_anchor(nodes) {
+            return self.noted(nodes);
+        }
+        // V6 inline anchors: consecutive runs carrying one name are one `<span id="bm-…">`,
+        // written for the name's first stretch only (ids stay unique).
+        let mut out = String::new();
+        for unit in anchor_units(nodes) {
+            match unit {
+                AnchorUnit::Nodes(nodes) => out += &self.noted(&nodes)?,
+                AnchorUnit::Anchor { name, runs } => {
+                    let inner = self.noted(&runs)?;
+                    if self.bookmarks
+                        && is_bookmark_name(Some(&Value::String(name.clone())))
+                        && !self.anchors.contains(&name)
+                    {
+                        let _ = write!(
+                            out,
+                            "<span id=\"{BOOKMARK_ID_PREFIX}{}\">{inner}</span>",
+                            a(&name)?
+                        );
+                        self.anchors.push(name);
+                    } else {
+                        out += &inner;
+                    }
+                }
+            }
+        }
+        Ok(out)
+    }
+    fn noted(&mut self, nodes: &[Node]) -> Outcome<String> {
         if !has_footnotes(nodes) {
             return self.ruby(nodes);
         }

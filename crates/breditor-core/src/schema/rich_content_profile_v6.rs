@@ -18,6 +18,10 @@
 //! atomic, content-free `breditor/embed` (persisted type revision 1) whose closed kind and
 //! canonical data are checked by validation.
 //!
+//! Slice 8 (inline bookmarks): the native `breditor/bookmark-anchor` inline format with one
+//! required `breditor/name` in the V4 bookmark grammar; a name is a block bookmark or an
+//! inline anchor, never both (checked by validation).
+//!
 //! Slice 9 (inline editable exceptions): the native `breditor/editable-range` inline format
 //! with one required `breditor/range-id` (the content-identity grammar, checked by
 //! validation); a span is each maximal stretch of runs carrying one id.
@@ -136,6 +140,7 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
     spec.inline_formats.push(text_direction_format());
     spec.inline_formats.push(inline_math_format());
     spec.inline_formats.push(editable_range_format());
+    spec.inline_formats.push(bookmark_anchor_format());
     spec
 }
 
@@ -151,6 +156,32 @@ fn inline_math_format() -> InlineFormatSpec {
         kind.clone(),
         vec![InlineFormatPropertySpecV1::new(
             QualifiedName::from_known_static(inline_math::RICH_INLINE_MATH_SOURCE_PROPERTY),
+            PropertyPresenceV1::Required,
+            value_type,
+        )],
+    );
+    InlineFormatSpec {
+        kind,
+        owner: DeclarationOwner::Breditor,
+        revision: PersistedTypeRevision::one(),
+        property_contract: Some(contract),
+    }
+}
+
+/// V6 slice 8: one required bookmark name (the V4 bookmark grammar, checked by validation).
+fn bookmark_anchor_format() -> InlineFormatSpec {
+    use crate::rich_content::bookmark;
+    let kind = QualifiedName::from_known_static(bookmark::RICH_BOOKMARK_ANCHOR_FORMAT);
+    let value_type = InlineFormatPropertyTypeV1::try_string(
+        1,
+        u32::try_from(bookmark::RICH_BOOKMARK_NAME_MAX_BYTES)
+            .unwrap_or_else(|_| unreachable!("trusted bookmark name bound")),
+    )
+    .unwrap_or_else(|_| unreachable!("trusted bookmark name bounds"));
+    let contract = InlineFormatPropertyContractV1::new_core(
+        kind.clone(),
+        vec![InlineFormatPropertySpecV1::new(
+            QualifiedName::from_known_static(bookmark::RICH_BOOKMARK_ANCHOR_NAME_PROPERTY),
             PropertyPresenceV1::Required,
             value_type,
         )],
