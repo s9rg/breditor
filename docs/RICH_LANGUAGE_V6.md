@@ -80,7 +80,7 @@ commands and report its interchange values as losses, as they do today.
 | 12 | Embeds, media, math and diagrams | widgets-and-embeds / media, audio/video, math, diagram and Mermaid cases | 12a: the complete stored grammar (embed block and inline math), local, shared, interchange and inert rendering; 12b: host math and Mermaid renderer adapters and authoring previews; 12c inline math behaviour follows |
 | 13 | Document title | editing-aids / `document-title-field` | implemented (local, shared, interchange, placeholder rendering); richer UI by the ui-sdk session |
 | 14 | Mention kinds and prefixes | mentions-slash / `mention-identity-trigger-and-output` | implemented (local, shared, interchange, prefixed feeds); richer UI by the ui-sdk session |
-| 15 | Custom block kinds | extension-sdk / custom block (node) kinds and extension options | in progress |
+| 15 | Custom block kinds | extension-sdk / custom block (node) kinds and extension options | stored grammar, registry with option overrides, local and shared commands, rendering, generated controls and interchange |
 | 16 | HTML comments | html-source-and-email / HTML comments | |
 | 17 | General HTML Support | html-source-and-email / general HTML support | |
 | 18 | Rich footnotes and endnotes | document-utilities / rich notes, endnotes | |
@@ -795,28 +795,43 @@ Commands (each one Undo step; V1–V5 refuse them):
   `deleteCustomBlock {block, paragraph}`; shared `insert_custom_block`,
   `set_custom_block` (one register for the whole field set) and
   `delete_custom_block`.
-- Capability: `customBlockVersion() === "1"` (local) and
-  `custom_block_version() === "1"` (shared); `setCustomBlockRegistry(json)`
-  on both.
+- Capability: `customBlockVersion() === "1"` (local), the profile
+  descriptor's `customBlockVersion: 1`, and `custom_block_version() === "1"`
+  plus the shared descriptor's `customBlockVersion: 1` (shared).
+- Registry: `setCustomBlockRegistry(json | null)` on the local core editor
+  and the shared owner installs or clears it and returns the resolved
+  manifest (`[{kind, revision, label, attributes, options}]`). A refused
+  registry keeps the previous one. On a shared owner the registry checks only
+  that owner's own submissions: replay, Undo and remote changes never consult
+  it, so a peer without the registry keeps, merges and may delete every
+  block. Shared `insert_custom_block` carries the kind's `revision` from the
+  manifest, so replay needs no registry.
 
 Rendering and controls:
 
-- `RichEmbedHost.customBlocks` maps a kind to a host renderer that receives
-  `{kind, revision, attributes, fallback, options}`. Without one, or when it
-  fails, the block shows its fallback text with its kind as an inert,
-  non-editable card.
+- `RichEmbedHost.customBlocks` maps a kind to a host renderer
+  `(value, target)` that receives `{kind, revision, attributes, fallback?}`.
+  Without one, or when it returns `false`, throws or rejects, the block shows
+  its kind and fallback text as an inert, non-editable card. Renderers run
+  only in host code; the document never carries script.
 - Each registered kind gets a toolbar control whose fields come from its
-  attribute schema (text, number, checkbox or select, with `allowedBy`
-  applied). Double-click or Enter on the block opens it.
+  attribute schema: strings are text or multi-line fields, integers number
+  fields, booleans and enums selects (an optional one with an empty choice;
+  `allowedBy` applied), plus a **Fallback text** field. Toolbars read the
+  manifest when they are made, so make them again after changing the
+  registry. Double-click or Enter on the block opens its control.
+- Plain-text copy writes the fallback text.
 
 Interchange:
 
 - HTML: `<div class="breditor-custom-block" data-custom-kind="…"
-  data-custom-revision="…" data-custom-attributes="…">fallback</div>`,
-  byte-identical in Rust and TypeScript. Import on a V6 owner reads back
+  data-custom-revision="…" data-custom-attributes="…"
+  style="white-space:pre-wrap">fallback</div>`, byte-identical in Rust and
+  TypeScript. Import on a V6 owner reads back
   exactly that shape under the opaque law; anything else is ordinary HTML.
 - Markdown keeps the same HTML block (`markdown-feature`). DOCX and ODT
-  write the fallback text as a paragraph with a `custom-block` loss.
+  write the fallback text as a paragraph and report `unsupported-element`,
+  as embeds do.
 
 ### 16. HTML comments
 

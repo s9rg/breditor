@@ -94,6 +94,9 @@ export type RichCommand =
  |{kind:"insertEmbed";data:{position:FlowPosition;block:string;fields:Readonly<Record<string,string|number|boolean>>}}
  |{kind:"setEmbed";data:{block:string;fields:Readonly<Record<string,string|number|boolean>>}}
  |{kind:"deleteEmbed";data:{block:string;paragraph:string}}
+ |{kind:"insertCustomBlock";data:{position:FlowPosition;block:string;kind:string;attributes:Readonly<Record<string,unknown>>;fallback?:string}}
+ |{kind:"setCustomBlock";data:{block:string;attributes:Readonly<Record<string,unknown>>;fallback?:string}}
+ |{kind:"deleteCustomBlock";data:{block:string;paragraph:string}}
  /** Rich V4: delete one page break as one history group. `paragraph` is a fresh floor used only
   * when nothing else would remain; a node-selected page break recovers like `deleteAtom`. */
  |{kind:"deletePageBreak";data:{block:string;paragraph:string}}

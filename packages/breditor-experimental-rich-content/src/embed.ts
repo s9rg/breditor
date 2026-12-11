@@ -8,6 +8,7 @@ import type {RichControlAttachPort,RichToolbarField,RichToolbarReading} from "./
 import {id,type ElementNode} from "./model.js";
 import {isImageLinkHrefV1} from "@breditor/browser/presentation";
 import {canonicalTextLanguage} from "./text_language.js";
+import {requireCustomBlockRenderers,type RichCustomBlockRenderer} from "./custom_block.js";
 
 /** Rich V6 inline math (Rust `inline_math.rs`): an atomic valued inline format over the exact text of its LaTeX
  * source. Slice 12a stores and renders it as source text; authoring and host rendering are slice 12c. */
@@ -298,6 +299,9 @@ export interface RichEmbedHost {
  readonly mermaid?:(source:string,target:HTMLElement)=>boolean|void|Promise<boolean|void>;
  readonly inlineMath?:(source:string,target:HTMLElement)=>boolean|void|Promise<boolean|void>;
  readonly html?:boolean;
+ /** Slice 15: renderers for registered custom block kinds, keyed by kind (see `RichCustomBlockRenderer`). A kind
+  * without one shows its opaque card. */
+ readonly customBlocks?:Readonly<Record<string,RichCustomBlockRenderer>>;
 }
 /** Validate host embed options (`RenderOptions.embeds`); throws `TypeError`. */
 export function requireRichEmbedHost(host:unknown):asserts host is RichEmbedHost|undefined{
@@ -309,6 +313,7 @@ export function requireRichEmbedHost(host:unknown):asserts host is RichEmbedHost
  list("iframeOrigins",value=>{if(typeof value!=="string")return false;try{const url=new URL(value);return url.protocol==="https:"&&url.origin===value;}catch{return false;}});
  for(const name of ["media","math","mermaid","inlineMath"])if(h[name]!==undefined&&typeof h[name]!=="function")throw new TypeError(`embeds.${name} must be a function`);
  if(h["html"]!==undefined&&typeof h["html"]!=="boolean")throw new TypeError("embeds.html must be a boolean");
+ requireCustomBlockRenderers(h["customBlocks"]);
 }
 export const richEmbedSandbox="allow-scripts allow-same-origin allow-presentation allow-popups";
 /** The player URL a provider reference renders with under `host` (undefined when not allowed). */

@@ -381,6 +381,9 @@ export class DocxWriter {
       // V6 slice 12: Word has no embed: math/Mermaid source as code, media as its title and address.
       case "breditor/embed":{this.losses.add("unsupported-element");const fallback=embedFallbackText(node.properties);
         return this.#paragraph(node,fallback.code?"BreditorCodeBlock":undefined,fallback.text?`<w:r>${this.#runContent(fallback.text)}</w:r>`:"",ctx);}
+      // V6 slice 15: Word has no custom block: its fallback text as a paragraph.
+      case "breditor/custom-block":{this.losses.add("unsupported-element");const fallback=prop(node,"custom-fallback");
+        return this.#paragraph(node,undefined,typeof fallback==="string"&&fallback?`<w:r>${this.#runContent(fallback)}</w:r>`:"",ctx);}
       case "breditor/page-break":return this.#flushMarker(ctx)+this.#emit('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
       // V6 contents block: a `TOC` field at its position, resolved after every heading is collected.
       case "breditor/table-of-contents":{const max=prop(node,"max-level");return this.#flushMarker(ctx)+this.#emit(`\u0001TOC${intIn(max,1,6)?max:6}\u0001`);}
