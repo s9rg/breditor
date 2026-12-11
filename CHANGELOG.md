@@ -6,6 +6,14 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich V6 embeds get host renderers and authoring previews:
+  `createKatexMathRenderer` and `createMermaidDiagramRenderer` wrap the host's
+  own KaTeX and Mermaid with locked-down options (KaTeX `trust: false`, Mermaid
+  `securityLevel: "strict"`, diagrams shown only as `blob:` images). The Equation,
+  Diagram, HTML snippet and Media embed controls preview their result, and
+  double-click or Enter on an embed opens its control. `@breditor/editor`
+  sessions pass their `embeds` host to the controls.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md)
 - A multi-root set now round-trips through one Markdown document
   (`exportRootSetMarkdown`, `importRootSetMarkdown`) and exports as one DOCX
   package (`exportRootSetDocx`), with roots in set order.

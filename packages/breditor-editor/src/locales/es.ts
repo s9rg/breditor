@@ -28,7 +28,7 @@ const strings:UiStrings={
  pasteLoss:"Texto pegado en {target}; pérdida de formato: {losses}.",
  controlApply:"Aplicar {label}",
  controlPanel:"Formato: {label}",
- controlMixedHint:"Valores mixtos: al aplicar se reemplaza todo este formato.",
+ controlMixedHint:"Valores mixtos: al aplicar se reemplaza todo este formato.",controlPreview:"Vista previa: {label}",
  fieldChoose:"Elegir…",
  fieldMixed:"Mixto",
  fieldMixedChoose:"Mixto: elegir…",

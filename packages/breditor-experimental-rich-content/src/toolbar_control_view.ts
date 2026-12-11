@@ -24,6 +24,9 @@ export interface RichControlPresentation<C> {
  readonly read?:(context:C)=>RichToolbarReading;readonly value?:(context:C)=>string;
  /** Optional custom panel body (opt-in tools such as the special-character picker) instead of fields. */
  readonly panel?:(body:HTMLElement,port:RichControlPanelPort)=>void;
+ /** Optional live preview of the form values (for example a formula or diagram), shown below the fields in a polite
+  * live region and refreshed shortly after each edit. It must not change the document. */
+ readonly preview?:(values:Readonly<Record<string,string>>,target:HTMLElement)=>void;
  /** Optional editor-surface attachment (format painter, Shift+F3). Implementations must be idempotent per surface. */
  readonly attach?:(port:RichControlAttachPort)=>void;
 }
@@ -93,6 +96,19 @@ export function mountToolbarControlWithSnapshot<C>(toolbar:HTMLElement,source:Ri
   else{const blank=d.createElement("option");blank.value="";blank.textContent=ui.text("fieldChoose");input.append(blank);for(const option of field.options??[]){const node=d.createElement("option");node.value=option.value;node.textContent=option.label;input.append(node);}}
   input.dataset[`${hooks.prefix}Field`]=control.fields?`${control.id}-${field.id}`:control.id;input.setAttribute("aria-label",field.label);label.append(input);container.append(label);fields.set(field.id,input);
  }
+ // Optional preview region (fields only), refreshed after a short pause so typing stays responsive.
+ const preview=control.preview&&control.fields?d.createElement("div"):undefined;
+ if(preview){preview.className="breditor-control-preview";preview.dataset[`${hooks.prefix}Preview`]=control.id;preview.setAttribute("aria-live","polite");preview.setAttribute("aria-label",ui.text("controlPreview",{label:control.label}));container.append(preview);}
+ let previewTimer:ReturnType<typeof setTimeout>|undefined,previewed:string|undefined;
+ const renderPreview=():void=>{
+  if(!preview||!control.preview)return;
+  const values=Object.freeze(Object.fromEntries([...fields].map(([id,input])=>[id,input.value])));
+  const key=JSON.stringify(values);if(key===previewed)return;previewed=key;
+  preview.replaceChildren();if(!Object.values(values).some(value=>value.trim()))return;
+  try{control.preview(values,preview);}catch{preview.replaceChildren();}
+ };
+ const schedulePreview=():void=>{if(!preview)return;clearTimeout(previewTimer);previewTimer=setTimeout(()=>{if(!hooks.signal.aborted)renderPreview();},150);};
+ hooks.signal.addEventListener("abort",()=>clearTimeout(previewTimer),{once:true});
  button.type="button";button.textContent=definitions.length?ui.text("controlApply",{label:control.label}):control.label;button.dataset[`${hooks.prefix}Action`]=control.id;container.append(button);
  const help=d.createElement("small");help.hidden=true;help.textContent=control.mixedHint??ui.text("controlMixedHint");if(panel)container.append(help);
  toolbar.append(container);
@@ -123,6 +139,7 @@ export function mountToolbarControlWithSnapshot<C>(toolbar:HTMLElement,source:Ri
   for(const [id,input]of fields){const dependency=definitions.find(field=>field.id===id)?.enabledWhen;input.disabled=!enabled||dependency!==undefined&&fields.get(dependency.field)?.value!==dependency.value;}
   button.disabled=!enabled;if(summary){summary.setAttribute("aria-disabled",String(!enabled));if(!hooks.layout)summary.tabIndex=enabled?0:-1;}
   container.toggleAttribute("data-stale",draft!==undefined&&!sameToolbarStamp(draft,lastStamp));
+  if(draft===undefined&&(panel?.open??true))renderPreview();
  };
  const submit=()=>hooks.attempt(()=>{
   if(!enabled)return;
@@ -133,9 +150,10 @@ export function mountToolbarControlWithSnapshot<C>(toolbar:HTMLElement,source:Ri
  });
  container.addEventListener("pointerdown",event=>hooks.attempt(()=>{if(!definitions.length)event.preventDefault();hooks.sync();}),{signal:hooks.signal});
  summary?.addEventListener("click",event=>{if(!enabled)event.preventDefault();},{signal:hooks.signal});
+ panel?.addEventListener("toggle",()=>{if(panel.open)renderPreview();},{signal:hooks.signal});
  button.addEventListener("click",submit,{signal:hooks.signal});
  for(const input of fields.values()){
-  const dirty=()=>{draft??=lastStamp;write();};input.addEventListener("input",dirty,{signal:hooks.signal});input.addEventListener("change",dirty,{signal:hooks.signal});
+  const dirty=()=>{draft??=lastStamp;write();schedulePreview();};input.addEventListener("input",dirty,{signal:hooks.signal});input.addEventListener("change",dirty,{signal:hooks.signal});
  }
  container.addEventListener("keydown",event=>{
   if(event.isComposing)return;

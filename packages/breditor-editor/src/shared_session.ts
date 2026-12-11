@@ -313,7 +313,7 @@ async function openSharedEditorFamily(options:SharedEditorSessionOptions|SharedS
    const editor=mounted;
    return editor?{status:imageUrlStatus,uiLocale:()=>editor.uiLocale()}:undefined;
   },onError:error=>options.onError?.(error)}):undefined;
-  const languageToolbar=language===6?createRichSharedToolbarV6(core,presentation):language===5?createRichSharedToolbarV5(core,presentation):language===4?createRichSharedToolbarV4(core,presentation):language===3?createLayoutSharedToolbarV3(core,presentation):language===2?createStructuralSharedToolbarV2(core,presentation):createStandardSharedToolbarV1(core,presentation);
+  const languageToolbar=language===6?createRichSharedToolbarV6(core,presentation,options.embeds?{embeds:options.embeds}:{}):language===5?createRichSharedToolbarV5(core,presentation):language===4?createRichSharedToolbarV4(core,presentation):language===3?createLayoutSharedToolbarV3(core,presentation):language===2?createStructuralSharedToolbarV2(core,presentation):createStandardSharedToolbarV1(core,presentation);
   const standard=urlControl?Object.freeze([...languageToolbar,urlControl.control]):languageToolbar,toolbar=options.toolbar?.(core,standard,presentation)??standard;
   const {clipboardInterchange:interchangeFactory,imageUrl:_imageUrl,...domOptions}=options,interchange=clipboardInterchangeOptions(interchangeFactory,core);
   claim.assert();dom=mountSharedEditor(options.host,{...domOptions,...interchange,core,coreOwnership:"borrow",inlinePresentation:presentation,toolbar});mounted=dom;claim.assert();
