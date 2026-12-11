@@ -9,8 +9,16 @@ export function withoutEditableRanges<T>(node:T):T{
     return (formats.length===value.formats.length?node:{...value,formats}) as T;
   }
   if(Array.isArray(value.children)){
-    const children=value.children.map(withoutEditableRanges);
-    return (children.every((child,index)=>child===(value.children as unknown[])[index])?node:{...value,children}) as T;
+    const original=value.children as unknown[],stripped=original.map(withoutEditableRanges);
+    if(stripped.every((child,index)=>child===original[index]))return node;
+    // Neighbours whose formats became equal merge back into one run (Rust `export/model.rs`).
+    const children:unknown[]=[];
+    for(const child of stripped){
+      const previous=children.at(-1) as {kind?:unknown;text?:unknown;formats?:unknown}|undefined,run=child as {kind?:unknown;text?:unknown;formats?:unknown};
+      if(previous?.kind==="text"&&run?.kind==="text"&&JSON.stringify(previous.formats)===JSON.stringify(run.formats)){children[children.length-1]={...previous,text:`${String(previous.text)}${String(run.text)}`};continue;}
+      children.push(child);
+    }
+    return {...value,children} as T;
   }
   return node;
 }

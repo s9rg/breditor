@@ -13,6 +13,12 @@ const root={kind:"element",type:"breditor/document",entityId:null,properties:{"b
 const clipboard=JSON.stringify({kind:"flow",document:{root}});
 
 describe("rich V6 editable ranges in interchange",()=>{
+ it("formatting across the span's edge exports as one run",()=>{
+  const strong={type:"breditor/strong",properties:{}},merged={...root,children:[{...root.children[0],children:[{kind:"text",text:"Dear ",formats:[strong]},{kind:"text",text:"name",formats:[range,strong]},{kind:"text",text:" x",formats:[]}]}]};
+  const html=createRichInterchange(owner).exportHtml(JSON.stringify({kind:"flow",document:{root:merged}}));
+  if(!html.ok)throw Error("export");
+  expect(html.value).toContain("<strong>Dear name</strong> x");expect(html.losses).toEqual([]);
+ });
  it("HTML, Markdown and DOCX omit the mark without a loss",()=>{
   const io=createRichInterchange(owner),html=io.exportHtml(clipboard),markdown=io.exportMarkdown(clipboard);
   if(!html.ok||!markdown.ok)throw Error("export");

@@ -1,13 +1,13 @@
 //! Rich V6 inline editable exceptions (`docs/RICH_LANGUAGE_V6.md` slice 9).
 //!
 //! `breditor/editable-range` is an inline format with one required `breditor/range-id`. It
-//! marks one contiguous span inside a single text block that a host restricted-editing
-//! policy may name next to block regions (see [`super::RichRestrictedPolicy`]). The
-//! sealed V6 rule: every range id marks one contiguous run of characters in one block
-//! and is unique in the document. The mark is a permission anchor, not content: copied
-//! fragments and interchange exports omit it.
+//! marks text that a host restricted-editing policy may name next to block regions (see
+//! [`super::RichRestrictedPolicy`]). A span is each maximal stretch of runs carrying one
+//! id inside a text block; an id may mark several spans (splitting a block or a span keeps
+//! every piece editable), so no document-wide law can break under ordinary editing. The
+//! mark is a permission anchor, not content: copied fragments and interchange exports omit it.
 use super::RangeId;
-use crate::document::{ElementNode, Format, FormatSet, NodeRef, PropertyValue, TextNode};
+use crate::document::{Format, FormatSet, NodeRef, PropertyValue, TextNode};
 use crate::identity::QualifiedName;
 
 /// Inline editable-exception format kind.
@@ -47,26 +47,6 @@ pub(crate) fn format(id: &RangeId) -> Result<Format, crate::document::PropertyMa
 #[must_use]
 pub(crate) fn is_editable_range(format: &Format) -> bool {
     format.kind().as_str() == RICH_EDITABLE_RANGE_FORMAT
-}
-
-/// The distinct range identities of one text block, in order, when each is one contiguous
-/// span. `Err` names the law broken (a split span).
-pub(crate) fn block_ranges(element: &ElementNode) -> Result<Vec<RangeId>, &'static str> {
-    let mut order: Vec<RangeId> = Vec::new();
-    let mut previous: Option<RangeId> = None;
-    for child in element.children() {
-        let current = child.as_text().and_then(|text| range_of(text.formats()));
-        if let Some(id) = &current
-            && previous.as_ref() != Some(id)
-        {
-            if order.contains(id) {
-                return Err("an editable range must be one contiguous span");
-            }
-            order.push(id.clone());
-        }
-        previous = current;
-    }
-    Ok(order)
 }
 
 /// `nodes` with every editable-range format removed (copied fragments carry no permission).

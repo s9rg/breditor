@@ -145,6 +145,14 @@ impl RichReplica {
             return Err(Error::Contract("inline paste requires text selection"));
         };
         let (start, _) = super::range_plan::ordered(&self.document, &anchor, &focus)?;
+        // V6 inline exceptions: a paste at or inside a named span joins it, like typing.
+        let runs = runs
+            .into_iter()
+            .map(|run| RangeTextRun {
+                formats: self.inward_range_formats(start, run.formats),
+                text: run.text,
+            })
+            .collect::<Vec<_>>();
         let length = runs.iter().try_fold(0_u32, |sum, run| {
             sum.checked_add(
                 u32::try_from(run.text.encode_utf16().count()).map_err(|_| Error::Offset)?,

@@ -112,7 +112,7 @@ impl Node {
         Ok(Self::Element(Element {
             kind: kind.to_owned(),
             properties: properties.clone(),
-            children: children.iter().map(Self::parse).collect::<Outcome<_>>()?,
+            children: merge_runs(children.iter().map(Self::parse).collect::<Outcome<_>>()?),
         }))
     }
     pub(crate) const fn as_run(&self) -> Option<&Run> {
@@ -134,6 +134,22 @@ impl Node {
             Self::Element(element) => element.children.iter().map(Self::text).collect(),
         }
     }
+}
+
+/// Neighbouring runs whose formats became equal once the editable-range mark was dropped
+/// merge back into one canonical run (the mark is not content, so it never splits output).
+fn merge_runs(children: Vec<Node>) -> Vec<Node> {
+    let mut merged: Vec<Node> = Vec::with_capacity(children.len());
+    for child in children {
+        if let (Some(Node::Text(previous)), Node::Text(run)) = (merged.last_mut(), &child)
+            && previous.formats == run.formats
+        {
+            previous.text.push_str(&run.text);
+            continue;
+        }
+        merged.push(child);
+    }
+    merged
 }
 
 /// A JavaScript number for `Number.isInteger` and range checks.
