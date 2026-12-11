@@ -76,6 +76,7 @@ impl RichLocalSession {
             )?
             .effective_caret_formats()?
         };
+        let formats = self.inward_range_formats(source, formats);
         let inserted = if text.is_empty() {
             TextFragment::empty()
         } else {

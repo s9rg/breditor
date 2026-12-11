@@ -1852,6 +1852,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - resolveTableGeometry
 - staticCodeHighlightingStyles
 - staticFootnoteFormatV1
+- staticHtmlCommentAnchorFormatV6
 - staticImageUrl
 - staticInlineCatalogV1
 - staticInlineCatalogV4
@@ -5988,6 +5989,26 @@ type RichCommand = {
     };
 }
  | {
+    kind: "insertHtmlComment";
+    data: {
+        position: FlowPosition;
+        block: string;
+        text: string;
+    };
+} | {
+    kind: "setHtmlCommentText";
+    data: {
+        block: string;
+        text: string;
+    };
+} | {
+    kind: "deleteHtmlComment";
+    data: {
+        block: string;
+        paragraph: string;
+    };
+}
+ | {
     kind: "deletePageBreak";
     data: {
         block: string;
@@ -6583,6 +6604,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsDetails?(): boolean;
     supportsMentions?(): boolean;
     supportsMentionKinds?(): boolean;
+    supportsEditableRanges?(): boolean;
     supportsSkipItems?(): boolean;
     supportsDocumentTitle?(): boolean;
     documentTitle?(): string | null;
@@ -6594,6 +6616,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsTableCaptions?(): boolean;
     supportsPageBreaks?(): boolean;
     supportsTableOfContents?(): boolean;
+    supportsHtmlComments?(): boolean;
     supportsBookmarks?(): boolean;
     bookmarkIndex?(): import("<package>").RichBookmarkIndex;
     selectionCoverage?(scope?: "selection" | "document"): RichSelectionCoverageRead;
@@ -8951,6 +8974,7 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly documentTitlePlaceholder: string;
     readonly tableOfContentsLabel: string;
     readonly tableOfContentsEmpty: string;
+    readonly htmlCommentLabel: string;
     readonly documentTitleRole: string;
     readonly pagedViewLabel: string;
     readonly pagedZoomOut: string;
@@ -8970,6 +8994,9 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly atomSelectedRule: string;
     readonly atomSelectedPageBreak: string;
     readonly atomSelectedTableOfContents: string;
+    readonly atomSelectedHtmlComment: string;
+    readonly htmlCommentDeleted: string;
+    readonly htmlCommentsDeleted: string;
     readonly atomSelectedTable: string;
     readonly footnoteSelected: string;
     readonly footnoteDeleted: string;
@@ -10375,6 +10402,18 @@ type SharedCommand = Op<"paste_flow_at_text", {
     before: string | null;
     max_level?: number;
 }> | Op<"delete_table_of_contents", {
+    block: string;
+    paragraph: string | null;
+}>
+ | Op<"insert_html_comment", {
+    block: string;
+    parent: string | null;
+    before: string | null;
+    text: string;
+}> | Op<"set_html_comment_text", {
+    block: string;
+    text: string;
+}> | Op<"delete_html_comment", {
     block: string;
     paragraph: string | null;
 }> | Op<"add_table_caption", {
@@ -15707,6 +15746,9 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsPageBreaks(): boolean;
     wrapDetails(first: string, last: string, wrapper: string, summary: string, revision?: string): boolean;
     unwrapDetails(wrapper: string, revision?: string): boolean;
+    supportsHtmlComments(): boolean;
+    insertHtmlComment(block: string, parent: string | null, before: string | null, text: string, revision?: string): boolean;
+    setHtmlCommentText(block: string, text: string, revision?: string): boolean;
     supportsTableOfContents(): boolean;
     insertTableOfContents(block: string, before: string | null, maxLevel?: number, revision?: string): boolean;
     insertPageBreak(block: string, before: string | null, revision?: string): boolean;
@@ -15730,6 +15772,7 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsTextLanguage(): boolean;
     supportsMentions(): boolean;
     supportsMentionKinds(): boolean;
+    supportsEditableRanges(): boolean;
     supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
     documentTitle(): string | null;
@@ -16791,7 +16834,9 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     mention_kind_version?(): string;
     document_title_version?(): string;
     table_of_contents_version?(): string;
+    html_comment_version?(): string;
     skip_item_version?(): string;
+    editable_range_version?(): string;
     text_direction_version?(): string;
     set_details_open?(observation: unknown, block: string, open: boolean): boolean;
     bookmark_index_json?(observation: unknown): string;
@@ -21301,6 +21346,12 @@ const staticCodeHighlightingStyles: string;
 const staticFootnoteFormatV1: BrowserProfileFormatDescriptor;
 ```
 
+### staticHtmlCommentAnchorFormatV6
+
+```ts
+const staticHtmlCommentAnchorFormatV6: BrowserProfileFormatDescriptor;
+```
+
 ### staticImageUrl
 
 ```ts
@@ -25166,6 +25217,7 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     view(): RichEditorView<P>;
     supportsTriggerComposite(): boolean;
     supportsMentionKinds(): boolean;
+    supportsEditableRanges(): boolean;
     supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
     documentTitle(): string | null;
@@ -25771,6 +25823,7 @@ interface RichProfileDescriptor {
     mentionKindVersion?: 1;
     documentTitleVersion?: 1;
     skipItemVersion?: 1;
+    editableRangeVersion?: 1;
     textLanguageVersion?: 1;
     imageLinkVersion?: 1;
     detailsVersion?: 1;
@@ -25805,6 +25858,7 @@ type RichRenameBookmarkIntent = {
 ```ts
 interface RichRestrictedPolicy {
     readonly editable: readonly string[];
+    readonly ranges?: readonly string[];
 }
 ```
 
@@ -26162,7 +26216,7 @@ type RichTriggerCompositeCommand = Extract<RichCommand, {
 ### RichTriggerCompositeKind
 
 ```ts
-type RichTriggerCompositeKind = "setHeading" | "setCodeBlock" | "wrapList" | "setListKind" | "wrapTaskList" | "wrapBlockquote" | "wrapDetails" | "insertHorizontalRule" | "insertTable" | "insertBlocks" | "insertPageBreak" | "insertTableOfContents";
+type RichTriggerCompositeKind = "setHeading" | "setCodeBlock" | "wrapList" | "setListKind" | "wrapTaskList" | "wrapBlockquote" | "wrapDetails" | "insertHorizontalRule" | "insertTable" | "insertBlocks" | "insertPageBreak" | "insertTableOfContents" | "insertHtmlComment";
 ```
 
 ### RichTypographyOptions
@@ -26614,6 +26668,8 @@ type SharedProtocolBinding = {
     documentTitleVersion?: never;
     tableOfContentsVersion?: never;
     skipItemVersion?: never;
+    htmlCommentVersion?: never;
+    editableRangeVersion?: never;
     textDirectionVersion?: never;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
@@ -26629,6 +26685,8 @@ type SharedProtocolBinding = {
     documentTitleVersion: 1;
     tableOfContentsVersion: 1;
     skipItemVersion: 1;
+    htmlCommentVersion: 1;
+    editableRangeVersion: 1;
     textDirectionVersion: 1;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;

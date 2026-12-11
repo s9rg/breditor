@@ -14,6 +14,10 @@
 //! `breditor/table-of-contents` block (persisted type revision 1) with an optional
 //! `max-level` 1–6 checked by validation; its entries are derived, never stored.
 //!
+//! Slice 9 (inline editable exceptions): the native `breditor/editable-range` inline format
+//! with one required `breditor/range-id`; each id marks one contiguous span in one block
+//! and is unique in the document (a sealed V6 rule).
+//!
 //! Slice 13 (document title): the root's children gain a leading optional group of at
 //! most one `breditor/document-title` plain-text block (persisted type revision 1); its
 //! plain-text, line-break and byte laws are sealed V6 rich rules checked by validation.
@@ -134,7 +138,32 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
         children: ChildConstraint::repeated(ChildKind::Text, 0, Some(0)),
     });
     spec.inline_formats.push(html_comment_anchor_format());
+    spec.inline_formats.push(editable_range_format());
     spec
+}
+
+/// V6 slice 9: one required range identity (the content-identity grammar, unique per
+/// document, one contiguous span) checked by validation.
+fn editable_range_format() -> InlineFormatSpec {
+    use crate::rich_content::editable_range;
+    let kind = QualifiedName::from_known_static(editable_range::RICH_EDITABLE_RANGE_FORMAT);
+    let value_type =
+        InlineFormatPropertyTypeV1::try_string(1, editable_range::RICH_EDITABLE_RANGE_ID_MAX_BYTES)
+            .unwrap_or_else(|_| unreachable!("trusted range-id bounds"));
+    let contract = InlineFormatPropertyContractV1::new_core(
+        kind.clone(),
+        vec![InlineFormatPropertySpecV1::new(
+            QualifiedName::from_known_static(editable_range::RICH_EDITABLE_RANGE_ID_PROPERTY),
+            PropertyPresenceV1::Required,
+            value_type,
+        )],
+    );
+    InlineFormatSpec {
+        kind,
+        owner: DeclarationOwner::Breditor,
+        revision: PersistedTypeRevision::one(),
+        property_contract: Some(contract),
+    }
 }
 
 /// V6 slice 7: one required integer, 1 (ltr) or 2 (rtl).

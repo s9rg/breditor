@@ -23,6 +23,9 @@ struct PolicyRecord {
     #[serde(rename = "formatVersion")]
     format_version: u8,
     editable: Vec<String>,
+    /// V6 inline editable exceptions named by range id (omitted when there are none).
+    #[serde(default)]
+    ranges: Vec<String>,
 }
 
 /// Parse `null` or `{"format":"breditor/rich-restricted-policy","formatVersion":1,"editable":[...]}`.
@@ -45,7 +48,14 @@ pub fn restricted_policy_from_json(input: &str) -> Result<Option<RichRestrictedP
                 .map(BlockId::try_new)
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(|_| Error::Contract("restricted editing policy"))?;
+            let ranges = record
+                .ranges
+                .into_iter()
+                .map(breditor_core::rich_content::RangeId::try_new)
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| Error::Contract("restricted editing policy"))?;
             RichRestrictedPolicy::try_new(ids)
+                .and_then(|policy| policy.with_ranges(ranges))
                 .map_err(|_| Error::Limit("restricted editing regions"))
         })
         .transpose()
@@ -56,6 +66,12 @@ pub fn restricted_policy_from_json(input: &str) -> Result<Option<RichRestrictedP
 #[must_use]
 pub fn restricted_policy_json(policy: &RichRestrictedPolicy) -> String {
     let editable: Vec<&str> = policy.editable().map(BlockId::as_str).collect();
-    serde_json::json!({"format":"breditor/rich-restricted-policy","formatVersion":1,"editable":editable})
-        .to_string()
+    let ranges: Vec<&str> =
+        policy.ranges().map(breditor_core::rich_content::RangeId::as_str).collect();
+    let mut value = serde_json::json!({"format":"breditor/rich-restricted-policy","formatVersion":1,"editable":editable});
+    // Older policies stay byte-exact: V6 ranges are written only when present.
+    if !ranges.is_empty() {
+        value["ranges"] = serde_json::json!(ranges);
+    }
+    value.to_string()
 }

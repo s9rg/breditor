@@ -95,6 +95,11 @@ impl Node {
                     }
                 })
                 .collect::<Outcome<Vec<_>>>()?;
+            // A V6 editable range is a permission anchor, not content: exports omit it.
+            let formats = formats
+                .into_iter()
+                .filter(|format| format.kind != crate::rich_content::RICH_EDITABLE_RANGE_FORMAT)
+                .collect();
             return Ok(Self::Text(Run { text: text.to_owned(), formats }));
         }
         let (Some(kind), Some(properties), Some(children)) = (

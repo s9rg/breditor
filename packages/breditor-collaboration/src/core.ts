@@ -729,6 +729,8 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  /** Rich V6 mention kinds and stored prefixes (`insert_mention` with `prefix`). */
  supportsMentionKinds():boolean{return this.richLanguageVersion()===6&&this.supportsMentions()&&this.#live().mention_kind_version?.()==="1";}
  /** Rich V6 document title (`set_document_title`; typing through `insert_text` / `delete_text`). */
+ /** Rich V6 inline editable exceptions (`breditor/editable-range`, restricted policy `ranges`). */
+ supportsEditableRanges():boolean{return this.richLanguageVersion()===6&&this.#live().editable_range_version?.()==="1";}
  /** Rich V6 skip-level list items (`indent_list_items` with `skip_item`). */
  supportsSkipItems():boolean{return this.richLanguageVersion()===6&&this.#live().skip_item_version?.()==="1";}
  supportsDocumentTitle():boolean{return this.richLanguageVersion()===6&&this.#live().document_title_version?.()==="1";}
@@ -768,11 +770,15 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  setRestrictedEditing(policy:RichRestrictedPolicy|null,revision?:string):boolean {
   const editable=policy===null?null:Array.isArray(policy?.editable)?Array.from(policy.editable):undefined;
   if(editable===undefined||editable?.some(block=>typeof block!=="string"))throw new TypeError("Restricted editing requires editable block ids");
-  const input=JSON.stringify(editable===null?null:{format:"breditor/rich-restricted-policy",formatVersion:1,editable});
+  // Rich V6 inline exceptions: `ranges` names editable spans by their range id (written only when present).
+  const ranges=policy?.ranges===undefined?[]:Array.isArray(policy.ranges)?Array.from(policy.ranges):undefined;
+  if(ranges===undefined||ranges.some(id=>typeof id!=="string"))throw new TypeError("Restricted editing ranges must be range ids");
+  if(ranges.length&&!this.supportsEditableRanges())throw new SharedEditorError("editable_range_unavailable","Use an explicit shared rich V6 owner for editable ranges");
+  const input=JSON.stringify(editable===null?null:{format:"breditor/rich-restricted-policy",formatVersion:1,editable,...(ranges.length?{ranges}:{})});
   return this.#run("local",(raw,observation)=>{
    if(raw.restricted_editing_version?.()!=="1"||typeof raw.set_restricted_editing!=="function")throw new SharedEditorError("restricted_editing_unavailable","Use a matching native owner with restricted editing");
    const changed=raw.set_restricted_editing(observation,input);
-   this.#restrictedEditingPolicy=editable===null?null:Object.freeze({editable:Object.freeze(editable)});
+   this.#restrictedEditingPolicy=editable===null?null:Object.freeze({editable:Object.freeze(editable),...(ranges.length?{ranges:Object.freeze(ranges)}:{})});
    return changed;
   },revision,false);
  }

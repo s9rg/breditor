@@ -6,6 +6,28 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich V6 keeps HTML comments. A comment between blocks becomes a block
+  comment, admitted wherever a horizontal rule is, and a comment inside text
+  becomes an inline comment on the character before it (or after it, at the
+  start of a block). Comment data follows the HTML comment rules and is at
+  most 4096 bytes. HTML and Markdown import and export keep them exactly;
+  DOCX, ODT and EPUB drop them with an `html-comment` loss. The editor shows a
+  block comment as a non-editable `<!--…-->` marker that can be inserted,
+  edited, moved and deleted, each one Undo step, locally and in shared editing
+  (`insertHtmlComment`, `setHtmlCommentText`, `deleteHtmlComment`; shared
+  `insert_html_comment`, `set_html_comment_text`, `delete_html_comment`).
+  Typing never extends an inline comment, and deleting its character deletes
+  it with a status message. Older rich languages keep dropping comments.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md#16-html-comments)
+- Restricted editing can open inline exceptions in rich V6 documents. The new
+  `breditor/editable-range` format marks a span by `range-id`, and
+  `setRestrictedEditing({editable, ranges})` names spans next to block regions.
+  Inside a named span anything may change. The protected text around it stays
+  exact, typing at the span's edge extends it inward, and edits that cross its
+  edge are refused whole, locally, in shared rooms and on the relay. Copies and
+  exports omit the mark. New: descriptor `editableRangeVersion: 1` and
+  `supportsEditableRanges()`. V1–V5 refuse the format.
+  [Restricted editing](docs/RESTRICTED_EDITING.md#inline-exceptions-v6-slice-9)
 - PDF and legacy Word (.doc) conversion as a server-side tool
   (`scripts/convert-document.mjs`): PDF prints the static print HTML in headless
   Chromium, and .doc converts the DOCX export with LibreOffice. A conformance check

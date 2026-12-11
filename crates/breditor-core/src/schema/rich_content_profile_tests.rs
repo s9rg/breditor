@@ -293,6 +293,11 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
     let v6_direction = v6.definition().inline_formats.get(&direction).ok_or("direction")?.clone();
     assert_eq!(v6_direction.revision.get(), 1);
     lookalike.inline_formats.insert(direction, v6_direction);
+    // Slice 9: one new format, the inline editable exception.
+    let range = QualifiedName::try_new("breditor/editable-range")?;
+    assert!(!lookalike.inline_formats.contains_key(&range));
+    let v6_range = v6.definition().inline_formats.get(&range).ok_or("editable range")?.clone();
+    lookalike.inline_formats.insert(range, v6_range);
     // Slice 16: one new format, the inline HTML comment anchor.
     let comment = QualifiedName::try_new(crate::rich_content::RICH_HTML_COMMENT_ANCHOR_FORMAT)?;
     assert!(!lookalike.inline_formats.contains_key(&comment));
