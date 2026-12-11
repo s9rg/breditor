@@ -89,6 +89,10 @@ receives `{"kind":"rootSetManifestChanged","state":…}` with the whole manifest
 `{descriptor, revision, roots, detached}`. `revision` is the log sequence of
 the last change, and each root is `{root, added, label?, attributes}`.
 
+A socket that negotiated only `rootSetManifestV1` (with `writerTransportV2` when
+the room needs it) and holds no writer lease receives no document `catchup`
+pushes, so following a busy root room's manifest costs no document traffic.
+
 Refusals use the closed relay codes: `permission_denied` for a role refusal and
 `invalid_request` for limits, bindings, unknown roots and a missing capability.
 Payloads never name a principal, writer or role, and such fields are refused.

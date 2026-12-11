@@ -4020,6 +4020,21 @@ async fn root_set_manifest_is_negotiated_role_checked_and_pushed_to_every_subscr
     .await?;
     assert_eq!(payload(&invalid)["code"], "invalid_request");
 
+    // A room change wakes every socket: an ordinary one gets a document catchup, a socket that
+    // negotiated only the manifest gets its manifest push and no catchup.
+    server.with_room("set", |room| room.grant("alice", "carol", Some(Role::Reader))).await?;
+    let mut ordinary = next(&mut plain).await?;
+    while ordinary["result"]["kind"] != "catchup" {
+        ordinary = next(&mut plain).await?;
+    }
+    loop {
+        let message = next(&mut alice).await?;
+        assert_ne!(message["result"]["kind"], "catchup", "manifest-only socket got a catchup");
+        if message["result"]["kind"] == "rootSetManifestChanged" {
+            break;
+        }
+    }
+
     // The change is durable: a reopened server serves the same manifest.
     drop((alice, bob, reader, plain));
     let expected = server.with_room("set", |room| room.root_set_manifest("alice")).await?;
