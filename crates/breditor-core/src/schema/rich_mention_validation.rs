@@ -12,6 +12,24 @@ impl ValidationState<'_> {
         path: &NodePathCursor,
         index: usize,
     ) {
+        if self.schema.supports_rich_mentions()
+            && crate::rich_content::inline_math::is_inline_math(format)
+        {
+            // V6 inline math: a nonblank single-line source (the contract bounds its bytes).
+            if let Err(reason) = crate::rich_content::inline_math::validate_format(format) {
+                let name =
+                    QualifiedName::from_known_static(crate::rich_content::RICH_INLINE_MATH_FORMAT);
+                self.format_property_issue(
+                    ValidationCode::RichContentContract,
+                    path,
+                    index,
+                    &name,
+                    ValidationDetail::None,
+                    reason.to_owned(),
+                );
+            }
+            return;
+        }
         if !self.schema.supports_rich_mentions()
             || !crate::rich_content::mention::is_mention(format)
         {

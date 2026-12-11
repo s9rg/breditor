@@ -12,6 +12,7 @@ import {rubyFormat,rubyUnits} from "./ruby.js";
 import {footnoteNoteId,footnoteRefId,footnoteUnits,hasFootnotes,type Footnote} from "./footnote.js";
 import {bookmarkIdPrefix,internalLinkOf,isBookmarkName} from "./bookmark.js";
 import {emailStyle,emailTableAttributes} from "./html_email.js";
+import {embedMaxStart,embedProviderUrl} from "./embed.js";
 export const subscriptFormat="breditor-inline/subscript",superscriptFormat="breditor-inline/superscript";
 /**
  * Subscript and superscript are mutually exclusive presentations. A stored run carrying both
@@ -176,6 +177,8 @@ export class HtmlExport {
         case "breditor/page-break":return '<div style="break-after:page;page-break-after:always"></div>';
         // V6 contents block: one `<li>` per current heading up to `max-level` (entries are never stored).
         case "breditor/table-of-contents":return this.#contents(node);
+        // V6 slice 12: links, media elements, code blocks or the sanitized snippet (Rust `embed`).
+        case "breditor/embed":return this.#embed(node);
         // The default bullet cycle (disc, circle, square) as CSS where browsers stop cycling (depth 3+).
         // A rich V6 stored marker always wins over the cycle.
         case "breditor/bullet-list":{
@@ -215,6 +218,56 @@ export class HtmlExport {
     let raw;try{raw=this.options.exportImage?.(imageBinding(node));}catch{fail("asset-policy");}
     if(typeof raw!=="string"){this.b.loss("image-reference");return undefined;}
     const safe=safeUrl(raw);if(!safe){this.b.loss("image-reference");return undefined;}return safe;
+  }
+  /** Rust `media_url`: only an already canonical host URL is used. */
+  #mediaUrl(node:Element,prefix:string):string|undefined {
+    const asset=property(node,`${prefix}asset-id`),generation=property(node,`${prefix}asset-generation`);
+    if(typeof asset!=="string"||typeof generation!=="string")return undefined;
+    let raw;try{raw=this.options.exportImage?.(Object.freeze({asset,generation}));}catch{fail("asset-policy");}
+    return typeof raw==="string"&&safeUrl(raw)===raw?raw:undefined;
+  }
+  /** One embed (`data-breditor-embed` names its kind; `title` follows when stored), byte-identical to Rust. */
+  #embed(node:Element):string {
+    const string=(name:string):string|undefined=>{const value=property(node,name);return typeof value==="string"?value:undefined;};
+    const integer=(name:string,min:number,max:number):number|undefined=>{const value=property(node,name);return typeof value==="number"&&Number.isSafeInteger(value)&&value>=min&&value<=max?value:undefined;};
+    const kind=string("embed-kind")??fail("native-admission"),title=string("title");
+    let attributes=` data-breditor-embed="${a(kind)}"${title!==undefined?` title="${a(title)}"`:""}`;
+    const width=integer("width",1,4096),height=integer("height",1,4096),size=width!==undefined&&height!==undefined?{width,height}:undefined;
+    if(kind==="video"&&string("provider")!==undefined){
+      const provider=string("provider")!,media=string("provider-media")??fail("native-admission"),id=string("provider-id")??fail("native-admission");
+      const start=integer("start",1,embedMaxStart),url=embedProviderUrl(provider,media,id,start)??fail("native-admission");
+      attributes+=` data-provider="${a(provider)}" data-provider-media="${a(media)}" data-provider-id="${a(id)}"`;
+      if(start!==undefined)attributes+=` data-start="${start}"`;
+      if(property(node,"privacy")===true)attributes+=' data-privacy=""';
+      if(size)attributes+=` data-width="${size.width}" data-height="${size.height}"`;
+      return `<figure${attributes}><a href="${a(url)}">${t(title??url)}</a></figure>`;
+    }
+    if(kind==="video"||kind==="audio"){
+      const video=kind==="video";
+      for(const prefix of ["","poster-","captions-"])for(const field of ["asset-id","asset-generation"]){const value=string(`${prefix}${field}`);if(value!==undefined)attributes+=` data-${prefix}${field}="${a(value)}"`;}
+      const language=string("captions-language");if(language!==undefined)attributes+=` data-captions-language="${a(language)}"`;
+      attributes+=" controls";
+      const src=this.#mediaUrl(node,"");if(src)attributes+=` src="${a(src)}"`;else this.b.loss("media-reference");
+      if(video){
+        if(string("poster-asset-id")!==undefined){const poster=this.#mediaUrl(node,"poster-");if(poster)attributes+=` poster="${a(poster)}"`;else this.b.loss("media-reference");}
+        if(size)attributes+=` width="${size.width}" height="${size.height}"`;
+      }
+      let track="";
+      if(language!==undefined){const url=this.#mediaUrl(node,"captions-");if(url)track=`<track kind="captions" srclang="${a(language)}" src="${a(url)}">`;else this.b.loss("media-reference");}
+      return `<${kind}${attributes}>${track}</${kind}>`;
+    }
+    if(kind==="iframe"){
+      const url=string("url")??fail("native-admission");if(title===undefined)fail("native-admission");
+      attributes+=` data-url="${a(url)}"`;if(size)attributes+=` data-width="${size.width}" data-height="${size.height}"`;
+      return `<figure${attributes}><a href="${a(url)}">${t(title)}</a></figure>`;
+    }
+    if(kind==="math"||kind==="mermaid"){
+      const source=string("source")??fail("native-admission");
+      return `<pre${attributes}><code class="language-${kind==="math"?"latex":"mermaid"}">${t(source)}</code></pre>`;
+    }
+    // The native owner admitted the snippet in the canonical sanitized subset.
+    if(kind==="html")return `<div${attributes}>${string("source")??fail("native-admission")}</div>`;
+    return fail("native-admission");
   }
   #image(node:Element,depth:number):string {
     const src=this.imageUrl(node),alt=stringProperty(node,"alt-text"),caption=node.children.length?this.#compactly(()=>this.blocks(node.children,depth+1)):"";

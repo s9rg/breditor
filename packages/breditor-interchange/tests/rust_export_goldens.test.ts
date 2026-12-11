@@ -225,7 +225,7 @@ function imagePolicy():Case[] {
 }
 /** The golden host image URL policy (`exportImage`); the Rust test passes the same function. */
 const imageUrl=({asset,generation}:{asset:string;generation:string}):string|undefined=>asset==="missing"?undefined:`https://assets.example/${asset}/${generation}?size=full&v=1`;
-const hasImage=(n:Node):boolean=>n.kind==="element"&&(n.type==="breditor/image"||n.children.some(hasImage));
+const hasImage=(n:Node):boolean=>n.kind==="element"&&(n.type==="breditor/image"||n.type==="breditor/embed"&&n.properties["breditor/asset-id"]!==undefined||n.children.some(hasImage));
 
 /** V6 document title cases, after every earlier case so no earlier block id renumbers. */
 function documentTitle():Case[] {
@@ -267,6 +267,27 @@ function tableOfContents():Case[] {
   ];
 }
 
+/** V6 embed cases (slice 12), after every earlier case so no earlier block id renumbers. */
+function embeds():Case[] {
+  const c=(name:string,root:Element):Case=>({name,profile:"v6",root});
+  const e=(fields:Json)=>el("embed",fields,[]);
+  return [
+    // Provider videos (start, privacy, size, an escaped title, a clip, a channel) and a sized iframe.
+    c("v6-embed-providers",doc(e({"embed-kind":"video",provider:"youtube","provider-media":"video","provider-id":"dQw4w9WgXcQ",start:90,privacy:true,width:640,height:360,title:"Talk <A> & \"B\""}),
+      e({"embed-kind":"video",provider:"vimeo","provider-media":"video","provider-id":"76979871",start:30}),e({"embed-kind":"video",provider:"twitch","provider-media":"video","provider-id":"1234567",start:3723}),
+      e({"embed-kind":"video",provider:"twitch","provider-media":"clip","provider-id":"AwkwardHelplessSalamander"}),e({"embed-kind":"video",provider:"twitch","provider-media":"channel","provider-id":"some_channel"}),
+      e({"embed-kind":"iframe",url:"https://maps.example/embed?q=a&b=c",title:"Map",width:600,height:450}))),
+    // Asset media with poster and captions (exported with and without the image URL policy), one unresolved.
+    c("v6-embed-media",doc(e({"embed-kind":"video","asset-id":"clip","asset-generation":"g1","poster-asset-id":"still","poster-asset-generation":"g1","captions-asset-id":"vtt","captions-asset-generation":"g1","captions-language":"en",width:1280,height:720,title:"Clip"}),
+      e({"embed-kind":"audio","asset-id":"song","asset-generation":"g2"}),e({"embed-kind":"audio","asset-id":"missing","asset-generation":"g3","title":"Gone"}))),
+    // Sources: untitled math/Mermaid fence in Markdown (one needs a longer fence), titled ones and HTML stay HTML.
+    c("v6-embed-sources",doc(e({"embed-kind":"math",source:"\\frac{a}{b} < c & d"}),e({"embed-kind":"mermaid",source:"graph TD\n  A-->B\n```"}),e({"embed-kind":"math",source:"x^2",title:"Square"}),
+      e({"embed-kind":"html",source:'<p dir="ltr" title="a &quot;b&quot;">Hi &amp; <b>bold</b><br><a href="https://example.com/">link</a></p><ol start="3"><li>three</li></ol>'}),p("After"))),
+    // Inline math (grammar only in 12a): the exporters keep its source text with `unsupported-style`.
+    c("v6-inline-math",doc(p([t("Area "),t("\\pi r^2 < x",f("breditor/inline-math",{"breditor/math-source":"\\pi r^2 < x"})),t(" and "),t("y",strong,f("breditor/inline-math",{"breditor/math-source":"y"}))]))),
+  ];
+}
+
 /** V6 inline editable exceptions: exports omit the permission mark, after every earlier case. */
 function editableRanges():Case[] {
   const range:Literal={type:"breditor/editable-range",properties:{"breditor/range-id":"r1"}};
@@ -278,7 +299,7 @@ type Outcome={ok:true;value:string;losses:unknown[]}|{ok:false;error:string;loss
 const outcome=(result:InterchangeResult<string>):Outcome=>result.ok?{ok:true,value:result.value,losses:[...result.losses]}:{ok:false,error:result.error,losses:[...result.losses]};
 function goldens():string {
   ids=0;
-  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...skipItems(),...editableRanges()];
+  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges()];
   const lines=cases.map(c=>{
     const owner=stagingOwner(c.profile!=="v3",c.profile==="v5"||c.profile==="v6"?2:1),exporter=createRichInterchange(owner),source=JSON.stringify({document:{root:c.root}});
     // Documents with images are also exported under the golden image URL policy (`imagedHtml`/`imagedMarkdown`).
