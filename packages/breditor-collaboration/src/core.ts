@@ -6,7 +6,8 @@ import type {RichInlineFormatStateRead,SharedHistoryProbe} from "./types.js";
 import type {SharedWriterGroupsV2} from "./types.js";
 import type {RichClipboardTextProjection} from "./types.js";
 import type {SharedSelectionPolicy,SharedEditorView} from "./types.js";
-import type {RichClipboardTransfer,RichGeneralHtmlPolicy,RichRestrictedPolicy} from "@breditor/experimental-rich-content";
+import type {RichClipboardTransfer,RichGeneralHtmlPolicy,RichRestrictedPolicy,RichCustomBlockManifest} from "@breditor/experimental-rich-content";
+import {parseCustomBlockManifest} from "@breditor/experimental-rich-content/rendering";
 import type {RichWritingToolsRead} from "@breditor/experimental-rich-content";
 import type {RichRetainedAssetReferencesRead} from "@breditor/experimental-rich-content";
 import {RichRetainedAssetReferenceRegistry} from "@breditor/experimental-rich-content/rendering";
@@ -70,6 +71,7 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  #raw:SharedRustOwner|undefined;#observation:ReturnType<SharedRustOwner["observe"]>|undefined;#view="";#descriptor="";
  #readState:CoreReadState|undefined;
  #restrictedEditingPolicy:RichRestrictedPolicy|null=null;
+ #customBlockManifest:RichCustomBlockManifest=Object.freeze([]);
  #ruby:boolean|undefined;
  #footnotes:boolean|undefined;
  #disposedRevisions:{documentRevision:string;reviewRevision:string}|undefined;
@@ -762,6 +764,38 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  setEmbed(block:string,fields:Readonly<Record<string,string|number|boolean>>,revision?:string):boolean{
   if(!this.supportsEmbeds())throw new SharedEditorError("embed_unavailable","Use an explicitly selected native shared V6 owner");
   return this.dispatch({commands:[{kind:"set_embed",data:{block,fields}}]},revision);
+ }
+ /** Rich V6 slice 15: custom blocks (`insert_custom_block` / `set_custom_block` / `delete_custom_block`). */
+ supportsCustomBlocks():boolean{return this.richLanguageVersion()===6&&this.#live().custom_block_version?.()==="1";}
+ /** Install (`registryJson`) or clear (`null`) this owner's host custom block registry and return its resolved
+  * manifest. Local host policy: never replicated; peers without it keep every block and may delete it. */
+ setCustomBlockRegistry(registryJson:string|null):RichCustomBlockManifest{
+  const raw=this.#live();
+  if(!this.supportsCustomBlocks()||typeof raw.set_custom_block_registry!=="function")throw new SharedEditorError("custom_block_unavailable","Use an explicitly selected native shared V6 owner");
+  if(registryJson!==null&&typeof registryJson!=="string")throw new TypeError("registryJson must be a string or null");
+  let manifest:string;
+  try{manifest=raw.set_custom_block_registry(registryJson??undefined);}catch{throw new SharedEditorError("custom_block_registry","The custom block registry is invalid");}
+  this.#customBlockManifest=parseCustomBlockManifest(manifest);return this.#customBlockManifest;
+ }
+ /** The manifest of the installed registry (empty when none). */
+ customBlockManifest():RichCustomBlockManifest{this.#live();return this.#customBlockManifest;}
+ /** Insert one registered custom block of `kind` in `parent`'s flow (the root when null) before `before` (append
+  * when null), at the kind's registered revision. */
+ insertCustomBlock(block:string,parent:string|null,before:string|null,kind:string,attributes:Readonly<Record<string,unknown>>,fallback?:string,revision?:string):boolean{
+  if(!this.supportsCustomBlocks())throw new SharedEditorError("custom_block_unavailable","Use an explicitly selected native shared V6 owner");
+  const entry=this.#customBlockManifest.find(item=>item.kind===kind);
+  if(!entry)throw new SharedEditorError("custom_block_unregistered","Install a registry that registers this kind");
+  return this.dispatch({commands:[{kind:"insert_custom_block",data:{block,parent,before,kind,revision:entry.revision,attributes,...(fallback!==undefined?{fallback}:{})}}]},revision);
+ }
+ /** Replace the attributes and fallback of custom block `block` (its kind and revision stay). */
+ setCustomBlock(block:string,attributes:Readonly<Record<string,unknown>>,fallback?:string,revision?:string):boolean{
+  if(!this.supportsCustomBlocks())throw new SharedEditorError("custom_block_unavailable","Use an explicitly selected native shared V6 owner");
+  return this.dispatch({commands:[{kind:"set_custom_block",data:{block,attributes,...(fallback!==undefined?{fallback}:{})}}]},revision);
+ }
+ /** Delete custom block `block` of any kind; `paragraph` is the fresh floor when its flow would be empty. */
+ deleteCustomBlock(block:string,paragraph:string|null,revision?:string):boolean{
+  if(!this.supportsCustomBlocks())throw new SharedEditorError("custom_block_unavailable","Use an explicitly selected native shared V6 owner");
+  return this.dispatch({commands:[{kind:"delete_custom_block",data:{block,paragraph}}]},revision);
  }
  insertPageBreak(block:string,before:string|null,revision?:string):boolean{return this.dispatch(sharedStructureRequestV4(this,{kind:"insert_page_break",data:{block,before}}),revision);}
  deletePageBreak(block:string,paragraph:string|null,revision?:string):boolean{return this.dispatch(sharedStructureRequestV4(this,{kind:"delete_page_break",data:{block,paragraph}}),revision);}

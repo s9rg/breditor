@@ -55,6 +55,7 @@ pub(crate) fn required_properties(kind: &str) -> &'static [&'static str] {
         | "breditor/table-of-contents"
         | "breditor/html-comment"
         | "breditor/embed"
+        | "breditor/custom-block"
         | "breditor/task-list"
         | "breditor/details"
         | "breditor/details-summary"

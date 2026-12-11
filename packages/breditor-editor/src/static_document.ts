@@ -31,6 +31,7 @@ import {headingHierarchy,richTableOfContentsClass,type HeadingBranch} from "@bre
 import {isRichHtmlCommentText,richHtmlCommentAnchorClass,richHtmlCommentAnchorFormat,richHtmlCommentIdProperty,richHtmlCommentPlacementProperty,richHtmlCommentTextProperty} from "@breditor/experimental-rich-content/rendering";
 import {embedFieldsAdmitted,providerUrl} from "@breditor/experimental-rich-content/rendering";
 import {isRichGeneralHtmlAttributes,isRichHtmlStack,mergeHtmlStartTag,htmlStackEntries,richGeneralHtmlBlockElements,richHtmlBlockKind,richHtmlInlineFormat,richHtmlStackProperty} from "@breditor/experimental-rich-content/rendering";
+import {customKindAdmitted,customAttributesAdmitted,customFallbackAdmitted} from "@breditor/experimental-rich-content/rendering";
 import {CodeSyntaxBudget,codeSyntaxPalette} from "@breditor/experimental-rich-content/rendering";
 
 /** Immutable image binding handed to the host resolver; mirrors the live `AssetBinding`. */
@@ -349,7 +350,7 @@ const bulletTypes=["disc","circle","square"] as const;
  * page breaks (`breditor/page-break`, document root only, Rust `page_break.rs`). */
 // Rich V6 slice 16: a block HTML comment is admitted wherever a horizontal rule is.
 // Rich V6 slice 17: a General HTML block is admitted wherever a quote is.
-const flowKinds=["paragraph","heading","bullet-list","ordered-list","image","blockquote","html-block","code-block","horizontal-rule","html-comment","task-list","details","embed"].map(local=>`breditor/${local}`);
+const flowKinds=["paragraph","heading","bullet-list","ordered-list","image","blockquote","html-block","code-block","horizontal-rule","html-comment","task-list","details","embed","custom-block"].map(local=>`breditor/${local}`);
 /** Rich V6 slice 12 embed fields (Rust `embed.rs`); values are checked by the shared embed law. */
 const embedProperties=["embed-kind","title","provider","provider-media","provider-id","start","privacy","asset-id","asset-generation","poster-asset-id","poster-asset-generation","captions-asset-id","captions-asset-generation","captions-language","url","width","height","source"];
 /** V4: at most this many sections on any root-to-leaf path (Rust `RICH_DETAILS_MAX_DEPTH`). */
@@ -377,6 +378,8 @@ const grammar:Readonly<Record<string,Grammar>>={
  "breditor/html-comment":{children:"none",minimum:0,maximum:0,required:["block-id","comment-text"]},
  // Rich V6 slice 12: an atomic embed wherever a horizontal rule is.
  "breditor/embed":{children:"none",minimum:0,maximum:0,required:["block-id","embed-kind"],optional:embedProperties.slice(1)},
+ // Rich V6 slice 15: an atomic custom block of any kind wherever an embed is; values follow the opaque law.
+ "breditor/custom-block":{children:"none",minimum:0,maximum:0,required:["block-id","custom-kind","custom-revision","custom-attributes"],optional:["custom-fallback"]},
  // Rich V6 slice 11: a root-only atomic contents block with an optional `max-level` 1–6.
  "breditor/table-of-contents":{children:"none",minimum:0,maximum:0,required:["block-id"],optional:["max-level"]},
  "breditor/details":{children:["breditor/details-summary",...flowWithTables],minimum:2,required:["block-id"],optional:["details-open"]},
@@ -708,6 +711,10 @@ class Renderer {
     // A stored HTML snippet is never written by this renderer (see `#embed`), so only its size and characters matter.
     if(!embedFieldsAdmitted(fields,{html:()=>true}))this.#fail("property","Embed fields outside the rich contract",path);break;
    }
+   case "breditor/custom-block":{
+    const kind=result["custom-kind"],revision=result["custom-revision"],attributes=result["custom-attributes"],fallback=result["custom-fallback"];
+    if(typeof kind!=="string"||!customKindAdmitted(kind)||typeof revision!=="number"||!Number.isInteger(revision)||revision<1||revision>65_535||typeof attributes!=="string"||!customAttributesAdmitted(attributes)||(fallback!==undefined&&(typeof fallback!=="string"||!customFallbackAdmitted(fallback))))this.#fail("property","Custom block value outside the rich contract",path);break;
+   }
    case "breditor/details":if(Object.hasOwn(result,"details-open")&&result["details-open"]!==true)this.#fail("property","Section open state is only canonical as true",at("details-open"));break;
    case "breditor/code-block":if(Object.hasOwn(result,"language")&&(typeof result["language"]!=="string"||!codeLanguage.test(result["language"])))this.#fail("property","Invalid code language token",at("language"));break;
    case "breditor/table-row":id("row-id");break;
@@ -969,6 +976,9 @@ class Renderer {
    // V6 block comment: a real HTML comment; the admitted data law keeps it inside the comment.
    case "breditor/html-comment":return `<!--${String(p["comment-text"])}-->`;
    case "breditor/embed":return this.#embed(node);
+   // V6 slice 15: the opaque custom block form with its fallback text; host renderers never run here.
+   case "breditor/custom-block":{const block=this.#ids?` data-rich-block="${escapeHtmlAttribute(String(p["block-id"]))}"`:"",fallback=p["custom-fallback"];
+    return `<div class="breditor-custom-block"${block} data-custom-kind="${escapeHtmlAttribute(String(p["custom-kind"]))}" data-custom-revision="${String(p["custom-revision"])}" data-custom-attributes="${escapeHtmlAttribute(String(p["custom-attributes"]))}" style="white-space:pre-wrap">${typeof fallback==="string"?escapeHtmlText(fallback):""}</div>`;}
    // V4 page break: the live marker's attributes minus editing affordances (`break-after:page`).
    case "breditor/table-of-contents":{const level=p["max-level"];// A raw tag escaped text can never contain (every `<` in text is escaped), resolved in #body.
     return `<breditor-contents-block data-level="${typeof level==="number"&&Number.isInteger(level)&&level>=1&&level<=6?level:6}"></breditor-contents-block>`;}

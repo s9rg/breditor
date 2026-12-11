@@ -73,6 +73,9 @@ pub(super) fn validate(
             gate(protocol.document_title(), "shared embed requires model 16")?;
             require(&value.block, "breditor/embed")?;
         }
+        Command::InsertCustomBlock(_)
+        | Command::SetCustomBlock(_)
+        | Command::DeleteCustomBlock(_) => custom_block(protocol, command, document, declared)?,
         Command::DeleteTableOfContents(value) => {
             gate(protocol.document_title(), "shared contents block requires model 16")?;
             require(&value.block, "breditor/table-of-contents")?;
@@ -121,4 +124,32 @@ pub(super) fn validate(
         _ => return Ok(false),
     }
     Ok(true)
+}
+
+/// V6 slice 15: custom block commands need model 16; anchors and targets are checked like embeds.
+fn custom_block(
+    protocol: Protocol,
+    command: &Command,
+    document: &RichDocument,
+    declared: &TargetKinds,
+) -> Result<(), Error> {
+    if !protocol.document_title() {
+        return Err(Error::Contract("shared custom block requires model 16"));
+    }
+    let target = match command {
+        Command::InsertCustomBlock(value) => {
+            for anchor in [&value.parent, &value.before].into_iter().flatten() {
+                declared.kind(document, &id(anchor)?)?;
+            }
+            return Ok(());
+        }
+        Command::SetCustomBlock(value) => &value.block,
+        Command::DeleteCustomBlock(value) => &value.block,
+        _ => return Ok(()),
+    };
+    if declared.kind(document, &id(target)?)? == "breditor/custom-block" {
+        Ok(())
+    } else {
+        Err(Error::Contract("shared V4 structure target kind"))
+    }
 }

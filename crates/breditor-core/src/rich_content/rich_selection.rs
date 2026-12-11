@@ -285,6 +285,7 @@ fn resolve_kind(
                     | "breditor/table-of-contents"
                     | "breditor/html-comment"
                     | "breditor/embed"
+                    | "breditor/custom-block"
                     | "breditor/task-list"
                     | "breditor/details"
             ) {

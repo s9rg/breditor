@@ -31,6 +31,9 @@ export interface InterchangeOwner {
   generalHtmlPolicy?():{readonly elements:readonly string[];readonly attributes:readonly string[]}|null;
   /** Rich V6 embeds (`breditor/embed`). */
   supportsEmbeds?():boolean;
+  /** Rich V6 custom blocks (`breditor/custom-block`, slice 15): the exported `div.breditor-custom-block` imports
+   * under the opaque law, whatever its kind. */
+  supportsCustomBlocks?():boolean;
   /** Rich V4 owners admit image links (`breditor/image-href`). Absent or false keeps the
    * original conversion: an `<a href>` around an `<img>` is dropped (an unsafe href still reports
    * `unsafe-link`), and `<figure><a><img></a></figure>` falls back with `block-structure`. */

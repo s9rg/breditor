@@ -11,6 +11,7 @@ mod change_selection_layout;
 mod clear_table_cells;
 mod clipboard_ids;
 mod command_group;
+mod custom_block;
 mod data_dispatch;
 mod delete_atom;
 mod delete_horizontal_rule;
@@ -218,6 +219,9 @@ enum CommandTag {
     InsertEmbed,
     SetEmbed,
     DeleteEmbed,
+    InsertCustomBlock,
+    SetCustomBlock,
+    DeleteCustomBlock,
     SetBookmark,
     RenameBookmark,
     OutdentListItems,

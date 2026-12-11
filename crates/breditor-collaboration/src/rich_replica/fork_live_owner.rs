@@ -68,6 +68,7 @@ impl RichReplica {
             read_only_revision: self.read_only_revision.clone(),
             restricted: self.restricted.clone(),
             general_html: Arc::clone(&self.general_html),
+            custom_blocks: self.custom_blocks.clone(),
         };
         // Fresh materialization/schema/UI/history/size admission still runs. Cold restore uses
         // the separate complete native replay path, providing an independent regression oracle.

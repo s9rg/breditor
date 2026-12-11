@@ -140,6 +140,7 @@ impl RichLocalSession {
             read_only_revision: None,
             restricted: None,
             general_html: crate::rich_content::RichGeneralHtmlPolicy::default(),
+            custom_blocks: None,
             typing_history: None,
             probe: super::history_probe::RichHistoryProbe::default(),
         })

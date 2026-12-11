@@ -10,6 +10,7 @@ import {tableOfContentsToolbarControls} from "./table_of_contents.js";
 import {htmlCommentToolbarControls} from "./html_comment.js";
 import {generalHtmlToolbarControls} from "./general_html.js";
 import {embedToolbarControls,type RichEmbedHost} from "./embed.js";
+import {customBlockToolbarControls} from "./custom_block.js";
 import {imageLinkToolbarControls} from "./image_link.js";
 import {detailsToolbarControls} from "./details.js";
 import {tableCaptionToolbarControls} from "./table_caption.js";
@@ -37,5 +38,5 @@ export function createRichToolbarV6<P extends RichSelectionPolicy="original">(co
  return richToolbarV4Family(core,presentation,6,options.embeds);
 }
 function richToolbarV4Family<P extends RichSelectionPolicy>(core:RichCoreEditor<P>,presentation:RichInlinePresentation,language:4|5|6,embeds?:RichEmbedHost):readonly ToolbarControl<P>[]{
- return Object.freeze([...structuralRichControlsForOwner(core,presentation,language),...layoutToolbarControls(core),listNumberingToolbarControl<P>(core) satisfies ToolbarControl<P>,...(language===6?listMarkerToolbarControls<P>(core).map(control=>control satisfies ToolbarControl<P>):[]),...textLanguageToolbarControls<P>(core).map(control=>({...control,owner:core}) satisfies ToolbarControl<P>),...(language===6?textDirectionToolbarControls<P>(core).map(control=>({...control,owner:core}) satisfies ToolbarControl<P>):[]),...imageLinkToolbarControls<P>(core).map(control=>({...control,owner:core}) satisfies ToolbarControl<P>),...detailsToolbarControls<P>(core),...tableCaptionToolbarControls<P>(core),...pageBreakToolbarControls<P>(core),...(language===6?tableOfContentsToolbarControls<P>(core):[]),...(language===6?htmlCommentToolbarControls<P>(core):[]),...(language===6?generalHtmlToolbarControls<P>(core):[]),...(language===6?embedToolbarControls<P>(core,embeds?{embeds}:{}):[]),...bookmarkToolbarControls<P>(core)]);
+ return Object.freeze([...structuralRichControlsForOwner(core,presentation,language),...layoutToolbarControls(core),listNumberingToolbarControl<P>(core) satisfies ToolbarControl<P>,...(language===6?listMarkerToolbarControls<P>(core).map(control=>control satisfies ToolbarControl<P>):[]),...textLanguageToolbarControls<P>(core).map(control=>({...control,owner:core}) satisfies ToolbarControl<P>),...(language===6?textDirectionToolbarControls<P>(core).map(control=>({...control,owner:core}) satisfies ToolbarControl<P>):[]),...imageLinkToolbarControls<P>(core).map(control=>({...control,owner:core}) satisfies ToolbarControl<P>),...detailsToolbarControls<P>(core),...tableCaptionToolbarControls<P>(core),...pageBreakToolbarControls<P>(core),...(language===6?tableOfContentsToolbarControls<P>(core):[]),...(language===6?htmlCommentToolbarControls<P>(core):[]),...(language===6?generalHtmlToolbarControls<P>(core):[]),...(language===6?embedToolbarControls<P>(core,embeds?{embeds}:{}):[]),...(language===6?customBlockToolbarControls<P>(core):[]),...bookmarkToolbarControls<P>(core)]);
 }

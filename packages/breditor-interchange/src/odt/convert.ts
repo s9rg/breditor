@@ -218,6 +218,9 @@ export class OdtWriter {
       // V6 slice 12: ODF has no embed: math/Mermaid source as preformatted text, media as its title and address.
       case "breditor/embed":{this.losses.add("unsupported-element");const fallback=embedFallbackText(node.properties);
         return this.#paragraph(node,fallback.code?"Preformatted_20_Text":"Standard",this.#text(fallback.text,{space:fallback.code}),ctx,{breakBefore});}
+      // V6 slice 15: ODF has no custom block: its fallback text as a paragraph.
+      case "breditor/custom-block":{this.losses.add("unsupported-element");const fallback=node.properties["breditor/custom-fallback"];
+        return this.#paragraph(node,"Standard",this.#text(typeof fallback==="string"?fallback:"",{space:false}),ctx,{breakBefore});}
       case "breditor/bullet-list":case "breditor/ordered-list":case "breditor/task-list":return first(this.#list(node,ctx,depth));
       case "breditor/image":return first(this.#image(node,ctx,depth));
       case "breditor/table":return first(this.#table(node,ctx,depth));

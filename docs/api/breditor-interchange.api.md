@@ -620,6 +620,7 @@ interface InterchangeOwner {
         readonly attributes: readonly string[];
     } | null;
     supportsEmbeds?(): boolean;
+    supportsCustomBlocks?(): boolean;
     supportsImageLinks?(): boolean;
     supportsDetails?(): boolean;
     supportsMentions?(): boolean;

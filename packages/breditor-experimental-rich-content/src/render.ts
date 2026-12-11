@@ -16,6 +16,7 @@ import {createTableOfContentsElement,richTableOfContentsKind} from "./table_of_c
 import {createHtmlCommentElement,hasHtmlCommentAnchor,richHtmlCommentKind,wrapHtmlCommentAnchor} from "./html_comment.js";
 import {applyLiveHtmlAttributes,createHtmlBlockElement,htmlAttributesOf,htmlBlockName,htmlInlineStack,richHtmlBlockKind,wrapHtmlInline} from "./general_html.js";
 import {createEmbedElement,groupInlineMathRuns,renderInlineMathIsland,embedFields,requireRichEmbedHost,richEmbedClass,richEmbedKind,type RichEmbedHost} from "./embed.js";
+import {createCustomBlockElement,richCustomBlockClass,richCustomBlockKind} from "./custom_block.js";
 import {bookmarkAttributes,bookmarkNames,bookmarkOf,internalLinkAttributes,internalLinkOf} from "./bookmark.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {richTaskCheckLabel} from "./task_check_label.js";
@@ -181,7 +182,7 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
  const tableScroll=new Map<string,{offset:number;focus:string|undefined}>();
  const tableViewports:{viewport:HTMLElement;table:HTMLTableElement;controls:HTMLElement}[]=[];
  const priorEmbeds=new Map<string,HTMLElement>();
- for(const element of surface.querySelectorAll<HTMLElement>(`.${richEmbedClass}`)){const signature=embedSignatures.get(element);if(signature!==undefined)priorEmbeds.set(signature,element);}
+ for(const element of surface.querySelectorAll<HTMLElement>(`.${richEmbedClass},.${richCustomBlockClass}`)){const signature=embedSignatures.get(element);if(signature!==undefined)priorEmbeds.set(signature,element);}
  releaseRichTableScroll(surface);
  if(options.scrollableTables){
   for(const viewport of surface.querySelectorAll<HTMLElement>("[data-rich-table-scroll]")){
@@ -274,6 +275,14 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
    const signature=embedSignature(node,options.embeds,labels),prior=priorEmbeds.get(signature);
    if(prior){priorEmbeds.delete(signature);return prior;}
    const element=createEmbedElement(document,node,options.embeds,labels);embedSignatures.set(element,signature);return element;
+  }
+  // V6 custom block (slice 15): the host renderer for its kind, or an opaque card with the fallback text. An
+  // unchanged block keeps its element, like an embed.
+  if(node.type===richCustomBlockKind){
+   const t=chrome(),labels={block:t.text("customBlockGeneric"),unavailable:t.text("customBlockUnavailable")};
+   const signature=embedSignature(node,options.embeds,labels),prior=priorEmbeds.get(signature);
+   if(prior){priorEmbeds.delete(signature);return prior;}
+   const element=createCustomBlockElement(document,node,options.embeds?.customBlocks,labels);embedSignatures.set(element,signature);return element;
   }
   if(node.type==="breditor/horizontal-rule"){
    const rule=document.createElement("hr");rule.contentEditable="false";rule.dataset["richBlock"]=id(node);rule.dataset["selectNode"]=id(node);return rule;

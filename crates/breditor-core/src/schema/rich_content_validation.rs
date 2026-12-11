@@ -131,6 +131,8 @@ impl ValidationState<'_> {
                 && crate::rich_content::embed::allows_property(kind, name))
             || (schema.supports_rich_general_html()
                 && crate::rich_content::general_html::allows_property(kind, name))
+            || (schema.supports_rich_custom_blocks()
+                && crate::rich_content::custom_block::allows_property(kind, name))
     }
 
     /// Rich V6 atomic blocks: the contents block (slice 11) and the embed field value law
@@ -146,6 +148,12 @@ impl ValidationState<'_> {
         if self.schema.supports_rich_embeds()
             && crate::rich_content::embed::supports_kind(element.kind().as_str())
             && let Err(reason) = crate::rich_content::embed::validate(element)
+        {
+            self.rich_issue(ValidationCode::RichContentContract, path, reason);
+        }
+        if self.schema.supports_rich_custom_blocks()
+            && crate::rich_content::custom_block::supports_kind(kind)
+            && let Err(reason) = crate::rich_content::custom_block::validate(element)
         {
             self.rich_issue(ValidationCode::RichContentContract, path, reason);
         }
