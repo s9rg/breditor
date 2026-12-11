@@ -54,6 +54,7 @@
         "InterchangeValuePolicy",
         "MarkdownContentsOptions",
         "MarkdownExportOptions",
+        "MediaSource",
         "ResolvedEmailPreset",
         "RichInterchange",
         "RootSetExportRoot",

@@ -334,6 +334,20 @@ pub(crate) fn is_mention(format: &Format) -> bool {
     format.kind().as_str() == RICH_MENTION_FORMAT
 }
 
+/// Whether one format is an atomic unit format: a mention, or V6 inline math
+/// (`inline_math.rs`). Every law of this module applies to both.
+pub(crate) fn is_atomic_unit(format: &Format) -> bool {
+    is_mention(format) || super::inline_math::is_inline_math(format)
+}
+
+/// The exact text one whole unit of an atomic literal spans, if the literal is admitted.
+fn unit_text(format: &Format) -> Option<String> {
+    if is_mention(format) {
+        return RichMention::from_format(format).ok().map(|mention| mention.text());
+    }
+    super::inline_math::source(format).map(str::to_owned)
+}
+
 /// Formats a typing caret never inherits: a V4 mention (an atomic entity) and the opt-in ruby
 /// extension's annotation (`breditor-ruby/ruby`; a reading belongs to its exact base, so text typed
 /// beside or inside a base is plain) and the opt-in footnote extension's reference
@@ -343,7 +357,7 @@ pub(crate) fn is_mention(format: &Format) -> bool {
 /// never re-derives this choice.
 pub(crate) fn without_uninherited(formats: &FormatSet) -> FormatSet {
     let excluded = |format: &Format| {
-        is_mention(format)
+        is_atomic_unit(format)
             || matches!(
                 format.kind().as_str(),
                 crate::rich_content::RICH_RUBY_FORMAT_V1
@@ -381,7 +395,7 @@ pub(crate) fn validate_format(format: &Format) -> Result<(), &'static str> {
     }
 }
 
-/// One maximal stretch of text children carrying one equal mention format.
+/// One maximal stretch of text children carrying one equal atomic unit format.
 struct Segment<'a> {
     format: &'a Format,
     text: String,
@@ -395,7 +409,7 @@ fn segments<'a>(node: &'a ElementNode, mut visit: impl FnMut(&Segment<'a>)) {
     let mut utf16 = 0u64;
     let mut bytes = 0usize;
     for text in node.children().iter().filter_map(NodeRef::as_text) {
-        let mention = text.formats().iter().find(|format| is_mention(format));
+        let mention = text.formats().iter().find(|format| is_atomic_unit(format));
         let continues = matches!(
             (&current, mention),
             (Some(segment), Some(format)) if segment.format == format
@@ -425,8 +439,7 @@ fn segments<'a>(node: &'a ElementNode, mut visit: impl FnMut(&Segment<'a>)) {
 
 /// Number of whole `@label` units a segment holds, if it holds only whole units.
 fn whole_units(segment: &Segment<'_>) -> Option<usize> {
-    let mention = RichMention::from_format(segment.format).ok()?;
-    let unit = mention.text();
+    let unit = unit_text(segment.format)?;
     let count = segment.text.len() / unit.len();
     (count >= 1
         && segment.text.len().is_multiple_of(unit.len())
@@ -441,7 +454,7 @@ pub(crate) fn validate_segments(node: &ElementNode) -> Result<(), &'static str> 
     if valid {
         Ok(())
     } else {
-        Err("mention text must be whole copies of its prefix plus its label")
+        Err("mention or inline math text must be whole copies of its unit text")
     }
 }
 
@@ -449,12 +462,9 @@ pub(crate) fn validate_segments(node: &ElementNode) -> Result<(), &'static str> 
 fn units(node: &ElementNode, utf16: bool) -> Vec<(u64, u64)> {
     let mut result = Vec::new();
     segments(node, |segment| {
-        let (Some(count), Ok(mention)) =
-            (whole_units(segment), RichMention::from_format(segment.format))
-        else {
+        let (Some(count), Some(text)) = (whole_units(segment), unit_text(segment.format)) else {
             return;
         };
-        let text = mention.text();
         let wide = |value: usize| u64::try_from(value).unwrap_or(u64::MAX);
         let (start, width) = if utf16 {
             (segment.start_utf16, wide(text.encode_utf16().count()))

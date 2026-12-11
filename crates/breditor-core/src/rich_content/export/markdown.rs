@@ -128,6 +128,31 @@ impl MarkdownWriter<'_> {
                 Ok(format!("{} {inline}", "#".repeat(usize::try_from(level).unwrap_or(1))))
             }
             "breditor/horizontal-rule" => Ok("---".to_owned()),
+            // V6 slice 12: untitled math and Mermaid are fenced (re-importing as code blocks, with a
+            // `markdown-feature` notice); every other embed is HTML.
+            "breditor/embed"
+                if n.property("title").is_none()
+                    && matches!(
+                        n.property("embed-kind").and_then(Value::as_str),
+                        Some("math" | "mermaid")
+                    ) =>
+            {
+                self.html.budget.loss("markdown-feature");
+                let content = n.property("source").and_then(Value::as_str).unwrap_or_default();
+                let content = if content.ends_with('\n') {
+                    content.to_owned()
+                } else {
+                    format!("{content}\n")
+                };
+                let fence =
+                    "`".repeat(longest_backtick_run(&content).map_or(3, |run| (run + 1).max(3)));
+                let language = if n.property("embed-kind").and_then(Value::as_str) == Some("math") {
+                    "math"
+                } else {
+                    "mermaid"
+                };
+                Ok(format!("{fence}{language}\n{content}{fence}"))
+            }
             "breditor/code-block" => {
                 if n.properties
                     .keys()

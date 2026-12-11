@@ -282,6 +282,7 @@ fn resolve_kind(
                     | "breditor/horizontal-rule"
                     | "breditor/page-break"
                     | "breditor/table-of-contents"
+                    | "breditor/embed"
                     | "breditor/task-list"
                     | "breditor/details"
             ) {

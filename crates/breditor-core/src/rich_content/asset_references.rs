@@ -65,6 +65,32 @@ pub(crate) fn collect_document(
             return Err(RichAssetReferenceError::Limit);
         }
     }
+    // V6 embeds bind media, poster and caption-track assets.
+    let mut stack = vec![document.document().root()];
+    while let Some(node) = stack.pop() {
+        let Some(element) = node.as_element() else { continue };
+        if super::embed::is_embed(node) {
+            for prefix in ["", "poster-", "captions-"] {
+                let read = |field: &str| {
+                    super::ast_properties::property(element, &format!("{prefix}{field}"))
+                        .and_then(crate::document::PropertyValue::as_string)
+                };
+                if let (Some(asset), Some(generation)) =
+                    (read("asset-id"), read("asset-generation"))
+                {
+                    output.insert(
+                        RichAssetReference::try_new(asset, generation)
+                            .map_err(|_| RichAssetReferenceError::Invariant)?,
+                    );
+                    if output.len() > RICH_ASSET_REFERENCE_MAX_BINDINGS {
+                        return Err(RichAssetReferenceError::Limit);
+                    }
+                }
+            }
+            continue;
+        }
+        stack.extend(element.children().iter());
+    }
     Ok(())
 }
 

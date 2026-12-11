@@ -37,6 +37,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - InterchangeValuePolicy
 - MarkdownContentsOptions
 - MarkdownExportOptions
+- MediaSource
 - ResolvedEmailPreset
 - RichInterchange
 - RootSetExportRoot
@@ -561,7 +562,7 @@ interface InterchangeLoss {
 ### InterchangeLossCode
 
 ```ts
-type InterchangeLossCode = "html-repaired" | "removed-content" | "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "image-alt" | "image-size" | "block-structure" | "table-geometry" | "table-width" | "table-cell-style" | "list-numbering" | "markdown-feature" | TruncatingLimitLossCode;
+type InterchangeLossCode = "html-repaired" | "removed-content" | "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "media-reference" | "image-alt" | "image-size" | "block-structure" | "table-geometry" | "table-width" | "table-cell-style" | "list-numbering" | "markdown-feature" | TruncatingLimitLossCode;
 ```
 
 ### InterchangeOptions
@@ -569,6 +570,7 @@ type InterchangeLossCode = "html-repaired" | "removed-content" | "unsupported-el
 ```ts
 interface InterchangeOptions {
     readonly resolveImage?: (source: ImageSource) => ImportedAsset | undefined;
+    readonly resolveMedia?: (source: MediaSource) => ImportedAsset | undefined;
     readonly exportImage?: (asset: ImportedAsset) => string | undefined;
     readonly valuePolicy?: InterchangeValuePolicy;
     readonly htmlImportLimits?: HtmlImportLimitOptions;
@@ -587,6 +589,7 @@ interface InterchangeOwner {
     supportsTextLanguage?(): boolean;
     supportsTextDirection?(): boolean;
     supportsTableOfContents?(): boolean;
+    supportsEmbeds?(): boolean;
     supportsImageLinks?(): boolean;
     supportsDetails?(): boolean;
     supportsMentions?(): boolean;
@@ -665,6 +668,15 @@ interface MarkdownContentsOptions {
 ```ts
 interface MarkdownExportOptions {
     readonly contents?: boolean | MarkdownContentsOptions;
+}
+```
+
+### MediaSource
+
+```ts
+interface MediaSource {
+    readonly src: string;
+    readonly role: "video" | "audio" | "poster" | "captions";
 }
 ```
 

@@ -73,6 +73,12 @@ impl RichReplicaProbe {
     pub fn table_of_contents_version(&self) -> String {
         if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
     }
+    /// "1" only for an explicit shared V6 owner (model 16): embeds (`insert_embed`,
+    /// `set_embed` / `delete_embed` in the command batch).
+    #[must_use]
+    pub fn embed_version(&self) -> String {
+        if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
+    }
     /// "1" only for an explicit shared V6 owner (model 16): the optional leading document
     /// title (`set_document_title`, typing through `insert_text` / `delete_text`).
     #[must_use]
