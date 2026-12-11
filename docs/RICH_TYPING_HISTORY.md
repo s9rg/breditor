@@ -287,8 +287,16 @@ qualification.
 
 ## Shared replay projection reuse
 
-Shared authoring still stages a disposable owner and replays retained native
-history before publication. Two private caches avoid repeating some AST work;
+Shared authoring stages a disposable owner before publication. A closed stage
+forks the live native document and history. A keystroke that joins the open
+typing group also forks the live owner and reopens its exact last closed native
+group (since 2026-12-11 for ordinary owners too, as segmented owners already
+did). Before that, every joining keystroke on an ordinary owner replayed the
+whole journal. In the 2026-12-08 record that second keystroke of each burst was
+the slow call (Firefox 1.1–1.6 s, Chromium 157–220 ms); an installed Firefox
+re-measurement after this change is still to be recorded. A group whose witness no longer matches the applied cut is never
+reopened and falls back to complete semantic replay, which also stays the
+cold-recovery oracle. Two private caches avoid repeating some AST work;
 neither replaces the native engine, changes Undo units nor supplies an inverse.
 
 An unchanged committed projection can be reused only with the same live owner

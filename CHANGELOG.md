@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Shared typing no longer replays the whole edit journal on the second keystroke
+  of a burst. An ordinary shared owner now reopens its open typing group on a
+  live fork, as segmented owners already did. This removes the latency spike
+  that let slow browsers split one typing burst into several Undo steps.
+  [Rich typing history](docs/RICH_TYPING_HISTORY.md#shared-replay-projection-reuse)
+- The intermittent WebKit pilot failure ("Open editor" stays disabled) is
+  classified as a WebKit engine fault, not a product defect.
 - A multi-root set now round-trips through one Markdown document
   (`exportRootSetMarkdown`, `importRootSetMarkdown`) and exports as one DOCX
   package (`exportRootSetDocx`), with roots in set order.
