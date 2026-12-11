@@ -487,7 +487,15 @@ Implemented (12a, the block):
 
 Security (12a):
 
-- HTML snippets pass an element and attribute allowlist on admission (Rust
+- One allowlist checker serves every feature that stores author HTML: Rust
+  `html_policy.rs` (`RichHtmlPolicy`, `rich_html_admitted`), the rich-content
+  `serializeEmbedHtml` / `sanitizeEmbedHtml` and the interchange copy each take
+  a policy (elements, void elements, attribute law, nesting and byte bounds)
+  over one canonical form, and drop `script`, `style` and the other resource
+  containers under every policy. Embeds use `RICH_EMBED_HTML_POLICY` /
+  `richEmbedHtmlPolicy` / `embedHtmlPolicy`; slice 17 (General HTML Support)
+  passes its own policy (`rich_html_policy.rs`, `html_policy.test.ts`).
+- HTML snippets pass the embed allowlist on admission (Rust
   `rich_embed_html_snippet`, the only gate for stored data), on authoring and
   import (`sanitizeEmbedHtml` / the interchange serializer) and again on render.
   No script, event handler, `style`, `class`, `id`, resource-loading element or

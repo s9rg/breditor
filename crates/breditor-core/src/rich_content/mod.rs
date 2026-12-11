@@ -28,6 +28,7 @@ mod flow_position;
 mod footnote_v1;
 mod general_range_ids;
 mod grid_destination;
+pub(crate) mod html_policy;
 mod identity;
 mod image_binding;
 mod image_draft;
@@ -134,6 +135,10 @@ pub use footnote_v1::{
     RichFootnoteError, footnote_extension_v1,
 };
 pub use general_range_ids::allocate_general_range_paragraphs;
+pub use html_policy::{
+    RICH_EMBED_HTML_POLICY, RichHtmlPolicy, admitted as rich_html_admitted,
+    embed_attribute_admitted as rich_embed_html_attribute_admitted,
+};
 pub use image_draft::ImageDraft;
 pub use image_link::{
     RICH_IMAGE_LINK_HREF_MAX_BYTES, RichImageHref, RichImageLink, RichImageLinkError,

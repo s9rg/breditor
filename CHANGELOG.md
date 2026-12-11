@@ -10,6 +10,16 @@ its durable formats and Wasm transport.
   authority: a restricted account may edit inside its granted spans and nothing
   around them, even from a client without a local policy.
   [Restricted editing](docs/RESTRICTED_EDITING.md)
+- `SharedRootSetManifestClient` follows a shared multi-root set's relay
+  manifest: it reports live and detached roots, labels, attributes and whether
+  you may edit them, and adds, removes, moves and relabels roots. An older relay
+  is reported as `unsupported`.
+  [Root-set manifest](docs/ROOT_SET_MANIFEST.md#browser-client)
+- The HTML snippet sanitizer takes its allowlist as a policy object (Rust
+  `RichHtmlPolicy` / `rich_html_admitted`, `@breditor/experimental-rich-content`
+  `RichHtmlPolicy` / `richEmbedHtmlPolicy`, interchange `HtmlPolicy`), so rich
+  language V6 slice 17 (General HTML Support) reuses it. The embed policy is the
+  default and admits and serializes exactly what it did.
 - The reference relay replicates a shared multi-root set's membership through a
   root-set manifest record (capability `rootSetManifestV1`). The owner enables
   it, editors add, remove, move and relabel roots, and readers read it and get

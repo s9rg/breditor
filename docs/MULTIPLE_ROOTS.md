@@ -302,9 +302,11 @@ last-writer-wins by relay order. Removed roots stay detached with their
 metadata. Limits match the local root set, and the manifest is in the log,
 checkpoints and archives.
 
-**Still to do: the client.** No browser package calls the manifest requests
-yet. Until a client mounts and unmounts roots from the manifest, the host keeps
-a shared set's membership.
+**Implemented: the client.** `SharedRootSetManifestClient`
+(`@breditor/collaboration`) follows the manifest, sends operations and reports
+an older relay as unsupported ([Browser client](ROOT_SET_MANIFEST.md#browser-client)).
+The host mounts each root's room from `state().manifest`, and
+`SharedRootSetHistory` keeps one Undo order across them.
 
 ## Not done
 
