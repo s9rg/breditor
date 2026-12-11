@@ -22,8 +22,9 @@ describe("static renderer: candidate rich V4 text language",()=>{
   expect(code(()=>html([p("p",[text("x",[f("breditor/text-language",{"breditor/language-tag":"en","breditor/x":"y"})])])]))).toBe("format");
  });
  it("keeps the V1 recipe table exact and orders link outside language",()=>{
-  // V4 adds text language; the V6 explicit run direction (slice 7) is declared too and renders inside language.
-  expect(staticInlineCatalogV1).toHaveLength(12);expect(staticInlineCatalogV4).toHaveLength(14);
+  // V4 adds text language; the V6 explicit run direction (slice 7) is declared too and renders inside language,
+  // and V6 inline math (slice 12) is declared without a recipe (one structural span per unit).
+  expect(staticInlineCatalogV1).toHaveLength(12);expect(staticInlineCatalogV4).toHaveLength(15);expect(staticInlineRecipesV4).toHaveLength(14);
   expect(staticInlineRecipesV4.filter(r=>r.formatKind!=="breditor/text-language"&&r.formatKind!=="breditor/text-direction").map(r=>r.formatKind)).toEqual(staticInlineRecipesV1.map(r=>r.formatKind));
   const order=staticInlineRecipesV4.map(r=>r.formatKind);expect(order.indexOf("breditor/text-language")).toBeLessThan(order.indexOf("breditor/text-direction"));
   expect(staticInlineRecipesV4[0]!.formatKind).toBe("breditor-inline/link");

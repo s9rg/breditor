@@ -50,7 +50,10 @@ test("the Media embed control inserts one inert embed in one Undo step and edits
  await expect(embed.locator("a")).toHaveAttribute("href","https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s");
  // Edit the selected embed: same block, new title, one more Undo step.
  const id=stored.embed["breditor/block-id"];
- await page.evaluate(id=>{const t=window.t;t.editor.execute({kind:"setSelection",selection:{kind:"block",blocks:[id]}});},id).catch(async()=>{await embed.click();});
+ await page.evaluate(id=>{const t=window.t;t.editor.execute({kind:"setSelection",selection:{kind:"node",block:id}});},id);
+ await page.locator('[data-rich-control="media-embed"] summary').click();
+ // The control reads the selected embed back into its form.
+ await expect(page.locator('[data-rich-field="media-embed-url"]')).toHaveValue("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s");
  await page.locator('[data-rich-field="media-embed-title"]').fill("Keynote");
  await page.locator('[data-rich-action="media-embed"]').click();
  const edited=await page.evaluate(()=>{const t=window.t;return {ids:t.children(t.core).map(n=>n.properties["breditor/block-id"]),title:t.children(t.core)[1].properties["breditor/title"],depth:t.core.view().undoDepth};});
