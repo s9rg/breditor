@@ -407,14 +407,14 @@ export function createEmbedElement(document:Document,node:ElementNode,host:RichE
  if(title&&kind!=="iframe"&&!(kind==="video"&&typeof fields["provider"]==="string"&&figure.dataset["embedState"]==="placeholder"))caption(title);
  return figure;
 }
-export const richEmbedStyles=`:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass}{margin:12px 0;padding:8px;border:1px solid #cbd5e1;border-radius:4px;cursor:default;user-select:none;-webkit-user-select:none}`+
+export const richEmbedStyles=`:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass}{margin:12px 0;padding:8px;border:1px solid #cbd5e1;border-radius:4px;cursor:default;user-select:none;-webkit-user-select:none}:is([data-breditor-rich],[data-breditor-shared]) [data-inline-math-rendered]{display:inline-block;cursor:default;user-select:all}:is([data-breditor-rich],[data-breditor-shared]) [data-inline-math-state=ready]>.breditor-inline-math-source{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}:is([data-breditor-rich],[data-breditor-shared]) [data-inline-math-state=source]>.breditor-inline-math-island,:is([data-breditor-rich],[data-breditor-shared]) [data-inline-math-state=error]>.breditor-inline-math-island{display:none}`+
  `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} :is(iframe,video){display:block;max-width:100%;border:0}`+
  `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} audio{display:block;width:100%}`+
  `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}`+
  `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} figcaption{margin-top:4px;color:GrayText;font-size:.9em}`;
 
 // --- Controls ----------------------------------------------------------------------------------------------------------
-type EmbedOwner={richLanguageVersion?():number;supportsEmbeds?():boolean};
+type EmbedOwner={richLanguageVersion?():number;supportsEmbeds?():boolean;supportsInlineMath?():boolean};
 type ModelLike={readonly view:{readonly selection:unknown};readonly nodes:ReadonlyMap<string,ElementNode>};
 /** The node-selected embed of `model`, if any. */
 export function selectedEmbed(model:ModelLike):ElementNode|undefined{
@@ -505,6 +505,28 @@ export function embedControlDefinitions(options:{readonly document?:Document;rea
  });
  return Object.freeze([media,...sources]);
 }
+const inlineMathCache=new WeakMap<object,Map<string,string>>();
+/**
+ * Rich V6 slice 12c: turn one inline math span (its source text pieces as children) into a non-editable island. The
+ * source text stays in the light DOM (visually hidden once rendered) so text offsets, copy and search are exact; the
+ * rendered formula lives in an open shadow root, outside the editable text flow. The first output for one source is
+ * cached per renderer and shown at once on later re-renders while the renderer runs again. A failed render shows the
+ * source.
+ */
+export function renderInlineMathIsland(document:Document,span:HTMLElement,source:string,renderer:NonNullable<RichEmbedHost["inlineMath"]>):void{
+ const text=document.createElement("span");text.className="breditor-inline-math-source";text.append(...span.childNodes);
+ const island=document.createElement("span");island.className="breditor-inline-math-island";island.setAttribute("aria-hidden","true");
+ const target=document.createElement("span");island.attachShadow({mode:"open"}).append(target);
+ span.contentEditable="false";span.dataset["inlineMathRendered"]="";span.dataset["inlineMathState"]="source";span.title=source;
+ span.append(text,island);
+ let cache=inlineMathCache.get(renderer);if(!cache){cache=new Map();inlineMathCache.set(renderer,cache);}
+ const cached=cache.get(source);
+ if(cached!==undefined){target.innerHTML=cached;span.dataset["inlineMathState"]="ready";}
+ const ready=():void=>{if(!target.innerHTML){failed();return;}span.dataset["inlineMathState"]="ready";
+  if(!cache.has(source)){if(cache.size>=256)cache.delete(cache.keys().next().value!);cache.set(source,target.innerHTML);}};
+ const failed=():void=>{island.remove();span.dataset["inlineMathState"]="error";};
+ try{const result=renderer(source,target);if(result instanceof Promise)void result.then(ok=>ok===false?failed():ready(),failed);else if(result===false)failed();else ready();}catch{failed();}
+}
 /** Rich V6 slice 12c: the Inline math control, shared by the local and collaborative editors. It reads the formula
  * the selection covers (or touches from inside), and `apply` returns the source to insert over the selection: a
  * collapsed caret inserts, a selected formula is replaced whole (selections snap to its edges). */
@@ -561,7 +583,17 @@ export function embedToolbarControls<P extends RichSelectionPolicy>(core:RichCor
   enabled:c=>{const s=c.model.view.selection;return s!==null&&s?.kind!=="document";},
   read:c=>definition.read(c.model),
   command:(c,_value,values={})=>{bound(c);const result=definition.apply(c.model,values);
-   return result.edit!==undefined?{kind:"setEmbed",data:{block:result.edit,fields:result.fields}}:{kind:"insertEmbed",data:{position:positionAfter(c),block:c.allocate("embed"),fields:result.fields}};}})));
+   return result.edit!==undefined?{kind:"setEmbed",data:{block:result.edit,fields:result.fields}}:{kind:"insertEmbed",data:{position:positionAfter(c),block:c.allocate("embed"),fields:result.fields}};}})).concat(core.supportsInlineMath?.()===true?[inlineMathToolbarControl(core,options)]:[]));
+}
+/** The local V6 Inline math control (slice 12c): one `insertInlineMath` over the text selection, one Undo step. */
+function inlineMathToolbarControl<P extends RichSelectionPolicy>(core:RichCoreEditor<P>,options:{readonly embeds?:RichEmbedHost}):ToolbarControl<P>{
+ const definition=inlineMathControlDefinition(options);
+ return {id:definition.id,label:definition.label,owner:core,fields:definition.fields,preview:definition.preview,attach:definition.attach,
+  enabled:c=>c.model.view.selection?.kind==="text"&&c.model.view.selection.anchor.block===c.model.view.selection.focus.block,
+  read:c=>definition.read(c.model),
+  command:(c,_value,values={})=>{if(c.core!==core)throw Error("Inline math control belongs to a different Rust owner");const selection=c.model.view.selection;
+   if(selection?.kind!=="text")throw new TypeError("Place the caret in text to insert inline math");
+   return {kind:"insertInlineMath",data:{selection,source:definition.apply(values)}};}};
 }
 /**
  * Paste recognition: a pasted plain-text URL that `embedFieldsFromUrl` recognizes as a provider video becomes an

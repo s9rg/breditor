@@ -28,6 +28,9 @@ export interface RichMathRendererOptions {
  readonly output?:"html"|"mathml"|"htmlAndMathml";
  /** Extra macros (names `\name`, values without `\href`-style trust). */
  readonly macros?:Readonly<Record<string,string>>;
+ /** KaTeX's stylesheet as a constructed `CSSStyleSheet`, adopted into a shadow root the target lives in (inline math
+  * renders inside one, where the page's own stylesheets do not reach). */
+ readonly stylesheet?:CSSStyleSheet;
 }
 export type RichEmbedRenderer=(source:string,target:HTMLElement)=>boolean|Promise<boolean>;
 
@@ -45,6 +48,8 @@ export function createKatexMathRenderer(katex:RichKatexLike,options:RichMathRend
   // A fresh macros copy per call: KaTeX `\gdef` writes into it, and one formula must not change the next.
   try{html=katex.renderToString(source,{...settings,macros:{...macros}});}catch{return false;}
   if(typeof html!=="string")return false;
+  const root=target.getRootNode();
+  if(options.stylesheet&&typeof ShadowRoot!=="undefined"&&root instanceof ShadowRoot&&!root.adoptedStyleSheets.includes(options.stylesheet))root.adoptedStyleSheets=[...root.adoptedStyleSheets,options.stylesheet];
   target.innerHTML=html;target.dataset["embedRenderer"]="math";
   return true;
  };

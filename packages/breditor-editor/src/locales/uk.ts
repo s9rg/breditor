@@ -696,6 +696,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "table-of-contents":{label:"Зміст",fields:{level:{label:"Найглибший рівень заголовків",options:{all:"Усі рівні","1":"Рівень 1","2":"Рівень 2","3":"Рівень 3","4":"Рівень 4","5":"Рівень 5","6":"Рівень 6"}}}},
  "media-embed":{label:"Вбудувати медіа",fields:{url:{label:"Адреса"},title:{label:"Назва"}}},
  "math":{label:"Формула",fields:{source:{label:"LaTeX"},title:{label:"Назва"}}},
+ "inline-math":{label:"Формула в рядку",fields:{source:{label:"LaTeX"}}},
  "diagram":{label:"Діаграма",fields:{source:{label:"Код Mermaid"},title:{label:"Назва"}}},
  "html-embed":{label:"HTML-фрагмент",fields:{source:{label:"HTML"},title:{label:"Назва"}}},
  "bookmark":{label:"Закладка",mixedHint:"Перейменування закладки оновлює всі посилання на неї.",fields:{name:{label:"Назва закладки",placeholder:"назва-розділу"}}},

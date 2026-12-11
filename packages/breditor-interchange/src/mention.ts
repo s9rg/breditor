@@ -67,21 +67,40 @@ export function mentionFromSpan(tag:string,attribute:(name:string)=>string|undef
  return mentionLiteral(kinds?{kind:kind as string,id,label,prefix}:{kind:kind as string,id,label});
 }
 type Run=Extract<Node,{kind:"text"}>;
-/** Split text runs into ordinary runs and whole prefix + label units (each a list of styled pieces). */
-export function mentionUnits(nodes:readonly Node[]):({kind:"node";node:Node}|{kind:"mention";mention:MentionValue;pieces:Run[]})[]{
- const out:({kind:"node";node:Node}|{kind:"mention";mention:MentionValue;pieces:Run[]})[]=[];
- const literal=(node:Node)=>node.kind==="text"?node.formats.find(format=>format.type===mentionFormat):undefined;
+/** Rich V6 inline math (slice 12c): the native format, its one property and the source law. */
+export const inlineMathFormat="breditor/inline-math",inlineMathSourceProperty="breditor/math-source";
+export function isInlineMathSource(source:unknown):source is string{return typeof source==="string"&&source.trim().length>0&&new TextEncoder().encode(source).length<=1024&&!/\p{Cc}/u.test(source);}
+/** The admitted source of one inline math literal (exactly its one property), if any. */
+export function inlineMathOf(format:Literal):string|undefined{
+ if(format.type!==inlineMathFormat||Object.keys(format.properties).length!==1)return undefined;
+ const source=format.properties[inlineMathSourceProperty];return isInlineMathSource(source)?source:undefined;
+}
+export function inlineMathLiteral(source:string):Literal{return {type:inlineMathFormat,properties:{[inlineMathSourceProperty]:source}};}
+/** `<span class="math-inline" data-breditor-math="…">` (this exporter's form) whose text is exactly its source. */
+export function inlineMathFromSpan(tag:string,attribute:(name:string)=>string|undefined,text:string):Literal|undefined{
+ if(tag!=="span"||!(attribute("class")??"").split(/\s+/).includes("math-inline"))return undefined;
+ const source=attribute("data-breditor-math");
+ return isInlineMathSource(source)&&text===source?inlineMathLiteral(source):undefined;
+}
+export type AtomicUnit={kind:"node";node:Node}|{kind:"mention";mention:MentionValue;pieces:Run[]}|{kind:"math";source:string;pieces:Run[]};
+/** Split text runs into ordinary runs and whole atomic units (prefix + label mentions and, unless `math` is false,
+ * inline formulas), each a list of styled pieces. */
+export function mentionUnits(nodes:readonly Node[],options:{readonly math:false}):Exclude<AtomicUnit,{kind:"math"}>[];
+export function mentionUnits(nodes:readonly Node[],options?:{readonly math?:boolean}):AtomicUnit[];
+export function mentionUnits(nodes:readonly Node[],options:{readonly math?:boolean}={}):AtomicUnit[]{
+ const out:AtomicUnit[]=[],math=options.math!==false;
+ const literal=(node:Node)=>node.kind==="text"?node.formats.find(format=>format.type===mentionFormat)??(math?node.formats.find(format=>format.type===inlineMathFormat):undefined):undefined;
  for(let index=0;index<nodes.length;){
-  const first=literal(nodes[index]!),mention=first&&mentionOf(first);
-  if(!first||!mention){out.push({kind:"node",node:nodes[index]!});index++;continue;}
+  const first=literal(nodes[index]!),mention=first&&first.type===mentionFormat?mentionOf(first):undefined,source=first&&first.type===inlineMathFormat?inlineMathOf(first):undefined;
+  if(!first||!mention&&source===undefined){out.push({kind:"node",node:nodes[index]!});index++;continue;}
   const key=JSON.stringify(first);let end=index+1;
   while(end<nodes.length&&JSON.stringify(literal(nodes[end]!))===key)end++;
-  const stretch=nodes.slice(index,end) as Run[],unit=mentionUnitText(mention),text=stretch.map(run=>run.text).join("");
+  const stretch=nodes.slice(index,end) as Run[],unit=mention?mentionUnitText(mention):source!,text=stretch.map(run=>run.text).join("");
   if(text.length%unit.length!==0||text!==unit.repeat(text.length/unit.length)){for(const node of stretch)out.push({kind:"node",node});index=end;continue;}
   let pieces:Run[]=[],filled=0;
   for(const run of stretch){
-   const formats=run.formats.filter(format=>format.type!==mentionFormat);let rest=run.text;
-   while(rest){const take=Math.min(rest.length,unit.length-filled);pieces.push({...run,text:rest.slice(0,take),formats});rest=rest.slice(take);filled+=take;if(filled===unit.length){out.push({kind:"mention",mention,pieces});pieces=[];filled=0;}}
+   const formats=run.formats.filter(format=>format.type!==first.type);let rest=run.text;
+   while(rest){const take=Math.min(rest.length,unit.length-filled);pieces.push({...run,text:rest.slice(0,take),formats});rest=rest.slice(take);filled+=take;if(filled===unit.length){out.push(mention?{kind:"mention",mention,pieces}:{kind:"math",source:source!,pieces});pieces=[];filled=0;}}
   }
   index=end;
  }

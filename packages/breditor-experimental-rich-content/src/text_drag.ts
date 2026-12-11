@@ -152,7 +152,7 @@ export function richTextDropPoint(surface:HTMLElement,x:number,y:number):Located
  else{const range=d.caretRangeFromPoint?.(x,y);if(range){node=range.startContainer;offset=range.startOffset;}}
  if(!node||!surface.contains(node))return null;
  let element=node.nodeType===1?node as Element:node.parentElement;
- const chip=element?.closest<HTMLElement>("[data-mention-id]");
+ const chip=element?.closest<HTMLElement>("[data-mention-id],[data-inline-math-rendered]");
  if(chip&&surface.contains(chip)&&chip.parentNode){
   const box=chip.getBoundingClientRect(),after=x>box.left+box.width/2;
   node=chip.parentNode;offset=Array.prototype.indexOf.call(node.childNodes,chip)+(after?1:0);element=chip.parentElement;

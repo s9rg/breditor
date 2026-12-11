@@ -223,7 +223,7 @@ export class DocxWriter {
   inline(nodes:readonly JsonNode[]):string {
     for(const n of nodes)checkNode(n);
     const pieces:{text:string;formats:Literal[];pageBreak?:true}[]=[];
-    for(const unit of mentionUnits(nodes as never)){
+    for(const unit of mentionUnits(nodes as never,{math:false})){
       if(unit.kind==="mention"){this.losses.add("mention-entity");for(const run of unit.pieces){this.#visit();pieces.push({text:run.text,formats:run.formats as Literal[]});}continue;}
       const n=unit.node as JsonNode;this.#visit();
       if(n.kind==="text"){pieces.push({text:n.text,formats:n.formats});continue;}
