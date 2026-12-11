@@ -273,3 +273,7 @@ V1–V5 documents cannot carry it.
   Firefox and WebKit. It covers keyboard typing and refusal with toolbar state,
   Backspace at a boundary, Tab/Shift+Tab order and focus leaving at the end,
   field paste versus refused mixed paste, and Undo/Redo authorization.
+- `docs/archive/qualification/2026-12-11-restricted-editing-final.json`: the
+  final qualification after the slice 9 review fixes (#700). Local block-region
+  and inline-range specs pass 18 of 18, and the shared spec on the installed
+  production package passes 24 of 24, in Chromium, Firefox and WebKit.

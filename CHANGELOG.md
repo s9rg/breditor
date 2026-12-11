@@ -6,6 +6,9 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Restricted editing, including V6 inline editable ranges, passes its final
+  qualification in Chromium, Firefox and WebKit, both locally and through the
+  installed shared SDK. [Restricted editing](docs/RESTRICTED_EDITING.md)
 - Rich V6 keeps HTML comments. A comment between blocks becomes a block
   comment, admitted wherever a horizontal rule is, and a comment inside text
   becomes an inline comment on the character before it (or after it, at the
