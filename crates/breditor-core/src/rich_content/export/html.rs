@@ -510,6 +510,8 @@ impl<'a> HtmlWriter<'a> {
             }
             // V6: a contents block lists the current headings up to its `max-level`.
             "breditor/table-of-contents" => self.contents(node)?,
+            // V6 slice 12: links, media elements, code blocks or the sanitized snippet.
+            "breditor/embed" => self.embed(node)?,
             "breditor/bullet-list" => {
                 // A stored V6 marker always wins; otherwise the derived depth cycle.
                 let stored = node.property("bullet-style");
@@ -607,6 +609,150 @@ impl<'a> HtmlWriter<'a> {
         })
     }
 
+    /// The host URL of a media asset binding `{prefix}asset-id`/`{prefix}asset-generation`, through
+    /// the image URL policy (`None` without a policy, binding or canonical URL).
+    fn media_url(&self, node: &Element, prefix: &str) -> Option<String> {
+        let images = self.images?;
+        let asset = node.property(&format!("{prefix}asset-id"))?.as_str()?;
+        let generation = node.property(&format!("{prefix}asset-generation"))?.as_str()?;
+        images(asset, generation)
+            .filter(|url| crate::rich_content::RichLinkPolicy::SafeLinkV1.admits_new(url))
+    }
+    /// One embed (`data-breditor-embed` names its kind; `title` follows when stored).
+    #[allow(clippy::too_many_lines)] // One arm per closed kind, in `#embed` order.
+    fn embed(&mut self, node: &Element) -> Outcome<String> {
+        let string = |name: &str| node.property(name).and_then(Value::as_str);
+        let Some(kind) = string("embed-kind") else {
+            return fail(RichExportErrorCode::NativeAdmission);
+        };
+        let title = string("title");
+        let mut attributes = format!(" data-breditor-embed=\"{}\"", a(kind)?);
+        if let Some(title) = title {
+            let _ = write!(attributes, " title=\"{}\"", a(title)?);
+        }
+        let size = match (
+            integer_in(node.property("width"), 1, 4096),
+            integer_in(node.property("height"), 1, 4096),
+        ) {
+            (Some(width), Some(height)) => Some((width, height)),
+            _ => None,
+        };
+        let source = || string("source").map(t).transpose();
+        Ok(match kind {
+            "video" if string("provider").is_some() => {
+                let (Some(provider), Some(media), Some(id)) =
+                    (string("provider"), string("provider-media"), string("provider-id"))
+                else {
+                    return fail(RichExportErrorCode::NativeAdmission);
+                };
+                let start = integer_in(
+                    node.property("start"),
+                    1,
+                    crate::rich_content::RICH_EMBED_MAX_START,
+                );
+                let Some(url) =
+                    crate::rich_content::rich_embed_provider_url(provider, media, id, start)
+                else {
+                    return fail(RichExportErrorCode::NativeAdmission);
+                };
+                let _ = write!(
+                    attributes,
+                    " data-provider=\"{}\" data-provider-media=\"{}\" data-provider-id=\"{}\"",
+                    a(provider)?,
+                    a(media)?,
+                    a(id)?
+                );
+                if let Some(start) = start {
+                    let _ = write!(attributes, " data-start=\"{start}\"");
+                }
+                if node.property("privacy") == Some(&Value::Bool(true)) {
+                    attributes.push_str(" data-privacy=\"\"");
+                }
+                if let Some((width, height)) = size {
+                    let _ = write!(attributes, " data-width=\"{width}\" data-height=\"{height}\"");
+                }
+                let label = t(title.unwrap_or(&url))?;
+                format!("<figure{attributes}><a href=\"{}\">{label}</a></figure>", a(&url)?)
+            }
+            "video" | "audio" => {
+                let video = kind == "video";
+                for prefix in ["", "poster-", "captions-"] {
+                    for field in ["asset-id", "asset-generation"] {
+                        if let Some(value) = string(&format!("{prefix}{field}")) {
+                            let _ = write!(attributes, " data-{prefix}{field}=\"{}\"", a(value)?);
+                        }
+                    }
+                }
+                let language = string("captions-language");
+                if let Some(language) = language {
+                    let _ = write!(attributes, " data-captions-language=\"{}\"", a(language)?);
+                }
+                attributes.push_str(" controls");
+                let src = self.media_url(node, "");
+                match &src {
+                    Some(src) => {
+                        let _ = write!(attributes, " src=\"{}\"", a(src)?);
+                    }
+                    None => self.budget.loss("media-reference"),
+                }
+                if video {
+                    if string("poster-asset-id").is_some() {
+                        match self.media_url(node, "poster-") {
+                            Some(poster) => {
+                                let _ = write!(attributes, " poster=\"{}\"", a(&poster)?);
+                            }
+                            None => self.budget.loss("media-reference"),
+                        }
+                    }
+                    if let Some((width, height)) = size {
+                        let _ = write!(attributes, " width=\"{width}\" height=\"{height}\"");
+                    }
+                }
+                let track = match (language, self.media_url(node, "captions-")) {
+                    (Some(language), Some(track)) => format!(
+                        "<track kind=\"captions\" srclang=\"{}\" src=\"{}\">",
+                        a(language)?,
+                        a(&track)?
+                    ),
+                    (Some(_), None) => {
+                        self.budget.loss("media-reference");
+                        String::new()
+                    }
+                    _ => String::new(),
+                };
+                let element = if video { "video" } else { "audio" };
+                format!("<{element}{attributes}>{track}</{element}>")
+            }
+            "iframe" => {
+                let (Some(url), Some(title)) = (string("url"), title) else {
+                    return fail(RichExportErrorCode::NativeAdmission);
+                };
+                let _ = write!(attributes, " data-url=\"{}\"", a(url)?);
+                if let Some((width, height)) = size {
+                    let _ = write!(attributes, " data-width=\"{width}\" data-height=\"{height}\"");
+                }
+                format!("<figure{attributes}><a href=\"{}\">{}</a></figure>", a(url)?, t(title)?)
+            }
+            "math" | "mermaid" => {
+                let Some(text) = source()? else {
+                    return fail(RichExportErrorCode::NativeAdmission);
+                };
+                let language = if kind == "math" { "latex" } else { "mermaid" };
+                format!("<pre{attributes}><code class=\"language-{language}\">{text}</code></pre>")
+            }
+            "html" => {
+                // Stored snippets are already in the canonical sanitized subset.
+                let Some(snippet) = string("source") else {
+                    return fail(RichExportErrorCode::NativeAdmission);
+                };
+                if !crate::rich_content::rich_embed_html_snippet::admitted(snippet) {
+                    return fail(RichExportErrorCode::NativeAdmission);
+                }
+                format!("<div{attributes}>{snippet}</div>")
+            }
+            _ => return fail(RichExportErrorCode::NativeAdmission),
+        })
+    }
     /// `imageUrl` without its loss: the host policy's URL for the image's asset binding, kept only
     /// when it is already its own canonical `safeLinkV1` form (TypeScript `safeUrl` would canonicalize
     /// a non-canonical URL; this port treats it as no URL). No policy reads no property at all.

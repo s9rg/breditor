@@ -1,0 +1,22 @@
+{
+  "format": "breditor/captured-clipboard",
+  "formatVersion": 1,
+  "producer": {
+    "application": "notion",
+    "version": "web",
+    "platform": "macos",
+    "os": "macOS 26.6.2",
+    "method": "Notion web app in a Chromium 156 browser (signed-in owner account): a new private throwaway page typed by hand (paragraph with bold and italic, to-do blocks with one checked and one nested); select all blocks; copy; pasteboard HTML and text flavors (Notion's private block flavors are not recorded)"
+  },
+  "source": "hand-typed throwaway Notion page (deleted after capture)",
+  "capturedAt": "2026-12-11",
+  "types": [
+    "HTML",
+    "utf8",
+    "ut16",
+    "string",
+    "Unicode text"
+  ],
+  "html": "<meta charset='utf-8'><p>Plain text with <strong>bold</strong> and <em>italic</em> words.</p>\n<ul>\n<li>[ ]  Open task</li>\n<li>[x]  Finished task\n<ul>\n<li>[ ]  Nested task with <strong>bold</strong></li>\n</ul>\n</li>\n</ul>\n<!-- notionvc: ddfd6824-e007-4d7e-8b2b-cd61ff0234b5 -->",
+  "text": "Plain text with **bold** and *italic* words.\r\r- [ ]  Open task\r- [x]  Finished task\r    - [ ]  Nested task with **bold**"
+}

@@ -56,6 +56,22 @@ fn paired(properties: &mut Map<String, Value>, names: &[&str], removes: Vec<Stri
     }
 }
 
+/// V6 slice 12: an embed's fields are one atomic register (`set_embed` replaces it whole).
+fn embed_fields(
+    effects: &LoroMap,
+    kind: &str,
+    properties: &mut Map<String, Value>,
+    stamp: Stamp,
+) -> Result<(), Error> {
+    if kind == "breditor/embed" {
+        let keys: Vec<String> = properties.keys().cloned().collect();
+        let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+        let patch = paired(properties, &keys, vec![]);
+        crate::register::write(effects, "embed", stamp, serde_json::to_string(&patch)?.into())?;
+    }
+    Ok(())
+}
+
 fn text_properties(
     doc: &LoroDoc,
     effects: &LoroMap,
@@ -146,6 +162,7 @@ fn element(
             }
         }
     }
+    embed_fields(&effects, kind, &mut properties, stamp)?;
     text_properties(doc, &effects, kind, &mut properties, stamp)?;
     if let Some(columns) = properties.remove("breditor/columns") {
         seed_columns(doc, &block, &columns, stamp)?;

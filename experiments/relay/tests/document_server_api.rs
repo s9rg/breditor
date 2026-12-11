@@ -3887,3 +3887,161 @@ async fn members_are_listed_to_members_and_only_the_owner_changes_roles_and_revo
     }
     Ok(())
 }
+
+async fn connect_with(
+    address: SocketAddr,
+    room: &str,
+    accounts: &Accounts,
+    principal: &str,
+    capabilities: &[&str],
+) -> Result<(Socket, Value)> {
+    let mut request = format!("ws://{address}/rooms/{room}/ws").into_client_request()?;
+    request.headers_mut().insert("origin", ORIGIN.parse()?);
+    let (mut socket, _) = tokio_tungstenite::connect_async(request).await?;
+    let reply = self::request(
+        &mut socket,
+        "auth",
+        json!({"kind":"authenticate","principal":principal,"token":accounts.token(principal),
+            "capabilities":capabilities}),
+    )
+    .await?;
+    Ok((socket, reply))
+}
+/// The next pushed `rootSetManifestChanged` state, skipping unrelated pushes.
+async fn manifest_push(socket: &mut Socket) -> Result<Value> {
+    loop {
+        let message = next(socket).await?;
+        if message["result"]["kind"] == "rootSetManifestChanged" {
+            return Ok(message["result"]["state"].clone());
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn root_set_manifest_is_negotiated_role_checked_and_pushed_to_every_subscriber() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let server = DocumentServer::open(
+        &directory.0,
+        Authentication::from_json(&accounts.json)?,
+        DocumentServerConfiguration::from_json(&api_config(&json!({})).to_string())?,
+    )?;
+    let (address, stop, served) = serve_stoppable(&server).await?;
+    let client = Client { address, accounts: &accounts };
+    let (status, created) =
+        client.call("POST", "/documents/v1/rooms", "alice", &create_body("set", false)?).await?;
+    assert_eq!(status, 201, "{created}");
+    server.with_room("set", |room| room.grant("alice", "bob", Some(Role::Editor))).await?;
+    server.with_room("set", |room| room.grant("alice", "mallory", Some(Role::Reader))).await?;
+
+    let capability = ["rootSetManifestV1"];
+    let (mut alice, reply) = connect_with(address, "set", &accounts, "alice", &capability).await?;
+    assert_eq!(payload(&reply)["kind"], "authenticated", "{reply}");
+    assert_eq!(payload(&reply)["rootSetManifest"], Value::Null);
+    let (mut bob, _) = connect_with(address, "set", &accounts, "bob", &capability).await?;
+    let (mut reader, _) = connect_with(address, "set", &accounts, "mallory", &capability).await?;
+    // Without the capability the requests are refused, and nothing is pushed.
+    let (mut plain, reply) = connect_with(address, "set", &accounts, "bob", &[]).await?;
+    assert!(payload(&reply).get("rootSetManifest").is_none());
+    let refused = request(&mut plain, "r", json!({"kind":"rootSetManifestRead"})).await?;
+    assert_eq!(payload(&refused)["code"], "invalid_request");
+
+    // Only the owner enables; every subscriber is told.
+    let denied =
+        request(&mut bob, "e", json!({"kind":"rootSetManifestEnable","set":"report"})).await?;
+    assert_eq!(payload(&denied)["code"], "permission_denied");
+    let enabled =
+        request(&mut alice, "e", json!({"kind":"rootSetManifestEnable","set":"report"})).await?;
+    let state = &payload(&enabled)["state"];
+    assert_eq!(state["manifest"]["descriptor"]["format"], "breditor/relay-root-set-manifest");
+    assert_eq!(state["canEdit"], true);
+    let binding = state["manifest"]["descriptor"]["binding"].clone();
+    let pushed = manifest_push(&mut reader).await?;
+    assert_eq!(pushed["canEdit"], false);
+
+    // An editor's change is applied once and pushed; payload authority fields are refused.
+    let add = json!({"kind":"add","root":"header","label":"Header","after":null});
+    // An undecodable envelope is answered without an id.
+    let forged = json!({"format":"breditor/relay","formatVersion":1,"id":"f","request":{
+        "kind":"rootSetManifestApply","binding":binding,"operation":add,"principal":"alice"}});
+    bob.send(Message::Text(forged.to_string().into())).await?;
+    let refused = loop {
+        let message = next(&mut bob).await?;
+        if message["result"]["kind"] == "error" {
+            break message;
+        }
+    };
+    assert_eq!(
+        (refused["id"].clone(), &payload(&refused)["code"]),
+        (Value::Null, &json!("invalid_request"))
+    );
+    let applied = request(
+        &mut bob,
+        "a",
+        json!({"kind":"rootSetManifestApply","binding":binding,
+        "operation":add}),
+    )
+    .await?;
+    assert_eq!(payload(&applied)["admission"]["applied"], true, "{applied}");
+    let seen = loop {
+        let pushed = manifest_push(&mut alice).await?;
+        if pushed["manifest"]["roots"].as_array().is_some_and(|roots| !roots.is_empty()) {
+            break pushed;
+        }
+    };
+    assert_eq!(seen["manifest"]["roots"][0]["root"], "header");
+    assert_eq!(seen["manifest"]["roots"][0]["label"], "Header");
+    let repeat = request(
+        &mut bob,
+        "b",
+        json!({"kind":"rootSetManifestApply","binding":binding,
+        "operation":add}),
+    )
+    .await?;
+    assert_eq!(payload(&repeat)["admission"]["applied"], false);
+
+    // A reader reads but cannot change it; a limit violation is an invalid request.
+    let denied = request(
+        &mut reader,
+        "d",
+        json!({"kind":"rootSetManifestApply",
+        "binding":binding,"operation":{"kind":"add","root":"body"}}),
+    )
+    .await?;
+    assert_eq!(payload(&denied)["code"], "permission_denied");
+    let read = request(&mut reader, "r", json!({"kind":"rootSetManifestRead"})).await?;
+    assert_eq!(payload(&read)["state"]["manifest"]["roots"][0]["root"], "header");
+    let invalid = request(
+        &mut bob,
+        "i",
+        json!({"kind":"rootSetManifestApply","binding":binding,
+        "operation":{"kind":"add","root":"body","label":"x".repeat(257)}}),
+    )
+    .await?;
+    assert_eq!(payload(&invalid)["code"], "invalid_request");
+
+    // A room change wakes every socket: an ordinary one gets a document catchup, a socket that
+    // negotiated only the manifest gets its manifest push and no catchup.
+    server.with_room("set", |room| room.grant("alice", "carol", Some(Role::Reader))).await?;
+    let mut ordinary = next(&mut plain).await?;
+    while ordinary["result"]["kind"] != "catchup" {
+        ordinary = next(&mut plain).await?;
+    }
+    loop {
+        let message = next(&mut alice).await?;
+        assert_ne!(message["result"]["kind"], "catchup", "manifest-only socket got a catchup");
+        if message["result"]["kind"] == "rootSetManifestChanged" {
+            break;
+        }
+    }
+
+    // The change is durable: a reopened server serves the same manifest.
+    drop((alice, bob, reader, plain));
+    let expected = server.with_room("set", |room| room.root_set_manifest("alice")).await?;
+    drop(server);
+    let _ = stop.send(());
+    served.await??;
+    let reopened = reopen(&directory, &accounts, &api_config(&json!({}))).await?;
+    assert_eq!(reopened.with_room("set", |room| room.root_set_manifest("alice")).await?, expected);
+    Ok(())
+}

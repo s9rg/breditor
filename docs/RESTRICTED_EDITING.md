@@ -228,7 +228,11 @@ V1–V5 documents cannot carry it.
   changes protected text is refused whole, as for block regions.
 - Copies and exports omit the mark: it is a permission anchor, not content.
 - The relay judges the same complete effect, so restricted accounts cannot
-  touch protected text around a span whatever their client does.
+  touch protected text around a span whatever their client does. The owner
+  assigns `ranges` through the same per-account policy (`RestrictEditingV1`),
+  which is replayed after a restart with its ranges. A raw insert at a span's
+  start offset lands outside the span and is refused; editors produce an
+  inward-extending insert instead.
 
 ## Tests
 
@@ -241,6 +245,15 @@ V1–V5 documents cannot carry it.
   assignment, member reads, owner and service-principal refusals and strict
   policy validation over HTTP.
 
+- `experiments/relay/tests/restricted_room.rs`
+  (`inline_editable_ranges_are_room_authority_for_clients_without_a_local_policy`):
+  a V6 room with two spans checks the following:
+  - an invalid range id is refused, and the canonical policy keeps `ranges`;
+  - an edit inside the granted span is admitted and keeps its mark;
+  - protected text, the ungranted span, emptying the granted span, and a mixed
+    group are each refused whole, from a client without a local policy;
+  - the policy replays after a restart;
+  - granting the second span admits an edit inside it.
 - `crates/breditor-core/tests/rich_restricted_editing.rs` (9 tests). Typing,
   hard breaks and deletion; cross-region selections; Enter, Backspace and move
   at boundaries, with container versus leaf regions and region-root properties;

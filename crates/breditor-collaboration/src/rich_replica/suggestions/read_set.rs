@@ -493,6 +493,10 @@ impl<'a> ReadSet<'a> {
             | Command::SetDocumentTitle(_) => self.children(None)?,
             Command::DeletePageBreak(value) => self.placed(&value.block)?,
             Command::DeleteTableOfContents(value) => self.placed(&value.block)?,
+            Command::InsertEmbed(value) => self.children(value.parent.as_deref())?,
+            // A replacement writes the embed's whole field set as one register.
+            Command::SetEmbed(value) => self.property(&value.block, "breditor/embed-kind")?,
+            Command::DeleteEmbed(value) => self.placed(&value.block)?,
             Command::AddTableCaption(value) => self.table_shape(&value.block)?,
             Command::RemoveTableCaption(value) => self.table_shape(&value.block)?,
         }

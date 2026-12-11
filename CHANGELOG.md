@@ -6,6 +6,52 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- The reference relay is proven to enforce V6 inline editable ranges as room
+  authority: a restricted account may edit inside its granted spans and nothing
+  around them, even from a client without a local policy.
+  [Restricted editing](docs/RESTRICTED_EDITING.md)
+- `SharedRootSetManifestClient` follows a shared multi-root set's relay
+  manifest: it reports live and detached roots, labels, attributes and whether
+  you may edit them, and adds, removes, moves and relabels roots. An older relay
+  is reported as `unsupported`.
+  [Root-set manifest](docs/ROOT_SET_MANIFEST.md#browser-client)
+- The HTML snippet sanitizer takes its allowlist as a policy object (Rust
+  `RichHtmlPolicy` / `rich_html_admitted`, `@breditor/experimental-rich-content`
+  `RichHtmlPolicy` / `richEmbedHtmlPolicy`, interchange `HtmlPolicy`), so rich
+  language V6 slice 17 (General HTML Support) reuses it. The embed policy is the
+  default and admits and serializes exactly what it did.
+- The reference relay replicates a shared multi-root set's membership through a
+  root-set manifest record (capability `rootSetManifestV1`). The owner enables
+  it, editors add, remove, move and relabel roots, and readers read it and get
+  pushes. Membership is add-wins; order, labels and attributes are
+  last-writer-wins. Older relays refuse to open a room that has one.
+  [Root-set manifest](docs/ROOT_SET_MANIFEST.md)
+- HTML paste now understands real Google Docs and Notion clipboards. Google
+  Docs checklists copied from an account in any UI language keep their
+  checkboxes as task state instead of pasting the box image's translated alt
+  text ("checked", "установлен") as an extra paragraph. Notion to-dos, which
+  Notion's clipboard writes as bullets starting `[ ]` or `[x]`, paste as task
+  items with their checked state and nesting (other HTML keeps such text as
+  typed). A numbered list whose items each
+  carry the same lettered or roman `list-style-type` (as Google Docs writes a
+  sublevel) keeps that style. Captured Google Docs and Notion clipboards and a
+  DOCX saved by Google Docs are now part of the interchange fixtures.
+- Rich language V6 embeds (slice 12a): an atomic `breditor/embed` block, wherever
+  a horizontal rule is admitted, holds a YouTube, Vimeo or Twitch video (start
+  time, YouTube privacy mode, size), a host asset video (poster, captions) or
+  audio, a titled `https:` iframe, LaTeX, Mermaid, or an HTML snippet in a
+  canonical inert subset, all checked by one native value law. Local
+  `insertEmbed` / `setEmbed` / `deleteEmbed` and shared `insert_embed` /
+  `set_embed` / `delete_embed` (one register per field set) are one Undo step
+  each; descriptors carry `embedVersion: 1`. Rendering is inert until the host
+  opts in per kind with `RenderOptions.embeds` (sandboxed provider and origin
+  allow-listed iframes, media URLs, math and Mermaid renderers, HTML). New
+  **Media embed**, **Equation**, **Diagram** and **HTML snippet** controls on
+  the V6 toolbars. HTML export and import (byte-identical native exporter),
+  Markdown math and Mermaid fences, DOCX/ODT text stand-ins, the static
+  renderer, the interchange `resolveMedia` option and the `media-reference`
+  notice.
+
 - Restricted editing can open inline exceptions in rich V6 documents. The new
   `breditor/editable-range` format marks a span by `range-id`, and
   `setRestrictedEditing({editable, ranges})` names spans next to block regions.

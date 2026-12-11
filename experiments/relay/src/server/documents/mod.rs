@@ -565,6 +565,7 @@ impl DocumentServer {
         entry.host.notify_review();
         entry.host.notify_document_versions();
         entry.host.notify_document_suggestions();
+        entry.host.notify_root_set_manifest();
         result
     }
     /// Tell every live room socket to recheck its identity now. Call it after revoking a subject,
@@ -1214,6 +1215,7 @@ async fn service_access(
     );
     entry.host.notify();
     entry.host.notify_document_suggestions();
+    entry.host.notify_root_set_manifest();
     reply(StatusCode::OK, &json!({"kind":"serviceAccess","editor":request.editor}))
 }
 
@@ -1311,6 +1313,7 @@ async fn set_member_role(
                     // Finish the durable change and wake sockets even if the caller left.
                     host.notify();
                     host.notify_document_suggestions();
+                    host.notify_root_set_manifest();
                 }
                 Ok(MemberChange::Done(room.owner().to_owned(), room.members(&principal)?))
             })

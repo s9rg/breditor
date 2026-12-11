@@ -213,6 +213,17 @@ pub(crate) enum Event {
         principal: String,
         policy: Option<String>,
     },
+    /// Owner activation of the root-set manifest this room hosts (`root_set_manifest`).
+    EnableRootSetManifestV1 {
+        actor: String,
+        binding: String,
+        set: String,
+    },
+    /// One editor's manifest operation, appended only when it changed the manifest.
+    ApplyRootSetManifestV1 {
+        principal: String,
+        operation: crate::RootSetManifestOperation,
+    },
 }
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

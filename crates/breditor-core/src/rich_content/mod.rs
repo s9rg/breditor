@@ -22,16 +22,19 @@ pub(crate) mod details;
 pub(crate) mod document_title;
 mod drafts;
 pub(crate) mod editable_range;
+pub(crate) mod embed;
 mod export;
 mod flow_position;
 mod footnote_v1;
 mod general_range_ids;
 mod grid_destination;
+pub(crate) mod html_policy;
 mod identity;
 mod image_binding;
 mod image_draft;
 pub(crate) mod image_link;
 mod inline_format_state;
+pub(crate) mod inline_math;
 mod input_rules;
 mod limits;
 mod list_draft;
@@ -112,6 +115,13 @@ pub use drafts::{RichBlockDraft, RichDraftError, TableCellDraft, TableColumnDraf
 pub use editable_range::{
     RICH_EDITABLE_RANGE_FORMAT, RICH_EDITABLE_RANGE_ID_MAX_BYTES, RICH_EDITABLE_RANGE_ID_PROPERTY,
 };
+pub use embed::{
+    RICH_EMBED_KIND, RICH_EMBED_MATH_BYTES, RICH_EMBED_MAX_START, RICH_EMBED_SOURCE_BYTES,
+    RICH_EMBED_TITLE_BYTES, RICH_EMBED_URL_BYTES, RichEmbedError, RichEmbedFields, RichEmbedKind,
+    html_snippet as rich_embed_html_snippet, iframe_url_admitted as rich_embed_iframe_url_admitted,
+    provider_id_admitted as rich_embed_provider_id_admitted,
+    provider_url as rich_embed_provider_url,
+};
 pub use export::{
     ImageUrls as RichExportImageUrls, RICH_EXPORT_HTML_CONTRACT, RICH_EXPORT_MARKDOWN_CONTRACT,
     RichExportErrorCode, RichExportFailure, RichExportLoss, RichExportLossEffect,
@@ -125,12 +135,20 @@ pub use footnote_v1::{
     RichFootnoteError, footnote_extension_v1,
 };
 pub use general_range_ids::allocate_general_range_paragraphs;
+pub use html_policy::{
+    RICH_EMBED_HTML_POLICY, RichHtmlPolicy, admitted as rich_html_admitted,
+    embed_attribute_admitted as rich_embed_html_attribute_admitted,
+};
 pub use image_draft::ImageDraft;
 pub use image_link::{
     RICH_IMAGE_LINK_HREF_MAX_BYTES, RichImageHref, RichImageLink, RichImageLinkError,
 };
 pub use inline_format_state::{
     RichInlineFormatState, RichInlineFormatStateError, inspect_inline_format,
+};
+pub use inline_math::{
+    RICH_INLINE_MATH_FORMAT, RICH_INLINE_MATH_SOURCE_BYTES, RICH_INLINE_MATH_SOURCE_PROPERTY,
+    inline_math_source_admitted as rich_inline_math_source_admitted,
 };
 pub use input_rules::{
     RICH_INPUT_RULE_MAX_RUNS, RICH_INPUT_RULE_WINDOW_UTF16, RICH_MARKDOWN_INLINE_DELIMITERS,

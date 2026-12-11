@@ -28,6 +28,7 @@ import {legalListMarkersWith,richLegalListStyles,explicitBulletListMarker,isList
 import {richTaskCheckLabel} from "@breditor/experimental-rich-content/rendering";
 import {pageBreakAttributes,richPrintStyles,resolveRichPrintLayout,richUiStringsEn,type RichPrintOptions,type RichPrintLayout} from "@breditor/experimental-rich-content/rendering";
 import {headingHierarchy,richTableOfContentsClass,type HeadingBranch} from "@breditor/experimental-rich-content/rendering";
+import {embedFieldsAdmitted,providerUrl} from "@breditor/experimental-rich-content/rendering";
 import {CodeSyntaxBudget,codeSyntaxPalette} from "@breditor/experimental-rich-content/rendering";
 
 /** Immutable image binding handed to the host resolver; mirrors the live `AssetBinding`. */
@@ -55,7 +56,8 @@ export interface StaticRenderOptions {
   * Synchronous host asset lookup. Returned URLs pass the static image URL policy:
   * canonical credential-free http(s), a root-relative path, or a bounded base64
   * `data:image/(png|jpeg|gif|webp|avif)` URL. Anything else leaves the image unresolved.
-  * Promises are not awaited; SSR output must be synchronous.
+  * Promises are not awaited; SSR output must be synchronous. Rich V6 embed media (video, audio, poster and
+  * captions) resolve through it too, with `image` set to the embed's block id.
   */
  resolveAsset?:(binding:StaticAssetBinding)=>string|undefined|null;
  /** `"error"` (default) throws on unknown node types or inline format kinds; `"skip"` omits and reports them. */
@@ -241,6 +243,8 @@ export const staticInlineCatalogV1:readonly BrowserProfileFormatDescriptor[]=Obj
 const LANGUAGE="breditor/text-language",LANGUAGE_TAG="breditor/language-tag";
 /** Rich V6 explicit run direction (Rust `text_direction.rs`): 1 ltr, 2 rtl. */
 const DIRECTION="breditor/text-direction",DIRECTION_PROPERTY="breditor/direction";
+/** Rich V6 inline math (Rust `inline_math.rs`): shown as its LaTeX source text, like the live baseline. */
+const INLINE_MATH="breditor/inline-math",INLINE_MATH_SOURCE="breditor/math-source";
 /**
  * @internal Standard inline V1 catalog plus the rich V4 `breditor/text-language` format and the rich V6
  * `breditor/text-direction` format (older documents never carry it, so their output is unchanged).
@@ -248,6 +252,7 @@ const DIRECTION="breditor/text-direction",DIRECTION_PROPERTY="breditor/direction
 export const staticInlineCatalogV4:readonly BrowserProfileFormatDescriptor[]=Object.freeze([...staticInlineCatalogV1,
  {kind:LANGUAGE,revision:1,properties:[{name:LANGUAGE_TAG,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:2,maximumUtf8Bytes:35}}]},
  {kind:DIRECTION,revision:1,properties:[{name:DIRECTION_PROPERTY,presence:"required",valueType:integerType(1,2)}]},
+ {kind:INLINE_MATH,revision:1,properties:[{name:INLINE_MATH_SOURCE,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:1024}}]},
 ] as BrowserProfileFormatDescriptor[]);
 const free:readonly [string,InlineFormatRenderRecipe["element"]][]=[[K.strong,"strong"],[K.italic,"em"],[K.underline,"u"],[K.strike,"s"],[K.code,"code"],[K.subscript,"sub"],[K.superscript,"sup"]];
 /** @internal Outer-to-inner recipes, identical to the live standard inline V1 presentation. */
@@ -264,7 +269,7 @@ export const staticInlineRecipesV1:readonly InlineFormatRenderRecipe[]=compileIn
  * over a V4 catalog: V1 recipes plus `<span class="breditor-text-language" lang="…">`. A V1–V3
  * document never carries the language format, so its output is unchanged.
  */
-export const staticInlineRecipesV4:readonly InlineFormatRenderRecipe[]=compileInlineFormatRecipes(staticInlineCatalogV4,createInlineFormatRenderManifest({recipes:[
+export const staticInlineRecipesV4:readonly InlineFormatRenderRecipe[]=compileInlineFormatRecipes(staticInlineCatalogV4.filter(format=>format.kind!==INLINE_MATH),createInlineFormatRenderManifest({recipes:[
  ...free.map(([formatKind,element])=>({formatKind,element})),
  {formatKind:K.link,element:"a",classes:["breditor-link"],before:[...Object.values(K).filter(kind=>kind!==K.link),LANGUAGE,DIRECTION],attributes:{kind:"safeLinkV1",hrefProperty:P.href,openInNewWindowProperty:P.newWindow}},
  {formatKind:K.textColor,element:"span",classes:["breditor-inline-text-color"],attributes:{kind:"safeRgb24V1",propertyName:P.rgb24,channel:"text"}},
@@ -327,7 +332,9 @@ const bulletTypes=["disc","circle","square"] as const;
  * image-link properties, collapsible sections (`breditor/details`, Rust `details.rs`), table
  * captions (one trailing `breditor/paragraph` after a table's rows, Rust `table_caption.rs`) and
  * page breaks (`breditor/page-break`, document root only, Rust `page_break.rs`). */
-const flowKinds=["paragraph","heading","bullet-list","ordered-list","image","blockquote","code-block","horizontal-rule","task-list","details"].map(local=>`breditor/${local}`);
+const flowKinds=["paragraph","heading","bullet-list","ordered-list","image","blockquote","code-block","horizontal-rule","task-list","details","embed"].map(local=>`breditor/${local}`);
+/** Rich V6 slice 12 embed fields (Rust `embed.rs`); values are checked by the shared embed law. */
+const embedProperties=["embed-kind","title","provider","provider-media","provider-id","start","privacy","asset-id","asset-generation","poster-asset-id","poster-asset-generation","captions-asset-id","captions-asset-generation","captions-language","url","width","height","source"];
 /** V4: at most this many sections on any root-to-leaf path (Rust `RICH_DETAILS_MAX_DEPTH`). */
 const MAX_DETAILS_DEPTH=8;
 const flowWithTables=[...flowKinds,"breditor/table"];
@@ -348,6 +355,8 @@ const grammar:Readonly<Record<string,Grammar>>={
  "breditor/blockquote":{children:flowWithTables,minimum:1,required:["block-id"]},
  "breditor/horizontal-rule":{children:"none",minimum:0,maximum:0,required:["block-id"]},
  "breditor/page-break":{children:"none",minimum:0,maximum:0,required:["block-id"]},
+ // Rich V6 slice 12: an atomic embed wherever a horizontal rule is.
+ "breditor/embed":{children:"none",minimum:0,maximum:0,required:["block-id","embed-kind"],optional:embedProperties.slice(1)},
  // Rich V6 slice 11: a root-only atomic contents block with an optional `max-level` 1–6.
  "breditor/table-of-contents":{children:"none",minimum:0,maximum:0,required:["block-id"],optional:["max-level"]},
  "breditor/details":{children:["breditor/details-summary",...flowWithTables],minimum:2,required:["block-id"],optional:["details-open"]},
@@ -628,6 +637,7 @@ class Renderer {
     copy[property.name]=item;
    }
    if(declaration.kind===richMentionFormat&&!mentionOf({type,properties:copy}))this.#fail("format","Format literal property is outside its declared domain",formatPath);
+   if(declaration.kind===INLINE_MATH&&(!String(copy[INLINE_MATH_SOURCE]).trim()||/\p{Cc}/u.test(String(copy[INLINE_MATH_SOURCE]))))this.#fail("format","Format literal property is outside its declared domain",formatPath);
    admitted.push({type,properties:Object.freeze(copy)});
   }
   return Object.freeze({kind:"text",text,formats:Object.freeze(admitted)});
@@ -652,6 +662,11 @@ class Renderer {
    case "breditor/list-item":if(Object.hasOwn(result,"list-item-value"))integer("list-item-value",1,MAX_ORDINAL);break;
    case "breditor/table-of-contents":if(Object.hasOwn(result,"max-level"))integer("max-level",1,6);break;
    case "breditor/task-item":boolean("checked");break;
+   case "breditor/embed":{
+    const fields=Object.fromEntries(Object.entries(result).filter(([name])=>name!=="block-id")) as Record<string,string|number|boolean>;
+    // A stored HTML snippet is never written by this renderer (see `#embed`), so only its size and characters matter.
+    if(!embedFieldsAdmitted(fields,{html:()=>true}))this.#fail("property","Embed fields outside the rich contract",path);break;
+   }
    case "breditor/details":if(Object.hasOwn(result,"details-open")&&result["details-open"]!==true)this.#fail("property","Section open state is only canonical as true",at("details-open"));break;
    case "breditor/code-block":if(Object.hasOwn(result,"language")&&(typeof result["language"]!=="string"||!codeLanguage.test(result["language"])))this.#fail("property","Invalid code language token",at("language"));break;
    case "breditor/table-row":id("row-id");break;
@@ -804,7 +819,26 @@ class Renderer {
   let items;
   try{items=groupMentionRuns(runs,rebuild,true);}
   catch{return this.#fail("grammar","Mention text must be whole copies of @ plus its label",node.path);}
-  const mentions=(list:ReturnType<typeof groupMentionRuns<Text>>)=>list.map(item=>{
+  // V6 inline math (no recipe): each stretch of one source is one `span.breditor-inline-math`, as live.
+  const mathSource=(run:Text):string|undefined=>{const value=run.formats.find(format=>format.type===INLINE_MATH)?.properties[INLINE_MATH_SOURCE];return typeof value==="string"?value:undefined;};
+  // One span per unit: a stretch of equal literals is whole copies of the source, split at every copy's end.
+  const mentions=(list:ReturnType<typeof groupMentionRuns<Text>>)=>{
+   let out="",open:string|undefined,filled=0;
+   for(const item of list){
+    const source=item.kind==="run"?mathSource(item.run):undefined;
+    if(source===undefined||item.kind!=="run"){if(open!==undefined)out+="</span>";open=undefined;out+=unit(item);continue;}
+    if(source!==open&&open!==undefined){out+="</span>";open=undefined;}
+    let rest=item.run.text;
+    while(rest){
+     if(open===undefined){out+='<span class="breditor-inline-math" data-inline-math="">';open=source;filled=0;}
+     const take=Math.min(rest.length,Math.max(1,source.length-filled));
+     out+=this.#inline(rebuild(item.run,rest.slice(0,take),item.run.formats));rest=rest.slice(take);filled+=take;
+     if(filled>=source.length){out+="</span>";open=undefined;}
+    }
+   }
+   return open!==undefined?`${out}</span>`:out;
+  };
+  const unit=(item:ReturnType<typeof groupMentionRuns<Text>>[number]):string=>{
    if(item.kind==="run")return this.#inline(item.run);
    let chip=richMentionChipPresentation(item.mention,this.#mentionPresentation);
    // Attribute names are checked again at emission; anything else falls back to the default chip.
@@ -819,7 +853,7 @@ class Renderer {
    // The stored pieces are hidden from screen readers only when the output carries the stylesheet
    // whose `::before` names the chip; a fragment (no stylesheet) keeps them readable.
    return `<span${open}><span ${richMentionTextAttribute}=""${this.#mentionStyles?' aria-hidden="true"':""}>${pieces}</span></span>`;
-  }).join("");
+  };
   // Opt-in ruby extension: group equal annotations; mentions are grouped within each segment.
   const ruby=(list:readonly Text[],grouped?:ReturnType<typeof groupMentionRuns<Text>>)=>{
    if(!list.some(run=>run.formats.some(format=>format.type===richRubyFormat)))return mentions(grouped??groupMentionRuns(list,rebuild));
@@ -869,6 +903,7 @@ class Renderer {
    }
    case "breditor/blockquote":return `<blockquote${this.#blockAttributes(node,false)}>${inner()}</blockquote>`;
    case "breditor/horizontal-rule":return `<hr${this.#blockAttributes(node,false)}>`;
+   case "breditor/embed":return this.#embed(node);
    // V4 page break: the live marker's attributes minus editing affordances (`break-after:page`).
    case "breditor/table-of-contents":{const level=p["max-level"];// A raw tag escaped text can never contain (every `<` in text is escaped), resolved in #body.
     return `<breditor-contents-block data-level="${typeof level==="number"&&Number.isInteger(level)&&level>=1&&level<=6?level:6}"></breditor-contents-block>`;}
@@ -883,6 +918,32 @@ class Renderer {
   }
   // Unreachable: admission only produces grammar types handled above.
   return this.#fail("unknown-node","Unhandled node type",node.path);
+ }
+ /**
+  * V6 embed, inert: provider videos and pages are links (never iframes), asset media resolve through `resolveAsset`
+  * as `<video>`/`<audio controls>`, math and Mermaid keep their source as code, and HTML snippets are not
+  * written (a static page has no host renderer opt-in): their title or an empty marker stands in.
+  */
+ #embed(node:Element):string {
+  const p=node.properties,kind=String(p["embed-kind"]),title=typeof p["title"]==="string"?p["title"]:undefined;
+  const block=this.#ids?` data-rich-block="${escapeHtmlAttribute(String(p["block-id"]))}"`:"";
+  const open=`${block} data-breditor-embed="${escapeHtmlAttribute(kind)}"${title!==undefined?` title="${escapeHtmlAttribute(title)}"`:""}`;
+  const link=(url:string)=>`<a href="${escapeHtmlAttribute(url)}" rel="noopener noreferrer">${escapeHtmlText(title??url)}</a>`;
+  if(kind==="video"&&typeof p["provider"]==="string"){
+   const url=providerUrl(p["provider"],String(p["provider-media"]),String(p["provider-id"]),typeof p["start"]==="number"?p["start"]:undefined)!;
+   return `<figure${open}>${link(url)}</figure>`;
+  }
+  if(kind==="iframe")return `<figure${open}>${link(String(p["url"]))}</figure>`;
+  if(kind==="math"||kind==="mermaid")return `<pre${open}><code class="language-${kind==="math"?"latex":"mermaid"}">${escapeHtmlText(String(p["source"]))}</code></pre>`;
+  if(kind==="html")return `<div${open}>${title!==undefined?escapeHtmlText(title):""}</div>`;
+  const resolve=(prefix:string):string|undefined=>{
+   if(!this.#resolve||typeof p[`${prefix}asset-id`]!=="string")return undefined;
+   try{const value=this.#resolve(Object.freeze({image:String(p["block-id"]),asset:String(p[`${prefix}asset-id`]),generation:String(p[`${prefix}asset-generation`])}));return typeof value==="string"?staticImageUrl(value):undefined;}catch{return undefined;}
+  };
+  const src=resolve(""),poster=kind==="video"?resolve("poster-"):undefined,captions=kind==="video"?resolve("captions-"):undefined;
+  const size=kind==="video"&&typeof p["width"]==="number"?` width="${String(p["width"])}" height="${String(p["height"])}"`:"";
+  const track=captions?`<track kind="captions" srclang="${escapeHtmlAttribute(String(p["captions-language"]))}" src="${escapeHtmlAttribute(captions)}">`:"";
+  return `<${kind}${open} controls=""${src?` src="${escapeHtmlAttribute(src)}"`:""}${poster?` poster="${escapeHtmlAttribute(poster)}"`:""}${size} data-asset-state="${src?"ready":"unresolved"}">${track}${title!==undefined?escapeHtmlText(title):""}</${kind}>`;
  }
  #image(node:Element):string {
   const p=node.properties,binding=Object.freeze({image:String(p["image-id"]),asset:String(p["asset-id"]),generation:String(p["asset-generation"])});

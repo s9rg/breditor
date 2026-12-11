@@ -25,6 +25,7 @@ mod document_title;
 mod drafts;
 mod drop_general_text;
 mod drop_text;
+mod embed;
 mod exit_code_block;
 mod exit_task_item;
 mod flow_direction;
@@ -203,6 +204,9 @@ enum CommandTag {
     DeletePageBreak,
     InsertTableOfContents,
     DeleteTableOfContents,
+    InsertEmbed,
+    SetEmbed,
+    DeleteEmbed,
     SetBookmark,
     RenameBookmark,
     OutdentListItems,

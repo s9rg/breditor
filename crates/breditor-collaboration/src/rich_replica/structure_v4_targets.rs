@@ -54,6 +54,29 @@ pub(super) fn validate(
                 kind(before)?;
             }
         }
+        Command::InsertEmbed(value) => {
+            if !protocol.document_title() {
+                return Err(Error::Contract("shared embed requires model 16"));
+            }
+            if let Some(parent) = &value.parent {
+                kind(parent)?;
+            }
+            if let Some(before) = &value.before {
+                kind(before)?;
+            }
+        }
+        Command::SetEmbed(value) => {
+            if !protocol.document_title() {
+                return Err(Error::Contract("shared embed requires model 16"));
+            }
+            require(&value.block, "breditor/embed")?;
+        }
+        Command::DeleteEmbed(value) => {
+            if !protocol.document_title() {
+                return Err(Error::Contract("shared embed requires model 16"));
+            }
+            require(&value.block, "breditor/embed")?;
+        }
         Command::DeleteTableOfContents(value) => {
             if !protocol.document_title() {
                 return Err(Error::Contract("shared contents block requires model 16"));

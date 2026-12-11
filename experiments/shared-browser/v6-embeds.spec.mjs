@@ -1,0 +1,67 @@
+import {test,expect} from "@playwright/test";
+// Shared rich V6 embeds over two real Rust/Wasm writers (docs/RICH_LANGUAGE_V6.md slice 12a): the shared Equation
+// control publishes one insert_embed that both panes show, a peer's set_embed replaces the fields as one register,
+// the HTML snippet control publishes only the sanitized subset, inline math converges as one unit, and Undo is per
+// writer.
+async function install(page){
+ await page.evaluate(async()=>{
+  const shared=await import("/shared.js"),{createStandardRichInlinePresentationV1}=await import("/rich.js"),tools=window.sharedTools;
+  const configuration={format:"breditor/shared-rich-profile",formatVersion:6,schema:{name:"example/shared-v6-embeds",version:1},extensions:[]};
+  const profile=shared.compileStandardRichSharedProfileV6(tools.wasm,configuration),descriptor=JSON.parse(profile.descriptor_json());
+  const math={type:"breditor/inline-math",properties:{"breditor/math-source":"x^2"}};
+  const node=(type,id,runs)=>({kind:"element",type:`breditor/${type}`,entityId:null,properties:{"breditor/block-id":id},children:runs});
+  const canonical=value=>Array.isArray(value)?value.map(canonical):value!==null&&typeof value==="object"?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
+  const root={kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children:[node("paragraph","lead",[{kind:"text",text:"Lead ",formats:[]},{kind:"text",text:"x^2",formats:[math]}]),node("paragraph","tail",[{kind:"text",text:"Tail",formats:[]}])]};
+  const a=new shared.SharedRichEditor(profile.create(JSON.stringify({format:"breditor/document",formatVersion:2,schema:descriptor.schema,schemaFingerprint:descriptor.schemaFingerprint,root:canonical(root)}),"101"));
+  const b=new shared.SharedRichEditor(profile.join_frame("room","202",a.updateFrame())),errors=[];
+  const presentation=createStandardRichInlinePresentationV1(profile.inline_catalog_json(),undefined,a.linkPolicyVersion());
+  const mount=(core,name)=>shared.mountSharedEditor(document.querySelector(`#${name}`),{core,inlinePresentation:presentation,toolbar:shared.createRichSharedToolbarV6(core,presentation),label:`Writer ${name}`,embeds:{html:true},onError:error=>errors.push(String(error))});
+  const da=mount(a,"a"),db=mount(b,"b");
+  const synchronize=async()=>{const x=a.updateFrame(),y=b.updateFrame();await Promise.all([a.receiveFrame(y),b.receiveFrame(x)]);if(a.documentJson()!==b.documentJson())throw Error("replicas differ");};
+  const children=core=>JSON.parse(core.documentJson()).root.children;
+  window.fired=0;
+  window.v6={a,b,da,db,errors,synchronize,children};
+ });
+}
+test.beforeEach(async({page})=>{await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");await install(page);});
+
+test("the shared Equation control publishes one embed both panes show; a peer edit replaces its fields",async({page})=>{
+ expect(await page.evaluate(()=>[window.v6.a.supportsEmbeds(),window.v6.b.supportsEmbeds()])).toEqual([true,true]);
+ await page.evaluate(()=>{const point={block:"tail",offset:"2",affinity:"after"};window.v6.a.select({kind:"text",anchor:point,focus:point});});
+ await page.locator('#a [data-shared-control="math"] summary').click();
+ await page.locator('#a [data-shared-field="math-source"]').fill("E = mc^2");
+ await page.locator('#a [data-shared-action="math"]').click();
+ await page.evaluate(()=>window.v6.synchronize());
+ const inserted=await page.evaluate(()=>window.v6.children(window.v6.b).map(n=>[n.type,n.properties["breditor/embed-kind"]??null,n.properties["breditor/source"]??null]));
+ expect(inserted).toEqual([["breditor/paragraph",null,null],["breditor/paragraph",null,null],["breditor/embed","math","E = mc^2"]]);
+ for(const pane of ["#a","#b"])await expect(page.locator(`${pane} .breditor-embed`)).toContainText("E = mc^2");
+ // Writer B replaces the fields (one register): both panes follow.
+ await page.evaluate(async()=>{const t=window.v6,id=t.children(t.b)[2].properties["breditor/block-id"];t.b.setEmbed(id,{"embed-kind":"math",source:"a^2+b^2=c^2",title:"Pythagoras"});await t.synchronize();});
+ for(const pane of ["#a","#b"])await expect(page.locator(`${pane} .breditor-embed`)).toContainText("a^2+b^2=c^2");
+ // Writer A's Undo removes only its insert; the peer's later field edit goes with the block it targeted.
+ await page.evaluate(async()=>{const t=window.v6;t.a.undo();await t.synchronize();});
+ expect(await page.evaluate(()=>window.v6.children(window.v6.b).map(n=>n.properties["breditor/block-id"]))).toEqual(["lead","tail"]);
+ expect(await page.evaluate(()=>window.v6.errors)).toEqual([]);
+});
+
+test("the shared HTML snippet control publishes only the sanitized subset; inline math converges as one unit",async({page})=>{
+ await page.evaluate(()=>{const point={block:"lead",offset:"0",affinity:"after"};window.v6.b.select({kind:"text",anchor:point,focus:point});});
+ await page.locator('#b [data-shared-control="html-embed"] summary').click();
+ await page.locator('#b [data-shared-field="html-embed-source"]').fill(`<p onmouseover="window.fired++">Hi <i>you</i><iframe src="https://example.com"></iframe><a href="javascript:window.fired++">x</a></p>`);
+ await page.locator('#b [data-shared-action="html-embed"]').click();
+ await page.evaluate(()=>window.v6.synchronize());
+ const source=await page.evaluate(()=>window.v6.children(window.v6.a).find(n=>n.type==="breditor/embed").properties["breditor/source"]);
+ expect(source).toBe("<p>Hi <i>you</i><a>x</a></p>");
+ for(const pane of ["#a","#b"]){
+  await expect(page.locator(`${pane} .breditor-embed i`)).toHaveText("you");
+  expect(await page.locator(`${pane} .breditor-embed`).evaluate(e=>e.querySelectorAll("script,iframe,[onmouseover],[href^='javascript']").length)).toBe(0);
+ }
+ await page.locator("#a .breditor-embed p").hover();
+ expect(await page.evaluate(()=>window.fired)).toBe(0);
+ // Inline math shows as one span in both panes; a peer refuses a split unit.
+ for(const pane of ["#a","#b"])await expect(page.locator(`${pane} .breditor-inline-math`)).toHaveText("x^2");
+ const refused=await page.evaluate(()=>{const t=window.v6,point={block:"lead",offset:"6",affinity:"after"};
+  try{t.a.dispatch({commands:[{kind:"replace_text_range",data:{anchor:point,focus:point,runs:[{text:"Q",formats:[{type:"breditor/inline-math",properties:{"breditor/math-source":"x^2"}}]}]}}]});return false;}catch{return true;}});
+ expect(refused).toBe(true);
+ expect(await page.evaluate(()=>window.v6.errors)).toEqual([]);
+});
