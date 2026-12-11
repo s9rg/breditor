@@ -516,7 +516,12 @@ Implemented (12b, host renderers and authoring):
   controls. `RichControlPresentation.preview` is the generic hook.
 - Tests: `packages/breditor-experimental-rich-content/tests/embed_renderers_v6.test.ts`
   (locked engine options, failure fallback, macro isolation, SVG only as an
-  image, sanitized snippet preview, activation per kind).
+  image, sanitized snippet preview, activation per kind) and
+  `experiments/rich-browser/embed-renderers-v6.spec.mjs` (Chromium, Firefox and
+  WebKit over the Wasm owner, under `img-src 'self' blob:`: rendered math and
+  decoded diagram images, no SVG script, source kept for a failed formula,
+  diagram or undecodable diagram image, previews before insertion, double-click
+  and Enter opening the right control without editing the document).
 
 Security (12a):
 

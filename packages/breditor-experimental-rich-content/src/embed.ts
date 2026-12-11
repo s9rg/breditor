@@ -384,6 +384,9 @@ export function createEmbedElement(document:Document,node:ElementNode,host:RichE
   figure.dataset["embedState"]="source";
   if(renderer){
    const target=document.createElement("div");target.className=`${richEmbedClass}-rendered`;
+   // A rendered image that later fails to load (for example a diagram) brings the source back. Image errors do not
+   // bubble, so listen in the capture phase.
+   target.addEventListener("error",event=>{if(!(event.target instanceof HTMLImageElement))return;target.remove();fallback.hidden=false;figure.dataset["embedState"]="error";},{capture:true});
    const settle=(ok:boolean|void):void=>{if(ok===false)return;fallback.hidden=true;figure.insertBefore(target,fallback);figure.dataset["embedState"]="ready";};
    try{const result=renderer(String(fields["source"]),target);if(result instanceof Promise)void result.then(settle,()=>{figure.dataset["embedState"]="error";});else settle(result);}
    catch{figure.dataset["embedState"]="error";}

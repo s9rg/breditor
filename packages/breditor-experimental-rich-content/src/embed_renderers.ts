@@ -66,7 +66,8 @@ export function createMermaidDiagramRenderer(mermaid:RichMermaidLike,options:{re
   const image=document.createElement("img"),previous=[...target.childNodes];
   // An image context never runs script or loads subresources from the SVG.
   const url=urls.createObjectURL(new Blob([svg],{type:"image/svg+xml"}));
-  image.addEventListener("load",()=>urls.revokeObjectURL(url),{once:true});
+  // Named by the embed's figure once it is placed there (the live editor inserts the target after a render settles).
+  image.addEventListener("load",()=>{urls.revokeObjectURL(url);if(!image.alt)image.alt=image.closest("figure")?.getAttribute("aria-label")??"";},{once:true});
   // A refused or undecodable image restores the source fallback rather than a broken image.
   image.addEventListener("error",()=>{urls.revokeObjectURL(url);if(target.contains(image)){target.replaceChildren(...previous);delete target.dataset["embedRenderer"];}},{once:true});
   image.src=url;image.alt=target.closest("figure")?.getAttribute("aria-label")??"";image.decoding="async";
