@@ -301,6 +301,12 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
     assert_eq!(v6_math.revision.get(), 1);
     assert!(v6_math.property_contract.is_some());
     lookalike.inline_formats.insert(math, v6_math);
+    // Slice 9: one new format, the editable range (one required range id).
+    let range = QualifiedName::try_new(crate::rich_content::RICH_EDITABLE_RANGE_FORMAT)?;
+    assert!(!lookalike.inline_formats.contains_key(&range));
+    let v6_range = v6.definition().inline_formats.get(&range).ok_or("editable range")?.clone();
+    assert_eq!(v6_range.revision.get(), 1);
+    lookalike.inline_formats.insert(range, v6_range);
     assert_eq!(lookalike.inline_formats, v6.definition().inline_formats);
     lookalike.rich_content_contract = Some(6);
     assert_eq!(fingerprint(&lookalike), v6.fingerprint());

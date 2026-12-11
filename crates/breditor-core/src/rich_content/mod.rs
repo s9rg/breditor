@@ -21,8 +21,8 @@ mod collapse_document_selection;
 pub(crate) mod details;
 pub(crate) mod document_title;
 mod drafts;
-pub(crate) mod embed;
 pub(crate) mod editable_range;
+pub(crate) mod embed;
 mod export;
 mod flow_position;
 mod footnote_v1;
@@ -111,15 +111,15 @@ pub use document_title::{
     RichDocumentTitleError,
 };
 pub use drafts::{RichBlockDraft, RichDraftError, TableCellDraft, TableColumnDraft, TableRowDraft};
+pub use editable_range::{
+    RICH_EDITABLE_RANGE_FORMAT, RICH_EDITABLE_RANGE_ID_MAX_BYTES, RICH_EDITABLE_RANGE_ID_PROPERTY,
+};
 pub use embed::{
     RICH_EMBED_KIND, RICH_EMBED_MATH_BYTES, RICH_EMBED_MAX_START, RICH_EMBED_SOURCE_BYTES,
     RICH_EMBED_TITLE_BYTES, RICH_EMBED_URL_BYTES, RichEmbedError, RichEmbedFields, RichEmbedKind,
     html_snippet as rich_embed_html_snippet, iframe_url_admitted as rich_embed_iframe_url_admitted,
     provider_id_admitted as rich_embed_provider_id_admitted,
     provider_url as rich_embed_provider_url,
-};
-pub use editable_range::{
-    RICH_EDITABLE_RANGE_FORMAT, RICH_EDITABLE_RANGE_ID_MAX_BYTES, RICH_EDITABLE_RANGE_ID_PROPERTY,
 };
 pub use export::{
     ImageUrls as RichExportImageUrls, RICH_EXPORT_HTML_CONTRACT, RICH_EXPORT_MARKDOWN_CONTRACT,
