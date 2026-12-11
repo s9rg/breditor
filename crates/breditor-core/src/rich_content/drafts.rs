@@ -151,6 +151,7 @@ impl RichBlockDraft {
                     | "breditor/page-break"
                     | "breditor/table-of-contents"
                     | "breditor/embed"
+                    | "breditor/custom-block"
                     | "breditor/task-list"
                     | "breditor/details"
             )

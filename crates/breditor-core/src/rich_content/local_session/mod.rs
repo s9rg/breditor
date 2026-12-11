@@ -20,6 +20,7 @@ mod document_title;
 mod drop_general_text;
 mod drop_text;
 pub(crate) mod durable;
+mod custom_block;
 mod embed;
 mod enable_typing_history;
 mod error;

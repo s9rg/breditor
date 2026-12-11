@@ -22,6 +22,8 @@ pub(crate) mod details;
 pub(crate) mod document_title;
 mod drafts;
 pub(crate) mod editable_range;
+pub(crate) mod custom_block;
+mod custom_block_registry;
 pub(crate) mod embed;
 mod export;
 mod flow_position;
@@ -115,6 +117,16 @@ pub use drafts::{RichBlockDraft, RichDraftError, TableCellDraft, TableColumnDraf
 pub use editable_range::{
     RICH_EDITABLE_RANGE_FORMAT, RICH_EDITABLE_RANGE_ID_MAX_BYTES, RICH_EDITABLE_RANGE_ID_PROPERTY,
 };
+pub use custom_block::{
+    RICH_CUSTOM_ATTRIBUTES_BYTES, RICH_CUSTOM_BLOCK_KIND, RICH_CUSTOM_FALLBACK_BYTES,
+    RICH_CUSTOM_MAX_REVISION, RichCustomBlockError, RichCustomBlockValue,
+    attribute_key_admitted as rich_custom_attribute_key_admitted,
+    attributes_admitted as rich_custom_attributes_admitted,
+    fallback_admitted as rich_custom_fallback_admitted,
+    canonical_attributes as rich_custom_canonical_attributes,
+    kind_admitted as rich_custom_kind_admitted,
+};
+pub use custom_block_registry::{RICH_CUSTOM_REGISTRY_BYTES, RichCustomBlockRegistry};
 pub use embed::{
     RICH_EMBED_KIND, RICH_EMBED_MATH_BYTES, RICH_EMBED_MAX_START, RICH_EMBED_SOURCE_BYTES,
     RICH_EMBED_TITLE_BYTES, RICH_EMBED_URL_BYTES, RichEmbedError, RichEmbedFields, RichEmbedKind,

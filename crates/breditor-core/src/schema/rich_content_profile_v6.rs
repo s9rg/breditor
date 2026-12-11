@@ -18,6 +18,10 @@
 //! atomic, content-free `breditor/embed` (persisted type revision 1) whose closed kind and
 //! canonical data are checked by validation.
 //!
+//! Slice 15 (custom block kinds): wherever an embed is admitted, an atomic, content-free
+//! `breditor/custom-block` (persisted type revision 1) whose opaque kind, revision, canonical
+//! attributes and fallback are checked by validation.
+//!
 //! Slice 9 (inline editable exceptions): the native `breditor/editable-range` inline format
 //! with one required `breditor/range-id` (the content-identity grammar, checked by
 //! validation); a span is each maximal stretch of runs carrying one id.
@@ -90,15 +94,27 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
     // Slice 12: an embed is admitted wherever a horizontal rule is.
     let embed = super::rich_content_profile::name("embed");
     let rule = ChildKind::Element(super::rich_content_profile::name("horizontal-rule"));
+    let custom = super::rich_content_profile::name("custom-block");
     for element in &mut spec.elements {
         for group in &mut element.children.groups {
             if group.kinds.contains(&rule) {
                 group.kinds.push(ChildKind::Element(embed.clone()));
+                // Slice 15: a custom block is admitted wherever an embed is.
+                group.kinds.push(ChildKind::Element(custom.clone()));
             }
         }
     }
     spec.elements.push(ElementSpec {
         kind: embed,
+        owner: DeclarationOwner::Breditor,
+        revision: PersistedTypeRevision::one(),
+        allows_properties: true,
+        property_contract: None,
+        allows_entity_id: false,
+        children: ChildConstraint::repeated(ChildKind::Text, 0, Some(0)),
+    });
+    spec.elements.push(ElementSpec {
+        kind: custom,
         owner: DeclarationOwner::Breditor,
         revision: PersistedTypeRevision::one(),
         allows_properties: true,
