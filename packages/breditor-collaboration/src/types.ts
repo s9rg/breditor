@@ -239,7 +239,7 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  change_selection_case?(observation:unknown,input:string):boolean;
  insert_mention?(observation:unknown,input:string):boolean;
  set_image_link?(observation:unknown,input:string):boolean;
- v4_block_fields_version?():string;list_marker_version?():string;mention_kind_version?():string;document_title_version?():string;table_of_contents_version?():string;skip_item_version?():string;text_direction_version?():string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
+ v4_block_fields_version?():string;list_marker_version?():string;mention_kind_version?():string;document_title_version?():string;table_of_contents_version?():string;skip_item_version?():string;editable_range_version?():string;text_direction_version?():string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
  block_layout_state_json?(observation:unknown):string;
  change_selection_layout?(observation:unknown,input:string):boolean;
  typing_history_version?():string;

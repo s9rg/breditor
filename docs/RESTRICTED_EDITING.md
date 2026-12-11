@@ -203,24 +203,28 @@ does; the relay's own host remains trusted.
 
 ## Inline exceptions (V6 slice 9)
 
-CKEditor's inline exceptions mark a span inside protected text. That needs a
-stable inline anchor that survives edits around it. Rich V4 has no such anchor:
-text points are offsets, and bookmarks are single points, not ranges.
-Supporting inline exceptions therefore needs a grammar change. It is slice 9 of
-[rich language V6](RICH_LANGUAGE_V6.md), owned by the V6 grammar work, and is
-not implemented yet. The relay enforcement above judges complete effects, so
-once the policy can name `range-id`s it needs no separate relay change:
+CKEditor's inline exceptions mark an editable span inside protected text.
+Rich V6 stores that anchor as the native `breditor/editable-range` inline
+format with a retained `breditor/range-id`
+([RICH_LANGUAGE_V6.md](RICH_LANGUAGE_V6.md#9-inline-editable-exceptions)).
+V1–V5 documents cannot carry it.
 
-- An inline `breditor/editable-range` mark kind. It carries a retained
-  `range-id` and is excluded from clipboard export by default. Its schema entry
-  changes the fingerprint, hence V5.
-- The policy can then name `range-id`s next to block ids. Admission extends to
-  "outside the regions and outside the named mark spans", using the mark's
-  causal boundaries in shared rooms.
-- Typing at a mark boundary extends the span inward only; affinity follows the
-  existing mark expansion rules.
+```json
+{"format":"breditor/rich-restricted-policy","formatVersion":1,"editable":["cell-7"],"ranges":["name"]}
+```
 
-Until then, use block-level regions, where a leaf paragraph acts as a field.
+- `ranges` names spans by range id next to the block regions. It is optional,
+  and written only when present, so block-only policies keep their exact bytes.
+- Admission stays the single complete-effect rule. A text block holding a named
+  span must be unchanged outside the span: protected runs before, between and
+  after it stay identical, the span keeps its identity, and it never becomes
+  empty. Inside the span anything may change.
+- Typing at a span boundary extends the span inward whatever the caret affinity.
+  A selection that crosses the boundary is not editable, and an edit that
+  changes protected text is refused whole, as for block regions.
+- Copies and exports omit the mark: it is a permission anchor, not content.
+- The relay judges the same complete effect, so restricted accounts cannot
+  touch protected text around a span whatever their client does.
 
 ## Tests
 

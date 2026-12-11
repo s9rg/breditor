@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 
 use super::{
-    BlockId, CellId, RichDocument, RichSelectionKind, RichTextPoint, ast_properties,
+    BlockId, CellId, RangeId, RichDocument, RichSelectionKind, RichTextPoint, ast_properties,
     rich_selection::text_length,
 };
 use crate::{
@@ -38,6 +38,8 @@ pub enum RichRestrictedPolicyError {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct RichRestrictedPolicy {
     editable: BTreeMap<String, BlockId>,
+    /// V6 inline exceptions: named `breditor/editable-range` spans.
+    ranges: BTreeMap<String, RangeId>,
 }
 
 /// One current outermost editable region and its snapshot-local path.
@@ -68,7 +70,32 @@ impl RichRestrictedPolicy {
                 return Err(RichRestrictedPolicyError::TooManyRegions);
             }
         }
-        Ok(Self { editable: set })
+        Ok(Self { editable: set, ranges: BTreeMap::new() })
+    }
+
+    /// The same policy that also names V6 inline editable exceptions by range id. Inside
+    /// a named span anything may change except the span's identity: protected text,
+    /// formats and properties of its block stay exact, and the span stays non-empty.
+    ///
+    /// # Errors
+    /// Rejects more than [`RICH_RESTRICTED_MAX_REGIONS`] distinct identities in all.
+    pub fn with_ranges(
+        mut self,
+        ranges: impl IntoIterator<Item = RangeId>,
+    ) -> Result<Self, RichRestrictedPolicyError> {
+        for id in ranges {
+            self.ranges.insert(id.as_str().to_owned(), id);
+            if self.ranges.len() + self.editable.len() > RICH_RESTRICTED_MAX_REGIONS {
+                return Err(RichRestrictedPolicyError::TooManyRegions);
+            }
+        }
+        Ok(self)
+    }
+
+    /// Declared editable range identities in stable id order.
+    #[must_use]
+    pub fn ranges(&self) -> impl ExactSizeIterator<Item = &RangeId> {
+        self.ranges.values()
     }
 
     /// Declared editable identities in stable id order (not document order).
@@ -102,6 +129,14 @@ impl RichRestrictedPolicy {
         if let Some(id) = self.names(left) {
             return block_id(right) == Some(id.as_str());
         }
+        if !self.ranges.is_empty()
+            && left.kind() == right.kind()
+            && left.entity_id() == right.entity_id()
+            && left.properties() == right.properties()
+            && self.same_outside_ranges(left, right)
+        {
+            return true;
+        }
         left.kind() == right.kind()
             && left.entity_id() == right.entity_id()
             && left.properties() == right.properties()
@@ -111,6 +146,83 @@ impl RichRestrictedPolicy {
                 .iter()
                 .zip(right.children().iter())
                 .all(|(left, right)| self.same_outside(left, right))
+    }
+
+    /// A text block's runs split into protected stretches and named editable spans.
+    fn segments(&self, element: &ElementNode) -> Option<Vec<Segment>> {
+        let mut segments: Vec<Segment> = Vec::new();
+        for child in element.children() {
+            let text = child.as_text();
+            let named = text
+                .and_then(|text| super::editable_range::range_of(text.formats()))
+                .filter(|id| self.ranges.contains_key(id.as_str()));
+            match (named, segments.last_mut()) {
+                (Some(id), Some(Segment::Range(last))) if *last == id => {}
+                (Some(id), _) => segments.push(Segment::Range(id)),
+                (None, Some(Segment::Protected(runs))) => runs.push(child.clone()),
+                (None, _) => segments.push(Segment::Protected(vec![child.clone()])),
+            }
+        }
+        // A block with no named span is compared exactly by the caller.
+        segments.iter().any(|segment| matches!(segment, Segment::Range(_))).then_some(segments)
+    }
+
+    /// Whether two versions of one block differ only inside its named spans: the same
+    /// spans in the same order, each still present (non-empty), and identical protected
+    /// runs before, between and after them.
+    fn same_outside_ranges(&self, left: &ElementNode, right: &ElementNode) -> bool {
+        let (Some(before), Some(after)) = (self.segments(left), self.segments(right)) else {
+            return false;
+        };
+        before.len() == after.len()
+            && before.iter().zip(after.iter()).all(|(left, right)| match (left, right) {
+                (Segment::Protected(left), Segment::Protected(right)) => left == right,
+                (Segment::Range(left), Segment::Range(right)) => left == right,
+                _ => false,
+            })
+    }
+
+    /// The named editable span (identity and UTF-16 bounds) of a text block holding `offset`,
+    /// boundaries included.
+    #[must_use]
+    pub fn range_at(
+        &self,
+        document: &RichDocument,
+        block: &BlockId,
+        offset: TextOffset,
+    ) -> Option<(RangeId, TextOffset, TextOffset)> {
+        if self.ranges.is_empty() {
+            return None;
+        }
+        let element =
+            document.document().node_at(document.block_path(block)?).ok()?.as_element()?;
+        let mut at = 0u64;
+        let mut found: Option<(RangeId, u64, u64)> = None;
+        for child in element.children() {
+            let Some(text) = child.as_text() else { continue };
+            let end = at + u64::from(text.utf16_len());
+            if let Some(id) = super::editable_range::range_of(text.formats())
+                .filter(|id| self.ranges.contains_key(id.as_str()))
+            {
+                found = match found {
+                    Some((current, start, _)) if current == id => Some((current, start, end)),
+                    Some(done) if (done.1..=done.2).contains(&offset.get()) => {
+                        return Self::bounds(done);
+                    }
+                    _ => Some((id, at, end)),
+                };
+            } else if let Some(done) = found.take()
+                && (done.1..=done.2).contains(&offset.get())
+            {
+                return Self::bounds(done);
+            }
+            at = end;
+        }
+        found.filter(|done| (done.1..=done.2).contains(&offset.get())).and_then(Self::bounds)
+    }
+
+    fn bounds((id, start, end): (RangeId, u64, u64)) -> Option<(RangeId, TextOffset, TextOffset)> {
+        Some((id, TextOffset::try_new(start).ok()?, TextOffset::try_new(end).ok()?))
     }
 
     /// Current outermost editable regions in document order.
@@ -173,6 +285,16 @@ impl RichRestrictedPolicy {
         let region = match selection {
             None | Some(RichSelectionKind::Document) => return false,
             Some(RichSelectionKind::TextRange { anchor, focus }) => {
+                // V6: a caret or range inside one named span (boundaries included).
+                if anchor.block() == focus.block()
+                    && let Some((id, _, _)) =
+                        self.range_at(document, anchor.block(), anchor.offset())
+                    && self
+                        .range_at(document, focus.block(), focus.offset())
+                        .is_some_and(|(other, _, _)| other == id)
+                {
+                    return true;
+                }
                 let anchor = self.region_of(document, anchor.block());
                 if anchor != self.region_of(document, focus.block()) {
                     return false;
@@ -259,6 +381,12 @@ impl RichRestrictedPolicy {
         let kind = RichSelectionKind::Node(region.block.clone());
         super::RichSelection::try_new(document, kind.clone()).is_ok().then_some(kind)
     }
+}
+
+/// One stretch of a text block under a policy that names editable ranges.
+enum Segment {
+    Protected(Vec<NodeRef>),
+    Range(RangeId),
 }
 
 fn is_text_block(element: &ElementNode) -> bool {

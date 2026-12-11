@@ -180,6 +180,7 @@ function compiledProfile(result,language=1) {
     // Rich V6 owners report each V6 slice; V1–V5 descriptors never carry one.
     if(language===6?descriptor.listMarkerVersion!==1:descriptor.listMarkerVersion!==undefined)throw new RichCommandError("breditor_rich.list_marker_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.mentionKindVersion!==1:descriptor.mentionKindVersion!==undefined)throw new RichCommandError("breditor_rich.mention_kind_runtime","Use the matching explicitly selected rich V6 profile");
+    if(language===6?descriptor.editableRangeVersion!==1:descriptor.editableRangeVersion!==undefined)throw new RichCommandError("breditor_rich.editable_range_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.skipItemVersion!==1:descriptor.skipItemVersion!==undefined)throw new RichCommandError("breditor_rich.skip_item_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.documentTitleVersion!==1:descriptor.documentTitleVersion!==undefined)throw new RichCommandError("breditor_rich.document_title_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.tableOfContentsVersion!==1:descriptor.tableOfContentsVersion!==undefined)throw new RichCommandError("breditor_rich.table_of_contents_runtime","Use the matching explicitly selected rich V6 profile");
@@ -477,6 +478,8 @@ class RichCoreEditor {
   supportsFootnotes(){this.#live();return footnoteOwners.has(this);}
   supportsMentions(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.mentionVersion==="function"&&raw.mentionVersion()==="1";}
   supportsMentionKinds(){const raw=this.#live();return this.#language===6&&typeof raw.mentionKindVersion==="function"&&raw.mentionKindVersion()==="1";}
+  /** Rich V6 inline editable exceptions: the `breditor/editable-range` format and policy `ranges`. */
+  supportsEditableRanges(){const raw=this.#live();return this.#language===6&&typeof raw.editableRangeVersion==="function"&&raw.editableRangeVersion()==="1";}
   /** Rich V6 skip-level list items: `indentListItems` with `skipItem`. */
   supportsSkipItems(){const raw=this.#live();return this.#language===6&&typeof raw.skipItemVersion==="function"&&raw.skipItemVersion()==="1";}
   /** Rich V6 document title: `setDocumentTitle`, `enterDocumentBody`, `pasteDocumentTitle` and `documentTitle()`. */
@@ -518,10 +521,11 @@ class RichCoreEditor {
   /** Install, replace or clear (`null`) the live block-region policy; returns whether it changed. */
   setRestrictedEditing(policy,expectedRevision){
     const raw=this.#live();
-    if(policy!==null&&(typeof policy!=="object"||!Array.isArray(policy.editable)||!policy.editable.every(id=>typeof id==="string")))throw new TypeError("restrictedEditing policy must be null or {editable:string[]}");
+    if(policy!==null&&(typeof policy!=="object"||!Array.isArray(policy.editable)||!policy.editable.every(id=>typeof id==="string")||policy.ranges!==undefined&&(!Array.isArray(policy.ranges)||!policy.ranges.every(id=>typeof id==="string"))))throw new TypeError("restrictedEditing policy must be null or {editable:string[],ranges?:string[]}");
+    if(policy?.ranges?.length&&!this.supportsEditableRanges())throw new RichCommandError("breditor_rich.editable_range_runtime","Use the matching explicitly selected rich V6 profile");
     if(expectedRevision!==undefined&&expectedRevision!==this.#observation.revision)throw new RichCommandError("breditor_rich.stale_observation","The policy was prepared from an older rich view");
     if(!this.supportsRestrictedEditing())throw new RichCommandError("breditor_rich.restricted_editing_unavailable","Use a matching native owner with restricted editing");
-    const input=JSON.stringify(policy===null?null:{format:"breditor/rich-restricted-policy",formatVersion:1,editable:[...policy.editable]});
+    const input=JSON.stringify(policy===null?null:{format:"breditor/rich-restricted-policy",formatVersion:1,editable:[...policy.editable],...(policy.ranges?.length?{ranges:[...policy.ranges]}:{})});
     const changed=read(raw.setRestrictedEditing(this.#observation,input));if(changed!=="true"&&changed!=="false")throw new RichCommandError("breditor_rich.boundary","Invalid policy result");
     this.#replaceObservation(raw.observe());return changed==="true";
   }

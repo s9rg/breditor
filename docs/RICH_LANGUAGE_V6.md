@@ -74,7 +74,7 @@ commands and report its interchange values as losses, as they do today.
 | 6 | Image layout and hotlinked images | advanced-images / `image-inline-break-and-wrap-layouts`, reference images | |
 | 7 | Per-run text direction | localization-and-bidi / `text-part-language-and-direction` | |
 | 8 | Inline bookmarks | document-utilities / `inline-bookmark-position` | |
-| 9 | Inline editable exceptions | restricted-editing / `restricted-inline-exceptions` | |
+| 9 | Inline editable exceptions | restricted-editing / `restricted-inline-exceptions` | implemented (local, shared, interchange) |
 | 10 | Running header, footer and page fields | pagination / `page-headers-footers-and-number-fields` | |
 | 11 | Contents block | table-of-contents / `movable-persisted-table-of-contents` | |
 | 12 | Embeds, media, math and diagrams | widgets-and-embeds / media, audio/video, math, diagram and Mermaid cases | |
@@ -284,14 +284,42 @@ Implemented:
 
 ### 9. Inline editable exceptions
 
-As [RESTRICTED_EDITING.md](RESTRICTED_EDITING.md#inline-exceptions-v5-delta)
-specifies, now in V6:
+As [RESTRICTED_EDITING.md](RESTRICTED_EDITING.md#inline-exceptions-v6-slice-9)
+specifies:
 
-- A `breditor/editable-range` inline format with a retained `range-id`.
-- The host policy can name range ids next to block ids, and admission allows
-  edits inside the named spans.
-- Typing at a span boundary extends the span inward only.
-- Clipboard export omits the format by default.
+- A native `breditor/editable-range` inline format with one required
+  `breditor/range-id` (the content-identity grammar, up to 128 bytes). Sealed
+  V6 rule: each range id marks one contiguous span in one text block, and is
+  unique in the document. Other formats may split the span into several runs.
+  It is the third native V6 inline format, so V6's extension share of the
+  inline-format ceiling is two lower than V4's.
+- The host policy names range ids next to block ids: `ranges` in
+  `breditor/rich-restricted-policy` format 1, written only when present, so
+  existing policies stay byte-exact. Rust `RichRestrictedPolicy::with_ranges`,
+  `ranges()` and `range_at`. Admission is still the single complete-effect
+  rule. A text block holding a named span is compared outside it: the protected
+  runs before, between and after the spans stay identical, each span keeps its
+  identity and order, and a span never becomes empty, which would lose its
+  anchor. Inside the span anything may change, formats included.
+- A caret or range inside one named span, boundaries included, is editable for
+  action state and pending styles.
+- Typing at a span boundary extends the span inward whatever the caret
+  affinity: input there takes the span's mark. This covers typing, plain and
+  range replacement, and the typing history.
+- Copies (every clipboard capture) and exports (HTML, Markdown, page, email,
+  DOCX, ODT, EPUB, static) omit the mark with no loss, because it is a
+  permission anchor, not content. Rust and TypeScript exports stay
+  byte-identical (`v6-editable-range` golden).
+- Capability: `supports_rich_editable_ranges()`, descriptor
+  `editableRangeVersion: 1` (local and shared), JavaScript
+  `supportsEditableRanges()`, and `setRestrictedEditing({editable, ranges})`.
+  The view's `restricted` field gains `ranges` when the policy names any. Live
+  rendering wraps a span in `<span class="breditor-editable-range"
+  data-rich-editable-range>`, and `richRestrictedEditingStyles` outlines it
+  while restricted.
+- Shared: the format replicates as ordinary inline data, and shared admission
+  and the relay judge the same complete effect, so the relay needs no separate
+  change.
 
 ### 10. Running header, footer and page fields
 
@@ -805,6 +833,7 @@ shared commands and fields of slices 1 and 2.
 | Shared tests | Rust `crates/breditor-collaboration/tests/shared_v6_list_markers.rs`, `experiments/relay/tests/language_v6_room.rs`; vitest `shared_v6_list_markers.test.ts`, `shared_language_v6_contract.test.ts` (editor); Playwright `experiments/shared-browser/v6-list-markers.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 7 | Rust `RichTextDirection`, `supports_rich_text_direction()`, `RichLocalSession::set_text_direction`, codec `decode_rich_text_direction_command`; Wasm `textDirectionVersion()`, descriptor `textDirectionVersion: 1`, `setTextDirection`; shared `set_text_direction`, `text_direction_version()`; JavaScript `supportsTextDirection()`, `richTextDirectionRecipeV6`, `textDirectionControl`; browser policy `safeTextDirectionV1`; interchange `dir` (HTML) and `w:rtl` (DOCX) |
 | Slice 7 tests | Rust `crates/breditor-core/tests/rich_text_direction_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_text_direction.rs` (and its research mirror); vitest `text_direction_v6.test.ts` (rich-content, interchange); the `v6-text-direction` export golden; Playwright `experiments/rich-browser/text-direction-v6.spec.mjs` and `experiments/shared-browser/v6-text-direction.spec.mjs` (Chromium, Firefox, WebKit) |
+| Slice 9 tests | Rust `crates/breditor-core/tests/rich_editable_ranges_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_editable_ranges.rs` (and its research mirror); vitest `editable_range_v6.test.ts` (interchange); the `v6-editable-range` export golden; Playwright `experiments/rich-browser/editable-ranges-v6.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 3 tests | Rust `crates/breditor-core/tests/rich_skip_items_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_skip_items.rs` (and its research mirror); vitest `skip_items_v6.test.ts` (interchange); the `v6-skip-items` export golden; Playwright `experiments/rich-browser/skip-items-v6.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 11 | Rust `RICH_TABLE_OF_CONTENTS_KIND`, `table_of_contents_entries`, `supports_rich_table_of_contents()`, `RichLocalSession::insert_table_of_contents` / `delete_table_of_contents`; Wasm `insertTableOfContents`, `deleteTableOfContents`, `tableOfContentsVersion()`; shared `insert_table_of_contents`, `delete_table_of_contents`, `table_of_contents_version()`; JavaScript `supportsTableOfContents()`, `tableOfContentsToolbarControls`, `tableOfContentsEntries`, `createTableOfContentsElement`; interchange `nav` (HTML), `TOC` field (DOCX) |
 | Slice 11 tests | Rust `crates/breditor-core/tests/rich_table_of_contents_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_table_of_contents.rs` (and its research mirror); vitest `table_of_contents_v6.test.ts` (interchange); the `v6-table-of-contents` export goldens; Playwright `experiments/rich-browser/table-of-contents-v6.spec.mjs` and `experiments/shared-browser/v6-table-of-contents.spec.mjs` (Chromium, Firefox, WebKit) |
