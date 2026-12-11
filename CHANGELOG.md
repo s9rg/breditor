@@ -6,6 +6,9 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Restricted editing, including V6 inline editable ranges, passes its final
+  qualification in Chromium, Firefox and WebKit, both locally and through the
+  installed shared SDK. [Restricted editing](docs/RESTRICTED_EDITING.md)
 - Rich V6 inline math can be authored and rendered: the Inline math control
   inserts or edits a LaTeX formula inside text (local `insertInlineMath`,
   shared `insert_inline_math`, one Undo step), the host's renderer draws each
