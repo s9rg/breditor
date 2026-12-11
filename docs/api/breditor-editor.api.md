@@ -4929,6 +4929,7 @@ interface RenderOptions {
     legalListNumbering?: boolean;
     scrollableTables?: boolean;
     mentionPresentation?: RichMentionRenderer;
+    embeds?: RichEmbedHost;
 }
 ```
 
@@ -5997,6 +5998,26 @@ type RichCommand = {
     };
 }
  | {
+    kind: "insertEmbed";
+    data: {
+        position: FlowPosition;
+        block: string;
+        fields: Readonly<Record<string, string | number | boolean>>;
+    };
+} | {
+    kind: "setEmbed";
+    data: {
+        block: string;
+        fields: Readonly<Record<string, string | number | boolean>>;
+    };
+} | {
+    kind: "deleteEmbed";
+    data: {
+        block: string;
+        paragraph: string;
+    };
+}
+ | {
     kind: "deletePageBreak";
     data: {
         block: string;
@@ -6604,6 +6625,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsTableCaptions?(): boolean;
     supportsPageBreaks?(): boolean;
     supportsTableOfContents?(): boolean;
+    supportsEmbeds?(): boolean;
     supportsBookmarks?(): boolean;
     bookmarkIndex?(): import("<package>").RichBookmarkIndex;
     selectionCoverage?(scope?: "selection" | "document"): RichSelectionCoverageRead;
@@ -8961,6 +8983,14 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly documentTitlePlaceholder: string;
     readonly tableOfContentsLabel: string;
     readonly tableOfContentsEmpty: string;
+    readonly embedGeneric: string;
+    readonly embedVideo: string;
+    readonly embedAudio: string;
+    readonly embedIframe: string;
+    readonly embedMath: string;
+    readonly embedMermaid: string;
+    readonly embedHtml: string;
+    readonly embedUnavailable: string;
     readonly documentTitleRole: string;
     readonly pagedViewLabel: string;
     readonly pagedZoomOut: string;
@@ -8980,6 +9010,7 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly atomSelectedRule: string;
     readonly atomSelectedPageBreak: string;
     readonly atomSelectedTableOfContents: string;
+    readonly atomSelectedEmbed: string;
     readonly atomSelectedTable: string;
     readonly footnoteSelected: string;
     readonly footnoteDeleted: string;
@@ -10385,6 +10416,16 @@ type SharedCommand = Op<"paste_flow_at_text", {
     before: string | null;
     max_level?: number;
 }> | Op<"delete_table_of_contents", {
+    block: string;
+    paragraph: string | null;
+}>
+ | Op<"insert_embed", Position & {
+    block: string;
+    fields: Readonly<Record<string, string | number | boolean>>;
+}> | Op<"set_embed", {
+    block: string;
+    fields: Readonly<Record<string, string | number | boolean>>;
+}> | Op<"delete_embed", {
     block: string;
     paragraph: string | null;
 }> | Op<"add_table_caption", {
@@ -15719,6 +15760,9 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     unwrapDetails(wrapper: string, revision?: string): boolean;
     supportsTableOfContents(): boolean;
     insertTableOfContents(block: string, before: string | null, maxLevel?: number, revision?: string): boolean;
+    supportsEmbeds(): boolean;
+    insertEmbed(block: string, parent: string | null, before: string | null, fields: Readonly<Record<string, string | number | boolean>>, revision?: string): boolean;
+    setEmbed(block: string, fields: Readonly<Record<string, string | number | boolean>>, revision?: string): boolean;
     insertPageBreak(block: string, before: string | null, revision?: string): boolean;
     deletePageBreak(block: string, paragraph: string | null, revision?: string): boolean;
     addTableCaption(table: string, caption: string, revision?: string): boolean;
@@ -16919,6 +16963,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     mention_kind_version?(): string;
     document_title_version?(): string;
     table_of_contents_version?(): string;
+    embed_version?(): string;
     skip_item_version?(): string;
     editable_range_version?(): string;
     text_direction_version?(): string;
@@ -21047,7 +21092,7 @@ const richSpecialCharacterCategories: readonly RichSpecialCharacterCategory[];
 ### richUiNoticeCodes
 
 ```ts
-const richUiNoticeCodes: readonly ["html-repaired", "removed-content", "unsupported-element", "unsupported-attribute", "unsupported-style", "style-approximation", "unsafe-link", "image-reference", "image-alt", "image-size", "block-structure", "table-geometry", "table-width", "table-cell-style", "list-numbering", "markdown-feature", "inline-formatting", "block-properties", "embedded-content", "resource-limit-attributes", "resource-limit-attribute-bytes", "resource-limit-style-attributes", "resource-limit-style-attribute-bytes", "resource-limit-style-elements", "resource-limit-stylesheet-bytes", "resource-limit-css-rules", "resource-limit-css-declarations", "resource-limit-url-bytes"];
+const richUiNoticeCodes: readonly ["html-repaired", "removed-content", "unsupported-element", "unsupported-attribute", "unsupported-style", "style-approximation", "unsafe-link", "image-reference", "media-reference", "image-alt", "image-size", "block-structure", "table-geometry", "table-width", "table-cell-style", "list-numbering", "markdown-feature", "inline-formatting", "block-properties", "embedded-content", "resource-limit-attributes", "resource-limit-attribute-bytes", "resource-limit-style-attributes", "resource-limit-style-attribute-bytes", "resource-limit-style-elements", "resource-limit-stylesheet-bytes", "resource-limit-css-rules", "resource-limit-css-declarations", "resource-limit-url-bytes"];
 ```
 
 ### richUiStringsEn
@@ -25381,6 +25426,29 @@ interface RichEditorOptions<P extends RichSelectionPolicy = "original"> extends 
 type RichEditorView<P extends RichSelectionPolicy = "original"> = P extends "document-v1" ? RichDocumentView : RichView;
 ```
 
+### RichEmbedHost
+
+```ts
+interface RichEmbedHost {
+    readonly providers?: readonly RichEmbedProvider[];
+    readonly twitchParents?: readonly string[];
+    readonly iframeOrigins?: readonly string[];
+    readonly media?: (binding: {
+        readonly asset: string;
+        readonly generation: string;
+    }) => string | undefined;
+    readonly math?: (source: string, target: HTMLElement) => boolean | void | Promise<boolean | void>;
+    readonly mermaid?: (source: string, target: HTMLElement) => boolean | void | Promise<boolean | void>;
+    readonly html?: boolean;
+}
+```
+
+### RichEmbedProvider
+
+```ts
+type RichEmbedProvider = "youtube" | "vimeo" | "twitch";
+```
+
 ### RichEmojiCategory
 
 ```ts
@@ -26198,7 +26266,7 @@ type RichTextSelection = Extract<RichSelection, {
 interface RichToolbarField {
     readonly id: string;
     readonly label: string;
-    readonly type: "text" | "number" | "select";
+    readonly type: "text" | "number" | "select" | "textarea";
     readonly options?: readonly {
         readonly value: string;
         readonly label: string;
@@ -26300,7 +26368,7 @@ type RichTriggerCompositeCommand = Extract<RichCommand, {
 ### RichTriggerCompositeKind
 
 ```ts
-type RichTriggerCompositeKind = "setHeading" | "setCodeBlock" | "wrapList" | "setListKind" | "wrapTaskList" | "wrapBlockquote" | "wrapDetails" | "insertHorizontalRule" | "insertTable" | "insertBlocks" | "insertPageBreak" | "insertTableOfContents";
+type RichTriggerCompositeKind = "setHeading" | "setCodeBlock" | "wrapList" | "setListKind" | "wrapTaskList" | "wrapBlockquote" | "wrapDetails" | "insertHorizontalRule" | "insertTable" | "insertBlocks" | "insertPageBreak" | "insertTableOfContents" | "insertEmbed";
 ```
 
 ### RichTypographyOptions
@@ -26751,6 +26819,7 @@ type SharedProtocolBinding = {
     mentionKindVersion?: never;
     documentTitleVersion?: never;
     tableOfContentsVersion?: never;
+    embedVersion?: never;
     skipItemVersion?: never;
     editableRangeVersion?: never;
     textDirectionVersion?: never;
@@ -26767,6 +26836,7 @@ type SharedProtocolBinding = {
     mentionKindVersion: 1;
     documentTitleVersion: 1;
     tableOfContentsVersion: 1;
+    embedVersion: 1;
     skipItemVersion: 1;
     editableRangeVersion: 1;
     textDirectionVersion: 1;

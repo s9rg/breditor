@@ -67,6 +67,7 @@ mod set_code_block;
 mod set_code_language;
 mod set_details_open;
 mod set_document_title;
+mod set_embed;
 mod set_heading;
 mod set_image_alt;
 mod set_image_caption;
@@ -147,6 +148,7 @@ pub use set_code_block::{CodeFormatPolicy, SetCodeBlock};
 pub use set_code_language::SetCodeLanguage;
 pub use set_details_open::SetDetailsOpen;
 pub use set_document_title::SetDocumentTitle;
+pub use set_embed::SetEmbed;
 pub use set_heading::SetHeading;
 pub use set_image_alt::SetImageAlt;
 pub use set_image_caption::SetImageCaption;
@@ -197,6 +199,8 @@ pub enum RichAction {
     SetCodeBlock(SetCodeBlock),
     /// Change an existing code block's inert optional language token.
     SetCodeLanguage(SetCodeLanguage),
+    /// Replace an existing V6 embed's stored fields.
+    SetEmbed(SetEmbed),
     /// Set explicit task completion without changing its retained rich body.
     SetTaskChecked(SetTaskChecked),
     /// Wrap a rich sibling range in one explicitly identified blockquote.
@@ -364,6 +368,7 @@ impl RichAction {
             Self::SetCodeBlock(action) => action.apply(context, document),
             Self::SetBlockLayout(action) => action.apply(context, document),
             Self::SetCodeLanguage(action) => action.apply(context, document),
+            Self::SetEmbed(action) => action.apply(context, document),
             Self::SetTaskChecked(action) => action.apply(context, document),
             Self::WrapBlockquote(action) => action.apply(context, document),
             Self::UnwrapBlockquote(action) => action.apply(context, document),
@@ -510,6 +515,9 @@ pub enum RichActionError {
     /// Typed V6 contents-block profile, target, placement or level admission failed.
     #[error(transparent)]
     TableOfContents(#[from] super::RichTableOfContentsError),
+    /// V6 embed failure.
+    #[error(transparent)]
+    Embed(#[from] super::RichEmbedError),
     /// Typed V4 mention profile, target or value admission failed.
     #[error(transparent)]
     Mention(#[from] super::RichMentionError),

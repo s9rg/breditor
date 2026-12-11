@@ -1,0 +1,460 @@
+// Rich V6 embeds (docs/RICH_LANGUAGE_V6.md slice 12): stored fields, provider URL recognition, the canonical HTML
+// snippet sanitizer, live presentation and owner-bound controls. Rust owns grammar (the value law in `embed.rs`),
+// identities and history. Rendering is host-opt-in per kind: without a host renderer an embed shows its title, link
+// or source, and nothing is fetched or executed.
+import type {RichCoreEditor,RichSelectionPolicy} from "./core.js";
+import {positionAfter,type ActionContext,type ToolbarControl} from "./actions.js";
+import type {RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";
+import {id,type ElementNode} from "./model.js";
+import {isImageLinkHrefV1} from "@breditor/browser/presentation";
+import {canonicalTextLanguage} from "./text_language.js";
+
+/** Rich V6 inline math (Rust `inline_math.rs`): an atomic valued inline format over the exact text of its LaTeX
+ * source. Slice 12a stores and renders it as source text; authoring and host rendering are slice 12c. */
+export const richInlineMathFormat="breditor/inline-math";
+export const richInlineMathSourceProperty="breditor/math-source";
+/** Group runs into stretches of one equal inline math literal (`math`, its pieces without the literal) and others. */
+export function groupInlineMathRuns<R extends {readonly text:string;readonly formats:readonly {readonly type:string;readonly properties:Readonly<Record<string,unknown>>}[]}>(runs:readonly R[],rebuild:(run:R,text:string,formats:R["formats"])=>R):({kind:"run";run:R}|{kind:"math";source:string;pieces:R[]})[]{
+ const items:({kind:"run";run:R}|{kind:"math";source:string;pieces:R[]})[]=[];
+ // Each item is one unit: a stretch of equal literals is whole copies of the source, split at every copy's end.
+ let open:{kind:"math";source:string;pieces:R[]}|undefined,filled=0;
+ for(const run of runs){
+  const source=inlineMathSourceOf(run);
+  if(source===undefined){items.push({kind:"run",run});open=undefined;continue;}
+  if(open?.source!==source){open=undefined;}
+  const formats=run.formats.filter(format=>format.type!==richInlineMathFormat);
+  let rest=run.text;
+  while(rest){
+   if(!open){open={kind:"math",source,pieces:[]};items.push(open);filled=0;}
+   const take=Math.min(rest.length,Math.max(1,source.length-filled));
+   open.pieces.push(rebuild(run,rest.slice(0,take),formats));rest=rest.slice(take);filled+=take;
+   if(filled>=source.length)open=undefined;
+  }
+ }
+ return items;
+}
+/** The source of a run's inline math literal, if any. */
+export function inlineMathSourceOf(run:{readonly formats:readonly {readonly type:string;readonly properties:Readonly<Record<string,unknown>>}[]}):string|undefined{
+ const value=run.formats.find(format=>format.type===richInlineMathFormat)?.properties[richInlineMathSourceProperty];return typeof value==="string"?value:undefined;
+}
+
+/** Atomic, content-free embed kind, admitted wherever a horizontal rule is. */
+export const richEmbedKind="breditor/embed";
+/** Class shared by the live and static embeds. */
+export const richEmbedClass="breditor-embed";
+/** Bounds identical to Rust `RICH_EMBED_*`. */
+export const richEmbedLimits=Object.freeze({mathBytes:8*1024,sourceBytes:24*1024,titleBytes:256,urlBytes:2048,maxStart:359_999});
+export type RichEmbedKindName="video"|"audio"|"iframe"|"math"|"mermaid"|"html";
+export const richEmbedKinds:readonly RichEmbedKindName[]=Object.freeze(["video","audio","iframe","math","mermaid","html"]);
+/** An embed's stored fields by local name, without `block-id` (the `insertEmbed`/`setEmbed` wire form). */
+export type RichEmbedFields=Readonly<Record<string,string|number|boolean>>;
+export type RichEmbedProvider="youtube"|"vimeo"|"twitch";
+export interface RichProviderReference {readonly provider:RichEmbedProvider;readonly media:"video"|"clip"|"channel";readonly id:string;readonly start?:number;readonly privacy?:boolean}
+
+export const isEmbed=(node:ElementNode|undefined):boolean=>node?.type===richEmbedKind;
+/** The stored fields of an embed element. */
+export function embedFields(node:ElementNode):RichEmbedFields{
+ const fields:Record<string,string|number|boolean>={};
+ for(const [name,value]of Object.entries(node.properties)){
+  if(name==="breditor/block-id"||!name.startsWith("breditor/"))continue;
+  if(typeof value==="string"||typeof value==="number"||typeof value==="boolean")fields[name.slice(9)]=value;
+ }
+ return Object.freeze(fields);
+}
+const isCanonicalTextLanguage=(value:string):boolean=>canonicalTextLanguage(value)===value;
+const encoder=new TextEncoder(),bytes=(value:string):number=>encoder.encode(value).length;
+const word=/^[A-Za-z0-9_-]+$/,digits=/^[1-9][0-9]{0,11}$/;
+/** Rust `provider_id_admitted`. */
+export function providerIdAdmitted(provider:string,media:string,value:string):boolean{
+ if(provider==="youtube"&&media==="video")return value.length===11&&word.test(value);
+ if((provider==="vimeo"||provider==="twitch")&&media==="video")return digits.test(value);
+ if(provider==="twitch"&&media==="clip")return value.length<=100&&word.test(value);
+ if(provider==="twitch"&&media==="channel")return /^[a-z0-9_]{3,25}$/.test(value);
+ return false;
+}
+const twitchTime=(seconds:number):string=>`${Math.floor(seconds/3600)}h${Math.floor(seconds/60)%60}m${seconds%60}s`;
+/** Rust `provider_url`: the public page of a provider reference. */
+export function providerUrl(provider:string,media:string,value:string,start?:number):string|undefined{
+ const t=start!==undefined&&start>0?start:undefined;
+ if(provider==="youtube"&&media==="video")return `https://www.youtube.com/watch?v=${value}${t?`&t=${t}s`:""}`;
+ if(provider==="vimeo"&&media==="video")return `https://vimeo.com/${value}${t?`#t=${t}s`:""}`;
+ if(provider==="twitch"&&media==="video")return `https://www.twitch.tv/videos/${value}${t?`?t=${twitchTime(t)}`:""}`;
+ if(provider==="twitch"&&media==="clip")return `https://clips.twitch.tv/${value}`;
+ if(provider==="twitch"&&media==="channel")return `https://www.twitch.tv/${value}`;
+ return undefined;
+}
+/** `90`, `90s`, `1m30s`, `1h2m3s` → seconds (undefined when malformed or out of range). */
+function seconds(value:string|null):number|undefined{
+ if(value===null||value==="")return undefined;
+ const match=/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/.exec(value);if(!match||!match[0])return undefined;
+ const total=Number(match[1]??0)*3600+Number(match[2]??0)*60+Number(match[3]??0);
+ return Number.isSafeInteger(total)&&total>=1&&total<=richEmbedLimits.maxStart?total:undefined;
+}
+/**
+ * Recognize the documented URL forms of a provider video, clip or channel (YouTube watch/short/embed/youtu.be and
+ * the privacy-enhanced `youtube-nocookie.com` host, Vimeo pages and players, Twitch VODs, clips and channels).
+ * Returns the canonical reference, or undefined for any other URL. Never fetches.
+ */
+export function recognizeProviderUrl(value:string):RichProviderReference|undefined{
+ let url:URL;try{url=new URL(value.trim());}catch{return undefined;}
+ if(url.protocol!=="https:"&&url.protocol!=="http:")return undefined;
+ const host=url.hostname.toLowerCase().replace(/^(www|m)\./,""),path=url.pathname.split("/").filter(Boolean);
+ const done=(provider:RichEmbedProvider,media:RichProviderReference["media"],value:string|undefined,start?:number,privacy?:boolean):RichProviderReference|undefined=>
+  value!==undefined&&providerIdAdmitted(provider,media,value)?Object.freeze({provider,media,id:value,...(start!==undefined&&media==="video"?{start}:{}),...(privacy?{privacy:true}:{})}):undefined;
+ const hash=new URLSearchParams(url.hash.slice(1));
+ if(host==="youtube.com"||host==="youtube-nocookie.com"||host==="youtu.be"){
+  const start=seconds(url.searchParams.get("t")??url.searchParams.get("start")??hash.get("t"));
+  const privacy=host==="youtube-nocookie.com";
+  if(host==="youtu.be")return done("youtube","video",path[0],start);
+  if(path[0]==="watch")return done("youtube","video",url.searchParams.get("v")??undefined,start,privacy);
+  if(path[0]==="embed"||path[0]==="shorts"||path[0]==="live"||path[0]==="v")return done("youtube","video",path[1],start,privacy);
+  return undefined;
+ }
+ if(host==="vimeo.com"||host==="player.vimeo.com"){
+  const start=seconds(hash.get("t")??url.searchParams.get("t"));
+  return done("vimeo","video",host==="player.vimeo.com"?(path[0]==="video"?path[1]:undefined):path.find(part=>/^\d+$/.test(part)),start);
+ }
+ if(host==="clips.twitch.tv")return done("twitch","clip",path[0]==="embed"?url.searchParams.get("clip")??undefined:path[0]);
+ if(host==="twitch.tv"||host==="player.twitch.tv"){
+  if(host==="player.twitch.tv"){
+   const video=url.searchParams.get("video")?.replace(/^v/,""),channel=url.searchParams.get("channel")?.toLowerCase();
+   return video?done("twitch","video",video,seconds(url.searchParams.get("time"))):done("twitch","channel",channel);
+  }
+  if(path[0]==="videos")return done("twitch","video",path[1],seconds(url.searchParams.get("t")));
+  if(path[1]==="clip")return done("twitch","clip",path[2]);
+  if(path.length===1)return done("twitch","channel",path[0]!.toLowerCase());
+ }
+ return undefined;
+}
+/** Canonical `https:` iframe URL (Rust `iframe_url_admitted`). */
+export function iframeUrlAdmitted(value:string):boolean{return value.length<=richEmbedLimits.urlBytes&&value.startsWith("https://")&&isImageLinkHrefV1(value);}
+/**
+ * Fields for a pasted or typed URL: a recognized provider reference becomes a provider video; any other canonical
+ * `https:` URL becomes a generic iframe (it needs an accessible title, by default the URL's host). Undefined for
+ * anything else, so the caller keeps the text as ordinary input.
+ */
+export function embedFieldsFromUrl(value:string,title?:string):RichEmbedFields|undefined{
+ const provider=recognizeProviderUrl(value),label=title?.trim()?title:undefined;
+ if(provider)return Object.freeze({"embed-kind":"video",provider:provider.provider,"provider-media":provider.media,"provider-id":provider.id,...(provider.start!==undefined?{start:provider.start}:{}),...(provider.privacy?{privacy:true}:{}),...(label?{title:label}:{})});
+ let url:URL;try{url=new URL(value.trim());}catch{return undefined;}
+ const canonical=url.href;
+ return iframeUrlAdmitted(canonical)?Object.freeze({"embed-kind":"iframe",url:canonical,title:label??url.hostname}):undefined;
+}
+
+// --- Canonical HTML snippet subset (Rust `embed::html_snippet`) -------------------------------------------------
+export const richEmbedHtmlElements:readonly string[]=Object.freeze(["a","abbr","article","aside","b","blockquote","br","caption","cite","code","dd","del","div","dl","dt","em","figcaption","figure","footer","h1","h2","h3","h4","h5","h6","header","hr","i","ins","kbd","li","mark","ol","p","pre","q","s","samp","section","small","span","strong","sub","sup","table","tbody","td","tfoot","th","thead","tr","u","ul","var"]);
+const voidElements=new Set(["br","hr"]),dropped=new Set(["script","style","template","iframe","object","embed","noscript","svg","math","link","meta","base","form","input","textarea","select","button","frame","frameset","title","head"]);
+const positive=(value:string,max:number):boolean=>/^[1-9][0-9]{0,3}$/.test(value)&&Number(value)<=max;
+/** Rust `html_snippet::attribute_admitted`. */
+export function htmlSnippetAttributeAdmitted(element:string,attribute:string,value:string):boolean{
+ switch(attribute){
+  case "title":return bytes(value)<=1024;
+  case "lang":return isCanonicalTextLanguage(value);
+  case "dir":return value==="ltr"||value==="rtl"||value==="auto";
+  case "href":return element==="a"&&isImageLinkHrefV1(value);
+  case "colspan":case "rowspan":return (element==="td"||element==="th")&&positive(value,1000);
+  case "start":return element==="ol"&&positive(value,9999);
+  default:return false;
+ }
+}
+const escapeText=(value:string):string=>value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/ /g,"&nbsp;");
+const escapeAttribute=(value:string):string=>escapeText(value).replace(/"/g,"&quot;");
+/** A minimal tree view so the DOM (here) and the interchange HTML tree share one serializer. */
+export interface RichEmbedHtmlAdapter<N> {kind(node:N):"element"|"text"|"other";tag(node:N):string;attributes(node:N):readonly (readonly [string,string])[];children(node:N):readonly N[];text(node:N):string}
+/**
+ * Serialize `nodes` into the canonical sanitized subset: allow-listed elements and attributes only (sorted by name;
+ * dropped containers such as `script` lose their content, other unknown elements keep their children), canonical
+ * escapes, `\r` removed, at most 64 levels. Returns `{html, removed}` where `removed` counts dropped markup.
+ */
+export function serializeEmbedHtml<N>(nodes:readonly N[],adapter:RichEmbedHtmlAdapter<N>):{readonly html:string;readonly removed:number}{
+ let removed=0;
+ const walk=(list:readonly N[],depth:number):string=>{
+  let out="";
+  for(const node of list){
+   const kind=adapter.kind(node);
+   if(kind==="text"){out+=escapeText(adapter.text(node).replace(/\r\n?/g,"\n").replace(/\0/g,""));continue;}
+   if(kind!=="element"){removed++;continue;}
+   const tag=adapter.tag(node).toLowerCase();
+   if(dropped.has(tag)){removed++;continue;}
+   if(!richEmbedHtmlElements.includes(tag)||depth>=64){removed++;out+=walk(adapter.children(node),depth);continue;}
+   const attributes=new Map<string,string>();
+   for(const [raw,value]of adapter.attributes(node)){
+    const name=raw.toLowerCase();
+    if(htmlSnippetAttributeAdmitted(tag,name,value)&&!attributes.has(name))attributes.set(name,value);else removed++;
+   }
+   const open=`<${tag}${[...attributes].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([name,value])=>` ${name}="${escapeAttribute(value)}"`).join("")}>`;
+   out+=voidElements.has(tag)?open:`${open}${walk(adapter.children(node),depth+1)}</${tag}>`;
+  }
+  return out;
+ };
+ return Object.freeze({html:walk(nodes,0),removed});
+}
+const domAdapter:RichEmbedHtmlAdapter<Node>={
+ kind:node=>node.nodeType===1?"element":node.nodeType===3?"text":"other",
+ tag:node=>(node as Element).localName,
+ attributes:node=>[...(node as Element).attributes].map(attribute=>[attribute.name,attribute.value] as const),
+ children:node=>[...((node as Element).localName==="template"?(node as HTMLTemplateElement).content.childNodes:node.childNodes)],
+ text:node=>node.textContent??"",
+};
+/**
+ * Sanitize author HTML into the canonical stored subset with an inert `template` parse (no script runs and no
+ * resource loads). Returns undefined when nothing but whitespace remains or the result exceeds the source bound.
+ */
+export function sanitizeEmbedHtml(document:Document,html:string):{readonly html:string;readonly removed:number}|undefined{
+ const template=document.createElement("template");template.innerHTML=html;
+ const result=serializeEmbedHtml([...template.content.childNodes],domAdapter);
+ return result.html.trim()&&bytes(result.html)<=richEmbedLimits.sourceBytes?result:undefined;
+}
+
+// --- Field checks (Rust `embed::check`), so controls refuse before a native call -----------------------------------
+const label=(value:unknown,max:number):boolean=>typeof value==="string"&&value.trim()!==""&&bytes(value)<=max&&!/[\u0000-\u0008\u000a-\u001f\u007f-\u009f]/.test(value);
+const source=(value:unknown,max:number):boolean=>typeof value==="string"&&value.trim()!==""&&bytes(value)<=max&&!/[\0\r]/.test(value);
+const integer=(value:unknown,min:number,max:number):boolean=>typeof value==="number"&&Number.isSafeInteger(value)&&value>=min&&value<=max;
+const assetPair=(fields:RichEmbedFields,prefix:string):boolean|undefined=>{
+ const a=fields[`${prefix}asset-id`],g=fields[`${prefix}asset-generation`];
+ if(a===undefined&&g===undefined)return false;
+ return typeof a==="string"&&typeof g==="string"&&/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(a)&&/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(g)?true:undefined;
+};
+const allowed:Readonly<Record<string,readonly string[]>>={
+ provider:["provider","provider-media","provider-id","start","privacy","width","height"],
+ asset:["asset-id","asset-generation","poster-asset-id","poster-asset-generation","captions-asset-id","captions-asset-generation","captions-language","width","height"],
+ audio:["asset-id","asset-generation"],iframe:["url","width","height"],source:["source"],
+};
+/** Whether `fields` satisfy the embed value law (the native owner checks again). An HTML source must be canonical:
+ * `options.html` decides, else the DOM sanitizer when a `document` exists; without either it is refused. */
+export function embedFieldsAdmitted(fields:RichEmbedFields,options:{readonly html?:(source:string)=>boolean}={}):boolean{
+ const kind=fields["embed-kind"];if(typeof kind!=="string"||!richEmbedKinds.includes(kind as RichEmbedKindName))return false;
+ if(fields["title"]!==undefined&&!label(fields["title"],richEmbedLimits.titleBytes))return false;
+ const group=kind==="video"?(fields["provider"]!==undefined?"provider":"asset"):kind==="audio"?"audio":kind==="iframe"?"iframe":"source";
+ if(Object.keys(fields).some(name=>name!=="embed-kind"&&name!=="title"&&!allowed[group]!.includes(name)))return false;
+ const size=(fields["width"]===undefined)===(fields["height"]===undefined)&&(fields["width"]===undefined||integer(fields["width"],1,4096)&&integer(fields["height"],1,4096));
+ switch(group){
+  case "provider":{
+   const provider=fields["provider"],media=fields["provider-media"],value=fields["provider-id"];
+   if(typeof provider!=="string"||typeof media!=="string"||typeof value!=="string"||!providerIdAdmitted(provider,media,value))return false;
+   if(fields["start"]!==undefined&&(!integer(fields["start"],1,richEmbedLimits.maxStart)||media!=="video"))return false;
+   if(fields["privacy"]!==undefined&&(fields["privacy"]!==true||provider!=="youtube"))return false;
+   return size;
+  }
+  case "asset":{
+   if(assetPair(fields,"")!==true||assetPair(fields,"poster-")===undefined)return false;
+   const captions=assetPair(fields,"captions-");if(captions===undefined)return false;
+   const language=fields["captions-language"];
+   if(captions?typeof language!=="string"||!isCanonicalTextLanguage(language):language!==undefined)return false;
+   return size;
+  }
+  case "audio":return assetPair(fields,"")===true;
+  case "iframe":return typeof fields["url"]==="string"&&iframeUrlAdmitted(fields["url"])&&fields["title"]!==undefined&&size;
+  default:{
+   const text=fields["source"];
+   if(!source(text,kind==="math"?richEmbedLimits.mathBytes:richEmbedLimits.sourceBytes))return false;
+   if(kind!=="html")return true;
+   if(options.html)return options.html(text as string);
+   return typeof document!=="undefined"&&sanitizeEmbedHtml(document,text as string)?.html===text;
+  }
+ }
+}
+
+// --- Presentation ----------------------------------------------------------------------------------------------------
+/**
+ * Host opt-in per kind. Without an entry an embed renders as an inert placeholder (title and link, or its source).
+ * - `video`/`iframe`: allow-listed providers / exact iframe origins render a sandboxed `iframe` (fixed `sandbox`,
+ *   `referrerpolicy="strict-origin-when-cross-origin"`, `loading="lazy"`); YouTube privacy uses youtube-nocookie.com.
+ * - `media`: resolve an audio/video/poster/caption asset binding to a URL (as images do).
+ * - `math`/`mermaid`: render `source` into `target` (return or resolve false to keep the source fallback). Core never
+ *   runs Mermaid or a math engine; a host Mermaid renderer must use `securityLevel: "strict"`.
+ * - `html`: render the stored sanitized snippet (it is inert; still opt-in).
+ */
+export interface RichEmbedHost {
+ readonly providers?:readonly RichEmbedProvider[];
+ /** Twitch requires the embedding page's host name(s) as `parent`. */
+ readonly twitchParents?:readonly string[];
+ readonly iframeOrigins?:readonly string[];
+ readonly media?:(binding:{readonly asset:string;readonly generation:string})=>string|undefined;
+ readonly math?:(source:string,target:HTMLElement)=>boolean|void|Promise<boolean|void>;
+ readonly mermaid?:(source:string,target:HTMLElement)=>boolean|void|Promise<boolean|void>;
+ readonly html?:boolean;
+}
+/** Validate host embed options (`RenderOptions.embeds`); throws `TypeError`. */
+export function requireRichEmbedHost(host:unknown):asserts host is RichEmbedHost|undefined{
+ if(host===undefined)return;
+ if(host===null||typeof host!=="object")throw new TypeError("embeds must be an object");
+ const h=host as Record<string,unknown>,list=(name:string,check:(value:unknown)=>boolean)=>{const value=h[name];if(value!==undefined&&(!Array.isArray(value)||!value.every(check)))throw new TypeError(`embeds.${name} is invalid`);};
+ list("providers",value=>value==="youtube"||value==="vimeo"||value==="twitch");
+ list("twitchParents",value=>typeof value==="string"&&/^[a-z0-9.-]{1,253}$/.test(value));
+ list("iframeOrigins",value=>{if(typeof value!=="string")return false;try{const url=new URL(value);return url.protocol==="https:"&&url.origin===value;}catch{return false;}});
+ for(const name of ["media","math","mermaid"])if(h[name]!==undefined&&typeof h[name]!=="function")throw new TypeError(`embeds.${name} must be a function`);
+ if(h["html"]!==undefined&&typeof h["html"]!=="boolean")throw new TypeError("embeds.html must be a boolean");
+}
+export const richEmbedSandbox="allow-scripts allow-same-origin allow-presentation allow-popups";
+/** The player URL a provider reference renders with under `host` (undefined when not allowed). */
+export function providerPlayerUrl(fields:RichEmbedFields,host:RichEmbedHost|undefined):string|undefined{
+ const provider=fields["provider"],media=fields["provider-media"],value=fields["provider-id"],start=typeof fields["start"]==="number"?fields["start"]:undefined;
+ if(typeof provider!=="string"||typeof value!=="string"||!host?.providers?.includes(provider as RichEmbedProvider))return undefined;
+ if(provider==="youtube")return `https://www.${fields["privacy"]===true?"youtube-nocookie":"youtube"}.com/embed/${value}${start?`?start=${start}`:""}`;
+ if(provider==="vimeo")return `https://player.vimeo.com/video/${value}${start?`#t=${start}s`:""}`;
+ const parents=(host.twitchParents??[]).filter(parent=>/^[a-z0-9.-]+$/i.test(parent));if(!parents.length)return undefined;
+ const parent=parents.map(name=>`parent=${encodeURIComponent(name)}`).join("&");
+ if(media==="clip")return `https://clips.twitch.tv/embed?clip=${encodeURIComponent(value)}&${parent}`;
+ if(media==="channel")return `https://player.twitch.tv/?channel=${encodeURIComponent(value)}&${parent}`;
+ return `https://player.twitch.tv/?video=v${value}${start?`&time=${twitchTime(start)}`:""}&${parent}`;
+}
+/** A generic iframe renders only for a canonical `https:` URL whose origin the host listed and that is not the
+ * embedding page's own origin (`allow-scripts allow-same-origin` on a same-origin frame would lift the sandbox). */
+const iframeAllowed=(document:Document,url:string,host:RichEmbedHost|undefined):boolean=>{
+ if(!iframeUrlAdmitted(url))return false;
+ try{const origin=new URL(url).origin;return host?.iframeOrigins?.includes(origin)===true&&origin!==document.defaultView?.location.origin;}catch{return false;}
+};
+export interface RichEmbedLabels {readonly embed:string;readonly video:string;readonly audio:string;readonly iframe:string;readonly math:string;readonly mermaid:string;readonly html:string;readonly unavailable:string}
+export const defaultRichEmbedLabels:RichEmbedLabels=Object.freeze({embed:"Embed",video:"Video",audio:"Audio",iframe:"Embedded page",math:"Equation",mermaid:"Diagram",html:"HTML snippet",unavailable:"Media unavailable"});
+function frame(document:Document,src:string,title:string,fields:RichEmbedFields):HTMLIFrameElement{
+ const element=document.createElement("iframe");element.src=src;element.title=title;element.setAttribute("sandbox",richEmbedSandbox);
+ element.setAttribute("referrerpolicy","strict-origin-when-cross-origin");element.setAttribute("loading","lazy");element.setAttribute("allowfullscreen","");
+ element.setAttribute("allow","fullscreen; picture-in-picture");
+ if(typeof fields["width"]==="number")element.width=String(fields["width"]);if(typeof fields["height"]==="number")element.height=String(fields["height"]);
+ return element;
+}
+/**
+ * Live, non-editable embed: a `figure` that is node-selectable as one atom, with the host-rendered body or an inert
+ * placeholder. `live` marks the editing surface (players render inert there unless the host allows them).
+ */
+export function createEmbedElement(document:Document,node:ElementNode,host:RichEmbedHost|undefined,labels:RichEmbedLabels=defaultRichEmbedLabels):HTMLElement{
+ const block=id(node),fields=embedFields(node),kind=String(fields["embed-kind"]??""),figure=document.createElement("figure");
+ figure.className=richEmbedClass;figure.dataset["richBlock"]=block;figure.dataset["richEmbed"]=kind;figure.dataset["selectNode"]=block;
+ figure.setAttribute("contenteditable","false");
+ const title=typeof fields["title"]==="string"?fields["title"]:undefined,name=labels[kind as keyof RichEmbedLabels]??labels.embed;
+ figure.setAttribute("aria-label",title?`${name}: ${title}`:name);
+ const caption=(text:string):void=>{const element=document.createElement("figcaption");element.textContent=text;figure.append(element);};
+ const fallbackLink=(href:string,text:string):void=>{if(!iframeUrlAdmitted(href)){caption(text);return;}const link=document.createElement("a");link.href=href;link.textContent=text;link.rel="noopener noreferrer";link.target="_blank";link.tabIndex=-1;
+  // Inert while editing (a click selects the embed); a read-only surface follows it.
+  link.addEventListener("click",event=>{if(link.closest('[contenteditable="true"]'))event.preventDefault();});const p=document.createElement("p");p.append(link);figure.append(p);};
+ const sourceBlock=(language:string):HTMLElement=>{const pre=document.createElement("pre"),code=document.createElement("code");code.className=`language-${language}`;code.textContent=String(fields["source"]??"");pre.append(code);figure.append(pre);return pre;};
+ const resolve=(prefix:string):string|undefined=>{
+  const asset=fields[`${prefix}asset-id`],generation=fields[`${prefix}asset-generation`];
+  if(typeof asset!=="string"||typeof generation!=="string")return undefined;
+  // Like image assets, a host may resolve to an object URL or a relative path; media `src` never runs script, but
+  // only network and object URLs are kept (no `javascript:`, `data:` or other schemes).
+  try{const url=host?.media?.({asset,generation});if(typeof url!=="string"||!url)return undefined;const protocol=new URL(url,document.baseURI).protocol;return protocol==="https:"||protocol==="http:"||protocol==="blob:"?url:undefined;}catch{return undefined;}
+ };
+ if(kind==="video"&&typeof fields["provider"]==="string"){
+  const page=providerUrl(String(fields["provider"]),String(fields["provider-media"]),String(fields["provider-id"]),typeof fields["start"]==="number"?fields["start"]:undefined)??"";
+  const player=providerPlayerUrl(fields,host);
+  if(player){figure.append(frame(document,player,title??name,fields));figure.dataset["embedState"]="ready";}
+  else{fallbackLink(page,title??page);figure.dataset["embedState"]="placeholder";}
+ }else if(kind==="video"||kind==="audio"){
+  const src=resolve("");
+  if(src){
+   const media=document.createElement(kind);media.controls=true;media.src=src;media.preload="metadata";
+   if(title)media.title=title;
+   if(media instanceof HTMLVideoElement){
+    const poster=resolve("poster-");if(poster)media.poster=poster;
+    if(typeof fields["width"]==="number")media.width=fields["width"];if(typeof fields["height"]==="number")media.height=fields["height"];
+    const track=resolve("captions-");
+    if(track&&typeof fields["captions-language"]==="string"){const element=document.createElement("track");element.kind="captions";element.srclang=fields["captions-language"];element.src=track;element.default=true;media.append(element);}
+   }
+   figure.append(media);figure.dataset["embedState"]="ready";
+  }else{caption(`${labels.unavailable}${title?`: ${title}`:""}`);figure.dataset["embedState"]="unresolved";}
+ }else if(kind==="iframe"){
+  const url=String(fields["url"]??"");
+  if(iframeAllowed(document,url,host)){figure.append(frame(document,url,title??url,fields));figure.dataset["embedState"]="ready";}
+  else{fallbackLink(url,title??url);figure.dataset["embedState"]="placeholder";}
+ }else if(kind==="math"||kind==="mermaid"){
+  const renderer=kind==="math"?host?.math:host?.mermaid,fallback=sourceBlock(kind==="math"?"latex":"mermaid");
+  figure.dataset["embedState"]="source";
+  if(renderer){
+   const target=document.createElement("div");target.className=`${richEmbedClass}-rendered`;
+   const settle=(ok:boolean|void):void=>{if(ok===false)return;fallback.hidden=true;figure.insertBefore(target,fallback);figure.dataset["embedState"]="ready";};
+   try{const result=renderer(String(fields["source"]),target);if(result instanceof Promise)void result.then(settle,()=>{figure.dataset["embedState"]="error";});else settle(result);}
+   catch{figure.dataset["embedState"]="error";}
+  }
+ }else if(kind==="html"){
+  if(host?.html===true){
+   const body=document.createElement("div");body.className=`${richEmbedClass}-html`;
+   // The stored snippet is in the canonical inert subset; sanitize again so a foreign document cannot widen it.
+   body.innerHTML=sanitizeEmbedHtml(document,String(fields["source"]??""))?.html??"";
+   for(const link of body.querySelectorAll("a"))link.tabIndex=-1;
+   figure.append(body);figure.dataset["embedState"]="ready";
+  }else{sourceBlock("html");figure.dataset["embedState"]="source";}
+ }
+ if(title&&kind!=="iframe"&&!(kind==="video"&&typeof fields["provider"]==="string"&&figure.dataset["embedState"]==="placeholder"))caption(title);
+ return figure;
+}
+export const richEmbedStyles=`:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass}{margin:12px 0;padding:8px;border:1px solid #cbd5e1;border-radius:4px;cursor:default;user-select:none;-webkit-user-select:none}`+
+ `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} :is(iframe,video){display:block;max-width:100%;border:0}`+
+ `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} audio{display:block;width:100%}`+
+ `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}`+
+ `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} figcaption{margin-top:4px;color:GrayText;font-size:.9em}`;
+
+// --- Controls ----------------------------------------------------------------------------------------------------------
+type EmbedOwner={richLanguageVersion?():number;supportsEmbeds?():boolean};
+type ModelLike={readonly view:{readonly selection:unknown};readonly nodes:ReadonlyMap<string,ElementNode>};
+/** The node-selected embed of `model`, if any. */
+export function selectedEmbed(model:ModelLike):ElementNode|undefined{
+ const selection=model.view.selection as {kind?:string;block?:string}|null;if(selection?.kind!=="node"||selection.block===undefined)return undefined;
+ const node=model.nodes.get(selection.block);return isEmbed(node)?node:undefined;
+}
+/**
+ * One editor-independent embed control: its form, its reading of a selected embed, and the checked fields an apply
+ * produces with the embed it edits (`edit`, when the selection is an embed of the control's kind) or none (insert).
+ */
+export interface RichEmbedControlDefinition {
+ readonly id:"media-embed"|"math"|"diagram"|"html-embed";readonly label:string;readonly fields:readonly RichToolbarField[];
+ read(model:ModelLike):RichToolbarReading;
+ apply(model:ModelLike,values:Readonly<Record<string,string>>):{readonly fields:RichEmbedFields;readonly edit?:string};
+}
+const sourceKinds={math:"math",diagram:"mermaid","html-embed":"html"} as const;
+/**
+ * The V6 embed controls, shared by the local and collaborative editors. **Media embed** inserts (or, on a selected
+ * provider/iframe embed, edits) from a URL: a recognized YouTube, Vimeo or Twitch URL becomes a provider video with
+ * its start time (keeping a selected embed's privacy mode and size), anything else canonical `https:` a titled
+ * iframe; other input is refused. **Equation**, **Diagram** and **HTML snippet** insert or edit LaTeX, Mermaid and
+ * sanitized HTML sources. `apply` throws `TypeError` for input the embed law refuses.
+ */
+export function embedControlDefinitions(options:{readonly document?:Document}={}):readonly RichEmbedControlDefinition[]{
+ const checked=(fields:RichEmbedFields):RichEmbedFields=>{if(!embedFieldsAdmitted(fields))throw new TypeError("These embed details are not admitted");return fields;};
+ const media:RichEmbedControlDefinition={id:"media-embed",label:"Media embed",
+  fields:Object.freeze([{id:"url",label:"Address",type:"text",placeholder:"https://"},{id:"title",label:"Title",type:"text",maxLength:richEmbedLimits.titleBytes}] satisfies RichToolbarField[]),
+  read:model=>{const node=selectedEmbed(model),fields=node?embedFields(node):undefined;
+   if(!fields||(fields["embed-kind"]!=="iframe"&&typeof fields["provider"]!=="string"))return {kind:"unset"};
+   const url=fields["embed-kind"]==="iframe"?String(fields["url"]):providerUrl(String(fields["provider"]),String(fields["provider-media"]),String(fields["provider-id"]),typeof fields["start"]==="number"?fields["start"]:undefined)??"";
+   return {kind:"uniform",values:{url,title:typeof fields["title"]==="string"?fields["title"]:""}};},
+  apply:(model,values)=>{const node=selectedEmbed(model),previous=node?embedFields(node):undefined;
+   const fields=embedFieldsFromUrl(values["url"]??"",values["title"]);if(!fields)throw new TypeError("Enter a supported video address or an https address");
+   const kept=previous&&fields["embed-kind"]==="video"&&previous["provider"]===fields["provider"]?{...(previous["privacy"]===true&&fields["provider"]==="youtube"?{privacy:true}:{}),...(typeof previous["width"]==="number"?{width:previous["width"],height:previous["height"]!}:{})}:{};
+   const editable=node!==undefined&&(previous?.["embed-kind"]==="iframe"||typeof previous?.["provider"]==="string");
+   return {fields:checked(Object.freeze({...fields,...kept})),...(editable?{edit:id(node!)}:{})};}};
+ const sources=(["math","diagram","html-embed"] as const).map((control):RichEmbedControlDefinition=>{
+  const kind=sourceKinds[control];
+  return {id:control,label:control==="math"?"Equation":control==="diagram"?"Diagram":"HTML snippet",
+   fields:Object.freeze([{id:"source",label:control==="math"?"LaTeX":control==="diagram"?"Mermaid source":"HTML",type:"textarea"},{id:"title",label:"Title",type:"text",maxLength:richEmbedLimits.titleBytes}] satisfies RichToolbarField[]),
+   read:model=>{const node=selectedEmbed(model),fields=node?embedFields(node):undefined;
+    return fields?.["embed-kind"]===kind?{kind:"uniform",values:{source:String(fields["source"]??""),title:typeof fields["title"]==="string"?fields["title"]:""}}:{kind:"unset"};},
+   apply:(model,values)=>{const node=selectedEmbed(model);
+    let text=(values["source"]??"").replace(/\r\n?/g,"\n");
+    if(kind==="html"){const doc=options.document??(typeof document==="undefined"?undefined:document);if(!doc)throw new TypeError("HTML snippets need a document to sanitize");text=sanitizeEmbedHtml(doc,text)?.html??"";}
+    const title=values["title"]?.trim()?values["title"]:undefined;
+    const editable=node!==undefined&&embedFields(node)["embed-kind"]===kind;
+    return {fields:checked(Object.freeze({"embed-kind":kind,source:text,...(title?{title}:{})})),...(editable?{edit:id(node!)}:{})};}};
+ });
+ return Object.freeze([media,...sources]);
+}
+/** The local V6 embed toolbar controls (see `embedControlDefinitions`); each apply is one Undo step, inserted after
+ * the selected block in its own flow (as a rule). */
+export function embedToolbarControls<P extends RichSelectionPolicy>(core:RichCoreEditor<P>&EmbedOwner,options:{readonly document?:Document}={}):readonly ToolbarControl<P>[]{
+ if(core.richLanguageVersion?.()!==6||core.supportsEmbeds?.()!==true)return Object.freeze([]);
+ const bound=(c:ActionContext<P>):void=>{if(c.core!==core)throw Error("Embed control belongs to a different Rust owner");};
+ return Object.freeze(embedControlDefinitions(options).map((definition):ToolbarControl<P>=>({id:definition.id,label:definition.label,owner:core,fields:definition.fields,
+  enabled:c=>{const s=c.model.view.selection;return s!==null&&s?.kind!=="document";},
+  read:c=>definition.read(c.model),
+  command:(c,_value,values={})=>{bound(c);const result=definition.apply(c.model,values);
+   return result.edit!==undefined?{kind:"setEmbed",data:{block:result.edit,fields:result.fields}}:{kind:"insertEmbed",data:{position:positionAfter(c),block:c.allocate("embed"),fields:result.fields}};}})));
+}
+/**
+ * Paste recognition: a pasted plain-text URL that `embedFieldsFromUrl` recognizes as a provider video becomes an
+ * embed when the host enables it; otherwise (or when disabled) the URL stays ordinary text.
+ */
+export function embedFieldsFromPastedText(text:string,enabled:boolean):RichEmbedFields|undefined{
+ if(!enabled)return undefined;const value=text.trim();
+ if(!value||/\s/.test(value))return undefined;
+ const fields=embedFieldsFromUrl(value);return fields?.["embed-kind"]==="video"?fields:undefined;
+}

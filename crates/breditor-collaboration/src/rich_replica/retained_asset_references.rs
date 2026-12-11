@@ -17,12 +17,25 @@ const MAX_METADATA_BYTES: usize = 64 * 1024;
 #[path = "retained_asset_reference_tests.rs"]
 mod tests;
 
+/// Every binding in `properties`: an image's or embed's media asset and, for a V6 embed, its
+/// poster and caption-track assets.
 fn insert(
     output: &mut BTreeSet<RichAssetReference>,
     properties: &serde_json::Map<String, Value>,
 ) -> Result<(), Error> {
-    let a = properties.get("breditor/asset-id");
-    let g = properties.get("breditor/asset-generation");
+    for prefix in ["", "poster-", "captions-"] {
+        insert_pair(output, properties, prefix)?;
+    }
+    Ok(())
+}
+
+fn insert_pair(
+    output: &mut BTreeSet<RichAssetReference>,
+    properties: &serde_json::Map<String, Value>,
+    prefix: &str,
+) -> Result<(), Error> {
+    let a = properties.get(&format!("breditor/{prefix}asset-id"));
+    let g = properties.get(&format!("breditor/{prefix}asset-generation"));
     let (Some(a), Some(g)) = (a, g) else {
         return if a.is_none() && g.is_none() {
             Ok(())
@@ -136,6 +149,10 @@ fn read_operation(
         let raw = contribution_patch(doc, key, value)?;
         let patch: Patch = serde_json::from_str(raw)
             .map_err(|_| Error::Contract("retained asset patch encoding"))?;
+        // V6 slice 12: an embed's whole field set is one register; it may drop its bindings.
+        if field == "embed" {
+            return insert(output, &patch.sets.into_iter().collect());
+        }
         // Native materialization considers every metadata field, not only our usual
         // image-asset writer. Do not silently omit a losing pair in an alternate field.
         let affected = patch.sets.contains_key("breditor/asset-id")
