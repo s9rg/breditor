@@ -71,6 +71,10 @@ impl Element {
 
 impl Node {
     pub(crate) fn parse(value: &Value) -> Outcome<Self> {
+        Self::parse_marked(value).map(|(node, _)| node)
+    }
+    /// The node, and whether a V6 editable-range mark was dropped from it (a run only).
+    fn parse_marked(value: &Value) -> Outcome<(Self, bool)> {
         let Some(object) = value.as_object() else {
             return fail(RichExportErrorCode::NativeAdmission);
         };
@@ -96,11 +100,13 @@ impl Node {
                 })
                 .collect::<Outcome<Vec<_>>>()?;
             // A V6 editable range is a permission anchor, not content: exports omit it.
-            let formats = formats
+            let before = formats.len();
+            let formats: Vec<_> = formats
                 .into_iter()
                 .filter(|format| format.kind != crate::rich_content::RICH_EDITABLE_RANGE_FORMAT)
                 .collect();
-            return Ok(Self::Text(Run { text: text.to_owned(), formats }));
+            let dropped = formats.len() != before;
+            return Ok((Self::Text(Run { text: text.to_owned(), formats }), dropped));
         }
         let (Some(kind), Some(properties), Some(children)) = (
             object.get("type").and_then(Value::as_str),
@@ -109,11 +115,20 @@ impl Node {
         ) else {
             return fail(RichExportErrorCode::NativeAdmission);
         };
-        Ok(Self::Element(Element {
-            kind: kind.to_owned(),
-            properties: properties.clone(),
-            children: merge_runs(children.iter().map(Self::parse).collect::<Outcome<_>>()?),
-        }))
+        let parsed = children.iter().map(Self::parse_marked).collect::<Outcome<Vec<_>>>()?;
+        let dropped = parsed.iter().any(|(_, dropped)| *dropped);
+        let children = parsed.into_iter().map(|(node, _)| node).collect();
+        // Only an element whose runs lost a mark merges; other runs keep counting as written
+        // nodes (the output-node bound), exactly as TypeScript `withoutEditableRanges`.
+        let children = if dropped { merge_runs(children) } else { children };
+        Ok((
+            Self::Element(Element {
+                kind: kind.to_owned(),
+                properties: properties.clone(),
+                children,
+            }),
+            false,
+        ))
     }
     pub(crate) const fn as_run(&self) -> Option<&Run> {
         match self {
