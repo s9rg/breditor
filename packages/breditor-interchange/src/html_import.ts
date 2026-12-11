@@ -10,7 +10,7 @@ import {approximatedInlineElements,blockElements,containerElements,normalizeAlia
 import {canonicalLanguageTagV1,languageTagDirectionV1} from "./language_tag.js";
 import {imageHrefProperty,imageLinkNewWindowProperty,isImageLinkHrefFor} from "./image_link_href.js";
 import {linkPolicyOf} from "./safe_url.js";
-import {mentionFormat,mentionFromSpan} from "./mention.js";
+import {mentionFormat,mentionFromSpan,inlineMathFormat,inlineMathFromSpan,inlineMathLiteral,isInlineMathSource} from "./mention.js";
 import {isRubyAnnotation,rubyFormat,rubyLiteral} from "./ruby.js";
 import {footnoteFormat,footnoteLiteral,isFootnoteText,lastGraphemeLength} from "./footnote.js";
 import {anchorName,bookmarkProperty,internalLinkFormat} from "./bookmark.js";
@@ -19,6 +19,17 @@ import {bulletMarker,bulletMarkerKeyword,bulletMarkers} from "./bullet_markers.j
 import {classTokens,githubLinkMetadata,notionClipboardSource,notionLeaf,notionTodoBlock,notionTodoParts,taskMarker,unstrikeChecked,type NotionTodoParts} from "./task_items.js";
 /** Attributes consumed by a recognized V4 mention span. */
 const mentionAttributes:ReadonlySet<string>=new Set(["data-mention-kind","data-mention-id"]);
+const inlineMathAttributes:ReadonlySet<string>=new Set(["data-breditor-math"]);
+/** Pandoc's `<span class="math inline">\(source\)</span>` or a `<span class="math-inline">\(source\)</span>` without
+ * this exporter's attribute: exactly one `\(…\)` around an admitted source. */
+function delimitedInlineMath(tag:string,className:string|undefined,text:string):string|undefined{
+ const classes=(className??"").split(/\s+/);
+ if(tag!=="span"||!(classes.includes("math-inline")||classes.includes("math")&&classes.includes("inline")))return undefined;
+ if(!text.startsWith("\\(")||!text.endsWith("\\)"))return undefined;
+ const source=text.slice(2,-2);
+ // Unambiguous only: no nested delimiters, and a source the native law admits.
+ return source.includes("\\(")||source.includes("\\)")||!isInlineMathSource(source)?undefined:source;
+}
 /** Elements that start a block in flow content (docs/HTML_CSS_POLICY.md); table parts belong to the table importer. */
 const blocks:ReadonlySet<string>=new Set([...blockElements].filter(name=>!["html","head","body","tbody","thead","tfoot","tr","td","th","colgroup"].includes(name)));
 // `google-sheets-html-origin` is Google Sheets' transparent producer wrapper around its table.
@@ -343,6 +354,14 @@ export class HtmlConversion {
         if(node.tagName==="br"&&this.#breakCarrier(node)){this.style(node,parent);output.push(this.#pageBreak(false));continue;}
         // Opt-in ruby extension: each base/`<rt>` pair becomes base text carrying the annotation.
         if(node.tagName==="ruby"&&this.capabilities.ruby){this.#ruby(node,this.style(node,parent),walk);continue;}
+        // V6 slice 12c: an inline formula span. The exported form keeps its pieces' styles; Pandoc's delimited form
+        // becomes the bare source. The markup is only parsed, never rendered or run.
+        if(this.capabilities.embeds){
+         const text=plainText(node),exact=inlineMathFromSpan(node.tagName,name=>attribute(node,name),text);
+         if(exact){const next=this.style(node,parent,inlineMathAttributes);next.formats.set(inlineMathFormat,exact);walk(node.childNodes,next);continue;}
+         const delimited=delimitedInlineMath(node.tagName,attribute(node,"class"),text);
+         if(delimited!==undefined){const next=this.style(node,parent);next.formats.set(inlineMathFormat,inlineMathLiteral(delimited));this.#inlineText(output,delimited,next);continue;}
+        }
         // V4: the exact exported mention span becomes a mention over its `@label` text.
         const mention=this.capabilities.mentions?mentionFromSpan(node.tagName,name=>attribute(node,name),plainText(node),this.capabilities.mentionKinds===true):undefined;
         const next=this.style(node,parent,mention?mentionAttributes:undefined);

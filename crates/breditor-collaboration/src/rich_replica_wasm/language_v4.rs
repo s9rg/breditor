@@ -79,6 +79,12 @@ impl RichReplicaProbe {
     pub fn embed_version(&self) -> String {
         if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
     }
+    /// "1" only for an explicit shared V6 owner (model 16): inline math authoring
+    /// (`insert_inline_math`, slice 12c).
+    #[must_use]
+    pub fn inline_math_version(&self) -> String {
+        if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
+    }
     /// "1" only for an explicit shared V6 owner (model 16): the optional leading document
     /// title (`set_document_title`, typing through `insert_text` / `delete_text`).
     #[must_use]

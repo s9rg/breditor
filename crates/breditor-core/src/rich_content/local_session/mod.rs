@@ -29,6 +29,7 @@ mod history_probe;
 mod history_recipe;
 mod insert_general_paragraph;
 mod insert_hard_break;
+mod insert_inline_math;
 mod insert_mention;
 mod insert_paragraph_adjacent;
 mod insert_plain_text;

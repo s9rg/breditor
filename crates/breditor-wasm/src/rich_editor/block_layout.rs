@@ -78,6 +78,13 @@ impl BreditorRichEditor {
     pub fn embed_version(&self) -> String {
         if self.inner.context().schema().supports_rich_embeds() { "1" } else { "0" }.into()
     }
+    /// String1 selects rich V6 inline math authoring (`insertInlineMath`, slice 12c); String0
+    /// means unsupported.
+    #[must_use]
+    #[wasm_bindgen(js_name=inlineMathVersion)]
+    pub fn inline_math_version(&self) -> String {
+        if self.inner.context().schema().supports_rich_embeds() { "1" } else { "0" }.into()
+    }
     /// String1 selects the rich V6 explicit per-run text direction (`setTextDirection`);
     /// String0 means unsupported.
     #[must_use]

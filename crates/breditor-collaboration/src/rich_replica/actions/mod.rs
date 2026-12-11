@@ -13,6 +13,7 @@ mod insert_blocks;
 mod insert_column;
 mod insert_general_paragraph_v1;
 mod insert_horizontal_rule;
+mod insert_inline_math;
 mod insert_mention;
 mod insert_row;
 mod insert_text;
@@ -92,6 +93,7 @@ pub use insert_column::InsertColumn;
 pub use insert_embed::InsertEmbed;
 pub use insert_general_paragraph_v1::InsertGeneralParagraphV1;
 pub use insert_horizontal_rule::InsertHorizontalRule;
+pub use insert_inline_math::InsertInlineMath;
 pub use insert_mention::{InsertMention, MentionEntity};
 pub use insert_page_break::InsertPageBreak;
 pub use insert_row::InsertRow;
@@ -307,6 +309,8 @@ pub enum Command {
     DeleteColumn(DeleteColumn),
     /// V4: replace a typed `@query` by one mention unit and a plain space (local semantics).
     InsertMention(InsertMention),
+    /// V6: replace a text range (or a selected formula) by one inline math unit (local semantics).
+    InsertInlineMath(InsertInlineMath),
     /// V4: set/clear the paired image link field (href and new window change together).
     SetImageLink(SetImageLink),
     /// V4: set marker style and/or counting order of one ordered list (owned fields).
@@ -491,6 +495,7 @@ impl Command {
                     .ensure_mergeable_map("width")?;
             }
             Self::InsertMention(value) => value.prepare(doc)?,
+            Self::InsertInlineMath(value) => value.prepare(doc)?,
             Self::SetImageLink(value) => value.prepare(doc, codec, document)?,
             Self::SetListNumbering(value) => value.prepare(doc)?,
             Self::SetBulletStyle(value) => value.prepare(doc)?,
@@ -598,6 +603,7 @@ impl Command {
             Self::MoveColumn(value) => value.apply(doc, stamp, ordinal),
             Self::DeleteColumn(value) => value.apply(doc, stamp),
             Self::InsertMention(value) => value.apply(doc, codec, document, stamp),
+            Self::InsertInlineMath(value) => value.apply(doc, codec, document, stamp),
             Self::SetImageLink(value) => value.apply(doc, stamp),
             Self::SetListNumbering(value) => value.apply(doc, codec, document, stamp),
             Self::SetBulletStyle(value) => value.apply(doc, codec, document, stamp),

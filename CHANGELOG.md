@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich V6 inline math can be authored and rendered: the Inline math control
+  inserts or edits a LaTeX formula inside text (local `insertInlineMath`,
+  shared `insert_inline_math`, one Undo step), the host's renderer draws each
+  formula as a non-editable island while the caret and offsets keep treating it
+  as one unit, and HTML export and import carry it as
+  `<span class="math-inline" data-breditor-math="…">`.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md)
 - Rich V6 embeds get host renderers and authoring previews:
   `createKatexMathRenderer` and `createMermaidDiagramRenderer` wrap the host's
   own KaTeX and Mermaid with locked-down options (KaTeX `trust: false`, Mermaid

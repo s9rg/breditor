@@ -6315,6 +6315,15 @@ type RichCommand = {
     };
 }
  | {
+    kind: "insertInlineMath";
+    data: {
+        selection: Extract<RichSelection, {
+            kind: "text";
+        }>;
+        source: string;
+    };
+}
+ | {
     kind: "replaceTriggerThen";
     data: {
         selection: Extract<RichSelection, {
@@ -6626,6 +6635,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsPageBreaks?(): boolean;
     supportsTableOfContents?(): boolean;
     supportsEmbeds?(): boolean;
+    supportsInlineMath?(): boolean;
     supportsBookmarks?(): boolean;
     bookmarkIndex?(): import("<package>").RichBookmarkIndex;
     selectionCoverage?(scope?: "selection" | "document"): RichSelectionCoverageRead;
@@ -10388,6 +10398,11 @@ type SharedCommand = Op<"paste_flow_at_text", {
         label: string;
         prefix?: string;
     };
+}>
+ | Op<"insert_inline_math", {
+    anchor: RichPoint;
+    focus: RichPoint;
+    source: string;
 }> | Op<"set_image_link", {
     block: string;
     href: string | null;
@@ -15762,6 +15777,10 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsTableOfContents(): boolean;
     insertTableOfContents(block: string, before: string | null, maxLevel?: number, revision?: string): boolean;
     supportsEmbeds(): boolean;
+    supportsInlineMath(): boolean;
+    insertInlineMath(selection: Extract<RichSelection, {
+        kind: "text";
+    }>, source: string, revision?: string): boolean;
     insertEmbed(block: string, parent: string | null, before: string | null, fields: Readonly<Record<string, string | number | boolean>>, revision?: string): boolean;
     setEmbed(block: string, fields: Readonly<Record<string, string | number | boolean>>, revision?: string): boolean;
     insertPageBreak(block: string, before: string | null, revision?: string): boolean;
@@ -16958,6 +16977,8 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     case_change_version?(): string;
     change_selection_case?(observation: unknown, input: string): boolean;
     insert_mention?(observation: unknown, input: string): boolean;
+    insert_inline_math?(observation: unknown, input: string): boolean;
+    inline_math_version?(): string;
     set_image_link?(observation: unknown, input: string): boolean;
     v4_block_fields_version?(): string;
     list_marker_version?(): string;
@@ -25449,6 +25470,7 @@ interface RichEmbedHost {
     }) => string | undefined;
     readonly math?: (source: string, target: HTMLElement) => boolean | void | Promise<boolean | void>;
     readonly mermaid?: (source: string, target: HTMLElement) => boolean | void | Promise<boolean | void>;
+    readonly inlineMath?: (source: string, target: HTMLElement) => boolean | void | Promise<boolean | void>;
     readonly html?: boolean;
 }
 ```

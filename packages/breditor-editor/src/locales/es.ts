@@ -696,6 +696,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "table-of-contents":{label:"Índice",fields:{level:{label:"Nivel de encabezado más profundo",options:{all:"Todos los niveles","1":"Nivel 1","2":"Nivel 2","3":"Nivel 3","4":"Nivel 4","5":"Nivel 5","6":"Nivel 6"}}}},
  "media-embed":{label:"Insertar multimedia",fields:{url:{label:"Dirección"},title:{label:"Título"}}},
  "math":{label:"Ecuación",fields:{source:{label:"LaTeX"},title:{label:"Título"}}},
+ "inline-math":{label:"Fórmula en línea",fields:{source:{label:"LaTeX"}}},
  "diagram":{label:"Diagrama",fields:{source:{label:"Código Mermaid"},title:{label:"Título"}}},
  "html-embed":{label:"Fragmento HTML",fields:{source:{label:"HTML"},title:{label:"Título"}}},
  "bookmark":{label:"Marcador",mixedHint:"Al cambiar el nombre de un marcador se actualizan todos los vínculos que apuntan a él.",fields:{name:{label:"Nombre del marcador",placeholder:"nombre-de-seccion"}}},

@@ -486,9 +486,9 @@ Implemented (12a, the block):
   atomic unit format): every stretch carrying one equal literal is whole
   copies of the source, selections snap to its edges, a caret never inherits
   it, search never matches inside it and case changes skip it. V1–V5 declare
-  no such format. Until 12c, editors and the static renderer show the source
-  in one `span.breditor-inline-math` per stretch, and HTML and Markdown export
-  keep the source text with `unsupported-style` (`v6-inline-math` golden).
+  no such format. The static renderer shows the source in one
+  `span.breditor-inline-math` per stretch (it has no host renderer); 12c adds
+  authoring, live rendering and interchange.
 
 Implemented (12b, host renderers and authoring):
 
@@ -527,6 +527,53 @@ Implemented (12b, host renderers and authoring):
   decoded diagram images, no SVG script, source kept for a failed formula,
   diagram or undecodable diagram image, previews before insertion, double-click
   and Enter opening the right control without editing the document).
+
+Implemented (12c, inline math behaviour):
+
+- Commands: local `insertInlineMath` (Rust
+  `RichLocalSession::insert_inline_math`, Wasm `insertInlineMath`
+  `{selection, source}`) and shared `insert_inline_math`
+  `{anchor, focus, source}` (journaled additively; lowered to one
+  `ReplaceTextRange` run, so restricted editing, suggestions and the relay see
+  an ordinary text replacement) replace a text range in one paragraph, heading
+  or details summary by one whole formula, in one Undo step (writer-local when
+  shared). A range inside a formula is widened to the whole formula by the
+  atomic-unit laws, so editing replaces it whole. The new text keeps the
+  range's other inline formats, the caret lands after it and never inherits
+  it. Bad sources, node targets and V5 owners are refused. Capabilities:
+  local `supportsInlineMath()` (`inlineMathVersion() === "1"`), shared
+  `supportsInlineMath()` (`inline_math_version() === "1"`). No profile
+  descriptor key changes.
+- Control: the Inline math toolbar control (`inlineMathControlDefinition`,
+  label "Inline math", one LaTeX field of at most 1024 bytes) reads the formula
+  the selection covers or the caret sits inside (`selectedInlineMath`),
+  previews through `RichEmbedHost.inlineMath`, and opens on double-click of a
+  rendered formula; local `createRichToolbarV6` and shared
+  `createRichSharedToolbarV6` add it when the owner supports inline math.
+- Rendering: with `RichEmbedHost.inlineMath` (for example
+  `createKatexMathRenderer(katex, {displayMode: false})`, whose `stylesheet`
+  option is adopted into the formula's shadow root), each formula is a
+  non-editable island: the source text stays in the light DOM (visually hidden
+  once rendered) so offsets and the caret map exactly as for a mention, and
+  the rendering lives in an `aria-hidden` shadow root that text walkers skip.
+  `data-inline-math-state` is `source`, `ready` or `error`; a failing,
+  throwing or empty render keeps the source. Renders are cached per source (up
+  to 256).
+- Interchange: HTML export writes each whole formula as
+  `<span class="math-inline" data-breditor-math="source">…</span>` around its
+  styled pieces, byte-identical in Rust and TypeScript, with no loss
+  (`v6-inline-math` golden); Markdown keeps it in the HTML fallback paragraph.
+  HTML import on a V6 owner reads that span back when its text equals the
+  attribute, and Pandoc's `span.math.inline` or a bare `span.math-inline`
+  holding exactly one `\(source\)`. Anything else (a mismatch, two formulas
+  in one span, no delimiters, `\(…\)` in ordinary text, an inadmissible
+  source) stays plain text. Import only parses the markup; it never renders or
+  runs it. DOCX and ODT keep the source text.
+- Tests: `crates/breditor-core/tests/rich_inline_math_v6.rs`,
+  `crates/breditor-collaboration/tests/shared_v6_inline_math.rs`,
+  `packages/breditor-experimental-rich-content/tests/inline_math_v6.test.ts`,
+  `packages/breditor-interchange/tests/inline_math_v6.test.ts` and
+  `experiments/rich-browser/inline-math-v6.spec.mjs`.
 
 Security (12a):
 

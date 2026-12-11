@@ -52,9 +52,9 @@ function endpoint(surface:HTMLElement,value:RichPoint):[Node,number]|null {
  while(node){const length=node.textContent?.length??0;if(remaining<=length)return outsideMention(block,node,remaining);remaining-=length;node=walker.nextNode();}
  return remaining===0?[block,0]:null;
 }
-/** A V4 mention chip is a non-editable island: carets rest beside it, never inside. */
+/** A V4 mention chip or a rendered V6 inline formula is a non-editable island: carets rest beside it, never inside. */
 function outsideMention(block:HTMLElement,node:Node,offset:number):[Node,number]{
- const chip=node.parentElement?.closest<HTMLElement>("[data-mention-id]");
+ const chip=node.parentElement?.closest<HTMLElement>("[data-mention-id],[data-inline-math-rendered]");
  if(!chip||!block.contains(chip)||!chip.parentNode)return [node,offset];
  const before=node.ownerDocument!.createRange();before.setStart(chip,0);before.setEnd(node,offset);
  const index=Array.prototype.indexOf.call(chip.parentNode.childNodes,chip) as number;

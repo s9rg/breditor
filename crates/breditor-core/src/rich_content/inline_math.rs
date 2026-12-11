@@ -7,11 +7,50 @@
 //! (`mention.rs` applies those laws to every atomic unit format). The text being the source keeps
 //! plain text, copy, search snapshots and every exporter without a math renderer exact.
 //!
-//! Slice 12a defines only the grammar; authoring and host rendering are slice 12c.
+//! Slice 12a defines the grammar; slice 12c adds authoring (`insert_inline_math`) and host rendering.
 use crate::{
-    document::{Format, PropertyValue},
+    document::{Format, FormatSet, PropertyMap, PropertyValue},
     identity::QualifiedName,
 };
+
+/// Typed refusal of an inline math edit (rich V6 slice 12c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum RichInlineMathError {
+    /// The explicit rich V6 profile with slice 12 is required; old profiles never widen.
+    #[error("inline math requires the rich V6 profile")]
+    Profile,
+    /// Inline math replaces text inside one paragraph, heading or section summary only.
+    #[error("inline math requires a range inside one paragraph, heading or section summary")]
+    Target,
+    /// The source is blank, longer than 1024 bytes or contains a control character.
+    #[error("invalid inline math source")]
+    Source,
+}
+
+/// The inline math literal for one admitted source.
+/// # Errors
+/// [`RichInlineMathError::Source`] for a source outside the value law.
+pub fn inline_math_format(source: &str) -> Result<Format, RichInlineMathError> {
+    if !inline_math_source_admitted(source) {
+        return Err(RichInlineMathError::Source);
+    }
+    let properties = PropertyMap::try_from_sorted(vec![(
+        QualifiedName::from_known_static(RICH_INLINE_MATH_SOURCE_PROPERTY),
+        PropertyValue::from_string(source),
+    )])
+    .unwrap_or_else(|_| unreachable!("one property"));
+    Ok(Format::new(QualifiedName::from_known_static(RICH_INLINE_MATH_FORMAT), properties))
+}
+
+/// `base` without any atomic unit (mention or inline math), plus one inline math literal.
+pub(crate) fn with_inline_math(base: &FormatSet, math: Format) -> FormatSet {
+    let mut formats: Vec<Format> =
+        base.iter().filter(|format| !super::mention::is_atomic_unit(format)).cloned().collect();
+    formats.push(math);
+    formats.sort_by(|left, right| left.kind().cmp(right.kind()));
+    FormatSet::try_from_formats(formats)
+        .unwrap_or_else(|_| unreachable!("distinct kinds sorted canonically"))
+}
 
 /// Native inline format kind (rich V6).
 pub const RICH_INLINE_MATH_FORMAT: &str = "breditor/inline-math";
