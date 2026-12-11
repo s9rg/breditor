@@ -84,6 +84,7 @@ export class OdtWriter {
         case "breditor-inline/subscript":if(vert==="super")this.losses.add("style-approximation");vert="sub";break;
         case "breditor-inline/superscript":if(vert==="sub")this.losses.add("style-approximation");vert="super";break;
         case "breditor-inline/link":case "breditor/mention":break;
+        case "breditor/html-comment-anchor":this.losses.add("html-comment");break;
         case "breditor-inline/text-color":case "breditor-inline/background-color":{
           const rgb=p["breditor-inline/rgb24"];if(!intIn(rgb,0,0xffffff)){this.losses.add("unsupported-style");break;}
           x+=` ${f.type==="breditor-inline/text-color"?"fo:color":"fo:background-color"}="#${rgb.toString(16).padStart(6,"0")}"`;break;
@@ -207,6 +208,8 @@ export class OdtWriter {
         return this.#paragraph(node,"Preformatted_20_Text",this.#text(textOf(node),{space:true}),ctx,{breakBefore});
       }
       case "breditor/horizontal-rule":return this.#paragraph(undefined,"Horizontal_20_Line","",ctx,{breakBefore});
+      // Rich V6 block HTML comment: no ODF construct holds it.
+      case "breditor/html-comment":this.losses.add("html-comment");return "";
       // V6 slice 12: ODF has no embed: math/Mermaid source as preformatted text, media as its title and address.
       case "breditor/embed":{this.losses.add("unsupported-element");const fallback=embedFallbackText(node.properties);
         return this.#paragraph(node,fallback.code?"Preformatted_20_Text":"Standard",this.#text(fallback.text,{space:fallback.code}),ctx,{breakBefore});}

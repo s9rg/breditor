@@ -91,6 +91,7 @@ impl RichClipboardFragment {
                         | "breditor/horizontal-rule"
                         | "breditor/page-break"
                         | "breditor/table-of-contents"
+                        | "breditor/html-comment"
                         | "breditor/embed"
                 );
                 properties |= e.properties().iter().any(|(k, _)| {

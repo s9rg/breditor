@@ -1861,6 +1861,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - resolveTableGeometry
 - staticCodeHighlightingStyles
 - staticFootnoteFormatV1
+- staticHtmlCommentAnchorFormatV6
 - staticImageUrl
 - staticInlineCatalogV1
 - staticInlineCatalogV4
@@ -5998,6 +5999,26 @@ type RichCommand = {
     };
 }
  | {
+    kind: "insertHtmlComment";
+    data: {
+        position: FlowPosition;
+        block: string;
+        text: string;
+    };
+} | {
+    kind: "setHtmlCommentText";
+    data: {
+        block: string;
+        text: string;
+    };
+} | {
+    kind: "deleteHtmlComment";
+    data: {
+        block: string;
+        paragraph: string;
+    };
+}
+ | {
     kind: "insertEmbed";
     data: {
         position: FlowPosition;
@@ -6634,6 +6655,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsTableCaptions?(): boolean;
     supportsPageBreaks?(): boolean;
     supportsTableOfContents?(): boolean;
+    supportsHtmlComments?(): boolean;
     supportsEmbeds?(): boolean;
     supportsInlineMath?(): boolean;
     supportsBookmarks?(): boolean;
@@ -9002,6 +9024,7 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly embedMermaid: string;
     readonly embedHtml: string;
     readonly embedUnavailable: string;
+    readonly htmlCommentLabel: string;
     readonly documentTitleRole: string;
     readonly pagedViewLabel: string;
     readonly pagedZoomOut: string;
@@ -9021,6 +9044,9 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly atomSelectedRule: string;
     readonly atomSelectedPageBreak: string;
     readonly atomSelectedTableOfContents: string;
+    readonly atomSelectedHtmlComment: string;
+    readonly htmlCommentDeleted: string;
+    readonly htmlCommentsDeleted: string;
     readonly atomSelectedEmbed: string;
     readonly atomSelectedTable: string;
     readonly footnoteSelected: string;
@@ -10432,6 +10458,18 @@ type SharedCommand = Op<"paste_flow_at_text", {
     before: string | null;
     max_level?: number;
 }> | Op<"delete_table_of_contents", {
+    block: string;
+    paragraph: string | null;
+}>
+ | Op<"insert_html_comment", {
+    block: string;
+    parent: string | null;
+    before: string | null;
+    text: string;
+}> | Op<"set_html_comment_text", {
+    block: string;
+    text: string;
+}> | Op<"delete_html_comment", {
     block: string;
     paragraph: string | null;
 }>
@@ -15774,6 +15812,9 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsPageBreaks(): boolean;
     wrapDetails(first: string, last: string, wrapper: string, summary: string, revision?: string): boolean;
     unwrapDetails(wrapper: string, revision?: string): boolean;
+    supportsHtmlComments(): boolean;
+    insertHtmlComment(block: string, parent: string | null, before: string | null, text: string, revision?: string): boolean;
+    setHtmlCommentText(block: string, text: string, revision?: string): boolean;
     supportsTableOfContents(): boolean;
     insertTableOfContents(block: string, before: string | null, maxLevel?: number, revision?: string): boolean;
     supportsEmbeds(): boolean;
@@ -16985,6 +17026,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     mention_kind_version?(): string;
     document_title_version?(): string;
     table_of_contents_version?(): string;
+    html_comment_version?(): string;
     embed_version?(): string;
     skip_item_version?(): string;
     editable_range_version?(): string;
@@ -21509,6 +21551,12 @@ const staticCodeHighlightingStyles: string;
 
 ```ts
 const staticFootnoteFormatV1: BrowserProfileFormatDescriptor;
+```
+
+### staticHtmlCommentAnchorFormatV6
+
+```ts
+const staticHtmlCommentAnchorFormatV6: BrowserProfileFormatDescriptor;
 ```
 
 ### staticImageUrl
@@ -26400,7 +26448,7 @@ type RichTriggerCompositeCommand = Extract<RichCommand, {
 ### RichTriggerCompositeKind
 
 ```ts
-type RichTriggerCompositeKind = "setHeading" | "setCodeBlock" | "wrapList" | "setListKind" | "wrapTaskList" | "wrapBlockquote" | "wrapDetails" | "insertHorizontalRule" | "insertTable" | "insertBlocks" | "insertPageBreak" | "insertTableOfContents" | "insertEmbed";
+type RichTriggerCompositeKind = "setHeading" | "setCodeBlock" | "wrapList" | "setListKind" | "wrapTaskList" | "wrapBlockquote" | "wrapDetails" | "insertHorizontalRule" | "insertTable" | "insertBlocks" | "insertPageBreak" | "insertTableOfContents" | "insertHtmlComment" | "insertEmbed";
 ```
 
 ### RichTypographyOptions
@@ -26853,6 +26901,7 @@ type SharedProtocolBinding = {
     tableOfContentsVersion?: never;
     embedVersion?: never;
     skipItemVersion?: never;
+    htmlCommentVersion?: never;
     editableRangeVersion?: never;
     textDirectionVersion?: never;
 } & {
@@ -26870,6 +26919,7 @@ type SharedProtocolBinding = {
     tableOfContentsVersion: 1;
     embedVersion: 1;
     skipItemVersion: 1;
+    htmlCommentVersion: 1;
     editableRangeVersion: 1;
     textDirectionVersion: 1;
 } & {

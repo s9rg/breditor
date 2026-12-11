@@ -25,9 +25,9 @@ import type {RichCommand} from "./core.js";
 import {id,isText,property,text,type ElementNode,type RichPresentationModel} from "./model.js";
 
 type Key="ArrowUp"|"ArrowDown"|"ArrowLeft"|"ArrowRight";
-const FLOW_ATOMS=["breditor/image","breditor/table","breditor/horizontal-rule","breditor/page-break","breditor/table-of-contents","breditor/embed"];
+const FLOW_ATOMS=["breditor/image","breditor/table","breditor/horizontal-rule","breditor/page-break","breditor/table-of-contents","breditor/html-comment","breditor/embed"];
 /** Atoms selected from adjacent text. Tables are entered natively, cell by cell, instead. */
-const CARET_ATOMS=["breditor/image","breditor/horizontal-rule","breditor/page-break","breditor/table-of-contents","breditor/embed"];
+const CARET_ATOMS=["breditor/image","breditor/horizontal-rule","breditor/page-break","breditor/table-of-contents","breditor/html-comment","breditor/embed"];
 const CONTAINERS=["breditor/bullet-list","breditor/ordered-list","breditor/list-item","breditor/blockquote","breditor/task-list","breditor/task-item","breditor/details"];
 const visible=(node:ElementNode):readonly ElementNode[]=>{
  const children=node.children.filter((child):child is ElementNode=>child.kind==="element");
@@ -156,13 +156,14 @@ export function atomArrowPlan(surface:HTMLElement,model:RichPresentationModel,ke
  return {commands,probe};
 }
 /** The status announcement for a selected flow atom, or `null` for any other selection. */
-export function selectedAtomAnnouncement(model:RichPresentationModel,ui:{text(key:"atomSelectedImage"|"atomSelectedImageAlt"|"atomSelectedRule"|"atomSelectedPageBreak"|"atomSelectedTableOfContents"|"atomSelectedEmbed"|"atomSelectedTable",values?:Readonly<Record<string,string>>):string}):string|null{
+export function selectedAtomAnnouncement(model:RichPresentationModel,ui:{text(key:"atomSelectedImage"|"atomSelectedImageAlt"|"atomSelectedRule"|"atomSelectedPageBreak"|"atomSelectedTableOfContents"|"atomSelectedHtmlComment"|"atomSelectedEmbed"|"atomSelectedTable",values?:Readonly<Record<string,string>>):string}):string|null{
  const s=model.view.selection,node=s?.kind==="node"?model.nodes.get(s.block):undefined;
  switch(node?.type){
   case "breditor/image":{const alt=property(node,"alt-text");return typeof alt==="string"&&alt!==""&&property(node,"decorative")!==true?ui.text("atomSelectedImageAlt",{alt}):ui.text("atomSelectedImage");}
   case "breditor/horizontal-rule":return ui.text("atomSelectedRule");
   case "breditor/page-break":return ui.text("atomSelectedPageBreak");
   case "breditor/table-of-contents":return ui.text("atomSelectedTableOfContents");
+  case "breditor/html-comment":return ui.text("atomSelectedHtmlComment");
   case "breditor/embed":return ui.text("atomSelectedEmbed");
   case "breditor/table":return ui.text("atomSelectedTable");
   default:return null;

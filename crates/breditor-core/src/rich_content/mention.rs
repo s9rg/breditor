@@ -352,7 +352,8 @@ fn unit_text(format: &Format) -> Option<String> {
 /// extension's annotation (`breditor-ruby/ruby`; a reading belongs to its exact base, so text typed
 /// beside or inside a base is plain) and the opt-in footnote extension's reference
 /// (`breditor-footnote/footnote`; a note belongs to its exact anchor, so text typed after a
-/// reference never becomes another reference to the same note). Only profiles that admit those kinds can contain them, so
+/// reference never becomes another reference to the same note), and the V6 inline HTML comment
+/// anchor (`breditor/html-comment-anchor`; a comment belongs to its exact anchor). Only profiles that admit those kinds can contain them, so
 /// every other profile is unchanged. Stored operations carry their formats explicitly, so replay
 /// never re-derives this choice.
 pub(crate) fn without_uninherited(formats: &FormatSet) -> FormatSet {
@@ -362,6 +363,7 @@ pub(crate) fn without_uninherited(formats: &FormatSet) -> FormatSet {
                 format.kind().as_str(),
                 crate::rich_content::RICH_RUBY_FORMAT_V1
                     | crate::rich_content::RICH_FOOTNOTE_FORMAT_V1
+                    | crate::rich_content::RICH_HTML_COMMENT_ANCHOR_FORMAT
             )
     };
     if !formats.iter().any(excluded) {
