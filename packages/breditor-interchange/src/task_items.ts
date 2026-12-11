@@ -78,10 +78,11 @@ export function docsChecklistItem(li:HtmlElement):boolean|undefined {
  * Google Docs `role="checkbox"` + `aria-checked` items, but only with Docs' checklist evidence (a leading
  * checkbox image, or no list marker of their own); a leading `<input type="checkbox">` (GitHub, Breditor,
  * Markdown); Notion's `div.checkbox.checkbox-on|off`; Docs' checkbox image; and, only when the item draws no
- * list marker of its own (`markerNone`: `list-style-type: none`), a leading `☐`/`☑`/`☒` glyph. A glyph in an
+ * list marker of its own (`markerNone`: `list-style-type: none`), a leading `☐`/`☑`/`☒` glyph; and, in Notion's
+ * clipboard only (`notionClipboard`), a leading `[ ]`/`[x]` bracket. A glyph in an
  * item with a visible bullet or number is ordinary text, and `role="checkbox"` alone (a settings list) is not a task.
  */
-export function taskMarker(li:HtmlElement,markerNone:boolean):TaskMarker|undefined {
+export function taskMarker(li:HtmlElement,markerNone:boolean,notionClipboard=false):TaskMarker|undefined {
   const skipped:HtmlElement[]=[],first=lead(li,skipped),role=docsChecklistItem(li);
   // Docs localizes the box image's `alt` and `aria-roledescription` ("checked", "установлен"), so inside a
   // role item the leading image that carries an `aria-roledescription` is the box whatever its words say.
@@ -89,8 +90,10 @@ export function taskMarker(li:HtmlElement,markerNone:boolean):TaskMarker|undefin
   // Only the checkbox image proves Docs' checked-state strike; a marker-less role item keeps its strike.
   if(role!==undefined&&(box||markerNone))return{checked:role,source:"docs-role",consumed:box?[...skipped,box]:skipped,struck:box!==undefined};
   if(!first)return undefined;
-  // Notion's clipboard writes a to-do as a bullet whose text starts `[ ]`/`[x]`; the bracket is the marker.
-  if(first.source==="bracket")return{checked:first.checked,source:"bracket",consumed:skipped,glyph:{node:first.node,length:first.length},struck:false};
+  // Notion's clipboard writes a to-do as a bullet whose text starts `[ ]`/`[x]`; the bracket is the marker. Only
+  // in Notion's clipboard (`notionClipboard`): elsewhere, such as Breditor's own HTML export of a bullet whose text
+  // starts with brackets, it is ordinary text.
+  if(first.source==="bracket")return notionClipboard?{checked:first.checked,source:"bracket",consumed:skipped,glyph:{node:first.node,length:first.length},struck:false}:undefined;
   if(first.source==="glyph")return markerNone?{checked:first.checked,source:"glyph",consumed:skipped,glyph:{node:first.node,length:first.length},struck:true}:undefined;
   return{checked:first.checked,source:first.source,consumed:[...skipped,first.node],struck:first.source!=="input"};
 }
@@ -153,4 +156,11 @@ export function notionTodoParts(node:HtmlElement):NotionTodoParts {
     if(contentElements.has(child.tagName)||holdsContent(child))rest.push(child);
   }};
   scan(node);return{checked,leaf,rest};
+}
+/** Notion's clipboard HTML: it ends with a top-level `<!-- notionvc: <uuid> -->` comment. */
+export function notionClipboardSource(nodes:readonly HtmlNode[]):boolean {
+  const comment=(n:HtmlNode)=>n.nodeName==="#comment"&&/^\s*notionvc:\s*[0-9a-f-]+\s*$/i.test((n as unknown as {data:string}).data);
+  // The fragment parser may place it under <html>/<body> when the payload carries them.
+  const scan=(list:readonly HtmlNode[],depth:number):boolean=>list.some(n=>comment(n)||depth<2&&isElement(n)&&(n.tagName==="html"||n.tagName==="body")&&scan(n.childNodes,depth+1));
+  return scan(nodes,0);
 }

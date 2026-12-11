@@ -95,8 +95,14 @@ describe("captured subscript/superscript and task-list producers",()=>{
       "      task-item [ ]","        paragraph Nested task with |bold{b}",
     ]);
     expect(codes).toEqual({});
-    // A bracket with no text after it, or mid-text, is ordinary text.
-    expect(outline(root(staging().importHtml("<ul><li>[ ]</li><li>see [x] here</li></ul>")))).toEqual(["bullet-list","  list-item","    paragraph [ ]","  list-item","    paragraph see [x] here"]);
+    // Only Notion's clipboard (its trailing `notionvc` comment) makes a bracket prefix a marker: the same item from
+    // any other source, such as Breditor's own HTML export of a bullet typed `[x] done`, stays text.
+    const plain=["bullet-list","  list-item","    paragraph [x] literally typed"];
+    expect(outline(root(staging().importHtml("<ul><li>[x] literally typed</li></ul>")))).toEqual(plain);
+    expect(outline(root(staging().importHtml(capture("notion").html.replace(/<!-- notionvc:[^>]*-->/,""))))[1]).toBe("bullet-list");
+    // In Notion's clipboard, a bracket with no text after it, or mid-text, is ordinary text.
+    const notion=(body:string)=>outline(root(staging().importHtml(`${body}<!-- notionvc: ddfd6824-e007-4d7e-8b2b-cd61ff0234b5 -->`)));
+    expect(notion("<ul><li>[ ]</li><li>see [x] here</li></ul>")).toEqual(["bullet-list","  list-item","    paragraph [ ]","  list-item","    paragraph see [x] here"]);
   });
   it("GitHub's renderer, and Firefox's copy of it: exact tasks, nesting and scripts",()=>{
     for(const name of ["github","firefox"]){

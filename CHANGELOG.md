@@ -11,7 +11,8 @@ its durable formats and Wasm transport.
   checkboxes as task state instead of pasting the box image's translated alt
   text ("checked", "установлен") as an extra paragraph. Notion to-dos, which
   Notion's clipboard writes as bullets starting `[ ]` or `[x]`, paste as task
-  items with their checked state and nesting. A numbered list whose items each
+  items with their checked state and nesting (other HTML keeps such text as
+  typed). A numbered list whose items each
   carry the same lettered or roman `list-style-type` (as Google Docs writes a
   sublevel) keeps that style. Captured Google Docs and Notion clipboards and a
   DOCX saved by Google Docs are now part of the interchange fixtures.
