@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- The reference relay is proven to enforce V6 inline editable ranges as room
+  authority: a restricted account may edit inside its granted spans and nothing
+  around them, even from a client without a local policy.
+  [Restricted editing](docs/RESTRICTED_EDITING.md)
 - `SharedRootSetManifestClient` follows a shared multi-root set's relay
   manifest: it reports live and detached roots, labels, attributes and whether
   you may edit them, and adds, removes, moves and relabels roots. An older relay
