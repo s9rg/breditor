@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Rich V6 slice 12b: host math / Mermaid renderer adapters, the embed control preview and open-on-activate.
-import {afterEach,describe,expect,it,vi} from "vitest";
+import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
 import {createKatexMathRenderer,createMermaidDiagramRenderer} from "../src/embed_renderers.js";
 import {embedControlDefinitions} from "../src/embed.js";
 import {mountToolbarControl,type RichControlAttachPort} from "../src/toolbar_control_view.js";
@@ -32,6 +32,8 @@ describe("host math renderer",()=>{
 });
 
 describe("host Mermaid renderer",()=>{
+ const blobs:Blob[]=[],revoked:string[]=[];
+ beforeEach(()=>{blobs.length=0;revoked.length=0;Object.assign(URL,{createObjectURL:(blob:Blob)=>{blobs.push(blob);return `blob:test/${blobs.length}`;},revokeObjectURL:(url:string)=>{revoked.push(url);}});});
  it("initializes with securityLevel strict and shows the SVG only as an image",async()=>{
   const configs:Record<string,unknown>[]=[];
   const render=createMermaidDiagramRenderer({initialize:config=>{configs.push(config);},render:async()=>({svg:'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><text>A</text></svg>'})});
@@ -41,8 +43,18 @@ describe("host Mermaid renderer",()=>{
   // No live SVG or script element ever enters the page: the markup is only an image URL.
   expect(target.querySelector("script,svg")).toBeNull();
   const image=target.querySelector("img")!;
-  expect(image.src.startsWith("data:image/svg+xml;charset=utf-8,")).toBe(true);
+  // A blob: object URL, which the documented CSP (img-src 'self' blob:) allows; revoked once loaded.
+  expect(image.src).toBe("blob:test/1");expect(blobs[0]?.type).toBe("image/svg+xml");
   expect(image.alt).toBe("Diagram: flow");
+  image.dispatchEvent(new Event("load"));expect(revoked).toEqual(["blob:test/1"]);
+ });
+ it("restores the source when the image cannot load",async()=>{
+  const render=createMermaidDiagramRenderer({initialize:()=>{},render:async()=>({svg:"<svg></svg>"})});
+  const target=document.createElement("div"),code=document.createElement("pre");code.textContent="graph TD";target.append(code);
+  expect(await render("graph TD",target)).toBe(true);
+  const image=target.querySelector("img")!;expect(image.alt).toBe("");
+  image.dispatchEvent(new Event("error"));
+  expect(target.firstChild).toBe(code);expect(target.dataset["embedRenderer"]).toBeUndefined();expect(revoked).toEqual(["blob:test/1"]);
  });
  it("keeps the source on an error or non-SVG output",async()=>{
   const failing=createMermaidDiagramRenderer({initialize:()=>{},render:async()=>{throw Error("syntax");}});

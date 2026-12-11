@@ -496,9 +496,12 @@ Implemented (12b, host renderers and authoring):
   the host macros per formula (so `\gdef` cannot leak between formulas), and
   `output: "htmlAndMathml"` by default for assistive technology. Mermaid is
   initialized once with `securityLevel: "strict"`, `startOnLoad: false` and
-  `htmlLabels: false`, and its SVG is shown only as an `<img>` with a `data:`
-  URL (named by the embed's accessible label), so a renderer bug can never run
-  script or load resources in the page. A failed render keeps the source.
+  `htmlLabels: false` (global Mermaid configuration, so one adapter per
+  Mermaid instance), and its SVG is shown only as an `<img>` with a `blob:`
+  object URL (named by the embed's accessible label; allowed by the documented
+  `img-src 'self' blob:`), so a renderer bug can never run script or load
+  resources in the page. A failed render, or an image that cannot load, keeps
+  the source.
 - Authoring: the Equation, Diagram, HTML snippet and Media embed controls show a
   live preview below their fields (a polite live region, refreshed 150 ms after
   an edit, never changing the document): the formula or diagram through the

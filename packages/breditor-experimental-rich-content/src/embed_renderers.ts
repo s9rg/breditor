@@ -7,7 +7,9 @@
  *   `\includegraphics` or HTML extensions), `throwOnError` true (an error keeps the source), and `maxSize` /
  *   `maxExpand` are bounded so one formula cannot exhaust the page.
  * - Mermaid: `initialize` is called once with `securityLevel: "strict"` and `startOnLoad: false`; the SVG it returns
- *   is shown through an `<img>` with a `data:` URL, so even a renderer bug can never run script in the page.
+ *   is shown through an `<img>` with a `blob:` object URL (allowed by the documented `img-src 'self' blob:`), so even
+ *   a renderer bug can never run script in the page. If the image cannot load, the source fallback comes back.
+ *   `initialize` sets Mermaid's global configuration: create one adapter per Mermaid instance.
  */
 
 /** The KaTeX subset the math adapter uses. */
@@ -59,9 +61,15 @@ export function createMermaidDiagramRenderer(mermaid:RichMermaidLike,options:{re
   let svg:string;
   try{svg=(await mermaid.render(`breditor-mermaid-${++diagrams}`,source)).svg;}catch{return false;}
   if(typeof svg!=="string"||!/^\s*<svg[\s>]/i.test(svg))return false;
-  const document=target.ownerDocument,image=document.createElement("img");
+  const document=target.ownerDocument,urls=document.defaultView?.URL;
+  if(typeof urls?.createObjectURL!=="function")return false;
+  const image=document.createElement("img"),previous=[...target.childNodes];
   // An image context never runs script or loads subresources from the SVG.
-  image.src=`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;image.alt=target.closest("figure")?.getAttribute("aria-label")??"Diagram";image.decoding="async";
+  const url=urls.createObjectURL(new Blob([svg],{type:"image/svg+xml"}));
+  image.addEventListener("load",()=>urls.revokeObjectURL(url),{once:true});
+  // A refused or undecodable image restores the source fallback rather than a broken image.
+  image.addEventListener("error",()=>{urls.revokeObjectURL(url);if(target.contains(image)){target.replaceChildren(...previous);delete target.dataset["embedRenderer"];}},{once:true});
+  image.src=url;image.alt=target.closest("figure")?.getAttribute("aria-label")??"";image.decoding="async";
   image.className="breditor-embed-diagram";
   target.replaceChildren(image);target.dataset["embedRenderer"]="mermaid";
   return true;
