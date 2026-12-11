@@ -81,6 +81,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - exportDocx
 - exportDocxWithImages
 - exportRootSetDocx
+- exportRootSetDocxWithImages
 
 ### `@breditor/interchange/docx-import`
 
@@ -1113,6 +1114,12 @@ function exportPortableHtml(owner: InterchangeOwner, clipboardJson: string, opti
 
 ```ts
 function exportRootSetDocx(roots: readonly DocxRootSetRoot[], options?: DocxRootSetOptions): DocxResult<Uint8Array>;
+```
+
+### exportRootSetDocxWithImages
+
+```ts
+function exportRootSetDocxWithImages(roots: readonly DocxRootSetRoot[], options?: Omit<DocxRootSetOptions, "image"> & Pick<DocxAsyncExportOptions, "loadImage">): Promise<DocxResult<Uint8Array>>;
 ```
 
 ### exportRootSetHtml

@@ -356,7 +356,7 @@ export class DocxWriter {
     switch(node.type){
       case "breditor/paragraph":return this.#paragraph(node,undefined,this.inline(node.children),ctx);
       // V6 document title: Word's built-in Title style (and `dc:title`, see `exportDocx`).
-      case "breditor/document-title":this.documentTitle=node.children.map(run=>isRecord(run)&&run["kind"]==="text"?String(run["text"]):"").join("");return this.#paragraph(node,"Title",this.inline(node.children),ctx);
+      case "breditor/document-title":this.documentTitle??=node.children.map(run=>isRecord(run)&&run["kind"]==="text"?String(run["text"]):"").join("");return this.#paragraph(node,"Title",this.inline(node.children),ctx);
       case "breditor/heading":{
         const level=prop(node,"level");if(!intIn(level,1,6)){this.losses.add("unsupported-attribute");return this.#paragraph(node,undefined,this.inline(node.children),ctx);}
         const ordinal=this.#headings++,bookmark=(this.options.contents??this.blockContents)?.admit(node,level,ordinal,()=>this.losses.add("contents-entry"));

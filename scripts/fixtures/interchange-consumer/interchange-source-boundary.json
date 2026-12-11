@@ -76,7 +76,8 @@
         "docxLimits",
         "exportDocx",
         "exportDocxWithImages",
-        "exportRootSetDocx"
+        "exportRootSetDocx",
+        "exportRootSetDocxWithImages"
       ],
       "typeOnly": [
         "DocxAsyncExportOptions",

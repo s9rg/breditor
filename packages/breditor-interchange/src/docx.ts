@@ -76,18 +76,24 @@ export interface DocxRootSetOptions extends DocxExportOptions {
  * Convert a whole root set (docs/MULTIPLE_ROOTS.md#whole-set-interchange), in the given set order, into one DOCX
  * package. Each root's blocks sit inside a hidden bookmark `_BreditorRoot<n>` (1-based set position); numbering,
  * styles, images and footnotes are shared, internal links resolve within their own root, and an opt-in or V6
- * contents block lists the headings of every root. Root ids follow the set rules (unique, at most 64); labels and
- * attributes are not part of a Word document and are not written. Deterministic, like {@link exportDocx}.
+ * contents block lists the headings of every root. Root ids follow the set rules (unique, at most 64), and the roots'
+ * document JSON together stays within one document's bound (`docxLimits.documentChars`). Labels and attributes are
+ * not part of a Word document and are not written; the first V6 document title fills an absent `title`.
+ * Deterministic, like {@link exportDocx}.
  */
 export function exportRootSetDocx(roots:readonly DocxRootSetRoot[],options:DocxRootSetOptions={}):DocxResult<Uint8Array> {
   return writePackage(options,()=>{
     const rootBreak=options.rootBreak??"none";
     if(rootBreak!=="none"&&rootBreak!=="page")throw new ConversionFailure("invalid-source");
     if(!Array.isArray(roots)||roots.length===0||roots.length>rootSetInterchangeLimits.roots)throw new ConversionFailure("invalid-source");
-    const seen=new Set<string>(),parsed=roots.map(root=>{
-      if(!root||typeof root!=="object"||typeof root.id!=="string"||!rootIdPattern.test(root.id)||seen.has(root.id))throw new ConversionFailure("invalid-source");
-      seen.add(root.id);return documentRoot(root.documentJson);
-    });
+    const seen=new Set<string>();let chars=0;
+    for(const root of roots){
+      if(!root||typeof root!=="object"||typeof root.id!=="string"||!rootIdPattern.test(root.id)||seen.has(root.id)||typeof root.documentJson!=="string")throw new ConversionFailure("invalid-source");
+      seen.add(root.id);
+      // The whole set shares one document's source bound.
+      if((chars+=root.documentJson.length)>docxLimits.documentChars)throw new ConversionFailure("resource-limit");
+    }
+    const parsed=roots.map(root=>documentRoot(root.documentJson));
     return {roots:parsed,body:writer=>writer.rootSetBody(parsed,rootBreak==="page")};
   });
 }
@@ -138,11 +144,30 @@ export async function exportDocxWithImages(documentJson:string,options:DocxAsync
   const {loadImage,...rest}=options;
   try{validatePageOptions(rest.title,rest.pageSize??"letter",rest.contents);}catch(error){return failure(error,Object.freeze([]));}
   const bindings=docxImageBindings(documentJson);if(!bindings.ok)return bindings;
+  const loaded=await loadImages(bindings.value,loadImage,options);if(!(loaded instanceof Map))return loaded;
+  return exportDocx(documentJson,{...rest,image:binding=>loaded.get(`${binding.asset}\u0000${binding.generation}`)});
+}
+/** {@link exportRootSetDocx} with an asynchronous image loader, called once per distinct binding across the set. */
+export async function exportRootSetDocxWithImages(roots:readonly DocxRootSetRoot[],options:Omit<DocxRootSetOptions,"image">&Pick<DocxAsyncExportOptions,"loadImage">={}):Promise<DocxResult<Uint8Array>> {
+  const {loadImage,...rest}=options;
+  try{validatePageOptions(rest.title,rest.pageSize??"letter",rest.contents);}catch(error){return failure(error,Object.freeze([]));}
+  if(!Array.isArray(roots)||roots.length===0||roots.length>rootSetInterchangeLimits.roots)return failure(new ConversionFailure("invalid-source"),[]);
+  const seen=new Set<string>(),all:DocxImageBinding[]=[];let chars=0;
+  for(const root of roots){
+    if(!root||typeof root!=="object"||typeof root.documentJson!=="string")return failure(new ConversionFailure("invalid-source"),[]);
+    if((chars+=root.documentJson.length)>docxLimits.documentChars)return failure(new ConversionFailure("resource-limit"),[]);
+    const bindings=docxImageBindings(root.documentJson);if(!bindings.ok)return bindings;
+    for(const binding of bindings.value){const key=`${binding.asset}\u0000${binding.generation}`;if(!seen.has(key)){seen.add(key);all.push(binding);}}
+  }
+  const loaded=await loadImages(all,loadImage,options);if(!(loaded instanceof Map))return loaded;
+  return exportRootSetDocx(roots,{...rest,image:binding=>loaded.get(`${binding.asset}\u0000${binding.generation}`)});
+}
+async function loadImages(bindings:readonly DocxImageBinding[],loadImage:DocxAsyncExportOptions["loadImage"],options:unknown):Promise<Map<string,Uint8Array|undefined>|DocxResult<never>> {
   const loaded=new Map<string,Uint8Array|undefined>();
   if(loadImage!==undefined){
     if(typeof loadImage!=="function")return failure(new ConversionFailure("asset-policy"),[]);
     let total=0;
-    for(const binding of bindings.value){
+    for(const binding of bindings){
       let value:Uint8Array|ArrayBuffer|Blob|undefined;
       try{value=await Reflect.apply(loadImage,options,[binding]);}catch{return failure(new ConversionFailure("asset-policy"),[]);}
       try{
@@ -159,7 +184,7 @@ export async function exportDocxWithImages(documentJson:string,options:DocxAsync
       }catch{return failure(new ConversionFailure("asset-policy"),[]);}
     }
   }
-  return exportDocx(documentJson,{...rest,image:binding=>loaded.get(`${binding.asset}\u0000${binding.generation}`)});
+  return loaded;
 }
 
 /** Whether a rich V6 contents block occurs in `node` (bounded like the converter's depth limit). */

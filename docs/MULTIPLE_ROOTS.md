@@ -287,7 +287,12 @@ and writes one package:
   within their own root. A bookmark name an earlier root already wrote is
   dropped and reported as `unsupported-attribute`, so names never repeat.
 - An opt-in or V6 contents block lists the headings of every root.
-- Root ids follow the set rules. Labels and attributes have no place in a Word
+- Root ids follow the set rules, and the roots' document JSON together stays
+  within one document's bound (`docxLimits.documentChars`). The first V6
+  document title fills an absent `title`.
+- `exportRootSetDocxWithImages(roots, {loadImage?, ...})` loads each distinct
+  image binding once across the whole set, then exports.
+- Labels and attributes have no place in a Word
   document and are not written. There is no whole-set DOCX import: a DOCX file
   imports as one document.
 

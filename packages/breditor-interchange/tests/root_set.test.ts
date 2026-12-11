@@ -1,7 +1,7 @@
 /** Whole-set HTML interchange for multi-root editors (docs/MULTIPLE_ROOTS.md#whole-set-interchange). */
 import {describe,it,expect} from "vitest";
 import {exportRootSetHtml,exportRootSetMarkdown,importRootSetHtml,importRootSetMarkdown,rootSetInterchangeLimits,type InterchangeOwner} from "../src/index.js";
-import {exportRootSetDocx} from "../src/docx.js";
+import {docxLimits,exportRootSetDocx,exportRootSetDocxWithImages} from "../src/docx.js";
 import {all,parseXml,textContent,unzip} from "./docx_support.js";
 
 const owner:InterchangeOwner={
@@ -182,6 +182,24 @@ describe("whole-set DOCX export",()=>{
     const names=all(bodyOf(result.value),"w:bookmarkStart").map(b=>b.attributes["w:name"]);
     expect(names.filter(n=>n==="intro")).toHaveLength(1);
     expect(result.losses).toEqual([{code:"unsupported-attribute",count:1,effect:"loss"}]);
+  });
+  it("bounds the whole set by one document's source size, and takes the first root's V6 title",()=>{
+    const half=documentOf(el("paragraph",{},[t("x".repeat(Math.ceil(docxLimits.documentChars/2)))]));
+    expect(exportRootSetDocx([{id:"a",documentJson:half},{id:"b",documentJson:half}])).toMatchObject({ok:false,error:"resource-limit"});
+    const titled=(title:string)=>documentOf(el("document-title",{},[t(title)]),el("paragraph",{},[t("x")]));
+    const result=exportRootSetDocx([{id:"a",documentJson:titled("First")},{id:"b",documentJson:titled("Second")}]);
+    if(!result.ok)throw Error(result.error);
+    const core=new TextDecoder().decode(unzip(result.value).find(file=>file.name==="docProps/core.xml")!.data);
+    expect(core).toContain("<dc:title>First</dc:title>");
+  });
+  it("loads each distinct image once across the set for the asynchronous export",async()=>{
+    const image=()=>({kind:"element",type:"breditor/image",entityId:null,properties:{"breditor/block-id":`b${++ids}`,"breditor/image-id":`i${ids}`,"breditor/asset-id":"asset-1","breditor/asset-generation":"g1","breditor/decorative":false,"breditor/alt-text":"Chart"},children:[]});
+    const calls:string[]=[];
+    const result=await exportRootSetDocxWithImages([{id:"a",documentJson:documentOf(image())},{id:"b",documentJson:documentOf(image())}],{loadImage:async binding=>{calls.push(binding.asset);return undefined;}});
+    if(!result.ok)throw Error(result.error);
+    expect(calls).toEqual(["asset-1"]);
+    expect(result.losses).toEqual([{code:"image-reference",count:2,effect:"loss"}]);
+    expect(await exportRootSetDocxWithImages([],{})).toMatchObject({ok:false,error:"invalid-source"});
   });
   it("refuses invalid sets",()=>{
     const one=documentOf(el("paragraph",{},[t("x")]));
