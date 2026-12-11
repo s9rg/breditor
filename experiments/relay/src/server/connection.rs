@@ -12,6 +12,7 @@ use std::time::Duration;
 mod capabilities;
 mod document_observer;
 mod review;
+mod root_set_manifest;
 mod suggestions;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -92,6 +93,7 @@ enum ReviewLeaseKind {
 }
 
 #[derive(Clone)]
+#[expect(clippy::struct_excessive_bools, reason = "independently negotiated capabilities")]
 struct ConnectionState {
     lease: Option<Lease>,
     observer: bool,
@@ -101,6 +103,7 @@ struct ConnectionState {
     presence: PresenceMode,
     versions: bool,
     suggestions: SuggestionMode,
+    root_set_manifest: bool,
     asset_publication_v1: bool,
 }
 impl ConnectionState {
@@ -172,6 +175,9 @@ async fn dispatch(
         Request::Sync => snapshot(host, &principal, state).await,
         request if suggestions::handles(&request) => {
             suggestions::dispatch(host, &principal, state, request).await
+        }
+        request if root_set_manifest::handles(&request) => {
+            root_set_manifest::dispatch(host, &principal, state, request).await
         }
         request @ (Request::RegisterObserver | Request::ResumeObserver { .. }) => {
             document_observer::dispatch(host, &principal, state, request).await
@@ -331,6 +337,7 @@ async fn grant(
     host.transaction(move |room| room.grant(&principal, &target, role)).await?;
     host.notify();
     host.notify_document_suggestions();
+    host.notify_root_set_manifest();
     Ok(json!({"kind":"granted"}))
 }
 
@@ -372,6 +379,7 @@ async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<Handshake> {
     let review_enabled = review_mode.enabled();
     let versions = capabilities.iter().any(|c| c == "documentVersionsV1");
     let suggestions = SuggestionMode::from_capabilities(&capabilities);
+    let root_set_manifest = capabilities.iter().any(|c| c == "rootSetManifestV1");
     let review_lineage = review_mode.lineage();
     let presence = PresenceMode::from_capabilities(&capabilities);
     let supported =
@@ -415,6 +423,7 @@ async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<Handshake> {
                 if versions {response["documentVersionsDescriptor"]=serde_json::to_value(room.document_versions_descriptor(&p)?)?;response["documentVersionsCanPublish"]=serde_json::to_value(room.document_versions_can_publish(&p)?)?;}
                 if suggestions.enabled() {response["documentSuggestionsDescriptor"]=serde_json::to_value(room.document_suggestions_descriptor(&p)?)?;response["documentSuggestionsPermissions"]=serde_json::to_value(room.suggestion_permissions(&p)?)?;}
                 if suggestions.revisions() {response["documentSuggestionRevisionsDescriptor"]=serde_json::to_value(room.document_suggestion_revisions_descriptor(&p)?)?;}
+                if root_set_manifest {response["rootSetManifest"]=root_set_manifest::state(room,&p)?;}
                 Ok((response, asset_publication_v1))
             }).await
         }
@@ -444,6 +453,7 @@ async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<Handshake> {
             presence,
             versions,
             suggestions,
+            root_set_manifest,
             asset_publication_v1,
         },
         Session { principal: session, _tenant_slot: tenant_slot.flatten() },
@@ -485,6 +495,7 @@ async fn still_admitted(
         }
     }
 }
+#[expect(clippy::too_many_lines, reason = "one select over every negotiated change stream")]
 pub(super) async fn run(
     host: Host,
     mut socket: WebSocket,
@@ -496,6 +507,7 @@ pub(super) async fn run(
     let mut review_changed = host.review_changed.subscribe();
     let mut versions_changed = host.versions_changed.subscribe();
     let mut suggestions_changed = host.suggestions_changed.subscribe();
+    let mut root_set_manifest_changed = host.root_set_manifest_changed.subscribe();
     let mut heartbeat = tokio::time::interval(Duration::from_secs(5));
     heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut signals = IdentitySignals::new(&host);
@@ -586,6 +598,11 @@ pub(super) async fn run(
                 if update.is_err(){break;}
                 suggestions_changed.borrow_and_update();
                 if !suggestions::send_changed(&host,&principal,&state,&mut socket).await {break;}
+            }
+            update=root_set_manifest_changed.changed(), if state.root_set_manifest => {
+                if update.is_err(){break;}
+                root_set_manifest_changed.borrow_and_update();
+                if !root_set_manifest::send_changed(&host,&principal,&state,&mut socket).await {break;}
             }
         }
     }

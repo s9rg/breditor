@@ -6,6 +6,12 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- The reference relay replicates a shared multi-root set's membership through a
+  root-set manifest record (capability `rootSetManifestV1`). The owner enables
+  it, editors add, remove, move and relabel roots, and readers read it and get
+  pushes. Membership is add-wins; order, labels and attributes are
+  last-writer-wins. Older relays refuse to open a room that has one.
+  [Root-set manifest](docs/ROOT_SET_MANIFEST.md)
 - PDF and legacy Word (.doc) conversion as a server-side tool
   (`scripts/convert-document.mjs`): PDF prints the static print HTML in headless
   Chromium, and .doc converts the DOCX export with LibreOffice. A conformance check

@@ -85,6 +85,12 @@ pub(crate) mod recovered_discussion;
 mod recovery;
 mod restricted;
 mod review;
+mod root_set_manifest;
+pub use root_set_manifest::{
+    MAX_ROOT_SET_MANIFEST_BYTES, MAX_ROOT_SET_MANIFEST_ENTRIES, MAX_ROOT_SET_MANIFEST_LIVE_ROOTS,
+    MAX_ROOT_SET_MANIFEST_OPERATION_BYTES, RootSetManifest, RootSetManifestAdmission,
+    RootSetManifestDescriptor, RootSetManifestOperation, RootSetManifestRoot,
+};
 mod source_boundaries;
 mod storage_capacity;
 pub use storage_capacity::{ServerRasterStorageCapacity, ServerRoomStorageCapacity};
@@ -238,6 +244,8 @@ pub struct Room {
     discussions: recovered_discussion::Discussions,
     versions: Option<versions::VersionsState>,
     suggestions: Option<suggestions::SuggestionsState>,
+    /// Hosted root-set manifest (`root_set_manifest.rs`).
+    root_set_manifest: Option<root_set_manifest::ManifestState>,
     /// Immutable seed boundary; later service-authored actions must not redefine genesis.
     seed_writer_through: String,
     native_history_boundaries: BTreeMap<String, ServerNativeHistoryReceipt>,
@@ -468,6 +476,7 @@ impl Room {
             discussions: recovered_discussion::Discussions::default(),
             versions: None,
             suggestions: None,
+            root_set_manifest: None,
             seed_writer_through,
             native_history_boundaries: BTreeMap::new(),
         })
@@ -606,11 +615,13 @@ impl Room {
             discussions: recovered_discussion::Discussions::default(),
             versions: None,
             suggestions: None,
+            root_set_manifest: None,
             seed_writer_through,
             native_history_boundaries: BTreeMap::new(),
         })
     }
 
+    #[expect(clippy::too_many_lines, reason = "one arm per durable record kind")]
     fn replay(&mut self, record: Record) -> Result<()> {
         if !matches!(&record.event, Event::CommitDocumentSuggestionRevisionV1 { .. }) {
             self.abandon_suggestion_revision_preparation();
@@ -697,6 +708,10 @@ impl Room {
             event @ (Event::EnableDocumentVersionsV1 { .. }
             | Event::PublishDocumentVersionV1 { .. }) => {
                 self.replay_document_versions(record.sequence, event)?;
+            }
+            event @ (Event::EnableRootSetManifestV1 { .. }
+            | Event::ApplyRootSetManifestV1 { .. }) => {
+                self.replay_root_set_manifest(record.sequence, event)?;
             }
             event @ (Event::EnableDocumentSuggestionsV1 { .. }
             | Event::GrantDocumentSuggestionsV1 { .. }
