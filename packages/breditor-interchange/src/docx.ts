@@ -90,7 +90,7 @@ export function exportDocx(documentJson:string,options:DocxExportOptions={}):Doc
       xml("docProps/core.xml",coreXml(titleXml,lang)),
       xml("docProps/app.xml",appXml),
       xml("word/document.xml",documentXml(body,page)),
-      xml("word/styles.xml",stylesXml(lang,contents!==undefined||writer.blockContents!==undefined,listQuoteStylesXml(writer.listQuoteLevels),writer.documentTitle!==undefined)),
+      xml("word/styles.xml",stylesXml(lang,contents!==undefined||writer.blockContents!==undefined,listQuoteStylesXml(writer.listQuoteLevels),writer.documentTitle!==undefined,writer.tableSeparator)),
       xml("word/numbering.xml",numberingXml(writer.abstracts,writer.nums)),
       xml("word/settings.xml",settingsXml(resolved?.updateFields===true,footnotes)),
       ...(footnotes?[xml("word/footnotes.xml",footnotesXml(writer.footnoteBodies()))]:[]),
