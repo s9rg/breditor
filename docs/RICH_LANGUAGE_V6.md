@@ -835,6 +835,13 @@ Interchange:
   write the fallback text as a paragraph and report `unsupported-element`,
   as embeds do.
 
+Tests: Rust `crates/breditor-core/tests/rich_custom_blocks_v6.rs` and
+`crates/breditor-collaboration/tests/shared_v6_custom_blocks.rs` (with its
+research mirror); vitest `custom_block_v6.test.ts` (rich-content,
+interchange); Playwright `experiments/rich-browser/custom-blocks-v6.spec.mjs`
+and `experiments/shared-browser/v6-custom-blocks.spec.mjs` (Chromium,
+Firefox, WebKit).
+
 ### 16. HTML comments
 
 Owner-approved under the 2026-12-07 V6 decision (no scope cutting). It closes
