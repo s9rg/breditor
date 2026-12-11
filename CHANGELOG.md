@@ -6,6 +6,16 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- HTML paste now understands real Google Docs and Notion clipboards. Google
+  Docs checklists copied from an account in any UI language keep their
+  checkboxes as task state instead of pasting the box image's translated alt
+  text ("checked", "установлен") as an extra paragraph. Notion to-dos, which
+  Notion's clipboard writes as bullets starting `[ ]` or `[x]`, paste as task
+  items with their checked state and nesting (other HTML keeps such text as
+  typed). A numbered list whose items each
+  carry the same lettered or roman `list-style-type` (as Google Docs writes a
+  sublevel) keeps that style. Captured Google Docs and Notion clipboards and a
+  DOCX saved by Google Docs are now part of the interchange fixtures.
 - Rich language V6 embeds (slice 12a): an atomic `breditor/embed` block, wherever
   a horizontal rule is admitted, holds a YouTube, Vimeo or Twitch video (start
   time, YouTube privacy mode, size), a host asset video (poster, captions) or

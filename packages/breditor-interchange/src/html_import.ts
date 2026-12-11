@@ -16,7 +16,7 @@ import {footnoteFormat,footnoteLiteral,isFootnoteText,lastGraphemeLength} from "
 import {anchorName,bookmarkProperty,internalLinkFormat} from "./bookmark.js";
 import {unwrapEmailPresentation} from "./html_email_import.js";
 import {bulletMarker,bulletMarkerKeyword,bulletMarkers} from "./bullet_markers.js";
-import {classTokens,githubLinkMetadata,notionLeaf,notionTodoBlock,notionTodoParts,taskMarker,unstrikeChecked,type NotionTodoParts} from "./task_items.js";
+import {classTokens,githubLinkMetadata,notionClipboardSource,notionLeaf,notionTodoBlock,notionTodoParts,taskMarker,unstrikeChecked,type NotionTodoParts} from "./task_items.js";
 /** Attributes consumed by a recognized V4 mention span. */
 const mentionAttributes:ReadonlySet<string>=new Set(["data-mention-kind","data-mention-id"]);
 /** Elements that start a block in flow content (docs/HTML_CSS_POLICY.md); table parts belong to the table importer. */
@@ -174,6 +174,8 @@ export class HtmlConversion {
     last.text=last.text.slice(0,-length);if(!last.text)output.pop();
     this.b.node();output.push({kind:"text",text:anchor,formats:[...last.formats,footnoteLiteral({id:`fn-${this.b.id()}`,text:value})].sort((a,c)=>a.type<c.type?-1:a.type>c.type?1:0)});
   }
+  /** The source is Notion's clipboard HTML, whose to-dos are `[ ]`/`[x]` bullet prefixes. */
+  notionClipboard=false;
   constructor(readonly b:Budget,readonly options:InterchangeOptions,readonly sheets:Stylesheets,readonly capabilities:ImportCapabilities={listNumbering:false},
     private readonly interchangeNewline?:HtmlElement){}
   /** Cascaded CSS of one element; custom properties come from its nearest HTML ancestor (computed first, once). */
@@ -745,7 +747,7 @@ export class HtmlConversion {
   #listStyle(node:HtmlElement,state:StyleState):StyleState {
     if(this.#listStyleType(node)==="none"){
       const items=node.childNodes.filter((n):n is HtmlElement=>isElement(n)&&n.tagName==="li"&&!this.#hidden(n));
-      if(items.length&&items.every(li=>taskMarker(li,this.#markerNone(li,true))!==undefined))this.#listStyleConsumed.add(node);
+      if(items.length&&items.every(li=>taskMarker(li,this.#markerNone(li,true),this.notionClipboard)!==undefined))this.#listStyleConsumed.add(node);
     }
     return this.style(node,state);
   }
@@ -770,7 +772,15 @@ export class HtmlConversion {
   }
   /** V4 numbering of one `<ol>`: CSS `list-style-type` wins over the `type` hint, as in HTML. */
   #numbering(node:HtmlElement):{props:Record<string,unknown>;reversed:boolean} {
-    const props:Record<string,unknown>={},css=this.css(node).get("list-style-type")?.trim().toLowerCase(),type=attribute(node,"type");
+    const props:Record<string,unknown>={},own=this.css(node).get("list-style-type")?.trim().toLowerCase(),type=attribute(node,"type");
+    // Google Docs writes the level's style on every item (`<li style="list-style-type:lower-alpha">`), not on the
+    // list. When the list has none and all its items share one recognized non-decimal style, that is the list's style; the
+    // items' own declarations are then consumed.
+    const items=own===undefined&&type===undefined?node.childNodes.filter((n):n is HtmlElement=>isElement(n)&&n.tagName==="li"&&!this.#hidden(n)):[];
+    const shared=items.length?this.#listStyleType(items[0]!):undefined;
+    const uniform=shared!==undefined&&shared!=="decimal"&&cssListStyles.has(shared)&&items.every(li=>this.#listStyleType(li)===shared);
+    if(uniform)for(const li of items)this.#listStyleConsumed.add(li);
+    const css=own??(uniform?shared:undefined);
     // Rich V6 stores `decimal-leading-zero` (code 6); older owners report it (styling decides that).
     const padded=css==="decimal-leading-zero"&&this.capabilities.listMarkers===true;
     const style=padded?6:css!==undefined?cssListStyles.get(css):type!==undefined?htmlListTypes.get(type):undefined;
@@ -824,7 +834,7 @@ export class HtmlConversion {
         continue;
       }
       if(child.tagName!=="li"||this.#hidden(child))fail("unsupported-content");
-      const marker=taskMarker(child,this.#markerNone(child,listNone)),task=marker!==undefined;
+      const marker=taskMarker(child,this.#markerNone(child,listNone),this.notionClipboard),task=marker!==undefined;
       if(marker){
         for(const consumed of marker.consumed)this.#checkboxes.add(consumed);
         if(marker.glyph)this.#glyphs.set(marker.glyph.node,marker.glyph.length);
@@ -1014,6 +1024,7 @@ export function importHtmlContent(source:string,b:Budget,options:InterchangeOpti
 export function importHtmlTree(sourceNodes:HtmlNode[],b:Budget,options:InterchangeOptions,capabilities:ImportCapabilities):{root:string;kind:"text"|"flow"} {
   normalizeAliases(sourceNodes);restoreConvertedSpaces(sourceNodes);
   const converter=new HtmlConversion(b,options,new Stylesheets(sourceNodes,b),capabilities,trailingInterchangeNewline(sourceNodes));
+  converter.notionClipboard=notionClipboardSource(sourceNodes);
   converter.collectFootnotes(sourceNodes);
   const body=converter.documentTitleRoot(converter.pageBreakRoot(converter.flow(sourceNodes)));converter.reportUnreferencedFootnotes();
   const containsBlock=(n:HtmlNode):boolean=>isElement(n)&&(converter.blockLevel(n)||n.childNodes.some(containsBlock));
