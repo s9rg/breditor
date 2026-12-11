@@ -83,16 +83,16 @@ pub(super) fn backing_buffer(total: u64) -> Result<Vec<u8>> {
 impl Generations {
     pub(super) fn selected_file<'a>(&'a self, name: &str, active: &'a File) -> Option<&'a File> {
         if name == ".head.json" {
-            Some(&self.head)
+            Some(&*self.head)
         } else if name == ".ready.json" {
-            Some(&self.ready)
+            Some(&*self.ready)
         } else if name == format::wal_name(&self.current().value.active.generation) {
             Some(active)
         } else {
             self.history
                 .iter()
                 .find(|held| name == format::manifest_name(&held.hash))
-                .map(|held| &held.file)
+                .map(|held| &*held.file)
         }
     }
     pub(super) fn capture_entry<'a>(

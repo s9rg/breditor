@@ -1,4 +1,5 @@
 //! Private regular immutable files, exact inode and bounded streaming/readback checks.
+use crate::fork_barrier::LockedFile;
 use crate::{
     Error, Result,
     log::generations::{GenerationFileStamp, GenerationFileWitness},
@@ -10,12 +11,12 @@ use std::{
     path::Path,
 };
 pub(in crate::server) const MAX_INTENT: u64 = 128 * 1024;
-pub(in crate::server) fn open(path: &Path) -> Result<File> {
+pub(in crate::server) fn open(path: &Path) -> Result<LockedFile> {
     if !fs::symlink_metadata(path)?.is_file() {
         return Err(Error::Contract("handover regular file required"));
     }
-    let file = OpenOptions::new().read(true).write(true).open(path)?;
-    crate::fork_barrier::try_lock(&file)?;
+    let file =
+        crate::fork_barrier::try_lock(OpenOptions::new().read(true).write(true).open(path)?)?;
     GenerationFileWitness::of(&file)?.guard(&file, path)?;
     Ok(file)
 }

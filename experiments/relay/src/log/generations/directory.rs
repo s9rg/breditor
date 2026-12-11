@@ -3,6 +3,7 @@ use super::{
     format,
     held_file::{self, FileIdentity},
 };
+use crate::fork_barrier::LockedFile;
 use crate::{Error, Result, credentials};
 use std::{
     fs::{self, File},
@@ -13,7 +14,7 @@ use std::{
 pub(crate) struct Directory {
     pub path: PathBuf,
     root: File,
-    owner: File,
+    owner: LockedFile,
     owner_id: FileIdentity,
     owner_bytes: Vec<u8>,
     #[cfg(unix)]
@@ -107,8 +108,9 @@ impl Directory {
             builder.mode(0o700);
         }
         builder.create(&path)?;
-        let mut owner = super::super::options().create_new(true).open(path.join(".owner"))?;
-        super::super::lock(&owner)?;
+        let mut owner = super::super::lock(
+            super::super::options().create_new(true).open(path.join(".owner"))?,
+        )?;
         let bytes = format!("BREDITOR-LOG-GENERATIONS1\n{}\n", credentials::issue()?).into_bytes();
         owner.write_all(&bytes)?;
         owner.sync_all()?;
@@ -129,7 +131,7 @@ impl Directory {
         credentials::hash(nonce)?;
         Self::held(path, owner, bytes)
     }
-    fn held(path: PathBuf, owner: File, owner_bytes: Vec<u8>) -> Result<Self> {
+    fn held(path: PathBuf, owner: LockedFile, owner_bytes: Vec<u8>) -> Result<Self> {
         let named = fs::symlink_metadata(&path)?;
         if !named.is_dir() {
             return Err(Error::Contract("log generation directory type"));
@@ -193,16 +195,17 @@ impl Directory {
             Err(error) => Err(error.into()),
         }
     }
-    pub fn create_file(&self, name: &str, bytes: &[u8]) -> Result<File> {
+    pub fn create_file(&self, name: &str, bytes: &[u8]) -> Result<LockedFile> {
         self.guard()?;
-        let mut file = super::super::options().create_new(true).open(self.path.join(name))?;
-        super::super::lock(&file)?;
+        let mut file = super::super::lock(
+            super::super::options().create_new(true).open(self.path.join(name))?,
+        )?;
         file.write_all(bytes)?;
         file.sync_all()?;
         self.sync()?;
         Ok(file)
     }
-    pub fn immutable(&self, name: &str, bytes: &[u8]) -> Result<File> {
+    pub fn immutable(&self, name: &str, bytes: &[u8]) -> Result<LockedFile> {
         self.guard()?;
         if fs::symlink_metadata(self.path.join(name)).is_ok() {
             let file = held_file::open(&self.path.join(name))?;

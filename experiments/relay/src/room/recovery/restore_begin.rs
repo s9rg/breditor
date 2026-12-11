@@ -34,8 +34,7 @@ impl ServerRoomRecovery {
             builder.mode(0o700);
         }
         builder.create(&root)?;
-        let lock = files::options().create_new(true).open(root.join(".lock"))?;
-        files::lock(&lock)?;
+        let lock = files::lock(files::options().create_new(true).open(root.join(".lock"))?)?;
         let marker = Marker {
             format: "breditor/server-room-recovery".into(),
             format_version: 1,

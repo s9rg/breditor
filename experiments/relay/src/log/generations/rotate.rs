@@ -15,6 +15,7 @@ use super::{
     rotation_recovery_stages::{Control, RecoveryStages},
     state::{Generations, HeldManifest},
 };
+use crate::fork_barrier::LockedFile;
 use crate::{
     Error, Result, credentials,
     log::{Log, frame, scan},
@@ -240,7 +241,7 @@ impl Generations {
         bytes: &[u8],
         head_bytes: &[u8],
         recovery: Option<(&RecoveryStages, Option<Control>)>,
-    ) -> Result<(fs::File, FileIdentity, fs::File)> {
+    ) -> Result<(LockedFile, FileIdentity, LockedFile)> {
         let manifest = match recovery {
             Some((stages, existing)) => stages.publish_manifest(self, &after, bytes, existing)?,
             None => self.directory.immutable(&format::manifest_name(&after), bytes)?,
@@ -265,7 +266,7 @@ impl Generations {
         &self,
         intent: &Intent,
         staged_control: Option<Control>,
-    ) -> Result<(fs::File, bool)> {
+    ) -> Result<(LockedFile, bool)> {
         let stage = self.directory.path.join(&intent.stage);
         let final_path = self.directory.path.join(format::wal_name(&intent.next));
         let source = match fs::symlink_metadata(&stage) {

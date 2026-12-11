@@ -1,11 +1,11 @@
 //! Visit one checked record at a time from the locked generation directory.
 use super::{manifest::Manifest, packed_wal::HeldWal};
+use crate::fork_barrier::LockedFile;
 use crate::{
     Error, Result,
     log::{Log, Record, frame, scan},
 };
 use std::{
-    fs::File,
     io::{BufReader, Seek, SeekFrom},
     sync::Arc,
 };
@@ -16,7 +16,7 @@ use std::{
 pub(crate) struct OpenGenerationReplay {
     manifest: Manifest,
     closed: Vec<Arc<HeldWal>>,
-    active: File,
+    active: LockedFile,
     active_length: u64,
     accepted_bytes: u64,
     next: u64,
@@ -37,7 +37,7 @@ impl Log {
         Ok(OpenGenerationReplay {
             manifest: manifest.clone(),
             closed: state.closed.clone(),
-            active: self.file.try_clone()?,
+            active: self.file.share()?,
             active_length,
             accepted_bytes: self.bytes,
             next: self.next,

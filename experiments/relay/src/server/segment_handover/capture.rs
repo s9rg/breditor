@@ -1,4 +1,5 @@
 //! Stream to a private, absent-only capture directory under the live serving epoch.
+use crate::fork_barrier::LockedFile;
 use crate::{
     Error, RelaySegmentBaseFile, RelaySegmentRoomBackupIdentity, Result,
     archive_input::TerminalCheckpointWriter,
@@ -6,7 +7,7 @@ use crate::{
     room::SegmentCheckpointEncoding,
     server::{Host, RoomDeploymentSelection, ServerBackupHandle, deployment_fence},
 };
-use std::{collections::BTreeSet, fs::File, path::Path, sync::Arc};
+use std::{collections::BTreeSet, path::Path, sync::Arc};
 
 pub(super) const NATIVE: &str = "native.archive";
 pub(super) const CHECKPOINT: &str = "native.checkpoint";
@@ -22,13 +23,13 @@ pub(super) struct CapturedSegment {
 
 struct CapturedFile {
     name: &'static str,
-    file: File,
+    file: LockedFile,
     witness: GenerationFileWitness,
     stamp: GenerationFileStamp,
 }
 
 impl CapturedFile {
-    fn synced(name: &'static str, file: File) -> Result<Self> {
+    fn synced(name: &'static str, file: LockedFile) -> Result<Self> {
         file.sync_all()?;
         let witness = GenerationFileWitness::of(&file)?;
         let stamp = GenerationFileStamp::of(&file)?;
