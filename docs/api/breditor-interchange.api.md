@@ -614,6 +614,7 @@ interface InterchangeOwner {
     supportsTableOfContents?(): boolean;
     supportsHtmlComments?(): boolean;
     supportsEmbeds?(): boolean;
+    supportsCustomBlocks?(): boolean;
     supportsImageLinks?(): boolean;
     supportsDetails?(): boolean;
     supportsMentions?(): boolean;

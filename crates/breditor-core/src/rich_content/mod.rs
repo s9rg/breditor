@@ -18,6 +18,8 @@ mod case_change;
 pub(crate) mod clipboard;
 mod code_language;
 mod collapse_document_selection;
+pub(crate) mod custom_block;
+mod custom_block_registry;
 pub(crate) mod details;
 pub(crate) mod document_title;
 mod drafts;
@@ -106,6 +108,15 @@ pub use clipboard::{
 };
 pub use code_language::{CodeLanguage, CodeLanguageError};
 pub use collapse_document_selection::collapse_document_selection;
+pub use custom_block::{
+    RICH_CUSTOM_ATTRIBUTES_BYTES, RICH_CUSTOM_BLOCK_KIND, RICH_CUSTOM_FALLBACK_BYTES,
+    RICH_CUSTOM_MAX_REVISION, RichCustomBlockError, RichCustomBlockValue,
+    attribute_key_admitted as rich_custom_attribute_key_admitted,
+    attributes_admitted as rich_custom_attributes_admitted,
+    canonical_attributes as rich_custom_canonical_attributes,
+    fallback_admitted as rich_custom_fallback_admitted, kind_admitted as rich_custom_kind_admitted,
+};
+pub use custom_block_registry::{RICH_CUSTOM_REGISTRY_BYTES, RichCustomBlockRegistry};
 pub use details::{
     RICH_DETAILS_KIND, RICH_DETAILS_MAX_DEPTH, RICH_DETAILS_SUMMARY_KIND, RichDetailsError,
 };

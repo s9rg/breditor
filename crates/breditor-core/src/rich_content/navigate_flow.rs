@@ -183,7 +183,8 @@ pub(super) fn edge_stop(
             | "breditor/page-break"
             | "breditor/table-of-contents"
             | "breditor/html-comment"
-            | "breditor/embed" => Some(RichSelectionKind::Node(identity(node)?)),
+            | "breditor/embed"
+            | "breditor/custom-block" => Some(RichSelectionKind::Node(identity(node)?)),
             "breditor/bullet-list"
             | "breditor/ordered-list"
             | "breditor/list-item"

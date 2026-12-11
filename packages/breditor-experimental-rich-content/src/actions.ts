@@ -167,6 +167,7 @@ export function deleteSelection(context:IntentContext,movement:"before"|"after"=
  if(node.type==="breditor/html-comment")return {kind:"deleteHtmlComment",data:{block:id(node),paragraph:context.allocate("p")}};
  if(node.type==="breditor/table-of-contents")return {kind:"deleteTableOfContents",data:{block:id(node),paragraph:context.allocate("p")}};
  if(node.type==="breditor/embed")return {kind:"deleteEmbed",data:{block:id(node),paragraph:context.allocate("p")}};
+ if(node.type==="breditor/custom-block")return {kind:"deleteCustomBlock",data:{block:id(node),paragraph:context.allocate("p")}};
  return {kind:"replaceBlocks",data:{first:id(node),last:id(node),blocks:replacement?[replacement]:[]}};
 }
 function listCommand(context:IntentContext,start:number|null):RichCommand|null {

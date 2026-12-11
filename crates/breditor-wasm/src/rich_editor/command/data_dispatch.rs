@@ -160,6 +160,9 @@ fn candidate_v4(
         CommandTag::InsertEmbed => super::embed::insert(owner, observation, input),
         CommandTag::SetEmbed => super::embed::set(owner, observation, input),
         CommandTag::DeleteEmbed => super::embed::delete(owner, observation, input),
+        CommandTag::InsertCustomBlock => super::custom_block::insert(owner, observation, input),
+        CommandTag::SetCustomBlock => super::custom_block::set(owner, observation, input),
+        CommandTag::DeleteCustomBlock => super::custom_block::delete(owner, observation, input),
         CommandTag::DeleteTableOfContents => {
             super::table_of_contents::delete(owner, observation, input)
         }

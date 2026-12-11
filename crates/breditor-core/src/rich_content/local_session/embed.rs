@@ -89,7 +89,22 @@ impl RichLocalSession {
         let sole = path
             .parent()
             .and_then(|parent| document.document().node_at(&parent).ok())
-            .and_then(|parent| parent.as_element().map(|parent| parent.children().len() == 1))
+            .and_then(|parent| {
+                // The V6 document title is not a flow block: a block beside only the title is
+                // still the sole body block and needs the floor paragraph.
+                parent.as_element().map(|parent| {
+                    parent
+                        .children()
+                        .iter()
+                        .filter(|child| {
+                            child.as_element().is_none_or(|child| {
+                                child.kind().as_str() != "breditor/document-title"
+                            })
+                        })
+                        .count()
+                        == 1
+                })
+            })
             .unwrap_or(false);
         let replacement = if sole {
             if document.block_path(paragraph).is_some() {

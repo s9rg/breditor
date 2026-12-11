@@ -6,6 +6,17 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich V6 custom block kinds: a host registers namespaced block kinds with a
+  validated attribute schema and typed options
+  (`setCustomBlockRegistry`, with per-kind option overrides that narrow what
+  new edits may write). Each kind gets a generated toolbar control and an
+  optional host renderer (`embeds.customBlocks`); editors without the
+  extension show an opaque card with the block's fallback text and keep it
+  byte for byte. Local `insertCustomBlock` / `setCustomBlock` /
+  `deleteCustomBlock` and shared `insert_custom_block` / `set_custom_block` /
+  `delete_custom_block` are one Undo step each, and HTML export and import
+  carry the block as `div.breditor-custom-block`.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md)
 - Installed measurement after the joined-typing fix: the slowest shared typing
   call is now 369 ms in Firefox (was 1.1–1.6 s) and 58 ms in Chromium, so editor
   processing no longer splits a typing burst at the 750 ms boundary.

@@ -43,6 +43,7 @@ pub fn selected_flow_atom(
             | "breditor/table-of-contents"
             | "breditor/html-comment"
             | "breditor/embed"
+            | "breditor/custom-block"
     ) || document.flow_position_before(id).is_none()
     {
         return Err(RichSelectionError::TargetKind);

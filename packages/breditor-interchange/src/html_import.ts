@@ -3,6 +3,7 @@ import {asciiLowercase,attribute,htmlTree,isElement,plainText,type HtmlElement,t
 import {declarations,initialStyle,styleFor,tableStructure,type StyleState} from "./html_style.js";
 import {append,element,nodeText,rootJson,type Element,type Literal,type Node,type Text} from "./wire.js";
 import type {ImportedAsset,InterchangeOptions,MediaSource} from "./types.js";
+import {customBlockAdmitted} from "./custom_block.js";
 import {embedFieldsAdmitted,embedIframeUrlAdmitted,recognizeEmbedProviderUrl,serializeEmbedHtml,type EmbedFields,type EmbedHtmlAdapter} from "./embed.js";
 import {importTable,pixels} from "./html_table.js";
 import {Stylesheets,type CascadedStyle} from "./html_stylesheet.js";
@@ -64,7 +65,7 @@ const htmlNodeAdapter:EmbedHtmlAdapter<HtmlNode>={
 /** Target-owner capabilities read once by the adapter; they select conversion, never admission. */
 export interface ImportCapabilities {readonly listNumbering:boolean;
   /** Rich V6 list markers: `decimal-leading-zero`, a stored bullet marker and explicit item ordinals. */
-  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
+  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;/** Rich V6 custom blocks (`supportsCustomBlocks`). */readonly customBlocks?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
 /** Rich V4 native text-language format (Rust `text_language.rs`). */
 export const textLanguageFormat="breditor/text-language",textLanguageTag="breditor/language-tag";
 /** Rich V6 explicit run direction (Rust `text_direction.rs`): 1 ltr, 2 rtl. */
@@ -524,6 +525,8 @@ export class HtmlConversion {
         output.push(element(this.b,"table-of-contents",[],level===undefined?{}:{"breditor/max-level":level}));continue;
       }
       // V6 slice 12: our exported embeds, provider/https iframes and host-resolved video/audio.
+      // V6 slice 15: our exported custom block form, any kind, under the opaque law.
+      if(this.capabilities.customBlocks===true&&!this.#hidden(node)){const custom=this.#customBlock(node);if(custom){flush();output.push(custom);continue;}}
       if(this.capabilities.embeds===true&&!this.#hidden(node)){const embed=this.#embed(node);if(embed!==undefined){flush();if(embed)output.push(embed);continue;}}
       // V4: Google Docs' hidden `<hr style="page-break-before:always;display:none">` and our own
       // `<div style="break-after:page"></div>` are page-break carriers: each is exactly one page break.
@@ -672,6 +675,16 @@ export class HtmlConversion {
     }
     const body=[...lead,...this.flow(rest,next,insideTable)];this.#detailsDepth--;
     return [element(this.b,"details",[element(this.b,"details-summary",runs),...(body.length?body:[element(this.b,"paragraph")])],attribute(node,"open")!==undefined?{"breditor/details-open":true}:{})];
+  }
+  /** The custom block a `div.breditor-custom-block` carries, or undefined (ordinary conversion continues) when it is
+   * not exactly the exported form or its value breaks the opaque law. The text content is the fallback. */
+  #customBlock(node:HtmlElement):Element|undefined {
+    if(node.tagName!=="div"||!(attribute(node,"class")??"").split(/[\t\n\f\r ]+/).includes("breditor-custom-block"))return undefined;
+    const kind=attribute(node,"data-custom-kind"),revision=attribute(node,"data-custom-revision"),attributes=attribute(node,"data-custom-attributes");
+    if(kind===undefined||revision===undefined||attributes===undefined||!/^[1-9][0-9]{0,4}$/.test(revision))return undefined;
+    const fallback=plainText(node).replace(/\r\n?/g,"\n");
+    const properties:Record<string,string|number>={"breditor/custom-kind":kind,"breditor/custom-revision":Number(revision),"breditor/custom-attributes":attributes,...(fallback!==""?{"breditor/custom-fallback":fallback}:{})};
+    return customBlockAdmitted(properties)?element(this.b,"custom-block",[],properties):undefined;
   }
   /** The embed `node` carries: an element, `null` when it is an embed that is dropped (reported), or undefined
    * when it is not one (ordinary conversion continues). Every field set is checked against the value law. */

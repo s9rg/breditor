@@ -18,6 +18,10 @@
 //! atomic, content-free `breditor/embed` (persisted type revision 1) whose closed kind and
 //! canonical data are checked by validation.
 //!
+//! Slice 15 (custom block kinds): wherever an embed is admitted, an atomic, content-free
+//! `breditor/custom-block` (persisted type revision 1) whose opaque kind, revision, canonical
+//! attributes and fallback are checked by validation.
+//!
 //! Slice 9 (inline editable exceptions): the native `breditor/editable-range` inline format
 //! with one required `breditor/range-id` (the content-identity grammar, checked by
 //! validation); a span is each maximal stretch of runs carrying one id.
@@ -95,6 +99,8 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
     });
     // Slice 12: an embed is admitted wherever a horizontal rule is.
     admit_atom_beside_rule(&mut spec, "embed");
+    // Slice 15: a custom block is admitted wherever an embed is.
+    admit_atom_beside_rule(&mut spec, "custom-block");
     let title = super::rich_content_profile::name("document-title");
     for element in &mut spec.elements {
         if element.kind.as_str() == "breditor/document" {

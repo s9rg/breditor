@@ -252,6 +252,8 @@ pub struct RichReplica {
     pub(super) read_only_revision: Option<String>,
     // Host restricted-editing policy; never replicated, journaled or checkpointed.
     pub(super) restricted: Option<Arc<breditor_core::rich_content::RichRestrictedPolicy>>,
+    // Host custom block registry (V6 slice 15); gates authoring only, never replicated.
+    pub(super) custom_blocks: Option<Arc<breditor_core::rich_content::RichCustomBlockRegistry>>,
 }
 
 impl RichReplica {
@@ -435,6 +437,7 @@ impl RichReplica {
             read_only: false,
             read_only_revision: None,
             restricted: None,
+            custom_blocks: None,
         };
         owner.note_writer_window(&VersionVector::default(), true)?;
         Ok(owner)
@@ -721,6 +724,7 @@ impl RichReplica {
         limit_image_growth: bool,
     ) -> Result<bool, Error> {
         self.require_writable()?;
+        self.require_custom_block_authoring(&commands)?;
         let join = typing.as_ref().is_some_and(|request| request.join);
         let mut candidate = self.staged_for_typing(join)?;
         let before = candidate.doc.oplog_vv();
@@ -1110,6 +1114,7 @@ impl RichReplica {
         candidate.search_owner = Arc::clone(&self.search_owner);
         candidate.read_only_revision.clone_from(&self.read_only_revision);
         candidate.restricted.clone_from(&self.restricted);
+        candidate.custom_blocks.clone_from(&self.custom_blocks);
         Ok(candidate)
     }
 

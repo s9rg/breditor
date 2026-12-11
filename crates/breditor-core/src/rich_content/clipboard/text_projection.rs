@@ -93,6 +93,7 @@ impl RichClipboardFragment {
                         | "breditor/table-of-contents"
                         | "breditor/html-comment"
                         | "breditor/embed"
+                        | "breditor/custom-block"
                 );
                 properties |= e.properties().iter().any(|(k, _)| {
                     !matches!(k.as_str(), "breditor/block-id" | "breditor/document-id")

@@ -12,6 +12,7 @@ mod close_typing_group;
 mod collapse_document_selection;
 mod command_group;
 mod commit_content;
+mod custom_block;
 mod delete_atom;
 mod delete_typing_range;
 mod details;
@@ -151,6 +152,8 @@ pub struct RichLocalSession {
     read_only_revision: Option<Revision>,
     // Host restricted-editing policy; never document, history or checkpoint data.
     restricted: Option<Arc<crate::rich_content::RichRestrictedPolicy>>,
+    // Host custom block registry (V6 slice 15); never document, history or checkpoint data.
+    custom_blocks: Option<Arc<crate::rich_content::RichCustomBlockRegistry>>,
     typing_history: Option<typing_history::TypingHistory>,
     // Process-local monotonic history event counters; never persisted or compared.
     probe: history_probe::RichHistoryProbe,
@@ -190,6 +193,7 @@ impl RichLocalSession {
             read_only: false,
             read_only_revision: None,
             restricted: None,
+            custom_blocks: None,
             typing_history: None,
             probe: history_probe::RichHistoryProbe::default(),
         })

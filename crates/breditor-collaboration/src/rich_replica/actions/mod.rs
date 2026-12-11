@@ -63,12 +63,15 @@ mod wrap_blockquote;
 mod wrap_list;
 mod wrap_task_list;
 // Shared rich language V4 structure (sections, page breaks, table captions).
+mod delete_custom_block;
 mod delete_embed;
 mod delete_page_break;
 mod delete_table_of_contents;
+mod insert_custom_block;
 mod insert_embed;
 mod insert_page_break;
 mod insert_table_of_contents;
+mod set_custom_block;
 // Shared rich language V6 slice 16 (HTML comments).
 mod html_comment;
 mod set_embed;
@@ -82,6 +85,7 @@ pub use change_document_layout_v1::ChangeDocumentLayoutV1;
 pub use clear_table_cells::ClearTableCells;
 pub use delete_block::DeleteBlock;
 pub use delete_column::DeleteColumn;
+pub use delete_custom_block::DeleteCustomBlock;
 pub use delete_embed::DeleteEmbed;
 pub use delete_horizontal_rule::DeleteHorizontalRule;
 pub use delete_page_break::DeletePageBreak;
@@ -93,6 +97,7 @@ pub use indent_list_items::IndentListItems;
 pub use indent_task_items::IndentTaskItems;
 pub use insert_blocks::InsertBlocks;
 pub use insert_column::InsertColumn;
+pub use insert_custom_block::InsertCustomBlock;
 pub use insert_embed::InsertEmbed;
 pub use insert_general_paragraph_v1::InsertGeneralParagraphV1;
 pub use insert_horizontal_rule::InsertHorizontalRule;
@@ -128,6 +133,7 @@ use serde::{Deserialize, Serialize};
 pub use set_block_layout::SetBlockLayout;
 pub use set_code_block::{CodeFormatPolicy, SetCodeBlock};
 pub use set_code_language::SetCodeLanguage;
+pub use set_custom_block::SetCustomBlock;
 pub use set_document_title::SetDocumentTitle;
 pub use set_embed::SetEmbed;
 pub use set_format::SetFormat;
@@ -352,6 +358,12 @@ pub enum Command {
     SetEmbed(SetEmbed),
     /// Rich V6 slice 12: delete one embed.
     DeleteEmbed(DeleteEmbed),
+    /// Rich V6 slice 15: insert one registered custom block at a flow position.
+    InsertCustomBlock(InsertCustomBlock),
+    /// Rich V6 slice 15: replace one custom block's attributes and fallback.
+    SetCustomBlock(SetCustomBlock),
+    /// Rich V6 slice 15: delete one custom block of any kind.
+    DeleteCustomBlock(DeleteCustomBlock),
     /// V4: add one fresh empty caption paragraph to a table without a caption.
     AddTableCaption(AddTableCaption),
     /// V4: remove a table's caption; an absent caption is a no-op.
@@ -524,6 +536,9 @@ impl Command {
             Self::InsertEmbed(value) => value.prepare(doc)?,
             Self::SetEmbed(value) => value.prepare(doc)?,
             Self::DeleteEmbed(value) => value.prepare(doc)?,
+            Self::InsertCustomBlock(value) => value.prepare(doc)?,
+            Self::SetCustomBlock(value) => value.prepare(doc)?,
+            Self::DeleteCustomBlock(value) => value.prepare(doc)?,
             Self::AddTableCaption(value) => value.prepare(doc)?,
             Self::RemoveTableCaption(value) => value.prepare(doc)?,
             Self::SetDocumentTitle(value) => value.prepare(doc, document)?,
@@ -635,6 +650,9 @@ impl Command {
             Self::InsertEmbed(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::SetEmbed(value) => value.apply(doc, codec, document, stamp),
             Self::DeleteEmbed(value) => value.apply(doc, codec, document, stamp, ordinal),
+            Self::InsertCustomBlock(value) => value.apply(doc, codec, document, stamp, ordinal),
+            Self::SetCustomBlock(value) => value.apply(doc, codec, document, stamp),
+            Self::DeleteCustomBlock(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::AddTableCaption(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::RemoveTableCaption(value) => value.apply(doc, codec, document, stamp),
             Self::SetDocumentTitle(value) => value.apply(doc, codec, document, stamp, ordinal),

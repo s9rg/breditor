@@ -1,6 +1,7 @@
 import {isSkipItem} from "./skip_item.js";
 import {bulletMarkers,explicitBulletMarker,isListContainer} from "./bullet_markers.js";
 import {Budget,bytes,fail,failLimit,limits} from "./budget.js";
+import {customBlockAdmitted} from "./custom_block.js";
 import {escapeAttribute as a,escapeText as t,linkPolicyOf,safeUrl,type LinkPolicyVersion} from "./safe_url.js";
 import {isContactHrefV2} from "./safe_link_href.js";
 import {nodeText,property,stringProperty,type Element,type Literal,type Node} from "./wire.js";
@@ -204,6 +205,8 @@ export class HtmlExport {
         case htmlCommentKind:{const text=property(node,"comment-text");if(!isHtmlCommentText(text))fail("native-admission");return this.#commentMarkup(text)??"";}
         // V6 slice 12: links, media elements, code blocks or the sanitized snippet (Rust `embed`).
         case "breditor/embed":return this.#embed(node);
+        // V6 slice 15: the opaque custom block form, any kind (Rust `custom_block`).
+        case "breditor/custom-block":return this.#customBlock(node);
         // The default bullet cycle (disc, circle, square) as CSS where browsers stop cycling (depth 3+).
         // A rich V6 stored marker always wins over the cycle.
         case "breditor/bullet-list":{
@@ -250,6 +253,13 @@ export class HtmlExport {
     if(typeof asset!=="string"||typeof generation!=="string")return undefined;
     let raw;try{raw=this.options.exportImage?.(Object.freeze({asset,generation}));}catch{fail("asset-policy");}
     return typeof raw==="string"&&safeUrl(raw)===raw?raw:undefined;
+  }
+  /** One custom block: its kind, revision and canonical attributes as data attributes and its fallback as
+   * pre-wrapped text, byte-identical to Rust. */
+  #customBlock(node:Element):string {
+    if(!customBlockAdmitted(node.properties))fail("native-admission");
+    const kind=property(node,"custom-kind") as string,revision=property(node,"custom-revision") as number,attributes=property(node,"custom-attributes") as string,fallback=property(node,"custom-fallback");
+    return `<div class="breditor-custom-block" data-custom-kind="${a(kind)}" data-custom-revision="${revision}" data-custom-attributes="${a(attributes)}" style="white-space:pre-wrap">${typeof fallback==="string"?t(fallback):""}</div>`;
   }
   /** One embed (`data-breditor-embed` names its kind; `title` follows when stored), byte-identical to Rust. */
   #embed(node:Element):string {

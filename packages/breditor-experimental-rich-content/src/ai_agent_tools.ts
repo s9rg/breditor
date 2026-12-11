@@ -103,7 +103,7 @@ export interface RichAgentTools {
 interface JsonText {kind:"text";text:string;formats?:readonly {type:string;properties?:Record<string,unknown>}[]}
 interface JsonElement {kind:"element";type:string;properties:Record<string,unknown>;children:readonly (JsonElement|JsonText)[]}
 const textTypes=new Set(["breditor/paragraph","breditor/heading","breditor/code-block","breditor/details-summary"]);
-const atomTypes=new Set(["breditor/horizontal-rule","breditor/page-break","breditor/table-of-contents","breditor/html-comment","breditor/embed","breditor/image","breditor/table"]);
+const atomTypes=new Set(["breditor/horizontal-rule","breditor/page-break","breditor/table-of-contents","breditor/html-comment","breditor/embed","breditor/custom-block","breditor/image","breditor/table"]);
 const containerKinds:Readonly<Record<string,"listItem"|"blockquote"|"taskItem"|"details">>={"breditor/list-item":"listItem","breditor/blockquote":"blockquote","breditor/task-item":"taskItem","breditor/details":"details"};
 const shortType=(type:string):string=>type.startsWith("breditor/")?type.slice(9).replace(/-([a-z])/g,(_,c:string)=>c.toUpperCase()):type;
 interface BlockInfo {readonly id:string;readonly type:string;readonly node:JsonElement;readonly parent:JsonElement;readonly index:number;readonly text:string|null}

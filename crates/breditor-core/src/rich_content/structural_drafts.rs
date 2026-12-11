@@ -133,6 +133,15 @@ impl RichBlockDraft {
     pub fn embed(id: &BlockId, fields: &super::RichEmbedFields) -> Result<Self, RichDraftError> {
         Ok(Self::from_node(fields.element(id).map_err(|_| RichDraftError::Invariant)?))
     }
+    /// V6 atomic custom block with an explicit stable identity and a checked value.
+    /// # Errors
+    /// Rejects an internal AST construction invariant.
+    pub fn custom_block(
+        id: &BlockId,
+        value: &super::RichCustomBlockValue,
+    ) -> Result<Self, RichDraftError> {
+        Ok(Self::from_node(value.element(id).map_err(|_| RichDraftError::Invariant)?))
+    }
 }
 
 /// Task item with an explicit checked bit, leading prose block and retained rich tail.

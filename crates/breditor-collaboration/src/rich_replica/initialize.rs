@@ -63,11 +63,16 @@ fn embed_fields(
     properties: &mut Map<String, Value>,
     stamp: Stamp,
 ) -> Result<(), Error> {
-    if kind == "breditor/embed" {
+    let field = match kind {
+        "breditor/embed" => "embed",
+        "breditor/custom-block" => "custom",
+        _ => return Ok(()),
+    };
+    {
         let keys: Vec<String> = properties.keys().cloned().collect();
         let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
         let patch = paired(properties, &keys, vec![]);
-        crate::register::write(effects, "embed", stamp, serde_json::to_string(&patch)?.into())?;
+        crate::register::write(effects, field, stamp, serde_json::to_string(&patch)?.into())?;
     }
     Ok(())
 }
