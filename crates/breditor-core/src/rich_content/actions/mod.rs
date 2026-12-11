@@ -521,6 +521,9 @@ pub enum RichActionError {
     /// Typed V4 mention profile, target or value admission failed.
     #[error(transparent)]
     Mention(#[from] super::RichMentionError),
+    /// V6 inline math profile, target or source admission failed.
+    #[error(transparent)]
+    InlineMath(#[from] super::RichInlineMathError),
     /// The operation requires an existing code block rather than arbitrary prose/flow.
     #[error("rich code action requires a code block")]
     CodeTarget,

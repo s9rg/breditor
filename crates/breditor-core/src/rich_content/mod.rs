@@ -148,6 +148,7 @@ pub use inline_format_state::{
 };
 pub use inline_math::{
     RICH_INLINE_MATH_FORMAT, RICH_INLINE_MATH_SOURCE_BYTES, RICH_INLINE_MATH_SOURCE_PROPERTY,
+    RichInlineMathError, inline_math_format as rich_inline_math_format,
     inline_math_source_admitted as rich_inline_math_source_admitted,
 };
 pub use input_rules::{

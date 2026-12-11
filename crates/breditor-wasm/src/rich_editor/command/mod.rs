@@ -38,6 +38,7 @@ mod insert_general_paragraph;
 mod insert_hard_break;
 mod insert_horizontal_rule;
 mod insert_image;
+mod insert_inline_math;
 mod insert_mention;
 pub(super) mod insert_paragraph;
 mod insert_paragraph_adjacent;
@@ -198,6 +199,7 @@ enum CommandTag {
     EnterDocumentBody,
     PasteDocumentTitle,
     InsertMention,
+    InsertInlineMath,
     AddTableCaption,
     RemoveTableCaption,
     InsertPageBreak,

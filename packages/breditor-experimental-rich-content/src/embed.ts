@@ -284,6 +284,9 @@ export function embedFieldsAdmitted(fields:RichEmbedFields,options:{readonly htm
  * - `math`/`mermaid`: render `source` into `target` (return or resolve false to keep the source fallback). Core never
  *   runs Mermaid or a math engine; a host Mermaid renderer must use `securityLevel: "strict"`.
  * - `html`: render the stored sanitized snippet (it is inert; still opt-in).
+ * - `inlineMath` (slice 12c): render an inline formula's source into `target`, which lives in a shadow root of a
+ *   non-editable island (so its text never enters the editable text flow); for example
+ *   `createKatexMathRenderer(katex, {displayMode: false, stylesheet})`. Without it inline math shows its source.
  */
 export interface RichEmbedHost {
  readonly providers?:readonly RichEmbedProvider[];
@@ -293,6 +296,7 @@ export interface RichEmbedHost {
  readonly media?:(binding:{readonly asset:string;readonly generation:string})=>string|undefined;
  readonly math?:(source:string,target:HTMLElement)=>boolean|void|Promise<boolean|void>;
  readonly mermaid?:(source:string,target:HTMLElement)=>boolean|void|Promise<boolean|void>;
+ readonly inlineMath?:(source:string,target:HTMLElement)=>boolean|void|Promise<boolean|void>;
  readonly html?:boolean;
 }
 /** Validate host embed options (`RenderOptions.embeds`); throws `TypeError`. */
@@ -303,7 +307,7 @@ export function requireRichEmbedHost(host:unknown):asserts host is RichEmbedHost
  list("providers",value=>value==="youtube"||value==="vimeo"||value==="twitch");
  list("twitchParents",value=>typeof value==="string"&&/^[a-z0-9.-]{1,253}$/.test(value));
  list("iframeOrigins",value=>{if(typeof value!=="string")return false;try{const url=new URL(value);return url.protocol==="https:"&&url.origin===value;}catch{return false;}});
- for(const name of ["media","math","mermaid"])if(h[name]!==undefined&&typeof h[name]!=="function")throw new TypeError(`embeds.${name} must be a function`);
+ for(const name of ["media","math","mermaid","inlineMath"])if(h[name]!==undefined&&typeof h[name]!=="function")throw new TypeError(`embeds.${name} must be a function`);
  if(h["html"]!==undefined&&typeof h["html"]!=="boolean")throw new TypeError("embeds.html must be a boolean");
 }
 export const richEmbedSandbox="allow-scripts allow-same-origin allow-presentation allow-popups";
@@ -457,6 +461,53 @@ export function embedControlDefinitions(options:{readonly document?:Document}={}
     return {fields:checked(Object.freeze({"embed-kind":kind,source:text,...(title?{title}:{})})),...(editable?{edit:id(node!)}:{})};}};
  });
  return Object.freeze([media,...sources]);
+}
+/** Rich V6 slice 12c: the Inline math control, shared by the local and collaborative editors. It reads the formula
+ * the selection covers (or touches from inside), and `apply` returns the source to insert over the selection: a
+ * collapsed caret inserts, a selected formula is replaced whole (selections snap to its edges). */
+export interface RichInlineMathControlDefinition {
+ readonly id:"inline-math";readonly label:string;readonly fields:readonly RichToolbarField[];
+ read(model:ModelLike):RichToolbarReading;
+ apply(values:Readonly<Record<string,string>>):string;
+ preview(values:Readonly<Record<string,string>>,target:HTMLElement):void;
+ /** Double-click on a rendered or source formula opens the control. */
+ attach(port:RichControlAttachPort):void;
+}
+/** The source of the inline formula a text selection covers or sits strictly inside, if any. */
+export function selectedInlineMath(model:ModelLike):string|undefined{
+ const selection=model.view.selection as {readonly kind?:string;readonly anchor?:{readonly block:string;readonly offset:string};readonly focus?:{readonly block:string;readonly offset:string}}|null;
+ if(selection?.kind!=="text"||!selection.anchor||!selection.focus||selection.anchor.block!==selection.focus.block)return undefined;
+ const node=model.nodes.get(selection.anchor.block);if(!node)return undefined;
+ const a=Number(selection.anchor.offset),f=Number(selection.focus.offset),start=Math.min(a,f),end=Math.max(a,f);
+ let offset=0,found:string|undefined;
+ for(const child of node.children){
+  if(child.kind!=="text")continue;
+  const from=offset,to=offset+child.text.length;offset=to;
+  const source=inlineMathSourceOf(child);if(source===undefined)continue;
+  // A caret strictly inside, or a range overlapping the unit; a caret at an edge is beside it.
+  if(start===end?start>from&&start<to:start<to&&end>from){if(found!==undefined&&found!==source)return undefined;found=source;}
+ }
+ return found;
+}
+const inlineMathSourceValid=(source:string):boolean=>source.trim().length>0&&new TextEncoder().encode(source).length<=richInlineMathSourceBytes&&!/\p{Cc}/u.test(source);
+/** Inclusive UTF-8 byte maximum of an inline formula source. */
+export const richInlineMathSourceBytes=1024;
+export function inlineMathControlDefinition(options:{readonly embeds?:RichEmbedHost}={}):RichInlineMathControlDefinition{
+ requireRichEmbedHost(options.embeds);
+ const host=options.embeds;
+ return Object.freeze({id:"inline-math" as const,label:"Inline math",
+  fields:Object.freeze([{id:"source",label:"LaTeX",type:"text",maxLength:richInlineMathSourceBytes,placeholder:"x^2"}] satisfies RichToolbarField[]),
+  read(model:ModelLike):RichToolbarReading{const source=selectedInlineMath(model);return source===undefined?{kind:"unset"}:{kind:"uniform",values:{source}};},
+  apply(values:Readonly<Record<string,string>>):string{const source=values["source"]??"";if(!inlineMathSourceValid(source))throw new TypeError("Enter a one-line formula of at most 1024 bytes");return source;},
+  preview(values:Readonly<Record<string,string>>,target:HTMLElement):void{
+   const source=values["source"]??"";if(!inlineMathSourceValid(source)||!host?.inlineMath)return;
+   const body=target.ownerDocument.createElement("span");body.className="breditor-inline-math-rendered";target.append(body);
+   const settle=(ok:boolean|void):void=>{if(ok===false&&body.isConnected)body.textContent="";};
+   try{const result=host.inlineMath(source,body);if(result instanceof Promise)void result.then(settle,()=>settle(false));else settle(result);}catch{settle(false);}
+  },
+  attach(port:RichControlAttachPort):void{
+   port.surface.addEventListener("dblclick",event=>{const element=(event.target as Element|null)?.closest?.(".breditor-inline-math");if(element&&port.surface.contains(element)){event.preventDefault();port.activate();}},{signal:port.signal});
+  }});
 }
 /** The local V6 embed toolbar controls (see `embedControlDefinitions`); each apply is one Undo step, inserted after
  * the selected block in its own flow (as a rule). */

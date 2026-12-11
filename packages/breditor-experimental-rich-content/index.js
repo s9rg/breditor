@@ -495,6 +495,7 @@ class RichCoreEditor {
   supportsBookmarks(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.bookmarkVersion==="function"&&raw.bookmarkVersion()==="1";}
   bookmarkIndex(){this.#live();if(!this.supportsBookmarks()||typeof this.#observation.bookmarkIndexJson!=="function")throw new RichCommandError("breditor_rich.bookmark_unavailable","Use an explicitly selected matching rich V4 owner");return JSON.parse(read(this.#observation.bookmarkIndexJson()));}
   supportsEmbeds(){const raw=this.#live();return this.#language===6&&typeof raw.embedVersion==="function"&&raw.embedVersion()==="1";}
+  supportsInlineMath(){const raw=this.#live();return this.#language===6&&typeof raw.inlineMathVersion==="function"&&raw.inlineMathVersion()==="1";}
   supportsTableOfContents(){const raw=this.#live();return this.#language===6&&typeof raw.tableOfContentsVersion==="function"&&raw.tableOfContentsVersion()==="1";}
   supportsPageBreaks(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.pageBreakVersion==="function"&&raw.pageBreakVersion()==="1";}
   blockLayoutState(){this.#live();if(!this.supportsBlockLayout())throw new RichCommandError("breditor_rich.layout_unavailable","Use an explicitly selected matching native layout V3 owner");return JSON.parse(read(this.#observation.blockLayoutStateJson()));}
