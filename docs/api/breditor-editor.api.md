@@ -1255,6 +1255,14 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - SharedRootSetHistoryEntry
 - SharedRootSetHistoryOptions
 - SharedRootSetHistoryState
+- SharedRootSetManifest
+- SharedRootSetManifestAdmission
+- SharedRootSetManifestClient
+- SharedRootSetManifestOperation
+- SharedRootSetManifestOptions
+- SharedRootSetManifestRoot
+- SharedRootSetManifestState
+- SharedRootSetManifestStatus
 - SharedRustArchiveDigest
 - SharedRustOwner
 - SharedRustProfile
@@ -1640,6 +1648,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - richSharedProfileConfigurationV4
 - richSharedProfileConfigurationV5
 - richSharedProfileConfigurationV6
+- rootSetManifest
 - rubySharedProfileConfigurationV4
 - scaleRichImageSize
 - sharedAgentCommands
@@ -16680,6 +16689,123 @@ interface SharedRootSetHistoryState {
 }
 ```
 
+### SharedRootSetManifest
+
+```ts
+interface SharedRootSetManifest {
+    readonly set: string;
+    readonly binding: string;
+    readonly revision: string;
+    readonly roots: readonly SharedRootSetManifestRoot[];
+    readonly detached: readonly SharedRootSetManifestRoot[];
+}
+```
+
+### SharedRootSetManifestAdmission
+
+```ts
+interface SharedRootSetManifestAdmission {
+    readonly applied: boolean;
+    readonly manifest: SharedRootSetManifest;
+}
+```
+
+### SharedRootSetManifestClient
+
+```ts
+class SharedRootSetManifestClient {
+    #private;
+    constructor(options: SharedRootSetManifestOptions);
+    state(): SharedRootSetManifestState;
+    subscribe(listener: () => void): () => void;
+    connect(): Promise<void>;
+    enable(set: string): Promise<SharedRootSetManifest>;
+    read(): Promise<SharedRootSetManifest | null>;
+    apply(operation: SharedRootSetManifestOperation): Promise<SharedRootSetManifestAdmission>;
+    add(root: string, options?: {
+        label?: string;
+        attributes?: Readonly<Record<string, string>>;
+        after?: string | null;
+    }): Promise<SharedRootSetManifestAdmission>;
+    remove(root: string): Promise<SharedRootSetManifestAdmission>;
+    move(root: string, after: string | null): Promise<SharedRootSetManifestAdmission>;
+    setAttributes(root: string, change: {
+        label?: string | null;
+        attributes?: Readonly<Record<string, string | null>>;
+    }): Promise<SharedRootSetManifestAdmission>;
+    disconnect(): void;
+    dispose(): void;
+}
+```
+
+### SharedRootSetManifestOperation
+
+```ts
+type SharedRootSetManifestOperation = {
+    readonly kind: "add";
+    readonly root: string;
+    readonly label?: string;
+    readonly attributes?: Readonly<Record<string, string>>;
+    readonly after?: string | null;
+} | {
+    readonly kind: "remove";
+    readonly root: string;
+    readonly observed: string;
+} | {
+    readonly kind: "move";
+    readonly root: string;
+    readonly after?: string | null;
+} | {
+    readonly kind: "setAttributes";
+    readonly root: string;
+    readonly label?: string | null;
+    readonly attributes?: Readonly<Record<string, string | null>>;
+};
+```
+
+### SharedRootSetManifestOptions
+
+```ts
+interface SharedRootSetManifestOptions {
+    readonly endpoint: string;
+    readonly principal: string;
+    readonly getToken: (signal: AbortSignal) => string | Promise<string>;
+    readonly writerTransport?: "atomic-v2";
+    readonly requestTimeoutMs?: number;
+    readonly reconnectMinimumMs?: number;
+    readonly reconnectMaximumMs?: number;
+    readonly autoConnect?: boolean;
+}
+```
+
+### SharedRootSetManifestRoot
+
+```ts
+interface SharedRootSetManifestRoot {
+    readonly root: string;
+    readonly added: string;
+    readonly label?: string;
+    readonly attributes: Readonly<Record<string, string>>;
+}
+```
+
+### SharedRootSetManifestState
+
+```ts
+interface SharedRootSetManifestState {
+    readonly status: SharedRootSetManifestStatus;
+    readonly manifest: SharedRootSetManifest | null;
+    readonly canEdit: boolean | null;
+    readonly error: string | null;
+}
+```
+
+### SharedRootSetManifestStatus
+
+```ts
+type SharedRootSetManifestStatus = "offline" | "connecting" | "ready" | "failed" | "denied" | "unsupported" | "closed";
+```
+
 ### SharedRustArchiveDigest
 
 ```ts
@@ -20973,6 +21099,12 @@ const richUiNoticeCodes: readonly ["html-repaired", "removed-content", "unsuppor
 
 ```ts
 const richUiStringsEn: Readonly<RichUiStrings>;
+```
+
+### rootSetManifest
+
+```ts
+function rootSetManifest(value: unknown): SharedRootSetManifest;
 ```
 
 ### rubyProfileBootstrapJsonV4

@@ -6,6 +6,11 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- `SharedRootSetManifestClient` follows a shared multi-root set's relay
+  manifest: it reports live and detached roots, labels, attributes and whether
+  you may edit them, and adds, removes, moves and relabels roots. An older relay
+  is reported as `unsupported`.
+  [Root-set manifest](docs/ROOT_SET_MANIFEST.md#browser-client)
 - The HTML snippet sanitizer takes its allowlist as a policy object (Rust
   `RichHtmlPolicy` / `rich_html_admitted`, `@breditor/experimental-rich-content`
   `RichHtmlPolicy` / `richEmbedHtmlPolicy`, interchange `HtmlPolicy`), so rich

@@ -347,3 +347,4 @@ export {mountSharedEmojiSuggestions,mountSharedEmojiShortcodes,createSharedEmoji
 export {createSharedSourceViewControl} from "./source_view.js";
 export {insertSharedImageFromUrl,sharedImageUrlControl,type SharedImageUrlHost} from "./insert_image_url.js";
 export {SharedRootSetHistory,type SharedRootHistoryCore,type SharedRootSetHistoryEntry,type SharedRootSetHistoryState,type SharedRootSetHistoryOptions} from "./root_set_history.js";
+export {SharedRootSetManifestClient,rootSetManifest,type SharedRootSetManifest,type SharedRootSetManifestRoot,type SharedRootSetManifestOperation,type SharedRootSetManifestStatus,type SharedRootSetManifestState,type SharedRootSetManifestAdmission,type SharedRootSetManifestOptions} from "./root_set_manifest.js";

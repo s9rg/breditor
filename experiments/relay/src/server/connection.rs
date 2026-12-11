@@ -104,6 +104,9 @@ struct ConnectionState {
     versions: bool,
     suggestions: SuggestionMode,
     root_set_manifest: bool,
+    /// Document catchup pushes; off for a socket that negotiated only the root-set manifest
+    /// and holds no writer lease.
+    catchups: bool,
     asset_publication_v1: bool,
 }
 impl ConnectionState {
@@ -380,6 +383,8 @@ async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<Handshake> {
     let versions = capabilities.iter().any(|c| c == "documentVersionsV1");
     let suggestions = SuggestionMode::from_capabilities(&capabilities);
     let root_set_manifest = capabilities.iter().any(|c| c == "rootSetManifestV1");
+    let catchups = !root_set_manifest
+        || capabilities.iter().any(|c| c != "rootSetManifestV1" && c != "writerTransportV2");
     let review_lineage = review_mode.lineage();
     let presence = PresenceMode::from_capabilities(&capabilities);
     let supported =
@@ -454,6 +459,7 @@ async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<Handshake> {
             versions,
             suggestions,
             root_set_manifest,
+            catchups,
             asset_publication_v1,
         },
         Session { principal: session, _tenant_slot: tenant_slot.flatten() },
@@ -547,6 +553,7 @@ pub(super) async fn run(
             update = changed.changed() => {
                 if update.is_err() { break; }
                 changed.borrow_and_update();
+                if !state.catchups && state.lease.is_none() { continue; }
                 if !still_admitted(&host, session, &mut socket, None).await { break; }
                 match snapshot(&host, &principal, &state).await {
                     Ok(value) => if !send(&mut socket, None, value).await { break; },
