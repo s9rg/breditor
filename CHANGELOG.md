@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Shared typing no longer replays the whole edit journal on the second keystroke
+  of a burst. An ordinary shared owner now reopens its open typing group on a
+  live fork, as segmented owners already did. This removes the latency spike
+  that let slow browsers split one typing burst into several Undo steps.
+  [Rich typing history](docs/RICH_TYPING_HISTORY.md#shared-replay-projection-reuse)
+- The intermittent WebKit pilot failure ("Open editor" stays disabled) is
+  classified as a WebKit engine fault, not a product defect.
 - Rich V6 inline math can be authored and rendered: the Inline math control
   inserts or edits a LaTeX formula inside text (local `insertInlineMath`,
   shared `insert_inline_math`, one Undo step), the host's renderer draws each
