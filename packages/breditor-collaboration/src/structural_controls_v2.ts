@@ -1,6 +1,7 @@
 /** Explicit shared V2 controls; prepare original native commands, never a JS document transaction. */
 import {id,isProse,property,selectedText,nearestStructuralV2 as nearest,replaceableFlowV2,structuralIntervalV2,taskContext,type ElementNode,type RichInlinePresentation} from "@breditor/experimental-rich-content/rendering";
 import {publish,positionAfter,type ActionContext,type SharedIntentContext,type SharedToolbarControl} from "./actions.js";
+import {isRichHtmlCommentText,htmlCommentText} from "@breditor/experimental-rich-content/rendering";
 import {createStandardSharedToolbarV1} from "./standard_toolbar.js";
 import {createSelectionSharedToolbarV1} from "./selection_toolbar.js";
 import {indentSharedTasks,outdentSharedTasks} from "./task_actions_v2.js";
@@ -32,6 +33,8 @@ export function structuralSharedControlsForOwner<P extends SharedSelectionPolicy
   {id:"untask",label:"Remove task list",enabled:c=>!!nearest(c.model,"task-list"),run:c=>{const n=nearest(c.model,"task-list");if(n)publish(c,[{kind:"unwrap_task_list",data:{container:id(n)}}]);}},
   {id:"task-checked",label:"Task completed",enabled:c=>!!nearest(c.model,"task-item"),read:c=>{const n=nearest(c.model,"task-item");return n?{kind:"uniform",pressed:property(n,"checked")===true}:{kind:"unavailable"};},run:c=>{const n=nearest(c.model,"task-item");if(n)publish(c,[{kind:"set_task_checked",data:{block:id(n),checked:property(n,"checked")!==true}}]);}},
   {id:"horizontal-rule",label:"Horizontal rule",enabled:c=>c.model.view.selection!==null&&c.model.view.selection?.kind!=="document",run:c=>publish(c,[{kind:"insert_horizontal_rule",data:{...positionAfter(c),block:c.allocate("rule")}}])},
+  // Rich V6 slice 16: block HTML comments, inserted after the selection's block in its own flow (like a rule).
+  ...((core as {supportsHtmlComments?():boolean}).supportsHtmlComments?.()===true?htmlCommentControls<P>():[]),
  ];
  const standard=(core.supportsSelectionFormatting()?createSelectionSharedToolbarV1(core,presentation):createStandardSharedToolbarV1(core,presentation)).map(control=>{
   if(control.id==="bullet"||control.id==="numbered")return {...control,enabled:(c:ActionContext<P>)=>ordinaryListAllowed(c)&&control.enabled(c)};
@@ -41,4 +44,17 @@ export function structuralSharedControlsForOwner<P extends SharedSelectionPolicy
   return {...control,owner:core,enabled:(c:ActionContext<P>)=>{const t=taskContext(c.model);return t?(backward||t.first>0):control.enabled(c);},run:(c:ActionContext<P>,value?:string,fields?:Readonly<Record<string,string>>)=>{if(!taskContext(c.model)){control.run(c,value,fields);return;}const command=backward?outdentSharedTasks(c):indentSharedTasks(c);if(command)publish(c,[command]);}};
  });
  return Object.freeze([...standard,...controls.map(control=>({...control,owner:core})),...createSharedFlowNavigationControls(core)]);
+}
+
+function htmlCommentControls<P extends SharedSelectionPolicy>():SharedToolbarControl<P>[]{
+ const field=Object.freeze([{id:"text",label:"Comment",type:"text" as const,maxLength:4096}]);
+ const data=(fields:Readonly<Record<string,string>>):string=>{const text=fields["text"]??"";if(!isRichHtmlCommentText(text))throw new TypeError("Comment text cannot contain -->, <!-- or control characters");return text;};
+ const selected=(c:ActionContext<P>):ElementNode|undefined=>{const s=c.model.view.selection,node=s?.kind==="node"?c.model.nodes.get(s.block):undefined;return node?.type==="breditor/html-comment"?node:undefined;};
+ return [
+  {id:"html-comment",label:"HTML comment",fields:field,enabled:c=>c.model.view.selection!==null&&c.model.view.selection?.kind!=="document",
+   run:(c,_value,fields={})=>publish(c,[{kind:"insert_html_comment",data:{...positionAfter(c),block:c.allocate("comment"),text:data(fields)}}])},
+  {id:"edit-html-comment",label:"Edit HTML comment",fields:field,enabled:c=>selected(c)!==undefined,
+   read:c=>{const node=selected(c);return node?{kind:"uniform",values:{text:htmlCommentText(node)}}:{kind:"unavailable"};},
+   run:(c,_value,fields={})=>{const node=selected(c);if(node)publish(c,[{kind:"set_html_comment_text",data:{block:id(node),text:data(fields)}}]);}},
+ ];
 }

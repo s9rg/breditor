@@ -1,0 +1,30 @@
+{
+ "format": "breditor/restricted-editing-qualification",
+ "formatVersion": 1,
+ "date": "2026-12-11",
+ "source": {
+  "commit": "78f85b771e554e1ab4ea7bde5b2e45eddcbddecb",
+  "note": "main after #700 (V6 slice 9 review fixes) and #695 (relay room authority over inline ranges). Rich runtime and installed editor package built from this commit."
+ },
+ "host": {"cpu": "Apple M1 Pro", "os": "macOS 26.6.2", "playwright": "1.62.1", "browsers": ["chromium-1234", "firefox-1538", "webkit-2336"]},
+ "runs": [
+  {
+   "scope": "Local native block regions and V6 inline editable ranges (real Wasm owner)",
+   "command": "playwright test -c experiments/rich-browser/playwright.config.mjs restricted-editing editable-ranges-v6 --project=chromium --project=firefox --project='webkit-*'",
+   "total": 18,
+   "passed": 18,
+   "failed": 0
+  },
+  {
+   "scope": "Shared and shared-document SDK openers on the installed production package: local-writer policy before save and mount, region navigation, guarded replacement, refusal reporting",
+   "command": "playwright test -c experiments/editor-browser/playwright.config.mjs shared-restricted-editing",
+   "total": 24,
+   "passed": 24,
+   "failed": 0
+  }
+ ],
+ "authority": [
+  "Room authority is proven by relay tests in CI, not re-run here: experiments/relay/tests/restricted_room.rs (block regions and V6 inline ranges for clients without a local policy, restart replay) and experiments/relay/src/server/documents/restriction_api_tests.rs (HTTP endpoint)."
+ ],
+ "result": "Restricted editing (block regions and V6 inline exceptions) passes in Chromium, Firefox and WebKit locally and through the installed shared SDK on the merged slice 9 fixes."
+}

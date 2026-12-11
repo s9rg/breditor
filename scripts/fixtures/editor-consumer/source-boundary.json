@@ -2647,6 +2647,7 @@
         "resolveTableGeometry",
         "staticCodeHighlightingStyles",
         "staticFootnoteFormatV1",
+        "staticHtmlCommentAnchorFormatV6",
         "staticImageUrl",
         "staticInlineCatalogV1",
         "staticInlineCatalogV4",

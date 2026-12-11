@@ -116,6 +116,14 @@ impl TargetKinds {
                     self.insert(paragraph, "breditor/paragraph")?;
                 }
             }
+            Command::InsertHtmlComment(value) => {
+                self.insert(&value.block, "breditor/html-comment")?;
+            }
+            Command::DeleteHtmlComment(value) => {
+                if let Some(paragraph) = &value.paragraph {
+                    self.insert(paragraph, "breditor/paragraph")?;
+                }
+            }
             Command::DeletePageBreak(value) => {
                 if let Some(paragraph) = &value.paragraph {
                     self.insert(paragraph, "breditor/paragraph")?;

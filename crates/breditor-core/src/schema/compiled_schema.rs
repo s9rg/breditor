@@ -320,6 +320,13 @@ impl CompiledSchema {
         matches!(self.rich_content_revision(), Some(6))
     }
 
+    /// Whether this exact language admits block and inline HTML comments (rich V6 slice 16).
+    #[cfg(feature = "experimental-rich-content")]
+    #[must_use]
+    pub const fn supports_rich_html_comments(&self) -> bool {
+        matches!(self.rich_content_revision(), Some(6))
+    }
+
     /// Whether this exact language admits embeds in flow (rich V6 slice 12).
     #[cfg(feature = "experimental-rich-content")]
     #[must_use]
