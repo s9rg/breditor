@@ -6,8 +6,8 @@
  * *_page_break.rs and table_caption_v4.rs). User-visible semantics mirror the local V4 slice
  * commands (docs/RICH_LANGUAGE_V4.md); the shared encoding is in docs/SHARED_RICH_V4.md.
  */
-import {id,property,text,isText,selectedText,selectedTable,structuralIntervalV2,type ElementNode,type RichPresentationModel} from "@breditor/experimental-rich-content/rendering";
-import {publish,caret,paragraph as emptyParagraph,type ActionContext,type SharedIntentContext,type SharedToolbarControl} from "./actions.js";
+import {id,property,text,isText,selectedText,selectedTable,structuralIntervalV2,embedControlDefinitions,type ElementNode,type RichPresentationModel} from "@breditor/experimental-rich-content/rendering";
+import {publish,caret,positionAfter,paragraph as emptyParagraph,type ActionContext,type SharedIntentContext,type SharedToolbarControl} from "./actions.js";
 import {SharedEditorError} from "./shared_editor_error.js";
 import {sharedSelectedDetails} from "./v4_block_fields.js";
 import type {SharedCommand,SharedDispatch,SharedSelectionPolicy,RichSelection} from "./types.js";
@@ -92,6 +92,13 @@ export function createSharedStructureControlsV4<P extends SharedSelectionPolicy=
    run:(c:ActionContext<P>,_value?:string,fields:Readonly<Record<string,string>>={})=>{const raw=fields["level"]??"all",level=raw==="all"?undefined:Number(raw);
     if(level!==undefined&&!(Number.isInteger(level)&&level>=1&&level<=6))throw new TypeError("Unknown contents level");
     c.core.dispatch({commands:[{kind:"insert_table_of_contents",data:{block:c.allocate("contents"),before:sharedPageBreakBefore(c.model),...(level===undefined?{}:{max_level:level})}}]},c.revision);}} satisfies SharedToolbarControl<P>]:[]),
+  // Rich V6 slice 12: Media embed, Equation, Diagram and HTML snippet (insert after the selection in its flow, or
+  // edit a selected embed of the control's kind), each one writer-local Undo step.
+  ...((core as {supportsEmbeds?():boolean}).supportsEmbeds?.()===true?embedControlDefinitions().map((definition):SharedToolbarControl<P>=>({id:definition.id,label:definition.label,fields:definition.fields,
+   enabled:c=>{const s=c.model.view.selection;return s!==null&&s?.kind!=="document";},
+   read:c=>definition.read(c.model),
+   run:(c,_value,values={})=>{const result=definition.apply(c.model,values);
+    publish(c,[result.edit!==undefined?{kind:"set_embed",data:{block:result.edit,fields:result.fields}}:{kind:"insert_embed",data:{...positionAfter(c),block:c.allocate("embed"),fields:result.fields}}]);}})):[]),
   {id:"table-caption",label:"Table caption",enabled:c=>selectedTable(c.model)!==undefined,
    read:c=>{const table=selectedTable(c.model);return table?{kind:"uniform",pressed:sharedTableCaptionOf(table)!==undefined}:{kind:"unavailable"};},
    run:c=>{const table=selectedTable(c.model);if(!table)return;const caption=sharedTableCaptionOf(table);c.core.dispatch(captionRequest(c.model,id(table),caption?undefined:c.allocate("caption")),c.revision);}},

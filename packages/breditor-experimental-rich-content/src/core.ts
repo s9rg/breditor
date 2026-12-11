@@ -242,6 +242,8 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   supportsPageBreaks?():boolean;
   /** Rich V6 slice 11: the root-level contents block (`insertTableOfContents`). */
   supportsTableOfContents?():boolean;
+  /** Rich V6 slice 12: embeds (`insertEmbed`, `setEmbed`, `deleteEmbed`). */
+  supportsEmbeds?():boolean;
   /** Rich V4 bookmarks and internal links (`setBookmark`, `renameBookmark`); an older owner may omit it. */
   supportsBookmarks?():boolean;
   /** Rich V4: exact bookmark/internal-link inventory, including dangling links, of the current snapshot. */

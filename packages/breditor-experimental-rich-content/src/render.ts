@@ -13,6 +13,7 @@ import {createMentionChip,groupMentionRuns} from "./mention.js";
 import {requireRichMentionRenderer,richMentionChipPresentation,type RichMentionRenderer} from "./mention_presentation.js";
 import {createPageBreakElement,richPageBreakKind} from "./page_break.js";
 import {createTableOfContentsElement,richTableOfContentsKind} from "./table_of_contents.js";
+import {createEmbedElement,groupInlineMathRuns,embedFields,requireRichEmbedHost,richEmbedClass,richEmbedKind,type RichEmbedHost} from "./embed.js";
 import {bookmarkAttributes,bookmarkNames,bookmarkOf,internalLinkAttributes,internalLinkOf} from "./bookmark.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {richTaskCheckLabel} from "./task_check_label.js";
@@ -57,6 +58,9 @@ export interface RenderOptions {
  /** Optional V4 mention chip decoration (display text, title, classes, host data); sanitized and
   * presentation only — the chip text stays the stored `@label` (see `mention_presentation.ts`). */
  mentionPresentation?:RichMentionRenderer;
+ /** Rich V6 embeds: host opt-in players and renderers per kind (see `RichEmbedHost`); omitted renders every embed
+  * as an inert placeholder. */
+ embeds?:RichEmbedHost;
 }
 const resolvedUi=new WeakMap<object,RichUiLocale>();
 /** Resolve (and cache per options object) the catalog that labels rendered chrome. */
@@ -66,10 +70,29 @@ function renderUi(options:RenderOptions):RichUiLocale{
  return locale;
 }
 /** Validate opt-in presentation before publishing host DOM. Legacy callbacks stay separate. */
+const embedSignatures=new WeakMap<HTMLElement,string>(),embedHosts=new WeakMap<object,number>();let embedHostCount=0;
+/** What an embed element shows: its block, fields, host options object and labels. */
+function embedSignature(node:ElementNode,host:RichEmbedHost|undefined,labels:object):string{
+ let hostId=0;if(host){hostId=embedHosts.get(host)??++embedHostCount;embedHosts.set(host,hostId);}
+ return JSON.stringify([id(node),hostId,embedFields(node),labels]);
+}
+/**
+ * Replace `parent`'s children with `next` without detaching a child that stays: stale children are removed first,
+ * then every new child is inserted before the first kept one. A kept embed (an iframe or media element) is never
+ * removed from the document, so it does not reload.
+ */
+function reconcileChildren(parent:HTMLElement,next:readonly Node[]):void{
+ const keep=new Set(next);
+ for(const child of [...parent.childNodes])if(!keep.has(child))child.remove();
+ let cursor=parent.firstChild;
+ for(const node of next){if(node===cursor){cursor=cursor.nextSibling;continue;}parent.insertBefore(node,cursor);}
+ while(cursor){const following=cursor.nextSibling;cursor.remove();cursor=following;}
+}
 export function requireRenderOptions(value:RichPresentationModel,options:RenderOptions):void {
  if(options.legalListNumbering!==undefined&&typeof options.legalListNumbering!=="boolean")throw new TypeError("legalListNumbering must be a boolean");
  if(options.scrollableTables!==undefined&&typeof options.scrollableTables!=="boolean")throw new TypeError("scrollableTables must be a boolean");
  requireRichMentionRenderer(options.mentionPresentation);
+ requireRichEmbedHost(options.embeds);
  if(options.inlinePresentation){if(options.inlineTag)throw new TypeError("Use either inlinePresentation or inlineTag, not both");requireRichInlinePresentation(options.inlinePresentation,value.schema);}
 }
 /** A lone LF at the very end of a `pre-wrap` text block creates no line box after it, so Chromium
@@ -155,6 +178,8 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
  const document=surface.ownerDocument;
  const tableScroll=new Map<string,{offset:number;focus:string|undefined}>();
  const tableViewports:{viewport:HTMLElement;table:HTMLTableElement;controls:HTMLElement}[]=[];
+ const priorEmbeds=new Map<string,HTMLElement>();
+ for(const element of surface.querySelectorAll<HTMLElement>(`.${richEmbedClass}`)){const signature=embedSignatures.get(element);if(signature!==undefined)priorEmbeds.set(signature,element);}
  releaseRichTableScroll(surface);
  if(options.scrollableTables){
   for(const viewport of surface.querySelectorAll<HTMLElement>("[data-rich-table-scroll]")){
@@ -176,10 +201,20 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
  let parentKind:string|undefined;
  const anchor=(element:HTMLElement,node:ElementNode):void=>{const name=bookmarks?bookmarkOf(node):undefined;if(name!==undefined)for(const attribute of bookmarkAttributes(name))element.setAttribute(attribute.name,attribute.value);};
  // V4 mentions render as inert chips grouping their styled pieces (text blocks and summaries).
- const mentions=(runs:readonly TextNode[]):Node[]=>groupMentionRuns(runs,(run,text,formats)=>({...run,text,formats})).map(item=>item.kind==="run"?flow(item.run):createMentionChip(document,item.mention,item.pieces.map(flow),options.mentionPresentation?richMentionChipPresentation(item.mention,options.mentionPresentation):undefined));
+ // V6 inline math (slice 12a baseline): each stretch of one source is one inert span showing its source text.
+ const mathInline=(runs:readonly TextNode[]):Node[]=>{
+  const out:Node[]=[];let plain:TextNode[]=[];
+  for(const item of groupInlineMathRuns(runs,(run,text,formats)=>({...run,text,formats}))){
+   if(item.kind==="run"){plain.push(item.run);continue;}
+   out.push(...mentionInline(plain));plain=[];
+   const span=document.createElement("span");span.className="breditor-inline-math";span.dataset["inlineMath"]="";span.append(...mentionInline(item.pieces));out.push(span);
+  }
+  out.push(...mentionInline(plain));return out;
+ };
+ const mentionInline=(runs:readonly TextNode[]):Node[]=>groupMentionRuns(runs,(run,text,formats)=>({...run,text,formats})).map(item=>item.kind==="run"?flow(item.run):createMentionChip(document,item.mention,item.pieces.map(flow),options.mentionPresentation?richMentionChipPresentation(item.mention,options.mentionPresentation):undefined));
  // Opt-in ruby extension: each group of equal annotations is one `<ruby>` around its base pieces.
  const ruby=options.inlinePresentation!==undefined&&richInlinePresentationHasRuby(options.inlinePresentation);
- const rubyInline=(runs:readonly TextNode[]):Node[]=>!ruby?mentions(runs):groupRubyRuns(runs,(run,formats)=>({...run,formats})).flatMap(segment=>segment.kind==="plain"?mentions(segment.runs):[createRubyElement(document,segment.annotation,mentions(segment.runs))]);
+ const rubyInline=(runs:readonly TextNode[]):Node[]=>!ruby?mathInline(runs):groupRubyRuns(runs,(run,formats)=>({...run,formats})).flatMap(segment=>segment.kind==="plain"?mathInline(segment.runs):[createRubyElement(document,segment.annotation,mathInline(segment.runs))]);
  // Opt-in footnote extension: a marker after each reference's anchor, numbered in render (document)
  // order, and the notes list as the surface's next sibling.
  const footnotes=options.inlinePresentation!==undefined&&richInlinePresentationHasFootnotes(options.inlinePresentation),notes:RichFootnote[]=[];
@@ -214,6 +249,15 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   if(node.type===richPageBreakKind)return createPageBreakElement(document,node,chrome().text("pageBreakLabel"));
   // V6 contents block: a non-editable, node-selectable list derived from the current headings.
   if(node.type===richTableOfContentsKind)return createTableOfContentsElement(document,node,value.root,{label:chrome().text("tableOfContentsLabel"),empty:chrome().text("tableOfContentsEmpty")});
+  // V6 embed: a non-editable, node-selectable figure; players and renderers are host opt-in.
+  // An unchanged embed (same fields, host and labels) keeps its element, so a playing player or a rendered
+  // equation survives edits elsewhere; at the top level it is never detached (see `reconcileChildren`).
+  if(node.type===richEmbedKind){
+   const t=chrome(),labels={embed:t.text("embedGeneric"),video:t.text("embedVideo"),audio:t.text("embedAudio"),iframe:t.text("embedIframe"),math:t.text("embedMath"),mermaid:t.text("embedMermaid"),html:t.text("embedHtml"),unavailable:t.text("embedUnavailable")};
+   const signature=embedSignature(node,options.embeds,labels),prior=priorEmbeds.get(signature);
+   if(prior){priorEmbeds.delete(signature);return prior;}
+   const element=createEmbedElement(document,node,options.embeds,labels);embedSignatures.set(element,signature);return element;
+  }
   if(node.type==="breditor/horizontal-rule"){
    const rule=document.createElement("hr");rule.contentEditable="false";rule.dataset["richBlock"]=id(node);rule.dataset["selectNode"]=id(node);return rule;
   }
@@ -351,7 +395,7 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   frame.append(controls,viewport);tableViewports.push({viewport,table:element,controls});
   return frame;
  };
- surface.replaceChildren(...value.root.children.map(flow));
+ reconcileChildren(surface,value.root.children.map(flow));
  if(footnotes||notes.length)placeFootnotesSection(surface,createFootnotesSection(document,notes,chrome()));else placeFootnotesSection(surface,undefined);
  applyEditingPolicy(surface,value.view.readOnly===true);
  applyRestrictedPresentation(surface,value);

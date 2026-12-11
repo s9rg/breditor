@@ -320,6 +320,13 @@ impl CompiledSchema {
         matches!(self.rich_content_revision(), Some(6))
     }
 
+    /// Whether this exact language admits embeds in flow (rich V6 slice 12).
+    #[cfg(feature = "experimental-rich-content")]
+    #[must_use]
+    pub const fn supports_rich_embeds(&self) -> bool {
+        matches!(self.rich_content_revision(), Some(6))
+    }
+
     /// Whether this exact language admits the explicit per-run text-direction format (rich V6).
     #[cfg(feature = "experimental-rich-content")]
     #[must_use]
