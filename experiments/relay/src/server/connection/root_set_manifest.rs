@@ -77,7 +77,7 @@ pub(super) async fn dispatch(
     }
 }
 
-/// Push the current manifest (or `null`) and edit right after any change or role grant.
+/// Push the current manifest and edit right after any change or role grant, when one exists.
 pub(super) async fn send_changed(
     host: &Host,
     principal: &str,
@@ -93,6 +93,8 @@ pub(super) async fn send_changed(
         })
         .await
     {
+        // A room without a manifest has nothing to push; activation always pushes a state.
+        Ok(Value::Null) => true,
         Ok(value) => {
             super::send(socket, None, json!({"kind":"rootSetManifestChanged","state":value})).await
         }

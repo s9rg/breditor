@@ -82,7 +82,8 @@ hosts no manifest, else `{manifest, canEdit}`. Requests on the
   `binding` is the descriptor's random lineage binding, so an operation meant
   for another manifest is refused.
 
-After every applied change, activation or role grant, each subscribed socket
+After every applied change, activation or role grant in a room that hosts a
+manifest, each subscribed socket
 receives `{"kind":"rootSetManifestChanged","state":…}` with the whole manifest
 (at most 1 MiB) and that principal's current `canEdit`. A manifest is
 `{descriptor, revision, roots, detached}`. `revision` is the log sequence of
