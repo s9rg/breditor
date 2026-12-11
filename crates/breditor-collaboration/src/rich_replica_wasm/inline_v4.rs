@@ -34,6 +34,14 @@ impl RichReplicaProbe {
     ) -> Result<bool, JsValue> {
         self.inner.insert_mention_json_guarded(&observation.inner, input).map_err(error)
     }
+    /// `{"selection":{"kind":"text",…},"source": latex}`: one inline formula (rich V6 slice 12c).
+    pub fn insert_inline_math(
+        &mut self,
+        observation: &RichSharedObservation,
+        input: &str,
+    ) -> Result<bool, JsValue> {
+        self.inner.insert_inline_math_json_guarded(&observation.inner, input).map_err(error)
+    }
     /// `{"image": imageId, "href": url|null, "newWindow"?: bool}`: one paired link change.
     pub fn set_image_link(
         &mut self,

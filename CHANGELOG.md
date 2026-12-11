@@ -20,6 +20,25 @@ its durable formats and Wasm transport.
   Typing never extends an inline comment, and deleting its character deletes
   it with a status message. Older rich languages keep dropping comments.
   [Rich language V6](docs/RICH_LANGUAGE_V6.md#16-html-comments)
+- Rich V6 inline math can be authored and rendered: the Inline math control
+  inserts or edits a LaTeX formula inside text (local `insertInlineMath`,
+  shared `insert_inline_math`, one Undo step), the host's renderer draws each
+  formula as a non-editable island while the caret and offsets keep treating it
+  as one unit, and HTML export and import carry it as
+  `<span class="math-inline" data-breditor-math="…">`.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md)
+- Rich V6 embeds get host renderers and authoring previews:
+  `createKatexMathRenderer` and `createMermaidDiagramRenderer` wrap the host's
+  own KaTeX and Mermaid with locked-down options (KaTeX `trust: false`, Mermaid
+  `securityLevel: "strict"`, diagrams shown only as `blob:` images). The Equation,
+  Diagram, HTML snippet and Media embed controls preview their result, and
+  double-click or Enter on an embed opens its control. `@breditor/editor`
+  sessions pass their `embeds` host to the controls.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md)
+- A multi-root set now round-trips through one Markdown document
+  (`exportRootSetMarkdown`, `importRootSetMarkdown`) and exports as one DOCX
+  package (`exportRootSetDocx`), with roots in set order.
+  [Whole-set interchange](docs/MULTIPLE_ROOTS.md#whole-set-interchange)
 - The reference relay is proven to enforce V6 inline editable ranges as room
   authority: a restricted account may edit inside its granted spans and nothing
   around them, even from a client without a local policy.

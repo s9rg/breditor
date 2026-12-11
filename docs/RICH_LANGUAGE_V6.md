@@ -77,7 +77,7 @@ commands and report its interchange values as losses, as they do today.
 | 9 | Inline editable exceptions | restricted-editing / `restricted-inline-exceptions` | implemented (local, shared, interchange) |
 | 10 | Running header, footer and page fields | pagination / `page-headers-footers-and-number-fields` | |
 | 11 | Contents block | table-of-contents / `movable-persisted-table-of-contents` | |
-| 12 | Embeds, media, math and diagrams | widgets-and-embeds / media, audio/video, math, diagram and Mermaid cases | 12a: the complete stored grammar (embed block and inline math), local, shared, interchange and inert rendering; 12b host renderers and authoring, 12c inline math behaviour follow |
+| 12 | Embeds, media, math and diagrams | widgets-and-embeds / media, audio/video, math, diagram and Mermaid cases | 12a: the complete stored grammar (embed block and inline math), local, shared, interchange and inert rendering; 12b: host math and Mermaid renderer adapters and authoring previews; 12c inline math behaviour follows |
 | 13 | Document title | editing-aids / `document-title-field` | implemented (local, shared, interchange, placeholder rendering); richer UI by the ui-sdk session |
 | 14 | Mention kinds and prefixes | mentions-slash / `mention-identity-trigger-and-output` | implemented (local, shared, interchange, prefixed feeds); richer UI by the ui-sdk session |
 | 16 | HTML comments | html-source-and-email / HTML comments | implemented (local, shared, interchange, static rendering) |
@@ -288,9 +288,11 @@ As [RESTRICTED_EDITING.md](RESTRICTED_EDITING.md#inline-exceptions-v6-slice-9)
 specifies:
 
 - A native `breditor/editable-range` inline format with one required
-  `breditor/range-id` (the content-identity grammar, up to 128 bytes). Sealed
-  V6 rule: each range id marks one contiguous span in one text block, and is
-  unique in the document. Other formats may split the span into several runs.
+  `breditor/range-id` (the content-identity grammar, up to 128 bytes). A span
+  is each maximal stretch of runs carrying one id inside a text block; other
+  formats may split it into several runs. An id may mark several spans, so
+  splitting a block or a span (Enter, paste, block duplication) never makes a
+  document invalid: every piece stays editable under a policy naming the id.
   It is the third native V6 inline format, so V6's extension share of the
   inline-format ceiling is two lower than V4's.
 - The host policy names range ids next to block ids: `ranges` in
@@ -305,10 +307,13 @@ specifies:
   action state and pending styles.
 - Typing at a span boundary extends the span inward whatever the caret
   affinity: input there takes the span's mark. This covers typing, plain and
-  range replacement, and the typing history.
+  range replacement, the typing history and inline rich paste, locally and in
+  shared rooms (`RichRestrictedPolicy::join_range_at`). Deleting a whole span is
+  refused (its anchor would be lost); typing over it replaces it.
 - Copies (every clipboard capture) and exports (HTML, Markdown, page, email,
   DOCX, ODT, EPUB, static) omit the mark with no loss, because it is a
-  permission anchor, not content. Rust and TypeScript exports stay
+  permission anchor, not content: neighbouring runs whose formats become equal
+  merge back into one. Rust and TypeScript exports stay
   byte-identical (`v6-editable-range` golden).
 - Capability: `supports_rich_editable_ranges()`, descriptor
   `editableRangeVersion: 1` (local and shared), JavaScript
@@ -481,9 +486,103 @@ Implemented (12a, the block):
   atomic unit format): every stretch carrying one equal literal is whole
   copies of the source, selections snap to its edges, a caret never inherits
   it, search never matches inside it and case changes skip it. V1–V5 declare
-  no such format. Until 12c, editors and the static renderer show the source
-  in one `span.breditor-inline-math` per stretch, and HTML and Markdown export
-  keep the source text with `unsupported-style` (`v6-inline-math` golden).
+  no such format. The static renderer shows the source in one
+  `span.breditor-inline-math` per stretch (it has no host renderer); 12c adds
+  authoring, live rendering and interchange.
+
+Implemented (12b, host renderers and authoring):
+
+- `createKatexMathRenderer(katex, options?)` and
+  `createMermaidDiagramRenderer(mermaid, options?)` turn an engine the host
+  already ships into a `RichEmbedHost.math` / `.mermaid` renderer. Breditor
+  never bundles or loads either engine. Math always runs with `trust: false`
+  (no `\href`, `\url`, `\includegraphics` or HTML extensions; real KaTeX then
+  draws each such command as its name in the error colour, never as a link or
+  image),
+  `throwOnError: true`, `maxSize: 20` and `maxExpand: 500`, with a fresh copy of
+  the host macros per formula (so `\gdef` cannot leak between formulas), and
+  `output: "htmlAndMathml"` by default for assistive technology. Mermaid is
+  initialized once with `securityLevel: "strict"`, `startOnLoad: false` and
+  `htmlLabels: false` (global Mermaid configuration, so one adapter per
+  Mermaid instance), and its SVG is shown only as an `<img>` with a `blob:`
+  object URL (named by the embed's accessible label; allowed by the documented
+  `img-src 'self' blob:`), so a renderer bug can never run script or load
+  resources in the page. A failed render, or an image that cannot load, keeps
+  the source.
+- Authoring: the Equation, Diagram, HTML snippet and Media embed controls show a
+  live preview below their fields (a polite live region, refreshed 150 ms after
+  an edit, never changing the document): the formula or diagram through the
+  host renderer, the snippet after the embed sanitizer, or the recognized
+  provider, kind and start time (or page host) of a URL. Double-clicking an
+  embed, or Enter on a node-selected embed, opens the control of its kind
+  (provider videos and iframes open Media embed); Enter on a node selection had
+  no other effect. Local `createRichToolbarV6(core, presentation, {embeds})`,
+  shared `createRichSharedToolbarV6(core, presentation, {embeds})` and the
+  `@breditor/editor` local, document and shared sessions (their `embeds`
+  option, the same `RichEmbedHost` they render with) pass the host to the
+  controls. `RichControlPresentation.preview` is the generic hook.
+- Tests: `packages/breditor-experimental-rich-content/tests/embed_renderers_v6.test.ts`
+  (locked engine options, failure fallback, macro isolation, SVG only as an
+  image, sanitized snippet preview, activation per kind) and
+  `experiments/rich-browser/embed-renderers-v6.spec.mjs` (Chromium, Firefox and
+  WebKit over the Wasm owner, under `img-src 'self' blob:`: rendered math and
+  decoded diagram images, no SVG script, source kept for a failed formula,
+  diagram or undecodable diagram image, previews before insertion, double-click
+  and Enter opening the right control without editing the document).
+  `experiments/rich-browser/embed-renderers-real-v6.spec.mjs` runs the adapters
+  against the real KaTeX 0.19.1 and Mermaid 12.3.0 (pinned root
+  devDependencies, never shipped; see
+  [Development dependency review](DEV_DEPENDENCY_REVIEW.md)) under the same
+  policy: MathML output, host macros, untrusted commands inert, `\gdef` not
+  leaking between formulas, a strict diagram decoded as a `blob:` image whose
+  `click` links never run, and a syntax error keeping the source.
+
+Implemented (12c, inline math behaviour):
+
+- Commands: local `insertInlineMath` (Rust
+  `RichLocalSession::insert_inline_math`, Wasm `insertInlineMath`
+  `{selection, source}`) and shared `insert_inline_math`
+  `{anchor, focus, source}` (journaled additively; lowered to one
+  `ReplaceTextRange` run, so restricted editing, suggestions and the relay see
+  an ordinary text replacement) replace a text range in one paragraph, heading
+  or details summary by one whole formula, in one Undo step (writer-local when
+  shared). A range inside a formula is widened to the whole formula by the
+  atomic-unit laws, so editing replaces it whole. The new text keeps the
+  range's other inline formats, the caret lands after it and never inherits
+  it. Bad sources, node targets and V5 owners are refused. Capabilities:
+  local `supportsInlineMath()` (`inlineMathVersion() === "1"`), shared
+  `supportsInlineMath()` (`inline_math_version() === "1"`). No profile
+  descriptor key changes.
+- Control: the Inline math toolbar control (`inlineMathControlDefinition`,
+  label "Inline math", one LaTeX field of at most 1024 bytes) reads the formula
+  the selection covers or the caret sits inside (`selectedInlineMath`),
+  previews through `RichEmbedHost.inlineMath`, and opens on double-click of a
+  rendered formula; local `createRichToolbarV6` and shared
+  `createRichSharedToolbarV6` add it when the owner supports inline math.
+- Rendering: with `RichEmbedHost.inlineMath` (for example
+  `createKatexMathRenderer(katex, {displayMode: false})`, whose `stylesheet`
+  option is adopted into the formula's shadow root), each formula is a
+  non-editable island: the source text stays in the light DOM (visually hidden
+  once rendered) so offsets and the caret map exactly as for a mention, and
+  the rendering lives in an `aria-hidden` shadow root that text walkers skip.
+  `data-inline-math-state` is `source`, `ready` or `error`; a failing,
+  throwing or empty render keeps the source. Renders are cached per source (up
+  to 256).
+- Interchange: HTML export writes each whole formula as
+  `<span class="math-inline" data-breditor-math="source">…</span>` around its
+  styled pieces, byte-identical in Rust and TypeScript, with no loss
+  (`v6-inline-math` golden); Markdown keeps it in the HTML fallback paragraph.
+  HTML import on a V6 owner reads that span back when its text equals the
+  attribute, and Pandoc's `span.math.inline` or a bare `span.math-inline`
+  holding exactly one `\(source\)`. Anything else (a mismatch, two formulas
+  in one span, no delimiters, `\(…\)` in ordinary text, an inadmissible
+  source) stays plain text. Import only parses the markup; it never renders or
+  runs it. DOCX and ODT keep the source text.
+- Tests: `crates/breditor-core/tests/rich_inline_math_v6.rs`,
+  `crates/breditor-collaboration/tests/shared_v6_inline_math.rs`,
+  `packages/breditor-experimental-rich-content/tests/inline_math_v6.test.ts`,
+  `packages/breditor-interchange/tests/inline_math_v6.test.ts` and
+  `experiments/rich-browser/inline-math-v6.spec.mjs`.
 
 Security (12a):
 
@@ -508,7 +607,8 @@ Security (12a):
 - Admission, recognition and sanitizing never fetch: URLs are parsed, never
   requested, and HTML is parsed into an inert `template` (or parse5).
 - Core never runs a math engine or Mermaid. Host renderers do; a host Mermaid
-  renderer must use `securityLevel: "strict"`.
+  renderer must use `securityLevel: "strict"`. The 12b adapters enforce it (and
+  KaTeX `trust: false`) and show diagrams only as images.
 - Negative tests: `rich_embeds_v6.rs` (admission) and
   `packages/breditor-experimental-rich-content/tests/embed_v6.test.ts`
   (sanitizer, render re-sanitizing, frame allowlists, host option validation,
@@ -968,7 +1068,7 @@ shared commands and fields of slices 1 and 2.
 | Shared tests | Rust `crates/breditor-collaboration/tests/shared_v6_list_markers.rs`, `experiments/relay/tests/language_v6_room.rs`; vitest `shared_v6_list_markers.test.ts`, `shared_language_v6_contract.test.ts` (editor); Playwright `experiments/shared-browser/v6-list-markers.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 7 | Rust `RichTextDirection`, `supports_rich_text_direction()`, `RichLocalSession::set_text_direction`, codec `decode_rich_text_direction_command`; Wasm `textDirectionVersion()`, descriptor `textDirectionVersion: 1`, `setTextDirection`; shared `set_text_direction`, `text_direction_version()`; JavaScript `supportsTextDirection()`, `richTextDirectionRecipeV6`, `textDirectionControl`; browser policy `safeTextDirectionV1`; interchange `dir` (HTML) and `w:rtl` (DOCX) |
 | Slice 7 tests | Rust `crates/breditor-core/tests/rich_text_direction_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_text_direction.rs` (and its research mirror); vitest `text_direction_v6.test.ts` (rich-content, interchange); the `v6-text-direction` export golden; Playwright `experiments/rich-browser/text-direction-v6.spec.mjs` and `experiments/shared-browser/v6-text-direction.spec.mjs` (Chromium, Firefox, WebKit) |
-| Slice 9 tests | Rust `crates/breditor-core/tests/rich_editable_ranges_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_editable_ranges.rs` (and its research mirror); vitest `editable_range_v6.test.ts` (interchange); the `v6-editable-range` export golden; Playwright `experiments/rich-browser/editable-ranges-v6.spec.mjs` (Chromium, Firefox, WebKit) |
+| Slice 9 tests | Rust `crates/breditor-core/tests/rich_editable_ranges_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_editable_ranges.rs` (and its research mirror); vitest `editable_range_v6.test.ts` (interchange); the `v6-editable-range` and `v6-editable-range-merged` export goldens; vitest `static_editable_range.test.ts`; Playwright `experiments/rich-browser/editable-ranges-v6.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 3 tests | Rust `crates/breditor-core/tests/rich_skip_items_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_skip_items.rs` (and its research mirror); vitest `skip_items_v6.test.ts` (interchange); the `v6-skip-items` export golden; Playwright `experiments/rich-browser/skip-items-v6.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 11 | Rust `RICH_TABLE_OF_CONTENTS_KIND`, `table_of_contents_entries`, `supports_rich_table_of_contents()`, `RichLocalSession::insert_table_of_contents` / `delete_table_of_contents`; Wasm `insertTableOfContents`, `deleteTableOfContents`, `tableOfContentsVersion()`; shared `insert_table_of_contents`, `delete_table_of_contents`, `table_of_contents_version()`; JavaScript `supportsTableOfContents()`, `tableOfContentsToolbarControls`, `tableOfContentsEntries`, `createTableOfContentsElement`; interchange `nav` (HTML), `TOC` field (DOCX) |
 | Slice 11 tests | Rust `crates/breditor-core/tests/rich_table_of_contents_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_table_of_contents.rs` (and its research mirror); vitest `table_of_contents_v6.test.ts` (interchange); the `v6-table-of-contents` export goldens; Playwright `experiments/rich-browser/table-of-contents-v6.spec.mjs` and `experiments/shared-browser/v6-table-of-contents.spec.mjs` (Chromium, Firefox, WebKit) |

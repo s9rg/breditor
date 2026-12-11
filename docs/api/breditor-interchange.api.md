@@ -50,10 +50,12 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - exportEmailHtml
 - exportHtmlPage
 - exportRootSetHtml
+- exportRootSetMarkdown
 - htmlImportLimitBounds
 - htmlPageMetadataLimits
 - importHtmlPage
 - importRootSetHtml
+- importRootSetMarkdown
 - interchangeContractV1
 - interchangeLimits (= limits)
 - markdownContentsLimits
@@ -69,6 +71,8 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - DocxLoss
 - DocxLossCode
 - DocxResult
+- DocxRootSetOptions
+- DocxRootSetRoot
 - docxContentType
 - docxContentsLimits
 - docxContractV1
@@ -76,6 +80,8 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - docxLimits
 - exportDocx
 - exportDocxWithImages
+- exportRootSetDocx
+- exportRootSetDocxWithImages
 
 ### `@breditor/interchange/docx-import`
 
@@ -292,6 +298,23 @@ type DocxResult<T> = Readonly<{
     error: DocxErrorCode;
     losses: readonly DocxLoss[];
 }>;
+```
+
+### DocxRootSetOptions
+
+```ts
+interface DocxRootSetOptions extends DocxExportOptions {
+    readonly rootBreak?: "none" | "page";
+}
+```
+
+### DocxRootSetRoot
+
+```ts
+interface DocxRootSetRoot {
+    readonly id: string;
+    readonly documentJson: string;
+}
 ```
 
 ### EmailHtmlOptions
@@ -1088,10 +1111,28 @@ function exportOdtWithImages(documentJson: string, options?: OdtAsyncExportOptio
 function exportPortableHtml(owner: InterchangeOwner, clipboardJson: string, options: PortableHtmlRasterOptions): Promise<InterchangeResult<string>>;
 ```
 
+### exportRootSetDocx
+
+```ts
+function exportRootSetDocx(roots: readonly DocxRootSetRoot[], options?: DocxRootSetOptions): DocxResult<Uint8Array>;
+```
+
+### exportRootSetDocxWithImages
+
+```ts
+function exportRootSetDocxWithImages(roots: readonly DocxRootSetRoot[], options?: Omit<DocxRootSetOptions, "image"> & Pick<DocxAsyncExportOptions, "loadImage">): Promise<DocxResult<Uint8Array>>;
+```
+
 ### exportRootSetHtml
 
 ```ts
 function exportRootSetHtml(owner: InterchangeOwner, roots: readonly RootSetExportRoot[], options?: Pick<InterchangeOptions, "exportImage">): InterchangeResult<string>;
+```
+
+### exportRootSetMarkdown
+
+```ts
+function exportRootSetMarkdown(owner: InterchangeOwner, roots: readonly RootSetExportRoot[], options?: Pick<InterchangeOptions, "exportImage"> & MarkdownExportOptions): InterchangeResult<string>;
 ```
 
 ### exportXml
@@ -1134,6 +1175,12 @@ function importHtmlPage(owner: InterchangeOwner, source: string, options?: Pick<
 
 ```ts
 function importRootSetHtml(owner: InterchangeOwner, source: string, options?: Pick<InterchangeOptions, "resolveImage" | "htmlImportLimits">): InterchangeResult<ImportedRootSet>;
+```
+
+### importRootSetMarkdown
+
+```ts
+function importRootSetMarkdown(owner: InterchangeOwner, source: string, options?: Pick<InterchangeOptions, "resolveImage" | "htmlImportLimits"> & Pick<InterchangeImportOptions, "autolinks" | "gfm">): InterchangeResult<ImportedRootSet>;
 ```
 
 ### interchangeContractV1

@@ -112,7 +112,7 @@ export class OdtWriter {
   /** Inline content: spans grouped into one `text:a` per contiguous identical link literal. */
   inline(nodes:readonly JsonNode[],state={space:true}):string {
     const pieces:{text:string;formats:Literal[];pageBreak?:true}[]=[];
-    for(const unit of mentionUnits(nodes as never)){
+    for(const unit of mentionUnits(nodes as never,{math:false})){
       if(unit.kind==="mention"){this.losses.add("mention-entity");for(const run of unit.pieces){this.#visit();pieces.push({text:run.text,formats:run.formats as Literal[]});}continue;}
       const n=checkNode(unit.node);this.#visit();
       if(n.kind==="text"){pieces.push({text:n.text,formats:n.formats});continue;}

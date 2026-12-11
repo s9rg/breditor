@@ -7,7 +7,7 @@
 //! atomically outside an explicit shared V4 owner.
 use super::{
     Command, PendingFormatsUpdate, RichReplica, SelectionUpdate, SharedObservation,
-    actions::{InsertMention, MentionEntity, SetImageLink},
+    actions::{InsertInlineMath, InsertMention, MentionEntity, SetImageLink},
     selection::{Selection, TextPoint},
 };
 use crate::Error;
@@ -32,6 +32,12 @@ use serde_json::{Value, json};
 struct MentionRequest {
     selection: Selection,
     mention: Value,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InlineMathRequest {
+    selection: Selection,
+    source: String,
 }
 
 impl RichReplica {
@@ -175,6 +181,58 @@ impl RichReplica {
         let caret = plan.caret;
         self.apply_with_state_inner(
             vec![Command::InsertMention(command)],
+            SelectionUpdate::Set(Some(Selection::TextRange {
+                anchor: caret.clone(),
+                focus: caret,
+            })),
+            PendingFormatsUpdate::Set(Some(plan.pending)),
+            None,
+            Some(&plan.document),
+        )
+    }
+
+    /// Replace one text range (or a selected formula) by one inline math unit, exactly like
+    /// local `insertInlineMath` (rich V6 slice 12c): `{"selection":{"kind":"text",…},
+    /// "source": latex}`. One history group.
+    /// # Errors
+    /// Stale/read-only owners, a non-V6 owner, malformed input, an invalid source, a missing,
+    /// cross-block, code or non-text target and every admission failure publish nothing.
+    pub fn insert_inline_math_json_guarded(
+        &mut self,
+        observation: &SharedObservation,
+        input: &str,
+    ) -> Result<bool, Error> {
+        self.check(observation)?;
+        self.require_writable()?;
+        if input.len() > 8 * 1024 {
+            return Err(Error::Limit("inline math intent bytes"));
+        }
+        let request: InlineMathRequest = serde_json::from_str(input).map_err(|_| Error::Json)?;
+        let Selection::TextRange { anchor, focus } = request.selection else {
+            return Err(Error::Contract("shared inline math target"));
+        };
+        self.insert_inline_math_guarded(observation, anchor, focus, request.source)
+    }
+    /// Typed form of [`Self::insert_inline_math_json_guarded`].
+    /// # Errors
+    /// As [`Self::insert_inline_math_json_guarded`].
+    pub fn insert_inline_math_guarded(
+        &mut self,
+        observation: &SharedObservation,
+        anchor: TextPoint,
+        focus: TextPoint,
+        source: String,
+    ) -> Result<bool, Error> {
+        self.check(observation)?;
+        self.require_writable()?;
+        if self.journal.ui.document_selected() {
+            return Err(Error::Contract("use explicit document selection family"));
+        }
+        let command = InsertInlineMath { anchor, focus, source };
+        let plan = command.plan(&self.codec, &self.document)?;
+        let caret = plan.caret;
+        self.apply_with_state_inner(
+            vec![Command::InsertInlineMath(command)],
             SelectionUpdate::Set(Some(Selection::TextRange {
                 anchor: caret.clone(),
                 focus: caret,

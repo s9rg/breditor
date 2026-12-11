@@ -61,6 +61,22 @@ impl RichReplica {
         let inserted = clipboard
             .text_fragment(&super::paragraphs::context(&self.codec))
             .map_err(|_| Error::Contract("general inline clipboard kind/schema"))?;
+        // V6 inline exceptions: a paste at or inside a named span joins it, like typing.
+        let inserted = match (self.restricted.as_deref(), target) {
+            (Some(policy), Selection::TextRange { anchor, focus }) => {
+                let (start, _) = super::range_plan::ordered(&self.document, anchor, focus)?;
+                match (
+                    BlockId::try_new(&start.block),
+                    breditor_core::position::TextOffset::try_new(u64::from(start.offset)),
+                ) {
+                    (Ok(block), Ok(offset)) => {
+                        policy.join_range_at(&self.document, &block, offset, &inserted)
+                    }
+                    _ => inserted,
+                }
+            }
+            _ => inserted,
+        };
         self.replace_general_range_text_guarded(observation, target, &inserted, empty)
     }
 }

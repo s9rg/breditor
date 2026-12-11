@@ -30,6 +30,7 @@ mod history_recipe;
 mod html_comment;
 mod insert_general_paragraph;
 mod insert_hard_break;
+mod insert_inline_math;
 mod insert_mention;
 mod insert_paragraph_adjacent;
 mod insert_plain_text;

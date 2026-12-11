@@ -89,6 +89,8 @@ export type SharedCommand=
  |Op<"set_image_caption",{block:string;caption:SharedParagraph|null}>
  |Op<"resize_image",{block:string;size:readonly[number,number]|null}>
  |Op<"insert_mention",{anchor:RichPoint;focus:RichPoint;mention:{kind:string;id:string;label:string;prefix?:string}}>
+ /** Rich V6 slice 12c: replace a text range (or a selected formula, whole) by one inline formula. */
+ |Op<"insert_inline_math",{anchor:RichPoint;focus:RichPoint;source:string}>
  |Op<"set_image_link",{block:string;href:string|null;new_window?:boolean}>
  /** Explicit V4 structure commands (model 14 only; see `SharedRichEditor.supportsSharedStructureV4`). */
  |Op<"wrap_details",{first:string;last:string;wrapper:string;summary:string;open:boolean}>
@@ -246,6 +248,7 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  case_change_version?():string;
  change_selection_case?(observation:unknown,input:string):boolean;
  insert_mention?(observation:unknown,input:string):boolean;
+ insert_inline_math?(observation:unknown,input:string):boolean;inline_math_version?():string;
  set_image_link?(observation:unknown,input:string):boolean;
  v4_block_fields_version?():string;list_marker_version?():string;mention_kind_version?():string;document_title_version?():string;table_of_contents_version?():string;html_comment_version?():string;embed_version?():string;skip_item_version?():string;editable_range_version?():string;text_direction_version?():string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
  block_layout_state_json?(observation:unknown):string;

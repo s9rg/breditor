@@ -147,6 +147,8 @@ export class DocxWriter {
   get listQuoteLevels():ReadonlySet<number>{return this.#listQuoteLevels;}
   /** V4 bookmark names present in the document, and the next `w:bookmarkStart` id. */
   #bookmarks=new Set<string>();#bookmarkId=0;#headings=0;
+  /** Bookmark names already written to the package (a root set must not repeat one). */
+  #writtenBookmarks=new Set<string>();
   /** The V6 document title text, once written (it then also fills an absent `dc:title`). */
   documentTitle:string|undefined;
   constructor(readonly options:ConvertOptions){}
@@ -225,7 +227,7 @@ export class DocxWriter {
   inline(nodes:readonly JsonNode[]):string {
     for(const n of nodes)checkNode(n);
     const pieces:{text:string;formats:Literal[];pageBreak?:true}[]=[];
-    for(const unit of mentionUnits(nodes as never)){
+    for(const unit of mentionUnits(nodes as never,{math:false})){
       if(unit.kind==="mention"){this.losses.add("mention-entity");for(const run of unit.pieces){this.#visit();pieces.push({text:run.text,formats:run.formats as Literal[]});}continue;}
       const n=unit.node as JsonNode;this.#visit();
       if(n.kind==="text"){pieces.push({text:n.text,formats:n.formats});continue;}
@@ -325,7 +327,8 @@ export class DocxWriter {
     const name=node?prop(node,"bookmark"):undefined;
     if(name!==undefined){
       if(!isBookmarkName(name))this.losses.add("unsupported-attribute");
-      else{if(name.length>40||name.includes("-"))this.losses.add("style-approximation");const id=this.#bookmarkId++;content=`<w:bookmarkStart w:id="${id}" w:name="${escAttr(name)}"/>${content}<w:bookmarkEnd w:id="${id}"/>`;}
+      else if(this.#writtenBookmarks.has(name))this.losses.add("unsupported-attribute");
+      else{this.#writtenBookmarks.add(name);if(name.length>40||name.includes("-"))this.losses.add("style-approximation");const id=this.#bookmarkId++;content=`<w:bookmarkStart w:id="${id}" w:name="${escAttr(name)}"/>${content}<w:bookmarkEnd w:id="${id}"/>`;}
     }
     return this.#emit(`<w:p>${p?`<w:pPr>${p}</w:pPr>`:""}${content}</w:p>`);
   }
@@ -356,7 +359,7 @@ export class DocxWriter {
     switch(node.type){
       case "breditor/paragraph":return this.#paragraph(node,undefined,this.inline(node.children),ctx);
       // V6 document title: Word's built-in Title style (and `dc:title`, see `exportDocx`).
-      case "breditor/document-title":this.documentTitle=node.children.map(run=>isRecord(run)&&run["kind"]==="text"?String(run["text"]):"").join("");return this.#paragraph(node,"Title",this.inline(node.children),ctx);
+      case "breditor/document-title":this.documentTitle??=node.children.map(run=>isRecord(run)&&run["kind"]==="text"?String(run["text"]):"").join("");return this.#paragraph(node,"Title",this.inline(node.children),ctx);
       case "breditor/heading":{
         const level=prop(node,"level");if(!intIn(level,1,6)){this.losses.add("unsupported-attribute");return this.#paragraph(node,undefined,this.inline(node.children),ctx);}
         const ordinal=this.#headings++,bookmark=(this.options.contents??this.blockContents)?.admit(node,level,ordinal,()=>this.losses.add("contents-entry"));
@@ -577,11 +580,31 @@ export class DocxWriter {
   /** Rich V6: the collector a contents block lists, when the document has one (shares an opt-in one). */
   get blockContents():ContentsCollector|undefined{return this.options.blockContents;}
   body(root:JsonElement):string {
+    const raw=this.#rootBlocks(root),xml=this.#contentsBlocks(raw),body=xml.endsWith("</w:p>")?xml:`${xml}<w:p/>`;
+    return this.#withContents(body);
+  }
+  /**
+   * Whole root set: each root's blocks in order inside a hidden `_BreditorRoot<n>` bookmark, optionally separated by
+   * page breaks. Internal links resolve within their own root; a bookmark name an earlier root already wrote is
+   * dropped (`unsupported-attribute`), so the package never repeats a name. Contents list the headings of every root.
+   */
+  rootSetBody(roots:readonly JsonElement[],pageBreaks:boolean):string {
+    const parts=roots.map((root,index)=>{
+      this.#bookmarks=new Set();
+      const raw=this.#rootBlocks(root),closed=raw.endsWith("</w:p>")||/\u0001TOC[1-6]\u0001$/u.test(raw)?raw:`${raw}<w:p/>`;
+      const id=this.#bookmarkId++,start=`<w:bookmarkStart w:id="${id}" w:name="_BreditorRoot${index+1}"/>`,end=`<w:bookmarkEnd w:id="${id}"/>`;
+      return this.#emit(`${index>0&&pageBreaks?'<w:p><w:r><w:br w:type="page"/></w:r></w:p>':""}${start}`)+closed+this.#emit(end);
+    });
+    const xml=this.#contentsBlocks(parts.join(""));
+    // Word wants the body's last block before sectPr to be a paragraph.
+    return this.#withContents(/<\/w:p>(<w:bookmarkEnd w:id="\d+"\/>)$/.test(xml)?xml:`${xml}<w:p/>`);
+  }
+  #rootBlocks(root:JsonElement):string {
     const collect=(node:JsonNode,depth:number):void=>{if(depth>docxLimits.depth||node.kind!=="element")return;const name=node.properties[bookmarkProperty];if(isBookmarkName(name))this.#bookmarks.add(name);for(const child of node.children)collect(child,depth+1);};
     collect(root,0);
-    const raw=this.blocks(root.children,rootCtx,1),contents=this.blockContents;
-    const xml=contents?raw.replace(/\u0001TOC([1-6])\u0001/gu,(_,level:string)=>contents.blockXml(Number(level))):raw,body=xml.endsWith("</w:p>")?xml:`${xml}<w:p/>`;
-    // Placement "start": the contents precede the first body block.
-    return (this.options.contents?this.#emit(this.options.contents.xml()):"")+body;
+    return this.blocks(root.children,rootCtx,1);
   }
+  #contentsBlocks(raw:string):string{const contents=this.blockContents;return contents?raw.replace(/\u0001TOC([1-6])\u0001/gu,(_,level:string)=>contents.blockXml(Number(level))):raw;}
+  // Placement "start": the contents precede the first body block.
+  #withContents(body:string):string{return (this.options.contents?this.#emit(this.options.contents.xml()):"")+body;}
 }

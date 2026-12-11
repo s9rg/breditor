@@ -9,6 +9,7 @@ use serde_json::Value;
 use std::cell::Cell;
 
 pub(crate) const MENTION_FORMAT: &str = "breditor/mention";
+pub(crate) const INLINE_MATH_FORMAT: &str = "breditor/inline-math";
 pub(crate) const FOOTNOTE_FORMAT: &str = "breditor-footnote/footnote";
 pub(crate) const RUBY_FORMAT: &str = "breditor-ruby/ruby";
 pub(crate) const LINK_FORMAT: &str = "breditor-inline/link";
@@ -220,19 +221,53 @@ pub(crate) fn ruby_annotation_of(format: &Literal) -> Option<&str> {
 
 pub(crate) enum MentionUnit {
     Node(Node),
-    Mention { mention: Mention, pieces: Vec<Node> },
+    Mention {
+        mention: Mention,
+        pieces: Vec<Node>,
+    },
+    /// Rich V6 slice 12c: one whole inline formula (its source) in its styled pieces.
+    Math {
+        source: String,
+        pieces: Vec<Node>,
+    },
 }
-/// `mentionUnits`: ordinary nodes and whole prefix+label entities split into their styled pieces.
+/// `inlineMathOf`: the admitted source of an inline math literal (nonblank, one line, bounded).
+pub(crate) fn inline_math_of(format: &Literal) -> Option<&str> {
+    if format.kind != INLINE_MATH_FORMAT || format.properties.len() != 1 {
+        return None;
+    }
+    string_of(format, "breditor/math-source")
+        .filter(|source| crate::rich_content::rich_inline_math_source_admitted(source))
+}
+enum Atomic {
+    Mention(Mention),
+    Math(String),
+}
+impl Atomic {
+    fn unit(&self) -> String {
+        match self {
+            Self::Mention(mention) => mention.unit(),
+            Self::Math(source) => source.clone(),
+        }
+    }
+}
+/// `mentionUnits`: ordinary nodes and whole atomic units (prefix+label entities and inline
+/// formulas) split into their styled pieces.
 pub(crate) fn mention_units(nodes: &[Node]) -> Vec<MentionUnit> {
     fn literal(node: &Node) -> Option<&Literal> {
-        node.as_run().and_then(|run| run.literal(MENTION_FORMAT))
+        node.as_run()
+            .and_then(|run| run.literal(MENTION_FORMAT).or_else(|| run.literal(INLINE_MATH_FORMAT)))
+    }
+    fn atomic(format: &Literal) -> Option<Atomic> {
+        mention_of(format)
+            .map(Atomic::Mention)
+            .or_else(|| inline_math_of(format).map(|source| Atomic::Math(source.to_owned())))
     }
     let mut out = Vec::new();
     let mut index = 0;
     while let Some(node) = nodes.get(index) {
         let first = literal(node);
-        let Some((first, mention)) = first.and_then(|first| Some((first, mention_of(first)?)))
-        else {
+        let Some((first, mention)) = first.and_then(|first| Some((first, atomic(first)?))) else {
             out.push(MentionUnit::Node(node.clone()));
             index += 1;
             continue;
@@ -251,7 +286,7 @@ pub(crate) fn mention_units(nodes: &[Node]) -> Vec<MentionUnit> {
         }
         let (mut pieces, mut filled) = (Vec::new(), 0);
         for run in stretch {
-            let formats = run.without(MENTION_FORMAT).formats;
+            let formats = run.without(&first.kind).formats;
             let mut rest = run.text.as_str();
             while !rest.is_empty() {
                 let take = rest.len().min(unit.len() - filled);
@@ -260,9 +295,14 @@ pub(crate) fn mention_units(nodes: &[Node]) -> Vec<MentionUnit> {
                 rest = tail;
                 filled += take;
                 if filled == unit.len() {
-                    out.push(MentionUnit::Mention {
-                        mention: mention.clone(),
-                        pieces: std::mem::take(&mut pieces),
+                    let pieces = std::mem::take(&mut pieces);
+                    out.push(match &mention {
+                        Atomic::Mention(mention) => {
+                            MentionUnit::Mention { mention: mention.clone(), pieces }
+                        }
+                        Atomic::Math(source) => {
+                            MentionUnit::Math { source: source.clone(), pieces }
+                        }
                     });
                     filled = 0;
                 }

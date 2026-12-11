@@ -246,6 +246,8 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   supportsHtmlComments?():boolean;
   /** Rich V6 slice 12: embeds (`insertEmbed`, `setEmbed`, `deleteEmbed`). */
   supportsEmbeds?():boolean;
+  /** Rich V6 slice 12c: inline math authoring (`insertInlineMath`). */
+  supportsInlineMath?():boolean;
   /** Rich V4 bookmarks and internal links (`setBookmark`, `renameBookmark`); an older owner may omit it. */
   supportsBookmarks?():boolean;
   /** Rich V4: exact bookmark/internal-link inventory, including dangling links, of the current snapshot. */

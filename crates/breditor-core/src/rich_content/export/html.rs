@@ -271,6 +271,16 @@ impl<'a> HtmlWriter<'a> {
                         "<span class=\"breditor-mention\" data-mention-kind=\"{kind}\" data-mention-id=\"{id}\"{prefix}>{inner}</span>"
                     );
                 }
+                MentionUnit::Math { source, pieces } => {
+                    // Rich V6 slice 12c: the source is the text and the one attribute; import reads
+                    // the attribute back, so styles inside the unit survive as its pieces.
+                    let inner = self.inline(&pieces)?;
+                    let _ = write!(
+                        out,
+                        "<span class=\"math-inline\" data-breditor-math=\"{}\">{inner}</span>",
+                        a(&source)?
+                    );
+                }
                 MentionUnit::Node(node) => {
                     self.visit()?;
                     match &node {

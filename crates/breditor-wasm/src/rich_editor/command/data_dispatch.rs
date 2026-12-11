@@ -147,6 +147,9 @@ fn candidate_v4(
         }
         CommandTag::PasteDocumentTitle => super::document_title::paste(owner, observation, input),
         CommandTag::InsertMention => super::insert_mention::execute(owner, observation, input),
+        CommandTag::InsertInlineMath => {
+            super::insert_inline_math::execute(owner, observation, input)
+        }
         CommandTag::AddTableCaption => super::table_caption::add(owner, observation, input),
         CommandTag::RemoveTableCaption => super::table_caption::remove(owner, observation, input),
         CommandTag::InsertPageBreak => super::page_break::insert(owner, observation, input),

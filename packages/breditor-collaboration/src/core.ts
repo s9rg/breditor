@@ -704,6 +704,14 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  }
  /** Rich V6 slice 12: embeds (`insert_embed` / `set_embed` / `delete_embed`). */
  supportsEmbeds():boolean{return this.richLanguageVersion()===6&&this.#live().embed_version?.()==="1";}
+ /** Rich V6 slice 12c: inline math authoring (`insert_inline_math`). */
+ supportsInlineMath():boolean{return this.richLanguageVersion()===6&&this.#live().inline_math_version?.()==="1";}
+ /** Replace a text range (or a selected formula, whole) by one inline formula: one writer-local Undo step. */
+ insertInlineMath(selection:Extract<RichSelection,{kind:"text"}>,source:string,revision?:string):boolean{
+  if(!this.supportsInlineMath())throw new SharedEditorError("embed_unavailable","Use an explicitly selected native shared V6 owner");
+  if(selection?.kind!=="text"||typeof source!=="string")throw new TypeError("Inline math replaces a text range with a string source");
+  return this.dispatch({commands:[{kind:"insert_inline_math",data:{anchor:selection.anchor,focus:selection.focus,source}}]},revision);
+ }
  /** Insert one embed with checked `fields` in `parent`'s flow (the root when null) before `before` (append when null). */
  insertEmbed(block:string,parent:string|null,before:string|null,fields:Readonly<Record<string,string|number|boolean>>,revision?:string):boolean{
   if(!this.supportsEmbeds())throw new SharedEditorError("embed_unavailable","Use an explicitly selected native shared V6 owner");

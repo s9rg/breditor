@@ -183,6 +183,10 @@ the relaxation it applies with none.
 | Text color, background color, text size, page break | `style-src-attr 'unsafe-inline'` |
 | Static render inserted in the browser | `trusted-types breditor-static-html` (plus `'allow-duplicates'` if two package copies load). Its print, legal-list and code-color stylesheets need the nonce: automatic from the meta tag, or the `nonce` option during server rendering. Add `style-src-attr 'unsafe-inline'` when the document has colors, sizes, column widths or block layout |
 | Print preview | none (its stylesheets carry the nonce) |
+| V6 provider video and iframe embeds (`RenderOptions.embeds`) | the player or page origins you allow-list, in `frame-src` |
+| V6 asset video and audio embeds | the origins your `media` resolver returns, in `media-src` (`blob:` for object URLs) |
+| V6 math through `createKatexMathRenderer` | KaTeX's stylesheet and font origins in `style-src` / `font-src`, and `style-src-attr 'unsafe-inline'` (KaTeX positions glyphs with inline styles) |
+| V6 diagrams through `createMermaidDiagramRenderer` | what your Mermaid build needs to lay out the diagram; the result is shown through `blob:`, already in the strict policy |
 | A development server (Vite dev, HMR) | not covered. Development servers inject inline scripts and websockets. Test the production build. |
 
 ## Hosts without a nonce

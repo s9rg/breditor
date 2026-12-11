@@ -4,7 +4,7 @@
 // or source, and nothing is fetched or executed.
 import type {RichCoreEditor,RichSelectionPolicy} from "./core.js";
 import {positionAfter,type ActionContext,type ToolbarControl} from "./actions.js";
-import type {RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";
+import type {RichControlAttachPort,RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";
 import {id,type ElementNode} from "./model.js";
 import {isImageLinkHrefV1} from "@breditor/browser/presentation";
 import {canonicalTextLanguage} from "./text_language.js";
@@ -284,6 +284,9 @@ export function embedFieldsAdmitted(fields:RichEmbedFields,options:{readonly htm
  * - `math`/`mermaid`: render `source` into `target` (return or resolve false to keep the source fallback). Core never
  *   runs Mermaid or a math engine; a host Mermaid renderer must use `securityLevel: "strict"`.
  * - `html`: render the stored sanitized snippet (it is inert; still opt-in).
+ * - `inlineMath` (slice 12c): render an inline formula's source into `target`, which lives in a shadow root of a
+ *   non-editable island (so its text never enters the editable text flow); for example
+ *   `createKatexMathRenderer(katex, {displayMode: false, stylesheet})`. Without it inline math shows its source.
  */
 export interface RichEmbedHost {
  readonly providers?:readonly RichEmbedProvider[];
@@ -293,6 +296,7 @@ export interface RichEmbedHost {
  readonly media?:(binding:{readonly asset:string;readonly generation:string})=>string|undefined;
  readonly math?:(source:string,target:HTMLElement)=>boolean|void|Promise<boolean|void>;
  readonly mermaid?:(source:string,target:HTMLElement)=>boolean|void|Promise<boolean|void>;
+ readonly inlineMath?:(source:string,target:HTMLElement)=>boolean|void|Promise<boolean|void>;
  readonly html?:boolean;
 }
 /** Validate host embed options (`RenderOptions.embeds`); throws `TypeError`. */
@@ -303,7 +307,7 @@ export function requireRichEmbedHost(host:unknown):asserts host is RichEmbedHost
  list("providers",value=>value==="youtube"||value==="vimeo"||value==="twitch");
  list("twitchParents",value=>typeof value==="string"&&/^[a-z0-9.-]{1,253}$/.test(value));
  list("iframeOrigins",value=>{if(typeof value!=="string")return false;try{const url=new URL(value);return url.protocol==="https:"&&url.origin===value;}catch{return false;}});
- for(const name of ["media","math","mermaid"])if(h[name]!==undefined&&typeof h[name]!=="function")throw new TypeError(`embeds.${name} must be a function`);
+ for(const name of ["media","math","mermaid","inlineMath"])if(h[name]!==undefined&&typeof h[name]!=="function")throw new TypeError(`embeds.${name} must be a function`);
  if(h["html"]!==undefined&&typeof h["html"]!=="boolean")throw new TypeError("embeds.html must be a boolean");
 }
 export const richEmbedSandbox="allow-scripts allow-same-origin allow-presentation allow-popups";
@@ -357,6 +361,7 @@ export function createEmbedElement(document:Document,node:ElementNode,host:RichE
   try{const url=host?.media?.({asset,generation});if(typeof url!=="string"||!url)return undefined;const protocol=new URL(url,document.baseURI).protocol;return protocol==="https:"||protocol==="http:"||protocol==="blob:"?url:undefined;}catch{return undefined;}
  };
  if(kind==="video"&&typeof fields["provider"]==="string"){
+  figure.dataset["embedProvider"]=String(fields["provider"]);
   const page=providerUrl(String(fields["provider"]),String(fields["provider-media"]),String(fields["provider-id"]),typeof fields["start"]==="number"?fields["start"]:undefined)??"";
   const player=providerPlayerUrl(fields,host);
   if(player){figure.append(frame(document,player,title??name,fields));figure.dataset["embedState"]="ready";}
@@ -383,6 +388,9 @@ export function createEmbedElement(document:Document,node:ElementNode,host:RichE
   figure.dataset["embedState"]="source";
   if(renderer){
    const target=document.createElement("div");target.className=`${richEmbedClass}-rendered`;
+   // A rendered image that later fails to load (for example a diagram) brings the source back. Image errors do not
+   // bubble, so listen in the capture phase.
+   target.addEventListener("error",event=>{if(!(event.target instanceof HTMLImageElement))return;target.remove();fallback.hidden=false;figure.dataset["embedState"]="error";},{capture:true});
    const settle=(ok:boolean|void):void=>{if(ok===false)return;fallback.hidden=true;figure.insertBefore(target,fallback);figure.dataset["embedState"]="ready";};
    try{const result=renderer(String(fields["source"]),target);if(result instanceof Promise)void result.then(settle,()=>{figure.dataset["embedState"]="error";});else settle(result);}
    catch{figure.dataset["embedState"]="error";}
@@ -399,14 +407,14 @@ export function createEmbedElement(document:Document,node:ElementNode,host:RichE
  if(title&&kind!=="iframe"&&!(kind==="video"&&typeof fields["provider"]==="string"&&figure.dataset["embedState"]==="placeholder"))caption(title);
  return figure;
 }
-export const richEmbedStyles=`:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass}{margin:12px 0;padding:8px;border:1px solid #cbd5e1;border-radius:4px;cursor:default;user-select:none;-webkit-user-select:none}`+
+export const richEmbedStyles=`:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass}{margin:12px 0;padding:8px;border:1px solid #cbd5e1;border-radius:4px;cursor:default;user-select:none;-webkit-user-select:none}:is([data-breditor-rich],[data-breditor-shared]) [data-inline-math-rendered]{display:inline-block;cursor:default;user-select:all}:is([data-breditor-rich],[data-breditor-shared]) [data-inline-math-state=ready]>.breditor-inline-math-source{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}:is([data-breditor-rich],[data-breditor-shared]) [data-inline-math-state=source]>.breditor-inline-math-island,:is([data-breditor-rich],[data-breditor-shared]) [data-inline-math-state=error]>.breditor-inline-math-island{display:none}`+
  `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} :is(iframe,video){display:block;max-width:100%;border:0}`+
  `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} audio{display:block;width:100%}`+
  `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}`+
  `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} figcaption{margin-top:4px;color:GrayText;font-size:.9em}`;
 
 // --- Controls ----------------------------------------------------------------------------------------------------------
-type EmbedOwner={richLanguageVersion?():number;supportsEmbeds?():boolean};
+type EmbedOwner={richLanguageVersion?():number;supportsEmbeds?():boolean;supportsInlineMath?():boolean};
 type ModelLike={readonly view:{readonly selection:unknown};readonly nodes:ReadonlyMap<string,ElementNode>};
 /** The node-selected embed of `model`, if any. */
 export function selectedEmbed(model:ModelLike):ElementNode|undefined{
@@ -421,8 +429,14 @@ export interface RichEmbedControlDefinition {
  readonly id:"media-embed"|"math"|"diagram"|"html-embed";readonly label:string;readonly fields:readonly RichToolbarField[];
  read(model:ModelLike):RichToolbarReading;
  apply(model:ModelLike,values:Readonly<Record<string,string>>):{readonly fields:RichEmbedFields;readonly edit?:string};
+ /** Live form preview (slice 12b): the formula or diagram through the host renderer, the sanitized snippet, or the
+  * recognized media. It never changes the document. */
+ preview(values:Readonly<Record<string,string>>,target:HTMLElement):void;
+ /** Opens this control when an embed of its kind is double-clicked, or selected and Enter is pressed. */
+ attach(port:RichControlAttachPort):void;
 }
 const sourceKinds={math:"math",diagram:"mermaid","html-embed":"html"} as const;
+const providerNames:Readonly<Record<string,string>>={youtube:"YouTube",vimeo:"Vimeo",twitch:"Twitch"};
 /**
  * The V6 embed controls, shared by the local and collaborative editors. **Media embed** inserts (or, on a selected
  * provider/iframe embed, edits) from a URL: a recognized YouTube, Vimeo or Twitch URL becomes a provider video with
@@ -430,7 +444,32 @@ const sourceKinds={math:"math",diagram:"mermaid","html-embed":"html"} as const;
  * iframe; other input is refused. **Equation**, **Diagram** and **HTML snippet** insert or edit LaTeX, Mermaid and
  * sanitized HTML sources. `apply` throws `TypeError` for input the embed law refuses.
  */
-export function embedControlDefinitions(options:{readonly document?:Document}={}):readonly RichEmbedControlDefinition[]{
+export function embedControlDefinitions(options:{readonly document?:Document;readonly embeds?:RichEmbedHost}={}):readonly RichEmbedControlDefinition[]{
+ requireRichEmbedHost(options.embeds);
+ const host=options.embeds;
+ // Activate the control for an embed of `kinds` (double-click, or Enter on the node-selected embed). The capture
+ // listener runs before the editor's own Enter handling, and only for a selected embed of this control's kind.
+ const attachFor=(matches:(element:HTMLElement)=>boolean)=>(port:RichControlAttachPort):void=>{
+  const embedOf=(target:EventTarget|null):HTMLElement|undefined=>{const element=(target as Element|null)?.closest?.<HTMLElement>(`.${richEmbedClass}`);return element&&port.surface.contains(element)&&matches(element)?element:undefined;};
+  port.surface.addEventListener("dblclick",event=>{if(embedOf(event.target)){event.preventDefault();port.activate();}},{signal:port.signal});
+  port.surface.addEventListener("keydown",event=>{
+   if(event.key!=="Enter"||event.isComposing||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey)return;
+   const selected=port.surface.querySelector<HTMLElement>(`.${richEmbedClass}[data-node-selected]`);
+   if(!selected||!matches(selected))return;
+   event.preventDefault();event.stopImmediatePropagation();port.activate();
+  },{signal:port.signal,capture:true});
+ };
+ const kindOf=(element:HTMLElement):string=>element.dataset["richEmbed"]??"";
+ const sourcePreview=(kind:"math"|"mermaid"|"html",values:Readonly<Record<string,string>>,target:HTMLElement):void=>{
+  const text=(values["source"]??"").replace(/\r\n?/g,"\n");if(!text.trim())return;
+  const doc=target.ownerDocument;
+  if(kind==="html"){const body=doc.createElement("div");body.className=`${richEmbedClass}-html`;body.innerHTML=sanitizeEmbedHtml(doc,text)?.html??"";for(const link of body.querySelectorAll("a"))link.tabIndex=-1;target.append(body);return;}
+  const renderer=kind==="math"?host?.math:host?.mermaid;if(!renderer)return;
+  const body=doc.createElement("div");body.className=`${richEmbedClass}-rendered`;target.append(body);
+  // A stale asynchronous render (the author kept typing) never writes into the current preview.
+  const settle=(ok:boolean|void):void=>{if(ok===false&&body.isConnected)body.textContent="";};
+  try{const result=renderer(text,body);if(result instanceof Promise)void result.then(settle,()=>settle(false));else settle(result);}catch{settle(false);}
+ };
  const checked=(fields:RichEmbedFields):RichEmbedFields=>{if(!embedFieldsAdmitted(fields))throw new TypeError("These embed details are not admitted");return fields;};
  const media:RichEmbedControlDefinition={id:"media-embed",label:"Media embed",
   fields:Object.freeze([{id:"url",label:"Address",type:"text",placeholder:"https://"},{id:"title",label:"Title",type:"text",maxLength:richEmbedLimits.titleBytes}] satisfies RichToolbarField[]),
@@ -442,7 +481,13 @@ export function embedControlDefinitions(options:{readonly document?:Document}={}
    const fields=embedFieldsFromUrl(values["url"]??"",values["title"]);if(!fields)throw new TypeError("Enter a supported video address or an https address");
    const kept=previous&&fields["embed-kind"]==="video"&&previous["provider"]===fields["provider"]?{...(previous["privacy"]===true&&fields["provider"]==="youtube"?{privacy:true}:{}),...(typeof previous["width"]==="number"?{width:previous["width"],height:previous["height"]!}:{})}:{};
    const editable=node!==undefined&&(previous?.["embed-kind"]==="iframe"||typeof previous?.["provider"]==="string");
-   return {fields:checked(Object.freeze({...fields,...kept})),...(editable?{edit:id(node!)}:{})};}};
+   return {fields:checked(Object.freeze({...fields,...kept})),...(editable?{edit:id(node!)}:{})};},
+  preview:(values,target)=>{
+   const value=(values["url"]??"").trim();if(!value)return;
+   const fields=embedFieldsFromUrl(value),note=target.ownerDocument.createElement("p");
+   note.textContent=!fields?"—":fields["embed-kind"]==="video"?`${providerNames[String(fields["provider"])]??"Video"} · ${String(fields["provider-media"])}${typeof fields["start"]==="number"?` · ${fields["start"]}s`:""}`:`${new URL(String(fields["url"])).host}`;
+   note.dataset["embedPreview"]=fields?String(fields["embed-kind"]):"invalid";target.append(note);},
+  attach:attachFor(element=>element.dataset["richEmbed"]==="iframe"||element.dataset["embedProvider"]!==undefined)};
  const sources=(["math","diagram","html-embed"] as const).map((control):RichEmbedControlDefinition=>{
   const kind=sourceKinds[control];
   return {id:control,label:control==="math"?"Equation":control==="diagram"?"Diagram":"HTML snippet",
@@ -454,20 +499,111 @@ export function embedControlDefinitions(options:{readonly document?:Document}={}
     if(kind==="html"){const doc=options.document??(typeof document==="undefined"?undefined:document);if(!doc)throw new TypeError("HTML snippets need a document to sanitize");text=sanitizeEmbedHtml(doc,text)?.html??"";}
     const title=values["title"]?.trim()?values["title"]:undefined;
     const editable=node!==undefined&&embedFields(node)["embed-kind"]===kind;
-    return {fields:checked(Object.freeze({"embed-kind":kind,source:text,...(title?{title}:{})})),...(editable?{edit:id(node!)}:{})};}};
+    return {fields:checked(Object.freeze({"embed-kind":kind,source:text,...(title?{title}:{})})),...(editable?{edit:id(node!)}:{})};},
+   preview:(values,target)=>sourcePreview(kind,values,target),
+   attach:attachFor(element=>kindOf(element)===kind)};
  });
  return Object.freeze([media,...sources]);
 }
+const inlineMathCache=new WeakMap<object,Map<string,string>>();
+/**
+ * Rich V6 slice 12c: turn one inline math span (its source text pieces as children) into a non-editable island. The
+ * source text stays in the light DOM (visually hidden once rendered) so text offsets, copy and search are exact; the
+ * rendered formula lives in an open shadow root, outside the editable text flow. The first output for one source is
+ * cached per renderer and shown at once on later re-renders while the renderer runs again. A failed render shows the
+ * source.
+ */
+export function renderInlineMathIsland(document:Document,span:HTMLElement,source:string,renderer:NonNullable<RichEmbedHost["inlineMath"]>):void{
+ const text=document.createElement("span");text.className="breditor-inline-math-source";text.append(...span.childNodes);
+ const island=document.createElement("span");island.className="breditor-inline-math-island";island.setAttribute("aria-hidden","true");
+ const shadow=island.attachShadow({mode:"open"}),shown=document.createElement("span");shadow.append(shown);
+ span.contentEditable="false";span.dataset["inlineMathRendered"]="";span.dataset["inlineMathState"]="source";span.title=source;
+ span.append(text,island);
+ let cache=inlineMathCache.get(renderer);if(!cache){cache=new Map();inlineMathCache.set(renderer,cache);}
+ const cached=cache.get(source);
+ if(cached!==undefined){shown.innerHTML=cached;span.dataset["inlineMathState"]="ready";}
+ // The renderer always draws into a fresh hidden target in the same shadow root (so adopted styles apply), which
+ // replaces the shown one only once it succeeded: a cached rendering is never drawn over twice.
+ const target=document.createElement("span");target.hidden=true;shadow.append(target);
+ const ready=():void=>{if(!target.innerHTML){failed();return;}shown.remove();target.hidden=false;span.dataset["inlineMathState"]="ready";
+  if(!cache.has(source)){if(cache.size>=256)cache.delete(cache.keys().next().value!);cache.set(source,target.innerHTML);}};
+ const failed=():void=>{island.remove();span.dataset["inlineMathState"]="error";};
+ try{const result=renderer(source,target);if(result instanceof Promise)void result.then(ok=>ok===false?failed():ready(),failed);else if(result===false)failed();else ready();}catch{failed();}
+}
+/** Rich V6 slice 12c: the Inline math control, shared by the local and collaborative editors. It reads the formula
+ * the selection covers (or touches from inside), and `apply` returns the source to insert over the selection: a
+ * collapsed caret inserts, a selected formula is replaced whole (selections snap to its edges). */
+export interface RichInlineMathControlDefinition {
+ readonly id:"inline-math";readonly label:string;readonly fields:readonly RichToolbarField[];
+ read(model:ModelLike):RichToolbarReading;
+ apply(values:Readonly<Record<string,string>>):string;
+ preview(values:Readonly<Record<string,string>>,target:HTMLElement):void;
+ /** Double-click on a rendered or source formula opens the control. */
+ attach(port:RichControlAttachPort):void;
+}
+/** The source of the inline formula a text selection covers or sits strictly inside, if any. */
+export function selectedInlineMath(model:ModelLike):string|undefined{
+ const selection=model.view.selection as {readonly kind?:string;readonly anchor?:{readonly block:string;readonly offset:string};readonly focus?:{readonly block:string;readonly offset:string}}|null;
+ if(selection?.kind!=="text"||!selection.anchor||!selection.focus||selection.anchor.block!==selection.focus.block)return undefined;
+ const node=model.nodes.get(selection.anchor.block);if(!node)return undefined;
+ const a=Number(selection.anchor.offset),f=Number(selection.focus.offset),start=Math.min(a,f),end=Math.max(a,f);
+ let offset=0,found:string|undefined;
+ for(const child of node.children){
+  if(child.kind!=="text")continue;
+  const from=offset,to=offset+child.text.length;offset=to;
+  const source=inlineMathSourceOf(child);if(source===undefined)continue;
+  // A caret strictly inside, or a range overlapping the unit; a caret at an edge is beside it.
+  if(start===end?start>from&&start<to:start<to&&end>from){if(found!==undefined&&found!==source)return undefined;found=source;}
+ }
+ return found;
+}
+// Nonblank by Unicode White_Space, exactly as Rust `str::trim` (JavaScript `trim` also strips U+FEFF).
+const inlineMathSourceValid=(source:string):boolean=>!/^\p{White_Space}*$/u.test(source)&&new TextEncoder().encode(source).length<=richInlineMathSourceBytes&&!/\p{Cc}/u.test(source);
+/** Inclusive UTF-8 byte maximum of an inline formula source. */
+export const richInlineMathSourceBytes=1024;
+export function inlineMathControlDefinition(options:{readonly embeds?:RichEmbedHost}={}):RichInlineMathControlDefinition{
+ requireRichEmbedHost(options.embeds);
+ const host=options.embeds;
+ return Object.freeze({id:"inline-math" as const,label:"Inline math",
+  fields:Object.freeze([{id:"source",label:"LaTeX",type:"text",maxLength:richInlineMathSourceBytes,placeholder:"x^2"}] satisfies RichToolbarField[]),
+  read(model:ModelLike):RichToolbarReading{const source=selectedInlineMath(model);return source===undefined?{kind:"unset"}:{kind:"uniform",values:{source}};},
+  apply(values:Readonly<Record<string,string>>):string{const source=values["source"]??"";if(!inlineMathSourceValid(source))throw new TypeError("Enter a one-line formula of at most 1024 bytes");return source;},
+  preview(values:Readonly<Record<string,string>>,target:HTMLElement):void{
+   const source=values["source"]??"";if(!inlineMathSourceValid(source)||!host?.inlineMath)return;
+   const body=target.ownerDocument.createElement("span");body.className="breditor-inline-math-rendered";target.append(body);
+   const settle=(ok:boolean|void):void=>{if(ok===false&&body.isConnected)body.textContent="";};
+   try{const result=host.inlineMath(source,body);if(result instanceof Promise)void result.then(settle,()=>settle(false));else settle(result);}catch{settle(false);}
+  },
+  attach(port:RichControlAttachPort):void{
+   // A caret snaps to a formula's edge, so double-click selects the whole formula (from just before to just after its
+   // island, in the editable text flow) and opens the control, which syncs that selection first.
+   port.surface.addEventListener("dblclick",event=>{const element=(event.target as Element|null)?.closest?.(".breditor-inline-math");if(!element||!port.surface.contains(element))return;
+    event.preventDefault();
+    const selection=element.ownerDocument.getSelection();
+    if(selection){const range=element.ownerDocument.createRange();range.setStartBefore(element);range.setEndAfter(element);selection.removeAllRanges();selection.addRange(range);}
+    port.activate();},{signal:port.signal});
+  }});
+}
 /** The local V6 embed toolbar controls (see `embedControlDefinitions`); each apply is one Undo step, inserted after
  * the selected block in its own flow (as a rule). */
-export function embedToolbarControls<P extends RichSelectionPolicy>(core:RichCoreEditor<P>&EmbedOwner,options:{readonly document?:Document}={}):readonly ToolbarControl<P>[]{
+export function embedToolbarControls<P extends RichSelectionPolicy>(core:RichCoreEditor<P>&EmbedOwner,options:{readonly document?:Document;readonly embeds?:RichEmbedHost}={}):readonly ToolbarControl<P>[]{
  if(core.richLanguageVersion?.()!==6||core.supportsEmbeds?.()!==true)return Object.freeze([]);
  const bound=(c:ActionContext<P>):void=>{if(c.core!==core)throw Error("Embed control belongs to a different Rust owner");};
- return Object.freeze(embedControlDefinitions(options).map((definition):ToolbarControl<P>=>({id:definition.id,label:definition.label,owner:core,fields:definition.fields,
+ return Object.freeze(embedControlDefinitions(options).map((definition):ToolbarControl<P>=>({id:definition.id,label:definition.label,owner:core,fields:definition.fields,preview:definition.preview,attach:definition.attach,
   enabled:c=>{const s=c.model.view.selection;return s!==null&&s?.kind!=="document";},
   read:c=>definition.read(c.model),
   command:(c,_value,values={})=>{bound(c);const result=definition.apply(c.model,values);
-   return result.edit!==undefined?{kind:"setEmbed",data:{block:result.edit,fields:result.fields}}:{kind:"insertEmbed",data:{position:positionAfter(c),block:c.allocate("embed"),fields:result.fields}};}})));
+   return result.edit!==undefined?{kind:"setEmbed",data:{block:result.edit,fields:result.fields}}:{kind:"insertEmbed",data:{position:positionAfter(c),block:c.allocate("embed"),fields:result.fields}};}})).concat(core.supportsInlineMath?.()===true?[inlineMathToolbarControl(core,options)]:[]));
+}
+/** The local V6 Inline math control (slice 12c): one `insertInlineMath` over the text selection, one Undo step. */
+function inlineMathToolbarControl<P extends RichSelectionPolicy>(core:RichCoreEditor<P>,options:{readonly embeds?:RichEmbedHost}):ToolbarControl<P>{
+ const definition=inlineMathControlDefinition(options);
+ return {id:definition.id,label:definition.label,owner:core,fields:definition.fields,preview:definition.preview,attach:definition.attach,
+  enabled:c=>c.model.view.selection?.kind==="text"&&c.model.view.selection.anchor.block===c.model.view.selection.focus.block,
+  read:c=>definition.read(c.model),
+  command:(c,_value,values={})=>{if(c.core!==core)throw Error("Inline math control belongs to a different Rust owner");const selection=c.model.view.selection;
+   if(selection?.kind!=="text")throw new TypeError("Place the caret in text to insert inline math");
+   return {kind:"insertInlineMath",data:{selection,source:definition.apply(values)}};}};
 }
 /**
  * Paste recognition: a pasted plain-text URL that `embedFieldsFromUrl` recognizes as a provider video becomes an

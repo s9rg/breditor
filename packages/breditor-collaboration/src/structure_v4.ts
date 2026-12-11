@@ -6,7 +6,7 @@
  * *_page_break.rs and table_caption_v4.rs). User-visible semantics mirror the local V4 slice
  * commands (docs/RICH_LANGUAGE_V4.md); the shared encoding is in docs/SHARED_RICH_V4.md.
  */
-import {id,property,text,isText,selectedText,selectedTable,structuralIntervalV2,embedControlDefinitions,type ElementNode,type RichPresentationModel} from "@breditor/experimental-rich-content/rendering";
+import {id,property,text,isText,selectedText,selectedTable,structuralIntervalV2,embedControlDefinitions,inlineMathControlDefinition,type RichEmbedHost,type ElementNode,type RichPresentationModel} from "@breditor/experimental-rich-content/rendering";
 import {publish,caret,positionAfter,paragraph as emptyParagraph,type ActionContext,type SharedIntentContext,type SharedToolbarControl} from "./actions.js";
 import {SharedEditorError} from "./shared_editor_error.js";
 import {sharedSelectedDetails} from "./v4_block_fields.js";
@@ -77,7 +77,7 @@ function captionRequest(model:RichPresentationModel,table:string,caption?:string
  * (`table-caption`, pressed when the selected table has a caption). Expanding/collapsing a section
  * is a separate control.
  */
-export function createSharedStructureControlsV4<P extends SharedSelectionPolicy="original">(core:{supportsSharedStructureV4():boolean}):readonly SharedToolbarControl<P>[]{
+export function createSharedStructureControlsV4<P extends SharedSelectionPolicy="original">(core:{supportsSharedStructureV4():boolean},options:{readonly embeds?:RichEmbedHost}={}):readonly SharedToolbarControl<P>[]{
  if(!core.supportsSharedStructureV4())return Object.freeze([]);
  const controls:SharedToolbarControl<P>[]=[
   {id:"details",label:"Collapsible section",enabled:c=>sharedDetailsInterval(c.model)!==undefined,
@@ -94,11 +94,17 @@ export function createSharedStructureControlsV4<P extends SharedSelectionPolicy=
     c.core.dispatch({commands:[{kind:"insert_table_of_contents",data:{block:c.allocate("contents"),before:sharedPageBreakBefore(c.model),...(level===undefined?{}:{max_level:level})}}]},c.revision);}} satisfies SharedToolbarControl<P>]:[]),
   // Rich V6 slice 12: Media embed, Equation, Diagram and HTML snippet (insert after the selection in its flow, or
   // edit a selected embed of the control's kind), each one writer-local Undo step.
-  ...((core as {supportsEmbeds?():boolean}).supportsEmbeds?.()===true?embedControlDefinitions().map((definition):SharedToolbarControl<P>=>({id:definition.id,label:definition.label,fields:definition.fields,
+  ...((core as {supportsEmbeds?():boolean}).supportsEmbeds?.()===true?embedControlDefinitions(options.embeds?{embeds:options.embeds}:{}).map((definition):SharedToolbarControl<P>=>({id:definition.id,label:definition.label,fields:definition.fields,preview:definition.preview,attach:definition.attach,
    enabled:c=>{const s=c.model.view.selection;return s!==null&&s?.kind!=="document";},
    read:c=>definition.read(c.model),
    run:(c,_value,values={})=>{const result=definition.apply(c.model,values);
     publish(c,[result.edit!==undefined?{kind:"set_embed",data:{block:result.edit,fields:result.fields}}:{kind:"insert_embed",data:{...positionAfter(c),block:c.allocate("embed"),fields:result.fields}}]);}})):[]),
+  // Rich V6 slice 12c: Inline math over the text selection (a selected formula is replaced whole), one Undo step.
+  ...((core as {supportsInlineMath?():boolean}).supportsInlineMath?.()===true?[((definition):SharedToolbarControl<P>=>({id:definition.id,label:definition.label,fields:definition.fields,preview:definition.preview,attach:definition.attach,
+   enabled:c=>{const s=c.model.view.selection;return s?.kind==="text"&&s.anchor.block===s.focus.block;},
+   read:c=>definition.read(c.model),
+   run:(c,_value,values={})=>{const s=c.model.view.selection;if(s?.kind!=="text")throw new TypeError("Place the caret in text to insert inline math");
+    publish(c,[{kind:"insert_inline_math",data:{anchor:s.anchor,focus:s.focus,source:definition.apply(values)}}]);}}))(inlineMathControlDefinition(options.embeds?{embeds:options.embeds}:{}))]:[]),
   {id:"table-caption",label:"Table caption",enabled:c=>selectedTable(c.model)!==undefined,
    read:c=>{const table=selectedTable(c.model);return table?{kind:"uniform",pressed:sharedTableCaptionOf(table)!==undefined}:{kind:"unavailable"};},
    run:c=>{const table=selectedTable(c.model);if(!table)return;const caption=sharedTableCaptionOf(table);c.core.dispatch(captionRequest(c.model,id(table),caption?undefined:c.allocate("caption")),c.revision);}},

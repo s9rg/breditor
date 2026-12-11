@@ -589,6 +589,9 @@ class Renderer {
    if(child.kind==="element"&&(child.type==="breditor/details-summary")!==(section&&index===0))this.#fail("grammar","A collapsible section has exactly one leading summary",childPath);
    if(child.kind==="element"&&child.type==="breditor/document-title"&&(type!=="breditor/document"||index!==0||raw.length<2))this.#fail("grammar","A document title is the root's first child, before at least one block",childPath);
    if(type==="breditor/table"&&child.kind==="element"&&(child.type==="breditor/paragraph")!==(index===raw.length-1&&child.type==="breditor/paragraph"))this.#fail("grammar","A table caption is one paragraph after every row",childPath);
+   // Neighbours whose formats became equal once an editable-range mark was omitted merge back.
+   const previous=admitted.at(-1);
+   if(previous?.kind==="text"&&child.kind==="text"&&JSON.stringify(previous.formats)===JSON.stringify(child.formats)){admitted[admitted.length-1]=Object.freeze({...previous,text:previous.text+child.text});continue;}
    admitted.push(child);
   }
   if(section)this.#detailsDepth--;

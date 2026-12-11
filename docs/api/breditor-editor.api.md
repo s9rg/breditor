@@ -6336,6 +6336,15 @@ type RichCommand = {
     };
 }
  | {
+    kind: "insertInlineMath";
+    data: {
+        selection: Extract<RichSelection, {
+            kind: "text";
+        }>;
+        source: string;
+    };
+}
+ | {
     kind: "replaceTriggerThen";
     data: {
         selection: Extract<RichSelection, {
@@ -6648,6 +6657,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsTableOfContents?(): boolean;
     supportsHtmlComments?(): boolean;
     supportsEmbeds?(): boolean;
+    supportsInlineMath?(): boolean;
     supportsBookmarks?(): boolean;
     bookmarkIndex?(): import("<package>").RichBookmarkIndex;
     selectionCoverage?(scope?: "selection" | "document"): RichSelectionCoverageRead;
@@ -8949,6 +8959,7 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly controlApply: string;
     readonly controlPanel: string;
     readonly controlMixedHint: string;
+    readonly controlPreview: string;
     readonly fieldChoose: string;
     readonly fieldMixed: string;
     readonly fieldMixedChoose: string;
@@ -10413,6 +10424,11 @@ type SharedCommand = Op<"paste_flow_at_text", {
         label: string;
         prefix?: string;
     };
+}>
+ | Op<"insert_inline_math", {
+    anchor: RichPoint;
+    focus: RichPoint;
+    source: string;
 }> | Op<"set_image_link", {
     block: string;
     href: string | null;
@@ -15802,6 +15818,10 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsTableOfContents(): boolean;
     insertTableOfContents(block: string, before: string | null, maxLevel?: number, revision?: string): boolean;
     supportsEmbeds(): boolean;
+    supportsInlineMath(): boolean;
+    insertInlineMath(selection: Extract<RichSelection, {
+        kind: "text";
+    }>, source: string, revision?: string): boolean;
     insertEmbed(block: string, parent: string | null, before: string | null, fields: Readonly<Record<string, string | number | boolean>>, revision?: string): boolean;
     setEmbed(block: string, fields: Readonly<Record<string, string | number | boolean>>, revision?: string): boolean;
     insertPageBreak(block: string, before: string | null, revision?: string): boolean;
@@ -16998,6 +17018,8 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     case_change_version?(): string;
     change_selection_case?(observation: unknown, input: string): boolean;
     insert_mention?(observation: unknown, input: string): boolean;
+    insert_inline_math?(observation: unknown, input: string): boolean;
+    inline_math_version?(): string;
     set_image_link?(observation: unknown, input: string): boolean;
     v4_block_fields_version?(): string;
     list_marker_version?(): string;
@@ -19074,6 +19096,7 @@ interface SharedToolbarControl<P extends SharedSelectionPolicy = "original"> {
     run: (context: ActionContext<P>, value?: string, fields?: Readonly<Record<string, string>>) => void;
     panel?: NonNullable<import("@breditor/experimental-rich-content/rendering").RichControlPresentation<ActionContext<P>>["panel"]>;
     attach?: NonNullable<import("@breditor/experimental-rich-content/rendering").RichControlPresentation<ActionContext<P>>["attach"]>;
+    preview?: NonNullable<import("@breditor/experimental-rich-content/rendering").RichControlPresentation<ActionContext<P>>["preview"]>;
     open?: () => void;
 }
 ```
@@ -19399,6 +19422,7 @@ interface ToolbarControl<P extends RichSelectionPolicy = "original"> {
     command: (context: ActionContext<P>, value?: string, fields?: Readonly<Record<string, string>>) => RichCommand | null;
     panel?: NonNullable<import("<package>").RichControlPresentation<ActionContext<P>>["panel"]>;
     attach?: NonNullable<import("<package>").RichControlPresentation<ActionContext<P>>["attach"]>;
+    preview?: NonNullable<import("<package>").RichControlPresentation<ActionContext<P>>["preview"]>;
     open?: () => void;
 }
 ```
@@ -19816,7 +19840,9 @@ function createRichSharedToolbarV5<P extends SharedSelectionPolicy = "original">
 ### createRichSharedToolbarV6
 
 ```ts
-function createRichSharedToolbarV6<P extends SharedSelectionPolicy = "original">(core: SharedRichEditor<P>, presentation: RichInlinePresentation): readonly SharedToolbarControl<P>[];
+function createRichSharedToolbarV6<P extends SharedSelectionPolicy = "original">(core: SharedRichEditor<P>, presentation: RichInlinePresentation, options?: {
+    readonly embeds?: RichEmbedHost;
+}): readonly SharedToolbarControl<P>[];
 ```
 
 ### createRichSlashCommands
@@ -19846,7 +19872,9 @@ function createRichToolbarV5<P extends RichSelectionPolicy = "original">(core: R
 ### createRichToolbarV6
 
 ```ts
-function createRichToolbarV6<P extends RichSelectionPolicy = "original">(core: RichCoreEditor<P>, presentation: RichInlinePresentation): readonly ToolbarControl<P>[];
+function createRichToolbarV6<P extends RichSelectionPolicy = "original">(core: RichCoreEditor<P>, presentation: RichInlinePresentation, options?: {
+    readonly embeds?: RichEmbedHost;
+}): readonly ToolbarControl<P>[];
 ```
 
 ### createSelectionRichToolbarV1
@@ -19974,6 +20002,8 @@ function createSharedSourceViewControl<P extends SharedSelectionPolicy = "docume
 ```ts
 function createSharedStructureControlsV4<P extends SharedSelectionPolicy = "original">(core: {
     supportsSharedStructureV4(): boolean;
+}, options?: {
+    readonly embeds?: RichEmbedHost;
 }): readonly SharedToolbarControl<P>[];
 ```
 
@@ -25317,6 +25347,7 @@ interface RichControlPresentation<C> {
     readonly read?: (context: C) => RichToolbarReading;
     readonly value?: (context: C) => string;
     readonly panel?: (body: HTMLElement, port: RichControlPanelPort) => void;
+    readonly preview?: (values: Readonly<Record<string, string>>, target: HTMLElement) => void;
     readonly attach?: (port: RichControlAttachPort) => void;
 }
 ```
@@ -25487,6 +25518,7 @@ interface RichEmbedHost {
     }) => string | undefined;
     readonly math?: (source: string, target: HTMLElement) => boolean | void | Promise<boolean | void>;
     readonly mermaid?: (source: string, target: HTMLElement) => boolean | void | Promise<boolean | void>;
+    readonly inlineMath?: (source: string, target: HTMLElement) => boolean | void | Promise<boolean | void>;
     readonly html?: boolean;
 }
 ```

@@ -21,6 +21,26 @@ impl RichLocalSession {
         self.check(snapshot)?;
         self.require_writable()?;
         let inserted = clipboard.text_fragment(&self.context)?;
+        // V6 inline exceptions: a paste at or inside a span the restricted policy names
+        // joins that span (copies never carry the mark), exactly like typing there.
+        let inserted = match target {
+            RichSelectionKind::TextRange { .. } if self.restricted.is_some() => {
+                let selection = crate::rich_content::RichSelection::try_new(
+                    &self.state.document,
+                    target.clone(),
+                )?;
+                let RichSelectionKind::TextRange { anchor, focus } = selection.kind() else {
+                    return Err(crate::rich_content::actions::RichActionError::SelectionKind.into());
+                };
+                let (start, _) = crate::rich_content::actions::replace_text_range::ordered(
+                    &self.state.document,
+                    anchor,
+                    focus,
+                )?;
+                self.inward_range_fragment(start, &inserted)
+            }
+            _ => inserted,
+        };
         self.replace_general_range_text(snapshot, target, &inserted, empty)
     }
 }

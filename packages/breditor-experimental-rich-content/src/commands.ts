@@ -168,6 +168,8 @@ export type RichCommand =
  /** Rich V4 only: replace one text range inside a paragraph or heading (normally the typed
   * `@query` trigger) by one mention plus a plain space, in one history group (one Undo step). */
  |{kind:"insertMention";data:{selection:Extract<RichSelection,{kind:"text"}>;mention:import("./mention.js").RichMention}}
+ /** Rich V6 slice 12c: replace a text range (or a selected formula) by one inline math unit. */
+ |{kind:"insertInlineMath";data:{selection:Extract<RichSelection,{kind:"text"}>;source:string}}
  /** Remove one typed trigger range (a nonempty same-block range in a paragraph, heading or section
   * summary), then run one allowlisted command (`RichTriggerCompositeKind`) against the post-removal
   * document, as ONE native history unit. Requires `supportsTriggerComposite()`. */
