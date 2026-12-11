@@ -496,7 +496,9 @@ Implemented (12b, host renderers and authoring):
   `createMermaidDiagramRenderer(mermaid, options?)` turn an engine the host
   already ships into a `RichEmbedHost.math` / `.mermaid` renderer. Breditor
   never bundles or loads either engine. Math always runs with `trust: false`
-  (no `\href`, `\url`, `\includegraphics` or HTML extensions),
+  (no `\href`, `\url`, `\includegraphics` or HTML extensions; real KaTeX then
+  draws each such command as its name in the error colour, never as a link or
+  image),
   `throwOnError: true`, `maxSize: 20` and `maxExpand: 500`, with a fresh copy of
   the host macros per formula (so `\gdef` cannot leak between formulas), and
   `output: "htmlAndMathml"` by default for assistive technology. Mermaid is
@@ -527,6 +529,13 @@ Implemented (12b, host renderers and authoring):
   decoded diagram images, no SVG script, source kept for a failed formula,
   diagram or undecodable diagram image, previews before insertion, double-click
   and Enter opening the right control without editing the document).
+  `experiments/rich-browser/embed-renderers-real-v6.spec.mjs` runs the adapters
+  against the real KaTeX 0.19.1 and Mermaid 12.3.0 (pinned root
+  devDependencies, never shipped; see
+  [Development dependency review](DEV_DEPENDENCY_REVIEW.md)) under the same
+  policy: MathML output, host macros, untrusted commands inert, `\gdef` not
+  leaking between formulas, a strict diagram decoded as a `blob:` image whose
+  `click` links never run, and a syntax error keeping the source.
 
 Implemented (12c, inline math behaviour):
 
