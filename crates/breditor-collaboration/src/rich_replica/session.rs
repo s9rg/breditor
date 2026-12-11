@@ -395,6 +395,9 @@ impl RichReplica {
         }
         let canonical = codec.encode(document.document()).map_err(contract)?;
         let undo = UndoManager::new(doc.inner());
+        // Keep the exact last closed native group as a witness so a joining typing stage can reopen
+        // it on a live fork. Grouping itself is unchanged and no operation or history item is made.
+        undo.enable_staging_group_tracking();
         // Only semantic group_start/group_end boundaries own history. Zero is
         // not "disabled" in the pinned engine: a backwards wall-clock delta
         // still satisfies delta < 0 and merges two separate authored groups.
@@ -1084,10 +1087,15 @@ impl RichReplica {
         self.staged_for_typing(false)
     }
     fn staged_for_typing(&self, leave_open: bool) -> Result<Self, Error> {
-        // Ordinary closed stages can fork actual native history too. Original
-        // natural-group reopening still needs its untracked semantic replay.
+        // Ordinary closed stages can fork actual native history too.
         if self.segmented.is_some() || !leave_open {
             return self.fork_live_owner(leave_open);
+        }
+        // Joining an ordinary owner's typing group reopens its exact tracked last group on a live
+        // fork, as segmented owners do. A group without a matching witness keeps the complete
+        // semantic replay path below, which also stays the cold-recovery oracle.
+        if let Ok(candidate) = self.fork_live_owner(true) {
+            return Ok(candidate);
         }
         let mut candidate = Self::from_segmented_journal_cached(
             self.codec.clone(),

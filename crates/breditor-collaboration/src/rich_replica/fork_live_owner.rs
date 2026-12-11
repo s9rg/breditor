@@ -21,7 +21,7 @@ impl RichReplica {
             doc.import(bytes)?;
         }
         if doc.state_vv() != self.doc.state_vv() || doc.oplog_vv() != self.doc.oplog_vv() {
-            return Err(Error::Contract("segmented staging changed retained causal state"));
+            return Err(Error::Contract("live staging changed retained causal state"));
         }
         let metadata = history_metadata::connect(&undo);
         *metadata.lock() = self.metadata.lock().clone();
@@ -72,7 +72,7 @@ impl RichReplica {
         // the separate complete native replay path, providing an independent regression oracle.
         candidate.validate_adoption()?;
         if candidate.document_json() != self.document_json() {
-            return Err(Error::Contract("segmented native staging projection differs"));
+            return Err(Error::Contract("live native staging projection differs"));
         }
         Ok(candidate)
     }
