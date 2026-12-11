@@ -33,7 +33,9 @@ struct DeleteRecord {
     paragraph: String,
 }
 
-fn fields(value: &serde_json::Map<String, serde_json::Value>) -> Result<RichEmbedFields, BreditorError> {
+fn fields(
+    value: &serde_json::Map<String, serde_json::Value>,
+) -> Result<RichEmbedFields, BreditorError> {
     RichEmbedFields::try_from_json(value).map_err(|value| {
         error::session(&breditor_core::rich_content::RichLocalSessionError::Action(value.into()))
     })
@@ -59,7 +61,9 @@ pub(super) fn set(
 ) -> Result<RichLocalOutcome, BreditorError> {
     let record: SetRecord = decode(input)?;
     let block = checked(BlockId::try_new(record.block))?;
-    owner.set_embed(observation, &block, &fields(&record.fields)?).map_err(|value| error::session(&value))
+    owner
+        .set_embed(observation, &block, &fields(&record.fields)?)
+        .map_err(|value| error::session(&value))
 }
 
 pub(super) fn delete(

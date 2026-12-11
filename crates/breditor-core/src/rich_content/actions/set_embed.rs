@@ -37,6 +37,10 @@ impl SetEmbed {
         context: &EditorContext,
         document: &RichDocument,
     ) -> Result<Option<RichEdit>, RichActionError> {
-        self.patch.edit(context, document, RichAction::SetEmbed(Self { patch: self.patch.inverse() }))
+        self.patch.edit(
+            context,
+            document,
+            RichAction::SetEmbed(Self { patch: self.patch.inverse() }),
+        )
     }
 }

@@ -84,7 +84,8 @@ impl RichLocalSession {
         ) {
             return self.delete_atom(snapshot, paragraph, FlowMove::After);
         }
-        let path = document.block_path(block).ok_or(RichActionError::from(RichEmbedError::Target))?;
+        let path =
+            document.block_path(block).ok_or(RichActionError::from(RichEmbedError::Target))?;
         let sole = path
             .parent()
             .and_then(|parent| document.document().node_at(&parent).ok())

@@ -66,7 +66,7 @@ fn v6_admits_whole_inline_math_units_and_v5_refuses_the_format() -> Result {
         run(" twice ", &[]),
         // Two adjacent equal units, the second half bold: still whole copies.
         run("x^2x", &[math("x^2")]),
-        run("^2", &[bold.clone(), math("x^2")]),
+        run("^2", &[math("x^2"), bold.clone()]),
     ]);
     admit(&v6, &good)?;
     assert!(admit(&v5, &good).is_err(), "V5 declares no inline math format");
@@ -80,7 +80,12 @@ fn v6_admits_whole_inline_math_units_and_v5_refuses_the_format() -> Result {
         root(vec![run("a\u{7}", &[math("a\u{7}")])]),
         root(vec![run(&"x".repeat(1025), &[math(&"x".repeat(1025))])]),
         // A second property or a missing source.
-        root(vec![run("x", &[json!({"type":"breditor/inline-math","properties":{"breditor/math-source":"x","breditor/title":"t"}})])]),
+        root(vec![run(
+            "x",
+            &[
+                json!({"type":"breditor/inline-math","properties":{"breditor/math-source":"x","breditor/title":"t"}}),
+            ],
+        )]),
         root(vec![run("x", &[json!({"type":"breditor/inline-math","properties":{}})])]),
     ] {
         assert!(admit(&v6, &bad).is_err(), "{bad}");
@@ -93,23 +98,18 @@ fn v6_admits_whole_inline_math_units_and_v5_refuses_the_format() -> Result {
 #[test]
 fn selections_snap_out_of_inline_math_like_mentions() -> Result {
     let c = context(6)?;
-    let document = admit(&c, &root(vec![run("ab", &[]), run("x^2", &[math("x^2")]), run("cd", &[])]))?;
+    let document =
+        admit(&c, &root(vec![run("ab", &[]), run("x^2", &[math("x^2")]), run("cd", &[])]))?;
     // A caret inside the unit moves to its nearest edge; a range expands outward.
     let caret = RichSelection::try_new(
         &document,
         RichSelectionKind::TextRange { anchor: point(3)?, focus: point(3)? },
     )?;
-    assert_eq!(
-        caret.kind(),
-        &RichSelectionKind::TextRange { anchor: point(2)?, focus: point(2)? }
-    );
+    assert_eq!(caret.kind(), &RichSelectionKind::TextRange { anchor: point(2)?, focus: point(2)? });
     let range = RichSelection::try_new(
         &document,
         RichSelectionKind::TextRange { anchor: point(1)?, focus: point(4)? },
     )?;
-    assert_eq!(
-        range.kind(),
-        &RichSelectionKind::TextRange { anchor: point(1)?, focus: point(5)? }
-    );
+    assert_eq!(range.kind(), &RichSelectionKind::TextRange { anchor: point(1)?, focus: point(5)? });
     Ok(())
 }

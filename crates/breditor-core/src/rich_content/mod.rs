@@ -21,6 +21,7 @@ mod collapse_document_selection;
 pub(crate) mod details;
 pub(crate) mod document_title;
 mod drafts;
+pub(crate) mod embed;
 mod export;
 mod flow_position;
 mod footnote_v1;
@@ -31,6 +32,7 @@ mod image_binding;
 mod image_draft;
 pub(crate) mod image_link;
 mod inline_format_state;
+pub(crate) mod inline_math;
 mod input_rules;
 mod limits;
 mod list_draft;
@@ -61,8 +63,6 @@ pub(crate) mod skip_item;
 mod standard_inline_v1;
 mod standard_inline_value_policy_v1;
 mod standard_script_state_v1;
-pub(crate) mod embed;
-pub(crate) mod inline_math;
 mod structural_drafts;
 pub(crate) mod table_caption;
 mod table_draft;
@@ -110,6 +110,13 @@ pub use document_title::{
     RichDocumentTitleError,
 };
 pub use drafts::{RichBlockDraft, RichDraftError, TableCellDraft, TableColumnDraft, TableRowDraft};
+pub use embed::{
+    RICH_EMBED_KIND, RICH_EMBED_MATH_BYTES, RICH_EMBED_MAX_START, RICH_EMBED_SOURCE_BYTES,
+    RICH_EMBED_TITLE_BYTES, RICH_EMBED_URL_BYTES, RichEmbedError, RichEmbedFields, RichEmbedKind,
+    html_snippet as rich_embed_html_snippet, iframe_url_admitted as rich_embed_iframe_url_admitted,
+    provider_id_admitted as rich_embed_provider_id_admitted,
+    provider_url as rich_embed_provider_url,
+};
 pub use export::{
     ImageUrls as RichExportImageUrls, RICH_EXPORT_HTML_CONTRACT, RICH_EXPORT_MARKDOWN_CONTRACT,
     RichExportErrorCode, RichExportFailure, RichExportLoss, RichExportLossEffect,
@@ -129,6 +136,10 @@ pub use image_link::{
 };
 pub use inline_format_state::{
     RichInlineFormatState, RichInlineFormatStateError, inspect_inline_format,
+};
+pub use inline_math::{
+    RICH_INLINE_MATH_FORMAT, RICH_INLINE_MATH_SOURCE_BYTES, RICH_INLINE_MATH_SOURCE_PROPERTY,
+    inline_math_source_admitted as rich_inline_math_source_admitted,
 };
 pub use input_rules::{
     RICH_INPUT_RULE_MAX_RUNS, RICH_INPUT_RULE_WINDOW_UTF16, RICH_MARKDOWN_INLINE_DELIMITERS,
@@ -217,16 +228,6 @@ pub use standard_script_state_v1::{StandardScriptStateV1, inspect_standard_scrip
 pub use structural_drafts::{RichTaskItemDraft, RichTaskListDraft};
 pub use table_caption::RichTableCaptionError;
 pub use table_draft::TableDraft;
-pub use inline_math::{
-    RICH_INLINE_MATH_FORMAT, RICH_INLINE_MATH_SOURCE_BYTES, RICH_INLINE_MATH_SOURCE_PROPERTY,
-    inline_math_source_admitted as rich_inline_math_source_admitted,
-};
-pub use embed::{
-    RICH_EMBED_KIND, RICH_EMBED_MATH_BYTES, RICH_EMBED_MAX_START, RICH_EMBED_SOURCE_BYTES,
-    RICH_EMBED_TITLE_BYTES, RICH_EMBED_URL_BYTES, RichEmbedError, RichEmbedFields, RichEmbedKind,
-    html_snippet as rich_embed_html_snippet, iframe_url_admitted as rich_embed_iframe_url_admitted,
-    provider_id_admitted as rich_embed_provider_id_admitted, provider_url as rich_embed_provider_url,
-};
 pub use table_of_contents::{
     RICH_TABLE_OF_CONTENTS_KIND, RICH_TABLE_OF_CONTENTS_LABEL_BYTES,
     RICH_TABLE_OF_CONTENTS_MAX_ENTRIES, RichTableOfContentsEntry, RichTableOfContentsError,

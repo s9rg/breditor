@@ -13,10 +13,8 @@ use breditor_core::{
     rich_content::{
         BlockId, RichDocument, RichEmbedError, RichEmbedFields, RichEmbedKind, RichExportOptions,
         RichFlowParent, RichFlowPosition, RichLocalOutcome, RichLocalSession, RichSelectionKind,
-        RichTextPoint,
-        actions::RichActionError,
-        export_rich_html, export_rich_html_with_images, export_rich_markdown,
-        inspect_rich_asset_references, standard_inline_extension_v1,
+        RichTextPoint, actions::RichActionError, export_rich_html, export_rich_html_with_images,
+        export_rich_markdown, inspect_rich_asset_references, standard_inline_extension_v1,
     },
     schema::{CompiledSchema, DocumentLimits, SchemaId, SchemaVersion},
     session::HistoryCapacity,
@@ -56,8 +54,10 @@ fn encode(c: &EditorContext, d: &RichDocument) -> Result<Value> {
 }
 fn embed(id: &str, fields: Value) -> Value {
     let mut node = fixture::element("embed", id, vec![]);
-    for (name, value) in fields.as_object().into_iter().flatten() {
-        node["properties"][format!("breditor/{name}")] = value.clone();
+    if let Value::Object(fields) = fields {
+        for (name, value) in fields {
+            node["properties"][format!("breditor/{name}")] = value;
+        }
     }
     node
 }
@@ -72,7 +72,8 @@ fn caret(block: &str) -> Result<RichSelectionKind> {
     Ok(RichSelectionKind::TextRange { anchor: point.clone(), focus: point })
 }
 fn fields(value: Value) -> Result<RichEmbedFields> {
-    Ok(RichEmbedFields::try_from_json(value.as_object().ok_or("object")?)?)
+    let Value::Object(map) = value else { return Err("object".into()) };
+    Ok(RichEmbedFields::try_from_json(&map)?)
 }
 fn valid() -> Vec<Value> {
     vec![
@@ -142,7 +143,11 @@ fn noncanonical_or_unsafe_data_is_refused() -> Result {
             admit(&v6, &root(vec![embed("e", bad.clone()), fixture::paragraph("p", "")])).is_err(),
             "{bad}"
         );
-        assert_eq!(fields(bad.clone()).err().map(|e| e.to_string()), Some(RichEmbedError::Value.to_string()), "{bad}");
+        assert_eq!(
+            fields(bad.clone()).err().map(|e| e.to_string()),
+            Some(RichEmbedError::Value.to_string()),
+            "{bad}"
+        );
     }
     let mut with_child = embed("e", valid()[8].clone());
     with_child["children"] = json!([{"kind":"text","text":"x","formats":[]}]);
@@ -172,7 +177,10 @@ fn insert_set_and_delete_are_one_history_group_each_and_restore_exactly() -> Res
     );
     assert_eq!(a.undo_depth(), 1);
     let stored = encode(&c, a.state().document())?;
-    assert_eq!(stored["children"][1]["children"][0]["properties"]["breditor/provider-id"], "dQw4w9WgXcQ");
+    assert_eq!(
+        stored["children"][1]["children"][0]["properties"]["breditor/provider-id"],
+        "dQw4w9WgXcQ"
+    );
     assert_eq!(a.state().document().embed_fields(&BlockId::try_new("v")?)?, video);
     // Changing options is one more group; Undo restores the earlier options exactly.
     let mut changed = valid()[0].clone();
@@ -180,7 +188,10 @@ fn insert_set_and_delete_are_one_history_group_each_and_restore_exactly() -> Res
     changed.as_object_mut().ok_or("o")?.remove("privacy");
     a.set_embed(&a.snapshot(), &BlockId::try_new("v")?, &fields(changed)?)?;
     assert_eq!(a.undo_depth(), 2);
-    assert_eq!(encode(&c, a.state().document())?["children"][1]["children"][0]["properties"]["breditor/start"], 75);
+    assert_eq!(
+        encode(&c, a.state().document())?["children"][1]["children"][0]["properties"]["breditor/start"],
+        75
+    );
     let codec = RichSessionJsonCodec::new(c.clone());
     let mut b = codec.decode(&codec.encode(&a)?)?;
     b.undo(&b.snapshot())?;
@@ -192,10 +203,8 @@ fn insert_set_and_delete_are_one_history_group_each_and_restore_exactly() -> Res
     a.undo(&a.snapshot())?;
     assert!(a.state().document().is_embed(&BlockId::try_new("v")?));
     // A non-embed target is refused atomically.
-    let error = a
-        .set_embed(&a.snapshot(), &BlockId::try_new("p")?, &video)
-        .err()
-        .ok_or("refused")?;
+    let error =
+        a.set_embed(&a.snapshot(), &BlockId::try_new("p")?, &video).err().ok_or("refused")?;
     assert!(
         matches!(
             error,
@@ -231,15 +240,19 @@ fn exports_write_links_media_code_and_the_snippet_and_report_media_assets() -> R
         assert!(value.contains(expected), "{expected}\n{value}");
     }
     assert!(html.losses.iter().any(|loss| loss.code == "media-reference" && loss.count == 4));
-    let resolved = export_rich_html_with_images(&raw, RichExportOptions::default(), &|asset, _| {
-        Some(format!("https://cdn.example/{asset}"))
-    })?;
+    let resolved =
+        export_rich_html_with_images(&raw, RichExportOptions::default(), &|asset, _| {
+            Some(format!("https://cdn.example/{asset}"))
+        })?;
     assert!(resolved.value.contains(r#"controls src="https://cdn.example/clip" poster="https://cdn.example/poster"><track kind="captions" srclang="en" src="https://cdn.example/vtt"></video>"#), "{}", resolved.value);
     assert!(!resolved.losses.iter().any(|loss| loss.code == "media-reference"));
     let markdown = export_rich_markdown(&raw, RichExportOptions::default())?.value;
     assert!(markdown.contains("```math\n\\frac{1}{2}\n```"), "{markdown}");
     assert!(markdown.contains("```mermaid\nflowchart LR\n  A --> B\n```"), "{markdown}");
-    let document = admit(&c, &root(valid().into_iter().enumerate().map(|(i, v)| embed(&format!("e{i}"), v)).collect()))?;
+    let document = admit(
+        &c,
+        &root(valid().into_iter().enumerate().map(|(i, v)| embed(&format!("e{i}"), v)).collect()),
+    )?;
     let assets: Vec<_> = inspect_rich_asset_references(&document)?
         .into_iter()
         .map(|reference| reference.asset().as_str().to_owned())

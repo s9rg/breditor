@@ -1,4 +1,4 @@
-//! Rich V6 inline math (docs/RICH_LANGUAGE_V6.md slice 12): stored grammar.
+//! Rich V6 inline math (`docs/RICH_LANGUAGE_V6.md` slice 12): stored grammar.
 //!
 //! Inline math is one native valued inline format, `breditor/inline-math`, over the exact text of
 //! its LaTeX source (its one required property, `breditor/math-source`). Like a mention it is an
@@ -47,5 +47,7 @@ pub(crate) fn source(format: &Format) -> Option<&str> {
 
 /// Per-format value law (the declared contract supplies presence and byte bounds).
 pub(crate) fn validate_format(format: &Format) -> Result<(), &'static str> {
-    source(format).map(|_| ()).ok_or("inline math source is not a nonblank single-line bounded string")
+    source(format)
+        .map(|_| ())
+        .ok_or("inline math source is not a nonblank single-line bounded string")
 }

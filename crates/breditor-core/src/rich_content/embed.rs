@@ -4,7 +4,7 @@
 //! closed `embed-kind` says what it stores, and it stores only canonical data:
 //!
 //! - `video`: either a provider reference (`provider` youtube/vimeo/twitch, `provider-media`,
-//!   a canonical `provider-id`, an optional `start` in seconds and, for YouTube only, `privacy`)
+//!   a canonical `provider-id`, an optional `start` in seconds and, for `youtube` only, `privacy`)
 //!   or a media asset binding (`asset-id`/`asset-generation`, an optional poster binding and an
 //!   optional caption-track binding with its language); optional paired `width`/`height`.
 //! - `audio`: a media asset binding.
@@ -128,9 +128,7 @@ pub(crate) fn supports_kind(kind: &str) -> bool {
 
 /// The V6 language declares the embed properties on embeds.
 pub(crate) fn allows_property(kind: &str, name: &QualifiedName) -> bool {
-    supports_kind(kind)
-        && name.namespace() == "breditor"
-        && PROPERTIES.contains(&name.local_name())
+    supports_kind(kind) && name.namespace() == "breditor" && PROPERTIES.contains(&name.local_name())
 }
 
 /// Complete-tree value law for one embed.
@@ -144,12 +142,17 @@ fn string<'a>(node: &'a ElementNode, local: &str) -> Result<Option<&'a str>, Ric
         .transpose()
 }
 
-fn integer(node: &ElementNode, local: &str, min: i64, max: i64) -> Result<Option<i64>, RichEmbedError> {
+fn integer(
+    node: &ElementNode,
+    local: &str,
+    min: i64,
+    max: i64,
+) -> Result<Option<i64>, RichEmbedError> {
     super::ast_properties::property(node, local)
         .map(|value| {
             value
                 .as_integer()
-                .map(|value| value.get())
+                .map(crate::document::PropertyInteger::get)
                 .filter(|value| (min..=max).contains(value))
                 .ok_or(RichEmbedError::Value)
         })
@@ -175,10 +178,14 @@ pub fn provider_id_admitted(provider: &str, media: &str, id: &str) -> bool {
     match (provider, media) {
         ("youtube", "video") => id.len() == 11 && id.chars().all(word),
         ("vimeo", "video") => {
-            (1..=12).contains(&id.len()) && id.chars().all(|c| c.is_ascii_digit()) && !id.starts_with('0')
+            (1..=12).contains(&id.len())
+                && id.chars().all(|c| c.is_ascii_digit())
+                && !id.starts_with('0')
         }
         ("twitch", "video") => {
-            (1..=12).contains(&id.len()) && id.chars().all(|c| c.is_ascii_digit()) && !id.starts_with('0')
+            (1..=12).contains(&id.len())
+                && id.chars().all(|c| c.is_ascii_digit())
+                && !id.starts_with('0')
         }
         ("twitch", "clip") => (1..=100).contains(&id.len()) && id.chars().all(word),
         ("twitch", "channel") => {
@@ -213,7 +220,7 @@ fn size(node: &ElementNode) -> Result<(), RichEmbedError> {
 
 /// Only `allowed` (plus `embed-kind`, `title` and `block-id`) may be present.
 fn only(node: &ElementNode, allowed: &[&str]) -> Result<(), RichEmbedError> {
-    for (name, _) in node.properties().iter() {
+    for (name, _) in node.properties() {
         let local = name.local_name();
         if !matches!(local, "block-id" | "embed-kind" | "title") && !allowed.contains(&local) {
             return Err(RichEmbedError::Value);
@@ -235,7 +242,18 @@ pub(crate) fn check(node: &ElementNode) -> Result<RichEmbedKind, RichEmbedError>
     match kind {
         RichEmbedKind::Video => {
             if let Some(provider) = string(node, "provider")? {
-                only(node, &["provider", "provider-media", "provider-id", "start", "privacy", "width", "height"])?;
+                only(
+                    node,
+                    &[
+                        "provider",
+                        "provider-media",
+                        "provider-id",
+                        "start",
+                        "privacy",
+                        "width",
+                        "height",
+                    ],
+                )?;
                 let media = string(node, "provider-media")?.ok_or(RichEmbedError::Value)?;
                 let id = string(node, "provider-id")?.ok_or(RichEmbedError::Value)?;
                 if !provider_id_admitted(provider, media, id) {
@@ -292,9 +310,14 @@ pub(crate) fn check(node: &ElementNode) -> Result<RichEmbedKind, RichEmbedError>
         RichEmbedKind::Math | RichEmbedKind::Mermaid | RichEmbedKind::Html => {
             only(node, &["source"])?;
             let text = string(node, "source")?.ok_or(RichEmbedError::Value)?;
-            let bytes =
-                if kind == RichEmbedKind::Math { RICH_EMBED_MATH_BYTES } else { RICH_EMBED_SOURCE_BYTES };
-            if !source(text, bytes) || (kind == RichEmbedKind::Html && !html_snippet::admitted(text)) {
+            let bytes = if kind == RichEmbedKind::Math {
+                RICH_EMBED_MATH_BYTES
+            } else {
+                RICH_EMBED_SOURCE_BYTES
+            };
+            if !source(text, bytes)
+                || (kind == RichEmbedKind::Html && !html_snippet::admitted(text))
+            {
                 return Err(RichEmbedError::Value);
             }
             Ok(())
@@ -350,11 +373,60 @@ fn twitch_time(seconds: i64) -> String {
 pub mod html_snippet {
     /// Allow-listed elements.
     pub const ELEMENTS: &[&str] = &[
-        "a", "abbr", "article", "aside", "b", "blockquote", "br", "caption", "cite", "code", "dd",
-        "del", "div", "dl", "dt", "em", "figcaption", "figure", "footer", "h1", "h2", "h3", "h4",
-        "h5", "h6", "header", "hr", "i", "ins", "kbd", "li", "mark", "ol", "p", "pre", "q", "s",
-        "samp", "section", "small", "span", "strong", "sub", "sup", "table", "tbody", "td", "tfoot",
-        "th", "thead", "tr", "u", "ul", "var",
+        "a",
+        "abbr",
+        "article",
+        "aside",
+        "b",
+        "blockquote",
+        "br",
+        "caption",
+        "cite",
+        "code",
+        "dd",
+        "del",
+        "div",
+        "dl",
+        "dt",
+        "em",
+        "figcaption",
+        "figure",
+        "footer",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "header",
+        "hr",
+        "i",
+        "ins",
+        "kbd",
+        "li",
+        "mark",
+        "ol",
+        "p",
+        "pre",
+        "q",
+        "s",
+        "samp",
+        "section",
+        "small",
+        "span",
+        "strong",
+        "sub",
+        "sup",
+        "table",
+        "tbody",
+        "td",
+        "tfoot",
+        "th",
+        "thead",
+        "tr",
+        "u",
+        "ul",
+        "var",
     ];
     const VOID: &[&str] = &["br", "hr"];
     const DEPTH: usize = 64;
@@ -416,7 +488,7 @@ pub mod html_snippet {
 
     /// Parse `name( attr="value")*>`; returns the element name and the rest after `>`.
     fn open_tag(input: &str) -> Option<(&str, &str)> {
-        let end = input.find(|c: char| c == ' ' || c == '>')?;
+        let end = input.find([' ', '>'])?;
         let name = &input[..end];
         let name = *ELEMENTS.iter().find(|element| **element == name)?;
         let mut rest = &input[end..];
@@ -533,7 +605,9 @@ impl RichEmbedFields {
                     serde_json::Value::Number(number) => PropertyValue::from_integer(
                         number
                             .as_i64()
-                            .and_then(|number| crate::document::PropertyInteger::try_new(number).ok())
+                            .and_then(|number| {
+                                crate::document::PropertyInteger::try_new(number).ok()
+                            })
                             .ok_or(RichEmbedError::Value)?,
                     ),
                     _ => return Err(RichEmbedError::Value),
@@ -564,7 +638,9 @@ impl RichEmbedFields {
                 } else if let Some(flag) = value.as_boolean() {
                     serde_json::Value::from(flag)
                 } else {
-                    serde_json::Value::from(value.as_integer().map_or(0, |value| value.get()))
+                    serde_json::Value::from(
+                        value.as_integer().map_or(0, crate::document::PropertyInteger::get),
+                    )
                 };
                 ((*name).to_owned(), value)
             })
@@ -579,7 +655,10 @@ impl RichEmbedFields {
                 .map(|(name, value)| (name.local_name().to_owned(), value.clone())),
         )
     }
-    fn node(entries: &[(&'static str, PropertyValue)], id: &str) -> Result<NodeRef, RichEmbedError> {
+    fn node(
+        entries: &[(&'static str, PropertyValue)],
+        id: &str,
+    ) -> Result<NodeRef, RichEmbedError> {
         let mut properties = vec![("block-id", PropertyValue::from_string(id))];
         properties.extend(entries.iter().cloned());
         super::drafts::element("embed", properties, vec![]).map_err(|_| RichEmbedError::Value)

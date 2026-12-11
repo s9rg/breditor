@@ -294,6 +294,13 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
     let v6_direction = v6.definition().inline_formats.get(&direction).ok_or("direction")?.clone();
     assert_eq!(v6_direction.revision.get(), 1);
     lookalike.inline_formats.insert(direction, v6_direction);
+    // Slice 12: one new format, inline math (one required source property).
+    let math = QualifiedName::try_new(crate::rich_content::RICH_INLINE_MATH_FORMAT)?;
+    assert!(!lookalike.inline_formats.contains_key(&math));
+    let v6_math = v6.definition().inline_formats.get(&math).ok_or("inline math")?.clone();
+    assert_eq!(v6_math.revision.get(), 1);
+    assert!(v6_math.property_contract.is_some());
+    lookalike.inline_formats.insert(math, v6_math);
     assert_eq!(lookalike.inline_formats, v6.definition().inline_formats);
     lookalike.rich_content_contract = Some(6);
     assert_eq!(fingerprint(&lookalike), v6.fingerprint());

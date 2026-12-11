@@ -115,10 +115,7 @@ impl RichBlockDraft {
     /// Admission (V6 only, flow positions) is deferred to the complete-tree proof.
     /// # Errors
     /// Rejects an internal AST construction invariant.
-    pub fn embed(
-        id: &BlockId,
-        fields: &super::RichEmbedFields,
-    ) -> Result<Self, RichDraftError> {
+    pub fn embed(id: &BlockId, fields: &super::RichEmbedFields) -> Result<Self, RichDraftError> {
         Ok(Self::from_node(fields.element(id).map_err(|_| RichDraftError::Invariant)?))
     }
 }

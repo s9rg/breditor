@@ -1,0 +1,118 @@
+import {test,expect} from "@playwright/test";
+// Rich V6 embeds and inline math over the actual Rust/Wasm owner (docs/RICH_LANGUAGE_V6.md slice 12a): the Media
+// embed control inserts one atomic block in one Undo step, the default presentation is inert (a link, never a
+// frame), an opted-in provider renders one sandboxed frame that survives unrelated edits, the HTML snippet control
+// stores only the sanitized subset, inline math shows its source as one unit, and V5 refuses both.
+test.beforeEach(async({page})=>{
+ await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
+ await page.evaluate(async()=>{
+  const api=await import("/rich.js");
+  const bootstrap=(formatVersion,version)=>JSON.stringify({format:"breditor/profile-bootstrap",formatVersion,schema:{name:"example/embeds",version},extensions:[]});
+  const math=source=>({type:"breditor/inline-math",properties:{"breditor/math-source":source}});
+  const runs=(...items)=>items.map(([text,formats=[]])=>({kind:"text",text,formats}));
+  const paragraph=(id,children)=>({kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":id},children});
+  const canonical=value=>Array.isArray(value)?value.map(canonical):value!==null&&typeof value==="object"?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
+  const root=(children)=>({kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children});
+  const plain=[paragraph("lead",runs(["Lead"])),paragraph("tail",runs(["Tail"]))];
+  const open=(profile,children=plain)=>{const binding=profile.descriptor();return profile.createEditor(JSON.stringify({format:"breditor/document",formatVersion:2,schema:binding.schema,schemaFingerprint:binding.schemaFingerprint,root:canonical(root(children))}));};
+  const profile=api.compileStandardRichProfileV6(window.rich.wasm,bootstrap(11,6)),presentation=api.createStandardRichInlinePresentationV1(profile.inlineCatalogJson(),undefined,2);
+  const errors=[],editors=[];
+  const mount=(core,options={})=>{const host=document.createElement("main");document.body.prepend(host);const editor=api.mountRichEditor(host,{core,inlinePresentation:presentation,toolbar:api.createRichToolbarV6(core,presentation),onError:error=>errors.push(String(error)),...options});editors.push(editor);return editor;};
+  const select=(block,offset=0)=>({kind:"setSelection",selection:{kind:"text",anchor:{block,offset:String(offset),affinity:"after"},focus:{block,offset:String(offset),affinity:"after"}}});
+  const children=core=>JSON.parse(core.documentJson()).root.children;
+  window.t={api,bootstrap,open,profile,presentation,mount,select,children,errors,math,runs,paragraph};
+ });
+});
+
+test("V6 reports embeds and V5 refuses the block and inline math",async({page})=>{
+ const result=await page.evaluate(()=>{const t=window.t,v5=t.api.compileStandardRichProfileV5(window.rich.wasm,t.bootstrap(10,5));
+  try{const core=t.open(t.profile),old=t.open(v5);let refused=false,mathRefused=false;
+   try{old.execute({kind:"insertEmbed",data:{position:{parent:{kind:"document"},before:null},block:"e",fields:{"embed-kind":"math",source:"x"}}});}catch{refused=true;}
+   try{t.open(v5,[t.paragraph("m",t.runs(["x",[t.math("x")]]))]).dispose();}catch{mathRefused=true;}
+   const out={v6:[core.supportsEmbeds(),t.profile.descriptor().embedVersion],v5:[old.supportsEmbeds(),v5.descriptor().embedVersion??null],refused,mathRefused};core.dispose();old.dispose();return out;}finally{v5.dispose();}});
+ expect(result).toEqual({v6:[true,1],v5:[false,null],refused:true,mathRefused:true});
+});
+
+test("the Media embed control inserts one inert embed in one Undo step and edits it in place",async({page})=>{
+ const depth=await page.evaluate(()=>{const t=window.t;t.core=t.open(t.profile);t.editor=t.mount(t.core);t.editor.execute(t.select("lead",2));return t.core.view().undoDepth;});
+ await page.locator('[data-rich-control="media-embed"] summary').click();
+ await page.locator('[data-rich-field="media-embed-url"]').fill("https://youtu.be/dQw4w9WgXcQ?t=42");
+ await page.locator('[data-rich-field="media-embed-title"]').fill("Talk");
+ await page.locator('[data-rich-action="media-embed"]').click();
+ const stored=await page.evaluate(()=>{const t=window.t;return {children:t.children(t.core).map(n=>n.type),embed:t.children(t.core)[1].properties,depth:t.core.view().undoDepth};});
+ expect(stored.children).toEqual(["breditor/paragraph","breditor/embed","breditor/paragraph"]);
+ expect(stored.embed).toMatchObject({"breditor/embed-kind":"video","breditor/provider":"youtube","breditor/provider-id":"dQw4w9WgXcQ","breditor/start":42,"breditor/title":"Talk"});
+ expect(stored.depth).toBe(depth+1);
+ // Inert by default: an atomic, non-editable figure with a plain link and no frame.
+ const embed=page.locator(".breditor-embed");
+ await expect(embed).toHaveAttribute("contenteditable","false");
+ await expect(embed.locator("iframe")).toHaveCount(0);
+ await expect(embed.locator("a")).toHaveAttribute("href","https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s");
+ // Edit the selected embed: same block, new title, one more Undo step.
+ const id=stored.embed["breditor/block-id"];
+ await page.evaluate(id=>{const t=window.t;t.editor.execute({kind:"setSelection",selection:{kind:"block",blocks:[id]}});},id).catch(async()=>{await embed.click();});
+ await page.locator('[data-rich-field="media-embed-title"]').fill("Keynote");
+ await page.locator('[data-rich-action="media-embed"]').click();
+ const edited=await page.evaluate(()=>{const t=window.t;return {ids:t.children(t.core).map(n=>n.properties["breditor/block-id"]),title:t.children(t.core)[1].properties["breditor/title"],depth:t.core.view().undoDepth};});
+ expect(edited).toEqual({ids:["lead",id,"tail"],title:"Keynote",depth:depth+2});
+ await page.evaluate(()=>{const t=window.t;t.editor.execute({kind:"undo"});t.editor.execute({kind:"undo"});});
+ expect(await page.evaluate(()=>window.t.children(window.t.core).map(n=>n.properties["breditor/block-id"]))).toEqual(["lead","tail"]);
+ expect(await page.evaluate(()=>window.t.errors)).toEqual([]);
+});
+
+test("an opted-in provider renders one sandboxed frame that unrelated edits never reload",async({page})=>{
+ await page.route(/youtube-nocookie\.com|youtube\.com/,route=>route.fulfill({status:200,contentType:"text/html",body:"<p>player</p>"}));
+ await page.evaluate(()=>{const t=window.t;
+  t.core=t.open(t.profile);t.core.execute({kind:"insertEmbed",data:{position:{parent:{kind:"document"},before:"tail"},block:"video",fields:{"embed-kind":"video",provider:"youtube","provider-media":"video","provider-id":"dQw4w9WgXcQ",privacy:true}}});
+  t.editor=t.mount(t.core,{embeds:{providers:["youtube"]}});});
+ const frame=page.locator(".breditor-embed iframe");
+ await expect(frame).toHaveCount(1);
+ await expect(frame).toHaveAttribute("src","https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
+ await expect(frame).toHaveAttribute("sandbox","allow-scripts allow-same-origin allow-presentation allow-popups");
+ await expect(frame).toHaveAttribute("referrerpolicy","strict-origin-when-cross-origin");
+ await page.evaluate(()=>{window.t.frame=document.querySelector(".breditor-embed iframe");});
+ await page.evaluate(()=>{const t=window.t;t.editor.execute(t.select("lead",4));t.editor.focus();});
+ await page.keyboard.type(" more");
+ await expect(page.locator('[data-rich-text="lead"]')).toHaveText("Lead more");
+ expect(await page.evaluate(()=>document.querySelector(".breditor-embed iframe")===window.t.frame)).toBe(true);
+ // A frame host never admits plain http or the page's own origin.
+ const refused=await page.evaluate(()=>{const t=window.t;const out=[];
+  for(const embeds of [{iframeOrigins:["http://example.com"]},{iframeOrigins:["https://example.com/path"]},{providers:["other"]}]){try{t.api.requireRichEmbedHost(embeds);out.push(false);}catch{out.push(true);}}
+  return out;});
+ expect(refused).toEqual([true,true,true]);
+ expect(await page.evaluate(()=>window.t.errors)).toEqual([]);
+});
+
+test("the HTML snippet control stores only the sanitized subset and renders it inert",async({page})=>{
+ await page.evaluate(()=>{const t=window.t;t.core=t.open(t.profile);t.editor=t.mount(t.core,{embeds:{html:true}});t.editor.execute(t.select("lead",4));window.fired=0;});
+ await page.locator('[data-rich-control="html-embed"] summary').click();
+ await page.locator('[data-rich-field="html-embed-source"]').fill(`<p onclick="window.fired++">Hi <b>there</b><img src=x onerror="window.fired++"><script>window.fired++</script><a href="javascript:window.fired++">x</a></p>`);
+ await page.locator('[data-rich-action="html-embed"]').click();
+ const source=await page.evaluate(()=>window.t.children(window.t.core)[1].properties["breditor/source"]);
+ expect(source).toBe("<p>Hi <b>there</b><a>x</a></p>");
+ const embed=page.locator(".breditor-embed");
+ await expect(embed.locator("b")).toHaveText("there");
+ expect(await embed.evaluate(element=>({scripts:element.querySelectorAll("script,img,iframe,[onclick],[onerror],[href^='javascript']").length}))).toEqual({scripts:0});
+ await embed.locator("a").click({force:true});
+ expect(await page.evaluate(()=>window.fired)).toBe(0);
+ // A forged stored source is refused by the native owner.
+ const forged=await page.evaluate(()=>{try{window.t.core.execute({kind:"insertEmbed",data:{position:{parent:{kind:"document"},before:null},block:"bad",fields:{"embed-kind":"html",source:"<script>x</script>"}}});return false;}catch{return true;}});
+ expect(forged).toBe(true);
+ expect(await page.evaluate(()=>window.t.errors)).toEqual([]);
+});
+
+test("inline math shows its source as one unit and the caret never stops inside it",async({page})=>{
+ await page.evaluate(()=>{const t=window.t;t.core=t.open(t.profile,[t.paragraph("m",t.runs(["Area "],["\\pi r^2",[t.math("\\pi r^2")]],[" ok"]))]);t.editor=t.mount(t.core);});
+ const math=page.locator(".breditor-inline-math");
+ await expect(math).toHaveCount(1);
+ await expect(math).toHaveText("\\pi r^2");
+ // A caret inside the unit snaps to its edge, and typing there never extends it.
+ const placed=await page.evaluate(()=>{const t=window.t;t.editor.execute(t.select("m",8));return t.core.view().selection.focus.offset;});
+ expect(["5","12"]).toContain(placed);
+ await page.evaluate(()=>window.t.editor.focus());
+ await page.keyboard.type("Z");
+ const stored=await page.evaluate(()=>JSON.parse(window.t.core.documentJson()).root.children[0].children.map(r=>[r.text,r.formats.map(f=>f.type)]));
+ expect(stored.find(([text])=>text.includes("\\pi"))).toEqual(["\\pi r^2",["breditor/inline-math"]]);
+ expect(stored.map(([text])=>text).join("")).toMatch(/^Area (Z\\pi r\^2|\\pi r\^2Z) ok$/);
+ expect(await page.evaluate(()=>window.t.errors)).toEqual([]);
+});

@@ -645,8 +645,13 @@ impl<'a> HtmlWriter<'a> {
                 else {
                     return fail(RichExportErrorCode::NativeAdmission);
                 };
-                let start = integer_in(node.property("start"), 1, crate::rich_content::RICH_EMBED_MAX_START);
-                let Some(url) = crate::rich_content::rich_embed_provider_url(provider, media, id, start)
+                let start = integer_in(
+                    node.property("start"),
+                    1,
+                    crate::rich_content::RICH_EMBED_MAX_START,
+                );
+                let Some(url) =
+                    crate::rich_content::rich_embed_provider_url(provider, media, id, start)
                 else {
                     return fail(RichExportErrorCode::NativeAdmission);
                 };
@@ -729,7 +734,9 @@ impl<'a> HtmlWriter<'a> {
                 format!("<figure{attributes}><a href=\"{}\">{}</a></figure>", a(url)?, t(title)?)
             }
             "math" | "mermaid" => {
-                let Some(text) = source()? else { return fail(RichExportErrorCode::NativeAdmission) };
+                let Some(text) = source()? else {
+                    return fail(RichExportErrorCode::NativeAdmission);
+                };
                 let language = if kind == "math" { "latex" } else { "mermaid" };
                 format!("<pre{attributes}><code class=\"language-{language}\">{text}</code></pre>")
             }
