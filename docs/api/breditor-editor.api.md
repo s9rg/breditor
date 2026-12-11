@@ -10324,7 +10324,8 @@ type SharedCommand = Op<"paste_flow_at_text", {
 }> | Op<"set_list_kind", {
     container: string;
     style: ListStyle;
-}> | Op<"indent_list_items", {
+}>
+ | Op<"indent_list_items", {
     container: string;
     first: string;
     last: string;
@@ -10332,6 +10333,7 @@ type SharedCommand = Op<"paste_flow_at_text", {
         block: string;
         style: ListStyle;
     } | null;
+    skip_item?: string;
 }> | Op<"outdent_list_items", {
     container: string;
     first: string;
@@ -15772,6 +15774,7 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsTextLanguage(): boolean;
     supportsMentions(): boolean;
     supportsMentionKinds(): boolean;
+    supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
     documentTitle(): string | null;
     supportsRubyAnnotations(): boolean;
@@ -16833,6 +16836,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     document_title_version?(): string;
     table_of_contents_version?(): string;
     embed_version?(): string;
+    skip_item_version?(): string;
     text_direction_version?(): string;
     set_details_open?(observation: unknown, block: string, open: boolean): boolean;
     bookmark_index_json?(observation: unknown): string;
@@ -26678,6 +26682,7 @@ type SharedProtocolBinding = {
     documentTitleVersion?: never;
     tableOfContentsVersion?: never;
     embedVersion?: never;
+    skipItemVersion?: never;
     textDirectionVersion?: never;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
@@ -26693,6 +26698,7 @@ type SharedProtocolBinding = {
     documentTitleVersion: 1;
     tableOfContentsVersion: 1;
     embedVersion: 1;
+    skipItemVersion: 1;
     textDirectionVersion: 1;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
