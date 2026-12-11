@@ -6,6 +6,15 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- HTML converters for extension marks: `createRichInterchange(owner,
+  {extensionMarks})` maps an extension inline format to `<span class>` with
+  one `data-*` attribute per typed property. Export writes the span instead of
+  the `unsupported-style` loss, and import restores the mark only when every
+  value fits the format's contract (otherwise the text stays plain with an
+  `unsupported-attribute` loss). Converters are checked against the owner's
+  inline catalog when the adapter is created; rich editors now report it
+  through `inlineCatalogJson()`.
+  [Extension SDK](docs/EXTENSION_SDK.md#html-converters-for-extension-marks)
 - Rich V6 custom block kinds: a host registers namespaced block kinds with a
   validated attribute schema and typed options
   (`setCustomBlockRegistry`, with per-kind option overrides that narrow what
