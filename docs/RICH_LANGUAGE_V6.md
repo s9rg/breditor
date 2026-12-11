@@ -77,7 +77,7 @@ commands and report its interchange values as losses, as they do today.
 | 9 | Inline editable exceptions | restricted-editing / `restricted-inline-exceptions` | implemented (local, shared, interchange) |
 | 10 | Running header, footer and page fields | pagination / `page-headers-footers-and-number-fields` | |
 | 11 | Contents block | table-of-contents / `movable-persisted-table-of-contents` | |
-| 12 | Embeds, media, math and diagrams | widgets-and-embeds / media, audio/video, math, diagram and Mermaid cases | 12a: the complete stored grammar (embed block and inline math), local, shared, interchange and inert rendering; 12b host renderers and authoring, 12c inline math behaviour follow |
+| 12 | Embeds, media, math and diagrams | widgets-and-embeds / media, audio/video, math, diagram and Mermaid cases | 12a: the complete stored grammar (embed block and inline math), local, shared, interchange and inert rendering; 12b: host math and Mermaid renderer adapters and authoring previews; 12c inline math behaviour follows |
 | 13 | Document title | editing-aids / `document-title-field` | implemented (local, shared, interchange, placeholder rendering); richer UI by the ui-sdk session |
 | 14 | Mention kinds and prefixes | mentions-slash / `mention-identity-trigger-and-output` | implemented (local, shared, interchange, prefixed feeds); richer UI by the ui-sdk session |
 | 16 | HTML comments | html-source-and-email / HTML comments | |
@@ -490,6 +490,44 @@ Implemented (12a, the block):
   in one `span.breditor-inline-math` per stretch, and HTML and Markdown export
   keep the source text with `unsupported-style` (`v6-inline-math` golden).
 
+Implemented (12b, host renderers and authoring):
+
+- `createKatexMathRenderer(katex, options?)` and
+  `createMermaidDiagramRenderer(mermaid, options?)` turn an engine the host
+  already ships into a `RichEmbedHost.math` / `.mermaid` renderer. Breditor
+  never bundles or loads either engine. Math always runs with `trust: false`
+  (no `\href`, `\url`, `\includegraphics` or HTML extensions),
+  `throwOnError: true`, `maxSize: 20` and `maxExpand: 500`, with a fresh copy of
+  the host macros per formula (so `\gdef` cannot leak between formulas), and
+  `output: "htmlAndMathml"` by default for assistive technology. Mermaid is
+  initialized once with `securityLevel: "strict"`, `startOnLoad: false` and
+  `htmlLabels: false` (global Mermaid configuration, so one adapter per
+  Mermaid instance), and its SVG is shown only as an `<img>` with a `blob:`
+  object URL (named by the embed's accessible label; allowed by the documented
+  `img-src 'self' blob:`), so a renderer bug can never run script or load
+  resources in the page. A failed render, or an image that cannot load, keeps
+  the source.
+- Authoring: the Equation, Diagram, HTML snippet and Media embed controls show a
+  live preview below their fields (a polite live region, refreshed 150 ms after
+  an edit, never changing the document): the formula or diagram through the
+  host renderer, the snippet after the embed sanitizer, or the recognized
+  provider, kind and start time (or page host) of a URL. Double-clicking an
+  embed, or Enter on a node-selected embed, opens the control of its kind
+  (provider videos and iframes open Media embed); Enter on a node selection had
+  no other effect. Local `createRichToolbarV6(core, presentation, {embeds})`,
+  shared `createRichSharedToolbarV6(core, presentation, {embeds})` and the
+  `@breditor/editor` local, document and shared sessions (their `embeds`
+  option, the same `RichEmbedHost` they render with) pass the host to the
+  controls. `RichControlPresentation.preview` is the generic hook.
+- Tests: `packages/breditor-experimental-rich-content/tests/embed_renderers_v6.test.ts`
+  (locked engine options, failure fallback, macro isolation, SVG only as an
+  image, sanitized snippet preview, activation per kind) and
+  `experiments/rich-browser/embed-renderers-v6.spec.mjs` (Chromium, Firefox and
+  WebKit over the Wasm owner, under `img-src 'self' blob:`: rendered math and
+  decoded diagram images, no SVG script, source kept for a failed formula,
+  diagram or undecodable diagram image, previews before insertion, double-click
+  and Enter opening the right control without editing the document).
+
 Security (12a):
 
 - One allowlist checker serves every feature that stores author HTML: Rust
@@ -513,7 +551,8 @@ Security (12a):
 - Admission, recognition and sanitizing never fetch: URLs are parsed, never
   requested, and HTML is parsed into an inert `template` (or parse5).
 - Core never runs a math engine or Mermaid. Host renderers do; a host Mermaid
-  renderer must use `securityLevel: "strict"`.
+  renderer must use `securityLevel: "strict"`. The 12b adapters enforce it (and
+  KaTeX `trust: false`) and show diagrams only as images.
 - Negative tests: `rich_embeds_v6.rs` (admission) and
   `packages/breditor-experimental-rich-content/tests/embed_v6.test.ts`
   (sanitizer, render re-sanitizing, frame allowlists, host option validation,

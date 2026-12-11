@@ -29,7 +29,7 @@ const strings:UiStrings={
  pasteLoss:"لُصق النص في {target}؛ فقدان التنسيق: {losses}.",
  controlApply:"تطبيق {label}",
  controlPanel:"تنسيق {label}",
- controlMixedHint:"قيم مختلطة: سيستبدل التطبيق هذا التنسيق بالكامل.",
+ controlMixedHint:"قيم مختلطة: سيستبدل التطبيق هذا التنسيق بالكامل.",controlPreview:"معاينة {label}",
  fieldChoose:"اختر…",
  fieldMixed:"مختلط",
  fieldMixedChoose:"مختلط — اختر…",

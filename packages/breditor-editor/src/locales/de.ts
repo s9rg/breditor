@@ -28,7 +28,7 @@ const strings:UiStrings={
  pasteLoss:"Text in {target} eingefügt; Formatierungsverlust: {losses}.",
  controlApply:"{label} anwenden",
  controlPanel:"Formatierung: {label}",
- controlMixedHint:"Gemischte Werte: Beim Anwenden wird dieses Format vollständig ersetzt.",
+ controlMixedHint:"Gemischte Werte: Beim Anwenden wird dieses Format vollständig ersetzt.",controlPreview:"Vorschau: {label}",
  fieldChoose:"Auswählen…",
  fieldMixed:"Gemischt",
  fieldMixedChoose:"Gemischt – auswählen…",

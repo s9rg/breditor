@@ -48,8 +48,8 @@ export function compileLocalLanguageProfile(runtime:Parameters<typeof compileSta
  return language===6?compileStandardRichProfileV6(runtime,bootstrapJson??profileBootstrapJsonV6):language===5?compileStandardRichProfileV5(runtime,bootstrapJson??profileBootstrapJsonV5):language===4?compileStandardRichProfileV4(runtime,bootstrapJson??profileBootstrapJsonV4):language===3?compileStandardLayoutRichProfileV3(runtime,bootstrapJson??layoutProfileBootstrapJsonV3):language===2?compileStandardStructuralRichProfileV2(runtime,bootstrapJson??structuralProfileBootstrapJsonV2):compileStandardRichProfileV1(runtime,bootstrapJson??standardProfileBootstrapJson);
 }
 /** The owner-bound stock toolbar of one explicit local rich language. */
-export function localLanguageToolbar<P extends "original"|"document-v1">(core:RichCoreEditor<P>,presentation:Parameters<typeof createStandardRichToolbarV1>[1],language:1|2|3|4|5|6):readonly ToolbarControl<P>[]{
- return language===6?createRichToolbarV6(core,presentation):language===5?createRichToolbarV5(core,presentation):language===4?createRichToolbarV4(core,presentation):language===3?createLayoutRichToolbarV3(core,presentation):language===2?createStructuralRichToolbarV2(core,presentation):createStandardRichToolbarV1(core,presentation);
+export function localLanguageToolbar<P extends "original"|"document-v1">(core:RichCoreEditor<P>,presentation:Parameters<typeof createStandardRichToolbarV1>[1],language:1|2|3|4|5|6,embeds?:RenderOptions["embeds"]):readonly ToolbarControl<P>[]{
+ return language===6?createRichToolbarV6(core,presentation,embeds?{embeds}:{}):language===5?createRichToolbarV5(core,presentation):language===4?createRichToolbarV4(core,presentation):language===3?createLayoutRichToolbarV3(core,presentation):language===2?createStructuralRichToolbarV2(core,presentation):createStandardRichToolbarV1(core,presentation);
 }
 /** Strict closed choice; an unknown future revision is never mapped to an older language. */
 export function checkLocalRichLanguage(value:unknown):asserts value is 1|2|3|4|5|6|undefined{
@@ -223,9 +223,9 @@ export async function openLocalEditor(options:LocalEditorOptions):Promise<LocalE
   if(restricted!==undefined){if(core.supportsRestrictedEditing?.()!==true||!core.setRestrictedEditing)throw Error("Use a matching native owner with restricted editing");core.setRestrictedEditing({editable:[...restricted.policy.editable]});}
   let mounted:RichDomEditor|undefined;
   const urlControl=imageUrl?richLocalImageUrlControl({...imageUrl,editor:()=>mounted,onError:error=>options.onError?.(error)}):undefined;
-  const standard=urlControl?Object.freeze([...localLanguageToolbar(core,presentation,language),urlControl.control]):localLanguageToolbar(core,presentation,language);
+  const standard=urlControl?Object.freeze([...localLanguageToolbar(core,presentation,language,options.embeds),urlControl.control]):localLanguageToolbar(core,presentation,language,options.embeds);
   const toolbar=options.toolbar?.(core,standard,presentation)??standard;
-  const render:RenderOptions={inlinePresentation:presentation,...(options.resolveAsset?{resolveAsset:options.resolveAsset}:{})};
+  const render:RenderOptions={inlinePresentation:presentation,...(options.resolveAsset?{resolveAsset:options.resolveAsset}:{}),...(options.embeds?{embeds:options.embeds}:{})};
   const {clipboardInterchange:factory,imageUrl:_imageUrl,...domOptions}=options,interchange=clipboardInterchangeOptions(factory,core);
   claim.assert();dom=mountRichEditor(options.host,{...domOptions,...interchange,core,...render,toolbar});mounted=dom;claim.assert();
   return new LocalEditorOwner(dom,claim.release,render,imageUrl&&urlControl?{...imageUrl,open:()=>urlControl.spec.open()}:undefined);
