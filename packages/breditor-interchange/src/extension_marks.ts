@@ -57,6 +57,7 @@ export function resolveExtensionMarks(converters:unknown,catalogJson:(()=>string
       if(typeof attribute!=="string")throw new TypeError(`${name}.attributes must map ${JSON.stringify(property.name)}`);
       if(!dataAttribute.test(attribute)||attribute.startsWith("data-breditor"))throw new TypeError(`${name}.attributes[${JSON.stringify(property.name)}] must be a data-* attribute outside data-breditor-*`);
       if(used.has(attribute))throw new TypeError(`${name}.attributes uses ${attribute} twice`);
+      if(!isRecord(property.valueType)||!["boolean","integer","string"].includes(property.valueType.kind as string))throw new TypeError(`${name}: ${format} property ${JSON.stringify(property.name)} has a value type this converter cannot carry`);
       used.add(attribute);
       return Object.freeze({name:property.name,attribute,required:property.presence==="required",type:Object.freeze({...property.valueType})});
     });
@@ -68,7 +69,7 @@ export function resolveExtensionMarks(converters:unknown,catalogJson:(()=>string
 function valueAdmitted(type:ValueType,value:unknown):boolean{
   switch(type.kind){
     case "boolean":return typeof value==="boolean";
-    case "integer":return typeof value==="number"&&Number.isSafeInteger(value)&&(type.minimum===null||value>=type.minimum)&&(type.maximum===null||value<=type.maximum);
+    case "integer":return typeof value==="number"&&Number.isSafeInteger(value)&&(type.minimum==null||value>=type.minimum)&&(type.maximum==null||value<=type.maximum);
     case "string":{if(typeof value!=="string")return false;const length=encoder.encode(value).length;return length>=type.minimumUtf8Bytes&&length<=type.maximumUtf8Bytes;}
   }
 }
