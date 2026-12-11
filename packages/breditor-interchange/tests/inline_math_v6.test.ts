@@ -27,7 +27,8 @@ describe("rich V6 inline math: HTML",()=>{
   expect(html.losses).toEqual([]);
   expect(html.value).toContain('<span class="math-inline" data-breditor-math="\\pi r^2 &lt; x">\\pi r^2 &lt; x</span>');
   expect(html.value).toContain('<span class="math-inline" data-breditor-math="y"><strong>y</strong></span>');
-  // Import reads every formula back with the styles inside it.
+  // Import reads every formula back with the styles inside it, without loss.
+  expect(createRichInterchange(owner(true)).importHtml(html.value).losses).toEqual([]);
   expect(runs(html.value)).toEqual([["Area ",[]],["\\pi r^2 < x",["math:\\pi r^2 < x"]],[" and ",[]],["y",["math:y","strong"]]]);
  });
  it("reads Pandoc's and the bare class's delimited form as the bare source",()=>{
@@ -49,6 +50,13 @@ describe("rich V6 inline math: HTML",()=>{
   // Script inside a formula span is never kept: it is not text of the formula.
   const hostile=runs('<p><span class="math-inline" data-breditor-math="x">x<script>alert(1)</script></span></p>');
   expect(JSON.stringify(hostile)).not.toContain("alert");
+ });
+ it("judges a blank source by Unicode White_Space, as the Rust law does",()=>{
+  // U+FEFF is not White_Space (Rust admits it) although JavaScript trim() strips it.
+  const html=createRichInterchange(owner(true)).exportHtml(clipboard([{kind:"text",text:"\uFEFF",formats:[math("\uFEFF")]}]));
+  if(!html.ok)throw Error(html.error);
+  expect(html.value).toContain('data-breditor-math="\uFEFF"');
+  expect(createRichInterchange(owner(true)).exportHtml(clipboard([{kind:"text",text:"\u2003",formats:[math("\u2003")]}])).losses.map(l=>l.code)).toContain("unsupported-style");
  });
  it("an older owner imports a formula as its text",()=>{
   expect(runs('<p><span class="math-inline" data-breditor-math="x">x</span></p>',false)).toEqual([["x",[]]]);

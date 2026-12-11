@@ -67,9 +67,9 @@ fn wire_shape_is_a_closed_snake_case_command() -> Result {
 
 #[test]
 fn inserting_and_replacing_a_formula_converges_and_undoes_per_writer() -> Result {
-    let p = profile(6)?;
-    let mut a = p.create(&source(&p), "101".into())?;
-    let mut b = p.join_frame("room".into(), "202".into(), &a.update_frame()?)?;
+    let shared = profile(6)?;
+    let mut a = shared.create(&source(&shared), "101".into())?;
+    let mut b = shared.join_frame("room".into(), "202".into(), &a.update_frame()?)?;
     let input = json!({"selection":range(5, 5),"source":"\\pi r^2"}).to_string();
     assert!(a.insert_inline_math_json_guarded(&a.observe()?, &input)?);
     sync(&mut a, &mut b)?;
@@ -89,8 +89,8 @@ fn inserting_and_replacing_a_formula_converges_and_undoes_per_writer() -> Result
     sync(&mut a, &mut b)?;
     assert_eq!(runs(&a)?, expected);
     // A fresh insertion is one Undo step for its writer.
-    let mut c = p.create(&source(&p), "303".into())?;
-    let mut d = p.join_frame("room".into(), "404".into(), &c.update_frame()?)?;
+    let mut c = shared.create(&source(&shared), "303".into())?;
+    let mut d = shared.join_frame("room".into(), "404".into(), &c.update_frame()?)?;
     assert!(c.insert_inline_math_json_guarded(&c.observe()?, &input)?);
     sync(&mut c, &mut d)?;
     assert!(c.undo()?);

@@ -69,7 +69,7 @@ export function mentionFromSpan(tag:string,attribute:(name:string)=>string|undef
 type Run=Extract<Node,{kind:"text"}>;
 /** Rich V6 inline math (slice 12c): the native format, its one property and the source law. */
 export const inlineMathFormat="breditor/inline-math",inlineMathSourceProperty="breditor/math-source";
-export function isInlineMathSource(source:unknown):source is string{return typeof source==="string"&&source.trim().length>0&&new TextEncoder().encode(source).length<=1024&&!/\p{Cc}/u.test(source);}
+export function isInlineMathSource(source:unknown):source is string{return typeof source==="string"&&!/^\p{White_Space}*$/u.test(source)&&new TextEncoder().encode(source).length<=1024&&!/\p{Cc}/u.test(source);}
 /** The admitted source of one inline math literal (exactly its one property), if any. */
 export function inlineMathOf(format:Literal):string|undefined{
  if(format.type!==inlineMathFormat||Object.keys(format.properties).length!==1)return undefined;

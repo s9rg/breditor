@@ -557,7 +557,8 @@ export function selectedInlineMath(model:ModelLike):string|undefined{
  }
  return found;
 }
-const inlineMathSourceValid=(source:string):boolean=>source.trim().length>0&&new TextEncoder().encode(source).length<=richInlineMathSourceBytes&&!/\p{Cc}/u.test(source);
+// Nonblank by Unicode White_Space, exactly as Rust `str::trim` (JavaScript `trim` also strips U+FEFF).
+const inlineMathSourceValid=(source:string):boolean=>!/^\p{White_Space}*$/u.test(source)&&new TextEncoder().encode(source).length<=richInlineMathSourceBytes&&!/\p{Cc}/u.test(source);
 /** Inclusive UTF-8 byte maximum of an inline formula source. */
 export const richInlineMathSourceBytes=1024;
 export function inlineMathControlDefinition(options:{readonly embeds?:RichEmbedHost}={}):RichInlineMathControlDefinition{
