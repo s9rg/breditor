@@ -187,10 +187,17 @@ fn normalize_body(
             .and_then(|node| node.get("type"))
             .and_then(Value::as_str)
             .is_some_and(|kind| kind == "breditor/paragraph" || kind == "breditor/heading");
+        // V6: a skip item keeps no derived head while it still holds exactly one list.
+        let skip = kind == "breditor/list-item"
+            && matches!(children.as_slice(), [only]
+                if matches!(only["type"].as_str(), Some("breditor/bullet-list" | "breditor/ordered-list")))
+            && super::list_structure::skip_level(doc, block);
         let default = virtual_id("flow", &[block]);
         let (fallback, explicit) = fallback(doc, flows, placements, &default)?;
         if children.is_empty()
-            || (matches!(kind, "breditor/list-item" | "breditor/task-item") && !leading_text)
+            || (matches!(kind, "breditor/list-item" | "breditor/task-item")
+                && !leading_text
+                && !skip)
             || explicit
         {
             children.insert(0, fallback);

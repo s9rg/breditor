@@ -5,13 +5,14 @@ use super::{
         ALTERNATES, ClientArchives, RelaySegmentRetainedBackupIdentity, SELECTED, UPLOADS,
     },
 };
+use crate::fork_barrier::LockedFile;
 use crate::{
     Error, RelaySegmentClientJournal, RelaySegmentClientUploadArchive, Result,
     archive_input::ArchiveInput,
     log::generations::{GenerationDirectory, GenerationFileWitness},
 };
 use std::{
-    fs::{self, File},
+    fs::{self},
     io,
 };
 
@@ -76,7 +77,7 @@ impl PackedClients {
     }
 }
 
-pub(super) fn create(root: &GenerationDirectory) -> Result<File> {
+pub(super) fn create(root: &GenerationDirectory) -> Result<LockedFile> {
     root.create_file(FILE, MAGIC)
 }
 

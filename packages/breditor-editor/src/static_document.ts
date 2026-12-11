@@ -67,6 +67,10 @@ export interface StaticRenderOptions {
  limits?:StaticRenderLimits;
  /** Accessible label of V4 page-break elements (default the English catalog `pageBreakLabel`, "Page break"). */
  pageBreakLabel?:string;
+ /** Accessible name of a rich V6 contents block (defaults to the English `tableOfContentsLabel`, "Contents"). */
+ tableOfContentsLabel?:string;
+ /** Text a rich V6 contents block shows when the document has no heading (defaults to "No headings yet"). */
+ tableOfContentsEmptyLabel?:string;
  /** Opt-in footnote extension chrome (default the English catalog `footnotesLabel`, `footnoteReferenceLabel`
   * and `footnoteBackLabel`; `{number}` is replaced by the derived note number). */
  footnoteLabels?:{readonly notes?:string;readonly reference?:string;readonly back?:string};
@@ -345,7 +349,7 @@ const grammar:Readonly<Record<string,Grammar>>={
  "breditor/horizontal-rule":{children:"none",minimum:0,maximum:0,required:["block-id"]},
  "breditor/page-break":{children:"none",minimum:0,maximum:0,required:["block-id"]},
  // Rich V6 slice 11: a root-only atomic contents block with an optional `max-level` 1–6.
- "breditor/table-of-contents":{children:"none",minimum:0,maximum:0,required:["block-id"]},
+ "breditor/table-of-contents":{children:"none",minimum:0,maximum:0,required:["block-id"],optional:["max-level"]},
  "breditor/details":{children:["breditor/details-summary",...flowWithTables],minimum:2,required:["block-id"],optional:["details-open"]},
  "breditor/details-summary":{children:"text",minimum:0,required:["block-id"]},
  "breditor/image":{children:["breditor/paragraph"],minimum:0,maximum:1,required:["block-id","image-id","asset-id","asset-generation","alt-text","decorative"],optional:["width","height","image-href","image-link-new-window"]},
@@ -482,7 +486,8 @@ class Renderer {
   const label=options.pageBreakLabel??richUiStringsEn.pageBreakLabel;
   if(typeof label!=="string"||!label.trim()||label.length>512||/[\u0000-\u001F\u007F]/.test(label))throw new TypeError("pageBreakLabel must be a nonempty string of at most 512 characters without control characters");
   this.#pageBreak=label;
-  this.#tableOfContents={label:richUiStringsEn.tableOfContentsLabel,empty:richUiStringsEn.tableOfContentsEmpty};
+  const contentsLabel=(value:unknown,fallback:string,name:string):string=>{const text=value??fallback;if(typeof text!=="string"||!text.trim()||text.length>512||/[\u0000-\u001F\u007F]/.test(text))throw new TypeError(`${name} must be a nonempty string of at most 512 characters without control characters`);return text;};
+  this.#tableOfContents={label:contentsLabel(options.tableOfContentsLabel,richUiStringsEn.tableOfContentsLabel,"tableOfContentsLabel"),empty:contentsLabel(options.tableOfContentsEmptyLabel,richUiStringsEn.tableOfContentsEmpty,"tableOfContentsEmptyLabel")};
   const fallback=options.taskCheckFallbackLabel??richUiStringsEn.taskCheckFallbackLabel;
   if(typeof fallback!=="string"||!fallback.trim()||fallback.length>512||/[\u0000-\u001F\u007F]/.test(fallback))throw new TypeError("taskCheckFallbackLabel must be a nonempty string of at most 512 characters without control characters");
   this.#taskFallback=fallback;
@@ -573,7 +578,9 @@ class Renderer {
   }
   if(rule.firstTextBlock){
    const first=raw[0],firstType=isRecord(first)?own(first,"type"):undefined;
-   if(firstType!=="breditor/paragraph"&&firstType!=="breditor/heading")this.#fail("grammar","List item must begin with a paragraph or heading",path);
+   // Rich V6 skip item: a list item whose only child is one nested list (Rust `skip_item.rs`).
+   const skip=type==="breditor/list-item"&&raw.length===1&&(firstType==="breditor/bullet-list"||firstType==="breditor/ordered-list");
+   if(firstType!=="breditor/paragraph"&&firstType!=="breditor/heading"&&!skip)this.#fail("grammar","List item must begin with a paragraph or heading",path);
   }
   if(type==="breditor/ordered-list"&&(props["start"] as number)+Math.max(raw.length-1,0)>MAX_ORDINAL)this.#fail("grammar","Ordered list final ordinal exceeds its ceiling",path);
   return Object.freeze({kind:"element",type,properties:props,children:Object.freeze(admitted),path});
@@ -633,6 +640,7 @@ class Renderer {
    case "breditor/ordered-list":integer("start",1,MAX_ORDINAL);if(Object.hasOwn(result,"list-style"))integer("list-style",1,6);if(Object.hasOwn(result,"list-reversed")&&result["list-reversed"]!==true)this.#fail("property","List reversal is only canonical as true",at("list-reversed"));if(Object.hasOwn(result,"list-legal")&&result["list-legal"]!==true)this.#fail("property","Legal numbering is only canonical as true",at("list-legal"));break;
    case "breditor/bullet-list":if(Object.hasOwn(result,"bullet-style"))integer("bullet-style",1,3);break;
    case "breditor/list-item":if(Object.hasOwn(result,"list-item-value"))integer("list-item-value",1,MAX_ORDINAL);break;
+   case "breditor/table-of-contents":if(Object.hasOwn(result,"max-level"))integer("max-level",1,6);break;
    case "breditor/task-item":boolean("checked");break;
    case "breditor/details":if(Object.hasOwn(result,"details-open")&&result["details-open"]!==true)this.#fail("property","Section open state is only canonical as true",at("details-open"));break;
    case "breditor/code-block":if(Object.hasOwn(result,"language")&&(typeof result["language"]!=="string"||!codeLanguage.test(result["language"])))this.#fail("property","Invalid code language token",at("language"));break;
@@ -691,7 +699,7 @@ class Renderer {
   const blocks=root.children.some(child=>child.kind==="element"&&child.type==="breditor/table-of-contents");
   if(!this.#contentsOptions&&!blocks)return this.children(root);
   this.#contentsScope=this.#contentsOptions?.idPrefix??String(root.properties["document-id"]);
-  const raw=this.children(root),body=blocks?raw.replace(/\u0000TOC([1-6])\u0000/gu,(_,level:string)=>this.#contentsBlock(Number(level))):raw;
+  const raw=this.children(root),body=blocks?raw.replace(/<breditor-contents-block data-level="([1-6])"><\/breditor-contents-block>/gu,(_,level:string)=>this.#contentsBlock(Number(level))):raw;
   if(!this.#contentsOptions||!this.#contentsHeadings.size)return body;
   const label=this.#contentsOptions.label??"Table of contents";
   return `<nav data-breditor-contents="" aria-label="${escapeHtmlAttribute(label)}"><p>${escapeHtmlText(label)}</p>${contentsList(headingHierarchy([...this.#contentsHeadings.values()]))}</nav>${body}`;
@@ -842,7 +850,7 @@ class Renderer {
    // A rich V6 stored marker wins over the cycle.
    case "breditor/bullet-list":{const marker=typeof p["bullet-style"]==="number"?bulletTypes[p["bullet-style"]-1]!:explicitBulletListMarker(this.#listDepth);return `<ul${this.#blockAttributes(node,false)}${marker!==undefined?` type="${marker}"`:""}>${inner()}</ul>`;}
    case "breditor/ordered-list":return `<ol${this.#blockAttributes(node,false)} start="${String(p["start"])}"${p["list-style"]===6?' style="list-style-type:decimal-leading-zero"':p["list-style"]!==undefined?` type="${listTypes[(p["list-style"] as number)-1]!}"`:""}${p["list-reversed"]===true?" reversed":""}${node.children.some(item=>this.#markers.has(item as Element))?' data-rich-legal="" role="list"':""}>${inner()}</ol>`;
-   case "breditor/list-item":{const marker=this.#markers.get(node),value=this.#parentKind==="breditor/ordered-list"&&typeof p["list-item-value"]==="number"?` value="${String(p["list-item-value"])}"`:"";return `<li${this.#blockAttributes(node,false)}${value}${marker!==undefined?` data-rich-legal-marker="${escapeHtmlAttribute(marker)}"`:""}>${inner()}</li>`;}
+   case "breditor/list-item":{const skip=node.children.length===1&&node.children[0]!.kind==="element"&&(node.children[0]!.type==="breditor/bullet-list"||node.children[0]!.type==="breditor/ordered-list");if(skip)return `<li${this.#blockAttributes(node,false)} data-rich-skip-item="" style="list-style-type:none">${inner()}</li>`;const marker=this.#markers.get(node),value=this.#parentKind==="breditor/ordered-list"&&typeof p["list-item-value"]==="number"?` value="${String(p["list-item-value"])}"`:"";return `<li${this.#blockAttributes(node,false)}${value}${marker!==undefined?` data-rich-legal-marker="${escapeHtmlAttribute(marker)}"`:""}>${inner()}</li>`;}
    case "breditor/task-list":return `<ul${this.#blockAttributes(node,false)} data-task-list="" role="list">${inner()}</ul>`;
    case "breditor/task-item":{
     const value=this.#ids?escapeHtmlAttribute(String(p["block-id"])):"",id=this.#ids?` data-rich-task="${value}"`:"";
@@ -852,7 +860,8 @@ class Renderer {
    case "breditor/blockquote":return `<blockquote${this.#blockAttributes(node,false)}>${inner()}</blockquote>`;
    case "breditor/horizontal-rule":return `<hr${this.#blockAttributes(node,false)}>`;
    // V4 page break: the live marker's attributes minus editing affordances (`break-after:page`).
-   case "breditor/table-of-contents":{const level=p["max-level"];return `\u0000TOC${typeof level==="number"&&Number.isInteger(level)&&level>=1&&level<=6?level:6}\u0000`;}
+   case "breditor/table-of-contents":{const level=p["max-level"];// A raw tag escaped text can never contain (every `<` in text is escaped), resolved in #body.
+    return `<breditor-contents-block data-level="${typeof level==="number"&&Number.isInteger(level)&&level>=1&&level<=6?level:6}"></breditor-contents-block>`;}
    case "breditor/page-break":return `<div${this.#blockAttributes(node,false)}${this.#ids?` data-rich-page-break="${escapeHtmlAttribute(String(p["block-id"]))}"`:""}${pageBreakAttributes(this.#pageBreak).map(a=>` ${a.name}="${escapeHtmlAttribute(a.value)}"`).join("")}></div>`;
    // Native disclosure: `open` mirrors persisted state; readers may toggle the static output freely.
    case "breditor/details":return `<details${this.#blockAttributes(node,false)}${this.#ids?` data-rich-details="${escapeHtmlAttribute(String(p["block-id"]))}"`:""}${p["details-open"]===true?' open=""':""}>${inner()}</details>`;

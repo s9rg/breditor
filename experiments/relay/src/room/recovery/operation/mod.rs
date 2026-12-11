@@ -1,11 +1,9 @@
 //! Explicit durable storage handoff after exact recovery, then native append-only reopening.
 //! No authentication, client/provider coverage, generation rollover or service starts here.
 use super::ServerRoomBackupIdentity;
+use crate::fork_barrier::LockedFile;
 use crate::{Room, assets::AssetStore};
-use std::{
-    fs::File,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 mod begin;
 mod marker;
 mod resume;
@@ -24,7 +22,7 @@ pub struct OperationalServerRoom {
     room: Room,
     assets: AssetStore,
     root: PathBuf,
-    lock: File,
+    lock: LockedFile,
     origin: Box<ServerRoomBackupIdentity>,
 }
 

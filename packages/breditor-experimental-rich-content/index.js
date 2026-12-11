@@ -103,7 +103,7 @@ export {detailsToolbarControls,detailsOpen,selectedDetails,detailsInterval,richD
 export {tableCaptionToolbarControls,tableCaptionOf,isTableCaption,selectedTableCaption,richTableCaptionKind} from "./dist/browser/index.js";
 export {bookmarkToolbarControls,bookmarkOf,bookmarkNames,bookmarkTarget,checkBookmarkName,isBookmarkName,internalLinkName,internalLinkOf,internalLinkFormat,bookmarkAttributes,internalLinkAttributes,bookmarkElementId,encodeSetBookmarkIntent,encodeRenameBookmarkIntent,richBookmarkProperty,richBookmarkNameMaxLength,richBookmarkIdPrefix,richBookmarkStyles} from "./dist/browser/index.js";
 export {pageBreakToolbarControls,pageBreakPosition,rootBlockOfSelection,isPageBreak,richPageBreakKind,richPageBreakClass,richPageBreakStyle,richPageBreakStyles,pageBreakAttributes} from "./dist/browser/index.js";
-export {contentsTarget,tableOfContentsToolbarControls,tableOfContentsEntries,tableOfContentsMaxLevel,createTableOfContentsElement,isTableOfContents,hasTableOfContents,richTableOfContentsKind,richTableOfContentsMaxLevelProperty,richTableOfContentsClass,richTableOfContentsLimits,richTableOfContentsStyles} from "./dist/browser/table_of_contents.js";
+export {contentsKey,contentsTarget,tableOfContentsToolbarControls,tableOfContentsEntries,tableOfContentsMaxLevel,createTableOfContentsElement,isTableOfContents,hasTableOfContents,richTableOfContentsKind,richTableOfContentsMaxLevelProperty,richTableOfContentsClass,richTableOfContentsLimits,richTableOfContentsStyles} from "./dist/browser/table_of_contents.js";
 export {richPrintStyles,resolveRichPrintLayout,richPrintPreviewStyles,mountRichPrintPreview,richPrintPageSizes,richPrintOrientations,richPrintMargins} from "./dist/browser/index.js";
 export {mountRichPagedView,richPagedViewZoomSteps} from "./dist/browser/paged_view.js";
 export {textDirectionControl,textDirectionOf,richTextDirectionFormat,richTextDirectionProperty,richTextDirectionRecipeV6} from "./dist/browser/text_direction.js";
@@ -180,6 +180,7 @@ function compiledProfile(result,language=1) {
     // Rich V6 owners report each V6 slice; V1–V5 descriptors never carry one.
     if(language===6?descriptor.listMarkerVersion!==1:descriptor.listMarkerVersion!==undefined)throw new RichCommandError("breditor_rich.list_marker_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.mentionKindVersion!==1:descriptor.mentionKindVersion!==undefined)throw new RichCommandError("breditor_rich.mention_kind_runtime","Use the matching explicitly selected rich V6 profile");
+    if(language===6?descriptor.skipItemVersion!==1:descriptor.skipItemVersion!==undefined)throw new RichCommandError("breditor_rich.skip_item_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.documentTitleVersion!==1:descriptor.documentTitleVersion!==undefined)throw new RichCommandError("breditor_rich.document_title_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.tableOfContentsVersion!==1:descriptor.tableOfContentsVersion!==undefined)throw new RichCommandError("breditor_rich.table_of_contents_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.textDirectionVersion!==1:descriptor.textDirectionVersion!==undefined)throw new RichCommandError("breditor_rich.text_direction_runtime","Use the matching explicitly selected rich V6 profile");
@@ -476,12 +477,15 @@ class RichCoreEditor {
   supportsFootnotes(){this.#live();return footnoteOwners.has(this);}
   supportsMentions(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.mentionVersion==="function"&&raw.mentionVersion()==="1";}
   supportsMentionKinds(){const raw=this.#live();return this.#language===6&&typeof raw.mentionKindVersion==="function"&&raw.mentionKindVersion()==="1";}
+  /** Rich V6 skip-level list items: `indentListItems` with `skipItem`. */
+  supportsSkipItems(){const raw=this.#live();return this.#language===6&&typeof raw.skipItemVersion==="function"&&raw.skipItemVersion()==="1";}
   /** Rich V6 document title: `setDocumentTitle`, `enterDocumentBody`, `pasteDocumentTitle` and `documentTitle()`. */
   supportsDocumentTitle(){const raw=this.#live();return this.#language===6&&typeof raw.documentTitleVersion==="function"&&raw.documentTitleVersion()==="1";}
   /** The V6 document title text, or `null` when the document has none (always `null` before V6). */
   documentTitle(){const raw=this.#live();if(!this.supportsDocumentTitle()||typeof raw.documentTitleJson!=="function")return null;return JSON.parse(raw.documentTitleJson());}
   supportsTriggerComposite(){const raw=this.#live();return typeof raw.triggerCompositeVersion==="function"&&raw.triggerCompositeVersion()==="1";}
   supportsCommandGroup(){const raw=this.#live();return typeof raw.commandGroupVersion==="function"&&raw.commandGroupVersion()==="1";}
+  supportsCommandGroupLists(){const raw=this.#live();return this.supportsCommandGroup()&&typeof raw.commandGroupListVersion==="function"&&raw.commandGroupListVersion()==="1";}
   supportsTableCaptions(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.tableCaptionVersion==="function"&&raw.tableCaptionVersion()==="1";}
   supportsBookmarks(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.bookmarkVersion==="function"&&raw.bookmarkVersion()==="1";}
   bookmarkIndex(){this.#live();if(!this.supportsBookmarks()||typeof this.#observation.bookmarkIndexJson!=="function")throw new RichCommandError("breditor_rich.bookmark_unavailable","Use an explicitly selected matching rich V4 owner");return JSON.parse(read(this.#observation.bookmarkIndexJson()));}

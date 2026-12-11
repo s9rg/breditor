@@ -226,6 +226,8 @@ impl MarkdownWriter<'_> {
                     item.as_element().is_some_and(|item| item.property("list-item-value").is_some())
                 })))
             || (!ordered && n.property("bullet-style").is_some())
+            // A V6 skip item (a level with no item of its own) has no Markdown form.
+            || n.children.iter().any(|item| item.as_element().is_some_and(super::html::is_skip_item))
         {
             return self.fallback(n, depth);
         }

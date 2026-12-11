@@ -3,6 +3,7 @@ use super::{
     ServerLogGenerationRoomBackupIdentity, ServerLogGenerationRoomBackupInfo,
     format::{self, Header},
 };
+use crate::fork_barrier::LockedFile;
 use crate::{
     Error, MAX_SERVER_LOG_GENERATION_BACKUP_BYTES, Result,
     archive_input::{ArchiveEntry, ArchiveInput, ArchiveSlice},
@@ -27,6 +28,15 @@ impl ServerLogGenerationRoomBackupFile {
     /// # Errors
     /// Wrong selection, changed bytes, invalid framing/native cut/rasters or read errors refuse.
     pub fn open(file: File, expected: &ServerLogGenerationRoomBackupIdentity) -> Result<Self> {
+        Self::open_held(file.into(), expected)
+    }
+
+    /// [`Self::open`] over a held, possibly locked, handle: the lock lasts while this source
+    /// does, as it did when it was a clone of the locked descriptor.
+    pub(crate) fn open_held(
+        file: LockedFile,
+        expected: &ServerLogGenerationRoomBackupIdentity,
+    ) -> Result<Self> {
         let input = ArchiveInput::new(file, format::MAX_SERVER_LOG_GENERATION_ROOM_BACKUP_BYTES)?;
         let archive = input.all();
         let (header, body): (Header, _) = archive.header(format::MAGIC, format::MAX_HEADER)?;

@@ -4,10 +4,11 @@ use super::{
     format,
     held_file::{self, FileIdentity},
 };
+use crate::fork_barrier::LockedFile;
 use crate::{Error, Result, credentials};
 use std::fs::{self, File};
 
-pub(super) fn insert(directory: &Directory, name: &str, bytes: &[u8]) -> Result<File> {
+pub(super) fn insert(directory: &Directory, name: &str, bytes: &[u8]) -> Result<LockedFile> {
     directory.absent(name)?;
     let stage = format!(".stage-{}", credentials::issue()?);
     let file = directory.create_file(&stage, bytes)?;
@@ -23,7 +24,7 @@ pub(super) fn replace_head(
     held: &File,
     expected: &[u8],
     bytes: &[u8],
-) -> Result<File> {
+) -> Result<LockedFile> {
     replace_control(directory, ".head.json", held, expected, bytes)
 }
 
@@ -33,7 +34,7 @@ pub(super) fn replace_control(
     held: &File,
     expected: &[u8],
     bytes: &[u8],
-) -> Result<File> {
+) -> Result<LockedFile> {
     let path = directory.path.join(name);
     guard_control(
         directory,

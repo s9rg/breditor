@@ -9,6 +9,7 @@ use super::{
     Directory, DirectoryWitness, FileIdentity, FileStamp, SegmentCustody, SegmentSelection,
     ServerSealedWalPruning, format, held_file, initial_segment, prune::prune_closed, publication,
 };
+use crate::fork_barrier::LockedFile;
 use crate::{Error, Recovery, RelaySegmentBaseFile, Result, credentials, log::Log};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -80,7 +81,7 @@ struct Intent {
 }
 
 struct Transaction {
-    file: File,
+    file: LockedFile,
     identity: FileIdentity,
     stamp: FileStamp,
     intent: Intent,
@@ -88,7 +89,7 @@ struct Transaction {
 
 impl Transaction {
     fn hold(
-        file: File,
+        file: LockedFile,
         directory: &Directory,
         base: &RelaySegmentBaseFile,
         root: [u8; 32],
@@ -115,7 +116,7 @@ impl Transaction {
         self.stamp.guard(&self.file)
     }
 
-    fn select_active(&self, directory: &Directory, name: &str) -> Result<File> {
+    fn select_active(&self, directory: &Directory, name: &str) -> Result<LockedFile> {
         let target = directory.path.join(name);
         let stage = directory.path.join(&self.intent.stage);
         let file = if exists(&target)? {
@@ -163,7 +164,7 @@ fn publish_control(
     name: &str,
     previous: SelectedFile<'_>,
     next: &[u8],
-) -> Result<File> {
+) -> Result<LockedFile> {
     let file = held_file::open(&directory.path.join(name))?;
     let bytes = held_file::read(&file, format::MAX_CONTROL)?;
     if bytes == next {
@@ -177,7 +178,7 @@ fn publish_control(
 
 struct ObsoleteFile {
     path: PathBuf,
-    file: File,
+    file: LockedFile,
     stamp: FileStamp,
     identity: FileIdentity,
     bytes: u64,
@@ -371,7 +372,7 @@ impl Log {
         let (root, manifest) = initial_segment(&base, generation)?;
         directory.absent(&format::wal_name(generation))?;
         let stage_name = format!(".stage-{}", credentials::issue()?);
-        let active = FileIdentity::of(&directory.create_file(&stage_name, &[])?)?;
+        let active = FileIdentity::of(&*directory.create_file(&stage_name, &[])?)?;
         let intent = Intent {
             version: 1,
             directory: directory.witness()?,
@@ -390,7 +391,7 @@ impl Log {
             return Err(Error::NeedsRecovery);
         }
         // Retain the directory lease while dropping only the obsolete file locks.
-        self.file = transaction.file.try_clone()?;
+        self.file = transaction.file.share()?;
         let Generations { directory, .. } = self.generations.take().ok_or(Error::NeedsRecovery)?;
         let report = finish_compaction(
             &directory,
@@ -453,7 +454,7 @@ impl Log {
         FileIdentity::of_metadata(&fs::symlink_metadata(path)?)?;
         let source = &base.identity().checkpoint.source;
         Ok(Self {
-            file: File::open(path)?,
+            file: File::open(path)?.into(),
             family: crate::log::frame::Family::Continuation,
             next: source.records,
             previous: source.terminal_log_digest,

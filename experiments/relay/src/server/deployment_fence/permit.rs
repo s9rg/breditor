@@ -18,11 +18,7 @@ impl<'a> Permit<'a> {
             MutexError::Poisoned(_) => Error::NeedsRecovery,
         })?;
         state.healthy()?;
-        if exclusive {
-            crate::fork_barrier::try_lock(&file)?;
-        } else {
-            crate::fork_barrier::try_lock_shared(&file)?;
-        }
+        crate::fork_barrier::try_lock_in_place(&file, exclusive)?;
         let permit = Self { state, exclusive, file: Some(file) };
         state.check_file(permit.file.as_ref().ok_or(Error::NeedsRecovery)?)?;
         Ok(permit)

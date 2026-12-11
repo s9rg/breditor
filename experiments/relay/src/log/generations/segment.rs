@@ -10,6 +10,7 @@ use super::{
     publication,
     state::Generations,
 };
+use crate::fork_barrier::LockedFile;
 use crate::{Error, RelaySegmentBaseFile, Result, log::Log};
 pub(super) use compaction::COMPACTION;
 use compaction::NamedCheckpoint;
@@ -41,14 +42,14 @@ struct Selection {
 #[derive(Clone)]
 struct Handoff {
     path: PathBuf,
-    file: Arc<File>,
+    file: Arc<LockedFile>,
     identity: FileIdentity,
     stamp: FileStamp,
     selection: Arc<Selection>,
 }
 
 impl Handoff {
-    fn hold(path: PathBuf, file: File, base: &RelaySegmentBaseFile) -> Result<Self> {
+    fn hold(path: PathBuf, file: LockedFile, base: &RelaySegmentBaseFile) -> Result<Self> {
         let identity = FileIdentity::of(&file)?;
         let stamp = FileStamp::of(&file)?;
         let selection: Selection = format::decode(&held_file::read(&file, format::MAX_CONTROL)?)?;
@@ -73,7 +74,7 @@ impl Handoff {
         if !std::fs::symlink_metadata(&path)?.is_file() {
             return Err(Error::Contract("relay segment handoff marker type"));
         }
-        let file = File::open(&path)?;
+        let file = File::open(&path)?.into();
         let marker = Self::hold(path, file, base)?;
         directory.guard_witness(&marker.selection.source)?;
         directory.sync()?;

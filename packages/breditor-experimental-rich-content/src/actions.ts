@@ -1,7 +1,8 @@
+import {crossParentListSteps} from "./range_list_kind.js";
 import {isStructuralRichLanguage} from "./rich_language.js";
 // Browser command preparation only. The Rust owner checks and commits each complete semantic action.
 import type {FlowPosition,FormatLiteral,RichCell,RichCommand,RichCoreEditor,RichSelection,TableCellDraft,TableDraft} from "./core.js";
-import {formatsAt,id,isInlineText,isProse,isSummary,isText,isTitle,property,selectedImage,selectedTable,selectedText,sourceCell,text,textTargets,type ElementNode,type RichModel} from "./model.js";
+import {formatsAt,id,isInlineText,isProse,isSkipItem,isSummary,isText,isTitle,property,selectedImage,selectedTable,selectedText,sourceCell,text,textTargets,type ElementNode,type RichModel} from "./model.js";
 import type {RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";
 import {exitEmptyTask} from "./task_actions_v2.js";
 import {selectedFlowAtom} from "./flow_controls.js";
@@ -113,6 +114,12 @@ export function boundaryDelete(context:IntentContext,backward:boolean):RichComma
  const merge=backward?multiBlockListBackspace(value):undefined;if(merge)return {kind:"joinListItems",data:{...merge,blocks:true}};
  const list=listContext(value)??listContext(value,true);
  if(list&&(parent.type==="breditor/list-item"||parent.type==="breditor/task-item")&&parent.children[0]===node){
+  // V6: Backspace at the start of the first item inside a skip item outdents it (no join upward).
+  const outer=value.parents.get(id(list.list));
+  if(backward&&list.first===0&&list.list.type!=="breditor/task-list"&&outer&&isSkipItem(outer))return commonToolbar.find(control=>control.id==="outdent")!.command(context);
+  // A previous skip item has no head to join: Backspace moves to the end of its last text instead.
+  const prior=backward?list.items[list.first-1]:undefined;
+  if(prior&&isSkipItem(prior)){const end=lastTextBlock(prior);return end?caretAt(id(end),text(end).length,"before"):null;}
   const current=list.first,other=backward?current-1:current+1;
   const a=list.items[Math.min(current,other)],b=list.items[Math.max(current,other)];
   return a&&b?{kind:list.list.type==="breditor/task-list"?"joinTaskItems":"joinListItems",data:{container:id(list.list),left:id(a),right:id(b)}}:null;
@@ -163,7 +170,15 @@ function listCommand(context:IntentContext,start:number|null):RichCommand|null {
  const selection=context.model.view.selection;if(selection?.kind!=="text")return null;
  const value=context.model,aIndex=value.textBlocks.findIndex(node=>id(node)===selection.anchor.block),fIndex=value.textBlocks.findIndex(node=>id(node)===selection.focus.block);
  const first=aIndex<=fIndex?selection.anchor.block:selection.focus.block,last=aIndex<=fIndex?selection.focus.block:selection.anchor.block,parent=value.parents.get(first);
- if(!parent||parent!==value.parents.get(last))return null;
+ if(!parent)return null;
+ // Endpoints in different parents: every covered prose block joins a list of this kind, as one native group.
+ if(parent!==value.parents.get(last)){
+  const steps=crossParentListSteps(value,start!==null);
+  if(!steps||steps.length>1&&context.core?.supportsCommandGroupLists?.()!==true)return null;
+  const commands=steps.map(step=>step.kind==="setKind"?{kind:"setListKind" as const,data:{list:step.list,start}}
+   :{kind:"wrapList" as const,data:{first:step.first,last:step.last,container:context.allocate("list"),items:Array.from({length:step.items},()=>context.allocate("item")),start}});
+  return commands.length===1?commands[0]!:{kind:"commandGroup",data:{commands}};
+ }
  const begin=parent.children.findIndex(node=>node.kind==="element"&&id(node)===first),end=parent.children.findIndex(node=>node.kind==="element"&&id(node)===last);
  const heads=parent.children.slice(begin,end+1).filter((node):node is ElementNode=>node.kind==="element"&&isProse(node));
  return {kind:"wrapList",data:{first,last,container:context.allocate("list"),items:heads.map(()=>context.allocate("item")),start}};
@@ -183,6 +198,15 @@ const flowTextEnabled=(context:IntentContext):boolean=>{
   if(parent?.type==="breditor/image"||parent?.type==="breditor/table"||parent?.type==="breditor/task-item"&&parent.children[0]===node||node&&(isSummary(node)||isTitle(node)))return false;
  }
  return true;
+};
+/** List controls: a cross-parent range is available only when it plans and the runtime can run the plan. */
+const listEnabled=(context:IntentContext,ordered:boolean):boolean=>{
+ if(!flowTextEnabled(context))return false;
+ const value=context.model,selection=value.view.selection;if(selection?.kind!=="text")return false;
+ if(value.parents.get(selection.anchor.block)===value.parents.get(selection.focus.block))return true;
+ if(listContext(value))return true;
+ const steps=crossParentListSteps(value,ordered);
+ return !!steps&&(steps.length===1||context.core?.supportsCommandGroupLists?.()===true);
 };
 const anyTextEnabled=(context:IntentContext):boolean=>context.model.view.selection?.kind==="text";
 // A V4 section summary keeps its kind: heading/paragraph conversion is unavailable there.
@@ -226,10 +250,13 @@ const commonToolbar:readonly Omit<ToolbarControl<RichSelectionPolicy>,"owner">[]
  {id:"bold",label:"Bold",enabled:textEnabled,command:bold},
  {id:"heading",label:"Heading 2",enabled:c=>isMultiBlockKindRange(c.model,c.rangeEditing==="general-v1")?blockKindCommand(c,2)!==null:headingEnabled(c),command:c=>blockKindCommand(c,2)},
  {id:"paragraph",label:"Paragraph",enabled:c=>isMultiBlockKindRange(c.model,c.rangeEditing==="general-v1")?blockKindCommand(c,null)!==null:blockKindEnabled(c),command:c=>blockKindCommand(c,null)},
- {id:"bullet",label:"Bullet list",enabled:flowTextEnabled,command:c=>listCommand(c,null)},
- {id:"numbered",label:"Numbered list",enabled:flowTextEnabled,command:c=>listCommand(c,1)},
+ {id:"bullet",label:"Bullet list",enabled:c=>listEnabled(c,false),command:c=>listCommand(c,null)},
+ {id:"numbered",label:"Numbered list",enabled:c=>listEnabled(c,true),command:c=>listCommand(c,1)},
  {id:"unlist",label:"Remove list",enabled:c=>listContext(c.model)!==undefined,command:c=>{const list=listContext(c.model);return list?{kind:"unwrapList",data:{list:id(list.list)}}:null;}},
- {id:"indent",label:"Indent",enabled:c=>(listContext(c.model)?.first??0)>0,command:c=>{const list=listContext(c.model);if(!list)return null;const previous=list.items[list.first-1],last=previous?.children[previous.children.length-1],kind=list.list.type,start=kind==="breditor/ordered-list"?Number(property(list.list,"start"))+list.first:null;return {kind:"indentListItems",data:{container:id(list.list),first:id(list.items[list.first]!),last:id(list.items[list.last]!),nested:last?.kind==="element"&&last.type===kind?null:{block:c.allocate("list"),start}}};}},
+ // V6: the first item of a list indents into a fresh skip item (a level with no item of its own).
+ {id:"indent",label:"Indent",enabled:c=>{const list=listContext(c.model);return list!==undefined&&(list.first>0||c.core?.supportsSkipItems?.()===true);},command:c=>{const list=listContext(c.model);if(!list)return null;const kind=list.list.type,start=kind==="breditor/ordered-list"?Number(property(list.list,"start"))+list.first:null,range={container:id(list.list),first:id(list.items[list.first]!),last:id(list.items[list.last]!)};
+  if(list.first===0)return c.core?.supportsSkipItems?.()===true?{kind:"indentListItems",data:{...range,nested:{block:c.allocate("list"),start},skipItem:c.allocate("skip")}}:null;
+  const previous=list.items[list.first-1],last=previous?.children[previous.children.length-1];return {kind:"indentListItems",data:{...range,nested:last?.kind==="element"&&last.type===kind?null:{block:c.allocate("list"),start}}};}},
  {id:"outdent",label:"Outdent",enabled:c=>listContext(c.model)!==undefined,command:c=>{const list=listContext(c.model);return list?{kind:"outdentListItems",data:{container:id(list.list),first:id(list.items[list.first]!),last:id(list.items[list.last]!),tail:list.first>0&&list.last<list.items.length-1?c.allocate("list"):null}}:null;}},
  {id:"table",label:"Insert table",enabled:c=>c.model.view.selection?.kind!=="document"&&!selectedTable(c.model),command:c=>{const columns=[{id:c.allocate("col"),width:160},{id:c.allocate("col"),width:160}],table:TableDraft={block:c.allocate("table-block"),table:c.allocate("table"),columns,rows:[0,1].map(()=>({block:c.allocate("row-block"),id:c.allocate("row"),cells:columns.map(column=>emptyCell(c,column.id))}))};return {kind:"insertTable",data:{position:positionAfter(c),table}};}},
  {id:"row",label:"Add row",enabled:tableEnabled,command:c=>{const axis=tableAxis(c);return axis?{kind:"insertTableRow",data:{table:axis.table,before:null,row:{block:c.allocate("row-block"),id:c.allocate("row"),cells:axis.view.columns.map(column=>emptyCell(c,column.id))}}}:null;}},
@@ -263,7 +290,13 @@ export const defaultToolbar:readonly ToolbarControl[]=commonToolbar;
 export function listTab(context:IntentContext,backward:boolean):RichCommand|null {
  const list=listContext(context.model);if(!list)return null;
  if(backward)return context.model.parents.get(id(list.list))?.type==="breditor/list-item"?commonToolbar.find(control=>control.id==="outdent")!.command(context):null;
- return list.first>0?commonToolbar.find(control=>control.id==="indent")!.command(context):null;
+ return list.first>0||context.core?.supportsSkipItems?.()===true?commonToolbar.find(control=>control.id==="indent")!.command(context):null;
 }
 /** Same controls with an explicit extended context; never cast an extended owner to an old view. */
 export function defaultToolbarFor<P extends RichSelectionPolicy>():readonly ToolbarControl<P>[]{return commonToolbar;}
+
+/** The last text block inside a node, in document order (for a skip item: its deepest last item's text). */
+function lastTextBlock(node:ElementNode):ElementNode|undefined{
+ for(let i=node.children.length-1;i>=0;i--){const child=node.children[i];if(child?.kind!=="element")continue;if(isText(child))return child;const found=lastTextBlock(child);if(found)return found;}
+ return undefined;
+}

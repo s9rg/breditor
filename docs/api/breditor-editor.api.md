@@ -6298,7 +6298,8 @@ type RichCommand = {
     data: {
         commands: readonly RichCommandGroupStep[];
     };
-} | {
+}
+ | {
     kind: "indentListItems";
     data: {
         container: string;
@@ -6308,6 +6309,7 @@ type RichCommand = {
             block: string;
             start: number | null;
         } | null;
+        skipItem?: string;
     };
 } | {
     kind: "outdentListItems";
@@ -6581,12 +6583,14 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsDetails?(): boolean;
     supportsMentions?(): boolean;
     supportsMentionKinds?(): boolean;
+    supportsSkipItems?(): boolean;
     supportsDocumentTitle?(): boolean;
     documentTitle?(): string | null;
     supportsRubyAnnotations?(): boolean;
     supportsFootnotes?(): boolean;
     supportsTriggerComposite?(): boolean;
     supportsCommandGroup?(): boolean;
+    supportsCommandGroupLists?(): boolean;
     supportsTableCaptions?(): boolean;
     supportsPageBreaks?(): boolean;
     supportsTableOfContents?(): boolean;
@@ -10289,7 +10293,8 @@ type SharedCommand = Op<"paste_flow_at_text", {
 }> | Op<"set_list_kind", {
     container: string;
     style: ListStyle;
-}> | Op<"indent_list_items", {
+}>
+ | Op<"indent_list_items", {
     container: string;
     first: string;
     last: string;
@@ -10297,6 +10302,7 @@ type SharedCommand = Op<"paste_flow_at_text", {
         block: string;
         style: ListStyle;
     } | null;
+    skip_item?: string;
 }> | Op<"outdent_list_items", {
     container: string;
     first: string;
@@ -15724,6 +15730,7 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsTextLanguage(): boolean;
     supportsMentions(): boolean;
     supportsMentionKinds(): boolean;
+    supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
     documentTitle(): string | null;
     supportsRubyAnnotations(): boolean;
@@ -16784,6 +16791,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     mention_kind_version?(): string;
     document_title_version?(): string;
     table_of_contents_version?(): string;
+    skip_item_version?(): string;
     text_direction_version?(): string;
     set_details_open?(observation: unknown, block: string, open: boolean): boolean;
     bookmark_index_json?(observation: unknown): string;
@@ -19082,6 +19090,8 @@ interface StaticRenderOptions {
     blockIds?: boolean;
     limits?: StaticRenderLimits;
     pageBreakLabel?: string;
+    tableOfContentsLabel?: string;
+    tableOfContentsEmptyLabel?: string;
     footnoteLabels?: {
         readonly notes?: string;
         readonly reference?: string;
@@ -25024,7 +25034,7 @@ interface RichCheckedImageUrlPolicy extends RichImageUrlFetchPolicy {
 ### RichCommandGroupKind
 
 ```ts
-type RichCommandGroupKind = "replaceTextRange" | "replaceGeneralRangePlainText" | "setInlineFormat" | "changeInlineFormats" | "setHeading" | "insertBlocks" | "replaceBlocks" | "moveBlock";
+type RichCommandGroupKind = "replaceTextRange" | "replaceGeneralRangePlainText" | "setInlineFormat" | "changeInlineFormats" | "setHeading" | "insertBlocks" | "replaceBlocks" | "moveBlock" | "wrapList" | "setListKind";
 ```
 
 ### RichCommandGroupStep
@@ -25156,6 +25166,7 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     view(): RichEditorView<P>;
     supportsTriggerComposite(): boolean;
     supportsMentionKinds(): boolean;
+    supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
     documentTitle(): string | null;
     supportsCommandGroup(): boolean;
@@ -25759,6 +25770,7 @@ interface RichProfileDescriptor {
     listMarkerVersion?: 1;
     mentionKindVersion?: 1;
     documentTitleVersion?: 1;
+    skipItemVersion?: 1;
     textLanguageVersion?: 1;
     imageLinkVersion?: 1;
     detailsVersion?: 1;
@@ -26601,6 +26613,7 @@ type SharedProtocolBinding = {
     mentionKindVersion?: never;
     documentTitleVersion?: never;
     tableOfContentsVersion?: never;
+    skipItemVersion?: never;
     textDirectionVersion?: never;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
@@ -26615,6 +26628,7 @@ type SharedProtocolBinding = {
     mentionKindVersion: 1;
     documentTitleVersion: 1;
     tableOfContentsVersion: 1;
+    skipItemVersion: 1;
     textDirectionVersion: 1;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;

@@ -1,4 +1,5 @@
 //! Private bounded controls and exact owned-prefix checks. Never replace an occupied target.
+use crate::fork_barrier::LockedFile;
 use crate::{
     Error, Result, credentials,
     log::generations::{GenerationDirectory, GenerationFileWitness},
@@ -67,11 +68,10 @@ pub(in crate::room::log_generations) fn read<T: DeserializeOwned + Serialize>(
     }
     Ok(value)
 }
-pub(in crate::room::log_generations) fn open(path: &Path) -> Result<File> {
+pub(in crate::room::log_generations) fn open(path: &Path) -> Result<LockedFile> {
     let mut options = OpenOptions::new();
     options.read(true).write(true);
-    let file = options.open(path)?;
-    crate::fork_barrier::try_lock(&file)?;
+    let file = crate::fork_barrier::try_lock(options.open(path)?)?;
     GenerationFileWitness::of(&file)?.guard(&file, path)?;
     Ok(file)
 }

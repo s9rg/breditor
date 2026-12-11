@@ -7,6 +7,7 @@ use super::{
     manifest::ClosedFile,
     packed_wal::HeldWal,
 };
+use crate::fork_barrier::LockedFile;
 use crate::{Error, Result, credentials, log};
 use std::{
     fs::{self, File},
@@ -15,7 +16,7 @@ use std::{
 };
 
 pub(super) struct ArchiveSource {
-    file: File,
+    file: LockedFile,
     identity: FileIdentity,
     stamp: FileStamp,
     length: u64,
@@ -125,8 +126,7 @@ fn copy_to_stage(
 ) -> Result<HeldWal> {
     original.guard(live)?;
     require_links(&original.file, 1)?;
-    let mut file = log::options().create_new(true).open(stage)?;
-    log::lock(&file)?;
+    let mut file = log::lock(log::options().create_new(true).open(stage)?)?;
     let identity = FileIdentity::of(&file)?;
     let mut input = &original.file;
     input.seek(SeekFrom::Start(0))?;

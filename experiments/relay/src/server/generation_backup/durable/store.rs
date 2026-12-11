@@ -3,6 +3,7 @@ use super::{
     PreparedLogGenerationHandoverIdentity, files,
     interruption::{Interruption, Point},
 };
+use crate::fork_barrier::LockedFile;
 use crate::{
     Error, Result, ServerLogGenerationRoomBackup,
     log::generations::{GenerationDirectory, GenerationFileStamp, GenerationFileWitness},
@@ -10,7 +11,7 @@ use crate::{
 };
 use sha2::{Digest, Sha256};
 use std::{
-    fs::{self, File},
+    fs::{self},
     io::Write,
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
@@ -21,8 +22,8 @@ pub(in crate::server) struct Store {
     pub directory: GenerationDirectory,
     pub identity: PreparedLogGenerationHandoverIdentity,
     pub backup: ServerLogGenerationRoomBackup,
-    pub(super) archive: File,
-    pub(super) intent: File,
+    pub(super) archive: LockedFile,
+    pub(super) intent: LockedFile,
     pub(super) archive_stamp: GenerationFileStamp,
     pub(super) intent_stamp: GenerationFileStamp,
 }
