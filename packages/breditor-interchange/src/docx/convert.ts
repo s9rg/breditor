@@ -16,6 +16,7 @@ import {rubyAnnotationOf,rubyFormat} from "../ruby.js";
 import {footnoteFormat,footnoteOf,type Footnote} from "../footnote.js";
 import {bookmarkProperty,internalLinkOf,isBookmarkName} from "../bookmark.js";
 import {sniffImage,type SniffedImage} from "./image.js";
+import {embedFallbackText} from "../embed.js";
 import {relType,type AbstractKind,type NumAbstract,type NumInstance} from "./parts.js";
 import type {ContentsCollector} from "./contents.js";
 
@@ -379,6 +380,9 @@ export class DocxWriter {
       case "breditor/horizontal-rule":return this.#paragraph(undefined,"BreditorHorizontalRule","",ctx);
       // Rich V6 block HTML comment: no Word construct holds it.
       case "breditor/html-comment":this.losses.add("html-comment");return "";
+      // V6 slice 12: Word has no embed: math/Mermaid source as code, media as its title and address.
+      case "breditor/embed":{this.losses.add("unsupported-element");const fallback=embedFallbackText(node.properties);
+        return this.#paragraph(node,fallback.code?"BreditorCodeBlock":undefined,fallback.text?`<w:r>${this.#runContent(fallback.text)}</w:r>`:"",ctx);}
       case "breditor/page-break":return this.#flushMarker(ctx)+this.#emit('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
       // V6 contents block: a `TOC` field at its position, resolved after every heading is collected.
       case "breditor/table-of-contents":{const max=prop(node,"max-level");return this.#flushMarker(ctx)+this.#emit(`\u0001TOC${intIn(max,1,6)?max:6}\u0001`);}

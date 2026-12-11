@@ -19,7 +19,7 @@ export type RichBlockMoveResolution=
  |{readonly kind:"unchanged"}
  |{readonly kind:"rejected";readonly reason:RichBlockMoveRejection};
 
-const FLOW=["breditor/paragraph","breditor/heading","breditor/bullet-list","breditor/ordered-list","breditor/image","breditor/blockquote","breditor/code-block","breditor/horizontal-rule","breditor/html-comment","breditor/task-list","breditor/details"];
+const FLOW=["breditor/paragraph","breditor/heading","breditor/bullet-list","breditor/ordered-list","breditor/image","breditor/blockquote","breditor/code-block","breditor/horizontal-rule","breditor/html-comment","breditor/task-list","breditor/details","breditor/embed"];
 const FLOW_WITH_TABLES=[...FLOW,"breditor/table"];
 /** Mirrors the closed V1/V2/V4 child grammars. Older documents contain only their own subset,
  * whose admissions are identical, so one table serves every rich language. A V4

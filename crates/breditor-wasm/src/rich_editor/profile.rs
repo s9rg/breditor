@@ -158,6 +158,10 @@ impl BreditorRichProfile {
         if self.schema.supports_rich_html_comments() {
             value["htmlCommentVersion"] = serde_json::json!(1);
         }
+        // Rich V6 slice 12: embeds.
+        if self.schema.supports_rich_embeds() {
+            value["embedVersion"] = serde_json::json!(1);
+        }
         // Rich V6 slice 7: explicit per-run text direction.
         if self.schema.supports_rich_text_direction() {
             value["textDirectionVersion"] = serde_json::json!(1);

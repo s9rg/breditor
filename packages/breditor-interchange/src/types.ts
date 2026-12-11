@@ -25,6 +25,8 @@ export interface InterchangeOwner {
   supportsTableOfContents?():boolean;
   /** Rich V6 slice 16: block and inline HTML comments. */
   supportsHtmlComments?():boolean;
+  /** Rich V6 embeds (`breditor/embed`). */
+  supportsEmbeds?():boolean;
   /** Rich V4 owners admit image links (`breditor/image-href`). Absent or false keeps the
    * original conversion: an `<a href>` around an `<img>` is dropped (an unsafe href still reports
    * `unsafe-link`), and `<figure><a><img></a></figure>` falls back with `block-structure`. */
@@ -64,7 +66,7 @@ export interface InterchangeOwner {
    * original `safeLinkV1` conversion (contact links report `unsafe-link`). See docs/LINK_URL_POLICY.md. */
   linkPolicyVersion?():number;
 }
-export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"table-cell-style"|"list-numbering"|"markdown-feature"|"html-comment"|TruncatingLimitLossCode;
+export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"media-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"table-cell-style"|"list-numbering"|"markdown-feature"|"html-comment"|TruncatingLimitLossCode;
 /**
  * HTML import limits a host may set through `InterchangeOptions.htmlImportLimits` (defaults and
  * maxima: `htmlImportLimitBounds`). Byte counts are UTF-8.
@@ -96,9 +98,15 @@ export type InterchangeResult<T>=Readonly<{ok:true;value:T;losses:readonly Inter
 /** Resolving a source reference means the host already owns these immutable bytes. */
 export interface ImportedAsset {readonly asset:string;readonly generation:string}
 export interface ImageSource {readonly src:string;readonly alt:string|null}
+/** A rich V6 video/audio embed's media (`role`) source URL, offered to `resolveMedia`. */
+export interface MediaSource {readonly src:string;readonly role:"video"|"audio"|"poster"|"captions"}
 export interface InterchangeOptions {
   /** Synchronous host registry lookup only. The library never fetches or decodes source URLs. */
   readonly resolveImage?:(source:ImageSource)=>ImportedAsset|undefined;
+  /** Rich V6 embeds: synchronous host registry lookup for video, audio, poster and caption sources (never fetched).
+   * Without it, or when it returns undefined, the media embed is dropped with `media-reference`. Export resolves
+   * embed media through `exportImage`. */
+  readonly resolveMedia?:(source:MediaSource)=>ImportedAsset|undefined;
   /** Portable absolute HTTP(S) URL for host-owned bytes. Missing/unsafe references become reported text. */
   readonly exportImage?:(asset:ImportedAsset)=>string|undefined;
   /**

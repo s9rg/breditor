@@ -283,6 +283,7 @@ fn resolve_kind(
                     | "breditor/page-break"
                     | "breditor/table-of-contents"
                     | "breditor/html-comment"
+                    | "breditor/embed"
                     | "breditor/task-list"
                     | "breditor/details"
             ) {

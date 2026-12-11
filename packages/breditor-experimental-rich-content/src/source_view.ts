@@ -47,6 +47,7 @@ const lossText:Readonly<Record<string,string>>=Object.freeze({
  "style-approximation":"CSS approximated to the nearest supported value",
  "unsafe-link":"Unsafe links removed",
  "image-reference":"Images without a host asset reference kept as text",
+ "media-reference":"Video or audio without a host asset address",
  "image-alt":"Missing image descriptions replaced",
  "image-size":"Image sizes adjusted or dropped",
  "block-structure":"Block structure flattened",

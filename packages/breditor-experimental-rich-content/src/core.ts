@@ -244,6 +244,8 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   supportsTableOfContents?():boolean;
   /** Rich V6 slice 16: block HTML comments (`insertHtmlComment`, `setHtmlCommentText`, `deleteHtmlComment`) and inline ones. */
   supportsHtmlComments?():boolean;
+  /** Rich V6 slice 12: embeds (`insertEmbed`, `setEmbed`, `deleteEmbed`). */
+  supportsEmbeds?():boolean;
   /** Rich V4 bookmarks and internal links (`setBookmark`, `renameBookmark`); an older owner may omit it. */
   supportsBookmarks?():boolean;
   /** Rich V4: exact bookmark/internal-link inventory, including dangling links, of the current snapshot. */

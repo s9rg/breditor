@@ -87,6 +87,7 @@ impl Protocol {
             ))
             || (self.v4() && kind == "breditor/details")
             || (self.html_comments() && kind == "breditor/html-comment")
+            || (self.document_title() && kind == "breditor/embed")
     }
     /// V4 root-only kinds: admitted directly below the document and nowhere else.
     pub fn root_only(self, kind: &str) -> bool {
@@ -242,6 +243,8 @@ impl Protocol {
             descriptor["tableOfContentsVersion"] = serde_json::json!(1);
             // Slice 16: block and inline HTML comments (`insert_html_comment`).
             descriptor["htmlCommentVersion"] = serde_json::json!(1);
+            // Slice 12: embeds (`insert_embed`, `set_embed`, `delete_embed`).
+            descriptor["embedVersion"] = serde_json::json!(1);
             // Slice 7: explicit per-run text direction (`set_text_direction`).
             descriptor["textDirectionVersion"] = serde_json::json!(1);
         }

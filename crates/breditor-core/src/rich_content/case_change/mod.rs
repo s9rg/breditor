@@ -203,7 +203,13 @@ impl Block {
             let run = child.as_text().ok_or(RichCaseChangeError::Selection)?;
             let start = text.len();
             text.push_str(run.text());
-            let mention = run.formats().iter().any(|f| f.kind().as_str() == RICH_MENTION_FORMAT);
+            // Atomic units (mentions, V6 inline math) keep their exact text.
+            let mention = run.formats().iter().any(|f| {
+                matches!(
+                    f.kind().as_str(),
+                    RICH_MENTION_FORMAT | crate::rich_content::RICH_INLINE_MATH_FORMAT
+                )
+            });
             runs.push((start, text.len(), mention));
         }
         Ok(Self { id: id.clone(), text, runs })

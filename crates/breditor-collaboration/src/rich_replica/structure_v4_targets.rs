@@ -26,6 +26,9 @@ pub(super) fn validate(
             Err(Error::Contract("shared V4 structure command requires model 14"))
         }
     };
+    let gate = |enabled: bool, message: &'static str| {
+        if enabled { Ok(()) } else { Err(Error::Contract(message)) }
+    };
     match command {
         Command::WrapDetails(value) => {
             v4()?;
@@ -47,23 +50,34 @@ pub(super) fn validate(
             require(&value.block, "breditor/page-break")?;
         }
         Command::InsertTableOfContents(value) => {
-            if !protocol.document_title() {
-                return Err(Error::Contract("shared contents block requires model 16"));
+            gate(protocol.document_title(), "shared contents block requires model 16")?;
+            if let Some(before) = &value.before {
+                kind(before)?;
+            }
+        }
+        Command::InsertEmbed(value) => {
+            gate(protocol.document_title(), "shared embed requires model 16")?;
+            if let Some(parent) = &value.parent {
+                kind(parent)?;
             }
             if let Some(before) = &value.before {
                 kind(before)?;
             }
         }
+        Command::SetEmbed(value) => {
+            gate(protocol.document_title(), "shared embed requires model 16")?;
+            require(&value.block, "breditor/embed")?;
+        }
+        Command::DeleteEmbed(value) => {
+            gate(protocol.document_title(), "shared embed requires model 16")?;
+            require(&value.block, "breditor/embed")?;
+        }
         Command::DeleteTableOfContents(value) => {
-            if !protocol.document_title() {
-                return Err(Error::Contract("shared contents block requires model 16"));
-            }
+            gate(protocol.document_title(), "shared contents block requires model 16")?;
             require(&value.block, "breditor/table-of-contents")?;
         }
         Command::InsertHtmlComment(value) => {
-            if !protocol.html_comments() {
-                return Err(Error::Contract("shared HTML comment requires model 16"));
-            }
+            gate(protocol.html_comments(), "shared HTML comment requires model 16")?;
             if let Some(parent) = &value.parent {
                 kind(parent)?;
             }
@@ -72,15 +86,11 @@ pub(super) fn validate(
             }
         }
         Command::SetHtmlCommentText(value) => {
-            if !protocol.html_comments() {
-                return Err(Error::Contract("shared HTML comment requires model 16"));
-            }
+            gate(protocol.html_comments(), "shared HTML comment requires model 16")?;
             require(&value.block, "breditor/html-comment")?;
         }
         Command::DeleteHtmlComment(value) => {
-            if !protocol.html_comments() {
-                return Err(Error::Contract("shared HTML comment requires model 16"));
-            }
+            gate(protocol.html_comments(), "shared HTML comment requires model 16")?;
             require(&value.block, "breditor/html-comment")?;
         }
         Command::AddTableCaption(value) => {
@@ -92,9 +102,7 @@ pub(super) fn validate(
             require(&value.block, "breditor/table")?;
         }
         Command::SetDocumentTitle(_) => {
-            if !protocol.document_title() {
-                return Err(Error::Contract("shared document title requires model 16"));
-            }
+            gate(protocol.document_title(), "shared document title requires model 16")?;
         }
         _ => return Ok(false),
     }

@@ -2,7 +2,8 @@ import {Budget,fail,limits} from "./budget.js";
 import {asciiLowercase,attribute,htmlTree,isElement,plainText,type HtmlElement,type HtmlNode} from "./html_tree.js";
 import {declarations,initialStyle,styleFor,tableStructure,type StyleState} from "./html_style.js";
 import {append,element,nodeText,rootJson,type Element,type Literal,type Node,type Text} from "./wire.js";
-import type {InterchangeOptions} from "./types.js";
+import type {ImportedAsset,InterchangeOptions,MediaSource} from "./types.js";
+import {embedFieldsAdmitted,embedIframeUrlAdmitted,recognizeEmbedProviderUrl,serializeEmbedHtml,type EmbedFields,type EmbedHtmlAdapter} from "./embed.js";
 import {importTable,pixels} from "./html_table.js";
 import {Stylesheets,type CascadedStyle} from "./html_stylesheet.js";
 import {approximatedInlineElements,blockElements,containerElements,normalizeAliases,restoreConvertedSpaces,paragraphElements,quietInlineElements,removedElements} from "./html_element_policy.js";
@@ -16,7 +17,7 @@ import {firstGraphemeLength,htmlCommentAnchorFormat,htmlCommentAnchorLiteral,htm
 import {anchorName,bookmarkProperty,internalLinkFormat} from "./bookmark.js";
 import {unwrapEmailPresentation} from "./html_email_import.js";
 import {bulletMarker,bulletMarkerKeyword,bulletMarkers} from "./bullet_markers.js";
-import {classTokens,githubLinkMetadata,notionLeaf,notionTodoBlock,notionTodoParts,taskMarker,unstrikeChecked,type NotionTodoParts} from "./task_items.js";
+import {classTokens,githubLinkMetadata,notionClipboardSource,notionLeaf,notionTodoBlock,notionTodoParts,taskMarker,unstrikeChecked,type NotionTodoParts} from "./task_items.js";
 /** Attributes consumed by a recognized V4 mention span. */
 const mentionAttributes:ReadonlySet<string>=new Set(["data-mention-kind","data-mention-id"]);
 /** Elements that start a block in flow content (docs/HTML_CSS_POLICY.md); table parts belong to the table importer. */
@@ -42,10 +43,17 @@ const checklistLayoutProperties:ReadonlySet<string>=new Set(["display","vertical
 // Word for the web flat-list metadata that structural conversion consumes.
 const flatListAttributes:ReadonlySet<string>=new Set(["data-aria-level","data-aria-posinset","data-listid","aria-setsize"]);
 const wordBullets=/^[·•●○◦▪■□◆◇►➢➤✓✔\-–—*o§Øüvqnl]$/;
+const htmlNodeAdapter:EmbedHtmlAdapter<HtmlNode>={
+  kind:node=>isElement(node)?"element":node.nodeName==="#text"?"text":"other",
+  tag:node=>(node as HtmlElement).tagName,
+  attributes:node=>(node as HtmlElement).attrs.filter(a=>a.namespace===undefined&&a.prefix===undefined).map(a=>[a.name,a.value] as const),
+  children:node=>{const element=node as HtmlElement;return element.tagName==="template"?[]:element.childNodes;},
+  text:node=>plainText(node),
+};
 /** Target-owner capabilities read once by the adapter; they select conversion, never admission. */
 export interface ImportCapabilities {readonly listNumbering:boolean;
   /** Rich V6 list markers: `decimal-leading-zero`, a stored bullet marker and explicit item ordinals. */
-  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
+  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
 /** Rich V4 native text-language format (Rust `text_language.rs`). */
 export const textLanguageFormat="breditor/text-language",textLanguageTag="breditor/language-tag";
 /** Rich V6 explicit run direction (Rust `text_direction.rs`): 1 ltr, 2 rtl. */
@@ -206,6 +214,8 @@ export class HtmlConversion {
   }
   /** A block that ended with leading comments and no text keeps none of them (reported). */
   #dropLeadingComments(output:Node[]):void {if(this.#leadingComments.delete(output))this.b.loss("removed-content");}
+  /** The source is Notion's clipboard HTML, whose to-dos are `[ ]`/`[x]` bullet prefixes. */
+  notionClipboard=false;
   constructor(readonly b:Budget,readonly options:InterchangeOptions,readonly sheets:Stylesheets,readonly capabilities:ImportCapabilities={listNumbering:false},
     private readonly interchangeNewline?:HtmlElement){}
   /** Cascaded CSS of one element; custom properties come from its nearest HTML ancestor (computed first, once). */
@@ -494,6 +504,8 @@ export class HtmlConversion {
         if(raw!==undefined&&level===undefined)this.b.loss("unsupported-attribute");
         output.push(element(this.b,"table-of-contents",[],level===undefined?{}:{"breditor/max-level":level}));continue;
       }
+      // V6 slice 12: our exported embeds, provider/https iframes and host-resolved video/audio.
+      if(this.capabilities.embeds===true&&!this.#hidden(node)){const embed=this.#embed(node);if(embed!==undefined){flush();if(embed)output.push(embed);continue;}}
       // V4: Google Docs' hidden `<hr style="page-break-before:always;display:none">` and our own
       // `<div style="break-after:page"></div>` are page-break carriers: each is exactly one page break.
       if((node.tagName==="hr"||node.tagName==="div"&&!this.#hidden(node))&&this.#breakCarrier(node)){flush();this.style(node,state);output.push(this.#pageBreak(false));continue;}
@@ -642,6 +654,65 @@ export class HtmlConversion {
     const body=[...lead,...this.flow(rest,next,insideTable)];this.#detailsDepth--;
     return [element(this.b,"details",[element(this.b,"details-summary",runs),...(body.length?body:[element(this.b,"paragraph")])],attribute(node,"open")!==undefined?{"breditor/details-open":true}:{})];
   }
+  /** The embed `node` carries: an element, `null` when it is an embed that is dropped (reported), or undefined
+   * when it is not one (ordinary conversion continues). Every field set is checked against the value law. */
+  #embed(node:HtmlElement):Element|null|undefined {
+    const marked=attribute(node,"data-breditor-embed"),tag=node.tagName;
+    if(marked===undefined&&tag!=="iframe"&&tag!=="video"&&tag!=="audio")return undefined;
+    const title=attribute(node,"title"),titled=title!==undefined&&title.trim()?{title}:{};
+    const size=(width:string|undefined,height:string|undefined):{width?:number;height?:number}=>{
+      const w=width!==undefined&&/^[1-9][0-9]{0,3}$/.test(width)?Number(width):undefined,h=height!==undefined&&/^[1-9][0-9]{0,3}$/.test(height)?Number(height):undefined;
+      return w!==undefined&&h!==undefined&&w<=4096&&h<=4096?{width:w,height:h}:{};
+    };
+    const fromUrl=(raw:string):EmbedFields|undefined=>{
+      const provider=recognizeEmbedProviderUrl(raw);
+      if(provider)return {"embed-kind":"video",provider:provider.provider,"provider-media":provider.media,"provider-id":provider.id,...(provider.start!==undefined?{start:provider.start}:{}),...(provider.privacy?{privacy:true}:{})};
+      let url:URL;try{url=new URL(raw.trim());}catch{return undefined;}
+      return embedIframeUrlAdmitted(url.href)?{"embed-kind":"iframe",url:url.href,title:url.hostname}:undefined;
+    };
+    const media=(role:MediaSource["role"],src:string|undefined):ImportedAsset|undefined=>{
+      if(src===undefined||!src.trim()||/^[\t\n\f\r ]*file:/i.test(src))return undefined;
+      let binding;try{binding=this.options.resolveMedia?.(Object.freeze({src,role}));}catch{fail("asset-policy");}
+      if(binding!==undefined&&(typeof binding.asset!=="string"||typeof binding.generation!=="string"))fail("asset-policy");
+      return binding;
+    };
+    let fields:EmbedFields|undefined;
+    if(tag==="video"||tag==="audio"){
+      const src=attribute(node,"src")??node.childNodes.filter(isElement).find(child=>child.tagName==="source"&&attribute(child,"src")!==undefined)?.attrs.find(a=>a.name==="src")?.value;
+      const binding=media(tag,src);
+      if(!binding){this.b.loss("media-reference");return null;}
+      const record:Record<string,string|number|boolean>={"embed-kind":tag,"asset-id":binding.asset,"asset-generation":binding.generation,...titled};
+      if(tag==="video"){
+        const poster=attribute(node,"poster");if(poster!==undefined){const bound=media("poster",poster);if(bound){record["poster-asset-id"]=bound.asset;record["poster-asset-generation"]=bound.generation;}else this.b.loss("media-reference");}
+        const track=node.childNodes.filter(isElement).find(child=>child.tagName==="track"&&["captions","subtitles"].includes((attribute(child,"kind")??"subtitles").toLowerCase()));
+        const language=track?canonicalLanguageTagV1(attribute(track,"srclang")??""):null;
+        if(track&&language){const bound=media("captions",attribute(track,"src"));if(bound){record["captions-asset-id"]=bound.asset;record["captions-asset-generation"]=bound.generation;record["captions-language"]=language;}else this.b.loss("media-reference");}
+        Object.assign(record,size(attribute(node,"width"),attribute(node,"height")));
+      }
+      fields=record;
+    }else if(tag==="iframe"&&marked===undefined){
+      const found=fromUrl(attribute(node,"src")??"");
+      if(found)fields={...found,...titled,...size(attribute(node,"width"),attribute(node,"height"))};
+    }else if(marked==="video"&&attribute(node,"data-provider")!==undefined){
+      const start=attribute(node,"data-start");
+      fields={"embed-kind":"video",provider:attribute(node,"data-provider")!,"provider-media":attribute(node,"data-provider-media")??"","provider-id":attribute(node,"data-provider-id")??"",
+        ...(start!==undefined?{start:/^[1-9][0-9]{0,5}$/.test(start)?Number(start):-1}:{}),...(attribute(node,"data-privacy")!==undefined?{privacy:true}:{}),...titled,...size(attribute(node,"data-width"),attribute(node,"data-height"))};
+    }else if(marked==="iframe"){
+      const url=attribute(node,"data-url");
+      if(url!==undefined)fields={"embed-kind":"iframe",url,title:title??url,...size(attribute(node,"data-width"),attribute(node,"data-height"))};
+    }else if(marked==="math"||marked==="mermaid"){
+      fields={"embed-kind":marked,source:plainText(node).replace(/\r\n?/g,"\n"),...titled};
+    }else if(marked==="html"){
+      const result=serializeEmbedHtml(node.childNodes,htmlNodeAdapter);if(result.removed)this.b.loss("removed-content");
+      fields={"embed-kind":"html",source:result.html,...titled};
+    }
+    // Otherwise: an unrecognized iframe is embedded content the element policy removes; a marked element whose
+    // fields the law refuses converts as its ordinary markup (its link or code text).
+    if(fields===undefined)return undefined;
+    // The snippet was just serialized into the canonical subset.
+    if(!embedFieldsAdmitted(fields,()=>true))return tag==="video"||tag==="audio"?(this.b.loss("media-reference"),null):undefined;
+    return element(this.b,"embed",[],Object.fromEntries(Object.entries(fields).map(([name,value])=>[`breditor/${name}`,value])));
+  }
   image(node:HtmlElement,state:StyleState):Element|undefined {
     const src=attribute(node,"src")??"",rawAlt=attribute(node,"alt");let binding;
     // Office/LibreOffice temporary `file:` companions are producer-local paths, never host-owned
@@ -727,7 +798,7 @@ export class HtmlConversion {
   #listStyle(node:HtmlElement,state:StyleState):StyleState {
     if(this.#listStyleType(node)==="none"){
       const items=node.childNodes.filter((n):n is HtmlElement=>isElement(n)&&n.tagName==="li"&&!this.#hidden(n));
-      if(items.length&&items.every(li=>taskMarker(li,this.#markerNone(li,true))!==undefined))this.#listStyleConsumed.add(node);
+      if(items.length&&items.every(li=>taskMarker(li,this.#markerNone(li,true),this.notionClipboard)!==undefined))this.#listStyleConsumed.add(node);
     }
     return this.style(node,state);
   }
@@ -752,7 +823,15 @@ export class HtmlConversion {
   }
   /** V4 numbering of one `<ol>`: CSS `list-style-type` wins over the `type` hint, as in HTML. */
   #numbering(node:HtmlElement):{props:Record<string,unknown>;reversed:boolean} {
-    const props:Record<string,unknown>={},css=this.css(node).get("list-style-type")?.trim().toLowerCase(),type=attribute(node,"type");
+    const props:Record<string,unknown>={},own=this.css(node).get("list-style-type")?.trim().toLowerCase(),type=attribute(node,"type");
+    // Google Docs writes the level's style on every item (`<li style="list-style-type:lower-alpha">`), not on the
+    // list. When the list has none and all its items share one recognized non-decimal style, that is the list's style; the
+    // items' own declarations are then consumed.
+    const items=own===undefined&&type===undefined?node.childNodes.filter((n):n is HtmlElement=>isElement(n)&&n.tagName==="li"&&!this.#hidden(n)):[];
+    const shared=items.length?this.#listStyleType(items[0]!):undefined;
+    const uniform=shared!==undefined&&shared!=="decimal"&&cssListStyles.has(shared)&&items.every(li=>this.#listStyleType(li)===shared);
+    if(uniform)for(const li of items)this.#listStyleConsumed.add(li);
+    const css=own??(uniform?shared:undefined);
     // Rich V6 stores `decimal-leading-zero` (code 6); older owners report it (styling decides that).
     const padded=css==="decimal-leading-zero"&&this.capabilities.listMarkers===true;
     const style=padded?6:css!==undefined?cssListStyles.get(css):type!==undefined?htmlListTypes.get(type):undefined;
@@ -806,7 +885,7 @@ export class HtmlConversion {
         continue;
       }
       if(child.tagName!=="li"||this.#hidden(child))fail("unsupported-content");
-      const marker=taskMarker(child,this.#markerNone(child,listNone)),task=marker!==undefined;
+      const marker=taskMarker(child,this.#markerNone(child,listNone),this.notionClipboard),task=marker!==undefined;
       if(marker){
         for(const consumed of marker.consumed)this.#checkboxes.add(consumed);
         if(marker.glyph)this.#glyphs.set(marker.glyph.node,marker.glyph.length);
@@ -996,6 +1075,7 @@ export function importHtmlContent(source:string,b:Budget,options:InterchangeOpti
 export function importHtmlTree(sourceNodes:HtmlNode[],b:Budget,options:InterchangeOptions,capabilities:ImportCapabilities):{root:string;kind:"text"|"flow"} {
   normalizeAliases(sourceNodes);restoreConvertedSpaces(sourceNodes);
   const converter=new HtmlConversion(b,options,new Stylesheets(sourceNodes,b),capabilities,trailingInterchangeNewline(sourceNodes));
+  converter.notionClipboard=notionClipboardSource(sourceNodes);
   converter.collectFootnotes(sourceNodes);
   const body=converter.documentTitleRoot(converter.pageBreakRoot(converter.flow(sourceNodes)));converter.reportUnreferencedFootnotes();
   const containsBlock=(n:HtmlNode):boolean=>isElement(n)&&(converter.blockLevel(n)||n.childNodes.some(containsBlock));

@@ -154,6 +154,9 @@ fn candidate_v4(
         CommandTag::InsertTableOfContents => {
             super::table_of_contents::insert(owner, observation, input)
         }
+        CommandTag::InsertEmbed => super::embed::insert(owner, observation, input),
+        CommandTag::SetEmbed => super::embed::set(owner, observation, input),
+        CommandTag::DeleteEmbed => super::embed::delete(owner, observation, input),
         CommandTag::DeleteTableOfContents => {
             super::table_of_contents::delete(owner, observation, input)
         }

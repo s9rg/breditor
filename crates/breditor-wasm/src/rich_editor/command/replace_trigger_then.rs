@@ -40,6 +40,7 @@ const fn admitted(tag: CommandTag) -> bool {
             | CommandTag::InsertPageBreak
             | CommandTag::InsertTableOfContents
             | CommandTag::InsertHtmlComment
+            | CommandTag::InsertEmbed
     )
 }
 

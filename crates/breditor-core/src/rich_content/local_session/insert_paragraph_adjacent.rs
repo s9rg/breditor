@@ -42,6 +42,7 @@ impl RichLocalSession {
                 | "breditor/page-break"
                 | "breditor/table-of-contents"
                 | "breditor/html-comment"
+                | "breditor/embed"
         ) {
             return Err(RichSelectionError::TargetKind.into());
         }

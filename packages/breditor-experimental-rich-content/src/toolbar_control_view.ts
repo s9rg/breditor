@@ -1,7 +1,9 @@
 /** Shared DOM widgets only. Commands and authoritative state stay with their owner. */
 import {defaultRichUi,type RichUiLocale} from "./ui_locale.js";
 export interface RichToolbarField {
- readonly id:string;readonly label:string;readonly type:"text"|"number"|"select";
+ readonly id:string;readonly label:string;
+ /** `textarea` is a multi-line text field (for example a diagram or formula source). */
+ readonly type:"text"|"number"|"select"|"textarea";
  readonly options?:readonly {readonly value:string;readonly label:string}[];
  readonly min?:number;readonly max?:number;readonly maxLength?:number;readonly placeholder?:string;
  /** Optional field dependency; disabled values are retained as draft but never block form validation. */
@@ -74,7 +76,7 @@ export function mountToolbarControl<C>(toolbar:HTMLElement,source:RichControlPre
 }
 /** @internal The local coordinator can pass a split observation snapshot. */
 export function mountToolbarControlWithSnapshot<C>(toolbar:HTMLElement,source:RichControlPresentation<C>,hooks:ToolbarControlHooks<ToolbarStamp>):LocalRichControlView<C>{
- const ui=hooks.ui??defaultRichUi,control=ui.control(source),d=toolbar.ownerDocument,button=d.createElement("button"),fields=new Map<string,HTMLInputElement|HTMLSelectElement>();
+ const ui=hooks.ui??defaultRichUi,control=ui.control(source),d=toolbar.ownerDocument,button=d.createElement("button"),fields=new Map<string,HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement>();
  const panel=control.fields||control.panel?d.createElement("details"):undefined,container=panel??d.createElement("span");
  container.dataset[`${hooks.prefix}Control`]=control.id;container.className="breditor-inline-control";
  let summary:HTMLElement|undefined;
@@ -85,8 +87,9 @@ export function mountToolbarControlWithSnapshot<C>(toolbar:HTMLElement,source:Ri
  for(const field of definitions){
   if(fields.has(field.id))throw Error("Duplicate toolbar field");
   const label=d.createElement("label");label.textContent=field.label;
-  const input=field.type==="select"?d.createElement("select"):d.createElement("input");
-  if(input instanceof HTMLInputElement){input.type=field.type;input.placeholder=field.placeholder??"";if(field.min!==undefined)input.min=String(field.min);if(field.max!==undefined)input.max=String(field.max);if(field.maxLength!==undefined)input.maxLength=field.maxLength;}
+  const input=field.type==="select"?d.createElement("select"):field.type==="textarea"?d.createElement("textarea"):d.createElement("input");
+  if(input instanceof HTMLTextAreaElement){input.rows=4;input.placeholder=field.placeholder??"";if(field.maxLength!==undefined)input.maxLength=field.maxLength;}
+  else if(input instanceof HTMLInputElement){input.type=field.type;input.placeholder=field.placeholder??"";if(field.min!==undefined)input.min=String(field.min);if(field.max!==undefined)input.max=String(field.max);if(field.maxLength!==undefined)input.maxLength=field.maxLength;}
   else{const blank=d.createElement("option");blank.value="";blank.textContent=ui.text("fieldChoose");input.append(blank);for(const option of field.options??[]){const node=d.createElement("option");node.value=option.value;node.textContent=option.label;input.append(node);}}
   input.dataset[`${hooks.prefix}Field`]=control.fields?`${control.id}-${field.id}`:control.id;input.setAttribute("aria-label",field.label);label.append(input);container.append(label);fields.set(field.id,input);
  }
@@ -116,7 +119,7 @@ export function mountToolbarControlWithSnapshot<C>(toolbar:HTMLElement,source:Ri
   // attribute and is not allowed on menu items.
   const state=button.dataset["breditorStateAttribute"]==="aria-checked"?"aria-checked":"aria-pressed";button.removeAttribute(state==="aria-checked"?"aria-pressed":"aria-checked");
   if(lastReading?.pressed!==undefined)button.setAttribute(state,String(lastReading.pressed));else button.removeAttribute(state);
-  for(const [id,input]of fields){if(draft===undefined){input.value=enabled?(lastReading?.values?.[id]??(id==="value"?control.value?.(lastContext)??"":"")):"";if(input instanceof HTMLInputElement)input.placeholder=lastReading?.kind==="mixed"?ui.text("fieldMixed"):definitions.find(field=>field.id===id)?.placeholder??"";else if(input.options[0])input.options[0].textContent=lastReading?.kind==="mixed"?ui.text("fieldMixedChoose"):ui.text("fieldChoose");}}
+  for(const [id,input]of fields){if(draft===undefined){input.value=enabled?(lastReading?.values?.[id]??(id==="value"?control.value?.(lastContext)??"":"")):"";if(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)input.placeholder=lastReading?.kind==="mixed"?ui.text("fieldMixed"):definitions.find(field=>field.id===id)?.placeholder??"";else if(input.options[0])input.options[0].textContent=lastReading?.kind==="mixed"?ui.text("fieldMixedChoose"):ui.text("fieldChoose");}}
   for(const [id,input]of fields){const dependency=definitions.find(field=>field.id===id)?.enabledWhen;input.disabled=!enabled||dependency!==undefined&&fields.get(dependency.field)?.value!==dependency.value;}
   button.disabled=!enabled;if(summary){summary.setAttribute("aria-disabled",String(!enabled));if(!hooks.layout)summary.tabIndex=enabled?0:-1;}
   container.toggleAttribute("data-stale",draft!==undefined&&!sameToolbarStamp(draft,lastStamp));
@@ -137,7 +140,8 @@ export function mountToolbarControlWithSnapshot<C>(toolbar:HTMLElement,source:Ri
  container.addEventListener("keydown",event=>{
   if(event.isComposing)return;
   if(event.key==="Escape"){event.preventDefault();draft=undefined;write();if(panel)panel.open=false;hooks.focus();}
-  else if(event.key==="Enter"&&fields.size&&event.target!==summary&&event.target!==button){event.preventDefault();submit();}
+  // In a multi-line field Enter adds a line; Ctrl/Cmd+Enter applies.
+  else if(event.key==="Enter"&&fields.size&&event.target!==summary&&event.target!==button&&!(event.target instanceof HTMLTextAreaElement&&!event.ctrlKey&&!event.metaKey)){event.preventDefault();submit();}
  },{signal:hooks.signal});
  const view:LocalRichControlView<C>={control:source,button,refresh(context,nextEnabled,stamp){lastContext=context;lastStamp=stamp;enabled=nextEnabled;lastReading=control.read?.(context);write();},activate(){if(!enabled)return;if(panel){hooks.layout?.reveal();panel.open=true;(body?.querySelector<HTMLElement>("input,button,[tabindex='0']")??fields.values().next().value)?.focus();}else submit();},state:()=>Object.freeze({enabled,pressed:lastReading?.pressed})};
  if(control.attach&&hooks.surface)control.attach({surface:hooks.surface,button,signal:hooks.signal,ui,activate:()=>hooks.attempt(()=>{hooks.sync();view.activate();}),run:values=>hooks.attempt(()=>{hooks.sync();hooks.run(undefined,Object.freeze({...values}));})});

@@ -90,13 +90,14 @@ export function createRichInlinePresentation(catalogJson:string,manifest:unknown
   return Object.freeze({kind,revision:integer(r["revision"],1,0xffffffff),properties:properties(r["properties"])});
  });
  // A V6 editable range renders as a structural span around its runs (`render.ts`), not as a recipe.
- // A V4 mention renders as a structural chip (`mention.ts`), not as a recipe wrapper. The exact
+ // A V4 mention renders as a structural chip (`mention.ts`), not as a recipe wrapper; so does V6 inline
+ // math (`breditor/inline-math`, one `span.breditor-inline-math` per unit stretch, `render.ts`). The exact
  // ruby V1 extension format renders as a `<ruby>` group around its base (`ruby.ts`); another
  // declaration that merely reuses its kind needs an ordinary recipe.
  // The exact footnote V1 extension format renders as a marker after its anchor (`footnote.ts`).
  const ruby=formats.some(format=>isRichRubyDeclaration(format)),footnotes=formats.some(format=>isRichFootnoteDeclaration(format));
  // A V6 inline HTML comment renders as a structural span on its anchor (`html_comment.ts`), not as a recipe.
- const recipesOuterToInner=compileInlineFormatRecipes(formats.filter(format=>format.kind!==richMentionFormat&&format.kind!==richHtmlCommentAnchorKind&&format.kind!==richEditableRangeFormat&&!(ruby&&format.kind===richRubyFormat)&&!(footnotes&&format.kind===richFootnoteFormat)),createInlineFormatRenderManifest(manifest));
+ const recipesOuterToInner=compileInlineFormatRecipes(formats.filter(format=>format.kind!==richMentionFormat&&format.kind!==richHtmlCommentAnchorKind&&format.kind!=="breditor/inline-math"&&format.kind!==richEditableRangeFormat&&!(ruby&&format.kind===richRubyFormat)&&!(footnotes&&format.kind===richFootnoteFormat)),createInlineFormatRenderManifest(manifest));
  const presentation=Object.freeze({schema,recipesOuterToInner});owned.set(presentation,{formats:new Map(formats.map(format=>[format.kind,format])),ruby,footnotes});return presentation;
 }
 /** Reject forged or foreign presentations before a controller mutates its host. */

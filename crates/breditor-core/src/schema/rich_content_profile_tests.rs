@@ -235,6 +235,7 @@ fn explicit_v5_is_exactly_v4_grammar_with_its_own_rule_revision_and_link_policy(
     assert!(!v5.supports_rich_text_direction());
     assert!(!v5.supports_rich_table_of_contents());
     assert!(!v5.supports_rich_html_comments());
+    assert!(!v5.supports_rich_embeds());
     assert!(!v5.supports_text_splice_operations());
     assert!(!v5.supports_base_text_operations());
     assert!(!v5.supports_flat_list_operations());
@@ -280,6 +281,21 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
         assert_ne!(lookalike.elements.get(&name), Some(&element), "{kind}");
         lookalike.elements.insert(name, element);
     }
+    // Slice 12: the embed element, admitted in every flow group that admits a rule.
+    let embed = QualifiedName::try_new("breditor/embed")?;
+    let mut widened = 0;
+    for (name, element) in &v6.definition().elements {
+        let admits = element.children.groups.iter().any(|group| {
+            group.kinds.contains(&crate::schema::compiler::ChildKind::Element(embed.clone()))
+        });
+        // The root was already taken from V6 above (slices 11 and 13), and the container flows
+        // that also admit a block comment by slice 16 (they include the embed already).
+        if (*name == embed || admits) && name.as_str() != "breditor/document" {
+            lookalike.elements.insert(name.clone(), element.clone());
+            widened += 1;
+        }
+    }
+    assert!(widened > 4, "embed admitted in root and container flow");
     assert_eq!(lookalike.elements, v6.definition().elements);
     // Slice 14: only the mention format changes (open kind, required prefix, revision 2).
     let mention = QualifiedName::try_new(crate::rich_content::RICH_MENTION_FORMAT)?;
@@ -293,16 +309,24 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
     let v6_direction = v6.definition().inline_formats.get(&direction).ok_or("direction")?.clone();
     assert_eq!(v6_direction.revision.get(), 1);
     lookalike.inline_formats.insert(direction, v6_direction);
-    // Slice 9: one new format, the inline editable exception.
-    let range = QualifiedName::try_new("breditor/editable-range")?;
-    assert!(!lookalike.inline_formats.contains_key(&range));
-    let v6_range = v6.definition().inline_formats.get(&range).ok_or("editable range")?.clone();
-    lookalike.inline_formats.insert(range, v6_range);
     // Slice 16: one new format, the inline HTML comment anchor.
     let comment = QualifiedName::try_new(crate::rich_content::RICH_HTML_COMMENT_ANCHOR_FORMAT)?;
     assert!(!lookalike.inline_formats.contains_key(&comment));
     let v6_comment = v6.definition().inline_formats.get(&comment).ok_or("comment")?.clone();
     lookalike.inline_formats.insert(comment, v6_comment);
+    // Slice 12: one new format, inline math (one required source property).
+    let math = QualifiedName::try_new(crate::rich_content::RICH_INLINE_MATH_FORMAT)?;
+    assert!(!lookalike.inline_formats.contains_key(&math));
+    let v6_math = v6.definition().inline_formats.get(&math).ok_or("inline math")?.clone();
+    assert_eq!(v6_math.revision.get(), 1);
+    assert!(v6_math.property_contract.is_some());
+    lookalike.inline_formats.insert(math, v6_math);
+    // Slice 9: one new format, the editable range (one required range id).
+    let range = QualifiedName::try_new(crate::rich_content::RICH_EDITABLE_RANGE_FORMAT)?;
+    assert!(!lookalike.inline_formats.contains_key(&range));
+    let v6_range = v6.definition().inline_formats.get(&range).ok_or("editable range")?.clone();
+    assert_eq!(v6_range.revision.get(), 1);
+    lookalike.inline_formats.insert(range, v6_range);
     assert_eq!(lookalike.inline_formats, v6.definition().inline_formats);
     lookalike.rich_content_contract = Some(6);
     assert_eq!(fingerprint(&lookalike), v6.fingerprint());
@@ -317,6 +341,7 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
             && v6.supports_rich_text_direction()
             && v6.supports_rich_table_of_contents()
             && v6.supports_rich_html_comments()
+            && v6.supports_rich_embeds()
             && v6.supports_rich_image_links()
             && v6.supports_rich_details()
             && v6.supports_rich_table_captions()

@@ -16,6 +16,7 @@ import {footnoteFormat,footnoteOf} from "../footnote.js";
 import {bookmarkProperty,internalLinkOf,isBookmarkName} from "../bookmark.js";
 import {checkNode,docxLimits as odtLimits,esc,escAttr,LossLedger,textOf,type DocxImageBinding,type JsonElement,type JsonNode,type JsonText} from "../docx/convert.js";
 import {sniffImage,type SniffedImage} from "../docx/image.js";
+import {embedFallbackText} from "../embed.js";
 export {odtLimits};
 type Literal=JsonText["formats"][number];
 const isRecord=(v:unknown):v is Record<string,unknown>=>v!==null&&typeof v==="object"&&!Array.isArray(v);
@@ -209,6 +210,9 @@ export class OdtWriter {
       case "breditor/horizontal-rule":return this.#paragraph(undefined,"Horizontal_20_Line","",ctx,{breakBefore});
       // Rich V6 block HTML comment: no ODF construct holds it.
       case "breditor/html-comment":this.losses.add("html-comment");return "";
+      // V6 slice 12: ODF has no embed: math/Mermaid source as preformatted text, media as its title and address.
+      case "breditor/embed":{this.losses.add("unsupported-element");const fallback=embedFallbackText(node.properties);
+        return this.#paragraph(node,fallback.code?"Preformatted_20_Text":"Standard",this.#text(fallback.text,{space:fallback.code}),ctx,{breakBefore});}
       case "breditor/bullet-list":case "breditor/ordered-list":case "breditor/task-list":return first(this.#list(node,ctx,depth));
       case "breditor/image":return first(this.#image(node,ctx,depth));
       case "breditor/table":return first(this.#table(node,ctx,depth));

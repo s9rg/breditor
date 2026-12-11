@@ -14,6 +14,10 @@
 //! `breditor/table-of-contents` block (persisted type revision 1) with an optional
 //! `max-level` 1–6 checked by validation; its entries are derived, never stored.
 //!
+//! Slice 12 (embeds): every flow group that admits a horizontal rule additionally admits an
+//! atomic, content-free `breditor/embed` (persisted type revision 1) whose closed kind and
+//! canonical data are checked by validation.
+//!
 //! Slice 9 (inline editable exceptions): the native `breditor/editable-range` inline format
 //! with one required `breditor/range-id`; each id marks one contiguous span in one block
 //! and is unique in the document (a sealed V6 rule).
@@ -89,6 +93,8 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
         allows_entity_id: false,
         children: ChildConstraint::repeated(ChildKind::Text, 0, Some(0)),
     });
+    // Slice 12: an embed is admitted wherever a horizontal rule is.
+    admit_atom_beside_rule(&mut spec, "embed");
     let title = super::rich_content_profile::name("document-title");
     for element in &mut spec.elements {
         if element.kind.as_str() == "breditor/document" {
@@ -119,17 +125,51 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
     spec.inline_formats.push(text_direction_format());
     // Slice 16: an atomic block comment wherever a horizontal rule is admitted (the root and
     // every container flow), and the inline comment anchor format.
-    let comment = super::rich_content_profile::name("html-comment");
+    admit_atom_beside_rule(&mut spec, "html-comment");
+    spec.inline_formats.push(html_comment_anchor_format());
+    spec.inline_formats.push(inline_math_format());
+    spec.inline_formats.push(editable_range_format());
+    spec
+}
+
+/// V6 slice 12: inline math, one required bounded source string; the single-line rule and the
+/// whole-unit immutability law are sealed V6 rich rules checked by validation.
+fn inline_math_format() -> InlineFormatSpec {
+    use crate::rich_content::inline_math;
+    let kind = QualifiedName::from_known_static(inline_math::RICH_INLINE_MATH_FORMAT);
+    let value_type =
+        InlineFormatPropertyTypeV1::try_string(1, inline_math::RICH_INLINE_MATH_SOURCE_BYTES)
+            .unwrap_or_else(|_| unreachable!("trusted inline math bounds"));
+    let contract = InlineFormatPropertyContractV1::new_core(
+        kind.clone(),
+        vec![InlineFormatPropertySpecV1::new(
+            QualifiedName::from_known_static(inline_math::RICH_INLINE_MATH_SOURCE_PROPERTY),
+            PropertyPresenceV1::Required,
+            value_type,
+        )],
+    );
+    InlineFormatSpec {
+        kind,
+        owner: DeclarationOwner::Breditor,
+        revision: PersistedTypeRevision::one(),
+        property_contract: Some(contract),
+    }
+}
+
+/// A new atomic V6 block (no children), admitted in every child group that admits a horizontal
+/// rule: the root and each container flow (slices 12 and 16).
+fn admit_atom_beside_rule(spec: &mut SchemaSpec, local: &str) {
+    let kind = super::rich_content_profile::name(local);
     let rule = ChildKind::Element(super::rich_content_profile::name("horizontal-rule"));
     for element in &mut spec.elements {
         for group in &mut element.children.groups {
             if group.kinds.contains(&rule) {
-                group.kinds.push(ChildKind::Element(comment.clone()));
+                group.kinds.push(ChildKind::Element(kind.clone()));
             }
         }
     }
     spec.elements.push(ElementSpec {
-        kind: comment,
+        kind,
         owner: DeclarationOwner::Breditor,
         revision: PersistedTypeRevision::one(),
         allows_properties: true,
@@ -137,9 +177,6 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
         allows_entity_id: false,
         children: ChildConstraint::repeated(ChildKind::Text, 0, Some(0)),
     });
-    spec.inline_formats.push(html_comment_anchor_format());
-    spec.inline_formats.push(editable_range_format());
-    spec
 }
 
 /// V6 slice 9: one required range identity (the content-identity grammar, unique per
