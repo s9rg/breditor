@@ -33,7 +33,7 @@ const inlineTags:ReadonlySet<string>=new Set(["span","b","strong","i","em","u","
 const blockDisplays:ReadonlySet<string>=new Set(["block","flex","grid","flow-root","list-item","table"]);
 const captionInline=(node:HtmlElement):boolean=>node.childNodes.every(child=>!isElement(child)||
   (inlineTags.has(child.tagName)||["br","ruby","rt","rp"].includes(child.tagName))&&captionInline(child));
-const knownAttributes=new Set(["style","class","id","dir","align","lang","href","target","rel","src","alt","width","height","start","value","rowspan","colspan","span","type","checked","disabled","data-breditor-placeholder","data-breditor-document-title","data-breditor-table-of-contents","data-max-level","data-level","data-breditor-cell-partition","data-breditor-cell-row","data-breditor-cell-column","data-breditor-cell-header"]);
+const knownAttributes=new Set(["style","class","id","dir","align","lang","href","target","rel","src","alt","width","height","start","value","rowspan","colspan","span","type","checked","disabled","data-breditor-placeholder","data-breditor-document-title","data-breditor-table-of-contents","data-breditor-cell-partition","data-breditor-cell-row","data-breditor-cell-column","data-breditor-cell-header"]);
 const structuralRoles=new Set(["presentation","none","list","listitem"]);
 // Google Docs checklist items carry their checked state as ARIA; task conversion consumes it.
 const taskRoleAttributes:ReadonlySet<string>=new Set(["role","aria-checked"]);
@@ -52,7 +52,7 @@ const htmlNodeAdapter:EmbedHtmlAdapter<HtmlNode>={
 /** Target-owner capabilities read once by the adapter; they select conversion, never admission. */
 export interface ImportCapabilities {readonly listNumbering:boolean;
   /** Rich V6 list markers: `decimal-leading-zero`, a stored bullet marker and explicit item ordinals. */
-  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
+  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
 /** Rich V4 native text-language format (Rust `text_language.rs`). */
 export const textLanguageFormat="breditor/text-language",textLanguageTag="breditor/language-tag";
 /** Rich V6 explicit run direction (Rust `text_direction.rs`): 1 ltr, 2 rtl. */
@@ -446,7 +446,7 @@ export class HtmlConversion {
       if(this.#notionLeaves.has(node)){flush();output.push(...this.prose(node.childNodes,state));continue;}
       // V6: a marked `<nav data-breditor-table-of-contents>` is one contents block; its listed entries are derived
       // from the headings, so they are not imported. Older owners keep importing the nav's list.
-      if(this.capabilities.tableOfContents===true&&node.tagName==="nav"&&attribute(node,"data-breditor-table-of-contents")!==undefined){
+      if(this.capabilities.tableOfContents===true&&node.tagName==="nav"&&!this.#hidden(node)&&attribute(node,"data-breditor-table-of-contents")!==undefined){
         flush();const raw=attribute(node,"data-max-level"),level=raw!==undefined&&/^[1-6]$/u.test(raw)?Number(raw):undefined;
         if(raw!==undefined&&level===undefined)this.b.loss("unsupported-attribute");
         output.push(element(this.b,"table-of-contents",[],level===undefined?{}:{"breditor/max-level":level}));continue;
@@ -817,7 +817,10 @@ export class HtmlConversion {
       if((child.tagName==="ul"||child.tagName==="ol")&&!this.#hidden(child)){
         const nested=this.#list(child,this.#listStyle(child,state),insideTable),owner=current?.children.at(-1) as Element|undefined;
         if(owner)owner.children.push(...nested);
-        else{this.b.loss("block-structure");current=element(this.b,ordered?"ordered-list":"bullet-list",[],ordered?listProps():{...bulletProps});output.push(current);current.children.push(element(this.b,"list-item",[element(this.b,"paragraph"),...nested]));ordinal+=step;}
+        else{
+          // Rich V6 keeps a list that starts one level deeper as a skip item; older languages add an empty head.
+          const skip=this.capabilities.skipItems===true&&nested.length===1;if(!skip)this.b.loss("block-structure");
+          current=element(this.b,ordered?"ordered-list":"bullet-list",[],ordered?listProps():{...bulletProps});output.push(current);current.children.push(element(this.b,"list-item",skip?nested:[element(this.b,"paragraph"),...nested]));ordinal+=step;}
         continue;
       }
       if(child.tagName!=="li"||this.#hidden(child))fail("unsupported-content");
@@ -829,6 +832,11 @@ export class HtmlConversion {
         // The item's own suppressed marker is the checkbox's place, not a list style.
         if(this.#listStyleType(child)==="none")this.#listStyleConsumed.add(child);
       }
+      // A rich V6 skip item's suppressed marker (`<li style="list-style-type:none">` holding only a list) is its shape, not a style.
+      if(this.capabilities.skipItems===true&&!task&&this.#listStyleType(child)==="none"){
+        const content=child.childNodes.filter(n=>isElement(n)||plainText(n).trim()!=="");
+        if(content.length===1&&isElement(content[0]!)&&["ul","ol"].includes((content[0] as HtmlElement).tagName))this.#listStyleConsumed.add(child);
+      }
       // A rich V6 item keeps its explicit ordinal (HTML `<li value>`); older languages restart the list there.
       let itemValue:number|undefined;
       const explicit=attribute(child,"value");if(ordered&&explicit!==undefined){const n=Number(explicit);if(!Number.isSafeInteger(n)||n<1||n>1_000_000_000)fail("unsupported-content");if(n!==ordinal){if(this.capabilities.listMarkers===true&&!task&&current?.type==="breditor/ordered-list")itemValue=n;else{current=undefined;this.b.loss("list-numbering");}ordinal=n;}}
@@ -836,7 +844,10 @@ export class HtmlConversion {
       if(!current||current.type!==`breditor/${kind}`){current=element(this.b,kind,[],ordered&&!task?listProps():task?{}:{...bulletProps});output.push(current);}
       if(task&&ordered)this.b.loss("list-numbering");
       const body=this.flow(child.childNodes,this.style(child,state,marker?.source==="docs-role"?taskRoleAttributes:undefined),insideTable);
-      if(!body.length||!['breditor/paragraph','breditor/heading'].includes(body[0]!.type))body.unshift(element(this.b,"paragraph"));
+      // Rich V6: an item that draws no marker of its own (`list-style-type:none`) and holds only one nested
+      // list is a skip item (a level with no item). A plain `<li><ul>` still shows its marker: it keeps an empty head.
+      const skip=this.capabilities.skipItems===true&&!task&&this.#markerNone(child,listNone)&&body.length===1&&(body[0]!.type==="breditor/bullet-list"||body[0]!.type==="breditor/ordered-list");
+      if(!skip&&(!body.length||!['breditor/paragraph','breditor/heading'].includes(body[0]!.type)))body.unshift(element(this.b,"paragraph"));
       if(marker?.checked&&marker.struck)unstrikeChecked(body[0]);
       current.children.push(element(this.b,task?"task-item":"list-item",body,task?{"breditor/checked":marker.checked}:itemValue!==undefined?{"breditor/list-item-value":itemValue}:{}));ordinal+=step;
     }

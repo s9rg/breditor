@@ -19,4 +19,11 @@ impl BreditorRichEditor {
     pub fn command_group_version(&self) -> String {
         "1".into()
     }
+    /// String1: `commandGroup` also admits `wrapList` and `setListKind` steps (cross-parent list
+    /// conversion as one history unit). An older module refuses those steps; hosts check this first.
+    #[must_use]
+    #[wasm_bindgen(js_name=commandGroupListVersion)]
+    pub fn command_group_list_version(&self) -> String {
+        "1".into()
+    }
 }

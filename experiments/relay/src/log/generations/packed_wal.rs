@@ -5,6 +5,7 @@ use super::{
     held_file::{FileIdentity, FileStamp},
     manifest::ClosedFile,
 };
+use crate::fork_barrier::LockedFile;
 use crate::{
     Error, Result,
     log::{Record, frame, scan},
@@ -51,7 +52,7 @@ enum Encoding {
 }
 
 pub(super) struct HeldWal {
-    pub file: File,
+    pub file: LockedFile,
     pub generation: String,
     pub bytes: u64,
     pub physical_bytes: u64,
@@ -63,12 +64,12 @@ pub(super) struct HeldWal {
 }
 
 impl HeldWal {
-    pub fn raw(file: File, generation: String, bytes: u64) -> Result<Self> {
+    pub fn raw(file: LockedFile, generation: String, bytes: u64) -> Result<Self> {
         Self::new(file, generation, bytes, bytes, Encoding::Raw)
     }
 
     fn new(
-        file: File,
+        file: LockedFile,
         generation: String,
         bytes: u64,
         physical_bytes: u64,
@@ -89,7 +90,7 @@ impl HeldWal {
         })
     }
 
-    pub fn open(file: File, selected: &ClosedFile) -> Result<Self> {
+    pub fn open(file: LockedFile, selected: &ClosedFile) -> Result<Self> {
         let length = file.metadata()?.len();
         if length < MAGIC.len() as u64 || length > selected.bytes {
             return Err(Error::Contract("sealed WAL physical byte budget"));

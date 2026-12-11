@@ -1,6 +1,6 @@
 // Render only the admitted Rust AST and its derived non-destructive table geometry.
 import type {FormatLiteral,RichCell,RichView} from "./core.js";
-import {cellKey,id,property,sourceCell,text,type AstNode,type ElementNode,type RichPresentationModel,type TextNode} from "./model.js";
+import {cellKey,id,property,sourceCell,text,type AstNode,type ElementNode,type RichPresentationModel,type TextNode,isSkipItem} from "./model.js";
 import {requireRichInlinePresentation,richInlineRecipes,richInlinePresentationHasFootnotes,richInlinePresentationHasRuby,type RichInlinePresentation} from "./inline_presentation.js";
 import {createFootnoteMarker,createFootnotesSection,groupFootnoteRuns,hasFootnoteRuns,placeFootnotesSection,type RichFootnote} from "./footnote.js";
 import {createRubyElement,groupRubyRuns} from "./ruby.js";
@@ -300,7 +300,9 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   const ordinal=node.type==="breditor/list-item"?listItemValueOf(node):undefined;
   if(ordinal!==undefined&&parentKind==="breditor/ordered-list")element.setAttribute("value",String(ordinal));
  if(legal&&node.type==="breditor/ordered-list"&&node.children.some(item=>item.kind==="element"&&legal.has(item))){element.setAttribute(legalListAttribute,"");element.setAttribute("role","list");}
- const marker=legal&&node.type==="breditor/list-item"?legal.get(node):undefined;if(marker!==undefined)element.setAttribute(legalListMarkerAttribute,marker);
+ // A rich V6 skip item (a level with no item of its own) shows no marker, legal or derived.
+ const skip=isSkipItem(node);if(skip){element.dataset["richSkipItem"]="";element.style.listStyleType="none";}
+ const marker=legal&&node.type==="breditor/list-item"&&!skip?legal.get(node):undefined;if(marker!==undefined)element.setAttribute(legalListMarkerAttribute,marker);
   if(node.type==="breditor/paragraph"||node.type==="breditor/heading"){
    element.dataset["richText"]=id(node);
    applyBlockLayout(element,node);anchor(element,node);

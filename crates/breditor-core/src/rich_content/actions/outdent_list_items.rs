@@ -53,8 +53,14 @@ fn nested(
     // Trailing flow was after the complete nested list, not before the promoted items.
     last_body.extend_from_slice(&parent_body[nested_index + 1..]);
     *final_item = with_children(final_item, last_body)?;
-    outer_items[parent_index] = with_children(parent, before)?;
-    let insertion = parent_index + 1;
+    // A V6 skip item has no head: when its only list is emptied, the skip item goes too.
+    let insertion = if before.is_empty() && crate::rich_content::skip_item::is_skip_node(parent) {
+        outer_items.remove(parent_index);
+        parent_index
+    } else {
+        outer_items[parent_index] = with_children(parent, before)?;
+        parent_index + 1
+    };
     outer_items.splice(insertion..insertion, parts.selected);
     Ok(BranchPatch::Node(NodePatch::capture(
         document,

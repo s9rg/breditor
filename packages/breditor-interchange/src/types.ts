@@ -38,6 +38,8 @@ export interface InterchangeOwner {
   supportsMentionKinds?():boolean;
   /** Rich V6 document title: `<h1 data-breditor-document-title>` imports as the title. */
   supportsDocumentTitle?():boolean;
+  /** Rich V6 skip-level list items: an `<li>` holding only a nested list imports as a skip item. */
+  supportsSkipItems?():boolean;
   /** Rich V4 owners admit one trailing table caption paragraph. Absent or false keeps the
    * original conversion: `<caption>` content becomes ordinary flow before the table (`block-structure`). */
   supportsTableCaptions?():boolean;

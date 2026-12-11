@@ -138,7 +138,10 @@ async fn authentication_previous_current_pins_body_bounds_and_preflight_precede_
                 wrong["path"]["ancestors"].as_array_mut().ok_or("path array")?.remove(0);
             }
             "path-current" => {
-                wrong["path"]["current"]["server"]["archiveSha256"][0] = serde_json::json!(0);
+                // Flip a bit: overwriting with a constant is a no-op when the digest already
+                // starts with that byte (one run in 256), and the check then rightly passes.
+                wrong["path"]["current"]["server"]["archiveSha256"][0] =
+                    serde_json::json!(selected.path.current.server.archive_sha256[0] ^ 1);
             }
             _ => wrong["verified"] = serde_json::json!(true),
         }

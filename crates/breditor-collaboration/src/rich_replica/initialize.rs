@@ -119,6 +119,13 @@ fn element(
     )?;
     let identity = take_identity(&mut properties);
     meta.insert("identity", serde_json::to_string(&identity)?)?;
+    // V6: a seeded skip item (its only child one list) projects with no derived head.
+    let skip = kind == "breditor/list-item"
+        && matches!(node["children"].as_array().map(Vec::as_slice), Some([only])
+            if matches!(only["type"].as_str(), Some("breditor/bullet-list" | "breditor/ordered-list")));
+    if skip && super::protocol::Protocol::read(doc)?.list_markers() {
+        meta.insert("skip-level", true)?;
+    }
     let effects = meta.ensure_mergeable_map("effects")?;
     if kind == "breditor/image" {
         for (field, keys) in [

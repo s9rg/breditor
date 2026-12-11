@@ -78,7 +78,8 @@ export type SharedCommand=
  |Op<"wrap_list",{first:string;last:string;container:string;items:readonly string[];style:ListStyle}>
  |Op<"unwrap_list",{container:string}>
  |Op<"set_list_kind",{container:string;style:ListStyle}>
- |Op<"indent_list_items",{container:string;first:string;last:string;new_nested:{block:string;style:ListStyle}|null}>
+ /** `skip_item` (rich V6, model 16): indent a run starting at the list's first item into `new_nested` inside this fresh skip item. */
+ |Op<"indent_list_items",{container:string;first:string;last:string;new_nested:{block:string;style:ListStyle}|null;skip_item?:string}>
  |Op<"outdent_list_items",{container:string;first:string;last:string;fresh_tail:string|null}>
  |Op<"split_list_item",{block:string;offset:number;new_item:string;right:string;right_heading:number|null}>
  |Op<"join_list_items",{container:string;left:string;right:string;blocks?:true}>
@@ -240,7 +241,7 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  change_selection_case?(observation:unknown,input:string):boolean;
  insert_mention?(observation:unknown,input:string):boolean;
  set_image_link?(observation:unknown,input:string):boolean;
- v4_block_fields_version?():string;list_marker_version?():string;mention_kind_version?():string;document_title_version?():string;table_of_contents_version?():string;embed_version?():string;text_direction_version?():string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
+ v4_block_fields_version?():string;list_marker_version?():string;mention_kind_version?():string;document_title_version?():string;table_of_contents_version?():string;embed_version?():string;skip_item_version?():string;text_direction_version?():string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
  block_layout_state_json?(observation:unknown):string;
  change_selection_layout?(observation:unknown,input:string):boolean;
  typing_history_version?():string;

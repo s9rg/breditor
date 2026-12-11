@@ -6,6 +6,7 @@ use super::{
     publication,
     state::Generations,
 };
+use crate::fork_barrier::LockedFile;
 use crate::{Error, Result, log};
 use std::{
     fs::{self, File},
@@ -70,7 +71,12 @@ impl RecoveryStages {
         }
     }
 
-    fn complete_stage(&self, state: &Generations, control: Control, bytes: &[u8]) -> Result<File> {
+    fn complete_stage(
+        &self,
+        state: &Generations,
+        control: Control,
+        bytes: &[u8],
+    ) -> Result<LockedFile> {
         let directory = &state.directory;
         directory.guard()?;
         let name = match control {
@@ -81,9 +87,7 @@ impl RecoveryStages {
         let mut file = if exists(&path)? {
             held_file::open(&path)?
         } else {
-            let file = log::options().create_new(true).open(&path)?;
-            log::lock(&file)?;
-            file
+            log::lock(log::options().create_new(true).open(&path)?)?
         };
         let identity = FileIdentity::of(&file)?;
         identity.guard(&file, &path)?;
@@ -123,7 +127,7 @@ impl RecoveryStages {
         after: &[u8; 32],
         bytes: &[u8],
         existing: Option<Control>,
-    ) -> Result<File> {
+    ) -> Result<LockedFile> {
         let directory = &state.directory;
         let path = directory.path.join(format::manifest_name(after));
         let temporary = directory.path.join(&self.manifest);
@@ -159,7 +163,7 @@ impl RecoveryStages {
         Ok(file)
     }
 
-    pub(super) fn publish_head(&self, state: &Generations, bytes: &[u8]) -> Result<File> {
+    pub(super) fn publish_head(&self, state: &Generations, bytes: &[u8]) -> Result<LockedFile> {
         let directory = &state.directory;
         publication::guard_head(
             directory,

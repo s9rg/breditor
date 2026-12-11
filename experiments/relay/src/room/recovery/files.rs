@@ -1,4 +1,5 @@
 //! Inactive private recovery directory, exact streaming checks and owned-prefix publication.
+use crate::fork_barrier::LockedFile;
 use crate::{Error, Result};
 use std::{
     fs::{self, File, OpenOptions},
@@ -19,7 +20,7 @@ pub(super) fn sync(root: &Path) -> Result<()> {
     File::open(root)?.sync_all()?;
     Ok(())
 }
-pub(super) fn lock(file: &File) -> Result<()> {
+pub(super) fn lock(file: File) -> Result<LockedFile> {
     crate::fork_barrier::try_lock(file)
 }
 pub(super) fn guard_lock(root: &Path, held: &File) -> Result<()> {

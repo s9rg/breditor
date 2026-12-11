@@ -215,3 +215,50 @@ fn refusals_publish_nothing() -> Result {
     assert_eq!(run(&mut a, &group(&[valid])), "content");
     Ok(())
 }
+
+fn wrap(first: &str, last: &str, container: &str, items: &[&str], start: Option<u32>) -> Value {
+    data(
+        "wrapList",
+        json!({"first":first,"last":last,"container":container,"items":items,"start":start}),
+    )
+}
+
+#[test]
+fn cross_parent_list_conversion_is_one_undo_unit() -> Result {
+    for language in 1..=4 {
+        let p = profile(language)?;
+        let mut a = owner(&p)?;
+        assert_eq!(a.command_group_list_version(), "1");
+        // `q` is a numbered list; the range from `p` into it to `r` converts all three to bullets.
+        assert_eq!(run(&mut a, &wrap("q", "q", "numbers", &["qi"], Some(1))), "content");
+        let numbered = document(&a)?;
+        let steps = [
+            data("setListKind", json!({"list":"numbers","start":null})),
+            wrap("p", "p", "first", &["pi"], None),
+            wrap("r", "r", "last", &["ri"], None),
+        ];
+        assert_eq!(run(&mut a, &group(&steps)), "content", "V{language}");
+        let converted = document(&a)?;
+        let kinds: Vec<_> = converted["children"]
+            .as_array()
+            .ok_or("children")?
+            .iter()
+            .map(|n| n["type"].clone())
+            .collect();
+        assert_eq!(kinds, vec![json!("breditor/bullet-list"); 3], "V{language}");
+        assert_eq!(view(&a)?["undoDepth"], 2);
+        assert_eq!(run(&mut a, &json!({"kind":"undo"})), "undo");
+        assert_eq!(document(&a)?, numbered, "V{language}");
+        assert_eq!(run(&mut a, &json!({"kind":"redo"})), "redo");
+        assert_eq!(document(&a)?, converted);
+        // A failing list step (an unknown list) publishes nothing.
+        let checkpoint = read(a.checkpoint_json())?;
+        let refused = group(&[
+            wrap("p", "p", "again", &["pi2"], Some(1)),
+            data("setListKind", json!({"list":"missing","start":null})),
+        ]);
+        assert_ne!(run(&mut a, &refused), "content");
+        assert_eq!(read(a.checkpoint_json())?, checkpoint);
+    }
+    Ok(())
+}

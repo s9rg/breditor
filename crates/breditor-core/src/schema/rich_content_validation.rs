@@ -43,7 +43,9 @@ impl ValidationState<'_> {
                 );
             }
         }
-        if let Err(reason) = ast_properties::validate_values(element) {
+        if let Err(reason) =
+            ast_properties::validate_values(element, self.schema.supports_rich_skip_items())
+        {
             self.rich_issue(ValidationCode::RichContentContract, path, reason);
         }
         if self.schema.supports_rich_block_layout()

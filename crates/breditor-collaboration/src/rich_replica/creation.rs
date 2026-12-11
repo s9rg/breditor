@@ -90,6 +90,14 @@ fn definition(doc: &LoroDoc, node: &Value, mode: &str) -> Result<(), Error> {
     }
     meta.insert("identity", Value::Object(identities).to_string())?;
     meta.insert("defaults", Value::Object(defaults).to_string())?;
+    // V6: a list item born as a skip item (its only child one list) projects with no
+    // derived head while it still holds exactly one list (`list_structure::skip_level`).
+    let skip = kind == "breditor/list-item"
+        && matches!(node["children"].as_array().map(Vec::as_slice), Some([only])
+            if matches!(only["type"].as_str(), Some("breditor/bullet-list" | "breditor/ordered-list")));
+    if skip && super::protocol::Protocol::read(doc)?.list_markers() {
+        meta.insert("skip-level", true)?;
+    }
     Ok(())
 }
 

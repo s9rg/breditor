@@ -1,3 +1,4 @@
+import {isSkipItem} from "./skip_item.js";
 import {bulletMarkers,explicitBulletMarker,isListContainer} from "./bullet_markers.js";
 import {Budget,bytes,fail,failLimit,limits} from "./budget.js";
 import {escapeAttribute as a,escapeText as t,linkPolicyOf,safeUrl,type LinkPolicyVersion} from "./safe_url.js";
@@ -202,7 +203,8 @@ export class HtmlExport {
           // A rich V6 explicit ordinal is written only inside an ordered list (HTML `<li value>`).
           const value=property(node,"list-item-value");
           if(value!==undefined&&(typeof value!=="number"||!Number.isSafeInteger(value)||value<1))fail("native-admission");
-          return `<li${this.#ordered&&typeof value==="number"?` value="${value}"`:""}${this.#style("li")}>${this.#compactly(body)}</li>`;
+          // A rich V6 skip item (only child one nested list) shows no marker of its own.
+          return `<li${this.#ordered&&typeof value==="number"?` value="${value}"`:""}${this.#style("li",isSkipItem(node)?["list-style-type:none"]:[])}>${this.#compactly(body)}</li>`;
         }
         case "breditor/task-item":{const first=node.children[0];if(first?.kind!=="element"||!['breditor/paragraph','breditor/heading'].includes(first.type))fail("native-admission");return `<li${this.#style("li")}><input type="checkbox" disabled${property(node,"checked")===true?" checked":""}${this.#style("input")}>${this.#compactly(body)}</li>`;}
         case "breditor/image":return this.#image(node,depth);

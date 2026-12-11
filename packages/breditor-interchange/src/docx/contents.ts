@@ -98,9 +98,10 @@ export class ContentsCollector {
    * still fill it on update.
    */
   blockXml(maxLevel:number):string {
-    const max=Math.max(this.options.minLevel,Math.min(maxLevel,this.options.maxLevel));
-    if(!this.entries.some(entry=>entry.level<=max)){
-      const instruction=` TOC \\o "${this.options.minLevel}-${max}" \\h \\z \\u `;
+    // The block's own limit always wins: an opt-in `contents` range never lists deeper headings than the block.
+    const max=Math.min(maxLevel,this.options.maxLevel),min=Math.min(this.options.minLevel,max);
+    if(max<this.options.minLevel||!this.entries.some(entry=>entry.level<=max)){
+      const instruction=` TOC \\o "${min}-${max}" \\h \\z \\u `;
       return `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">${esc(instruction)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`;
     }
     return this.#field(this.options.minLevel,max);

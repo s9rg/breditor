@@ -84,6 +84,52 @@ impl IndentListItems {
             )?),
         })
     }
+    /// Rich V6: indent a run that starts at the list's *first* item (refused by [`Self::capture`])
+    /// by wrapping it into the fresh nested list `nested` inside a fresh skip item
+    /// `skip_item`, a list item with no head whose only child is that nested list.
+    ///
+    /// # Errors
+    /// Rejects absent/reversed items, a run that does not start at the first item or an
+    /// incompatible nested kind. Rich V6 admission (skip items) runs on apply.
+    pub fn capture_into_skip_item(
+        document: &RichDocument,
+        container: &BlockId,
+        first: &BlockId,
+        last: &BlockId,
+        skip_item: &BlockId,
+        nested: (BlockId, RichListKind),
+    ) -> Result<Self, RichActionError> {
+        let source = list_node(document, container)?;
+        let kind = RichListKind::from_node(source)?;
+        let (first, last) = interval(source, first, last)?;
+        if first != 0 {
+            return Err(RichActionError::ListBoundary);
+        }
+        let (nested_id, nested_kind) = nested;
+        if !matches!(
+            (kind, nested_kind),
+            (RichListKind::Bullet, RichListKind::Bullet)
+                | (RichListKind::Ordered(_), RichListKind::Ordered(_))
+        ) {
+            return Err(RichActionError::ListShape);
+        }
+        let mut items = children(source)?.to_vec();
+        let selected = items.drain(first..=last).collect::<Vec<_>>();
+        let wrapped = nested_kind.node(&nested_id, selected)?;
+        let item = crate::rich_content::drafts::element(
+            "list-item",
+            vec![("block-id", crate::document::PropertyValue::from_string(skip_item.as_str()))],
+            vec![wrapped],
+        )?;
+        items.insert(0, item);
+        Ok(Self {
+            patch: BranchPatch::Node(NodePatch::capture(
+                document,
+                container,
+                with_children(source, items)?,
+            )?),
+        })
+    }
     pub(super) fn from_inverse(patch: BranchPatch) -> Self {
         Self { patch }
     }

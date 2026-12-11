@@ -577,7 +577,12 @@ impl<'a> HtmlWriter<'a> {
                     .filter(|_| self.ordered)
                     .map(|value| format!(" value=\"{value}\""))
                     .unwrap_or_default();
-                format!("<li{value}>{}</li>", self.compactly(|writer| writer.body(node, depth))?)
+                // A V6 skip item (only child one nested list) shows no marker of its own.
+                let skip = if is_skip_item(node) { " style=\"list-style-type:none\"" } else { "" };
+                format!(
+                    "<li{value}{skip}>{}</li>",
+                    self.compactly(|writer| writer.body(node, depth))?
+                )
             }
             "breditor/task-item" => {
                 let leading =
@@ -1006,4 +1011,11 @@ fn explicit_direction(format: &Literal) -> Option<&'static str> {
         Some(2) => Some("rtl"),
         _ => None,
     }
+}
+
+/// A V6 skip item: a list item whose only child is one bullet or ordered list.
+pub(crate) fn is_skip_item(node: &Element) -> bool {
+    node.is("breditor/list-item")
+        && matches!(node.children.as_slice(), [Node::Element(only)]
+            if only.is("breditor/bullet-list") || only.is("breditor/ordered-list"))
 }

@@ -110,6 +110,7 @@ fn indent(first: &str, last: &str, nested: bool) -> Command {
         last: last.into(),
         new_nested: nested
             .then(|| NestedList { block: "nested".into(), style: ListStyle::Ordered { start: 7 } }),
+        skip_item: None,
     })
 }
 
@@ -680,5 +681,48 @@ fn block_join_and_split_commands_keep_existing_join_json_exact() -> TestResult {
         )
         .is_err()
     );
+    Ok(())
+}
+
+#[test]
+fn a_cross_parent_list_conversion_batch_is_one_selective_history_group() -> TestResult {
+    let (mut a, mut b) = peers()?;
+    a.apply(vec![Command::InsertBlocks(InsertBlocks {
+        parent: None,
+        before: None,
+        nodes: vec![paragraph("r1", "First"), paragraph("r2", "Second")],
+    })])?;
+    a.apply(vec![Command::WrapList(WrapList {
+        first: "r2".into(),
+        last: "r2".into(),
+        container: "nums".into(),
+        items: vec!["n1".into()],
+        style: ListStyle::Ordered { start: 1 },
+    })])?;
+    sync(&mut a, &mut b)?;
+    let numbered = a.document_json().to_owned();
+    // The toolbar's cross-parent plan: the touched list changes kind and the root paragraph is wrapped.
+    a.apply(vec![
+        Command::SetListKind(SetListKind { container: "nums".into(), style: ListStyle::Bullet }),
+        Command::WrapList(WrapList {
+            first: "r1".into(),
+            last: "r1".into(),
+            container: "bullets".into(),
+            items: vec!["b1".into()],
+            style: ListStyle::Bullet,
+        }),
+    ])?;
+    assert_eq!(node(&a, "nums")["type"], "breditor/bullet-list");
+    assert_eq!(node(&a, "bullets")["type"], "breditor/bullet-list");
+    // A peer's concurrent edit elsewhere survives the single selective Undo of the conversion.
+    b.apply(vec![typing("caption", 0, "Peer ")])?;
+    sync(&mut a, &mut b)?;
+    assert!(a.undo()?);
+    sync(&mut a, &mut b)?;
+    assert_eq!(node(&a, "nums")["type"], "breditor/ordered-list");
+    assert_eq!(node(&a, "bullets"), Value::Null);
+    assert!(text(&a, "caption").starts_with("Peer "));
+    // Apart from the peer's caption text, the document is exactly the numbered one again.
+    assert_eq!(a.document_json().replacen("Peer xy", "xy", 1), numbered);
     Ok(())
 }

@@ -5,7 +5,7 @@ export {readNative,readTarget,restoreNative,restoreDocumentNative,nativeSelectsD
 export {standardInlineStylesV1} from "./dist/browser/standard_inline_v1.js";
 export {richPageBreakStyles} from "./dist/browser/page_break.js";
 export {richInlineMathFormat,richInlineMathSourceProperty,groupInlineMathRuns,embedToolbarControls,embedControlDefinitions,selectedEmbed,requireRichEmbedHost,embedFields,embedFieldsAdmitted,embedFieldsFromUrl,embedFieldsFromPastedText,recognizeProviderUrl,providerUrl,providerPlayerUrl,providerIdAdmitted,iframeUrlAdmitted,sanitizeEmbedHtml,serializeEmbedHtml,htmlSnippetAttributeAdmitted,createEmbedElement,isEmbed,richEmbedKind,richEmbedKinds,richEmbedClass,richEmbedLimits,richEmbedStyles,richEmbedSandbox,richEmbedHtmlElements,defaultRichEmbedLabels} from "./dist/browser/embed.js";
-export {contentsTarget,richTableOfContentsStyles,richTableOfContentsKind,richTableOfContentsClass,richTableOfContentsMaxLevelProperty,tableOfContentsEntries,tableOfContentsMaxLevel,createTableOfContentsElement,isTableOfContents,tableOfContentsToolbarControls} from "./dist/browser/table_of_contents.js";
+export {contentsKey,contentsTarget,richTableOfContentsStyles,richTableOfContentsKind,richTableOfContentsClass,richTableOfContentsMaxLevelProperty,tableOfContentsEntries,tableOfContentsMaxLevel,createTableOfContentsElement,isTableOfContents,tableOfContentsToolbarControls} from "./dist/browser/table_of_contents.js";
 export {mountToolbarControl,toolbarControlStyles} from "./dist/browser/toolbar_control_view.js";
 export {standardInlineControls,standardSelectionInlineControls,selectionFormatChanges,pendingStandardFormats,standardRemovalLiteral,standardDefaultHighlightColor} from "./dist/browser/standard_inline_controls.js";
 export {taskContext} from "./dist/browser/task_actions_v2.js";
@@ -14,6 +14,7 @@ export {flowEdgeEligible,selectedFlowAtom} from "./dist/browser/flow_controls.js
 export {atomArrowPlan,atomKeyCommands,crossedBlock,caretProbe,selectedAtomAnnouncement} from "./dist/browser/atom_arrow_navigation.js";
 export {captionArrowCommands} from "./dist/browser/table_caption_navigation.js";
 export {isMultiBlockKindRange,rangeBlockKindTargets} from "./dist/browser/range_block_kind.js";
+export {crossParentListSteps} from "./dist/browser/range_list_kind.js";
 export {applyBlockLayout} from "./dist/browser/block_layout_presentation.js";
 export {blockLayoutControls,blockLayoutShortcut} from "./dist/browser/block_layout_controls.js";
 export {encodeBlockLayoutPatch} from "./dist/browser/block_layout_serialization.js";

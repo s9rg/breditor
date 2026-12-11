@@ -398,7 +398,15 @@ impl Builder<'_> {
         if kind == "breditor/details" && children.len() == 1 {
             children.push(self.floor(id.clone(), None));
         }
+        // A V6 skip item that still holds only its one list stays a skip item.
+        let skip = crate::rich_content::skip_item::is_skip_node(&node)
+            && children.len() == 1
+            && matches!(
+                self.tree[children[0]].kind()?,
+                "breditor/bullet-list" | "breditor/ordered-list"
+            );
         if matches!(kind, "breditor/list-item" | "breditor/task-item")
+            && !skip
             && self.tree[*children.first().ok_or(RichActionError::Rewrite)?].kind()?
                 != "breditor/paragraph"
             && self.tree[*children.first().ok_or(RichActionError::Rewrite)?].kind()?

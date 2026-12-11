@@ -117,7 +117,12 @@ fn start_and_stop(args: &[&str], flags: &[&str]) -> Result<Value> {
     assert!(interrupted.success());
     let mut rest = String::new();
     stdout.read_to_string(&mut rest)?;
-    assert!(child.wait()?.success(), "serve {flags:?} must exit cleanly on SIGINT");
+    let status = child.wait()?;
+    if !status.success() {
+        let mut stderr = String::new();
+        child.stderr.take().ok_or("stderr")?.read_to_string(&mut stderr)?;
+        panic!("serve {flags:?} must exit cleanly on SIGINT, got {status}: {stderr}");
+    }
     let isolated = flags.contains(&"--isolated-raster");
     let with_log = flags.contains(&"--operations");
     // Without an event log, the shutdown stats stay on stdout; with one, they go to the log.
