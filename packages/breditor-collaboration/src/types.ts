@@ -179,6 +179,8 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  read_only_version?():string;
  set_read_only?(observation:unknown,value:boolean):boolean;
  restricted_editing_version?():string;
+ history_probe_version?():string;
+ history_probe_json?():string;
  set_restricted_editing?(observation:unknown,policyJson:string):boolean;
  navigate_restricted_region?(observation:unknown,forward:boolean):boolean;
  /** One-shot fresh host policy before either observation family is issued. Not persisted. */
@@ -277,6 +279,8 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  receive_frame(frame:string):void;update_frame():string;checkpoint():string;free():void;
 }
 export interface SharedPublication<P extends SharedSelectionPolicy="original"> {source:"local"|"remote";view:SharedEditorView<P>}
+/** This writer's own newest Undo/Redo group keys and depths (peers' groups never appear). */
+export interface SharedHistoryProbe {readonly undoTop:string|null;readonly redoTop:string|null;readonly undoDepth:number;readonly redoDepth:number}
 export interface SharedEditorOptions<P extends SharedSelectionPolicy="original"> {selectionEditing?:P;maxPendingFrames?:number;maxPendingBytes?:number;onError?:(error:unknown)=>void;
  /** A live host policy applied before the owner is returned or persisted. */
  initialRestrictedEditing?:RichRestrictedPolicy;

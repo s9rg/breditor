@@ -3,6 +3,7 @@ use super::{
     AssetBackupIdentity, AssetRecoveryPolicy, AssetRestore, AssetRestoreProgress, AssetStore,
     AssetStoreBackup, private_options, restore_files, sync_directory,
 };
+use crate::fork_barrier::LockedFile;
 use crate::{Error, Result, credentials};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -31,7 +32,7 @@ fn selected(
     }
     Ok(())
 }
-fn lock(file: &fs::File) -> Result<()> {
+fn lock(file: fs::File) -> Result<LockedFile> {
     crate::fork_barrier::try_lock(file)
 }
 fn destination_name(root: &Path) -> Result<()> {
@@ -70,8 +71,7 @@ impl AssetRestore {
             builder.mode(0o700);
         }
         builder.create(&root)?;
-        let file = private_options().create_new(true).open(root.join(".lock"))?;
-        lock(&file)?;
+        let file = lock(private_options().create_new(true).open(root.join(".lock"))?)?;
         let marker = Marker {
             format: "breditor/relay-asset-restore".into(),
             format_version: 1,
@@ -107,8 +107,7 @@ impl AssetRestore {
         if !fs::symlink_metadata(root.join(".lock"))?.is_file() {
             return Err(Error::Contract("asset restore lock file"));
         }
-        let file = private_options().open(root.join(".lock"))?;
-        lock(&file)?;
+        let file = lock(private_options().open(root.join(".lock"))?)?;
         let marker = if restore_files::exists(&root.join(".restore.json"))? {
             let encoded = restore_files::read(&root.join(".restore.json"), 4096)?;
             let marker: Marker = serde_json::from_slice(&encoded)?;

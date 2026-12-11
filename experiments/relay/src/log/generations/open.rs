@@ -9,6 +9,7 @@ use super::{
     segment::{self, SegmentCustody},
     state::{Generations, HeldManifest},
 };
+use crate::fork_barrier::LockedFile;
 use crate::{
     Error, Recovery, Result,
     log::{Log, frame, scan},
@@ -24,7 +25,7 @@ fn ready(
     directory: &Directory,
     root: [u8; 32],
     name: &str,
-) -> Result<(std::fs::File, Vec<u8>, FileIdentity)> {
+) -> Result<(LockedFile, Vec<u8>, FileIdentity)> {
     let file = held_file::open(&directory.path.join(name))?;
     let bytes = held_file::read(&file, format::MAX_CONTROL)?;
     let mark: Ready = format::decode(&bytes)?;

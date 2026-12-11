@@ -4,6 +4,7 @@ use super::{
     MAX_TOTAL, RelaySegmentClientJournal, RelaySegmentClientJournalPin, RelaySegmentJournalOwner,
     check_pins,
 };
+use crate::fork_barrier::LockedFile;
 use crate::{
     Error, Result,
     archive_input::{ArchiveInput, ArchiveSlice},
@@ -108,7 +109,7 @@ impl RetainedJournals {
     fn admit(
         directory: GenerationDirectory,
         selection: JournalSelection,
-        data: File,
+        data: LockedFile,
         location: JournalDirectory,
     ) -> Result<Self> {
         let manifest = File::open(directory.path.join(MANIFEST))?;

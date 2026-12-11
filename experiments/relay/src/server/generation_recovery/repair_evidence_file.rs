@@ -1,4 +1,5 @@
 //! Hold exact retained evidence outside the original sealed operating directory.
+use crate::fork_barrier::LockedFile;
 use crate::{
     Error, Result,
     log::generations::{GenerationFileStamp, GenerationFileWitness},
@@ -12,7 +13,7 @@ use std::{
 pub(in crate::server) struct RetainedRepairFile {
     path: PathBuf,
     parent: PathBuf,
-    file: File,
+    file: LockedFile,
     witness: GenerationFileWitness,
     stamp: GenerationFileStamp,
 }

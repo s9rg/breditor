@@ -40,8 +40,8 @@ impl Prepared {
         }
         let archive = files::open(&directory.path.join("target.backup"))?;
         identity.archive.guard(&archive, &directory.path.join("target.backup"))?;
-        let backup = ServerLogGenerationRoomBackupFile::open(
-            archive.try_clone()?,
+        let backup = ServerLogGenerationRoomBackupFile::open_held(
+            archive.share()?,
             &identity.current.server,
         )?;
         backup.check_archive_ancestor(source.source_backup())?;

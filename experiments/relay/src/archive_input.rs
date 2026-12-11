@@ -1,13 +1,13 @@
 //! Bounded, independent reads from archive bytes or a held archive inode.
 mod checkpoint;
 mod terminal_checkpoint;
+use crate::fork_barrier::LockedFile;
 use crate::{Error, Result, archive_digest::ArchiveDigest, log::generations::GenerationFileStamp};
 pub(crate) use checkpoint::CheckpointInput;
 use serde::{Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 use std::{
     borrow::Cow,
-    fs::File,
     io::{self, Read},
     sync::Arc,
 };
@@ -16,7 +16,7 @@ pub(crate) use terminal_checkpoint::{LEGACY_CHECKPOINT_BYTES, TERMINAL_CHECKPOIN
 pub(crate) use terminal_checkpoint::{TERMINAL_CHECKPOINT_FILE_BYTES, TerminalCheckpointWriter};
 
 struct HeldArchiveFile {
-    file: File,
+    file: LockedFile,
     stamp: GenerationFileStamp,
     bytes: u64,
 }
@@ -48,7 +48,8 @@ pub(crate) struct ArchiveEntry {
 }
 
 impl ArchiveInput {
-    pub(crate) fn new(file: File, limit: u64) -> Result<Self> {
+    pub(crate) fn new(file: impl Into<LockedFile>, limit: u64) -> Result<Self> {
+        let file = file.into();
         let stamp = GenerationFileStamp::of(&file)?;
         let metadata = file.metadata()?;
         if !metadata.is_file() || metadata.len() > limit {

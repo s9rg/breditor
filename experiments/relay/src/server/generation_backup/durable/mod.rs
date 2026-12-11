@@ -58,8 +58,8 @@ impl PreparedLogGenerationHandover {
         &self,
     ) -> Result<ServerLogGenerationRoomBackupFile> {
         self.store.guard()?;
-        let file = ServerLogGenerationRoomBackupFile::open(
-            self.store.archive.try_clone()?,
+        let file = ServerLogGenerationRoomBackupFile::open_held(
+            self.store.archive.share()?,
             self.identity().source(),
         )?;
         self.store.guard()?;

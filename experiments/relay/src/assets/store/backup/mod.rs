@@ -1,7 +1,8 @@
 //! Whole immutable raster store archives and explicit resumable, not automatically activated, restore.
 use super::{AssetStore, Manifest, private_options, sync_directory};
 use crate::assets::AssetInfo;
-use std::{fs::File, path::PathBuf};
+use crate::fork_barrier::LockedFile;
+use std::path::PathBuf;
 mod admission;
 pub(crate) use admission::admit_asset_file;
 mod capacity;
@@ -45,7 +46,7 @@ pub struct AssetStoreBackup {
 /// Finish or resume explicitly; do not activate the destination before a ready store is returned.
 pub struct AssetRestore {
     root: PathBuf,
-    lock: File,
+    lock: LockedFile,
     marker: Option<restore::Marker>,
     identity: AssetBackupIdentity,
 }

@@ -2,6 +2,7 @@
 //! uncertainty fences writes until reopen. No asset deletion is inferred from document state:
 //! only the explicit retention sweep removes files, from a caller-proved retained set.
 use super::{AssetInfo, AssetReceipt, PreparedAsset, StoredAsset, record, types::key};
+use crate::fork_barrier::LockedFile;
 use crate::{Error, Result, credentials};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -52,7 +53,7 @@ enum LoadMode {
 pub struct AssetStore {
     root: PathBuf,
     binding: String,
-    lock: File,
+    lock: LockedFile,
     entries: BTreeMap<String, AssetInfo>,
     bytes: u64,
     poisoned: bool,
@@ -146,12 +147,18 @@ impl AssetStore {
         if !ordinary && !fs::symlink_metadata(&lock_path)?.is_file() {
             return Err(Error::Contract("operational asset lock file"));
         }
-        let lock = private_options().create(ordinary).truncate(false).open(lock_path)?;
-        crate::fork_barrier::try_lock(&lock)?;
+        let lock = crate::fork_barrier::try_lock(
+            private_options().create(ordinary).truncate(false).open(lock_path)?,
+        )?;
         let mode = if ordinary { LoadMode::Ordinary } else { LoadMode::Retained };
         Self::read_locked_root(root, lock, binding, mode)
     }
-    fn read_locked_root(root: PathBuf, lock: File, binding: &str, mode: LoadMode) -> Result<Self> {
+    fn read_locked_root(
+        root: PathBuf,
+        lock: LockedFile,
+        binding: &str,
+        mode: LoadMode,
+    ) -> Result<Self> {
         let manifest_path = if mode == LoadMode::Ordinary {
             initialize_manifest(&root, binding)?
         } else {
@@ -234,7 +241,7 @@ impl AssetStore {
 
     pub(crate) fn initialize_empty_with_lock(
         root: PathBuf,
-        lock: File,
+        lock: LockedFile,
         binding: &str,
     ) -> Result<Self> {
         key(binding)?;
@@ -245,7 +252,7 @@ impl AssetStore {
 
     pub(crate) fn open_continued_with_lock(
         root: PathBuf,
-        lock: File,
+        lock: LockedFile,
         binding: &str,
     ) -> Result<Self> {
         key(binding)?;
@@ -259,7 +266,7 @@ impl AssetStore {
 
     pub(crate) fn open_recovered_with_lock(
         root: PathBuf,
-        lock: File,
+        lock: LockedFile,
         binding: &str,
     ) -> Result<Self> {
         key(binding)?;
@@ -270,7 +277,7 @@ impl AssetStore {
     #[cfg(feature = "server")]
     pub(crate) fn open_recovered_for_upload_inspection(
         root: PathBuf,
-        lock: File,
+        lock: LockedFile,
         binding: &str,
     ) -> Result<Self> {
         key(binding)?;

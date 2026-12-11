@@ -33,7 +33,7 @@ impl RoomDeploymentAuthority {
         let directory = File::open(&root)?;
         let mut file = options().open(root.join("authority.log"))?;
         location::check(&root, &directory, &file)?;
-        crate::fork_barrier::try_lock_shared(&file)?;
+        crate::fork_barrier::try_lock_in_place(&file, false)?;
         let (header, current) = journal::current(&mut file)?;
         if &header.identity != expected {
             return Err(Error::Contract("deployment namespace pin"));

@@ -15,6 +15,17 @@ its durable formats and Wasm transport.
   exports omit the mark. New: descriptor `editableRangeVersion: 1` and
   `supportsEditableRanges()`. V1–V5 refuse the format.
   [Restricted editing](docs/RESTRICTED_EDITING.md#inline-exceptions-v6-slice-9)
+- PDF and legacy Word (.doc) conversion as a server-side tool
+  (`scripts/convert-document.mjs`): PDF prints the static print HTML in headless
+  Chromium, and .doc converts the DOCX export with LibreOffice. A conformance check
+  (`scripts/check-document-conversion.mjs`) validates the EPUB with EPUBCheck and
+  the ODT against the ODF 1.3 RELAX NG schemas, and opens the DOCX, ODT and .doc
+  in LibreOffice. DOCX export now puts a separator paragraph between adjacent
+  tables, which Word and LibreOffice otherwise join into one table.
+  [PDF and .doc export](docs/DOCUMENT_CONVERSION.md#pdf-and-doc-export)
+- Keep one Undo/Redo order across the rooms of a shared multi-root set:
+  `SharedRootSetHistory` over the new shared history probe (`historyProbe()`).
+  [Multiple roots](docs/MULTIPLE_ROOTS.md#shared-collaboration-specified-deferred)
 - Advanced list structure is qualified for keyboard and assistive technology in
   Chromium, Firefox and WebKit. The documents tested contain a multi-block
   item, a skip item and legal numbering. axe finds no WCAG 2.2 A/AA violation,

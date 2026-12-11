@@ -2,7 +2,7 @@ import {registerNativeRecoveryWork} from './native_recovery/work_admission.js';
 import {nativeRecoverySuggestionAdoption} from './native_recovery/suggestion_adoption.js';
 import {reserveRelayRecoveryWork} from './relay/work_custody.js';
 import type {SharedRustOwner,SharedView,SharedDispatch,SharedPublication,SharedEditorOptions,SharedRemoteOptions,SharedOwnerDescriptor,SharedPresenceResolution,SharedWriterClock,SharedWriterGroups,RichSelection,FormatLiteral,ClipboardContent,PasteTarget,Navigation,NavigationResult,RichPoint} from "./types.js";
-import type {RichInlineFormatStateRead} from "./types.js";
+import type {RichInlineFormatStateRead,SharedHistoryProbe} from "./types.js";
 import type {SharedWriterGroupsV2} from "./types.js";
 import type {RichClipboardTextProjection} from "./types.js";
 import type {SharedSelectionPolicy,SharedEditorView} from "./types.js";
@@ -844,6 +844,15 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  supportsClipboardTextPolicy():boolean{const raw=this.#live();return typeof raw.clipboard_text_policy_version==="function"&&raw.clipboard_text_policy_version()==="1"&&typeof raw.project_clipboard_text==="function";}
  /** Pure native policy read; callers still submit its text with the same revision guard. */
  projectClipboardText(selection:Extract<RichSelection,{kind:"text"}>,clipboardJson:string,revision?:string):RichClipboardTextProjection|null{this.#check(revision);const raw=this.#live();if(!this.supportsClipboardTextPolicy())throw new SharedEditorError("clipboard_text_policy_unavailable","Use matching native clipboard text policy");return JSON.parse(raw.project_clipboard_text!(this.#observation,JSON.stringify({selection,clipboardJson}))) as RichClipboardTextProjection|null;}
+ /** Commit/join probe for host history journals (multi-root): newest own Undo/Redo group keys and depths. */
+ supportsHistoryProbe():boolean{const raw=this.#live();return raw.history_probe_version?.()==="1"&&typeof raw.history_probe_json==="function";}
+ historyProbe():SharedHistoryProbe{
+  if(!this.supportsHistoryProbe())throw new SharedEditorError("history_probe_unavailable","Use a matching native owner with the history probe");
+  const value=JSON.parse(this.#live().history_probe_json!()) as Record<string,unknown>;
+  const key=(v:unknown)=>v===null||typeof v==="string"&&v.length>0&&v.length<=256?v as string|null:(()=>{throw new SharedEditorError("history_probe_invalid","Native history probe was invalid");})();
+  const depth=(v:unknown)=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0?v:(()=>{throw new SharedEditorError("history_probe_invalid","Native history probe was invalid");})();
+  return Object.freeze({undoTop:key(value["undoTop"]),redoTop:key(value["redoTop"]),undoDepth:depth(value["undoDepth"]),redoDepth:depth(value["redoDepth"])});
+ }
  undo(revision?:string):boolean{return this.#run("local",(raw,o)=>raw.undo_observed(o),revision);}
  redo(revision?:string):boolean{return this.#run("local",(raw,o)=>raw.redo_observed(o),revision);}
  /** Resolves only after Rust admission. A hold queues bytes, not a guessed document mutation. */

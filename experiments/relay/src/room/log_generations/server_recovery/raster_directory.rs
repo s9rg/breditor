@@ -1,5 +1,6 @@
 //! Actual raster directory/root/lock custody. Never replace an owned component with matching bytes.
 use super::{files, selection::RasterWitness};
+use crate::fork_barrier::LockedFile;
 use crate::{Error, Result, assets::AssetStore, log::generations::GenerationFileWitness};
 use std::{
     fs::{self, File, OpenOptions},
@@ -9,7 +10,7 @@ use std::{
 pub(in crate::room::log_generations) struct RasterDirectory {
     pub path: PathBuf,
     root: File,
-    lock: File,
+    lock: LockedFile,
     witness: RasterWitness,
 }
 pub(in crate::room::log_generations) struct RasterCustody {
@@ -68,8 +69,7 @@ impl RasterDirectory {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
-        let lock = options.open(path.join(".lock"))?;
-        crate::fork_barrier::try_lock(&lock)?;
+        let lock = crate::fork_barrier::try_lock(options.open(path.join(".lock"))?)?;
         lock.sync_all()?;
         root.sync_all()?;
         File::open(path.parent().ok_or(Error::Contract("joined raster parent"))?)?.sync_all()?;
@@ -132,7 +132,7 @@ impl RasterDirectory {
     fn into_store_with(
         self,
         binding: &str,
-        load: fn(PathBuf, File, &str) -> Result<AssetStore>,
+        load: fn(PathBuf, LockedFile, &str) -> Result<AssetStore>,
     ) -> Result<(AssetStore, RasterCustody)> {
         self.guard()?;
         let Self { path, root, lock, witness } = self;
