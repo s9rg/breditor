@@ -9,7 +9,8 @@ use crate::{
     room::{
         asset_references::PacketHistory, native_history::checkpoint::document_checkpoint,
         recovered_discussion::StoredDiscussion, review::ReviewCheckpoint,
-        suggestions::SuggestionCheckpoint, versions::VersionCheckpoint,
+        root_set_manifest::ManifestCheckpoint, suggestions::SuggestionCheckpoint,
+        versions::VersionCheckpoint,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -37,6 +38,9 @@ pub(in crate::room) struct Checkpoint {
     pub(super) discussions: Vec<StoredDiscussion>,
     pub(super) versions: Option<VersionCheckpoint>,
     pub(super) suggestions: Option<SuggestionCheckpoint>,
+    /// Hosted root-set manifest; absent when none (older format).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) root_set_manifest: Option<ManifestCheckpoint>,
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     asset_packet_history: Option<PacketHistory>,
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
@@ -179,6 +183,7 @@ impl Checkpoint {
                 .as_ref()
                 .map(SuggestionCheckpoint::capture)
                 .transpose()?,
+            root_set_manifest: room.root_set_manifest.as_ref().map(ManifestCheckpoint::capture),
             asset_packet_history: None,
             archive_closure: None,
         })

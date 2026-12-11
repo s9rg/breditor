@@ -6,6 +6,12 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- The reference relay replicates a shared multi-root set's membership through a
+  root-set manifest record (capability `rootSetManifestV1`). The owner enables
+  it, editors add, remove, move and relabel roots, and readers read it and get
+  pushes. Membership is add-wins; order, labels and attributes are
+  last-writer-wins. Older relays refuse to open a room that has one.
+  [Root-set manifest](docs/ROOT_SET_MANIFEST.md)
 - HTML paste now understands real Google Docs and Notion clipboards. Google
   Docs checklists copied from an account in any UI language keep their
   checkboxes as task state instead of pasting the box image's translated alt
