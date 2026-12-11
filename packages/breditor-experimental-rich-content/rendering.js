@@ -5,6 +5,7 @@ export {readNative,readTarget,restoreNative,restoreDocumentNative,nativeSelectsD
 export {standardInlineStylesV1} from "./dist/browser/standard_inline_v1.js";
 export {richPageBreakStyles} from "./dist/browser/page_break.js";
 export {contentsKey,contentsTarget,richTableOfContentsStyles,richTableOfContentsKind,richTableOfContentsClass,richTableOfContentsMaxLevelProperty,tableOfContentsEntries,tableOfContentsMaxLevel,createTableOfContentsElement,isTableOfContents,tableOfContentsToolbarControls} from "./dist/browser/table_of_contents.js";
+export {richHtmlCommentKind,richHtmlCommentTextProperty,richHtmlCommentAnchorFormat,richHtmlCommentIdProperty,richHtmlCommentPlacementProperty,richHtmlCommentClass,richHtmlCommentLimits,richHtmlCommentJoin,richHtmlCommentStyles,richHtmlCommentAnchorClass,hasHtmlCommentAnchor,wrapHtmlCommentAnchor,isRichHtmlCommentText,isHtmlComment,htmlCommentText,htmlCommentAnchorText,createHtmlCommentElement,selectedHtmlComment,htmlCommentToolbarControls,removedInlineHtmlComments,htmlCommentRemovalMessage} from "./dist/browser/html_comment.js";
 export {mountToolbarControl,toolbarControlStyles} from "./dist/browser/toolbar_control_view.js";
 export {standardInlineControls,standardSelectionInlineControls,selectionFormatChanges,pendingStandardFormats,standardRemovalLiteral,standardDefaultHighlightColor} from "./dist/browser/standard_inline_controls.js";
 export {taskContext} from "./dist/browser/task_actions_v2.js";

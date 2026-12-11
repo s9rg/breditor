@@ -128,6 +128,15 @@ impl MarkdownWriter<'_> {
                 Ok(format!("{} {inline}", "#".repeat(usize::try_from(level).unwrap_or(1))))
             }
             "breditor/horizontal-rule" => Ok("---".to_owned()),
+            // V6 slice 16: a block comment is a raw HTML comment block (it ends at `-->`).
+            "breditor/html-comment" => match n.property("comment-text") {
+                Some(serde_json::Value::String(text))
+                    if crate::rich_content::is_valid_html_comment_text(text) =>
+                {
+                    Ok(format!("<!--{text}-->"))
+                }
+                _ => super::fail(super::RichExportErrorCode::NativeAdmission),
+            },
             "breditor/code-block" => {
                 if n.properties
                     .keys()

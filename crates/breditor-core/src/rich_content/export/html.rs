@@ -3,11 +3,11 @@ use super::{
     Budget, ImageUrls, Outcome, RichExportErrorCode, bounded, fail, limits,
     model::{Element, Literal, Node, Run, integer_in, js_string},
     policy::{
-        BOOKMARK_ID_PREFIX, FootnoteUnit, HREF, LINK_FORMAT, MentionUnit, NEW_WINDOW, RUBY_FORMAT,
-        RubyUnit, escape_attribute as a, escape_text as t, explicit_bullet_marker, footnote_units,
-        has_footnotes, has_ruby, internal_link, is_bookmark_name, is_emittable_href,
-        is_list_container, is_stored_href, language_direction, mention_units, opens_new_window,
-        ruby_units, safe_url,
+        BOOKMARK_ID_PREFIX, FootnoteUnit, HREF, HtmlCommentUnit, LINK_FORMAT, MentionUnit,
+        NEW_WINDOW, RUBY_FORMAT, RubyUnit, escape_attribute as a, escape_text as t,
+        explicit_bullet_marker, footnote_units, has_footnotes, has_html_comment_anchors, has_ruby,
+        html_comment_units, internal_link, is_bookmark_name, is_emittable_href, is_list_container,
+        is_stored_href, language_direction, mention_units, opens_new_window, ruby_units, safe_url,
     },
 };
 use serde_json::Value;
@@ -149,6 +149,32 @@ impl<'a> HtmlWriter<'a> {
     }
 
     pub(crate) fn inline(&mut self, nodes: &[Node]) -> Outcome<String> {
+        // V6 inline HTML comments: each anchor run with its comment before or after it.
+        if !has_html_comment_anchors(nodes) {
+            return self.notes(nodes);
+        }
+        let budget = &mut self.budget;
+        let units = html_comment_units(nodes, || budget.loss("removed-content"));
+        let mut out = String::new();
+        for unit in units {
+            match unit {
+                HtmlCommentUnit::Nodes(nodes) => out += &self.notes(&nodes)?,
+                HtmlCommentUnit::Comment { comment, runs } => {
+                    let anchor = self.notes(&runs)?;
+                    let markup = format!("<!--{}-->", comment.text);
+                    if comment.placement == 2 {
+                        out += &markup;
+                        out += &anchor;
+                    } else {
+                        out += &anchor;
+                        out += &markup;
+                    }
+                }
+            }
+        }
+        Ok(out)
+    }
+    fn notes(&mut self, nodes: &[Node]) -> Outcome<String> {
         if !has_footnotes(nodes) {
             return self.ruby(nodes);
         }
@@ -510,6 +536,15 @@ impl<'a> HtmlWriter<'a> {
             }
             // V6: a contents block lists the current headings up to its `max-level`.
             "breditor/table-of-contents" => self.contents(node)?,
+            // V6 slice 16: a block comment writes its admitted comment data back as a comment.
+            "breditor/html-comment" => match node.property("comment-text") {
+                Some(Value::String(text))
+                    if crate::rich_content::is_valid_html_comment_text(text) =>
+                {
+                    format!("<!--{text}-->")
+                }
+                _ => return fail(RichExportErrorCode::NativeAdmission),
+            },
             "breditor/bullet-list" => {
                 // A stored V6 marker always wins; otherwise the derived depth cycle.
                 let stored = node.property("bullet-style");

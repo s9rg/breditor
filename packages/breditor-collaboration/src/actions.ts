@@ -65,6 +65,7 @@ export function removeSelection(ctx:SharedIntentContext,movement:"before"|"after
   if(isStructuralRichLanguage(ctx.core.richLanguageVersion())&&ctx.core.supportsAtomEditing()&&selectedFlowAtom(ctx.model)){ctx.core.deleteAtom(ctx.allocate("p"),movement,ctx.revision);return;}
   const node=ctx.model.nodes.get(s.block),parent=ctx.model.parents.get(s.block);
   if(node?.type==="breditor/horizontal-rule")publish(ctx,[{kind:"delete_horizontal_rule",data:{block:s.block,replacement:parent?.children.length===1?paragraph(ctx.allocate("p")):null}}]);
+  else if(node?.type==="breditor/html-comment")publish(ctx,[{kind:"delete_html_comment",data:{block:s.block,paragraph:parent?.children.length===1?ctx.allocate("p"):null}}]);
   else publish(ctx,[{kind:"delete_block",data:{block:s.block}}]);return;
  }
  if(s?.kind==="grid")publish(ctx,[{kind:"clear_table_cells",data:{anchor:cellBlock(ctx.model,s.anchor),focus:cellBlock(ctx.model,s.focus),empty:(ctx.model.view.grid?.cells??[]).map(()=>ctx.allocate("empty"))}}]);

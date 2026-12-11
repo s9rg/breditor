@@ -86,6 +86,7 @@ impl Protocol {
                     | "breditor/task-list"
             ))
             || (self.v4() && kind == "breditor/details")
+            || (self.html_comments() && kind == "breditor/html-comment")
     }
     /// V4 root-only kinds: admitted directly below the document and nowhere else.
     pub fn root_only(self, kind: &str) -> bool {
@@ -98,6 +99,10 @@ impl Protocol {
         self.layout()
             && self.text(kind)
             && !matches!(kind, "breditor/details-summary" | "breditor/document-title")
+    }
+    /// Rich V6 slice 16: block and inline HTML comments (model 16).
+    pub const fn html_comments(self) -> bool {
+        matches!(self, Self::LanguageV6)
     }
     /// The V4 slices: rich V4 and, unchanged, rich V5 and V6.
     pub const fn v4(self) -> bool {
@@ -233,6 +238,8 @@ impl Protocol {
             descriptor["documentTitleVersion"] = serde_json::json!(1);
             // Slice 11: the root-level contents block (`insert_table_of_contents`).
             descriptor["tableOfContentsVersion"] = serde_json::json!(1);
+            // Slice 16: block and inline HTML comments (`insert_html_comment`).
+            descriptor["htmlCommentVersion"] = serde_json::json!(1);
             // Slice 7: explicit per-run text direction (`set_text_direction`).
             descriptor["textDirectionVersion"] = serde_json::json!(1);
         }

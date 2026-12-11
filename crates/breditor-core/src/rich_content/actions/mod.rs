@@ -68,6 +68,7 @@ mod set_code_language;
 mod set_details_open;
 mod set_document_title;
 mod set_heading;
+mod set_html_comment_text;
 mod set_image_alt;
 mod set_image_caption;
 mod set_image_link;
@@ -148,6 +149,7 @@ pub use set_code_language::SetCodeLanguage;
 pub use set_details_open::SetDetailsOpen;
 pub use set_document_title::SetDocumentTitle;
 pub use set_heading::SetHeading;
+pub use set_html_comment_text::SetHtmlCommentText;
 pub use set_image_alt::SetImageAlt;
 pub use set_image_caption::SetImageCaption;
 pub use set_image_link::SetImageLink;
@@ -197,6 +199,8 @@ pub enum RichAction {
     SetCodeBlock(SetCodeBlock),
     /// Change an existing code block's inert optional language token.
     SetCodeLanguage(SetCodeLanguage),
+    /// Rich V6 slice 16: replace one block HTML comment's comment data.
+    SetHtmlCommentText(SetHtmlCommentText),
     /// Set explicit task completion without changing its retained rich body.
     SetTaskChecked(SetTaskChecked),
     /// Wrap a rich sibling range in one explicitly identified blockquote.
@@ -364,6 +368,7 @@ impl RichAction {
             Self::SetCodeBlock(action) => action.apply(context, document),
             Self::SetBlockLayout(action) => action.apply(context, document),
             Self::SetCodeLanguage(action) => action.apply(context, document),
+            Self::SetHtmlCommentText(action) => action.apply(context, document),
             Self::SetTaskChecked(action) => action.apply(context, document),
             Self::WrapBlockquote(action) => action.apply(context, document),
             Self::UnwrapBlockquote(action) => action.apply(context, document),
@@ -507,6 +512,9 @@ pub enum RichActionError {
     /// Typed V6 per-run text-direction profile or value admission failed.
     #[error(transparent)]
     TextDirection(#[from] super::RichTextDirectionError),
+    /// Typed V6 HTML comment profile, target or comment data admission failed.
+    #[error(transparent)]
+    HtmlComment(#[from] super::RichHtmlCommentError),
     /// Typed V6 contents-block profile, target, placement or level admission failed.
     #[error(transparent)]
     TableOfContents(#[from] super::RichTableOfContentsError),

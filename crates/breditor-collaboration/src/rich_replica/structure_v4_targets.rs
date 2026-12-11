@@ -60,6 +60,29 @@ pub(super) fn validate(
             }
             require(&value.block, "breditor/table-of-contents")?;
         }
+        Command::InsertHtmlComment(value) => {
+            if !protocol.html_comments() {
+                return Err(Error::Contract("shared HTML comment requires model 16"));
+            }
+            if let Some(parent) = &value.parent {
+                kind(parent)?;
+            }
+            if let Some(before) = &value.before {
+                kind(before)?;
+            }
+        }
+        Command::SetHtmlCommentText(value) => {
+            if !protocol.html_comments() {
+                return Err(Error::Contract("shared HTML comment requires model 16"));
+            }
+            require(&value.block, "breditor/html-comment")?;
+        }
+        Command::DeleteHtmlComment(value) => {
+            if !protocol.html_comments() {
+                return Err(Error::Contract("shared HTML comment requires model 16"));
+            }
+            require(&value.block, "breditor/html-comment")?;
+        }
         Command::AddTableCaption(value) => {
             v4()?;
             require(&value.block, "breditor/table")?;

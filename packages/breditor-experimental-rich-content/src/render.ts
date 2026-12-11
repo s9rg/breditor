@@ -12,6 +12,7 @@ import {createMentionChip,groupMentionRuns} from "./mention.js";
 import {requireRichMentionRenderer,richMentionChipPresentation,type RichMentionRenderer} from "./mention_presentation.js";
 import {createPageBreakElement,richPageBreakKind} from "./page_break.js";
 import {createTableOfContentsElement,richTableOfContentsKind} from "./table_of_contents.js";
+import {createHtmlCommentElement,hasHtmlCommentAnchor,richHtmlCommentKind,wrapHtmlCommentAnchor} from "./html_comment.js";
 import {bookmarkAttributes,bookmarkNames,bookmarkOf,internalLinkAttributes,internalLinkOf} from "./bookmark.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {richTaskCheckLabel} from "./task_check_label.js";
@@ -201,6 +202,8 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
      if(internal!==undefined)for(const attribute of internalLinkAttributes(internal,bookmarks!.has(internal)))wrapper.setAttribute(attribute.name,attribute.value);
      wrapper.append(result);result=wrapper;
     }
+    // V6 inline HTML comment: an inert span on the anchor (outermost); its data is never rendered.
+    if(hasHtmlCommentAnchor(node.formats))result=wrapHtmlCommentAnchor(document,result);
    }else for(const format of node.formats){const tag=options.inlineTag?.(format)??(format.type==="breditor/strong"?"strong":"span");if(!["span","strong","em","code"].includes(tag))throw new TypeError("Unsupported legacy inline tag");const wrapper=document.createElement(tag);wrapper.dataset["richFormat"]=format.type;wrapper.append(result);result=wrapper;}
    return result;
   }
@@ -210,6 +213,8 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   if(node.type===richPageBreakKind)return createPageBreakElement(document,node,chrome().text("pageBreakLabel"));
   // V6 contents block: a non-editable, node-selectable list derived from the current headings.
   if(node.type===richTableOfContentsKind)return createTableOfContentsElement(document,node,value.root,{label:chrome().text("tableOfContentsLabel"),empty:chrome().text("tableOfContentsEmpty")});
+  // V6 block HTML comment: a non-editable, node-selectable marker showing its data as text.
+  if(node.type===richHtmlCommentKind)return createHtmlCommentElement(document,node,chrome().text("htmlCommentLabel"));
   if(node.type==="breditor/horizontal-rule"){
    const rule=document.createElement("hr");rule.contentEditable="false";rule.dataset["richBlock"]=id(node);rule.dataset["selectNode"]=id(node);return rule;
   }

@@ -9,6 +9,7 @@ import {languageTagDirectionV1} from "./language_tag.js";
 import {isEmittableImageLinkHrefFor,isImageLinkHrefFor} from "./image_link_href.js";
 import {mentionUnits} from "./mention.js";
 import {rubyFormat,rubyUnits} from "./ruby.js";
+import {hasHtmlCommentAnchors,htmlCommentKind,htmlCommentMarkup,htmlCommentUnits,isHtmlCommentText} from "./html_comment.js";
 import {footnoteNoteId,footnoteRefId,footnoteUnits,hasFootnotes,type Footnote} from "./footnote.js";
 import {bookmarkIdPrefix,internalLinkOf,isBookmarkName} from "./bookmark.js";
 import {emailStyle,emailTableAttributes} from "./html_email.js";
@@ -33,6 +34,8 @@ export class HtmlExport {
     readonly preparedImage?:(binding:ImportedAsset)=>string|undefined,readonly email=false,
     readonly emailDirection:"ltr"|"rtl"|"auto"="ltr"){}
   #visited=0;
+  /** XHTML (EPUB) output: comments are dropped with `html-comment` (XML comments forbid `--`). */
+  dropComments=false;
   /** V6 contents blocks: every heading of the exported tree, collected only when it holds a contents block
    * (headings then carry a navigation `id`), identical to Rust `contents_headings`. */
   contents:readonly ContentsHeading[]|undefined;
@@ -52,6 +55,16 @@ export class HtmlExport {
   /** Opt-in footnotes: note texts in output order; each marker's number is its position + 1. */
   readonly notes:string[]=[];
   inline(nodes:readonly Node[]):string{
+    // Rich V6 inline HTML comments: each comment's anchor run, with the comment before or after it.
+    if(hasHtmlCommentAnchors(nodes))return htmlCommentUnits(nodes,()=>this.b.loss("removed-content")).map(unit=>{
+      if(unit.kind==="nodes")return this.#notes(unit.nodes);
+      if(this.dropComments){this.b.loss("html-comment");return this.#notes(unit.runs);}
+      const anchor=this.#notes(unit.runs),comment=htmlCommentMarkup(unit.comment.text);
+      return unit.comment.placement===2?comment+anchor:anchor+comment;
+    }).join("");
+    return this.#notes(nodes);
+  }
+  #notes(nodes:readonly Node[]):string{
     // Opt-in footnote extension: each reference's anchor is followed by its numbered marker.
     if(!hasFootnotes(nodes))return this.#ruby(nodes);
     return footnoteUnits(nodes,()=>this.b.loss("removed-content")).map(unit=>unit.kind==="nodes"?this.#ruby(unit.nodes):this.#ruby(unit.runs)+this.marker(unit.footnote)).join("");
@@ -176,6 +189,8 @@ export class HtmlExport {
         case "breditor/page-break":return '<div style="break-after:page;page-break-after:always"></div>';
         // V6 contents block: one `<li>` per current heading up to `max-level` (entries are never stored).
         case "breditor/table-of-contents":return this.#contents(node);
+        // V6 slice 16: a block comment writes its admitted comment data back as a comment.
+        case htmlCommentKind:{const text=property(node,"comment-text");if(!isHtmlCommentText(text))fail("native-admission");if(this.dropComments){this.b.loss("html-comment");return "";}return htmlCommentMarkup(text);}
         // The default bullet cycle (disc, circle, square) as CSS where browsers stop cycling (depth 3+).
         // A rich V6 stored marker always wins over the cycle.
         case "breditor/bullet-list":{

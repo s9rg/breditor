@@ -66,6 +66,8 @@ mod delete_page_break;
 mod delete_table_of_contents;
 mod insert_page_break;
 mod insert_table_of_contents;
+// Shared rich language V6 slice 16 (HTML comments).
+mod html_comment;
 mod table_caption_v4;
 mod unwrap_details;
 mod wrap_details;
@@ -81,6 +83,7 @@ pub use delete_page_break::DeletePageBreak;
 pub use delete_table_of_contents::DeleteTableOfContents;
 pub use delete_text::DeleteText;
 pub use exit_task_item::ExitTaskItem;
+pub use html_comment::{DeleteHtmlComment, InsertHtmlComment, SetHtmlCommentText};
 pub use indent_list_items::IndentListItems;
 pub use indent_task_items::IndentTaskItems;
 pub use insert_blocks::InsertBlocks;
@@ -327,6 +330,12 @@ pub enum Command {
     InsertTableOfContents(InsertTableOfContents),
     /// Rich V6 slice 11: delete one contents block.
     DeleteTableOfContents(DeleteTableOfContents),
+    /// Rich V6 slice 16: insert one block HTML comment at a flow position.
+    InsertHtmlComment(InsertHtmlComment),
+    /// Rich V6 slice 16: replace one block HTML comment's data.
+    SetHtmlCommentText(SetHtmlCommentText),
+    /// Rich V6 slice 16: delete one block HTML comment.
+    DeleteHtmlComment(DeleteHtmlComment),
     /// V4: add one fresh empty caption paragraph to a table without a caption.
     AddTableCaption(AddTableCaption),
     /// V4: remove a table's caption; an absent caption is a no-op.
@@ -492,6 +501,9 @@ impl Command {
             Self::DeletePageBreak(value) => value.prepare(doc)?,
             Self::InsertTableOfContents(value) => value.prepare(doc)?,
             Self::DeleteTableOfContents(value) => value.prepare(doc)?,
+            Self::InsertHtmlComment(value) => value.prepare(doc)?,
+            Self::SetHtmlCommentText(value) => value.prepare(doc)?,
+            Self::DeleteHtmlComment(value) => value.prepare(doc)?,
             Self::AddTableCaption(value) => value.prepare(doc)?,
             Self::RemoveTableCaption(value) => value.prepare(doc)?,
             Self::SetDocumentTitle(value) => value.prepare(doc, document)?,
@@ -596,6 +608,9 @@ impl Command {
             Self::DeletePageBreak(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::InsertTableOfContents(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::DeleteTableOfContents(value) => value.apply(doc, codec, document, stamp, ordinal),
+            Self::InsertHtmlComment(value) => value.apply(doc, codec, document, stamp, ordinal),
+            Self::SetHtmlCommentText(value) => value.apply(doc, codec, document, stamp),
+            Self::DeleteHtmlComment(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::AddTableCaption(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::RemoveTableCaption(value) => value.apply(doc, codec, document, stamp),
             Self::SetDocumentTitle(value) => value.apply(doc, codec, document, stamp, ordinal),

@@ -50,4 +50,31 @@ impl ValidationState<'_> {
             );
         }
     }
+
+    /// V6 slice 16: an inline comment has an admitted identity, placement and comment data.
+    pub(super) fn validate_rich_html_comment_anchor(
+        &mut self,
+        format: &Format,
+        path: &NodePathCursor,
+        index: usize,
+    ) {
+        if !self.schema.supports_rich_html_comments()
+            || !crate::rich_content::html_comment_anchor::is_html_comment_anchor(format)
+        {
+            return;
+        }
+        if let Err(reason) = crate::rich_content::html_comment_anchor::validate_format(format) {
+            let name = QualifiedName::from_known_static(
+                crate::rich_content::RICH_HTML_COMMENT_ANCHOR_FORMAT,
+            );
+            self.format_property_issue(
+                ValidationCode::RichContentContract,
+                path,
+                index,
+                &name,
+                ValidationDetail::None,
+                reason.to_owned(),
+            );
+        }
+    }
 }

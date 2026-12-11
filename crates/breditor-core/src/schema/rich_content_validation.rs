@@ -67,6 +67,7 @@ impl ValidationState<'_> {
         }
         self.validate_rich_details(element, path);
         self.validate_rich_bookmark(element, path);
+        self.validate_rich_html_comment(element, path);
         if self.schema.supports_rich_table_of_contents()
             && crate::rich_content::table_of_contents::supports_kind(kind)
             && let Err(reason) = crate::rich_content::table_of_contents::validate(element)
@@ -128,8 +129,19 @@ impl ValidationState<'_> {
             || (schema.supports_rich_bookmarks() && bookmark::allows_property(kind, name))
             || (schema.supports_rich_table_of_contents()
                 && crate::rich_content::table_of_contents::allows_property(kind, name))
+            || (schema.supports_rich_html_comments()
+                && crate::rich_content::html_comment::allows_property(kind, name))
     }
 
+    /// V6 slice 16: a block comment carries exactly its comment data under the sealed law.
+    fn validate_rich_html_comment(&mut self, element: &ElementNode, path: &NodePathCursor) {
+        if self.schema.supports_rich_html_comments()
+            && crate::rich_content::html_comment::supports_kind(element.kind().as_str())
+            && let Err(reason) = crate::rich_content::html_comment::validate(element)
+        {
+            self.rich_issue(ValidationCode::RichContentContract, path, reason);
+        }
+    }
     /// V4 ordered-list numbering and the V6 list markers (bullet marker, item ordinal).
     fn validate_rich_list_markers(&mut self, element: &ElementNode, path: &NodePathCursor) {
         use crate::rich_content::list_numbering;

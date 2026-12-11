@@ -28,6 +28,7 @@ mod drop_text;
 mod exit_code_block;
 mod exit_task_item;
 mod flow_direction;
+mod html_comment;
 mod indent_list_items;
 mod indent_task_items;
 mod input_plan;
@@ -203,6 +204,9 @@ enum CommandTag {
     DeletePageBreak,
     InsertTableOfContents,
     DeleteTableOfContents,
+    InsertHtmlComment,
+    SetHtmlCommentText,
+    DeleteHtmlComment,
     SetBookmark,
     RenameBookmark,
     OutdentListItems,

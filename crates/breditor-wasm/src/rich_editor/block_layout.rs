@@ -64,6 +64,13 @@ impl BreditorRichEditor {
         if self.inner.context().schema().supports_rich_table_of_contents() { "1" } else { "0" }
             .into()
     }
+    /// String1 selects the rich V6 HTML comments (`insertHtmlComment`, `setHtmlCommentText`,
+    /// `deleteHtmlComment` and the `breditor/html-comment-anchor` format); String0 means unsupported.
+    #[must_use]
+    #[wasm_bindgen(js_name=htmlCommentVersion)]
+    pub fn html_comment_version(&self) -> String {
+        if self.inner.context().schema().supports_rich_html_comments() { "1" } else { "0" }.into()
+    }
     /// String1 selects the rich V6 explicit per-run text direction (`setTextDirection`);
     /// String0 means unsupported.
     #[must_use]

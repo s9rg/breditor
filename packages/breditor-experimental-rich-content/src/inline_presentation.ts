@@ -69,6 +69,8 @@ function properties(value:unknown):readonly BrowserProfileFormatPropertyDescript
   return Object.freeze({name:key,presence,valueType:domain(r["valueType"])});
  }));
 }
+/** Rich V6 inline HTML comment kind (`html_comment.ts` `richHtmlCommentAnchorFormat`), kept here without an import cycle. */
+const richHtmlCommentAnchorKind="breditor/html-comment-anchor";
 /**
  * Compile the complete Rust-emitted catalog and an inert render manifest.
  * Schema identity, all formats and property domains are copied and frozen.
@@ -91,7 +93,8 @@ export function createRichInlinePresentation(catalogJson:string,manifest:unknown
  // declaration that merely reuses its kind needs an ordinary recipe.
  // The exact footnote V1 extension format renders as a marker after its anchor (`footnote.ts`).
  const ruby=formats.some(format=>isRichRubyDeclaration(format)),footnotes=formats.some(format=>isRichFootnoteDeclaration(format));
- const recipesOuterToInner=compileInlineFormatRecipes(formats.filter(format=>format.kind!==richMentionFormat&&!(ruby&&format.kind===richRubyFormat)&&!(footnotes&&format.kind===richFootnoteFormat)),createInlineFormatRenderManifest(manifest));
+ // A V6 inline HTML comment renders as a structural span on its anchor (`html_comment.ts`), not as a recipe.
+ const recipesOuterToInner=compileInlineFormatRecipes(formats.filter(format=>format.kind!==richMentionFormat&&format.kind!==richHtmlCommentAnchorKind&&!(ruby&&format.kind===richRubyFormat)&&!(footnotes&&format.kind===richFootnoteFormat)),createInlineFormatRenderManifest(manifest));
  const presentation=Object.freeze({schema,recipesOuterToInner});owned.set(presentation,{formats:new Map(formats.map(format=>[format.kind,format])),ruby,footnotes});return presentation;
 }
 /** Reject forged or foreign presentations before a controller mutates its host. */

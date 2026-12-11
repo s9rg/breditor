@@ -273,6 +273,91 @@ pub(crate) fn mention_units(nodes: &[Node]) -> Vec<MentionUnit> {
     out
 }
 
+/// One admitted V6 inline HTML comment (`htmlCommentAnchorOf`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct HtmlCommentAnchor {
+    pub(crate) id: String,
+    /// 1 after the anchor run, 2 before it.
+    pub(crate) placement: i64,
+    pub(crate) text: String,
+}
+pub(crate) const HTML_COMMENT_ANCHOR_FORMAT: &str = "breditor/html-comment-anchor";
+fn html_comment_anchor_of(literal: &Literal) -> Option<HtmlCommentAnchor> {
+    if literal.properties.len() != 3 {
+        return None;
+    }
+    let id = literal.property("breditor/comment-id")?.as_str()?;
+    let placement = literal.property("breditor/comment-placement")?.as_i64()?;
+    let text = literal.property("breditor/comment-text")?.as_str()?;
+    let anchor = crate::rich_content::RichHtmlCommentAnchor::try_new(
+        id,
+        crate::rich_content::RichHtmlCommentPlacement::from_code(placement)?,
+        text,
+    )
+    .ok()?;
+    Some(HtmlCommentAnchor {
+        id: anchor.id().to_owned(),
+        placement: anchor.placement().code(),
+        text: anchor.text().to_owned(),
+    })
+}
+pub(crate) enum HtmlCommentUnit {
+    Nodes(Vec<Node>),
+    Comment { comment: HtmlCommentAnchor, runs: Vec<Node> },
+}
+pub(crate) fn has_html_comment_anchors(nodes: &[Node]) -> bool {
+    nodes.iter().any(|node| node.as_run().is_some_and(|run| run.has(HTML_COMMENT_ANCHOR_FORMAT)))
+}
+/// `htmlCommentUnits`: plain nodes and inline comments; an inadmissible literal is removed
+/// (`dropped`) and its text stays.
+pub(crate) fn html_comment_units(
+    nodes: &[Node],
+    mut dropped: impl FnMut(),
+) -> Vec<HtmlCommentUnit> {
+    let mut out: Vec<HtmlCommentUnit> = Vec::new();
+    let plain = |out: &mut Vec<HtmlCommentUnit>, node: Node| {
+        if let Some(HtmlCommentUnit::Nodes(last)) = out.last_mut() {
+            last.push(node);
+        } else {
+            out.push(HtmlCommentUnit::Nodes(vec![node]));
+        }
+    };
+    let of = |node: &Node| {
+        let literal = node.as_run()?.literal(HTML_COMMENT_ANCHOR_FORMAT)?;
+        Some(html_comment_anchor_of(literal))
+    };
+    let strip = |node: &Node| match node {
+        Node::Text(run) => Node::Text(run.without(HTML_COMMENT_ANCHOR_FORMAT)),
+        Node::Element(_) => node.clone(),
+    };
+    let mut index = 0;
+    while let Some(node) = nodes.get(index) {
+        match of(node) {
+            None => {
+                plain(&mut out, node.clone());
+                index += 1;
+            }
+            Some(None) => {
+                dropped();
+                plain(&mut out, strip(node));
+                index += 1;
+            }
+            Some(Some(comment)) => {
+                let mut runs = Vec::new();
+                while let Some(next) = nodes.get(index) {
+                    if of(next).flatten().as_ref() != Some(&comment) {
+                        break;
+                    }
+                    runs.push(strip(next));
+                    index += 1;
+                }
+                out.push(HtmlCommentUnit::Comment { comment, runs });
+            }
+        }
+    }
+    out
+}
+
 pub(crate) enum FootnoteUnit {
     Nodes(Vec<Node>),
     Footnote { footnote: Footnote, runs: Vec<Node> },

@@ -181,7 +181,8 @@ pub(super) fn edge_stop(
             | "breditor/table"
             | "breditor/horizontal-rule"
             | "breditor/page-break"
-            | "breditor/table-of-contents" => Some(RichSelectionKind::Node(identity(node)?)),
+            | "breditor/table-of-contents"
+            | "breditor/html-comment" => Some(RichSelectionKind::Node(identity(node)?)),
             "breditor/bullet-list"
             | "breditor/ordered-list"
             | "breditor/list-item"

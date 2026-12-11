@@ -493,6 +493,9 @@ impl<'a> ReadSet<'a> {
             | Command::SetDocumentTitle(_) => self.children(None)?,
             Command::DeletePageBreak(value) => self.placed(&value.block)?,
             Command::DeleteTableOfContents(value) => self.placed(&value.block)?,
+            Command::InsertHtmlComment(value) => self.children(value.parent.as_deref())?,
+            Command::SetHtmlCommentText(value) => self.placed(&value.block)?,
+            Command::DeleteHtmlComment(value) => self.placed(&value.block)?,
             Command::AddTableCaption(value) => self.table_shape(&value.block)?,
             Command::RemoveTableCaption(value) => self.table_shape(&value.block)?,
         }

@@ -150,6 +150,10 @@ impl BreditorRichProfile {
         if self.schema.supports_rich_table_of_contents() {
             value["tableOfContentsVersion"] = serde_json::json!(1);
         }
+        // Rich V6 slice 16: block and inline HTML comments.
+        if self.schema.supports_rich_html_comments() {
+            value["htmlCommentVersion"] = serde_json::json!(1);
+        }
         // Rich V6 slice 7: explicit per-run text direction.
         if self.schema.supports_rich_text_direction() {
             value["textDirectionVersion"] = serde_json::json!(1);
