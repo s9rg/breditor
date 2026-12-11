@@ -6016,6 +6016,28 @@ type RichCommand = {
         block: string;
         paragraph: string;
     };
+} | {
+    kind: "insertCustomBlock";
+    data: {
+        position: FlowPosition;
+        block: string;
+        kind: string;
+        attributes: Readonly<Record<string, unknown>>;
+        fallback?: string;
+    };
+} | {
+    kind: "setCustomBlock";
+    data: {
+        block: string;
+        attributes: Readonly<Record<string, unknown>>;
+        fallback?: string;
+    };
+} | {
+    kind: "deleteCustomBlock";
+    data: {
+        block: string;
+        paragraph: string;
+    };
 }
  | {
     kind: "deletePageBreak";
@@ -6636,6 +6658,15 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsTableOfContents?(): boolean;
     supportsEmbeds?(): boolean;
     supportsInlineMath?(): boolean;
+    supportsCustomBlocks?(): boolean;
+    setCustomBlockRegistry?(registryJson: string | null): RichCustomBlockManifest;
+    customBlockManifest?(): RichCustomBlockManifest;
+    customBlock?(block: string): {
+        readonly kind: string;
+        readonly revision: number;
+        readonly attributes: Readonly<Record<string, unknown>>;
+        readonly fallback?: string;
+    };
     supportsBookmarks?(): boolean;
     bookmarkIndex?(): import("<package>").RichBookmarkIndex;
     selectionCoverage?(scope?: "selection" | "document"): RichSelectionCoverageRead;
@@ -9002,6 +9033,8 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly embedMermaid: string;
     readonly embedHtml: string;
     readonly embedUnavailable: string;
+    readonly customBlockGeneric: string;
+    readonly customBlockUnavailable: string;
     readonly documentTitleRole: string;
     readonly pagedViewLabel: string;
     readonly pagedZoomOut: string;
@@ -9022,6 +9055,7 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly atomSelectedPageBreak: string;
     readonly atomSelectedTableOfContents: string;
     readonly atomSelectedEmbed: string;
+    readonly atomSelectedCustomBlock: string;
     readonly atomSelectedTable: string;
     readonly footnoteSelected: string;
     readonly footnoteDeleted: string;
@@ -10442,6 +10476,19 @@ type SharedCommand = Op<"paste_flow_at_text", {
     block: string;
     fields: Readonly<Record<string, string | number | boolean>>;
 }> | Op<"delete_embed", {
+    block: string;
+    paragraph: string | null;
+}> | Op<"insert_custom_block", Position & {
+    block: string;
+    kind: string;
+    revision: number;
+    attributes: Readonly<Record<string, unknown>>;
+    fallback?: string;
+}> | Op<"set_custom_block", {
+    block: string;
+    attributes: Readonly<Record<string, unknown>>;
+    fallback?: string;
+}> | Op<"delete_custom_block", {
     block: string;
     paragraph: string | null;
 }> | Op<"add_table_caption", {
@@ -15783,6 +15830,12 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     }>, source: string, revision?: string): boolean;
     insertEmbed(block: string, parent: string | null, before: string | null, fields: Readonly<Record<string, string | number | boolean>>, revision?: string): boolean;
     setEmbed(block: string, fields: Readonly<Record<string, string | number | boolean>>, revision?: string): boolean;
+    supportsCustomBlocks(): boolean;
+    setCustomBlockRegistry(registryJson: string | null): RichCustomBlockManifest;
+    customBlockManifest(): RichCustomBlockManifest;
+    insertCustomBlock(block: string, parent: string | null, before: string | null, kind: string, attributes: Readonly<Record<string, unknown>>, fallback?: string, revision?: string): boolean;
+    setCustomBlock(block: string, attributes: Readonly<Record<string, unknown>>, fallback?: string, revision?: string): boolean;
+    deleteCustomBlock(block: string, paragraph: string | null, revision?: string): boolean;
     insertPageBreak(block: string, before: string | null, revision?: string): boolean;
     deletePageBreak(block: string, paragraph: string | null, revision?: string): boolean;
     addTableCaption(table: string, caption: string, revision?: string): boolean;
@@ -16986,6 +17039,8 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     document_title_version?(): string;
     table_of_contents_version?(): string;
     embed_version?(): string;
+    custom_block_version?(): string;
+    set_custom_block_registry?(registryJson: string | undefined): string;
     skip_item_version?(): string;
     editable_range_version?(): string;
     text_direction_version?(): string;
@@ -21699,6 +21754,15 @@ type AssetStatus = "pending" | "failed" | "cancelled" | "uploaded";
 type AstNode = TextNode | ElementNode;
 ```
 
+### AttributeBase
+
+```ts
+interface AttributeBase {
+    readonly required: boolean;
+    readonly label?: string;
+}
+```
+
 ### AutomaticRolloverThresholds
 
 ```ts
@@ -25320,6 +25384,75 @@ type RichCoverageDomain = {
 };
 ```
 
+### RichCustomAttributeSpec
+
+```ts
+type RichCustomAttributeSpec = (AttributeBase & {
+    readonly type: "string";
+    readonly maxBytes: number;
+    readonly multiline: boolean;
+}) | (AttributeBase & {
+    readonly type: "integer";
+    readonly minimum: number;
+    readonly maximum: number;
+}) | (AttributeBase & {
+    readonly type: "boolean";
+}) | (AttributeBase & {
+    readonly type: "enum";
+    readonly values: readonly string[];
+    readonly allowedBy?: string;
+});
+```
+
+### RichCustomAttributeValue
+
+```ts
+type RichCustomAttributeValue = null | boolean | number | string | readonly RichCustomAttributeValue[] | {
+    readonly [key: string]: RichCustomAttributeValue;
+};
+```
+
+### RichCustomAttributes
+
+```ts
+type RichCustomAttributes = Readonly<Record<string, RichCustomAttributeValue>>;
+```
+
+### RichCustomBlockManifest
+
+```ts
+type RichCustomBlockManifest = readonly RichCustomBlockManifestEntry[];
+```
+
+### RichCustomBlockManifestEntry
+
+```ts
+interface RichCustomBlockManifestEntry {
+    readonly kind: string;
+    readonly revision: number;
+    readonly label: string;
+    readonly attributes: Readonly<Record<string, RichCustomAttributeSpec>>;
+    readonly options: Readonly<Record<string, boolean | number | string | readonly string[]>>;
+}
+```
+
+### RichCustomBlockRenderer
+
+```ts
+type RichCustomBlockRenderer = (value: RichCustomBlockValue, target: HTMLElement) => boolean | void | Promise<boolean | void>;
+```
+
+### RichCustomBlockValue
+
+```ts
+interface RichCustomBlockValue {
+    readonly kind: string;
+    readonly revision: number;
+    readonly attributes: RichCustomAttributes;
+    readonly fallback?: string;
+}
+```
+
 ### RichDocumentEditorOptions
 
 ```ts
@@ -25472,6 +25605,7 @@ interface RichEmbedHost {
     readonly mermaid?: (source: string, target: HTMLElement) => boolean | void | Promise<boolean | void>;
     readonly inlineMath?: (source: string, target: HTMLElement) => boolean | void | Promise<boolean | void>;
     readonly html?: boolean;
+    readonly customBlocks?: Readonly<Record<string, RichCustomBlockRenderer>>;
 }
 ```
 
@@ -26852,6 +26986,7 @@ type SharedProtocolBinding = {
     documentTitleVersion?: never;
     tableOfContentsVersion?: never;
     embedVersion?: never;
+    customBlockVersion?: never;
     skipItemVersion?: never;
     editableRangeVersion?: never;
     textDirectionVersion?: never;
@@ -26869,6 +27004,7 @@ type SharedProtocolBinding = {
     documentTitleVersion: 1;
     tableOfContentsVersion: 1;
     embedVersion: 1;
+    customBlockVersion: 1;
     skipItemVersion: 1;
     editableRangeVersion: 1;
     textDirectionVersion: 1;

@@ -613,6 +613,7 @@ interface InterchangeOwner {
     supportsTextDirection?(): boolean;
     supportsTableOfContents?(): boolean;
     supportsEmbeds?(): boolean;
+    supportsCustomBlocks?(): boolean;
     supportsImageLinks?(): boolean;
     supportsDetails?(): boolean;
     supportsMentions?(): boolean;
