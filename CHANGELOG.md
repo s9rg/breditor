@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Installed measurement after the joined-typing fix: the slowest shared typing
+  call is now 369 ms in Firefox (was 1.1–1.6 s) and 58 ms in Chromium, so editor
+  processing no longer splits a typing burst at the 750 ms boundary.
+  [Rich typing history](docs/RICH_TYPING_HISTORY.md#shared-replay-projection-reuse)
 - Shared typing no longer replays the whole edit journal on the second keystroke
   of a burst. An ordinary shared owner now reopens its open typing group on a
   live fork, as segmented owners already did. This removes the latency spike

@@ -293,8 +293,11 @@ typing group also forks the live owner and reopens its exact last closed native
 group (since 2026-12-11 for ordinary owners too, as segmented owners already
 did). Before that, every joining keystroke on an ordinary owner replayed the
 whole journal. In the 2026-12-08 record that second keystroke of each burst was
-the slow call (Firefox 1.1–1.6 s, Chromium 157–220 ms); an installed Firefox
-re-measurement after this change is still to be recorded. A group whose witness no longer matches the applied cut is never
+the slow call (Firefox 1.1–1.6 s, Chromium 157–220 ms). The installed
+re-measurement after this change
+([record](archive/qualification/2026-12-11-installed-history-latency.json))
+puts those calls at Firefox 145–187 ms and Chromium 22–27 ms; the slowest
+instrumented call in any typing-history spec is Firefox 369 ms, below 750 ms. A group whose witness no longer matches the applied cut is never
 reopened and falls back to complete semantic replay, which also stays the
 cold-recovery oracle. Two private caches avoid repeating some AST work;
 neither replaces the native engine, changes Undo units nor supplies an inverse.
