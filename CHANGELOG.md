@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- The reference relay is proven to enforce V6 inline editable ranges as room
+  authority: a restricted account may edit inside its granted spans and nothing
+  around them, even from a client without a local policy.
+  [Restricted editing](docs/RESTRICTED_EDITING.md)
 - The reference relay replicates a shared multi-root set's membership through a
   root-set manifest record (capability `rootSetManifestV1`). The owner enables
   it, editors add, remove, move and relabel roots, and readers read it and get
