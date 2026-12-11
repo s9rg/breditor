@@ -13,6 +13,7 @@ import {createMentionChip,groupMentionRuns} from "./mention.js";
 import {requireRichMentionRenderer,richMentionChipPresentation,type RichMentionRenderer} from "./mention_presentation.js";
 import {createPageBreakElement,richPageBreakKind} from "./page_break.js";
 import {createTableOfContentsElement,richTableOfContentsKind} from "./table_of_contents.js";
+import {createHtmlCommentElement,hasHtmlCommentAnchor,richHtmlCommentKind,wrapHtmlCommentAnchor} from "./html_comment.js";
 import {createEmbedElement,groupInlineMathRuns,renderInlineMathIsland,embedFields,requireRichEmbedHost,richEmbedClass,richEmbedKind,type RichEmbedHost} from "./embed.js";
 import {bookmarkAttributes,bookmarkNames,bookmarkOf,internalLinkAttributes,internalLinkOf} from "./bookmark.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
@@ -241,6 +242,8 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
      if(internal!==undefined)for(const attribute of internalLinkAttributes(internal,bookmarks!.has(internal)))wrapper.setAttribute(attribute.name,attribute.value);
      wrapper.append(result);result=wrapper;
     }
+    // V6 inline HTML comment: an inert span on the anchor (outermost); its data is never rendered.
+    if(hasHtmlCommentAnchor(node.formats))result=wrapHtmlCommentAnchor(document,result);
    }else for(const format of node.formats.filter(format=>format.type!==richEditableRangeFormat)){const tag=options.inlineTag?.(format)??(format.type==="breditor/strong"?"strong":"span");if(!["span","strong","em","code"].includes(tag))throw new TypeError("Unsupported legacy inline tag");const wrapper=document.createElement(tag);wrapper.dataset["richFormat"]=format.type;wrapper.append(result);result=wrapper;}
    // A rich V6 inline editable exception: a structural span (no recipe) that restricted styles outline.
    const range=node.formats.find(format=>format.type===richEditableRangeFormat);
@@ -253,6 +256,8 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   if(node.type===richPageBreakKind)return createPageBreakElement(document,node,chrome().text("pageBreakLabel"));
   // V6 contents block: a non-editable, node-selectable list derived from the current headings.
   if(node.type===richTableOfContentsKind)return createTableOfContentsElement(document,node,value.root,{label:chrome().text("tableOfContentsLabel"),empty:chrome().text("tableOfContentsEmpty")});
+  // V6 block HTML comment: a non-editable, node-selectable marker showing its data as text.
+  if(node.type===richHtmlCommentKind)return createHtmlCommentElement(document,node,chrome().text("htmlCommentLabel"));
   // V6 embed: a non-editable, node-selectable figure; players and renderers are host opt-in.
   // An unchanged embed (same fields, host and labels) keeps its element, so a playing player or a rendered
   // equation survives edits elsewhere; at the top level it is never detached (see `reconcileChildren`).

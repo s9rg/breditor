@@ -80,7 +80,7 @@ commands and report its interchange values as losses, as they do today.
 | 12 | Embeds, media, math and diagrams | widgets-and-embeds / media, audio/video, math, diagram and Mermaid cases | 12a: the complete stored grammar (embed block and inline math), local, shared, interchange and inert rendering; 12b: host math and Mermaid renderer adapters and authoring previews; 12c inline math behaviour follows |
 | 13 | Document title | editing-aids / `document-title-field` | implemented (local, shared, interchange, placeholder rendering); richer UI by the ui-sdk session |
 | 14 | Mention kinds and prefixes | mentions-slash / `mention-identity-trigger-and-output` | implemented (local, shared, interchange, prefixed feeds); richer UI by the ui-sdk session |
-| 16 | HTML comments | html-source-and-email / HTML comments | |
+| 16 | HTML comments | html-source-and-email / HTML comments | implemented (local, shared, interchange, static rendering) |
 | 17 | General HTML Support | html-source-and-email / general HTML support | |
 | 18 | Rich footnotes and endnotes | document-utilities / rich notes, endnotes | |
 | 19 | Merge fields and template slots | document-utilities / templates, merge fields, slots | |
@@ -737,15 +737,19 @@ revision 2 in V6 (V4 and V5 are unchanged):
 
 Owner-approved under the 2026-12-07 V6 decision (no scope cutting). It closes
 the comments gap in html-source-and-email (CKEditor `HtmlComment`).
+**Implemented** (local, Wasm, shared, interchange, static rendering).
 
-- **Block comments.** A root and container flow atom, `breditor/html-comment`
-  (persisted type revision 1, no children), with one required string,
-  `breditor/comment-text`. It holds a comment that stood between blocks.
+- **Block comments.** A flow atom, `breditor/html-comment` (persisted type
+  revision 1, no children), with one required string,
+  `breditor/comment-text`. It is admitted wherever a horizontal rule is: the
+  document root, quotes, list and task items, sections and table cells. It
+  holds a comment that stood between blocks.
 - **Inline comments.** A new inline format, `breditor/html-comment-anchor`, on
   one anchor grapheme, as [footnotes](FOOTNOTES.md) do. It has three required
   properties:
-  - `breditor/comment-id`: an opaque token, so two equal neighbouring comments
-    never merge;
+  - `breditor/comment-id`: an opaque token of 1–64 bytes
+    (`[A-Za-z0-9][A-Za-z0-9._:-]*`), so two equal neighbouring comments never
+    merge;
   - `breditor/comment-placement`: 1 means after the grapheme, 2 means before
     it. Before is only used for a comment at the start of a text block;
   - `breditor/comment-text`.
@@ -757,38 +761,60 @@ the comments gap in html-source-and-email (CKEditor `HtmlComment`).
   - it has no C0 controls other than TAB and LF, and no DEL.
 - **Several comments at one spot.** Two or more comments at the same inline
   position are stored as one comment whose text joins them with `--><!--`.
-  Export writes them back as separate comments, so the round trip is exact.
+  The law applies to each part. Export writes them back as separate comments,
+  so the round trip is exact.
 - **Editing.**
-  - Both kinds render as a compact, non-editable `<!-- … -->` marker with an
-    accessible name. The localized label is "HTML comment".
-  - A block comment is node-selectable like the contents block: whole-atom
-    deletion, flow navigation and `MoveBlock` apply.
-  - An inline comment travels with its anchor through copy, paste, move and
-    Undo. Deleting the anchor deletes the comment, which the editor announces.
-  - Typing never inherits the format.
+  - A block comment renders as a compact, non-editable `<!--text-->` marker
+    (`role="note"`) whose accessible name is the localized "HTML comment"; its
+    data is shown as text, never parsed. It is node-selectable like the
+    contents block: whole-atom deletion, flow navigation, `MoveBlock` and the
+    selected-atom announcement apply.
+  - An inline comment renders as an inert span on its anchor with a dotted
+    underline and a small generated `<!---->` marker that is not document text.
+    It travels with its anchor through copy, paste, move and Undo. Deleting
+    the anchor deletes the comment, and the editor's status says so ("HTML
+    comment deleted").
+  - Typing never inherits the format, and search replacement treats an
+    anchor as protected.
+  - Controls: **HTML comment** inserts a block comment after the selection's
+    block in its own flow; **Edit HTML comment** replaces a node-selected
+    comment's data. Both refuse data outside the law before dispatch.
 - **Commands.**
   - Local: `insert_html_comment(position, block, text)`,
-    `set_html_comment_text(block, text)`, `set_inline_html_comment(block,
-    range, placement, id, text | None)`. Each is one history group.
-  - Wasm: `insertHtmlComment`, `setHtmlCommentText`, `setInlineHtmlComment`,
-    `htmlCommentVersion()`.
-  - Shared: `insert_html_comment {block, before, text}`,
-    `set_html_comment_text`, and the inline format through ordinary format
-    replication. The text is one owned register.
+    `set_html_comment_text(block, text)` and `delete_html_comment(block,
+    paragraph)`, each one history group. An inline comment is the ordinary
+    inline format change (`change_selection_formats` / `SetInlineFormat`).
+  - Wasm: `insertHtmlComment {position, block, text}`, `setHtmlCommentText
+    {block, text}`, `deleteHtmlComment {block, paragraph}`, and
+    `htmlCommentVersion()`. Inline comments use the generic format commands.
+  - Shared: `insert_html_comment {block, parent, before, text}`,
+    `set_html_comment_text {block, text}` (one owned register) and
+    `delete_html_comment {block, paragraph}`. The inline format replicates
+    through ordinary `set_format`.
 - **Capability.** `supports_rich_html_comments()`, the descriptor field
   `htmlCommentVersion: 1` (local and shared), and JavaScript
   `supportsHtmlComments()`.
 - **Interchange.**
   - HTML: `<!--text-->` both ways. Rust and TypeScript exporters stay
     byte-identical (`v6-html-comments` goldens). A V6 importer keeps comments
-    between blocks and inside text. Older owners keep today's behaviour: they
-    drop comments with no notice.
-  - Markdown: comments export as raw HTML `<!--text-->`, which CommonMark
-    keeps, and re-import as comments.
+    between blocks and inside text; clipboard fragment markers
+    (`StartFragment`/`EndFragment`) and Office conditional comments are not
+    kept, and a comment outside the law is reported as removed content. Older
+    owners keep today's behaviour: they drop comments with no notice.
+  - Markdown: a block comment exports as raw HTML `<!--text-->`, which
+    CommonMark keeps, and re-imports as a comment. A text block with inline
+    comments falls back to HTML. An HTML block ends at a blank line, and a
+    comment decodes no character references, so a comment inside fallback
+    HTML whose data holds a blank line is dropped with an `html-comment`
+    loss (its text stays). A block comment written as its own Markdown block
+    keeps blank lines.
   - The source view shows them.
-  - DOCX, ODT and EPUB: DOCX and ODT have no comment construct (Word comments
-    are review annotations), so these exports drop them with a new
-    `html-comment` loss. EPUB keeps them in its XHTML.
+  - The static renderer writes block comments back as real comments and an
+    inline anchor as the same inert span.
+  - DOCX, ODT and EPUB: these exports drop comments with a new `html-comment`
+    loss. DOCX and ODT have no comment construct (Word comments are review
+    annotations). EPUB drops them too: XHTML is XML, where a comment may not
+    contain `--`, which the HTML law allows.
 
 ### 17. General HTML Support
 
@@ -1049,3 +1075,5 @@ shared commands and fields of slices 1 and 2.
 | Slice 12 | Rust `RICH_INLINE_MATH_FORMAT`, `rich_inline_math_source_admitted`, `RICH_EMBED_KIND`, `RichEmbedFields`, `RichEmbedError`, `rich_embed_provider_url`, `rich_embed_html_snippet`, `supports_rich_embeds()`, `RichLocalSession::insert_embed` / `set_embed` / `delete_embed`; Wasm `insertEmbed`, `setEmbed`, `deleteEmbed`, `embedVersion()`; shared `insert_embed`, `set_embed`, `delete_embed`, `embed_version()`; JavaScript `supportsEmbeds()`, `embedToolbarControls`, `embedControlDefinitions`, `createEmbedElement`, `recognizeProviderUrl`, `sanitizeEmbedHtml`, `RichEmbedHost`; interchange `resolveMedia`, `media-reference` |
 | Slice 12 tests | Rust `crates/breditor-core/tests/rich_embeds_v6.rs`, `crates/breditor-core/tests/rich_inline_math_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_embeds.rs` (and its research mirror); vitest `embed_v6.test.ts` (rich-content, interchange), `static_embed.test.ts` (editor); the `v6-embed-*` export goldens; Playwright `experiments/rich-browser/embeds-v6.spec.mjs` and `experiments/shared-browser/v6-embeds.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 13 tests | Rust `crates/breditor-core/tests/rich_document_title_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_document_title.rs` (and its research mirror); vitest `document_title_v6.test.ts` (rich-content, interchange); the `v6-document-title` export goldens; Playwright `experiments/rich-browser/document-title-v6.spec.mjs` (Chromium, Firefox, WebKit) |
+| Slice 16 | Rust `RICH_HTML_COMMENT_KIND`, `RICH_HTML_COMMENT_ANCHOR_FORMAT`, `is_valid_html_comment_text`, `supports_rich_html_comments()`, `RichLocalSession::insert_html_comment` / `set_html_comment_text` / `delete_html_comment`; Wasm `insertHtmlComment`, `setHtmlCommentText`, `deleteHtmlComment`, `htmlCommentVersion()`, descriptor `htmlCommentVersion: 1`; shared `insert_html_comment`, `set_html_comment_text`, `delete_html_comment`, `html_comment_version()`; JavaScript `supportsHtmlComments()`, `createHtmlCommentElement`, `htmlCommentToolbarControls`; interchange HTML/Markdown `<!--…-->` both ways, DOCX/ODT/EPUB `html-comment` loss |
+| Slice 16 tests | Rust `crates/breditor-core/tests/rich_html_comments_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_html_comments.rs` (and its research mirror); vitest `html_comment_v6.test.ts` (rich-content), `html_comments_v6.test.ts` (interchange); the `v6-html-comments` export golden; Playwright `experiments/rich-browser/html-comments-v6.spec.mjs`, `experiments/shared-browser/v6-html-comments.spec.mjs` |

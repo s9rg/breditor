@@ -29,6 +29,12 @@
 //! Slice 7 (per-run text direction): a new inline format `breditor/text-direction` with one
 //! required integer `breditor/direction` (1 ltr, 2 rtl), independent of text language.
 //!
+//! Slice 16 (HTML comments): every flow group that admits a horizontal rule also admits an
+//! atomic `breditor/html-comment` block (persisted type revision 1) whose required
+//! `comment-text` follows the sealed V6 comment data law, and a new inline format
+//! `breditor/html-comment-anchor` (identity, placement, comment data) carries comments
+//! inside text.
+//!
 //! Slice 14 (mention kinds and prefixes): the `breditor/mention` format admits an open kind
 //! token and a required stored prefix (persisted type revision 2 of the format).
 use super::{
@@ -88,24 +94,7 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
         children: ChildConstraint::repeated(ChildKind::Text, 0, Some(0)),
     });
     // Slice 12: an embed is admitted wherever a horizontal rule is.
-    let embed = super::rich_content_profile::name("embed");
-    let rule = ChildKind::Element(super::rich_content_profile::name("horizontal-rule"));
-    for element in &mut spec.elements {
-        for group in &mut element.children.groups {
-            if group.kinds.contains(&rule) {
-                group.kinds.push(ChildKind::Element(embed.clone()));
-            }
-        }
-    }
-    spec.elements.push(ElementSpec {
-        kind: embed,
-        owner: DeclarationOwner::Breditor,
-        revision: PersistedTypeRevision::one(),
-        allows_properties: true,
-        property_contract: None,
-        allows_entity_id: false,
-        children: ChildConstraint::repeated(ChildKind::Text, 0, Some(0)),
-    });
+    admit_atom_beside_rule(&mut spec, "embed");
     let title = super::rich_content_profile::name("document-title");
     for element in &mut spec.elements {
         if element.kind.as_str() == "breditor/document" {
@@ -134,6 +123,10 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
         }
     }
     spec.inline_formats.push(text_direction_format());
+    // Slice 16: an atomic block comment wherever a horizontal rule is admitted (the root and
+    // every container flow), and the inline comment anchor format.
+    admit_atom_beside_rule(&mut spec, "html-comment");
+    spec.inline_formats.push(html_comment_anchor_format());
     spec.inline_formats.push(inline_math_format());
     spec.inline_formats.push(editable_range_format());
     spec
@@ -161,6 +154,29 @@ fn inline_math_format() -> InlineFormatSpec {
         revision: PersistedTypeRevision::one(),
         property_contract: Some(contract),
     }
+}
+
+/// A new atomic V6 block (no children), admitted in every child group that admits a horizontal
+/// rule: the root and each container flow (slices 12 and 16).
+fn admit_atom_beside_rule(spec: &mut SchemaSpec, local: &str) {
+    let kind = super::rich_content_profile::name(local);
+    let rule = ChildKind::Element(super::rich_content_profile::name("horizontal-rule"));
+    for element in &mut spec.elements {
+        for group in &mut element.children.groups {
+            if group.kinds.contains(&rule) {
+                group.kinds.push(ChildKind::Element(kind.clone()));
+            }
+        }
+    }
+    spec.elements.push(ElementSpec {
+        kind,
+        owner: DeclarationOwner::Breditor,
+        revision: PersistedTypeRevision::one(),
+        allows_properties: true,
+        property_contract: None,
+        allows_entity_id: false,
+        children: ChildConstraint::repeated(ChildKind::Text, 0, Some(0)),
+    });
 }
 
 /// V6 slice 9: one required range identity (the content-identity grammar) checked by validation.
@@ -253,6 +269,58 @@ fn mention_format_v6() -> InlineFormatSpec {
         owner: DeclarationOwner::Breditor,
         revision: PersistedTypeRevision::try_new(2)
             .unwrap_or_else(|_| unreachable!("trusted nonzero mention revision")),
+        property_contract: Some(contract),
+    }
+}
+
+/// V6 slice 16: the inline comment anchor (identity, placement 1–2, comment data).
+fn html_comment_anchor_format() -> InlineFormatSpec {
+    use crate::{
+        document::PropertyInteger,
+        rich_content::{
+            RICH_HTML_COMMENT_ANCHOR_FORMAT, RICH_HTML_COMMENT_ID_MAX_BYTES,
+            RICH_HTML_COMMENT_ID_PROPERTY, RICH_HTML_COMMENT_MAX_BYTES,
+            RICH_HTML_COMMENT_PLACEMENT_PROPERTY, RICH_HTML_COMMENT_TEXT_PROPERTY,
+        },
+    };
+    let kind = QualifiedName::from_known_static(RICH_HTML_COMMENT_ANCHOR_FORMAT);
+    let string = |minimum, maximum| {
+        InlineFormatPropertyTypeV1::try_string(minimum, maximum)
+            .unwrap_or_else(|_| unreachable!("trusted comment bounds"))
+    };
+    let bound = |value| {
+        PropertyInteger::try_new(value).unwrap_or_else(|_| unreachable!("trusted placement code"))
+    };
+    let property = |name, value_type| {
+        InlineFormatPropertySpecV1::new(
+            QualifiedName::from_known_static(name),
+            PropertyPresenceV1::Required,
+            value_type,
+        )
+    };
+    let contract = InlineFormatPropertyContractV1::new_core(
+        kind.clone(),
+        vec![
+            property(RICH_HTML_COMMENT_ID_PROPERTY, string(1, RICH_HTML_COMMENT_ID_MAX_BYTES)),
+            property(
+                RICH_HTML_COMMENT_PLACEMENT_PROPERTY,
+                InlineFormatPropertyTypeV1::try_integer(Some(bound(1)), Some(bound(2)))
+                    .unwrap_or_else(|_| unreachable!("trusted placement bounds")),
+            ),
+            property(
+                RICH_HTML_COMMENT_TEXT_PROPERTY,
+                string(
+                    0,
+                    u32::try_from(RICH_HTML_COMMENT_MAX_BYTES)
+                        .unwrap_or_else(|_| unreachable!("4096 fits")),
+                ),
+            ),
+        ],
+    );
+    InlineFormatSpec {
+        kind,
+        owner: DeclarationOwner::Breditor,
+        revision: PersistedTypeRevision::one(),
         property_contract: Some(contract),
     }
 }

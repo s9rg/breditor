@@ -6,6 +6,20 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich V6 keeps HTML comments. A comment between blocks becomes a block
+  comment, admitted wherever a horizontal rule is, and a comment inside text
+  becomes an inline comment on the character before it (or after it, at the
+  start of a block). Comment data follows the HTML comment rules and is at
+  most 4096 bytes. HTML and Markdown import and export keep them exactly,
+  except that Markdown drops a comment holding a blank line inside an HTML
+  fallback block, with an `html-comment` loss; DOCX, ODT and EPUB drop them with an `html-comment` loss. The editor shows a
+  block comment as a non-editable `<!--…-->` marker that can be inserted,
+  edited, moved and deleted, each one Undo step, locally and in shared editing
+  (`insertHtmlComment`, `setHtmlCommentText`, `deleteHtmlComment`; shared
+  `insert_html_comment`, `set_html_comment_text`, `delete_html_comment`).
+  Typing never extends an inline comment, and deleting its character deletes
+  it with a status message. Older rich languages keep dropping comments.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md#16-html-comments)
 - Shared typing no longer replays the whole edit journal on the second keystroke
   of a burst. An ordinary shared owner now reopens its open typing group on a
   live fork, as segmented owners already did. This removes the latency spike

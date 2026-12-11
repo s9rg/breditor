@@ -164,6 +164,7 @@ export function deleteSelection(context:IntentContext,movement:"before"|"after"=
  if(node.type==="breditor/table")return {kind:"deleteTable",data:{table:String(property(node,"table-id")),replacement}};
  if(node.type==="breditor/horizontal-rule")return {kind:"deleteHorizontalRule",data:{block:id(node),replacement}};
  if(node.type==="breditor/page-break")return {kind:"deletePageBreak",data:{block:id(node),paragraph:context.allocate("p")}};
+ if(node.type==="breditor/html-comment")return {kind:"deleteHtmlComment",data:{block:id(node),paragraph:context.allocate("p")}};
  if(node.type==="breditor/table-of-contents")return {kind:"deleteTableOfContents",data:{block:id(node),paragraph:context.allocate("p")}};
  if(node.type==="breditor/embed")return {kind:"deleteEmbed",data:{block:id(node),paragraph:context.allocate("p")}};
  return {kind:"replaceBlocks",data:{first:id(node),last:id(node),blocks:replacement?[replacement]:[]}};

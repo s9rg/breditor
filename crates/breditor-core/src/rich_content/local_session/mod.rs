@@ -27,6 +27,7 @@ mod exit_code_block;
 mod history_entry;
 mod history_probe;
 mod history_recipe;
+mod html_comment;
 mod insert_general_paragraph;
 mod insert_hard_break;
 mod insert_inline_math;
