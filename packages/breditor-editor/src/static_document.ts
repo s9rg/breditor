@@ -610,6 +610,13 @@ class Renderer {
    const type=own(format,"type") as string,properties=own(format,"properties") as Record<string,unknown>;
    if(seen.has(type))this.#fail("format","Duplicate format literal",formatPath);
    seen.add(type);
+   // A rich V6 inline editable exception is a permission anchor, not content: static output omits it
+   // (after checking its identity, the same content-identity grammar as Rust `editable_range.rs`).
+   if(type==="breditor/editable-range"){
+    const id=properties["breditor/range-id"];
+    if(Object.keys(properties).length!==1||typeof id!=="string"||!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(id))this.#fail("format","Invalid editable range literal",formatPath);
+    continue;
+   }
    // A mention literal with a stored prefix is the V6 revision; the union grammar admits both.
    const declaration=type===richMentionFormat&&Object.hasOwn(properties,richMentionPrefixProperty)?staticMentionFormatV6:catalogByKind.get(type);
    if(!declaration){

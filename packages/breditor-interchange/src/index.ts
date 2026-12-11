@@ -7,6 +7,7 @@ export {exportRootSetHtml,importRootSetHtml,rootSetInterchangeLimits,type Import
 export {createEmailProfile,emailProfileFeatures,emailUnsupportedFeatures,type EmailProfile,type EmailProfileDiagnostic,type EmailProfileFeature,type EmailProfileOptions,type EmailProfileResult} from "./email_profile.js";
 /** Conversion grammar revision, independent of native document/history/synchronization protocols. */
 export const interchangeContractV1=Object.freeze({version:1,html:"bounded-semantic-html-v1",markdown:"commonmark-tables-strike-tasks-and-sanitized-html-v1",markdownAutolinks:"opt-in-gfm-autolink-literals-autolink-v1",markdownGfm:"opt-in-gfm-0.29-extensions",cellPartitionVersion:1} as const);
+import {withoutEditableRanges} from "./editable_range.js";
 import {Budget,bytes,ConversionFailure,fail,failureResult,limits,resolveHtmlImportLimits,sourceWithinBudget} from "./budget.js";
 import {importHtmlContent,importHtmlTree} from "./html_import.js";
 import {htmlTree,withinImportDepth} from "./html_tree.js";
@@ -41,7 +42,7 @@ export function createRichInterchange(owner:InterchangeOwner,options:Interchange
   };
   const importSource=(source:string,b:Budget,target:InterchangeImportOptions={}):ClipboardTransfer=>{const content=importHtmlContent(source,b,policy,capabilities),kind=target.kind??"auto";if(!['auto','flow','grid'].includes(kind))fail("unsupported-content");return Object.freeze(admit.call(owner,kind==="auto"?content.kind:kind,content.root));};
   const exportSource=(source:string):{nodes:Node[];kind:ClipboardTransfer["kind"]}=>{
-    sourceWithinBudget(source);const admitted=validate.call(owner,source),record=JSON.parse(admitted.structuredJson) as {document:{root:{children:Node[]}}};return{nodes:record.document.root.children,kind:admitted.kind};
+    sourceWithinBudget(source);const admitted=validate.call(owner,source),record=JSON.parse(admitted.structuredJson) as {document:{root:{children:Node[]}}};return{nodes:record.document.root.children.map(withoutEditableRanges),kind:admitted.kind};
   };
   return Object.freeze({
     importHtml:(source:string,target?:InterchangeImportOptions)=>run(b=>importSource(source,b,target),true),
@@ -102,7 +103,7 @@ export function exportEmailHtml(owner:InterchangeOwner,clipboardJson:string,opti
     const admitted=validate.call(owner,clipboardJson),record=JSON.parse(admitted.structuredJson) as {document:{root:{children:Node[]}}};
     // The page direction (validated by `htmlPageOpening`) is the base direction of every block.
     const raw=page?.direction,direction=raw==="ltr"||raw==="rtl"||raw==="auto"?raw:undefined;
-    const body=emailContent(exportEmailRoot(record.document.root.children,budget,Object.freeze({...(exportImage?{exportImage}:{}),linkPolicyVersion:owner.linkPolicyVersion?.()===2?2:1} as ResolvedInterchangeOptions),admitted.kind,owner.supportsBookmarks?.()===true,direction??"ltr"),direction);
+    const body=emailContent(exportEmailRoot(record.document.root.children.map(withoutEditableRanges),budget,Object.freeze({...(exportImage?{exportImage}:{}),linkPolicyVersion:owner.linkPolicyVersion?.()===2?2:1} as ResolvedInterchangeOptions),admitted.kind,owner.supportsBookmarks?.()===true,direction??"ltr"),direction);
     const value=page===undefined?body:opening+(layout?emailLayout(layout,body,direction==="rtl"?"right":"left"):body)+"</body></html>";
     if(value.length>limits.outputBytes||bytes(value)>limits.outputBytes)fail("resource-limit");
     // Import depth bound only: the content root and preset tables add element levels, so

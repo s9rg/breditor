@@ -158,7 +158,7 @@ impl RichLocalSession {
             self.typing_history.as_ref().ok_or(RichLocalSessionError::TypingHistoryDisabled)?;
         let caret = super::typing_state::caret(self.state.selection.as_ref())
             .ok_or(RichLocalSessionError::TypingCaret)?;
-        let formats = self.state.effective_caret_formats()?;
+        let formats = self.inward_range_formats(caret, self.state.effective_caret_formats()?);
         Ok((history.joins(kind, clock, caret, &formats), formats))
     }
     pub(super) fn typing_after(

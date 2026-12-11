@@ -4,6 +4,7 @@
  * clock, randomness or environment value is read. Every source feature without a faithful DOCX
  * representation reports an aggregated loss code; nothing is silently dropped.
  */
+import {withoutEditableRanges} from "../editable_range.js";
 import {isSkipItem} from "../skip_item.js";
 import {fail,limits} from "../budget.js";
 import {bulletMarkers} from "../bullet_markers.js";
@@ -70,7 +71,8 @@ export function documentRoot(source:unknown):JsonElement {
   let parsed:unknown;try{parsed=JSON.parse(source);}catch{fail("invalid-source");}
   const candidate=isRecord(parsed)&&parsed["kind"]==="element"?parsed:isRecord(parsed)&&isRecord(parsed["root"])?parsed["root"]:isRecord(parsed)&&isRecord(parsed["document"])&&isRecord(parsed["document"]["root"])?parsed["document"]["root"]:undefined;
   const root=checkNode(candidate);if(root.kind!=="element"||root.type!=="breditor/document")fail("invalid-source");
-  return root;
+  // A rich V6 editable range is a permission anchor, not content: DOCX, ODT and EPUB omit it.
+  return withoutEditableRanges(root);
 }
 const prop=(node:JsonElement,name:string):unknown=>node.properties[`breditor/${name}`];
 const intIn=(v:unknown,min:number,max:number):v is number=>typeof v==="number"&&Number.isInteger(v)&&v>=min&&v<=max;

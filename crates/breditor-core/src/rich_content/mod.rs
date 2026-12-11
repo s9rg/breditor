@@ -22,6 +22,7 @@ pub(crate) mod details;
 pub(crate) mod document_title;
 mod drafts;
 pub(crate) mod embed;
+pub(crate) mod editable_range;
 mod export;
 mod flow_position;
 mod footnote_v1;
@@ -116,6 +117,9 @@ pub use embed::{
     html_snippet as rich_embed_html_snippet, iframe_url_admitted as rich_embed_iframe_url_admitted,
     provider_id_admitted as rich_embed_provider_id_admitted,
     provider_url as rich_embed_provider_url,
+};
+pub use editable_range::{
+    RICH_EDITABLE_RANGE_FORMAT, RICH_EDITABLE_RANGE_ID_MAX_BYTES, RICH_EDITABLE_RANGE_ID_PROPERTY,
 };
 pub use export::{
     ImageUrls as RichExportImageUrls, RICH_EXPORT_HTML_CONTRACT, RICH_EXPORT_MARKDOWN_CONTRACT,
@@ -250,7 +254,7 @@ pub use writing_tools::{
 
 pub use identity::{
     AssetGeneration, AssetId, BlockId, CellId, ChangeId, ColumnId, DocumentId, ImageId, MergeId,
-    ReplicaId, RichIdentityError, RowId, TableId,
+    RangeId, ReplicaId, RichIdentityError, RowId, TableId,
 };
 pub use image_binding::{
     ImageAlt, ImageBinding, ImageBindingError, ImageSize, UploadCompletionMatch, UploadToken,

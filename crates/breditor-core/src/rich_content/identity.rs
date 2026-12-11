@@ -58,6 +58,7 @@ identity!(ImageId, "An image node identity, retained when its immutable asset is
 identity!(AssetId, "An immutable host asset identity, never a signed or DOM object URL.");
 identity!(AssetGeneration, "One image asset-binding generation for stale-completion guards.");
 identity!(MergeId, "One merge-region identity; split retracts observed identities only.");
+identity!(RangeId, "A V6 inline editable-exception identity, unique per document.");
 
 /// A host-allocated writer identity; exclusivity and authorization are external.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

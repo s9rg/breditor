@@ -1,7 +1,7 @@
 //! Additive restricted-editing capability: a live host policy, never document data.
 use super::{BreditorRichCommandResult, BreditorRichEditor, BreditorRichObservation, error};
 use crate::{BreditorError, BreditorStringResult};
-use breditor_core::rich_content::{BlockId, RichLocalSnapshot, RichRestrictedPolicy};
+use breditor_core::rich_content::{BlockId, RangeId, RichLocalSnapshot, RichRestrictedPolicy};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use wasm_bindgen::prelude::*;
@@ -13,6 +13,9 @@ struct PolicyRecord {
     #[serde(rename = "formatVersion")]
     format_version: u8,
     editable: Vec<String>,
+    /// V6 inline editable exceptions named by range id (omitted when there are none).
+    #[serde(default)]
+    ranges: Vec<String>,
 }
 
 /// Decode `null` (clear) or `{"format":"breditor/rich-restricted-policy","formatVersion":1,"editable":[...]}`.
@@ -32,7 +35,14 @@ pub(crate) fn decode_policy(input: &str) -> Result<Option<RichRestrictedPolicy>,
         .map(BlockId::try_new)
         .collect::<Result<Vec<_>, _>>()
         .map_err(|_| error::rejected("breditor_rich.restricted_policy"))?;
+    let ranges = record
+        .ranges
+        .into_iter()
+        .map(RangeId::try_new)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| error::rejected("breditor_rich.restricted_policy"))?;
     RichRestrictedPolicy::try_new(ids)
+        .and_then(|policy| policy.with_ranges(ranges))
         .map(Some)
         .map_err(|_| error::rejected("breditor_rich.restricted_policy"))
 }
@@ -41,10 +51,15 @@ pub(crate) fn decode_policy(input: &str) -> Result<Option<RichRestrictedPolicy>,
 pub(super) fn view(snapshot: &RichLocalSnapshot) -> Option<Value> {
     let policy = snapshot.restricted_policy()?;
     let regions = policy.regions(snapshot.state().document());
-    Some(json!({
+    let mut value = json!({
         "editable": regions.iter().map(|region| region.block.as_str()).collect::<Vec<_>>(),
         "selectionEditable": snapshot.selection_is_editable(),
-    }))
+    });
+    // V6 inline exceptions: named range ids, only when the policy names any (older views stay exact).
+    if policy.ranges().len() > 0 {
+        value["ranges"] = json!(policy.ranges().map(RangeId::as_str).collect::<Vec<_>>());
+    }
+    Some(value)
 }
 
 #[wasm_bindgen]

@@ -6604,6 +6604,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsDetails?(): boolean;
     supportsMentions?(): boolean;
     supportsMentionKinds?(): boolean;
+    supportsEditableRanges?(): boolean;
     supportsSkipItems?(): boolean;
     supportsDocumentTitle?(): boolean;
     documentTitle?(): string | null;
@@ -15774,6 +15775,7 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsTextLanguage(): boolean;
     supportsMentions(): boolean;
     supportsMentionKinds(): boolean;
+    supportsEditableRanges(): boolean;
     supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
     documentTitle(): string | null;
@@ -16837,6 +16839,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     table_of_contents_version?(): string;
     embed_version?(): string;
     skip_item_version?(): string;
+    editable_range_version?(): string;
     text_direction_version?(): string;
     set_details_open?(observation: unknown, block: string, open: boolean): boolean;
     bookmark_index_json?(observation: unknown): string;
@@ -25211,6 +25214,7 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     view(): RichEditorView<P>;
     supportsTriggerComposite(): boolean;
     supportsMentionKinds(): boolean;
+    supportsEditableRanges(): boolean;
     supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
     documentTitle(): string | null;
@@ -25839,6 +25843,7 @@ interface RichProfileDescriptor {
     mentionKindVersion?: 1;
     documentTitleVersion?: 1;
     skipItemVersion?: 1;
+    editableRangeVersion?: 1;
     textLanguageVersion?: 1;
     imageLinkVersion?: 1;
     detailsVersion?: 1;
@@ -25873,6 +25878,7 @@ type RichRenameBookmarkIntent = {
 ```ts
 interface RichRestrictedPolicy {
     readonly editable: readonly string[];
+    readonly ranges?: readonly string[];
 }
 ```
 
@@ -26683,6 +26689,7 @@ type SharedProtocolBinding = {
     tableOfContentsVersion?: never;
     embedVersion?: never;
     skipItemVersion?: never;
+    editableRangeVersion?: never;
     textDirectionVersion?: never;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
@@ -26699,6 +26706,7 @@ type SharedProtocolBinding = {
     tableOfContentsVersion: 1;
     embedVersion: 1;
     skipItemVersion: 1;
+    editableRangeVersion: 1;
     textDirectionVersion: 1;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;

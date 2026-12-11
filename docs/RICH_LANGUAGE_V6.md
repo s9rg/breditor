@@ -52,7 +52,10 @@ is V7.
 ## Slices
 
 Slices 13 and 14 were approved after the first draft; the ui-sdk session
-builds their editing-aids and mentions-slash UI on this grammar.
+builds their editing-aids and mentions-slash UI on this grammar. Slice 15
+(custom block kinds) was approved on 2026-12-08. Slices 16–20 close the
+remaining html-source-and-email and document-utilities grammar gaps under the
+owner's 2026-12-07 decision that every grammar gap goes into V6.
 
 Each slice gets its own capability query and descriptor field, so a host can
 tell exactly what the owner admits. Unless a slice says otherwise, every
@@ -71,12 +74,17 @@ commands and report its interchange values as losses, as they do today.
 | 6 | Image layout and hotlinked images | advanced-images / `image-inline-break-and-wrap-layouts`, reference images | |
 | 7 | Per-run text direction | localization-and-bidi / `text-part-language-and-direction` | |
 | 8 | Inline bookmarks | document-utilities / `inline-bookmark-position` | |
-| 9 | Inline editable exceptions | restricted-editing / `restricted-inline-exceptions` | |
+| 9 | Inline editable exceptions | restricted-editing / `restricted-inline-exceptions` | implemented (local, shared, interchange) |
 | 10 | Running header, footer and page fields | pagination / `page-headers-footers-and-number-fields` | |
 | 11 | Contents block | table-of-contents / `movable-persisted-table-of-contents` | |
 | 12 | Embeds, media, math and diagrams | widgets-and-embeds / media, audio/video, math, diagram and Mermaid cases | 12a: the complete stored grammar (embed block and inline math), local, shared, interchange and inert rendering; 12b host renderers and authoring, 12c inline math behaviour follow |
 | 13 | Document title | editing-aids / `document-title-field` | implemented (local, shared, interchange, placeholder rendering); richer UI by the ui-sdk session |
 | 14 | Mention kinds and prefixes | mentions-slash / `mention-identity-trigger-and-output` | implemented (local, shared, interchange, prefixed feeds); richer UI by the ui-sdk session |
+| 16 | HTML comments | html-source-and-email / HTML comments | |
+| 17 | General HTML Support | html-source-and-email / general HTML support | |
+| 18 | Rich footnotes and endnotes | document-utilities / rich notes, endnotes | |
+| 19 | Merge fields and template slots | document-utilities / templates, merge fields, slots | |
+| 20 | Cross-references | document-utilities / cross-reference fields | |
 
 ### 1. List markers
 
@@ -276,14 +284,42 @@ Implemented:
 
 ### 9. Inline editable exceptions
 
-As [RESTRICTED_EDITING.md](RESTRICTED_EDITING.md#inline-exceptions-v5-delta)
-specifies, now in V6:
+As [RESTRICTED_EDITING.md](RESTRICTED_EDITING.md#inline-exceptions-v6-slice-9)
+specifies:
 
-- A `breditor/editable-range` inline format with a retained `range-id`.
-- The host policy can name range ids next to block ids, and admission allows
-  edits inside the named spans.
-- Typing at a span boundary extends the span inward only.
-- Clipboard export omits the format by default.
+- A native `breditor/editable-range` inline format with one required
+  `breditor/range-id` (the content-identity grammar, up to 128 bytes). Sealed
+  V6 rule: each range id marks one contiguous span in one text block, and is
+  unique in the document. Other formats may split the span into several runs.
+  It is the third native V6 inline format, so V6's extension share of the
+  inline-format ceiling is two lower than V4's.
+- The host policy names range ids next to block ids: `ranges` in
+  `breditor/rich-restricted-policy` format 1, written only when present, so
+  existing policies stay byte-exact. Rust `RichRestrictedPolicy::with_ranges`,
+  `ranges()` and `range_at`. Admission is still the single complete-effect
+  rule. A text block holding a named span is compared outside it: the protected
+  runs before, between and after the spans stay identical, each span keeps its
+  identity and order, and a span never becomes empty, which would lose its
+  anchor. Inside the span anything may change, formats included.
+- A caret or range inside one named span, boundaries included, is editable for
+  action state and pending styles.
+- Typing at a span boundary extends the span inward whatever the caret
+  affinity: input there takes the span's mark. This covers typing, plain and
+  range replacement, and the typing history.
+- Copies (every clipboard capture) and exports (HTML, Markdown, page, email,
+  DOCX, ODT, EPUB, static) omit the mark with no loss, because it is a
+  permission anchor, not content. Rust and TypeScript exports stay
+  byte-identical (`v6-editable-range` golden).
+- Capability: `supports_rich_editable_ranges()`, descriptor
+  `editableRangeVersion: 1` (local and shared), JavaScript
+  `supportsEditableRanges()`, and `setRestrictedEditing({editable, ranges})`.
+  The view's `restricted` field gains `ranges` when the policy names any. Live
+  rendering wraps a span in `<span class="breditor-editable-range"
+  data-rich-editable-range>`, and `richRestrictedEditingStyles` outlines it
+  while restricted.
+- Shared: the format replicates as ordinary inline data, and shared admission
+  and the relay judge the same complete effect, so the relay needs no separate
+  change.
 
 ### 10. Running header, footer and page fields
 
@@ -589,6 +625,281 @@ revision 2 in V6 (V4 and V5 are unchanged):
   prefixed V6 span as plain text. Markdown and DOCX keep
   the visible text with a `markdown-feature` / `field` notice, as V4 does.
 
+### 16. HTML comments
+
+Owner-approved under the 2026-12-07 V6 decision (no scope cutting). It closes
+the comments gap in html-source-and-email (CKEditor `HtmlComment`).
+
+- **Block comments.** A root and container flow atom, `breditor/html-comment`
+  (persisted type revision 1, no children), with one required string,
+  `breditor/comment-text`. It holds a comment that stood between blocks.
+- **Inline comments.** A new inline format, `breditor/html-comment-anchor`, on
+  one anchor grapheme, as [footnotes](FOOTNOTES.md) do. It has three required
+  properties:
+  - `breditor/comment-id`: an opaque token, so two equal neighbouring comments
+    never merge;
+  - `breditor/comment-placement`: 1 means after the grapheme, 2 means before
+    it. Before is only used for a comment at the start of a text block;
+  - `breditor/comment-text`.
+- **Text law.** The text is a sealed V6 rule, checked by validation. It is
+  0–4096 UTF-8 bytes of valid HTML comment data:
+  - it does not start with `>` or `->`;
+  - it contains no `<!--`, `-->` or `--!>`;
+  - it does not end with `<!-`;
+  - it has no C0 controls other than TAB and LF, and no DEL.
+- **Several comments at one spot.** Two or more comments at the same inline
+  position are stored as one comment whose text joins them with `--><!--`.
+  Export writes them back as separate comments, so the round trip is exact.
+- **Editing.**
+  - Both kinds render as a compact, non-editable `<!-- … -->` marker with an
+    accessible name. The localized label is "HTML comment".
+  - A block comment is node-selectable like the contents block: whole-atom
+    deletion, flow navigation and `MoveBlock` apply.
+  - An inline comment travels with its anchor through copy, paste, move and
+    Undo. Deleting the anchor deletes the comment, which the editor announces.
+  - Typing never inherits the format.
+- **Commands.**
+  - Local: `insert_html_comment(position, block, text)`,
+    `set_html_comment_text(block, text)`, `set_inline_html_comment(block,
+    range, placement, id, text | None)`. Each is one history group.
+  - Wasm: `insertHtmlComment`, `setHtmlCommentText`, `setInlineHtmlComment`,
+    `htmlCommentVersion()`.
+  - Shared: `insert_html_comment {block, before, text}`,
+    `set_html_comment_text`, and the inline format through ordinary format
+    replication. The text is one owned register.
+- **Capability.** `supports_rich_html_comments()`, the descriptor field
+  `htmlCommentVersion: 1` (local and shared), and JavaScript
+  `supportsHtmlComments()`.
+- **Interchange.**
+  - HTML: `<!--text-->` both ways. Rust and TypeScript exporters stay
+    byte-identical (`v6-html-comments` goldens). A V6 importer keeps comments
+    between blocks and inside text. Older owners keep today's behaviour: they
+    drop comments with no notice.
+  - Markdown: comments export as raw HTML `<!--text-->`, which CommonMark
+    keeps, and re-import as comments.
+  - The source view shows them.
+  - DOCX, ODT and EPUB: DOCX and ODT have no comment construct (Word comments
+    are review annotations), so these exports drop them with a new
+    `html-comment` loss. EPUB keeps them in its XHTML.
+
+### 17. General HTML Support
+
+Owner-approved under the 2026-12-07 V6 decision. It covers html-source-and-email
+"general HTML support": elements and attributes outside the schema are
+allowlisted, sanitized and round-tripped (CKEditor GHS).
+
+- **Sealed sets.** The grammar admits only names from closed, safety-reviewed
+  sets, sealed in the V6 rules:
+  - **Block elements:** `div`, `section`, `article`, `aside`, `header`,
+    `footer`, `main`, `address`, `hgroup`, `details`, `summary`, `dl`, `dt`,
+    `dd`, `figure` (without a picture), `center`.
+  - **Inline elements:** `span`, `abbr`, `cite`, `dfn`, `kbd`, `samp`, `var`,
+    `q`, `small`, `time`, `data`, `bdi`, `ins`, `del`, `s`, `u`, `big`,
+    `acronym`, `font`.
+  - **Attributes:**
+    - `id`, `class`, `title`, `lang`, `translate`, `role`, `aria-*` (non-ID
+      ARIA only), `data-*` (the editor's own `data-breditor-*` and
+      `data-rich-*` names are never admitted);
+    - `datetime`, `value`, `cite`, `open`, `colspan`, `rowspan`;
+    - `style`, filtered through the [CSS policy](HTML_CSS_POLICY.md) so only
+      its allowed declarations stay.
+  - **Never admitted:** event handlers, `src`, `href`, `action`, `srcdoc`,
+    `formaction`, `xmlns`, `is`, `slot`, `contenteditable`, `tabindex`,
+    `autofocus`, script-capable elements, form controls, embedded content
+    (slice 12 owns embeds), and any name outside the sets. URL-valued
+    attributes (`cite`) must pass `safeLinkV2`.
+- **Stored forms.**
+  - `breditor/html-attributes`: an optional string property on every V6 text
+    block, list, table, table cell and image. It holds the canonical form
+    (sorted names, NFC values, `name="value"` pairs joined by one space): at
+    most 32 attributes and 4096 bytes.
+  - `breditor/html-block`: a root and container flow container with one
+    required `breditor/html-name` (a block name) and optional
+    `breditor/html-attributes`. Its children are the container flow. The
+    nesting depth stays inside the existing container bound.
+  - `breditor/html-inline`: an inline format with a required
+    `breditor/html-stack`, 1–4 entries outer to inner, each an inline name
+    plus its canonical attributes, at most 2048 bytes. Adjacent runs with
+    equal stacks are one element.
+- **Host policy.** Admitting a name is host policy, not grammar, so the
+  fingerprint stays host-independent.
+  - A profile option `generalHtml: {elements, attributes}` must be a subset of
+    the sealed sets. Its default is empty, which means no GHS.
+  - Admission refuses names outside the host allowlist with
+    `breditor_rich.general_html_policy`.
+  - Import keeps only allowlisted names and reports the rest as
+    `unsupported-element` / `unsupported-attribute`, as it does today.
+  - The source view previews these losses before Apply.
+- **Editing.**
+  - An `html-block` renders as its element, with a subtle outline and an
+    accessible name naming it. Enter and Backspace at its edges follow the
+    quote rules.
+  - `html-inline` behaves like a link run: typing at its end does not extend
+    it, and clearing formatting removes it.
+  - Commands: `setHtmlAttributes(block, attributes | null)`,
+    `wrapHtmlBlock(range, name, attributes)`, `unwrapHtmlBlock(block)`,
+    `setHtmlInline(range, stack | null)`. Each is one Undo step. Shared mirrors
+    each command with one owned register per stored field.
+- **Capability.** `supports_rich_general_html()`, the descriptor field
+  `generalHtmlVersion: 1`, and JavaScript `supportsGeneralHtml()`.
+- **Interchange.**
+  - HTML exports the stored elements and attributes as written (Rust and
+    TypeScript byte-identical, `v6-general-html` goldens). Email export keeps
+    them only when the email profile allows them.
+  - Markdown exports a block that holds GHS content as HTML (the existing
+    `markdown-feature` notice).
+  - DOCX, ODT and EPUB keep the content and drop the extra markup with a new
+    `html-feature` loss. EPUB keeps elements that XHTML allows.
+
+### 18. Rich footnotes and endnotes
+
+Owner-approved under the 2026-12-07 V6 decision. It covers the
+document-utilities gap for rich footnote bodies and endnotes. The plain-text
+footnote extension stays as it is for V4/V5 profiles.
+
+- **Note references.** A new inline format, `breditor/note-reference`, on one
+  anchor grapheme, as [footnotes](FOOTNOTES.md) do. It has two required
+  properties:
+  - `breditor/note-id`: a token `[a-z0-9][a-z0-9-]{0,63}`;
+  - `breditor/note-kind`: 1 is a footnote, 2 is an endnote.
+- **Note bodies.**
+  - A trailing optional root group holds one `breditor/notes` container
+    (persisted type revision 1). Its children are `breditor/note` blocks,
+    each with a required `breditor/note-id` and `breditor/note-kind`.
+  - A note's children are the container flow without tables, contents,
+    titles or notes. That means paragraphs, headings, lists, quotes, code and
+    images, with every inline format.
+  - Note ids are unique.
+- **Linking laws.** Numbering is derived, never stored: footnotes and
+  endnotes each count in reference order.
+  - A reference whose note is missing is valid but dangling. It renders as
+    "?" and every export reports it, like a dangling bookmark link.
+  - A note with no reference is valid but unreferenced. It is kept, so
+    concurrent edits and selective Undo never lose its body. Editors hide it
+    and list it under "Unreferenced notes", and export drops it with
+    `note-unreferenced`.
+  - A note referenced twice renders the same number at both places.
+- **Commands.** Each is one Undo step.
+  - `insertNote(anchor, kind, id, body)` creates the reference and the note.
+  - `removeNote(id)` removes both.
+  - `convertNote(id, kind)` switches between footnote and endnote.
+  - The note body is edited with the ordinary commands inside the note.
+  - Deleting the anchor text leaves an unreferenced note, which the editor
+    announces. Undo restores the reference.
+  - Copy carries the notes its references name, and paste re-identifies
+    colliding note ids.
+- **Shared.** `insert_note {anchor, kind, id, body}`, `remove_note`,
+  `convert_note`, and `note-kind` as an owned register. Note bodies replicate
+  like any container.
+- **Rendering.**
+  - Editors show the reference marker, then a notes area below the content:
+    footnotes, then endnotes, each with back-links. Its keyboard behaviour
+    matches the plain-text footnote extension.
+  - Print places footnotes at the end of the page that holds their reference
+    and endnotes at the document end.
+- **Capability.** `supports_rich_notes()`, the descriptor field
+  `noteVersion: 1`, and JavaScript `supportsNotes()`.
+- **Interchange.**
+  - HTML writes `<sup><a role="doc-noteref">`, with a `<section
+    role="doc-footnotes">` and a `<section role="doc-endnotes">` that hold the
+    rich bodies (`v6-notes` goldens). It imports those sections, the plain-text
+    extension's markup, and Word and Google Docs footnote markup.
+  - DOCX: `footnotes.xml` and `endnotes.xml` with rich bodies, both ways.
+  - ODT: `text:note` with `text:note-class`.
+  - EPUB: `epub:type="footnote"` / `"endnote"` asides.
+  - Markdown: GFM `[^N]` for footnotes. An endnote or a body that GFM cannot
+    hold falls back to HTML with `markdown-feature`.
+
+### 19. Merge fields and template slots
+
+Owner-approved under the 2026-12-07 V6 decision. It covers the
+document-utilities gap for templates, merge fields and template slots and
+variables. Inserting predefined content (CKEditor templates) needs no grammar:
+it is a host snippet list through the existing paste path, delivered with this
+slice.
+
+- **Merge fields.** A new inline format, `breditor/merge-field`, on an
+  immutable unit whose text is exactly the field's display label, as mentions
+  are. It has these properties:
+  - `breditor/field-name` (required): `[A-Za-z_][A-Za-z0-9_.-]{0,63}`;
+  - `breditor/field-label` (required): 1–256 bytes, plain;
+  - `breditor/field-default` (optional): 0–1024 bytes, plain.
+
+  Selection snapping, no inheritance and whole-unit Backspace behave as for
+  mentions.
+- **Template slots.** A root and container flow container,
+  `breditor/template-slot`. It has these properties:
+  - `breditor/slot-name` (required): a field-name token, unique per document;
+  - `breditor/slot-label` (required);
+  - `breditor/slot-required` (optional): `true`.
+
+  Its children are the container flow. Slots never nest.
+- **Commands.** Each is one Undo step. `insertMergeField(range, name, label,
+  default?)`, `setMergeField`, `wrapTemplateSlot(range, name, label,
+  required?)`, `setTemplateSlot`, `unwrapTemplateSlot`.
+- **Merging is a read, not an edit.**
+  - `mergeDocument(values)` returns a new canonical document. Each field
+    becomes its value as plain text, or its default. A missing value with no
+    default is reported.
+  - Each slot becomes its content. An empty required slot is reported.
+  - It never changes the editor's document.
+  - Field names and values come from the host. Values are plain text and are
+    never parsed as markup.
+- **Shared.** The commands above, each property an owned register. A merge
+  field is one immutable format unit, so concurrent edits cannot split it.
+- **Restricted editing.** A host can combine slots with slice 9's editable
+  exceptions to lock everything outside the slots.
+- **Capability.** `supports_rich_templates()`, the descriptor field
+  `templateVersion: 1`, and JavaScript `supportsTemplates()`.
+- **Interchange.**
+  - HTML: `<span data-merge-field="name" data-default="…">label</span>` and
+    `<div data-template-slot="name" data-label="…" data-required>` both ways
+    (`v6-templates` goldens).
+  - DOCX: `MERGEFIELD name` fields whose cached result is the label, and
+    content controls (`w:sdt` with `w:tag`) for slots, both ways.
+  - ODT: `text:database-display` / sections with a loss.
+  - Markdown: the label with `markdown-feature`.
+
+### 20. Cross-references
+
+Owner-approved under the 2026-12-07 V6 decision. It covers the
+document-utilities gap for cross-reference fields, and its acceptance item
+"behaviour when referenced content is moved or removed".
+
+- **Stored form.** A new inline format, `breditor/cross-reference`, on an
+  immutable unit. It has three required properties:
+  - `breditor/xref-target`: one of `bookmark:<name>`, `heading:<block-id>`,
+    `note:<note-id>` (slice 18), `caption:<table-or-image-id>`;
+  - `breditor/xref-display`: 1 is the target text, 2 its number (heading,
+    note or caption ordinal), 3 its page, 4 "above" or "below";
+  - `breditor/xref-cached`: the last computed display text, plain, at most
+    1024 bytes.
+
+  The unit's text is exactly the cached value.
+- **Moved or removed targets.**
+  - Targets are identities, so a moved target stays linked and only its
+    displayed value changes.
+  - Editors render the live value, and a stale cached value is marked.
+  - `updateCrossReferences()` rewrites every stale cached value in one Undo
+    step. Export runs the same update first.
+  - A removed target leaves a dangling reference. It renders "Reference
+    missing", is reported by a document read, `crossReferenceIssues()`, and
+    exports its cached text with `cross-reference-dangling`.
+  - Renaming a bookmark retargets references in the same group, as links
+    already are.
+- **Commands.** `insertCrossReference(range, target, display)`,
+  `setCrossReference`, `updateCrossReferences`. Shared mirrors them, with the
+  update as one writer group that touches only stale units.
+- **Capability.** `supports_rich_cross_references()`, the descriptor field
+  `crossReferenceVersion: 1`, and JavaScript `supportsCrossReferences()`.
+- **Interchange.**
+  - HTML: `<a href="#…" data-xref="…" data-xref-display="…">cached</a>` both
+    ways (`v6-cross-references` goldens).
+  - DOCX: `REF`, `NOTEREF` and `PAGEREF` fields with `\h`, whose cached result
+    is the value, both ways.
+  - ODT: `text:bookmark-ref` / `text:note-ref`.
+  - Markdown: a `#` link with `markdown-feature`.
+
 ## Delivery
 
 One PR per slice, or per small coherent pair. Each PR includes:
@@ -623,6 +934,7 @@ shared commands and fields of slices 1 and 2.
 | Shared tests | Rust `crates/breditor-collaboration/tests/shared_v6_list_markers.rs`, `experiments/relay/tests/language_v6_room.rs`; vitest `shared_v6_list_markers.test.ts`, `shared_language_v6_contract.test.ts` (editor); Playwright `experiments/shared-browser/v6-list-markers.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 7 | Rust `RichTextDirection`, `supports_rich_text_direction()`, `RichLocalSession::set_text_direction`, codec `decode_rich_text_direction_command`; Wasm `textDirectionVersion()`, descriptor `textDirectionVersion: 1`, `setTextDirection`; shared `set_text_direction`, `text_direction_version()`; JavaScript `supportsTextDirection()`, `richTextDirectionRecipeV6`, `textDirectionControl`; browser policy `safeTextDirectionV1`; interchange `dir` (HTML) and `w:rtl` (DOCX) |
 | Slice 7 tests | Rust `crates/breditor-core/tests/rich_text_direction_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_text_direction.rs` (and its research mirror); vitest `text_direction_v6.test.ts` (rich-content, interchange); the `v6-text-direction` export golden; Playwright `experiments/rich-browser/text-direction-v6.spec.mjs` and `experiments/shared-browser/v6-text-direction.spec.mjs` (Chromium, Firefox, WebKit) |
+| Slice 9 tests | Rust `crates/breditor-core/tests/rich_editable_ranges_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_editable_ranges.rs` (and its research mirror); vitest `editable_range_v6.test.ts` (interchange); the `v6-editable-range` export golden; Playwright `experiments/rich-browser/editable-ranges-v6.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 3 tests | Rust `crates/breditor-core/tests/rich_skip_items_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_skip_items.rs` (and its research mirror); vitest `skip_items_v6.test.ts` (interchange); the `v6-skip-items` export golden; Playwright `experiments/rich-browser/skip-items-v6.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 11 | Rust `RICH_TABLE_OF_CONTENTS_KIND`, `table_of_contents_entries`, `supports_rich_table_of_contents()`, `RichLocalSession::insert_table_of_contents` / `delete_table_of_contents`; Wasm `insertTableOfContents`, `deleteTableOfContents`, `tableOfContentsVersion()`; shared `insert_table_of_contents`, `delete_table_of_contents`, `table_of_contents_version()`; JavaScript `supportsTableOfContents()`, `tableOfContentsToolbarControls`, `tableOfContentsEntries`, `createTableOfContentsElement`; interchange `nav` (HTML), `TOC` field (DOCX) |
 | Slice 11 tests | Rust `crates/breditor-core/tests/rich_table_of_contents_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_table_of_contents.rs` (and its research mirror); vitest `table_of_contents_v6.test.ts` (interchange); the `v6-table-of-contents` export goldens; Playwright `experiments/rich-browser/table-of-contents-v6.spec.mjs` and `experiments/shared-browser/v6-table-of-contents.spec.mjs` (Chromium, Firefox, WebKit) |

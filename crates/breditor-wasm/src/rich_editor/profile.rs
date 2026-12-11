@@ -131,6 +131,10 @@ impl BreditorRichProfile {
         if self.schema.supports_rich_list_markers() {
             value["listMarkerVersion"] = serde_json::json!(1);
         }
+        // Rich V6 slice 9: inline editable exceptions (`breditor/editable-range`).
+        if self.schema.supports_rich_editable_ranges() {
+            value["editableRangeVersion"] = serde_json::json!(1);
+        }
         // Rich V6 slice 3: skip-level list items.
         if self.schema.supports_rich_skip_items() {
             value["skipItemVersion"] = serde_json::json!(1);

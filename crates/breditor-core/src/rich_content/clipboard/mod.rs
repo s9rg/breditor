@@ -58,15 +58,17 @@ impl RichClipboardFragment {
         &self.document
     }
 
+    #[allow(clippy::needless_pass_by_value)] // Callers hand over owned nodes; the copy drops the mark.
     pub(crate) fn from_nodes(
         context: &EditorContext,
         kind: RichClipboardKind,
         nodes: Vec<NodeRef>,
     ) -> Result<Self, RichClipboardError> {
+        // A V6 editable range is a permission anchor, not content: copies never carry it.
         let root = super::drafts::element(
             "document",
             vec![("document-id", PropertyValue::from_string("breditor-clipboard"))],
-            nodes,
+            super::editable_range::strip(&nodes),
         )?;
         let document = Document::try_new(context.schema(), root, context.limits())?;
         Self::try_admit(context, kind, document)
