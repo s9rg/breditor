@@ -28,6 +28,7 @@ import {legalListMarkersWith,richLegalListStyles,explicitBulletListMarker,isList
 import {richTaskCheckLabel} from "@breditor/experimental-rich-content/rendering";
 import {pageBreakAttributes,richPrintStyles,resolveRichPrintLayout,richUiStringsEn,type RichPrintOptions,type RichPrintLayout} from "@breditor/experimental-rich-content/rendering";
 import {headingHierarchy,richTableOfContentsClass,type HeadingBranch} from "@breditor/experimental-rich-content/rendering";
+import {isRichHtmlCommentText,richHtmlCommentAnchorClass,richHtmlCommentAnchorFormat,richHtmlCommentIdProperty,richHtmlCommentPlacementProperty,richHtmlCommentTextProperty} from "@breditor/experimental-rich-content/rendering";
 import {embedFieldsAdmitted,providerUrl} from "@breditor/experimental-rich-content/rendering";
 import {customKindAdmitted,customAttributesAdmitted,customFallbackAdmitted} from "@breditor/experimental-rich-content/rendering";
 import {CodeSyntaxBudget,codeSyntaxPalette} from "@breditor/experimental-rich-content/rendering";
@@ -255,6 +256,15 @@ export const staticInlineCatalogV4:readonly BrowserProfileFormatDescriptor[]=Obj
  {kind:DIRECTION,revision:1,properties:[{name:DIRECTION_PROPERTY,presence:"required",valueType:integerType(1,2)}]},
  {kind:INLINE_MATH,revision:1,properties:[{name:INLINE_MATH_SOURCE,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:1024}}]},
 ] as BrowserProfileFormatDescriptor[]);
+/**
+ * @internal Rich V6 inline HTML comment on its anchor grapheme (Rust `html_comment_anchor.rs`). It has no recipe:
+ * the anchor renders inside `<span class="breditor-html-comment-anchor">`, exactly like the live renderer.
+ */
+export const staticHtmlCommentAnchorFormatV6:BrowserProfileFormatDescriptor=Object.freeze({kind:richHtmlCommentAnchorFormat,revision:1,properties:Object.freeze([
+ {name:richHtmlCommentIdProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:64}},
+ {name:richHtmlCommentPlacementProperty,presence:"required",valueType:integerType(1,2)},
+ {name:richHtmlCommentTextProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:0,maximumUtf8Bytes:4096}},
+])} as BrowserProfileFormatDescriptor);
 const free:readonly [string,InlineFormatRenderRecipe["element"]][]=[[K.strong,"strong"],[K.italic,"em"],[K.underline,"u"],[K.strike,"s"],[K.code,"code"],[K.subscript,"sub"],[K.superscript,"sup"]];
 /** @internal Outer-to-inner recipes, identical to the live standard inline V1 presentation. */
 export const staticInlineRecipesV1:readonly InlineFormatRenderRecipe[]=compileInlineFormatRecipes(staticInlineCatalogV1,createInlineFormatRenderManifest({recipes:[
@@ -317,7 +327,7 @@ export const staticFootnoteFormatV1:BrowserProfileFormatDescriptor=Object.freeze
  {name:richFootnoteIdProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:richFootnoteIdMaxBytes}},
  {name:richFootnoteTextProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:richFootnoteTextMaxBytes}},
 ])} as BrowserProfileFormatDescriptor);
-const catalogByKind=new Map([...staticInlineCatalogV4,staticMentionFormatV4,staticRubyFormatV1,staticFootnoteFormatV1].map(format=>[format.kind,format]));
+const catalogByKind=new Map([...staticInlineCatalogV4,staticHtmlCommentAnchorFormatV6,staticMentionFormatV4,staticRubyFormatV1,staticFootnoteFormatV1].map(format=>[format.kind,format]));
 const linkPolicy=staticInlineRecipesV1.find(recipe=>recipe.formatKind===K.link)!.attributes!;
 
 /** Block layout codes, identical to `applyBlockLayout` and Rust `block_layout.rs`. */
@@ -333,7 +343,8 @@ const bulletTypes=["disc","circle","square"] as const;
  * image-link properties, collapsible sections (`breditor/details`, Rust `details.rs`), table
  * captions (one trailing `breditor/paragraph` after a table's rows, Rust `table_caption.rs`) and
  * page breaks (`breditor/page-break`, document root only, Rust `page_break.rs`). */
-const flowKinds=["paragraph","heading","bullet-list","ordered-list","image","blockquote","code-block","horizontal-rule","task-list","details","embed","custom-block"].map(local=>`breditor/${local}`);
+// Rich V6 slice 16: a block HTML comment is admitted wherever a horizontal rule is.
+const flowKinds=["paragraph","heading","bullet-list","ordered-list","image","blockquote","code-block","horizontal-rule","html-comment","task-list","details","embed","custom-block"].map(local=>`breditor/${local}`);
 /** Rich V6 slice 12 embed fields (Rust `embed.rs`); values are checked by the shared embed law. */
 const embedProperties=["embed-kind","title","provider","provider-media","provider-id","start","privacy","asset-id","asset-generation","poster-asset-id","poster-asset-generation","captions-asset-id","captions-asset-generation","captions-language","url","width","height","source"];
 /** V4: at most this many sections on any root-to-leaf path (Rust `RICH_DETAILS_MAX_DEPTH`). */
@@ -356,6 +367,7 @@ const grammar:Readonly<Record<string,Grammar>>={
  "breditor/blockquote":{children:flowWithTables,minimum:1,required:["block-id"]},
  "breditor/horizontal-rule":{children:"none",minimum:0,maximum:0,required:["block-id"]},
  "breditor/page-break":{children:"none",minimum:0,maximum:0,required:["block-id"]},
+ "breditor/html-comment":{children:"none",minimum:0,maximum:0,required:["block-id","comment-text"]},
  // Rich V6 slice 12: an atomic embed wherever a horizontal rule is.
  "breditor/embed":{children:"none",minimum:0,maximum:0,required:["block-id","embed-kind"],optional:embedProperties.slice(1)},
  // Rich V6 slice 15: an atomic custom block of any kind wherever an embed is; values follow the opaque law.
@@ -636,7 +648,7 @@ class Renderer {
     const item=properties[property.name],type=property.valueType;
     const valid=type.kind==="boolean"?typeof item==="boolean":type.kind==="integer"?typeof item==="number"&&Number.isSafeInteger(item)&&(type.minimum===null||item>=type.minimum)&&(type.maximum===null||item<=type.maximum)
      :typeof item==="string"&&!loneSurrogate.test(item)&&utf8Length(item)>=type.minimumUtf8Bytes&&utf8Length(item)<=type.maximumUtf8Bytes;
-    if(!valid||declaration.kind===LANGUAGE&&!isCanonicalLanguageTagV1(item))this.#fail("format","Format literal property is outside its declared domain",formatPath);
+    if(!valid||declaration.kind===LANGUAGE&&!isCanonicalLanguageTagV1(item)||declaration.kind===richHtmlCommentAnchorFormat&&(property.name===richHtmlCommentTextProperty&&!isRichHtmlCommentText(item)||property.name===richHtmlCommentIdProperty&&!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/u.test(item as string)))this.#fail("format","Format literal property is outside its declared domain",formatPath);
     copy[property.name]=item;
    }
    if(declaration.kind===richMentionFormat&&!mentionOf({type,properties:copy}))this.#fail("format","Format literal property is outside its declared domain",formatPath);
@@ -664,6 +676,7 @@ class Renderer {
    case "breditor/bullet-list":if(Object.hasOwn(result,"bullet-style"))integer("bullet-style",1,3);break;
    case "breditor/list-item":if(Object.hasOwn(result,"list-item-value"))integer("list-item-value",1,MAX_ORDINAL);break;
    case "breditor/table-of-contents":if(Object.hasOwn(result,"max-level"))integer("max-level",1,6);break;
+   case "breditor/html-comment":if(!isRichHtmlCommentText(result["comment-text"]))this.#fail("property","Comment data outside the HTML comment law",at("comment-text"));break;
    case "breditor/task-item":boolean("checked");break;
    case "breditor/embed":{
     const fields=Object.fromEntries(Object.entries(result).filter(([name])=>name!=="block-id")) as Record<string,string|number|boolean>;
@@ -817,6 +830,8 @@ class Renderer {
    if(internal!==undefined)for(const attribute of internalLinkAttributes(internal,this.#bookmarks.has(internal)))open+=` ${attribute.name}="${escapeHtmlAttribute(attribute.value)}"`;
    html=`${open}>${html}</${recipe.element}>`;
   }
+  // V6 inline HTML comment: the live renderer's inert anchor span; the comment data is never written.
+  if(selected.has(richHtmlCommentAnchorFormat))html=`<span class="${richHtmlCommentAnchorClass}" data-rich-format="${richHtmlCommentAnchorFormat}">${html}</span>`;
   return html;
  }
  /** V4 mentions: whole `@label` units (V6: prefix + label) become chips around their styled pieces. */
@@ -910,6 +925,8 @@ class Renderer {
    }
    case "breditor/blockquote":return `<blockquote${this.#blockAttributes(node,false)}>${inner()}</blockquote>`;
    case "breditor/horizontal-rule":return `<hr${this.#blockAttributes(node,false)}>`;
+   // V6 block comment: a real HTML comment; the admitted data law keeps it inside the comment.
+   case "breditor/html-comment":return `<!--${String(p["comment-text"])}-->`;
    case "breditor/embed":return this.#embed(node);
    // V6 slice 15: the opaque custom block form with its fallback text; host renderers never run here.
    case "breditor/custom-block":{const block=this.#ids?` data-rich-block="${escapeHtmlAttribute(String(p["block-id"]))}"`:"",fallback=p["custom-fallback"];

@@ -106,8 +106,51 @@ fn ordinary_non_reopening_staging_does_not_replay_and_has_exact_cold_future() ->
 }
 
 #[test]
-fn original_natural_group_reopening_keeps_its_explicit_semantic_replay_path() -> Result {
-    let mut live = owner(3, true)?;
+fn original_natural_group_reopening_forks_the_live_owner_and_matches_cold_replay() -> Result {
+    for version in [1, 2, 3] {
+        let mut live = owner(version, true)?;
+        live.enable_typing_history_guarded(&live.observe()?)?;
+        let point = TextPoint { block: "p".into(), offset: 1, affinity: Affinity::After };
+        live.set_selection(Some(&super::super::selection::Selection::TextRange {
+            anchor: point.clone(),
+            focus: point,
+        }))?;
+        live.insert_typing_text_guarded(&live.observe()?, "A", 1)?;
+        let before = saved(&live)?;
+        let count = replay_count();
+        let staged = live.staged_for_typing(true)?;
+        assert_eq!(replay_count(), count, "a tracked group reopens without replaying the journal");
+        assert_eq!(saved(&staged)?, before);
+        assert_eq!(saved(&live)?, before);
+        drop(staged);
+        // Extending the burst neither replays nor ends the live continuation.
+        let count = replay_count();
+        live.insert_typing_text_guarded(&live.observe()?, "B", 2)?;
+        live.insert_typing_text_guarded(&live.observe()?, "C", 3)?;
+        assert_eq!(replay_count(), count, "joined typing must not replay the journal");
+        assert_eq!(live.undo_count(), 1);
+        let mut cold = RichReplica::from_journal_parts(
+            live.codec.clone(),
+            live.journal.clone(),
+            live.typing.as_ref().map(|history| history.joins.clone()),
+            false,
+        )?;
+        assert_eq!(saved(&live)?, saved(&cold)?);
+        for redo in [false, true, false] {
+            assert_eq!(
+                if redo { live.redo()? } else { live.undo()? },
+                if redo { cold.redo()? } else { cold.undo()? }
+            );
+            assert_eq!(saved(&live)?, saved(&cold)?);
+            assert_eq!(live.view_json()?, cold.view_json()?);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_group_whose_witness_no_longer_matches_is_never_reopened() -> Result {
+    let mut live = owner(1, true)?;
     live.enable_typing_history_guarded(&live.observe()?)?;
     let point = TextPoint { block: "p".into(), offset: 1, affinity: Affinity::After };
     live.set_selection(Some(&super::super::selection::Selection::TextRange {
@@ -115,29 +158,29 @@ fn original_natural_group_reopening_keeps_its_explicit_semantic_replay_path() ->
         focus: point,
     }))?;
     live.insert_typing_text_guarded(&live.observe()?, "A", 1)?;
-    let before = saved(&live)?;
-    let count = replay_count();
-    let staged = live.staged_for_typing(true)?;
-    assert!(replay_count() > count, "an original untracked group must retain its replay path");
-    assert_eq!(saved(&staged)?, before);
-    assert_eq!(saved(&live)?, before);
-    drop(staged);
-    // The actual live owner retains its continuation; inspecting a private stage cannot end it.
-    live.insert_typing_text_guarded(&live.observe()?, "B", 2)?;
-    assert_eq!(live.undo_count(), 1);
-    let mut cold = RichReplica::from_journal_parts(
+    // A remote change moves the applied cut away from the closed group's witness.
+    let mut peer = RichReplica::join_frame(
         live.codec.clone(),
-        live.journal.clone(),
-        live.typing.as_ref().map(|history| history.joins.clone()),
-        false,
+        live.journal.document.clone(),
+        "202".into(),
+        &live.update_frame()?,
     )?;
-    for redo in [false, true] {
-        assert_eq!(
-            if redo { live.redo()? } else { live.undo()? },
-            if redo { cold.redo()? } else { cold.undo()? }
-        );
-        assert_eq!(saved(&live)?, saved(&cold)?);
-    }
+    peer.apply(vec![insert(0, "remote ")])?;
+    live.receive_frame(&peer.update_frame()?)?;
+    let before = saved(&live)?;
+    // Neither the live fork nor the semantic replay reopens a group the cut has moved past.
+    let count = replay_count();
+    assert!(live.staged_for_typing(true).is_err());
+    assert!(replay_count() > count, "a mismatched witness falls back to semantic replay");
+    assert_eq!(saved(&live)?, before);
+    // The next keystroke starts a new Undo unit instead.
+    let caret = live.selection()?.and_then(|s| s.caret().cloned()).ok_or("caret")?;
+    live.set_selection(Some(&super::super::selection::Selection::TextRange {
+        anchor: caret.clone(),
+        focus: caret,
+    }))?;
+    live.insert_typing_text_guarded(&live.observe()?, "B", 2)?;
+    assert_eq!(live.undo_count(), 2);
     Ok(())
 }
 

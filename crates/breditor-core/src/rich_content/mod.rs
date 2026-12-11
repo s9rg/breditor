@@ -30,6 +30,8 @@ mod flow_position;
 mod footnote_v1;
 mod general_range_ids;
 mod grid_destination;
+pub(crate) mod html_comment;
+pub(crate) mod html_comment_anchor;
 pub(crate) mod html_policy;
 mod identity;
 mod image_binding;
@@ -146,6 +148,15 @@ pub use footnote_v1::{
     RichFootnoteError, footnote_extension_v1,
 };
 pub use general_range_ids::allocate_general_range_paragraphs;
+pub use html_comment::{
+    RICH_HTML_COMMENT_JOIN, RICH_HTML_COMMENT_KIND, RICH_HTML_COMMENT_MAX_BYTES,
+    RichHtmlCommentError, is_valid_html_comment_text,
+};
+pub use html_comment_anchor::{
+    RICH_HTML_COMMENT_ANCHOR_FORMAT, RICH_HTML_COMMENT_ID_MAX_BYTES, RICH_HTML_COMMENT_ID_PROPERTY,
+    RICH_HTML_COMMENT_PLACEMENT_PROPERTY, RICH_HTML_COMMENT_TEXT_PROPERTY, RichHtmlCommentAnchor,
+    RichHtmlCommentPlacement,
+};
 pub use html_policy::{
     RICH_EMBED_HTML_POLICY, RichHtmlPolicy, admitted as rich_html_admitted,
     embed_attribute_admitted as rich_embed_html_attribute_admitted,

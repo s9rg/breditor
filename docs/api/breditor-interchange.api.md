@@ -283,7 +283,7 @@ interface DocxLoss {
 ### DocxLossCode
 
 ```ts
-type DocxLossCode = "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "image-format" | "block-structure" | "table-geometry" | "list-numbering" | "mention-entity" | "removed-content" | "contents-entry";
+type DocxLossCode = "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "image-format" | "block-structure" | "table-geometry" | "list-numbering" | "mention-entity" | "removed-content" | "contents-entry" | "html-comment";
 ```
 
 ### DocxResult
@@ -585,7 +585,7 @@ interface InterchangeLoss {
 ### InterchangeLossCode
 
 ```ts
-type InterchangeLossCode = "html-repaired" | "removed-content" | "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "media-reference" | "image-alt" | "image-size" | "block-structure" | "table-geometry" | "table-width" | "table-cell-style" | "list-numbering" | "markdown-feature" | TruncatingLimitLossCode;
+type InterchangeLossCode = "html-repaired" | "removed-content" | "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "media-reference" | "image-alt" | "image-size" | "block-structure" | "table-geometry" | "table-width" | "table-cell-style" | "list-numbering" | "markdown-feature" | "html-comment" | TruncatingLimitLossCode;
 ```
 
 ### InterchangeOptions
@@ -612,6 +612,7 @@ interface InterchangeOwner {
     supportsTextLanguage?(): boolean;
     supportsTextDirection?(): boolean;
     supportsTableOfContents?(): boolean;
+    supportsHtmlComments?(): boolean;
     supportsEmbeds?(): boolean;
     supportsCustomBlocks?(): boolean;
     supportsImageLinks?(): boolean;

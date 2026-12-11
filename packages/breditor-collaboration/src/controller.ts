@@ -1,7 +1,7 @@
 import {sharedPasteDocumentTitle} from "./structure_v4.js";
 import {createRichStyleElement,isStructuralRichLanguage,richMentionScopedDisplayStyles,createDocumentSourceHost} from "@breditor/experimental-rich-content/rendering";
 import type {RichDocumentSourceHost} from "@breditor/experimental-rich-content";
-import {id,text,sourceCell,render,requireRenderOptions,paintSelection,refreshAssets,readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,standardInlineStylesV1,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,richPageBreakStyles,richTableOfContentsStyles,richEmbedStyles,richCustomBlockStyles,contentsTarget,contentsKey,richLegalListStyles,type RichModel,type RenderOptions} from "@breditor/experimental-rich-content/rendering";
+import {id,text,sourceCell,render,requireRenderOptions,paintSelection,refreshAssets,readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,standardInlineStylesV1,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,richPageBreakStyles,richTableOfContentsStyles,richHtmlCommentStyles,richEmbedStyles,richCustomBlockStyles,contentsTarget,contentsKey,richLegalListStyles,type RichModel,type RenderOptions} from "@breditor/experimental-rich-content/rendering";
 import {SharedRichEditor,SharedEditorError} from "./core.js";
 import {admitStandardInlineClipboard,applyStandardInlineValuePolicyToSharedDispatch,createStandardInlineValuePolicyV1,standardInlineCarriedValues,type StandardInlineValueNotice,type StandardInlineValuePolicyV1} from "@breditor/experimental-rich-content";
 import {bold,boundaryDelete,caret,cellBlock,enter,positionAfter,removeSelection,type ActionContext,type SharedToolbarControl} from "./actions.js";
@@ -18,7 +18,7 @@ import {mountToolbarControl,toolbarControlStyles,isCurrentCaretTarget,revealCare
 import {planRichToolbarLayout,arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles,type RichToolbarLayout,type RichToolbarLayoutState,type RichToolbarLayoutView} from "@breditor/experimental-rich-content/rendering";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "@breditor/experimental-rich-content/rendering";
 import {standardSelectionInlineControls,selectionFormatChanges} from "@breditor/experimental-rich-content/rendering";
-import {richRubyStyles,richInlinePresentationHasRuby,richFootnoteStyles,richInlinePresentationHasFootnotes,footnoteDeletionGuard,footnoteRemovalMessage} from "@breditor/experimental-rich-content/rendering";
+import {richRubyStyles,richInlinePresentationHasRuby,richFootnoteStyles,richInlinePresentationHasFootnotes,footnoteDeletionGuard,footnoteRemovalMessage,htmlCommentRemovalMessage} from "@breditor/experimental-rich-content/rendering";
 import {blockLayoutShortcut} from "@breditor/experimental-rich-content/rendering";
 import {requireClipboardInterchange,readClipboardInput,readClipboardText,exportClipboard,writeClipboard,clipboardInterchangeReport,clipboardInterchangeStatus,clipboardProjectionText,type ClipboardInput,type RichTextPasteIntent,type RichClipboardInterchange,type RichClipboardInterchangeReport,type RichInterchangeFormatReport} from "@breditor/experimental-rich-content/rendering";
 import {requireMarkdownPaste,MarkdownPasteSession,type RichMarkdownPasteEvent,type RichMarkdownPasteOption} from "@breditor/experimental-rich-content/rendering";
@@ -95,7 +95,7 @@ function sameSelection(a:SharedDocumentSelection|null,b:SharedDocumentSelection|
 export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  readonly surface:HTMLDivElement;readonly toolbar:HTMLDivElement;readonly status:HTMLParagraphElement;
  #root:HTMLElement;#options:SharedDomOptions<P>;#model:RichModel<P>;#abort=new AbortController();#unsubscribe:()=>void;
- #footnotes=false;#footnoteNotice:string|undefined;#disposed=false;#busy=false;#refreshing=false;#logical=false;#vertical:{plan:AtomArrowPlan;revision:string;timer:number;release:()=>void}|undefined;#queue:Work<P>[]=[];#composition:Composition|undefined;#reportedError:{error:unknown}|undefined;#ui:RichUiLocale;
+ #footnotes=false;#htmlComments=false;#footnoteNotice:string|undefined;#disposed=false;#busy=false;#refreshing=false;#logical=false;#vertical:{plan:AtomArrowPlan;revision:string;timer:number;release:()=>void}|undefined;#queue:Work<P>[]=[];#composition:Composition|undefined;#reportedError:{error:unknown}|undefined;#ui:RichUiLocale;
  readonly #searchEvents=new RichSearchEvents();
  readonly #writingEvents=new RichWritingEvents();readonly #writingReads=new RichWritingReadRegistry();
  /** One native read per publication, shared by every writing consumer (panels, status bars, contents). */
@@ -125,13 +125,13 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   requireRenderOptions(this.#model,options);
   if(this.#model.view.historyGrouping==="typing-v1"&&!options.core.supportsTypingHistory())throw Error("Use matching native shared typing history");
   for(const control of options.toolbar??[...defaultSharedToolbarFor<P>(),...moveSharedToolbarFor<P>()])if(control.owner!==undefined&&control.owner!==options.core)throw Error("Toolbar control belongs to a different Rust owner");
-  const ui=resolveRichUi(options.ui);ui.checkControls(options.toolbar??[...defaultSharedToolbarFor<P>(),...moveSharedToolbarFor<P>()]);this.#footnotes=options.inlinePresentation!==undefined&&richInlinePresentationHasFootnotes(options.inlinePresentation);this.#ui=ui;
+  const ui=resolveRichUi(options.ui);ui.checkControls(options.toolbar??[...defaultSharedToolbarFor<P>(),...moveSharedToolbarFor<P>()]);this.#footnotes=options.inlinePresentation!==undefined&&richInlinePresentationHasFootnotes(options.inlinePresentation);this.#htmlComments=options.core.supportsHtmlComments();this.#ui=ui;
   const admitted=options.toolbar??[...defaultSharedToolbarFor<P>(),...moveSharedToolbarFor<P>()],seen=new Set<string>();
   for(const control of admitted){if(seen.has(control.id))throw Error(`Duplicate shared toolbar control ${JSON.stringify(control.id)}`);seen.add(control.id);}
   admitRichControlShortcuts(admitted);
   const layout=options.toolbarLayout===undefined?undefined:planRichToolbarLayout(options.toolbarLayout,[...seen]);
   if(options.toolbarContainer!==undefined)checkRichToolbarContainer(options.toolbarContainer,root);
-  const d=root.ownerDocument,style=createRichStyleElement(d,styles+standardInlineStylesV1+toolbarControlStyles+(structuralBlockStylesV2+richTableOfContentsStyles+richEmbedStyles+richCustomBlockStyles+richPageBreakStyles+richLegalListStyles).replaceAll("[data-breditor-rich]","[data-breditor-shared]")+(options.scrollableTables?richTableScrollStyles:"")+(this.#document?sharedDocumentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorShared"]="";
+  const d=root.ownerDocument,style=createRichStyleElement(d,styles+standardInlineStylesV1+toolbarControlStyles+(structuralBlockStylesV2+richTableOfContentsStyles+richHtmlCommentStyles+richEmbedStyles+richCustomBlockStyles+richPageBreakStyles+richLegalListStyles).replaceAll("[data-breditor-rich]","[data-breditor-shared]")+(options.scrollableTables?richTableScrollStyles:"")+(this.#document?sharedDocumentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorShared"]="";
   this.surface=d.createElement("div");this.surface.contentEditable="true";this.surface.className="breditor-shared-surface";this.surface.setAttribute("role","textbox");this.surface.setAttribute("aria-multiline","true");this.surface.setAttribute("aria-label",options.label??ui.text("sharedEditorLabel"));
   this.toolbar=d.createElement("div");this.toolbar.className="breditor-shared-toolbar";this.toolbar.setAttribute("role","toolbar");this.toolbar.setAttribute("aria-label",ui.text("sharedToolbarLabel"));
   // A host that supplies no controls gets no toolbar: an empty labelled toolbar is announced but has nothing to reach.
@@ -288,7 +288,8 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
    let published=false,display=true;
    try{if(next.revision!==this.#options.core.view().revision)throw new SharedEditorError("stale_observation","Queued work was prepared from an older publication");const before=this.#model.root;next.run(this.#context());published=true;if(next.boundary){this.#model=this.#read();this.#refreshControls();}else this.#refresh(next.focus);
     // Opt-in footnotes: a local publication (remotes are held here) that removed references says so; remote edits never do.
-    if(this.#footnotes){const message=footnoteRemovalMessage(before,this.#model.root,this.#ui);this.#footnoteNotice=message;if(message)this.status.textContent=message;}}catch(e){display=false;if(!published)next.completion?.reject(e);error??=e;this.#refresh(false);this.#report(e);}
+    if(this.#footnotes){const message=footnoteRemovalMessage(before,this.#model.root,this.#ui);this.#footnoteNotice=message;if(message)this.status.textContent=message;}
+    if(this.#htmlComments){const message=htmlCommentRemovalMessage(before,this.#model.root,this.#ui);if(message)this.status.textContent=this.#footnoteNotice&&this.#footnotes?`${this.#footnoteNotice} ${message}`:message;}}catch(e){display=false;if(!published)next.completion?.reject(e);error??=e;this.#refresh(false);this.#report(e);}
    finally{if(published){next.completion?.resolve();next.accepted?.(display);}}
   }}finally{this.#busy=false;release();this.#notifySearch();}if(error!==undefined)throw error;
  }

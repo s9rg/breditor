@@ -494,6 +494,9 @@ impl<'a> ReadSet<'a> {
             | Command::SetDocumentTitle(_) => self.children(None)?,
             Command::DeletePageBreak(value) => self.placed(&value.block)?,
             Command::DeleteTableOfContents(value) => self.placed(&value.block)?,
+            Command::InsertHtmlComment(value) => self.children(value.parent.as_deref())?,
+            Command::SetHtmlCommentText(value) => self.placed(&value.block)?,
+            Command::DeleteHtmlComment(value) => self.placed(&value.block)?,
             Command::InsertEmbed(value) => self.children(value.parent.as_deref())?,
             // A replacement writes the embed's whole field set as one register.
             Command::SetEmbed(value) => self.property(&value.block, "breditor/embed-kind")?,

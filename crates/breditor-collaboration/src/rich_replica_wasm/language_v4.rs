@@ -67,6 +67,13 @@ impl RichReplicaProbe {
     pub fn skip_item_version(&self) -> String {
         if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
     }
+    /// "1" only for an explicit shared V6 owner (model 16): block and inline HTML comments
+    /// (`insert_html_comment`, `set_html_comment_text`, `delete_html_comment` in the command batch,
+    /// inline comments through `set_format`).
+    #[must_use]
+    pub fn html_comment_version(&self) -> String {
+        if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
+    }
     /// "1" only for an explicit shared V6 owner (model 16): the root-level contents block
     /// (`insert_table_of_contents` / `delete_table_of_contents` in the command batch).
     #[must_use]

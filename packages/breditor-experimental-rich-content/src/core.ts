@@ -243,6 +243,8 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   supportsPageBreaks?():boolean;
   /** Rich V6 slice 11: the root-level contents block (`insertTableOfContents`). */
   supportsTableOfContents?():boolean;
+  /** Rich V6 slice 16: block HTML comments (`insertHtmlComment`, `setHtmlCommentText`, `deleteHtmlComment`) and inline ones. */
+  supportsHtmlComments?():boolean;
   /** Rich V6 slice 12: embeds (`insertEmbed`, `setEmbed`, `deleteEmbed`). */
   supportsEmbeds?():boolean;
   /** Rich V6 slice 12c: inline math authoring (`insertInlineMath`). */

@@ -150,6 +150,7 @@ impl RichBlockDraft {
                     | "breditor/horizontal-rule"
                     | "breditor/page-break"
                     | "breditor/table-of-contents"
+                    | "breditor/html-comment"
                     | "breditor/embed"
                     | "breditor/custom-block"
                     | "breditor/task-list"

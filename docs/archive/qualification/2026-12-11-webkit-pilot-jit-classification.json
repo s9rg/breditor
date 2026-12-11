@@ -1,0 +1,42 @@
+{
+ "format": "breditor/webkit-history-observation-recheck",
+ "formatVersion": 1,
+ "date": "2026-12-11",
+ "source": {
+  "commit": "aee67b80600fbf1e45a03336d4eede47cc7c1079",
+  "note": "Shared-browser harness built from this commit (feasibility Wasm, debug relay); Playwright 1.62.1 WebKit build webkit-2336 on macOS (Apple M1 Pro)."
+ },
+ "runs": [
+  {
+   "label": "default JavaScriptCore tiers",
+   "command": "playwright test --config experiments/shared-browser/playwright.config.mjs --project='webkit*' network-demo.spec.mjs -g pilot --repeat-each=10",
+   "total": 90,
+   "passed": 87,
+   "failed": 3,
+   "failures": [
+    "network-demo.spec.mjs:212 (first-party pilot): the public bootstrap read back with fetch().json() had limits.maxTotalTextBytes NaN; the route served 65536 from a JSON string.",
+    "network-demo.spec.mjs:758 (scoped journals and assets): a pending asset reported attempts NaN where the stored value is 0.",
+    "network-demo.spec.mjs:212 (first-party pilot): opening with a wrong participant code stayed at 'Opening your editor…' for 5 s and made no relay connection."
+   ]
+  },
+  {
+   "label": "optimizing JIT tiers off (__XPC_JSC_useDFGJIT=0 __XPC_JSC_useFTLJIT=0)",
+   "command": "same command with __XPC_JSC_useDFGJIT=0 __XPC_JSC_useFTLJIT=0 in the environment",
+   "total": 90,
+   "passed": 90,
+   "failed": 0
+  }
+ ],
+ "observations": [
+  {
+   "observation": "First-party pilot: 'Open editor' stays disabled after the checkpoint digest is released (2026-12-10, 5 of 30)",
+   "result": "classified: WebKit engine (optimizing JIT tiers)",
+   "detail": "The failures are one family: numbers that cannot be NaN at their source (a JSON literal, a stored zero) read back as NaN in unrelated tests, and pilot steps stall. All 90 runs pass with the DFG and FTL tiers disabled, against 3 of 90 failing with the default tiers. Only the __XPC_-prefixed options reach the macOS WebContent process (a timing probe confirmed plain JSC_ variables have no effect). This is strong evidence for a JavaScriptCore optimizing-tier miscompilation in this Playwright WebKit build, not a product defect; it is not a reduced engine test case."
+  }
+ ],
+ "notCovered": [
+  "Historical WebKit integer-domain startup in the old V2 read-only network case (experiments/editor-browser/shared-structural-network.spec.mjs) was not re-run.",
+  "The earlier unclassified WebKit cancelled-mount TypeError has no identified spec.",
+  "No reduced JavaScriptCore reproduction was filed upstream, and no newer Playwright WebKit build was tried."
+ ]
+}

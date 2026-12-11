@@ -90,11 +90,12 @@ therefore re-admits every retained input before comparing the native applied
 state and operation versions. Missing dependencies can arrive after sealing
 and cold recovery. The original input bytes remain retained until then.
 
-Only segmented owners opt into retaining the exact last closed native group
-for a subsequent typing-stage fork. Reopening checks the applied cut, local
-counter end and top history span. Reentrant, paused, detached, uncommitted or
-mismatched sources refuse. Ordinary owners retain their original staging path.
-Cold restore uses complete semantic replay rather than the live-fork path.
+Every owner retains the exact last closed native group for a subsequent
+typing-stage fork (ordinary owners since 2026-12-11, segmented owners from
+activation). Reopening checks the applied cut, local counter end and top history
+span. Reentrant, paused, detached, uncommitted or mismatched sources refuse; an
+ordinary owner whose witness does not match falls back to complete semantic
+replay. Cold restore uses complete semantic replay rather than the live-fork path.
 
 ## Refuse capacity without losing history
 

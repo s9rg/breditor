@@ -76,6 +76,11 @@ export function htmlTree(source:string,b:Budget):HtmlNode[] {
   // are bogus comments by design; their revealed content stays ordinary parsed markup.
   const document=parseLinearAttributes(source,{scriptingEnabled:false,treeAdapter:adapter,onParseError(error){if(error.code==="missing-doctype"||error.code==="non-conforming-doctype"||error.code==="incorrectly-opened-comment"&&officeConditional(source,error.startOffset))return;if(++errors>bound.nodes)failLimit("nodes");}});
   const root=document.childNodes.find((n):n is HtmlElement=>"tagName" in n),nodes=root?[root]:[];
+  // A comment before any markup (a fragment that starts with one) is a child of the document itself; it
+  // belongs to the body content, where rich V6 owners keep comments.
+  const body=root?.childNodes.find((n):n is HtmlElement=>"tagName" in n&&n.tagName==="body");
+  if(root&&body){const leading=document.childNodes.slice(0,document.childNodes.indexOf(root)).filter(n=>n.nodeName==="#comment");
+    for(const comment of leading.reverse()){(comment as {parentNode:unknown}).parentNode=body;body.childNodes.unshift(comment);}}
   if(errors)b.loss("html-repaired",errors);
   withinTreeBounds(nodes,bound.nodes,bound.depth);
   return nodes;
