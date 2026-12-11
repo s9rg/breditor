@@ -501,7 +501,7 @@ impl<'a> ReadSet<'a> {
             Command::InsertCustomBlock(value) => self.children(value.parent.as_deref())?,
             // A replacement writes the block's whole value as one register.
             Command::SetCustomBlock(value) => {
-                self.property(&value.block, "breditor/custom-kind")?
+                self.property(&value.block, "breditor/custom-kind")?;
             }
             Command::DeleteCustomBlock(value) => self.placed(&value.block)?,
             Command::AddTableCaption(value) => self.table_shape(&value.block)?,

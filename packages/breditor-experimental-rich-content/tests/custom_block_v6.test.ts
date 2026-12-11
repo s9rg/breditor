@@ -58,6 +58,9 @@ describe("rich V6 custom blocks",()=>{
   expect(definition.read(model(selected))).toEqual({kind:"uniform",values:{__fallback:"Old",body:"",level:"1",open:"",title:"",tone:"warning"}});
   expect(definition.apply(model(selected),{tone:"info"})).toEqual({attributes:{tone:"info"},edit:"c"});
   expect(definition.read(model(node("vendor/chart","{}")))).toEqual({kind:"unset"});
+  // A kind with more attributes than the form holds gets no generated control.
+  const wide=Object.fromEntries(Array.from({length:8},(_,index)=>[`a${index}`,{type:"boolean",required:false}]));
+  expect(customBlockControlDefinitions(parseCustomBlockManifest(JSON.stringify([{kind:"acme/wide",revision:1,label:"Wide",attributes:wide,options:{}}])))).toEqual([]);
  });
  it("binds local controls to an owner with an installed registry",()=>{
   const core={richLanguageVersion:()=>6,supportsCustomBlocks:()=>true,customBlockManifest:()=>manifest};

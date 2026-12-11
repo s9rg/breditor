@@ -523,7 +523,7 @@ impl<'a> HtmlWriter<'a> {
             // V6 slice 12: links, media elements, code blocks or the sanitized snippet.
             "breditor/embed" => self.embed(node)?,
             // V6 slice 15: the opaque custom block value, with its fallback as visible text.
-            "breditor/custom-block" => self.custom_block(node)?,
+            "breditor/custom-block" => Self::custom_block(node)?,
             "breditor/bullet-list" => {
                 // A stored V6 marker always wins; otherwise the derived depth cycle.
                 let stored = node.property("bullet-style");
@@ -630,9 +630,9 @@ impl<'a> HtmlWriter<'a> {
         images(asset, generation)
             .filter(|url| crate::rich_content::RichLinkPolicy::SafeLinkV1.admits_new(url))
     }
-    /// One embed (`data-breditor-embed` names its kind; `title` follows when stored).
-    #[allow(clippy::too_many_lines)] // One arm per closed kind, in `#embed` order.
-    fn custom_block(&mut self, node: &Element) -> Outcome<String> {
+    /// One custom block (V6 slice 15): kind, revision and canonical attributes as data
+    /// attributes, the fallback as pre-wrapped text, byte-identical to TypeScript.
+    fn custom_block(node: &Element) -> Outcome<String> {
         let string = |name: &str| node.property(name).and_then(Value::as_str);
         let (Some(kind), Some(revision), Some(attributes)) = (
             string("custom-kind"),
@@ -649,6 +649,8 @@ impl<'a> HtmlWriter<'a> {
             t(fallback)?
         ))
     }
+    /// One embed (`data-breditor-embed` names its kind; `title` follows when stored).
+    #[allow(clippy::too_many_lines)] // One arm per closed kind, in `#embed` order.
     fn embed(&mut self, node: &Element) -> Outcome<String> {
         let string = |name: &str| node.property(name).and_then(Value::as_str);
         let Some(kind) = string("embed-kind") else {

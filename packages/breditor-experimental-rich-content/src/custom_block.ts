@@ -150,19 +150,22 @@ export interface RichCustomBlockControlDefinition {
  attach(port:RichControlAttachPort):void;
 }
 const fallbackField="__fallback";
-/** Controls for every kind of `manifest`. Booleans and enums are selects (an optional one has an empty choice),
- * integers numbers, strings text or textarea; a trailing **Fallback text** field is stored for editors without the
- * extension. `apply` throws `TypeError` for input outside the schema; Rust checks again. */
+/** A generated control holds at most this many attribute fields (the toolbar form's 8 minus **Fallback text**). */
+export const richCustomBlockControlAttributes=7;
+/** Controls for every kind of `manifest` with at most 7 attributes (a kind with more needs a host-built control).
+ * Booleans and enums are selects (the blank choice leaves an optional one unset), integers numbers, strings text or
+ * textarea; a trailing **Fallback text** field is stored for editors without the extension. `apply` throws
+ * `TypeError` for input outside the schema; Rust checks again. */
 export function customBlockControlDefinitions(manifest:RichCustomBlockManifest):readonly RichCustomBlockControlDefinition[]{
- return Object.freeze(manifest.map((entry):RichCustomBlockControlDefinition=>{
+ return Object.freeze(manifest.filter(entry=>Object.keys(entry.attributes).length<=richCustomBlockControlAttributes).map((entry):RichCustomBlockControlDefinition=>{
   const names=Object.keys(entry.attributes).sort();
   const fields:RichToolbarField[]=names.map(name=>{
-   const spec=entry.attributes[name]!,label=spec.label??name,empty=spec.required?[]:[{value:"",label:"—"}];
+   const spec=entry.attributes[name]!,label=spec.label??name;
    switch(spec.type){
     case "string":return {id:name,label,type:spec.multiline?"textarea":"text",maxLength:spec.maxBytes};
     case "integer":return {id:name,label,type:"number",min:spec.minimum,max:spec.maximum};
-    case "boolean":return {id:name,label,type:"select",options:[...empty,{value:"true",label:"Yes"},{value:"false",label:"No"}]};
-    case "enum":return {id:name,label,type:"select",options:[...empty,...allowedCustomEnumValues(entry,spec).map(value=>({value,label:value}))]};
+    case "boolean":return {id:name,label,type:"select",options:[{value:"true",label:"Yes"},{value:"false",label:"No"}]};
+    case "enum":return {id:name,label,type:"select",options:allowedCustomEnumValues(entry,spec).map(value=>({value,label:value}))};
    }
   });
   fields.push({id:fallbackField,label:"Fallback text",type:"textarea",maxLength:richCustomBlockLimits.fallbackBytes});

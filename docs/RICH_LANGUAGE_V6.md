@@ -816,8 +816,10 @@ Rendering and controls:
   only in host code; the document never carries script.
 - Each registered kind gets a toolbar control whose fields come from its
   attribute schema: strings are text or multi-line fields, integers number
-  fields, booleans and enums selects (an optional one with an empty choice;
-  `allowedBy` applied), plus a **Fallback text** field. Toolbars read the
+  fields, booleans and enums selects (the blank choice leaves an optional one
+  unset; `allowedBy` applied), plus a **Fallback text** field. The toolbar
+  form holds 8 fields, so a kind with more than 7 attributes gets no
+  generated control; the host builds its own from the manifest. Toolbars read the
   manifest when they are made, so make them again after changing the
   registry. Double-click or Enter on the block opens its control.
 - Plain-text copy writes the fallback text.
