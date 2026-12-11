@@ -366,3 +366,30 @@ Line 2</div>"#), "{}", html.value);
     assert_eq!(RichCustomBlockValue::try_from_json(&value.to_json())?, value);
     Ok(())
 }
+
+#[test]
+fn deleting_the_only_body_block_after_a_title_leaves_a_floor_paragraph() -> Result {
+    let c = context(6)?;
+    let title = fixture::element(
+        "document-title",
+        "t",
+        vec![json!({"kind":"text","text":"Title","formats":[]})],
+    );
+    let only = custom("only", "vendor/chart", 1, "{}", None);
+    let mut a = RichLocalSession::try_new(
+        c.clone(),
+        admit(&c, &root(vec![title, only]))?,
+        None,
+        HistoryCapacity::default(),
+    )?;
+    a.delete_custom_block(&a.snapshot(), &BlockId::try_new("only")?, &BlockId::try_new("floor")?)?;
+    let children = encode(&c, a.state().document())?["children"].clone();
+    let types: Vec<_> = children
+        .as_array()
+        .ok_or("children")?
+        .iter()
+        .map(|n| n["type"].as_str().unwrap_or_default().to_owned())
+        .collect();
+    assert_eq!(types, ["breditor/document-title", "breditor/paragraph"]);
+    Ok(())
+}

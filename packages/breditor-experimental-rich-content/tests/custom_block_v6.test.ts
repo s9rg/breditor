@@ -51,12 +51,14 @@ describe("rich V6 custom blocks",()=>{
   expect(definition.fields.find(field=>field.id==="tone")?.options?.map(option=>option.value)).toEqual(["info","danger"]);
   expect(definition.read(model())).toEqual({kind:"unset"});
   expect(definition.apply(model(),{tone:"danger",level:"2",open:"true",title:"Hi",body:"a\r\nb",__fallback:"F"})).toEqual({attributes:{body:"a\nb",level:2,open:true,title:"Hi",tone:"danger"},fallback:"F"});
-  for(const values of [{},{tone:"warning"},{tone:"info",level:"4"},{tone:"info",level:"1.5"},{tone:"info",title:"two\nlines"},{tone:"info",title:"x".repeat(41)},{tone:"info",__fallback:"tab\t"}])
+  for(const values of [{},{tone:"warning"},{tone:"info",level:"4"},{tone:"info",level:"1.5"},{tone:"info",title:"two\nlines"},{tone:"info",title:"x".repeat(41)},{tone:"info",__fallback:"tab\t"},{tone:"info",title:"tab\there"},{tone:"info",title:"cr\ronly"}])
    expect(()=>definition.apply(model(),values),JSON.stringify(values)).toThrow(TypeError);
   // A stored "warning" outside the narrowed set still reads, and a selected block of the kind is edited.
   const selected=node("acme/callout",'{"level":1,"tone":"warning"}',"Old");
   expect(definition.read(model(selected))).toEqual({kind:"uniform",values:{__fallback:"Old",body:"",level:"1",open:"",title:"",tone:"warning"}});
   expect(definition.apply(model(selected),{tone:"info"})).toEqual({attributes:{tone:"info"},edit:"c"});
+  // Leaving the narrowed-away stored value blank says it can no longer be kept, never drops it silently.
+  expect(()=>definition.apply(model(selected),{tone:"",level:"1"})).toThrow(/no longer allowed/);
   expect(definition.read(model(node("vendor/chart","{}")))).toEqual({kind:"unset"});
   // A kind with more attributes than the form holds gets no generated control.
   const wide=Object.fromEntries(Array.from({length:8},(_,index)=>[`a${index}`,{type:"boolean",required:false}]));

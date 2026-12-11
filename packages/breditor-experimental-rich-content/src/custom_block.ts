@@ -178,13 +178,22 @@ export function customBlockControlDefinitions(manifest:RichCustomBlockManifest):
     return {kind:"uniform",values};
    },
    apply:(model,values)=>{
-    const attributes:Record<string,RichCustomAttributeValue>={};
+    const attributes:Record<string,RichCustomAttributeValue>={},edited=selected(model),stored=edited?customBlockValue(edited)?.attributes:undefined;
     for(const name of names){
      const spec=entry.attributes[name]!,raw=values[name]??"";
+     // A stored enum value that the option override no longer allows cannot be kept (Rust checks `allowedBy` on every
+     // edit); say so instead of silently dropping it.
+     const kept=stored?.[name];
+     if(raw===""&&spec.type==="enum"&&typeof kept==="string"&&!allowedCustomEnumValues(entry,spec).includes(kept))throw new TypeError(`${spec.label??name} "${kept}" is no longer allowed; choose another value`);
      if(raw===""&&spec.type!=="string"){if(spec.required)throw new TypeError(`${spec.label??name} is required`);continue;}
      if(raw===""&&!spec.required)continue;
      switch(spec.type){
-      case "string":if(!spec.multiline&&/\n/.test(raw))throw new TypeError(`${spec.label??name} is one line`);if(bytes(raw)>spec.maxBytes)throw new TypeError(`${spec.label??name} is too long`);attributes[name]=raw.replace(/\r\n?/g,"\n");break;
+      case "string":{
+       // The registry's rule: no control characters, except line feeds in a multi-line field.
+       const text=raw.replace(/\r\n?/g,"\n");
+       if(!spec.multiline&&text.includes("\n"))throw new TypeError(`${spec.label??name} is one line`);
+       if(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/u.test(text))throw new TypeError(`${spec.label??name} contains a control character`);
+       if(bytes(text)>spec.maxBytes)throw new TypeError(`${spec.label??name} is too long`);attributes[name]=text;break;}
       case "integer":{const number=Number(raw);if(!/^-?[0-9]+$/.test(raw.trim())||!Number.isSafeInteger(number)||number<spec.minimum||number>spec.maximum)throw new TypeError(`${spec.label??name} is out of range`);attributes[name]=number;break;}
       case "boolean":if(raw!=="true"&&raw!=="false")throw new TypeError(`${spec.label??name} is invalid`);attributes[name]=raw==="true";break;
       case "enum":if(!allowedCustomEnumValues(entry,spec).includes(raw))throw new TypeError(`${spec.label??name} is not allowed`);attributes[name]=raw;break;
@@ -193,8 +202,7 @@ export function customBlockControlDefinitions(manifest:RichCustomBlockManifest):
     if(canonicalCustomAttributes(attributes)===undefined)throw new TypeError("These custom block details are not admitted");
     const fallback=(values[fallbackField]??"").replace(/\r\n?/g,"\n");
     if(!customFallbackAdmitted(fallback))throw new TypeError("The fallback text is not admitted");
-    const node=selected(model);
-    return {attributes:Object.freeze(attributes),...(fallback!==""?{fallback}:{}),...(node?{edit:id(node)}:{})};
+    return {attributes:Object.freeze(attributes),...(fallback!==""?{fallback}:{}),...(edited?{edit:id(edited)}:{})};
    },
    attach:port=>{
     const matches=(element:Element|null|undefined):element is HTMLElement=>element instanceof HTMLElement&&port.surface.contains(element)&&element.dataset["customKind"]===entry.kind;
