@@ -14,6 +14,10 @@ its durable formats and Wasm transport.
   double-click or Enter on an embed opens its control. `@breditor/editor`
   sessions pass their `embeds` host to the controls.
   [Rich language V6](docs/RICH_LANGUAGE_V6.md)
+- A multi-root set now round-trips through one Markdown document
+  (`exportRootSetMarkdown`, `importRootSetMarkdown`) and exports as one DOCX
+  package (`exportRootSetDocx`), with roots in set order.
+  [Whole-set interchange](docs/MULTIPLE_ROOTS.md#whole-set-interchange)
 - The reference relay is proven to enforce V6 inline editable ranges as room
   authority: a restricted account may edit inside its granted spans and nothing
   around them, even from a client without a local policy.
