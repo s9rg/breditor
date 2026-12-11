@@ -701,7 +701,15 @@ export class HtmlConversion {
   }
   /** V4 numbering of one `<ol>`: CSS `list-style-type` wins over the `type` hint, as in HTML. */
   #numbering(node:HtmlElement):{props:Record<string,unknown>;reversed:boolean} {
-    const props:Record<string,unknown>={},css=this.css(node).get("list-style-type")?.trim().toLowerCase(),type=attribute(node,"type");
+    const props:Record<string,unknown>={},own=this.css(node).get("list-style-type")?.trim().toLowerCase(),type=attribute(node,"type");
+    // Google Docs writes the level's style on every item (`<li style="list-style-type:lower-alpha">`), not on the
+    // list. When the list has none and all its items share one recognized non-decimal style, that is the list's style; the
+    // items' own declarations are then consumed.
+    const items=own===undefined&&type===undefined?node.childNodes.filter((n):n is HtmlElement=>isElement(n)&&n.tagName==="li"&&!this.#hidden(n)):[];
+    const shared=items.length?this.#listStyleType(items[0]!):undefined;
+    const uniform=shared!==undefined&&shared!=="decimal"&&cssListStyles.has(shared)&&items.every(li=>this.#listStyleType(li)===shared);
+    if(uniform)for(const li of items)this.#listStyleConsumed.add(li);
+    const css=own??(uniform?shared:undefined);
     // Rich V6 stores `decimal-leading-zero` (code 6); older owners report it (styling decides that).
     const padded=css==="decimal-leading-zero"&&this.capabilities.listMarkers===true;
     const style=padded?6:css!==undefined?cssListStyles.get(css):type!==undefined?htmlListTypes.get(type):undefined;

@@ -10,8 +10,10 @@ const space=/^[\t\n\f\r ]*$/;
 export function classTokens(node:HtmlElement):string[]{return(attribute(node,"class")??"").split(/[\t\n\f\r ]+/).filter(Boolean);}
 /** A checkbox glyph that is an item's marker: `☐` unchecked, `☑`/`☒` checked, then optional (no-break) spaces. */
 const glyphPrefix=/^[\t\n\f\r  ]*([☐☑☒])[\t\n\f\r  ]*/u;
+/** Notion's clipboard HTML task marker: `<li>[ ]  text` open, `[x]` checked, then at least one (no-break) space. */
+const bracketPrefix=/^[\t\n\f\r \u00a0]*\[([ xX])\][\t\n\f\r \u00a0]+(?=\S)/u;
 /** Where the checked state of one item came from. `struck` producers draw a checked item's text struck through. */
-export type TaskSource="input"|"notion"|"docs-role"|"docs-image"|"glyph";
+export type TaskSource="input"|"notion"|"docs-role"|"docs-image"|"glyph"|"bracket";
 export interface TaskMarker {
   readonly checked:boolean;
   readonly source:TaskSource;
@@ -23,7 +25,7 @@ export interface TaskMarker {
    * the whole leading paragraph of a checked item is presentation (`unstrikeChecked`). */
   readonly struck:boolean;
 }
-type Lead={readonly node:HtmlElement;readonly checked:boolean;readonly source:"input"|"notion"|"docs-image"}|{readonly node:HtmlNode;readonly checked:boolean;readonly source:"glyph";readonly length:number};
+type Lead={readonly node:HtmlElement;readonly checked:boolean;readonly source:"input"|"notion"|"docs-image"}|{readonly node:HtmlNode;readonly checked:boolean;readonly source:"glyph";readonly length:number}|{readonly node:HtmlNode;readonly checked:boolean;readonly source:"bracket";readonly length:number};
 /** GitHub's task-list drag handle: a `span.handle` holding only an SVG icon (no text). */
 function dragHandle(node:HtmlElement):boolean{return node.tagName==="span"&&classTokens(node).includes("handle")&&space.test(plainText(node))&&node.childNodes.every(n=>!isElement(n)||n.tagName==="svg");}
 /** Notion's exported/copied to-do box: `<div class="checkbox checkbox-on|checkbox-off"></div>`. */
@@ -45,7 +47,8 @@ function lead(node:HtmlElement,skipped:HtmlElement[]):Lead|undefined {
   for(const child of node.childNodes){
     if(!isElement(child)){
       const value=plainText(child);if(space.test(value))continue;
-      const match=glyphPrefix.exec(value);return match?{node:child,checked:match[1]!=="☐",source:"glyph",length:match[0].length}:undefined;
+      const match=glyphPrefix.exec(value);if(match)return{node:child,checked:match[1]!=="☐",source:"glyph",length:match[0].length};
+      const bracket=bracketPrefix.exec(value);return bracket?{node:child,checked:bracket[1]!==" ",source:"bracket",length:bracket[0].length}:undefined;
     }
     if(child.tagName==="input")return attribute(child,"type")?.trim().toLowerCase()==="checkbox"?{node:child,checked:attribute(child,"checked")!==undefined,source:"input"}:undefined;
     const notion=notionBox(child);if(notion!==undefined)return{node:child,checked:notion,source:"notion"};
@@ -54,6 +57,14 @@ function lead(node:HtmlElement,skipped:HtmlElement[]):Lead|undefined {
     // Headings: Breditor's Markdown export places a heading-led task item's checkbox inside the heading.
     if(child.tagName==="p"||child.tagName==="span"||/^h[1-6]$/.test(child.tagName))return lead(child,skipped);
     return undefined;
+  }
+  return undefined;
+}
+/** The first content of a Docs role item when it is an image with an `aria-roledescription` (the checkbox box). */
+function docsRoleImage(li:HtmlElement):HtmlElement|undefined {
+  for(const child of li.childNodes){
+    if(!isElement(child)){if(space.test(plainText(child)))continue;return undefined;}
+    return child.tagName==="img"&&attribute(child,"aria-roledescription")!==undefined?child:undefined;
   }
   return undefined;
 }
@@ -71,10 +82,15 @@ export function docsChecklistItem(li:HtmlElement):boolean|undefined {
  * item with a visible bullet or number is ordinary text, and `role="checkbox"` alone (a settings list) is not a task.
  */
 export function taskMarker(li:HtmlElement,markerNone:boolean):TaskMarker|undefined {
-  const skipped:HtmlElement[]=[],first=lead(li,skipped),role=docsChecklistItem(li),image=first?.source==="docs-image";
+  const skipped:HtmlElement[]=[],first=lead(li,skipped),role=docsChecklistItem(li);
+  // Docs localizes the box image's `alt` and `aria-roledescription` ("checked", "установлен"), so inside a
+  // role item the leading image that carries an `aria-roledescription` is the box whatever its words say.
+  const box=first?.source==="docs-image"?first.node as HtmlElement:role!==undefined?docsRoleImage(li):undefined;
   // Only the checkbox image proves Docs' checked-state strike; a marker-less role item keeps its strike.
-  if(role!==undefined&&(image||markerNone))return{checked:role,source:"docs-role",consumed:image?[...skipped,first.node as HtmlElement]:skipped,struck:image};
+  if(role!==undefined&&(box||markerNone))return{checked:role,source:"docs-role",consumed:box?[...skipped,box]:skipped,struck:box!==undefined};
   if(!first)return undefined;
+  // Notion's clipboard writes a to-do as a bullet whose text starts `[ ]`/`[x]`; the bracket is the marker.
+  if(first.source==="bracket")return{checked:first.checked,source:"bracket",consumed:skipped,glyph:{node:first.node,length:first.length},struck:false};
   if(first.source==="glyph")return markerNone?{checked:first.checked,source:"glyph",consumed:skipped,glyph:{node:first.node,length:first.length},struck:true}:undefined;
   return{checked:first.checked,source:first.source,consumed:[...skipped,first.node],struck:first.source!=="input"};
 }

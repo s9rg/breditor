@@ -5,7 +5,8 @@ import {createRichInterchange,type InterchangeOwner,type InterchangeResult} from
  * Captured (not reconstructed) producer output for subscript/superscript and task lists:
  * scripts/capture-script-task-fixtures.mjs records GitHub's own Markdown renderer, what Chromium, Firefox and
  * WebKit's clipboard serializers and AppKit's Cocoa HTML Writer make of that render, and Microsoft Word for Mac's
- * clipboard for the same content. Every import is compared with ONE outline written from the capture's source
+ * clipboard for the same content. google-docs.json and notion.json are hand-typed throwaway documents copied from
+ * Google Docs and Notion in a signed-in browser (deleted after capture); their outline is written from what was typed. Every import is compared with ONE outline written from the capture's source
  * (SOURCE / wordDocument() in the script), so a loss cannot hide behind import/export symmetry; each producer
  * difference is listed with its reason.
  */
@@ -54,8 +55,8 @@ const github=["heading Release checklist",...checklist,"bullet-list","  list-ite
 
 describe("captured subscript/superscript and task-list producers",()=>{
   it("records real producer output with its provenance",()=>{
-    expect(readdirSync(directory).sort()).toEqual(["chromium.json","cocoa.json","firefox.json","github.json","webkit.json","word.json"]);
-    for(const name of ["github","chromium","firefox","webkit","cocoa","word"]){
+    expect(readdirSync(directory).sort()).toEqual(["chromium.json","cocoa.json","firefox.json","github.json","google-docs.json","notion.json","webkit.json","word.json"]);
+    for(const name of ["github","chromium","firefox","webkit","cocoa","word","google-docs","notion"]){
       const c=capture(name);
       expect(c.format).toBe("breditor/captured-clipboard");
       expect(c.producer.version,name).toMatch(/\S/);expect(c.producer.method,name).toMatch(/\S/);expect(c.capturedAt,name).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -63,6 +64,39 @@ describe("captured subscript/superscript and task-list producers",()=>{
     }
     expect(capture("github").html).toContain('class="task-list-item-checkbox"');
     expect(capture("word").html).toMatch(/mso-list:l\d level2/);
+  });
+  it("Google Docs (web) checklist: localized checkbox images are the box, not text; scripts are real sub/sup",()=>{
+    // The account's UI language names the box image ("снят"/"установлен", "флажок"); the item's role is the state.
+    expect(capture("google-docs").html).toMatch(/<li[^>]*role="checkbox" aria-checked="true"/);
+    expect(capture("google-docs").html).toMatch(/aria-roledescription="(?!checkbox")/);
+    const {root:r,codes}=load("google-docs");
+    expect(outline(r)).toEqual([
+      "heading Breditor fixture heading",
+      "paragraph Water is H|2{sub}|O and the area is x|2{sup}| with |bold{b}| and |italic{i}| words.",
+      "task-list",
+      "  task-item [ ]","    paragraph Open task",
+      // Docs strikes the checked item's text; that strike is the checked state's presentation, not a mark.
+      "  task-item [x]","    paragraph Finished task",
+      "    task-list",
+      "      task-item [ ]","        paragraph Nested task with |bold{b}",
+    ]);
+    // The checkbox images are consumed as markers: no image-reference loss and no alt-text paragraphs.
+    expect(Object.keys(codes).sort()).toEqual(["style-approximation","unsupported-style"]);
+  });
+  it("Notion (web) clipboard: `[ ]`/`[x]` bullet prefixes are the to-do markers",()=>{
+    expect(capture("notion").html).toMatch(/<li>\[x\]  Finished task/);
+    const {root:r,codes}=load("notion");
+    expect(outline(r)).toEqual([
+      "paragraph Plain text with |bold{b}| and |italic{i}| words.",
+      "task-list",
+      "  task-item [ ]","    paragraph Open task",
+      "  task-item [x]","    paragraph Finished task",
+      "    task-list",
+      "      task-item [ ]","        paragraph Nested task with |bold{b}",
+    ]);
+    expect(codes).toEqual({});
+    // A bracket with no text after it, or mid-text, is ordinary text.
+    expect(outline(root(staging().importHtml("<ul><li>[ ]</li><li>see [x] here</li></ul>")))).toEqual(["bullet-list","  list-item","    paragraph [ ]","  list-item","    paragraph see [x] here"]);
   });
   it("GitHub's renderer, and Firefox's copy of it: exact tasks, nesting and scripts",()=>{
     for(const name of ["github","firefox"]){
