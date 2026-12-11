@@ -283,6 +283,8 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
     }
     // Slice 12: the embed element, admitted in every flow group that admits a rule.
     let embed = QualifiedName::try_new("breditor/embed")?;
+    // Slice 15: the generic custom block element, admitted exactly where the embed is.
+    let custom = QualifiedName::try_new("breditor/custom-block")?;
     let mut widened = 0;
     for (name, element) in &v6.definition().elements {
         let admits = element.children.groups.iter().any(|group| {
@@ -290,7 +292,7 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
         });
         // The root was already taken from V6 above (slices 11 and 13), and the container flows
         // that also admit a block comment by slice 16 (they include the embed already).
-        if (*name == embed || admits) && name.as_str() != "breditor/document" {
+        if (*name == embed || *name == custom || admits) && name.as_str() != "breditor/document" {
             lookalike.elements.insert(name.clone(), element.clone());
             widened += 1;
         }
