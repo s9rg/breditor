@@ -17,6 +17,13 @@ its durable formats and Wasm transport.
   `delete_custom_block` are one Undo step each, and HTML export and import
   carry the block as `div.breditor-custom-block`.
   [Rich language V6](docs/RICH_LANGUAGE_V6.md)
+- Installed measurement after the joined-typing fix: the slowest shared typing
+  call is now 369 ms in Firefox (was 1.1–1.6 s) and 58 ms in Chromium, so editor
+  processing no longer splits a typing burst at the 750 ms boundary.
+  [Rich typing history](docs/RICH_TYPING_HISTORY.md#shared-replay-projection-reuse)
+- Restricted editing, including V6 inline editable ranges, passes its final
+  qualification in Chromium, Firefox and WebKit, both locally and through the
+  installed shared SDK. [Restricted editing](docs/RESTRICTED_EDITING.md)
 - Rich V6 keeps HTML comments. A comment between blocks becomes a block
   comment, admitted wherever a horizontal rule is, and a comment inside text
   becomes an inline comment on the character before it (or after it, at the

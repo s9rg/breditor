@@ -1,0 +1,238 @@
+{
+ "format": "breditor/installed-history-latency",
+ "formatVersion": 1,
+ "date": "2026-12-11",
+ "source": {
+  "commit": "263d4cd99",
+  "note": "main after #703 (joined typing forks the live owner instead of replaying the journal); installed editor package built from this commit."
+ },
+ "host": {
+  "cpu": "Apple M1 Pro",
+  "os": "macOS 26.6.2",
+  "playwright": "1.62.1",
+  "browsers": [
+   "chromium-1234",
+   "firefox-1538"
+  ]
+ },
+ "command": "playwright test -c experiments/editor-browser/playwright.config.mjs shared-typing-history --project=firefox --project=chromium",
+ "result": {
+  "expected": 34,
+  "unexpected": 0,
+  "flaky": 0
+ },
+ "allCalls": {
+  "firefox": {
+   "specs": 17,
+   "calls": 81,
+   "maxMs": 369,
+   "p95Ms": 199
+  },
+  "chromium": {
+   "specs": 17,
+   "calls": 83,
+   "maxMs": 58.3,
+   "p95Ms": 32.6
+  }
+ },
+ "firefoxTyping": {
+  "scope": "Same case as the 2026-12-08 record: V2 paste/composition/hard-break/forward-deletion, wall time of each instrumented core call in order.",
+  "firefox": [
+   {
+    "method": "select",
+    "ms": 69
+   },
+   {
+    "method": "typeUser",
+    "ms": 179
+   },
+   {
+    "method": "typeUser",
+    "ms": 160
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 77
+   },
+   {
+    "method": "typeUser",
+    "ms": 189
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 79
+   },
+   {
+    "method": "typeUser",
+    "ms": 171
+   },
+   {
+    "method": "select",
+    "ms": 100
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 6
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 7
+   },
+   {
+    "method": "deleteUserRange",
+    "ms": 151
+   },
+   {
+    "method": "deleteUserRange",
+    "ms": 187
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 85
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 6
+   },
+   {
+    "method": "select",
+    "ms": 98
+   },
+   {
+    "method": "typeUser",
+    "ms": 146
+   },
+   {
+    "method": "typeUser",
+    "ms": 145
+   },
+   {
+    "method": "typeUser",
+    "ms": 147
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 80
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 7
+   },
+   {
+    "method": "typeUser",
+    "ms": 148
+   },
+   {
+    "method": "typeUser",
+    "ms": 148
+   },
+   {
+    "method": "typeUser",
+    "ms": 151
+   }
+  ],
+  "chromium": [
+   {
+    "method": "select",
+    "ms": 15.8
+   },
+   {
+    "method": "typeUser",
+    "ms": 31.9
+   },
+   {
+    "method": "typeUser",
+    "ms": 26.1
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 12.8
+   },
+   {
+    "method": "typeUser",
+    "ms": 24.6
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 12.8
+   },
+   {
+    "method": "typeUser",
+    "ms": 26.8
+   },
+   {
+    "method": "select",
+    "ms": 15.4
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 0.8
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 0.8
+   },
+   {
+    "method": "deleteUserRange",
+    "ms": 22.3
+   },
+   {
+    "method": "deleteUserRange",
+    "ms": 22.4
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 13.6
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 1
+   },
+   {
+    "method": "select",
+    "ms": 15.3
+   },
+   {
+    "method": "typeUser",
+    "ms": 22
+   },
+   {
+    "method": "typeUser",
+    "ms": 22.4
+   },
+   {
+    "method": "typeUser",
+    "ms": 22.7
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 13.3
+   },
+   {
+    "method": "closeTypingGroup",
+    "ms": 0.9
+   },
+   {
+    "method": "typeUser",
+    "ms": 22.5
+   },
+   {
+    "method": "typeUser",
+    "ms": 23.7
+   },
+   {
+    "method": "typeUser",
+    "ms": 23.3
+   }
+  ],
+  "interpretation": "The joining-keystroke spikes are gone: the calls that took Firefox 1080-1563 ms and Chromium 157-220 ms on 2026-12-08 now take Firefox 145-187 ms and Chromium 22-27 ms. The slowest instrumented call in any typing-history spec is Firefox 369 ms (Chromium 58 ms), below the 750 ms group gap, so these runs no longer split a typing burst on editor processing. Firefox core calls remain about 6-7 times slower than Chromium."
+ },
+ "webkitStartupRecheck": {
+  "command": "playwright test -c experiments/editor-browser/playwright.config.mjs shared-structural-network --project=webkit --repeat-each=10",
+  "total": 88,
+  "passed": 87,
+  "failed": 1,
+  "observation": "Historical WebKit integer-domain startup in the old V2 read-only network case: not reproduced ('V2 network read-only receives edits assets presence and reconnect without authoring or losing history' passed 10 of 10).",
+  "newObservation": "One 60 s timeout in 'four peers across Chromium, Firefox and WebKit retain offline edits and selective history across relay restart' (1 of 10). The WebKit page had finished its checks and was closing its peers; the stall's browser is not identified. Unclassified."
+ }
+}
