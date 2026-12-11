@@ -12,11 +12,10 @@ import {createRichInterchange} from "./index.js";
 import {importHtmlTree} from "./html_import.js";
 import {attribute,htmlTree,isElement,type HtmlElement,type HtmlNode} from "./html_tree.js";
 import type {ResolvedInterchangeOptions} from "./safe_url.js";
-import type {ClipboardTransfer,InterchangeLoss,InterchangeOptions,InterchangeOwner,InterchangeResult} from "./types.js";
+import type {ClipboardTransfer,InterchangeImportOptions,InterchangeLoss,InterchangeOptions,InterchangeOwner,InterchangeResult,MarkdownExportOptions} from "./types.js";
 
-/** Root-set bounds shared with the native set (docs/MULTIPLE_ROOTS.md). */
-export const rootSetInterchangeLimits=Object.freeze({roots:64,labelBytes:256,attributes:32,attributeValueBytes:1024} as const);
-const rootId=/^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+import {rootIdPattern as rootId,rootSetInterchangeLimits} from "./root_set_limits.js";
+export {rootSetInterchangeLimits};
 // C0 and C1 controls and DEL, as the native root label rule refuses them.
 const controls=/[\u0000-\u001f\u007f-\u009f]/;
 
@@ -141,4 +140,86 @@ export function importRootSetHtml(owner:InterchangeOwner,source:string,options:P
     const failed=failureResult(error,parse.losses());
     return Object.freeze({...failed,losses:mergeLosses([failed.losses,...lists])});
   }
+}
+
+/**
+ * Whole-set Markdown: each root, in set order, is a marker line followed by that root's ordinary Markdown export.
+ * The marker is an HTML comment holding the root's metadata as JSON, so CommonMark renderers show nothing for it:
+ * `<!-- breditor-root {"id":"header","label":"Header","attributes":{"order":"1"}} -->`. Characters that could end or
+ * break the comment (`<`, `>`, `&`, `-`) are JSON escapes inside it.
+ */
+const markerLine=/^<!-- breditor-root (\{.*\}) -->$/;
+const markerPrefix=/^<!-- breditor-root /m;
+const markerJson=(value:unknown)=>JSON.stringify(value).replace(/[<>&-]/g,c=>`\\u${c.charCodeAt(0).toString(16).padStart(4,"0")}`);
+
+/**
+ * Export every root, in the given (set) order, as one Markdown document. Each root uses the ordinary Markdown export
+ * of `owner` (with `options.contents` applied per root); losses are summed across roots. A root whose own Markdown
+ * holds a line that starts like a root marker (literal text in a code block, say) fails with `unsupported-content`,
+ * so the set always reads back unambiguously.
+ */
+export function exportRootSetMarkdown(owner:InterchangeOwner,roots:readonly RootSetExportRoot[],options:Pick<InterchangeOptions,"exportImage">&MarkdownExportOptions={}):InterchangeResult<string> {
+  const {contents,...interchangeOptions}=options??{};
+  const interchange=createRichInterchange(owner,interchangeOptions),lists:(readonly InterchangeLoss[])[]=[];
+  try{
+    if(!Array.isArray(roots)||roots.length===0||roots.length>rootSetInterchangeLimits.roots)fail("invalid-source");
+    const seen=new Set<string>(),parts:string[]=[];
+    for(const root of roots){
+      if(!root||typeof root!=="object")fail("invalid-source");
+      const meta=checkMeta(root.id,root.label,root.attributes);
+      if(seen.has(meta.id))fail("invalid-source");seen.add(meta.id);
+      const exported=interchange.exportMarkdown(root.clipboardJson,contents===undefined?undefined:{contents});
+      if(!exported.ok)return Object.freeze({ok:false,error:exported.error,losses:mergeLosses([...lists,exported.losses])});
+      lists.push(exported.losses);
+      if(markerPrefix.test(exported.value))fail("unsupported-content");
+      const marker:Record<string,unknown>={id:meta.id};
+      if(meta.label!==null)marker["label"]=meta.label;
+      if(Object.keys(meta.attributes).length)marker["attributes"]=meta.attributes;
+      parts.push(`<!-- breditor-root ${markerJson(marker)} -->\n\n${exported.value.replace(/\n+$/,"")}\n`);
+    }
+    const value=parts.join("\n");
+    if(value.length>limits.outputBytes||bytes(value)>limits.outputBytes)fail("resource-limit");
+    return Object.freeze({ok:true,value,losses:mergeLosses(lists)});
+  }catch(error){return Object.freeze({ok:false,error:error instanceof ConversionFailure?error.code:"native-admission",losses:mergeLosses(lists)});}
+}
+
+/**
+ * Import a whole-set Markdown document (the shape {@link exportRootSetMarkdown} writes). Each root's Markdown is
+ * imported as one native flow transfer through `owner`, with `options.autolinks` and `options.gfm` as for a single
+ * document. Non-blank text before the first marker is not imported and is reported as `removed-content`. A source
+ * with no marker fails with `empty`.
+ */
+export function importRootSetMarkdown(owner:InterchangeOwner,source:string,options:Pick<InterchangeOptions,"resolveImage"|"htmlImportLimits">&Pick<InterchangeImportOptions,"autolinks"|"gfm">={}):InterchangeResult<ImportedRootSet> {
+  const {autolinks,gfm,...interchangeOptions}=options??{};
+  const interchange=createRichInterchange(owner,interchangeOptions),lists:(readonly InterchangeLoss[])[]=[];
+  try{
+    if(typeof source!=="string")fail("invalid-source");
+    if(source.length>limits.sourceBytes||bytes(source)>limits.sourceBytes)fail("resource-limit");
+    const sections:{marker:string;lines:string[]}[]=[];let outside=false;
+    for(const line of source.split(/\r\n?|\n/)){
+      const match=markerLine.exec(line);
+      if(match){
+        if(sections.length>=rootSetInterchangeLimits.roots)fail("resource-limit");
+        sections.push({marker:match[1]!,lines:[]});
+      }else if(sections.length)sections[sections.length-1]!.lines.push(line);
+      else if(/\S/.test(line))outside=true;
+    }
+    if(sections.length===0)fail("empty");
+    if(outside)lists.push(Object.freeze([Object.freeze({code:"removed-content",count:1,effect:"loss"} as InterchangeLoss)]));
+    const seen=new Set<string>(),roots:ImportedRoot[]=[];
+    for(const section of sections){
+      let marker:unknown;
+      try{marker=JSON.parse(section.marker);}catch{fail("invalid-source");}
+      if(!marker||typeof marker!=="object"||Array.isArray(marker))fail("invalid-source");
+      const {id,label,attributes,...rest}=marker as Record<string,unknown>;
+      if(Object.keys(rest).length)fail("invalid-source");
+      const meta=checkMeta(id,label,attributes);
+      if(seen.has(meta.id))fail("invalid-source");seen.add(meta.id);
+      const imported=interchange.importMarkdown(section.lines.join("\n"),{kind:"flow",...(autolinks===undefined?{}:{autolinks}),...(gfm===undefined?{}:{gfm})});
+      if(!imported.ok)return Object.freeze({ok:false,error:imported.error,...(imported.limit===undefined?{}:{limit:imported.limit}),losses:mergeLosses([...lists,imported.losses])});
+      lists.push(imported.losses);
+      roots.push(Object.freeze({...meta,transfer:imported.value,losses:imported.losses}));
+    }
+    return Object.freeze({ok:true,value:Object.freeze({roots:Object.freeze(roots)}),losses:mergeLosses(lists)});
+  }catch(error){return Object.freeze({ok:false,error:error instanceof ConversionFailure?error.code:"native-admission",losses:mergeLosses(lists)});}
 }
