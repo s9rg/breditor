@@ -32,7 +32,7 @@ byte-identical (nothing new is reachable without `createRichRootSet`).
 | History | ONE global Undo/Redo order across roots (below). Each Undo unit belongs to exactly one root. |
 | Add / remove root | Outside history by default (the previous behaviour: removal returns the final document/checkpoint and disposes the root, and may remove the last root). With `{undoable:true}` (CKEditor's `isUndoable`) each is an **undoable structure step** in the one global order (below): Undo of a removal re-attaches the **same** retained owner — same id, position, document and history. An added root must start with empty history. An undoable removal of the last root is refused (`root_last`); an undoable addition to an empty set is composed outside history, since there is nothing to undo back to. A change outside history is a barrier for positional steps (below). |
 | Persistence | One versioned set checkpoint (below) holding every attached and retained detached root's unchanged session checkpoint plus the journal; restore replays every structure step and re-verifies every count. |
-| Interchange | Per root: every existing HTML/Markdown/DOCX/clipboard path takes one root's document. The whole set also round-trips as one HTML fragment ([whole-set interchange](#whole-set-interchange)); Markdown, DOCX and the other formats stay per root. |
+| Interchange | Per root: every existing HTML/Markdown/DOCX/clipboard path takes one root's document. The whole set also round-trips as one HTML fragment or one Markdown document, and exports as one DOCX package ([whole-set interchange](#whole-set-interchange)); the other formats stay per root. |
 | Read-only / restricted editing | Per root, through each root owner's existing policy. |
 
 ## One history owner
@@ -250,10 +250,55 @@ fragment:
   attributes. Pasting into an existing root instead is an ordinary document
   paste and one Undo unit in that root.
 
+### Markdown
+
+`exportRootSetMarkdown(owner, roots, {exportImage?, contents?})` writes each
+root, in set order, as a marker line followed by that root's ordinary Markdown
+export:
+
+```markdown
+<!-- breditor-root {"id":"header","label":"Header","attributes":{"order":"1"}} -->
+
+# Annual report
+```
+
+- The marker is an HTML comment, so CommonMark renderers show nothing for it.
+  Its JSON escapes `<`, `>`, `&` and `-`, so no label can end the comment.
+- A root whose own Markdown has a line starting like a marker (literal text in
+  a code block) fails with `unsupported-content`, so the set always reads back
+  unambiguously. The same text in a paragraph is escaped and exports normally.
+- `importRootSetMarkdown(owner, source, {autolinks?, gfm?, resolveImage?,
+  htmlImportLimits?})` splits at marker lines and imports each root's Markdown
+  as one flow transfer, returning the same `{roots}` shape as the HTML import.
+  The marker JSON allows only `id`, `label` and `attributes`, with the root-set
+  rules. Text before the first marker is reported as `removed-content`, and a
+  source with no marker fails with `empty`.
+
+### DOCX
+
+`exportRootSetDocx(roots, {rootBreak?, ...exportDocx options})` (from
+`@breditor/interchange/docx`) takes `{id, documentJson}` per root in set order
+and writes one package:
+
+- Each root's blocks sit inside a hidden bookmark `_BreditorRoot<n>` (1-based
+  set position). `rootBreak: "page"` starts every root after the first on a new
+  page; the default is `"none"`.
+- Numbering, styles, images and footnotes are shared. Internal links resolve
+  within their own root. A bookmark name an earlier root already wrote is
+  dropped and reported as `unsupported-attribute`, so names never repeat.
+- An opt-in or V6 contents block lists the headings of every root.
+- Root ids follow the set rules. Labels and attributes have no place in a Word
+  document and are not written. There is no whole-set DOCX import: a DOCX file
+  imports as one document.
+
+### Browser qualification
+
 `experiments/rich-browser/multi-root-interchange.spec.mjs` exports a mounted
-three-root V4 set after a move and opens the import as a new set in Chromium,
-Firefox and WebKit: same ids, order, labels, attributes and content, no losses,
-and empty history.
+three-root V4 set after a move and opens the HTML import as a new set in
+Chromium, Firefox and WebKit: same ids, order, labels, attributes and content,
+no losses, and empty history. The same set round-trips through one Markdown
+document with no losses, and exports as one DOCX package whose root bookmarks
+and content follow the set order.
 
 ## Shared collaboration (specified, deferred)
 
@@ -311,5 +356,5 @@ The host mounts each root's room from `state().manifest`, and
 ## Not done
 
 - The shared set manifest (above); shared multi-root membership is host-kept.
-- Whole-set Markdown and DOCX (they stay per root); cross-root Find/Replace
-  (search runs per root).
+- Cross-root Find/Replace (search runs per root).
+- Whole-set DOCX import, ODT, EPUB and the other formats (they stay per root).

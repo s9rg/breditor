@@ -5,7 +5,8 @@
  */
 import {ConversionFailure} from "./budget.js";
 import {isCanonicalLanguageTagV1} from "./language_tag.js";
-import {collectImageBindings,documentRoot,docxLimits,DocxWriter,esc,LossLedger,type DocxImageBinding,type DocxLoss} from "./docx/convert.js";
+import {collectImageBindings,documentRoot,docxLimits,DocxWriter,esc,LossLedger,type DocxImageBinding,type DocxLoss,type JsonElement} from "./docx/convert.js";
+import {rootIdPattern,rootSetInterchangeLimits} from "./root_set_limits.js";
 import {appXml,contentTypes,coreXml,documentRels,documentXml,docxContentType,footnotesXml,numberingXml,packageRels,pageMargin,pageSizes,settingsXml,stylesXml} from "./docx/parts.js";
 import {listQuoteStyle,listQuoteStylesXml} from "./docx/quote_style.js";
 import {zipStore,type ZipEntry} from "./docx/zip.js";
@@ -59,15 +60,47 @@ export function docxImageBindings(documentJson:string):DocxResult<readonly DocxI
  * input and image bytes give identical output bytes.
  */
 export function exportDocx(documentJson:string,options:DocxExportOptions={}):DocxResult<Uint8Array> {
+  return writePackage(options,()=>{const root=documentRoot(documentJson);return {roots:[root],body:writer=>writer.body(root)};});
+}
+/** One whole-set root for {@link exportRootSetDocx}: its root id and its native document JSON. */
+export interface DocxRootSetRoot {
+  readonly id:string;
+  /** Native document JSON of the root, in any shape {@link exportDocx} accepts. */
+  readonly documentJson:string;
+}
+export interface DocxRootSetOptions extends DocxExportOptions {
+  /** `"page"` starts every root after the first on a new page; default `"none"`. */
+  readonly rootBreak?:"none"|"page";
+}
+/**
+ * Convert a whole root set (docs/MULTIPLE_ROOTS.md#whole-set-interchange), in the given set order, into one DOCX
+ * package. Each root's blocks sit inside a hidden bookmark `_BreditorRoot<n>` (1-based set position); numbering,
+ * styles, images and footnotes are shared, internal links resolve within their own root, and an opt-in or V6
+ * contents block lists the headings of every root. Root ids follow the set rules (unique, at most 64); labels and
+ * attributes are not part of a Word document and are not written. Deterministic, like {@link exportDocx}.
+ */
+export function exportRootSetDocx(roots:readonly DocxRootSetRoot[],options:DocxRootSetOptions={}):DocxResult<Uint8Array> {
+  return writePackage(options,()=>{
+    const rootBreak=options.rootBreak??"none";
+    if(rootBreak!=="none"&&rootBreak!=="page")throw new ConversionFailure("invalid-source");
+    if(!Array.isArray(roots)||roots.length===0||roots.length>rootSetInterchangeLimits.roots)throw new ConversionFailure("invalid-source");
+    const seen=new Set<string>(),parsed=roots.map(root=>{
+      if(!root||typeof root!=="object"||typeof root.id!=="string"||!rootIdPattern.test(root.id)||seen.has(root.id))throw new ConversionFailure("invalid-source");
+      seen.add(root.id);return documentRoot(root.documentJson);
+    });
+    return {roots:parsed,body:writer=>writer.rootSetBody(parsed,rootBreak==="page")};
+  });
+}
+function writePackage(options:DocxExportOptions,read:()=>{roots:readonly JsonElement[];body:(writer:DocxWriter)=>string}):DocxResult<Uint8Array> {
   let ledger=new LossLedger();
   try{
     const title=options.title,language=options.language,pageSize=options.pageSize??"letter";
     const resolved=validatePageOptions(title,pageSize,options.contents),contents=resolved&&new ContentsCollector(resolved);
     const image=options.image;
     if(image!==undefined&&typeof image!=="function")return failure(new ConversionFailure("asset-policy"),ledger.list());
-    const root=documentRoot(documentJson),page=pageSizes[pageSize];
+    const source=read(),page=pageSizes[pageSize];
     // Rich V6 contents blocks list the headings through the same collector (the opt-in one when present).
-    const blockContents=hasContentsBlock(root,0)?contents??new ContentsCollector({title:"",minLevel:1,maxLevel:6,updateFields:false}):undefined;
+    const blockContents=source.roots.some(root=>hasContentsBlock(root,0))?contents??new ContentsCollector({title:"",minLevel:1,maxLevel:6,updateFields:false}):undefined;
     const writer=new DocxWriter({
       image:image===undefined?undefined:binding=>Reflect.apply(image,options,[binding]),
       contentWidthTwips:page.width-2*pageMargin,
@@ -77,12 +110,12 @@ export function exportDocx(documentJson:string,options:DocxExportOptions={}):Doc
     });ledger=writer.losses;
     let lang:string|undefined;
     if(language!==undefined){if(isCanonicalLanguageTagV1(language))lang=language;else ledger.add("unsupported-attribute");}
-    const body=writer.body(root);
+    const body=source.body(writer);
     const encoder=new TextEncoder(),xml=(name:string,text:string):ZipEntry=>({name,data:encoder.encode(text)});
     const extensions=new Map<string,string>();for(const m of writer.media)extensions.set(m.image.extension,m.image.contentType);
     // A V6 document title fills an absent host `title` (`dc:title`).
     const coreTitle=title??writer.documentTitle;
-    const titleXml=coreTitle!==undefined?esc(coreTitle.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g,"")):undefined;
+    const titleXml=coreTitle!==undefined?esc(coreTitle.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g,"")):undefined;
     const footnotes=writer.footnotes.length>0;
     const entries:ZipEntry[]=[
       xml("[Content_Types].xml",contentTypes([...extensions].sort(([a],[b])=>a<b?-1:1).map(([extension,contentType])=>({extension,contentType})),footnotes)),

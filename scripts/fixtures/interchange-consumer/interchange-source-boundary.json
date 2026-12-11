@@ -14,10 +14,12 @@
         "exportEmailHtml",
         "exportHtmlPage",
         "exportRootSetHtml",
+        "exportRootSetMarkdown",
         "htmlImportLimitBounds",
         "htmlPageMetadataLimits",
         "importHtmlPage",
         "importRootSetHtml",
+        "importRootSetMarkdown",
         "interchangeContractV1",
         "interchangeLimits",
         "markdownContentsLimits",
@@ -73,7 +75,8 @@
         "docxImageBindings",
         "docxLimits",
         "exportDocx",
-        "exportDocxWithImages"
+        "exportDocxWithImages",
+        "exportRootSetDocx"
       ],
       "typeOnly": [
         "DocxAsyncExportOptions",
@@ -83,7 +86,9 @@
         "DocxImageBinding",
         "DocxLoss",
         "DocxLossCode",
-        "DocxResult"
+        "DocxResult",
+        "DocxRootSetOptions",
+        "DocxRootSetRoot"
       ]
     },
     "./docx-import": {
