@@ -15,8 +15,8 @@ use breditor_core::{
         BlockId, RichDocument, RichExportOptions, RichFlowParent, RichFlowPosition,
         RichHtmlCommentAnchor, RichHtmlCommentError, RichHtmlCommentPlacement, RichLocalOutcome,
         RichLocalSession, RichLocalSessionError, RichSelectionFormatChange, RichSelectionKind,
-        RichTextPoint, actions::RichActionError, export_rich_html, is_valid_html_comment_text,
-        standard_inline_extension_v1,
+        RichTextPoint, actions::RichActionError, export_rich_html, export_rich_markdown,
+        is_valid_html_comment_text, standard_inline_extension_v1,
     },
     schema::{CompiledSchema, DocumentLimits, SchemaId, SchemaVersion},
     session::HistoryCapacity,
@@ -292,5 +292,23 @@ fn html_export_writes_block_and_inline_comments_back() -> Result {
     .value;
     assert!(html.starts_with("<!-- head --><p"), "{html}");
     assert!(html.contains("><!--lead-->abc<!--one--><!--two--></p>"), "{html}");
+    Ok(())
+}
+
+#[test]
+fn markdown_keeps_block_comment_blank_lines_and_drops_an_inline_one_it_cannot_keep() -> Result {
+    let c = context(6)?;
+    let mut text = fixture::paragraph("p", "");
+    text["children"] = json!([
+        {"kind":"text","text":"x","formats":[anchor("a1", 1, "c\n \nd")]},
+        {"kind":"text","text":"y","formats":[]}
+    ]);
+    let markdown = export_rich_markdown(
+        &input(&c, &root(vec![comment("c1", "a\n\nb"), text])),
+        RichExportOptions::default(),
+    )?;
+    // A fallback HTML block ends at a blank line and comments decode no references.
+    assert_eq!(markdown.value, "<!--a\n\nb-->\n\n<p style=\"white-space:pre-wrap\">xy</p>");
+    assert!(markdown.losses.iter().any(|loss| loss.code == "html-comment" && loss.count == 1));
     Ok(())
 }

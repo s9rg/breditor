@@ -422,7 +422,7 @@ export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOpti
   try{return exportMarkdownWith(nodes,b,options,bookmarks,contents);}finally{exportLinkPolicy=previous;}
 }
 function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,bookmarks:boolean,contents?:ResolvedMarkdownContents):string {
-  const html=new HtmlExport(b,options,bookmarks);
+  const html=new HtmlExport(b,options,bookmarks);html.markdownBlock=true;
   // Opt-in footnotes share one numbering with markers in HTML fallback blocks.
   // GitHub renders a Markdown reference with its own number, counted over Markdown references only in
   // order of first use (HTML fallback markers are plain HTML to it); `githubNotes` tracks that count.

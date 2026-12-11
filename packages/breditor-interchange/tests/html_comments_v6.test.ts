@@ -78,6 +78,17 @@ describe("rich V6 HTML comments: HTML and Markdown",()=>{
   // An older owner still reports the comments it cannot keep.
   expect(codes(createRichInterchange(owner(false)).importMarkdown("<!-- x -->\n\ntext"))).toMatchObject({"removed-content":1});
  });
+ it("keeps a blank line in a Markdown block comment and drops an inline one it cannot keep exact (reported)",()=>{
+  const source=JSON.stringify({kind:"flow",document:{root:doc([comment("c1","a\n\nb"),el("paragraph","p",[run("x",[anchor("a1",1,"c\n \nd")]),run("y")])])}});
+  const md=createRichInterchange(owner(true)).exportMarkdown(source);
+  if(!md.ok)throw Error(md.error);
+  // A fallback HTML block ends at a blank line and comments decode no references, so the inline comment goes.
+  expect(md.value).toBe('<!--a\n\nb-->\n\n<p style="white-space:pre-wrap">xy</p>');
+  expect(codes(md)).toMatchObject({"markdown-feature":1,"html-comment":1});
+  const back=createRichInterchange(owner(true)).importMarkdown(md.value);
+  expect(codes(back)).toEqual({});
+  expect(shape(rootOf(back).children)).toEqual([["comment","a\n\nb"],["paragraph",[["xy"]]]]);
+ });
 });
 
 describe("rich V6 HTML comments: DOCX, ODT and EPUB",()=>{

@@ -51,6 +51,10 @@ pub(crate) struct HtmlWriter<'a> {
     /// V6 contents blocks: every heading of the exported tree, collected only when it holds a
     /// contents block (headings then carry a navigation `id`).
     contents: Option<Vec<ContentsHeading>>,
+    /// Markdown HTML-block fallback: a blank line would end the block, and character
+    /// references are not decoded inside comments, so a comment holding one is dropped with
+    /// `html-comment` instead of being rewritten (`markdownBlock`).
+    pub(crate) markdown_block: bool,
 }
 
 /// One heading a V6 contents block lists: level, bookmark name, block identity and plain text.
@@ -123,6 +127,7 @@ impl<'a> HtmlWriter<'a> {
             compact: 0,
             notes: Vec::new(),
             contents: None,
+            markdown_block: false,
         }
     }
     fn visit(&mut self) -> Outcome<()> {
@@ -161,7 +166,10 @@ impl<'a> HtmlWriter<'a> {
                 HtmlCommentUnit::Nodes(nodes) => out += &self.notes(&nodes)?,
                 HtmlCommentUnit::Comment { comment, runs } => {
                     let anchor = self.notes(&runs)?;
-                    let markup = format!("<!--{}-->", comment.text);
+                    let Some(markup) = self.comment_markup(&comment.text) else {
+                        out += &anchor;
+                        continue;
+                    };
                     if comment.placement == 2 {
                         out += &markup;
                         out += &anchor;
@@ -173,6 +181,14 @@ impl<'a> HtmlWriter<'a> {
             }
         }
         Ok(out)
+    }
+    /// Admitted comment data as comment markup, or `None` (reported) where it cannot stay exact.
+    fn comment_markup(&mut self, text: &str) -> Option<String> {
+        if self.markdown_block && has_blank_line(text) {
+            self.budget.loss("html-comment");
+            return None;
+        }
+        Some(format!("<!--{text}-->"))
     }
     fn notes(&mut self, nodes: &[Node]) -> Outcome<String> {
         if !has_footnotes(nodes) {
@@ -541,7 +557,7 @@ impl<'a> HtmlWriter<'a> {
                 Some(Value::String(text))
                     if crate::rich_content::is_valid_html_comment_text(text) =>
                 {
-                    format!("<!--{text}-->")
+                    self.comment_markup(text).unwrap_or_default()
                 }
                 _ => return fail(RichExportErrorCode::NativeAdmission),
             },
@@ -1060,4 +1076,13 @@ pub(crate) fn is_skip_item(node: &Element) -> bool {
     node.is("breditor/list-item")
         && matches!(node.children.as_slice(), [Node::Element(only)]
             if only.is("breditor/bullet-list") || only.is("breditor/ordered-list"))
+}
+
+/// `/\n[ \t]*\n/`: a line holding only spaces and tabs (it ends a Markdown HTML block).
+fn has_blank_line(text: &str) -> bool {
+    let lines: Vec<&str> = text.split('\n').collect();
+    lines.len() > 2
+        && lines[1..lines.len() - 1]
+            .iter()
+            .any(|line| line.trim_start_matches([' ', '\t']).is_empty())
 }

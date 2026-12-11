@@ -703,7 +703,11 @@ the comments gap in html-source-and-email (CKEditor `HtmlComment`).
     owners keep today's behaviour: they drop comments with no notice.
   - Markdown: a block comment exports as raw HTML `<!--text-->`, which
     CommonMark keeps, and re-imports as a comment. A text block with inline
-    comments falls back to HTML.
+    comments falls back to HTML. An HTML block ends at a blank line, and a
+    comment decodes no character references, so a comment inside fallback
+    HTML whose data holds a blank line is dropped with an `html-comment`
+    loss (its text stays). A block comment written as its own Markdown block
+    keeps blank lines.
   - The source view shows them.
   - The static renderer writes block comments back as real comments and an
     inline anchor as the same inert span.

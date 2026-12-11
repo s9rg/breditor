@@ -35,10 +35,9 @@ pub(crate) fn export_root(
     bookmarks: bool,
     images: Option<&ImageUrls<'_>>,
 ) -> Outcome<String> {
-    let mut writer = MarkdownWriter {
-        html: HtmlWriter::new(std::mem::take(budget), bookmarks, images),
-        bookmarks,
-    };
+    let mut html = HtmlWriter::new(std::mem::take(budget), bookmarks, images);
+    html.markdown_block = true;
+    let mut writer = MarkdownWriter { html, bookmarks };
     let result = writer.export(nodes);
     *budget = std::mem::take(&mut writer.html.budget);
     result

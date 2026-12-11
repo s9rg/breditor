@@ -10,8 +10,9 @@ its durable formats and Wasm transport.
   comment, admitted wherever a horizontal rule is, and a comment inside text
   becomes an inline comment on the character before it (or after it, at the
   start of a block). Comment data follows the HTML comment rules and is at
-  most 4096 bytes. HTML and Markdown import and export keep them exactly;
-  DOCX, ODT and EPUB drop them with an `html-comment` loss. The editor shows a
+  most 4096 bytes. HTML and Markdown import and export keep them exactly,
+  except that Markdown drops a comment holding a blank line inside an HTML
+  fallback block, with an `html-comment` loss; DOCX, ODT and EPUB drop them with an `html-comment` loss. The editor shows a
   block comment as a non-editable `<!--…-->` marker that can be inserted,
   edited, moved and deleted, each one Undo step, locally and in shared editing
   (`insertHtmlComment`, `setHtmlCommentText`, `deleteHtmlComment`; shared

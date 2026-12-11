@@ -37,6 +37,14 @@ export class HtmlExport {
   #visited=0;
   /** XHTML (EPUB) output: comments are dropped with `html-comment` (XML comments forbid `--`). */
   dropComments=false;
+  /** Markdown HTML-block fallback: a blank line ends the block and comments decode no references, so a
+   * comment holding one is dropped with `html-comment` (Rust `markdown_block`). */
+  markdownBlock=false;
+  /** Admitted comment data as markup, or `undefined` (reported) where it cannot stay exact. */
+  #commentMarkup(text:string):string|undefined{
+    if(this.dropComments||(this.markdownBlock&&/\n[ \t]*\n/.test(text))){this.b.loss("html-comment");return undefined;}
+    return htmlCommentMarkup(text);
+  }
   /** V6 contents blocks: every heading of the exported tree, collected only when it holds a contents block
    * (headings then carry a navigation `id`), identical to Rust `contents_headings`. */
   contents:readonly ContentsHeading[]|undefined;
@@ -59,8 +67,8 @@ export class HtmlExport {
     // Rich V6 inline HTML comments: each comment's anchor run, with the comment before or after it.
     if(hasHtmlCommentAnchors(nodes))return htmlCommentUnits(nodes,()=>this.b.loss("removed-content")).map(unit=>{
       if(unit.kind==="nodes")return this.#notes(unit.nodes);
-      if(this.dropComments){this.b.loss("html-comment");return this.#notes(unit.runs);}
-      const anchor=this.#notes(unit.runs),comment=htmlCommentMarkup(unit.comment.text);
+      const anchor=this.#notes(unit.runs),comment=this.#commentMarkup(unit.comment.text);
+      if(comment===undefined)return anchor;
       return unit.comment.placement===2?comment+anchor:anchor+comment;
     }).join("");
     return this.#notes(nodes);
@@ -191,7 +199,7 @@ export class HtmlExport {
         // V6 contents block: one `<li>` per current heading up to `max-level` (entries are never stored).
         case "breditor/table-of-contents":return this.#contents(node);
         // V6 slice 16: a block comment writes its admitted comment data back as a comment.
-        case htmlCommentKind:{const text=property(node,"comment-text");if(!isHtmlCommentText(text))fail("native-admission");if(this.dropComments){this.b.loss("html-comment");return "";}return htmlCommentMarkup(text);}
+        case htmlCommentKind:{const text=property(node,"comment-text");if(!isHtmlCommentText(text))fail("native-admission");return this.#commentMarkup(text)??"";}
         // V6 slice 12: links, media elements, code blocks or the sanitized snippet (Rust `embed`).
         case "breditor/embed":return this.#embed(node);
         // The default bullet cycle (disc, circle, square) as CSS where browsers stop cycling (depth 3+).
