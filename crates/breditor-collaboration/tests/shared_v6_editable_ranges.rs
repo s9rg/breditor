@@ -89,3 +89,24 @@ fn the_policy_json_writes_ranges_only_when_present() -> Result {
     assert!(restricted_policy_from_json(r#"{"format":"breditor/rich-restricted-policy","formatVersion":1,"editable":[],"ranges":["bad id!"]}"#).is_err());
     Ok(())
 }
+
+#[test]
+fn shared_typing_at_a_span_edge_or_over_its_placeholder_joins_the_span() -> Result {
+    let p = profile()?;
+    let mut a = p.create(&source(&p), "101".into())?;
+    assert!(a.set_restricted_editing_json_guarded(&a.observe()?, &policy())?);
+    // Replace the whole placeholder: the new text takes the span's mark.
+    let start = TextPoint { block: "p".into(), offset: 5, affinity: Affinity::Before };
+    let end = TextPoint { block: "p".into(), offset: 9, affinity: Affinity::After };
+    a.set_selection(Some(&Selection::TextRange { anchor: start.clone(), focus: end }))?;
+    assert!(a.insert_plain_text("Ada")?);
+    assert_eq!(
+        runs(a.document_json())?,
+        vec![("Dear ".into(), false), ("Ada".into(), true), (", welcome.".into(), false)]
+    );
+    // A caret at the span's start, leaning on the protected run, still types into the span.
+    a.set_selection(Some(&Selection::TextRange { anchor: start.clone(), focus: start }))?;
+    assert!(a.insert_plain_text("Dr. ")?);
+    assert_eq!(runs(a.document_json())?[1], ("Dr. Ada".into(), true));
+    Ok(())
+}

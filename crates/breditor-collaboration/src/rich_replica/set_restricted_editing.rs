@@ -126,3 +126,30 @@ impl RichReplica {
         self.set_restricted_editing_guarded(observation, policy)
     }
 }
+
+impl RichReplica {
+    /// V6 inline exceptions, as the local core: input at (or inside) a span the policy
+    /// names joins that span whatever the caret affinity, so typing at its edge or over
+    /// the whole placeholder extends the span rather than the protected text beside it.
+    pub(super) fn inward_range_formats(
+        &self,
+        point: &TextPoint,
+        mut formats: Vec<serde_json::Value>,
+    ) -> Vec<serde_json::Value> {
+        let Some(policy) = self.restricted.as_deref() else { return formats };
+        let (Ok(block), Ok(offset)) = (
+            breditor_core::rich_content::BlockId::try_new(&point.block),
+            breditor_core::position::TextOffset::try_new(u64::from(point.offset)),
+        ) else {
+            return formats;
+        };
+        let Some((id, _, _)) = policy.range_at(&self.document, &block, offset) else {
+            return formats;
+        };
+        formats.retain(|format| {
+            format["type"] != breditor_core::rich_content::RICH_EDITABLE_RANGE_FORMAT
+        });
+        formats.push(serde_json::json!({"type":breditor_core::rich_content::RICH_EDITABLE_RANGE_FORMAT,"properties":{(breditor_core::rich_content::RICH_EDITABLE_RANGE_ID_PROPERTY):id.as_str()}}));
+        formats
+    }
+}

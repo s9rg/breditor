@@ -1,6 +1,6 @@
 //! Rich V6 inline editable exceptions (`docs/RICH_LANGUAGE_V6.md` slice 9): the
-//! `breditor/editable-range` format marks one contiguous span per range id, unique in the
-//! document. A restricted policy naming the id admits edits inside the span only: protected
+//! `breditor/editable-range` format marks editable spans by range id (an id may mark
+//! several spans, so splitting a block or a span keeps every piece valid and editable). A restricted policy naming the id admits edits inside the span only: protected
 //! text around it stays exact, the span keeps its identity and stays non-empty, and typing
 //! at either boundary extends the span inward. Copies and exports omit the mark.
 #![cfg(feature = "experimental-rich-content")]
@@ -14,8 +14,9 @@ use breditor_core::{
     position::{Affinity, TextOffset},
     rich_content::{
         BlockId, RangeId, RichClipboardFragment, RichDocument, RichExportOptions, RichLocalSession,
-        RichRestrictedPolicy, RichSelection, RichSelectionKind, RichTextPoint, export_rich_html,
-        standard_inline_extension_v1,
+        RichRestrictedPolicy, RichSelection, RichSelectionKind, RichSelectionUpdate, RichTextPoint,
+        actions::{RichAction, SplitTextBlock},
+        export_rich_html, standard_inline_extension_v1,
     },
     schema::{CompiledSchema, DocumentLimits, SchemaId, SchemaVersion},
     session::HistoryCapacity,
@@ -115,17 +116,15 @@ fn texts(c: &EditorContext, a: &RichLocalSession) -> Result<Vec<(String, bool)>>
 }
 
 #[test]
-fn v6_admits_one_contiguous_unique_span_per_range_id_and_v5_refuses_the_format() -> Result {
+fn v6_admits_range_ids_wherever_they_mark_text_and_v5_refuses_the_format() -> Result {
     let v6 = context(6)?;
     assert!(v6.schema().supports_rich_editable_ranges());
     admit(&v6, &letter())?;
-    // One id split by another format is still one contiguous span.
+    // One id split by another format, split by protected text, or across blocks (as after
+    // Enter inside a span) is valid: each piece is its own editable span.
     let bold = json!({"type":"breditor/strong","properties":{}});
-    admit(
-        &v6,
-        &root(vec![block("p", vec![run("a", &[range("r1")]), run("b", &[range("r1"), bold])])]),
-    )?;
-    for bad in [
+    for good in [
+        root(vec![block("p", vec![run("a", &[range("r1")]), run("b", &[range("r1"), bold])])]),
         root(vec![block(
             "p",
             vec![run("a", &[range("r1")]), run("b", &[]), run("c", &[range("r1")])],
@@ -134,10 +133,10 @@ fn v6_admits_one_contiguous_unique_span_per_range_id_and_v5_refuses_the_format()
             block("p", vec![run("a", &[range("r1")])]),
             block("q", vec![run("b", &[range("r1")])]),
         ]),
-        root(vec![block("p", vec![run("a", &[range("bad id!")])])]),
     ] {
-        assert!(admit(&v6, &bad).is_err(), "{bad}");
+        admit(&v6, &good)?;
     }
+    assert!(admit(&v6, &root(vec![block("p", vec![run("a", &[range("bad id!")])])])).is_err());
     let v5 = context(5)?;
     assert!(!v5.schema().supports_rich_editable_ranges());
     assert!(admit(&v5, &letter()).is_err());
@@ -197,5 +196,39 @@ fn copies_and_exports_omit_the_mark() -> Result {
     assert!(html.value.contains(">Dear name, welcome.</p>"), "{}", html.value);
     assert!(!html.value.contains("range"), "{}", html.value);
     assert!(html.losses.is_empty());
+    Ok(())
+}
+
+#[test]
+fn enter_inside_a_span_keeps_both_pieces_valid_and_a_paste_into_a_span_joins_it() -> Result {
+    let c = context(6)?;
+    // Unrestricted Enter inside the span: both halves keep the id, the document stays valid.
+    let mut a = RichLocalSession::try_new(
+        c.clone(),
+        admit(&c, &letter())?,
+        Some(text_range("p", 7, 7)?),
+        HistoryCapacity::default(),
+    )?;
+    let split = SplitTextBlock::capture(
+        a.state().document(),
+        &point("p", 7, Affinity::After)?,
+        &BlockId::try_new("q")?,
+        None,
+    )?;
+    a.dispatch(&a.snapshot(), &[RichAction::SplitTextBlock(split)], RichSelectionUpdate::Map)?;
+    let split = encode(&c, a.state().document())?.to_string();
+    assert_eq!(split.matches("breditor/editable-range").count(), 2, "{split}");
+    // A rich paste inside a named span under restriction joins the span.
+    let source = admit(&c, &letter())?;
+    let copy = RichClipboardFragment::copy_selection(
+        &c,
+        &source,
+        &RichSelection::try_new(&source, text_range("p", 0, 4)?)?,
+    )?
+    .ok_or("copy")?;
+    let mut b = restricted(&c, &letter(), text_range("p", 7, 7)?)?;
+    let target = text_range("p", 7, 7)?;
+    b.paste_general_inline_clipboard(&b.snapshot(), &target, &copy, &[])?;
+    assert_eq!(texts(&c, &b)?[1], ("naDearme".into(), true));
     Ok(())
 }

@@ -288,9 +288,11 @@ As [RESTRICTED_EDITING.md](RESTRICTED_EDITING.md#inline-exceptions-v6-slice-9)
 specifies:
 
 - A native `breditor/editable-range` inline format with one required
-  `breditor/range-id` (the content-identity grammar, up to 128 bytes). Sealed
-  V6 rule: each range id marks one contiguous span in one text block, and is
-  unique in the document. Other formats may split the span into several runs.
+  `breditor/range-id` (the content-identity grammar, up to 128 bytes). A span
+  is each maximal stretch of runs carrying one id inside a text block; other
+  formats may split it into several runs. An id may mark several spans, so
+  splitting a block or a span (Enter, paste, block duplication) never makes a
+  document invalid: every piece stays editable under a policy naming the id.
   It is the third native V6 inline format, so V6's extension share of the
   inline-format ceiling is two lower than V4's.
 - The host policy names range ids next to block ids: `ranges` in
@@ -305,10 +307,13 @@ specifies:
   action state and pending styles.
 - Typing at a span boundary extends the span inward whatever the caret
   affinity: input there takes the span's mark. This covers typing, plain and
-  range replacement, and the typing history.
+  range replacement, the typing history and inline rich paste, locally and in
+  shared rooms (`RichRestrictedPolicy::join_range_at`). Deleting a whole span is
+  refused (its anchor would be lost); typing over it replaces it.
 - Copies (every clipboard capture) and exports (HTML, Markdown, page, email,
   DOCX, ODT, EPUB, static) omit the mark with no loss, because it is a
-  permission anchor, not content. Rust and TypeScript exports stay
+  permission anchor, not content: neighbouring runs whose formats become equal
+  merge back into one. Rust and TypeScript exports stay
   byte-identical (`v6-editable-range` golden).
 - Capability: `supports_rich_editable_ranges()`, descriptor
   `editableRangeVersion: 1` (local and shared), JavaScript
@@ -833,7 +838,7 @@ shared commands and fields of slices 1 and 2.
 | Shared tests | Rust `crates/breditor-collaboration/tests/shared_v6_list_markers.rs`, `experiments/relay/tests/language_v6_room.rs`; vitest `shared_v6_list_markers.test.ts`, `shared_language_v6_contract.test.ts` (editor); Playwright `experiments/shared-browser/v6-list-markers.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 7 | Rust `RichTextDirection`, `supports_rich_text_direction()`, `RichLocalSession::set_text_direction`, codec `decode_rich_text_direction_command`; Wasm `textDirectionVersion()`, descriptor `textDirectionVersion: 1`, `setTextDirection`; shared `set_text_direction`, `text_direction_version()`; JavaScript `supportsTextDirection()`, `richTextDirectionRecipeV6`, `textDirectionControl`; browser policy `safeTextDirectionV1`; interchange `dir` (HTML) and `w:rtl` (DOCX) |
 | Slice 7 tests | Rust `crates/breditor-core/tests/rich_text_direction_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_text_direction.rs` (and its research mirror); vitest `text_direction_v6.test.ts` (rich-content, interchange); the `v6-text-direction` export golden; Playwright `experiments/rich-browser/text-direction-v6.spec.mjs` and `experiments/shared-browser/v6-text-direction.spec.mjs` (Chromium, Firefox, WebKit) |
-| Slice 9 tests | Rust `crates/breditor-core/tests/rich_editable_ranges_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_editable_ranges.rs` (and its research mirror); vitest `editable_range_v6.test.ts` (interchange); the `v6-editable-range` export golden; Playwright `experiments/rich-browser/editable-ranges-v6.spec.mjs` (Chromium, Firefox, WebKit) |
+| Slice 9 tests | Rust `crates/breditor-core/tests/rich_editable_ranges_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_editable_ranges.rs` (and its research mirror); vitest `editable_range_v6.test.ts` (interchange); the `v6-editable-range` and `v6-editable-range-merged` export goldens; vitest `static_editable_range.test.ts`; Playwright `experiments/rich-browser/editable-ranges-v6.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 3 tests | Rust `crates/breditor-core/tests/rich_skip_items_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_skip_items.rs` (and its research mirror); vitest `skip_items_v6.test.ts` (interchange); the `v6-skip-items` export golden; Playwright `experiments/rich-browser/skip-items-v6.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 11 | Rust `RICH_TABLE_OF_CONTENTS_KIND`, `table_of_contents_entries`, `supports_rich_table_of_contents()`, `RichLocalSession::insert_table_of_contents` / `delete_table_of_contents`; Wasm `insertTableOfContents`, `deleteTableOfContents`, `tableOfContentsVersion()`; shared `insert_table_of_contents`, `delete_table_of_contents`, `table_of_contents_version()`; JavaScript `supportsTableOfContents()`, `tableOfContentsToolbarControls`, `tableOfContentsEntries`, `createTableOfContentsElement`; interchange `nav` (HTML), `TOC` field (DOCX) |
 | Slice 11 tests | Rust `crates/breditor-core/tests/rich_table_of_contents_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_table_of_contents.rs` (and its research mirror); vitest `table_of_contents_v6.test.ts` (interchange); the `v6-table-of-contents` export goldens; Playwright `experiments/rich-browser/table-of-contents-v6.spec.mjs` and `experiments/shared-browser/v6-table-of-contents.spec.mjs` (Chromium, Firefox, WebKit) |

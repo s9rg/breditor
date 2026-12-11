@@ -15,8 +15,8 @@
 //! `max-level` 1–6 checked by validation; its entries are derived, never stored.
 //!
 //! Slice 9 (inline editable exceptions): the native `breditor/editable-range` inline format
-//! with one required `breditor/range-id`; each id marks one contiguous span in one block
-//! and is unique in the document (a sealed V6 rule).
+//! with one required `breditor/range-id` (the content-identity grammar, checked by
+//! validation); a span is each maximal stretch of runs carrying one id.
 //!
 //! Slice 13 (document title): the root's children gain a leading optional group of at
 //! most one `breditor/document-title` plain-text block (persisted type revision 1); its
@@ -115,8 +115,7 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
     spec
 }
 
-/// V6 slice 9: one required range identity (the content-identity grammar, unique per
-/// document, one contiguous span) checked by validation.
+/// V6 slice 9: one required range identity (the content-identity grammar) checked by validation.
 fn editable_range_format() -> InlineFormatSpec {
     use crate::rich_content::editable_range;
     let kind = QualifiedName::from_known_static(editable_range::RICH_EDITABLE_RANGE_FORMAT);
