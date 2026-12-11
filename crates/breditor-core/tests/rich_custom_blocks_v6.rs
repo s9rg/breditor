@@ -94,6 +94,7 @@ fn registry(overrides: Value) -> Result<RichCustomBlockRegistry> {
     record["overrides"] = overrides;
     Ok(RichCustomBlockRegistry::try_from_json(&record.to_string())?)
 }
+#[allow(clippy::needless_pass_by_value)] // Used as `Option::and_then(action)`.
 fn action(error: RichLocalSessionError) -> Option<RichCustomBlockError> {
     match error {
         RichLocalSessionError::Action(RichActionError::CustomBlock(error)) => Some(error),
@@ -194,6 +195,7 @@ fn the_registry_resolves_overrides_and_refuses_invalid_declarations() -> Result 
 }
 
 #[test]
+#[allow(clippy::too_many_lines)] // One scenario: refusals, then each command and its Undo.
 fn authoring_needs_the_registry_and_each_command_is_one_history_group() -> Result {
     let c = context(6)?;
     let quoted = fixture::element("blockquote", "q", vec![fixture::paragraph("qp", "Quote")]);
