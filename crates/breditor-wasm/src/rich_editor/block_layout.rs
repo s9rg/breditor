@@ -78,6 +78,55 @@ impl BreditorRichEditor {
     pub fn embed_version(&self) -> String {
         if self.inner.context().schema().supports_rich_embeds() { "1" } else { "0" }.into()
     }
+    /// String1 selects the rich V6 custom blocks (`insertCustomBlock`, `setCustomBlock`,
+    /// `deleteCustomBlock`, `setCustomBlockRegistry`; slice 15); String0 means unsupported.
+    #[must_use]
+    #[wasm_bindgen(js_name=customBlockVersion)]
+    pub fn custom_block_version(&self) -> String {
+        if self.inner.context().schema().supports_rich_custom_blocks() { "1" } else { "0" }.into()
+    }
+    /// Install (`registryJson`) or clear (`null`) the host's custom block registry; returns the
+    /// resolved manifest JSON (`[]` when cleared). A refused registry leaves the previous one.
+    #[must_use]
+    #[wasm_bindgen(js_name=setCustomBlockRegistry)]
+    pub fn set_custom_block_registry(
+        &mut self,
+        registry_json: Option<String>,
+    ) -> BreditorStringResult {
+        if !self.inner.context().schema().supports_rich_custom_blocks() {
+            return BreditorStringResult::from_error(error::rejected(
+                "breditor_rich.custom_block_profile",
+            ));
+        }
+        let Some(input) = registry_json else {
+            self.inner.set_custom_block_registry(None);
+            return BreditorStringResult::from_value("[]".to_owned());
+        };
+        match breditor_core::rich_content::RichCustomBlockRegistry::try_from_json(&input) {
+            Ok(registry) => {
+                let manifest = registry.manifest_json().to_string();
+                self.inner.set_custom_block_registry(Some(registry));
+                BreditorStringResult::from_value(manifest)
+            }
+            Err(_) => BreditorStringResult::from_error(error::rejected(
+                "breditor_rich.custom_block_registry",
+            )),
+        }
+    }
+    /// The stored value `{kind, revision, attributes, fallback?}` of custom block `block`.
+    #[must_use]
+    #[wasm_bindgen(js_name=customBlockJson)]
+    pub fn custom_block_json(&self, block: &str) -> BreditorStringResult {
+        let value = breditor_core::rich_content::BlockId::try_new(block)
+            .ok()
+            .and_then(|block| self.inner.state().document().custom_block(&block).ok());
+        match value {
+            Some(value) => BreditorStringResult::from_value(value.to_json().to_string()),
+            None => BreditorStringResult::from_error(error::rejected(
+                "breditor_rich.custom_block_target",
+            )),
+        }
+    }
     /// String1 selects rich V6 inline math authoring (`insertInlineMath`, slice 12c); String0
     /// means unsupported.
     #[must_use]

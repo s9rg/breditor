@@ -214,28 +214,13 @@ fn authoring_needs_the_registry_and_each_command_is_one_history_group() -> Resul
     let attributes = object(json!({"tone":"warning","title":"Heads up","level":2,"open":true}));
     // Without a registry, or for an unregistered kind, insertion is refused.
     let refused = a
-        .insert_custom_block(
-            &a.snapshot(),
-            None,
-            &inside,
-            &callout,
-            "acme/callout",
-            &attributes,
-            None,
-        )
+        .insert_custom_block(&a.snapshot(), &inside, &callout, "acme/callout", &attributes, None)
         .err()
         .and_then(action);
     assert_eq!(refused, Some(RichCustomBlockError::Unregistered));
+    a.set_custom_block_registry(Some(full.clone()));
     let refused = a
-        .insert_custom_block(
-            &a.snapshot(),
-            Some(&full),
-            &inside,
-            &callout,
-            "vendor/chart",
-            &Map::new(),
-            None,
-        )
+        .insert_custom_block(&a.snapshot(), &inside, &callout, "vendor/chart", &Map::new(), None)
         .err()
         .and_then(action);
     assert_eq!(refused, Some(RichCustomBlockError::Unregistered));
@@ -252,7 +237,6 @@ fn authoring_needs_the_registry_and_each_command_is_one_history_group() -> Resul
         let refused = a
             .insert_custom_block(
                 &a.snapshot(),
-                Some(&full),
                 &inside,
                 &callout,
                 "acme/callout",
@@ -266,7 +250,6 @@ fn authoring_needs_the_registry_and_each_command_is_one_history_group() -> Resul
     assert_eq!(a.undo_depth(), 0);
     a.insert_custom_block(
         &a.snapshot(),
-        Some(&full),
         &inside,
         &callout,
         "acme/callout",
@@ -283,21 +266,15 @@ fn authoring_needs_the_registry_and_each_command_is_one_history_group() -> Resul
     );
     // An option override narrows what new commands may write…
     let narrowed = registry(json!({"acme/callout":{"tones":["info"]}}))?;
+    a.set_custom_block_registry(Some(narrowed));
     let refused = a
-        .set_custom_block(
-            &a.snapshot(),
-            Some(&narrowed),
-            &callout,
-            &object(json!({"tone":"danger"})),
-            None,
-        )
+        .set_custom_block(&a.snapshot(), &callout, &object(json!({"tone":"danger"})), None)
         .err()
         .and_then(action);
     assert_eq!(refused, Some(RichCustomBlockError::Attributes));
     // …but the stored "warning" stays valid, and a body-only change keeps the narrowed set.
     a.set_custom_block(
         &a.snapshot(),
-        Some(&narrowed),
         &callout,
         &object(json!({"tone":"info","body":"line one\nline two"})),
         None,
@@ -308,20 +285,19 @@ fn authoring_needs_the_registry_and_each_command_is_one_history_group() -> Resul
     b.undo(&b.snapshot())?;
     assert_eq!(encode(&c, b.state().document())?, stored);
     // A block stored at another revision, or of an unknown kind, is preserved but not editable.
+    a.set_custom_block_registry(Some(full.clone()));
     let old = BlockId::try_new("old")?;
     let refused = a
-        .set_custom_block(&a.snapshot(), Some(&full), &old, &object(json!({"tone":"info"})), None)
+        .set_custom_block(&a.snapshot(), &old, &object(json!({"tone":"info"})), None)
         .err()
         .and_then(action);
     assert_eq!(refused, Some(RichCustomBlockError::Revision));
     let unknown = BlockId::try_new("unknown")?;
-    let refused = a
-        .set_custom_block(&a.snapshot(), Some(&full), &unknown, &Map::new(), None)
-        .err()
-        .and_then(action);
+    let refused =
+        a.set_custom_block(&a.snapshot(), &unknown, &Map::new(), None).err().and_then(action);
     assert_eq!(refused, Some(RichCustomBlockError::Unregistered));
     let refused = a
-        .set_custom_block(&a.snapshot(), Some(&full), &BlockId::try_new("p")?, &attributes, None)
+        .set_custom_block(&a.snapshot(), &BlockId::try_new("p")?, &attributes, None)
         .err()
         .and_then(action);
     assert_eq!(refused, Some(RichCustomBlockError::Target));
@@ -339,11 +315,11 @@ fn authoring_needs_the_registry_and_each_command_is_one_history_group() -> Resul
         Some(caret("p")?),
         HistoryCapacity::default(),
     )?;
+    old_owner.set_custom_block_registry(Some(full.clone()));
     let position = RichFlowPosition::new(RichFlowParent::Document, Some(BlockId::try_new("p")?));
     let refused = old_owner
         .insert_custom_block(
             &old_owner.snapshot(),
-            Some(&full),
             &position,
             &callout,
             "acme/callout",

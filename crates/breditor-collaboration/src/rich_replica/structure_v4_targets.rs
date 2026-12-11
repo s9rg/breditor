@@ -77,6 +77,29 @@ pub(super) fn validate(
             }
             require(&value.block, "breditor/embed")?;
         }
+        Command::InsertCustomBlock(value) => {
+            if !protocol.document_title() {
+                return Err(Error::Contract("shared custom block requires model 16"));
+            }
+            if let Some(parent) = &value.parent {
+                kind(parent)?;
+            }
+            if let Some(before) = &value.before {
+                kind(before)?;
+            }
+        }
+        Command::SetCustomBlock(value) => {
+            if !protocol.document_title() {
+                return Err(Error::Contract("shared custom block requires model 16"));
+            }
+            require(&value.block, "breditor/custom-block")?;
+        }
+        Command::DeleteCustomBlock(value) => {
+            if !protocol.document_title() {
+                return Err(Error::Contract("shared custom block requires model 16"));
+            }
+            require(&value.block, "breditor/custom-block")?;
+        }
         Command::DeleteTableOfContents(value) => {
             if !protocol.document_title() {
                 return Err(Error::Contract("shared contents block requires model 16"));

@@ -120,6 +120,7 @@ mod selection_formats;
 mod session;
 mod set_pending_formats;
 mod set_read_only;
+mod set_custom_block_registry;
 mod set_restricted_editing;
 mod set_selection;
 mod split_with_autolink;

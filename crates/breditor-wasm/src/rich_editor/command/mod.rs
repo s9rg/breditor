@@ -25,6 +25,7 @@ mod document_title;
 mod drafts;
 mod drop_general_text;
 mod drop_text;
+mod custom_block;
 mod embed;
 mod exit_code_block;
 mod exit_task_item;
@@ -209,6 +210,9 @@ enum CommandTag {
     InsertEmbed,
     SetEmbed,
     DeleteEmbed,
+    InsertCustomBlock,
+    SetCustomBlock,
+    DeleteCustomBlock,
     SetBookmark,
     RenameBookmark,
     OutdentListItems,

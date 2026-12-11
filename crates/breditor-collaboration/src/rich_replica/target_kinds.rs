@@ -103,6 +103,14 @@ impl TargetKinds {
             }
             Command::InsertPageBreak(value) => self.insert(&value.block, "breditor/page-break")?,
             Command::InsertEmbed(value) => self.insert(&value.block, "breditor/embed")?,
+            Command::InsertCustomBlock(value) => {
+                self.insert(&value.block, "breditor/custom-block")?;
+            }
+            Command::DeleteCustomBlock(value) => {
+                if let Some(paragraph) = &value.paragraph {
+                    self.insert(paragraph, "breditor/paragraph")?;
+                }
+            }
             Command::DeleteEmbed(value) => {
                 if let Some(paragraph) = &value.paragraph {
                     self.insert(paragraph, "breditor/paragraph")?;

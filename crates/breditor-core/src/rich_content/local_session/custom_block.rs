@@ -1,6 +1,7 @@
 //! V6 custom blocks (slice 15) through the exclusive local owner.
 //!
-//! Every authoring command takes the host's [`RichCustomBlockRegistry`]: inserting needs a
+//! Authoring reads the host's [`RichCustomBlockRegistry`] installed on the owner (live policy,
+//! never document, history or checkpoint data): inserting needs a
 //! registered kind and attributes that match its schema and resolved options; setting needs the
 //! block's kind registered at its stored revision; deleting needs neither, so a block of an
 //! unknown kind can always be removed. Each is one history group with an exact inverse.
@@ -18,6 +19,18 @@ use crate::{
 };
 
 impl RichLocalSession {
+    /// Install or clear the host's custom block registry. It only gates authoring commands; it
+    /// never changes what the owner admits, stores or reports.
+    pub fn set_custom_block_registry(&mut self, registry: Option<RichCustomBlockRegistry>) {
+        self.custom_blocks = registry.map(std::sync::Arc::new);
+    }
+
+    /// The installed custom block registry, if any.
+    #[must_use]
+    pub fn custom_block_registry(&self) -> Option<&RichCustomBlockRegistry> {
+        self.custom_blocks.as_deref()
+    }
+
     /// Insert one registered custom block at an explicit admitted flow position.
     /// # Errors
     /// Refuses a stale observation, a read-only or pre-V6 owner, an unregistered kind,
@@ -25,7 +38,6 @@ impl RichLocalSession {
     pub fn insert_custom_block(
         &mut self,
         snapshot: &RichLocalSnapshot,
-        registry: Option<&RichCustomBlockRegistry>,
         position: &RichFlowPosition,
         block: &BlockId,
         kind: &str,
@@ -35,7 +47,10 @@ impl RichLocalSession {
         self.check(snapshot)?;
         self.require_writable()?;
         self.require_custom_blocks()?;
-        let registry = registry.ok_or(RichActionError::from(RichCustomBlockError::Unregistered))?;
+        let registry = self
+            .custom_blocks
+            .clone()
+            .ok_or(RichActionError::from(RichCustomBlockError::Unregistered))?;
         let value = registry.admit(kind, attributes, fallback).map_err(RichActionError::from)?;
         let draft = RichBlockDraft::custom_block(block, &value).map_err(RichActionError::from)?;
         let action = InsertBlocks::capture(&self.state.document, position, vec![draft])?;
@@ -50,7 +65,6 @@ impl RichLocalSession {
     pub fn set_custom_block(
         &mut self,
         snapshot: &RichLocalSnapshot,
-        registry: Option<&RichCustomBlockRegistry>,
         block: &BlockId,
         attributes: &serde_json::Map<String, serde_json::Value>,
         fallback: Option<&str>,
@@ -59,7 +73,10 @@ impl RichLocalSession {
         self.require_writable()?;
         self.require_custom_blocks()?;
         let stored = self.state.document.custom_block(block).map_err(RichActionError::from)?;
-        let registry = registry.ok_or(RichActionError::from(RichCustomBlockError::Unregistered))?;
+        let registry = self
+            .custom_blocks
+            .clone()
+            .ok_or(RichActionError::from(RichCustomBlockError::Unregistered))?;
         registry.editable(&stored).map_err(RichActionError::from)?;
         let value =
             registry.admit(stored.kind(), attributes, fallback).map_err(RichActionError::from)?;

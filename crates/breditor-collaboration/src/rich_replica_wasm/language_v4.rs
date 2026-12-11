@@ -79,6 +79,23 @@ impl RichReplicaProbe {
     pub fn embed_version(&self) -> String {
         if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
     }
+    /// "1" only for an explicit shared V6 owner (model 16): custom blocks
+    /// (`insert_custom_block`, `set_custom_block` / `delete_custom_block` in the command batch,
+    /// with `set_custom_block_registry`; slice 15).
+    #[must_use]
+    pub fn custom_block_version(&self) -> String {
+        if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
+    }
+    /// Install (`registryJson`) or clear (`null`) the host custom block registry; returns the
+    /// resolved manifest JSON. Host policy only: never replicated or checkpointed.
+    /// # Errors
+    /// A non-V6 owner or an invalid registry record; the previous registry stays.
+    pub fn set_custom_block_registry(
+        &mut self,
+        registry_json: Option<String>,
+    ) -> Result<String, JsValue> {
+        self.inner.set_custom_block_registry_json(registry_json.as_deref()).map_err(super::error)
+    }
     /// "1" only for an explicit shared V6 owner (model 16): inline math authoring
     /// (`insert_inline_math`, slice 12c).
     #[must_use]
