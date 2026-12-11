@@ -107,6 +107,7 @@ impl Checkpoint {
             discussions: super::super::recovered_discussion::Discussions::default(),
             versions: None,
             suggestions: None,
+            root_set_manifest: self.root_set_manifest.map(|v| v.restore(records)).transpose()?,
             seed_writer_through: self.seed_writer_through,
             native_history_boundaries: BTreeMap::new(),
         };

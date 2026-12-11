@@ -210,6 +210,7 @@ pub(super) struct Host {
     discussion_operations: Arc<Semaphore>,
     discussion_publications: Arc<Semaphore>,
     suggestions_changed: watch::Sender<u64>,
+    root_set_manifest_changed: watch::Sender<u64>,
     generation_custody: Option<Arc<crate::room::GenerationOperationCustody>>,
     generation_serving:
         Arc<std::sync::OnceLock<generation_recovery::NativeGenerationServingCustody>>,
@@ -319,6 +320,9 @@ impl Host {
     pub fn notify_document_suggestions(&self) {
         self.suggestions_changed.send_modify(|n| *n = n.wrapping_add(1));
     }
+    pub fn notify_root_set_manifest(&self) {
+        self.root_set_manifest_changed.send_modify(|n| *n = n.wrapping_add(1));
+    }
 }
 
 /// Build an authenticated, exact-Origin, bounded reference room router.
@@ -404,6 +408,7 @@ fn create_shared_host(
     let (review_changed, _) = watch::channel(0);
     let (versions_changed, _) = watch::channel(0);
     let (suggestions_changed, _) = watch::channel(0);
+    let (root_set_manifest_changed, _) = watch::channel(0);
     Host {
         room: Arc::new(Mutex::new(room)),
         authentication,
@@ -427,6 +432,7 @@ fn create_shared_host(
         discussion_operations: Arc::new(Semaphore::new(2)),
         discussion_publications: Arc::new(Semaphore::new(2)),
         suggestions_changed,
+        root_set_manifest_changed,
         generation_custody: None,
         generation_serving: Arc::new(std::sync::OnceLock::new()),
         publication_connections: None,

@@ -292,11 +292,19 @@ replicated. `crates/breditor-collaboration/tests/rich_typing_history_contracts.r
 proves the probe (new group, joined typing, peers ignored, Undo/Redo moves) and
 `packages/breditor-editor/tests/shared_root_set_history.test.ts` the journal.
 
-**Still deferred: the set manifest (step 3).** Root membership, order and
-attributes need a replicated contract (wire format, relay validation, archive
-inclusion) that the shared crate does not provide yet. Until it lands, a shared
-multi-root editor is N shared rooms with one common Undo order, whose
-membership the host keeps.
+**Implemented on the relay: the set manifest (step 3).** Decided 2026-12-11:
+the manifest is a relay-owned typed record, not a document convention in a
+manifest room. One room of the set hosts it (`rootSetManifestV1`, see
+[Root-set manifest](ROOT_SET_MANIFEST.md)). The owner enables it, editors
+apply `add`, `remove`, `move` and `setAttributes`, and readers read it and
+receive pushes. Membership is add-wins, and order and metadata are
+last-writer-wins by relay order. Removed roots stay detached with their
+metadata. Limits match the local root set, and the manifest is in the log,
+checkpoints and archives.
+
+**Still to do: the client.** No browser package calls the manifest requests
+yet. Until a client mounts and unmounts roots from the manifest, the host keeps
+a shared set's membership.
 
 ## Not done
 

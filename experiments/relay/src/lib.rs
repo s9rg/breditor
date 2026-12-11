@@ -78,6 +78,11 @@ pub use room::{
     RoomParticipantInventoryMetadata, VerifiedRecoveryRegistrations,
 };
 pub use room::{
+    MAX_ROOT_SET_MANIFEST_BYTES, MAX_ROOT_SET_MANIFEST_ENTRIES, MAX_ROOT_SET_MANIFEST_LIVE_ROOTS,
+    MAX_ROOT_SET_MANIFEST_OPERATION_BYTES, RootSetManifest, RootSetManifestAdmission,
+    RootSetManifestDescriptor, RootSetManifestOperation, RootSetManifestRoot,
+};
+pub use room::{
     MAX_SERVER_ASSET_REFERENCE_BYTES, MAX_SERVER_ASSET_REFERENCE_PAIRS,
     ServerAssetReferenceOutcome, ServerAssetReferencePending, ServerAssetReferenceSource,
     ServerLogGenerationRetainedAssetReferences, ServerRelaySegmentAssetReferences,
