@@ -6,6 +6,11 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- `SharedRootSetManifestClient` follows a shared multi-root set's relay
+  manifest: it reports live and detached roots, labels, attributes and whether
+  you may edit them, and adds, removes, moves and relabels roots. An older relay
+  is reported as `unsupported`.
+  [Root-set manifest](docs/ROOT_SET_MANIFEST.md#browser-client)
 - The reference relay replicates a shared multi-root set's membership through a
   root-set manifest record (capability `rootSetManifestV1`). The owner enables
   it, editors add, remove, move and relabel roots, and readers read it and get

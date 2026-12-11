@@ -93,6 +93,40 @@ Refusals use the closed relay codes: `permission_denied` for a role refusal and
 `invalid_request` for limits, bindings, unknown roots and a missing capability.
 Payloads never name a principal, writer or role, and such fields are refused.
 
+## Browser client
+
+`SharedRootSetManifestClient` (`@breditor/collaboration`) follows one hosted
+manifest over its own socket:
+
+```ts
+const manifest = new SharedRootSetManifestClient({
+  endpoint: hostingRoomSocketUrl,
+  principal,
+  getToken,
+  writerTransport: "atomic-v2", // must match the hosting room
+});
+manifest.subscribe(() => mountRoots(manifest.state().manifest));
+await manifest.add("sidebar", { label: "Sidebar" }); // after the last live root
+await manifest.remove("sidebar"); // names the add this client saw
+```
+
+- `state()` returns `{status, manifest, canEdit, error}`. `manifest` is `null`
+  until connected and while the room hosts none. Pushes keep it current.
+- `enable(set)` (owner), `read()`, `apply(operation)`, and the helpers `add`,
+  `remove`, `move` and `setAttributes` all send the current binding. Their
+  result is `{applied, manifest}`.
+- Every manifest received is validated strictly (`rootSetManifest()`): format,
+  ids, label and attribute bounds, root counts, and no root both live and
+  detached. A violation is a `protocol_error`.
+- Transient losses reconnect with backoff, and a permission refusal stops with
+  status `denied`. If a relay closes the authenticating handshake twice in a
+  row, which is how an older relay answers the unknown capability, the client
+  stops with status `unsupported` (`root_set_manifest_unsupported`) instead of
+  guessing membership.
+- The client owns no document, writer or history. The host mounts and unmounts
+  each root's room from `state().manifest`, and `SharedRootSetHistory` keeps
+  the common Undo order across those rooms.
+
 ## Durability, checkpoints and archives
 
 - Log records: `enableRootSetManifestV1 {actor, binding, set}` and
@@ -136,3 +170,9 @@ Payloads never name a principal, writer or role, and such fields are refused.
   over real sockets, it checks capability negotiation, owner-only activation,
   pushes to every subscriber, editor apply, reader refusal, forged payload
   authority, limits, and durability across a server restart.
+- `packages/breditor-editor/tests/shared_root_set_manifest.test.ts`: the client
+  checks the requested capabilities and pushes, sends the binding and the
+  observed add, and appends by default. It also covers a room without a
+  manifest, the owner enabling one, strict manifest validation, reconnect after
+  a loss, an older relay reported as `unsupported`, permission and capability
+  refusals, and that only the manifest channel admits manifest pushes.
