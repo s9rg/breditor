@@ -6,6 +6,9 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Keep one Undo/Redo order across the rooms of a shared multi-root set:
+  `SharedRootSetHistory` over the new shared history probe (`historyProbe()`).
+  [Multiple roots](docs/MULTIPLE_ROOTS.md#shared-collaboration-specified-deferred)
 - Advanced list structure is qualified for keyboard and assistive technology in
   Chromium, Firefox and WebKit. The documents tested contain a multi-block
   item, a skip item and legal numbering. axe finds no WCAG 2.2 A/AA violation,

@@ -905,6 +905,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - SharedGenerationSourceRecordKind
 - SharedGenerationSourceSelection
 - SharedHistoryPolicy
+- SharedHistoryProbe
 - SharedHistoryUsage
 - SharedImageLinkIntent
 - SharedImageResizeRequest
@@ -1249,6 +1250,11 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - SharedRoomReplayEntry
 - SharedRoomReplayError
 - SharedRoomReplayOptions
+- SharedRootHistoryCore
+- SharedRootSetHistory
+- SharedRootSetHistoryEntry
+- SharedRootSetHistoryOptions
+- SharedRootSetHistoryState
 - SharedRustArchiveDigest
 - SharedRustOwner
 - SharedRustProfile
@@ -11854,6 +11860,17 @@ type SharedGenerationSourceSelection<P extends SharedSelectionPolicy = SharedSel
 type SharedHistoryPolicy = "explicit" | "typing-v1";
 ```
 
+### SharedHistoryProbe
+
+```ts
+interface SharedHistoryProbe {
+    readonly undoTop: string | null;
+    readonly redoTop: string | null;
+    readonly undoDepth: number;
+    readonly redoDepth: number;
+}
+```
+
 ### SharedHistoryUsage
 
 ```ts
@@ -15799,6 +15816,8 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     projectClipboardText(selection: Extract<RichSelection, {
         kind: "text";
     }>, clipboardJson: string, revision?: string): RichClipboardTextProjection | null;
+    supportsHistoryProbe(): boolean;
+    historyProbe(): SharedHistoryProbe;
     undo(revision?: string): boolean;
     redo(revision?: string): boolean;
     receiveFrame(frame: string, options?: SharedRemoteOptions): Promise<boolean>;
@@ -16556,6 +16575,65 @@ interface SharedRoomReplayOptions {
 }
 ```
 
+### SharedRootHistoryCore
+
+```ts
+interface SharedRootHistoryCore {
+    subscribe(listener: (event: SharedPublication<SharedSelectionPolicy>) => void): () => void;
+    historyProbe(): SharedHistoryProbe;
+    undo(revision?: string): boolean;
+    redo(revision?: string): boolean;
+}
+```
+
+### SharedRootSetHistory
+
+```ts
+class SharedRootSetHistory {
+    #private;
+    constructor(roots?: readonly Readonly<{
+        id: string;
+        core: SharedRootHistoryCore;
+    }>[], options?: SharedRootSetHistoryOptions);
+    add(id: string, core: SharedRootHistoryCore): void;
+    remove(id: string): void;
+    canUndo(): boolean;
+    canRedo(): boolean;
+    undo(): boolean;
+    redo(): boolean;
+    state(): SharedRootSetHistoryState;
+    subscribe(listener: () => void): () => void;
+    dispose(): void;
+}
+```
+
+### SharedRootSetHistoryEntry
+
+```ts
+interface SharedRootSetHistoryEntry {
+    readonly root: string;
+    readonly key: string;
+}
+```
+
+### SharedRootSetHistoryOptions
+
+```ts
+interface SharedRootSetHistoryOptions {
+    readonly maxEntries?: number;
+}
+```
+
+### SharedRootSetHistoryState
+
+```ts
+interface SharedRootSetHistoryState {
+    readonly undo: readonly SharedRootSetHistoryEntry[];
+    readonly redo: readonly SharedRootSetHistoryEntry[];
+    readonly roots: readonly string[];
+}
+```
+
 ### SharedRustArchiveDigest
 
 ```ts
@@ -16656,6 +16734,8 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     read_only_version?(): string;
     set_read_only?(observation: unknown, value: boolean): boolean;
     restricted_editing_version?(): string;
+    history_probe_version?(): string;
+    history_probe_json?(): string;
     set_restricted_editing?(observation: unknown, policyJson: string): boolean;
     navigate_restricted_region?(observation: unknown, forward: boolean): boolean;
     initial_read_only_version?(): string;
