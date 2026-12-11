@@ -4,6 +4,7 @@
  * clock, randomness or environment value is read. Every source feature without a faithful DOCX
  * representation reports an aggregated loss code; nothing is silently dropped.
  */
+import {isSkipItem} from "../skip_item.js";
 import {fail,limits} from "../budget.js";
 import {bulletMarkers} from "../bullet_markers.js";
 import {safeUrl} from "../safe_url.js";
@@ -444,6 +445,12 @@ export class DocxWriter {
         if(checked)id=done??=this.#num("taskDone",level,null);else id=open??=this.#num("taskOpen",level,null);
       }
       const itemCtx:Ctx={...ctx,listLevel,item:{num:{numId:id!,level}},legal:chain};
+      // A rich V6 skip item writes no paragraph of its own, so the deeper item's `w:ilvl` jumps.
+      // Word does not count the missing paragraph: later ordinals of an ordered list shift.
+      if(isSkipItem(item)){
+        if(node.type==="breditor/ordered-list"&&index<node.children.length-1)this.losses.add("list-numbering");
+        out+=this.blocks(item.children,{...itemCtx,item:null},depth+2);continue;
+      }
       out+=this.blocks(item.children,itemCtx,depth+2)+this.#flushMarker(itemCtx);
     }
     return out;

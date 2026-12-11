@@ -1,10 +1,11 @@
 //! One independently selected server log/raster cut and explicit durable recovery barrier.
 //! Client journals, participant inventory, live account/provider authority and activation stay separate.
+use crate::fork_barrier::LockedFile;
 use crate::{
     Room, RoomBackup,
     assets::{AssetStore, AssetStoreBackup},
 };
-use std::{fs::File, path::PathBuf};
+use std::path::PathBuf;
 mod admission;
 mod capture;
 mod files;
@@ -38,7 +39,7 @@ pub struct ServerRoomBackup {
 /// Drop releases the lock without deleting files; resume explicitly with the same trusted archive.
 pub struct ServerRoomRecovery {
     root: PathBuf,
-    lock: File,
+    lock: LockedFile,
     marker: types::Marker,
 }
 
@@ -48,7 +49,7 @@ pub struct RecoveredServerRoom {
     room: Room,
     assets: AssetStore,
     root: PathBuf,
-    lock: File,
+    lock: LockedFile,
 }
 
 impl RecoveredServerRoom {

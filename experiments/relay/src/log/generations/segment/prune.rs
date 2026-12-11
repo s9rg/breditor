@@ -1,5 +1,6 @@
 //! Retire physical copies only after a checkpoint-backed local handoff has selected a successor.
 use super::{Directory, SegmentSelection, format, held_file};
+use crate::fork_barrier::LockedFile;
 use crate::{
     Error, Result,
     log::{
@@ -13,7 +14,7 @@ use crate::{
 };
 use serde::Serialize;
 use std::{
-    fs::{self, File},
+    fs::{self},
     io,
     path::{Path, PathBuf},
 };
@@ -139,7 +140,7 @@ pub(super) fn prune_closed(
 
 struct SelectedHead {
     path: PathBuf,
-    file: File,
+    file: LockedFile,
     identity: held_file::FileIdentity,
     stamp: held_file::FileStamp,
 }

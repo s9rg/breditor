@@ -152,7 +152,13 @@ impl Copier<'_> {
         if kind == "breditor/table-cell" && children.is_empty() {
             children.push(self.empty()?);
         }
+        // A V6 skip item that still holds only its one list stays a skip item.
+        let skip = super::super::skip_item::is_skip_item(source)
+            && matches!(children.as_slice(), [only] if only.as_element().is_some_and(|n| {
+                matches!(n.kind().as_str(), "breditor/bullet-list" | "breditor/ordered-list")
+            }));
         if matches!(kind, "breditor/list-item" | "breditor/task-item")
+            && !skip
             && children.first().is_none_or(|n| {
                 n.as_element().is_none_or(|n| {
                     !matches!(n.kind().as_str(), "breditor/paragraph" | "breditor/heading")

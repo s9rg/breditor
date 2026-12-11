@@ -1,5 +1,6 @@
 //! No-overwrite retention of exact queue files under one exclusively held directory.
 use super::{RelaySegmentClientUploadPin, UploadSource, check_pins, codec};
+use crate::fork_barrier::LockedFile;
 use crate::{
     Error, Result,
     archive_input::ArchiveInput,
@@ -122,7 +123,7 @@ impl RetainedUploads {
         };
         let path = self.directory.path.join(entry.pin.name());
         let file = File::open(&path)?;
-        entry.open_bytes(file.try_clone()?, &path)?;
+        entry.open_bytes(file.try_clone()?.into(), &path)?;
         self.check()?;
         Ok(Some(file))
     }
@@ -183,7 +184,7 @@ impl RetainedArchive {
     #[cfg(feature = "server")]
     fn copy_to(&self, path: &Path, output: &mut impl std::io::Write) -> Result<()> {
         self.check_path(path)?;
-        let file = self.open_bytes(File::open(path)?, path)?;
+        let file = self.open_bytes(File::open(path)?.into(), path)?;
         if io::copy(&mut file.all().reader(), output)? != self.pin.bytes {
             return Err(Error::Contract("retained upload export truncated"));
         }
@@ -191,7 +192,7 @@ impl RetainedArchive {
         self.check_path(path)
     }
 
-    fn admit(file: File, path: &Path, pin: RelaySegmentClientUploadPin) -> Result<Self> {
+    fn admit(file: LockedFile, path: &Path, pin: RelaySegmentClientUploadPin) -> Result<Self> {
         let metadata = file.metadata()?;
         let retained = Self {
             witness: GenerationFileWitness::of_metadata(&metadata)?,
@@ -216,7 +217,7 @@ impl RetainedArchive {
         Ok(())
     }
 
-    fn open_bytes(&self, file: File, path: &Path) -> Result<ArchiveInput> {
+    fn open_bytes(&self, file: LockedFile, path: &Path) -> Result<ArchiveInput> {
         self.check_metadata(&file.metadata()?)?;
         let file = ArchiveInput::new(file, codec::MAX_FILE)?;
         self.pin.check_file(file.all())?;

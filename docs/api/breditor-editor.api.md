@@ -905,6 +905,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - SharedGenerationSourceRecordKind
 - SharedGenerationSourceSelection
 - SharedHistoryPolicy
+- SharedHistoryProbe
 - SharedHistoryUsage
 - SharedImageLinkIntent
 - SharedImageResizeRequest
@@ -1249,6 +1250,11 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - SharedRoomReplayEntry
 - SharedRoomReplayError
 - SharedRoomReplayOptions
+- SharedRootHistoryCore
+- SharedRootSetHistory
+- SharedRootSetHistoryEntry
+- SharedRootSetHistoryOptions
+- SharedRootSetHistoryState
 - SharedRustArchiveDigest
 - SharedRustOwner
 - SharedRustProfile
@@ -6292,7 +6298,8 @@ type RichCommand = {
     data: {
         commands: readonly RichCommandGroupStep[];
     };
-} | {
+}
+ | {
     kind: "indentListItems";
     data: {
         container: string;
@@ -6302,6 +6309,7 @@ type RichCommand = {
             block: string;
             start: number | null;
         } | null;
+        skipItem?: string;
     };
 } | {
     kind: "outdentListItems";
@@ -6575,12 +6583,14 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsDetails?(): boolean;
     supportsMentions?(): boolean;
     supportsMentionKinds?(): boolean;
+    supportsSkipItems?(): boolean;
     supportsDocumentTitle?(): boolean;
     documentTitle?(): string | null;
     supportsRubyAnnotations?(): boolean;
     supportsFootnotes?(): boolean;
     supportsTriggerComposite?(): boolean;
     supportsCommandGroup?(): boolean;
+    supportsCommandGroupLists?(): boolean;
     supportsTableCaptions?(): boolean;
     supportsPageBreaks?(): boolean;
     supportsTableOfContents?(): boolean;
@@ -10283,7 +10293,8 @@ type SharedCommand = Op<"paste_flow_at_text", {
 }> | Op<"set_list_kind", {
     container: string;
     style: ListStyle;
-}> | Op<"indent_list_items", {
+}>
+ | Op<"indent_list_items", {
     container: string;
     first: string;
     last: string;
@@ -10291,6 +10302,7 @@ type SharedCommand = Op<"paste_flow_at_text", {
         block: string;
         style: ListStyle;
     } | null;
+    skip_item?: string;
 }> | Op<"outdent_list_items", {
     container: string;
     first: string;
@@ -11846,6 +11858,17 @@ type SharedGenerationSourceSelection<P extends SharedSelectionPolicy = SharedSel
 
 ```ts
 type SharedHistoryPolicy = "explicit" | "typing-v1";
+```
+
+### SharedHistoryProbe
+
+```ts
+interface SharedHistoryProbe {
+    readonly undoTop: string | null;
+    readonly redoTop: string | null;
+    readonly undoDepth: number;
+    readonly redoDepth: number;
+}
 ```
 
 ### SharedHistoryUsage
@@ -15707,6 +15730,7 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsTextLanguage(): boolean;
     supportsMentions(): boolean;
     supportsMentionKinds(): boolean;
+    supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
     documentTitle(): string | null;
     supportsRubyAnnotations(): boolean;
@@ -15792,6 +15816,8 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     projectClipboardText(selection: Extract<RichSelection, {
         kind: "text";
     }>, clipboardJson: string, revision?: string): RichClipboardTextProjection | null;
+    supportsHistoryProbe(): boolean;
+    historyProbe(): SharedHistoryProbe;
     undo(revision?: string): boolean;
     redo(revision?: string): boolean;
     receiveFrame(frame: string, options?: SharedRemoteOptions): Promise<boolean>;
@@ -16549,6 +16575,65 @@ interface SharedRoomReplayOptions {
 }
 ```
 
+### SharedRootHistoryCore
+
+```ts
+interface SharedRootHistoryCore {
+    subscribe(listener: (event: SharedPublication<SharedSelectionPolicy>) => void): () => void;
+    historyProbe(): SharedHistoryProbe;
+    undo(revision?: string): boolean;
+    redo(revision?: string): boolean;
+}
+```
+
+### SharedRootSetHistory
+
+```ts
+class SharedRootSetHistory {
+    #private;
+    constructor(roots?: readonly Readonly<{
+        id: string;
+        core: SharedRootHistoryCore;
+    }>[], options?: SharedRootSetHistoryOptions);
+    add(id: string, core: SharedRootHistoryCore): void;
+    remove(id: string): void;
+    canUndo(): boolean;
+    canRedo(): boolean;
+    undo(): boolean;
+    redo(): boolean;
+    state(): SharedRootSetHistoryState;
+    subscribe(listener: () => void): () => void;
+    dispose(): void;
+}
+```
+
+### SharedRootSetHistoryEntry
+
+```ts
+interface SharedRootSetHistoryEntry {
+    readonly root: string;
+    readonly key: string;
+}
+```
+
+### SharedRootSetHistoryOptions
+
+```ts
+interface SharedRootSetHistoryOptions {
+    readonly maxEntries?: number;
+}
+```
+
+### SharedRootSetHistoryState
+
+```ts
+interface SharedRootSetHistoryState {
+    readonly undo: readonly SharedRootSetHistoryEntry[];
+    readonly redo: readonly SharedRootSetHistoryEntry[];
+    readonly roots: readonly string[];
+}
+```
+
 ### SharedRustArchiveDigest
 
 ```ts
@@ -16649,6 +16734,8 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     read_only_version?(): string;
     set_read_only?(observation: unknown, value: boolean): boolean;
     restricted_editing_version?(): string;
+    history_probe_version?(): string;
+    history_probe_json?(): string;
     set_restricted_editing?(observation: unknown, policyJson: string): boolean;
     navigate_restricted_region?(observation: unknown, forward: boolean): boolean;
     initial_read_only_version?(): string;
@@ -16704,6 +16791,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     mention_kind_version?(): string;
     document_title_version?(): string;
     table_of_contents_version?(): string;
+    skip_item_version?(): string;
     text_direction_version?(): string;
     set_details_open?(observation: unknown, block: string, open: boolean): boolean;
     bookmark_index_json?(observation: unknown): string;
@@ -19002,6 +19090,8 @@ interface StaticRenderOptions {
     blockIds?: boolean;
     limits?: StaticRenderLimits;
     pageBreakLabel?: string;
+    tableOfContentsLabel?: string;
+    tableOfContentsEmptyLabel?: string;
     footnoteLabels?: {
         readonly notes?: string;
         readonly reference?: string;
@@ -24944,7 +25034,7 @@ interface RichCheckedImageUrlPolicy extends RichImageUrlFetchPolicy {
 ### RichCommandGroupKind
 
 ```ts
-type RichCommandGroupKind = "replaceTextRange" | "replaceGeneralRangePlainText" | "setInlineFormat" | "changeInlineFormats" | "setHeading" | "insertBlocks" | "replaceBlocks" | "moveBlock";
+type RichCommandGroupKind = "replaceTextRange" | "replaceGeneralRangePlainText" | "setInlineFormat" | "changeInlineFormats" | "setHeading" | "insertBlocks" | "replaceBlocks" | "moveBlock" | "wrapList" | "setListKind";
 ```
 
 ### RichCommandGroupStep
@@ -25076,6 +25166,7 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     view(): RichEditorView<P>;
     supportsTriggerComposite(): boolean;
     supportsMentionKinds(): boolean;
+    supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
     documentTitle(): string | null;
     supportsCommandGroup(): boolean;
@@ -25679,6 +25770,7 @@ interface RichProfileDescriptor {
     listMarkerVersion?: 1;
     mentionKindVersion?: 1;
     documentTitleVersion?: 1;
+    skipItemVersion?: 1;
     textLanguageVersion?: 1;
     imageLinkVersion?: 1;
     detailsVersion?: 1;
@@ -26521,6 +26613,7 @@ type SharedProtocolBinding = {
     mentionKindVersion?: never;
     documentTitleVersion?: never;
     tableOfContentsVersion?: never;
+    skipItemVersion?: never;
     textDirectionVersion?: never;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
@@ -26535,6 +26628,7 @@ type SharedProtocolBinding = {
     mentionKindVersion: 1;
     documentTitleVersion: 1;
     tableOfContentsVersion: 1;
+    skipItemVersion: 1;
     textDirectionVersion: 1;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;

@@ -1,5 +1,6 @@
 //! Independently bounded raw archives and exact oldest-first checkpoint streams.
 use super::backup_files::{copy_file, read_owned};
+use crate::fork_barrier::LockedFile;
 use crate::{
     Error, MAX_SERVER_LOG_GENERATION_BACKUP_BYTES, RelaySegmentBaseFile, RelaySegmentBaseIdentity,
     Result,
@@ -83,7 +84,7 @@ pub(super) fn create(
     directory: &GenerationDirectory,
     count: usize,
     encoding: Encoding,
-) -> Result<File> {
+) -> Result<LockedFile> {
     let count = u32::try_from(count).map_err(|_| Error::Contract("packed lineage count"))?;
     let mut file = directory.create_file(FILE, &[])?;
     file.write_all(encoding.magic())?;

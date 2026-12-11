@@ -1,5 +1,6 @@
 //! Exclusive bounded hash-chained write-ahead log. The file, not a browser acknowledgement,
 //! is the authority for accepted history and account/writer ownership after a process restart.
+use crate::fork_barrier::LockedFile;
 use crate::{Error, Recovery, Result, Role, protocol::Receipt};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -230,7 +231,7 @@ impl Record {
 }
 
 pub(crate) struct Log {
-    file: File,
+    file: LockedFile,
     family: frame::Family,
     next: u64,
     previous: [u8; 32],
@@ -240,7 +241,7 @@ pub(crate) struct Log {
     #[cfg(test)]
     read_only_after_append: Option<std::path::PathBuf>,
 }
-fn lock(file: &File) -> Result<()> {
+fn lock(file: File) -> Result<LockedFile> {
     crate::fork_barrier::try_lock(file)
 }
 fn options() -> OpenOptions {
@@ -263,8 +264,7 @@ impl Log {
         Self::create_in_family(path, event, frame::Family::Original)
     }
     fn create_in_family(path: &Path, event: Event, family: frame::Family) -> Result<Self> {
-        let file = options().create_new(true).open(path)?;
-        lock(&file)?;
+        let file = lock(options().create_new(true).open(path)?)?;
         let mut log = Self {
             file,
             family,
@@ -283,8 +283,7 @@ impl Log {
         Ok(log)
     }
     pub fn open(path: &Path) -> Result<(Self, Vec<Record>, Recovery)> {
-        let mut file = options().open(path)?;
-        lock(&file)?;
+        let mut file = lock(options().open(path)?)?;
         let length = file.metadata()?.len();
         let decoder::DecodedLog { records, bytes, previous, recovery } =
             decoder::read_records(&mut file, length)?;
@@ -335,7 +334,7 @@ impl Log {
     #[cfg(test)]
     pub(crate) fn use_read_only_handle_for_test(&mut self, path: &Path) -> Result<()> {
         // A real OS write failure after native preparation, not a fake acknowledgement or core.
-        self.file = File::open(path)?;
+        self.file = File::open(path)?.into();
         Ok(())
     }
     #[cfg(test)]
@@ -419,7 +418,7 @@ impl Log {
         self.poisoned = false;
         #[cfg(test)]
         if let Some(path) = self.read_only_after_append.take() {
-            self.file = File::open(path)?;
+            self.file = File::open(path)?.into();
         }
         Ok(sequence)
     }
@@ -446,7 +445,7 @@ mod tests {
         )?;
         let before = std::fs::read(&path)?;
         // A real read-only filesystem handle rejects Write without unsafe/fake core admission.
-        log.file = File::open(&path)?;
+        log.file = File::open(&path)?.into();
         assert!(matches!(
             log.append(Event::Grant {
                 actor: "owner".into(),

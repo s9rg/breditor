@@ -23,8 +23,7 @@ impl ServerRoomRecovery {
         {
             return Err(Error::Contract("server recovery directory/lock type"));
         }
-        let lock = files::options().open(root.join(".lock"))?;
-        files::lock(&lock)?;
+        let lock = files::lock(files::options().open(root.join(".lock"))?)?;
         let encoded = files::read_marker(&root.join(".recovery.json"))?;
         let marker: Marker = serde_json::from_slice(&encoded)?;
         if marker.format != "breditor/server-room-recovery"

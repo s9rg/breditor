@@ -33,8 +33,7 @@ impl OperationalServerRoom {
         {
             return Err(Error::Contract("operational directory or lock type"));
         }
-        let lock = files::options().open(root.join(".lock"))?;
-        files::lock(&lock)?;
+        let lock = files::lock(files::options().open(root.join(".lock"))?)?;
         let context = Context::read(&root, &lock, backup)?;
         if context.intent == Intent::Missing {
             return Err(Error::Contract("operational intent absent"));

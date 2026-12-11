@@ -4,6 +4,7 @@ use super::{
     archive::AssetArchive,
     lineage::{Lineage, MAX_RETAINED_ARCHIVE_BYTES},
 };
+use crate::fork_barrier::LockedFile;
 use crate::{
     Error, Result,
     archive_input::ArchiveInput,
@@ -24,7 +25,7 @@ pub(super) struct RetainedArchives {
 }
 
 impl RetainedArchives {
-    pub(super) fn admit(file: File, lineage: &Lineage) -> Result<Self> {
+    pub(super) fn admit(file: impl Into<LockedFile>, lineage: &Lineage) -> Result<Self> {
         lineage.validate()?;
         let input = ArchiveInput::new(file, MAX_RETAINED_ARCHIVE_BYTES)?;
         let sections = lineage.sections(input.all().len())?;

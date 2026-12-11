@@ -129,6 +129,15 @@ impl RichReplicaProbe {
     ) -> Result<bool, JsValue> {
         self.inner.set_read_only_guarded(&observation.inner, read_only).map_err(error)
     }
+    /// Additive commit/join probe capability for host history journals (multi-root editing).
+    #[allow(clippy::unused_self)]
+    pub fn history_probe_version(&self) -> String {
+        "1".to_owned()
+    }
+    /// The newest keys and depths of this writer's own Undo and Redo stacks, as JSON. Pure.
+    pub fn history_probe_json(&self) -> Result<String, JsValue> {
+        serde_json::to_string(&self.inner.history_probe()).map_err(error)
+    }
     /// Additive restricted-editing capability: block-region host policy and `restricted` view field.
     #[allow(clippy::unused_self)]
     pub fn restricted_editing_version(&self) -> String {

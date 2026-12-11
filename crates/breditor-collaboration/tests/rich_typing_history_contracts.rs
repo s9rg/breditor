@@ -606,3 +606,38 @@ fn original_oversized_journal_keeps_its_original_limit_error() -> Result {
     ));
     Ok(())
 }
+
+#[test]
+fn the_history_probe_tells_new_groups_from_joined_typing_and_ignores_peers() -> Result {
+    let (_, mut a, mut b) = setup(1)?;
+    enable(&mut a)?;
+    caret(&mut a, 0)?;
+    let empty = a.history_probe();
+    assert_eq!((empty.undo_top.clone(), empty.undo_depth), (None, 0));
+    typing(&mut a, "a", 1_000)?;
+    let first = a.history_probe();
+    assert!(first.undo_top.is_some());
+    // Typing within the group window joins the open group: same key, same depth.
+    typing(&mut a, "b", 1_100)?;
+    assert_eq!(a.history_probe(), first);
+    // A pause beyond the window starts a new group: a new key.
+    typing(&mut a, "c", 5_000)?;
+    let second = a.history_probe();
+    assert_ne!(second.undo_top, first.undo_top);
+    assert_eq!(second.undo_depth, first.undo_depth + 1);
+    // A peer's edit never appears in this writer's probe.
+    b.receive_frame(&a.update_frame()?)?;
+    b.apply(vec![insert("p", 0, "peer ")])?;
+    a.receive_frame(&b.update_frame()?)?;
+    assert_eq!(a.history_probe(), second);
+    // Undo moves the newest key to Redo; Redo moves it back.
+    assert!(a.undo()?);
+    let undone = a.history_probe();
+    assert_eq!(
+        (undone.undo_top.clone(), undone.redo_top.clone()),
+        (first.undo_top.clone(), second.undo_top.clone())
+    );
+    assert!(a.redo()?);
+    assert_eq!(a.history_probe(), second);
+    Ok(())
+}

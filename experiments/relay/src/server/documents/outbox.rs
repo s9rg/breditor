@@ -21,6 +21,7 @@
 //!
 //! The outbox never reads a clock or entropy: every transition takes `now` (Unix milliseconds) and
 //! a random word from its caller.
+use crate::fork_barrier::LockedFile;
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -146,7 +147,7 @@ struct Storage {
     bytes: u64,
     /// A write or sync failed: the file's tail is uncertain, so the next mutation compacts.
     uncertain: bool,
-    _lock: File,
+    _lock: LockedFile,
 }
 
 /// What an endpoint worker should do next.
@@ -327,9 +328,10 @@ impl Outbox {
             Err(e) => return Err(e.into()),
         }
         regular_or_absent(&directory.join(LOCK))?;
-        let lock = private(OpenOptions::new().read(true).write(true).create(true))
-            .open(directory.join(LOCK))?;
-        crate::fork_barrier::try_lock(&lock)?;
+        let lock = crate::fork_barrier::try_lock(
+            private(OpenOptions::new().read(true).write(true).create(true))
+                .open(directory.join(LOCK))?,
+        )?;
         let stage = directory.join(COMPACTING);
         if regular_or_absent(&stage)? {
             // Never renamed into place, so it was never acknowledged state.

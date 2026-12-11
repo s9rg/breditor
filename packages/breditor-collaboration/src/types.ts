@@ -78,7 +78,8 @@ export type SharedCommand=
  |Op<"wrap_list",{first:string;last:string;container:string;items:readonly string[];style:ListStyle}>
  |Op<"unwrap_list",{container:string}>
  |Op<"set_list_kind",{container:string;style:ListStyle}>
- |Op<"indent_list_items",{container:string;first:string;last:string;new_nested:{block:string;style:ListStyle}|null}>
+ /** `skip_item` (rich V6, model 16): indent a run starting at the list's first item into `new_nested` inside this fresh skip item. */
+ |Op<"indent_list_items",{container:string;first:string;last:string;new_nested:{block:string;style:ListStyle}|null;skip_item?:string}>
  |Op<"outdent_list_items",{container:string;first:string;last:string;fresh_tail:string|null}>
  |Op<"split_list_item",{block:string;offset:number;new_item:string;right:string;right_heading:number|null}>
  |Op<"join_list_items",{container:string;left:string;right:string;blocks?:true}>
@@ -178,6 +179,8 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  read_only_version?():string;
  set_read_only?(observation:unknown,value:boolean):boolean;
  restricted_editing_version?():string;
+ history_probe_version?():string;
+ history_probe_json?():string;
  set_restricted_editing?(observation:unknown,policyJson:string):boolean;
  navigate_restricted_region?(observation:unknown,forward:boolean):boolean;
  /** One-shot fresh host policy before either observation family is issued. Not persisted. */
@@ -236,7 +239,7 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  change_selection_case?(observation:unknown,input:string):boolean;
  insert_mention?(observation:unknown,input:string):boolean;
  set_image_link?(observation:unknown,input:string):boolean;
- v4_block_fields_version?():string;list_marker_version?():string;mention_kind_version?():string;document_title_version?():string;table_of_contents_version?():string;text_direction_version?():string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
+ v4_block_fields_version?():string;list_marker_version?():string;mention_kind_version?():string;document_title_version?():string;table_of_contents_version?():string;skip_item_version?():string;text_direction_version?():string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
  block_layout_state_json?(observation:unknown):string;
  change_selection_layout?(observation:unknown,input:string):boolean;
  typing_history_version?():string;
@@ -276,6 +279,8 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  receive_frame(frame:string):void;update_frame():string;checkpoint():string;free():void;
 }
 export interface SharedPublication<P extends SharedSelectionPolicy="original"> {source:"local"|"remote";view:SharedEditorView<P>}
+/** This writer's own newest Undo/Redo group keys and depths (peers' groups never appear). */
+export interface SharedHistoryProbe {readonly undoTop:string|null;readonly redoTop:string|null;readonly undoDepth:number;readonly redoDepth:number}
 export interface SharedEditorOptions<P extends SharedSelectionPolicy="original"> {selectionEditing?:P;maxPendingFrames?:number;maxPendingBytes?:number;onError?:(error:unknown)=>void;
  /** A live host policy applied before the owner is returned or persisted. */
  initialRestrictedEditing?:RichRestrictedPolicy;

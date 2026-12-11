@@ -1,3 +1,4 @@
+import {isSkipItem} from "./skip_item.js";
 import MarkdownIt,{type Token} from "markdown-it";
 import {Budget,bytes,fail,failLimit,limits,sourceWithinBudget} from "./budget.js";
 import {HtmlExport,imageLink} from "./html_export.js";
@@ -466,7 +467,7 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
       // `decimal-leading-zero` writes zero-padded `01.` markers; explicit item ordinals, stored bullet markers and
       // stored legal numbering have no Markdown form and keep HTML.
       const padded=ordered&&property(n,"list-style")===6;
-      if(ordered&&(property(n,"list-reversed")!==undefined||property(n,"list-legal")!==undefined||property(n,"list-style")!==undefined&&property(n,"list-style")!==1&&!padded||n.children.some(item=>item.kind==="element"&&property(item,"list-item-value")!==undefined))||!ordered&&property(n,"bullet-style")!==undefined)return fallback();
+      if(ordered&&(property(n,"list-reversed")!==undefined||property(n,"list-legal")!==undefined||property(n,"list-style")!==undefined&&property(n,"list-style")!==1&&!padded||n.children.some(item=>item.kind==="element"&&property(item,"list-item-value")!==undefined))||!ordered&&property(n,"bullet-style")!==undefined||n.children.some(isSkipItem))return fallback();
       return n.children.map((item,i)=>{
         if(item.kind!=="element")fail("native-admission");
         const checked=property(item,"checked")===true,head=item.children[0],task=n.type==="breditor/task-list";

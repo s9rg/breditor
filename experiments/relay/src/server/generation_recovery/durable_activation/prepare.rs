@@ -150,8 +150,8 @@ impl PreparedLogGenerationRecoveryHost {
                                 "native checkpoint current archive differs",
                             ));
                         }
-                        let backup = ServerLogGenerationRoomBackupFile::open(
-                            file.try_clone()?,
+                        let backup = ServerLogGenerationRoomBackupFile::open_held(
+                            file.share()?,
                             &current.server,
                         )?;
                         backup.check_archive_ancestor(source.source_backup())?;
