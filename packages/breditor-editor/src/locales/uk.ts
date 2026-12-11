@@ -28,7 +28,7 @@ const strings:UiStrings={
  pasteLoss:"Текст вставлено в {target}; втрата форматування: {losses}.",
  controlApply:"Застосувати: {label}",
  controlPanel:"Форматування: {label}",
- controlMixedHint:"Різні значення: застосування замінить цей формат повністю.",
+ controlMixedHint:"Різні значення: застосування замінить цей формат повністю.",controlPreview:"Попередній перегляд: {label}",
  fieldChoose:"Виберіть…",
  fieldMixed:"Різні",
  fieldMixedChoose:"Різні — виберіть…",

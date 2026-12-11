@@ -8927,6 +8927,7 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly controlApply: string;
     readonly controlPanel: string;
     readonly controlMixedHint: string;
+    readonly controlPreview: string;
     readonly fieldChoose: string;
     readonly fieldMixed: string;
     readonly fieldMixedChoose: string;
@@ -19032,6 +19033,7 @@ interface SharedToolbarControl<P extends SharedSelectionPolicy = "original"> {
     run: (context: ActionContext<P>, value?: string, fields?: Readonly<Record<string, string>>) => void;
     panel?: NonNullable<import("@breditor/experimental-rich-content/rendering").RichControlPresentation<ActionContext<P>>["panel"]>;
     attach?: NonNullable<import("@breditor/experimental-rich-content/rendering").RichControlPresentation<ActionContext<P>>["attach"]>;
+    preview?: NonNullable<import("@breditor/experimental-rich-content/rendering").RichControlPresentation<ActionContext<P>>["preview"]>;
     open?: () => void;
 }
 ```
@@ -19357,6 +19359,7 @@ interface ToolbarControl<P extends RichSelectionPolicy = "original"> {
     command: (context: ActionContext<P>, value?: string, fields?: Readonly<Record<string, string>>) => RichCommand | null;
     panel?: NonNullable<import("<package>").RichControlPresentation<ActionContext<P>>["panel"]>;
     attach?: NonNullable<import("<package>").RichControlPresentation<ActionContext<P>>["attach"]>;
+    preview?: NonNullable<import("<package>").RichControlPresentation<ActionContext<P>>["preview"]>;
     open?: () => void;
 }
 ```
@@ -19774,7 +19777,9 @@ function createRichSharedToolbarV5<P extends SharedSelectionPolicy = "original">
 ### createRichSharedToolbarV6
 
 ```ts
-function createRichSharedToolbarV6<P extends SharedSelectionPolicy = "original">(core: SharedRichEditor<P>, presentation: RichInlinePresentation): readonly SharedToolbarControl<P>[];
+function createRichSharedToolbarV6<P extends SharedSelectionPolicy = "original">(core: SharedRichEditor<P>, presentation: RichInlinePresentation, options?: {
+    readonly embeds?: RichEmbedHost;
+}): readonly SharedToolbarControl<P>[];
 ```
 
 ### createRichSlashCommands
@@ -19804,7 +19809,9 @@ function createRichToolbarV5<P extends RichSelectionPolicy = "original">(core: R
 ### createRichToolbarV6
 
 ```ts
-function createRichToolbarV6<P extends RichSelectionPolicy = "original">(core: RichCoreEditor<P>, presentation: RichInlinePresentation): readonly ToolbarControl<P>[];
+function createRichToolbarV6<P extends RichSelectionPolicy = "original">(core: RichCoreEditor<P>, presentation: RichInlinePresentation, options?: {
+    readonly embeds?: RichEmbedHost;
+}): readonly ToolbarControl<P>[];
 ```
 
 ### createSelectionRichToolbarV1
@@ -19932,6 +19939,8 @@ function createSharedSourceViewControl<P extends SharedSelectionPolicy = "docume
 ```ts
 function createSharedStructureControlsV4<P extends SharedSelectionPolicy = "original">(core: {
     supportsSharedStructureV4(): boolean;
+}, options?: {
+    readonly embeds?: RichEmbedHost;
 }): readonly SharedToolbarControl<P>[];
 ```
 
@@ -25269,6 +25278,7 @@ interface RichControlPresentation<C> {
     readonly read?: (context: C) => RichToolbarReading;
     readonly value?: (context: C) => string;
     readonly panel?: (body: HTMLElement, port: RichControlPanelPort) => void;
+    readonly preview?: (values: Readonly<Record<string, string>>, target: HTMLElement) => void;
     readonly attach?: (port: RichControlAttachPort) => void;
 }
 ```
