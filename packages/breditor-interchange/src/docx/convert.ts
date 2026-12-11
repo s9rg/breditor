@@ -328,13 +328,21 @@ export class DocxWriter {
   /** A list item whose first block is not paragraph-like still shows its marker. */
   #flushMarker(ctx:Ctx):string{return ctx.item?.num?this.#paragraph(undefined,undefined,"",ctx):"";}
 
+  /** Set once a separator paragraph was written, so styles.xml defines `BreditorTableSeparator`. */
+  tableSeparator=false;
   blocks(nodes:readonly JsonNode[],ctx:Ctx,depth:number):string {
     if(depth>docxLimits.depth)fail("resource-limit");
-    let out="";
+    let out="",afterTable=false;
     for(const raw of nodes){
       const node=checkNode(raw);this.#visit();
-      if(node.kind==="text"){this.losses.add("block-structure");out+=this.#paragraph(undefined,undefined,this.inline([node]),ctx);continue;}
-      out+=this.#block(node,ctx,depth);
+      if(node.kind==="text"){this.losses.add("block-structure");out+=this.#paragraph(undefined,undefined,this.inline([node]),ctx);afterTable=false;continue;}
+      // Word and LibreOffice join directly adjacent w:tbl elements into one table, so two adjacent tables are
+      // separated by an empty `BreditorTableSeparator` paragraph, which import drops again. A table that starts
+      // with its caption paragraph is already separated.
+      const xml=this.#block(node,ctx,depth);
+      // (Flags, not `out.endsWith`: reading the end of the growing string would flatten it on every block.)
+      if(afterTable&&xml.startsWith("<w:tbl>")){out+=this.#emit('<w:p><w:pPr><w:pStyle w:val="BreditorTableSeparator"/></w:pPr></w:p>');this.tableSeparator=true;}
+      out+=xml;afterTable=xml.endsWith("</w:tbl>");
     }
     return out;
   }

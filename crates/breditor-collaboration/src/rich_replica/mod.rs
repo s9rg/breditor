@@ -48,6 +48,7 @@ mod general_range_session;
 mod history_cursors;
 mod history_keys;
 mod history_metadata;
+mod history_probe;
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) mod initial_read_only;
 mod initialize;
@@ -132,6 +133,7 @@ mod text;
 pub mod text_flow;
 mod typing_checkpoint;
 mod typing_history;
+pub use history_probe::SharedHistoryProbe;
 mod ui_state;
 mod update_frame;
 mod v4_block_fields;

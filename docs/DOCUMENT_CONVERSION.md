@@ -15,7 +15,8 @@ nothing loads unless a host imports the entry point.
 This closes the first slice of the `document-conversion` audit gap: a
 self-hostable adapter with explicit licensing and fidelity targets that keeps
 document/asset bindings and reports unsupported content instead of silently
-dropping it. PDF remains a non-goal of these entries (see the end).
+dropping it. These entries write no PDF; [PDF and .doc export](#pdf-and-doc-export)
+is a separate server-side tool (owner decision 2026-12-10).
 
 ## Decisions
 
@@ -193,7 +194,7 @@ and pagination are Word's.
 | Code block | one `BreditorCodeBlock` paragraph (monospace, shaded), lines as `w:br` | language → `unsupported-attribute`; inline formats inside → `unsupported-style` |
 | Horizontal rule | `BreditorHorizontalRule` paragraph (bottom border) | — |
 | Page break (`breditor/page-break`, if the schema has it) | `w:br w:type="page"` | — |
-| Table | `w:tbl`, fixed layout, `w:tblGrid` from native column widths (px × 15 twips), single borders | invalid widths → `table-geometry` |
+| Table | `w:tbl`, fixed layout, `w:tblGrid` from native column widths (px × 15 twips), single borders. Two adjacent tables get an empty `BreditorTableSeparator` paragraph between them (1 pt, no spacing; a caption written before the second table already separates them), because Word and LibreOffice join directly adjacent `w:tbl` elements into one table; import drops that empty paragraph again | invalid widths → `table-geometry` |
 | Merged cells | `w:gridSpan` + `w:vMerge restart/continue` | non-empty covered source cells: content appended to the merged cell → `table-geometry` |
 | Header cells | leading all-header rows → `w:tblHeader` (repeat on each page); header cells shaded | header cells outside leading rows → `style-approximation` |
 | Table caption (V4) | `Caption`-style paragraph before the table | — |
@@ -277,15 +278,16 @@ source text, URL or asset identifier is echoed.
   re-run.
 - Manual: `BREDITOR_DOCX_DUMP=/path/out.docx` writes the unit fixture for
   inspection. macOS `textutil -convert txt` reads it (text, lists, table cells,
-  breaks and tabs). LibreOffice was not installed in the development
-  environment, so headless `soffice` conversion has **not** been verified.
+  breaks and tabs). LibreOffice Writer opens the DOCX export of the conversion
+  fixture with every paragraph ([Conformance checks](#conformance-checks)).
 
 ## Non-goals (this slice)
 
 - **Import is a separate entry.** The writer never reads DOCX; see
   [DOCX import](#docx-import) for `@breditor/interchange/docx-import`.
-- **No PDF.** Hosts can convert the DOCX or ODT with a self-hosted tool. ODT is
-  its own entry ([ODT export](#odt-export)).
+- **No PDF in this entry.** PDF and legacy `.doc` come from the server-side tool
+  in [PDF and .doc export](#pdf-and-doc-export). ODT is its own entry
+  ([ODT export](#odt-export)).
 - **No tracked changes, comments or suggestions export.** Shared review state
   is not part of the document JSON this adapter reads.
 - **No layout engine.** No pagination, headers/footers, footnotes, page
@@ -487,9 +489,19 @@ part name or asset identifier is echoed.
   malformed packages are refused before any change, and the Word-written package
   is admitted, pasted as one revision and restored exactly with its outline,
   list styles, merged header row, image and loss report.
-- **Not covered:** the LibreOffice- and Google Docs-shaped fixtures are still
-  hand-built imitations; no file saved by LibreOffice Writer or Google Docs has
-  been imported.
+- `packages/breditor-interchange/tests/captured_libreoffice_docx.test.ts`
+  imports `tests/fixtures/captured/libreoffice-writer.docx`, a package **written by
+  LibreOffice Writer** 26.8: `scripts/check-document-conversion.mjs --capture` has
+  headless LibreOffice (fresh profile, so no account identity) re-save this
+  package's DOCX export of the conversion fixture. It imports with the same
+  text, task states, image alt texts and loss report as the export itself, and
+  the four tables stay four. The test lists LibreOffice's own normalizations:
+  adjacent bullet lists are written as one list, the 999999999 list start
+  becomes 1 (LibreOffice stores 16-bit starts), and a column that every row
+  merges into its neighbour becomes one grid column.
+- **Not covered:** the Google Docs-shaped fixture is still a hand-built
+  imitation; importing a DOCX saved by Google Docs needs the owner's signed-in
+  Google account.
 
 ### Non-goals (this slice)
 
@@ -594,12 +606,11 @@ entity as `data-mention-*` attributes, and collapsible sections stay native
   `epub-runtime.mjs`. That check exports a retained native V4 checkpoint with a
   real PNG through installed archives only, with both sync and async host
   receivers.
-- **Not run:** [EPUBCheck](https://github.com/w3c/epubcheck) (the W3C
-  conformance checker) was not available in the development environment and
-  was not downloaded, so conformance has **not** been verified with it. No
-  reading system (Apple Books, Thorium, Calibre, Kobo, Kindle conversion) has
-  been tried yet. Running EPUBCheck on the `BREDITOR_EPUB_DUMP` output is the
-  next fidelity check.
+- [EPUBCheck](https://github.com/w3c/epubcheck) 5.4.0 (the W3C conformance
+  checker) reports no fatal error, error or warning for the EPUB export of the
+  conversion fixture ([Conformance checks](#conformance-checks)).
+- **Not run:** no reading system (Apple Books, Thorium, Calibre, Kobo, Kindle
+  conversion) has opened the output yet.
 
 ### Non-goals (this slice)
 
@@ -668,9 +679,72 @@ recorded in `tests/fixtures/captured/word-open-macos.json` and asserted by
 `tests/captured_word_docx.test.ts`): every paragraph, the heading and caption
 styles, the lettered, roman and restarted list markers, the merged header table,
 the picture with its alternative text and the text link load. Word does not
-report the picture's link (`draw:a` around the frame) as a hyperlink. Opening
-the output in LibreOffice and checking it against the OASIS RELAX NG schema need
-those tools; see the ledger's release qualification.
+report the picture's link (`draw:a` around the frame) as a hyperlink. The ODT
+export of the conversion fixture validates against the OASIS ODF 1.3 RELAX NG
+schemas and opens in LibreOffice Writer with every paragraph
+([Conformance checks](#conformance-checks)).
+
+## PDF and .doc export
+
+Owner decision 2026-12-10: PDF comes from headless Chromium printing the
+existing static print HTML, and legacy Word 97-2003 `.doc` from LibreOffice
+`--convert-to doc` run as a separate process. Both run server-side or as a
+command-line tool and are not part of any browser bundle.
+`scripts/convert-document.mjs` is the reference adapter:
+
+```js
+import {convertToPdf,convertToDoc} from "./scripts/convert-document.mjs";
+const {pdf,report}=await convertToPdf(documentJson,{print:{size:"A4",margin:"normal"},image:binding=>bytes,title,language});
+const {doc,losses}=await convertToDoc(documentJson,{image:binding=>bytes,title,language,soffice:"/path/to/soffice"});
+```
+
+```bash
+node scripts/convert-document.mjs pdf document.json out.pdf --size Letter
+node scripts/convert-document.mjs doc document.json out.doc --soffice /usr/bin/soffice
+```
+
+- **PDF.** `renderStaticDocument(root, {print})` renders the canonical document
+  with the same print stylesheet as the live editor
+  ([PAGINATION_AND_PRINT.md](PAGINATION_AND_PRINT.md)). Chromium (Playwright)
+  loads it with JavaScript disabled and every network request refused, so only
+  the inert markup and the `data:` image URLs built from the host's `image`
+  bytes are rendered, then prints a tagged PDF with an outline at the
+  document's `@page` size and margins. Pagination follows Chromium's printed
+  output, whose tolerances the print qualification records. `report` is the
+  static renderer's report of skipped, hidden and unresolved content.
+- **.doc.** `exportDocx` writes the DOCX (its losses are returned), and
+  LibreOffice converts it with filter `MS Word 97` in a fresh, throwaway user
+  profile; the output must be an OLE2 compound file. LibreOffice's own
+  approximations of the DOCX are not reported.
+- **Licensing.** Chromium (BSD-style) and LibreOffice (MPL-2.0) run as separate
+  programs; neither is linked into Breditor.
+
+## Conformance checks
+
+`scripts/check-document-conversion.mjs` checks every output against an
+independent tool, using one canonical rich V4 fixture assembled from the Rust
+export goldens (`scripts/conversion-fixture-document.mjs`: headings, inline
+formats, scripts, links, bullet, ordered and task lists, quotes, code blocks,
+merged and captioned tables, images, astral Unicode). The tools are named by
+explicit paths: `BREDITOR_JAVA`, `BREDITOR_EPUBCHECK` (an unpacked EPUBCheck
+release's `epubcheck.jar`; its `lib/` supplies jing), `BREDITOR_ODF_SCHEMAS` (the
+OASIS ODF 1.3 RELAX NG schemas) and LibreOffice (`BREDITOR_SOFFICE`, or the
+macOS app). It writes `target/document-conversion.json`.
+
+| Output | Check | Result (2026-12-10, macOS 26.6.2) |
+| --- | --- | --- |
+| EPUB | EPUBCheck 5.4.0 | no fatal error, error or warning |
+| ODT | jing (`-i`) against `OpenDocument-v1.3-schema.rng` for `content.xml`, `styles.xml`, `meta.xml`, and `OpenDocument-v1.3-manifest-schema.rng` for the manifest | valid |
+| DOCX, ODT, `.doc` | LibreOffice 26.8.3 converts each to text | every paragraph present |
+| PDF | Chromium print, read back with PDFKit | 4 A4 pages (595×842 pt), every word of every paragraph present, all images resolved |
+
+Jing runs with `-i` because the OASIS schema itself fails jing's optional
+DTD-compatibility ID checks; validation is otherwise strict. PDF text is
+compared word by word: text read back from glyphs returns right-to-left runs in
+visual order and a ZWJ emoji sequence as its one ligature glyph.
+`--capture` also stores the LibreOffice-written DOCX used by the import tests
+(see [DOCX import](#docx-import)). The tools are not part of CI; the receipt is
+the record, and a run on another machine needs the same four tools.
 
 ## Versioned XML export
 
