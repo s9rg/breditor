@@ -2,13 +2,14 @@ import {test,expect} from "@playwright/test";
 import {fileURLToPath} from "node:url";
 import {rolldown} from "rolldown";
 /**
- * Whole-set HTML interchange with real native V4 Wasm roots (docs/MULTIPLE_ROOTS.md#whole-set-interchange): a mounted
+ * Whole-set interchange with real native V4 Wasm roots (docs/MULTIPLE_ROOTS.md#whole-set-interchange): a mounted
  * three-root set exports as one HTML fragment in set order with labels and attributes; importing it opens a new set
  * whose roots have the same ids, order, labels, attributes and content, each opened from its admitted transfer with
- * fresh history.
+ * fresh history. The same set round-trips through one Markdown document, and exports as one DOCX package whose
+ * roots appear in set order inside their hidden root bookmarks.
  */
 const bundle=async()=>{const graph=await rolldown({input:fileURLToPath(new URL("./root-set-interchange-entry.ts",import.meta.url)),platform:"browser",logLevel:"silent"});try{return (await graph.generate({format:"esm"})).output[0].code;}finally{await graph.close();}};
-test("a mounted root set exports as one HTML fragment and imports into a new set",async({page})=>{
+test("a mounted root set round-trips through one HTML fragment and one Markdown document and exports as one DOCX",async({page})=>{
  const js=await bundle();
  await page.route("**/root-set-interchange.js",route=>route.fulfill({body:js,contentType:"text/javascript"}));
  await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
@@ -48,7 +49,23 @@ test("a mounted root set exports as one HTML fragment and imports into a new set
   const host2=document.createElement("div");document.body.append(host2);
   const set2=api.createRichRootSet(window.rich.wasm),editor2=api.mountRichMultiRootEditor(host2,{set:set2,roots:opened});
   const state2=editor2.state();
+  // Whole-set Markdown: the same roots, metadata and content come back.
+  const markdown=io.exportRootSetMarkdown(profile.createDocumentEditor(doc("io",[p("x","")])),roots);
+  if(!markdown.ok)throw Error(`markdown export: ${markdown.error}`);
+  const mdImporter=profile.createDocumentEditor(doc("io",[p("x","")]));
+  const mdImported=io.importRootSetMarkdown(mdImporter,markdown.value);mdImporter.dispose();
+  if(!mdImported.ok)throw Error(`markdown import: ${mdImported.error}`);
+  const blockOutline=children=>children.map(node=>`${node.type.slice(9)}:${text(node)}`);
+  // Whole-set DOCX: one package from the mounted roots' documents, in set order.
+  const docx=io.exportRootSetDocx(state.roots.map(root=>({id:root.id,documentJson:editor.getData(root.id)})),{rootBreak:"page"});
+  if(!docx.ok)throw Error(`docx export: ${docx.error}`);
+  const packageText=new TextDecoder().decode(docx.value);
   const result={
+   markdown:mdImported.value.roots.map(root=>({id:root.id,label:root.label,attributes:root.attributes,outline:blockOutline(JSON.parse(root.transfer.structuredJson).document.root.children)})),
+   markdownLosses:mdImported.losses,
+   docxRoots:[...packageText.matchAll(/w:name="(_BreditorRoot\d+)"/g)].map(match=>match[1]),
+   docxText:["Quarterly report","First paragraph","Second paragraph"].map(value=>packageText.indexOf(value)),
+   docxLosses:docx.losses,
    sections:[...exported.value.matchAll(/<section data-breditor-root="([^"]+)"/g)].map(match=>match[1]),
    before:state.roots.map(root=>({id:root.id,label:root.label,attributes:root.attributes,outline:outline(editor.getData(root.id))})),
    after:state2.roots.map(root=>({id:root.id,label:root.label,attributes:root.attributes,outline:outline(editor2.getData(root.id))})),
@@ -68,4 +85,9 @@ test("a mounted root set exports as one HTML fragment and imports into a new set
  expect(result.surfaces).toEqual(["header","notes","content"]);
  expect(result.undoDepth).toBe(0);
  expect(result.losses).toEqual([]);
+ expect(result.markdown).toEqual(result.before);
+ expect(result.markdownLosses).toEqual([]);
+ expect(result.docxRoots).toEqual(["_BreditorRoot1","_BreditorRoot2","_BreditorRoot3"]);
+ expect(result.docxText.every((at,index,all)=>at>0&&(index===0||at>all[index-1]))).toBe(true);
+ expect(result.docxLosses).toEqual([]);
 });
