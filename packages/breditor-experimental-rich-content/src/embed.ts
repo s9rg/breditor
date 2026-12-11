@@ -14,16 +14,28 @@ import {canonicalTextLanguage} from "./text_language.js";
 export const richInlineMathFormat="breditor/inline-math";
 export const richInlineMathSourceProperty="breditor/math-source";
 /** Group runs into stretches of one equal inline math literal (`math`, its pieces without the literal) and others. */
-export function groupInlineMathRuns<R extends {readonly text:string;readonly formats:readonly {readonly type:string;readonly properties:Readonly<Record<string,unknown>>}[]}>(runs:readonly R[],rebuild:(run:R,formats:R["formats"])=>R):({kind:"run";run:R}|{kind:"math";source:string;pieces:R[]})[]{
+export function groupInlineMathRuns<R extends {readonly text:string;readonly formats:readonly {readonly type:string;readonly properties:Readonly<Record<string,unknown>>}[]}>(runs:readonly R[],rebuild:(run:R,text:string,formats:R["formats"])=>R):({kind:"run";run:R}|{kind:"math";source:string;pieces:R[]})[]{
  const items:({kind:"run";run:R}|{kind:"math";source:string;pieces:R[]})[]=[];
- const sourceOf=(run:R):string|undefined=>{const value=run.formats.find(format=>format.type===richInlineMathFormat)?.properties[richInlineMathSourceProperty];return typeof value==="string"?value:undefined;};
+ // Each item is one unit: a stretch of equal literals is whole copies of the source, split at every copy's end.
+ let open:{kind:"math";source:string;pieces:R[]}|undefined,filled=0;
  for(const run of runs){
-  const source=sourceOf(run);
-  if(source===undefined){items.push({kind:"run",run});continue;}
-  const piece=rebuild(run,run.formats.filter(format=>format.type!==richInlineMathFormat)),last=items.at(-1);
-  if(last?.kind==="math"&&last.source===source)last.pieces.push(piece);else items.push({kind:"math",source,pieces:[piece]});
+  const source=inlineMathSourceOf(run);
+  if(source===undefined){items.push({kind:"run",run});open=undefined;continue;}
+  if(open?.source!==source){open=undefined;}
+  const formats=run.formats.filter(format=>format.type!==richInlineMathFormat);
+  let rest=run.text;
+  while(rest){
+   if(!open){open={kind:"math",source,pieces:[]};items.push(open);filled=0;}
+   const take=Math.min(rest.length,Math.max(1,source.length-filled));
+   open.pieces.push(rebuild(run,rest.slice(0,take),formats));rest=rest.slice(take);filled+=take;
+   if(filled>=source.length)open=undefined;
+  }
  }
  return items;
+}
+/** The source of a run's inline math literal, if any. */
+export function inlineMathSourceOf(run:{readonly formats:readonly {readonly type:string;readonly properties:Readonly<Record<string,unknown>>}[]}):string|undefined{
+ const value=run.formats.find(format=>format.type===richInlineMathFormat)?.properties[richInlineMathSourceProperty];return typeof value==="string"?value:undefined;
 }
 
 /** Atomic, content-free embed kind, admitted wherever a horizontal rule is. */
@@ -320,7 +332,9 @@ export function createEmbedElement(document:Document,node:ElementNode,host:RichE
  const resolve=(prefix:string):string|undefined=>{
   const asset=fields[`${prefix}asset-id`],generation=fields[`${prefix}asset-generation`];
   if(typeof asset!=="string"||typeof generation!=="string")return undefined;
-  try{const url=host?.media?.({asset,generation});return typeof url==="string"&&isImageLinkHrefV1(url)?url:undefined;}catch{return undefined;}
+  // Like image assets, a host may resolve to an object URL or a relative path; media `src` never runs script, but
+  // only network and object URLs are kept (no `javascript:`, `data:` or other schemes).
+  try{const url=host?.media?.({asset,generation});if(typeof url!=="string"||!url)return undefined;const protocol=new URL(url,document.baseURI).protocol;return protocol==="https:"||protocol==="http:"||protocol==="blob:"?url:undefined;}catch{return undefined;}
  };
  if(kind==="video"&&typeof fields["provider"]==="string"){
   const page=providerUrl(String(fields["provider"]),String(fields["provider-media"]),String(fields["provider-id"]),typeof fields["start"]==="number"?fields["start"]:undefined)??"";

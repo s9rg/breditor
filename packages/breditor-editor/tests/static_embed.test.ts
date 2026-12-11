@@ -32,5 +32,7 @@ describe("static renderer: rich V6 embeds",()=>{
   const math=(source:string)=>({type:"breditor/inline-math",properties:{"breditor/math-source":source}});
   expect(html([p("m",[text("Area "),text("\\pi r^2",[math("\\pi r^2")])])],{blockIds:false})).toBe('<p>Area <span class="breditor-inline-math" data-inline-math="">\\pi r^2</span></p>');
   expect(code(()=>html([p("m",[text("a\nb",[math("a\nb")])])]))).toBe("format");
+  // Two adjacent copies are two units.
+  expect(html([p("m",[text("y",[math("y")]),text("yy",[math("y")])])],{blockIds:false})).toBe('<p><span class="breditor-inline-math" data-inline-math="">y</span><span class="breditor-inline-math" data-inline-math="">y</span><span class="breditor-inline-math" data-inline-math="">y</span></p>');
  });
 });

@@ -2,7 +2,7 @@
 // Rich V6 embeds (docs/RICH_LANGUAGE_V6.md slice 12): provider URL recognition, the canonical HTML snippet
 // sanitizer, the field value law mirrored from Rust and inert-by-default presentation.
 import {describe,expect,it} from "vitest";
-import {createEmbedElement,requireRichEmbedHost,richEmbedSandbox,embedFieldsAdmitted,embedFieldsFromPastedText,embedFieldsFromUrl,providerPlayerUrl,providerUrl,recognizeProviderUrl,sanitizeEmbedHtml} from "../src/embed.js";
+import {createEmbedElement,groupInlineMathRuns,requireRichEmbedHost,richEmbedSandbox,embedFieldsAdmitted,embedFieldsFromPastedText,embedFieldsFromUrl,providerPlayerUrl,providerUrl,recognizeProviderUrl,sanitizeEmbedHtml} from "../src/embed.js";
 import type {ElementNode} from "../src/model.js";
 
 const node=(fields:Record<string,unknown>):ElementNode=>({kind:"element",type:"breditor/embed",entityId:null,properties:{"breditor/block-id":"e",...Object.fromEntries(Object.entries(fields).map(([k,v])=>[`breditor/${k}`,v]))},children:[]} as unknown as ElementNode);
@@ -47,6 +47,20 @@ describe("rich V6 embeds",()=>{
   expect(embedFieldsAdmitted({"embed-kind":"iframe",url:"https://example.com/"})).toBe(false);
   expect(embedFieldsAdmitted({"embed-kind":"math",source:"x".repeat(8193)})).toBe(false);
   expect(embedFieldsAdmitted({"embed-kind":"mermaid",source:"graph TD\n A-->B"})).toBe(true);
+ });
+ it("plays media from object, relative and network URLs and refuses script and data URLs",()=>{
+  const clip=node({"embed-kind":"audio","asset-id":"clip","asset-generation":"g1"});
+  const src=(url:string)=>createEmbedElement(document,clip,{media:()=>url}).querySelector("audio")?.getAttribute("src")??null;
+  expect(src("blob:https://app.example/1234")).toBe("blob:https://app.example/1234");
+  expect(src("/media/clip.mp3")).toBe("/media/clip.mp3");
+  expect(src("https://cdn.example/clip.mp3")).toBe("https://cdn.example/clip.mp3");
+  for(const bad of ["javascript:alert(1)","data:audio/mp3;base64,AAAA","file:///etc/passwd",""])expect(src(bad)).toBeNull();
+ });
+ it("groups inline math into one item per unit, splitting whole copies",()=>{
+  const math={type:"breditor/inline-math",properties:{"breditor/math-source":"x^2"}};
+  const runs=[{text:"a",formats:[]},{text:"x^",formats:[math]},{text:"2x^2",formats:[math,{type:"breditor/strong",properties:{}}]}];
+  const items=groupInlineMathRuns(runs,(run,text,formats)=>({...run,text,formats}));
+  expect(items.map(item=>item.kind==="run"?item.run.text:item.pieces.map(piece=>piece.text).join("|"))).toEqual(["a","x^|2","x^2"]);
  });
  it("renders inert placeholders unless the host opts in per kind",()=>{
   const video=node({"embed-kind":"video",provider:"youtube","provider-media":"video","provider-id":"dQw4w9WgXcQ",privacy:true,start:5});

@@ -203,7 +203,7 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
  // V6 inline math (slice 12a baseline): each stretch of one source is one inert span showing its source text.
  const mathInline=(runs:readonly TextNode[]):Node[]=>{
   const out:Node[]=[];let plain:TextNode[]=[];
-  for(const item of groupInlineMathRuns(runs,(run,formats)=>({...run,formats}))){
+  for(const item of groupInlineMathRuns(runs,(run,text,formats)=>({...run,text,formats}))){
    if(item.kind==="run"){plain.push(item.run);continue;}
    out.push(...mentionInline(plain));plain=[];
    const span=document.createElement("span");span.className="breditor-inline-math";span.dataset["inlineMath"]="";span.append(...mentionInline(item.pieces));out.push(span);

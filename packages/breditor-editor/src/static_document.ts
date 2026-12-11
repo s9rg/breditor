@@ -811,12 +811,20 @@ class Renderer {
   catch{return this.#fail("grammar","Mention text must be whole copies of @ plus its label",node.path);}
   // V6 inline math (no recipe): each stretch of one source is one `span.breditor-inline-math`, as live.
   const mathSource=(run:Text):string|undefined=>{const value=run.formats.find(format=>format.type===INLINE_MATH)?.properties[INLINE_MATH_SOURCE];return typeof value==="string"?value:undefined;};
+  // One span per unit: a stretch of equal literals is whole copies of the source, split at every copy's end.
   const mentions=(list:ReturnType<typeof groupMentionRuns<Text>>)=>{
-   let out="",open:string|undefined;
+   let out="",open:string|undefined,filled=0;
    for(const item of list){
     const source=item.kind==="run"?mathSource(item.run):undefined;
-    if(source!==open){if(open!==undefined)out+="</span>";if(source!==undefined)out+='<span class="breditor-inline-math" data-inline-math="">';open=source;}
-    out+=unit(item);
+    if(source===undefined||item.kind!=="run"){if(open!==undefined)out+="</span>";open=undefined;out+=unit(item);continue;}
+    if(source!==open&&open!==undefined){out+="</span>";open=undefined;}
+    let rest=item.run.text;
+    while(rest){
+     if(open===undefined){out+='<span class="breditor-inline-math" data-inline-math="">';open=source;filled=0;}
+     const take=Math.min(rest.length,Math.max(1,source.length-filled));
+     out+=this.#inline(rebuild(item.run,rest.slice(0,take),item.run.formats));rest=rest.slice(take);filled+=take;
+     if(filled>=source.length){out+="</span>";open=undefined;}
+    }
    }
    return open!==undefined?`${out}</span>`:out;
   };
