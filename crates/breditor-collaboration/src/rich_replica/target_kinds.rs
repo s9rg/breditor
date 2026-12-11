@@ -102,6 +102,7 @@ impl TargetKinds {
                 self.insert(&value.summary, "breditor/details-summary")?;
             }
             Command::InsertPageBreak(value) => self.insert(&value.block, "breditor/page-break")?,
+            Command::WrapHtmlBlock(value) => self.insert(&value.wrapper, "breditor/html-block")?,
             Command::InsertEmbed(value) => self.insert(&value.block, "breditor/embed")?,
             Command::DeleteEmbed(value) => {
                 if let Some(paragraph) = &value.paragraph {

@@ -244,6 +244,12 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   supportsTableOfContents?():boolean;
   /** Rich V6 slice 16: block HTML comments (`insertHtmlComment`, `setHtmlCommentText`, `deleteHtmlComment`) and inline ones. */
   supportsHtmlComments?():boolean;
+  /** Rich V6 slice 17: General HTML Support (`setHtmlAttributes`, `wrapHtmlBlock`, `unwrapHtmlBlock`, `setHtmlInline`). */
+  supportsGeneralHtml?():boolean;
+  /** The live General HTML host allowlist last installed (`null`: none, so every name is refused). */
+  generalHtmlPolicy?():import("./general_html.js").RichGeneralHtmlPolicy|null;
+  /** Install, replace or clear (`null`) the General HTML host allowlist; returns whether it changed. Publishes nothing. */
+  setGeneralHtmlPolicy?(policy:import("./general_html.js").RichGeneralHtmlPolicy|null):boolean;
   /** Rich V6 slice 12: embeds (`insertEmbed`, `setEmbed`, `deleteEmbed`). */
   supportsEmbeds?():boolean;
   /** Rich V6 slice 12c: inline math authoring (`insertInlineMath`). */

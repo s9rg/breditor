@@ -28,7 +28,7 @@ type Key="ArrowUp"|"ArrowDown"|"ArrowLeft"|"ArrowRight";
 const FLOW_ATOMS=["breditor/image","breditor/table","breditor/horizontal-rule","breditor/page-break","breditor/table-of-contents","breditor/html-comment","breditor/embed"];
 /** Atoms selected from adjacent text. Tables are entered natively, cell by cell, instead. */
 const CARET_ATOMS=["breditor/image","breditor/horizontal-rule","breditor/page-break","breditor/table-of-contents","breditor/html-comment","breditor/embed"];
-const CONTAINERS=["breditor/bullet-list","breditor/ordered-list","breditor/list-item","breditor/blockquote","breditor/task-list","breditor/task-item","breditor/details"];
+const CONTAINERS=["breditor/bullet-list","breditor/ordered-list","breditor/list-item","breditor/blockquote","breditor/task-list","breditor/task-item","breditor/details","breditor/html-block"];
 const visible=(node:ElementNode):readonly ElementNode[]=>{
  const children=node.children.filter((child):child is ElementNode=>child.kind==="element");
  return node.type==="breditor/details"&&property(node,"details-open")!==true?children.slice(0,1):children;

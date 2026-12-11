@@ -278,6 +278,7 @@ fn resolve_kind(
                     | "breditor/image"
                     | "breditor/table"
                     | "breditor/blockquote"
+                    | "breditor/html-block"
                     | "breditor/code-block"
                     | "breditor/horizontal-rule"
                     | "breditor/page-break"

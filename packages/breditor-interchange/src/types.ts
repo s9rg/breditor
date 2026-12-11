@@ -25,6 +25,10 @@ export interface InterchangeOwner {
   supportsTableOfContents?():boolean;
   /** Rich V6 slice 16: block and inline HTML comments. */
   supportsHtmlComments?():boolean;
+  /** Rich V6 slice 17: General HTML Support. HTML import keeps only what `generalHtmlPolicy()` admits. */
+  supportsGeneralHtml?():boolean;
+  /** The current host General HTML allowlist; `null` (the default) admits nothing. */
+  generalHtmlPolicy?():{readonly elements:readonly string[];readonly attributes:readonly string[]}|null;
   /** Rich V6 embeds (`breditor/embed`). */
   supportsEmbeds?():boolean;
   /** Rich V4 owners admit image links (`breditor/image-href`). Absent or false keeps the
@@ -66,7 +70,7 @@ export interface InterchangeOwner {
    * original `safeLinkV1` conversion (contact links report `unsafe-link`). See docs/LINK_URL_POLICY.md. */
   linkPolicyVersion?():number;
 }
-export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"media-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"table-cell-style"|"list-numbering"|"markdown-feature"|"html-comment"|TruncatingLimitLossCode;
+export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"media-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"table-cell-style"|"list-numbering"|"markdown-feature"|"html-comment"|"html-feature"|TruncatingLimitLossCode;
 /**
  * HTML import limits a host may set through `InterchangeOptions.htmlImportLimits` (defaults and
  * maxima: `htmlImportLimitBounds`). Byte counts are UTF-8.

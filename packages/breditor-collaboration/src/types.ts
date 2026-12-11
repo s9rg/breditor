@@ -104,6 +104,10 @@ export type SharedCommand=
  |Op<"delete_table_of_contents",{block:string;paragraph:string|null}>
  /** Rich V6 slice 16: one block HTML comment at any flow position; `text` follows the sealed comment law. */
  |Op<"insert_html_comment",{block:string;parent:string|null;before:string|null;text:string}>
+ /** Rich V6 slice 17 General HTML: HTML blocks around a sibling range and carrier attribute lists (grammar only; no host policy). */
+ |Op<"wrap_html_block",{first:string;last:string;wrapper:string;name:string;attributes:string|null}>
+ |Op<"unwrap_html_block",{wrapper:string}>
+ |Op<"set_html_attributes",{block:string;attributes:string|null}>
  |Op<"set_html_comment_text",{block:string;text:string}>
  |Op<"delete_html_comment",{block:string;paragraph:string|null}>
  /** Rich V6 slice 12: embeds; `fields` are the stored local-name fields without `block-id`. */
@@ -250,7 +254,7 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  insert_mention?(observation:unknown,input:string):boolean;
  insert_inline_math?(observation:unknown,input:string):boolean;inline_math_version?():string;
  set_image_link?(observation:unknown,input:string):boolean;
- v4_block_fields_version?():string;list_marker_version?():string;mention_kind_version?():string;document_title_version?():string;table_of_contents_version?():string;html_comment_version?():string;embed_version?():string;skip_item_version?():string;editable_range_version?():string;text_direction_version?():string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
+ v4_block_fields_version?():string;list_marker_version?():string;mention_kind_version?():string;document_title_version?():string;table_of_contents_version?():string;html_comment_version?():string;general_html_version?():string;embed_version?():string;skip_item_version?():string;editable_range_version?():string;text_direction_version?():string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
  block_layout_state_json?(observation:unknown):string;
  change_selection_layout?(observation:unknown,input:string):boolean;
  typing_history_version?():string;

@@ -13,6 +13,7 @@ pub(super) fn position(
             "breditor/table-cell" => RichFlowParent::Cell(super::merges::cell(document, parent)?),
             "breditor/list-item" => RichFlowParent::ListItem(block),
             "breditor/blockquote" => RichFlowParent::Blockquote(block),
+            "breditor/html-block" => RichFlowParent::HtmlBlock(block),
             "breditor/task-item" => RichFlowParent::TaskItem(block),
             _ => return Err(Error::Contract("shared rich flow parent kind")),
         }

@@ -1862,6 +1862,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - staticCodeHighlightingStyles
 - staticFootnoteFormatV1
 - staticHtmlCommentAnchorFormatV6
+- staticHtmlInlineFormatV6
 - staticImageUrl
 - staticInlineCatalogV1
 - staticInlineCatalogV4
@@ -3455,7 +3456,7 @@ interface FlowPosition {
         kind: "cell";
         cell: RichCell;
     } | {
-        kind: "listItem" | "blockquote" | "taskItem" | "details";
+        kind: "listItem" | "blockquote" | "taskItem" | "details" | "htmlBlock";
         block: string;
     };
     before: string | null;
@@ -6019,6 +6020,32 @@ type RichCommand = {
     };
 }
  | {
+    kind: "setHtmlAttributes";
+    data: {
+        block: string;
+        attributes: string | null;
+    };
+} | {
+    kind: "wrapHtmlBlock";
+    data: {
+        first: string;
+        last: string;
+        wrapper: string;
+        name: string;
+        attributes: string | null;
+    };
+} | {
+    kind: "unwrapHtmlBlock";
+    data: {
+        wrapper: string;
+    };
+} | {
+    kind: "setHtmlInline";
+    data: {
+        stack: string | null;
+    };
+}
+ | {
     kind: "insertEmbed";
     data: {
         position: FlowPosition;
@@ -6656,6 +6683,9 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsPageBreaks?(): boolean;
     supportsTableOfContents?(): boolean;
     supportsHtmlComments?(): boolean;
+    supportsGeneralHtml?(): boolean;
+    generalHtmlPolicy?(): import("<package>").RichGeneralHtmlPolicy | null;
+    setGeneralHtmlPolicy?(policy: import("<package>").RichGeneralHtmlPolicy | null): boolean;
     supportsEmbeds?(): boolean;
     supportsInlineMath?(): boolean;
     supportsBookmarks?(): boolean;
@@ -9025,6 +9055,7 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly embedHtml: string;
     readonly embedUnavailable: string;
     readonly htmlCommentLabel: string;
+    readonly htmlBlockLabel: string;
     readonly documentTitleRole: string;
     readonly pagedViewLabel: string;
     readonly pagedZoomOut: string;
@@ -10466,6 +10497,18 @@ type SharedCommand = Op<"paste_flow_at_text", {
     parent: string | null;
     before: string | null;
     text: string;
+}>
+ | Op<"wrap_html_block", {
+    first: string;
+    last: string;
+    wrapper: string;
+    name: string;
+    attributes: string | null;
+}> | Op<"unwrap_html_block", {
+    wrapper: string;
+}> | Op<"set_html_attributes", {
+    block: string;
+    attributes: string | null;
 }> | Op<"set_html_comment_text", {
     block: string;
     text: string;
@@ -15817,6 +15860,11 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     setHtmlCommentText(block: string, text: string, revision?: string): boolean;
     supportsTableOfContents(): boolean;
     insertTableOfContents(block: string, before: string | null, maxLevel?: number, revision?: string): boolean;
+    supportsGeneralHtml(): boolean;
+    wrapHtmlBlock(first: string, last: string, wrapper: string, name: string, attributes: string | null, revision?: string): boolean;
+    unwrapHtmlBlock(wrapper: string, revision?: string): boolean;
+    setHtmlAttributes(block: string, attributes: string | null, revision?: string): boolean;
+    setHtmlInline(stack: string | null, revision?: string): boolean;
     supportsEmbeds(): boolean;
     supportsInlineMath(): boolean;
     insertInlineMath(selection: Extract<RichSelection, {
@@ -17027,6 +17075,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     document_title_version?(): string;
     table_of_contents_version?(): string;
     html_comment_version?(): string;
+    general_html_version?(): string;
     embed_version?(): string;
     skip_item_version?(): string;
     editable_range_version?(): string;
@@ -21164,7 +21213,7 @@ const richSpecialCharacterCategories: readonly RichSpecialCharacterCategory[];
 ### richUiNoticeCodes
 
 ```ts
-const richUiNoticeCodes: readonly ["html-repaired", "removed-content", "unsupported-element", "unsupported-attribute", "unsupported-style", "style-approximation", "unsafe-link", "image-reference", "media-reference", "image-alt", "image-size", "block-structure", "table-geometry", "table-width", "table-cell-style", "list-numbering", "markdown-feature", "inline-formatting", "block-properties", "embedded-content", "resource-limit-attributes", "resource-limit-attribute-bytes", "resource-limit-style-attributes", "resource-limit-style-attribute-bytes", "resource-limit-style-elements", "resource-limit-stylesheet-bytes", "resource-limit-css-rules", "resource-limit-css-declarations", "resource-limit-url-bytes"];
+const richUiNoticeCodes: readonly ["html-repaired", "removed-content", "unsupported-element", "unsupported-attribute", "unsupported-style", "style-approximation", "unsafe-link", "image-reference", "media-reference", "image-alt", "image-size", "block-structure", "table-geometry", "table-width", "table-cell-style", "list-numbering", "markdown-feature", "html-feature", "inline-formatting", "block-properties", "embedded-content", "resource-limit-attributes", "resource-limit-attribute-bytes", "resource-limit-style-attributes", "resource-limit-style-attribute-bytes", "resource-limit-style-elements", "resource-limit-stylesheet-bytes", "resource-limit-css-rules", "resource-limit-css-declarations", "resource-limit-url-bytes"];
 ```
 
 ### richUiStringsEn
@@ -21557,6 +21606,12 @@ const staticFootnoteFormatV1: BrowserProfileFormatDescriptor;
 
 ```ts
 const staticHtmlCommentAnchorFormatV6: BrowserProfileFormatDescriptor;
+```
+
+### staticHtmlInlineFormatV6
+
+```ts
+const staticHtmlInlineFormatV6: BrowserProfileFormatDescriptor;
 ```
 
 ### staticImageUrl
@@ -24872,7 +24927,7 @@ type RichAgentStep = {
     readonly kind: "insertBlocks";
     readonly parent: {
         readonly block: string;
-        readonly kind: "listItem" | "blockquote" | "taskItem" | "details";
+        readonly kind: "listItem" | "blockquote" | "taskItem" | "details" | "htmlBlock";
     } | null;
     readonly before: string | null;
     readonly blocks: readonly {
@@ -25434,6 +25489,7 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     checkpointJsonAsync(signal?: AbortSignal): Promise<string>;
     closeTypingGroup(revision?: string): boolean;
     navigateRestrictedRegion(direction: "next" | "previous", expectedRevision?: string): RichCommandOutcome | "queued";
+    setGeneralHtmlPolicy(policy: RichGeneralHtmlPolicy | null): boolean;
     setRestrictedEditing(policy: RichRestrictedPolicy | null, revision?: string): boolean;
     setReadOnly(value: boolean, revision?: string): boolean;
     focus(): void;
@@ -25495,6 +25551,7 @@ interface RichEditorOptions<P extends RichSelectionPolicy = "original"> extends 
     toolbarContainer?: HTMLElement;
     onDocumentFiles?: (files: readonly File[], revision: string) => void | Promise<void>;
     valuePolicy?: StandardInlineValuePolicyV1;
+    generalHtml?: RichGeneralHtmlPolicy;
     onValuePolicy?: (notices: readonly StandardInlineValueNotice[]) => void;
 }
 ```
@@ -25592,6 +25649,15 @@ interface RichEmojiUiStrings {
     readonly emojiCategoryObjects: string;
     readonly emojiCategorySymbols: string;
     readonly emojiCategoryFlags: string;
+}
+```
+
+### RichGeneralHtmlPolicy
+
+```ts
+interface RichGeneralHtmlPolicy {
+    readonly elements: readonly string[];
+    readonly attributes: readonly string[];
 }
 ```
 
@@ -26902,6 +26968,7 @@ type SharedProtocolBinding = {
     embedVersion?: never;
     skipItemVersion?: never;
     htmlCommentVersion?: never;
+    generalHtmlVersion?: never;
     editableRangeVersion?: never;
     textDirectionVersion?: never;
 } & {
@@ -26920,6 +26987,7 @@ type SharedProtocolBinding = {
     embedVersion: 1;
     skipItemVersion: 1;
     htmlCommentVersion: 1;
+    generalHtmlVersion: 1;
     editableRangeVersion: 1;
     textDirectionVersion: 1;
 } & {

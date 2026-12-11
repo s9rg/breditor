@@ -87,6 +87,7 @@ impl Protocol {
             ))
             || (self.v4() && kind == "breditor/details")
             || (self.html_comments() && kind == "breditor/html-comment")
+            || (self.general_html() && kind == "breditor/html-block")
             || (self.document_title() && kind == "breditor/embed")
     }
     /// V4 root-only kinds: admitted directly below the document and nowhere else.
@@ -100,6 +101,10 @@ impl Protocol {
         self.layout()
             && self.text(kind)
             && !matches!(kind, "breditor/details-summary" | "breditor/document-title")
+    }
+    /// Rich V6 slice 17: General HTML Support (model 16).
+    pub const fn general_html(self) -> bool {
+        matches!(self, Self::LanguageV6)
     }
     /// Rich V6 slice 16: block and inline HTML comments (model 16).
     pub const fn html_comments(self) -> bool {
@@ -243,6 +248,8 @@ impl Protocol {
             descriptor["tableOfContentsVersion"] = serde_json::json!(1);
             // Slice 16: block and inline HTML comments (`insert_html_comment`).
             descriptor["htmlCommentVersion"] = serde_json::json!(1);
+            // Slice 17: General HTML Support (`set_html_attributes`, `wrap_html_block`, ...).
+            descriptor["generalHtmlVersion"] = serde_json::json!(1);
             // Slice 12: embeds (`insert_embed`, `set_embed`, `delete_embed`).
             descriptor["embedVersion"] = serde_json::json!(1);
             // Slice 7: explicit per-run text direction (`set_text_direction`).

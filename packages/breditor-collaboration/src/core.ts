@@ -702,6 +702,29 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
   if(maxLevel!==undefined&&!(Number.isInteger(maxLevel)&&maxLevel>=1&&maxLevel<=6))throw new SharedEditorError("table_of_contents_level","Contents level must be 1 to 6");
   return this.dispatch({commands:[{kind:"insert_table_of_contents",data:{block,before,...(maxLevel===undefined?{}:{max_level:maxLevel})}}]},revision);
  }
+ /** Rich V6 slice 17: General HTML (`wrap_html_block` / `unwrap_html_block` / `set_html_attributes`; inline stacks via selection formats). */
+ supportsGeneralHtml():boolean{return this.richLanguageVersion()===6&&this.#live().general_html_version?.()==="1";}
+ /** Wrap the direct sibling range `first`..`last` in one fresh HTML block `wrapper` named `name` (a sealed block element). */
+ wrapHtmlBlock(first:string,last:string,wrapper:string,name:string,attributes:string|null,revision?:string):boolean{
+  if(!this.supportsGeneralHtml())throw new SharedEditorError("general_html_unavailable","Use an explicitly selected native shared V6 owner");
+  return this.dispatch({commands:[{kind:"wrap_html_block",data:{first,last,wrapper,name,attributes}}]},revision);
+ }
+ /** Remove one HTML block layer; its body keeps its identities. */
+ unwrapHtmlBlock(wrapper:string,revision?:string):boolean{
+  if(!this.supportsGeneralHtml())throw new SharedEditorError("general_html_unavailable","Use an explicitly selected native shared V6 owner");
+  return this.dispatch({commands:[{kind:"unwrap_html_block",data:{wrapper}}]},revision);
+ }
+ /** Replace (`string`) or remove (`null`) a carrier's canonical attribute list as one writer-local Undo step. */
+ setHtmlAttributes(block:string,attributes:string|null,revision?:string):boolean{
+  if(!this.supportsGeneralHtml())throw new SharedEditorError("general_html_unavailable","Use an explicitly selected native shared V6 owner");
+  return this.dispatch({commands:[{kind:"set_html_attributes",data:{block,attributes}}]},revision);
+ }
+ /** Set (`string`, a canonical stack) or clear (`null`) the selection's inline HTML element stack. */
+ setHtmlInline(stack:string|null,revision?:string):boolean{
+  if(!this.supportsGeneralHtml())throw new SharedEditorError("general_html_unavailable","Use an explicitly selected native shared V6 owner");
+  const literal=JSON.stringify([{type:"breditor/html-inline",properties:{"breditor/html-stack":stack??"<span>"}}]);
+  return this.changeSelectionFormats([{kind:stack===null?"remove":"set",formatsJson:literal}],revision);
+ }
  /** Rich V6 slice 12: embeds (`insert_embed` / `set_embed` / `delete_embed`). */
  supportsEmbeds():boolean{return this.richLanguageVersion()===6&&this.#live().embed_version?.()==="1";}
  /** Rich V6 slice 12c: inline math authoring (`insert_inline_math`). */

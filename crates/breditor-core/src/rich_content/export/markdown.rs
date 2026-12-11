@@ -94,6 +94,17 @@ impl MarkdownWriter<'_> {
         format!("[^{}]", self.html.note_number(text))
     }
     fn block(&mut self, node: &Node, depth: usize, flip: bool) -> Outcome<String> {
+        // V6 slice 17: Markdown has no attribute syntax, so a carrier with stored General HTML
+        // attributes (a list's items and a table's rows and cells included) is HTML.
+        if depth <= limits::DEPTH
+            && let Some(n) = node.as_element()
+            && holds_general_html(n)
+        {
+            return self.fallback(n, depth);
+        }
+        self.native_block(node, depth, flip)
+    }
+    fn native_block(&mut self, node: &Node, depth: usize, flip: bool) -> Outcome<String> {
         if depth > limits::DEPTH {
             return fail(RichExportErrorCode::ResourceLimit);
         }
@@ -701,4 +712,20 @@ fn inline_round_trips(nodes: &[Node], markdown: &str) -> bool {
         }
     }
     actual == expected
+}
+
+/// `holdsGeneralHtml`: stored attributes on this block, on a list's direct items or anywhere in
+/// a table (rows, cells and their content are one Markdown table).
+fn holds_general_html(node: &Element) -> bool {
+    fn any(element: &Element) -> bool {
+        element.property("html-attributes").is_some()
+            || element.children.iter().filter_map(Node::as_element).any(any)
+    }
+    let own = |element: &Element| element.property("html-attributes").is_some();
+    own(node)
+        || (matches!(
+            node.kind.as_str(),
+            "breditor/bullet-list" | "breditor/ordered-list" | "breditor/task-list"
+        ) && node.children.iter().filter_map(Node::as_element).any(own))
+        || (node.is("breditor/table") && any(node))
 }

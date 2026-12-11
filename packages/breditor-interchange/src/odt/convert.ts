@@ -5,6 +5,7 @@
  * native node records as the DOCX writer (`../docx/convert.ts`), and every feature without a faithful
  * ODF representation reports an aggregated loss; nothing is silently dropped.
  */
+import {holdsGeneralHtml} from "../general_html.js";
 import {fail} from "../budget.js";
 import {bulletMarkers} from "../bullet_markers.js";
 import {safeUrl} from "../safe_url.js";
@@ -85,6 +86,7 @@ export class OdtWriter {
         case "breditor-inline/superscript":if(vert==="sub")this.losses.add("style-approximation");vert="super";break;
         case "breditor-inline/link":case "breditor/mention":break;
         case "breditor/html-comment-anchor":this.losses.add("html-comment");break;
+        case "breditor/html-inline":this.losses.add("html-feature");break;
         case "breditor-inline/text-color":case "breditor-inline/background-color":{
           const rgb=p["breditor-inline/rgb24"];if(!intIn(rgb,0,0xffffff)){this.losses.add("unsupported-style");break;}
           x+=` ${f.type==="breditor-inline/text-color"?"fo:color":"fo:background-color"}="#${rgb.toString(16).padStart(6,"0")}"`;break;
@@ -190,7 +192,10 @@ export class OdtWriter {
   }
   #block(node:JsonElement,ctx:Ctx,depth:number,breakBefore:boolean):string {
     const first=(xml:string)=>breakBefore?this.#paragraph(undefined,"Standard","",ctx,{breakBefore:true})+xml:xml;
+    // Rich V6 General HTML: ODF keeps no stored HTML element or attribute.
+    if(holdsGeneralHtml(node as never))this.losses.add("html-feature");
     switch(node.type){
+      case "breditor/html-block":this.losses.add("html-feature");return first(this.blocks(node.children,ctx,depth+1));
       case "breditor/paragraph":return this.#paragraph(node,"Standard",this.inline(node.children),ctx,{breakBefore});
       case "breditor/heading":{
         const level=prop(node,"level");

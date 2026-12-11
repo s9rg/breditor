@@ -5,6 +5,7 @@ use crate::Error;
 use breditor_core::rich_content::RichDocument;
 
 /// `Ok(false)` for every other command.
+#[allow(clippy::too_many_lines)] // One closed target arm per structure command.
 pub(super) fn validate(
     protocol: Protocol,
     command: &Command,
@@ -92,6 +93,19 @@ pub(super) fn validate(
         Command::DeleteHtmlComment(value) => {
             gate(protocol.html_comments(), "shared HTML comment requires model 16")?;
             require(&value.block, "breditor/html-comment")?;
+        }
+        Command::WrapHtmlBlock(value) => {
+            gate(protocol.general_html(), "shared General HTML requires model 16")?;
+            kind(&value.first)?;
+            kind(&value.last)?;
+        }
+        Command::UnwrapHtmlBlock(value) => {
+            gate(protocol.general_html(), "shared General HTML requires model 16")?;
+            require(&value.wrapper, "breditor/html-block")?;
+        }
+        Command::SetHtmlAttributes(value) => {
+            gate(protocol.general_html(), "shared General HTML requires model 16")?;
+            kind(&value.block)?;
         }
         Command::AddTableCaption(value) => {
             v4()?;

@@ -95,4 +95,30 @@ impl ValidationState<'_> {
             );
         }
     }
+
+    /// V6 slice 17: an inline element stack is 1-4 canonical sealed inline open tags.
+    pub(super) fn validate_rich_html_inline(
+        &mut self,
+        format: &Format,
+        path: &NodePathCursor,
+        index: usize,
+    ) {
+        if !self.schema.supports_rich_general_html()
+            || format.kind().as_str() != crate::rich_content::RICH_HTML_INLINE_FORMAT
+        {
+            return;
+        }
+        if let Err(reason) = crate::rich_content::general_html::validate_format(format) {
+            let name =
+                QualifiedName::from_known_static(crate::rich_content::RICH_HTML_INLINE_FORMAT);
+            self.format_property_issue(
+                ValidationCode::RichContentContract,
+                path,
+                index,
+                &name,
+                ValidationDetail::None,
+                reason.to_owned(),
+            );
+        }
+    }
 }

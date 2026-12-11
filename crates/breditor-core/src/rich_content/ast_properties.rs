@@ -61,6 +61,7 @@ pub(crate) fn required_properties(kind: &str) -> &'static [&'static str] {
         | "breditor/document-title" => &["block-id"],
         "breditor/task-item" => &["block-id", "checked"],
         "breditor/heading" => &["block-id", "level"],
+        "breditor/html-block" => &["block-id", "html-name"],
         "breditor/ordered-list" => &["block-id", "start"],
         "breditor/table" => &["block-id", "table-id", "columns", "merges", "retracted-merges"],
         "breditor/table-row" => &["block-id", "row-id"],

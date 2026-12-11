@@ -24,6 +24,7 @@ mod embed;
 mod enable_typing_history;
 mod error;
 mod exit_code_block;
+mod general_html;
 mod history_entry;
 mod history_probe;
 mod history_recipe;
@@ -151,6 +152,8 @@ pub struct RichLocalSession {
     read_only_revision: Option<Revision>,
     // Host restricted-editing policy; never document, history or checkpoint data.
     restricted: Option<Arc<crate::rich_content::RichRestrictedPolicy>>,
+    // Host General HTML allowlist (V6 slice 17); never document, history or checkpoint data.
+    general_html: crate::rich_content::RichGeneralHtmlPolicy,
     typing_history: Option<typing_history::TypingHistory>,
     // Process-local monotonic history event counters; never persisted or compared.
     probe: history_probe::RichHistoryProbe,
@@ -190,6 +193,7 @@ impl RichLocalSession {
             read_only: false,
             read_only_revision: None,
             restricted: None,
+            general_html: crate::rich_content::RichGeneralHtmlPolicy::default(),
             typing_history: None,
             probe: history_probe::RichHistoryProbe::default(),
         })

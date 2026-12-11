@@ -60,7 +60,7 @@ export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, Rich
  readonly pageBreakLabel:string;readonly printPreviewLabel:string;
  // Rich V6 document title placeholder (render.ts).
  readonly documentTitlePlaceholder:string;readonly tableOfContentsLabel:string;readonly tableOfContentsEmpty:string;
- readonly embedGeneric:string;readonly embedVideo:string;readonly embedAudio:string;readonly embedIframe:string;readonly embedMath:string;readonly embedMermaid:string;readonly embedHtml:string;readonly embedUnavailable:string;readonly htmlCommentLabel:string;readonly documentTitleRole:string;
+ readonly embedGeneric:string;readonly embedVideo:string;readonly embedAudio:string;readonly embedIframe:string;readonly embedMath:string;readonly embedMermaid:string;readonly embedHtml:string;readonly embedUnavailable:string;readonly htmlCommentLabel:string;readonly htmlBlockLabel:string;readonly documentTitleRole:string;
  // Opt-in paged editing view (paged_view.ts).
  readonly pagedViewLabel:string;readonly pagedZoomOut:string;readonly pagedZoomIn:string;readonly pagedZoomReset:string;readonly pagedZoomValue:string;
  readonly pagedPreviousPage:string;readonly pagedNextPage:string;readonly pagedPageNumber:string;readonly pagedPageOf:string;readonly pagedPageStatus:string;
@@ -112,7 +112,7 @@ export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
  // Rich V4 page breaks and the opt-in print preview (page_break.ts, print.ts).
  pageBreakLabel:"Page break",printPreviewLabel:"Print preview: page boundaries are approximate",
  // Rich V6 document title placeholder (render.ts).
- documentTitlePlaceholder:"Title",tableOfContentsLabel:"Contents",tableOfContentsEmpty:"No headings yet",htmlCommentLabel:"HTML comment",
+ documentTitlePlaceholder:"Title",tableOfContentsLabel:"Contents",tableOfContentsEmpty:"No headings yet",htmlCommentLabel:"HTML comment",htmlBlockLabel:"HTML element {name}",
  embedGeneric:"Embed",embedVideo:"Video",embedAudio:"Audio",embedIframe:"Embedded page",embedMath:"Equation",embedMermaid:"Diagram",embedHtml:"HTML snippet",embedUnavailable:"Media unavailable",documentTitleRole:"Document title",
  // Opt-in paged editing view (paged_view.ts).
  pagedViewLabel:"Page view",pagedZoomOut:"Zoom out",pagedZoomIn:"Zoom in",pagedZoomReset:"Reset zoom to 100%",pagedZoomValue:"{percent}%",
@@ -148,7 +148,7 @@ const parameters:Readonly<Partial<Record<RichUiStringKey,readonly string[]>>>={
  columnResizeLabel:["index","count"],columnResizeValue:["width"],columnResizePreview:["width"],columnResizeBadge:["width"],
  blockDragPickedUp:["count"],blockDragPosition:["index","count"],
  blockDragLabelBlocks:["count"],blockDragDraggingBlocks:["count"],blockDragMovedBlocks:["count"],blockDragPickedUpBlocks:["blocks","count"],
- footnoteReferenceLabel:["number"],footnoteBackLabel:["number"],atomSelectedImageAlt:["alt"],footnoteSelected:["number"],footnoteDeleted:["number"],footnotesDeleted:["count"],htmlCommentsDeleted:["count"],
+ footnoteReferenceLabel:["number"],footnoteBackLabel:["number"],atomSelectedImageAlt:["alt"],footnoteSelected:["number"],footnoteDeleted:["number"],footnotesDeleted:["count"],htmlCommentsDeleted:["count"],htmlBlockLabel:["name"],
  tableScrollRegion:["number"],tableScrollLeft:["number"],tableScrollRight:["number"],
  ...richUiPanelParameters,
  // Image resize handles (image_resize.ts).

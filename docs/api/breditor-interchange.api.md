@@ -283,7 +283,7 @@ interface DocxLoss {
 ### DocxLossCode
 
 ```ts
-type DocxLossCode = "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "image-format" | "block-structure" | "table-geometry" | "list-numbering" | "mention-entity" | "removed-content" | "contents-entry" | "html-comment";
+type DocxLossCode = "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "image-format" | "block-structure" | "table-geometry" | "list-numbering" | "mention-entity" | "removed-content" | "contents-entry" | "html-comment" | "html-feature";
 ```
 
 ### DocxResult
@@ -324,6 +324,7 @@ interface EmailHtmlOptions {
     readonly exportImage?: (asset: ImportedAsset) => string | undefined;
     readonly page?: HtmlPageMetadata;
     readonly preset?: EmailHtmlPreset;
+    readonly generalHtml?: boolean;
 }
 ```
 
@@ -585,7 +586,7 @@ interface InterchangeLoss {
 ### InterchangeLossCode
 
 ```ts
-type InterchangeLossCode = "html-repaired" | "removed-content" | "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "media-reference" | "image-alt" | "image-size" | "block-structure" | "table-geometry" | "table-width" | "table-cell-style" | "list-numbering" | "markdown-feature" | "html-comment" | TruncatingLimitLossCode;
+type InterchangeLossCode = "html-repaired" | "removed-content" | "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "media-reference" | "image-alt" | "image-size" | "block-structure" | "table-geometry" | "table-width" | "table-cell-style" | "list-numbering" | "markdown-feature" | "html-comment" | "html-feature" | TruncatingLimitLossCode;
 ```
 
 ### InterchangeOptions
@@ -613,6 +614,11 @@ interface InterchangeOwner {
     supportsTextDirection?(): boolean;
     supportsTableOfContents?(): boolean;
     supportsHtmlComments?(): boolean;
+    supportsGeneralHtml?(): boolean;
+    generalHtmlPolicy?(): {
+        readonly elements: readonly string[];
+        readonly attributes: readonly string[];
+    } | null;
     supportsEmbeds?(): boolean;
     supportsImageLinks?(): boolean;
     supportsDetails?(): boolean;
@@ -1000,6 +1006,7 @@ const emailProfileFeatures: Readonly<{
     readonly textSize: true;
     readonly fontFamily: false;
     readonly alignment: true;
+    readonly generalHtml: false;
 }>;
 ```
 
