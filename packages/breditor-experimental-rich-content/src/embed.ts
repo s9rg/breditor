@@ -143,9 +143,23 @@ export function embedFieldsFromUrl(value:string,title?:string):RichEmbedFields|u
 
 // --- Canonical HTML snippet subset (Rust `embed::html_snippet`) -------------------------------------------------
 export const richEmbedHtmlElements:readonly string[]=Object.freeze(["a","abbr","article","aside","b","blockquote","br","caption","cite","code","dd","del","div","dl","dt","em","figcaption","figure","footer","h1","h2","h3","h4","h5","h6","header","hr","i","ins","kbd","li","mark","ol","p","pre","q","s","samp","section","small","span","strong","sub","sup","table","tbody","td","tfoot","th","thead","tr","u","ul","var"]);
-const voidElements=new Set(["br","hr"]),dropped=new Set(["script","style","template","iframe","object","embed","noscript","svg","math","link","meta","base","form","input","textarea","select","button","frame","frameset","title","head"]);
+/** Containers dropped with their content by every policy (they can never be stored). */
+const dropped:ReadonlySet<string>=new Set(["script","style","template","iframe","object","embed","noscript","svg","math","link","meta","base","form","input","textarea","select","button","frame","frameset","title","head"]);
 const positive=(value:string,max:number):boolean=>/^[1-9][0-9]{0,3}$/.test(value)&&Number(value)<=max;
-/** Rust `html_snippet::attribute_admitted`. */
+/**
+ * One HTML allowlist (Rust `html_policy::RichHtmlPolicy`): the elements, the void elements written without a
+ * closing tag, the attribute law, the nesting bound and the stored byte bound. Every policy shares the canonical
+ * form and drops `script`, `style` and the other resource containers with their content. The embed snippet uses
+ * `richEmbedHtmlPolicy`; another feature (V6 slice 17 General HTML Support) passes its own.
+ */
+export interface RichHtmlPolicy {
+ readonly elements:ReadonlySet<string>;
+ readonly voidElements:ReadonlySet<string>;
+ readonly attribute:(element:string,attribute:string,value:string)=>boolean;
+ readonly maxDepth:number;
+ readonly maxBytes:number;
+}
+/** Rust `html_policy::embed_attribute_admitted`. */
 export function htmlSnippetAttributeAdmitted(element:string,attribute:string,value:string):boolean{
  switch(attribute){
   case "title":return bytes(value)<=1024;
@@ -157,6 +171,10 @@ export function htmlSnippetAttributeAdmitted(element:string,attribute:string,val
   default:return false;
  }
 }
+/** The V6 HTML snippet embed policy (Rust `RICH_EMBED_HTML_POLICY`). */
+export const richEmbedHtmlPolicy:RichHtmlPolicy=Object.freeze({elements:new Set(richEmbedHtmlElements),voidElements:new Set(["br","hr"]),attribute:htmlSnippetAttributeAdmitted,maxDepth:64,maxBytes:richEmbedLimits.sourceBytes});
+/** Canonical attribute names under every policy (Rust `html_policy::attribute_name`). */
+const attributeName=/^[a-z][a-z0-9-]{0,63}$/;
 const escapeText=(value:string):string=>value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/ /g,"&nbsp;");
 const escapeAttribute=(value:string):string=>escapeText(value).replace(/"/g,"&quot;");
 /** A minimal tree view so the DOM (here) and the interchange HTML tree share one serializer. */
@@ -164,9 +182,10 @@ export interface RichEmbedHtmlAdapter<N> {kind(node:N):"element"|"text"|"other";
 /**
  * Serialize `nodes` into the canonical sanitized subset: allow-listed elements and attributes only (sorted by name;
  * dropped containers such as `script` lose their content, other unknown elements keep their children), canonical
- * escapes, `\r` removed, at most 64 levels. Returns `{html, removed}` where `removed` counts dropped markup.
+ * escapes, `\r` removed, at most `policy.maxDepth` levels (default: the embed policy). Returns `{html, removed}`
+ * where `removed` counts dropped markup.
  */
-export function serializeEmbedHtml<N>(nodes:readonly N[],adapter:RichEmbedHtmlAdapter<N>):{readonly html:string;readonly removed:number}{
+export function serializeEmbedHtml<N>(nodes:readonly N[],adapter:RichEmbedHtmlAdapter<N>,policy:RichHtmlPolicy=richEmbedHtmlPolicy):{readonly html:string;readonly removed:number}{
  let removed=0;
  const walk=(list:readonly N[],depth:number):string=>{
   let out="";
@@ -176,14 +195,14 @@ export function serializeEmbedHtml<N>(nodes:readonly N[],adapter:RichEmbedHtmlAd
    if(kind!=="element"){removed++;continue;}
    const tag=adapter.tag(node).toLowerCase();
    if(dropped.has(tag)){removed++;continue;}
-   if(!richEmbedHtmlElements.includes(tag)||depth>=64){removed++;out+=walk(adapter.children(node),depth);continue;}
+   if(!policy.elements.has(tag)||depth>=policy.maxDepth){removed++;out+=walk(adapter.children(node),depth);continue;}
    const attributes=new Map<string,string>();
    for(const [raw,value]of adapter.attributes(node)){
     const name=raw.toLowerCase();
-    if(htmlSnippetAttributeAdmitted(tag,name,value)&&!attributes.has(name))attributes.set(name,value);else removed++;
+    if(attributeName.test(name)&&policy.attribute(tag,name,value)&&!attributes.has(name))attributes.set(name,value);else removed++;
    }
    const open=`<${tag}${[...attributes].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([name,value])=>` ${name}="${escapeAttribute(value)}"`).join("")}>`;
-   out+=voidElements.has(tag)?open:`${open}${walk(adapter.children(node),depth+1)}</${tag}>`;
+   out+=policy.voidElements.has(tag)?open:`${open}${walk(adapter.children(node),depth+1)}</${tag}>`;
   }
   return out;
  };
@@ -198,12 +217,13 @@ const domAdapter:RichEmbedHtmlAdapter<Node>={
 };
 /**
  * Sanitize author HTML into the canonical stored subset with an inert `template` parse (no script runs and no
- * resource loads). Returns undefined when nothing but whitespace remains or the result exceeds the source bound.
+ * resource loads) under `policy` (default: the embed policy). Returns undefined when nothing but whitespace remains
+ * or the result exceeds the policy's byte bound.
  */
-export function sanitizeEmbedHtml(document:Document,html:string):{readonly html:string;readonly removed:number}|undefined{
+export function sanitizeEmbedHtml(document:Document,html:string,policy:RichHtmlPolicy=richEmbedHtmlPolicy):{readonly html:string;readonly removed:number}|undefined{
  const template=document.createElement("template");template.innerHTML=html;
- const result=serializeEmbedHtml([...template.content.childNodes],domAdapter);
- return result.html.trim()&&bytes(result.html)<=richEmbedLimits.sourceBytes?result:undefined;
+ const result=serializeEmbedHtml([...template.content.childNodes],domAdapter,policy);
+ return result.html.trim()&&bytes(result.html)<=policy.maxBytes?result:undefined;
 }
 
 // --- Field checks (Rust `embed::check`), so controls refuse before a native call -----------------------------------

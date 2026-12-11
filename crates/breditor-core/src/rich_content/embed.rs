@@ -361,189 +361,25 @@ fn twitch_time(seconds: i64) -> String {
     format!("{}h{}m{}s", seconds / 3600, seconds / 60 % 60, seconds % 60)
 }
 
-/// The canonical sanitized HTML subset of an `html` embed.
-///
-/// The stored snippet must already be in canonical form: lowercase allow-listed elements,
-/// allow-listed attributes in ascending name order, each written `name="value"`, values and
-/// text escaped exactly (`&amp;` `&lt;` `&gt;` and `&nbsp;` for U+00A0 in text, the same plus
-/// `&quot;` in attribute values), void `br`/`hr` without a closing tag, every other element
-/// closed, at most 64 levels deep. Links are canonical `safeLinkV1` targets. No comments,
-/// doctype, script, style, event handler, `style`, `class`, `id` or `src` attribute can be
-/// represented, so a stored snippet is inert in every renderer.
+/// The canonical sanitized HTML subset of an `html` embed: the shared checker
+/// (`html_policy.rs`) under [`super::RICH_EMBED_HTML_POLICY`]. A stored snippet is inert in
+/// every renderer.
 pub mod html_snippet {
+    use super::super::html_policy::{self, RICH_EMBED_HTML_POLICY};
+
     /// Allow-listed elements.
-    pub const ELEMENTS: &[&str] = &[
-        "a",
-        "abbr",
-        "article",
-        "aside",
-        "b",
-        "blockquote",
-        "br",
-        "caption",
-        "cite",
-        "code",
-        "dd",
-        "del",
-        "div",
-        "dl",
-        "dt",
-        "em",
-        "figcaption",
-        "figure",
-        "footer",
-        "h1",
-        "h2",
-        "h3",
-        "h4",
-        "h5",
-        "h6",
-        "header",
-        "hr",
-        "i",
-        "ins",
-        "kbd",
-        "li",
-        "mark",
-        "ol",
-        "p",
-        "pre",
-        "q",
-        "s",
-        "samp",
-        "section",
-        "small",
-        "span",
-        "strong",
-        "sub",
-        "sup",
-        "table",
-        "tbody",
-        "td",
-        "tfoot",
-        "th",
-        "thead",
-        "tr",
-        "u",
-        "ul",
-        "var",
-    ];
-    const VOID: &[&str] = &["br", "hr"];
-    const DEPTH: usize = 64;
+    pub const ELEMENTS: &[&str] = RICH_EMBED_HTML_POLICY.elements;
 
     /// Whether `element` may carry `attribute` with `value` (already unescaped).
     #[must_use]
     pub fn attribute_admitted(element: &str, attribute: &str, value: &str) -> bool {
-        let digits = |max: u32| {
-            !value.is_empty()
-                && !value.starts_with('0')
-                && value.len() <= 4
-                && value.chars().all(|c| c.is_ascii_digit())
-                && value.parse::<u32>().is_ok_and(|value| value <= max)
-        };
-        match attribute {
-            "title" => value.len() <= 1024,
-            "lang" => super::super::text_language::is_canonical_tag(value),
-            "dir" => matches!(value, "ltr" | "rtl" | "auto"),
-            "href" => {
-                element == "a" && super::super::RichLinkPolicy::SafeLinkV1.admits_stored(value)
-            }
-            "colspan" | "rowspan" => matches!(element, "td" | "th") && digits(1000),
-            "start" => element == "ol" && digits(9999),
-            _ => false,
-        }
+        html_policy::embed_attribute_admitted(element, attribute, value)
     }
 
     /// Whether `snippet` is in the canonical sanitized subset.
     #[must_use]
     pub fn admitted(snippet: &str) -> bool {
-        let mut stack: Vec<&str> = Vec::new();
-        let mut rest = snippet;
-        while !rest.is_empty() {
-            if let Some(after) = rest.strip_prefix("</") {
-                let Some(end) = after.find('>') else { return false };
-                if stack.pop() != Some(&after[..end]) {
-                    return false;
-                }
-                rest = &after[end + 1..];
-            } else if let Some(after) = rest.strip_prefix('<') {
-                let Some((name, tail)) = open_tag(after) else { return false };
-                rest = tail;
-                if !VOID.contains(&name) {
-                    if stack.len() == DEPTH {
-                        return false;
-                    }
-                    stack.push(name);
-                }
-            } else {
-                let end = rest.find('<').unwrap_or(rest.len());
-                if !escaped(&rest[..end], false) {
-                    return false;
-                }
-                rest = &rest[end..];
-            }
-        }
-        stack.is_empty()
-    }
-
-    /// Parse `name( attr="value")*>`; returns the element name and the rest after `>`.
-    fn open_tag(input: &str) -> Option<(&str, &str)> {
-        let end = input.find([' ', '>'])?;
-        let name = &input[..end];
-        let name = *ELEMENTS.iter().find(|element| **element == name)?;
-        let mut rest = &input[end..];
-        let mut previous = "";
-        loop {
-            if let Some(tail) = rest.strip_prefix('>') {
-                return Some((name, tail));
-            }
-            let after = rest.strip_prefix(' ')?;
-            let equals = after.find("=\"")?;
-            let attribute = &after[..equals];
-            if attribute <= previous {
-                return None;
-            }
-            let value_start = &after[equals + 2..];
-            let close = value_start.find('"')?;
-            let raw = &value_start[..close];
-            if !escaped(raw, true) || !attribute_admitted(name, attribute, &unescape(raw)) {
-                return None;
-            }
-            previous = attribute;
-            rest = &value_start[close + 1..];
-        }
-    }
-
-    /// Whether `text` uses only the canonical escapes (attribute values when `attribute`).
-    fn escaped(text: &str, attribute: bool) -> bool {
-        let mut rest = text;
-        while let Some(index) = rest.find(['&', '<', '>', '"', '\u{a0}', '\0', '\r']) {
-            let tail = &rest[index..];
-            let entity = if attribute {
-                ["&amp;", "&quot;", "&lt;", "&gt;", "&nbsp;"].as_slice()
-            } else {
-                ["&amp;", "&lt;", "&gt;", "&nbsp;"].as_slice()
-            };
-            let Some(matched) = entity.iter().find(|entity| tail.starts_with(**entity)) else {
-                // `"` stays raw in text; every other listed character must be escaped.
-                if !attribute && tail.starts_with('"') {
-                    rest = &tail[1..];
-                    continue;
-                }
-                return false;
-            };
-            rest = &tail[matched.len()..];
-        }
-        true
-    }
-
-    fn unescape(value: &str) -> String {
-        value
-            .replace("&quot;", "\"")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&nbsp;", "\u{a0}")
-            .replace("&amp;", "&")
+        html_policy::admitted(&RICH_EMBED_HTML_POLICY, snippet)
     }
 }
 

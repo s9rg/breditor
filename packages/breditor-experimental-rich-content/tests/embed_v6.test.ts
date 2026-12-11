@@ -2,7 +2,7 @@
 // Rich V6 embeds (docs/RICH_LANGUAGE_V6.md slice 12): provider URL recognition, the canonical HTML snippet
 // sanitizer, the field value law mirrored from Rust and inert-by-default presentation.
 import {describe,expect,it} from "vitest";
-import {createEmbedElement,groupInlineMathRuns,requireRichEmbedHost,richEmbedSandbox,embedFieldsAdmitted,embedFieldsFromPastedText,embedFieldsFromUrl,providerPlayerUrl,providerUrl,recognizeProviderUrl,sanitizeEmbedHtml} from "../src/embed.js";
+import {createEmbedElement,groupInlineMathRuns,requireRichEmbedHost,richEmbedSandbox,embedFieldsAdmitted,embedFieldsFromPastedText,embedFieldsFromUrl,providerPlayerUrl,providerUrl,recognizeProviderUrl,sanitizeEmbedHtml,richEmbedHtmlPolicy,richEmbedHtmlElements,type RichHtmlPolicy} from "../src/embed.js";
 import type {ElementNode} from "../src/model.js";
 
 const node=(fields:Record<string,unknown>):ElementNode=>({kind:"element",type:"breditor/embed",entityId:null,properties:{"breditor/block-id":"e",...Object.fromEntries(Object.entries(fields).map(([k,v])=>[`breditor/${k}`,v]))},children:[]} as unknown as ElementNode);
@@ -38,6 +38,20 @@ describe("rich V6 embeds",()=>{
   expect(sanitizeEmbedHtml(document,`<script>x</script>`)).toBeUndefined();
   expect(embedFieldsAdmitted({"embed-kind":"html",source:out!.html})).toBe(true);
   expect(embedFieldsAdmitted({"embed-kind":"html",source:"<P>x</P>"})).toBe(false);
+ });
+ it("takes the allowlist as a policy; the embed policy is the default and unchanged",()=>{
+  const hostile=`<P Title="a" dir=ltr onclick="x()">Hi &amp; <b>bold</b><script>alert(1)</script><img src=x onerror=y><a href="javascript:alert(1)">x</a><a href="https://example.com/">ok</a></P><style>p{}</style><!-- c -->`;
+  const expected=`<p dir="ltr" title="a">Hi &amp; <b>bold</b><a>x</a><a href="https://example.com/">ok</a></p>`;
+  expect(sanitizeEmbedHtml(document,hostile)?.html).toBe(expected);
+  expect(sanitizeEmbedHtml(document,hostile,richEmbedHtmlPolicy)?.html).toBe(expected);
+  expect([...richEmbedHtmlPolicy.elements]).toEqual([...richEmbedHtmlElements]);
+  expect([richEmbedHtmlPolicy.maxDepth,richEmbedHtmlPolicy.maxBytes,[...richEmbedHtmlPolicy.voidElements]]).toEqual([64,24*1024,["br","hr"]]);
+  expect(Object.isFrozen(richEmbedHtmlPolicy)).toBe(true);
+  // Another policy changes only its own lists; script and the other containers are still dropped with content.
+  const policy:RichHtmlPolicy={elements:new Set(["section","img"]),voidElements:new Set(["img"]),attribute:(_e,a,v)=>a==="class"&&/^[a-z]+$/.test(v),maxDepth:2,maxBytes:64};
+  expect(sanitizeEmbedHtml(document,`<section class="note" title="t" onclick="x"><p>a</p><img class="i" src="x"><script>y</script></section>`,policy)?.html).toBe(`<section class="note">a<img class="i"></section>`);
+  expect(sanitizeEmbedHtml(document,`<section><section><section>deep</section></section></section>`,policy)?.html).toBe(`<section><section>deep</section></section>`);
+  expect(sanitizeEmbedHtml(document,`<section>${"x".repeat(100)}</section>`,policy)).toBeUndefined();
  });
  it("mirrors the native value law",()=>{
   expect(embedFieldsAdmitted({"embed-kind":"video",provider:"youtube","provider-media":"video","provider-id":"dQw4w9WgXcQ",start:30,privacy:true})).toBe(true);

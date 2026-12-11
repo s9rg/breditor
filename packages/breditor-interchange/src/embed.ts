@@ -18,8 +18,8 @@ export function embedProviderUrl(provider:string,media:string,value:string,start
  return undefined;
 }
 export const embedHtmlElements:ReadonlySet<string>=new Set(["a","abbr","article","aside","b","blockquote","br","caption","cite","code","dd","del","div","dl","dt","em","figcaption","figure","footer","h1","h2","h3","h4","h5","h6","header","hr","i","ins","kbd","li","mark","ol","p","pre","q","s","samp","section","small","span","strong","sub","sup","table","tbody","td","tfoot","th","thead","tr","u","ul","var"]);
-const voidElements=new Set(["br","hr"]);
-const dropped=new Set(["script","style","template","iframe","object","embed","noscript","svg","math","link","meta","base","form","input","textarea","select","button","frame","frameset","title","head"]);
+/** Containers dropped with their content by every policy (they can never be stored). */
+const dropped:ReadonlySet<string>=new Set(["script","style","template","iframe","object","embed","noscript","svg","math","link","meta","base","form","input","textarea","select","button","frame","frameset","title","head"]);
 const encoder=new TextEncoder();
 const positive=(value:string,max:number):boolean=>/^[1-9][0-9]{0,3}$/.test(value)&&Number(value)<=max;
 /** Rust `html_snippet::attribute_admitted`. */
@@ -34,11 +34,26 @@ export function embedHtmlAttributeAdmitted(element:string,attribute:string,value
   default:return false;
  }
 }
+/**
+ * One HTML allowlist (Rust `html_policy::RichHtmlPolicy`, rich-content `RichHtmlPolicy`): elements, void elements,
+ * the attribute law and the nesting bound; the canonical form is shared. The embed snippet uses `embedHtmlPolicy`;
+ * V6 slice 17 (General HTML Support) passes its own instead of forking the serializer.
+ */
+export interface HtmlPolicy {
+ readonly elements:ReadonlySet<string>;
+ readonly voidElements:ReadonlySet<string>;
+ readonly attribute:(element:string,attribute:string,value:string)=>boolean;
+ readonly maxDepth:number;
+}
+/** The V6 HTML snippet embed policy (Rust `RICH_EMBED_HTML_POLICY`). */
+export const embedHtmlPolicy:HtmlPolicy=Object.freeze({elements:embedHtmlElements,voidElements:new Set(["br","hr"]),attribute:embedHtmlAttributeAdmitted,maxDepth:64});
+/** Canonical attribute names under every policy (Rust `html_policy::attribute_name`). */
+const attributeName=/^[a-z][a-z0-9-]{0,63}$/;
 const escapeText=(value:string):string=>value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/ /g,"&nbsp;");
 const escapeAttribute=(value:string):string=>escapeText(value).replace(/"/g,"&quot;");
 export interface EmbedHtmlAdapter<N> {kind(node:N):"element"|"text"|"other";tag(node:N):string;attributes(node:N):readonly (readonly [string,string])[];children(node:N):readonly N[];text(node:N):string}
-/** The canonical sanitized serialization (identical to the rich-content `serializeEmbedHtml`). */
-export function serializeEmbedHtml<N>(nodes:readonly N[],adapter:EmbedHtmlAdapter<N>):{readonly html:string;readonly removed:number}{
+/** The canonical sanitized serialization under `policy` (identical to the rich-content `serializeEmbedHtml`). */
+export function serializeEmbedHtml<N>(nodes:readonly N[],adapter:EmbedHtmlAdapter<N>,policy:HtmlPolicy=embedHtmlPolicy):{readonly html:string;readonly removed:number}{
  let removed=0;
  const walk=(list:readonly N[],depth:number):string=>{
   let out="";
@@ -48,14 +63,14 @@ export function serializeEmbedHtml<N>(nodes:readonly N[],adapter:EmbedHtmlAdapte
    if(kind!=="element"){removed++;continue;}
    const tag=adapter.tag(node).toLowerCase();
    if(dropped.has(tag)){removed++;continue;}
-   if(!embedHtmlElements.has(tag)||depth>=64){removed++;out+=walk(adapter.children(node),depth);continue;}
+   if(!policy.elements.has(tag)||depth>=policy.maxDepth){removed++;out+=walk(adapter.children(node),depth);continue;}
    const attributes=new Map<string,string>();
    for(const [raw,value]of adapter.attributes(node)){
     const name=raw.toLowerCase();
-    if(embedHtmlAttributeAdmitted(tag,name,value)&&!attributes.has(name))attributes.set(name,value);else removed++;
+    if(attributeName.test(name)&&policy.attribute(tag,name,value)&&!attributes.has(name))attributes.set(name,value);else removed++;
    }
    const open=`<${tag}${[...attributes].sort(([x],[y])=>x<y?-1:x>y?1:0).map(([name,value])=>` ${name}="${escapeAttribute(value)}"`).join("")}>`;
-   out+=voidElements.has(tag)?open:`${open}${walk(adapter.children(node),depth+1)}</${tag}>`;
+   out+=policy.voidElements.has(tag)?open:`${open}${walk(adapter.children(node),depth+1)}</${tag}>`;
   }
   return out;
  };

@@ -6,6 +6,11 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- The HTML snippet sanitizer takes its allowlist as a policy object (Rust
+  `RichHtmlPolicy` / `rich_html_admitted`, `@breditor/experimental-rich-content`
+  `RichHtmlPolicy` / `richEmbedHtmlPolicy`, interchange `HtmlPolicy`), so rich
+  language V6 slice 17 (General HTML Support) reuses it. The embed policy is the
+  default and admits and serializes exactly what it did.
 - HTML paste now understands real Google Docs and Notion clipboards. Google
   Docs checklists copied from an account in any UI language keep their
   checkboxes as task state instead of pasting the box image's translated alt
