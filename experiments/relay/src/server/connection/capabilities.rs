@@ -1,5 +1,5 @@
 //! Closed explicit socket negotiation; new revisions do not widen any old protocol meaning.
-const KNOWN: [&str; 10] = [
+const KNOWN: [&str; 11] = [
     "assets",
     "presence",
     "writerTransportV2",
@@ -10,10 +10,11 @@ const KNOWN: [&str; 10] = [
     "documentVersionsV1",
     "documentSuggestionsV1",
     "documentSuggestionRevisionsV1",
+    "rootSetManifestV1",
 ];
 pub(super) fn valid(values: &[String]) -> bool {
     let has = |name| values.iter().any(|value| value == name);
-    values.len() <= 9
+    values.len() <= 10
         && values.iter().all(|value| KNOWN.contains(&value.as_str()))
         && values.iter().collect::<std::collections::BTreeSet<_>>().len() == values.len()
         && !(has("presence") && has("documentPresenceV1"))
@@ -60,6 +61,12 @@ mod tests {
         let mut revised = old.clone();
         revised.push("documentSuggestionRevisionsV1".into());
         assert!(valid(&revised));
+        let mut manifest = revised.clone();
+        manifest.push("rootSetManifestV1".into());
+        assert!(valid(&manifest));
+        assert!(valid(&values(&["rootSetManifestV1"])));
+        manifest.push("rootSetManifestV1".into());
+        assert!(!valid(&manifest));
         for extra in ["presence", "documentPresenceV1", "unknown"] {
             let mut bad = old.clone();
             bad.push(extra.into());

@@ -30,6 +30,7 @@ mod general_range_ids;
 mod grid_destination;
 pub(crate) mod html_comment;
 pub(crate) mod html_comment_anchor;
+pub(crate) mod html_policy;
 mod identity;
 mod image_binding;
 mod image_draft;
@@ -144,6 +145,10 @@ pub use html_comment_anchor::{
     RICH_HTML_COMMENT_ANCHOR_FORMAT, RICH_HTML_COMMENT_ID_MAX_BYTES, RICH_HTML_COMMENT_ID_PROPERTY,
     RICH_HTML_COMMENT_PLACEMENT_PROPERTY, RICH_HTML_COMMENT_TEXT_PROPERTY, RichHtmlCommentAnchor,
     RichHtmlCommentPlacement,
+};
+pub use html_policy::{
+    RICH_EMBED_HTML_POLICY, RichHtmlPolicy, admitted as rich_html_admitted,
+    embed_attribute_admitted as rich_embed_html_attribute_admitted,
 };
 pub use image_draft::ImageDraft;
 pub use image_link::{

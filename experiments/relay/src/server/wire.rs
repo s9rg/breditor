@@ -121,6 +121,14 @@ pub(super) enum Request {
         #[serde(rename = "suggestionId")]
         suggestion_id: String,
     },
+    RootSetManifestEnable {
+        set: String,
+    },
+    RootSetManifestRead,
+    RootSetManifestApply {
+        binding: String,
+        operation: crate::RootSetManifestOperation,
+    },
 }
 impl Request {
     /// Whether the request may append to the room log (and so is gated by a document-server
@@ -144,6 +152,7 @@ impl Request {
                 | Self::SuggestionRevisionRead { .. }
                 | Self::SuggestionRevisionPacket { .. }
                 | Self::SuggestionRevisionSuccessor { .. }
+                | Self::RootSetManifestRead
         )
     }
 }
