@@ -7,7 +7,7 @@ import {listMarkerToolbarControls,listNumberingToolbarControl} from "./list_numb
 import {textLanguageToolbarControls} from "./text_language.js";
 import {textDirectionToolbarControls} from "./text_direction.js";
 import {tableOfContentsToolbarControls} from "./table_of_contents.js";
-import {embedToolbarControls} from "./embed.js";
+import {embedToolbarControls,type RichEmbedHost} from "./embed.js";
 import {imageLinkToolbarControls} from "./image_link.js";
 import {detailsToolbarControls} from "./details.js";
 import {tableCaptionToolbarControls} from "./table_caption.js";
@@ -28,11 +28,12 @@ export function createRichToolbarV5<P extends RichSelectionPolicy="original">(co
 }
 /** Owner-bound toolbar for the explicit rich V6: the V5 controls (List numbering also offers
  * `decimal-leading-zero`) plus the V6 list controls (Bullet style, Item number, Multi-level numbers)
- * and Run direction.
+ * and Run direction. `options.embeds` (the same `RichEmbedHost` as `RenderOptions.embeds`) gives the embed
+ * controls a live preview through the host math and Mermaid renderers.
  * V1–V5 owners are rejected. */
-export function createRichToolbarV6<P extends RichSelectionPolicy="original">(core:RichCoreEditor<P>,presentation:RichInlinePresentation):readonly ToolbarControl<P>[]{
- return richToolbarV4Family(core,presentation,6);
+export function createRichToolbarV6<P extends RichSelectionPolicy="original">(core:RichCoreEditor<P>,presentation:RichInlinePresentation,options:{readonly embeds?:RichEmbedHost}={}):readonly ToolbarControl<P>[]{
+ return richToolbarV4Family(core,presentation,6,options.embeds);
 }
-function richToolbarV4Family<P extends RichSelectionPolicy>(core:RichCoreEditor<P>,presentation:RichInlinePresentation,language:4|5|6):readonly ToolbarControl<P>[]{
- return Object.freeze([...structuralRichControlsForOwner(core,presentation,language),...layoutToolbarControls(core),listNumberingToolbarControl<P>(core) satisfies ToolbarControl<P>,...(language===6?listMarkerToolbarControls<P>(core).map(control=>control satisfies ToolbarControl<P>):[]),...textLanguageToolbarControls<P>(core).map(control=>({...control,owner:core}) satisfies ToolbarControl<P>),...(language===6?textDirectionToolbarControls<P>(core).map(control=>({...control,owner:core}) satisfies ToolbarControl<P>):[]),...imageLinkToolbarControls<P>(core).map(control=>({...control,owner:core}) satisfies ToolbarControl<P>),...detailsToolbarControls<P>(core),...tableCaptionToolbarControls<P>(core),...pageBreakToolbarControls<P>(core),...(language===6?tableOfContentsToolbarControls<P>(core):[]),...(language===6?embedToolbarControls<P>(core):[]),...bookmarkToolbarControls<P>(core)]);
+function richToolbarV4Family<P extends RichSelectionPolicy>(core:RichCoreEditor<P>,presentation:RichInlinePresentation,language:4|5|6,embeds?:RichEmbedHost):readonly ToolbarControl<P>[]{
+ return Object.freeze([...structuralRichControlsForOwner(core,presentation,language),...layoutToolbarControls(core),listNumberingToolbarControl<P>(core) satisfies ToolbarControl<P>,...(language===6?listMarkerToolbarControls<P>(core).map(control=>control satisfies ToolbarControl<P>):[]),...textLanguageToolbarControls<P>(core).map(control=>({...control,owner:core}) satisfies ToolbarControl<P>),...(language===6?textDirectionToolbarControls<P>(core).map(control=>({...control,owner:core}) satisfies ToolbarControl<P>):[]),...imageLinkToolbarControls<P>(core).map(control=>({...control,owner:core}) satisfies ToolbarControl<P>),...detailsToolbarControls<P>(core),...tableCaptionToolbarControls<P>(core),...pageBreakToolbarControls<P>(core),...(language===6?tableOfContentsToolbarControls<P>(core):[]),...(language===6?embedToolbarControls<P>(core,embeds?{embeds}:{}):[]),...bookmarkToolbarControls<P>(core)]);
 }

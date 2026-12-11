@@ -4,7 +4,7 @@
 // or source, and nothing is fetched or executed.
 import type {RichCoreEditor,RichSelectionPolicy} from "./core.js";
 import {positionAfter,type ActionContext,type ToolbarControl} from "./actions.js";
-import type {RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";
+import type {RichControlAttachPort,RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";
 import {id,type ElementNode} from "./model.js";
 import {isImageLinkHrefV1} from "@breditor/browser/presentation";
 import {canonicalTextLanguage} from "./text_language.js";
@@ -357,6 +357,7 @@ export function createEmbedElement(document:Document,node:ElementNode,host:RichE
   try{const url=host?.media?.({asset,generation});if(typeof url!=="string"||!url)return undefined;const protocol=new URL(url,document.baseURI).protocol;return protocol==="https:"||protocol==="http:"||protocol==="blob:"?url:undefined;}catch{return undefined;}
  };
  if(kind==="video"&&typeof fields["provider"]==="string"){
+  figure.dataset["embedProvider"]=String(fields["provider"]);
   const page=providerUrl(String(fields["provider"]),String(fields["provider-media"]),String(fields["provider-id"]),typeof fields["start"]==="number"?fields["start"]:undefined)??"";
   const player=providerPlayerUrl(fields,host);
   if(player){figure.append(frame(document,player,title??name,fields));figure.dataset["embedState"]="ready";}
@@ -421,8 +422,14 @@ export interface RichEmbedControlDefinition {
  readonly id:"media-embed"|"math"|"diagram"|"html-embed";readonly label:string;readonly fields:readonly RichToolbarField[];
  read(model:ModelLike):RichToolbarReading;
  apply(model:ModelLike,values:Readonly<Record<string,string>>):{readonly fields:RichEmbedFields;readonly edit?:string};
+ /** Live form preview (slice 12b): the formula or diagram through the host renderer, the sanitized snippet, or the
+  * recognized media. It never changes the document. */
+ preview(values:Readonly<Record<string,string>>,target:HTMLElement):void;
+ /** Opens this control when an embed of its kind is double-clicked, or selected and Enter is pressed. */
+ attach(port:RichControlAttachPort):void;
 }
 const sourceKinds={math:"math",diagram:"mermaid","html-embed":"html"} as const;
+const providerNames:Readonly<Record<string,string>>={youtube:"YouTube",vimeo:"Vimeo",twitch:"Twitch"};
 /**
  * The V6 embed controls, shared by the local and collaborative editors. **Media embed** inserts (or, on a selected
  * provider/iframe embed, edits) from a URL: a recognized YouTube, Vimeo or Twitch URL becomes a provider video with
@@ -430,7 +437,32 @@ const sourceKinds={math:"math",diagram:"mermaid","html-embed":"html"} as const;
  * iframe; other input is refused. **Equation**, **Diagram** and **HTML snippet** insert or edit LaTeX, Mermaid and
  * sanitized HTML sources. `apply` throws `TypeError` for input the embed law refuses.
  */
-export function embedControlDefinitions(options:{readonly document?:Document}={}):readonly RichEmbedControlDefinition[]{
+export function embedControlDefinitions(options:{readonly document?:Document;readonly embeds?:RichEmbedHost}={}):readonly RichEmbedControlDefinition[]{
+ requireRichEmbedHost(options.embeds);
+ const host=options.embeds;
+ // Activate the control for an embed of `kinds` (double-click, or Enter on the node-selected embed). The capture
+ // listener runs before the editor's own Enter handling, and only for a selected embed of this control's kind.
+ const attachFor=(matches:(element:HTMLElement)=>boolean)=>(port:RichControlAttachPort):void=>{
+  const embedOf=(target:EventTarget|null):HTMLElement|undefined=>{const element=(target as Element|null)?.closest?.<HTMLElement>(`.${richEmbedClass}`);return element&&port.surface.contains(element)&&matches(element)?element:undefined;};
+  port.surface.addEventListener("dblclick",event=>{if(embedOf(event.target)){event.preventDefault();port.activate();}},{signal:port.signal});
+  port.surface.addEventListener("keydown",event=>{
+   if(event.key!=="Enter"||event.isComposing||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey)return;
+   const selected=port.surface.querySelector<HTMLElement>(`.${richEmbedClass}[data-node-selected]`);
+   if(!selected||!matches(selected))return;
+   event.preventDefault();event.stopImmediatePropagation();port.activate();
+  },{signal:port.signal,capture:true});
+ };
+ const kindOf=(element:HTMLElement):string=>element.dataset["richEmbed"]??"";
+ const sourcePreview=(kind:"math"|"mermaid"|"html",values:Readonly<Record<string,string>>,target:HTMLElement):void=>{
+  const text=(values["source"]??"").replace(/\r\n?/g,"\n");if(!text.trim())return;
+  const doc=target.ownerDocument;
+  if(kind==="html"){const body=doc.createElement("div");body.className=`${richEmbedClass}-html`;body.innerHTML=sanitizeEmbedHtml(doc,text)?.html??"";for(const link of body.querySelectorAll("a"))link.tabIndex=-1;target.append(body);return;}
+  const renderer=kind==="math"?host?.math:host?.mermaid;if(!renderer)return;
+  const body=doc.createElement("div");body.className=`${richEmbedClass}-rendered`;target.append(body);
+  // A stale asynchronous render (the author kept typing) never writes into the current preview.
+  const settle=(ok:boolean|void):void=>{if(ok===false&&body.isConnected)body.textContent="";};
+  try{const result=renderer(text,body);if(result instanceof Promise)void result.then(settle,()=>settle(false));else settle(result);}catch{settle(false);}
+ };
  const checked=(fields:RichEmbedFields):RichEmbedFields=>{if(!embedFieldsAdmitted(fields))throw new TypeError("These embed details are not admitted");return fields;};
  const media:RichEmbedControlDefinition={id:"media-embed",label:"Media embed",
   fields:Object.freeze([{id:"url",label:"Address",type:"text",placeholder:"https://"},{id:"title",label:"Title",type:"text",maxLength:richEmbedLimits.titleBytes}] satisfies RichToolbarField[]),
@@ -442,7 +474,13 @@ export function embedControlDefinitions(options:{readonly document?:Document}={}
    const fields=embedFieldsFromUrl(values["url"]??"",values["title"]);if(!fields)throw new TypeError("Enter a supported video address or an https address");
    const kept=previous&&fields["embed-kind"]==="video"&&previous["provider"]===fields["provider"]?{...(previous["privacy"]===true&&fields["provider"]==="youtube"?{privacy:true}:{}),...(typeof previous["width"]==="number"?{width:previous["width"],height:previous["height"]!}:{})}:{};
    const editable=node!==undefined&&(previous?.["embed-kind"]==="iframe"||typeof previous?.["provider"]==="string");
-   return {fields:checked(Object.freeze({...fields,...kept})),...(editable?{edit:id(node!)}:{})};}};
+   return {fields:checked(Object.freeze({...fields,...kept})),...(editable?{edit:id(node!)}:{})};},
+  preview:(values,target)=>{
+   const value=(values["url"]??"").trim();if(!value)return;
+   const fields=embedFieldsFromUrl(value),note=target.ownerDocument.createElement("p");
+   note.textContent=!fields?"—":fields["embed-kind"]==="video"?`${providerNames[String(fields["provider"])]??"Video"} · ${String(fields["provider-media"])}${typeof fields["start"]==="number"?` · ${fields["start"]}s`:""}`:`${new URL(String(fields["url"])).host}`;
+   note.dataset["embedPreview"]=fields?String(fields["embed-kind"]):"invalid";target.append(note);},
+  attach:attachFor(element=>element.dataset["richEmbed"]==="iframe"||element.dataset["embedProvider"]!==undefined)};
  const sources=(["math","diagram","html-embed"] as const).map((control):RichEmbedControlDefinition=>{
   const kind=sourceKinds[control];
   return {id:control,label:control==="math"?"Equation":control==="diagram"?"Diagram":"HTML snippet",
@@ -454,16 +492,18 @@ export function embedControlDefinitions(options:{readonly document?:Document}={}
     if(kind==="html"){const doc=options.document??(typeof document==="undefined"?undefined:document);if(!doc)throw new TypeError("HTML snippets need a document to sanitize");text=sanitizeEmbedHtml(doc,text)?.html??"";}
     const title=values["title"]?.trim()?values["title"]:undefined;
     const editable=node!==undefined&&embedFields(node)["embed-kind"]===kind;
-    return {fields:checked(Object.freeze({"embed-kind":kind,source:text,...(title?{title}:{})})),...(editable?{edit:id(node!)}:{})};}};
+    return {fields:checked(Object.freeze({"embed-kind":kind,source:text,...(title?{title}:{})})),...(editable?{edit:id(node!)}:{})};},
+   preview:(values,target)=>sourcePreview(kind,values,target),
+   attach:attachFor(element=>kindOf(element)===kind)};
  });
  return Object.freeze([media,...sources]);
 }
 /** The local V6 embed toolbar controls (see `embedControlDefinitions`); each apply is one Undo step, inserted after
  * the selected block in its own flow (as a rule). */
-export function embedToolbarControls<P extends RichSelectionPolicy>(core:RichCoreEditor<P>&EmbedOwner,options:{readonly document?:Document}={}):readonly ToolbarControl<P>[]{
+export function embedToolbarControls<P extends RichSelectionPolicy>(core:RichCoreEditor<P>&EmbedOwner,options:{readonly document?:Document;readonly embeds?:RichEmbedHost}={}):readonly ToolbarControl<P>[]{
  if(core.richLanguageVersion?.()!==6||core.supportsEmbeds?.()!==true)return Object.freeze([]);
  const bound=(c:ActionContext<P>):void=>{if(c.core!==core)throw Error("Embed control belongs to a different Rust owner");};
- return Object.freeze(embedControlDefinitions(options).map((definition):ToolbarControl<P>=>({id:definition.id,label:definition.label,owner:core,fields:definition.fields,
+ return Object.freeze(embedControlDefinitions(options).map((definition):ToolbarControl<P>=>({id:definition.id,label:definition.label,owner:core,fields:definition.fields,preview:definition.preview,attach:definition.attach,
   enabled:c=>{const s=c.model.view.selection;return s!==null&&s?.kind!=="document";},
   read:c=>definition.read(c.model),
   command:(c,_value,values={})=>{bound(c);const result=definition.apply(c.model,values);

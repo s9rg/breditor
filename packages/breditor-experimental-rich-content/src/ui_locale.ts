@@ -40,7 +40,7 @@ export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, Rich
  readonly sharedEditorLabel:string;readonly sharedToolbarLabel:string;
  readonly sharedStatusReadOnly:string;readonly sharedStatus:string;readonly sharedStatusReadOnlyLive:string;
  readonly inputRuleRefused:string;readonly pasteLoss:string;
- readonly controlApply:string;readonly controlPanel:string;readonly controlMixedHint:string;
+ readonly controlApply:string;readonly controlPanel:string;readonly controlMixedHint:string;readonly controlPreview:string;
  readonly fieldChoose:string;readonly fieldMixed:string;readonly fieldMixedChoose:string;
  readonly selectionToolbarLabel:string;readonly contextMenuLabel:string;
  readonly slashLabel:string;readonly slashLoading:string;readonly slashCountOne:string;readonly slashCount:string;readonly slashEmpty:string;
@@ -86,7 +86,7 @@ export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
  sharedStatusReadOnlyLive:"Read-only · Shared revision {revision} · {undo} undo · {pending} pending remote",
  inputRuleRefused:"Typed text was kept; the Markdown shortcut was refused.",
  pasteLoss:"Pasted text into {target}; formatting loss: {losses}.",
- controlApply:"Apply {label}",controlPanel:"{label} formatting",controlMixedHint:"Mixed values: applying replaces this complete format.",
+ controlApply:"Apply {label}",controlPanel:"{label} formatting",controlMixedHint:"Mixed values: applying replaces this complete format.",controlPreview:"{label} preview",
  fieldChoose:"Choose…",fieldMixed:"Mixed",fieldMixedChoose:"Mixed — choose…",
  selectionToolbarLabel:"Selection formatting",contextMenuLabel:"Editor actions",
  slashLabel:"Commands",slashLoading:"Loading commands…",slashCountOne:"1 command available",slashCount:"{count} commands available",slashEmpty:"No matching commands",
@@ -144,7 +144,7 @@ export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
 const parameters:Readonly<Partial<Record<RichUiStringKey,readonly string[]>>>={
  richStatusReadOnly:["revision"],richStatusEditable:["revision"],refusalUnknown:["code"],richStatusOutcome:["outcome","revision"],richStatusReadOnlyOutcome:["outcome","revision"],
  sharedStatusReadOnly:["revision"],sharedStatus:["revision","undo","pending"],sharedStatusReadOnlyLive:["revision","undo","pending"],
- pasteLoss:["target","losses"],controlApply:["label"],controlPanel:["label"],slashCount:["count"],mentionCount:["count"],slashUnavailable:["label"],slashInapplicable:["label"],
+ pasteLoss:["target","losses"],controlApply:["label"],controlPanel:["label"],controlPreview:["label"],slashCount:["count"],mentionCount:["count"],slashUnavailable:["label"],slashInapplicable:["label"],
  columnResizeLabel:["index","count"],columnResizeValue:["width"],columnResizePreview:["width"],columnResizeBadge:["width"],
  blockDragPickedUp:["count"],blockDragPosition:["index","count"],
  blockDragLabelBlocks:["count"],blockDragDraggingBlocks:["count"],blockDragMovedBlocks:["count"],blockDragPickedUpBlocks:["blocks","count"],
