@@ -230,7 +230,7 @@ export class HtmlConversion {
   /** The source is Notion's clipboard HTML, whose to-dos are `[ ]`/`[x]` bullet prefixes. */
   notionClipboard=false;
   // --- Rich V6 slice 17: General HTML Support -------------------------------------------------------------
-  // Only names the host allowlist admits are kept; native meaning wins (`u`/`s` stay underline/strike, `lang`
+  // Only names the host allowlist admits are kept; native meaning wins (`u`/`s`/`del` stay underline/strike, `lang`
   // stays the text language, `colspan`/`rowspan` stay the merge, `value` stays the item ordinal), so a General
   // HTML attribute or style declaration holds only what native conversion would otherwise drop.
   #ghsPolicyRead=false;#ghsPolicyValue:GeneralHtmlImportPolicy|null=null;
@@ -1201,8 +1201,8 @@ export function importHtmlTree(sourceNodes:HtmlNode[],b:Budget,options:Interchan
 /** A host General HTML allowlist (rich-content `RichGeneralHtmlPolicy`). */
 export interface GeneralHtmlImportPolicy {readonly elements:readonly string[];readonly attributes:readonly string[]}
 interface GeneralHtmlInfo {readonly attributes:string;readonly kept:ReadonlySet<string>;readonly css:ReadonlySet<string>;stored:boolean}
-/** Inline names the native exporter writes for formats (`<u>`, `<s>`): they always stay those formats. */
-const nativeInlineExports:ReadonlySet<string>=new Set(["u","s"]);
+/** Inline names the native exporter writes for formats (`<u>`, `<s>`) or reads as one (`<del>`): they always stay those formats. */
+const nativeInlineExports:ReadonlySet<string>=new Set(["u","s","del"]);
 /** The source name before alias renaming (`acronym` → `abbr`). */
 const ghsName=(node:HtmlElement):string=>originalTagName(node)==="acronym"?"acronym":node.tagName;
 /** The attribute-law element of a native carrier or an admitted General HTML element. */

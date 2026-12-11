@@ -23,7 +23,12 @@ its durable formats and Wasm transport.
   blocks, lists, items, tables, cells and images. Each command
   (`setHtmlAttributes`, `wrapHtmlBlock`, `unwrapHtmlBlock`, `setHtmlInline`)
   is one Undo step, locally and in shared editing, and admission or paste of
-  anything outside the allowlist is refused. The editor applies only `title`,
+  anything outside the allowlist is refused. A shared writer has its own
+  allowlist (`SharedRichEditor.setGeneralHtmlPolicy`, also empty by default):
+  its own changes that add unlisted markup fail with
+  `breditor_shared.general_html_policy`, while peer changes are never
+  filtered. A stored `id` cannot use the exporter's anchor prefixes (`bm-`,
+  `toc-`, `fn-`, `fnref-`). The editor applies only `title`,
   `lang` and `translate` on the editing surface. HTML import keeps only what
   the allowlist admits; HTML export and the static renderer write the stored
   markup (Rust and TypeScript byte-identical); Markdown writes such blocks as

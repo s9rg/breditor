@@ -896,7 +896,7 @@ allowlisted, sanitized and round-tripped (CKEditor GHS).
     A merged table cell takes its anchor cell's list; a covered cell's list is
     lost (`html-feature`).
   - Import keeps only what the host allowlist admits, and native meaning wins:
-    `u`/`s` stay underline and strike, `lang` stays the text language,
+    `u`/`s`/`del` stay underline and strike, `lang` stays the text language,
     `colspan`/`rowspan` stay the merge, `<li value>` stays the item ordinal,
     a native-shaped `<details>` (inline summary) stays a native section, and
     `line-height` and image or table sizes stay native. Other elements that
@@ -905,6 +905,20 @@ allowlisted, sanitized and round-tripped (CKEditor GHS).
     the depth or byte bound is dropped (`unsupported-element`), and kept
     attributes that no stored form holds are reported once per element
     (`unsupported-attribute`).
+  - A shared writer has its own host allowlist
+    (`SharedRichEditor.setGeneralHtmlPolicy`, empty by default, never
+    replicated or journaled). Each local adoption is refused whole
+    (`breditor_shared.general_html_policy`) when it adds an HTML block name,
+    attribute list or inline stack the allowlist refuses that the document did
+    not already hold; markup from peers may stay, move or be removed, and a
+    block whose element is no longer listed may lose its list but not change
+    it (the local core applies the same rule). Peer changes are never filtered:
+    the allowlist is a host input of that owner, not room authority. The
+    shared toolbar offers only listed names.
+  - A stored `id` follows the token law and cannot start with the exporter's
+    own anchor prefixes (`bm-`, `toc-`, `fn-`, `fnref-`), so it never
+    retargets a bookmark, contents entry or footnote link. Equal stored ids
+    on different blocks are kept as written.
   - Email export removes General HTML unless the email profile enables its
     `generalHtml` feature (default off), with `html-feature`. EPUB drops
     `center`, `big`, `acronym` and `font`.
@@ -1100,6 +1114,6 @@ shared commands and fields of slices 1 and 2.
 | Slice 12 tests | Rust `crates/breditor-core/tests/rich_embeds_v6.rs`, `crates/breditor-core/tests/rich_inline_math_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_embeds.rs` (and its research mirror); vitest `embed_v6.test.ts` (rich-content, interchange), `static_embed.test.ts` (editor); the `v6-embed-*` export goldens; Playwright `experiments/rich-browser/embeds-v6.spec.mjs` and `experiments/shared-browser/v6-embeds.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 13 tests | Rust `crates/breditor-core/tests/rich_document_title_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_document_title.rs` (and its research mirror); vitest `document_title_v6.test.ts` (rich-content, interchange); the `v6-document-title` export goldens; Playwright `experiments/rich-browser/document-title-v6.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 16 | Rust `RICH_HTML_COMMENT_KIND`, `RICH_HTML_COMMENT_ANCHOR_FORMAT`, `is_valid_html_comment_text`, `supports_rich_html_comments()`, `RichLocalSession::insert_html_comment` / `set_html_comment_text` / `delete_html_comment`; Wasm `insertHtmlComment`, `setHtmlCommentText`, `deleteHtmlComment`, `htmlCommentVersion()`, descriptor `htmlCommentVersion: 1`; shared `insert_html_comment`, `set_html_comment_text`, `delete_html_comment`, `html_comment_version()`; JavaScript `supportsHtmlComments()`, `createHtmlCommentElement`, `htmlCommentToolbarControls`; interchange HTML/Markdown `<!--…-->` both ways, DOCX/ODT/EPUB `html-comment` loss |
-| Slice 17 | Rust `RICH_HTML_BLOCK_KIND`, `RICH_HTML_INLINE_FORMAT`, `RICH_GENERAL_HTML_POLICY`, `RichGeneralHtmlPolicy`, `RichGeneralHtmlError`, `general_attribute_admitted`, `is_valid_html_attributes`, `is_valid_html_stack`, `supports_rich_general_html()`, `RichLocalSession::set_html_attributes` / `wrap_html_block` / `unwrap_html_block` / `set_html_inline` and the session policy; Wasm `setHtmlAttributes`, `wrapHtmlBlock`, `unwrapHtmlBlock`, `setHtmlInline`, `setGeneralHtmlPolicy`, `generalHtmlVersion()`, descriptor `generalHtmlVersion: 1`; shared `wrap_html_block`, `unwrap_html_block`, `set_html_attributes`, `general_html_version()`; JavaScript `supportsGeneralHtml()`, `generalHtmlPolicy()`, `setGeneralHtmlPolicy()`, `generalHtmlToolbarControls`, `richGeneralAttributeAdmitted`, `isRichGeneralHtmlAttributes`, `isRichHtmlStack`, `mergeHtmlStartTag`; interchange HTML import and export, Markdown HTML fallback, DOCX/ODT/EPUB/email `html-feature` loss, email `generalHtml` option and profile feature; static renderer |
+| Slice 17 | Rust `RICH_HTML_BLOCK_KIND`, `RICH_HTML_INLINE_FORMAT`, `RICH_GENERAL_HTML_POLICY`, `RichGeneralHtmlPolicy`, `RichGeneralHtmlError`, `general_attribute_admitted`, `is_valid_html_attributes`, `is_valid_html_stack`, `supports_rich_general_html()`, `RichLocalSession::set_html_attributes` / `wrap_html_block` / `unwrap_html_block` / `set_html_inline` and the session policy; Wasm `setHtmlAttributes`, `wrapHtmlBlock`, `unwrapHtmlBlock`, `setHtmlInline`, `setGeneralHtmlPolicy`, `generalHtmlVersion()`, descriptor `generalHtmlVersion: 1`; shared `wrap_html_block`, `unwrap_html_block`, `set_html_attributes`, `general_html_version()`, `set_general_html_policy` / `general_html_policy_json` (`RichReplica::set_general_html_policy_guarded`, `RichGeneralHtmlPolicy::admits_change`), JavaScript `SharedRichEditor.setGeneralHtmlPolicy` / `generalHtmlPolicy`, refusal `breditor_shared.general_html_policy`; JavaScript `supportsGeneralHtml()`, `generalHtmlPolicy()`, `setGeneralHtmlPolicy()`, `generalHtmlToolbarControls`, `richGeneralAttributeAdmitted`, `isRichGeneralHtmlAttributes`, `isRichHtmlStack`, `mergeHtmlStartTag`; interchange HTML import and export, Markdown HTML fallback, DOCX/ODT/EPUB/email `html-feature` loss, email `generalHtml` option and profile feature; static renderer |
 | Slice 17 tests | Rust `crates/breditor-core/tests/rich_general_html_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_general_html.rs` (and its research mirror); vitest `general_html_v6.test.ts` (rich-content, interchange); the `v6-general-html` export goldens; Playwright `experiments/rich-browser/general-html-v6.spec.mjs`, `experiments/shared-browser/v6-general-html.spec.mjs` |
 | Slice 16 tests | Rust `crates/breditor-core/tests/rich_html_comments_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_html_comments.rs` (and its research mirror); vitest `html_comment_v6.test.ts` (rich-content), `html_comments_v6.test.ts` (interchange); the `v6-html-comments` export golden; Playwright `experiments/rich-browser/html-comments-v6.spec.mjs`, `experiments/shared-browser/v6-html-comments.spec.mjs` |

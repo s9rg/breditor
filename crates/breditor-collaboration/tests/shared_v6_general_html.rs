@@ -36,6 +36,13 @@ fn body() -> Vec<Value> {
 fn root(a: &RichReplica) -> Result<Value> {
     Ok(serde_json::from_str::<Value>(a.document_json())?["root"].clone())
 }
+/// A host allowlist admitting everything these tests write.
+fn allow(a: &mut RichReplica) -> Result {
+    let policy =
+        r#"{"elements":["section","aside","abbr"],"attributes":["class","title","data-*"]}"#;
+    a.set_general_html_policy_json_guarded(&a.observe()?, policy)?;
+    Ok(())
+}
 fn sync(a: &mut RichReplica, b: &mut RichReplica) -> Result {
     let (x, y) = (a.update_frame()?, b.update_frame()?);
     a.receive_frame(&y)?;
@@ -82,6 +89,8 @@ fn wrap_attributes_and_unwrap_replicate_and_undo_per_writer() -> Result {
     let p = profile(6)?;
     let mut a = p.create(&source(&p, body()), "101".into())?;
     let mut b = p.join_frame("room".into(), "202".into(), &a.update_frame()?)?;
+    allow(&mut a)?;
+    allow(&mut b)?;
     let before = a.document_json().to_owned();
     assert!(a.apply(vec![wrap("section", Some(r#"class="card""#))])?);
     assert!(b.apply(vec![Command::InsertText(InsertText {
@@ -130,6 +139,7 @@ fn wrap_attributes_and_unwrap_replicate_and_undo_per_writer() -> Result {
 fn inline_stacks_are_a_format_and_edge_typing_stays_outside() -> Result {
     let p = profile(6)?;
     let mut a = p.create(&source(&p, body()), "101".into())?;
+    allow(&mut a)?;
     assert!(a.apply(vec![Command::SetFormat(SetFormat {
         block: "p".into(),
         offset: 0,
@@ -162,6 +172,7 @@ fn inline_stacks_are_a_format_and_edge_typing_stays_outside() -> Result {
 fn laws_are_enforced_and_shared_v5_refuses_general_html() -> Result {
     let p = profile(6)?;
     let mut a = p.create(&source(&p, body()), "101".into())?;
+    allow(&mut a)?;
     let before = a.document_json().to_owned();
     assert!(a.apply(vec![wrap("script", None)]).is_err());
     assert!(a.apply(vec![attributes("p", Some(r#"onclick="x""#))]).is_err());
@@ -176,5 +187,69 @@ fn laws_are_enforced_and_shared_v5_refuses_general_html() -> Result {
     let mut seeded = body();
     seeded[0]["properties"]["breditor/html-attributes"] = json!(r#"class="x""#);
     assert!(v5.create(&source(&v5, seeded), "404".into()).is_err());
+    Ok(())
+}
+
+#[test]
+fn the_host_allowlist_gates_local_changes_only() -> Result {
+    let p = profile(6)?;
+    let mut a = p.create(&source(&p, body()), "101".into())?;
+    let mut b = p.join_frame("room".into(), "202".into(), &a.update_frame()?)?;
+    // Empty by default: nothing is admitted locally, and the document is untouched.
+    assert_eq!(a.general_html_policy_json(), r#"{"attributes":[],"elements":[]}"#);
+    let before = a.document_json().to_owned();
+    assert!(a.apply(vec![wrap("section", None)]).is_err());
+    assert!(a.apply(vec![attributes("p", Some(r#"class="x""#))]).is_err());
+    let stack = |value: &str| {
+        Command::SetFormat(SetFormat {
+            block: "p".into(),
+            offset: 0,
+            length: 1,
+            format: json!({"type":"breditor/html-inline","properties":{"breditor/html-stack":value}}),
+            enabled: true,
+        })
+    };
+    assert!(a.apply(vec![stack("<abbr>")]).is_err());
+    assert_eq!(a.document_json(), before);
+    // A policy outside the sealed sets is refused; a sealed one is installed.
+    assert!(
+        a.set_general_html_policy_json_guarded(
+            &a.observe()?,
+            r#"{"elements":["script"],"attributes":[]}"#
+        )
+        .is_err()
+    );
+    assert!(a.set_general_html_policy_json_guarded(
+        &a.observe()?,
+        r#"{"elements":["section"],"attributes":["class"]}"#
+    )?);
+    assert!(!a.set_general_html_policy_json_guarded(
+        &a.observe()?,
+        r#"{"elements":["section"],"attributes":["class"]}"#
+    )?);
+    assert!(a.apply(vec![wrap("aside", None)]).is_err());
+    assert!(a.apply(vec![wrap("section", Some(r#"title="t""#))]).is_err());
+    assert!(a.apply(vec![wrap("section", Some(r#"class="c""#))])?);
+    // Peer content is admitted whatever this owner's policy is, and may then be edited around
+    // or removed locally; adding more refused markup stays refused.
+    allow(&mut b)?;
+    sync(&mut a, &mut b)?;
+    assert!(b.apply(vec![attributes("p2", Some(r#"title="peer""#))])?);
+    sync(&mut a, &mut b)?;
+    assert!(a.apply(vec![Command::InsertText(InsertText {
+        block: "p2".into(),
+        offset: 0,
+        text: "x".into()
+    })])?);
+    assert!(a.apply(vec![attributes("p", Some(r#"title="mine""#))]).is_err());
+    assert!(a.apply(vec![attributes("p2", None)])?);
+    // Emptying the policy keeps content; unwrapping (a removal) is still admitted.
+    assert!(a.set_general_html_policy_json_guarded(&a.observe()?, "null")?);
+    // A block whose element is no longer listed may lose its list, never change it.
+    assert!(a.apply(vec![attributes("w", Some(r#"class="d""#))]).is_err());
+    assert!(a.apply(vec![attributes("w", None)])?);
+    assert!(a.apply(vec![Command::UnwrapHtmlBlock(UnwrapHtmlBlock { wrapper: "w".into() })])?);
+    // Undo would re-add the refused block, so it is refused too.
+    assert!(a.undo().is_err());
     Ok(())
 }

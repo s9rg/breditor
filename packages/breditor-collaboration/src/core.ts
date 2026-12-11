@@ -6,7 +6,7 @@ import type {RichInlineFormatStateRead,SharedHistoryProbe} from "./types.js";
 import type {SharedWriterGroupsV2} from "./types.js";
 import type {RichClipboardTextProjection} from "./types.js";
 import type {SharedSelectionPolicy,SharedEditorView} from "./types.js";
-import type {RichClipboardTransfer,RichRestrictedPolicy} from "@breditor/experimental-rich-content";
+import type {RichClipboardTransfer,RichGeneralHtmlPolicy,RichRestrictedPolicy} from "@breditor/experimental-rich-content";
 import type {RichWritingToolsRead} from "@breditor/experimental-rich-content";
 import type {RichRetainedAssetReferencesRead} from "@breditor/experimental-rich-content";
 import {RichRetainedAssetReferenceRegistry} from "@breditor/experimental-rich-content/rendering";
@@ -718,6 +718,24 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  setHtmlAttributes(block:string,attributes:string|null,revision?:string):boolean{
   if(!this.supportsGeneralHtml())throw new SharedEditorError("general_html_unavailable","Use an explicitly selected native shared V6 owner");
   return this.dispatch({commands:[{kind:"set_html_attributes",data:{block,attributes}}]},revision);
+ }
+ /** The live host General HTML allowlist, or `null` while it is empty (the default: no General HTML). */
+ generalHtmlPolicy():RichGeneralHtmlPolicy|null{
+  if(!this.supportsGeneralHtml())return null;
+  const parsed=JSON.parse(this.#live().general_html_policy_json?.()??"null") as RichGeneralHtmlPolicy|null;
+  return parsed&&(parsed.elements.length||parsed.attributes.length)?Object.freeze({elements:Object.freeze([...parsed.elements]),attributes:Object.freeze([...parsed.attributes])}):null;
+ }
+ /** Replace this writer's host allowlist (`null` empties it); returns whether it changed. Content and history
+  * are kept; later local changes that add refused markup fail with `breditor_shared.general_html_policy`.
+  * Peer changes are never filtered: the allowlist is a host input of this owner, not room authority. */
+ setGeneralHtmlPolicy(policy:RichGeneralHtmlPolicy|null,revision?:string):boolean{
+  if(!this.supportsGeneralHtml())throw new SharedEditorError("general_html_unavailable","Use an explicitly selected native shared V6 owner");
+  const names=(value:unknown):string[]=>{if(!Array.isArray(value)||value.some(item=>typeof item!=="string"))throw new TypeError("A General HTML policy lists element and attribute names");return [...value as string[]];};
+  const input=policy===null?"null":JSON.stringify({elements:names(policy?.elements),attributes:names(policy?.attributes)});
+  return this.#run("local",(raw,observation)=>{
+   if(typeof raw.set_general_html_policy!=="function")throw new SharedEditorError("general_html_unavailable","Use a matching native shared V6 owner");
+   return raw.set_general_html_policy(observation,input);
+  },revision,false);
  }
  /** Set (`string`, a canonical stack) or clear (`null`) the selection's inline HTML element stack. */
  setHtmlInline(stack:string|null,revision?:string):boolean{

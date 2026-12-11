@@ -21,6 +21,8 @@ use crate::{
 };
 use unicode_normalization::UnicodeNormalization;
 
+/// Anchor prefixes HTML export writes itself (bookmarks, contents entries, footnotes).
+const RESERVED_ID_PREFIXES: [&str; 4] = ["bm-", "toc-", "fn-", "fnref-"];
 /// The HTML block container kind.
 pub const RICH_HTML_BLOCK_KIND: &str = "breditor/html-block";
 /// The inline element stack format.
@@ -192,10 +194,13 @@ pub fn general_attribute_admitted(element: &str, attribute: &str, value: &str) -
             && value.parse::<u32>().is_ok_and(|value| value <= max)
     };
     match attribute {
+        // The exporter's own anchor prefixes stay reserved, so a stored id never retargets a
+        // bookmark, contents or footnote link.
         "id" => {
             (1..=128).contains(&value.len())
                 && value.bytes().next().is_some_and(|b| b.is_ascii_alphabetic())
                 && value.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_:.".contains(&b))
+                && !RESERVED_ID_PREFIXES.iter().any(|prefix| value.starts_with(prefix))
         }
         "class" => token(1024, |b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
         "title" => value.len() <= 1024,
@@ -547,6 +552,50 @@ impl RichGeneralHtmlPolicy {
             return false;
         }
         element.children().iter().all(|child| self.admits_tree(child))
+    }
+    /// Whether `after` adds no HTML block name, attribute list or inline stack this policy
+    /// refuses that `before` did not already hold. Refused markup that arrived earlier (from a
+    /// peer or under an earlier policy) may stay, move or be removed; a shared owner checks
+    /// each local adoption with this.
+    #[must_use]
+    pub fn admits_change(&self, before: &super::RichDocument, after: &super::RichDocument) -> bool {
+        let mut added = std::collections::BTreeSet::new();
+        self.collect_refused(after.document().root(), &mut added);
+        if added.is_empty() {
+            return true;
+        }
+        let mut held = std::collections::BTreeSet::new();
+        self.collect_refused(before.document().root(), &mut held);
+        added.is_subset(&held)
+    }
+    fn collect_refused(
+        &self,
+        node: &crate::document::NodeRef,
+        out: &mut std::collections::BTreeSet<(u8, String)>,
+    ) {
+        if let Some(text) = node.as_text() {
+            for format in text.formats() {
+                if !self.admits_format(format) {
+                    out.insert((2, stack_of(format).unwrap_or_default().to_owned()));
+                }
+            }
+            return;
+        }
+        let Some(element) = node.as_element() else { return };
+        let refused_block = element.kind().as_str() == RICH_HTML_BLOCK_KIND
+            && block_name(element).is_some_and(|name| !self.admits_element(name));
+        if refused_block && let Some(name) = block_name(element) {
+            out.insert((0, name.to_owned()));
+        }
+        // A refused block's list counts as refused too: it may stay or go, never change.
+        if let Some(list) = attributes(element)
+            && (refused_block || !self.admits_attributes(list))
+        {
+            out.insert((1, list.to_owned()));
+        }
+        for child in element.children() {
+            self.collect_refused(child, out);
+        }
     }
     /// Whether a format literal is not an inline stack, or one this policy admits.
     #[must_use]

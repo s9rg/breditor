@@ -54,7 +54,9 @@ export function richGeneralAttributeAdmitted(element:string,attribute:string,val
  }
  const token=(max:number,ok:RegExp):boolean=>value!==""&&bytes(value)<=max&&value.split(" ").every(part=>part!==""&&ok.test(part));
  switch(attribute){
-  case "id":return /^[A-Za-z][A-Za-z0-9\-_:.]{0,127}$/u.test(value);
+  // The exporter's own anchor prefixes stay reserved, so a stored id never retargets a bookmark,
+  // contents or footnote link.
+  case "id":return /^[A-Za-z][A-Za-z0-9\-_:.]{0,127}$/u.test(value)&&!/^(?:bm|toc|fn|fnref)-/u.test(value);
   case "class":return token(1024,/^[A-Za-z0-9_-]+$/u);
   case "title":return bytes(value)<=1024;
   case "lang":return isCanonicalTag(value);
@@ -227,6 +229,8 @@ export const richGeneralHtmlStyles=`:is([data-breditor-rich],[data-breditor-shar
 
 type GeneralHtmlOwner={richLanguageVersion?():number;supportsGeneralHtml?():boolean;generalHtmlPolicy?():RichGeneralHtmlPolicy|null};
 /** The nearest carrier of the selection that may hold attributes (node-selected block, else the selected text block). */
+/** The inline element stack at a text selection's focus, or `undefined` (local and shared Remove controls). */
+export function htmlInlineStackAt(model:RichPresentationModel):string|undefined{const s=model.view.selection;if(s?.kind!=="text")return undefined;const node=model.nodes.get(s.focus.block);if(node?.kind!=="element")return undefined;const offset=Number(s.focus.offset);let at=0;for(const child of node.children){if(child.kind!=="text")continue;const end=at+child.text.length;if(offset>at&&offset<=end||offset===0&&at===0)return htmlInlineStack(child.formats);at=end;}return undefined;}
 export function htmlAttributeTarget(model:RichPresentationModel):ElementNode|undefined{
  const s=model.view.selection;
  const node=s?.kind==="node"?model.nodes.get(s.block):selectedText(model);
@@ -248,7 +252,7 @@ export function generalHtmlToolbarControls<P extends RichSelectionPolicy>(core:R
  const blockField:RichToolbarField={id:"name",label:"Element",type:"select",get options(){return options(richGeneralHtmlBlockElements);}};
  const inlineField:RichToolbarField={id:"name",label:"Element",type:"select",get options(){return options(richGeneralHtmlInlineElements);}};
  const name=(fields:Readonly<Record<string,string>>,names:readonly string[]):string=>{const value=fields["name"]??"";if(!allowed(names).includes(value))throw new TypeError("Choose an allowed HTML element");return value;};
- const inlineStack=(c:ActionContext<P>):string|undefined=>{const s=c.model.view.selection;if(s?.kind!=="text")return undefined;const node=c.model.nodes.get(s.focus.block);if(node?.kind!=="element")return undefined;const offset=Number(s.focus.offset);let at=0;for(const child of node.children){if(child.kind!=="text")continue;const end=at+child.text.length;if(offset>at&&offset<=end||offset===0&&at===0)return htmlInlineStack(child.formats);at=end;}return undefined;};
+ const inlineStack=(c:ActionContext<P>):string|undefined=>htmlInlineStackAt(c.model);
  return Object.freeze([
   {id:"html-block",label:"HTML element",owner:core,fields:Object.freeze([blockField,attributesField]),
    enabled:c=>structuralIntervalV2(c.model)!==undefined&&allowed(richGeneralHtmlBlockElements).length>0,

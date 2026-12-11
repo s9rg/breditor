@@ -196,6 +196,9 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  history_probe_version?():string;
  history_probe_json?():string;
  set_restricted_editing?(observation:unknown,policyJson:string):boolean;
+ /** Rich V6 slice 17: the local host General HTML allowlist (`null` empties it). */
+ set_general_html_policy?(observation:unknown,policyJson:string):boolean;
+ general_html_policy_json?():string;
  navigate_restricted_region?(observation:unknown,forward:boolean):boolean;
  /** One-shot fresh host policy before either observation family is issued. Not persisted. */
  initial_read_only_version?():string;

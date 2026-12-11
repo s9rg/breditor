@@ -36,7 +36,9 @@ export function generalAttributeAdmitted(element:string,attribute:string,value:s
  }
  const token=(max:number,ok:RegExp):boolean=>value!==""&&bytes(value)<=max&&value.split(" ").every(part=>part!==""&&ok.test(part));
  switch(attribute){
-  case "id":return /^[A-Za-z][A-Za-z0-9\-_:.]{0,127}$/u.test(value);
+  // The exporter's own anchor prefixes stay reserved, so a stored id never retargets a bookmark,
+  // contents or footnote link.
+  case "id":return /^[A-Za-z][A-Za-z0-9\-_:.]{0,127}$/u.test(value)&&!/^(?:bm|toc|fn|fnref)-/u.test(value);
   case "class":return token(1024,/^[A-Za-z0-9_-]+$/u);
   case "title":return bytes(value)<=1024;
   case "lang":return isCanonicalLanguageTagV1(value);

@@ -110,6 +110,10 @@ fn the_sealed_laws_admit_canonical_markup_only() {
     assert!(!is_valid_html_attributes("p", r#"title="x" class="y""#), "names ascend");
     assert!(!is_valid_html_attributes("p", r#"onclick="x""#));
     assert!(!is_valid_html_attributes("p", r#"src="x""#));
+    assert!(is_valid_html_attributes("p", r#"id="intro""#));
+    for reserved in ["bm-intro", "toc-1", "fn-a", "fnref-a"] {
+        assert!(!is_valid_html_attributes("p", &format!(r#"id="{reserved}""#)), "{reserved}");
+    }
     assert!(!is_valid_html_attributes("p", r#"data-rich-id="x""#));
     assert!(!is_valid_html_attributes("p", r#"aria-describedby="x""#));
     assert!(!is_valid_html_attributes("p", r#"style="position: fixed""#));
@@ -233,6 +237,16 @@ fn the_four_commands_are_one_history_group_each_under_the_host_policy() -> Resul
     a.set_html_inline(&a.snapshot(), None)?;
     let runs = encode(&c, a.state().document())?["children"][0]["children"].clone();
     assert_eq!(runs[0]["formats"], json!([]), "{runs}");
+    // An HTML block whose element the policy no longer lists may lose its list, never gain one.
+    a.set_general_html_policy(policy(&["section"], &["class"])?);
+    a.wrap_html_block(&a.snapshot(), &id("p")?, &id("p2")?, &id("w3")?, "section", None)?;
+    a.set_general_html_policy(policy(&["aside"], &["class"])?);
+    let error = a
+        .set_html_attributes(&a.snapshot(), &id("w3")?, Some(r#"class="x""#))
+        .err()
+        .ok_or("refused")?;
+    assert!(policy_error(&error), "{error:?}");
+    a.set_html_attributes(&a.snapshot(), &id("w3")?, None)?;
     // A V5 owner refuses every command.
     let mut old = owner(&context(5)?, &start)?;
     assert!(old.set_html_attributes(&old.snapshot(), &id("p")?, Some(r#"class="x""#)).is_err());

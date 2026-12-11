@@ -52,6 +52,19 @@ impl RichLocalSession {
         if attributes.is_some_and(|list| !self.general_html.admits_attributes(list)) {
             return Err(RichActionError::from(RichGeneralHtmlError::Policy).into());
         }
+        // An HTML block the policy no longer admits may lose its list, never gain or change one.
+        if attributes.is_some()
+            && self
+                .state
+                .document
+                .block_path(block)
+                .and_then(|path| self.state.document.document().node_at(path).ok())
+                .and_then(|node| node.as_element())
+                .and_then(general_html::block_name)
+                .is_some_and(|name| !self.general_html.admits_element(name))
+        {
+            return Err(RichActionError::from(RichGeneralHtmlError::Policy).into());
+        }
         let action = SetHtmlAttributes::capture(&self.state.document, block, attributes)?;
         self.dispatch(snapshot, &[RichAction::SetHtmlAttributes(action)], RichSelectionUpdate::Map)
     }

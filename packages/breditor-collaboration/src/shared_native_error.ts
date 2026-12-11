@@ -10,7 +10,7 @@ import {SharedEditorError} from "./shared_editor_error.js";
 
 /** Every code the classifier can return. */
 export const sharedNativeErrorCodes=Object.freeze([
- "breditor_shared.read_only","breditor_shared.restricted","breditor_shared.stale","breditor_shared.selection",
+ "breditor_shared.read_only","breditor_shared.restricted","breditor_shared.general_html_policy","breditor_shared.stale","breditor_shared.selection",
  "breditor_shared.request","breditor_shared.limit","breditor_shared.move_block","breditor_shared.search_query",
  "breditor_shared.search_replacement","breditor_shared.search_stale","breditor_shared.replica","breditor_shared.refused",
 ] as const);
@@ -19,6 +19,7 @@ export type SharedNativeErrorCode=typeof sharedNativeErrorCodes[number];
 const exact:Readonly<Record<string,SharedNativeErrorCode>>=Object.freeze({
  "shared editor is read-only":"breditor_shared.read_only",
  "shared change touches content outside the editable regions":"breditor_shared.restricted",
+ "shared change adds HTML the host General HTML policy does not admit":"breditor_shared.general_html_policy",
  "contract violation: stale shared causal version":"breditor_shared.stale",
  "stale or foreign review observation":"breditor_shared.stale",
  "rich search results belong to a changed source snapshot":"breditor_shared.search_stale",

@@ -44,6 +44,8 @@ describe("rich V6 General HTML: laws",()=>{
   expect(generalAttributeAdmitted("span","class","a b-c")).toBe(true);
   expect(generalAttributeAdmitted("span","class","a  b")).toBe(false);
   expect(generalAttributeAdmitted("span","data-breditor-x","1")).toBe(false);
+  expect(generalAttributeAdmitted("p","id","intro")).toBe(true);
+  for(const reserved of ["bm-intro","toc-1","fn-a","fnref-a"])expect(generalAttributeAdmitted("p","id",reserved)).toBe(false);
   expect(generalAttributeAdmitted("span","data-rich","1")).toBe(false);
   expect(generalAttributeAdmitted("span","aria-labelledby","x")).toBe(false);
   expect(generalAttributeAdmitted("span","aria-label","x")).toBe(true);
@@ -104,12 +106,14 @@ describe("rich V6 General HTML: HTML",()=>{
   expect(codes(back)["unsupported-attribute"]).toBe(3);
  });
  it("keeps native meaning first: underline, strike, text language and table geometry",()=>{
-  const adapter=createRichInterchange(owner({elements:["span","u","s"],attributes:["class","lang","style"]}));
-  const back=adapter.importHtml('<p lang="de" style="line-height:150%;margin-top: 1em"><u>u</u><s>s</s><span>plain</span></p>');if(!back.ok)throw Error(back.error);
+  const adapter=createRichInterchange(owner({elements:["span","u","s","del"],attributes:["class","lang","style"]}));
+  const back=adapter.importHtml('<p lang="de" style="line-height:150%;margin-top: 1em"><u>u</u><s>s</s><span>plain</span><del>d</del></p>');if(!back.ok)throw Error(back.error);
   const paragraph=rootOf(back).children[0];
   expect(paragraph.properties["breditor/html-attributes"]).toBe('style="margin-top: 1em"');
   expect(paragraph.properties["breditor/line-height-percent"]).toBe(150);
-  expect(shape(paragraph.children)).toEqual([["u"],["s"],["plain"]]);
+  expect(shape(paragraph.children)).toEqual([["u"],["s"],["plain"],["d"]]);
+  expect(paragraph.children[3].formats.map((f:J)=>f.type)).toContain("breditor-inline/strike");
+  expect(paragraph.children[3].formats.some((f:J)=>f.type==="breditor/html-inline")).toBe(false);
   expect(paragraph.children[0].formats.map((f:J)=>f.type)).toContain("breditor-inline/underline");
   expect(paragraph.children[0].formats.map((f:J)=>f.type)).toContain("breditor/text-language");
  });

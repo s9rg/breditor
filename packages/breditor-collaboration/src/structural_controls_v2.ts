@@ -1,7 +1,7 @@
 /** Explicit shared V2 controls; prepare original native commands, never a JS document transaction. */
 import {id,isProse,property,selectedText,nearestStructuralV2 as nearest,replaceableFlowV2,structuralIntervalV2,taskContext,type ElementNode,type RichInlinePresentation} from "@breditor/experimental-rich-content/rendering";
 import {publish,positionAfter,type ActionContext,type SharedIntentContext,type SharedToolbarControl} from "./actions.js";
-import {isRichHtmlCommentText,htmlCommentText,canonicalHtmlAttributes,htmlAttributesOf,htmlAttributeTarget,richGeneralHtmlBlockElements,richGeneralHtmlInlineElements} from "@breditor/experimental-rich-content/rendering";
+import {isRichHtmlCommentText,htmlCommentText,canonicalHtmlAttributes,htmlAttributesOf,htmlAttributeTarget,htmlInlineStackAt,richGeneralHtmlBlockElements,richGeneralHtmlInlineElements} from "@breditor/experimental-rich-content/rendering";
 import {createStandardSharedToolbarV1} from "./standard_toolbar.js";
 import {createSelectionSharedToolbarV1} from "./selection_toolbar.js";
 import {indentSharedTasks,outdentSharedTasks} from "./task_actions_v2.js";
@@ -35,8 +35,8 @@ export function structuralSharedControlsForOwner<P extends SharedSelectionPolicy
   {id:"horizontal-rule",label:"Horizontal rule",enabled:c=>c.model.view.selection!==null&&c.model.view.selection?.kind!=="document",run:c=>publish(c,[{kind:"insert_horizontal_rule",data:{...positionAfter(c),block:c.allocate("rule")}}])},
   // Rich V6 slice 16: block HTML comments, inserted after the selection's block in its own flow (like a rule).
   ...((core as {supportsHtmlComments?():boolean}).supportsHtmlComments?.()===true?htmlCommentControls<P>():[]),
-  // Rich V6 slice 17: General HTML. Shared peers apply the sealed grammar only (no host allowlist).
-  ...((core as {supportsGeneralHtml?():boolean}).supportsGeneralHtml?.()===true?generalHtmlControls<P>():[]),
+  // Rich V6 slice 17: General HTML, offering only what this writer's host allowlist admits.
+  ...((core as {supportsGeneralHtml?():boolean}).supportsGeneralHtml?.()===true?generalHtmlControls<P>(core as unknown as GeneralHtmlPolicyOwner):[]),
  ];
  const standard=(core.supportsSelectionFormatting()?createSelectionSharedToolbarV1(core,presentation):createStandardSharedToolbarV1(core,presentation)).map(control=>{
   if(control.id==="bullet"||control.id==="numbered")return {...control,enabled:(c:ActionContext<P>)=>ordinaryListAllowed(c)&&control.enabled(c)};
@@ -48,20 +48,23 @@ export function structuralSharedControlsForOwner<P extends SharedSelectionPolicy
  return Object.freeze([...standard,...controls.map(control=>({...control,owner:core})),...createSharedFlowNavigationControls(core)]);
 }
 
-function generalHtmlControls<P extends SharedSelectionPolicy>():SharedToolbarControl<P>[]{
+type GeneralHtmlPolicyOwner={generalHtmlPolicy():{readonly elements:readonly string[];readonly attributes:readonly string[]}|null};
+function generalHtmlControls<P extends SharedSelectionPolicy>(core:GeneralHtmlPolicyOwner):SharedToolbarControl<P>[]{
  const attributes={id:"attributes",label:"Attributes",type:"text" as const,maxLength:4096,placeholder:"class=\"note\""};
- const select=(names:readonly string[])=>({id:"name",label:"Element",type:"select" as const,options:names.map(value=>({value,label:value}))});
- const name=(fields:Readonly<Record<string,string>>,names:readonly string[]):string=>{const value=fields["name"]??"";if(!names.includes(value))throw new TypeError("Choose an HTML element");return value;};
+ const allowed=(names:readonly string[]):string[]=>{const policy=core.generalHtmlPolicy();return names.filter(name=>policy?.elements.includes(name)===true);};
+ // The offered names follow the live host allowlist each time a form reads them.
+ const select=(names:readonly string[])=>({id:"name",label:"Element",type:"select" as const,get options(){return allowed(names).map(value=>({value,label:value}));}});
+ const name=(fields:Readonly<Record<string,string>>,names:readonly string[]):string=>{const value=fields["name"]??"";if(!allowed(names).includes(value))throw new TypeError("Choose an allowed HTML element");return value;};
  return [
-  {id:"html-block",label:"HTML element",fields:Object.freeze([select(richGeneralHtmlBlockElements),attributes]),enabled:c=>structuralIntervalV2(c.model)!==undefined,
+  {id:"html-block",label:"HTML element",fields:Object.freeze([select(richGeneralHtmlBlockElements),attributes]),enabled:c=>structuralIntervalV2(c.model)!==undefined&&allowed(richGeneralHtmlBlockElements).length>0,
    run:(c,_value,fields={})=>{const r=structuralIntervalV2(c.model);if(r)publish(c,[{kind:"wrap_html_block",data:{first:r.first,last:r.last,wrapper:c.allocate("html"),name:name(fields,richGeneralHtmlBlockElements),attributes:canonicalHtmlAttributes(fields["attributes"]??"")}}]);}},
   {id:"unwrap-html-block",label:"Remove HTML element",enabled:c=>!!nearest(c.model,"html-block"),run:c=>{const n=nearest(c.model,"html-block");if(n)publish(c,[{kind:"unwrap_html_block",data:{wrapper:id(n)}}]);}},
-  {id:"html-attributes",label:"HTML attributes",fields:Object.freeze([attributes]),enabled:c=>htmlAttributeTarget(c.model)!==undefined,
+  {id:"html-attributes",label:"HTML attributes",fields:Object.freeze([attributes]),enabled:c=>htmlAttributeTarget(c.model)!==undefined&&(core.generalHtmlPolicy()?.attributes.length??0)>0,
    read:c=>{const node=htmlAttributeTarget(c.model);return node?{kind:"uniform",values:{attributes:htmlAttributesOf(node)??""}}:{kind:"unavailable"};},
    run:(c,_value,fields={})=>{const node=htmlAttributeTarget(c.model);if(node)publish(c,[{kind:"set_html_attributes",data:{block:id(node),attributes:canonicalHtmlAttributes(fields["attributes"]??"")}}]);}},
-  {id:"html-inline",label:"Inline HTML element",fields:Object.freeze([select(richGeneralHtmlInlineElements),attributes]),enabled:c=>c.model.view.selection?.kind==="text",
+  {id:"html-inline",label:"Inline HTML element",fields:Object.freeze([select(richGeneralHtmlInlineElements),attributes]),enabled:c=>c.model.view.selection?.kind==="text"&&allowed(richGeneralHtmlInlineElements).length>0,
    run:(c,_value,fields={})=>{const list=canonicalHtmlAttributes(fields["attributes"]??"");c.core.setHtmlInline(`<${name(fields,richGeneralHtmlInlineElements)}${list?` ${list}`:""}>`,c.revision);}},
-  {id:"remove-html-inline",label:"Remove inline HTML element",enabled:c=>c.model.view.selection?.kind==="text",run:c=>{c.core.setHtmlInline(null,c.revision);}},
+  {id:"remove-html-inline",label:"Remove inline HTML element",enabled:c=>htmlInlineStackAt(c.model)!==undefined,run:c=>{c.core.setHtmlInline(null,c.revision);}},
  ];
 }
 

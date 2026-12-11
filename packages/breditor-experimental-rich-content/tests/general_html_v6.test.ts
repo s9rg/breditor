@@ -22,6 +22,8 @@ describe("rich V6 General HTML laws (ports of Rust general_html.rs)",()=>{
   expect(richGeneralAttributeAdmitted("q","cite","https://example.com/")).toBe(true);
   expect(richGeneralAttributeAdmitted("q","cite","javascript:x")).toBe(false);
   expect(richGeneralAttributeAdmitted("span","onclick","x")).toBe(false);
+  expect(richGeneralAttributeAdmitted("p","id","intro")).toBe(true);
+  for(const reserved of ["bm-intro","toc-1","fn-a","fnref-a"])expect(richGeneralAttributeAdmitted("p","id",reserved)).toBe(false);
   expect(isRichCanonicalStyle("padding: 1px 2px; width: calc(100% - 2em)")).toBe(true);
   expect(isRichCanonicalStyle("color: red")).toBe(false);
   expect(isRichCanonicalStyle("width: url(a)")).toBe(false);

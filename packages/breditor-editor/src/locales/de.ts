@@ -987,6 +987,7 @@ const refusals:Readonly<Record<string,string>>={
  // Shared (collaboration) owner refusals, coded by sharedNativeErrorCode in @breditor/collaboration.
  "breditor_shared.read_only":refusalText.readOnly,
  "breditor_shared.restricted":refusalText.restricted,
+ "breditor_shared.general_html_policy":"Dieses HTML-Element oder -Attribut ist in diesem Editor nicht erlaubt.",
  "breditor_shared.stale":refusalText.stale,
  "breditor_shared.selection":refusalText.selection,
  "breditor_shared.request":refusalText.generic,
