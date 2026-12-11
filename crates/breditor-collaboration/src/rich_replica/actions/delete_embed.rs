@@ -31,7 +31,12 @@ impl DeleteEmbed {
             } else {
                 super::super::placement::origin_parent(doc, &self.block)?
             };
-            super::super::clipboard_plan::prepare(doc, &floor, parent.as_deref(), Some(&self.block))?;
+            super::super::clipboard_plan::prepare(
+                doc,
+                &floor,
+                parent.as_deref(),
+                Some(&self.block),
+            )?;
         }
         Ok(())
     }

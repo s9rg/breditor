@@ -62,9 +62,14 @@ fn wire_shape_is_a_closed_snake_case_command() -> Result {
         {"kind":"set_embed","data":{"block":"e","fields":{"embed-kind":"math","source":"y"}}},
         {"kind":"delete_embed","data":{"block":"e","paragraph":null}},
     ]))?;
-    assert!(matches!(&parsed[0], Command::InsertEmbed(InsertEmbed { parent: Some(parent), .. }) if parent == "q"));
+    assert!(
+        matches!(&parsed[0], Command::InsertEmbed(InsertEmbed { parent: Some(parent), .. }) if parent == "q")
+    );
     assert!(matches!(&parsed[2], Command::DeleteEmbed(DeleteEmbed { paragraph: None, .. })));
-    assert!(serde_json::from_value::<Command>(json!({"kind":"set_embed","data":{"block":"e"}})).is_err());
+    assert!(
+        serde_json::from_value::<Command>(json!({"kind":"set_embed","data":{"block":"e"}}))
+            .is_err()
+    );
     Ok(())
 }
 
@@ -97,7 +102,9 @@ fn insert_set_and_delete_replicate_converge_and_undo_per_writer() -> Result {
     sync(&mut a, &mut b)?;
     assert!(embed(&a)?["properties"]["breditor/start"].as_i64().is_some());
     // Delete with the quote's other child kept; Undo restores the embed.
-    assert!(b.apply(vec![Command::DeleteEmbed(DeleteEmbed { block: "v".into(), paragraph: None })])?);
+    assert!(
+        b.apply(vec![Command::DeleteEmbed(DeleteEmbed { block: "v".into(), paragraph: None })])?
+    );
     sync(&mut a, &mut b)?;
     assert_eq!(embed(&a)?["properties"]["breditor/block-id"], "qp");
     assert!(b.undo()?);
@@ -113,22 +120,49 @@ fn invalid_fields_and_targets_are_refused_and_shared_v5_refuses_embeds() -> Resu
     let before = a.document_json().to_owned();
     let mut bad = video(10);
     bad.insert("provider-id".into(), json!("short"));
-    assert!(a.apply(vec![Command::InsertEmbed(InsertEmbed { block: "v".into(), parent: None, before: None, fields: bad })]).is_err());
-    assert!(a.apply(vec![Command::SetEmbed(SetEmbed { block: "p".into(), fields: video(1) })]).is_err());
-    assert!(a.apply(vec![Command::DeleteEmbed(DeleteEmbed { block: "p".into(), paragraph: None })]).is_err());
+    assert!(
+        a.apply(vec![Command::InsertEmbed(InsertEmbed {
+            block: "v".into(),
+            parent: None,
+            before: None,
+            fields: bad
+        })])
+        .is_err()
+    );
+    assert!(
+        a.apply(vec![Command::SetEmbed(SetEmbed { block: "p".into(), fields: video(1) })]).is_err()
+    );
+    assert!(
+        a.apply(vec![Command::DeleteEmbed(DeleteEmbed { block: "p".into(), paragraph: None })])
+            .is_err()
+    );
     assert_eq!(a.document_json(), before);
     let v5 = profile(5)?;
     let mut old = v5.create(&source(&v5, body()), "303".into())?;
-    assert!(old.apply(vec![Command::InsertEmbed(InsertEmbed { block: "v".into(), parent: None, before: None, fields: video(1) })]).is_err());
+    assert!(
+        old.apply(vec![Command::InsertEmbed(InsertEmbed {
+            block: "v".into(),
+            parent: None,
+            before: None,
+            fields: video(1)
+        })])
+        .is_err()
+    );
     let mut seeded = body();
-    seeded.insert(0, block("embed", "e", "", json!({"breditor/embed-kind":"math","breditor/source":"x"})));
+    seeded.insert(
+        0,
+        block("embed", "e", "", json!({"breditor/embed-kind":"math","breditor/source":"x"})),
+    );
     assert!(v5.create(&source(&v5, seeded.clone()), "404".into()).is_err());
     // A V6 room seeded with an embed accepts a replacement of its fields.
     let mut seeded6 = p.create(&source(&p, seeded), "505".into())?;
     assert!(seeded6.apply(vec![Command::SetEmbed(SetEmbed {
-        block: "e".into(),
-        fields: json!({"embed-kind":"mermaid","source":"graph TD"}).as_object().cloned().unwrap_or_default(),
-    })])?);
+            block: "e".into(),
+            fields: json!({"embed-kind":"mermaid","source":"graph TD"})
+                .as_object()
+                .cloned()
+                .unwrap_or_default(),
+        })])?);
     let doc = serde_json::from_str::<Value>(seeded6.document_json())?;
     assert_eq!(doc["root"]["children"][0]["properties"]["breditor/embed-kind"], "mermaid");
     Ok(())

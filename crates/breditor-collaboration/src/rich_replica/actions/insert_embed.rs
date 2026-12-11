@@ -2,7 +2,9 @@
 use crate::{Error, register::Stamp};
 use breditor_core::{
     codec::DocumentJsonCodecV2,
-    rich_content::{RichBlockDraft, RichDocument, RichEmbedFields, actions::InsertBlocks as CoreInsert},
+    rich_content::{
+        RichBlockDraft, RichDocument, RichEmbedFields, actions::InsertBlocks as CoreInsert,
+    },
 };
 use loro::LoroDoc;
 use serde::{Deserialize, Serialize};
@@ -64,9 +66,11 @@ impl InsertEmbed {
             self.parent.as_deref(),
             self.before.as_deref(),
         )?;
-        let draft =
-            RichBlockDraft::embed(&super::super::paragraphs::id(&self.block)?, &checked(&self.fields)?)
-                .map_err(|_| Error::Contract("shared embed draft"))?;
+        let draft = RichBlockDraft::embed(
+            &super::super::paragraphs::id(&self.block)?,
+            &checked(&self.fields)?,
+        )
+        .map_err(|_| Error::Contract("shared embed draft"))?;
         let action = CoreInsert::capture(document, &position, vec![draft])
             .map_err(|_| Error::Contract("shared embed capture"))?;
         let Some(edit) = action
