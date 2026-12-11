@@ -41,6 +41,7 @@ export {pageBreakToolbarControls,pageBreakPosition,rootBlockOfSelection,isPageBr
 export {contentsKey,contentsTarget,tableOfContentsToolbarControls,tableOfContentsEntries,tableOfContentsMaxLevel,createTableOfContentsElement,isTableOfContents,hasTableOfContents,richTableOfContentsKind,richTableOfContentsMaxLevelProperty,richTableOfContentsClass,richTableOfContentsLimits,richTableOfContentsStyles,type RichTableOfContentsEntry} from "./table_of_contents.js";
 export {richPrintStyles,resolveRichPrintLayout,richPrintPreviewStyles,mountRichPrintPreview,richPrintPageSizes,richPrintOrientations,richPrintMargins,type RichPrintOptions,type RichPrintLayout,type RichPrintPageSize,type RichPrintOrientation,type RichPrintMargin,type RichPrintPreview,type RichPrintPreviewMeasurement,type RichPrintPreviewPage} from "./print.js";
 export {mountRichPagedView,richPagedViewZoomSteps,type RichPagedView,type RichPagedViewOptions,type RichPagedViewState} from "./paged_view.js";
+export {richEditableRangeFormat,richEditableRangeIdProperty} from "./editable_range.js";
 export {textDirectionControl,textDirectionOf,richTextDirectionFormat,richTextDirectionProperty,richTextDirectionRecipeV6,type TextDirectionControl,type RichTextDirection} from "./text_direction.js";
 export {textLanguageControls,canonicalTextLanguage,textLanguageOf,richTextLanguageFormat,richTextLanguageTagProperty,richTextLanguageRecipeV4,type TextLanguageControl} from "./text_language.js";
 export {createFlowNavigationControls,flowEdgeEligible,selectedFlowAtom} from "./flow_controls.js";

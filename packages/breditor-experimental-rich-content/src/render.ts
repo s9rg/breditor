@@ -1,4 +1,5 @@
 // Render only the admitted Rust AST and its derived non-destructive table geometry.
+import {richEditableRangeFormat,richEditableRangeIdProperty} from "./editable_range.js";
 import type {FormatLiteral,RichCell,RichView} from "./core.js";
 import {cellKey,id,property,sourceCell,text,type AstNode,type ElementNode,type RichPresentationModel,type TextNode,isSkipItem} from "./model.js";
 import {requireRichInlinePresentation,richInlineRecipes,richInlinePresentationHasFootnotes,richInlinePresentationHasRuby,type RichInlinePresentation} from "./inline_presentation.js";
@@ -123,7 +124,7 @@ export function applyRestrictedPresentation(surface:HTMLElement,value:RichPresen
  for(const element of surface.querySelectorAll<HTMLElement>(cellSelector))element.toggleAttribute("data-rich-editable-region",cells.has(element.dataset["richCell"]??""));
 }
 /** Default marking for `data-rich-editable-region` under `data-rich-restricted`; hosts may restyle. */
-export const richRestrictedEditingStyles="[data-rich-restricted] [data-rich-editable-region]{outline:1px dashed color-mix(in srgb,Highlight 70%,transparent);outline-offset:2px;background:color-mix(in srgb,Highlight 8%,transparent)}";
+export const richRestrictedEditingStyles="[data-rich-restricted] [data-rich-editable-region],[data-rich-restricted] .breditor-editable-range{outline:1px dashed color-mix(in srgb,Highlight 70%,transparent);outline-offset:2px;background:color-mix(in srgb,Highlight 8%,transparent)}";
 export function applyEditingPolicy(surface:HTMLElement,readOnly:boolean):void {
  surface.contentEditable=readOnly?"false":"true";surface.setAttribute("aria-readonly",String(readOnly));
  for(const link of surface.querySelectorAll<HTMLElement>("a[data-rich-image-link]")){if(readOnly)link.removeAttribute("tabindex");else link.tabIndex=-1;}
@@ -201,7 +202,10 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
      if(internal!==undefined)for(const attribute of internalLinkAttributes(internal,bookmarks!.has(internal)))wrapper.setAttribute(attribute.name,attribute.value);
      wrapper.append(result);result=wrapper;
     }
-   }else for(const format of node.formats){const tag=options.inlineTag?.(format)??(format.type==="breditor/strong"?"strong":"span");if(!["span","strong","em","code"].includes(tag))throw new TypeError("Unsupported legacy inline tag");const wrapper=document.createElement(tag);wrapper.dataset["richFormat"]=format.type;wrapper.append(result);result=wrapper;}
+   }else for(const format of node.formats.filter(format=>format.type!==richEditableRangeFormat)){const tag=options.inlineTag?.(format)??(format.type==="breditor/strong"?"strong":"span");if(!["span","strong","em","code"].includes(tag))throw new TypeError("Unsupported legacy inline tag");const wrapper=document.createElement(tag);wrapper.dataset["richFormat"]=format.type;wrapper.append(result);result=wrapper;}
+   // A rich V6 inline editable exception: a structural span (no recipe) that restricted styles outline.
+   const range=node.formats.find(format=>format.type===richEditableRangeFormat);
+   if(range){const span=document.createElement("span");span.className="breditor-editable-range";span.dataset["richEditableRange"]=String(range.properties[richEditableRangeIdProperty]??"");span.append(result);result=span;}
    return result;
   }
   if(node.type==="breditor/table")return table(node);

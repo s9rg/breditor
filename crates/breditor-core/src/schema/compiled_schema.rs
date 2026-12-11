@@ -283,6 +283,14 @@ impl CompiledSchema {
         matches!(self.rich_content_revision(), Some(6))
     }
 
+    /// Whether this exact language admits inline editable exceptions (rich V6): the
+    /// `breditor/editable-range` format that a restricted-editing policy can name.
+    #[cfg(feature = "experimental-rich-content")]
+    #[must_use]
+    pub const fn supports_rich_editable_ranges(&self) -> bool {
+        matches!(self.rich_content_revision(), Some(6))
+    }
+
     /// Whether this exact language admits skip-level list items (rich V6): a list item whose
     /// only child is one nested list.
     #[cfg(feature = "experimental-rich-content")]

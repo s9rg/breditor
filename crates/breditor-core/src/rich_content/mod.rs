@@ -21,6 +21,7 @@ mod collapse_document_selection;
 pub(crate) mod details;
 pub(crate) mod document_title;
 mod drafts;
+pub(crate) mod editable_range;
 mod export;
 mod flow_position;
 mod footnote_v1;
@@ -108,6 +109,9 @@ pub use document_title::{
     RichDocumentTitleError,
 };
 pub use drafts::{RichBlockDraft, RichDraftError, TableCellDraft, TableColumnDraft, TableRowDraft};
+pub use editable_range::{
+    RICH_EDITABLE_RANGE_FORMAT, RICH_EDITABLE_RANGE_ID_MAX_BYTES, RICH_EDITABLE_RANGE_ID_PROPERTY,
+};
 pub use export::{
     ImageUrls as RichExportImageUrls, RICH_EXPORT_HTML_CONTRACT, RICH_EXPORT_MARKDOWN_CONTRACT,
     RichExportErrorCode, RichExportFailure, RichExportLoss, RichExportLossEffect,
@@ -237,7 +241,7 @@ pub use writing_tools::{
 
 pub use identity::{
     AssetGeneration, AssetId, BlockId, CellId, ChangeId, ColumnId, DocumentId, ImageId, MergeId,
-    ReplicaId, RichIdentityError, RowId, TableId,
+    RangeId, ReplicaId, RichIdentityError, RowId, TableId,
 };
 pub use image_binding::{
     ImageAlt, ImageBinding, ImageBindingError, ImageSize, UploadCompletionMatch, UploadToken,

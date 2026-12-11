@@ -35,7 +35,7 @@ impl RichLocalSession {
         if text.is_empty() {
             return Ok(RichLocalOutcome::Unchanged);
         }
-        let formats = self.state.effective_caret_formats()?;
+        let formats = self.inward_range_formats(&point, self.state.effective_caret_formats()?);
         let text: TextFragment = TextRun::try_new(text, formats.clone())
             .map_err(|_| RichActionError::TextPrimitive)?
             .into();
