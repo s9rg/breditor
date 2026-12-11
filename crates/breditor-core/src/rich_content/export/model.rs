@@ -73,7 +73,7 @@ impl Node {
     pub(crate) fn parse(value: &Value) -> Outcome<Self> {
         Self::parse_marked(value).map(|(node, _)| node)
     }
-    /// The node, and whether a V6 editable-range mark was dropped from it (a run only).
+    /// The node, and whether a V6 editable-range mark was dropped from it or below it.
     fn parse_marked(value: &Value) -> Outcome<(Self, bool)> {
         let Some(object) = value.as_object() else {
             return fail(RichExportErrorCode::NativeAdmission);
@@ -118,8 +118,9 @@ impl Node {
         let parsed = children.iter().map(Self::parse_marked).collect::<Outcome<Vec<_>>>()?;
         let dropped = parsed.iter().any(|(_, dropped)| *dropped);
         let children = parsed.into_iter().map(|(node, _)| node).collect();
-        // Only an element whose runs lost a mark merges; other runs keep counting as written
-        // nodes (the output-node bound), exactly as TypeScript `withoutEditableRanges`.
+        // Only an element at or above a run that lost a mark merges; other runs keep counting as
+        // written nodes (the output-node bound), exactly as TypeScript `withoutEditableRanges`
+        // (which rebuilds every ancestor of a changed run).
         let children = if dropped { merge_runs(children) } else { children };
         Ok((
             Self::Element(Element {
@@ -127,7 +128,7 @@ impl Node {
                 properties: properties.clone(),
                 children,
             }),
-            false,
+            dropped,
         ))
     }
     pub(crate) const fn as_run(&self) -> Option<&Run> {
