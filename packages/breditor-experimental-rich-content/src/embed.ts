@@ -516,13 +516,16 @@ const inlineMathCache=new WeakMap<object,Map<string,string>>();
 export function renderInlineMathIsland(document:Document,span:HTMLElement,source:string,renderer:NonNullable<RichEmbedHost["inlineMath"]>):void{
  const text=document.createElement("span");text.className="breditor-inline-math-source";text.append(...span.childNodes);
  const island=document.createElement("span");island.className="breditor-inline-math-island";island.setAttribute("aria-hidden","true");
- const target=document.createElement("span");island.attachShadow({mode:"open"}).append(target);
+ const shadow=island.attachShadow({mode:"open"}),shown=document.createElement("span");shadow.append(shown);
  span.contentEditable="false";span.dataset["inlineMathRendered"]="";span.dataset["inlineMathState"]="source";span.title=source;
  span.append(text,island);
  let cache=inlineMathCache.get(renderer);if(!cache){cache=new Map();inlineMathCache.set(renderer,cache);}
  const cached=cache.get(source);
- if(cached!==undefined){target.innerHTML=cached;span.dataset["inlineMathState"]="ready";}
- const ready=():void=>{if(!target.innerHTML){failed();return;}span.dataset["inlineMathState"]="ready";
+ if(cached!==undefined){shown.innerHTML=cached;span.dataset["inlineMathState"]="ready";}
+ // The renderer always draws into a fresh hidden target in the same shadow root (so adopted styles apply), which
+ // replaces the shown one only once it succeeded: a cached rendering is never drawn over twice.
+ const target=document.createElement("span");target.hidden=true;shadow.append(target);
+ const ready=():void=>{if(!target.innerHTML){failed();return;}shown.remove();target.hidden=false;span.dataset["inlineMathState"]="ready";
   if(!cache.has(source)){if(cache.size>=256)cache.delete(cache.keys().next().value!);cache.set(source,target.innerHTML);}};
  const failed=():void=>{island.remove();span.dataset["inlineMathState"]="error";};
  try{const result=renderer(source,target);if(result instanceof Promise)void result.then(ok=>ok===false?failed():ready(),failed);else if(result===false)failed();else ready();}catch{failed();}
@@ -571,7 +574,13 @@ export function inlineMathControlDefinition(options:{readonly embeds?:RichEmbedH
    try{const result=host.inlineMath(source,body);if(result instanceof Promise)void result.then(settle,()=>settle(false));else settle(result);}catch{settle(false);}
   },
   attach(port:RichControlAttachPort):void{
-   port.surface.addEventListener("dblclick",event=>{const element=(event.target as Element|null)?.closest?.(".breditor-inline-math");if(element&&port.surface.contains(element)){event.preventDefault();port.activate();}},{signal:port.signal});
+   // A caret snaps to a formula's edge, so double-click selects the whole formula (from just before to just after its
+   // island, in the editable text flow) and opens the control, which syncs that selection first.
+   port.surface.addEventListener("dblclick",event=>{const element=(event.target as Element|null)?.closest?.(".breditor-inline-math");if(!element||!port.surface.contains(element))return;
+    event.preventDefault();
+    const selection=element.ownerDocument.getSelection();
+    if(selection){const range=element.ownerDocument.createRange();range.setStartBefore(element);range.setEndAfter(element);selection.removeAllRanges();selection.addRange(range);}
+    port.activate();},{signal:port.signal});
   }});
 }
 /** The local V6 embed toolbar controls (see `embedControlDefinitions`); each apply is one Undo step, inserted after

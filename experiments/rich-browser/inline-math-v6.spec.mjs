@@ -36,10 +36,14 @@ test("the Inline math control inserts and then edits a formula, one Undo step ea
  await expect(unit).toHaveAttribute("data-inline-math-state","ready");
  await expect(unit).toHaveAttribute("contenteditable","false");
  expect(await unit.evaluate(element=>element.querySelector(".breditor-inline-math-island").shadowRoot.querySelector("mi").textContent)).toBe("\\pi r^2");
- // A caret inside the formula reads it back; applying again replaces it whole in one more step.
+ // A caret snaps to the formula's edge; double-clicking the formula selects it whole and opens the control with its
+ // source, and applying again replaces it whole in one more step.
  await page.evaluate(()=>window.t.editor.execute({kind:"setSelection",selection:window.t.caret("p",7)}));
- await page.locator('[data-rich-control="inline-math"] summary').click();
- await page.locator('[data-rich-control="inline-math"] summary').click();
+ expect(await page.evaluate(()=>window.t.core.view().selection.focus.offset)).not.toBe("7");
+ await page.keyboard.press("Escape");
+ await unit.dblclick();
+ await expect(page.locator('details[data-rich-control="inline-math"]')).toHaveAttribute("open","");
+ await expect.poll(()=>page.evaluate(()=>{const s=window.t.core.view().selection;return [s.anchor.offset,s.focus.offset].sort().join("-");})).toBe("12-5");
  await expect(page.locator('[data-rich-field="inline-math-source"]')).toHaveValue("\\pi r^2");
  await page.locator('[data-rich-field="inline-math-source"]').fill("e^x");
  await page.locator('[data-rich-action="inline-math"]').click();

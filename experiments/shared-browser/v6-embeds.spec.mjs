@@ -1,8 +1,8 @@
 import {test,expect} from "@playwright/test";
 // Shared rich V6 embeds over two real Rust/Wasm writers (docs/RICH_LANGUAGE_V6.md slice 12a): the shared Equation
 // control publishes one insert_embed that both panes show, a peer's set_embed replaces the fields as one register,
-// the HTML snippet control publishes only the sanitized subset, inline math converges as one unit, and Undo is per
-// writer.
+// the HTML snippet control publishes only the sanitized subset, inline math converges as one unit, the shared Inline
+// math control (slice 12c) publishes one insert_inline_math both panes render, and Undo is per writer.
 async function install(page){
  await page.evaluate(async()=>{
   const shared=await import("/shared.js"),{createStandardRichInlinePresentationV1}=await import("/rich.js"),tools=window.sharedTools;
@@ -15,7 +15,8 @@ async function install(page){
   const a=new shared.SharedRichEditor(profile.create(JSON.stringify({format:"breditor/document",formatVersion:2,schema:descriptor.schema,schemaFingerprint:descriptor.schemaFingerprint,root:canonical(root)}),"101"));
   const b=new shared.SharedRichEditor(profile.join_frame("room","202",a.updateFrame())),errors=[];
   const presentation=createStandardRichInlinePresentationV1(profile.inline_catalog_json(),undefined,a.linkPolicyVersion());
-  const mount=(core,name)=>shared.mountSharedEditor(document.querySelector(`#${name}`),{core,inlinePresentation:presentation,toolbar:shared.createRichSharedToolbarV6(core,presentation),label:`Writer ${name}`,embeds:{html:true},onError:error=>errors.push(String(error))});
+  const embeds={html:true,inlineMath:(source,target)=>{const mi=document.createElement("mi");mi.textContent=source;target.append(mi);return true;}};
+  const mount=(core,name)=>shared.mountSharedEditor(document.querySelector(`#${name}`),{core,inlinePresentation:presentation,toolbar:shared.createRichSharedToolbarV6(core,presentation,{embeds}),label:`Writer ${name}`,embeds,onError:error=>errors.push(String(error))});
   const da=mount(a,"a"),db=mount(b,"b");
   const synchronize=async()=>{const x=a.updateFrame(),y=b.updateFrame();await Promise.all([a.receiveFrame(y),b.receiveFrame(x)]);if(a.documentJson()!==b.documentJson())throw Error("replicas differ");};
   const children=core=>JSON.parse(core.documentJson()).root.children;
@@ -59,9 +60,31 @@ test("the shared HTML snippet control publishes only the sanitized subset; inlin
  await page.locator("#a .breditor-embed p").hover();
  expect(await page.evaluate(()=>window.fired)).toBe(0);
  // Inline math shows as one span in both panes; a peer refuses a split unit.
- for(const pane of ["#a","#b"])await expect(page.locator(`${pane} .breditor-inline-math`)).toHaveText("x^2");
+ for(const pane of ["#a","#b"]){await expect(page.locator(`${pane} .breditor-inline-math .breditor-inline-math-source`)).toHaveText("x^2");await expect(page.locator(`${pane} .breditor-inline-math`)).toHaveAttribute("data-inline-math-state","ready");}
  const refused=await page.evaluate(()=>{const t=window.v6,point={block:"lead",offset:"6",affinity:"after"};
   try{t.a.dispatch({commands:[{kind:"replace_text_range",data:{anchor:point,focus:point,runs:[{text:"Q",formats:[{type:"breditor/inline-math",properties:{"breditor/math-source":"x^2"}}]}]}}]});return false;}catch{return true;}});
  expect(refused).toBe(true);
+ expect(await page.evaluate(()=>window.v6.errors)).toEqual([]);
+});
+
+test("the shared Inline math control publishes one formula both panes render; a peer replaces it whole",async({page})=>{
+ expect(await page.evaluate(()=>[window.v6.a.supportsInlineMath(),window.v6.b.supportsInlineMath()])).toEqual([true,true]);
+ const runs=core=>page.evaluate(name=>JSON.parse(window.v6[name].documentJson()).root.children[1].children.map(r=>[r.text,r.formats.map(f=>f.properties["breditor/math-source"]??f.type)]),core);
+ await page.evaluate(()=>window.v6.a.select({kind:"text",anchor:{block:"tail",offset:"1",affinity:"after"},focus:{block:"tail",offset:"3",affinity:"after"}}));
+ const depth=await page.evaluate(()=>window.v6.a.view().undoDepth);
+ await page.locator('#a [data-shared-control="inline-math"] summary').click();
+ await page.locator('#a [data-shared-field="inline-math-source"]').fill("\\alpha");
+ await expect(page.locator('#a [data-shared-preview="inline-math"] mi')).toHaveText("\\alpha");
+ await page.locator('#a [data-shared-action="inline-math"]').click();
+ await page.evaluate(()=>window.v6.synchronize());
+ expect(await runs("b")).toEqual([["T",[]],["\\alpha",["\\alpha"]],["l",[]]]);
+ expect(await page.evaluate(()=>window.v6.a.view().undoDepth)).toBe(depth+1);
+ for(const pane of ["#a","#b"]){
+  const unit=page.locator(`${pane} [data-rich-block="tail"] .breditor-inline-math, ${pane} [data-shared-block="tail"] .breditor-inline-math`).first();
+  await expect(unit).toHaveAttribute("data-inline-math-state","ready");
+ }
+ // Writer B selects inside the formula: the range widens to the whole unit, so the replacement is whole.
+ await page.evaluate(async()=>{const t=window.v6;t.b.insertInlineMath({kind:"text",anchor:{block:"tail",offset:"2",affinity:"after"},focus:{block:"tail",offset:"3",affinity:"after"}},"\\beta");await t.synchronize();});
+ expect(await runs("a")).toEqual([["T",[]],["\\beta",["\\beta"]],["l",[]]]);
  expect(await page.evaluate(()=>window.v6.errors)).toEqual([]);
 });

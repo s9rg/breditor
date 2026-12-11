@@ -63,7 +63,16 @@ describe("inline math island",()=>{
   await new Promise(resolve=>setTimeout(resolve,20));expect(first.dataset["inlineMathState"]).toBe("ready");
   const second=unit("c");renderInlineMathIsland(document,second,"cached-source",renderer);
   expect(second.dataset["inlineMathState"]).toBe("ready");
-  expect(second.querySelector(".breditor-inline-math-island")!.shadowRoot!.innerHTML).toBe("<span><i>cached-source</i></span>");
+  expect(second.querySelector(".breditor-inline-math-island")!.shadowRoot!.firstElementChild!.outerHTML).toBe("<span><i>cached-source</i></span>");
   expect(calls).toBe(2);
+  // An appending renderer never draws over the cached rendering.
+  await new Promise(resolve=>setTimeout(resolve,20));
+  expect(second.querySelector(".breditor-inline-math-island")!.shadowRoot!.innerHTML).toBe("<span><i>cached-source</i></span>");
+ });
+ it("a synchronous appending renderer shows one rendering on a cache hit",()=>{
+  const renderer=(source:string,target:HTMLElement)=>{const mi=document.createElement("mi");mi.textContent=source;target.append(mi);return true;};
+  renderInlineMathIsland(document,unit("s"),"append-source",renderer);
+  const again=unit("s");renderInlineMathIsland(document,again,"append-source",renderer);
+  expect(again.querySelector(".breditor-inline-math-island")!.shadowRoot!.textContent).toBe("append-source");
  });
 });
