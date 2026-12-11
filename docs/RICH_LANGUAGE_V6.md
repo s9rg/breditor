@@ -80,6 +80,7 @@ commands and report its interchange values as losses, as they do today.
 | 12 | Embeds, media, math and diagrams | widgets-and-embeds / media, audio/video, math, diagram and Mermaid cases | 12a: the complete stored grammar (embed block and inline math), local, shared, interchange and inert rendering; 12b: host math and Mermaid renderer adapters and authoring previews; 12c inline math behaviour follows |
 | 13 | Document title | editing-aids / `document-title-field` | implemented (local, shared, interchange, placeholder rendering); richer UI by the ui-sdk session |
 | 14 | Mention kinds and prefixes | mentions-slash / `mention-identity-trigger-and-output` | implemented (local, shared, interchange, prefixed feeds); richer UI by the ui-sdk session |
+| 15 | Custom block kinds | extension-sdk / custom block (node) kinds and extension options | in progress |
 | 16 | HTML comments | html-source-and-email / HTML comments | |
 | 17 | General HTML Support | html-source-and-email / general HTML support | |
 | 18 | Rich footnotes and endnotes | document-utilities / rich notes, endnotes | |
@@ -732,6 +733,90 @@ revision 2 in V6 (V4 and V5 are unchanged):
   `data-mention-prefix`) with the `@` its text shows; a V4/V5 target keeps a
   prefixed V6 span as plain text. Markdown and DOCX keep
   the visible text with a `markdown-feature` / `field` notice, as V4 does.
+
+### 15. Custom block kinds
+
+Approved by the owner on 2026-12-08: a namespaced registered block kind, a
+validated attribute schema, an opaque round trip for editors without the
+extension, and an option-override model. The design keeps the V6 grammar
+sealed: one generic node carries every custom kind, so the grammar and its
+fingerprint never depend on which extensions a host installs.
+
+Stored grammar:
+
+- `breditor/custom-block` (persisted type revision 1) is an atomic,
+  content-free block admitted wherever an embed is. It stores:
+  - `breditor/custom-kind` (required): a qualified kind `namespace/name`,
+    each part `[a-z][a-z0-9-]{0,63}`, never in the reserved `breditor`
+    namespace;
+  - `breditor/custom-revision` (required): the kind's attribute revision,
+    1–65535;
+  - `breditor/custom-attributes` (required): a canonical JSON object of at
+    most 16 KiB. Canonical means the exact bytes of re-serializing it with
+    keys in ascending order and no whitespace. Keys are ASCII
+    `[A-Za-z][A-Za-z0-9_-]{0,63}`; values are `null`, booleans, safe integers,
+    strings without control characters other than tab and line feed, arrays
+    of at most 64 items and objects of at most 64 keys, nested at most 4
+    deep. No floats, so Rust and TypeScript produce the same bytes;
+  - `breditor/custom-fallback` (optional): plain text of at most 1024 bytes
+    without control characters other than line feed. Editors without the
+    extension show it, and plain text, Markdown, DOCX and ODT use it.
+- This opaque law is all an owner checks when it admits a document,
+  checkpoint, journal or peer operation. An unregistered kind is preserved
+  byte for byte through editing, Undo, shared merging and interchange.
+
+Registry (authoring policy, outside the grammar):
+
+- A host compiles a registry (`breditor/custom-block-registry`,
+  `formatVersion` 1) and gives it to an owner. It is never stored in a
+  document, journal or checkpoint, and it does not change the fingerprint,
+  exactly like a restricted-editing policy.
+- Each registered kind declares its `kind`, `revision`, a `label`, a flat
+  attribute schema and typed options. Attribute types are `string`
+  (`maxBytes`, `multiline`), `integer` (`minimum`, `maximum`), `boolean` and
+  `enum` (`values`), each optionally `required`. A registered kind admits no
+  attribute outside its schema.
+- Option-override model: an option is `boolean`, `integer` (bounds), `enum`
+  or `enum-set` (a subset of declared values), with a declared default. The
+  registry's `overrides` replace defaults per kind; an unknown option or a
+  value outside its type refuses the whole registry. Resolved options are
+  exposed to the host's renderer and controls. An `enum` attribute may name
+  an `enum-set` option in `allowedBy`, which then narrows the values new
+  commands may write. Options only narrow authoring: a stored value they no
+  longer allow stays valid, renders and round-trips.
+- Authoring commands need a registered kind at its registered revision, and
+  attributes that match its schema and resolved options. A block stored at
+  another revision is preserved but cannot be edited (no migration in V6).
+
+Commands (each one Undo step; V1–V5 refuse them):
+
+- Local `insertCustomBlock {position, block, kind, attributes, fallback?}`,
+  `setCustomBlock {block, attributes, fallback?}` and
+  `deleteCustomBlock {block, paragraph}`; shared `insert_custom_block`,
+  `set_custom_block` (one register for the whole field set) and
+  `delete_custom_block`.
+- Capability: `customBlockVersion() === "1"` (local) and
+  `custom_block_version() === "1"` (shared); `setCustomBlockRegistry(json)`
+  on both.
+
+Rendering and controls:
+
+- `RichEmbedHost.customBlocks` maps a kind to a host renderer that receives
+  `{kind, revision, attributes, fallback, options}`. Without one, or when it
+  fails, the block shows its fallback text with its kind as an inert,
+  non-editable card.
+- Each registered kind gets a toolbar control whose fields come from its
+  attribute schema (text, number, checkbox or select, with `allowedBy`
+  applied). Double-click or Enter on the block opens it.
+
+Interchange:
+
+- HTML: `<div class="breditor-custom-block" data-custom-kind="…"
+  data-custom-revision="…" data-custom-attributes="…">fallback</div>`,
+  byte-identical in Rust and TypeScript. Import on a V6 owner reads back
+  exactly that shape under the opaque law; anything else is ordinary HTML.
+- Markdown keeps the same HTML block (`markdown-feature`). DOCX and ODT
+  write the fallback text as a paragraph with a `custom-block` loss.
 
 ### 16. HTML comments
 
