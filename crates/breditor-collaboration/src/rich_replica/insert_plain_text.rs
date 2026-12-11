@@ -43,7 +43,7 @@ impl RichReplica {
         }
         let length = u32::try_from(text.encode_utf16().count()).map_err(|_| Error::Offset)?;
         let selection = Selection::TextRange { anchor: point.clone(), focus: point.clone() };
-        let formats = self.effective_formats(&selection)?;
+        let formats = self.inward_range_formats(point, self.effective_formats(&selection)?);
         let desired = formats
             .iter()
             .map(|format| {

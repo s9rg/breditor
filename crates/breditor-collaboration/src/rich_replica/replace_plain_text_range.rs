@@ -35,7 +35,7 @@ impl RichReplica {
         let (start, _) = super::range_plan::ordered(&self.document, anchor, focus)?;
         let start = start.clone();
         let style_selection = Selection::TextRange { anchor: start.clone(), focus: start.clone() };
-        let formats = self.effective_formats(&style_selection)?;
+        let formats = self.inward_range_formats(&start, self.effective_formats(&style_selection)?);
         let next = TextPoint {
             block: start.block,
             offset: start

@@ -221,6 +221,39 @@ impl RichRestrictedPolicy {
         found.filter(|done| (done.1..=done.2).contains(&offset.get())).and_then(Self::bounds)
     }
 
+    /// Input at (or inside) a named span joins it, whatever the caret affinity: every run of
+    /// `fragment` gains that span's mark (copies never carry it). Unchanged elsewhere.
+    #[must_use]
+    pub fn join_range_at(
+        &self,
+        document: &RichDocument,
+        block: &BlockId,
+        offset: TextOffset,
+        fragment: &crate::document::TextFragment,
+    ) -> crate::document::TextFragment {
+        let Some((id, _, _)) = self.range_at(document, block, offset) else {
+            return fragment.clone();
+        };
+        let Ok(mark) = super::editable_range::format(&id) else { return fragment.clone() };
+        fragment
+            .iter()
+            .map(|run| {
+                let mut formats = run
+                    .formats()
+                    .iter()
+                    .filter(|format| !super::editable_range::is_editable_range(format))
+                    .cloned()
+                    .collect::<Vec<_>>();
+                formats.push(mark.clone());
+                crate::document::FormatSet::try_from_formats(formats)
+                    .ok()
+                    .and_then(|formats| crate::document::TextRun::try_new(run.text(), formats).ok())
+            })
+            .collect::<Option<Vec<_>>>()
+            .and_then(|runs| crate::document::TextFragment::try_from_runs(runs).ok())
+            .unwrap_or_else(|| fragment.clone())
+    }
+
     fn bounds((id, start, end): (RangeId, u64, u64)) -> Option<(RangeId, TextOffset, TextOffset)> {
         Some((id, TextOffset::try_new(start).ok()?, TextOffset::try_new(end).ok()?))
     }

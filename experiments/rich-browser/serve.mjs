@@ -42,6 +42,21 @@ for(const directory of readdirSync(snippets,{withFileTypes:true})){
   resources.set(`/snippets/${directory.name}/${file.name}`,["text/javascript; charset=utf-8",readFileSync(resolve(snippets,directory.name,file.name))]);
  }
 }
+// The real KaTeX and Mermaid engines (pinned root devDependencies, never in a shipped package) for the renderer
+// adapter spec: only their browser module, stylesheet and font files.
+const vendorTypes={".mjs":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".woff2":"font/woff2"};
+function vendor(directory,prefix){
+ if(!existsSync(directory))return;
+ for(const file of readdirSync(directory,{withFileTypes:true})){
+  if(file.isDirectory())vendor(resolve(directory,file.name),`${prefix}/${file.name}`);
+  else{const type=vendorTypes[file.name.slice(file.name.lastIndexOf("."))];if(file.isFile()&&type)resources.set(`${prefix}/${file.name}`,[type,readFileSync(resolve(directory,file.name))]);}
+ }
+}
+for(const name of ["katex.mjs","katex.min.css"]){const path=resolve(root,"node_modules/katex/dist",name);if(existsSync(path))resources.set(`/vendor/katex/${name}`,[vendorTypes[name.slice(name.lastIndexOf("."))],readFileSync(path)]);}
+vendor(resolve(root,"node_modules/katex/dist/fonts"),"/vendor/katex/fonts");
+const mermaidDist=resolve(root,"node_modules/mermaid/dist");
+if(existsSync(resolve(mermaidDist,"mermaid.esm.min.mjs")))resources.set("/vendor/mermaid/mermaid.esm.min.mjs",[vendorTypes[".mjs"],readFileSync(resolve(mermaidDist,"mermaid.esm.min.mjs"))]);
+vendor(resolve(mermaidDist,"chunks/mermaid.esm.min"),"/vendor/mermaid/chunks/mermaid.esm.min");
 const server=createServer((request,response)=>{
  const resource=request.method==="GET"?resources.get(request.url?.split("?")[0]):undefined;
  if(!resource){response.writeHead(404);response.end("Not found");return;}

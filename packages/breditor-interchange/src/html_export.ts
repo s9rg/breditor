@@ -77,6 +77,8 @@ export class HtmlExport {
   }
   #plain(nodes:readonly Node[]):string{return mentionUnits(nodes).map(unit=>{
     // V4: each whole mention is one inert entity span around its styled pieces; V6 names its prefix.
+    // V6 slice 12c: each whole inline formula is one span carrying its source, around its styled pieces.
+    if(unit.kind==="math")return `<span class="math-inline" data-breditor-math="${a(unit.source)}">${this.inline(unit.pieces)}</span>`;
     if(unit.kind==="mention")return `<span class="breditor-mention" data-mention-kind="${a(unit.mention.kind)}" data-mention-id="${a(unit.mention.id)}"${unit.mention.prefix!==undefined?` data-mention-prefix="${a(unit.mention.prefix)}"`:""}>${this.inline(unit.pieces)}</span>`;
     const n=unit.node;
     this.#visit();if(n.kind!=="text"){this.b.loss("block-structure");return t(nodeText(n));}

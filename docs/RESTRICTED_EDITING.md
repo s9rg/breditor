@@ -219,7 +219,11 @@ V1–V5 documents cannot carry it.
   span must be unchanged outside the span: protected runs before, between and
   after it stay identical, the span keeps its identity, and it never becomes
   empty. Inside the span anything may change.
-- Typing at a span boundary extends the span inward whatever the caret affinity.
+- Typing or an inline paste at a span boundary extends the span inward whatever
+  the caret affinity. Typing over the whole span replaces it; deleting it outright
+  is refused.
+- An id may mark several spans (Enter inside a span leaves one in each block);
+  each is editable.
   A selection that crosses the boundary is not editable, and an edit that
   changes protected text is refused whole, as for block regions.
 - Copies and exports omit the mark: it is a permission anchor, not content.

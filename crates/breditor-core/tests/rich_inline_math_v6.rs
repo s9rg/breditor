@@ -11,10 +11,12 @@ use breditor_core::{
     identity::QualifiedName,
     position::{Affinity, TextOffset},
     rich_content::{
-        BlockId, RichDocument, RichSelection, RichSelectionKind, RichTextPoint,
-        rich_inline_math_source_admitted, standard_inline_extension_v1,
+        BlockId, RichDocument, RichInlineMathError, RichLocalOutcome, RichLocalSession,
+        RichLocalSessionError, RichSelection, RichSelectionKind, RichTextPoint,
+        actions::RichActionError, rich_inline_math_source_admitted, standard_inline_extension_v1,
     },
     schema::{CompiledSchema, DocumentLimits, SchemaId, SchemaVersion},
+    session::HistoryCapacity,
     state::EditorContext,
 };
 use serde_json::{Value, json};
@@ -111,5 +113,107 @@ fn selections_snap_out_of_inline_math_like_mentions() -> Result {
         RichSelectionKind::TextRange { anchor: point(1)?, focus: point(4)? },
     )?;
     assert_eq!(range.kind(), &RichSelectionKind::TextRange { anchor: point(1)?, focus: point(5)? });
+    Ok(())
+}
+
+fn caret_range(start: u64, end: u64) -> Result<RichSelectionKind> {
+    Ok(RichSelectionKind::TextRange { anchor: point(start)?, focus: point(end)? })
+}
+fn session(
+    c: &EditorContext,
+    raw: &Value,
+    selection: RichSelectionKind,
+) -> Result<RichLocalSession> {
+    Ok(RichLocalSession::try_new(
+        c.clone(),
+        admit(c, raw)?,
+        Some(selection),
+        HistoryCapacity::default(),
+    )?)
+}
+fn runs(c: &EditorContext, a: &RichLocalSession) -> Result<Value> {
+    let encoded = serde_json::from_str::<Value>(
+        &DocumentJsonCodecV2::new(c.schema().clone()).encode(a.state().document().document())?,
+    )?;
+    Ok(encoded["root"]["children"][0]["children"].clone())
+}
+fn strong() -> Value {
+    json!({"type":"breditor/strong","properties":{}})
+}
+
+#[test]
+fn inserting_inline_math_is_one_unit_and_one_history_group() -> Result {
+    let c = context(6)?;
+    let raw = root(vec![run("Area  ok", &[strong()])]);
+    let mut a = session(&c, &raw, caret_range(5, 5)?)?;
+    assert_eq!(
+        a.insert_inline_math(&a.snapshot(), &caret_range(5, 5)?, "\\pi r^2")?,
+        RichLocalOutcome::ContentCommitted
+    );
+    // The formula keeps the range start's styles; its text is exactly the source.
+    assert_eq!(
+        runs(&c, &a)?,
+        json!([
+            run("Area ", &[strong()]),
+            run("\\pi r^2", &[math("\\pi r^2"), strong()]),
+            run(" ok", &[strong()])
+        ])
+    );
+    assert_eq!(a.undo_depth(), 1);
+    // The caret after it never inherits the unit.
+    assert!(
+        a.state()
+            .pending_formats()
+            .ok_or("pending")?
+            .iter()
+            .all(|f| f.kind().as_str() != "breditor/inline-math")
+    );
+    a.insert_plain_text(&a.snapshot(), "x")?;
+    assert_eq!(runs(&c, &a)?[2], run("x ok", &[strong()]));
+    a.undo(&a.snapshot())?;
+    a.undo(&a.snapshot())?;
+    assert_eq!(runs(&c, &a)?, json!([run("Area  ok", &[strong()])]));
+    Ok(())
+}
+
+#[test]
+fn a_range_inside_a_formula_replaces_the_whole_formula() -> Result {
+    let c = context(6)?;
+    let raw = root(vec![run("A ", &[]), run("x^2", &[math("x^2")]), run(" B", &[])]);
+    let mut a = session(&c, &raw, caret_range(0, 0)?)?;
+    // Snapped outward: editing a formula replaces all of it, never a piece.
+    a.insert_inline_math(&a.snapshot(), &caret_range(3, 4)?, "y^3")?;
+    assert_eq!(runs(&c, &a)?, json!([run("A ", &[]), run("y^3", &[math("y^3")]), run(" B", &[])]));
+    Ok(())
+}
+
+#[test]
+fn inline_math_insertion_refuses_bad_sources_targets_and_old_profiles() -> Result {
+    let c = context(6)?;
+    let raw = root(vec![run("Text", &[])]);
+    let mut a = session(&c, &raw, caret_range(0, 0)?)?;
+    let before = runs(&c, &a)?;
+    for source in ["", "  ", "a\nb", "tab\tx", &"x".repeat(1025)] {
+        assert!(matches!(
+            a.insert_inline_math(&a.snapshot(), &caret_range(1, 1)?, source),
+            Err(RichLocalSessionError::Action(RichActionError::InlineMath(
+                RichInlineMathError::Source
+            )))
+        ));
+    }
+    assert!(a.insert_inline_math(&a.snapshot(), &caret_range(1, 1)?, &"x".repeat(1024)).is_ok());
+    a.undo(&a.snapshot())?;
+    assert_eq!(runs(&c, &a)?, before);
+    // A node or document selection is not a text target.
+    let node = RichSelectionKind::Node(BlockId::try_new("p")?);
+    assert!(a.insert_inline_math(&a.snapshot(), &node, "x").is_err());
+    let v5 = context(5)?;
+    let mut old = session(&v5, &raw, caret_range(0, 0)?)?;
+    assert!(matches!(
+        old.insert_inline_math(&old.snapshot(), &caret_range(1, 1)?, "x"),
+        Err(RichLocalSessionError::Action(RichActionError::InlineMath(
+            RichInlineMathError::Profile
+        )))
+    ));
     Ok(())
 }

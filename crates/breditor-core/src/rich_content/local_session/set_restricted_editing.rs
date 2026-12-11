@@ -122,4 +122,18 @@ impl RichLocalSession {
         values.push(mark);
         crate::document::FormatSet::try_from_formats(values).unwrap_or(formats)
     }
+
+    /// [`RichRestrictedPolicy::join_range_at`] under the live policy.
+    pub(super) fn inward_range_fragment(
+        &self,
+        point: &crate::rich_content::RichTextPoint,
+        fragment: &crate::document::TextFragment,
+    ) -> crate::document::TextFragment {
+        self.restricted.as_deref().map_or_else(
+            || fragment.clone(),
+            |policy| {
+                policy.join_range_at(&self.state.document, point.block(), point.offset(), fragment)
+            },
+        )
+    }
 }

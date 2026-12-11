@@ -1,5 +1,9 @@
 //! Closed semantic target checks; actual sequential shape admission happens on the staged owner.
-use super::{Command, RichReplica, target_kinds::TargetKinds};
+use super::{
+    Command, RichReplica,
+    actions::{InsertInlineMath, InsertMention},
+    target_kinds::TargetKinds,
+};
 use crate::Error;
 use breditor_core::{codec::RichFormatsJsonCodec, rich_content::BlockId, state::EditorContext};
 use serde_json::{Value, json};
@@ -137,8 +141,9 @@ pub(super) fn validate_context(owner: &Context<'_>, commands: &[Command]) -> Res
                     kind == "breditor/table"
                 }
                 Command::MoveBlock(_) | Command::DeleteBlock(_) => true,
-                Command::InsertMention(value) => {
-                    value.anchor.block == value.focus.block
+                Command::InsertMention(InsertMention { anchor, focus, .. })
+                | Command::InsertInlineMath(InsertInlineMath { anchor, focus, .. }) => {
+                    anchor.block == focus.block
                         && matches!(
                             kind.as_str(),
                             "breditor/paragraph" | "breditor/heading" | "breditor/details-summary"
@@ -178,6 +183,7 @@ fn primary(command: &Command) -> Result<&str, Error> {
         Command::MoveColumn(value) => &value.block,
         Command::DeleteColumn(value) => &value.block,
         Command::InsertMention(value) => &value.anchor.block,
+        Command::InsertInlineMath(value) => &value.anchor.block,
         Command::SetImageLink(value) => &value.block,
         _ => return Err(Error::Contract("unhandled shared primary target")),
     })

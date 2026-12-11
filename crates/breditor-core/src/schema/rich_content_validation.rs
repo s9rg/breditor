@@ -66,7 +66,6 @@ impl ValidationState<'_> {
             self.rich_issue(ValidationCode::RichContentContract, path, reason);
         }
         self.validate_rich_details(element, path);
-        self.validate_rich_editable_ranges_of_block(element, path);
         self.validate_rich_bookmark(element, path);
         self.validate_rich_atoms(element, path);
         if kind != "breditor/document"
@@ -302,25 +301,6 @@ impl ValidationState<'_> {
                 ValidationDetail::None,
                 "editable range identity is not a content identity".to_owned(),
             );
-        }
-    }
-
-    /// V6: each range id is one contiguous span of one text block, unique in the document.
-    fn validate_rich_editable_ranges_of_block(
-        &mut self,
-        element: &ElementNode,
-        path: &NodePathCursor,
-    ) {
-        if !self.schema.supports_rich_editable_ranges() {
-            return;
-        }
-        match crate::rich_content::editable_range::block_ranges(element) {
-            Err(reason) => self.rich_issue(ValidationCode::RichContentContract, path, reason),
-            Ok(ids) => {
-                for id in ids {
-                    self.retain_rich_identity("range", id.as_str(), path);
-                }
-            }
         }
     }
 

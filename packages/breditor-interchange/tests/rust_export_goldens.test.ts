@@ -291,7 +291,9 @@ function embeds():Case[] {
 /** V6 inline editable exceptions: exports omit the permission mark, after every earlier case. */
 function editableRanges():Case[] {
   const range:Literal={type:"breditor/editable-range",properties:{"breditor/range-id":"r1"}};
-  return [{name:"v6-editable-range",profile:"v6",root:doc(p([t("Dear "),t("name",range),t(", welcome.")]))}];
+  return [{name:"v6-editable-range",profile:"v6",root:doc(p([t("Dear "),t("name",range),t(", welcome.")]))},
+    // Formatting that crosses the span's edge exports as one run once the mark is dropped.
+    {name:"v6-editable-range-merged",profile:"v6",root:doc(p([t("Dear ",strong),t("name",strong,range),t(", welcome.")]))}];
 }
 
 // ---- export and compare -------------------------------------------------------------------------
