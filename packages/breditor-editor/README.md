@@ -466,6 +466,21 @@ reapply their policy before exposing them. Server authorization and editable
 region restrictions are separate contracts. See `docs/RICH_READ_ONLY.md` in the
 repository for publication, composition and asynchronous-file behavior.
 
+### Default profile
+
+An opening without `richLanguage` uses rich language 1 with the standard profile
+and toolbar. This is the default distributed profile. With no opt-in it provides
+Bold, Italic, Underline, Strike, Inline code, Subscript and Superscript, Highlight,
+text and background color, text size, font family, Link and Clear standard
+formatting, plus Undo and Redo.
+
+Task lists are the one exception the owner approved: the default `richLanguage`
+stays 1 so existing stores open unchanged, and task lists need `richLanguage` 2
+or higher. Languages never migrate each other's checkpoints or journals: a
+language 1 checkpoint opened with `richLanguage: 2` or `3` is refused and the
+host is left as it was. Moving a document to tasks means a new store opened with
+the higher language.
+
 Use a bundler that supports JavaScript `new URL` asset references. Generated Wasm
 glue loads the matching packaged binary; applications do not need a file from
 the repository's `target` directory.
