@@ -30,7 +30,11 @@ pub(crate) fn export_root(
 ) -> Outcome<String> {
     let mut writer = HtmlWriter::new(std::mem::take(budget), bookmarks, images);
     writer.contents = contents_headings(nodes);
-    let result = writer.blocks(nodes, 0).map(|blocks| blocks + &writer.notes_section());
+    writer.rich_notes = super::notes::RichNotes::of(nodes);
+    let result = writer.blocks(nodes, 0).and_then(|blocks| {
+        let sections = writer.rich_note_sections(nodes, 0)?;
+        Ok(blocks + &sections + &writer.notes_section())
+    });
     *budget = writer.budget;
     bounded(result?)
 }
@@ -59,6 +63,8 @@ pub(crate) struct HtmlWriter<'a> {
     /// references are not decoded inside comments, so a comment holding one is dropped with
     /// `html-comment` instead of being rewritten (`markdownBlock`).
     pub(crate) markdown_block: bool,
+    /// V6 slice 18: derived numbering of rich notes (`None` without references or notes).
+    pub(crate) rich_notes: Option<super::notes::RichNotes>,
 }
 
 /// One heading a V6 contents block lists: level, bookmark name, block identity and plain text.
@@ -133,6 +139,7 @@ impl<'a> HtmlWriter<'a> {
             contents: None,
             anchors: Vec::new(),
             markdown_block: false,
+            rich_notes: None,
         }
     }
     fn visit(&mut self) -> Outcome<()> {
@@ -273,7 +280,96 @@ impl<'a> HtmlWriter<'a> {
         }
         Some(format!("<!--{text}-->"))
     }
+    /// V6 slice 18: a rich note reference is its anchor runs followed by the note marker.
     fn notes(&mut self, nodes: &[Node]) -> Outcome<String> {
+        use super::notes::{NOTE_REFERENCE, reference_at};
+        if !nodes.iter().any(|node| node.as_run().is_some_and(|run| run.has(NOTE_REFERENCE))) {
+            return self.footnotes(nodes);
+        }
+        let mut out = String::new();
+        let mut index = 0;
+        while index < nodes.len() {
+            let reference = reference_at(&nodes[index]);
+            let mut group = Vec::new();
+            while let Some(node) = nodes.get(index) {
+                if reference_at(node) != reference {
+                    break;
+                }
+                group.push(match node {
+                    Node::Text(run) => Node::Text(run.without(NOTE_REFERENCE)),
+                    Node::Element(_) => node.clone(),
+                });
+                index += 1;
+            }
+            out += &self.footnotes(&group)?;
+            if let Some((id, _)) = reference {
+                out += &self.note_marker(&id);
+            }
+        }
+        Ok(out)
+    }
+    /// One rich note marker; a dangling reference shows "?" and reports `note-dangling`.
+    pub(crate) fn note_marker(&mut self, id: &str) -> String {
+        use super::notes::{note_anchor, reference_anchor};
+        let Some(notes) = self.rich_notes.as_mut() else { return String::new() };
+        let k = notes.occurrence(id);
+        if let Some((kind, n)) = notes.number(id) {
+            format!(
+                "<sup id=\"{}\"><a href=\"#{}\" role=\"doc-noteref\">{n}</a></sup>",
+                reference_anchor(kind, n, k),
+                note_anchor(kind, n)
+            )
+        } else {
+            self.budget.loss("note-dangling");
+            "<sup><a role=\"doc-noteref\">?</a></sup>".to_owned()
+        }
+    }
+    /// The footnote and endnote sections after the content; unreferenced notes are dropped
+    /// with `note-unreferenced`.
+    pub(crate) fn rich_note_sections(&mut self, root: &[Node], depth: usize) -> Outcome<String> {
+        use super::notes::{note_anchor, reference_anchor, stored};
+        let Some(notes) = self.rich_notes.as_ref() else { return Ok(String::new()) };
+        let (unreferenced, skip_footnotes) = (notes.unreferenced(), notes.skip_footnotes);
+        let ordered = notes.ordered.clone();
+        for _ in 0..unreferenced {
+            self.budget.loss("note-unreferenced");
+        }
+        let bodies: HashMap<String, Element> =
+            stored(root).into_iter().map(|(id, _, note)| (id, note.clone())).collect();
+        let mut out = String::new();
+        for (index, role) in [(0, "doc-footnotes"), (1, "doc-endnotes")] {
+            if index == 0 && skip_footnotes {
+                continue;
+            }
+            let kind = if index == 0 { 1 } else { 2 };
+            let mut items = String::new();
+            for (position, id) in ordered[index].iter().enumerate() {
+                let n = position + 1;
+                let Some(body) = bodies.get(id) else { continue };
+                let content = self.body(body, depth)?;
+                let count = self.rich_notes.as_ref().map_or(0, |notes| notes.count(id));
+                let backlinks = (1..=count)
+                    .map(|k| {
+                        format!(
+                            "<a href=\"#{}\" role=\"doc-backlink\">↩</a>",
+                            reference_anchor(kind, n, k)
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let _ = write!(
+                    items,
+                    "<li id=\"{}\">{content}<p>{backlinks}</p></li>",
+                    note_anchor(kind, n)
+                );
+            }
+            if !items.is_empty() {
+                let _ = write!(out, "<section role=\"{role}\"><ol>{items}</ol></section>");
+            }
+        }
+        Ok(out)
+    }
+    fn footnotes(&mut self, nodes: &[Node]) -> Outcome<String> {
         if !has_footnotes(nodes) {
             return self.ruby(nodes);
         }
@@ -616,6 +712,8 @@ impl<'a> HtmlWriter<'a> {
     #[allow(clippy::too_many_lines)] // One arm per block kind, in `html_export.ts` order.
     fn native_block(&mut self, node: &Element, depth: usize) -> Outcome<String> {
         Ok(match node.kind.as_str() {
+            // V6 slice 18: the notes container is written after the content.
+            "breditor/notes" => String::new(),
             "breditor/paragraph" => {
                 let anchor = self.anchor(node)?;
                 let layout = Self::layout(node);

@@ -99,6 +99,10 @@ export type RichCommand =
  |{kind:"wrapHtmlBlock";data:{first:string;last:string;wrapper:string;name:string;attributes:string|null}}
  |{kind:"unwrapHtmlBlock";data:{wrapper:string}}
  |{kind:"setHtmlInline";data:{stack:string|null}}
+ /** Rich V6 slice 18 notes: `kind` 1 footnote, 2 endnote; the reference anchors `start..end` (UTF-16) of `block`. */
+ |{kind:"insertNote";data:{block:string;start:number;end:number;kind:1|2;id:string;body:readonly FlowDraft[]}}
+ |{kind:"removeNote";data:{id:string}}
+ |{kind:"convertNote";data:{id:string;kind:1|2}}
  /** Rich V6 slice 12: embeds. `fields` are the stored local-name fields without `block-id`. */
  |{kind:"insertEmbed";data:{position:FlowPosition;block:string;fields:Readonly<Record<string,string|number|boolean>>}}
  |{kind:"setEmbed";data:{block:string;fields:Readonly<Record<string,string|number|boolean>>}}

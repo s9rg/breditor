@@ -18,6 +18,18 @@ impl RichLocalSession {
         clipboard: &RichClipboardFragment,
         empty: &[BlockId],
     ) -> Result<RichLocalOutcome, RichLocalSessionError> {
+        // V6 slice 18: the notes the clipboard carried join in the same history unit.
+        self.paste_carrying_notes(clipboard, None, |session, clipboard| {
+            session.paste_general_inline_content(snapshot, target, clipboard, empty)
+        })?
+    }
+    fn paste_general_inline_content(
+        &mut self,
+        snapshot: &RichLocalSnapshot,
+        target: &RichSelectionKind,
+        clipboard: &RichClipboardFragment,
+        empty: &[BlockId],
+    ) -> Result<RichLocalOutcome, RichLocalSessionError> {
         self.check(snapshot)?;
         self.require_writable()?;
         self.require_general_html_admits(clipboard.document().document().root())?;

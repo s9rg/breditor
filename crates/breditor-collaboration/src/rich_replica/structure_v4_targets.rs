@@ -110,6 +110,13 @@ pub(super) fn validate(
             gate(protocol.general_html(), "shared General HTML requires model 16")?;
             kind(&value.block)?;
         }
+        Command::InsertNote(value) => {
+            gate(protocol.notes(), "shared notes require model 16")?;
+            kind(&value.block)?;
+        }
+        Command::RemoveNote(_) | Command::ConvertNote(_) => {
+            gate(protocol.notes(), "shared notes require model 16")?;
+        }
         Command::AddTableCaption(value) => {
             v4()?;
             require(&value.block, "breditor/table")?;

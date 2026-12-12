@@ -7,11 +7,12 @@
  */
 import {generalHtmlBlockElements,generalHtmlInlineElements,obsoleteGeneralHtmlElements} from "../general_html.js";
 const voidTags=new Set(["col","hr","img","input"]);
-const tags=new Set(["a","blockquote","caption","code","col","colgroup","details","div","em","figcaption","figure","h1","h2","h3","h4","h5","h6","hr","img","input","li","mark","ol","p","pre","rp","rt","ruby","s","section","span","strong","sub","summary","sup","table","tbody","td","th","tr","u","ul",
+const tags=new Set(["a","aside","blockquote","caption","code","col","colgroup","details","div","em","figcaption","figure","h1","h2","h3","h4","h5","h6","hr","img","input","li","mark","ol","p","pre","rp","rt","ruby","s","section","span","strong","sub","summary","sup","table","tbody","td","th","tr","u","ul",
   // V6 slice 17: the General HTML elements XHTML keeps (the obsolete ones are dropped before this).
   ...generalHtmlBlockElements,...generalHtmlInlineElements].filter(name=>!obsoleteGeneralHtmlElements.has(name)));
 const booleans=new Set(["checked","disabled","open","reversed"]);
-const tag=/<(\/?)([a-z][a-z0-9]*)([^<>]*)>/g,attribute=/\s+([a-z][a-z0-9-]*)(?:="([^"<>]*)")?/y;
+// `epub:type` (V6 slice 18 note markers and asides) is the one prefixed attribute.
+const tag=/<(\/?)([a-z][a-z0-9]*)([^<>]*)>/g,attribute=/\s+(epub:type|[a-z][a-z0-9-]*)(?:="([^"<>]*)")?/y;
 /** XML 1.0 excludes these characters even as references. */
 export const invalidXmlCharacters=/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
 export function htmlToXhtml(html:string):string {

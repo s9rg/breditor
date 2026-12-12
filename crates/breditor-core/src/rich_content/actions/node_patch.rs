@@ -35,6 +35,9 @@ impl NodePatch {
             replacement,
         })
     }
+    pub(super) fn replacement(&self) -> &NodeRef {
+        &self.replacement
+    }
     pub(super) fn inverse(&self) -> Self {
         Self {
             target: self.target.clone(),

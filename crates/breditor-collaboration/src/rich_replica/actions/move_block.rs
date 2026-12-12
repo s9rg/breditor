@@ -19,10 +19,11 @@ use serde_json::Value;
 const LEAD_ITEMS: [&str; 2] = ["breditor/list-item", "breditor/task-item"];
 /// Flow containers that may not be emptied by a move, as in the local core (list and task items
 /// report a missing lead line instead; an image caption may leave its image).
-const NON_EMPTY: [&str; 8] = [
+const NON_EMPTY: [&str; 9] = [
     "breditor/document",
     "breditor/blockquote",
     "breditor/html-block",
+    "breditor/note",
     "breditor/details",
     "breditor/table-cell",
     "breditor/bullet-list",

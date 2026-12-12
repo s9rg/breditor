@@ -400,6 +400,8 @@ const strings:UiStrings={
  printPreviewLabel:"Vista previa de impresión: los límites de página son aproximados",
  pagedViewLabel:"Vista de página",pagedZoomOut:"Alejar",pagedZoomIn:"Acercar",pagedZoomReset:"Restablecer el zoom al 100 %",pagedZoomValue:"{percent} %",pagedPreviousPage:"Página anterior",pagedNextPage:"Página siguiente",pagedPageNumber:"Número de página",pagedPageOf:"de {count}",pagedPageStatus:"Página {page} de {count}",
  footnotesLabel:"Notas al pie",footnoteReferenceLabel:"Nota al pie {number}",footnoteBackLabel:"Volver a la referencia {number}",atomSelectedImage:"Imagen seleccionada",atomSelectedImageAlt:"Imagen seleccionada: {alt}",atomSelectedRule:"Línea horizontal seleccionada",atomSelectedPageBreak:"Salto de página seleccionado",atomSelectedTableOfContents:"Índice seleccionado",atomSelectedHtmlComment:"Comentario HTML seleccionado",htmlCommentDeleted:"Comentario HTML eliminado",htmlCommentsDeleted:"{count} comentarios HTML eliminados",atomSelectedEmbed:"Inserción seleccionada",atomSelectedCustomBlock:"Bloque personalizado seleccionado",atomSelectedTable:"Tabla seleccionada",atomEditCaption:"Editando el pie de imagen",atomEditCell:"Editando la celda de la tabla",footnoteSelected:"Nota al pie {number} seleccionada; pulse de nuevo para eliminarla",footnoteDeleted:"Nota al pie {number} eliminada",footnotesDeleted:"Notas al pie eliminadas: {count}",
+ // Rich V6 footnotes and endnotes (slice 18).
+ notesLabel:"Notas",notesFootnotes:"Notas al pie",notesEndnotes:"Notas finales",notesUnreferenced:"Notas sin referencia",noteFootnoteLabel:"Nota al pie {number}",noteEndnoteLabel:"Nota final {number}",noteMissingLabel:"Nota no encontrada",noteBackLabel:"Volver a la referencia {number}",noteSelected:"Nota {number} seleccionada. Pulsa de nuevo para eliminar su referencia.",noteUnreferenced:"La nota {number} ya no tiene referencias; se conserva en «Notas sin referencia».",notesUnreferencedCount:"{count} notas ya no tienen referencias; se conservan en «Notas sin referencia».",
  tableScrollRegion:"Tabla {number}",
  tableScrollLeft:"Desplazar la tabla {number} a la izquierda",
  tableScrollRight:"Desplazar la tabla {number} a la derecha",
@@ -726,6 +728,10 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-ruby":{label:"Quitar ruby"},
  "footnote":{label:"Nota al pie",fields:{text:{label:"Texto de la nota"}}},
  "remove-footnote":{label:"Quitar nota al pie"},
+ "insert-footnote":{label:"Nota al pie",fields:{text:{label:"Texto de la nota"}}},
+ "insert-endnote":{label:"Nota final",fields:{text:{label:"Texto de la nota"}}},
+ "convert-note":{label:"Convertir nota"},
+ "remove-note":{label:"Quitar nota"},
  "image-url":{label:"Imagen desde URL",fields:{url:{label:"Dirección de la imagen"},presentation:{label:"Descripción de la imagen",options:{description:"Describir la imagen",decorative:"Decorativa (sin descripción)"}},alt:{label:"Texto alternativo"}}},
 };
 
@@ -766,6 +772,8 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "list-numbering":"Numeración de listas",
  "markdown-feature":"Funciones de Markdown no admitidas",
  "html-feature":"Elementos o atributos HTML eliminados",
+ "note-dangling":"Llamada de nota sin nota",
+ "note-unreferenced":"Nota sin referencia eliminada",
  "smart-chip":"Chips inteligentes convertidos en texto o enlaces",
  "inline-formatting":"Formato en línea",
  "block-properties":"Propiedades de bloque",
@@ -946,6 +954,7 @@ const refusals:Readonly<Record<string,string>>={
  "breditor_rich.abi":refusalText.setup,
  "breditor_rich.module":refusalText.setup,
  "breditor_rich.bookmark_runtime":refusalText.setup,
+ "breditor_rich.note_runtime":refusalText.setup,
  "breditor_rich.link_policy_runtime":refusalText.setup,
  "breditor_rich.details_runtime":refusalText.setup,
  "breditor_rich.image_link_runtime":refusalText.setup,

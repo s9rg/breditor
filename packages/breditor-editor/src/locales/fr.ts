@@ -400,6 +400,8 @@ const strings:UiStrings={
  printPreviewLabel:"Aperçu avant impression : les limites de page sont approximatives",
  pagedViewLabel:"Vue page",pagedZoomOut:"Zoom arrière",pagedZoomIn:"Zoom avant",pagedZoomReset:"Rétablir le zoom à 100 %",pagedZoomValue:"{percent} %",pagedPreviousPage:"Page précédente",pagedNextPage:"Page suivante",pagedPageNumber:"Numéro de page",pagedPageOf:"sur {count}",pagedPageStatus:"Page {page} sur {count}",
  footnotesLabel:"Notes de bas de page",footnoteReferenceLabel:"Note {number}",footnoteBackLabel:"Retour à l’appel de note {number}",atomSelectedImage:"Image sélectionnée",atomSelectedImageAlt:"Image sélectionnée : {alt}",atomSelectedRule:"Ligne horizontale sélectionnée",atomSelectedPageBreak:"Saut de page sélectionné",atomSelectedTableOfContents:"Table des matières sélectionnée",atomSelectedHtmlComment:"Commentaire HTML sélectionné",htmlCommentDeleted:"Commentaire HTML supprimé",htmlCommentsDeleted:"{count} commentaires HTML supprimés",atomSelectedEmbed:"Intégration sélectionnée",atomSelectedCustomBlock:"Bloc personnalisé sélectionné",atomSelectedTable:"Tableau sélectionné",atomEditCaption:"Modification de la légende de l’image",atomEditCell:"Modification de la cellule du tableau",footnoteSelected:"Note {number} sélectionnée ; appuyez de nouveau pour la supprimer",footnoteDeleted:"Note {number} supprimée",footnotesDeleted:"Notes de bas de page supprimées : {count}",
+ // Rich V6 footnotes and endnotes (slice 18).
+ notesLabel:"Notes du document",notesFootnotes:"Notes de bas de page",notesEndnotes:"Notes de fin",notesUnreferenced:"Notes sans appel",noteFootnoteLabel:"Note de bas de page {number}",noteEndnoteLabel:"Note de fin {number}",noteMissingLabel:"Note manquante",noteBackLabel:"Retour à l’appel de note {number}",noteSelected:"Note {number} sélectionnée. Appuyez à nouveau pour supprimer son appel.",noteUnreferenced:"La note {number} n’a plus d’appel ; elle est conservée sous « Notes sans appel ».",notesUnreferencedCount:"{count} notes n’ont plus d’appel ; elles sont conservées sous « Notes sans appel ».",
  tableScrollRegion:"Tableau {number}",
  tableScrollLeft:"Faire défiler le tableau {number} vers la gauche",
  tableScrollRight:"Faire défiler le tableau {number} vers la droite",
@@ -726,6 +728,10 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-ruby":{label:"Supprimer le ruby"},
  "footnote":{label:"Note de bas de page",fields:{text:{label:"Texte de la note"}}},
  "remove-footnote":{label:"Supprimer la note de bas de page"},
+ "insert-footnote":{label:"Note de bas de page",fields:{text:{label:"Texte de la note"}}},
+ "insert-endnote":{label:"Note de fin",fields:{text:{label:"Texte de la note"}}},
+ "convert-note":{label:"Convertir la note"},
+ "remove-note":{label:"Supprimer la note"},
  "image-url":{label:"Image depuis une URL",fields:{url:{label:"Adresse de l’image"},presentation:{label:"Description de l’image",options:{description:"Décrire l’image",decorative:"Décorative (sans description)"}},alt:{label:"Texte alternatif"}}},
 };
 
@@ -766,6 +772,8 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "list-numbering":"Numérotation des listes",
  "markdown-feature":"Fonctionnalité Markdown non prise en charge",
  "html-feature":"Éléments ou attributs HTML supprimés",
+ "note-dangling":"Appel de note sans note",
+ "note-unreferenced":"Note non référencée supprimée",
  "smart-chip":"Chips intelligents convertis en texte ou en liens",
  "inline-formatting":"Mise en forme en ligne",
  "block-properties":"Propriétés des blocs",
@@ -946,6 +954,7 @@ const refusals:Readonly<Record<string,string>>={
  "breditor_rich.abi":refusalText.setup,
  "breditor_rich.module":refusalText.setup,
  "breditor_rich.bookmark_runtime":refusalText.setup,
+ "breditor_rich.note_runtime":refusalText.setup,
  "breditor_rich.link_policy_runtime":refusalText.setup,
  "breditor_rich.details_runtime":refusalText.setup,
  "breditor_rich.image_link_runtime":refusalText.setup,
