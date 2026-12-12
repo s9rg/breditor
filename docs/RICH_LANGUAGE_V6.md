@@ -55,7 +55,8 @@ Slices 13 and 14 were approved after the first draft; the ui-sdk session
 builds their editing-aids and mentions-slash UI on this grammar. Slice 15
 (custom block kinds) was approved on 2026-12-08. Slices 16–20 close the
 remaining html-source-and-email and document-utilities grammar gaps under the
-owner's 2026-12-07 decision that every grammar gap goes into V6.
+owner's 2026-12-07 decision that every grammar gap goes into V6. Slice 21
+(whiteboards) was added on 2026-12-11 under the same decision.
 
 Each slice gets its own capability query and descriptor field, so a host can
 tell exactly what the owner admits. Unless a slice says otherwise, every
@@ -86,6 +87,7 @@ commands and report its interchange values as losses, as they do today.
 | 18 | Rich footnotes and endnotes | document-utilities / rich notes, endnotes | |
 | 19 | Merge fields and template slots | document-utilities / templates, merge fields, slots | |
 | 20 | Cross-references | document-utilities / cross-reference fields | |
+| 21 | Whiteboards | widgets-and-embeds / `whiteboards` | design (this section); build by the ui-sdk session |
 
 ### 1. List markers
 
@@ -1288,6 +1290,188 @@ document-utilities gap for cross-reference fields, and its acceptance item
     is the value, both ways.
   - ODT: `text:bookmark-ref` / `text:note-ref`.
   - Markdown: a `#` link with `markdown-feature`.
+
+### 21. Whiteboards
+
+Approved by the coordinator on 2026-12-11 under the owner's V6 decision (no
+scope cutting). It covers widgets-and-embeds / `whiteboards`: a board with
+sticky notes, shapes, text, arrows and pen strokes that are moved and
+edited, panned and zoomed, undone and redone, reopened, and exported.
+Built by the ui-sdk session; this section comes first, as its own PR.
+
+- **Stored form.** A new block, `breditor/whiteboard`, at root and in
+  container flows (not in table cells, list items or other boards). Its
+  children are only `breditor/whiteboard-object` elements. Child order is
+  creation order and carries no meaning: stacking is a property.
+  - Board properties: `breditor/block-id`; `breditor/title` (required, 1–256
+    bytes, plain), the board's accessible name and figure caption; and
+    `breditor/board-height` (required, 120–4096), the height in CSS pixels of
+    its frame in the flow. Width follows the flow.
+  - Object properties shared by every kind:
+    - `breditor/object-id` (required): `[a-z0-9][a-z0-9-]{0,31}`, unique in
+      the board (the UI writes a per-writer prefix and counter, so peers
+      never collide);
+    - `breditor/object-kind` (required): `sticky`, `shape`, `text`, `arrow`
+      or `stroke`;
+    - `breditor/z` (required): a fractional stacking key,
+      `[0-9a-z]{1,32}`. Higher draws later; equal keys draw in object-id
+      order;
+    - `breditor/color` (optional): a palette token (`yellow`, `orange`,
+      `red`, `pink`, `purple`, `blue`, `teal`, `green`, `gray`, `black`).
+      Never a CSS value: each token maps to theme variables with a contrast
+      floor (3:1 for strokes and borders, 4.5:1 for text on its fill).
+  - Boxed kinds (`sticky`, `shape`, `text`):
+    - `breditor/geometry` (required): `[x, y, width, height, rotation]`,
+      integers. x and y are in −1 000 000…1 000 000 board units; width and
+      height in 8…20 000; rotation in degrees, 0…359;
+    - `breditor/shape` (shape only, required): `rectangle`, `rounded`,
+      `ellipse`, `diamond`, `triangle`;
+    - text: the object's children are plain text runs (no formats, line
+      breaks allowed), at most 4096 bytes. A shape's text is its label.
+  - Arrows:
+    - `breditor/arrow-start` and `breditor/arrow-end` (required): each
+      `{x, y}` or `{x, y, object, anchor}`. `object` is an object id in the
+      same board that is not an arrow; `anchor` is `center`, `top`, `right`,
+      `bottom` or `left`. x and y are always present: the free point, or the
+      last computed attached point (the fallback when the target is gone);
+    - `breditor/arrow-head` (optional): `end` (default), `both` or `none`;
+    - `breditor/line` (optional): `solid` (default) or `dashed`;
+    - text children are its label, as for boxed kinds, at most 256 bytes.
+  - Pen strokes:
+    - `breditor/geometry`: `[x, y]`, the stroke's origin;
+    - `breditor/path` (required): `[dx0, dy0, dx1, dy1, …]`, integer points
+      relative to the origin, each in −20 000…20 000, 2–4096 points. Moving
+      a stroke changes only its origin. Strokes are not resized or edited
+      point by point; erasing deletes the whole stroke;
+    - `breditor/stroke-width` (optional): 1–32, default 3;
+    - `breditor/label` (optional): 1–256 bytes, plain, its text
+      alternative.
+  - Pan and zoom are view state of each editor, never stored. Saved object
+    positions never change because of them.
+- **Limits.** A board holds at most 2000 objects and 100 000 stroke points
+  in all. A document holds at most 64 boards. Every bound is checked at
+  admission (local, shared and import), so a refused board never reaches
+  the document. A patch that would exceed a bound is refused whole.
+- **Commands.** Each is a guarded native patch with an exact inverse and
+  makes one Undo step, so Undo and Redo rebuild the exact earlier board.
+  - `insertWhiteboard(position, title, height)`, `setWhiteboard(block,
+    {title?, height?})`, `deleteWhiteboard(block)`.
+  - `addWhiteboardObjects(block, objects)`: one or more new objects, ids
+    chosen by the caller; a duplicate id is refused.
+  - `updateWhiteboardObjects(block, patches)`: a list of
+    `{object, geometry?, z?, color?, shape?, arrowStart?, arrowEnd?,
+    arrowHead?, line?, strokeWidth?, label?}`. One drag of a multi-object
+    selection is one command, committed on pointer release (the frames in
+    between are view-only previews). When an attached target moves, the
+    same command refreshes the cached points of arrows attached to it.
+  - `deleteWhiteboardObjects(block, ids)`: arrows attached to a deleted
+    object stay. Their endpoint keeps its cached point and drops `object`
+    and `anchor` in the same command, so Undo restores the attachment.
+  - Object text uses the ordinary text commands inside the object, as a
+    caption does.
+  - Stacking: `bringForward`, `sendBackward`, `bringToFront` and
+    `sendToBack` are `updateWhiteboardObjects` with new `z` keys chosen
+    between neighbours. When the key needed would pass 32 characters, the
+    same command rewrites every key of the board to evenly spaced short
+    keys, keeping the order (still one Undo step).
+- **Shared.**
+  - Every object property above is its own owned register (last writer
+    wins per field, with selective Undo per writer). Two writers can move
+    and recolor one sticky at once and both changes stay. Geometry is one
+    register, so a concurrent move and resize never tears into an
+    impossible box.
+  - Object text merges per character, as any text does.
+  - Adding objects inserts elements into the board's children; concurrent
+    adds both survive.
+  - A delete beats a concurrent update of the same object. A concurrent
+    arrow attachment to a deleted object projects as the free cached point
+    (never a dangling reference), and the attachment returns if the delete
+    is undone.
+  - Equal `z` keys from concurrent writers draw in object-id order, the
+    same in every replica.
+  - The commands mirror the local ones as `insert_whiteboard`,
+    `set_whiteboard`, `delete_whiteboard`, `add_whiteboard_objects`,
+    `update_whiteboard_objects` and `delete_whiteboard_objects`. Owned
+    fields are `property:breditor/<name>` of each object. The relay needs no
+    change beyond its V6 rooms.
+  - Each writer's selection inside a board is presence: other writers see
+    a colored outline on the objects it holds, never a lock.
+- **Rendering and editing.**
+  - The board is an SVG built with `createElementNS`. Only a fixed set of
+    elements and attributes is written; text goes in through
+    `textContent`; colors come from tokens through CSS variables. There is
+    no `href`, `url()`, `foreignObject`, script or event attribute. The
+    static renderer writes the same SVG.
+  - Tools: select, sticky, shape, text, arrow, pen and eraser. Pointer, pen
+    and touch use pointer events with `touch-action: none` inside the board
+    frame only; pinch zoom and two-finger pan are view-only. Zoom is
+    10%–400%. Snap to an 8-unit grid is optional; Alt suspends it.
+- **Accessibility.**
+  - The board frame is a `figure` with the title as its caption and
+    `role="group"`, `aria-roledescription="whiteboard"`.
+  - Every object is reachable without a pointer. Tab enters the board and
+    leaves it, and arrow keys move between objects in reading order (top to
+    bottom, then left to right).
+  - Each object is announced by kind, text or label, color, position and
+    attachments ("Arrow from Idea to Plan").
+  - Keyboard commands are one Undo step each:
+    - an arrow key moves the selection 8 units, Shift+arrow 64 units;
+    - Alt+arrow resizes;
+    - Enter edits text, Escape leaves text or the board;
+    - Delete deletes;
+    - `[` and `]` change stacking;
+    - `+`, `-` and `0` zoom and reset;
+    - the tools have toolbar buttons that place a new object at the view
+      center.
+  - A form connects an arrow between two objects chosen from a list, so
+    attachments never need dragging.
+  - A stroke without a label is announced as "Drawing" with its bounds.
+  - Remote changes to the selected object are announced politely.
+  - Motion respects `prefers-reduced-motion`, and outlines meet the
+    focus-appearance rules of the editor.
+- **SVG export.**
+  - `exportWhiteboardSvg(block)` (JavaScript and Rust) writes a standalone,
+    deterministic SVG 1.1 document:
+    - `viewBox` is the objects' bounds plus a 32-unit margin;
+    - a `title` is the board title, and a `desc` lists the objects in
+      reading order;
+    - one `g` per object in stacking order, with fixed attributes and
+      `data-breditor-object` attributes that round trip;
+    - text as `text`/`tspan` at the stored line breaks (no automatic wrap:
+      long lines are clipped to the box with `clip-path`, reported as
+      `whiteboard-text-wrap`);
+    - resolved palette colors (light theme), generic font families;
+    - no scripts, external references or embedded fonts.
+  - Byte-identical in TypeScript and Rust (`v6-whiteboard` goldens).
+- **Capability.** `supports_rich_whiteboards()`, the descriptor field
+  `whiteboardVersion: 1`, and JavaScript `supportsWhiteboards()`. V1–V5
+  owners refuse the commands and report boards as losses.
+- **Interchange.**
+  - HTML: `<figure data-breditor-whiteboard data-board-height="…">` holding
+    the inline SVG and a `figcaption` with the title, both ways; import
+    reads only this form back into a board. Any other SVG stays foreign
+    markup under today's rules.
+  - Markdown: the same HTML block with `markdown-feature`.
+  - EPUB: the inline SVG, with no loss.
+  - DOCX and ODT: the title as a caption, then the object texts as a list
+    in reading order, with `whiteboard-drawing`. A host can pass an
+    `exportWhiteboardImage(svg)` hook that returns a PNG, which is then
+    placed as a picture above the list (Office SVG needs a PNG fallback,
+    and Breditor ships no rasterizer).
+  - The board never imports from DOCX or ODT.
+- **Recovery and persistence.** A board is ordinary document content: the
+  journal, the offline recovery limits and the session store need no new
+  rule. Reopening restores geometry, stacking, text and attachments
+  exactly.
+- **Tests (in the build PR).**
+  - Rust admission and command tests, including every bound and refusal.
+  - Shared convergence tests: concurrent move and recolor, move and delete,
+    attach and delete, equal `z` keys, selective Undo.
+  - `v6-whiteboard` goldens for HTML and SVG.
+  - Static parity.
+  - Playwright in Chromium, Firefox and WebKit, local and shared: the
+    catalog scenario (create, move, edit, pan and zoom, Undo/Redo, reopen,
+    export), the keyboard-only path, and axe on the board.
 
 ## Delivery
 
