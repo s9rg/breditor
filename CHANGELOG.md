@@ -9,6 +9,10 @@ its durable formats and Wasm transport.
 - The new inline-formatting cases (Highlight, Clear formatting, native formatRemove,
   Ctrl/Cmd+\\) pass in shared editors in Firefox and WebKit, not only Chromium.
   [Clear inline formatting](docs/CLEAR_INLINE_FORMATTING.md)
+- Upgrading an original-range shared store to `rangeEditing: "general-v1"` is
+  documented with its error codes and an exact rollback, and an installed
+  regression covers an aborted first write in rich languages 1 to 6 and all three
+  browsers. [Compatibility](docs/COMPATIBILITY.md#original-to-general-range-editing)
 - Rich V6 equations gain a chemistry notation (`\ce{H2O}`, expanded by
   Breditor so host KaTeX needs no mhchem build), handwritten input through a
   host recognizer (`RichEmbedHost.handwriting`) with an ink-capture panel,
