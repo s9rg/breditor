@@ -2,9 +2,13 @@ import {describe,it,expect} from "vitest";
 import {createRichInterchange,type InterchangeOwner} from "../src/index.js";
 import {fieldFromSpan,fieldOf,isFieldLabel,isFieldName,isFieldValue} from "../src/templates.js";
 import * as rich from "../../breditor-experimental-rich-content/src/templates.js";
-import {rootOf} from "./docx_import_support.js";
+import {exportDocx} from "../src/docx.js";
+import {exportOdt} from "../src/odt.js";
+import {importDocx} from "../src/docx_import.js";
+import {unzip} from "./docx_support.js";
+import {docx,para,rootOf,run as wrun} from "./docx_import_support.js";
 
-/** Rich V6 merge fields and template slots (docs/RICH_LANGUAGE_V6.md slice 19) through HTML and Markdown. Parser-unit
+/** Rich V6 merge fields and template slots (docs/RICH_LANGUAGE_V6.md slice 19) through HTML, Markdown, DOCX and ODT. Parser-unit
  * staging owners: V6 (`supportsTemplates`) and an older owner; native admission is covered by the Rust tests. */
 function owner(templates:boolean):InterchangeOwner{
  return {supportsClipboardInterchange:()=>true,...(templates?{supportsTemplates:()=>true}:{}),
@@ -64,5 +68,44 @@ describe("rich V6 merge fields and template slots",()=>{
   expect(md.value).toContain("Dear **First name** of City \\<\\&\\>\\.\n\nWrite here\n\nRegards");
   expect(md.value).toContain("Write here");expect(md.value).toContain("Regards");
   expect(md.value).not.toContain("data-merge-field");
+ });
+ it("writes MERGEFIELD fields and tagged content controls to DOCX and reads them back",async()=>{
+  const out=exportDocx(clipboard);if(!out.ok)throw Error(out.error);
+  // Word keeps no default value.
+  expect(out.losses.map((loss:J)=>[loss.code,loss.count])).toEqual([["removed-content",1]]);
+  const xml=new TextDecoder().decode(unzip(out.value).find(f=>f.name==="word/document.xml")!.data);
+  expect(xml).toContain('<w:instrText xml:space="preserve"> MERGEFIELD first_name \\* MERGEFORMAT </w:instrText>');
+  expect(xml).toContain('<w:sdt><w:sdtPr><w:alias w:val="Letter &quot;body&quot;"/><w:tag w:val="body required"/></w:sdtPr><w:sdtContent>');
+  expect(xml).toContain('<w:tag w:val="sign"/>');
+  const back=await importDocx(owner(true),out.value);
+  expect(back.ok&&back.losses).toEqual([]);
+  const expected=structuredClone(letter);delete expected.children[0].children[1].formats[0].properties["breditor/field-default"];
+  const sorted=(node:J):J=>node.kind==="text"?{...node,formats:[...node.formats].sort((a:J,b:J)=>a.type<b.type?-1:1)}:{...node,children:node.children.map(sorted)};
+  expect(rootOf(back).children.map(strip)).toEqual(sorted(expected).children.map(strip));
+  // An older owner keeps the labels and content as text (`field` per merge field).
+  const old=await importDocx(owner(false),out.value);
+  expect(old.ok&&Object.fromEntries(old.losses.map((loss:J)=>[loss.code,loss.count]))).toEqual({field:2});
+  const text=JSON.stringify(rootOf(old));
+  expect(text).not.toContain("merge-field");expect(text).not.toContain("template-slot");expect(text).toContain("Write here");
+ });
+ it("reads Word's simple fields and refuses content controls outside the slot law",async()=>{
+  const slotXml=(tag:string,alias:string,inner:string)=>`<w:sdt><w:sdtPr><w:alias w:val="${alias}"/><w:tag w:val="${tag}"/></w:sdtPr><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
+  const body=para(wrun("Hi ")+'<w:fldSimple w:instr=" MERGEFIELD  &quot;First&quot; \\* MERGEFORMAT ">'+wrun("«First»")+"</w:fldSimple>"+'<w:fldSimple w:instr="MERGEFIELD 9bad">'+wrun("x")+"</w:fldSimple>")
+   +slotXml("a","A",para(wrun("one"))+slotXml("b","B",para(wrun("inner"))))+slotXml("a","Again",para(wrun("dup")))+slotXml("c d","C",para(wrun("bad tag")));
+  const result=await importDocx(owner(true),docx({body}));
+  const root=rootOf(result);
+  expect(root.children[0].children[1]).toEqual({kind:"text",text:"«First»",formats:[field("First","«First»")]});
+  expect(root.children[0].children[2].formats).toEqual([]);
+  expect(root.children.map((n:J)=>n.type)).toEqual(["breditor/paragraph","breditor/template-slot","breditor/paragraph","breditor/paragraph"]);
+  expect(root.children[1].children.map((n:J)=>n.children[0].text)).toEqual(["one","inner"]);
+  expect(result.ok&&Object.fromEntries(result.losses.map((loss:J)=>[loss.code,loss.count]))).toEqual({field:1,"block-structure":1});
+ });
+ it("writes ODT database fields and named sections with losses",()=>{
+  const out=exportOdt(clipboard);if(!out.ok)throw Error(out.error);
+  expect(Object.fromEntries(out.losses.map((loss:J)=>[loss.code,loss.count]))).toEqual({"removed-content":1,"unsupported-attribute":2});
+  const xml=new TextDecoder().decode(unzip(out.value).find(f=>f.name==="content.xml")!.data);
+  expect(xml).toContain('text:column-name="first_name">First name</text:database-display></text:span>');
+  expect(xml).toContain('text:column-name="city">City &lt;&amp;&gt;</text:database-display>');
+  expect(xml).toContain('<text:section text:name="body">');expect(xml).toContain('<text:section text:name="sign">');
  });
 });

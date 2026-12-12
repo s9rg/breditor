@@ -19,6 +19,7 @@ import {noteReferenceFormat,notesKind,referenceOf,RichNotes,sameReference,stored
 import {anchorNameOf,bookmarkAnchorFormat,bookmarkProperty,internalLinkOf,isBookmarkName} from "../bookmark.js";
 import {sniffImage,type SniffedImage} from "./image.js";
 import {embedFallbackText} from "../embed.js";
+import {fieldUnits,hasMergeField,slotOf,templateSlotKind} from "../templates.js";
 import {relType,type AbstractKind,type NumAbstract,type NumInstance} from "./parts.js";
 import {docxCellPresentation,docxTablePresentation} from "../table_presentation.js";
 import type {ContentsCollector} from "./contents.js";
@@ -283,13 +284,23 @@ export class DocxWriter {
   /** Inline content: runs grouped into one `w:hyperlink` per contiguous identical link literal. */
   inline(nodes:readonly JsonNode[]):string {
     for(const n of nodes)checkNode(n);
-    const pieces:{text:string;formats:Literal[];pageBreak?:true}[]=[];
-    for(const unit of mentionUnits(nodes as never,{math:false})){
+    const pieces:{text:string;formats:Literal[];pageBreak?:true;fieldBegin?:string;fieldEnd?:true}[]=[];
+    // V6 slice 19: a whole merge field unit is one `MERGEFIELD name` complex field whose cached result is its label
+    // (Word has no default value: a default reports `removed-content`).
+    const units=hasMergeField(nodes as never)?fieldUnits(nodes as never):[{kind:"nodes" as const,nodes:nodes as never}];
+    for(const field of units){
+      if(field.kind==="field"){
+        if(field.field.default!==undefined)this.losses.add("removed-content");
+        field.pieces.forEach((run,index)=>{this.#visit();pieces.push({text:run.text,formats:run.formats as Literal[],...(index===0?{fieldBegin:field.field.name}:{}),...(index===field.pieces.length-1?{fieldEnd:true as const}:{})});});
+        continue;
+      }
+    for(const unit of mentionUnits(field.nodes as never,{math:false})){
       if(unit.kind==="mention"){this.losses.add("mention-entity");for(const run of unit.pieces){this.#visit();pieces.push({text:run.text,formats:run.formats as Literal[]});}continue;}
       const n=unit.node as JsonNode;this.#visit();
       if(n.kind==="text"){pieces.push({text:n.text,formats:n.formats});continue;}
       if(n.type==="breditor/page-break"){pieces.push({text:"",formats:[],pageBreak:true});continue;}
       this.losses.add("block-structure");pieces.push({text:textOf(n),formats:[]});
+    }
     }
     // A CRLF can straddle styled runs. Keep the break in the run that owns the CR.
     let previousEndedWithCr=false;
@@ -356,7 +367,7 @@ export class DocxWriter {
       let last=index;if(annotation!==undefined)while(last+1<pieces.length&&ruby[last+1]===annotation&&!pieces[last+1]!.pageBreak&&linkKey(pieces[last+1]!)===linkKey(piece))last++;
       const runs=(linked:boolean)=>{
         let base="",references="";
-        for(let j=index;j<=last;j++){const p=pieces[j]!;base+=opened(j);if(p.text)base+=`<w:r>${this.#rPr(p.formats,linked)}${this.#runContent(p.text)}</w:r>`;const marker=reference(j)+closed(j);if(annotation===undefined)base+=marker;else references+=marker;}
+        for(let j=index;j<=last;j++){const p=pieces[j]!;base+=opened(j)+mergeFieldBegin(p.fieldBegin);if(p.text)base+=`<w:r>${this.#rPr(p.formats,linked)}${this.#runContent(p.text)}</w:r>`;if(p.fieldEnd)base+=mergeFieldEnd;const marker=reference(j)+closed(j);if(annotation===undefined)base+=marker;else references+=marker;}
         if(annotation===undefined)return base;
         const tag=piece.formats.find(f=>f.type==="breditor/text-language")?.properties["breditor/language-tag"],lid=isCanonicalLanguageTagV1(tag)?tag:"ja-JP";
         return `<w:r><w:ruby><w:rubyPr><w:rubyAlign w:val="distributeSpace"/><w:hps w:val="10"/><w:hpsRaise w:val="20"/><w:hpsBaseText w:val="21"/><w:lid w:val="${escAttr(lid)}"/></w:rubyPr><w:rt><w:r><w:rPr><w:sz w:val="10"/><w:szCs w:val="10"/></w:rPr>${this.#runContent(annotation)}</w:r></w:rt><w:rubyBase>${base}</w:rubyBase></w:ruby></w:r>`+references;
@@ -450,6 +461,12 @@ export class DocxWriter {
       // Rich V6 notes: the container is written into the notes parts (`#noteBodies`).
       case notesKind:return "";
       case "breditor/html-block":this.losses.add("html-feature");return body();
+      // V6 slice 19: a template slot is a block content control: the tag is the name (` required` appended for a
+      // required slot; names hold no space) and the alias the label.
+      case templateSlotKind:{
+        const slot=slotOf(node as never);if(!slot){this.losses.add("unsupported-attribute");return body();}
+        return this.#emit(`<w:sdt><w:sdtPr><w:alias w:val="${escAttr(slot.label)}"/><w:tag w:val="${escAttr(slot.name)}${slot.required?" required":""}"/></w:sdtPr><w:sdtContent>`)+body()+this.#emit("</w:sdtContent></w:sdt>");
+      }
       case "breditor/paragraph":return this.#paragraph(node,undefined,this.inline(node.children),ctx);
       // V6 document title: Word's built-in Title style (and `dc:title`, see `exportDocx`).
       case "breditor/document-title":this.documentTitle??=node.children.map(run=>isRecord(run)&&run["kind"]==="text"?String(run["text"]):"").join("");return this.#paragraph(node,"Title",this.inline(node.children),ctx);
@@ -675,7 +692,7 @@ export class DocxWriter {
     const grid=`<w:tblGrid>${columns.map(c=>`<w:gridCol w:w="${c.width*twipsPerPixel}"/>`).join("")}</w:tblGrid>`;
     return captionXml+this.#emit(`<w:tbl>${tblPr}${grid}${body}</w:tbl>`);
   }
-  /** Body XML; a trailing table gets the empty paragraph Word itself would add. */
+  /** Body XML; a trailing table (or V6 slot content control) gets the empty paragraph Word itself would add. */
   /** Rich V6: the collector a contents block lists, when the document has one (shares an opt-in one). */
   get blockContents():ContentsCollector|undefined{return this.options.blockContents;}
   body(root:JsonElement):string {
@@ -709,3 +726,9 @@ export class DocxWriter {
   // Placement "start": the contents precede the first body block.
   #withContents(body:string):string{return (this.options.contents?this.#emit(this.options.contents.xml()):"")+body;}
 }
+
+/** The runs opening a `MERGEFIELD` complex field up to its result (`undefined`: no field starts here). */
+function mergeFieldBegin(name:string|undefined):string{
+  return name===undefined?"":`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> MERGEFIELD ${name} \\* MERGEFORMAT </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`;
+}
+const mergeFieldEnd='<w:r><w:fldChar w:fldCharType="end"/></w:r>';

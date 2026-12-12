@@ -1400,7 +1400,11 @@ Implementation decisions (in progress on `claude/v6-templates`):
   its name, label and required flag are three owned registers. The projection repairs concurrency: a field stretch
   that is not whole copies shows as plain text (with mentions), and a slot inside another slot or reusing an earlier
   slot's name (document pre-order) shows as its content.
-- **Still to build.** DOCX `MERGEFIELD`/`w:sdt` and ODT both ways (TypeScript), and authoring controls.
+- **DOCX and ODT.** DOCX writes a `MERGEFIELD name` complex field over the label (a default is lost) and a block
+  content control per slot (alias = label, tag = name with ` required` for a required slot), and imports both back
+  (Word's `w:fldSimple` too). ODT exports a `text:database-display` per field and a named `text:section` per slot
+  (label and required flag lost); ODT has no import. Details: [RICH_INTERCHANGE.md](RICH_INTERCHANGE.md).
+- **Still to build.** Authoring controls.
 
 ### 20. Cross-references
 
