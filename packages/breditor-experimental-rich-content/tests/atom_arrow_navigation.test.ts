@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {describe,expect,it} from "vitest";
-import {adjacentFlowStop,atomArrowPlan,atomEditEntry,atomEditExit,atomKeyCommands,atomShiftVerticalPlan,crossedBlock,shouldApplyDeferred,probeVerticalMove,selectedAtomAnnouncement} from "../src/atom_arrow_navigation.js";
+import {isMixedDirection,adjacentFlowStop,atomArrowPlan,atomEditEntry,atomEditExit,atomKeyCommands,atomShiftVerticalPlan,crossedBlock,shouldApplyDeferred,probeVerticalMove,selectedAtomAnnouncement} from "../src/atom_arrow_navigation.js";
 import {id,type ElementNode,type RichPresentationModel} from "../src/model.js";
 
 const element=(type:string,block:string,children:ElementNode[]=[],extra:Record<string,unknown>={}):ElementNode=>({kind:"element",type:`breditor/${type}`,properties:{"breditor/block-id":block,...extra},children});
@@ -231,5 +231,30 @@ describe("F2 into an image caption or table cells, Escape back to the image or t
   expect(atomEditExit(doc(across))).toBeNull();
   expect(atomEditExit(doc(caretAt("a",1)))).toBeNull();
   expect(atomEditExit(doc({kind:"node",block:"im"}))).toBeNull();
+ });
+});
+
+describe("horizontal keys in a block mixing both directions",()=>{
+ const MIXED="Hello שלום";
+ const doc=(selection:unknown,value=MIXED)=>model([p("a",value),element("horizontal-rule","x"),p("b","After")],selection);
+ const dom=(value=MIXED)=>surface(`<p data-rich-text="a">${value}</p><hr data-rich-block="x"><p data-rich-text="b">After</p>`);
+ it("detects strong characters of both directions",()=>{
+  expect(isMixedDirection(MIXED)).toBe(true);
+  expect(isMixedDirection("Hello world")).toBe(false);
+  expect(isMixedDirection("שלום עולם 123")).toBe(false);
+  expect(isMixedDirection("مرحبا abc")).toBe(true);
+ });
+ it("defers the key with a probe from any offset, routing to the atom only if the native move stalls",()=>{
+  const root=dom();
+  for(const offset of [3,10]){
+   const plan=atomArrowPlan(root,doc(caretAt("a",offset)),"ArrowRight")!;
+   expect(plan.probe).not.toBeNull();
+   const route=[...(offset===10?[]:[{kind:"setSelection",selection:{kind:"text",anchor:{block:"a",offset:"10",affinity:"before"},focus:{block:"a",offset:"10",affinity:"before"}}}]),{kind:"navigateFlow",data:{movement:"after"}}];
+   expect(plan.commands).toEqual(route);
+  }
+ });
+ it("keeps the offset rule in a single-direction block",()=>{
+  expect(atomArrowPlan(dom("Hello"),doc(caretAt("a",3),"Hello"),"ArrowRight")).toBeNull();
+  expect(atomArrowPlan(dom("Hello"),doc(caretAt("a",5),"Hello"),"ArrowRight")!.probe).toBeNull();
  });
 });

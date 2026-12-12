@@ -62,7 +62,7 @@ function cellTexts(table:HTMLTableElement):HTMLElement[]{
  return textElements(table).filter(element=>{const cell=element.closest("td,th");return !!cell&&cell.closest("table")===table;});
 }
 /** Leaving a table's first/last cell text where no stop exists beyond the table selects the table. */
-function tableExit(surface:HTMLElement,model:RichPresentationModel,element:HTMLElement,vertical:boolean,forward:boolean,offset:number,length:number):RichCommand[]|null{
+function tableExit(surface:HTMLElement,model:RichPresentationModel,element:HTMLElement,vertical:boolean,forward:boolean,offset:number,length:number,mixed=false):RichCommand[]|null{
  const cell=element.closest<HTMLTableCellElement>("td,th"),table=cell?.closest<HTMLTableElement>("table[data-rich-table]");
  if(!cell||!table||!surface.contains(table))return null;
  const block=table.dataset["richBlock"],texts=cellTexts(table),own=textElements(cell).filter(candidate=>candidate.closest("td,th")===cell);
@@ -70,7 +70,7 @@ function tableExit(surface:HTMLElement,model:RichPresentationModel,element:HTMLE
  if(!block||!rows?.length||!model.nodes.has(block))return null;
  const leaving=vertical
   ?forward?cell.parentElement===rows[rows.length-1]&&own.at(-1)===element&&!table.caption:cell.parentElement===rows[0]&&own[0]===element
-  :forward?element===texts.at(-1)&&offset===length&&!table.caption:element===texts[0]&&offset===0;
+  :forward?element===texts.at(-1)&&(mixed||offset===length)&&!table.caption:element===texts[0]&&(mixed||offset===0);
  if(!leaving)return null;
  const next=adjacentFlowStop(model,block,forward);
  if(!next)return [{kind:"setSelection",selection:{kind:"node",block}}];
@@ -97,6 +97,10 @@ function enterTable(surface:HTMLElement,model:RichPresentationModel,target:Eleme
  return entry&&entryNode?[caretAt(id(entryNode),forward?0:text(entryNode).length,forward?"after":"before")]:null;
 }
 /** Whether `element` lays out right to left (block layout direction or an inherited `dir`). */
+const strongRtl=/[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]|\ud802[\udc00-\udfff]|\ud803[\udc00-\udfff]|\ud83a[\udc00-\udfff]/u;
+const strongLtr=/[A-Za-z\u00c0-\u02af\u0370-\u058f\u0900-\u1fff\u2c00-\u2dff\u3040-\ud7ff\uf900-\ufaff]/u;
+/** Does the text hold strong characters of both directions (so its visual and logical edges can differ)? */
+export function isMixedDirection(value:string):boolean{return strongRtl.test(value)&&strongLtr.test(value);}
 export function isRightToLeft(element:Element):boolean{
  return element.ownerDocument.defaultView?.getComputedStyle(element).direction==="rtl";
 }
@@ -148,11 +152,14 @@ export function atomArrowPlan(surface:HTMLElement,model:RichPresentationModel,ke
  const node=model.nodes.get(s.focus.block);if(!node||!isText(node))return null;
  const element=textElements(surface).find(candidate=>candidate.dataset["richText"]===id(node));if(!element)return null;
  const forward=logicalForward(element),offset=Number(s.focus.offset),length=text(node).length,edgeOffset=forward?length:0;
- if(!vertical&&offset!==edgeOffset)return null;
- const probe=vertical?probeVerticalMove(element):null;
- const exit=tableExit(surface,model,element,vertical,forward,offset,length);if(exit)return {commands:exit,probe};
+ // In a block mixing both directions the logical edge is not the visual edge, so a horizontal key is deferred like a
+ // vertical one: the native visual move runs, and the key is routed only if the caret stayed put or left the block.
+ const mixed=!vertical&&isMixedDirection(text(node));
+ if(!vertical&&!mixed&&offset!==edgeOffset)return null;
+ const probe=vertical||mixed?probeVerticalMove(element):null;
+ const exit=tableExit(surface,model,element,vertical,forward,offset,length,mixed);if(exit)return {commands:exit,probe};
  const target=adjacentFlowStop(model,id(node),forward);if(!target)return null;
- if(target.type==="breditor/table"){const commands=enterTable(surface,model,target,forward,probe?.x);return commands?{commands,probe}:null;}
+ if(target.type==="breditor/table"){const commands=enterTable(surface,model,target,forward,vertical?probe?.x:undefined);return commands?{commands,probe}:null;}
  if(!CARET_ATOMS.includes(target.type))return null;
  const commands:RichCommand[]=[];
  if(offset!==edgeOffset)commands.push(caretAt(id(node),edgeOffset,forward?"before":"after"));
