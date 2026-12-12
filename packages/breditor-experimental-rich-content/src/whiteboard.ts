@@ -1,8 +1,14 @@
 // Rich V6 whiteboards (docs/RICH_LANGUAGE_V6.md slice 21): the stored value law, board reading, stacking keys,
 // reading order and the geometry every renderer and exporter shares. Rust owns grammar, identities and history; this
 // module mirrors its law so controls refuse what the owner would refuse, and so the live board, the static renderer
-// and SVG export draw from one description.
-import type {AstNode,ElementNode} from "./model.js";
+// and SVG export draw from one description. `@breditor/interchange` keeps a byte-identical copy (a parity test
+// compares the files), so this module imports nothing but structural node shapes.
+
+/** The stored node shapes read here (structural: the editor model and the interchange wire both fit). */
+export interface RichWhiteboardStoredText {readonly kind:"text";readonly text:string;readonly formats:readonly {readonly type:string}[]}
+export interface RichWhiteboardStoredElement {readonly kind:"element";readonly type:string;readonly properties:Readonly<Record<string,unknown>>;readonly children:readonly (RichWhiteboardStoredText|RichWhiteboardStoredElement)[]}
+type AstNode=RichWhiteboardStoredText|RichWhiteboardStoredElement;
+type ElementNode=RichWhiteboardStoredElement;
 
 export const richWhiteboardKind="breditor/whiteboard";
 export const richWhiteboardObjectKind="breditor/whiteboard-object";

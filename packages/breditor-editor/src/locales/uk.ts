@@ -765,6 +765,8 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "list-numbering":"Нумерація списку",
  "markdown-feature":"Функція Markdown",
  "html-feature":"Вилучено елементи або атрибути HTML",
+ "whiteboard-text-wrap":"Текст дошки обрізано до його поля",
+ "whiteboard-drawing":"Малюнок дошки замінено його текстом",
  "inline-formatting":"Вбудоване форматування",
  "block-properties":"Властивості блоків",
  "embedded-content":"Вбудований вміст",

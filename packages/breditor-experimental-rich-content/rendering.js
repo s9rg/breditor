@@ -76,3 +76,5 @@ export {richSourceViewPanel,richSourceViewAvailable,richSourceViewControlId} fro
 export {createDocumentSourceHost} from "./dist/browser/source_view_host.js";
 export {chemistryToLatex,chemistryBody,expandChemistry,richChemistryMaxLength} from "./dist/browser/chemistry.js";
 export {checkedMathCandidates,createHttpHandwritingRecognizer,createHandwritingTestStub,inkJson,mountInkCapture,richInkLimits,defaultRichInkCaptureLabels} from "./dist/browser/handwriting.js";
+export {exportWhiteboardSvg,whiteboardSvgTree,serializeSvg} from "./dist/browser/whiteboard_svg.js";
+export {readWhiteboard,whiteboardRefusal,whiteboardStoredProperties,richWhiteboardKind,richWhiteboardObjectKind,richWhiteboardLimits} from "./dist/browser/whiteboard.js";

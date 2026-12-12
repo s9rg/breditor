@@ -146,7 +146,7 @@ describe("SVG export and live DOM",()=>{
   expect(svg).toContain('<desc id="wb-b1-desc">Sticky note, yellow: Idea\nShape (ellipse), green: Plan\nArrow from Idea to Plan\nDrawing: Squiggle\nText, black: Note &lt;1&gt; &amp; "2"</desc>');
   // Stacking order: e (g) under a (h) under b, c, d.
   expect([...svg.matchAll(/data-breditor-object="([a-z])"/g)].map(m=>m[1])).toEqual(["e","a","b","c","d"]);
-  expect(svg).toContain('data-arrow-start="{&quot;x&quot;:160,&quot;y&quot;:60,&quot;object&quot;:&quot;a&quot;,&quot;anchor&quot;:&quot;right&quot;}"');
+  expect(svg).toContain('data-arrow-start="{&quot;anchor&quot;:&quot;right&quot;,&quot;object&quot;:&quot;a&quot;,&quot;x&quot;:160,&quot;y&quot;:60}"');
   expect(svg).toContain('<polyline points="0,200 10,205 20,200" fill="none" stroke="#1f1f1f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">');
   expect(svg).toContain('<ellipse cx="380" cy="60" rx="80" ry="60" fill="#d3f5c8" stroke="#2e7d32" stroke-width="2">');
   expect(svg).toContain('clip-path="url(#wb-b1-a)"');

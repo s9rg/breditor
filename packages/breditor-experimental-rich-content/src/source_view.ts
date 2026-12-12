@@ -58,6 +58,8 @@ const lossText:Readonly<Record<string,string>>=Object.freeze({
  "html-repaired":"Malformed HTML repaired",
  "markdown-feature":"Markdown feature converted",
  "html-feature":"Stored HTML elements or attributes dropped",
+ "whiteboard-text-wrap":"Whiteboard text clipped to its box",
+ "whiteboard-drawing":"Whiteboard drawing replaced by its text",
  "resource-limit-attributes":"Attributes past the per-element limit removed",
  "resource-limit-attribute-bytes":"Oversized attribute values removed",
  "resource-limit-style-attributes":"Style attributes past the document limit removed",

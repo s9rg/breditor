@@ -1455,7 +1455,8 @@ Built by the ui-sdk session; this section comes first, as its own PR.
 - **Interchange.**
   - HTML: `<figure data-breditor-whiteboard data-board-height="…">` holding
     the inline SVG and a `figcaption` with the title, both ways; import
-    reads only this form back into a board. Any other SVG stays foreign
+    reads only this form back into a board, with its objects in stacking
+    order (child order carries no meaning). Any other SVG stays foreign
     markup under today's rules.
   - Markdown: the same HTML block with `markdown-feature`.
   - EPUB: the inline SVG, with no loss.

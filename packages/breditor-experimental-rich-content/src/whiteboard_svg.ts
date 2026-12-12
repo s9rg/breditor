@@ -35,12 +35,18 @@ function boxShape(box:RichWhiteboardBox):RichSvgNode{
   default:return {tag:"rect",attributes:[["x",n(x)],["y",n(y)],["width",n(w)],["height",n(h)],...paint]};
  }
 }
+/** Canonical JSON (object keys ascending, as Document JSON stores them), so export bytes never depend on key order. */
+function canonicalJson(value:unknown):string{
+ if(Array.isArray(value))return `[${value.map(canonicalJson).join(",")}]`;
+ if(value!==null&&typeof value==="object")return `{${Object.keys(value).sort().map(k=>`${JSON.stringify(k)}:${canonicalJson((value as Record<string,unknown>)[k])}`).join(",")}}`;
+ return JSON.stringify(value);
+}
 /** The `data-*` attributes that let HTML import read an object back exactly (its stored properties). */
 function objectData(object:RichWhiteboardObject,stored:Readonly<Record<string,unknown>>):[string,string][]{
  const data:[string,string][]=[["data-breditor-object",object.id],["data-object-kind",object.kind],["data-z",object.z]];
  for(const name of ["color","geometry","shape","arrow-start","arrow-end","arrow-head","line","path","stroke-width","label"]){
   const value=stored[name];if(value===undefined)continue;
-  data.push([`data-${name}`,typeof value==="string"?value:JSON.stringify(value)]);
+  data.push([`data-${name}`,typeof value==="string"?value:canonicalJson(value)]);
  }
  return data;
 }

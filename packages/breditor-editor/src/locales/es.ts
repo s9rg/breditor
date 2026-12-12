@@ -765,6 +765,8 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "list-numbering":"Numeración de listas",
  "markdown-feature":"Funciones de Markdown no admitidas",
  "html-feature":"Elementos o atributos HTML eliminados",
+ "whiteboard-text-wrap":"Texto de pizarra recortado a su cuadro",
+ "whiteboard-drawing":"Dibujo de pizarra sustituido por su texto",
  "inline-formatting":"Formato en línea",
  "block-properties":"Propiedades de bloque",
  "embedded-content":"Contenido incrustado",

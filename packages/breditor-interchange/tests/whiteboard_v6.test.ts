@@ -1,0 +1,87 @@
+import {describe,it,expect} from "vitest";
+import {readFileSync} from "node:fs";
+import {createRichInterchange,type InterchangeOwner} from "../src/index.js";
+import {rootOf} from "./docx_import_support.js";
+
+/** Rich V6 whiteboards (docs/RICH_LANGUAGE_V6.md slice 21) through HTML and Markdown. Parser-unit staging owners:
+ * V6 (`supportsWhiteboards`) and an older owner; native admission and the byte-identical Rust export are covered by
+ * the Rust tests and goldens in the build's native layer. */
+function owner(whiteboards:boolean):InterchangeOwner{
+ return {supportsClipboardInterchange:()=>true,...(whiteboards?{supportsWhiteboards:()=>true}:{}),
+  admitClipboardRoot(kind,root){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind,structuredJson:JSON.stringify({kind,document:{root:JSON.parse(root)}}),plainText:""};},
+  validateClipboard(source){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind:JSON.parse(source).kind??"flow",structuredJson:source,plainText:""};}};
+}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type J=any;
+const object=(properties:Record<string,unknown>,text?:string)=>({kind:"element",type:"breditor/whiteboard-object",entityId:null,
+ properties:Object.fromEntries(Object.entries(properties).map(([k,v])=>[`breditor/${k}`,v])),children:text?[{kind:"text",text,formats:[]}]:[]});
+const board=(objects:J[],title="Plan & <goals>")=>({kind:"element",type:"breditor/whiteboard",entityId:null,properties:{"breditor/block-id":"b","breditor/board-height":480,"breditor/title":title},children:objects});
+const paragraph=(id:string,text:string)=>({kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":id},children:[{kind:"text",text,formats:[]}]});
+const doc=(children:J[])=>({kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"d"},children});
+const objects=[
+ object({"object-id":"a","object-kind":"sticky",z:"h",geometry:[0,0,160,120,0]},"Idea\nsecond"),
+ object({"object-id":"b","object-kind":"shape",z:"i",color:"green",geometry:[300,0,160,120,15],shape:"diamond"},"Plan \"x\" <y>"),
+ object({"object-id":"c","object-kind":"arrow",z:"j","arrow-start":{x:160,y:60,object:"a",anchor:"right"},"arrow-end":{x:300,y:60,object:"b",anchor:"left"},"arrow-head":"both",line:"dashed"},"then"),
+ object({"object-id":"d","object-kind":"stroke",z:"k",geometry:[0,200],path:[0,0,10,5,20,0],"stroke-width":5,label:"Squiggle"}),
+ object({"object-id":"e","object-kind":"text",z:"g",geometry:[0,300,200,40,0]}),
+];
+const clipboard=(children:J[])=>JSON.stringify({kind:"flow",document:{root:doc(children)}});
+// Child order carries no meaning (export draws in stacking order, so import restores that order): compare by id.
+const stripped=(root:J)=>root.children.filter((n:J)=>n.type==="breditor/whiteboard").map((n:J)=>({...n,properties:Object.fromEntries(Object.entries(n.properties).filter(([k])=>k!=="breditor/block-id")),
+ children:[...n.children].sort((p:J,q:J)=>p.properties["breditor/object-id"]<q.properties["breditor/object-id"]?-1:1)}));
+const codes=(r:{losses:readonly {code:string;count:number}[]})=>Object.fromEntries(r.losses.map(l=>[l.code,l.count]));
+
+describe("rich V6 whiteboards: shared value law",()=>{
+ it("keeps the law and the SVG drawing byte-identical copies of the rich-content modules",()=>{
+  for(const file of ["whiteboard.ts","whiteboard_svg.ts"]){
+   const ours=readFileSync(new URL(`../src/${file}`,import.meta.url),"utf8"),theirs=readFileSync(new URL(`../../breditor-experimental-rich-content/src/${file}`,import.meta.url),"utf8");
+   expect(ours,file).toBe(theirs);
+  }
+ });
+});
+
+describe("rich V6 whiteboards: HTML",()=>{
+ it("exports a marked figure with the deterministic SVG and round-trips exactly on a V6 owner",()=>{
+  const html=createRichInterchange(owner(true)).exportHtml(clipboard([board(objects),paragraph("p","After")]));
+  if(!html.ok)throw Error(html.error);
+  expect(html.losses).toEqual([]);
+  expect(html.value.startsWith('<figure data-breditor-whiteboard="" data-board-height="480"><svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox=')).toBe(true);
+  expect(html.value).toContain('<figcaption>Plan &amp; &lt;goals&gt;</figcaption></figure>');
+  expect(html.value).toContain("Arrow from Idea second to Plan &quot;x&quot; &lt;y&gt;: then".replace(/&quot;/g,'"'));
+  for(const banned of ["<script","href=","foreignObject"," on"])expect(html.value).not.toContain(banned);
+  const back=rootOf(createRichInterchange(owner(true)).importHtml(html.value));
+  expect(stripped(back)).toEqual(stripped(doc([board(objects)])));
+  expect(back.children.at(-1)).toMatchObject({type:"breditor/paragraph"});
+  const again=createRichInterchange(owner(true)).exportHtml(JSON.stringify({kind:"flow",document:{root:back}}));
+  // Exporting the reimported board gives the same bytes, up to its new block id in the SVG id prefix.
+  const id=(back.children[0] as J).properties["breditor/block-id"];
+  expect(again.ok&&again.value.replaceAll(`wb-${id}-`,"wb-b-")).toBe(html.value);
+ });
+ it("reports clipped text, refuses an inadmissible stored board, and leaves foreign SVG and older owners alone",()=>{
+  const long=createRichInterchange(owner(true)).exportHtml(clipboard([board([object({"object-id":"a","object-kind":"sticky",z:"h",geometry:[0,0,80,40,0]},"a line far too long for this note")])]));
+  expect(long.ok&&codes(long)).toEqual({"whiteboard-text-wrap":1});
+  const bad=createRichInterchange(owner(true)).exportHtml(clipboard([board([object({"object-id":"A","object-kind":"sticky",z:"h",geometry:[0,0,80,40,0]})])]));
+  expect(bad.ok).toBe(false);
+  const html=createRichInterchange(owner(true)).exportHtml(clipboard([board(objects)]));
+  if(!html.ok)throw Error(html.error);
+  const older=rootOf(createRichInterchange(owner(false)).importHtml(html.value));
+  expect(older.children.some((n:J)=>n.type==="breditor/whiteboard")).toBe(false);
+  // A tampered figure (an object outside the law) is not imported as a board.
+  const tampered=html.value.replace('data-z="h"','data-z="H"');
+  expect(rootOf(createRichInterchange(owner(true)).importHtml(tampered)).children.some((n:J)=>n.type==="breditor/whiteboard")).toBe(false);
+  const foreign=rootOf(createRichInterchange(owner(true)).importHtml('<figure><svg viewBox="0 0 10 10"><g data-breditor-object="a"><rect width="5" height="5"></rect></g></svg><figcaption>Chart</figcaption></figure>'));
+  expect(foreign.children.some((n:J)=>n.type==="breditor/whiteboard")).toBe(false);
+ });
+});
+
+describe("rich V6 whiteboards: Markdown",()=>{
+ it("keeps the board as an HTML block with markdown-feature, and it imports back",()=>{
+  const md=createRichInterchange(owner(true)).exportMarkdown(clipboard([board(objects),paragraph("p","After")]));
+  if(!md.ok)throw Error(md.error);
+  expect(codes(md)).toEqual({"markdown-feature":1});
+  expect(md.value).toContain("<figure data-breditor-whiteboard");
+  expect(md.value).not.toMatch(/\n\s*\n[^\n]*<\/svg>/);
+  const back=rootOf(createRichInterchange(owner(true)).importMarkdown(md.value));
+  expect(stripped(back)).toEqual(stripped(doc([board(objects)])));
+ });
+});
