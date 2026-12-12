@@ -120,7 +120,7 @@ export class DocxConverter {
   #bookmarkBlocks:{block:Element;names:string[]}[]=[];
   /** V6 inline bookmarks: ranges open in the current paragraph (by `w:id`), closed ranges, and adopted anchors. */
   #openMarks=new Map<string,{name:string;start:number}>();#closedMarks:{name:string;start:number;end:number}[]=[];
-  #inlineAnchors:{literal:Literal;raw:string}[]=[];#internalLinks:{literal:Literal;raw:string}[]=[];
+  #inlineAnchors:{literal:Literal;raw:string}[]=[];#rubyDepth=0;#internalLinks:{literal:Literal;raw:string}[]=[];
   #comments=new Set<string>();#counters=new Map<string,(number|undefined)[]>();#restarted=new Set<string>();#nesting=0;
   /** Cell lists are built before their table is placed in the enclosing flow. */
   #cellBulletGlyphs=new WeakMap<Element,string>();
@@ -267,7 +267,11 @@ export class DocxConverter {
     const pieces:Piece[]=[];
     this.#inline(elements(p).filter(c=>!isEl(c,W,"pPr")),{link:undefined,paragraphRPr,hyperlink:false},pieces);
     const bookmarks=this.#pendingBookmarks;this.#pendingBookmarks=[];
-    this.#inlineMarks(pieces,bookmarks);
+    const anchors=this.#inlineMarks(pieces,bookmarks);
+    // Anchors reserve their names only where their pieces reach a non-code text block; elsewhere
+    // (code, or a suppressed paragraph) the name stays a block bookmark candidate, as before V6.
+    if(semanticRole!=="code"&&semanticRole!=="breditor-code"&&!((wasSuppressed||this.#suppressed)&&!this.#produced))this.#inlineAnchors.push(...anchors);
+    else bookmarks.push(...anchors.map(anchor=>anchor.raw));
     if((wasSuppressed||this.#suppressed)&&!this.#produced){this.#pendingBookmarks=bookmarks.filter(n=>!n.startsWith("_Toc"));return[];}
     const layout=this.#layout(props,list,semanticRole==="quote");
     const isCode=semanticRole==="code"||semanticRole==="breditor-code";
@@ -289,7 +293,7 @@ export class DocxConverter {
     };
     const textBlock=(runs:Piece[])=>{
       if(isCode){
-        let code="",styled=false;for(const r of runs)if(r.kind==="text"){code+=r.text;if(r.formats.some(f=>f.type!=="breditor-inline/code"))styled=true;}
+        let code="",styled=false;for(const r of runs)if(r.kind==="text"){code+=r.text;if(r.formats.some(f=>f.type!=="breditor-inline/code"&&f.type!==bookmarkAnchorFormat))styled=true;}
         if(styled)this.losses.add("unsupported-style");
         const nodes:Node[]=[];append(this.b,nodes,code,[]);push(element(this.b,"code-block",nodes,{...layout}),true);return;
       }
@@ -362,10 +366,12 @@ export class DocxConverter {
         case "bookmarkStart":{
           const name=wAttr(node,"name"),id=wAttr(node,"id");if(name===undefined||this.#suppressed)continue;
           // V6: a visible bookmark inside a paragraph may become an inline anchor (decided when the paragraph ends).
-          if(this.options.capabilities.inlineBookmarks&&id!==undefined&&!name.startsWith("_")){this.#openMarks.set(id,{name,start:this.#boundary(out)});continue;}
+          // Inside a ruby base the piece indices belong to the base, not the paragraph: block candidate.
+          if(this.options.capabilities.inlineBookmarks&&id!==undefined&&!name.startsWith("_")&&this.#rubyDepth===0){this.#openMarks.set(id,{name,start:this.#boundary(out)});continue;}
           this.#pendingBookmarks.push(name);continue;
         }
-        case "bookmarkEnd":{const id=wAttr(node,"id"),open=id===undefined?undefined:this.#openMarks.get(id);if(open&&id!==undefined){this.#openMarks.delete(id);this.#closedMarks.push({...open,end:this.#boundary(out)});}continue;}
+        // Inside a ruby base the piece indices are the base's: the range stays open (a block candidate).
+        case "bookmarkEnd":{const id=wAttr(node,"id"),open=id===undefined||this.#rubyDepth>0?undefined:this.#openMarks.get(id);if(open&&id!==undefined){this.#openMarks.delete(id);this.#closedMarks.push({...open,end:this.#boundary(out)});}continue;}
         case "commentRangeStart":{const id=wAttr(node,"id");if(id!==undefined)this.#comments.add(id);continue;}
         case "proofErr":case "permStart":case "permEnd":case "commentRangeEnd":case "moveFromRangeStart":case "moveFromRangeEnd":case "moveToRangeStart":case "moveToRangeEnd":
         case "customXmlInsRangeStart":case "customXmlInsRangeEnd":case "customXmlDelRangeStart":case "customXmlDelRangeEnd":case "customXmlPr":case "smartTagPr":case "sdtPr":case "sdtEndPr":continue;
@@ -534,7 +540,7 @@ export class DocxConverter {
   }
   #ruby(ruby:XmlElement,state:InlineState,out:Piece[]):void {
     const annotation=children(child(ruby,W,"rt"),W,"r").map(r=>children(r,W,"t").map(textOf).join("")).join("");
-    const base:Piece[]=[];this.#inline(elements(child(ruby,W,"rubyBase")),state,base);
+    const base:Piece[]=[];this.#rubyDepth++;try{this.#inline(elements(child(ruby,W,"rubyBase")),state,base);}finally{this.#rubyDepth--;}
     let literal:Literal|undefined;
     if(!this.options.capabilities.ruby)this.losses.add("unsupported-element");
     else if(isRubyAnnotation(annotation))literal=rubyLiteral(annotation);
@@ -906,18 +912,20 @@ export class DocxConverter {
    */
   /** An empty text piece that later text may extend but never merge across: an inline bookmark edge. */
   #boundary(out:Piece[]):number{out.push({kind:"text",text:"",formats:[]});return out.length-1;}
-  #inlineMarks(pieces:Piece[],bookmarks:string[]):void {
+  #inlineMarks(pieces:Piece[],bookmarks:string[]):{literal:Literal;raw:string}[] {
+    const adopted:{literal:Literal;raw:string}[]=[];
     const text=(i:number)=>pieces[i]?.kind==="text"&&(pieces[i] as {text:string}).text!=="";
     const first=pieces.findIndex((_,i)=>text(i));let last=pieces.length-1;while(last>=0&&!text(last))last--;
     for(const {name,start,end} of this.#closedMarks){
       let covered=false;for(let i=start;i<end;i++)if(text(i))covered=true;
       const whole=first<0||(start<=first&&end>last);
       if(!covered||whole){bookmarks.push(name);continue;}
-      const literal=bookmarkAnchorLiteral(name);this.#inlineAnchors.push({literal,raw:name});
+      const literal=bookmarkAnchorLiteral(name);adopted.push({literal,raw:name});
       for(let i=start;i<end;i++){const piece=pieces[i];if(piece?.kind==="text")piece.formats=[...piece.formats.filter(f=>f.type!==bookmarkAnchorFormat),literal];}
     }
     for(const {name} of this.#openMarks.values())bookmarks.push(name);
     this.#openMarks.clear();this.#closedMarks=[];
+    return adopted;
   }
   #finishBookmarks():void {
     const referenced=new Set(this.#internalLinks.map(l=>l.raw)),capable=this.options.capabilities.bookmarks;

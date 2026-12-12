@@ -23,6 +23,8 @@ export interface SharedBookmarkIndex {
  readonly bookmarks:readonly {readonly name:string;readonly block:string}[];
  readonly links:readonly {readonly block:string;readonly target:string}[];
  readonly brokenLinks:readonly {readonly block:string;readonly target:string}[];
+ /** Rich V6 inline anchor names (present only when the document has any). */
+ readonly inline?:readonly string[];
 }
 const MAX_ORDINAL=2_147_483_647;
 function plain(input:unknown,required:readonly string[],optional:readonly string[],what:string):Record<string,unknown>{
@@ -73,7 +75,8 @@ export function parseSharedBookmarkIndex(json:string):SharedBookmarkIndex{
  const value=JSON.parse(json) as SharedBookmarkIndex;
  const pairs=(list:unknown,a:string,b:string)=>Array.isArray(list)&&list.every(item=>item&&typeof item==="object"&&typeof (item as Record<string,unknown>)[a]==="string"&&typeof (item as Record<string,unknown>)[b]==="string");
  if(!value||!pairs(value.bookmarks,"name","block")||!pairs(value.links,"block","target")||!pairs(value.brokenLinks,"block","target"))throw new TypeError("Invalid native bookmark index");
- return Object.freeze({bookmarks:Object.freeze(value.bookmarks.map(e=>Object.freeze({...e}))),links:Object.freeze(value.links.map(e=>Object.freeze({...e}))),brokenLinks:Object.freeze(value.brokenLinks.map(e=>Object.freeze({...e})))});
+ if(value.inline!==undefined&&!(Array.isArray(value.inline)&&value.inline.every(name=>typeof name==="string")))throw new TypeError("Invalid native bookmark index");
+ return Object.freeze({bookmarks:Object.freeze(value.bookmarks.map(e=>Object.freeze({...e}))),links:Object.freeze(value.links.map(e=>Object.freeze({...e}))),brokenLinks:Object.freeze(value.brokenLinks.map(e=>Object.freeze({...e}))),...(value.inline!==undefined?{inline:Object.freeze([...value.inline])}:{})});
 }
 
 const listKinds=new Set(["breditor/bullet-list","breditor/ordered-list","breditor/task-list"]);

@@ -255,6 +255,7 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  inline_commands_v4_version?():string;
  set_text_language?(observation:unknown,input:string):boolean;
  set_text_direction?(observation:unknown,input:string):boolean;
+ set_bookmark_anchor?(observation:unknown,input:string):boolean;
  case_change_version?():string;
  change_selection_case?(observation:unknown,input:string):boolean;
  insert_mention?(observation:unknown,input:string):boolean;
