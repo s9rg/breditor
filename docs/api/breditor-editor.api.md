@@ -6351,6 +6351,12 @@ type RichCommand = {
 } | {
     kind: "setBookmarkAnchor";
     data: import("<package>").RichBookmarkAnchorIntent;
+} | {
+    kind: "setTableCellPresentation";
+    data: import("<package>").RichCellPresentationIntent;
+} | {
+    kind: "setTablePresentation";
+    data: import("<package>").RichTablePresentationIntent;
 }
  | {
     kind: "insertMention";
@@ -6671,6 +6677,8 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsMentionKinds?(): boolean;
     supportsEditableRanges?(): boolean;
     supportsInlineBookmarks?(): boolean;
+    supportsTablePresentation?(): boolean;
+    tablePresentationState?(): import("<package>").RichTablePresentationState;
     supportsSkipItems?(): boolean;
     supportsDocumentTitle?(): boolean;
     documentTitle?(): string | null;
@@ -15905,6 +15913,10 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsMentions(): boolean;
     supportsMentionKinds(): boolean;
     supportsInlineBookmarks(): boolean;
+    supportsTablePresentation(): boolean;
+    tablePresentationState(): RichTablePresentationState;
+    setTableCellPresentation(data: RichCellPresentationIntent, revision?: string): boolean;
+    setTablePresentation(data: RichTablePresentationIntent, revision?: string): boolean;
     supportsEditableRanges(): boolean;
     supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
@@ -17095,6 +17107,10 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     editable_range_version?(): string;
     inline_bookmark_version?(): string;
     text_direction_version?(): string;
+    table_presentation_version?(): string;
+    set_table_cell_presentation?(observation: unknown, input: string): boolean;
+    set_table_presentation?(observation: unknown, input: string): boolean;
+    table_presentation_state_json?(observation: unknown): string;
     set_details_open?(observation: unknown, block: string, open: boolean): boolean;
     bookmark_index_json?(observation: unknown): string;
     block_layout_state_json?(observation: unknown): string;
@@ -25369,6 +25385,24 @@ interface RichBulletStylePatch {
 type RichCaseChangeMode = "upper" | "lower" | "title" | "cycle";
 ```
 
+### RichCellPresentation
+
+```ts
+interface RichCellPresentation {
+    readonly verticalAlign?: "top" | "middle" | "bottom";
+    readonly fill?: RichPresentationColor;
+    readonly padding?: "compact" | "normal" | "relaxed";
+}
+```
+
+### RichCellPresentationIntent
+
+```ts
+type RichCellPresentationIntent = {
+    -readonly [K in keyof RichCellPresentation]?: RichCellPresentation[K] | null;
+};
+```
+
 ### RichCheckedImageUrlPolicy
 
 ```ts
@@ -25584,6 +25618,7 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     supportsTriggerComposite(): boolean;
     supportsMentionKinds(): boolean;
     supportsInlineBookmarks(): boolean;
+    supportsTablePresentation(): boolean;
     supportsEditableRanges(): boolean;
     supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
@@ -26140,6 +26175,12 @@ interface RichPresenceUiStrings {
 }
 ```
 
+### RichPresentationColor
+
+```ts
+type RichPresentationColor = typeof richPresentationPalette[number];
+```
+
 ### RichPresentationModel
 
 ```ts
@@ -26494,6 +26535,34 @@ interface RichTableColumnResizeHostState {
     readonly busy: boolean;
     readonly composing: boolean;
     readonly readOnly: boolean;
+}
+```
+
+### RichTablePresentation
+
+```ts
+interface RichTablePresentation {
+    readonly captionSide?: "top" | "bottom";
+    readonly border?: "none" | "light" | "normal" | "strong";
+    readonly background?: RichPresentationColor;
+    readonly width?: "auto" | "full";
+}
+```
+
+### RichTablePresentationIntent
+
+```ts
+type RichTablePresentationIntent = {
+    -readonly [K in keyof RichTablePresentation]?: RichTablePresentation[K] | null;
+};
+```
+
+### RichTablePresentationState
+
+```ts
+interface RichTablePresentationState {
+    readonly cell: Readonly<Record<string, string | null>> | null;
+    readonly table: Readonly<Record<string, string | null>> | null;
 }
 ```
 
@@ -27077,6 +27146,7 @@ type SharedProtocolBinding = {
     editableRangeVersion?: never;
     inlineBookmarkVersion?: never;
     textDirectionVersion?: never;
+    tablePresentationVersion?: never;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
 }) | ({
@@ -27097,6 +27167,7 @@ type SharedProtocolBinding = {
     editableRangeVersion: 1;
     inlineBookmarkVersion: 1;
     textDirectionVersion: 1;
+    tablePresentationVersion: 1;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
 });
@@ -27823,6 +27894,12 @@ const richAgentFormats: readonly ["bold", "italic", "underline", "strikethrough"
 
 ```ts
 const richMentionKinds: readonly ["user", "page", "tag"];
+```
+
+### richPresentationPalette
+
+```ts
+const richPresentationPalette: readonly ["gray", "brown", "orange", "yellow", "green", "blue", "purple", "red"];
 ```
 
 ### snapshotFlatLocalPolicy

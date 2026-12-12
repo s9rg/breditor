@@ -6,6 +6,16 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich V6 tables and cells can be styled with closed tokens: cell vertical
+  alignment, fill (eight palette colours with light and dark values) and
+  padding, and table caption position (above or below), border, background
+  and width. New **Cell** and **Table** toolbar controls set them over the
+  selected cells or table in one Undo step, locally and in shared V6 rooms;
+  inserted rows and columns copy their neighbour (locally). Rendering uses
+  data attributes and one stylesheet, so it works under a strict CSP. HTML,
+  email HTML and DOCX carry the values, import maps colours to the nearest
+  palette entry, and Markdown keeps such tables as HTML.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md#4-table-and-cell-presentation)
 - General selections pass a supported-environment reliability run: 690 of 690
   repeated Select All, cross-parent list, general range and selection formatting
   runs in Chromium, Firefox and WebKit, after fixing a Chromium test race and giving

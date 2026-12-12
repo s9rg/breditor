@@ -24,7 +24,7 @@ import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChi
 import {bookmarkAttributes,internalLinkAttributes,internalLinkOf,isBookmarkName} from "@breditor/experimental-rich-content/rendering";
 import {groupRubyRuns,richRubyAnnotationMaxBytes,richRubyAnnotationProperty,richRubyClass,richRubyFormat} from "@breditor/experimental-rich-content/rendering";
 import {groupFootnoteRuns,hasFootnoteRuns,richFootnoteFormat,richFootnoteIdMaxBytes,richFootnoteIdPrefix,richFootnoteIdProperty,richFootnoteRefClass,richFootnoteRefIdPrefix,richFootnotesClass,richFootnoteTextMaxBytes,richFootnoteTextProperty} from "@breditor/experimental-rich-content/rendering";
-import {legalListMarkersWith,richLegalListStyles,explicitBulletListMarker,isListContainer} from "@breditor/experimental-rich-content/rendering";
+import {legalListMarkersWith,richLegalListStyles,explicitBulletListMarker,isListContainer,captionAbove,presentationAttributes,richCellPresentationFields,richTablePresentationFields,richTablePresentationStyles} from "@breditor/experimental-rich-content/rendering";
 import {richTaskCheckLabel} from "@breditor/experimental-rich-content/rendering";
 import {pageBreakAttributes,richPrintStyles,resolveRichPrintLayout,richUiStringsEn,type RichPrintOptions,type RichPrintLayout} from "@breditor/experimental-rich-content/rendering";
 import {headingHierarchy,richTableOfContentsClass,type HeadingBranch} from "@breditor/experimental-rich-content/rendering";
@@ -103,7 +103,8 @@ export interface StaticRenderOptions {
   * Legal multi-level numbering presentation (default off, output unchanged), with the same derived
   * markers as the live `legalListNumbering` option: ordered lists get `data-rich-legal` and
   * `role="list"`, their items `data-rich-legal-marker="1.2."`. The wrapper carries a
-  * `<style data-breditor-legal-lists>` with `richLegalListStyles`; fragments carry no stylesheet.
+  * `<style data-breditor-legal-lists>` with `richLegalListStyles`; fragments carry no stylesheet. (Rich V6 table
+  * and cell presentation likewise adds `<style data-breditor-table-presentation>` with `richTablePresentationStyles`.)
   */
  legalListNumbering?:boolean;
  /** Prepend a linked table of contents to the rendered document, including fragment output. */
@@ -229,6 +230,7 @@ function renderContents(document:unknown,options:StaticRenderOptions,includeStyl
   renderer.hasCodeColors?`<style data-breditor-code-highlighting=""${nonce}>${staticCodeHighlightingStyles}</style>`:"",
   renderer.hasMentionDisplay?`<style data-breditor-mentions=""${nonce}>${staticMentionDisplayStyles}</style>`:"",
   renderer.hasEmbedAlign?`<style data-breditor-embeds=""${nonce}>${staticEmbedAlignStyles}</style>`:"",
+  renderer.hasTablePresentation?`<style data-breditor-table-presentation=""${nonce}>${richTablePresentationStyles}</style>`:"",
  ].join(""):"";
  return {html:style+body,report:Object.freeze({skipped:Object.freeze(renderer.skipped),images:Object.freeze(renderer.images),hiddenTables:Object.freeze(renderer.hiddenTables),inactiveMerges:Object.freeze(renderer.inactiveMerges)})};
 }
@@ -387,9 +389,9 @@ const grammar:Readonly<Record<string,Grammar>>={
  "breditor/details":{children:["breditor/details-summary",...flowWithTables],minimum:2,required:["block-id"],optional:["details-open"]},
  "breditor/details-summary":{children:"text",minimum:0,required:["block-id"]},
  "breditor/image":{children:["breditor/paragraph"],minimum:0,maximum:1,required:["block-id","image-id","asset-id","asset-generation","alt-text","decorative"],optional:["width","height","image-href","image-link-new-window"]},
- "breditor/table":{children:["breditor/table-row","breditor/paragraph"],minimum:0,maximum:257,required:["block-id","table-id","columns","merges","retracted-merges"]},
+ "breditor/table":{children:["breditor/table-row","breditor/paragraph"],minimum:0,maximum:257,required:["block-id","table-id","columns","merges","retracted-merges"],optional:["caption-side","table-border","table-background","table-width"]},
  "breditor/table-row":{children:["breditor/table-cell"],minimum:0,maximum:128,required:["block-id","row-id"]},
- "breditor/table-cell":{children:flowKinds,minimum:1,required:["block-id","column-id","header"]},
+ "breditor/table-cell":{children:flowKinds,minimum:1,required:["block-id","column-id","header"],optional:["cell-vertical-align","cell-fill","cell-padding"]},
 };
 
 // ---------------------------------------------------------------------------------------
@@ -715,7 +717,9 @@ class Renderer {
    case "breditor/details":if(Object.hasOwn(result,"details-open")&&result["details-open"]!==true)this.#fail("property","Section open state is only canonical as true",at("details-open"));break;
    case "breditor/code-block":if(Object.hasOwn(result,"language")&&(typeof result["language"]!=="string"||!codeLanguage.test(result["language"])))this.#fail("property","Invalid code language token",at("language"));break;
    case "breditor/table-row":id("row-id");break;
-   case "breditor/table-cell":id("column-id");boolean("header");break;
+   case "breditor/table-cell":id("column-id");boolean("header");
+    // V6 slice 4: closed presentation tokens (absent in V1–V5 documents).
+    for(const field of richCellPresentationFields)if(Object.hasOwn(result,field.property))integer(field.property,1,field.tokens.length);break;
    case "breditor/image":{
     id("image-id");id("asset-id");id("asset-generation");boolean("decorative");
     const alt=result["alt-text"];
@@ -733,7 +737,8 @@ class Renderer {
     if(Object.hasOwn(result,"image-link-new-window")&&(result["image-link-new-window"]!==true||!Object.hasOwn(result,"image-href")))this.#fail("property","Image link window flag is only canonical as true with a target",at("image-link-new-window"));
     break;
    }
-   case "breditor/table":id("table-id");break;
+   case "breditor/table":id("table-id");
+    for(const field of richTablePresentationFields)if(Object.hasOwn(result,field.property))integer(field.property,1,field.tokens.length);break;
   }
   // V4 bookmark (Rust `bookmark.rs`): a bounded name, unique per document.
   if(Object.hasOwn(result,"bookmark")){
@@ -818,6 +823,8 @@ class Renderer {
  }
  /** Whether any item carries a legal marker (the legal-list stylesheet is then included). */
  get hasLegalMarkers():boolean{return this.#markers.size>0;}
+ /** Whether any rendered table or cell carries a presentation attribute (the wrapper then adds its stylesheet). */
+ hasTablePresentation=false;
  #blockAttributes(node:Element,text:boolean):string {
   if(!this.#ids)return "";
   const id=escapeHtmlAttribute(String(node.properties["block-id"]));
@@ -1031,6 +1038,12 @@ class Renderer {
   if(attributes[0]?.name!=="href"||attributes[0].value!==href)return image;
   return `<a data-rich-image-link="" class="breditor-image-link"${attributes.map(a=>` ${a.name}="${escapeHtmlAttribute(a.value)}"`).join("")}>${image}</a>`;
  }
+ /** V6 slice 4: the same presentation data attributes as the live renderer. */
+ #presentation(properties:Readonly<Record<string,unknown>>,cell:boolean):string{
+  const attributes=presentationAttributes(properties,cell);
+  if(attributes.length)this.hasTablePresentation=true;
+  return attributes.map(([name,token])=>` ${name}="${escapeHtmlAttribute(token)}"`).join("");
+ }
  #table(node:Element):string {
   const tableId=String(node.properties["table-id"]);
   const geometry=resolveTableGeometry(tableId,node,(code,message,suffix)=>this.#fail(code,message,`${node.path}${suffix}`));
@@ -1039,11 +1052,13 @@ class Renderer {
   // V4: a trailing caption paragraph. <caption> must be the table's first child; it is
   // shown after the rows (`caption-side:bottom`), exactly like the live renderer.
   const last=node.children[node.children.length-1],captionNode=last?.kind==="element"&&last.type==="breditor/paragraph"?last:undefined;
-  const caption=captionNode?`<caption data-rich-table-caption="${escapeHtmlAttribute(tableId)}" style="caption-side:bottom">${this.#flow(captionNode)}</caption>`:"";
+  // V6 slice 4: a stored `caption-side` top shows it above the rows.
+  const caption=captionNode?`<caption data-rich-table-caption="${escapeHtmlAttribute(tableId)}" style="caption-side:${captionAbove(node.properties)?"top":"bottom"}">${this.#flow(captionNode)}</caption>`:"";
   const bodies=new Map<string,Element>();
   for(const row of node.children)if(row.kind==="element")for(const cell of row.children)if(cell.kind==="element")bodies.set(cellKey({table:tableId,row:String(row.properties["row-id"]),column:String(cell.properties["column-id"])}),cell);
   const block=this.#ids?` data-rich-block="${escapeHtmlAttribute(String(node.properties["block-id"]))}"`:"";
-  let html=`<table${block} data-rich-table="${escapeHtmlAttribute(tableId)}">${caption}<colgroup>`;
+  const look=this.#presentation(node.properties,false);
+  let html=`<table${block} data-rich-table="${escapeHtmlAttribute(tableId)}"${look}>${caption}<colgroup>`;
   for(const column of geometry.columns)html+=`<col style="width:${column.width}px">`;
   html+="</colgroup>";
   const head=this.print?headerRows(geometry,bodies):0;
@@ -1055,7 +1070,7 @@ class Renderer {
     const cell=geometry.cells.get(`${row}\u0000${column.id}`)!;
     if(cellKey(cell.base)!==cellKey(cell.master))continue;
     const base=bodies.get(cellKey(cell.base))!,tag=base.properties["header"]===true?"th":"td";
-    html+=`<${tag} rowspan="${cell.rowSpan}" colspan="${cell.columnSpan}"${this.#ids?` data-rich-cell="${escapeHtmlAttribute(cellKey(cell.base))}"`:""}>`;
+    html+=`<${tag} rowspan="${cell.rowSpan}" colspan="${cell.columnSpan}"${this.#ids?` data-rich-cell="${escapeHtmlAttribute(cellKey(cell.base))}"`:""}${this.#presentation(base.properties,true)}>`;
     for(const source of cell.sources){
      const original=bodies.get(cellKey(source));if(!original)continue;
      html+=`<div data-source-cell="${escapeHtmlAttribute(JSON.stringify(source))}">${original.children.map(child=>this.#flow(child)).join("")}</div>`;

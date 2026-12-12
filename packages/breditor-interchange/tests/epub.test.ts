@@ -335,6 +335,6 @@ describe("EPUB 3 export",()=>{
     const seen=new Set<string>(),visit=(path:string)=>{if(seen.has(path))return;seen.add(path);const source=readFileSync(new URL(`../src/${path}`,import.meta.url),"utf8");
       for(const m of source.matchAll(/^(?:import|export)\s(?!type\s)[^;]*?from\s*"([^"]+)"|^import\s*"([^"]+)"/gm)){const spec=(m[1]??m[2])!;expect(spec.startsWith(".")).toBe(true);const dir=path.includes("/")?path.slice(0,path.lastIndexOf("/")+1):"";visit(new URL(spec.replace(/\.js$/,".ts"),`file:///${dir}`).pathname.slice(1));}};
     visit("epub.ts");
-    expect([...seen].sort()).toEqual(["bookmark.ts","budget.ts","bullet_markers.ts","custom_block.ts","docx/convert.ts","docx/image.ts","docx/parts.ts","docx/zip.ts","editable_range.ts","embed.ts","epub.ts","epub/chapters.ts","epub/parts.ts","epub/xhtml.ts","extension_marks.ts","footnote.ts","html_comment.ts","html_email.ts","html_export.ts","image_link_href.ts","language_tag.ts","mention.ts","ruby.ts","safe_link_href.ts","safe_url.ts","skip_item.ts","wire.ts"]);
+    expect([...seen].sort()).toEqual(["bookmark.ts","budget.ts","bullet_markers.ts","custom_block.ts","docx/convert.ts","docx/image.ts","docx/parts.ts","docx/zip.ts","editable_range.ts","embed.ts","epub.ts","epub/chapters.ts","epub/parts.ts","epub/xhtml.ts","extension_marks.ts","footnote.ts","html_comment.ts","html_email.ts","html_export.ts","image_link_href.ts","language_tag.ts","mention.ts","ruby.ts","safe_link_href.ts","safe_url.ts","skip_item.ts","table_presentation.ts","wire.ts"]);
   });
 });

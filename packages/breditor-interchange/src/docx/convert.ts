@@ -18,6 +18,7 @@ import {anchorNameOf,bookmarkAnchorFormat,bookmarkProperty,internalLinkOf,isBook
 import {sniffImage,type SniffedImage} from "./image.js";
 import {embedFallbackText} from "../embed.js";
 import {relType,type AbstractKind,type NumAbstract,type NumInstance} from "./parts.js";
+import {docxCellPresentation,docxTablePresentation} from "../table_presentation.js";
 import type {ContentsCollector} from "./contents.js";
 
 /** Reused interchange codes plus DOCX-specific ones (`image-format`, `mention-entity`, and
@@ -566,14 +567,15 @@ export class DocxWriter {
     const empty=(cell:JsonElement)=>cell.children.every(c=>isRecord(c)&&c["kind"]==="element"&&c["type"]==="breditor/paragraph"&&textOf(c as unknown as JsonElement)==="");
     const finish=(xml:string)=>xml.endsWith("</w:p>")?xml:`${xml}<w:p/>`;
     const span=(c:number,cs:number)=>columns.slice(c,c+cs).reduce((s,col)=>s+col.width*twipsPerPixel,0);
-    const tcPr=(c:number,cs:number,vMerge:""|"restart"|"continue",shade:boolean)=>`<w:tcPr><w:tcW w:w="${span(c,cs)}" w:type="dxa"/>${cs>1?`<w:gridSpan w:val="${cs}"/>`:""}${vMerge==="restart"?'<w:vMerge w:val="restart"/>':vMerge==="continue"?"<w:vMerge/>":""}${shade?'<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>':""}</w:tcPr>`;
+    // V6 slice 4: a stored fill replaces the header shade; padding and vertical alignment follow in schema order.
+    const tcPr=(c:number,cs:number,vMerge:""|"restart"|"continue",shade:boolean,cell?:JsonElement)=>{const look=cell?docxCellPresentation(cell as unknown as import("../wire.js").Element):{};return `<w:tcPr><w:tcW w:w="${span(c,cs)}" w:type="dxa"/>${cs>1?`<w:gridSpan w:val="${cs}"/>`:""}${vMerge==="restart"?'<w:vMerge w:val="restart"/>':vMerge==="continue"?"<w:vMerge/>":""}${look.shd??(shade?'<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>':"")}${look.tcMar??""}${look.vAlign??""}</w:tcPr>`;};
     let body="";
     for(let r=0;r<rows.length;r++){
       let tr=r<headerRows?"<w:trPr><w:tblHeader/></w:trPr>":"";
       for(let c=0;c<columns.length;c++){
         const m=occupied.get(`${r}:${c}`);
         if(m&&m.c!==c)continue;
-        if(m&&m.r!==r){tr+=`<w:tc>${tcPr(c,m.cs,"continue",false)}<w:p/></w:tc>`;continue;}
+        if(m&&m.r!==r){tr+=`<w:tc>${tcPr(c,m.cs,"continue",false,cells[m.r]![m.c])}<w:p/></w:tc>`;continue;}
         const cell=cells[r]![c]!,isHeader=header(cell);
         if(isHeader&&r>=headerRows)this.losses.add("style-approximation");
         let content=this.blocks(cell.children,cellCtx,depth+3);
@@ -584,13 +586,14 @@ export class DocxWriter {
             if(!empty(covered)){this.losses.add("table-geometry");content+=this.blocks(covered.children,cellCtx,depth+3);}
           }
         }
-        tr+=`<w:tc>${tcPr(c,m?.cs??1,m&&m.rs>1?"restart":"",isHeader)}${finish(content)}</w:tc>`;
+        tr+=`<w:tc>${tcPr(c,m?.cs??1,m&&m.rs>1?"restart":"",isHeader,cell)}${finish(content)}</w:tc>`;
       }
       body+=`<w:tr>${tr}</w:tr>`;
     }
     const indent=720*(Math.min(ctx.listLevel,maxWordListLevel)+1)+720*ctx.quote,width=columns.reduce((s,c)=>s+c.width*twipsPerPixel,0);
-    const border=(side:string)=>`<w:${side} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`;
-    const tblPr=`<w:tblPr><w:tblW w:w="${width}" w:type="dxa"/>${indent?`<w:tblInd w:w="${indent}" w:type="dxa"/>`:""}<w:tblBorders>${["top","left","bottom","right","insideH","insideV"].map(border).join("")}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>`;
+    const look=docxTablePresentation(node as unknown as import("../wire.js").Element);
+    const border=look.border??((side:string)=>`<w:${side} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`);
+    const tblPr=`<w:tblPr>${look.full?'<w:tblW w:w="5000" w:type="pct"/>':`<w:tblW w:w="${width}" w:type="dxa"/>`}${indent?`<w:tblInd w:w="${indent}" w:type="dxa"/>`:""}<w:tblBorders>${["top","left","bottom","right","insideH","insideV"].map(border).join("")}</w:tblBorders>${look.shd??""}<w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>`;
     const grid=`<w:tblGrid>${columns.map(c=>`<w:gridCol w:w="${c.width*twipsPerPixel}"/>`).join("")}</w:tblGrid>`;
     return captionXml+this.#emit(`<w:tbl>${tblPr}${grid}${body}</w:tbl>`);
   }

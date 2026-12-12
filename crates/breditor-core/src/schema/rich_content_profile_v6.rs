@@ -42,6 +42,11 @@
 //! `breditor/html-comment-anchor` (identity, placement, comment data) carries comments
 //! inside text.
 //!
+//! Slice 4 (table and cell presentation): `breditor/table` and `breditor/table-cell` move to
+//! persisted type revision 2 and admit closed presentation tokens (`caption-side`,
+//! `table-border`, `table-background`, `table-width`; `cell-vertical-align`, `cell-fill`,
+//! `cell-padding`) checked by validation.
+//!
 //! Slice 14 (mention kinds and prefixes): the `breditor/mention` format admits an open kind
 //! token and a required stored prefix (persisted type revision 2 of the format).
 use super::{
@@ -65,6 +70,10 @@ const LIST_MARKER_REVISION: u32 = 2;
 /// skip-item shape (only child one nested list; a sealed V6 rich rule).
 const SKIP_ITEM_REVISION: u32 = 3;
 
+/// Persisted type revision of `breditor/table` and `breditor/table-cell` in V6 from slice 4:
+/// they gain the closed presentation properties.
+const TABLE_PRESENTATION_REVISION: u32 = 2;
+
 pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
     let mut spec = super::rich_content_profile_v5::specification(spec);
     spec.rich_content_contract = Some(6);
@@ -81,6 +90,13 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
             };
             element.revision = PersistedTypeRevision::try_new(revision)
                 .unwrap_or_else(|_| unreachable!("trusted nonzero list revision"));
+        }
+    }
+    // Slice 4: tables and cells gain the presentation properties.
+    for element in &mut spec.elements {
+        if matches!(element.kind.as_str(), "breditor/table" | "breditor/table-cell") {
+            element.revision = PersistedTypeRevision::try_new(TABLE_PRESENTATION_REVISION)
+                .unwrap_or_else(|_| unreachable!("trusted nonzero table revision"));
         }
     }
     let contents = super::rich_content_profile::name("table-of-contents");

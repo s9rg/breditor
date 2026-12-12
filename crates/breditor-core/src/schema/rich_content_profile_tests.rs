@@ -243,6 +243,18 @@ fn explicit_v5_is_exactly_v4_grammar_with_its_own_rule_revision_and_link_policy(
     Ok(())
 }
 
+/// Elements V6 revises beyond V5: the slice 16 comment and the flow containers that admit it,
+/// plus slice 4's table and cell presentation.
+const V6_REVISED_FLOW_ELEMENTS: [&str; 7] = [
+    "breditor/html-comment",
+    "breditor/list-item",
+    "breditor/blockquote",
+    "breditor/task-item",
+    "breditor/table-cell",
+    "breditor/table",
+    "breditor/details",
+];
+
 #[test]
 fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() -> TestResult {
     let id = SchemaId::new(QualifiedName::try_new("example/v6")?, SchemaVersion::try_new(1)?);
@@ -268,15 +280,8 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
         assert_ne!(lookalike.elements.get(&name), Some(&element));
         lookalike.elements.insert(name, element);
     }
-    // Slice 16: a new block comment element, admitted in every flow group that admits a rule.
-    for kind in [
-        "breditor/html-comment",
-        "breditor/list-item",
-        "breditor/blockquote",
-        "breditor/task-item",
-        "breditor/table-cell",
-        "breditor/details",
-    ] {
+    // Slice 16: a new comment element in every rule flow group; slice 4: tables and cells at revision 2.
+    for kind in V6_REVISED_FLOW_ELEMENTS {
         let name = QualifiedName::try_new(kind)?;
         let element = v6.definition().elements.get(&name).ok_or("comment flow element")?.clone();
         assert_ne!(lookalike.elements.get(&name), Some(&element), "{kind}");

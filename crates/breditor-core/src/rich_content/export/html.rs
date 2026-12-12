@@ -11,6 +11,7 @@ use super::{
         opens_new_window, ruby_units, safe_url,
     },
 };
+use crate::rich_content::RichPresentationField;
 use serde_json::Value;
 use std::{collections::HashMap, fmt::Write as _};
 
@@ -958,7 +959,14 @@ impl<'a> HtmlWriter<'a> {
                 let content = self.compactly(|writer| {
                     writer.blocks(&[Node::Element(caption.clone())], depth + 1)
                 })?;
-                format!("<caption style=\"caption-side:bottom\">{content}</caption>")
+                // V6 slice 4: a stored `caption-side` top shows the caption above.
+                let side = if presentation_code(node, RichPresentationField::CaptionSide) == Some(1)
+                {
+                    "top"
+                } else {
+                    "bottom"
+                };
+                format!("<caption style=\"caption-side:{side}\">{content}</caption>")
             }
             None => String::new(),
         };
@@ -1049,9 +1057,12 @@ impl<'a> HtmlWriter<'a> {
                 let spans = merge
                     .map(|merge| format!(" rowspan=\"{}\" colspan=\"{}\"", merge.rs, merge.cs))
                     .unwrap_or_default();
-                let align = cell_alignment(&sources)
-                    .map(|align| format!(" style=\"text-align:{align}\""))
-                    .unwrap_or_default();
+                let mut declarations: Vec<String> = cell_alignment(&sources)
+                    .map(|align| format!("text-align:{align}"))
+                    .into_iter()
+                    .collect();
+                declarations.extend(presentation_declarations(cell, &RichPresentationField::CELL));
+                let align = style_attribute(&declarations);
                 let _ = write!(body, "<{tag}{spans}{align}>{content}</{tag}>");
             }
             body += "</tr>";
@@ -1063,7 +1074,36 @@ impl<'a> HtmlWriter<'a> {
             };
             let _ = write!(colgroup, "<col width=\"{width}\">");
         }
-        Ok(format!("<table>{caption}<colgroup>{colgroup}</colgroup><tbody>{body}</tbody></table>"))
+        let style =
+            style_attribute(&presentation_declarations(node, &RichPresentationField::TABLE));
+        Ok(format!(
+            "<table{style}>{caption}<colgroup>{colgroup}</colgroup><tbody>{body}</tbody></table>"
+        ))
+    }
+}
+
+/// The stored code of one V6 presentation field (slice 4), when in range.
+fn presentation_code(node: &Element, field: RichPresentationField) -> Option<i64> {
+    let code = node.property(field.local_name()).and_then(Value::as_i64)?;
+    field.token(code).map(|_| code)
+}
+
+/// `presentationDeclarations`: the exported CSS of each stored non-default token.
+fn presentation_declarations(node: &Element, fields: &[RichPresentationField]) -> Vec<String> {
+    fields
+        .iter()
+        .filter_map(|field| {
+            presentation_code(node, *field)
+                .and_then(|code| crate::rich_content::presentation_css(*field, code))
+        })
+        .collect()
+}
+
+fn style_attribute(declarations: &[String]) -> String {
+    if declarations.is_empty() {
+        String::new()
+    } else {
+        format!(" style=\"{}\"", declarations.join(";"))
     }
 }
 

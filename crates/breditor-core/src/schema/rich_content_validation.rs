@@ -131,6 +131,8 @@ impl ValidationState<'_> {
                 && crate::rich_content::embed::allows_property(kind, name))
             || (schema.supports_rich_custom_blocks()
                 && crate::rich_content::custom_block::allows_property(kind, name))
+            || (schema.supports_rich_table_presentation()
+                && crate::rich_content::table_presentation::allows_property(kind, name))
     }
 
     /// Rich V6 atomic blocks: the contents block (slice 11) and the embed field value law
@@ -152,6 +154,13 @@ impl ValidationState<'_> {
         if self.schema.supports_rich_custom_blocks()
             && crate::rich_content::custom_block::supports_kind(kind)
             && let Err(reason) = crate::rich_content::custom_block::validate(element)
+        {
+            self.rich_issue(ValidationCode::RichContentContract, path, reason);
+        }
+        // Slice 4: table and cell presentation tokens.
+        if self.schema.supports_rich_table_presentation()
+            && crate::rich_content::table_presentation::supports_kind(kind)
+            && let Err(reason) = crate::rich_content::table_presentation::validate(element)
         {
             self.rich_issue(ValidationCode::RichContentContract, path, reason);
         }

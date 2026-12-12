@@ -320,11 +320,13 @@ impl MarkdownWriter<'_> {
     }
     #[allow(clippy::too_many_lines)] // Kept in `markdown.ts` evaluation order (losses and refusals).
     fn table(&mut self, n: &Element, depth: usize) -> Outcome<String> {
-        // GFM tables have no caption: a captioned table keeps exact HTML.
+        // GFM tables have no caption and no presentation: a captioned table, or one with a
+        // V6 table or cell presentation token, keeps exact HTML.
         if n.children
             .last()
             .and_then(Node::as_element)
             .is_some_and(|tail| tail.is("breditor/paragraph"))
+            || has_presentation(n)
         {
             return self.fallback(n, depth);
         }
@@ -702,4 +704,19 @@ fn inline_round_trips(nodes: &[Node], markdown: &str) -> bool {
         }
     }
     actual == expected
+}
+
+/// Whether a table or any of its cells stores a V6 presentation token (slice 4).
+fn has_presentation(table: &Element) -> bool {
+    use crate::rich_content::RichPresentationField;
+    let stores = |node: &Element, fields: &[RichPresentationField]| {
+        fields.iter().any(|field| node.property(field.local_name()).is_some())
+    };
+    stores(table, &RichPresentationField::TABLE)
+        || table.children.iter().filter_map(Node::as_element).any(|row| {
+            row.children
+                .iter()
+                .filter_map(Node::as_element)
+                .any(|cell| stores(cell, &RichPresentationField::CELL))
+        })
 }

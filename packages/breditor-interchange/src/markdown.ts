@@ -14,6 +14,7 @@ import {isImageLinkHrefFor} from "./image_link_href.js";
 let exportLinkPolicy:LinkPolicyVersion=1;
 import type {InterchangeOptions} from "./types.js";
 import {footnoteFormat,footnoteOf,type Footnote} from "./footnote.js";
+import {hasTablePresentation} from "./table_presentation.js";
 import {GithubSlugger,markdownContentsLabel,markdownContentsLimits,type ResolvedMarkdownContents} from "./markdown_contents.js";
 // Inline tokens a GFM autolink literal may start right after (`*`, `_`, `~` openers) or end right before.
 const literalStarts:ReadonlySet<string>=new Set(["softbreak","hardbreak","em_open","strong_open","s_open"]);
@@ -503,6 +504,8 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
     if(n.type==="breditor/table"){
       // GFM tables have no caption: a V4 captioned table keeps exact HTML (`markdown-feature`).
       const tail=n.children.at(-1);if(tail?.kind==="element"&&tail.type==="breditor/paragraph")return fallback();
+      // ...and none of the V6 presentation tokens (slice 4).
+      if(hasTablePresentation(n))return fallback();
       const rows=n.children as Element[],columns=property(n,"columns") as {id:string;width:number}[],merges=property(n,"merges") as unknown[];
       const cell=(r:Element,c:string)=>r.children.find((n):n is Element=>n.kind==="element"&&property(n,"column-id")===c)??fail("native-admission");
       const simple=rows.length>0&&columns.every(c=>c.width===120)&&merges.length===0&&rows.every((r,i)=>columns.every(c=>{const v=cell(r,c.id);return property(v,"header")===(i===0)&&v.children.length===1&&v.children[0]?.kind==="element"&&v.children[0].type==="breditor/paragraph"&&simpleInline(v.children[0],false,true)&&!v.children[0].children.some(t=>t.kind==="text"&&t.text.includes("|"));}));

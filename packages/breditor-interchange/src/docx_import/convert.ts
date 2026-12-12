@@ -15,6 +15,7 @@ import {bookmarkAnchorFormat,bookmarkAnchorLiteral,bookmarkAnchorNameProperty,bo
 import {isRubyAnnotation,rubyLiteral} from "../ruby.js";
 import {NS,type Relationship} from "./package.js";
 import {attr,child,children,elements,isEl,textOf,type XmlElement} from "./xml.js";
+import {docxImportCell,docxImportTable} from "../table_presentation.js";
 import {intAttr,onOff,wAttr,type ListLevel,type NumberingLevel,type Numbering,type Styles} from "./styles.js";
 
 const W=NS.w;
@@ -38,7 +39,7 @@ export class ImportLosses {
   has(code:DocxImportLossCode):boolean{return this.#map.has(code);}
   list():readonly DocxImportLoss[]{return Object.freeze([...this.#map].sort(([a],[b])=>a<b?-1:1).map(([code,count])=>Object.freeze({code,count,effect:"loss" as const})));}
 }
-export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`): a partial in-paragraph range imports as an anchor. */readonly inlineBookmarks?:boolean}
+export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`): a partial in-paragraph range imports as an anchor. */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation. */readonly tablePresentation?:boolean}
 export type TrackedChangePolicy="accept"|"reject"|"refuse";
 export interface ResolvedImage {readonly asset:string;readonly generation:string}
 export interface ConvertOptions {
@@ -644,7 +645,9 @@ export class DocxConverter {
     const gridCols=children(child(tbl,W,"tblGrid"),W,"gridCol").map(g=>intAttr(g,"w"));
     const rows=this.#rows(tbl);
     if(rows.length>limits.rows)fail("resource-limit");
-    interface Origin {r:number;c:number;rs:number;cs:number;content:XmlElement[];header:boolean}
+    interface Origin {r:number;c:number;rs:number;cs:number;content:XmlElement[];header:boolean;look:Record<string,number>}
+    // V6 slice 4: an owner with table presentation stores cell and table presentation tokens.
+    const presentation=this.options.capabilities.tablePresentation===true,report={loss:(code:"table-cell-style"|"style-approximation")=>this.losses.add(code)};
     const grid:(Origin|undefined)[][]=rows.map(()=>[]);const origins:Origin[]=[];
     let headerRows=0,headerOpen=true,width=gridCols.length;
     rows.forEach((row,r)=>{
@@ -658,7 +661,7 @@ export class DocxConverter {
         const tcPr=child(tc,W,"tcPr");
         if(child(tcPr,W,"cellIns")||child(tcPr,W,"cellDel")||child(tcPr,W,"cellMerge")||child(tcPr,W,"tcPrChange"))this.#tracked(true);
         // After the leading-row update above, `headerOpen` means this row imports as header cells.
-        if(cellPresentationLost(tcPr,headerOpen))this.losses.add("table-cell-style");
+        if(!presentation&&cellPresentationLost(tcPr,headerOpen))this.losses.add("table-cell-style");
         const span=Math.max(1,intAttr(child(tcPr,W,"gridSpan"),"val")??1),vMerge=child(tcPr,W,"vMerge"),hMerge=child(tcPr,W,"hMerge");
         if(c+span>limits.columns)fail("resource-limit");
         const content=elements(tc).filter(x=>!isEl(x,W,"tcPr"));
@@ -676,7 +679,14 @@ export class DocxConverter {
           }
           this.losses.add("table-geometry");
         }
-        const origin:Origin={r,c,rs:1,cs:span,content,header:false};origins.push(origin);
+        let look:Record<string,number>={};
+        if(presentation){
+          const shade=wAttr(child(tcPr,W,"shd"),"fill")?.toUpperCase(),mar=child(tcPr,W,"tcMar");
+          const margins=mar?["top","left","bottom","right"].map(side=>intAttr(child(mar,W,side)??child(mar,W,side==="left"?"start":side==="right"?"end":side),"w")).filter((m):m is number=>m!==undefined):[];
+          // The export's own header shade on a header-row cell is no fill.
+          look=docxImportCell(wAttr(child(tcPr,W,"vAlign"),"val"),shade==="AUTO"||headerOpen&&shade===breditorHeaderShade?undefined:shade,margins,report);
+        }
+        const origin:Origin={r,c,rs:1,cs:span,content,header:false,look};origins.push(origin);
         for(let x=c;x<c+span;x++)grid[r]![x]=origin;c+=span;
       }
       width=Math.max(width,c);
@@ -698,11 +708,16 @@ export class DocxConverter {
       if(!origin){filled=true;body=[element(this.b,"paragraph")];}
       else if(origin.r===r&&origin.c===x){body=this.#build(this.#flow(origin.content,true),false);dropTrailingEmpty(body);if(!body.length)body.push(element(this.b,"paragraph"));}
       else body=[element(this.b,"paragraph")];
-      return element(this.b,"table-cell",body,{"breditor/column-id":column,"breditor/header":origin?.header===true||origin===undefined&&r<headerRows});
+      return element(this.b,"table-cell",body,{"breditor/column-id":column,"breditor/header":origin?.header===true||origin===undefined&&r<headerRows,...origin?.look});
     }),{"breditor/row-id":rowIds[r]}));
     if(filled)this.losses.add("table-geometry");
     const merges=origins.filter(o=>o.rs>1||o.cs>1).map((m,i)=>({id:this.b.id(),lamport:"1",writer:"1",counter:String(i+1),rows:rowIds,columns:columnIds,"first-row":rowIds[m.r],"last-row":rowIds[m.r+m.rs-1],"first-column":columnIds[m.c],"last-column":columnIds[m.c+m.cs-1]})).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
-    const block=element(this.b,"table",nativeRows,{"breditor/table-id":tableId,"breditor/columns":columns,"breditor/merges":merges,"breditor/retracted-merges":[]});
+    let tableLook:Record<string,number>={};
+    if(presentation){
+      const top=child(child(tblPr,W,"tblBorders"),W,"top"),tblW=child(tblPr,W,"tblW"),fill=wAttr(child(tblPr,W,"shd"),"fill")?.toUpperCase();
+      tableLook=docxImportTable(top?{val:wAttr(top,"val"),size:intAttr(top,"sz"),color:wAttr(top,"color")}:undefined,fill==="AUTO"?undefined:fill,wAttr(tblW,"type")==="pct"&&intAttr(tblW,"w")===5000,report);
+    }
+    const block=element(this.b,"table",nativeRows,{"breditor/table-id":tableId,"breditor/columns":columns,"breditor/merges":merges,"breditor/retracted-merges":[],...tableLook});
     return{block,quote:false,left:indent,caption:false,pageBreak:false,table:true,mergeCode:false};
   }
 
