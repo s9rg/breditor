@@ -296,12 +296,14 @@ export class OdtWriter {
   }
   #image(node:JsonElement,ctx:Ctx,depth:number):string {
     const asset=prop(node,"asset-id"),generation=prop(node,"asset-generation"),alt=prop(node,"alt-text")??"",decorative=prop(node,"decorative")===true;
-    if(typeof asset!=="string"||typeof generation!=="string"||typeof alt!=="string")fail("invalid-source");
+    // V6 slice 6b: a reference image has no packaged bytes; it keeps its alternative text.
+    const reference=typeof prop(node,"image-src")==="string";if(reference)this.losses.add("image-reference");
+    if(!reference&&(typeof asset!=="string"||typeof generation!=="string")||typeof alt!=="string")fail("invalid-source");
     const href=prop(node,"image-href");let link:string|null=null;
     if(href!==undefined){if(isEmittableImageLinkHrefFor(href,FILE_LINK_POLICY))link=href;else this.losses.add("unsafe-link");}
     const newWindow=prop(node,"image-link-new-window")===true&&link!==null&&/^https?:/i.test(link);
     const anchor=(xml:string)=>link?`<draw:a xlink:type="simple" xlink:href="${escAttr(link)}"${newWindow?' office:target-frame-name="_blank" xlink:show="new"':""}>${xml}</draw:a>`:xml;
-    const picture=this.#picture({asset,generation});
+    const picture=reference?undefined:this.#picture({asset:asset as string,generation:generation as string});
     let content:string;
     if(picture){
       let width=prop(node,"width"),height=prop(node,"height");

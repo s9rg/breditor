@@ -160,6 +160,15 @@ fn read_operation(
             || patch.removes.iter().any(|key| {
                 matches!(key.as_str(), "breditor/asset-id" | "breditor/asset-generation")
             });
+        // V6 slice 6b: a reference image's source field holds only its URL (no asset).
+        if field == "image-asset"
+            && !affected
+            && patch.removes.is_empty()
+            && patch.sets.len() == 1
+            && patch.sets.contains_key("breditor/image-src")
+        {
+            return Ok(());
+        }
         if field == "image-asset" || affected {
             if !patch.sets.contains_key("breditor/asset-id")
                 || !patch.sets.contains_key("breditor/asset-generation")

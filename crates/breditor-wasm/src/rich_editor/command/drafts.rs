@@ -2,10 +2,14 @@
 //!
 //! These are ABI-local construction requests, not the document or replication protocol.
 //! Canonical formats use the literal-array codec. Complete tree admission occurs once
-//! through the owner; no DOM HTML, network URL or asset bytes enter this boundary.
+//! through the owner; no DOM HTML or asset bytes enter this boundary, and the only network
+//! URL is a rich V6 reference image's checked `src` (never fetched here).
 
 use super::support::{admitted, checked, nullable};
-use crate::{BreditorError, rich_editor::selection::CellRecord};
+use crate::{
+    BreditorError,
+    rich_editor::{error, selection::CellRecord},
+};
 use breditor_core::{
     block::OrderedListStart,
     codec::RichFormatsJsonCodec,
@@ -13,8 +17,9 @@ use breditor_core::{
     rich_content::{
         AssetGeneration, AssetId, BlockId, CodeLanguage, ColumnId, ImageAlt, ImageBinding,
         ImageDraft, ImageId, ImageSize, RichBlockDraft, RichFlowParent, RichFlowPosition,
-        RichListDraft, RichListItemDraft, RichListKind, RichTaskItemDraft, RichTaskListDraft,
-        RowId, TableCellDraft, TableColumnDraft, TableDraft, TableId, TableRowDraft,
+        RichImageReference, RichListDraft, RichListItemDraft, RichListKind, RichTaskItemDraft,
+        RichTaskListDraft, RowId, TableCellDraft, TableColumnDraft, TableDraft, TableId,
+        TableRowDraft,
     },
     state::EditorContext,
 };
@@ -251,8 +256,14 @@ impl AltRecord {
 pub(super) struct ImageRecord {
     block: String,
     image: String,
-    asset: String,
-    generation: String,
+    /// The asset binding pair; both absent for a rich V6 reference image.
+    #[serde(default)]
+    asset: Option<String>,
+    #[serde(default)]
+    generation: Option<String>,
+    /// Rich V6 slice 6b: a canonical public `https:` URL instead of the asset pair.
+    #[serde(default)]
+    src: Option<String>,
     alt: AltRecord,
     #[serde(deserialize_with = "nullable")]
     size: Option<SizeRecord>,
@@ -261,13 +272,24 @@ pub(super) struct ImageRecord {
 }
 impl ImageRecord {
     pub(super) fn draft(self, context: &EditorContext) -> Result<ImageDraft, BreditorError> {
-        let binding = ImageBinding::new(
-            checked(ImageId::try_new(self.image))?,
-            checked(AssetId::try_new(self.asset))?,
-            checked(AssetGeneration::try_new(self.generation))?,
-            self.alt.alt()?,
-            self.size.map(SizeRecord::size).transpose()?,
-        );
+        let image = checked(ImageId::try_new(self.image))?;
+        let alt = self.alt.alt()?;
+        let size = self.size.map(SizeRecord::size).transpose()?;
+        let binding = match (self.asset, self.generation, self.src) {
+            (Some(asset), Some(generation), None) => ImageBinding::new(
+                image,
+                checked(AssetId::try_new(asset))?,
+                checked(AssetGeneration::try_new(generation))?,
+                alt,
+                size,
+            ),
+            (None, None, Some(src)) if context.schema().supports_rich_image_references() => {
+                let reference = RichImageReference::try_new(src)
+                    .map_err(|_| error::rejected("breditor_rich.image_reference_intent"))?;
+                ImageBinding::reference(image, reference, alt, size)
+            }
+            _ => return Err(error::rejected("breditor_rich.image_reference_intent")),
+        };
         checked(ImageDraft::try_new(
             &checked(BlockId::try_new(self.block))?,
             &binding,

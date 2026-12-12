@@ -14,6 +14,26 @@ its durable formats and Wasm transport.
   static renderer and DOCX (`w:tbl` inside `w:tc`) carry nested tables, and
   HTML carries the layout role. Older languages keep refusing nested tables.
   [Rich language V6](docs/RICH_LANGUAGE_V6.md#5-layout-and-nested-tables)
+- Rich V6 image layout (slice 6a): an image can sit on its own line (the
+  default), wrap with text at the start or end edge, or show inline.
+  - **Image layout** in `createRichToolbarV6` and the shared V6 toolbar sets it
+    in one Undo step (`setImageLayout`), locally and in shared V6 rooms.
+  - Floats follow the text direction, and below `imageLayoutBreakpoint` (CSS px,
+    default 480) every image shows as a block, in the editors and the static
+    renderer.
+  - HTML, email HTML, Markdown (as HTML) and DOCX (a square-wrapped anchor)
+    export it, and HTML and DOCX import read it back. Older languages are
+    unchanged.
+- Rich V6 reference images (slice 6b): an image can point at a public
+  `https:` URL instead of an uploaded asset.
+  - `insertImageReference` adds one in one Undo step; replacing it with an
+    upload drops the URL, and Undo restores it.
+  - The editors and the static renderer load it only from origins the host
+    lists in `imageReferencePolicy`, without a referrer and lazily; any other
+    origin shows a placeholder.
+  - HTML and Markdown export write the URL; DOCX and ODT keep the alternative
+    text and report `image-reference`. HTML import keeps an admitted remote
+    image as a reference. Older languages refuse reference images.
 - Keyboard navigation around atoms:
   - In a general-range editor, Shift+Up/Down now extends a selection across an
     adjacent image, horizontal rule or page break instead of stopping in a

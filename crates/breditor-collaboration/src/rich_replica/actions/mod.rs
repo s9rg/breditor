@@ -7,6 +7,7 @@ mod delete_column;
 mod delete_horizontal_rule;
 mod delete_text;
 mod exit_task_item;
+mod image_layout;
 mod indent_list_items;
 mod indent_task_items;
 mod insert_blocks;
@@ -98,6 +99,7 @@ pub use delete_text::DeleteText;
 pub use exit_task_item::ExitTaskItem;
 pub use general_html::{SetHtmlAttributes, UnwrapHtmlBlock, WrapHtmlBlock};
 pub use html_comment::{DeleteHtmlComment, InsertHtmlComment, SetHtmlCommentText};
+pub use image_layout::SetImageLayout;
 pub use indent_list_items::IndentListItems;
 pub use indent_task_items::IndentTaskItems;
 pub use insert_blocks::InsertBlocks;
@@ -335,6 +337,8 @@ pub enum Command {
     SetBulletStyle(SetBulletStyle),
     /// V6: set or clear presentation tokens on one table or table cell (owned fields).
     SetTablePresentation(SetTablePresentation),
+    /// V6: set one image's layout (owned field).
+    SetImageLayout(SetImageLayout),
     /// V6: set one table's data or layout role (owned field; layout clears header cells).
     SetTableRole(SetTableRole),
     /// V5: set or clear one list item's explicit ordinal (owned field).
@@ -539,6 +543,7 @@ impl Command {
             Self::SetListNumbering(value) => value.prepare(doc)?,
             Self::SetBulletStyle(value) => value.prepare(doc)?,
             Self::SetTablePresentation(value) => value.prepare(doc)?,
+            Self::SetImageLayout(value) => value.prepare(doc)?,
             Self::SetTableRole(value) => value.prepare(doc)?,
             Self::SetListItemValue(value) => value.prepare(doc)?,
             Self::SetBookmark(value) => value.prepare(doc)?,
@@ -658,6 +663,7 @@ impl Command {
             Self::SetListNumbering(value) => value.apply(doc, codec, document, stamp),
             Self::SetBulletStyle(value) => value.apply(doc, codec, document, stamp),
             Self::SetTablePresentation(value) => value.apply(doc, codec, document, stamp),
+            Self::SetImageLayout(value) => value.apply(doc, codec, document, stamp),
             Self::SetTableRole(value) => value.apply(doc, codec, document, stamp),
             Self::SetListItemValue(value) => value.apply(doc, codec, document, stamp),
             Self::SetBookmark(value) => value.apply(doc, codec, document, stamp),

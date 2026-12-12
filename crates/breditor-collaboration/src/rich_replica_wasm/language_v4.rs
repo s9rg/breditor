@@ -73,6 +73,11 @@ impl RichReplicaProbe {
     pub fn table_presentation_version(&self) -> String {
         if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
     }
+    /// "1" only for an explicit shared V6 owner (model 16): image layout (`set_image_layout`).
+    #[must_use]
+    pub fn image_layout_version(&self) -> String {
+        if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
+    }
     /// "1" only for an explicit shared V6 owner (model 16): layout and nested tables
     /// (`set_table_role`, `table_role_state`, a table inside a table cell).
     #[must_use]

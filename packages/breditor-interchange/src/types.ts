@@ -53,6 +53,10 @@ export interface InterchangeOwner {
   supportsInlineBookmarks?():boolean;
   /** Rich V6 table and cell presentation tokens (`breditor/cell-*`, `breditor/table-*`, `breditor/caption-side`). */
   supportsTablePresentation?():boolean;
+  /** Rich V6 image layout (block, wrap-start, wrap-end, inline). */
+  supportsImageLayout?():boolean;
+  /** Rich V6 reference images (`image-src`). */
+  supportsImageReferences?():boolean;
   /** Rich V6 layout and nested tables: `breditor/table-role` and a table inside a table cell (two deep). Absent or
    * false refuses nested HTML tables and flattens nested DOCX tables (`nested-table`). */
   supportsLayoutTables?():boolean;
@@ -120,6 +124,12 @@ export interface MediaSource {readonly src:string;readonly role:"video"|"audio"|
 export interface InterchangeOptions {
   /** Synchronous host registry lookup only. The library never fetches or decodes source URLs. */
   readonly resolveImage?:(source:ImageSource)=>ImportedAsset|undefined;
+  /**
+   * Rich V6 reference images: for an owner with `supportsImageReferences`, an image `src` on one of these
+   * origins (`https://host[:port]`) imports as a reference image (its canonical URL, never fetched) instead of
+   * asking `resolveImage`. Export always writes a reference image's URL unchanged.
+   */
+  readonly imageReferencePolicy?:{readonly origins:readonly string[]};
   /** Rich V6 embeds: synchronous host registry lookup for video, audio, poster and caption sources (never fetched).
    * Without it, or when it returns undefined, the media embed is dropped with `media-reference`. Export resolves
    * embed media through `exportImage`. */

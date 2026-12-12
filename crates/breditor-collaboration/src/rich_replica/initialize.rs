@@ -151,7 +151,11 @@ fn element(
     if kind == "breditor/image" {
         for (field, keys) in [
             ("image-alt", &["breditor/alt-text", "breditor/decorative"][..]),
-            ("image-asset", &["breditor/asset-id", "breditor/asset-generation"][..]),
+            // V6 slice 6b: a reference URL is the same atomic source field as an asset pair.
+            (
+                "image-asset",
+                &["breditor/asset-id", "breditor/asset-generation", "breditor/image-src"][..],
+            ),
             ("image-size", &["breditor/width", "breditor/height"][..]),
             // V4: href and new-window are one atomic link choice (never a lone flag).
             ("image-link", &["breditor/image-href", "breditor/image-link-new-window"][..]),

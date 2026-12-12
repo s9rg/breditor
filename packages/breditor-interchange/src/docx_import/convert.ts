@@ -41,7 +41,7 @@ export class ImportLosses {
   has(code:DocxImportLossCode):boolean{return this.#map.has(code);}
   list():readonly DocxImportLoss[]{return Object.freeze([...this.#map].sort(([a],[b])=>a<b?-1:1).map(([code,count])=>Object.freeze({code,count,effect:"loss" as const})));}
 }
-export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`): a partial in-paragraph range imports as an anchor. */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation. */readonly tablePresentation?:boolean;/** Rich V6 layout and nested tables (`supportsLayoutTables`). */readonly layoutTables?:boolean}
+export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 image layout (`supportsImageLayout`). */readonly imageLayout?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`): a partial in-paragraph range imports as an anchor. */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation. */readonly tablePresentation?:boolean;/** Rich V6 layout and nested tables (`supportsLayoutTables`). */readonly layoutTables?:boolean}
 export type TrackedChangePolicy="accept"|"reject"|"refuse";
 export interface ResolvedImage {readonly asset:string;readonly generation:string}
 /**
@@ -570,7 +570,12 @@ export class DocxConverter {
   #drawing(d:XmlElement,state:InlineState,out:Piece[]):void {
     const holder=child(d,NS.wp,"inline")??child(d,NS.wp,"anchor");
     if(!holder){this.losses.add("unsupported-element");return;}
-    if(holder.local==="anchor")this.losses.add("style-approximation");
+    // V6 slice 6: a floating image with text wrapping beside it (square, tight or through) wraps at the start, or
+    // at the end when aligned right (or outside); other floating placement is approximated. Word's left and right are
+    // taken as start and end (left-to-right text).
+    const layout=holder.local==="anchor"&&this.options.capabilities.imageLayout===true?anchorLayout(holder):undefined;
+    // An offset (not aligned) float keeps its wrapping at the start edge, but its position is approximated.
+    if(holder.local==="anchor"&&(layout===undefined||!child(child(holder,NS.wp,"positionH"),NS.wp,"align")))this.losses.add("style-approximation");
     const docPr=child(holder,NS.wp,"docPr"),graphicData=child(child(holder,NS.a,"graphic"),NS.a,"graphicData");
     const pic=child(graphicData,NS.pic,"pic"),blip=child(child(pic,NS.pic,"blipFill"),NS.a,"blip");
     const extent=child(holder,NS.wp,"extent");
@@ -581,7 +586,7 @@ export class DocxConverter {
     let link=state.link;
     if(clickId!==undefined&&link===undefined){const rel=this.options.rels.get(clickId);const href=rel?.external?safeUrl(producerTarget(rel.target),this.options.linkPolicy):null;if(href===null)this.losses.add("unsafe-link");link=href===null?null:format("link",{"breditor-inline/href":href,"breditor-inline/new-window":false});}
     const id=attr(blip,NS.r,"embed");
-    this.#image(id,decorative,description,title,emu(attr(extent,"","cx")),emu(attr(extent,"","cy")),link,state,out);
+    this.#image(id,decorative,description,title,emu(attr(extent,"","cx")),emu(attr(extent,"","cy")),link,state,out,layout);
   }
   #pict(pict:XmlElement,state:InlineState,out:Piece[]):void {
     let handled=false;
@@ -596,7 +601,7 @@ export class DocxConverter {
     }
     if(!handled)this.losses.add("unsupported-element");
   }
-  #image(id:string|undefined,decorative:boolean,description:string,title:string,width:number|undefined,height:number|undefined,link:Literal|null|undefined,state:InlineState,out:Piece[]):void {
+  #image(id:string|undefined,decorative:boolean,description:string,title:string,width:number|undefined,height:number|undefined,link:Literal|null|undefined,state:InlineState,out:Piece[],layout?:"wrap-start"|"wrap-end"):void {
     const altText=(description.trim()?description:title.trim()?title:"").trim();
     const part=id===undefined?undefined:this.options.imagePart(id),binding=part===undefined?undefined:this.options.images.get(part);
     if(binding===undefined||typeof binding==="string"){
@@ -616,6 +621,7 @@ export class DocxConverter {
       else if(decorative)this.losses.add("image-alt");
       else{props[imageHrefProperty]=href;if(link.properties["breditor-inline/new-window"]===true)props[imageLinkNewWindowProperty]=true;}
     }
+    if(layout)props["breditor/image-layout"]=layout==="wrap-start"?2:3;
     out.push({kind:"image",node:element(this.b,"image",[],props)});this.#produced=true;
   }
 
@@ -1041,3 +1047,10 @@ function dropTrailingEmpty(blocks:Element[]):void {
   if(last&&prev?.type==="breditor/table"&&last.type==="breditor/paragraph"&&!last.children.length&&Object.keys(last.properties).every(k=>k==="breditor/block-id"))blocks.pop();
 }
 export type {ListLevel};
+
+/** V6 slice 6: the layout of a floating DOCX image whose text wraps beside it, or `undefined`. */
+function anchorLayout(holder:XmlElement):"wrap-start"|"wrap-end"|undefined{
+  if(!["wrapSquare","wrapTight","wrapThrough"].some(local=>child(holder,NS.wp,local)))return undefined;
+  const horizontal=child(holder,NS.wp,"positionH"),alignment=child(horizontal,NS.wp,"align"),align=alignment?textOf(alignment).trim():undefined;
+  return align==="right"||align==="outside"?"wrap-end":"wrap-start";
+}

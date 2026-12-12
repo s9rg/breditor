@@ -329,7 +329,7 @@ function imageRoundTrips(markdown:string,src:string,alt:string,href?:string):boo
   return tokens.length===1&&image?.type==="image"&&image.attrGet("src")===src&&label.every(t=>t.type==="text")&&label.map(t=>t.content).join("")===alt;
 }
 // A same-window V4 image link is expressible as `[![alt](src)](href)`; a new-window one is not.
-const imageKeys=new Set(["breditor/block-id","breditor/image-id","breditor/asset-id","breditor/asset-generation","breditor/decorative","breditor/alt-text","breditor/image-href"]);
+const imageKeys=new Set(["breditor/block-id","breditor/image-id","breditor/asset-id","breditor/asset-generation","breditor/decorative","breditor/alt-text","breditor/image-href","breditor/image-src"]);
 const alignMarkers:Readonly<Record<string,string>>={none:"---",5:":---",2:":---:",6:"---:"};
 const destination=(url:string)=>`<${url.replace(/</g,"%3C").replace(/>/g,"%3E")}>`;
 /** An HTML block ends at a blank line, so blank lines inside fallback HTML become character references. */

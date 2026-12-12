@@ -305,6 +305,11 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
         }
     }
     assert!(widened > 4, "embed admitted in root and container flow");
+    // Slice 6: the image moves to revision 3 (layout and reference source properties).
+    let image = QualifiedName::try_new("breditor/image")?;
+    let v6_image = v6.definition().elements.get(&image).ok_or("image")?.clone();
+    assert_eq!(v6_image.revision.get(), 3);
+    lookalike.elements.insert(image, v6_image);
     // Slice 17: the HTML block (a quote's flow, admitted wherever a quote is) was taken by the
     // flow loop above, since its flow admits embeds.
     assert!(lookalike.elements.contains_key(&QualifiedName::try_new("breditor/html-block")?));

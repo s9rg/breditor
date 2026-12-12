@@ -19,12 +19,13 @@ import {
  compileInlineFormatRecipes,createInlineFormatRenderManifest,resolveInlineFormatRenderAttributes,isCanonicalLanguageTagV1,isImageLinkHrefV1,imageLinkRenderAttributesV1,isImageLinkHrefV2,imageLinkRenderAttributesV2,
  type BrowserProfileFormatDescriptor,type InlineFormatRenderRecipe,type InlineFormatRenderAttribute,
 } from "@breditor/experimental-rich-content/rendering";
+import {isRichImageReferenceUrl,resolveRichImageReferencePolicy,richImageReferenceAdmitted,type RichCheckedImageReferencePolicy,type RichImageReferencePolicy} from "@breditor/experimental-rich-content/rendering";
 import {groupMentionRuns,mentionOf,richMentionFormat,richMentionIdProperty,richMentionKindProperty,richMentionLabelProperty,richMentionPrefixProperty} from "@breditor/experimental-rich-content/rendering";
 import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionScopedDisplayStyles,richMentionTextAttribute,type RichMentionRenderer} from "@breditor/experimental-rich-content/rendering";
 import {bookmarkAttributes,internalLinkAttributes,internalLinkOf,isBookmarkName} from "@breditor/experimental-rich-content/rendering";
 import {groupRubyRuns,richRubyAnnotationMaxBytes,richRubyAnnotationProperty,richRubyClass,richRubyFormat} from "@breditor/experimental-rich-content/rendering";
 import {groupFootnoteRuns,hasFootnoteRuns,richFootnoteFormat,richFootnoteIdMaxBytes,richFootnoteIdPrefix,richFootnoteIdProperty,richFootnoteRefClass,richFootnoteRefIdPrefix,richFootnotesClass,richFootnoteTextMaxBytes,richFootnoteTextProperty} from "@breditor/experimental-rich-content/rendering";
-import {legalListMarkersWith,richLegalListStyles,explicitBulletListMarker,isListContainer,captionAbove,presentationAttributes,richCellPresentationFields,richTablePresentationFields,richLayoutTableRoleCode,richTableNestingLimit,richTablePresentationStyles} from "@breditor/experimental-rich-content/rendering";
+import {legalListMarkersWith,richLegalListStyles,explicitBulletListMarker,isListContainer,captionAbove,presentationAttributes,richCellPresentationFields,richTablePresentationFields,richLayoutTableRoleCode,richTableNestingLimit,richTablePresentationStyles,richImageLayouts,richImageLayoutStylesFor} from "@breditor/experimental-rich-content/rendering";
 import {richTaskCheckLabel} from "@breditor/experimental-rich-content/rendering";
 import {pageBreakAttributes,richPrintStyles,resolveRichPrintLayout,richUiStringsEn,type RichPrintOptions,type RichPrintLayout} from "@breditor/experimental-rich-content/rendering";
 import {headingHierarchy,richTableOfContentsClass,type HeadingBranch} from "@breditor/experimental-rich-content/rendering";
@@ -113,6 +114,17 @@ export interface StaticRenderOptions {
   * and cell presentation likewise adds `<style data-breditor-table-presentation>` with `richTablePresentationStyles`.)
   */
  legalListNumbering?:boolean;
+ /**
+  * Rich V6 image layout: below this viewport width (CSS px, default 480; 0 never) wrapped and inline
+  * images show as blocks. A document with a wrapped or inline image adds `<style data-breditor-image-layout>`.
+  */
+ imageLayoutBreakpoint?:number;
+ /**
+  * Rich V6 reference images: the origins (`https://host[:port]`) whose `image-src` URLs are written as
+  * `<img src>` (with `referrerpolicy="no-referrer"` and lazy loading). Without it, or for another origin, a
+  * reference image is written unloaded with `data-asset-state="blocked"`; `resolveAsset` is never asked.
+  */
+ imageReferencePolicy?:RichImageReferencePolicy;
  /** Prepend a linked table of contents to the rendered document, including fragment output. */
  tableOfContents?:boolean|StaticTableOfContentsOptions;
  /** Color syntax in labeled code blocks using the bounded live editor language set. */
@@ -142,7 +154,8 @@ export interface StaticRenderOptions {
  linkPolicyVersion?:1|2;
 }
 
-export type StaticImageState="ready"|"unresolved"|"rejected"|"error";
+/** `blocked`: a V6 reference image whose origin `imageReferencePolicy` does not admit (rendered unloaded). */
+export type StaticImageState="ready"|"unresolved"|"rejected"|"error"|"blocked";
 export type StaticMergeConflictReason="axes-deleted"|"axes-reordered"|"old-axis-moved-inside"|"singleton"|"overlap";
 export interface StaticRenderReport {
  /** Unknown nodes or format kinds omitted in `"skip"` mode, by JSON path. Never includes document text. */
@@ -237,6 +250,7 @@ function renderContents(document:unknown,options:StaticRenderOptions,includeStyl
   renderer.hasMentionDisplay?`<style data-breditor-mentions=""${nonce}>${staticMentionDisplayStyles}</style>`:"",
   renderer.hasEmbedAlign?`<style data-breditor-embeds=""${nonce}>${staticEmbedAlignStyles}</style>`:"",
   renderer.hasTablePresentation?`<style data-breditor-table-presentation=""${nonce}>${richTablePresentationStyles}</style>`:"",
+  renderer.hasImageLayout?`<style data-breditor-image-layout=""${nonce}>${renderer.imageLayoutStyles}</style>`:"",
  ].join(""):"";
  return {html:style+body,report:Object.freeze({skipped:Object.freeze(renderer.skipped),images:Object.freeze(renderer.images),hiddenTables:Object.freeze(renderer.hiddenTables),inactiveMerges:Object.freeze(renderer.inactiveMerges)})};
 }
@@ -401,7 +415,7 @@ const grammar:Readonly<Record<string,Grammar>>={
  "breditor/table-of-contents":{children:"none",minimum:0,maximum:0,required:["block-id"],optional:["max-level"]},
  "breditor/details":{children:["breditor/details-summary",...flowWithTables],minimum:2,required:["block-id"],optional:["details-open"]},
  "breditor/details-summary":{children:"text",minimum:0,required:["block-id"]},
- "breditor/image":{children:["breditor/paragraph"],minimum:0,maximum:1,required:["block-id","image-id","asset-id","asset-generation","alt-text","decorative"],optional:["width","height","image-href","image-link-new-window","html-attributes"]},
+ "breditor/image":{children:["breditor/paragraph"],minimum:0,maximum:1,required:["block-id","image-id","alt-text","decorative"],optional:["asset-id","asset-generation","image-src","width","height","image-href","image-link-new-window","image-layout","html-attributes"]},
  "breditor/table":{children:["breditor/table-row","breditor/paragraph"],minimum:0,maximum:257,required:["block-id","table-id","columns","merges","retracted-merges"],optional:["caption-side","table-border","table-background","table-width","table-role","html-attributes"]},
  "breditor/table-row":{children:["breditor/table-cell"],minimum:0,maximum:128,required:["block-id","row-id"]},
  "breditor/table-cell":{children:flowWithTables,minimum:1,required:["block-id","column-id","header"],optional:["cell-vertical-align","cell-fill","cell-padding","html-attributes"]},
@@ -522,6 +536,7 @@ class Renderer {
  readonly hiddenTables:string[]=[];
  readonly inactiveMerges:{table:string;merge:string;reason:StaticMergeConflictReason}[]=[];
  readonly #skip:boolean;readonly #ids:boolean;readonly #resolve:StaticRenderOptions["resolveAsset"];
+ readonly #references:RichCheckedImageReferencePolicy|undefined;
  readonly #maxBytes:number;readonly #maxDepth:number;readonly #maxNodes:number;readonly #pageBreak:string;readonly #tableOfContents:{readonly label:string;readonly empty:string};readonly #taskFallback:string;
  /** Opt-in footnotes: labels and the notes collected in output (document) order. */
  readonly #footnoteLabels:{readonly notes:string;readonly reference:string;readonly back:string};readonly #notes:string[]=[];
@@ -552,6 +567,10 @@ class Renderer {
   if(options.unknown!==undefined&&options.unknown!=="error"&&options.unknown!=="skip")throw new TypeError("unknown must be \"error\" or \"skip\"");
   if(options.resolveAsset!==undefined&&typeof options.resolveAsset!=="function")throw new TypeError("resolveAsset must be a function");
   this.#skip=options.unknown==="skip";this.#ids=options.blockIds!==false;this.#resolve=options.resolveAsset;
+  const breakpoint=options.imageLayoutBreakpoint;
+  if(breakpoint!==undefined&&(typeof breakpoint!=="number"||!Number.isInteger(breakpoint)||breakpoint<0||breakpoint>10000))throw new TypeError("imageLayoutBreakpoint must be an integer from 0 to 10000 CSS pixels");
+  this.imageLayoutStyles=richImageLayoutStylesFor(breakpoint);
+  this.#references=resolveRichImageReferencePolicy(options.imageReferencePolicy);
   const embedStyles=options.embedStyles;
   if(embedStyles!==undefined&&(!Array.isArray(embedStyles)||embedStyles.length>32||!embedStyles.every(embedStyleTokenAdmitted)||new Set(embedStyles).size!==embedStyles.length))throw new TypeError("embedStyles must be up to 32 unique style tokens");
   this.#embedStyles=new Set(embedStyles??[]);
@@ -764,13 +783,23 @@ class Renderer {
     // V6 slice 4: closed presentation tokens (absent in V1–V5 documents).
     for(const field of richCellPresentationFields)if(Object.hasOwn(result,field.property))integer(field.property,1,field.tokens.length);break;
    case "breditor/image":{
-    id("image-id");id("asset-id");id("asset-generation");boolean("decorative");
+    id("image-id");boolean("decorative");
+    // Exactly one source: the asset pair, or a V6 reference URL (Rust `image_reference.rs`).
+    if(Object.hasOwn(result,"image-src")){
+     if(!isRichImageReferenceUrl(result["image-src"]))this.#fail("property","Invalid image reference URL",at("image-src"));
+     if(Object.hasOwn(result,"asset-id")||Object.hasOwn(result,"asset-generation"))this.#fail("property","An image has either an asset binding or a reference URL",path);
+    }else{
+     for(const name of ["asset-id","asset-generation"])if(!Object.hasOwn(result,name))this.#fail("property",`Missing required property breditor/${name}`,path);
+     id("asset-id");id("asset-generation");
+    }
     const alt=result["alt-text"];
     if(typeof alt!=="string"||loneSurrogate.test(alt))this.#fail("property","Invalid image alt",at("alt-text"));
     if(result["decorative"]===true?alt!=="":(utf8Length(alt)>4096||alt.trim()===""))this.#fail("property","Invalid image alt",at("alt-text"));
     const width=Object.hasOwn(result,"width"),height=Object.hasOwn(result,"height");
     if(width!==height)this.#fail("property","Image display dimensions must be supplied as a pair",path);
     if(width){integer("width",1,4096);integer("height",1,4096);}
+    // V6 slice 6 (Rust `image_layout.rs`): 1 block, 2 wrap-start, 3 wrap-end, 4 inline.
+    if(Object.hasOwn(result,"image-layout"))integer("image-layout",1,4);
     // V4 image link (Rust `image_link.rs`): one canonical admitted target, `true`-only
     // new-window flag that needs a target, and never on a decorative image.
     if(Object.hasOwn(result,"image-href")){
@@ -876,6 +905,10 @@ class Renderer {
  get hasLegalMarkers():boolean{return this.#markers.size>0;}
  /** Whether any rendered table or cell carries a presentation attribute (the wrapper then adds its stylesheet). */
  hasTablePresentation=false;
+ /** Whether any rendered image is wrapped or inline (the wrapper then adds the image layout stylesheet). */
+ hasImageLayout=false;
+ /** The image layout stylesheet at the validated `imageLayoutBreakpoint`. */
+ readonly imageLayoutStyles:string;
  #blockAttributes(node:Element,text:boolean):string {
   if(!this.#ids)return "";
   const id=escapeHtmlAttribute(String(node.properties["block-id"]));
@@ -1081,8 +1114,13 @@ class Renderer {
  }
  #image(node:Element):string {
   const p=node.properties,binding=Object.freeze({image:String(p["image-id"]),asset:String(p["asset-id"]),generation:String(p["asset-generation"])});
-  let state:StaticImageState="unresolved",src:string|undefined;
-  if(this.#resolve){
+  let state:StaticImageState="unresolved",src:string|undefined,reference="";
+  const url=p["image-src"];
+  if(typeof url==="string"){
+   // V6 reference image: only an admitted origin is loaded, never through resolveAsset.
+   if(richImageReferenceAdmitted(url,this.#references)){src=url;state="ready";}else state="blocked";
+   reference=` referrerpolicy="no-referrer" loading="lazy"`;
+  }else if(this.#resolve){
    try{
     const value=this.#resolve(binding);
     if(typeof value==="string"){src=staticImageUrl(value);state=src?"ready":"rejected";}
@@ -1093,8 +1131,12 @@ class Renderer {
   const size=typeof p["width"]==="number"?` width="${String(p["width"])}" height="${String(p["height"])}"`:"";
   const caption=node.children.length?`<figcaption>${node.children.map(child=>this.#flow(child)).join("")}</figcaption>`:"";
   const block=this.#ids?` data-rich-block="${escapeHtmlAttribute(String(p["block-id"]))}"`:"";
-  const image=`<img alt="${escapeHtmlAttribute(String(p["alt-text"]))}"${size}${src?` src="${escapeHtmlAttribute(src)}"`:""}>`;
-  return `<figure${block} data-rich-image="${escapeHtmlAttribute(binding.image)}" data-asset-state="${state}">${this.#imageLink(p,image)}${caption}</figure>`;
+  const image=`<img alt="${escapeHtmlAttribute(String(p["alt-text"]))}"${size}${src?` src="${escapeHtmlAttribute(src)}"`:""}${reference}>`;
+  // V6 slice 6: a wrapped or inline image (block, the default, writes nothing).
+  const code=p["image-layout"],layout=typeof code==="number"&&code>1?richImageLayouts[code-1]:undefined;
+  if(layout)this.hasImageLayout=true;
+  const arrangement=layout?` data-rich-image-layout="${layout}"`:"";
+  return `<figure${block} data-rich-image="${escapeHtmlAttribute(binding.image)}"${arrangement} data-asset-state="${state}">${this.#imageLink(p,image)}${caption}</figure>`;
  }
  /** V4: the link wraps the image only, with the inline `safeLinkV1` attribute set. */
  #imageLink(p:Readonly<Record<string,unknown>>,image:string):string {

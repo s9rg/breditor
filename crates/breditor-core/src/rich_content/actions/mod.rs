@@ -74,6 +74,7 @@ mod set_html_attributes;
 mod set_html_comment_text;
 mod set_image_alt;
 mod set_image_caption;
+mod set_image_layout;
 mod set_image_link;
 mod set_inline_format;
 mod set_list_kind;
@@ -162,6 +163,7 @@ pub use set_html_attributes::SetHtmlAttributes;
 pub use set_html_comment_text::SetHtmlCommentText;
 pub use set_image_alt::SetImageAlt;
 pub use set_image_caption::SetImageCaption;
+pub use set_image_layout::SetImageLayout;
 pub use set_image_link::SetImageLink;
 pub use set_inline_format::{RichFormatChange, SetInlineFormat};
 pub use set_list_kind::SetListKind;
@@ -323,6 +325,8 @@ pub enum RichAction {
     SetTableHeader(SetTableHeader),
     /// Set or clear rich V6 table or cell presentation tokens (slice 4).
     SetTablePresentation(SetTablePresentation),
+    /// Set or clear a rich V6 image layout (slice 6).
+    SetImageLayout(SetImageLayout),
     /// Mark a table as a rich V6 data or layout table (slice 5).
     SetTableRole(SetTableRole),
     /// Insert one drafted stable row with its explicit cell bodies.
@@ -454,6 +458,7 @@ impl RichAction {
             Self::SplitTableCell(action) => action.apply(context, document),
             Self::SetTableHeader(action) => action.apply(context, document),
             Self::SetTablePresentation(action) => action.apply(context, document),
+            Self::SetImageLayout(action) => action.apply(context, document),
             Self::SetTableRole(action) => action.apply(context, document),
             Self::InsertTableRow(action) => action.apply(context, document),
             Self::DeleteTableRow(action) => action.apply(context, document),
@@ -541,6 +546,9 @@ pub enum RichActionError {
     /// Typed V6 table-presentation target, token or coverage admission failed.
     #[error(transparent)]
     TablePresentation(#[from] super::RichTablePresentationError),
+    /// Typed V6 image-layout profile, target or token admission failed.
+    #[error(transparent)]
+    ImageLayout(#[from] super::RichImageLayoutError),
     /// Typed V4 page-break profile, target or placement admission failed.
     #[error(transparent)]
     PageBreak(#[from] super::RichPageBreakError),

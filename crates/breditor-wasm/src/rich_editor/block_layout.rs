@@ -40,6 +40,12 @@ impl BreditorRichEditor {
         if self.inner.context().schema().supports_rich_inline_bookmarks() { "1" } else { "0" }
             .into()
     }
+    /// String1 selects rich V6 image layout (`setImageLayout`); String0 means unsupported.
+    #[must_use]
+    #[wasm_bindgen(js_name=imageLayoutVersion)]
+    pub fn image_layout_version(&self) -> String {
+        if self.inner.context().schema().supports_rich_image_layout() { "1" } else { "0" }.into()
+    }
     /// String1 selects rich V6 layout and nested tables (`setTableRole`, `tableRoleState`, a
     /// table inside a table cell); String0 means unsupported.
     #[must_use]

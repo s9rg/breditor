@@ -78,3 +78,5 @@ export {richSourceViewPanel,richSourceViewAvailable,richSourceViewControlId} fro
 export {createDocumentSourceHost} from "./dist/browser/source_view_host.js";
 export {chemistryToLatex,chemistryBody,expandChemistry,richChemistryMaxLength} from "./dist/browser/chemistry.js";
 export {checkedMathCandidates,createHttpHandwritingRecognizer,createHandwritingTestStub,inkJson,mountInkCapture,richInkLimits,defaultRichInkCaptureLabels} from "./dist/browser/handwriting.js";
+export {richImageLayouts,richImageLayoutProperty,richImageLayoutField,richImageLayoutDefaultBreakpoint,imageLayoutOf,encodeImageLayoutIntent,applyImageLayout,richImageLayoutStylesFor,richImageLayoutStyles,readImageLayout,imageLayoutToolbarControls} from "./dist/browser/image_layout.js";
+export {richImageSrcProperty,isRichImageReferenceUrl,canonicalRichImageReferenceUrl,richImageReferenceOrigin,resolveRichImageReferencePolicy,imageReferenceOf,richImageReferenceAdmitted,applyImageReference,richImageReferenceStyles,insertImageReference} from "./dist/browser/image_reference.js";
