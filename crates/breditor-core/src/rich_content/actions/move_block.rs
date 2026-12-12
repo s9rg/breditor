@@ -16,10 +16,11 @@ use crate::{
 };
 
 /// Containers whose direct children may be rearranged by a general block move.
-const CONTAINERS: [&str; 10] = [
+const CONTAINERS: [&str; 11] = [
     "breditor/document",
     "breditor/blockquote",
     "breditor/html-block",
+    "breditor/note",
     "breditor/details",
     "breditor/list-item",
     "breditor/task-item",

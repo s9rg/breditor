@@ -45,6 +45,12 @@
 //! `breditor/html-stack`; the optional `breditor/html-attributes` on carriers and the
 //! sealed element, attribute and style laws are V6 rich rules checked by validation.
 //!
+//! Slice 18 (rich footnotes and endnotes): a new inline format `breditor/note-reference`
+//! (required note identity and kind) and a trailing optional root group of at most one
+//! `breditor/notes` container (persisted type revision 1) of `breditor/note` blocks whose
+//! children are a quote's container flow without tables; the identity, kind, container
+//! identity and uniqueness laws are sealed V6 rich rules checked by validation.
+//!
 //! Slice 14 (mention kinds and prefixes): the `breditor/mention` format admits an open kind
 //! token and a required stored prefix (persisted type revision 2 of the format).
 use super::{
@@ -141,9 +147,86 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
     spec.inline_formats.push(html_comment_anchor_format());
     admit_html_block(&mut spec);
     spec.inline_formats.push(html_inline_format());
+    admit_notes(&mut spec);
+    spec.inline_formats.push(note_reference_format());
     spec.inline_formats.push(inline_math_format());
     spec.inline_formats.push(editable_range_format());
     spec
+}
+
+/// Slice 18: the trailing notes container and its note bodies (a quote's flow without
+/// tables, so after the slice 17 HTML block joins the quote flow).
+fn admit_notes(spec: &mut SchemaSpec) {
+    let name = super::rich_content_profile::name;
+    let table = ChildKind::Element(name("table"));
+    let mut body = spec
+        .elements
+        .iter()
+        .find(|element| element.kind.as_str() == "breditor/blockquote")
+        .map_or_else(|| unreachable!("V2+ declares the quote"), |element| element.children.clone());
+    for group in &mut body.groups {
+        group.kinds.retain(|kind| kind != &table);
+    }
+    for element in &mut spec.elements {
+        if element.kind.as_str() == "breditor/document" {
+            element.children.groups.push(ChildGroup {
+                kinds: vec![ChildKind::Element(name("notes"))],
+                minimum: 0,
+                maximum: Some(1),
+            });
+        }
+    }
+    for (local, children) in [
+        ("notes", ChildConstraint::repeated(ChildKind::Element(name("note")), 0, None)),
+        ("note", body),
+    ] {
+        spec.elements.push(ElementSpec {
+            kind: name(local),
+            owner: DeclarationOwner::Breditor,
+            revision: PersistedTypeRevision::one(),
+            allows_properties: true,
+            property_contract: None,
+            allows_entity_id: false,
+            children,
+        });
+    }
+}
+
+/// Slice 18: a note reference, one required identity and one required kind (1–2).
+fn note_reference_format() -> InlineFormatSpec {
+    use crate::{document::PropertyInteger, rich_content::notes};
+    let kind = QualifiedName::from_known_static(notes::RICH_NOTE_REFERENCE_FORMAT);
+    let bound = |value| {
+        PropertyInteger::try_new(value).unwrap_or_else(|_| unreachable!("trusted note kind"))
+    };
+    let property = |name, value_type| {
+        InlineFormatPropertySpecV1::new(
+            QualifiedName::from_known_static(name),
+            PropertyPresenceV1::Required,
+            value_type,
+        )
+    };
+    let contract = InlineFormatPropertyContractV1::new_core(
+        kind.clone(),
+        vec![
+            property(
+                notes::RICH_NOTE_ID_PROPERTY,
+                InlineFormatPropertyTypeV1::try_string(1, notes::RICH_NOTE_ID_MAX_BYTES)
+                    .unwrap_or_else(|_| unreachable!("trusted note id bounds")),
+            ),
+            property(
+                notes::RICH_NOTE_KIND_PROPERTY,
+                InlineFormatPropertyTypeV1::try_integer(Some(bound(1)), Some(bound(2)))
+                    .unwrap_or_else(|_| unreachable!("trusted note kind bounds")),
+            ),
+        ],
+    );
+    InlineFormatSpec {
+        kind,
+        owner: DeclarationOwner::Breditor,
+        revision: PersistedTypeRevision::one(),
+        property_contract: Some(contract),
+    }
 }
 
 /// V6 slice 12: inline math, one required bounded source string; the single-line rule and the

@@ -37,7 +37,9 @@ pub(crate) fn export_root(
 ) -> Outcome<String> {
     let mut html = HtmlWriter::new(std::mem::take(budget), bookmarks, images);
     html.markdown_block = true;
-    let mut writer = MarkdownWriter { html, bookmarks };
+    html.rich_notes = super::notes::RichNotes::of(nodes);
+    let gfm_notes = gfm_footnotes(nodes, html.rich_notes.as_ref());
+    let mut writer = MarkdownWriter { html, bookmarks, gfm_notes };
     let result = writer.export(nodes);
     *budget = std::mem::take(&mut writer.html.budget);
     result
@@ -47,11 +49,31 @@ struct MarkdownWriter<'a> {
     /// The HTML writer of fallback blocks; it owns the budget and the shared footnote numbering.
     html: HtmlWriter<'a>,
     bookmarks: bool,
+    /// V6 slice 18: every referenced footnote body is one simple paragraph, so footnotes are
+    /// GFM `[^note-N]`; endnotes (and footnotes otherwise) are HTML with `markdown-feature`.
+    gfm_notes: bool,
+}
+
+/// Whether every referenced rich footnote's body is one paragraph GFM can hold.
+fn gfm_footnotes(root: &[Node], notes: Option<&super::notes::RichNotes>) -> bool {
+    let Some(notes) = notes else { return true };
+    let bodies = super::notes::stored(root);
+    notes.ordered[0].iter().all(|id| {
+        bodies.iter().find(|(stored, _, _)| stored == id).is_some_and(|(_, _, note)| {
+            matches!(note.children.as_slice(), [Node::Element(p)]
+                if p.is("breditor/paragraph")
+                    && !p.children.is_empty()
+                    && simple_inline(p, true, false)
+                    && verification_markdown(&p.children)
+                        .is_ok_and(|markdown| inline_round_trips(&p.children, &markdown)))
+        })
+    })
 }
 
 impl MarkdownWriter<'_> {
     fn export(&mut self, nodes: &[Node]) -> Outcome<String> {
         let content = self.sequence(nodes, 0)?;
+        let content = self.rich_note_tail(nodes, content)?;
         let mut lines = Vec::new();
         for (i, text) in self.html.notes.iter().enumerate() {
             lines.push(format!("[^{}]: {}", i + 1, escape(text)?));
@@ -68,6 +90,10 @@ impl MarkdownWriter<'_> {
         let (mut last, mut flip) = ("", false);
         let mut out = Vec::with_capacity(items.len());
         for item in items {
+            // V6 slice 18: the notes container is written after the content.
+            if item.as_element().is_some_and(|element| element.is(super::notes::NOTES)) {
+                continue;
+            }
             // V6: Markdown has no contents construct; the block is dropped with a notice.
             if item.as_element().is_some_and(|element| element.kind == "breditor/table-of-contents")
             {
@@ -92,6 +118,58 @@ impl MarkdownWriter<'_> {
     }
     fn marker(&mut self, text: String) -> String {
         format!("[^{}]", self.html.note_number(text))
+    }
+    /// One rich note reference: a GFM footnote marker, or the HTML marker (`markdown-feature`).
+    fn rich_marker(&mut self, id: &str) -> String {
+        let number = self.html.rich_notes.as_ref().and_then(|notes| notes.number(id));
+        match number {
+            Some((1, n)) if self.gfm_notes => {
+                if let Some(notes) = self.html.rich_notes.as_mut() {
+                    notes.occurrence(id);
+                }
+                format!("[^note-{n}]")
+            }
+            _ => {
+                self.html.budget.loss("markdown-feature");
+                self.html.note_marker(id)
+            }
+        }
+    }
+    /// The HTML note sections (endnotes, and footnotes GFM cannot hold) and the GFM footnote
+    /// definitions after the content.
+    fn rich_note_tail(&mut self, root: &[Node], content: String) -> Outcome<String> {
+        let Some(notes) = self.html.rich_notes.as_ref() else { return Ok(content) };
+        let ordered = notes.ordered.clone();
+        let mut parts = vec![content];
+        if let Some(notes) = self.html.rich_notes.as_mut() {
+            notes.skip_footnotes = self.gfm_notes;
+        }
+        let sections = self.html.rich_note_sections(root, 0)?;
+        if !sections.is_empty() {
+            let held = if self.gfm_notes { 0 } else { ordered[0].len() };
+            for _ in 0..held + ordered[1].len() {
+                self.html.budget.loss("markdown-feature");
+            }
+            parts.push(html_block(&sections));
+        }
+        if self.gfm_notes && !ordered[0].is_empty() {
+            let bodies = super::notes::stored(root);
+            let mut lines = Vec::new();
+            for (position, id) in ordered[0].iter().enumerate() {
+                let Some((_, _, note)) = bodies.iter().find(|(stored, _, _)| stored == id) else {
+                    continue;
+                };
+                let Some(Node::Element(paragraph)) = note.children.first() else { continue };
+                let paragraph = paragraph.clone();
+                lines.push(format!(
+                    "[^note-{}]: {}",
+                    position + 1,
+                    self.inline_markdown(&paragraph.children)?
+                ));
+            }
+            parts.push(lines.join("\n"));
+        }
+        Ok(parts.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n\n"))
     }
     fn block(&mut self, node: &Node, depth: usize, flip: bool) -> Outcome<String> {
         // V6 slice 17: Markdown has no attribute syntax, so a carrier with stored General HTML
@@ -450,15 +528,26 @@ impl MarkdownWriter<'_> {
         fn literal(node: Option<&Node>) -> Option<&Literal> {
             node.and_then(Node::as_run).and_then(|run| run.literal(FOOTNOTE_FORMAT))
         }
+        use super::notes::{NOTE_REFERENCE, reference_at};
         let mut out = String::new();
         for (index, node) in nodes.iter().enumerate() {
             let note = literal(Some(node));
             let after = note
                 .filter(|note| literal(nodes.get(index + 1)) != Some(note))
                 .and_then(footnote_of);
-            out += &markdown_run(node, &mut self.html.budget)?;
+            let rich = reference_at(node).filter(|reference| {
+                nodes.get(index + 1).and_then(reference_at).as_ref() != Some(reference)
+            });
+            let stripped = match node {
+                Node::Text(run) => Node::Text(run.without(NOTE_REFERENCE)),
+                Node::Element(_) => node.clone(),
+            };
+            out += &markdown_run(&stripped, &mut self.html.budget)?;
             if let Some(after) = after {
                 out += &self.marker(after.text);
+            }
+            if let Some((id, _)) = rich {
+                out += &self.rich_marker(&id);
             }
         }
         Ok(out)
@@ -470,7 +559,11 @@ fn verification_markdown(nodes: &[Node]) -> Outcome<String> {
     let mut scratch = Budget::default();
     let mut out = String::new();
     for node in nodes {
-        out += &markdown_run(node, &mut scratch)?;
+        let stripped = match node {
+            Node::Text(run) => Node::Text(run.without(super::notes::NOTE_REFERENCE)),
+            Node::Element(_) => node.clone(),
+        };
+        out += &markdown_run(&stripped, &mut scratch)?;
     }
     Ok(out)
 }
@@ -604,7 +697,8 @@ fn escape(value: &str) -> Outcome<String> {
     Ok(out)
 }
 
-const SIMPLE_FORMATS: [&str; 6] = [STRONG, ITALIC, STRIKE, CODE, LINK_FORMAT, FOOTNOTE_FORMAT];
+const SIMPLE_FORMATS: [&str; 7] =
+    [STRONG, ITALIC, STRIKE, CODE, LINK_FORMAT, FOOTNOTE_FORMAT, super::notes::NOTE_REFERENCE];
 /// Hard breaks are paragraph-only; alignment is table-column-only.
 fn simple_inline(node: &Element, breaks: bool, align: bool) -> bool {
     if node.properties.keys().any(|key| {
@@ -662,7 +756,9 @@ fn inline_round_trips(nodes: &[Node], markdown: &str) -> bool {
         let mut keys: Vec<&str> = run
             .formats
             .iter()
-            .filter(|format| format.kind != FOOTNOTE_FORMAT)
+            .filter(|format| {
+                format.kind != FOOTNOTE_FORMAT && format.kind != super::notes::NOTE_REFERENCE
+            })
             .filter(|format| {
                 format.kind != LINK_FORMAT
                     || format.property(HREF).and_then(Value::as_str).and_then(safe_url).is_some()

@@ -96,6 +96,32 @@ impl ValidationState<'_> {
         }
     }
 
+    /// V6 slice 18: a note reference has an admitted identity and kind.
+    pub(super) fn validate_rich_note_reference(
+        &mut self,
+        format: &Format,
+        path: &NodePathCursor,
+        index: usize,
+    ) {
+        if !self.schema.supports_rich_notes()
+            || format.kind().as_str() != crate::rich_content::RICH_NOTE_REFERENCE_FORMAT
+        {
+            return;
+        }
+        if let Err(reason) = crate::rich_content::notes::validate_reference_format(format) {
+            let name =
+                QualifiedName::from_known_static(crate::rich_content::RICH_NOTE_REFERENCE_FORMAT);
+            self.format_property_issue(
+                ValidationCode::RichContentContract,
+                path,
+                index,
+                &name,
+                ValidationDetail::None,
+                reason.to_owned(),
+            );
+        }
+    }
+
     /// V6 slice 17: an inline element stack is 1-4 canonical sealed inline open tags.
     pub(super) fn validate_rich_html_inline(
         &mut self,
