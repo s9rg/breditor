@@ -6,6 +6,16 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- HTML import reads Google Docs smart chips and keeps the nearest representation:
+  - a date chip keeps its displayed date;
+  - a dropdown chip keeps its selected value;
+  - a file chip keeps its title, linked to the file;
+  - a person chip keeps its name, as a `mailto:` link when the link policy allows.
+  Each chip reports a new `smart-chip` notice (minor API change: a new
+  `InterchangeLossCode` member and `richUiNoticeCodes` entry, labelled in the
+  editor's notice catalog and its five locales). Before, chips kept their text
+  but reported only a generic `unsupported-attribute`.
+  [Rich interchange](docs/RICH_INTERCHANGE.md)
 - Task lists passed a reliability qualification: 930 of 930 browser runs of the
   task specs across Chromium, Firefox and WebKit, with no failures or flakes.
   [Record](docs/archive/qualification/2026-12-12-task-list-reliability.json)

@@ -765,6 +765,7 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "list-numbering":"Listennummerierung",
  "markdown-feature":"Nicht unterstützte Markdown-Funktion",
  "html-feature":"HTML-Elemente oder -Attribute entfernt",
+ "smart-chip":"Smart Chips in Text oder Links umgewandelt",
  "inline-formatting":"Inline-Formatierung",
  "block-properties":"Blockeigenschaften",
  "embedded-content":"Eingebettete Inhalte",

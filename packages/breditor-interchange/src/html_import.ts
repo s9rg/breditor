@@ -1,5 +1,6 @@
 import {Budget,fail,limits} from "./budget.js";
 import {asciiLowercase,attribute,htmlTree,isElement,plainText,type HtmlElement,type HtmlNode} from "./html_tree.js";
+import {smartChipAttribute,smartChipOf} from "./smart_chips.js";
 import {declarations,initialStyle,styleFor,tableStructure,type StyleState} from "./html_style.js";
 import {append,element,nodeText,rootJson,type Element,type Literal,type Node,type Text} from "./wire.js";
 import type {ImportedAsset,InterchangeOptions,MediaSource} from "./types.js";
@@ -51,6 +52,11 @@ const inlineTags:ReadonlySet<string>=new Set(["span","b","strong","i","em","u","
 const blockDisplays:ReadonlySet<string>=new Set(["block","flex","grid","flow-root","list-item","table"]);
 const captionInline=(node:HtmlElement):boolean=>node.childNodes.every(child=>!isElement(child)||
   (inlineTags.has(child.tagName)||["br","ruby","rt","rp"].includes(child.tagName))&&captionInline(child));
+/** Whether an ancestor `<a>` already links this element. */
+function insideLink(node:HtmlElement):boolean {
+  for(let up:unknown=node.parentNode;up&&typeof up==="object"&&"tagName" in up;up=(up as HtmlElement).parentNode)if((up as HtmlElement).tagName==="a")return true;
+  return false;
+}
 const knownAttributes=new Set(["style","class","id","dir","align","lang","href","target","rel","src","alt","width","height","start","value","rowspan","colspan","span","type","checked","disabled","data-breditor-placeholder","data-breditor-document-title","data-breditor-table-of-contents","data-breditor-cell-partition","data-breditor-cell-row","data-breditor-cell-column","data-breditor-cell-header"]);
 const structuralRoles=new Set(["presentation","none","list","listitem"]);
 // Google Docs checklist items carry their checked state as ARIA; task conversion consumes it.
@@ -335,13 +341,18 @@ export class HtmlConversion {
     const presentation=this.capabilities.tablePresentation===true?presentationCssNames(node.tagName):[],presentationAttributes=this.capabilities.tablePresentation===true?presentationAttributeNames(node.tagName):[];
     if(presentationAttributes.length)interpreted=new Set([...(interpreted??[]),...presentationAttributes]);
     const ghs=this.#ghs(node);if(ghs)interpreted=new Set([...(interpreted??[]),...ghs.kept]);
+    // Google Docs smart chips (`smart_chips.ts`): the visible text stays; one `smart-chip` notice per chip.
+    const chip=smartChipOf(node);
+    if(chip){interpreted=new Set([...(interpreted??[]),smartChipAttribute]);this.b.loss("smart-chip");}
     for(const attr of node.attrs)if(attr.namespace!==undefined||attr.prefix!==undefined||!this.#knownAttribute(node,attr.name,attr.value,interpreted))this.b.loss("unsupported-attribute");
     const css=this.css(node),broken=this.#breakConsumed.has(node)?this.#carrier.has(node)?carrierProperties:new Set<string>(breakProperties):undefined;
     const consumed=presentation.length?new Set([...(broken??[]),...presentation]):broken;
     const listStyle=this.#listStyleConsumed.has(node),checklist=this.#checklistLayout.has(node);
     // V4: `href="#name"` (or `#bm-name`) is an internal link; the external link policy never sees it.
     const internal=this.#internalHref(node),linkless=internal===undefined?node:{...node,attrs:node.attrs.filter(attr=>attr.name!=="href")};
-    const source=presentationAttributes.length?{...linkless,attrs:linkless.attrs.filter(attr=>!presentationAttributes.includes(attr.name))}:linkless;
+    const filtered=presentationAttributes.length?{...linkless,attrs:linkless.attrs.filter(attr=>!presentationAttributes.includes(attr.name))}:linkless;
+    // A person chip outside any link reads as a `mailto:` link to its email, under the same link policy as `<a href>`.
+    const source=chip?.email!==undefined&&node.tagName==="span"&&!insideLink(node)?{...filtered,tagName:"a",attrs:[...filtered.attrs,{name:"href",value:`mailto:${chip.email}`}]}:filtered;
     const state=styleFor(source,parent,this.b,consumed||listStyle||checklist||ghs?.css.size?new Map([...css].filter(([name])=>!consumed?.has(name)&&!ghs?.css.has(name)&&!(listStyle&&name==="list-style-type")&&!(checklist&&checklistLayoutProperties.has(name)))):css,this.options.valuePolicy,linkPolicyOf(this.options));
     if(internal!==undefined){state.formats.set("breditor-inline/link",internalLinkFormat(internal));if(attribute(node,"target")?.toLowerCase()==="_blank")this.b.loss("unsupported-attribute");}
     if(this.capabilities.textLanguage)this.#language(node,state);
