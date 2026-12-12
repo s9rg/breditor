@@ -13,14 +13,15 @@ use super::{
 use crate::Error;
 use breditor_core::{
     codec::{
-        decode_rich_image_link_command, decode_rich_mention, decode_rich_text_direction_command,
-        decode_rich_text_language_command,
+        decode_rich_bookmark_anchor_command, decode_rich_image_link_command, decode_rich_mention,
+        decode_rich_text_direction_command, decode_rich_text_language_command,
     },
     document::PropertyValue,
     identity::QualifiedName,
     rich_content::{
-        ImageId, RICH_TEXT_DIRECTION_FORMAT, RICH_TEXT_DIRECTION_PROPERTY,
-        RICH_TEXT_LANGUAGE_FORMAT, RICH_TEXT_LANGUAGE_TAG_PROPERTY, RichImageLink, RichLanguageTag,
+        ImageId, RICH_BOOKMARK_ANCHOR_FORMAT, RICH_BOOKMARK_ANCHOR_NAME_PROPERTY,
+        RICH_TEXT_DIRECTION_FORMAT, RICH_TEXT_DIRECTION_PROPERTY, RICH_TEXT_LANGUAGE_FORMAT,
+        RICH_TEXT_LANGUAGE_TAG_PROPERTY, RichBookmarkIndex, RichImageLink, RichLanguageTag,
         RichMention, RichTextDirection, actions::SetImageLink as CoreSetImageLink,
     },
 };
@@ -91,6 +92,48 @@ impl RichReplica {
         }
     }
 
+    /// `{"name": "<bookmark name>" | null}`: mark (or unmark) the selection as the rich V6
+    /// inline bookmark `name`, the shared form of local `setBookmarkAnchor`: one selection-format
+    /// change of `breditor/bookmark-anchor` in one history group. A name a block bookmark
+    /// already carries is refused.
+    /// # Errors
+    /// Stale/foreign observations, read-only or non-V6 owners, invalid intent and a name taken
+    /// by a block bookmark are refused atomically.
+    pub fn set_bookmark_anchor_json_guarded(
+        &mut self,
+        observation: &SharedObservation,
+        input: &str,
+    ) -> Result<bool, Error> {
+        self.check(observation)?;
+        self.require_writable()?;
+        if !self.codec.schema().supports_rich_inline_bookmarks() {
+            return Err(Error::Contract("shared inline bookmarks require rich language V6"));
+        }
+        let context = super::paragraphs::context(&self.codec);
+        let name = decode_rich_bookmark_anchor_command(&context, input)
+            .map_err(|_| Error::Contract("bookmark anchor intent"))?;
+        if let Some(name) = &name
+            && RichBookmarkIndex::read(&context, &self.document)
+                .map_err(|_| Error::Contract("shared bookmark index"))?
+                .entry(name.as_str())
+                .is_some_and(|entry| !entry.is_inline())
+        {
+            return Err(Error::Contract("bookmark name is already a block bookmark"));
+        }
+        // A removal carries one complete admitted literal of the kind; its value is irrelevant.
+        let (kind, value) = match &name {
+            Some(name) => ("set", name.as_str()),
+            None => ("remove", "a"),
+        };
+        let literal = json!([{"type":RICH_BOOKMARK_ANCHOR_FORMAT,"properties":{RICH_BOOKMARK_ANCHOR_NAME_PROPERTY:value}}]);
+        let input =
+            json!({"changes":[{"kind":kind,"formatsJson":literal.to_string()}]}).to_string();
+        if self.document_selection_enabled() {
+            self.change_document_selection_formats_json_guarded(observation, &input)
+        } else {
+            self.change_selection_formats_json_guarded(observation, &input)
+        }
+    }
     /// Set (`{"direction":"ltr"|"rtl"}`) or clear (`{"direction":null}`) the explicit text
     /// direction of the current selection, exactly like local `setTextDirection` (rich V6
     /// slice 7). It is one ordinary selection-format change of `breditor/text-direction`: a

@@ -52,6 +52,15 @@ impl RichReplicaProbe {
     ) -> Result<bool, JsValue> {
         self.inner.set_table_presentation_json_guarded(&observation.inner, input).map_err(error)
     }
+    /// `{"name": "<bookmark name>" | null}`: mark or unmark the selection as a rich V6 inline
+    /// bookmark (one Undo step); a block bookmark's name is refused.
+    pub fn set_bookmark_anchor(
+        &mut self,
+        observation: &RichSharedObservation,
+        input: &str,
+    ) -> Result<bool, JsValue> {
+        self.inner.set_bookmark_anchor_json_guarded(&observation.inner, input).map_err(error)
+    }
     /// `{"selection":{"kind":"text",…},"mention":{kind,id,label}}`: replace the typed trigger.
     pub fn insert_mention(
         &mut self,

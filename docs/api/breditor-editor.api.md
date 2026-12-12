@@ -10260,6 +10260,7 @@ interface SharedBookmarkIndex {
         readonly block: string;
         readonly target: string;
     }[];
+    readonly inline?: readonly string[];
 }
 ```
 
@@ -15976,6 +15977,7 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     tablePresentationState(): RichTablePresentationState;
     setTableCellPresentation(data: RichCellPresentationIntent, revision?: string): boolean;
     setTablePresentation(data: RichTablePresentationIntent, revision?: string): boolean;
+    setBookmarkAnchor(name: string | null, revision?: string): boolean;
     supportsEditableRanges(): boolean;
     supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
@@ -17149,6 +17151,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     inline_commands_v4_version?(): string;
     set_text_language?(observation: unknown, input: string): boolean;
     set_text_direction?(observation: unknown, input: string): boolean;
+    set_bookmark_anchor?(observation: unknown, input: string): boolean;
     case_change_version?(): string;
     change_selection_case?(observation: unknown, input: string): boolean;
     insert_mention?(observation: unknown, input: string): boolean;

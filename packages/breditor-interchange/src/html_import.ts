@@ -17,7 +17,7 @@ import {isRubyAnnotation,rubyFormat,rubyLiteral} from "./ruby.js";
 import {footnoteFormat,footnoteLiteral,isFootnoteText,lastGraphemeLength} from "./footnote.js";
 import {firstGraphemeLength,htmlCommentAnchorFormat,htmlCommentAnchorLiteral,htmlCommentAnchorOf,htmlCommentJoin,isHtmlCommentText} from "./html_comment.js";
 import {presentationAttributeNames,presentationCssNames,presentationOwnsCss} from "./html_table_presentation.js";
-import {anchorName,bookmarkAnchorFormat,bookmarkAnchorLiteral,bookmarkProperty,internalLinkFormat} from "./bookmark.js";
+import {anchorName,bookmarkAnchorFormat,bookmarkAnchorLiteral,bookmarkIdPrefix,bookmarkProperty,internalLinkFormat} from "./bookmark.js";
 import {escapeAttributeValue,generalAttributeAdmitted,htmlAttributesProperty,htmlInlineFormat,htmlStackProperty,isCanonicalStyle,isHtmlBlockName,isHtmlInlineName,isValidHtmlAttributes,isValidHtmlStack,generalHtmlLimits} from "./general_html.js";
 import {originalTagName} from "./html_element_policy.js";
 import {unwrapEmailPresentation} from "./html_email_import.js";
@@ -511,10 +511,11 @@ export class HtmlConversion {
          const delimited=delimitedInlineMath(node.tagName,attribute(node,"class"),text);
          if(delimited!==undefined){const next=this.style(node,parent);next.formats.set(inlineMathFormat,inlineMathLiteral(delimited));this.#inlineText(output,delimited,next);continue;}
         }
-        // V6 slice 8: a `<span id>` (this exporter's `bm-name`, or a bare name) inside a block is an inline bookmark
+        // V6 slice 8: a `<span id="bm-name">` (this exporter's form) inside a block is an inline bookmark
         // over its text. A name already taken by a bookmark keeps its text only (`unsupported-attribute`).
         if(this.capabilities.inlineBookmarks&&node.tagName==="span"){
-         const raw=attribute(node,"id"),name=raw===undefined?undefined:anchorName(raw);
+         // Only this exporter's `bm-` ids: arbitrary page ids (headline or citation spans) stay plain text.
+         const raw=attribute(node,"id"),name=raw?.startsWith(bookmarkIdPrefix)?anchorName(raw):undefined;
          if(name!==undefined&&!this.#bookmarkNames.has(name)){
           this.#bookmarkNames.add(name);
           const next=this.style(node,parent,inlineBookmarkAttributes);next.formats.set(bookmarkAnchorFormat,bookmarkAnchorLiteral(name));walk(node.childNodes,next);continue;
