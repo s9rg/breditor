@@ -39,6 +39,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - MarkdownExportOptions
 - MediaSource
 - ResolvedEmailPreset
+- RichExtensionMarkConverter
 - RichInterchange
 - RootSetExportRoot
 - TruncatingLimitLossCode
@@ -597,6 +598,7 @@ interface InterchangeOptions {
     readonly exportImage?: (asset: ImportedAsset) => string | undefined;
     readonly valuePolicy?: InterchangeValuePolicy;
     readonly htmlImportLimits?: HtmlImportLimitOptions;
+    readonly extensionMarks?: readonly RichExtensionMarkConverter[];
 }
 ```
 
@@ -627,6 +629,7 @@ interface InterchangeOwner {
     supportsRubyAnnotations?(): boolean;
     supportsFootnotes?(): boolean;
     linkPolicyVersion?(): number;
+    inlineCatalogJson?(): string;
 }
 ```
 
@@ -819,6 +822,16 @@ interface ResolvedEmailPreset {
     readonly background: string;
     readonly contentBackground: string;
     readonly preheader?: string;
+}
+```
+
+### RichExtensionMarkConverter
+
+```ts
+interface RichExtensionMarkConverter {
+    readonly format: string;
+    readonly className: string;
+    readonly attributes?: Readonly<Record<string, string>>;
 }
 ```
 
