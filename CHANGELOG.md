@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Subscript and superscript, strike, highlight, colour, size and font family now
+  have a captured Microsoft Word (desktop, macOS) clipboard sample. Its import
+  matches the source document exactly. This replaces the planned Word for the web
+  sample.
 - HTML import reads the legacy `<font color face size>` element written by
   LibreOffice and mail clients such as Gmail, and recognizes the same producer
   font names as DOCX import (Helvetica Neue, Segoe UI, Aptos, Roboto, Liberation,
