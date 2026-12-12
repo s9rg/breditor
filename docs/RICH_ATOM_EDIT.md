@@ -94,6 +94,30 @@ keys and focused widgets retain ownership; read-only blocks non-BMP printable
 keys as well as ordinary letters. Empty or unsupported paste does not delete a
 selection. Structured clipboard placement retains its separate contract.
 
+### OS input on a selected atom
+
+Input that arrives without a key press must also reach the atom. That covers
+the emoji panel, dictation, a mobile soft keyboard and an IME. A selected atom
+therefore gets a native DOM range around its element; its highlight is hidden,
+because the atom keeps its own outline. Without that range, Firefox and WebKit
+send no `beforeinput` and start no composition, so the input was lost. The
+stock local and shared controllers then route it like this:
+
+- `insertText` and `insertReplacementText` (emoji, soft keyboard, dictation,
+  autocorrect) replace the atom with one paragraph holding the text.
+- A composition started on a selected atom is held until it ends. Its
+  committed text replaces the atom in one Undo step, and an empty commit
+  (cancel) leaves the atom selected. Chromium can commit with a plain
+  `insertText` and no `compositionend`; that also ends the held composition.
+  Safari's trailing `insertFromComposition` is not inserted a second time.
+
+This is qualified with simulated input in Chromium, Firefox and WebKit on macOS
+(owner decision 2026-12-12). Chromium also runs a real IME through the DevTools
+protocol. The specs are `experiments/rich-browser/atom-os-input.spec.mjs` and
+`experiments/shared-browser/atom-os-input-shared.spec.mjs`. Physical dictation,
+mobile keyboards and a Windows IME are a release-candidate check
+([V1 release plan](V1_RELEASE_PLAN.md#known-risks-and-manual-checks)).
+
 V1 stock atom behavior is not switched to these new routes. Hosts may explicitly
 call the optional native APIs in either rich language. Document, schema, model,
 journal, frame and checkpoint versions remain unchanged. Actual pre-capability
@@ -117,12 +141,13 @@ receive trusted keydown/keypress but no input event in the old build; injecting
 cases insert once through a prevented keydown. This isolates the controller
 delivery gap from Rust's edit planning.
 
-Synthetic composition guards do not qualify physical IME replacement of an atom.
+Simulated composition qualifies IME replacement of an atom for V1 (see "OS input
+on a selected atom"); physical devices are the release-candidate check.
 Clipboard-event fixtures exercise the editor boundary, not the operating-system
 clipboard. Arrows in mixed-direction blocks, general ranges around atoms and
 recovery of a hidden-only document are now routed by the controllers
 ([flow navigation](RICH_FLOW_NAVIGATION.md)), and an OS image pasted over a
-selected image replaces it ([image insertion](IMAGE_URL_INSERTION.md)). Gap/drop
-positions, block properties and foreign interchange remain separate work. Historical WebKit startup/replay
+selected image replaces it ([image insertion](IMAGE_URL_INSERTION.md)). The gap
+cursor has an approved [design](RICH_GAP_CURSOR.md) and is not built yet. Block properties and foreign interchange remain separate work. Historical WebKit startup/replay
 observations and shared-input latency remain open. This is a functional editing
 checkpoint, not V1 release qualification.
