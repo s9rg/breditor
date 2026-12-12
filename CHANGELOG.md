@@ -6,6 +6,19 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- More keyboard and clipboard behaviour around atoms:
+  - In a block that mixes left-to-right and right-to-left text, Left/Right next
+    to an image, rule, page break or table now let the browser's visual move run
+    and reach the atom only when the caret stops or leaves the block.
+  - In a general-range editor, Shift+arrows on a selected image, rule or page
+    break extend a range holding it; plain Left/Right collapse that range to
+    its edge text.
+  - A document holding only hidden tables can be typed into again: a click on
+    the placeholder, Enter or a typed character adds a paragraph at its end.
+  - Pasting one OS image over a selected image replaces that image (alt text,
+    size and caption kept, one Undo step) when the host passes the new
+    `onImageFile` option, answered with the new `replaceImageFile` (local) or
+    `replaceSharedImageFile` (shared). Copy is unchanged. Additive API change.
 - Rich V6 tables can be layout tables and can nest. A new **Table role**
   control (and `setTableRole`) marks a table as a layout table in one Undo
   step: it renders `role="presentation"`, has no header cells and is not

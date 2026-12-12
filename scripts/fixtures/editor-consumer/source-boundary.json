@@ -1502,6 +1502,7 @@
         "registerSharedReviewObserver",
         "registerSharedReviewWriter",
         "registerSharedSuggestionObserver",
+        "replaceSharedImageFile",
         "requireSharedSlashItems",
         "resolveSharedBlockMove",
         "resolveSharedBlockRangeMove",

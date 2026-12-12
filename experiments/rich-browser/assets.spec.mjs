@@ -12,7 +12,7 @@ test.beforeEach(async ({page}) => {
       const blob = await new Promise(resolve => canvas.toBlob(resolve, mime));
       return new File([blob], "photo.png", {type: blob.type});
     };
-    window.mountAssets = () => {
+    window.mountAssets = (replace = false) => {
       const profile = window.rich.compileRichProfile(window.rich.wasm, JSON.stringify({format: "breditor/profile-bootstrap", formatVersion: 6, schema: {name: "example/rich-assets", version: 1}, extensions: []}));
       const binding = profile.descriptor(), canonical = value => Array.isArray(value) ? value.map(canonical)
         : value !== null && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
@@ -21,7 +21,8 @@ test.beforeEach(async ({page}) => {
       const root = document.createElement("main"); document.body.append(root);
       window.dom = window.rich.mountRichEditor(root, {core, resolveAsset: binding => window.assets.resolve(binding.asset),
         onError: error => { window.assetError = String(error); },
-        onFiles: (files, position) => window.rich.insertImageFiles(window.dom, window.assets, files, position)});
+        onFiles: (files, position) => window.rich.insertImageFiles(window.dom, window.assets, files, position),
+        ...(replace ? {onImageFile: (file, image) => window.rich.replaceImageFile(window.dom, window.assets, file, image)} : {})});
       window.profile = profile;
     };
   });
@@ -165,5 +166,60 @@ test("file Paste and Drop event paths call the admitted asset host without dupli
   await page.getByRole("button",{name:"Undo",exact:true}).click();
   expect(await page.evaluate(()=>window.dom.view().documentJson)).toBe(beforeCell);
   expect(await page.evaluate(() => window.assets.list())).toHaveLength(2);
+  expect(await page.evaluate(() => window.assetError ?? null)).toBeNull();
+});
+
+test("an OS image pasted over a selected image replaces its asset in one Undo step, keeping alt, size and caption", async ({page}) => {
+  const read = () => page.evaluate(() => {
+    const figure = window.dom.surface.querySelector("figure[data-rich-block]"), block = figure.dataset.richBlock;
+    const find = node => node.properties?.["breditor/block-id"] === block ? node : (node.children ?? []).map(find).find(Boolean);
+    const image = find(JSON.parse(window.dom.view().documentJson).root), {["breditor/asset-id"]: asset, ["breditor/asset-generation"]: generation, ...kept} = image.properties;
+    return {block, asset, generation, kept: JSON.stringify(kept), figures: window.dom.surface.querySelectorAll("figure").length};
+  });
+  await page.evaluate(() => window.mountAssets(true));
+  const before = await read();
+  const paste = (html) => page.evaluate(async ({html, block}) => {
+    window.dom.execute({kind: "setSelection", selection: {kind: "node", block}}, true);
+    // Items are added after construction: Firefox copies an initial DataTransfer's items away.
+    const event = new ClipboardEvent("paste", {bubbles: true, cancelable: true, clipboardData: new DataTransfer()}), data = event.clipboardData;
+    data.items.add(await window.rasterFile("image/png", html ? "#123456" : "#ab3456"));
+    // A browser's "Copy image" writes the picture's HTML next to the file; the file still wins over a selected image.
+    if (html) data.setData("text/html", '<img src="https://example.com/remote.png" alt="remote">');
+    window.dom.surface.dispatchEvent(event); return event.defaultPrevented;
+  }, {html, block: before.block});
+  const depth = () => page.evaluate(() => window.dom.view().undoDepth);
+  const start = await depth();
+  expect(await paste(false)).toBe(true);
+  await expect.poll(async () => (await read()).asset).not.toBe(before.asset);
+  const replaced = await read();
+  expect(replaced).toEqual({...before, asset: replaced.asset, generation: replaced.generation});
+  expect(replaced.generation).not.toBe(before.generation);
+  expect(await depth()).toBe(start + 1);
+  await expect.poll(() => page.locator("figure img").first().evaluate(image => image.complete && image.naturalWidth)).toBe(3);
+  expect(await paste(true)).toBe(true);
+  await expect.poll(async () => (await read()).asset).not.toBe(replaced.asset);
+  expect((await read()).figures).toBe(before.figures);
+  await page.evaluate(() => { window.dom.execute({kind: "undo"}); window.dom.execute({kind: "undo"}); });
+  expect(await read()).toEqual(before);
+  expect(await page.evaluate(() => window.assetError ?? null)).toBeNull();
+});
+
+test("without an image-file host, or with a caret or several files, pasted images are still inserted", async ({page}) => {
+  await page.evaluate(async () => {
+    window.mountAssets(); const block = window.dom.surface.querySelector("figure[data-rich-block]").dataset.richBlock;
+    window.dom.execute({kind: "setSelection", selection: {kind: "node", block}}, true);
+    const paste = new ClipboardEvent("paste", {bubbles: true, cancelable: true, clipboardData: new DataTransfer()});
+    paste.clipboardData.items.add(await window.rasterFile()); window.dom.surface.dispatchEvent(paste);
+  });
+  await expect(page.locator("figure")).toHaveCount(2);
+  await page.evaluate(async () => {
+    window.dom.dispose?.(); document.querySelectorAll("main").forEach(node => node.remove()); window.mountAssets(true);
+    const block = window.dom.surface.querySelector("figure[data-rich-block]").dataset.richBlock;
+    window.dom.execute({kind: "setSelection", selection: {kind: "node", block}}, true);
+    const paste = new ClipboardEvent("paste", {bubbles: true, cancelable: true, clipboardData: new DataTransfer()});
+    paste.clipboardData.items.add(await window.rasterFile()); paste.clipboardData.items.add(await window.rasterFile("image/jpeg"));
+    window.dom.surface.dispatchEvent(paste);
+  });
+  await expect(page.locator("figure")).toHaveCount(3);
   expect(await page.evaluate(() => window.assetError ?? null)).toBeNull();
 });

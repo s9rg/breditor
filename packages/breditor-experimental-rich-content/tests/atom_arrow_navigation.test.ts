@@ -1,6 +1,8 @@
+import {hiddenOnlyDocument} from "../src/flow_controls.js";
+import {hiddenOnlyParagraph} from "../src/actions.js";
 // @vitest-environment jsdom
 import {describe,expect,it} from "vitest";
-import {adjacentFlowStop,atomArrowPlan,atomEditEntry,atomEditExit,atomKeyCommands,atomShiftVerticalPlan,crossedBlock,shouldApplyDeferred,probeVerticalMove,selectedAtomAnnouncement} from "../src/atom_arrow_navigation.js";
+import {isMixedDirection,adjacentFlowStop,atomArrowPlan,atomEditEntry,atomEditExit,atomKeyCommands,atomShiftVerticalPlan,crossedBlock,shouldApplyDeferred,probeVerticalMove,selectedAtomAnnouncement} from "../src/atom_arrow_navigation.js";
 import {id,type ElementNode,type RichPresentationModel} from "../src/model.js";
 
 const element=(type:string,block:string,children:ElementNode[]=[],extra:Record<string,unknown>={}):ElementNode=>({kind:"element",type:`breditor/${type}`,properties:{"breditor/block-id":block,...extra},children});
@@ -231,5 +233,71 @@ describe("F2 into an image caption or table cells, Escape back to the image or t
   expect(atomEditExit(doc(across))).toBeNull();
   expect(atomEditExit(doc(caretAt("a",1)))).toBeNull();
   expect(atomEditExit(doc({kind:"node",block:"im"}))).toBeNull();
+ });
+});
+
+describe("horizontal keys in a block mixing both directions",()=>{
+ const MIXED="Hello שלום";
+ const doc=(selection:unknown,value=MIXED)=>model([p("a",value),element("horizontal-rule","x"),p("b","After")],selection);
+ const dom=(value=MIXED)=>surface(`<p data-rich-text="a">${value}</p><hr data-rich-block="x"><p data-rich-text="b">After</p>`);
+ it("detects strong characters of both directions",()=>{
+  expect(isMixedDirection(MIXED)).toBe(true);
+  expect(isMixedDirection("Hello world")).toBe(false);
+  expect(isMixedDirection("שלום עולם 123")).toBe(false);
+  expect(isMixedDirection("مرحبا abc")).toBe(true);
+  // Supplementary-plane RTL scripts (Adlam here) count as right to left.
+  expect(isMixedDirection("\u{1E900}\u{1E901} abc")).toBe(true);
+  expect(isMixedDirection("\u{1E900}\u{1E901}")).toBe(false);
+ });
+ it("defers the key with a probe from any offset, routing to the atom only if the native move stalls",()=>{
+  const root=dom();
+  for(const offset of [3,10]){
+   const plan=atomArrowPlan(root,doc(caretAt("a",offset)),"ArrowRight")!;
+   expect(plan.probe).not.toBeNull();
+   const route=[...(offset===10?[]:[{kind:"setSelection",selection:{kind:"text",anchor:{block:"a",offset:"10",affinity:"before"},focus:{block:"a",offset:"10",affinity:"before"}}}]),{kind:"navigateFlow",data:{movement:"after"}}];
+   expect(plan.commands).toEqual(route);
+  }
+ });
+ it("keeps the offset rule in a single-direction block",()=>{
+  expect(atomArrowPlan(dom("Hello"),doc(caretAt("a",3),"Hello"),"ArrowRight")).toBeNull();
+  expect(atomArrowPlan(dom("Hello"),doc(caretAt("a",5),"Hello"),"ArrowRight")!.probe).toBeNull();
+ });
+});
+
+describe("Shift+arrow on a selected atom in a general-range editor",()=>{
+ const general=(value:RichPresentationModel)=>({...value,view:{...value.view,rangeEditing:"general-v1"}}) as RichPresentationModel;
+ const doc=(selection:unknown)=>model([p("a","Before"),element("horizontal-rule","x"),element("page-break","pb"),p("b","After")],selection);
+ const dom=()=>surface('<p data-rich-text="a">Before</p><hr data-rich-block="x"><div data-rich-block="pb"></div><p data-rich-text="b">After</p>');
+ const range=(anchor:[string,string,string],focus:[string,string,string])=>[{kind:"setSelection",selection:{kind:"text",anchor:{block:anchor[0],offset:anchor[1],affinity:anchor[2]},focus:{block:focus[0],offset:focus[1],affinity:focus[2]}}}];
+ it("forward keys anchor at the text before and focus at the text after, covering every adjacent atom",()=>{
+  for(const key of ["ArrowRight","ArrowDown"])
+   expect(atomKeyCommands(dom(),general(doc({kind:"node",block:"x"})),key,true)).toEqual(range(["a","6","before"],["b","0","after"]));
+ });
+ it("backward keys anchor at the text after and focus at the text before",()=>{
+  for(const key of ["ArrowLeft","ArrowUp"])
+   expect(atomKeyCommands(dom(),general(doc({kind:"node",block:"pb"})),key,true)).toEqual(range(["b","0","after"],["a","6","before"]));
+ });
+ it("keeps the node selection without general ranges, or with no text on one side",()=>{
+  expect(atomKeyCommands(dom(),doc({kind:"node",block:"x"}),"ArrowRight",true)).toBeNull();
+  const edge=general(model([element("horizontal-rule","x"),p("b","After")],{kind:"node",block:"x"}));
+  expect(atomKeyCommands(surface('<hr data-rich-block="x"><p data-rich-text="b">After</p>'),edge,"ArrowRight",true)).toBeNull();
+ });
+});
+
+describe("documents holding only hidden tables",()=>{
+ const table=(block:string,tableId:string)=>element("table",block,[],{"breditor/table-id":tableId});
+ const withTables=(value:RichPresentationModel,tables:{id:string;hidden:boolean}[])=>({...value,view:{...value.view,tables}}) as RichPresentationModel;
+ it("are only those whose every root child is a hidden (or unmeasured) table",()=>{
+  expect(hiddenOnlyDocument(withTables(model([table("t","tt"),table("u","ut")]),[{id:"tt",hidden:true}]))).toBe(true);
+  expect(hiddenOnlyDocument(withTables(model([table("t","tt")]),[{id:"tt",hidden:false}]))).toBe(false);
+  expect(hiddenOnlyDocument(withTables(model([table("t","tt"),p("a","x")]),[{id:"tt",hidden:true}]))).toBe(false);
+  expect(hiddenOnlyDocument(withTables(model([]),[]))).toBe(false);
+ });
+ it("recover with one paragraph at the document end and the caret after its text",()=>{
+  const context={model:model([]),allocate:()=>"fresh"} as unknown as Parameters<typeof hiddenOnlyParagraph>[0];
+  const caret={block:"fresh",offset:"1",affinity:"before"};
+  expect(hiddenOnlyParagraph(context,"H")).toEqual([
+   {kind:"insertBlocks",data:{position:{parent:{kind:"document"},before:null},blocks:[{kind:"paragraph",block:"fresh",text:"H",formatsJson:"[]"}]}},
+   {kind:"setSelection",selection:{kind:"text",anchor:caret,focus:caret}}]);
  });
 });
