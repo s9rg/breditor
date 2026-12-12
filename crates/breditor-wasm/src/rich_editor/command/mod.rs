@@ -60,6 +60,7 @@ mod move_table_column;
 mod move_table_row;
 mod navigate_flow;
 mod navigate_grid;
+mod notes;
 mod outdent_list_items;
 mod outdent_task_items;
 mod page_break;
@@ -216,6 +217,9 @@ enum CommandTag {
     WrapHtmlBlock,
     UnwrapHtmlBlock,
     SetHtmlInline,
+    InsertNote,
+    RemoveNote,
+    ConvertNote,
     InsertEmbed,
     SetEmbed,
     DeleteEmbed,

@@ -158,6 +158,10 @@ impl BreditorRichProfile {
         if self.schema.supports_rich_html_comments() {
             value["htmlCommentVersion"] = serde_json::json!(1);
         }
+        // Rich V6 slice 18: rich footnotes and endnotes.
+        if self.schema.supports_rich_notes() {
+            value["noteVersion"] = serde_json::json!(1);
+        }
         // Rich V6 slice 17: General HTML Support.
         if self.schema.supports_rich_general_html() {
             value["generalHtmlVersion"] = serde_json::json!(1);

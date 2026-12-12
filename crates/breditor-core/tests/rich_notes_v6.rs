@@ -3,7 +3,7 @@
 //! derived numbering with dangling and unreferenced notes; the three commands are one history
 //! group each; V5 refuses all of it.
 #![cfg(feature = "experimental-rich-content")]
-#![allow(clippy::needless_pass_by_value, clippy::too_many_lines)]
+#![allow(clippy::needless_pass_by_value, clippy::too_many_lines, clippy::many_single_char_names)]
 #[path = "support/coverage_fixture.rs"]
 #[allow(dead_code)]
 mod fixture;
@@ -111,10 +111,9 @@ fn v6_admits_references_and_notes_and_v5_refuses_them() -> Result {
     )?;
     admit(&c, &root(vec![fixture::paragraph("p", "x"), notes(vec![])]))?;
     let refused = [
-        // Identity grammar, kind code, container identity, uniqueness.
+        // Identity grammar, kind code, uniqueness.
         root(vec![anchored("p", "x", "y", vec![reference("Bad", 1)])]),
         root(vec![anchored("p", "x", "y", vec![reference("a", 3)])]),
-        root(vec![fixture::paragraph("p", "x"), fixture::element("notes", "other", vec![])]),
         root(vec![
             fixture::paragraph("p", "x"),
             notes(vec![
@@ -242,6 +241,24 @@ fn the_three_commands_are_one_history_group_each() -> Result {
     let removed = encode(&c, a.state().document())?;
     assert_eq!(removed["children"][0]["children"][0]["text"], "One tw", "runs merge again");
     assert_eq!(removed["children"][1]["children"].as_array().ok_or("notes")?.len(), 1);
+    // Removing the last note removes the container.
+    let mut z = RichLocalSession::try_new(
+        c.clone(),
+        admit(&c, &start)?,
+        Some(caret("p", 0)?),
+        HistoryCapacity::default(),
+    )?;
+    z.insert_note(
+        &z.snapshot(),
+        &p,
+        offset(0)?,
+        offset(1)?,
+        RichNoteKind::Footnote,
+        "z",
+        body("zp")?,
+    )?;
+    z.remove_note(&z.snapshot(), "z")?;
+    assert_eq!(encode(&c, z.state().document())?, before);
     assert!(a.remove_note(&a.snapshot(), "a").is_err(), "missing");
     assert_eq!(a.undo_depth(), 4);
     a.undo(&a.snapshot())?;

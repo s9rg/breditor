@@ -3,10 +3,10 @@
 //! A note reference is the native inline format `breditor/note-reference` on one anchor
 //! grapheme (controls always anchor one), with a required `breditor/note-id` and
 //! `breditor/note-kind` (1 footnote, 2 endnote). Note bodies live in one trailing
-//! `breditor/notes` container at the document root, whose block identity is always
-//! [`RICH_NOTES_BLOCK_ID`] so that concurrent first notes converge on one container; it is
-//! created by the first `insertNote` and kept (possibly empty) afterwards. Its children are
-//! `breditor/note` blocks with a required, unique `note-id` and a `note-kind`.
+//! `breditor/notes` container at the document root. The first `insertNote` creates it (local
+//! owners name it [`RICH_NOTES_BLOCK_ID`]; the shared projection derives it from the root
+//! notes) and removing the last note removes it. Its children are `breditor/note` blocks with
+//! a required, unique `note-id` and a `note-kind`.
 //!
 //! Numbering is derived, never stored: footnotes and endnotes each count distinct notes in
 //! the order of their first reference. A reference whose note is missing is dangling; a note
@@ -31,7 +31,7 @@ pub const RICH_NOTE_KIND_PROPERTY: &str = "breditor/note-kind";
 pub const RICH_NOTES_KIND: &str = "breditor/notes";
 /// One note body kind.
 pub const RICH_NOTE_KIND: &str = "breditor/note";
-/// The fixed block identity of the notes container.
+/// The block identity local owners give a new notes container.
 pub const RICH_NOTES_BLOCK_ID: &str = "breditor-notes";
 /// Inclusive UTF-8 byte bound of one note identity.
 pub const RICH_NOTE_ID_MAX_BYTES: u32 = 64;
@@ -187,13 +187,6 @@ pub(crate) fn validate(element: &ElementNode) -> Result<(), &'static str> {
             note_of(element).map(|_| ()).ok_or("note needs an admitted note id and kind 1 or 2")
         }
         RICH_NOTES_KIND => {
-            let id = element
-                .properties()
-                .get(&name("breditor/block-id"))
-                .and_then(PropertyValue::as_string);
-            if id != Some(RICH_NOTES_BLOCK_ID) {
-                return Err("the notes container's block id is breditor-notes");
-            }
             let mut seen = BTreeSet::new();
             for child in element.children() {
                 let Some((id, _)) = child.as_element().and_then(note_of) else {
@@ -403,11 +396,17 @@ pub(crate) fn note_element(
     id: &str,
     kind: RichNoteKind,
     body: Vec<NodeRef>,
+    block: Option<&str>,
 ) -> Result<NodeRef, RichNoteError> {
     let element = super::drafts::element(
         "note",
         vec![
-            ("block-id", PropertyValue::from_string(format!("note-{id}"))),
+            (
+                "block-id",
+                PropertyValue::from_string(
+                    block.map_or_else(|| format!("note-{id}"), str::to_owned),
+                ),
+            ),
             ("note-id", PropertyValue::from_string(id)),
             ("note-kind", kind.value()),
         ],
@@ -435,8 +434,13 @@ pub(crate) fn with_note_kind(note: &NodeRef, kind: RichNoteKind) -> Result<NodeR
     ))
 }
 
-/// A root with `note` appended to its notes container, creating the container when absent.
-pub(crate) fn with_note(root: &NodeRef, note: NodeRef) -> Result<NodeRef, RichNoteError> {
+/// A root with `note` appended to its notes container, creating the container `container`
+/// when absent.
+pub(crate) fn with_note(
+    root: &NodeRef,
+    note: NodeRef,
+    container_id: &str,
+) -> Result<NodeRef, RichNoteError> {
     let element = root.as_element().ok_or(RichNoteError::Target)?;
     let mut children = element.children().to_vec();
     if let Some((index, container)) = notes_container(root) {
@@ -449,7 +453,7 @@ pub(crate) fn with_note(root: &NodeRef, note: NodeRef) -> Result<NodeRef, RichNo
         children.push(
             super::drafts::element(
                 "notes",
-                vec![("block-id", PropertyValue::from_string(RICH_NOTES_BLOCK_ID))],
+                vec![("block-id", PropertyValue::from_string(container_id))],
                 vec![note],
             )
             .map_err(|_| RichNoteError::Target)?,
@@ -458,8 +462,8 @@ pub(crate) fn with_note(root: &NodeRef, note: NodeRef) -> Result<NodeRef, RichNo
     Ok(NodeRef::element(element.try_with_children(children).map_err(|_| RichNoteError::Target)?))
 }
 
-/// A root whose note `id` is replaced by `map(note)` (`None` removes it). The container is
-/// kept even when it becomes empty.
+/// A root whose note `id` is replaced by `map(note)` (`None` removes it); a container left
+/// empty is removed.
 pub(crate) fn map_note(
     root: &NodeRef,
     id: &str,
@@ -484,8 +488,13 @@ pub(crate) fn map_note(
         }
     }
     let mut children = element.children().to_vec();
-    children[index] =
-        NodeRef::element(container.try_with_children(notes).map_err(|_| RichNoteError::Target)?);
+    if notes.is_empty() {
+        children.remove(index);
+    } else {
+        children[index] = NodeRef::element(
+            container.try_with_children(notes).map_err(|_| RichNoteError::Target)?,
+        );
+    }
     Ok(Some(NodeRef::element(
         element.try_with_children(children).map_err(|_| RichNoteError::Target)?,
     )))

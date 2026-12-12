@@ -26,6 +26,7 @@ pub struct InsertNote {
 }
 impl InsertNote {
     /// Capture one new note `id` of `kind` referenced from `start..end` of text block `block`.
+    /// A new notes container is named [`crate::rich_content::RICH_NOTES_BLOCK_ID`].
     /// # Errors
     /// An identity outside the note grammar or already used, an empty or invalid anchor and an
     /// empty body; final grammar, identity and limit checks run on apply.
@@ -37,6 +38,23 @@ impl InsertNote {
         kind: RichNoteKind,
         id: &str,
         body: Vec<RichBlockDraft>,
+    ) -> Result<Self, RichActionError> {
+        Self::capture_in(document, block, start, end, kind, id, body, None)
+    }
+    /// [`Self::capture`] with the note block identity `note` and the identity of a new
+    /// container (shared owners derive both).
+    /// # Errors
+    /// As [`Self::capture`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn capture_in(
+        document: &RichDocument,
+        block: &BlockId,
+        start: TextOffset,
+        end: TextOffset,
+        kind: RichNoteKind,
+        id: &str,
+        body: Vec<RichBlockDraft>,
+        identities: Option<(&BlockId, &BlockId)>,
     ) -> Result<Self, RichActionError> {
         let reference = RichNoteReference::try_new(id, kind)?;
         if has_note(document, id) {
@@ -60,8 +78,13 @@ impl InsertNote {
             id,
             kind,
             body.into_iter().map(RichBlockDraft::into_node).collect(),
+            identities.map(|(note, _)| note.as_str()),
         )?;
-        Ok(Self { patch: FlowPatch::replace_root(document, notes::with_note(&root, note)?) })
+        let container =
+            identities.map_or(crate::rich_content::RICH_NOTES_BLOCK_ID, |(_, c)| c.as_str());
+        Ok(Self {
+            patch: FlowPatch::replace_root(document, notes::with_note(&root, note, container)?),
+        })
     }
     /// Publish the reference and the note.
     /// # Errors
