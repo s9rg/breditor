@@ -1,7 +1,7 @@
-# Gap cursor: contract and design (draft for review)
+# Gap cursor: contract and design
 
-Status: design note, no code yet. The owner decided on 2026-12-12 that the
-editor gets a real gap cursor. It is a new selection kind, in the spirit of
+Status: design approved on 2026-12-12; no code yet. The owner decided on
+2026-12-12 that the editor gets a real gap cursor. It is a new selection kind, in the spirit of
 Tiptap's Gapcursor and CKEditor's widget type-around. This note fixes the native
 (Rust) contract first. TypeScript follows, and then one build slot for the Rust
 change.
@@ -137,11 +137,14 @@ place.
   parent's edge and an atom, selects that gap. The hit test runs in TS over
   rendered block boxes and only proposes a position; Rust admits it or refuses
   it.
-- **Type-around affordance.** This is optional and V1 should ship it. When an
-  atom is selected or hovered, small "Insert paragraph before" and "Insert
-  paragraph after" buttons appear at its top and bottom edges, as in CKEditor.
-  They run the existing `insertParagraphAdjacent`, are hidden from read-only
-  editors, and need two new locale keys.
+- **Type-around buttons (V1).** When an atom is selected or hovered, small
+  "Insert paragraph before" and "Insert paragraph after" buttons appear at its
+  top and bottom edges, as in CKEditor. They run the existing
+  `insertParagraphAdjacent`. They are keyboard-accessible: real `<button>`
+  elements, reachable by Tab while their atom is selected, with a visible focus
+  ring. Two new locale keys label them in all five locales. They are not
+  rendered in read-only editors, nor under restricted editing outside an
+  editable region.
 - **Announcements.** Landing on a gap announces "Between image and rule",
   "After table" or "Before image" through the existing live region. That adds
   new `ui_locale` keys in all five locales.
@@ -184,22 +187,25 @@ operations or the journal.
 
 - **Local checkpoints and session records.** `SelectionRecord` is closed and
   strict (`deny_unknown_fields`), so writing a new `gap` record would make the
-  checkpoint unreadable by older Wasm. Proposal: **encode a gap as the node
+  checkpoint unreadable by older Wasm. So **a gap is encoded as the node
   selection of its nearest atom** (the atom after it, else the atom before
-  it), and keep the exact gap only in live in-memory history. The checkpoint
-  format and its version do not change. Restoring an Undo that was saved
-  across a reload selects that atom instead of the gap.
+  it). The exact gap is kept only in live in-memory history, and the
+  checkpoint format and its version do not change. The one visible difference:
+  after a reload, an Undo or Redo whose saved selection was a gap selects that
+  atom instead of restoring the gap. Within one session, Undo and Redo restore
+  the gap exactly.
 - **Shared presence.** Presence packets are strict too, and older peers would
-  reject a new variant. Proposal: send a peer's gap as the same nearest-atom
-  node selection. Exact gap presence (a bar in the peer's colour) waits for a
+  reject a new variant. So a peer's gap is sent as the same nearest-atom node
+  selection. Exact gap presence (a bar in the peer's colour) waits for a
   later presence packet version.
 - **Capability.** Both owners expose `gap_cursor_version() === "1"`. The TS
   controllers enable gap handling only when it is present, so older Wasm keeps
   today's behaviour.
-- **Opt-in.** Proposal: on by default in `@breditor/editor` for structural rich
-  languages (2 and up), with `gapCursor: false` to opt out. Lower-level
-  `mountRichEditor` and `mountSharedEditor` default to off, because a gap
-  changes atom-to-atom arrow routes that hosts may depend on.
+- **Opt-in.** On by default in `@breditor/editor` for structural rich
+  languages (2 and up), with `gapCursor: false` to opt out. The lower-level
+  `mountRichEditor` and `mountSharedEditor` are opt-in (`gapCursor: true`),
+  because a gap changes atom-to-atom arrow routes that hosts may depend on.
+  The CHANGELOG entry states both defaults.
 
 ## Hidden-only flows
 
@@ -247,13 +253,16 @@ bar. The drop runs as a paste at that gap. This replaces the drop-only option
 Slice 1 needs the build slot. Slices 4 and 5 can be written against the
 contract first and switched on once the Wasm capability lands.
 
-## Open decisions for review
+## Decisions (2026-12-12)
 
-1. Should the checkpoint and presence downgrade to the nearest atom (proposed),
-   or should we bump the format versions now?
-2. Should gaps be on by default in `@breditor/editor` (proposed) and off at the
-   lower level?
-3. Ship the type-around buttons in V1 (proposed), or rely on keyboard and click
-   only?
-4. Should Backspace at a gap select the previous atom (proposed, ProseMirror
-   behaviour), or delete it?
+The four open questions were answered as proposed:
+
+1. Checkpoints and presence downgrade a gap to the nearest atom's node
+   selection, with no format bump. The reload Undo difference is documented
+   under "Formats and compatibility".
+2. On by default in `@breditor/editor`, opt-in for `mountRichEditor` and
+   `mountSharedEditor`. The CHANGELOG states it.
+3. The insert-paragraph-before/after buttons ship in V1. They are
+   keyboard-accessible, labelled in all five locales, and hidden when the
+   editor is read-only or the atom is outside a restricted editable region.
+4. Backspace at a gap selects the previous atom, and Delete selects the next.
