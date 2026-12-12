@@ -179,7 +179,7 @@ fn allows(protocol: super::super::protocol::Protocol, parent: Option<&str>, kind
     }
     if protocol.structural() {
         match parent {
-            Some("breditor/blockquote" | "breditor/task-item") => {
+            Some("breditor/blockquote" | "breditor/task-item" | "breditor/html-block") => {
                 return protocol.flow(kind);
             }
             Some("breditor/task-list") => return kind == "breditor/task-item",

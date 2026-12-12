@@ -86,6 +86,13 @@ impl BreditorRichEditor {
     pub fn html_comment_version(&self) -> String {
         if self.inner.context().schema().supports_rich_html_comments() { "1" } else { "0" }.into()
     }
+    /// String1 selects rich V6 General HTML Support (`setHtmlAttributes`, `wrapHtmlBlock`,
+    /// `unwrapHtmlBlock`, `setHtmlInline` and `setGeneralHtmlPolicy`); String0 means unsupported.
+    #[must_use]
+    #[wasm_bindgen(js_name=generalHtmlVersion)]
+    pub fn general_html_version(&self) -> String {
+        if self.inner.context().schema().supports_rich_general_html() { "1" } else { "0" }.into()
+    }
     /// String1 selects the rich V6 embeds (`insertEmbed`, `setEmbed`, `deleteEmbed`); String0
     /// means unsupported.
     #[must_use]

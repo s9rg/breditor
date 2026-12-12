@@ -57,6 +57,7 @@ const lossText:Readonly<Record<string,string>>=Object.freeze({
  "list-numbering":"List numbering normalized",
  "html-repaired":"Malformed HTML repaired",
  "markdown-feature":"Markdown feature converted",
+ "html-feature":"Stored HTML elements or attributes dropped",
  "resource-limit-attributes":"Attributes past the per-element limit removed",
  "resource-limit-attribute-bytes":"Oversized attribute values removed",
  "resource-limit-style-attributes":"Style attributes past the document limit removed",

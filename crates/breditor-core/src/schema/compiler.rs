@@ -651,7 +651,7 @@ fn canonicalize_child_constraint(element: &mut ElementSpec) -> Result<(), Schema
     if groups.is_empty() || groups.len() > MAX_CHILD_GROUPS {
         return Err(SchemaCompilerError::InvalidChildGroupCount { element: kind.clone() });
     }
-    // At most 8 * 16 alternatives. A bounded flat scan avoids allocating a
+    // At most 8 * 24 alternatives. A bounded flat scan avoids allocating a
     // separate search tree (and its Wasm code) for these tiny declarations.
     let mut seen = Vec::new();
     let mut total_minimum = 0_u32;

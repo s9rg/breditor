@@ -20,6 +20,7 @@ mod enable_typing_history;
 mod error;
 mod exit_code_block;
 mod flow_navigation;
+mod general_html_policy;
 mod general_range;
 mod inline_format_state;
 mod input_rules;

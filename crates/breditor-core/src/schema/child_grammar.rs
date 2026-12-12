@@ -8,7 +8,9 @@ use crate::{document::NodeRef, identity::QualifiedName};
 
 /// Compiler bounds, independent of document node/child/depth budgets.
 pub(super) const MAX_CHILD_GROUPS: usize = 8;
-pub(super) const MAX_CHILD_ALTERNATIVES: usize = 16;
+/// Rich V6 root and container flows list 17 block kinds (slices 15 and 17 each added one), so a
+/// group admits up to 24; `8 * 24` alternatives plus the root stay within the 256 element types.
+pub(super) const MAX_CHILD_ALTERNATIVES: usize = 24;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct ChildConstraint {

@@ -16,6 +16,7 @@ import {footnoteNoteId,footnoteRefId,footnoteUnits,hasFootnotes,type Footnote} f
 import {anchorUnits,bookmarkIdPrefix,hasBookmarkAnchor,internalLinkOf,isBookmarkName} from "./bookmark.js";
 import {emailStyle,emailTableAttributes} from "./html_email.js";
 import {embedAlignments,embedHtmlAdmitted,embedMaxStart,embedProviderUrl,embedStyleTokenAdmitted} from "./embed.js";
+import {carrierTag,hasHtmlInline,htmlBlockKind,htmlInlineFormat,htmlStackClose,isHtmlBlockName,isValidHtmlAttributes,mergeStartTag,obsoleteGeneralHtmlElements,stackAt} from "./general_html.js";
 export const subscriptFormat="breditor-inline/subscript",superscriptFormat="breditor-inline/superscript";
 /**
  * Subscript and superscript are mutually exclusive presentations. A stored run carrying both
@@ -66,17 +67,49 @@ export class HtmlExport {
   #visit():void{if(++this.#visited>limits.outputNodes)failLimit("outputNodes");}
   /** Opt-in footnotes: note texts in output order; each marker's number is its position + 1. */
   readonly notes:string[]=[];
+  /** V6 General HTML: `"drop"` removes every stored element and attribute (DOCX, ODT, email without the
+   * `general-html` feature), `"epub"` removes the obsolete elements; each removal reports `html-feature`. */
+  generalHtml:"keep"|"drop"|"epub"="keep";
+  #keepsElement(name:string):boolean{return this.generalHtml==="keep"||this.generalHtml==="epub"&&!obsoleteGeneralHtmlElements.has(name);}
   /** V6 inline anchor names already written: only a name's first stretch gets its `id`. */
   readonly #anchors=new Set<string>();
   inline(nodes:readonly Node[]):string{
     // V6 inline anchors: consecutive runs carrying one name are one `<span id="bm-…">`, for its first stretch only.
-    if(!hasBookmarkAnchor(nodes))return this.#commented(nodes);
+    if(!hasBookmarkAnchor(nodes))return this.#stacked(nodes);
     return anchorUnits(nodes).map(unit=>{
-      if(unit.kind==="nodes")return this.#commented(unit.nodes);
-      const inner=this.#commented(unit.runs);
+      if(unit.kind==="nodes")return this.#stacked(unit.nodes);
+      const inner=this.#stacked(unit.runs);
       if(!this.bookmarks||!isBookmarkName(unit.name)||this.#anchors.has(unit.name))return inner;
       this.#anchors.add(unit.name);return `<span id="${bookmarkIdPrefix}${a(unit.name)}">${inner}</span>`;
     }).join("");
+  }
+  #stacked(nodes:readonly Node[]):string{
+    // V6 General HTML: equal adjacent inline stacks are one element around their runs (Rust `inline`).
+    if(!hasHtmlInline(nodes))return this.#commented(nodes);
+    let out="",index=0;
+    while(index<nodes.length){
+      const stack=stackAt(nodes[index]!),group:Node[]=[];
+      while(index<nodes.length&&stackAt(nodes[index]!)===stack){
+        const node=nodes[index]!;
+        if(node.kind==="text"&&node.formats.some(f=>f.type===htmlInlineFormat)){
+          // An inadmissible stack is removed; its text stays.
+          if(stack===undefined)this.b.loss("removed-content");
+          group.push({...node,formats:node.formats.filter(f=>f.type!==htmlInlineFormat)});
+        }else group.push(node);
+        index++;
+      }
+      const inner=this.#commented(group);
+      if(stack===undefined){out+=inner;continue;}
+      const kept=this.#keptStack(stack);
+      out+=kept===""?inner:kept+inner+htmlStackClose(kept);
+    }
+    return out;
+  }
+  /** The part of a valid stack this output keeps (`html-feature` for each removed element). */
+  #keptStack(stack:string):string{
+    if(this.generalHtml==="keep")return stack;
+    const tags=stack.match(/<[^>]*>/gu)??[];
+    return tags.filter(tag=>{const name=/^<([a-z0-9-]+)/u.exec(tag)![1]!;if(this.#keepsElement(name))return true;this.b.loss("html-feature");return false;}).join("");
   }
   #commented(nodes:readonly Node[]):string{
     // Rich V6 inline HTML comments: each comment's anchor run, with the comment before or after it.
@@ -198,7 +231,7 @@ export class HtmlExport {
     if(depth>limits.depth)failLimit("depth");return nodes.map(node=>{
       this.#visit();if(node.kind==="text"){this.b.loss("block-structure");return t(node.text);}
       const list=isListContainer(node.type),body=()=>{if(list)this.#listDepth++;const ordered=this.#ordered;this.#ordered=node.type==="breditor/ordered-list";try{return this.blocks(node.children,depth+1);}finally{if(list)this.#listDepth--;this.#ordered=ordered;}};
-      switch(node.type){
+      const markup=(():string=>{switch(node.type){
         case "breditor/paragraph":return `<p${this.#anchor(node)}${this.#layout(node,"p",this.#compact?1:0)}>${this.inline(node.children)}</p>`;
         case "breditor/heading":{const rank=property(node,"level");if(typeof rank!=="number"||!Number.isInteger(rank)||rank<1||rank>6)fail("native-admission");
           // A document with a contents block gives every heading a navigation target.
@@ -207,6 +240,10 @@ export class HtmlExport {
         // V6: the document title is a marked level-1 heading of plain text.
         case "breditor/document-title":return `<h1 data-breditor-document-title${this.#style("h1")}>${this.inline(node.children)}</h1>`;
         case "breditor/blockquote":return `<blockquote${this.#style("blockquote")}>${body()}</blockquote>`;
+        // V6 slice 17: a General HTML block is its sealed element around its flow.
+        case htmlBlockKind:{const name=property(node,"html-name");if(!isHtmlBlockName(name))fail("native-admission");
+          if(!this.#keepsElement(name)){this.b.loss("html-feature");return body();}
+          return `<${name}>${body()}</${name}>`;}
         // V4 section: native disclosure; `open` only from the admitted `true` flag.
         case "breditor/details":{const open=property(node,"details-open");if(open!==undefined&&open!==true||node.children[0]?.kind!=="element"||node.children[0].type!=="breditor/details-summary")fail("native-admission");return `<details${open===true?" open":""}${this.#style("details")}>${body()}</details>`;}
         case "breditor/details-summary":{
@@ -256,8 +293,20 @@ export class HtmlExport {
         case "breditor/image":return this.#image(node,depth);
         case "breditor/table":return this.#table(node,depth);
         default:this.b.loss("unsupported-element");return body();
-      }
+      }})();
+      // V6 slice 17: a carrier's stored attributes join its own start tag.
+      const carrier=carrierTag(node);
+      return carrier?this.#generalAttributes(markup,carrier[0],carrier[1],node):markup;
     }).join("");
+  }
+  /** Merge a carrier's stored attribute list into its first start tag (Rust `general_attributes`). */
+  #generalAttributes(markup:string,tag:string,element:string,node:Element):string{
+    const stored=property(node,"html-attributes");if(stored===undefined)return markup;
+    if(typeof stored!=="string"||!isValidHtmlAttributes(element,stored))fail("native-admission");
+    if(this.generalHtml==="drop"||node.type===htmlBlockKind&&!this.#keepsElement(element)){this.b.loss("html-feature");return markup;}
+    const [merged,skipped]=mergeStartTag(markup,tag,stored);
+    for(let n=0;n<skipped;n++)this.b.loss("html-feature");
+    return merged;
   }
   imageUrl(node:Element):string|undefined {
     const prepared=this.preparedImage?.(imageBinding(node));if(prepared!==undefined)return prepared;
@@ -352,7 +401,10 @@ export class HtmlExport {
       if(merge){const partitions:string[]=[];for(let y=r;y<r+merge.rs;y++)for(let x=c;x<c+merge.cs;x++){const source=cells[y]![x]!;sources.push(source);partitions.push(`<div data-breditor-cell-partition="1" data-breditor-cell-row="${y-r}" data-breditor-cell-column="${x-c}" data-breditor-cell-header="${property(source,"header")===true?1:0}">${this.#compactly(()=>this.blocks(source.children,depth+1))}</div>`);}content=partitions.join("");}
       else{sources.push(cell);content=this.#compactly(()=>this.blocks(cell.children,depth+1));}
       const align=cellAlignment(sources);
-      return `<${tag}${merge?` rowspan="${merge.rs}" colspan="${merge.cs}"`:""}${this.#style(tag,align?[`text-align:${align}`]:[])}>${content}</${tag}>`;
+      const markup=`<${tag}${merge?` rowspan="${merge.rs}" colspan="${merge.cs}"`:""}${this.#style(tag,align?[`text-align:${align}`]:[])}>${content}</${tag}>`;
+      // V6 slice 17: the anchor cell's stored attributes; a covered source's are lost.
+      for(const source of sources)if(source!==cell&&property(source,"html-attributes")!==undefined)this.b.loss("html-feature");
+      return this.#generalAttributes(markup,tag,"td",cell);
     }).join("")}</tr>`).join("");
     const legacy=this.email?emailTableAttributes.map(([name,value])=>` ${name}="${value}"`).join(""):"";
     return `<table${legacy}${this.#style("table")}>${caption}<colgroup>${columns.map(c=>{if(!Number.isInteger(c.width)||c.width<32||c.width>4096)fail("native-admission");return `<col width="${c.width}">`;}).join("")}</colgroup><tbody>${body}</tbody></table>`;
@@ -391,9 +443,9 @@ const families=["","system-ui","sans-serif","serif","monospace"] as const;
 const emailFamilies=["","system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif","sans-serif","serif","monospace"] as const;
 /** Email body: block content with fixed inline decoration only; inline-only transfers become one paragraph. */
 export function exportEmailRoot(nodes:Node[],b:Budget,options:InterchangeOptions,kind:"text"|"flow"|"grid",bookmarks=false,
-  direction:"ltr"|"rtl"|"auto"="ltr"):string {
+  direction:"ltr"|"rtl"|"auto"="ltr",generalHtml=false):string {
   if(kind==="text")b.loss("block-structure");
-  const writer=new HtmlExport(b,options,bookmarks,undefined,true,direction);writer.contents=contentsHeadings(nodes);const result=writer.blocks(nodes)+writer.notesSection();
+  const writer=new HtmlExport(b,options,bookmarks,undefined,true,direction);writer.generalHtml=generalHtml?"keep":"drop";writer.contents=contentsHeadings(nodes);const result=writer.blocks(nodes)+writer.notesSection();
   if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
 }
 export function exportHtmlRoot(nodes:Node[],b:Budget,options:InterchangeOptions,kind:"text"|"flow"|"grid",bookmarks=false,

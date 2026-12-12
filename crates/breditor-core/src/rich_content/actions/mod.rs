@@ -70,6 +70,7 @@ mod set_details_open;
 mod set_document_title;
 mod set_embed;
 mod set_heading;
+mod set_html_attributes;
 mod set_html_comment_text;
 mod set_image_alt;
 mod set_image_caption;
@@ -94,10 +95,12 @@ pub(crate) mod text_patch;
 mod text_range_list;
 mod unwrap_blockquote;
 mod unwrap_details;
+mod unwrap_html_block;
 mod unwrap_list;
 mod unwrap_task_list;
 mod wrap_blockquote;
 mod wrap_details;
+mod wrap_html_block;
 mod wrap_list;
 mod wrap_task_list;
 
@@ -153,6 +156,7 @@ pub use set_details_open::SetDetailsOpen;
 pub use set_document_title::SetDocumentTitle;
 pub use set_embed::SetEmbed;
 pub use set_heading::SetHeading;
+pub use set_html_attributes::SetHtmlAttributes;
 pub use set_html_comment_text::SetHtmlCommentText;
 pub use set_image_alt::SetImageAlt;
 pub use set_image_caption::SetImageCaption;
@@ -170,10 +174,12 @@ pub use split_task_item::SplitTaskItem;
 pub use split_text_block::SplitTextBlock;
 pub use unwrap_blockquote::UnwrapBlockquote;
 pub use unwrap_details::UnwrapDetails;
+pub use unwrap_html_block::UnwrapHtmlBlock;
 pub use unwrap_list::UnwrapList;
 pub use unwrap_task_list::UnwrapTaskList;
 pub use wrap_blockquote::WrapBlockquote;
 pub use wrap_details::WrapDetails;
+pub use wrap_html_block::WrapHtmlBlock;
 pub use wrap_list::WrapList;
 pub use wrap_task_list::WrapTaskList;
 
@@ -205,6 +211,12 @@ pub enum RichAction {
     SetCodeLanguage(SetCodeLanguage),
     /// Rich V6 slice 16: replace one block HTML comment's comment data.
     SetHtmlCommentText(SetHtmlCommentText),
+    /// Rich V6 slice 17: replace or remove one carrier's General HTML attribute list.
+    SetHtmlAttributes(SetHtmlAttributes),
+    /// Rich V6 slice 17: wrap a sibling range in one General HTML block.
+    WrapHtmlBlock(WrapHtmlBlock),
+    /// Rich V6 slice 17: remove one General HTML block, keeping its flow.
+    UnwrapHtmlBlock(UnwrapHtmlBlock),
     /// Replace an existing V6 embed's stored fields.
     SetEmbed(SetEmbed),
     /// Replace one custom block's value (V6 slice 15).
@@ -377,6 +389,9 @@ impl RichAction {
             Self::SetBlockLayout(action) => action.apply(context, document),
             Self::SetCodeLanguage(action) => action.apply(context, document),
             Self::SetHtmlCommentText(action) => action.apply(context, document),
+            Self::SetHtmlAttributes(action) => action.apply(context, document),
+            Self::WrapHtmlBlock(action) => action.apply(context, document),
+            Self::UnwrapHtmlBlock(action) => action.apply(context, document),
             Self::SetEmbed(action) => action.apply(context, document),
             Self::SetCustomBlock(action) => action.apply(context, document),
             Self::SetTaskChecked(action) => action.apply(context, document),
@@ -525,6 +540,9 @@ pub enum RichActionError {
     /// Typed V6 HTML comment profile, target or comment data admission failed.
     #[error(transparent)]
     HtmlComment(#[from] super::RichHtmlCommentError),
+    /// Typed V6 General HTML profile, target, name, attribute, stack or host policy failure.
+    #[error(transparent)]
+    GeneralHtml(#[from] super::RichGeneralHtmlError),
     /// Typed V6 contents-block profile, target, placement or level admission failed.
     #[error(transparent)]
     TableOfContents(#[from] super::RichTableOfContentsError),

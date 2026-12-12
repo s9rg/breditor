@@ -332,7 +332,8 @@ fn parent(document: &RichDocument, parent: &RichFlowParent) -> Result<Option<Str
         RichFlowParent::ListItem(id)
         | RichFlowParent::TaskItem(id)
         | RichFlowParent::Blockquote(id)
-        | RichFlowParent::Details(id) => Some(id.as_str().into()),
+        | RichFlowParent::Details(id)
+        | RichFlowParent::HtmlBlock(id) => Some(id.as_str().into()),
         RichFlowParent::Cell(id) => {
             let node = document
                 .cell_path(id)

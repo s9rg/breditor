@@ -45,7 +45,7 @@ export function renderFlow(chapters:readonly Node[][],budget:Budget,bookmarks:bo
   let generatedIds=0;
   chapters.forEach((nodes,index)=>{
     // One writer per content document: the per-writer node bound applies to each document.
-    const file=fileName(index),writer=new HtmlExport(budget,{},bookmarks,imageHref);writer.dropComments=true;
+    const file=fileName(index),writer=new HtmlExport(budget,{},bookmarks,imageHref);writer.dropComments=true;writer.generalHtml="epub";
     const parts=nodes.map(node=>{
       let html=writer.blocks([node]);
       if(node.kind==="element"&&node.type==="breditor/heading"){

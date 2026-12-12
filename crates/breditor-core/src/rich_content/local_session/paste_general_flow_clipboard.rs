@@ -24,6 +24,7 @@ impl RichLocalSession {
     ) -> Result<RichLocalOutcome, RichLocalSessionError> {
         self.check(snapshot)?;
         self.require_writable()?;
+        self.require_general_html_admits(clipboard.document().document().root())?;
         let selection = RichSelection::try_new(&self.state.document, target.clone())?;
         let blocks = clipboard.flow_drafts(&self.context, allocator)?;
         let plan = RichGeneralFlowPastePlan::capture(

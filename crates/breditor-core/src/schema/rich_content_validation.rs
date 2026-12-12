@@ -69,6 +69,7 @@ impl ValidationState<'_> {
         self.validate_rich_bookmark(element, path);
         self.validate_rich_bookmark_anchors(element, path);
         self.validate_rich_html_comment(element, path);
+        self.validate_rich_general_html(element, path);
         self.validate_rich_atoms(element, path);
         if kind != "breditor/document"
             && let Ok(id) = ast_properties::string(element, "block-id")
@@ -129,6 +130,8 @@ impl ValidationState<'_> {
                 && crate::rich_content::html_comment::allows_property(kind, name))
             || (schema.supports_rich_embeds()
                 && crate::rich_content::embed::allows_property(kind, name))
+            || (schema.supports_rich_general_html()
+                && crate::rich_content::general_html::allows_property(kind, name))
             || (schema.supports_rich_custom_blocks()
                 && crate::rich_content::custom_block::allows_property(kind, name))
     }
@@ -152,6 +155,18 @@ impl ValidationState<'_> {
         if self.schema.supports_rich_custom_blocks()
             && crate::rich_content::custom_block::supports_kind(kind)
             && let Err(reason) = crate::rich_content::custom_block::validate(element)
+        {
+            self.rich_issue(ValidationCode::RichContentContract, path, reason);
+        }
+    }
+
+    /// V6 slice 17: sealed HTML block names, attribute lists and the HTML figure rule.
+    fn validate_rich_general_html(&mut self, element: &ElementNode, path: &NodePathCursor) {
+        use crate::rich_content::general_html;
+        let kind = element.kind().as_str();
+        if self.schema.supports_rich_general_html()
+            && (general_html::carries_attributes(kind))
+            && let Err(reason) = general_html::validate(element)
         {
             self.rich_issue(ValidationCode::RichContentContract, path, reason);
         }

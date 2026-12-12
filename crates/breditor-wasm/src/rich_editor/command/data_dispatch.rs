@@ -172,6 +172,12 @@ fn candidate_v4(
         CommandTag::InsertHtmlComment => super::html_comment::insert(owner, observation, input),
         CommandTag::SetHtmlCommentText => super::html_comment::set(owner, observation, input),
         CommandTag::DeleteHtmlComment => super::html_comment::delete(owner, observation, input),
+        CommandTag::SetHtmlAttributes => {
+            super::general_html::set_attributes(owner, observation, input)
+        }
+        CommandTag::WrapHtmlBlock => super::general_html::wrap(owner, observation, input),
+        CommandTag::UnwrapHtmlBlock => super::general_html::unwrap(owner, observation, input),
+        CommandTag::SetHtmlInline => super::general_html::set_inline(owner, observation, input),
         CommandTag::SetBookmark => super::bookmark::set(owner, observation, input),
         CommandTag::RenameBookmark => super::bookmark::rename(owner, observation, input),
         _ => Err(super::invalid()),

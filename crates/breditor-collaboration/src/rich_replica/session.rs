@@ -252,6 +252,8 @@ pub struct RichReplica {
     pub(super) read_only_revision: Option<String>,
     // Host restricted-editing policy; never replicated, journaled or checkpointed.
     pub(super) restricted: Option<Arc<breditor_core::rich_content::RichRestrictedPolicy>>,
+    // Host General HTML allowlist (V6 slice 17); empty by default, never replicated or journaled.
+    pub(super) general_html: Arc<breditor_core::rich_content::RichGeneralHtmlPolicy>,
     // Host custom block registry (V6 slice 15); gates authoring only, never replicated.
     pub(super) custom_blocks: Option<Arc<breditor_core::rich_content::RichCustomBlockRegistry>>,
 }
@@ -437,6 +439,7 @@ impl RichReplica {
             read_only: false,
             read_only_revision: None,
             restricted: None,
+            general_html: Arc::default(),
             custom_blocks: None,
         };
         owner.note_writer_window(&VersionVector::default(), true)?;
@@ -1114,6 +1117,7 @@ impl RichReplica {
         candidate.search_owner = Arc::clone(&self.search_owner);
         candidate.read_only_revision.clone_from(&self.read_only_revision);
         candidate.restricted.clone_from(&self.restricted);
+        candidate.general_html = Arc::clone(&self.general_html);
         candidate.custom_blocks.clone_from(&self.custom_blocks);
         Ok(candidate)
     }
@@ -1121,6 +1125,7 @@ impl RichReplica {
     /// Adopt a local candidate: under restricted editing it must not change protected content.
     pub(super) fn adopt(&mut self, mut candidate: Self) -> Result<(), Error> {
         self.require_restricted(&mut candidate)?;
+        self.require_general_html(&mut candidate)?;
         self.adopt_incoming(candidate)
     }
 

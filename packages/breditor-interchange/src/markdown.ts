@@ -1,4 +1,5 @@
 import {isSkipItem} from "./skip_item.js";
+import {holdsGeneralHtml} from "./general_html.js";
 import {htmlCommentKind,htmlCommentMarkup,isHtmlCommentText} from "./html_comment.js";
 import MarkdownIt,{type Token} from "markdown-it";
 import {Budget,bytes,fail,failLimit,limits,sourceWithinBudget} from "./budget.js";
@@ -440,6 +441,9 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
   const block=(n:Node,depth:number,flip=false):string=>{
     if(depth>limits.depth)failLimit("depth");if(n.kind!=="element")fail("native-admission");
     const fallback=()=>{b.loss("markdown-feature");const out=html.blocks([n],depth);if(contents)recordFallbackHeadings(n,out,githubHeadings);return htmlBlock(out);};
+    // V6 slice 17: Markdown has no attribute syntax, so a carrier with stored General HTML attributes (a list's
+    // items and a table's rows and cells included) is HTML (Rust `holds_general_html`).
+    if(holdsGeneralHtml(n))return fallback();
     // V6: Markdown has no title construct. The title is written as a leading level-1
     // heading (re-importing as a heading) with a `markdown-feature` notice.
     const title=n.type==="breditor/document-title";if(title)b.loss("markdown-feature");
