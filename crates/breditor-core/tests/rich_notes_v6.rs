@@ -428,3 +428,93 @@ fn copy_carries_referenced_notes_and_paste_reidentifies_colliding_ids() -> Resul
     assert_eq!(container["children"][1]["properties"]["breditor/note-id"], "g");
     Ok(())
 }
+
+/// Review fixes for the clipboard carry: the plain flavour leaves the notes out, restricted
+/// editing pastes references dangling instead of refusing, a merged table inside a note body
+/// needs the paste's merge stamp, and a paste only adds the notes its result references.
+#[test]
+fn carried_notes_stay_out_of_plain_text_restricted_pastes_and_unstamped_merges() -> Result {
+    use breditor_core::rich_content::{
+        CausalStamp, ChangeId, ReplicaId, RichClipboardFragment, RichRestrictedPolicy,
+        RichSelection,
+    };
+    let c = context(6)?;
+    let range = |block: &str, from: u64, to: u64| -> Result<RichSelectionKind> {
+        let point = |offset| {
+            Ok::<_, Box<dyn std::error::Error>>(RichTextPoint::new(
+                BlockId::try_new(block)?,
+                TextOffset::try_new(offset)?,
+                Affinity::After,
+            ))
+        };
+        Ok(RichSelectionKind::TextRange { anchor: point(from)?, focus: point(to)? })
+    };
+    // A note whose body quotes a table with one merge.
+    let mut table = fixture::root()["children"][2].clone();
+    table["children"][2]["children"][1]["children"] = json!([fixture::paragraph("p-2-1", "x")]);
+    let quote = fixture::element("blockquote", "nq", vec![fixture::paragraph("nqp", "Q"), table]);
+    let document = admit(
+        &c,
+        &root(vec![
+            anchored("p", "One ", "x", vec![reference("f", 1)]),
+            anchored("r", "Two ", "y", vec![reference("t", 1)]),
+            notes(vec![
+                note("f", 1, vec![fixture::paragraph("fp", "Body")]),
+                note("t", 1, vec![quote]),
+            ]),
+        ]),
+    )?;
+    let copy = |block: &str| -> Result<RichClipboardFragment> {
+        Ok(RichClipboardFragment::copy_selection(
+            &c,
+            &document,
+            &RichSelection::try_new(&document, range(block, 2, 5)?)?,
+        )?
+        .ok_or("payload")?)
+    };
+    let copied = copy("p")?;
+    // The plain flavour is the copied text alone.
+    assert_eq!(copied.plain_text()?, "e x");
+
+    // Restricted editing: the container is protected, so the paste lands without its note.
+    let other = admit(&c, &root(vec![fixture::paragraph("z", "Target")]))?;
+    let mut session = RichLocalSession::try_new(
+        c.clone(),
+        other.clone(),
+        Some(caret("z", 6)?),
+        HistoryCapacity::default(),
+    )?;
+    session.set_restricted_editing(
+        &session.snapshot(),
+        Some(RichRestrictedPolicy::try_new([BlockId::try_new("z")?])?),
+    )?;
+    let outcome = session.paste_general_inline_clipboard(
+        &session.snapshot(),
+        &caret("z", 6)?,
+        &copied,
+        &[],
+    )?;
+    assert_eq!(outcome, RichLocalOutcome::ContentCommitted);
+    let after = encode(&c, session.state().document())?;
+    assert_eq!(after["children"].as_array().ok_or("children")?.len(), 1);
+    assert_eq!(after["children"][0]["children"][1]["formats"][0], reference("f", 1));
+
+    // A merged table in a carried body: carried with the host stamp, left out without one.
+    let tabled = copy("r")?;
+    let stamp = CausalStamp::new(9, ChangeId::new(ReplicaId::try_new(7)?, 3));
+    let stamped = tabled.split_notes(&c, &other, Some(stamp))?;
+    assert_eq!(stamped.notes.len(), 1);
+    let unstamped = tabled.split_notes(&c, &other, None)?;
+    assert!(unstamped.notes.is_empty());
+    let mut session = RichLocalSession::try_new(
+        c.clone(),
+        other.clone(),
+        Some(caret("z", 6)?),
+        HistoryCapacity::default(),
+    )?;
+    session.paste_general_inline_clipboard(&session.snapshot(), &caret("z", 6)?, &tabled, &[])?;
+    let after = encode(&c, session.state().document())?;
+    assert_eq!(after["children"].as_array().ok_or("children")?.len(), 1);
+    assert_eq!(after["children"][0]["children"][1]["formats"][0], reference("t", 1));
+    Ok(())
+}

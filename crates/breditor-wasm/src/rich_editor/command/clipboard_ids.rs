@@ -23,6 +23,13 @@ pub(super) struct Allocator {
     stamp: CausalStamp,
 }
 impl Allocation {
+    /// The host's merge priority for this paste, for merges authored outside `allocator`.
+    pub(super) fn stamp(&self) -> Result<CausalStamp, BreditorError> {
+        Ok(CausalStamp::new(
+            self.lamport,
+            ChangeId::new(checked(ReplicaId::try_new(self.replica))?, self.counter),
+        ))
+    }
     pub(super) fn allocator(self) -> Result<Allocator, BreditorError> {
         checked(BlockId::try_new(&self.prefix))?;
         if self.prefix.len() > 90 {
