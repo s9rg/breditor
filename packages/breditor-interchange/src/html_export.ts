@@ -15,7 +15,7 @@ import {hasHtmlCommentAnchors,htmlCommentKind,htmlCommentMarkup,htmlCommentUnits
 import {footnoteNoteId,footnoteRefId,footnoteUnits,hasFootnotes,type Footnote} from "./footnote.js";
 import {bookmarkIdPrefix,internalLinkOf,isBookmarkName} from "./bookmark.js";
 import {emailStyle,emailTableAttributes} from "./html_email.js";
-import {embedMaxStart,embedProviderUrl} from "./embed.js";
+import {embedHtmlAdmitted,embedMaxStart,embedProviderUrl} from "./embed.js";
 export const subscriptFormat="breditor-inline/subscript",superscriptFormat="breditor-inline/superscript";
 /**
  * Subscript and superscript are mutually exclusive presentations. A stored run carrying both
@@ -305,8 +305,8 @@ export class HtmlExport {
       const source=string("source")??fail("native-admission");
       return `<pre${attributes}><code class="language-${kind==="math"?"latex":"mermaid"}">${t(source)}</code></pre>`;
     }
-    // The native owner admitted the snippet in the canonical sanitized subset.
-    if(kind==="html")return `<div${attributes}>${string("source")??fail("native-admission")}</div>`;
+    // The native owner admitted the snippet in the canonical sanitized subset; check it again before writing it.
+    if(kind==="html"){const source=string("source");if(source===undefined||!embedHtmlAdmitted(source))fail("native-admission");return `<div${attributes}>${source}</div>`;}
     return fail("native-admission");
   }
   #image(node:Element,depth:number):string {

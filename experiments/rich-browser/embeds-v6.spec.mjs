@@ -104,6 +104,27 @@ test("the HTML snippet control stores only the sanitized subset and renders it i
  expect(await page.evaluate(()=>window.t.errors)).toEqual([]);
 });
 
+test("the embed layout extension stores inert buttons and allow-listed styles, clipped to the embed",async({page})=>{
+ await page.evaluate(()=>{const t=window.t;t.core=t.open(t.profile);t.editor=t.mount(t.core,{embeds:{html:true}});t.editor.execute(t.select("lead",4));window.fired=0;window.submitted=0;document.addEventListener("submit",()=>window.submitted++,true);});
+ await page.locator('[data-rich-control="html-embed"] summary').click();
+ await page.locator('[data-rich-field="html-embed-source"]').fill(`<div style="Display:Flex; gap: 8px; position:fixed; top:0; z-index:99; background-color:url(https://evil.example/x); margin-top:-500px"><button type="button" onclick="window.fired++" formaction="https://evil.example/">Go</button><button type="submit">Send</button></div>`);
+ await page.locator('[data-rich-action="html-embed"]').click();
+ const source=await page.evaluate(()=>window.t.children(window.t.core)[1].properties["breditor/source"]);
+ expect(source).toBe('<div style="display:flex;gap:8px;top:0;margin-top:-500px"><button type="button">Go</button>Send</div>');
+ const embed=page.locator(".breditor-embed");
+ const rendered=await embed.evaluate(element=>{const body=element.querySelector(".breditor-embed-html"),div=body.querySelector("div"),button=body.querySelector("button");
+  const box=body.getBoundingClientRect(),style=getComputedStyle(div);
+  return {display:style.display,position:style.position,contain:getComputedStyle(body).contain,tab:button.tabIndex,type:button.type,handlers:body.querySelectorAll("[onclick],[formaction]").length,inside:element.contains(document.elementFromPoint(box.left+2,box.top+2))||box.height===0};});
+ expect(rendered).toMatchObject({display:"flex",position:"static",tab:-1,type:"button",handlers:0});
+ expect(rendered.contain).toContain("paint");
+ await embed.locator("button").click({force:true});
+ expect(await page.evaluate(()=>({fired:window.fired,submitted:window.submitted}))).toEqual({fired:0,submitted:0});
+ // The native owner refuses a forged stored style or button outside the extension.
+ const forged=await page.evaluate(()=>["<div style=\"position:fixed\">x</div>","<button type=\"submit\">x</button>","<div style=\"color:url(x)\">x</div>"].map(source=>{try{window.t.core.execute({kind:"insertEmbed",data:{position:{parent:{kind:"document"},before:null},block:`bad${source.length}`,fields:{"embed-kind":"html",source}}});return false;}catch{return true;}}));
+ expect(forged).toEqual([true,true,true]);
+ expect(await page.evaluate(()=>window.t.errors)).toEqual([]);
+});
+
 test("inline math shows its source as one unit and the caret never stops inside it",async({page})=>{
  await page.evaluate(()=>{const t=window.t;t.core=t.open(t.profile,[t.paragraph("m",t.runs(["Area "],["\\pi r^2",[t.math("\\pi r^2")]],[" ok"]))]);t.editor=t.mount(t.core);});
  const math=page.locator(".breditor-inline-math");
