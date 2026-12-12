@@ -6,6 +6,9 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- The new inline-formatting cases (Highlight, Clear formatting, native formatRemove,
+  Ctrl/Cmd+\\) pass in shared editors in Firefox and WebKit, not only Chromium.
+  [Clear inline formatting](docs/CLEAR_INLINE_FORMATTING.md)
 - Upgrading an original-range shared store to `rangeEditing: "general-v1"` is
   documented with its error codes and an exact rollback, and an installed
   regression covers an aborted first write in rich languages 1 to 6 and all three
