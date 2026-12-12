@@ -139,6 +139,10 @@ impl BreditorRichProfile {
         if self.schema.supports_rich_inline_bookmarks() {
             value["inlineBookmarkVersion"] = serde_json::json!(1);
         }
+        // Rich V6 slice 4: table and cell presentation.
+        if self.schema.supports_rich_table_presentation() {
+            value["tablePresentationVersion"] = serde_json::json!(1);
+        }
         // Rich V6 slice 3: skip-level list items.
         if self.schema.supports_rich_skip_items() {
             value["skipItemVersion"] = serde_json::json!(1);

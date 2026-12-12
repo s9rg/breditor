@@ -70,7 +70,7 @@ commands and report its interchange values as losses, as they do today.
 | 1 | List markers | list-properties / `bullet-marker-styles`, `advanced-numbering-and-item-overrides` | implemented (local, shared, interchange) |
 | 2 | Stored legal numbering | list-structure-advanced / `stored-legal-multilevel-numbering` (and list-properties) | implemented (local, shared, interchange) |
 | 3 | Skip-level list items | list-structure-advanced / `skip-level-list-items` | implemented (local, shared, interchange) |
-| 4 | Table and cell presentation | advanced-tables / `table-and-cell-style-controls`, `table-caption-edit-and-placement` | |
+| 4 | Table and cell presentation | advanced-tables / `table-and-cell-style-controls`, `table-caption-edit-and-placement` | implemented (local, shared, interchange, static rendering); shared row/column insertion does not copy presentation yet |
 | 5 | Layout and nested tables | advanced-tables / `layout-table-presentation` | |
 | 6 | Image layout and hotlinked images | advanced-images / `image-inline-break-and-wrap-layouts`, reference images | |
 | 7 | Per-run text direction | localization-and-bidi / `text-part-language-and-direction` | |
@@ -193,6 +193,54 @@ RGB values or lengths are stored.
   `w:shd`, `w:tcMar`, `w:tblBorders`, `w:tblW`). Markdown falls back to the
   HTML table.
 
+Implemented:
+
+- Stored codes (1-based, in token order): `cell-vertical-align` 1 top, 2
+  middle, 3 bottom; `cell-fill` and `table-background` 1–8 gray, brown,
+  orange, yellow, green, blue, purple, red; `cell-padding` 1 compact, 2
+  normal, 3 relaxed; `caption-side` 1 top, 2 bottom; `table-border` 1 none,
+  2 light, 3 normal, 4 strong; `table-width` 1 auto, 2 full. V6 moves
+  `breditor/table` and `breditor/table-cell` to rule revision 2.
+- Intents: `{kind:"setTableCellPresentation",data:{verticalAlign?,fill?,padding?}}`
+  and `{kind:"setTablePresentation",data:{captionSide?,border?,background?,width?}}`.
+  A token sets, `null` clears, an absent key keeps; unknown keys, the other
+  target's keys and unknown tokens are refused before Rust and again by the
+  native decoder (512-byte cap). Cell coverage is the native grid, or the one
+  cell enclosing a text selection; table coverage is a grid, a text selection
+  inside one table (its caption included) or a selected table node.
+- `tablePresentationState()` (`tablePresentationStateJson` natively, shared
+  `table_presentation_state_json`) returns each field as a token, `null` or
+  `"mixed"` per covered group, with `null` for an uncovered group.
+- Default tokens (top, normal padding, bottom caption, normal border, auto
+  width) export nothing, so storing a default never changes exported HTML.
+  Exported values: `vertical-align`, `background-color` with the token's
+  light value, `padding:2px 4px` / `8px 12px`, `border:none` /
+  `1px solid #c8ccd0` / `2px solid #24292f`, `width:100%` and
+  `caption-side:top`. Email output adds `valign`/`bgcolor`.
+- Import keeps exact exported values silently and maps other fills to the
+  nearest token (CIEDE2000 against the light values; white, or a colour
+  nearer white than every token, is no fill). Anything else reports
+  `table-cell-style`; other paddings and borders are approximated
+  (`style-approximation`). DOCX does not carry the caption side: the caption
+  paragraph stays above the table, as before.
+- With General HTML (slice 17): when the owner has table presentation, a
+  cell's or table's presentation CSS that maps exactly to a token
+  (`vertical-align`, an exported `padding` or `border`, `background-color`,
+  `caption-side`) becomes the token and is not also kept in
+  `html-attributes`; any other value (`padding:5px`, a dashed border) stays
+  General HTML's, exactly, and presentation leaves it alone. Export writes the
+  presentation declarations first and the stored attributes after them in one
+  `style`; a stored declaration of a property the native style already sets
+  is dropped and reported (`html-feature`), so the token always shows (goldens
+  `v6-table-presentation-general-html`, `v6-table-presentation-stored-overlap`).
+- Known gap: shared row and column insertion do not copy the neighbour's
+  presentation yet (local insertion does), so a row inserted in a shared room
+  starts with default presentation.
+- Capability: `supports_rich_table_presentation()`, descriptor
+  `tablePresentationVersion: 1` (local and shared), JavaScript
+  `supportsTablePresentation()`, interchange owners'
+  `supportsTablePresentation()`.
+
 ### 5. Layout and nested tables
 
 - `breditor/table-role` on a table: 1 data (the default) or 2 layout. A layout
@@ -292,7 +340,9 @@ Implemented:
   `"inline": [names]` only when a document has any, so V4 output stays
   byte-exact.
 - `setBookmarkAnchor {name}` marks the selection (one selection-format change,
-  one Undo step); `{name: null}` unmarks it. Marking with a block bookmark's
+  one Undo step); `{name: null}` unmarks it. Shared V6 editors have the same
+  command (`set_bookmark_anchor`, JavaScript `setBookmarkAnchor(name)`), and the
+  shared bookmark index carries the same optional `inline` list. Marking with a block bookmark's
   name is refused. `renameBookmark` renames an anchor on every stretch and
   retargets every `#from` link in the same group, locally and in shared rooms;
   the block-scoped `setBookmark` refuses an inline name.
@@ -305,7 +355,8 @@ Implemented:
 - Interchange: HTML writes `<span id="bm-name">` around the first stretch only
   (Rust and TypeScript byte-identical: `v6-inline-bookmark` goldens); Markdown
   keeps a block with an anchor as HTML; a V6 importer turns `<span id>` inside
-  a block into an anchor (a name already taken stays text). DOCX writes
+  a block into an anchor (only the exporter's `bm-` ids; a name already taken
+  stays text). DOCX writes
   `w:bookmarkStart` / `w:bookmarkEnd` around the first stretch, and a V6
   importer turns a range covering only part of a paragraph into an anchor
   (a whole-paragraph range stays a block bookmark, as before).
@@ -1508,7 +1559,10 @@ shared commands and fields of slices 1 and 2.
 | Slice 7 | Rust `RichTextDirection`, `supports_rich_text_direction()`, `RichLocalSession::set_text_direction`, codec `decode_rich_text_direction_command`; Wasm `textDirectionVersion()`, descriptor `textDirectionVersion: 1`, `setTextDirection`; shared `set_text_direction`, `text_direction_version()`; JavaScript `supportsTextDirection()`, `richTextDirectionRecipeV6`, `textDirectionControl`; browser policy `safeTextDirectionV1`; interchange `dir` (HTML) and `w:rtl` (DOCX) |
 | Slice 7 tests | Rust `crates/breditor-core/tests/rich_text_direction_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_text_direction.rs` (and its research mirror); vitest `text_direction_v6.test.ts` (rich-content, interchange); the `v6-text-direction` export golden; Playwright `experiments/rich-browser/text-direction-v6.spec.mjs` and `experiments/shared-browser/v6-text-direction.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 9 tests | Rust `crates/breditor-core/tests/rich_editable_ranges_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_editable_ranges.rs` (and its research mirror); vitest `editable_range_v6.test.ts` (interchange); the `v6-editable-range` and `v6-editable-range-merged` export goldens; vitest `static_editable_range.test.ts`; Playwright `experiments/rich-browser/editable-ranges-v6.spec.mjs` (Chromium, Firefox, WebKit) |
+| Slice 4 | Rust `RichPresentationField`, `RichPresentationPatch`, `table_presentation_state`, `presentation_css`, `supports_rich_table_presentation()`, action `SetTablePresentation` (`covered_cells`, `covered_table`, `capture_cells`, `capture_table`), codec `decode_rich_table_presentation_command`; Wasm `tablePresentationVersion()`, descriptor `tablePresentationVersion: 1`, `setTableCellPresentation`, `setTablePresentation`, `tablePresentationStateJson`; shared `set_table_cell_presentation`, `set_table_presentation`, `table_presentation_state_json`, `table_presentation_version()`; JavaScript `supportsTablePresentation()`, `tablePresentationState()`, `tablePresentationToolbarControls` (**Cell**, **Table** in `createRichToolbarV6`), `richTablePresentationStyles`; static `<style data-breditor-table-presentation>` |
+| Slice 4 tests | Rust `crates/breditor-core/tests/rich_table_presentation_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_table_presentation.rs` (and its research mirror); vitest `table_presentation_v6.test.ts` (rich-content, interchange), `static_table_presentation.test.ts` (editor); the `v6-table-presentation` export goldens; Playwright `experiments/rich-browser/table-presentation-v6.spec.mjs` |
 | Slice 8 | Rust `RICH_BOOKMARK_ANCHOR_FORMAT`, `RICH_BOOKMARK_ANCHOR_NAME_PROPERTY`, `supports_rich_inline_bookmarks()`, `RichBookmarkEntry::is_inline`, `RichBookmarkIndex::entry`, `RichLocalSession::set_bookmark_anchor`, codec `decode_rich_bookmark_anchor_command`; Wasm `inlineBookmarkVersion()`, descriptor `inlineBookmarkVersion: 1`, `setBookmarkAnchor`; shared `inline_bookmark_version()`, `rename_bookmark` over anchors; JavaScript `supportsInlineBookmarks()`, `encodeBookmarkAnchorIntent`, `anchorOf`, `richBookmarkAnchorFormat` |
+| Slice 8 | Rust `RICH_BOOKMARK_ANCHOR_FORMAT`, `RICH_BOOKMARK_ANCHOR_NAME_PROPERTY`, `supports_rich_inline_bookmarks()`, `RichBookmarkEntry::is_inline`, `RichBookmarkIndex::entry`, `RichLocalSession::set_bookmark_anchor`, codec `decode_rich_bookmark_anchor_command`; Wasm `inlineBookmarkVersion()`, descriptor `inlineBookmarkVersion: 1`, `setBookmarkAnchor`; shared `inline_bookmark_version()`, `set_bookmark_anchor`, `rename_bookmark` over anchors, `inline` in `bookmark_index_json`; JavaScript `supportsInlineBookmarks()`, `encodeBookmarkAnchorIntent`, `anchorOf`, `richBookmarkAnchorFormat` |
 | Slice 8 tests | Rust `crates/breditor-core/tests/rich_bookmark_anchors_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_bookmark_anchors.rs` (and its research mirror); vitest `inline_bookmark_v6.test.ts` (interchange), `static_inline_bookmark.test.ts` (editor); the `v6-inline-bookmark` export goldens; Playwright `experiments/rich-browser/inline-bookmarks-v6.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 3 tests | Rust `crates/breditor-core/tests/rich_skip_items_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_skip_items.rs` (and its research mirror); vitest `skip_items_v6.test.ts` (interchange); the `v6-skip-items` export golden; Playwright `experiments/rich-browser/skip-items-v6.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 11 | Rust `RICH_TABLE_OF_CONTENTS_KIND`, `table_of_contents_entries`, `supports_rich_table_of_contents()`, `RichLocalSession::insert_table_of_contents` / `delete_table_of_contents`; Wasm `insertTableOfContents`, `deleteTableOfContents`, `tableOfContentsVersion()`; shared `insert_table_of_contents`, `delete_table_of_contents`, `table_of_contents_version()`; JavaScript `supportsTableOfContents()`, `tableOfContentsToolbarControls`, `tableOfContentsEntries`, `createTableOfContentsElement`; interchange `nav` (HTML), `TOC` field (DOCX) |

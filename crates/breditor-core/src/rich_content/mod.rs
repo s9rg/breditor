@@ -76,6 +76,7 @@ mod table_draft;
 mod table_geometry;
 pub(crate) mod table_of_contents;
 mod table_paste_draft;
+pub(crate) mod table_presentation;
 pub(crate) mod text_direction;
 pub(crate) mod text_language;
 mod writing_tools;
@@ -282,6 +283,11 @@ pub use table_of_contents::{
     table_of_contents_entries,
 };
 pub use table_paste_draft::{TableCellPasteDraft, TablePasteDraft, TablePasteMerge};
+pub use table_presentation::{
+    RICH_PRESENTATION_PALETTE, RICH_PRESENTATION_PALETTE_LIGHT, RichPresentationField,
+    RichPresentationPatch, RichPresentationValue, RichTablePresentationError,
+    RichTablePresentationState, presentation_css, table_presentation_state,
+};
 pub use text_direction::{
     RICH_TEXT_DIRECTION_FORMAT, RICH_TEXT_DIRECTION_PROPERTY, RichTextDirection,
     RichTextDirectionError,

@@ -27,6 +27,7 @@ import {encodeBlockLayoutPatch} from "@breditor/experimental-rich-content/render
 import {isRichHtmlCommentText} from "@breditor/experimental-rich-content/rendering";
 import {isRichRubyDeclaration,isRichFootnoteDeclaration} from "@breditor/experimental-rich-content/rendering";
 import {encodeCaseChangeIntent} from "@breditor/experimental-rich-content/rendering";
+import {encodeCellPresentationIntent,encodeTablePresentationIntent,parseTablePresentationState,type RichCellPresentationIntent,type RichTablePresentationIntent,type RichTablePresentationState} from "@breditor/experimental-rich-content/rendering";
 import {sharedStructureRequestV4} from "./structure_v4.js";
 import type {RichSearchQuery,RichSearchReplacement,RichInputRuleOutcome,RichInputRuleId,RichTypographyOptions} from "@breditor/experimental-rich-content";
 import {SharedSearchResults,nativeSearchResults} from "./search_results.js";
@@ -827,6 +828,16 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  /** Rich V6 inline editable exceptions (`breditor/editable-range`, restricted policy `ranges`). */
  /** Rich V6 inline bookmarks (`breditor/bookmark-anchor`; rename rewrites every stretch). */
  supportsInlineBookmarks():boolean{return this.richLanguageVersion()===6&&this.#live().inline_bookmark_version?.()==="1";}
+ /** Rich V6 slice 4: table and cell presentation (`setTableCellPresentation`, `setTablePresentation`). */
+ supportsTablePresentation():boolean{const raw=this.#live();return this.richLanguageVersion()===6&&raw.table_presentation_version?.()==="1"&&typeof raw.set_table_cell_presentation==="function"&&typeof raw.set_table_presentation==="function"&&typeof raw.table_presentation_state_json==="function";}
+ /** Native presentation state under the selection: each value a token, `null` or `"mixed"`; a `null` group is not covered. */
+ tablePresentationState():RichTablePresentationState{if(!this.supportsTablePresentation())throw new SharedEditorError("table_presentation_unavailable","Use an explicitly selected native shared V6 owner");return parseTablePresentationState(this.#live().table_presentation_state_json!(this.#observation));}
+ /** Set (token) or clear (`null`) the presentation of the covered cells in one Undo step; absent keys are kept. */
+ setTableCellPresentation(data:RichCellPresentationIntent,revision?:string):boolean{const input=JSON.stringify(encodeCellPresentationIntent(data));return this.#run("local",(raw,o)=>{if(!this.supportsTablePresentation())throw new SharedEditorError("table_presentation_unavailable","Use an explicitly selected native shared V6 owner");return raw.set_table_cell_presentation!(o,input);},revision);}
+ /** Set (token) or clear (`null`) the covered table's presentation in one Undo step; absent keys are kept. */
+ setTablePresentation(data:RichTablePresentationIntent,revision?:string):boolean{const input=JSON.stringify(encodeTablePresentationIntent(data));return this.#run("local",(raw,o)=>{if(!this.supportsTablePresentation())throw new SharedEditorError("table_presentation_unavailable","Use an explicitly selected native shared V6 owner");return raw.set_table_presentation!(o,input);},revision);}
+ /** Mark (`name`) or unmark (`null`) the selection as a rich V6 inline bookmark in one Undo step; a block bookmark's name is refused. */
+ setBookmarkAnchor(name:string|null,revision?:string):boolean{if(name!==null&&typeof name!=="string")throw new SharedEditorError("bookmark_anchor_input","Bookmark anchor name must be a string or null");const input=JSON.stringify({name});return this.#run("local",(raw,o)=>{if(!this.supportsInlineBookmarks()||typeof raw.set_bookmark_anchor!=="function"||!this.supportsSelectionFormatting())throw new SharedEditorError("bookmark_anchor_unavailable","Use an explicitly selected native shared V6 owner");return raw.set_bookmark_anchor!(o,input);},revision);}
  supportsEditableRanges():boolean{return this.richLanguageVersion()===6&&this.#live().editable_range_version?.()==="1";}
  /** Rich V6 skip-level list items (`indent_list_items` with `skip_item`). */
  supportsSkipItems():boolean{return this.richLanguageVersion()===6&&this.#live().skip_item_version?.()==="1";}

@@ -19,6 +19,7 @@ import {anchorNameOf,bookmarkAnchorFormat,bookmarkProperty,internalLinkOf,isBook
 import {sniffImage,type SniffedImage} from "./image.js";
 import {embedFallbackText} from "../embed.js";
 import {relType,type AbstractKind,type NumAbstract,type NumInstance} from "./parts.js";
+import {docxCellPresentation,docxTablePresentation} from "../table_presentation.js";
 import type {ContentsCollector} from "./contents.js";
 
 /** Reused interchange codes plus DOCX-specific ones (`image-format`, `mention-entity`, and
@@ -262,11 +263,18 @@ export class DocxWriter {
       piece.formats=piece.formats.filter(f=>f.type!==bookmarkAnchorFormat);return name;
     });
     const anchorOpen=new Map<number,string>(),anchorClose=new Map<number,number>();
+    // Only written pieces (non-empty text after the CRLF pass) carry a marker, so each start has its end.
+    const written=(i:number)=>!pieces[i]!.pageBreak&&pieces[i]!.text!=="";
+    // A stretch is consecutive pieces of one name (a page break ends it); its first *written* piece opens it,
+    // so empty leading pieces never hide the stretch.
+    let stretch:string|undefined,started=false;
     for(let i=0;i<pieces.length;i++){
-      const name=anchors[i];if(name===undefined||pieces[i]!.pageBreak||(i>0&&anchors[i-1]===name&&!pieces[i-1]!.pageBreak))continue;
+      const name=anchors[i];if(name===undefined||pieces[i]!.pageBreak){stretch=undefined;continue;}
+      if(name!==stretch){stretch=name;started=false;}
+      if(!written(i)||started)continue;started=true;
       if(this.#writtenBookmarks.has(name))continue;
       this.#writtenBookmarks.add(name);if(name.length>40||name.includes("-"))this.losses.add("style-approximation");
-      let end=i;while(end+1<pieces.length&&anchors[end+1]===name&&!pieces[end+1]!.pageBreak)end++;
+      let end=i;for(let j=i+1;j<pieces.length&&anchors[j]===name&&!pieces[j]!.pageBreak;j++)if(written(j))end=j;
       const id=this.#bookmarkId++;anchorOpen.set(i,`<w:bookmarkStart w:id="${id}" w:name="${escAttr(name)}"/>`);anchorClose.set(end,id);
     }
     const opened=(i:number):string=>anchorOpen.get(i)??"",closed=(i:number):string=>{const id=anchorClose.get(i);return id===undefined?"":`<w:bookmarkEnd w:id="${id}"/>`;};
@@ -571,14 +579,15 @@ export class DocxWriter {
     const empty=(cell:JsonElement)=>cell.children.every(c=>isRecord(c)&&c["kind"]==="element"&&c["type"]==="breditor/paragraph"&&textOf(c as unknown as JsonElement)==="");
     const finish=(xml:string)=>xml.endsWith("</w:p>")?xml:`${xml}<w:p/>`;
     const span=(c:number,cs:number)=>columns.slice(c,c+cs).reduce((s,col)=>s+col.width*twipsPerPixel,0);
-    const tcPr=(c:number,cs:number,vMerge:""|"restart"|"continue",shade:boolean)=>`<w:tcPr><w:tcW w:w="${span(c,cs)}" w:type="dxa"/>${cs>1?`<w:gridSpan w:val="${cs}"/>`:""}${vMerge==="restart"?'<w:vMerge w:val="restart"/>':vMerge==="continue"?"<w:vMerge/>":""}${shade?'<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>':""}</w:tcPr>`;
+    // V6 slice 4: a stored fill replaces the header shade; padding and vertical alignment follow in schema order.
+    const tcPr=(c:number,cs:number,vMerge:""|"restart"|"continue",shade:boolean,cell?:JsonElement)=>{const look=cell?docxCellPresentation(cell as unknown as import("../wire.js").Element):{};return `<w:tcPr><w:tcW w:w="${span(c,cs)}" w:type="dxa"/>${cs>1?`<w:gridSpan w:val="${cs}"/>`:""}${vMerge==="restart"?'<w:vMerge w:val="restart"/>':vMerge==="continue"?"<w:vMerge/>":""}${look.shd??(shade?'<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>':"")}${look.tcMar??""}${look.vAlign??""}</w:tcPr>`;};
     let body="";
     for(let r=0;r<rows.length;r++){
       let tr=r<headerRows?"<w:trPr><w:tblHeader/></w:trPr>":"";
       for(let c=0;c<columns.length;c++){
         const m=occupied.get(`${r}:${c}`);
         if(m&&m.c!==c)continue;
-        if(m&&m.r!==r){tr+=`<w:tc>${tcPr(c,m.cs,"continue",false)}<w:p/></w:tc>`;continue;}
+        if(m&&m.r!==r){tr+=`<w:tc>${tcPr(c,m.cs,"continue",false,cells[m.r]![m.c])}<w:p/></w:tc>`;continue;}
         const cell=cells[r]![c]!,isHeader=header(cell);
         if(isHeader&&r>=headerRows)this.losses.add("style-approximation");
         let content=this.blocks(cell.children,cellCtx,depth+3);
@@ -589,13 +598,14 @@ export class DocxWriter {
             if(!empty(covered)){this.losses.add("table-geometry");content+=this.blocks(covered.children,cellCtx,depth+3);}
           }
         }
-        tr+=`<w:tc>${tcPr(c,m?.cs??1,m&&m.rs>1?"restart":"",isHeader)}${finish(content)}</w:tc>`;
+        tr+=`<w:tc>${tcPr(c,m?.cs??1,m&&m.rs>1?"restart":"",isHeader,cell)}${finish(content)}</w:tc>`;
       }
       body+=`<w:tr>${tr}</w:tr>`;
     }
     const indent=720*(Math.min(ctx.listLevel,maxWordListLevel)+1)+720*ctx.quote,width=columns.reduce((s,c)=>s+c.width*twipsPerPixel,0);
-    const border=(side:string)=>`<w:${side} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`;
-    const tblPr=`<w:tblPr><w:tblW w:w="${width}" w:type="dxa"/>${indent?`<w:tblInd w:w="${indent}" w:type="dxa"/>`:""}<w:tblBorders>${["top","left","bottom","right","insideH","insideV"].map(border).join("")}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>`;
+    const look=docxTablePresentation(node as unknown as import("../wire.js").Element);
+    const border=look.border??((side:string)=>`<w:${side} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`);
+    const tblPr=`<w:tblPr>${look.full?'<w:tblW w:w="5000" w:type="pct"/>':`<w:tblW w:w="${width}" w:type="dxa"/>`}${indent?`<w:tblInd w:w="${indent}" w:type="dxa"/>`:""}<w:tblBorders>${["top","left","bottom","right","insideH","insideV"].map(border).join("")}</w:tblBorders>${look.shd??""}<w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>`;
     const grid=`<w:tblGrid>${columns.map(c=>`<w:gridCol w:w="${c.width*twipsPerPixel}"/>`).join("")}</w:tblGrid>`;
     return captionXml+this.#emit(`<w:tbl>${tblPr}${grid}${body}</w:tbl>`);
   }

@@ -23,6 +23,7 @@ pub(super) const fn handles(command: &Command) -> bool {
         command,
         Command::SetListNumbering(_)
             | Command::SetBulletStyle(_)
+            | Command::SetTablePresentation(_)
             | Command::SetListItemValue(_)
             | Command::SetBookmark(_)
             | Command::RenameBookmark(_)
@@ -47,6 +48,12 @@ pub(super) fn validate(
         }
         Command::SetListItemValue(value) if protocol.list_markers() => {
             (&value.item, &["breditor/list-item"])
+        }
+        Command::SetTablePresentation(value) if protocol.list_markers() => {
+            (&value.block, &["breditor/table", "breditor/table-cell"])
+        }
+        Command::SetTablePresentation(_) => {
+            return Err(Error::Contract("shared table presentation requires model 16"));
         }
         Command::SetBulletStyle(_) | Command::SetListItemValue(_) => {
             return Err(Error::Contract("shared list marker requires model 16"));
@@ -165,7 +172,7 @@ impl RichReplica {
     }
 
     /// `{"bookmarks":[{name,block}],"links":[{block,target}],"brokenLinks":[{block,target}]}`
-    /// in document order from the current admitted projection (local `bookmarkIndexJson`).
+    /// (plus `"inline":[names]` when V6 inline anchors exist) in document order from the current admitted projection (local `bookmarkIndexJson`).
     /// # Errors
     /// Stale/foreign observations and non-V4 owners are rejected.
     pub fn bookmark_index_json(&self, observation: &SharedObservation) -> Result<String, Error> {
@@ -177,13 +184,24 @@ impl RichReplica {
             RichBookmarkIndex::read(&super::paragraphs::context(&self.codec), &self.document)
                 .map_err(|_| Error::Contract("shared bookmark index"))?;
         let link = |link: &breditor_core::rich_content::RichInternalLink| json!({"block": link.block().as_str(), "target": link.target().as_str()});
-        Ok(json!({
+        let mut value = json!({
             "bookmarks": index.bookmarks().iter().map(|entry| json!({
                 "name": entry.name().as_str(), "block": entry.block().as_str(),
             })).collect::<Vec<_>>(),
             "links": index.links().iter().map(link).collect::<Vec<_>>(),
             "brokenLinks": index.broken_links().into_iter().map(link).collect::<Vec<_>>(),
-        })
-        .to_string())
+        });
+        // Rich V6 inline anchors (first stretch of each name), only when present, so V4/V5
+        // output stays byte-exact (as the local `bookmarkIndexJson`).
+        let inline = index
+            .bookmarks()
+            .iter()
+            .filter(|entry| entry.is_inline())
+            .map(|entry| entry.name().as_str())
+            .collect::<Vec<_>>();
+        if !inline.is_empty() {
+            value["inline"] = json!(inline);
+        }
+        Ok(value.to_string())
     }
 }
