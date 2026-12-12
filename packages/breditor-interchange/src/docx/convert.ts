@@ -264,8 +264,13 @@ export class DocxWriter {
     const anchorOpen=new Map<number,string>(),anchorClose=new Map<number,number>();
     // Only written pieces (non-empty text after the CRLF pass) carry a marker, so each start has its end.
     const written=(i:number)=>!pieces[i]!.pageBreak&&pieces[i]!.text!=="";
+    // A stretch is consecutive pieces of one name (a page break ends it); its first *written* piece opens it,
+    // so empty leading pieces never hide the stretch.
+    let stretch:string|undefined,started=false;
     for(let i=0;i<pieces.length;i++){
-      const name=anchors[i];if(name===undefined||!written(i)||(i>0&&anchors[i-1]===name&&!pieces[i-1]!.pageBreak))continue;
+      const name=anchors[i];if(name===undefined||pieces[i]!.pageBreak){stretch=undefined;continue;}
+      if(name!==stretch){stretch=name;started=false;}
+      if(!written(i)||started)continue;started=true;
       if(this.#writtenBookmarks.has(name))continue;
       this.#writtenBookmarks.add(name);if(name.length>40||name.includes("-"))this.losses.add("style-approximation");
       let end=i;for(let j=i+1;j<pieces.length&&anchors[j]===name&&!pieces[j]!.pageBreak;j++)if(written(j))end=j;

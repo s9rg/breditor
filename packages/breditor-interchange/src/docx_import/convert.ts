@@ -268,8 +268,10 @@ export class DocxConverter {
     this.#inline(elements(p).filter(c=>!isEl(c,W,"pPr")),{link:undefined,paragraphRPr,hyperlink:false},pieces);
     const bookmarks=this.#pendingBookmarks;this.#pendingBookmarks=[];
     const anchors=this.#inlineMarks(pieces,bookmarks);
-    // Anchors reserve their names only where their pieces reach a non-code text block.
+    // Anchors reserve their names only where their pieces reach a non-code text block; elsewhere
+    // (code, or a suppressed paragraph) the name stays a block bookmark candidate, as before V6.
     if(semanticRole!=="code"&&semanticRole!=="breditor-code"&&!((wasSuppressed||this.#suppressed)&&!this.#produced))this.#inlineAnchors.push(...anchors);
+    else bookmarks.push(...anchors.map(anchor=>anchor.raw));
     if((wasSuppressed||this.#suppressed)&&!this.#produced){this.#pendingBookmarks=bookmarks.filter(n=>!n.startsWith("_Toc"));return[];}
     const layout=this.#layout(props,list,semanticRole==="quote");
     const isCode=semanticRole==="code"||semanticRole==="breditor-code";
@@ -368,7 +370,8 @@ export class DocxConverter {
           if(this.options.capabilities.inlineBookmarks&&id!==undefined&&!name.startsWith("_")&&this.#rubyDepth===0){this.#openMarks.set(id,{name,start:this.#boundary(out)});continue;}
           this.#pendingBookmarks.push(name);continue;
         }
-        case "bookmarkEnd":{const id=wAttr(node,"id"),open=id===undefined?undefined:this.#openMarks.get(id);if(open&&id!==undefined){this.#openMarks.delete(id);this.#closedMarks.push({...open,end:this.#boundary(out)});}continue;}
+        // Inside a ruby base the piece indices are the base's: the range stays open (a block candidate).
+        case "bookmarkEnd":{const id=wAttr(node,"id"),open=id===undefined||this.#rubyDepth>0?undefined:this.#openMarks.get(id);if(open&&id!==undefined){this.#openMarks.delete(id);this.#closedMarks.push({...open,end:this.#boundary(out)});}continue;}
         case "commentRangeStart":{const id=wAttr(node,"id");if(id!==undefined)this.#comments.add(id);continue;}
         case "proofErr":case "permStart":case "permEnd":case "commentRangeEnd":case "moveFromRangeStart":case "moveFromRangeEnd":case "moveToRangeStart":case "moveToRangeEnd":
         case "customXmlInsRangeStart":case "customXmlInsRangeEnd":case "customXmlDelRangeStart":case "customXmlDelRangeEnd":case "customXmlPr":case "smartTagPr":case "sdtPr":case "sdtEndPr":continue;

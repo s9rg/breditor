@@ -3,7 +3,7 @@ import {createRichInterchange,type InterchangeOwner} from "../src/index.js";
 import {exportDocx} from "../src/docx.js";
 import {importDocx} from "../src/docx_import.js";
 import {unzip} from "./docx_support.js";
-import {rootOf,stagingOwner} from "./docx_import_support.js";
+import {docx,para as wp,rootOf,run as wr,stagingOwner} from "./docx_import_support.js";
 
 /** Rich V6 inline bookmarks (`breditor/bookmark-anchor`) through HTML, Markdown and DOCX. Parser-unit staging
  * owners; native admission is covered by the Rust tests. */
@@ -77,5 +77,28 @@ describe("rich V6 inline bookmarks: DOCX",()=>{
   // An older owner makes the partial range a block bookmark (the V4 behaviour).
   const old=rootOf(await importDocx(stagingOwner().owner,word.value));
   expect(old.children[0].properties["breditor/bookmark"]).toBe("terms");
+ });
+});
+
+describe("rich V6 inline bookmarks: DOCX edges",()=>{
+ const inlineOwner=()=>{const staged=stagingOwner();(staged.owner as {supportsInlineBookmarks?:()=>boolean}).supportsInlineBookmarks=()=>true;return staged.owner;};
+ it("opens the bookmark at the first written piece when an empty piece leads the stretch",()=>{
+  const lead={kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"d"},children:[para("p",[t("See "),t("",anchor("terms")),t("clause",anchor("terms"))])]};
+  const word=exportDocx(JSON.stringify({format:"breditor/document",formatVersion:2,root:lead}));
+  if(!word.ok)throw Error(word.error);
+  const xml=new TextDecoder().decode(unzip(word.value).find(file=>file.name==="word/document.xml")!.data);
+  expect(xml).toMatch(/<w:bookmarkStart w:id="\d+" w:name="terms"\/><w:r>.*?clause.*?<\/w:r><w:bookmarkEnd w:id="\d+"\/>/u);
+ });
+ it("a range ending inside a ruby base stays a block bookmark",async()=>{
+  const body=wp(`<w:bookmarkStart w:id="1" w:name="x"/>${wr("ab")}<w:r><w:ruby><w:rubyPr/><w:rt><w:r><w:t>k</w:t></w:r></w:rt><w:rubyBase>${wr("c")}<w:bookmarkEnd w:id="1"/>${wr("d")}</w:rubyBase></w:ruby></w:r>${wr("ef")}`);
+  const back=rootOf(await importDocx(inlineOwner(),docx({body})));
+  expect(JSON.stringify(back)).not.toContain("breditor/bookmark-anchor");
+  expect(back.children[0].properties["breditor/bookmark"]).toBe("x");
+ });
+ it("a partial range in a code paragraph stays a block bookmark",async()=>{
+  const body=wp(`${wr("a")}<w:bookmarkStart w:id="1" w:name="snippet"/>${wr("b")}<w:bookmarkEnd w:id="1"/>${wr("c")}`,'<w:pStyle w:val="BreditorCodeBlock"/>');
+  const back=rootOf(await importDocx(inlineOwner(),docx({body})));
+  expect(back.children[0].type).toBe("breditor/code-block");
+  expect(back.children[0].properties["breditor/bookmark"]).toBe("snippet");
  });
 });
