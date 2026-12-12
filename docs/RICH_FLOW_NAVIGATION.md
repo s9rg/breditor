@@ -136,7 +136,9 @@ entering its caption or cells, so F2 provides the keyboard route inside:
   that image or table again and announces it like an arrow key does. The whole
   text selection must be inside one image or table; the nearest one wins, so
   an image inside a cell is selected before its table. Other selections keep
-  Esc native, and a widget that has already handled Esc keeps it.
+  Esc native, and a widget that has already handled Esc keeps it. A visible
+  selection toolbar or floating block menu closes on Esc first (it listens in
+  the capture phase), and the next Esc leaves the caption or cell.
 - **Without F2.** Mac laptops need Fn for F2, so the same move is also the
   `edit-inside` control ("Edit caption or cells"). It is in the flow navigation
   controls of every structural toolbar, the shell's Edit menu and the default

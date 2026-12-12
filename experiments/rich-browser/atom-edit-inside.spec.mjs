@@ -45,3 +45,15 @@ test("F2 and Escape leave other selections alone, and the Edit caption or cells 
  await expect(button).toBeDisabled();
  expect(await errors(page)).toEqual([]);
 });
+test("Escape first closes a visible selection toolbar in a cell; the next Escape selects the table",async({page})=>{
+ await mountAtoms(page,["p:a:Before","table:t","p:b:After"]);
+ await page.evaluate(async()=>{const api=await import("/rich.js");window.atoms.toolbar=api.mountRichSelectionToolbar(window.atoms.editor);});
+ await focusAt(page,caret("t-r1a-p",0));
+ for(let i=0;i<3;i++)await page.keyboard.press("Shift+ArrowRight");
+ const hidden=()=>page.evaluate(()=>window.atoms.toolbar.element.hidden);
+ await expect.poll(hidden).toBe(false);
+ expect(await press(page,["Escape"])).toEqual(["t-r1a-p:0-t-r1a-p:3"]);
+ expect(await hidden()).toBe(true);
+ expect(await press(page,["Escape"])).toEqual(["node:t"]);
+ expect(await errors(page)).toEqual([]);
+});

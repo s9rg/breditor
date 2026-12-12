@@ -383,8 +383,13 @@ export function mountRichFloatingMenu(host:RichContextUiHost,options:RichFloatin
   surface.addEventListener("keydown",event=>{
    if(event.isComposing||composing)return;
    if(event.altKey&&event.key==="F10"&&visible){const item=first();if(item){event.preventDefault();itemOf(item).focus({preventScroll:true});}}
-   else if(event.key==="Escape"&&visible&&!event.defaultPrevented)dismiss();
   },{signal});
+  // Escape closes a visible toolbar before the editor sees the key (capture), so the editor's own Escape (leaving an
+  // image caption or table cell) waits for the next press.
+  surface.addEventListener("keydown",event=>{
+   if(event.key!=="Escape"||event.isComposing||composing||!visible||event.defaultPrevented)return;
+   event.preventDefault();dismiss();
+  },{signal,capture:true});
   element.addEventListener("keydown",event=>{if(event.isComposing||event.defaultPrevented)return;if(event.key==="Escape"){event.preventDefault();dismiss();return;}if(richChromeIsRtl(element))rove(event,views,"ArrowLeft","ArrowRight");else rove(event,views,"ArrowRight","ArrowLeft");},{signal});
   // Background presses never move focus out of the text; control widgets own their own pointer policy.
   element.addEventListener("pointerdown",event=>{if(event.target===element)event.preventDefault();},{signal});
