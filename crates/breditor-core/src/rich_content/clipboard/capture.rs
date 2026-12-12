@@ -26,6 +26,16 @@ impl RichClipboardFragment {
         document: &RichDocument,
         selection: &RichSelection,
     ) -> Result<Option<Self>, RichClipboardError> {
+        // V6 slice 18: a copy carries the notes its references name.
+        Self::copied_selection(context, document, selection)?
+            .map(|fragment| fragment.carrying_notes(context, document))
+            .transpose()
+    }
+    fn copied_selection(
+        context: &EditorContext,
+        document: &RichDocument,
+        selection: &RichSelection,
+    ) -> Result<Option<Self>, RichClipboardError> {
         let resolved = selection.resolve(document)?;
         match (selection.kind(), resolved) {
             (RichSelectionKind::Document, _) => {
@@ -73,7 +83,7 @@ impl RichClipboardFragment {
             .iter()
             .map(|node| semantic_table::normalize(document, node))
             .collect::<Result<Vec<_>, _>>()?;
-        Self::from_nodes(context, RichClipboardKind::Flow, nodes)
+        Self::from_nodes(context, RichClipboardKind::Flow, nodes)?.carrying_notes(context, document)
     }
 }
 

@@ -283,6 +283,23 @@ impl CompiledSchema {
         matches!(self.rich_content_revision(), Some(6))
     }
 
+    /// Whether this exact language admits table and cell presentation (rich V6 slice 4):
+    /// closed vertical alignment, fill and padding tokens on cells and caption side, border,
+    /// background and width tokens on tables.
+    #[cfg(feature = "experimental-rich-content")]
+    #[must_use]
+    pub const fn supports_rich_table_presentation(&self) -> bool {
+        matches!(self.rich_content_revision(), Some(6))
+    }
+
+    /// Whether this exact language admits layout and nested tables (rich V6 slice 5): the
+    /// `table-role` property (data or layout) and tables inside table cells, two deep.
+    #[cfg(feature = "experimental-rich-content")]
+    #[must_use]
+    pub const fn supports_rich_layout_tables(&self) -> bool {
+        matches!(self.rich_content_revision(), Some(6))
+    }
+
     /// Whether this exact language admits inline bookmark anchors (rich V6): the
     /// `breditor/bookmark-anchor` format, a bookmark on characters inside a text block.
     #[cfg(feature = "experimental-rich-content")]
@@ -346,6 +363,13 @@ impl CompiledSchema {
     #[cfg(feature = "experimental-rich-content")]
     #[must_use]
     pub const fn supports_rich_general_html(&self) -> bool {
+        matches!(self.rich_content_revision(), Some(6))
+    }
+
+    /// Whether this exact language admits rich footnotes and endnotes (rich V6 slice 18).
+    #[cfg(feature = "experimental-rich-content")]
+    #[must_use]
+    pub const fn supports_rich_notes(&self) -> bool {
         matches!(self.rich_content_revision(), Some(6))
     }
 

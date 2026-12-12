@@ -55,6 +55,8 @@ mod split_list_item;
 mod split_list_item_block;
 mod split_task_item;
 mod split_text_block;
+mod table_presentation;
+mod table_role;
 mod unwrap_blockquote;
 mod unwrap_list;
 mod unwrap_task_list;
@@ -76,6 +78,7 @@ mod set_custom_block;
 mod html_comment;
 // Shared rich language V6 slice 17 (General HTML Support).
 mod general_html;
+mod notes;
 mod set_embed;
 mod table_caption_v4;
 mod unwrap_details;
@@ -118,6 +121,7 @@ use loro::LoroDoc;
 pub use merge_cells::MergeCells;
 pub use move_block::{MoveBlock, MoveBlockError};
 pub use move_column::MoveColumn;
+pub use notes::{ConvertNote, InsertNote, RemoveNote};
 pub use outdent_list_items::OutdentListItems;
 pub use outdent_task_items::OutdentTaskItems;
 pub use paste_blocks::PasteBlocks;
@@ -153,6 +157,8 @@ pub use split_list_item_block::SplitListItemBlock;
 pub use split_task_item::SplitTaskItem;
 pub use split_text_block::SplitTextBlock;
 pub use table_caption_v4::{AddTableCaption, RemoveTableCaption};
+pub use table_presentation::SetTablePresentation;
+pub use table_role::SetTableRole;
 pub use unwrap_blockquote::UnwrapBlockquote;
 pub use unwrap_details::UnwrapDetails;
 pub use unwrap_list::UnwrapList;
@@ -329,6 +335,10 @@ pub enum Command {
     SetListNumbering(SetListNumbering),
     /// V5: set or clear one bullet list's stored marker (owned field).
     SetBulletStyle(SetBulletStyle),
+    /// V6: set or clear presentation tokens on one table or table cell (owned fields).
+    SetTablePresentation(SetTablePresentation),
+    /// V6: set one table's data or layout role (owned field; layout clears header cells).
+    SetTableRole(SetTableRole),
     /// V5: set or clear one list item's explicit ordinal (owned field).
     SetListItemValue(SetListItemValue),
     /// V4: set, replace or clear one text block's bookmark (owned field; links untouched).
@@ -359,6 +369,12 @@ pub enum Command {
     UnwrapHtmlBlock(UnwrapHtmlBlock),
     /// Rich V6 slice 17: replace or remove a carrier's attribute list.
     SetHtmlAttributes(SetHtmlAttributes),
+    /// Rich V6 slice 18: create one note and its reference.
+    InsertNote(InsertNote),
+    /// Rich V6 slice 18: remove one note and its references.
+    RemoveNote(RemoveNote),
+    /// Rich V6 slice 18: switch one note between footnote and endnote.
+    ConvertNote(ConvertNote),
     /// Rich V6 slice 16: delete one block HTML comment.
     DeleteHtmlComment(DeleteHtmlComment),
     /// Rich V6 slice 12: insert one embed at a flow position.
@@ -530,6 +546,8 @@ impl Command {
             Self::SetImageLink(value) => value.prepare(doc, codec, document)?,
             Self::SetListNumbering(value) => value.prepare(doc)?,
             Self::SetBulletStyle(value) => value.prepare(doc)?,
+            Self::SetTablePresentation(value) => value.prepare(doc)?,
+            Self::SetTableRole(value) => value.prepare(doc)?,
             Self::SetListItemValue(value) => value.prepare(doc)?,
             Self::SetBookmark(value) => value.prepare(doc)?,
             Self::RenameBookmark(value) => value.prepare(doc, codec, document)?,
@@ -545,6 +563,9 @@ impl Command {
             Self::WrapHtmlBlock(value) => value.prepare(doc)?,
             Self::UnwrapHtmlBlock(value) => value.prepare(doc, lowering)?,
             Self::SetHtmlAttributes(value) => value.prepare(doc)?,
+            Self::InsertNote(value) => value.prepare(doc)?,
+            Self::RemoveNote(value) => value.prepare(doc, codec, document)?,
+            Self::ConvertNote(value) => value.prepare(doc, codec, document)?,
             Self::DeleteHtmlComment(value) => value.prepare(doc)?,
             Self::InsertEmbed(value) => value.prepare(doc)?,
             Self::SetEmbed(value) => value.prepare(doc)?,
@@ -647,6 +668,8 @@ impl Command {
             Self::SetImageLink(value) => value.apply(doc, stamp),
             Self::SetListNumbering(value) => value.apply(doc, codec, document, stamp),
             Self::SetBulletStyle(value) => value.apply(doc, codec, document, stamp),
+            Self::SetTablePresentation(value) => value.apply(doc, codec, document, stamp),
+            Self::SetTableRole(value) => value.apply(doc, codec, document, stamp),
             Self::SetListItemValue(value) => value.apply(doc, codec, document, stamp),
             Self::SetBookmark(value) => value.apply(doc, codec, document, stamp),
             Self::RenameBookmark(value) => value.apply(doc, codec, document, stamp, ordinal),
@@ -662,6 +685,9 @@ impl Command {
             Self::WrapHtmlBlock(value) => value.apply(doc, codec, document, stamp),
             Self::UnwrapHtmlBlock(value) => value.apply(doc, codec, document, stamp, lowering),
             Self::SetHtmlAttributes(value) => value.apply(doc, codec, document, stamp),
+            Self::InsertNote(value) => value.apply(doc, codec, document, stamp, ordinal),
+            Self::RemoveNote(value) => value.apply(doc, codec, document, stamp, ordinal),
+            Self::ConvertNote(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::DeleteHtmlComment(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::InsertEmbed(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::SetEmbed(value) => value.apply(doc, codec, document, stamp),

@@ -165,6 +165,20 @@ All of these are exported from `@breditor/experimental-rich-content`:
 `@breditor/collaboration` exports `insertSharedImageFromUrl` and
 `sharedImageUrlControl`.
 
+### Pasting an OS image over a selected image
+
+Copy keeps writing Breditor JSON and HTML only (no `image/png`), like other
+editors. On paste, one image file (a file from the OS, or a bare `image/png`
+clipboard item; a browser's "Copy image" also writes HTML, and the file wins
+here) while a whole image is selected calls the editor option `onImageFile`:
+`(file, image, revision)` locally, `(file, block, revision)` shared. Hosts
+answer with `replaceImageFile(editor, store, file, image)` or
+`replaceSharedImageFile(core, store, file, block, revision)`, which admit the
+file through the same asset store and policy as insertion and run
+`replaceImage`/`replace_image`: one Undo step that keeps the alt text, size
+and caption. Without `onImageFile`, with several files, or for a drop, the file
+is inserted through `onFiles` as before.
+
 ## Content Security Policy
 
 Your loader fetches the image, so the image origins (or your proxy) go in

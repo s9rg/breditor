@@ -1625,6 +1625,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - registerSharedReviewObserver
 - registerSharedReviewWriter
 - registerSharedSuggestionObserver
+- replaceSharedImageFile
 - requireSharedSlashItems
 - resolveSharedBlockMove
 - resolveSharedBlockRangeMove
@@ -1846,6 +1847,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - StaticDocumentError
 - StaticImageState
 - StaticMergeConflictReason
+- StaticNoteLabel
 - StaticRenderLimits
 - StaticRenderOptions
 - StaticRenderReport
@@ -1871,6 +1873,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - staticInlineRecipesV4
 - staticMentionFormatV4
 - staticMentionFormatV6
+- staticNoteReferenceFormatV6
 - staticRubyFormatV1
 - staticSafeHref
 - staticSurfaceClass
@@ -6047,6 +6050,28 @@ type RichCommand = {
     };
 }
  | {
+    kind: "insertNote";
+    data: {
+        block: string;
+        start: number;
+        end: number;
+        kind: 1 | 2;
+        id: string;
+        body: readonly FlowDraft[];
+    };
+} | {
+    kind: "removeNote";
+    data: {
+        id: string;
+    };
+} | {
+    kind: "convertNote";
+    data: {
+        id: string;
+        kind: 1 | 2;
+    };
+}
+ | {
     kind: "insertEmbed";
     data: {
         position: FlowPosition;
@@ -6426,6 +6451,15 @@ type RichCommand = {
 } | {
     kind: "setBookmarkAnchor";
     data: import("<package>").RichBookmarkAnchorIntent;
+} | {
+    kind: "setTableCellPresentation";
+    data: import("<package>").RichCellPresentationIntent;
+} | {
+    kind: "setTablePresentation";
+    data: import("<package>").RichTablePresentationIntent;
+} | {
+    kind: "setTableRole";
+    data: import("<package>").RichTableRoleIntent;
 }
  | {
     kind: "insertMention";
@@ -6746,6 +6780,10 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsMentionKinds?(): boolean;
     supportsEditableRanges?(): boolean;
     supportsInlineBookmarks?(): boolean;
+    supportsTablePresentation?(): boolean;
+    supportsLayoutTables?(): boolean;
+    tableRoleState?(): import("<package>").RichTableRole | null;
+    tablePresentationState?(): import("<package>").RichTablePresentationState;
     supportsSkipItems?(): boolean;
     supportsDocumentTitle?(): boolean;
     documentTitle?(): string | null;
@@ -6762,6 +6800,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsGeneralHtml?(): boolean;
     generalHtmlPolicy?(): import("<package>").RichGeneralHtmlPolicy | null;
     setGeneralHtmlPolicy?(policy: import("<package>").RichGeneralHtmlPolicy | null): boolean;
+    supportsNotes?(): boolean;
     supportsWhiteboards?(): boolean;
     supportsEmbeds?(): boolean;
     supportsInlineMath?(): boolean;
@@ -9153,6 +9192,17 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly customBlockUnavailable: string;
     readonly htmlCommentLabel: string;
     readonly htmlBlockLabel: string;
+    readonly notesLabel: string;
+    readonly notesFootnotes: string;
+    readonly notesEndnotes: string;
+    readonly notesUnreferenced: string;
+    readonly noteFootnoteLabel: string;
+    readonly noteEndnoteLabel: string;
+    readonly noteMissingLabel: string;
+    readonly noteBackLabel: string;
+    readonly noteSelected: string;
+    readonly noteUnreferenced: string;
+    readonly notesUnreferencedCount: string;
     readonly documentTitleRole: string;
     readonly pagedViewLabel: string;
     readonly pagedZoomOut: string;
@@ -9178,6 +9228,8 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly atomSelectedEmbed: string;
     readonly atomSelectedCustomBlock: string;
     readonly atomSelectedTable: string;
+    readonly atomEditCaption: string;
+    readonly atomEditCell: string;
     readonly footnoteSelected: string;
     readonly footnoteDeleted: string;
     readonly footnotesDeleted: string;
@@ -10301,6 +10353,7 @@ interface SharedBookmarkIndex {
         readonly block: string;
         readonly target: string;
     }[];
+    readonly inline?: readonly string[];
 }
 ```
 
@@ -10607,6 +10660,20 @@ type SharedCommand = Op<"paste_flow_at_text", {
 }> | Op<"set_html_attributes", {
     block: string;
     attributes: string | null;
+}>
+ | Op<"insert_note", {
+    block: string;
+    offset: number;
+    length: number;
+    kind: 1 | 2;
+    id: string;
+    note: string;
+    body: readonly unknown[];
+}> | Op<"remove_note", {
+    id: string;
+}> | Op<"convert_note", {
+    id: string;
+    kind: 1 | 2;
 }> | Op<"set_html_comment_text", {
     block: string;
     text: string;
@@ -11535,6 +11602,7 @@ interface SharedDomOptions<P extends SharedSelectionPolicy = "original"> extends
         parent: string | null;
         before: string | null;
     }, revision: string) => void | Promise<void>;
+    onImageFile?: (file: File, block: string, revision: string) => void | Promise<void>;
     onDocumentFiles?: (files: readonly File[], revision: string) => void | Promise<void>;
     valuePolicy?: StandardInlineValuePolicyV1;
     onValuePolicy?: (notices: readonly StandardInlineValueNotice[]) => void;
@@ -15978,6 +16046,10 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     generalHtmlPolicy(): RichGeneralHtmlPolicy | null;
     setGeneralHtmlPolicy(policy: RichGeneralHtmlPolicy | null, revision?: string): boolean;
     setHtmlInline(stack: string | null, revision?: string): boolean;
+    supportsNotes(): boolean;
+    insertNote(block: string, offset: number, length: number, kind: 1 | 2, id: string, note: string, body: readonly unknown[], revision?: string): boolean;
+    removeNote(id: string, revision?: string): boolean;
+    convertNote(id: string, kind: 1 | 2, revision?: string): boolean;
     supportsEmbeds(): boolean;
     supportsInlineMath(): boolean;
     insertInlineMath(selection: Extract<RichSelection, {
@@ -16013,6 +16085,14 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsMentions(): boolean;
     supportsMentionKinds(): boolean;
     supportsInlineBookmarks(): boolean;
+    supportsTablePresentation(): boolean;
+    tablePresentationState(): RichTablePresentationState;
+    setTableCellPresentation(data: RichCellPresentationIntent, revision?: string): boolean;
+    setTablePresentation(data: RichTablePresentationIntent, revision?: string): boolean;
+    supportsLayoutTables(): boolean;
+    tableRoleState(): RichTableRole | null;
+    setTableRole(data: RichTableRoleIntent, revision?: string): boolean;
+    setBookmarkAnchor(name: string | null, revision?: string): boolean;
     supportsEditableRanges(): boolean;
     supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
@@ -17186,6 +17266,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     inline_commands_v4_version?(): string;
     set_text_language?(observation: unknown, input: string): boolean;
     set_text_direction?(observation: unknown, input: string): boolean;
+    set_bookmark_anchor?(observation: unknown, input: string): boolean;
     case_change_version?(): string;
     change_selection_case?(observation: unknown, input: string): boolean;
     insert_mention?(observation: unknown, input: string): boolean;
@@ -17199,6 +17280,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     table_of_contents_version?(): string;
     html_comment_version?(): string;
     general_html_version?(): string;
+    note_version?(): string;
     embed_version?(): string;
     custom_block_version?(): string;
     set_custom_block_registry?(registryJson: string | undefined): string;
@@ -17206,6 +17288,13 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     editable_range_version?(): string;
     inline_bookmark_version?(): string;
     text_direction_version?(): string;
+    table_presentation_version?(): string;
+    layout_tables_version?(): string;
+    set_table_role?(observation: unknown, input: string): boolean;
+    table_role_state?(observation: unknown): string;
+    set_table_cell_presentation?(observation: unknown, input: string): boolean;
+    set_table_presentation?(observation: unknown, input: string): boolean;
+    table_presentation_state_json?(observation: unknown): string;
     set_details_open?(observation: unknown, block: string, open: boolean): boolean;
     bookmark_index_json?(observation: unknown): string;
     block_layout_state_json?(observation: unknown): string;
@@ -19485,6 +19574,12 @@ type StaticImageState = "ready" | "unresolved" | "rejected" | "error";
 type StaticMergeConflictReason = "axes-deleted" | "axes-reordered" | "old-axis-moved-inside" | "singleton" | "overlap";
 ```
 
+### StaticNoteLabel
+
+```ts
+type StaticNoteLabel = "notes" | "footnotes" | "endnotes" | "unreferenced" | "footnote" | "endnote" | "missing" | "back";
+```
+
 ### StaticRenderLimits
 
 ```ts
@@ -19514,6 +19609,7 @@ interface StaticRenderOptions {
         readonly reference?: string;
         readonly back?: string;
     };
+    noteLabels?: Readonly<Partial<Record<StaticNoteLabel, string>>>;
     taskCheckFallbackLabel?: string;
     print?: boolean | RichPrintOptions;
     legalListNumbering?: boolean;
@@ -21118,6 +21214,12 @@ function renderStaticDocumentTrustedContents(document: unknown, options?: Omit<S
 function renderStaticDocumentWithReport(document: unknown, options?: StaticRenderOptions): StaticRenderResult;
 ```
 
+### replaceSharedImageFile
+
+```ts
+function replaceSharedImageFile(core: SharedRichEditor, store: SharedAssetStore, file: File, block: string, revision?: string): Promise<void>;
+```
+
 ### requireSharedSlashItems
 
 ```ts
@@ -21343,7 +21445,7 @@ const richSpecialCharacterCategories: readonly RichSpecialCharacterCategory[];
 ### richUiNoticeCodes
 
 ```ts
-const richUiNoticeCodes: readonly ["html-repaired", "removed-content", "unsupported-element", "unsupported-attribute", "unsupported-style", "style-approximation", "unsafe-link", "image-reference", "media-reference", "image-alt", "image-size", "block-structure", "table-geometry", "table-width", "table-cell-style", "list-numbering", "markdown-feature", "html-feature", "whiteboard-text-wrap", "whiteboard-drawing", "inline-formatting", "block-properties", "embedded-content", "resource-limit-attributes", "resource-limit-attribute-bytes", "resource-limit-style-attributes", "resource-limit-style-attribute-bytes", "resource-limit-style-elements", "resource-limit-stylesheet-bytes", "resource-limit-css-rules", "resource-limit-css-declarations", "resource-limit-url-bytes"];
+const richUiNoticeCodes: readonly ["html-repaired", "removed-content", "unsupported-element", "unsupported-attribute", "unsupported-style", "style-approximation", "unsafe-link", "image-reference", "media-reference", "image-alt", "image-size", "block-structure", "table-geometry", "table-width", "table-cell-style", "list-numbering", "markdown-feature", "html-feature", "note-dangling", "note-unreferenced", "smart-chip", "whiteboard-text-wrap", "whiteboard-drawing", "inline-formatting", "block-properties", "embedded-content", "resource-limit-attributes", "resource-limit-attribute-bytes", "resource-limit-style-attributes", "resource-limit-style-attribute-bytes", "resource-limit-style-elements", "resource-limit-stylesheet-bytes", "resource-limit-css-rules", "resource-limit-css-declarations", "resource-limit-url-bytes"];
 ```
 
 ### richUiStringsEn
@@ -21790,6 +21892,12 @@ const staticMentionFormatV4: BrowserProfileFormatDescriptor;
 
 ```ts
 const staticMentionFormatV6: BrowserProfileFormatDescriptor;
+```
+
+### staticNoteReferenceFormatV6
+
+```ts
+const staticNoteReferenceFormatV6: BrowserProfileFormatDescriptor;
 ```
 
 ### staticRubyFormatV1
@@ -25489,6 +25597,24 @@ interface RichBulletStylePatch {
 type RichCaseChangeMode = "upper" | "lower" | "title" | "cycle";
 ```
 
+### RichCellPresentation
+
+```ts
+interface RichCellPresentation {
+    readonly verticalAlign?: "top" | "middle" | "bottom";
+    readonly fill?: RichPresentationColor;
+    readonly padding?: "compact" | "normal" | "relaxed";
+}
+```
+
+### RichCellPresentationIntent
+
+```ts
+type RichCellPresentationIntent = {
+    -readonly [K in keyof RichCellPresentation]?: RichCellPresentation[K] | null;
+};
+```
+
 ### RichCheckedImageUrlPolicy
 
 ```ts
@@ -25715,6 +25841,8 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     supportsTriggerComposite(): boolean;
     supportsMentionKinds(): boolean;
     supportsInlineBookmarks(): boolean;
+    supportsTablePresentation(): boolean;
+    supportsLayoutTables(): boolean;
     supportsEditableRanges(): boolean;
     supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
@@ -25785,6 +25913,7 @@ interface RichEditorOptions<P extends RichSelectionPolicy = "original"> extends 
     onFiles?: (files: readonly File[], position: FlowPosition) => void | Promise<void>;
     toolbarContainer?: HTMLElement;
     onDocumentFiles?: (files: readonly File[], revision: string) => void | Promise<void>;
+    onImageFile?: (file: File, image: string, revision: string) => void | Promise<void>;
     valuePolicy?: StandardInlineValuePolicyV1;
     generalHtml?: RichGeneralHtmlPolicy;
     onValuePolicy?: (notices: readonly StandardInlineValueNotice[]) => void;
@@ -26321,6 +26450,12 @@ interface RichPresenceUiStrings {
 }
 ```
 
+### RichPresentationColor
+
+```ts
+type RichPresentationColor = typeof richPresentationPalette[number];
+```
+
 ### RichPresentationModel
 
 ```ts
@@ -26504,6 +26639,8 @@ interface RichShellUiStrings {
     readonly shortcutAlignJustify: string;
     readonly shortcutFlowBefore: string;
     readonly shortcutFlowAfter: string;
+    readonly shortcutEditInside: string;
+    readonly shortcutLeaveInside: string;
     readonly shortcutFocusToolbar: string;
     readonly shortcutFocusEditorToolbar: string;
     readonly shortcutFocusBlockMenu: string;
@@ -26675,6 +26812,48 @@ interface RichTableColumnResizeHostState {
     readonly busy: boolean;
     readonly composing: boolean;
     readonly readOnly: boolean;
+}
+```
+
+### RichTablePresentation
+
+```ts
+interface RichTablePresentation {
+    readonly captionSide?: "top" | "bottom";
+    readonly border?: "none" | "light" | "normal" | "strong";
+    readonly background?: RichPresentationColor;
+    readonly width?: "auto" | "full";
+}
+```
+
+### RichTablePresentationIntent
+
+```ts
+type RichTablePresentationIntent = {
+    -readonly [K in keyof RichTablePresentation]?: RichTablePresentation[K] | null;
+};
+```
+
+### RichTablePresentationState
+
+```ts
+interface RichTablePresentationState {
+    readonly cell: Readonly<Record<string, string | null>> | null;
+    readonly table: Readonly<Record<string, string | null>> | null;
+}
+```
+
+### RichTableRole
+
+```ts
+type RichTableRole = (typeof richTableRoles)[number];
+```
+
+### RichTableRoleIntent
+
+```ts
+interface RichTableRoleIntent {
+    readonly role: RichTableRole;
 }
 ```
 
@@ -27259,6 +27438,8 @@ type SharedProtocolBinding = {
     editableRangeVersion?: never;
     inlineBookmarkVersion?: never;
     textDirectionVersion?: never;
+    tablePresentationVersion?: never;
+    layoutTablesVersion?: never;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
 }) | ({
@@ -27280,6 +27461,8 @@ type SharedProtocolBinding = {
     editableRangeVersion: 1;
     inlineBookmarkVersion: 1;
     textDirectionVersion: 1;
+    tablePresentationVersion: 1;
+    layoutTablesVersion: 1;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
 });
@@ -28006,6 +28189,18 @@ const richAgentFormats: readonly ["bold", "italic", "underline", "strikethrough"
 
 ```ts
 const richMentionKinds: readonly ["user", "page", "tag"];
+```
+
+### richPresentationPalette
+
+```ts
+const richPresentationPalette: readonly ["gray", "brown", "orange", "yellow", "green", "blue", "purple", "red"];
+```
+
+### richTableRoles
+
+```ts
+const richTableRoles: readonly ["data", "layout"];
 ```
 
 ### snapshotFlatLocalPolicy

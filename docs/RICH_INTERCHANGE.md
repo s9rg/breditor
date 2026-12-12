@@ -353,9 +353,15 @@ directly in a list, which now rebuild one nested list (a level-1 item of another
 list override restarts it); `<thead>` rows are header rows; and Word's automatic
 text color (`color:black;mso-color-alt:windowtext`) is no color.
 `tests/captured_office_fixtures.test.ts` compares both with outlines written from
-their source content. Word for the web, Google Docs and Google Sheets need a
-signed-in browser account; until they are captured, the reconstructed fixtures
-above stand in for them.
+their source content. A third desktop Word capture,
+`word-desktop-inline-macos.json`, copies the inline-formatting fixture
+(`wordInlineDocument()`): subscripts and superscripts, strike, highlights, text
+colour, sizes and families. `tests/captured_word_inline.test.ts` compares its
+import with that same source document, run by run. By owner decision
+(2026-12-12) it replaces the planned Word for the web sample, which needs a
+Microsoft online account. Word for the web and Google Sheets need a signed-in
+browser account; until they are captured, the reconstructed fixtures above stand
+in for them.
 
 `tests/producer_fixtures.test.ts` asserts each fixture's exact native outline,
 marks, host image-registry calls and complete `{code, count, effect}` notices
@@ -440,6 +446,30 @@ mentions (`<time>@December 4, 2026</time>`) keep their text and report
 `unsupported-element`; person mentions (`<span class="user">@Ada</span>`) keep
 their text; page-DOM mention tokens keep their text and report their editor
 attributes and styles.
+
+**Google Docs smart chips.** Docs writes each smart chip as a `<span>` (or
+`<a>`) whose `data-rich-links` attribute holds a JSON object with a `type`.
+Breditor has no chip entities, so HTML import keeps the nearest representation
+and reports one `smart-chip` notice per chip for what is lost. This applies in
+task items and everywhere else (`src/smart_chips.ts`).
+
+| Chip `type` | Imports as | Lost |
+| --- | --- | --- |
+| `date` | the date text as Docs displays it, in the account's UI language (`15 дек. 2026 г.`) | the date value and its display format |
+| `dropdown` | the selected value's text (`Draft`) | the option list, the other values and their colours |
+| `first-party-link` (a file chip) | its title, linked to the file URL of Docs' surrounding `<a>` | the file type |
+| `person` | the name, as a `mailto:` link to its `per_e` email when that email is valid and the chip is not already inside a link; the owner's link policy decides as for any `<a href>`, so the default policy keeps only the name and reports `unsafe-link` | the person's account identity |
+| any other type (`place`, `event`, …) | its text | the chip data |
+
+A person chip does not become a Breditor mention: a mention needs the host's own
+entity ID, which a Docs chip does not carry. `data-rich-links` that is not a JSON
+object with a lowercase `type` token, or that is on any other element, stays an
+`unsupported-attribute`. The date, dropdown and file chips, including a date chip
+and a dropdown chip inside checklist items, are covered by a captured Docs
+clipboard (`google-docs-smart-chips.json`, a throwaway document with its document
+ID replaced by a placeholder). Docs offered no person chip for an address outside
+the account's contacts, so the person cases are reconstructed
+(`packages/breditor-interchange/tests/smart_chips.test.ts`).
 
 Captured producer output (not reconstructions) backs these rules too:
 `scripts/capture-script-task-fixtures.mjs` records GitHub's own Markdown renderer
@@ -569,6 +599,63 @@ to that HTML with `markdown-feature`; DOCX writes `w:bookmarkStart`/`w:bookmarkE
 `w:hyperlink w:anchor`. Other owners keep the original conversion (ids dropped,
 `<a name>` → `unsupported-attribute`, `href="#…"` → `unsafe-link`). See
 [RICH_LANGUAGE_V4.md](RICH_LANGUAGE_V4.md#slice-8-bookmarks-and-internal-links-audit-gap-document-utilities).
+
+### Rich notes (V6 slice 18)
+
+Rich footnotes and endnotes ([RICH_LANGUAGE_V6.md](RICH_LANGUAGE_V6.md),
+slice 18) are a `breditor/note-reference` format on one anchor grapheme and
+note bodies in the trailing `breditor/notes` container. Numbers are derived on
+export: each kind counts its referenced notes in first-reference order.
+
+- **HTML export** (byte-identical with Rust, `v6-notes` goldens). After the
+  anchor, `<sup id="fnref-note-N"><a href="#fn-note-N"
+  role="doc-noteref">N</a></sup>` (`endnote` for endnotes; the k-th reference
+  to one note gets `fnref-note-N-k`). After the content come `<section
+  role="doc-footnotes">` and `<section role="doc-endnotes">`. Each holds one
+  `<li id="fn-note-N">` per note with its rich body and a paragraph of
+  `role="doc-backlink"` links, one per reference. Email writes the same
+  markup as styled `<div role="doc-footnotes">`/`<div role="doc-endnotes">`.
+- **Markdown export.** Footnotes are GFM `[^note-N]` markers and
+  `[^note-N]: …` definitions when every referenced footnote body is one
+  paragraph Markdown can hold exactly. Otherwise footnotes, and always
+  endnotes and dangling references, keep the HTML marker and the HTML
+  sections with `markdown-feature`.
+- **DOCX export.** The first reference to a note is a `w:footnoteReference` or
+  `w:endnoteReference`. The body goes to `word/footnotes.xml` or
+  `word/endnotes.xml`, written by the ordinary block writer, with its own
+  relationships part for links and images. Word notes have exactly one
+  reference and cannot nest. So a repeated reference, or one inside a note
+  body, is its number as superscript text (`style-approximation`). A note
+  only referenced from inside note bodies is dropped (`removed-content`).
+  Endnotes number in decimal (`w:endnotePr`).
+- **ODT export.** The first reference is a `text:note` with
+  `text:note-class="footnote"|"endnote"`, its `text:note-citation` and the
+  body blocks in `text:note-body`. A repeated reference is a `text:note-ref`
+  to that note.
+- **EPUB export.** Markers are `<a epub:type="noteref">`. A footnote is an
+  `<aside epub:type="footnote">` at the end of the content document of its
+  first reference. Endnotes are `<aside epub:type="endnote">` in a `<section
+  epub:type="endnotes">` at the end of the last content document.
+- **Losses.** A dangling reference (no stored note) is written as "?" with
+  `note-dangling`, once per reference. A stored note with no reference is
+  dropped with `note-unreferenced`.
+- **Import** (owners reporting `supportsNotes()`; other owners keep the
+  plain-text footnote extension or drop the notes, as before). HTML import
+  reads:
+  - `<sup><a href="#id">` and `<a role="doc-noteref">` markers;
+  - `<section role="doc-footnotes">` and `<section role="doc-endnotes">`
+    lists, and the plain extension's `class="footnotes"` list as footnotes;
+  - Word HTML (`mso-element:footnote-list`/`endnote-list`, `_ftnN`/`_ednN`);
+  - Google Docs (`#ftntN` with its trailing `<div>`).
+
+  Back-links are dropped, and so is a paragraph they leave empty. A
+  Breditor "?" marker stays a dangling reference. Markdown footnotes import
+  the same way. DOCX import reads `word/footnotes.xml` and
+  `word/endnotes.xml` (other owners report `note`). The reference format goes
+  on the last grapheme before the marker, or the first one after it when
+  nothing precedes. A marker in a block with no text, and a note no marker
+  names, are dropped with `removed-content`. Imported notes get fresh ids `n1`,
+  `n2`, … in first-reference order.
 
 Remaining gaps: real captured clipboard dumps per producer/platform/version,
 Word for the web non-decimal formats (reported, rendered as decimal),

@@ -98,11 +98,21 @@ impl Grammar {
                 return Ok(Some(Violation::Parent(block.clone())));
             }
             if kind == "breditor/table" {
+                // V6 slice 5: one enclosing table is admitted; older models admit none.
+                let admitted = if self.protocol.list_markers() {
+                    breditor_core::rich_content::RICH_TABLE_NESTING_LIMIT - 1
+                } else {
+                    0
+                };
+                let mut enclosing = 0;
                 let mut path = vec![block.clone()];
                 let mut next = parent.as_deref();
                 while let Some(parent) = next {
                     if self.get(parent)?.kind == "breditor/table" {
-                        return Ok(Some(Violation::NestedTable { table: block.clone(), path }));
+                        if enclosing == admitted {
+                            return Ok(Some(Violation::NestedTable { table: block.clone(), path }));
+                        }
+                        enclosing += 1;
                     }
                     path.push(parent.to_owned());
                     next = parents.get(parent).and_then(Option::as_deref);
@@ -166,6 +176,16 @@ fn allows(protocol: super::super::protocol::Protocol, parent: Option<&str>, kind
     if kind == "breditor/document-title" {
         return protocol.document_title() && parent.is_none();
     }
+    // V6 slice 18: a note is placed at the root (the projection gathers the notes into the
+    // trailing container); its body is a quote's flow without tables.
+    if protocol.notes() {
+        if kind == "breditor/note" {
+            return parent.is_none();
+        }
+        if parent == Some("breditor/note") {
+            return kind != "breditor/table" && protocol.flow(kind);
+        }
+    }
     if protocol.v4() {
         match parent {
             Some("breditor/details") => {
@@ -179,7 +199,12 @@ fn allows(protocol: super::super::protocol::Protocol, parent: Option<&str>, kind
     }
     if protocol.structural() {
         match parent {
-            Some("breditor/blockquote" | "breditor/task-item" | "breditor/html-block") => {
+            Some(
+                "breditor/blockquote"
+                | "breditor/task-item"
+                | "breditor/html-block"
+                | "breditor/note",
+            ) => {
                 return protocol.flow(kind);
             }
             Some("breditor/task-list") => return kind == "breditor/task-item",
@@ -188,7 +213,10 @@ fn allows(protocol: super::super::protocol::Protocol, parent: Option<&str>, kind
     }
     match parent {
         None | Some("breditor/list-item") => protocol.flow(kind),
-        Some("breditor/table-cell") => kind != "breditor/table" && protocol.flow(kind),
+        // V6 slice 5: a cell admits a table; the nesting depth is checked by `violation`.
+        Some("breditor/table-cell") => {
+            (kind != "breditor/table" || protocol.list_markers()) && protocol.flow(kind)
+        }
         Some("breditor/image") => kind == "breditor/paragraph",
         Some("breditor/table") => kind == "breditor/table-row",
         Some("breditor/table-row") => kind == "breditor/table-cell",

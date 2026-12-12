@@ -17,7 +17,10 @@ import {hasHtmlCommentAnchors,htmlCommentKind,htmlCommentMarkup,htmlCommentUnits
 import {footnoteNoteId,footnoteRefId,footnoteUnits,hasFootnotes,type Footnote} from "./footnote.js";
 import {anchorUnits,bookmarkIdPrefix,hasBookmarkAnchor,internalLinkOf,isBookmarkName} from "./bookmark.js";
 import {emailStyle,emailTableAttributes} from "./html_email.js";
+import {captionAbove,presentationDeclarations} from "./table_presentation.js";
+import {isLayoutTable} from "./layout_table.js";
 import {embedAlignments,embedHtmlAdmitted,embedMaxStart,embedProviderUrl,embedStyleTokenAdmitted} from "./embed.js";
+import {hasNoteReference,noteAnchor,referenceAnchor,referenceAt,sameReference,storedNotes,withoutReference,RichNotes,notesKind} from "./notes.js";
 import {carrierTag,hasHtmlInline,htmlBlockKind,htmlInlineFormat,htmlStackClose,isHtmlBlockName,isValidHtmlAttributes,mergeStartTag,obsoleteGeneralHtmlElements,stackAt} from "./general_html.js";
 export const subscriptFormat="breditor-inline/subscript",superscriptFormat="breditor-inline/superscript";
 /**
@@ -116,12 +119,63 @@ export class HtmlExport {
   #commented(nodes:readonly Node[]):string{
     // Rich V6 inline HTML comments: each comment's anchor run, with the comment before or after it.
     if(hasHtmlCommentAnchors(nodes))return htmlCommentUnits(nodes,()=>this.b.loss("removed-content")).map(unit=>{
-      if(unit.kind==="nodes")return this.#notes(unit.nodes);
-      const anchor=this.#notes(unit.runs),comment=this.#commentMarkup(unit.comment.text);
+      if(unit.kind==="nodes")return this.#richNotes(unit.nodes);
+      const anchor=this.#richNotes(unit.runs),comment=this.#commentMarkup(unit.comment.text);
       if(comment===undefined)return anchor;
       return unit.comment.placement===2?comment+anchor:anchor+comment;
     }).join("");
-    return this.#notes(nodes);
+    return this.#richNotes(nodes);
+  }
+  /** V6 slice 18: derived numbering of rich notes (`undefined` without references or notes). */
+  richNotes:RichNotes|undefined;
+  /** V6 slice 18: a rich note reference is its anchor runs followed by the note marker (Rust `notes`). */
+  #richNotes(nodes:readonly Node[]):string{
+    if(!nodes.some(hasNoteReference))return this.#notes(nodes);
+    let out="",index=0;
+    while(index<nodes.length){
+      const reference=referenceAt(nodes[index]),group:Node[]=[];
+      while(index<nodes.length&&sameReference(referenceAt(nodes[index]),reference))group.push(withoutReference(nodes[index++]!));
+      out+=this.#notes(group);
+      if(reference)out+=this.noteMarker(reference.id);
+    }
+    return out;
+  }
+  /** EPUB: the target of a note marker (another content document may hold the note); markers are `epub:type="noteref"`. */
+  noteHref:((kind:number,n:number,id:string)=>string)|undefined;
+  /** One rich note marker; a dangling reference shows "?" and reports `note-dangling`. */
+  noteMarker(id:string):string{
+    const notes=this.richNotes;if(!notes)return "";
+    const k=notes.occurrence(id),number=notes.number(id),link=this.email?this.#style("a"):this.noteHref?' epub:type="noteref"':"";
+    if(!number){this.b.loss("note-dangling");return `<sup><a${link} role="doc-noteref">?</a></sup>`;}
+    const [kind,n]=number;
+    return `<sup id="${referenceAnchor(kind,n,k)}"><a${link} href="${this.noteHref?.(kind,n,id)??`#${noteAnchor(kind,n)}`}" role="doc-noteref">${n}</a></sup>`;
+  }
+  /** One note's body blocks (EPUB asides). */
+  noteBody(note:Element):string{return this.#body(note,0);}
+  /** The footnote and endnote sections after the content; unreferenced notes are dropped with
+   * `note-unreferenced` (Rust `rich_note_sections`). Email writes each as a styled `<div>`. */
+  richNoteSections(root:readonly Node[],depth=0):string{
+    const notes=this.richNotes;if(!notes)return "";
+    const unreferenced=notes.unreferenced();if(unreferenced)this.b.loss("note-unreferenced",unreferenced);
+    const bodies=new Map(storedNotes(root).map(stored=>[stored.id,stored.note] as const));
+    let out="";
+    for(const [index,role] of [[0,"doc-footnotes"],[1,"doc-endnotes"]] as const){
+      if(index===0&&notes.skipFootnotes)continue;
+      const kind=index+1;let items="";
+      notes.ordered[index].forEach((id,position)=>{
+        const n=position+1,body=bodies.get(id);if(!body)return;
+        const content=this.#compactly(()=>this.#body(body,depth));
+        const backlinks=Array.from({length:notes.count(id)},(_,k)=>`<a${this.email?this.#style("a"):""} href="#${referenceAnchor(kind,n,k+1)}" role="doc-backlink">↩</a>`).join(" ");
+        items+=`<li${this.email?this.#style("li"):""} id="${noteAnchor(kind,n)}">${content}<p${this.email?this.#style("p",[],1):""}>${backlinks}</p></li>`;
+      });
+      if(items)out+=this.email?`<div role="${role}"${this.#style("div")}><ol${this.#style("ol")}>${items}</ol></div>`:`<section role="${role}"><ol>${items}</ol></section>`;
+    }
+    return out;
+  }
+  /** Rust `body`: an element's children as blocks one level down (list depth and ordering as its kind). */
+  #body(node:Element,depth:number):string{
+    const list=isListContainer(node.type);if(list)this.#listDepth++;const ordered=this.#ordered;this.#ordered=node.type==="breditor/ordered-list";
+    try{return this.blocks(node.children,depth+1);}finally{if(list)this.#listDepth--;this.#ordered=ordered;}
   }
   #notes(nodes:readonly Node[]):string{
     // Opt-in footnote extension: each reference's anchor is followed by its numbered marker.
@@ -185,9 +239,10 @@ export class HtmlExport {
     }
     if(f.type==="breditor/text-language"){const tag=p["breditor/language-tag"],explicit=run.find(other=>other.type==="breditor/text-direction"),dir=(explicit?explicitDirection(explicit):null)??languageTagDirectionV1(tag);if(languageTagDirectionV1(tag)!==null&&dir!==null)return `<span lang="${a(tag as string)}" dir="${dir}">${value}</span>`;this.b.loss("unsupported-attribute");return value;}
     const rgb=p["breditor-inline/rgb24"],pixels=p["breditor-inline/pixels"],family=p["breditor-inline/family"];
-    // Highlight is semantic `<mark>`; its exact colour rides along, so import (mark default, then the style) round-trips it.
+    // Highlight is semantic `<mark>` around a `<span>` with the exact colour: producers that ignore `<mark>` styles
+    // (LibreOffice) keep the span's background, and import reads the pair back as one highlight.
     // `color:inherit` cancels the UA `mark{color:MarkText}` so uncoloured text keeps its surrounding colour.
-    if(["breditor-inline/text-color","breditor-inline/background-color"].includes(f.type)&&typeof rgb==="number"&&Number.isInteger(rgb)&&rgb>=0&&rgb<=0xffffff){const hex=rgb.toString(16).padStart(6,"0");return f.type==="breditor-inline/text-color"?`<span style="color:#${hex}">${value}</span>`:`<mark style="background-color:#${hex}${run.some(other=>other.type==="breditor-inline/text-color")?"":";color:inherit"}">${value}</mark>`;}
+    if(["breditor-inline/text-color","breditor-inline/background-color"].includes(f.type)&&typeof rgb==="number"&&Number.isInteger(rgb)&&rgb>=0&&rgb<=0xffffff){const hex=rgb.toString(16).padStart(6,"0");return f.type==="breditor-inline/text-color"?`<span style="color:#${hex}">${value}</span>`:`<mark${run.some(other=>other.type==="breditor-inline/text-color")?"":' style="color:inherit"'}><span style="background-color:#${hex}">${value}</span></mark>`;}
     if(f.type==="breditor-inline/text-size"&&typeof pixels==="number"&&Number.isInteger(pixels)&&pixels>=8&&pixels<=96)return `<span style="font-size:${pixels}px">${value}</span>`;
     if(f.type==="breditor-inline/font-family"&&typeof family==="number"&&Number.isInteger(family)&&family>=1&&family<=4)return `<span style="font-family:${(this.email?emailFamilies:families)[family]}">${value}</span>`;
     // A host converter for an extension mark (docs/EXTENSION_SDK.md): `<span class data-…>`; a literal outside its
@@ -234,6 +289,8 @@ export class HtmlExport {
       this.#visit();if(node.kind==="text"){this.b.loss("block-structure");return t(node.text);}
       const list=isListContainer(node.type),body=()=>{if(list)this.#listDepth++;const ordered=this.#ordered;this.#ordered=node.type==="breditor/ordered-list";try{return this.blocks(node.children,depth+1);}finally{if(list)this.#listDepth--;this.#ordered=ordered;}};
       const markup=(():string=>{switch(node.type){
+        // V6 slice 18: the notes container is written after the content.
+        case notesKind:return "";
         case "breditor/paragraph":return `<p${this.#anchor(node)}${this.#layout(node,"p",this.#compact?1:0)}>${this.inline(node.children)}</p>`;
         case "breditor/heading":{const rank=property(node,"level");if(typeof rank!=="number"||!Number.isInteger(rank)||rank<1||rank>6)fail("native-admission");
           // A document with a contents block gives every heading a navigation target.
@@ -400,7 +457,7 @@ export class HtmlExport {
     const captionNode=last?.type==="breditor/paragraph"?last:undefined,rows=captionNode?elements.slice(0,-1):elements;
     const columns=property(node,"columns") as {id:string;width:number}[],merges=property(node,"merges") as Record<string,unknown>[];
     if(!Array.isArray(columns)||!Array.isArray(merges))fail("native-admission");if(!rows.length){this.b.loss("table-geometry");return captionNode?this.blocks([captionNode],depth+1):"";}
-    const caption=captionNode?`<caption${this.#style("caption",["caption-side:bottom"])}>${this.#compactly(()=>this.blocks([captionNode],depth+1))}</caption>`:"";
+    const caption=captionNode?`<caption${this.#style("caption",[`caption-side:${captionAbove(node)?"top":"bottom"}`])}>${this.#compactly(()=>this.blocks([captionNode],depth+1))}</caption>`:"";
     const occupied=new Map<string,{r:number;c:number;rs:number;cs:number}>(),rowIds=rows.map(r=>stringProperty(r,"row-id")),columnIds=columns.map(c=>c.id);
     for(const merge of merges){const r=rowIds.indexOf(String(merge["first-row"])),endR=rowIds.indexOf(String(merge["last-row"])),c=columnIds.indexOf(String(merge["first-column"])),endC=columnIds.indexOf(String(merge["last-column"]));if(r<0||c<0||endR<r||endC<c)fail("native-admission");const bounds={r,c,rs:endR-r+1,cs:endC-c+1};for(let y=r;y<=endR;y++)for(let x=c;x<=endC;x++)occupied.set(`${y}:${x}`,bounds);}
     const cells=rows.map(row=>columnIds.map(column=>row.children.find((n):n is Element=>n.kind==="element"&&property(n,"column-id")===column)??fail("native-admission")));
@@ -411,13 +468,18 @@ export class HtmlExport {
       if(merge){const partitions:string[]=[];for(let y=r;y<r+merge.rs;y++)for(let x=c;x<c+merge.cs;x++){const source=cells[y]![x]!;sources.push(source);partitions.push(`<div data-breditor-cell-partition="1" data-breditor-cell-row="${y-r}" data-breditor-cell-column="${x-c}" data-breditor-cell-header="${property(source,"header")===true?1:0}">${this.#compactly(()=>this.blocks(source.children,depth+1))}</div>`);}content=partitions.join("");}
       else{sources.push(cell);content=this.#compactly(()=>this.blocks(cell.children,depth+1));}
       const align=cellAlignment(sources);
-      const markup=`<${tag}${merge?` rowspan="${merge.rs}" colspan="${merge.cs}"`:""}${this.#style(tag,align?[`text-align:${align}`]:[])}>${content}</${tag}>`;
+      // V6 slice 4: the master cell's stored presentation (a merged region shares it).
+      const look=presentationDeclarations(cell,true);
+      // Email clients that ignore CSS on cells still read the legacy attributes.
+      const legacyLook=this.email?look.map(d=>d.startsWith("vertical-align:")?` valign="${d.slice(15)}"`:d.startsWith("background-color:")?` bgcolor="${d.slice(17)}"`:"").join(""):"";
+      const markup=`<${tag}${merge?` rowspan="${merge.rs}" colspan="${merge.cs}"`:""}${legacyLook}${this.#style(tag,[...(align?[`text-align:${align}`]:[]),...look])}>${content}</${tag}>`;
       // V6 slice 17: the anchor cell's stored attributes; a covered source's are lost.
       for(const source of sources)if(source!==cell&&property(source,"html-attributes")!==undefined)this.b.loss("html-feature");
       return this.#generalAttributes(markup,tag,"td",cell);
     }).join("")}</tr>`).join("");
-    const legacy=this.email?emailTableAttributes.map(([name,value])=>` ${name}="${value}"`).join(""):"";
-    return `<table${legacy}${this.#style("table")}>${caption}<colgroup>${columns.map(c=>{if(!Number.isInteger(c.width)||c.width<32||c.width>4096)fail("native-admission");return `<col width="${c.width}">`;}).join("")}</colgroup><tbody>${body}</tbody></table>`;
+    // V6 slice 5: an email layout table draws no grid.
+    const layout=isLayoutTable(node),legacy=this.email?emailTableAttributes.map(([name,value])=>` ${name}="${layout&&name==="border"?"0":value}"`).join(""):"";
+    return `<table${layout?' role="presentation"':""}${legacy}${this.#style("table",presentationDeclarations(node,false))}>${caption}<colgroup>${columns.map(c=>{if(!Number.isInteger(c.width)||c.width<32||c.width>4096)fail("native-admission");return `<col width="${c.width}">`;}).join("")}</colgroup><tbody>${body}</tbody></table>`;
   }
 }
 const cellAlignments:Readonly<Record<number,string>>={2:"center",4:"justify",5:"left",6:"right"};
@@ -455,15 +517,15 @@ const emailFamilies=["","system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-se
 export function exportEmailRoot(nodes:Node[],b:Budget,options:InterchangeOptions,kind:"text"|"flow"|"grid",bookmarks=false,
   direction:"ltr"|"rtl"|"auto"="ltr",generalHtml=false):string {
   if(kind==="text")b.loss("block-structure");
-  const writer=new HtmlExport(b,options,bookmarks,undefined,true,direction);writer.generalHtml=generalHtml?"keep":"drop";writer.contents=contentsHeadings(nodes);const result=writer.blocks(nodes)+writer.notesSection();
+  const writer=new HtmlExport(b,options,bookmarks,undefined,true,direction);writer.generalHtml=generalHtml?"keep":"drop";writer.contents=contentsHeadings(nodes);writer.richNotes=RichNotes.of(nodes);const result=writer.blocks(nodes)+writer.richNoteSections(nodes)+writer.notesSection();
   if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
 }
 export function exportHtmlRoot(nodes:Node[],b:Budget,options:InterchangeOptions,kind:"text"|"flow"|"grid",bookmarks=false,
   preparedImage?:(binding:ImportedAsset)=>string|undefined):string {
-  const writer=new HtmlExport(b,options,bookmarks,preparedImage),wrapper=nodes[0];writer.contents=contentsHeadings(nodes);
+  const writer=new HtmlExport(b,options,bookmarks,preparedImage),wrapper=nodes[0];writer.contents=contentsHeadings(nodes);writer.richNotes=RichNotes.of(nodes);
   if(kind==="text"&&(nodes.length!==1||wrapper?.kind!=="element"||wrapper.type!=="breditor/paragraph"))fail("native-admission");
   if(kind==="text"&&wrapper?.kind==="element"&&Object.keys(wrapper.properties).some(k=>k!=="breditor/block-id"))b.loss("block-structure");
-  const result=kind==="text"&&wrapper?.kind==="element"?`<span style="white-space:pre-wrap">${writer.inline(wrapper.children)}</span>${writer.notesSection()}`:writer.blocks(nodes)+writer.notesSection();if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
+  const result=kind==="text"&&wrapper?.kind==="element"?`<span style="white-space:pre-wrap">${writer.inline(wrapper.children)}</span>${writer.richNoteSections(nodes)}${writer.notesSection()}`:writer.blocks(nodes)+writer.richNoteSections(nodes)+writer.notesSection();if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
 }
 
 /** The `dir` token of one V6 `breditor/text-direction` literal (1 ltr, 2 rtl), or `null`. */

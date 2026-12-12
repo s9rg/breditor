@@ -55,8 +55,8 @@ const github=["heading Release checklist",...checklist,"bullet-list","  list-ite
 
 describe("captured subscript/superscript and task-list producers",()=>{
   it("records real producer output with its provenance",()=>{
-    expect(readdirSync(directory).sort()).toEqual(["chromium.json","cocoa.json","firefox.json","github.json","google-docs.json","notion.json","webkit.json","word.json"]);
-    for(const name of ["github","chromium","firefox","webkit","cocoa","word","google-docs","notion"]){
+    expect(readdirSync(directory).sort()).toEqual(["chromium.json","cocoa.json","firefox.json","github.json","google-docs-smart-chips.json","google-docs.json","notion.json","webkit.json","word.json"]);
+    for(const name of ["github","chromium","firefox","webkit","cocoa","word","google-docs","google-docs-smart-chips","notion"]){
       const c=capture(name);
       expect(c.format).toBe("breditor/captured-clipboard");
       expect(c.producer.version,name).toMatch(/\S/);expect(c.producer.method,name).toMatch(/\S/);expect(c.capturedAt,name).toMatch(/^\d{4}-\d{2}-\d{2}$/);

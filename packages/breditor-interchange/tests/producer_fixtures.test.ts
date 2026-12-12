@@ -112,7 +112,7 @@ describe("reconstructed producer clipboard corpus",()=>{
     expect(marks(root,"green")).toEqual(["font-family=2","strong","text-color=#000000","text-size=15"]);
     expect(marks(root,"Accessibility pass")).toEqual(["font-family=2","italic","text-color=#000000","text-size=15"]);
     expect(marks(root,"dashboard")).toEqual(["font-family=2","link=https://example.org/status","text-color=#467886","text-size=15","underline"]);
-    expect(notices).toEqual(losses({"style-approximation":29,"unsupported-attribute":37,"unsupported-style":67}));
+    expect(notices).toEqual(losses({"style-approximation":33,"unsupported-attribute":37,"unsupported-style":63}));
   });
   it("Google Docs: the non-bold guid wrapper, span marks, Docs-style nested lists, br lines and remote images",()=>{
     const images=registry(),{root,losses:notices}=load("google-docs.html",{resolveImage:images.resolveImage});
@@ -226,9 +226,9 @@ describe("reconstructed producer clipboard corpus",()=>{
       "  list-item",
       '    paragraph "Bread"',
     ]);
-    expect(marks(root,"Groceries")).toEqual(["strong","text-size=24"]);expect(marks(root,"Friday")).toEqual(["italic","text-size=13"]);
-    // Sizes are retained; the unsupported Helvetica Neue face still reports loss.
-    expect(notices).toEqual(losses({"unsupported-style":13}));
+    // Helvetica Neue (Cocoa's default face) approximates the sans-serif preset.
+    expect(marks(root,"Groceries")).toEqual(["font-family=2","strong","text-size=24"]);expect(marks(root,"Friday")).toEqual(["font-family=2","italic","text-size=13"]);
+    expect(notices).toEqual(losses({"style-approximation":6,"unsupported-style":7}));
   });
 });
 describe("producer markup variants",()=>{

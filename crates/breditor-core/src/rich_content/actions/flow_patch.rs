@@ -34,6 +34,19 @@ impl FlowPatch {
         children: Vec<NodeRef>,
     ) -> Result<Self, RichActionError> {
         let expected = node_at_parent(document, parent)?;
+        // V6 slice 18: replacing the root's flow keeps its notes (now unreferenced, Undo
+        // restores the references), as deleting anchor text does.
+        let mut children = children;
+        if matches!(parent, RichFlowParent::Document)
+            && !children.iter().any(|child| {
+                child
+                    .as_element()
+                    .is_some_and(|e| e.kind().as_str() == super::super::RICH_NOTES_KIND)
+            })
+            && let Some((_, container)) = super::super::notes_container(expected)
+        {
+            children.push(NodeRef::element(container.clone()));
+        }
         let replacement = NodeRef::element(
             expected
                 .as_element()
@@ -48,6 +61,15 @@ impl FlowPatch {
             replacement,
         })
     }
+    /// Replace the whole root node (V6 notes rewrite text runs and the notes container at once).
+    pub(super) fn replace_root(document: &RichDocument, replacement: NodeRef) -> Self {
+        Self {
+            scope: DocumentGuard::capture(document),
+            parent: RichFlowParent::Document,
+            expected: document.document().root().clone(),
+            replacement,
+        }
+    }
     pub(super) fn insert(
         document: &RichDocument,
         position: &RichFlowPosition,
@@ -56,7 +78,20 @@ impl FlowPatch {
         let expected = node_at_parent(document, position.parent())?;
         let element = expected.as_element().ok_or(RichActionError::Rewrite)?;
         let mut children = element.children().to_vec();
-        let index = position.before().map_or(Ok(children.len()), |id| {
+        // V6 slice 18: an append to the root lands before the trailing notes container.
+        let end = if matches!(position.parent(), RichFlowParent::Document) {
+            children
+                .iter()
+                .position(|child| {
+                    child
+                        .as_element()
+                        .is_some_and(|e| e.kind().as_str() == super::super::RICH_NOTES_KIND)
+                })
+                .unwrap_or(children.len())
+        } else {
+            children.len()
+        };
+        let index = position.before().map_or(Ok(end), |id| {
             children
                 .iter()
                 .position(|node| {

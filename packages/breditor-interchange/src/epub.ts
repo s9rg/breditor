@@ -187,7 +187,7 @@ function build(documentJson:string,meta:Validated,loaded:ReadonlyMap<string,Uint
     if(flow.danglingLinks)extra.set("unsafe-link",flow.danglingLinks);
     const title=esc(meta.title),language=meta.language;
     const nav=flow.nav.length?flow.nav:[{level:1,href:flow.chapters[0]!.file,label:title}];
-    const documents=[...flow.chapters.map(chapter=>({name:chapter.file,text:xhtmlDocument(title,language,chapter.body)})),
+    const documents=[...flow.chapters.map(chapter=>({name:chapter.file,text:xhtmlDocument(title,language,chapter.body,chapter.body.includes(" epub:type="))})),
       {name:"nav.xhtml",text:xhtmlDocument(title,language,navBody(title,nav),true)}];
     let chars=0;for(const d of documents)if((chars+=d.text.length)>epubLimits.xhtmlChars)fail("resource-limit");
     for(const d of documents)if(new RegExp(invalidXmlCharacters.source).test(d.text))fail("invalid-source");

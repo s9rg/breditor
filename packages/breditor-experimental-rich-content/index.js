@@ -5,6 +5,8 @@ import {encodeBlockLayoutPatch} from "./dist/browser/block_layout_serialization.
 import {encodeListNumberingPatch} from "./dist/browser/list_numbering_serialization.js";
 import {encodeTextLanguageIntent} from "./dist/browser/text_language.js";
 import {encodeTextDirectionIntent} from "./dist/browser/text_direction.js";
+import {encodeCellPresentationIntent,encodeTablePresentationIntent,parseTablePresentationState} from "./dist/browser/table_presentation.js";
+import {encodeTableRoleIntent,parseTableRoleState} from "./dist/browser/layout_table.js";
 import {encodeImageLinkIntent} from "./dist/browser/image_link.js";
 import {encodeMentionIntent} from "./dist/browser/mention.js";
 import {isRichRubyDeclaration} from "./dist/browser/ruby.js";
@@ -85,7 +87,7 @@ class OwnedRichSearchResults {
 }
 function nativeSearchResults(owner,results){const entry=searchResults.get(results);if(!entry||entry.owner!==owner)throw new RichCommandError("breditor_rich.search_owner","The search result is disposed or belongs to another editor");return entry.raw;}
 export {mountRichMultiRootEditor,restoreRichRootSet} from "./dist/browser/multi_root.js";
-export {mountRichEditor,mountDocumentRichEditor,RichDomEditor,defaultToolbar,RichAssetStore,defaultAssetLimits,insertImageFiles,RichLocalSessionStore} from "./dist/browser/index.js";
+export {mountRichEditor,mountDocumentRichEditor,RichDomEditor,defaultToolbar,RichAssetStore,defaultAssetLimits,insertImageFiles,replaceImageFile,RichLocalSessionStore} from "./dist/browser/index.js";
 export {RichAssetBackupError,MAX_ASSET_BACKUP_BYTES,MAX_ASSET_BACKUP_HEADER_BYTES,ASSET_BACKUP_MIME} from "./dist/browser/index.js";
 export {RichAssetArchive,readRichAssetBackup} from "./dist/browser/index.js";
 export {RichAssetReconciliation,RichAssetReconciliationError} from "./dist/browser/index.js";
@@ -112,8 +114,11 @@ export {createKatexMathRenderer,createMermaidDiagramRenderer} from "./dist/brows
 export {contentsKey,contentsTarget,tableOfContentsToolbarControls,tableOfContentsEntries,tableOfContentsMaxLevel,createTableOfContentsElement,isTableOfContents,hasTableOfContents,richTableOfContentsKind,richTableOfContentsMaxLevelProperty,richTableOfContentsClass,richTableOfContentsLimits,richTableOfContentsStyles} from "./dist/browser/table_of_contents.js";
 export {richHtmlCommentKind,richHtmlCommentTextProperty,richHtmlCommentAnchorFormat,richHtmlCommentIdProperty,richHtmlCommentPlacementProperty,richHtmlCommentClass,richHtmlCommentLimits,richHtmlCommentJoin,richHtmlCommentStyles,richHtmlCommentAnchorClass,hasHtmlCommentAnchor,wrapHtmlCommentAnchor,isRichHtmlCommentText,isHtmlComment,htmlCommentText,htmlCommentAnchorText,createHtmlCommentElement,selectedHtmlComment,htmlCommentToolbarControls,removedInlineHtmlComments,htmlCommentRemovalMessage} from "./dist/browser/html_comment.js";
 export {richHtmlBlockKind,richHtmlNameProperty,richHtmlAttributesProperty,richHtmlInlineFormat,richHtmlStackProperty,richGeneralHtmlLimits,richGeneralHtmlBlockElements,richGeneralHtmlInlineElements,richGeneralHtmlAttributes,richHtmlBlockClass,richHtmlInlineClass,richGeneralHtmlStyles,escapeHtmlAttributeValue,htmlAttributePairs,canonicalHtmlAttributes,htmlStackEntries,isHtmlBlock,htmlBlockName,htmlAttributesOf,htmlInlineStack,applyLiveHtmlAttributes,createHtmlBlockElement,wrapHtmlInline,htmlAttributeTarget,generalHtmlToolbarControls} from "./dist/browser/general_html.js";
-export {richPrintStyles,resolveRichPrintLayout,richPrintPreviewStyles,mountRichPrintPreview,richPrintPageSizes,richPrintOrientations,richPrintMargins} from "./dist/browser/index.js";
+export {richNoteReferenceFormat,richNoteIdProperty,richNoteKindProperty,richNotesKind,richNoteKind,richNoteKinds,richNoteIdMaxBytes,richNoteRefClass,richNotesClass,richNoteIdPrefix,richNoteRefIdPrefix,richNoteStyles,isRichNoteId,noteReferenceOf,noteReferenceFormat,isNotesContainer,isNote,noteOf,storedNotes,blockNoteReferences,noteReferences,richNoteNumbering,createNoteMarker,createNotesElement,noteReferenceAt,noteDeletionGuard,newlyUnreferencedNotes,noteUnreferencedMessage,noteAnchorTarget,selectedNote,noteToolbarControls} from "./dist/browser/notes.js";
+export {placeRichPrintFootnotes,richPrintStyles,resolveRichPrintLayout,richPrintPreviewStyles,mountRichPrintPreview,richPrintPageSizes,richPrintOrientations,richPrintMargins} from "./dist/browser/index.js";
 export {mountRichPagedView,richPagedViewZoomSteps} from "./dist/browser/paged_view.js";
+export {richTableRoles,richTableNestingLimit,richLayoutTableRoleCode,encodeTableRoleIntent,parseTableRoleState,richLayoutTableStyles,tableRoleToolbarControls} from "./dist/browser/layout_table.js";
+export {richPresentationPalette,richPresentationPaletteLight,richPresentationPaletteDark,richCellPresentationFields,richTablePresentationFields,presentationToken,presentationAttributes,presentationDeclarations,presentationCss,captionAbove,richTablePresentationStyles,encodeCellPresentationIntent,encodeTablePresentationIntent,parseTablePresentationState,tablePresentationToolbarControls} from "./dist/browser/table_presentation.js";
 export {textDirectionControl,textDirectionOf,richTextDirectionFormat,richTextDirectionProperty,richTextDirectionRecipeV6} from "./dist/browser/text_direction.js";
 export {textLanguageControls,canonicalTextLanguage,textLanguageOf,richTextLanguageFormat,richTextLanguageTagProperty,richTextLanguageRecipeV4} from "./dist/browser/index.js";
 export {createFlowNavigationControls} from "./dist/browser/index.js";
@@ -195,9 +200,12 @@ function compiledProfile(result,language=1) {
     if(language===6?descriptor.tableOfContentsVersion!==1:descriptor.tableOfContentsVersion!==undefined)throw new RichCommandError("breditor_rich.table_of_contents_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.htmlCommentVersion!==1:descriptor.htmlCommentVersion!==undefined)throw new RichCommandError("breditor_rich.html_comment_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.generalHtmlVersion!==1:descriptor.generalHtmlVersion!==undefined)throw new RichCommandError("breditor_rich.general_html_runtime","Use the matching explicitly selected rich V6 profile");
+    if(language===6?descriptor.noteVersion!==1:descriptor.noteVersion!==undefined)throw new RichCommandError("breditor_rich.note_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.embedVersion!==1:descriptor.embedVersion!==undefined)throw new RichCommandError("breditor_rich.embed_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.customBlockVersion!==1:descriptor.customBlockVersion!==undefined)throw new RichCommandError("breditor_rich.custom_block_profile","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.textDirectionVersion!==1:descriptor.textDirectionVersion!==undefined)throw new RichCommandError("breditor_rich.text_direction_runtime","Use the matching explicitly selected rich V6 profile");
+    if(language===6?descriptor.tablePresentationVersion!==1:descriptor.tablePresentationVersion!==undefined)throw new RichCommandError("breditor_rich.table_presentation_runtime","Use the matching explicitly selected rich V6 profile");
+    if(language===6?descriptor.layoutTablesVersion!==1:descriptor.layoutTablesVersion!==undefined)throw new RichCommandError("breditor_rich.layout_tables_runtime","Use the matching explicitly selected rich V6 profile");
     // Rich V5 and V6 owners report the safeLinkV2 link URL policy; V1–V4 descriptors never carry it.
     if(language===5||language===6?descriptor.linkPolicyVersion!==2:descriptor.linkPolicyVersion!==undefined)throw new RichCommandError("breditor_rich.link_policy_runtime","Use the matching explicitly selected rich V5 profile");
     return new RichCoreProfile(raw, descriptor);
@@ -408,7 +416,7 @@ class RichCoreEditor {
     if (expectedRevision !== undefined && expectedRevision !== this.#observation.revision) {
       throw new RichCommandError("breditor_rich.stale_observation", "The command was prepared from an older rich view");
     }
-    const input = typeof command === "string" ? command : JSON.stringify(command?.kind==="changeSelectionLayout"?{...command,data:JSON.parse(encodeBlockLayoutPatch(command.data))}:command?.kind==="setListNumbering"?{...command,data:encodeListNumberingPatch(command.data)}:command?.kind==="setTextLanguage"?{...command,data:encodeTextLanguageIntent(command.data)}:command?.kind==="setTextDirection"?{...command,data:encodeTextDirectionIntent(command.data)}:command?.kind==="setImageLink"?{...command,data:encodeImageLinkIntent(command.data)}:command?.kind==="insertMention"?{...command,data:encodeMentionIntent(command.data)}:command?.kind==="setBookmark"?{...command,data:encodeSetBookmarkIntent(command.data)}:command?.kind==="renameBookmark"?{...command,data:encodeRenameBookmarkIntent(command.data)}:command?.kind==="setBookmarkAnchor"?{...command,data:encodeBookmarkAnchorIntent(command.data)}:command);
+    const input = typeof command === "string" ? command : JSON.stringify(command?.kind==="changeSelectionLayout"?{...command,data:JSON.parse(encodeBlockLayoutPatch(command.data))}:command?.kind==="setListNumbering"?{...command,data:encodeListNumberingPatch(command.data)}:command?.kind==="setTextLanguage"?{...command,data:encodeTextLanguageIntent(command.data)}:command?.kind==="setTextDirection"?{...command,data:encodeTextDirectionIntent(command.data)}:command?.kind==="setTableCellPresentation"?{...command,data:encodeCellPresentationIntent(command.data)}:command?.kind==="setTablePresentation"?{...command,data:encodeTablePresentationIntent(command.data)}:command?.kind==="setTableRole"?{...command,data:encodeTableRoleIntent(command.data)}:command?.kind==="setImageLink"?{...command,data:encodeImageLinkIntent(command.data)}:command?.kind==="insertMention"?{...command,data:encodeMentionIntent(command.data)}:command?.kind==="setBookmark"?{...command,data:encodeSetBookmarkIntent(command.data)}:command?.kind==="renameBookmark"?{...command,data:encodeRenameBookmarkIntent(command.data)}:command?.kind==="setBookmarkAnchor"?{...command,data:encodeBookmarkAnchorIntent(command.data)}:command);
     return this.#publish(raw.execute(this.#observation,input));
   }
   #publish(result){
@@ -493,6 +501,12 @@ class RichCoreEditor {
   supportsMentions(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.mentionVersion==="function"&&raw.mentionVersion()==="1";}
   supportsMentionKinds(){const raw=this.#live();return this.#language===6&&typeof raw.mentionKindVersion==="function"&&raw.mentionKindVersion()==="1";}
   /** Rich V6 inline editable exceptions: the `breditor/editable-range` format and policy `ranges`. */
+  /** Rich V6 table and cell presentation: `setTableCellPresentation`, `setTablePresentation` and the state read. */
+  supportsTablePresentation(){const raw=this.#live();return this.#language===6&&typeof raw.tablePresentationVersion==="function"&&raw.tablePresentationVersion()==="1";}
+  tablePresentationState(){this.#live();if(!this.supportsTablePresentation()||typeof this.#observation.tablePresentationStateJson!=="function")throw new RichCommandError("breditor_rich.table_presentation_unavailable","Use an explicitly selected matching rich V6 owner");return parseTablePresentationState(this.#observation.tablePresentationStateJson());}
+  /** Rich V6 layout and nested tables: `setTableRole`, the role read and a table inside a table cell. */
+  supportsLayoutTables(){const raw=this.#live();return this.#language===6&&typeof raw.layoutTablesVersion==="function"&&raw.layoutTablesVersion()==="1";}
+  tableRoleState(){this.#live();if(!this.supportsLayoutTables()||typeof this.#observation.tableRoleState!=="function")throw new RichCommandError("breditor_rich.layout_tables_unavailable","Use an explicitly selected matching rich V6 owner");return parseTableRoleState(this.#observation.tableRoleState());}
   /** Rich V6 inline bookmarks: the `breditor/bookmark-anchor` format and `setBookmarkAnchor`. */
   supportsInlineBookmarks(){const raw=this.#live();return this.#language===6&&typeof raw.inlineBookmarkVersion==="function"&&raw.inlineBookmarkVersion()==="1";}
   supportsEditableRanges(){const raw=this.#live();return this.#language===6&&typeof raw.editableRangeVersion==="function"&&raw.editableRangeVersion()==="1";}
@@ -530,6 +544,7 @@ class RichCoreEditor {
     this.#generalHtml=policy===null?null:Object.freeze({elements:Object.freeze([...policy.elements]),attributes:Object.freeze([...policy.attributes])});
     return changed==="true";
   }
+  supportsNotes(){const raw=this.#live();return this.#language===6&&typeof raw.noteVersion==="function"&&raw.noteVersion()==="1";}
   supportsHtmlComments(){const raw=this.#live();return this.#language===6&&typeof raw.htmlCommentVersion==="function"&&raw.htmlCommentVersion()==="1";}
   supportsPageBreaks(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.pageBreakVersion==="function"&&raw.pageBreakVersion()==="1";}
   blockLayoutState(){this.#live();if(!this.supportsBlockLayout())throw new RichCommandError("breditor_rich.layout_unavailable","Use an explicitly selected matching native layout V3 owner");return JSON.parse(read(this.#observation.blockLayoutStateJson()));}

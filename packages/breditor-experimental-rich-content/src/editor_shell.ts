@@ -13,7 +13,7 @@ import type {RichBalloonBlockLayout,RichBalloonBlockLayoutOptions,RichBlockToolb
 
 /** Standard menus, filtered to what the editor's toolbar admits; empty menus are dropped. */
 export const richMenuBarDefaults:readonly RichMenuBarMenu[]=Object.freeze([
- {id:"edit",controls:["undo","redo","delete-node","remove-node"]},
+ {id:"edit",controls:["undo","redo","edit-inside","delete-node","remove-node"]},
  {id:"insert",controls:["link","unlink","table","horizontal-rule","page-break","details","table-caption","bookmark","link-bookmark","remove-bookmark"]},
  {id:"format",controls:["bold","italic","underline","strike","code","subscript","superscript","highlight","text-color","background-color","text-size","font-family","clear-inline","paragraph","heading","h1","h2","h3","blockquote","unquote","code-block","bullet","numbered","tasks","unlist","indent","outdent","list-numbering","block-alignment","block-direction","block-indent","block-line-height","reset-block-layout"]},
  {id:"table",controls:["row","add-row","row-up","row-down","column","add-column","column-left","column-right","delete-row","delete-column","merge","split","header","column-width"]},
@@ -383,8 +383,13 @@ export function mountRichFloatingMenu(host:RichContextUiHost,options:RichFloatin
   surface.addEventListener("keydown",event=>{
    if(event.isComposing||composing)return;
    if(event.altKey&&event.key==="F10"&&visible){const item=first();if(item){event.preventDefault();itemOf(item).focus({preventScroll:true});}}
-   else if(event.key==="Escape"&&visible&&!event.defaultPrevented)dismiss();
   },{signal});
+  // Escape closes a visible toolbar before the editor sees the key (capture), so the editor's own Escape (leaving an
+  // image caption or table cell) waits for the next press.
+  surface.addEventListener("keydown",event=>{
+   if(event.key!=="Escape"||event.isComposing||composing||!visible||event.defaultPrevented)return;
+   event.preventDefault();dismiss();
+  },{signal,capture:true});
   element.addEventListener("keydown",event=>{if(event.isComposing||event.defaultPrevented)return;if(event.key==="Escape"){event.preventDefault();dismiss();return;}if(richChromeIsRtl(element))rove(event,views,"ArrowLeft","ArrowRight");else rove(event,views,"ArrowRight","ArrowLeft");},{signal});
   // Background presses never move focus out of the text; control widgets own their own pointer policy.
   element.addEventListener("pointerdown",event=>{if(event.target===element)event.preventDefault();},{signal});

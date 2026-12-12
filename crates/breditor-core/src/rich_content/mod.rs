@@ -41,6 +41,7 @@ pub(crate) mod image_link;
 mod inline_format_state;
 pub(crate) mod inline_math;
 mod input_rules;
+pub(crate) mod layout_table;
 mod limits;
 mod list_draft;
 pub(crate) mod list_numbering;
@@ -49,6 +50,7 @@ pub(crate) mod mention;
 mod native_history_usage;
 mod navigate_flow;
 mod navigate_grid;
+pub(crate) mod notes;
 pub(crate) mod page_break;
 mod restricted_editing;
 pub mod review;
@@ -76,6 +78,7 @@ mod table_draft;
 mod table_geometry;
 pub(crate) mod table_of_contents;
 mod table_paste_draft;
+pub(crate) mod table_presentation;
 pub(crate) mod text_direction;
 pub(crate) mod text_language;
 mod writing_tools;
@@ -105,7 +108,7 @@ pub use case_change::{
 };
 pub use clipboard::{
     RichClipboardError, RichClipboardFragment, RichClipboardIdAllocator, RichClipboardIdentityKind,
-    RichClipboardKind, RichClipboardNamespace, RichClipboardTextProjection,
+    RichClipboardKind, RichClipboardNamespace, RichClipboardNotes, RichClipboardTextProjection,
     RichDocumentClipboardPlan,
 };
 pub use code_language::{CodeLanguage, CodeLanguageError};
@@ -201,6 +204,10 @@ pub use input_rules::{
     RichTypographyConfigError, RichTypographyMatch, RichTypographyRequest, RichTypographyRule,
     rich_typography_replacement,
 };
+pub use layout_table::{
+    RICH_TABLE_NESTING_LIMIT, RICH_TABLE_ROLE_PROPERTY, RichTableRole, RichTableRoleError,
+    table_role_state,
+};
 pub use limits::{RICH_MAX_DOCUMENT_IMAGES, RichLimit, RichLimitCause};
 pub use list_draft::{RichListDraft, RichListItemDraft, RichListKind};
 pub use list_numbering::{
@@ -225,6 +232,12 @@ pub use native_history_usage::NativeHistoryUsage;
 pub use navigate_flow::{FlowMove, FlowNavigationOutcome, navigate_flow};
 pub use navigate_grid::{
     GridBoundary, GridMove, GridNavigationMode, GridNavigationOutcome, navigate_grid,
+};
+pub use notes::{
+    RICH_NOTE_ID_MAX_BYTES, RICH_NOTE_ID_PROPERTY, RICH_NOTE_KIND, RICH_NOTE_KIND_PROPERTY,
+    RICH_NOTE_REFERENCE_FORMAT, RICH_NOTES_BLOCK_ID, RICH_NOTES_KIND, RichNoteError, RichNoteKind,
+    RichNoteNumbering, RichNoteReference, is_valid_note_id, note_of, notes as stored_notes,
+    notes_container, references as note_references,
 };
 pub use page_break::{RICH_PAGE_BREAK_KIND, RichPageBreakError};
 pub use restricted_editing::{
@@ -282,6 +295,11 @@ pub use table_of_contents::{
     table_of_contents_entries,
 };
 pub use table_paste_draft::{TableCellPasteDraft, TablePasteDraft, TablePasteMerge};
+pub use table_presentation::{
+    RICH_PRESENTATION_PALETTE, RICH_PRESENTATION_PALETTE_LIGHT, RichPresentationField,
+    RichPresentationPatch, RichPresentationValue, RichTablePresentationError,
+    RichTablePresentationState, presentation_css, table_presentation_state,
+};
 pub use text_direction::{
     RICH_TEXT_DIRECTION_FORMAT, RICH_TEXT_DIRECTION_PROPERTY, RichTextDirection,
     RichTextDirectionError,

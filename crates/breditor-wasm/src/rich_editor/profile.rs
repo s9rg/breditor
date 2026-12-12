@@ -139,6 +139,14 @@ impl BreditorRichProfile {
         if self.schema.supports_rich_inline_bookmarks() {
             value["inlineBookmarkVersion"] = serde_json::json!(1);
         }
+        // Rich V6 slice 4: table and cell presentation.
+        if self.schema.supports_rich_table_presentation() {
+            value["tablePresentationVersion"] = serde_json::json!(1);
+        }
+        // Rich V6 slice 5: layout and nested tables.
+        if self.schema.supports_rich_layout_tables() {
+            value["layoutTablesVersion"] = serde_json::json!(1);
+        }
         // Rich V6 slice 3: skip-level list items.
         if self.schema.supports_rich_skip_items() {
             value["skipItemVersion"] = serde_json::json!(1);
@@ -161,6 +169,10 @@ impl BreditorRichProfile {
         // Rich V6 slice 16: block and inline HTML comments.
         if self.schema.supports_rich_html_comments() {
             value["htmlCommentVersion"] = serde_json::json!(1);
+        }
+        // Rich V6 slice 18: rich footnotes and endnotes.
+        if self.schema.supports_rich_notes() {
+            value["noteVersion"] = serde_json::json!(1);
         }
         // Rich V6 slice 17: General HTML Support.
         if self.schema.supports_rich_general_html() {

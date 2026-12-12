@@ -477,6 +477,22 @@ impl<'a> ReadSet<'a> {
             Command::SetBulletStyle(value) => {
                 self.property(&value.list, "breditor/bullet-style")?;
             }
+            Command::SetTablePresentation(value) => {
+                for key in value.changes.keys() {
+                    let field = breditor_core::rich_content::RichPresentationField::CELL
+                        .iter()
+                        .chain(breditor_core::rich_content::RichPresentationField::TABLE.iter())
+                        .find(|field| field.key() == key)
+                        .ok_or(crate::Error::Contract("shared table presentation field"))?;
+                    self.property(&value.block, &format!("breditor/{}", field.local_name()))?;
+                }
+            }
+            Command::SetTableRole(value) => {
+                self.property(&value.block, "breditor/table-role")?;
+                for cell in &value.headers {
+                    self.property(cell, "breditor/header")?;
+                }
+            }
             Command::SetListItemValue(value) => {
                 self.property(&value.item, "breditor/list-item-value")?;
             }
@@ -491,7 +507,9 @@ impl<'a> ReadSet<'a> {
             // A V6 title change reads the root order too: the title is the root's leading child.
             Command::InsertPageBreak(_)
             | Command::InsertTableOfContents(_)
-            | Command::SetDocumentTitle(_) => self.children(None)?,
+            | Command::SetDocumentTitle(_)
+            | Command::RemoveNote(_)
+            | Command::ConvertNote(_) => self.children(None)?,
             Command::DeletePageBreak(value) => self.placed(&value.block)?,
             Command::DeleteTableOfContents(value) => self.placed(&value.block)?,
             Command::InsertHtmlComment(value) => self.children(value.parent.as_deref())?,
@@ -499,6 +517,10 @@ impl<'a> ReadSet<'a> {
             Command::WrapHtmlBlock(value) => self.siblings(&value.first, &value.last)?,
             Command::UnwrapHtmlBlock(value) => self.placed(&value.wrapper)?,
             Command::SetHtmlAttributes(value) => self.placed(&value.block)?,
+            Command::InsertNote(value) => {
+                self.block(&value.block)?;
+                self.children(None)?;
+            }
             Command::DeleteHtmlComment(value) => self.placed(&value.block)?,
             Command::InsertEmbed(value) => self.children(value.parent.as_deref())?,
             // A replacement writes the embed's whole field set as one register.

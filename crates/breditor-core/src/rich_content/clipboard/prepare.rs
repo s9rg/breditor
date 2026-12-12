@@ -68,6 +68,8 @@ impl RichClipboardFragment {
             .ok_or(RichClipboardError::Invariant)?
             .children()
             .iter()
+            // Carried notes are not flow: `split_notes` hands them to the paste separately.
+            .filter(|node| !super::notes::is_container(node))
             // A V6 title only stays a title in a whole-document replacement.
             .map(|node| {
                 super::super::document_title::title_as_heading(node).map(RichBlockDraft::from_node)

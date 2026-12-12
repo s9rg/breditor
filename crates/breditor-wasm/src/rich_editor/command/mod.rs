@@ -60,6 +60,7 @@ mod move_table_column;
 mod move_table_row;
 mod navigate_flow;
 mod navigate_grid;
+mod notes;
 mod outdent_list_items;
 mod outdent_task_items;
 mod page_break;
@@ -105,6 +106,8 @@ mod split_text_block;
 mod support;
 mod table_caption;
 mod table_of_contents;
+mod table_presentation;
+mod table_role;
 mod undo;
 mod unwrap_blockquote;
 mod unwrap_list;
@@ -195,6 +198,9 @@ enum CommandTag {
     SetTextLanguage,
     SetTextDirection,
     SetBookmarkAnchor,
+    SetTableCellPresentation,
+    SetTablePresentation,
+    SetTableRole,
     SetImageLink,
     WrapDetails,
     UnwrapDetails,
@@ -218,6 +224,9 @@ enum CommandTag {
     WrapHtmlBlock,
     UnwrapHtmlBlock,
     SetHtmlInline,
+    InsertNote,
+    RemoveNote,
+    ConvertNote,
     InsertEmbed,
     SetEmbed,
     DeleteEmbed,

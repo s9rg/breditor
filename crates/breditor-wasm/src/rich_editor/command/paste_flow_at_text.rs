@@ -10,8 +10,8 @@ use breditor_core::{
     document::TextFragment,
     position::{Affinity, TextOffset},
     rich_content::{
-        BlockId, RichLocalOutcome, RichLocalSession, RichLocalSnapshot, RichPendingFormatsUpdate,
-        RichSelectionKind, RichSelectionUpdate, RichTextPoint,
+        BlockId, RichClipboardFragment, RichLocalOutcome, RichLocalSession, RichLocalSnapshot,
+        RichPendingFormatsUpdate, RichSelectionKind, RichSelectionUpdate, RichTextPoint,
         actions::{InsertBlocks, ReplaceTextRange, RichAction, SplitTextBlock},
     },
 };
@@ -29,10 +29,22 @@ pub(super) fn execute(
     input: &str,
 ) -> Result<RichLocalOutcome, BreditorError> {
     let record: Record = decode(input)?;
-    let right = checked(BlockId::try_new(record.right))?;
     let fragment = admitted(
         RichClipboardJsonCodec::new(owner.context().clone()).decode(&record.clipboard_json),
     )?;
+    // V6 slice 18: the notes the clipboard carried join in the same history unit.
+    let merge_stamp = Some(record.allocation.stamp()?);
+    admitted(owner.paste_carrying_notes(&fragment, merge_stamp, |owner, fragment| {
+        paste(owner, observation, record, fragment)
+    }))?
+}
+fn paste(
+    owner: &mut RichLocalSession,
+    observation: &RichLocalSnapshot,
+    record: Record,
+    fragment: &RichClipboardFragment,
+) -> Result<RichLocalOutcome, BreditorError> {
+    let right = checked(BlockId::try_new(record.right))?;
     let blocks =
         admitted(fragment.flow_drafts(owner.context(), &mut record.allocation.allocator()?))?;
     let selection = owner.state().selection().ok_or(super::invalid())?;

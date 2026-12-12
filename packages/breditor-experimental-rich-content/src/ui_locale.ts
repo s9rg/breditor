@@ -62,13 +62,15 @@ export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, Rich
  readonly pageBreakLabel:string;readonly printPreviewLabel:string;
  // Rich V6 document title placeholder (render.ts).
  readonly documentTitlePlaceholder:string;readonly tableOfContentsLabel:string;readonly tableOfContentsEmpty:string;
- readonly embedGeneric:string;readonly embedVideo:string;readonly embedAudio:string;readonly embedIframe:string;readonly embedMath:string;readonly embedMermaid:string;readonly embedHtml:string;readonly embedUnavailable:string;readonly customBlockGeneric:string;readonly customBlockUnavailable:string;readonly htmlCommentLabel:string;readonly htmlBlockLabel:string;readonly documentTitleRole:string;
+ readonly embedGeneric:string;readonly embedVideo:string;readonly embedAudio:string;readonly embedIframe:string;readonly embedMath:string;readonly embedMermaid:string;readonly embedHtml:string;readonly embedUnavailable:string;readonly customBlockGeneric:string;readonly customBlockUnavailable:string;readonly htmlCommentLabel:string;readonly htmlBlockLabel:string;
+ // Rich V6 notes (notes.ts).
+ readonly notesLabel:string;readonly notesFootnotes:string;readonly notesEndnotes:string;readonly notesUnreferenced:string;readonly noteFootnoteLabel:string;readonly noteEndnoteLabel:string;readonly noteMissingLabel:string;readonly noteBackLabel:string;readonly noteSelected:string;readonly noteUnreferenced:string;readonly notesUnreferencedCount:string;readonly documentTitleRole:string;
  // Opt-in paged editing view (paged_view.ts).
  readonly pagedViewLabel:string;readonly pagedZoomOut:string;readonly pagedZoomIn:string;readonly pagedZoomReset:string;readonly pagedZoomValue:string;
  readonly pagedPreviousPage:string;readonly pagedNextPage:string;readonly pagedPageNumber:string;readonly pagedPageOf:string;readonly pagedPageStatus:string;
  // Opt-in footnote extension (footnote.ts): the notes list region and the marker/back-link names.
  readonly footnotesLabel:string;readonly footnoteReferenceLabel:string;readonly footnoteBackLabel:string;
- readonly atomSelectedImage:string;readonly atomSelectedImageAlt:string;readonly atomSelectedRule:string;readonly atomSelectedPageBreak:string;readonly atomSelectedTableOfContents:string;readonly atomSelectedHtmlComment:string;readonly htmlCommentDeleted:string;readonly htmlCommentsDeleted:string;readonly atomSelectedEmbed:string;readonly atomSelectedCustomBlock:string;readonly atomSelectedTable:string;readonly footnoteSelected:string;readonly footnoteDeleted:string;readonly footnotesDeleted:string;
+ readonly atomSelectedImage:string;readonly atomSelectedImageAlt:string;readonly atomSelectedRule:string;readonly atomSelectedPageBreak:string;readonly atomSelectedTableOfContents:string;readonly atomSelectedHtmlComment:string;readonly htmlCommentDeleted:string;readonly htmlCommentsDeleted:string;readonly atomSelectedEmbed:string;readonly atomSelectedCustomBlock:string;readonly atomSelectedTable:string;readonly atomEditCaption:string;readonly atomEditCell:string;readonly footnoteSelected:string;readonly footnoteDeleted:string;readonly footnotesDeleted:string;
  // Opt-in scrollable table viewports (render.ts `scrollableTables`).
  readonly tableScrollRegion:string;readonly tableScrollLeft:string;readonly tableScrollRight:string;
  // Name of a task checkbox whose task text is empty (task_check_label.ts; non-empty tasks are named by their text).
@@ -115,13 +117,15 @@ export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
  pageBreakLabel:"Page break",printPreviewLabel:"Print preview: page boundaries are approximate",
  // Rich V6 document title placeholder (render.ts).
  documentTitlePlaceholder:"Title",tableOfContentsLabel:"Contents",tableOfContentsEmpty:"No headings yet",htmlCommentLabel:"HTML comment",htmlBlockLabel:"HTML element {name}",
+ notesLabel:"Notes",notesFootnotes:"Footnotes",notesEndnotes:"Endnotes",notesUnreferenced:"Unreferenced notes",noteFootnoteLabel:"Footnote {number}",noteEndnoteLabel:"Endnote {number}",noteMissingLabel:"Missing note",noteBackLabel:"Back to reference {number}",
+ noteSelected:"Note {number} selected. Press again to delete its reference.",noteUnreferenced:"Note {number} is no longer referenced; it is kept under Unreferenced notes.",notesUnreferencedCount:"{count} notes are no longer referenced; they are kept under Unreferenced notes.",
  embedGeneric:"Embed",embedVideo:"Video",embedAudio:"Audio",embedIframe:"Embedded page",embedMath:"Equation",embedMermaid:"Diagram",embedHtml:"HTML snippet",embedUnavailable:"Media unavailable",customBlockGeneric:"Custom block",customBlockUnavailable:"No preview available",documentTitleRole:"Document title",
  // Opt-in paged editing view (paged_view.ts).
  pagedViewLabel:"Page view",pagedZoomOut:"Zoom out",pagedZoomIn:"Zoom in",pagedZoomReset:"Reset zoom to 100%",pagedZoomValue:"{percent}%",
  pagedPreviousPage:"Previous page",pagedNextPage:"Next page",pagedPageNumber:"Page number",pagedPageOf:"of {count}",pagedPageStatus:"Page {page} of {count}",
  // Opt-in footnote extension (footnote.ts).
  footnotesLabel:"Footnotes",footnoteReferenceLabel:"Footnote {number}",footnoteBackLabel:"Back to reference {number}",
- atomSelectedImage:"Image selected",atomSelectedImageAlt:"Image selected: {alt}",atomSelectedRule:"Horizontal rule selected",atomSelectedPageBreak:"Page break selected",atomSelectedTableOfContents:"Contents selected",atomSelectedEmbed:"Embed selected",atomSelectedCustomBlock:"Custom block selected",atomSelectedHtmlComment:"HTML comment selected",htmlCommentDeleted:"HTML comment deleted",htmlCommentsDeleted:"{count} HTML comments deleted",atomSelectedTable:"Table selected",footnoteSelected:"Footnote {number} selected; press again to delete it",footnoteDeleted:"Footnote {number} deleted",footnotesDeleted:"{count} footnotes deleted",
+ atomSelectedImage:"Image selected",atomSelectedImageAlt:"Image selected: {alt}",atomSelectedRule:"Horizontal rule selected",atomSelectedPageBreak:"Page break selected",atomSelectedTableOfContents:"Contents selected",atomSelectedEmbed:"Embed selected",atomSelectedCustomBlock:"Custom block selected",atomSelectedHtmlComment:"HTML comment selected",htmlCommentDeleted:"HTML comment deleted",htmlCommentsDeleted:"{count} HTML comments deleted",atomSelectedTable:"Table selected",atomEditCaption:"Editing the image caption",atomEditCell:"Editing the table cell",footnoteSelected:"Footnote {number} selected; press again to delete it",footnoteDeleted:"Footnote {number} deleted",footnotesDeleted:"{count} footnotes deleted",
  // Opt-in scrollable table viewports (render.ts `scrollableTables`).
  tableScrollRegion:"Table {number}",tableScrollLeft:"Scroll table {number} left",tableScrollRight:"Scroll table {number} right",
  // Name of a task checkbox whose task text is empty (task_check_label.ts).
@@ -150,7 +154,7 @@ const parameters:Readonly<Partial<Record<RichUiStringKey,readonly string[]>>>={
  columnResizeLabel:["index","count"],columnResizeValue:["width"],columnResizePreview:["width"],columnResizeBadge:["width"],
  blockDragPickedUp:["count"],blockDragPosition:["index","count"],
  blockDragLabelBlocks:["count"],blockDragDraggingBlocks:["count"],blockDragMovedBlocks:["count"],blockDragPickedUpBlocks:["blocks","count"],
- footnoteReferenceLabel:["number"],footnoteBackLabel:["number"],atomSelectedImageAlt:["alt"],footnoteSelected:["number"],footnoteDeleted:["number"],footnotesDeleted:["count"],htmlCommentsDeleted:["count"],htmlBlockLabel:["name"],
+ footnoteReferenceLabel:["number"],footnoteBackLabel:["number"],atomSelectedImageAlt:["alt"],footnoteSelected:["number"],footnoteDeleted:["number"],footnotesDeleted:["count"],htmlCommentsDeleted:["count"],htmlBlockLabel:["name"],noteFootnoteLabel:["number"],noteEndnoteLabel:["number"],noteBackLabel:["number"],noteSelected:["number"],noteUnreferenced:["number"],notesUnreferencedCount:["count"],
  tableScrollRegion:["number"],tableScrollLeft:["number"],tableScrollRight:["number"],
  ...richUiPanelParameters,
  // Image resize handles (image_resize.ts).

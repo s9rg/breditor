@@ -24,9 +24,11 @@ import type {SharedReviewedHistoryIdentity,SharedOwnedSuggestionAcceptance,Share
 import {sharedProtocolLanguage} from "./protocol.js";
 import {sharedTextLanguageInput,sharedMentionInput,sharedImageLinkInput,type SharedImageLinkIntent} from "./inline_v4_input.js";
 import {encodeBlockLayoutPatch} from "@breditor/experimental-rich-content/rendering";
-import {isRichHtmlCommentText} from "@breditor/experimental-rich-content/rendering";
+import {isRichHtmlCommentText,isRichNoteId} from "@breditor/experimental-rich-content/rendering";
 import {isRichRubyDeclaration,isRichFootnoteDeclaration} from "@breditor/experimental-rich-content/rendering";
 import {encodeCaseChangeIntent} from "@breditor/experimental-rich-content/rendering";
+import {encodeTableRoleIntent,parseTableRoleState,type RichTableRole,type RichTableRoleIntent} from "@breditor/experimental-rich-content/rendering";
+import {encodeCellPresentationIntent,encodeTablePresentationIntent,parseTablePresentationState,type RichCellPresentationIntent,type RichTablePresentationIntent,type RichTablePresentationState} from "@breditor/experimental-rich-content/rendering";
 import {sharedStructureRequestV4} from "./structure_v4.js";
 import type {RichSearchQuery,RichSearchReplacement,RichInputRuleOutcome,RichInputRuleId,RichTypographyOptions} from "@breditor/experimental-rich-content";
 import {SharedSearchResults,nativeSearchResults} from "./search_results.js";
@@ -745,6 +747,25 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
   const literal=JSON.stringify([{type:"breditor/html-inline",properties:{"breditor/html-stack":stack??"<span>"}}]);
   return this.changeSelectionFormats([{kind:stack===null?"remove":"set",formatsJson:literal}],revision);
  }
+ /** Rich V6 slice 18: footnotes and endnotes (`insert_note` / `remove_note` / `convert_note`). */
+ supportsNotes():boolean{return this.richLanguageVersion()===6&&this.#live().note_version?.()==="1";}
+ /** Create note `id` of `kind` (1 footnote, 2 endnote) in fresh block `note` with the fresh flow `body`, referenced from
+  * `length` UTF-16 units at `offset` of text block `block`; one writer-local Undo step. */
+ insertNote(block:string,offset:number,length:number,kind:1|2,id:string,note:string,body:readonly unknown[],revision?:string):boolean{
+  if(!this.supportsNotes())throw new SharedEditorError("notes_unavailable","Use an explicitly selected native shared V6 owner");
+  if(!isRichNoteId(id))throw new SharedEditorError("note_id","A note id is 1-64 characters of [a-z0-9-] starting with a letter or digit");
+  return this.dispatch({commands:[{kind:"insert_note",data:{block,offset,length,kind,id,note,body}}]},revision);
+ }
+ /** Remove note `id` and every reference to it. */
+ removeNote(id:string,revision?:string):boolean{
+  if(!this.supportsNotes())throw new SharedEditorError("notes_unavailable","Use an explicitly selected native shared V6 owner");
+  return this.dispatch({commands:[{kind:"remove_note",data:{id}}]},revision);
+ }
+ /** Switch note `id` (and its references) to `kind`. */
+ convertNote(id:string,kind:1|2,revision?:string):boolean{
+  if(!this.supportsNotes())throw new SharedEditorError("notes_unavailable","Use an explicitly selected native shared V6 owner");
+  return this.dispatch({commands:[{kind:"convert_note",data:{id,kind}}]},revision);
+ }
  /** Rich V6 slice 12: embeds (`insert_embed` / `set_embed` / `delete_embed`). */
  supportsEmbeds():boolean{return this.richLanguageVersion()===6&&this.#live().embed_version?.()==="1";}
  /** Rich V6 slice 12c: inline math authoring (`insert_inline_math`). */
@@ -827,6 +848,22 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  /** Rich V6 inline editable exceptions (`breditor/editable-range`, restricted policy `ranges`). */
  /** Rich V6 inline bookmarks (`breditor/bookmark-anchor`; rename rewrites every stretch). */
  supportsInlineBookmarks():boolean{return this.richLanguageVersion()===6&&this.#live().inline_bookmark_version?.()==="1";}
+ /** Rich V6 slice 4: table and cell presentation (`setTableCellPresentation`, `setTablePresentation`). */
+ supportsTablePresentation():boolean{const raw=this.#live();return this.richLanguageVersion()===6&&raw.table_presentation_version?.()==="1"&&typeof raw.set_table_cell_presentation==="function"&&typeof raw.set_table_presentation==="function"&&typeof raw.table_presentation_state_json==="function";}
+ /** Native presentation state under the selection: each value a token, `null` or `"mixed"`; a `null` group is not covered. */
+ tablePresentationState():RichTablePresentationState{if(!this.supportsTablePresentation())throw new SharedEditorError("table_presentation_unavailable","Use an explicitly selected native shared V6 owner");return parseTablePresentationState(this.#live().table_presentation_state_json!(this.#observation));}
+ /** Set (token) or clear (`null`) the presentation of the covered cells in one Undo step; absent keys are kept. */
+ setTableCellPresentation(data:RichCellPresentationIntent,revision?:string):boolean{const input=JSON.stringify(encodeCellPresentationIntent(data));return this.#run("local",(raw,o)=>{if(!this.supportsTablePresentation())throw new SharedEditorError("table_presentation_unavailable","Use an explicitly selected native shared V6 owner");return raw.set_table_cell_presentation!(o,input);},revision);}
+ /** Set (token) or clear (`null`) the covered table's presentation in one Undo step; absent keys are kept. */
+ setTablePresentation(data:RichTablePresentationIntent,revision?:string):boolean{const input=JSON.stringify(encodeTablePresentationIntent(data));return this.#run("local",(raw,o)=>{if(!this.supportsTablePresentation())throw new SharedEditorError("table_presentation_unavailable","Use an explicitly selected native shared V6 owner");return raw.set_table_presentation!(o,input);},revision);}
+ /** Rich V6 slice 5: layout and nested tables (`setTableRole`, a table inside a table cell). */
+ supportsLayoutTables():boolean{const raw=this.#live();return this.richLanguageVersion()===6&&raw.layout_tables_version?.()==="1"&&typeof raw.set_table_role==="function"&&typeof raw.table_role_state==="function";}
+ /** The native role of the covered table, or `null` when no table is covered. */
+ tableRoleState():RichTableRole|null{if(!this.supportsLayoutTables())throw new SharedEditorError("layout_tables_unavailable","Use an explicitly selected native shared V6 owner");return parseTableRoleState(this.#live().table_role_state!(this.#observation));}
+ /** Mark the covered table as a data or layout table in one Undo step; layout turns header cells into data cells. */
+ setTableRole(data:RichTableRoleIntent,revision?:string):boolean{const input=JSON.stringify(encodeTableRoleIntent(data));return this.#run("local",(raw,o)=>{if(!this.supportsLayoutTables())throw new SharedEditorError("layout_tables_unavailable","Use an explicitly selected native shared V6 owner");return raw.set_table_role!(o,input);},revision);}
+ /** Mark (`name`) or unmark (`null`) the selection as a rich V6 inline bookmark in one Undo step; a block bookmark's name is refused. */
+ setBookmarkAnchor(name:string|null,revision?:string):boolean{if(name!==null&&typeof name!=="string")throw new SharedEditorError("bookmark_anchor_input","Bookmark anchor name must be a string or null");const input=JSON.stringify({name});return this.#run("local",(raw,o)=>{if(!this.supportsInlineBookmarks()||typeof raw.set_bookmark_anchor!=="function"||!this.supportsSelectionFormatting())throw new SharedEditorError("bookmark_anchor_unavailable","Use an explicitly selected native shared V6 owner");return raw.set_bookmark_anchor!(o,input);},revision);}
  supportsEditableRanges():boolean{return this.richLanguageVersion()===6&&this.#live().editable_range_version?.()==="1";}
  /** Rich V6 skip-level list items (`indent_list_items` with `skip_item`). */
  supportsSkipItems():boolean{return this.richLanguageVersion()===6&&this.#live().skip_item_version?.()==="1";}

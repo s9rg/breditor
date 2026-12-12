@@ -155,3 +155,29 @@ test("installed shared caret typing retains inherited styles through offline pee
  const result=await page.evaluate(async()=>{const t=window.sharedSdk;await t.sync();const after=t.a.documentJson();t.a.undo();t.a.undo();await t.sync();const undo={text:t.da.surface.querySelector('[data-rich-text="p"]').textContent,caption:t.da.surface.querySelector("figcaption").textContent};t.a.redo();t.a.redo();await t.sync();const exact=t.a.documentJson()===after,saved=t.a.checkpointJson();t.da.dispose();const restored=new t.SharedRichEditor(t.profile.restore("room",saved));try{restored.type("Z");restored.select(t.range("p",6));restored.type("QW");const find=node=>node.properties?.["breditor/block-id"]==="p"?node:(node.children??[]).map(find).find(Boolean),runs=find(JSON.parse(restored.documentJson()).root).children;return {undo,exact,runs,errors:t.errors};}finally{restored.dispose();t.db.dispose();t.profile.free();}});
  expect(result).toEqual({undo:{text:"a🙂b",caption:"Rxy🙂"},exact:true,runs:[{kind:"text",text:"aXYZ",formats:[{type:"breditor/strong",properties:{}}]},{kind:"text",text:"🙂QWb",formats:[]}],errors:[]});
 });
+
+// Owner decision 2026-12-11: the default distributed profile is the opening with no richLanguage,
+// rich language 1 with the standard profile and toolbar. Task lists stay behind richLanguage >= 2.
+test("installed default opening is rich language 1 with every standard inline control, and its stores never migrate languages",async({page})=>{
+ await page.goto("/");await expect(page.locator("#ready")).toHaveText("Ready",{timeout:30_000});
+ const toolbar=page.locator('#editor [role="toolbar"]').first();
+ const names=await toolbar.evaluate(root=>[...root.querySelectorAll("button,input,select,[role=group],[aria-label]")]
+  .map(element=>element.getAttribute("aria-label")??element.textContent.trim()).filter(Boolean));
+ const expected=["Bold","Italic","Underline","Strike","Inline code","Subscript","Superscript","Highlight","Apply Text color",
+  "Reset text color","Apply Background color","Reset background color","Apply Text size","Reset text size",
+  "Apply Font family","Reset font family","Apply Link","Unlink","Clear standard formatting","Undo","Redo"];
+ expect(expected.filter(name=>!names.includes(name))).toEqual([]);
+ expect(names.filter(name=>/task|checklist|check list/i.test(name))).toEqual([]);
+ const result=await page.evaluate(async()=>{
+  const t=window.sdk,checkpoint=t.editor.checkpointJson(),host=document.createElement("main");document.body.append(host);
+  const refusals={};
+  for(const richLanguage of [2,3]){
+   try{const other=await t.openLocalEditor({host,richLanguage,initial:{kind:"checkpoint",checkpointJson:checkpoint}});other.dispose();refusals[richLanguage]="opened";}
+   catch(error){refusals[richLanguage]=error instanceof TypeError?`type-error: ${error.message}`:host.childNodes.length===0?"refused":"refused-dirty";}
+  }
+  const reopened=await t.openLocalEditor({host,initial:{kind:"checkpoint",checkpointJson:checkpoint}});
+  const exact=reopened.checkpointJson()===checkpoint;reopened.dispose();host.remove();
+  return {refusals,exact,errors:t.errors};
+ });
+ expect(result).toEqual({refusals:{2:"refused",3:"refused"},exact:true,errors:[]});
+});

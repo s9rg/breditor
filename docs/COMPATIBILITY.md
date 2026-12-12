@@ -115,6 +115,27 @@ binaries and declarations are still missing, and no original upload was
 identified. The combined qualification needs all four files for each reader.
 [Pinned shared reader recovery audit](archive/qualification/2026-12-05-pinned-shared-reader-recovery-audit.json)
 
+### Default distributed profile
+
+The default opening (no `richLanguage`) is rich language 1 with the standard
+profile and toolbar. That profile already includes every standard inline mark,
+Subscript and Superscript, Highlight, text and background color, text size and
+font family. On 2026-12-11 the owner made it the default distributed profile
+without changing it. Nothing migrates: stored language 1 checkpoints and
+journals, and the `@breditor/browser` bootstrap binding, keep their bytes and
+open unchanged.
+
+The default `richLanguage` stays 1. Task lists need `richLanguage` 2 or higher,
+an exception the owner approved, because a language 1 store cannot be opened
+under another language.
+
+The [installed regression](../experiments/editor-browser/editor.spec.mjs)
+("installed default opening is rich language 1") checks:
+
+- the default toolbar has those controls and no task control;
+- a default checkpoint is refused under languages 2 and 3;
+- the same checkpoint reopens exactly under the default.
+
 ### Opt-in rich and shared recovery
 
 Local checkpoints use V1 whenever the exact history fits the
@@ -252,6 +273,37 @@ The [installed browser regression](../experiments/editor-browser/shared-typing-h
 aborts the IndexedDB transaction after its write request succeeds. It checks
 the exact legacy record, a peer's retained edit, selective Redo, successful
 retry and recovery into a fresh database across all four rich languages.
+
+### Original to general range editing
+
+General range editing (`rangeEditing: "general-v1"`) is part of the frozen V1
+API in every rich language (1 to 6). It is an explicit, one-way opt-in per
+store. Opening an existing original-range store with `rangeEditing:
+"general-v1"` replays its exact native history, including the Redo branch and
+peers' edits, then writes a `breditor/shared-general-checkpoint-record` in one
+transaction.
+
+- Before changing the opening options, save the exact original checkpoint
+  (`checkpointJson()`).
+- If the first general write aborts, the opening fails with `session_write`.
+  The original record and the host's children are unchanged, and the store
+  still opens without the option.
+- Once the general record commits, an opening without the option is refused
+  with `session_range`. Keep `rangeEditing: "general-v1"` and the same
+  language, room, writer and `history` from then on.
+- To roll back, restore the saved original checkpoint into a fresh database
+  without the option (`initial: {kind: "checkpoint", checkpointJson}`), with
+  the original room, writer and profile. Recovery starts at the saved cut,
+  with its Undo and Redo intact.
+- Rooms are not migrated. Each writer's store upgrades when that writer opts
+  in, and the writer transport is chosen separately.
+
+The [installed regression](../experiments/editor-browser/general-range.spec.mjs)
+("aborting the general range upgrade") runs this sequence with explicit history
+for languages 1 to 6 in Chromium, Firefox and WebKit; the natural-history
+combinations are covered by `packages/breditor-editor/tests/general_session_contract.test.ts`. It aborts the first general write, then checks
+the retained original record, the retry with exact Undo/Redo and the peer's
+edit, the refusal of an original opening, and the exact rollback.
 
 Comments/review transport, suggestion queues and revisions, shared version
 catalogs, and asset caches retain their own identities and storage contracts.

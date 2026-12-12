@@ -99,6 +99,10 @@ export type RichCommand =
  |{kind:"wrapHtmlBlock";data:{first:string;last:string;wrapper:string;name:string;attributes:string|null}}
  |{kind:"unwrapHtmlBlock";data:{wrapper:string}}
  |{kind:"setHtmlInline";data:{stack:string|null}}
+ /** Rich V6 slice 18 notes: `kind` 1 footnote, 2 endnote; the reference anchors `start..end` (UTF-16) of `block`. */
+ |{kind:"insertNote";data:{block:string;start:number;end:number;kind:1|2;id:string;body:readonly FlowDraft[]}}
+ |{kind:"removeNote";data:{id:string}}
+ |{kind:"convertNote";data:{id:string;kind:1|2}}
  /** Rich V6 slice 12: embeds. `fields` are the stored local-name fields without `block-id`. */
  |{kind:"insertEmbed";data:{position:FlowPosition;block:string;fields:Readonly<Record<string,string|number|boolean>>}}
  |{kind:"setEmbed";data:{block:string;fields:Readonly<Record<string,string|number|boolean>>}}
@@ -182,6 +186,9 @@ export type RichCommand =
   * in one history group. */
  |{kind:"renameBookmark";data:import("./bookmark.js").RichRenameBookmarkIntent}
  |{kind:"setBookmarkAnchor";data:import("./bookmark.js").RichBookmarkAnchorIntent}
+ |{kind:"setTableCellPresentation";data:import("./table_presentation.js").RichCellPresentationIntent}
+ |{kind:"setTablePresentation";data:import("./table_presentation.js").RichTablePresentationIntent}
+ |{kind:"setTableRole";data:import("./layout_table.js").RichTableRoleIntent}
  /** Rich V4 only: replace one text range inside a paragraph or heading (normally the typed
   * `@query` trigger) by one mention plus a plain space, in one history group (one Undo step). */
  |{kind:"insertMention";data:{selection:Extract<RichSelection,{kind:"text"}>;mention:import("./mention.js").RichMention}}

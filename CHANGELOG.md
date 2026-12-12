@@ -6,6 +6,108 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- More keyboard and clipboard behaviour around atoms:
+  - In a block that mixes left-to-right and right-to-left text, Left/Right next
+    to an image, rule, page break or table now let the browser's visual move run
+    and reach the atom only when the caret stops or leaves the block.
+  - In a general-range editor, Shift+arrows on a selected image, rule or page
+    break extend a range holding it; plain Left/Right collapse that range to
+    its edge text.
+  - A document holding only hidden tables can be typed into again: a click on
+    the placeholder, Enter or a typed character adds a paragraph at its end.
+  - Pasting one OS image over a selected image replaces that image (alt text,
+    size and caption kept, one Undo step) when the host passes the new
+    `onImageFile` option, answered with the new `replaceImageFile` (local) or
+    `replaceSharedImageFile` (shared). Copy is unchanged. Additive API change.
+- Rich V6 tables can be layout tables and can nest. A new **Table role**
+  control (and `setTableRole`) marks a table as a layout table in one Undo
+  step: it renders `role="presentation"`, has no header cells and is not
+  announced as a table region. Insert table now works inside a table cell, two
+  tables deep, locally and in shared V6 rooms. HTML, Markdown (as HTML), the
+  static renderer and DOCX (`w:tbl` inside `w:tc`) carry nested tables, and
+  HTML carries the layout role. Older languages keep refusing nested tables.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md#5-layout-and-nested-tables)
+- Keyboard navigation around atoms:
+  - In a general-range editor, Shift+Up/Down now extends a selection across an
+    adjacent image, horizontal rule or page break instead of stopping in a
+    caption or on the atom.
+  - F2 on a selected image moves the caret into its caption, and on a selected
+    table into its first cell. Esc there selects the image or table again.
+  - The move is announced, listed in the shortcut help, and also available as
+    the new "Edit caption or cells" (`edit-inside`) control in the toolbar,
+    Edit menu and context menu.
+  - New catalog keys: `atomEditCaption`, `atomEditCell`, `shortcutEditInside`,
+    `shortcutLeaveInside` and the `edit-inside` control label, translated in
+    all bundled locales.
+- DOCX, ODT and EPUB export of a rich V5 document now keep canonical `mailto:`,
+  `tel:` and `sms:` links (written to open in the same window) instead of
+  dropping them with `unsafe-link`, and `importDocx` keeps them for a V5 owner.
+  V1–V4 output is unchanged. DOCX import re-escapes the decoded UTF-8 query that
+  LibreOffice writes for a contact link, so these links survive a LibreOffice
+  round trip. The shared link case tables now also run in Chromium, Firefox and
+  WebKit, and `scripts/check-link-producers.mjs` checks every canonical target
+  through LibreOffice (DOCX, ODT, HTML) and Cocoa (RTF) round trips.
+- Subscript and superscript, strike, highlight, colour, size and font family now
+  have a captured Microsoft Word (desktop, macOS) clipboard sample. Its import
+  matches the source document exactly. This replaces the planned Word for the web
+  sample.
+- HTML import reads Google Docs smart chips and keeps the nearest representation:
+  - a date chip keeps its displayed date;
+  - a dropdown chip keeps its selected value;
+  - a file chip keeps its title, linked to the file;
+  - a person chip keeps its name, as a `mailto:` link when the link policy allows.
+  Each chip reports a new `smart-chip` notice (minor API change: a new
+  `InterchangeLossCode` member and `richUiNoticeCodes` entry, labelled in the
+  editor's notice catalog and its five locales). Before, chips kept their text
+  but reported only a generic `unsupported-attribute`.
+  [Rich interchange](docs/RICH_INTERCHANGE.md)
+- HTML export (TypeScript and Rust, including email, Markdown fallback and EPUB)
+  now writes a highlight as `<mark>` around a `<span style="background-color">`
+  instead of a styled `<mark>`. LibreOffice and other producers that ignore
+  `<mark>` styles now keep the highlight colour. Import reads both forms back
+  as one exact highlight. Hosts that match exported HTML byte for byte will
+  see the new form.
+  [Clear inline formatting](docs/CLEAR_INLINE_FORMATTING.md)
+- HTML import reads the legacy `<font color face size>` element written by
+  LibreOffice and mail clients such as Gmail, and recognizes the same producer
+  font names as DOCX import (Helvetica Neue, Segoe UI, Aptos, Roboto, Liberation,
+  DejaVu, Menlo, Consolas and more). Imports that used these fonts now keep their
+  family instead of reporting `unsupported-style`. A new producer round-trip
+  check covers LibreOffice and Cocoa.
+  [Font and color policy](docs/FONT_AND_COLOR_POLICY.md#producer-interchange)
+- Task lists passed a reliability qualification: 930 of 930 browser runs of the
+  task specs across Chromium, Firefox and WebKit, with no failures or flakes.
+  [Record](docs/archive/qualification/2026-12-12-task-list-reliability.json)
+- Rich V6 tables and cells can be styled with closed tokens: cell vertical
+  alignment, fill (eight palette colours with light and dark values) and
+  padding, and table caption position (above or below), border, background
+  and width. New **Cell** and **Table** toolbar controls set them over the
+  selected cells or table in one Undo step; shared V6 rooms have the same
+  commands (`SharedRichEditor.setTableCellPresentation` / `setTablePresentation`)
+  and render the same styles. Inserted rows and columns copy their neighbour
+  (locally). Rendering uses
+  data attributes and one stylesheet, so it works under a strict CSP. HTML,
+  email HTML and DOCX carry the values, import maps colours to the nearest
+  palette entry, and Markdown keeps such tables as HTML.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md#4-table-and-cell-presentation)
+- The font, size and color value policy now has browser tests against the real
+  Wasm core in Chromium, Firefox and WebKit, for local editors, native paste,
+  toolbars and installed shared editors.
+  [Font and color policy](docs/FONT_AND_COLOR_POLICY.md#browser-tests-against-the-real-core)
+- The default opening (no `richLanguage`) is now documented as the default
+  distributed profile: rich language 1 with the standard profile and toolbar,
+  including inline marks, Subscript/Superscript, Highlight, colors, text size and
+  font family. **No default changes**: the default `richLanguage` stays 1,
+  `@breditor/browser`'s bootstrap is unchanged and stored documents open with
+  the same bytes. Task lists still need `richLanguage` 2 or higher.
+  [Compatibility](docs/COMPATIBILITY.md#default-distributed-profile)
+- The new inline-formatting cases (Highlight, Clear formatting, native formatRemove,
+  Ctrl/Cmd+\\) pass in shared editors in Firefox and WebKit, not only Chromium.
+  [Clear inline formatting](docs/CLEAR_INLINE_FORMATTING.md)
+- Upgrading an original-range shared store to `rangeEditing: "general-v1"` is
+  documented with its error codes and an exact rollback, and an installed
+  regression covers an aborted first write in rich languages 1 to 6 and all three
+  browsers. [Compatibility](docs/COMPATIBILITY.md#original-to-general-range-editing)
 - Rich V6 equations gain a chemistry notation (`\ce{H2O}`, expanded by
   Breditor so host KaTeX needs no mhchem build), handwritten input through a
   host recognizer (`RichEmbedHost.handwriting`) with an ink-capture panel,
@@ -71,6 +173,21 @@ its durable formats and Wasm transport.
 - Restricted editing, including V6 inline editable ranges, passes its final
   qualification in Chromium, Firefox and WebKit, both locally and through the
   installed shared SDK. [Restricted editing](docs/RESTRICTED_EDITING.md)
+- Rich V6 adds footnotes and endnotes with formatted, multi-paragraph bodies.
+  A `breditor/note-reference` format marks the referenced character and a
+  trailing notes container holds the bodies; `insertNote`, `removeNote` and
+  `convertNote` are one Undo step locally and in shared editing
+  (`insert_note`, `remove_note`, `convert_note`). Numbers are derived per
+  kind, a reference without its note shows "?", and a note whose reference is
+  deleted is kept, announced and listed under "Unreferenced notes". Copy
+  carries the referenced notes and local paste renames colliding ids in the
+  same Undo step. The editor shows markers and a notes area with back-links,
+  print places footnotes on the page of their reference, and the static
+  renderer writes both lists. HTML (Rust and TypeScript byte-identical),
+  Markdown, DOCX, ODT and EPUB import and export them, reporting the new
+  `note-dangling` and `note-unreferenced` losses. Capability:
+  `supportsNotes()` and the descriptor field `noteVersion: 1`.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md#18-rich-footnotes-and-endnotes)
 - Rich V6 adds General HTML Support. A host allowlist
   (`setGeneralHtmlPolicy({elements, attributes})`, empty by default) admits
   names from sealed, safety-reviewed sets: block elements such as `section`,
@@ -116,8 +233,8 @@ its durable formats and Wasm transport.
 - The intermittent WebKit pilot failure ("Open editor" stays disabled) is
   classified as a WebKit engine fault, not a product defect.
 - Rich V6 inline bookmarks: a bookmark can now mark a stretch of text inside a
-  paragraph (`breditor/bookmark-anchor`; local `setBookmarkAnchor`, shared and
-  local `renameBookmark` rewrite every stretch and its `#name` links in one
+  paragraph (`breditor/bookmark-anchor`; local and shared `setBookmarkAnchor`, and
+  `renameBookmark` rewrites every stretch and its `#name` links in one
   step). Internal links jump to it, copies drop it, HTML exports
   `<span id="bm-name">` and DOCX `w:bookmarkStart`/`w:bookmarkEnd` inside the
   paragraph, and V6 importers read both back.

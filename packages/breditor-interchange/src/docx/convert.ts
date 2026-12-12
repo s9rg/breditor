@@ -9,22 +9,24 @@ import {withoutEditableRanges} from "../editable_range.js";
 import {isSkipItem} from "../skip_item.js";
 import {fail,limits} from "../budget.js";
 import {bulletMarkers} from "../bullet_markers.js";
-import {safeUrl} from "../safe_url.js";
+import {FILE_LINK_POLICY,safeUrl} from "../safe_url.js";
 import {isCanonicalLanguageTagV1} from "../language_tag.js";
-import {isEmittableImageLinkHrefV1} from "../image_link_href.js";
+import {isEmittableImageLinkHrefFor} from "../image_link_href.js";
 import {mentionUnits,mentionFormat} from "../mention.js";
 import {rubyAnnotationOf,rubyFormat} from "../ruby.js";
 import {footnoteFormat,footnoteOf,type Footnote} from "../footnote.js";
+import {noteReferenceFormat,notesKind,referenceOf,RichNotes,sameReference,storedNotes,type NoteReference} from "../notes.js";
 import {anchorNameOf,bookmarkAnchorFormat,bookmarkProperty,internalLinkOf,isBookmarkName} from "../bookmark.js";
 import {sniffImage,type SniffedImage} from "./image.js";
 import {embedFallbackText} from "../embed.js";
 import {whiteboardFallback} from "../whiteboard_fallback.js";
 import {relType,type AbstractKind,type NumAbstract,type NumInstance} from "./parts.js";
+import {docxCellPresentation,docxTablePresentation} from "../table_presentation.js";
 import type {ContentsCollector} from "./contents.js";
 
 /** Reused interchange codes plus DOCX-specific ones (`image-format`, `mention-entity`, and
  * `contents-entry` when an opt-in contents list's cached entry differs from what Word regenerates). */
-export type DocxLossCode="unsupported-element"|"whiteboard-drawing"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-format"|"block-structure"|"table-geometry"|"list-numbering"|"mention-entity"|"removed-content"|"contents-entry"|"html-comment"|"html-feature";
+export type DocxLossCode="unsupported-element"|"whiteboard-drawing"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-format"|"block-structure"|"table-geometry"|"list-numbering"|"mention-entity"|"removed-content"|"contents-entry"|"html-comment"|"html-feature"|"note-dangling"|"note-unreferenced";
 export interface DocxLoss {readonly code:DocxLossCode;readonly count:number;readonly effect:"loss"}
 export interface DocxImageBinding {readonly asset:string;readonly generation:string}
 export const docxLimits=Object.freeze({
@@ -143,8 +145,17 @@ export class DocxWriter {
   readonly media:{name:string;data:Uint8Array;image:SniffedImage}[]=[];
   readonly abstracts:NumAbstract[]=[];
   readonly nums:NumInstance[]=[];
-  /** Opt-in footnotes in document order; `w:footnote` id N is entry N-1 (ids -1 and 0 are the separators). */
-  readonly footnotes:string[]=[];
+  /** Footnotes in document order, `w:footnote` id N is entry N-1 (ids -1 and 0 are the separators): the opt-in
+   * extension's plain text, or a rich V6 note body (its XML once written). */
+  readonly footnotes:({text:string}|{note:JsonElement;xml?:string})[]=[];
+  /** Rich V6 endnotes in document order (`w:endnote` id N is entry N-1). */
+  readonly endnotes:{note:JsonElement;xml?:string}[]=[];
+  /** Relationships of `word/footnotes.xml` and `word/endnotes.xml` (links and images in rich note bodies). */
+  readonly noteRels:{readonly footnotes:{id:string;type:string;target:string;external:boolean}[];readonly endnotes:{id:string;type:string;target:string;external:boolean}[]}={footnotes:[],endnotes:[]};
+  /** The part being written: rich note bodies have their own relationships. */
+  #part:"document"|"footnotes"|"endnotes"="document";
+  /** Rich V6 notes of the root being written, and the Word note each written note became. */
+  #richNotes:RichNotes|undefined;#wordNotes=new Map<string,number>();#mediaRels=new Map<string,string>();#root:readonly JsonNode[]=[];
   #links=new Map<string,string>();#images=new Map<string,Media|null>();#imageBytes=0;
   #visited=0;#drawings=0;#chars=0;
   #listQuoteLevels=new Set<number>();
@@ -159,15 +170,59 @@ export class DocxWriter {
 
   #visit():void{if(++this.#visited>docxLimits.nodes)fail("resource-limit");}
   #emit(xml:string):string{this.#chars+=xml.length;if(this.#chars>docxLimits.xmlChars)fail("resource-limit");return xml;}
-  #rel(type:string,target:string,external:boolean):string{const id=`rId${this.rels.length+1}`;this.rels.push({id,type,target,external});return id;}
+  #rel(type:string,target:string,external:boolean):string{const list=this.#part==="document"?this.rels:this.noteRels[this.#part];const id=`rId${list.length+1}`;list.push({id,type,target,external});return id;}
+  /** One footnote entry; the first adds the `footnotes.xml` relationship. Returns its `w:id`. */
+  #addFootnote(entry:{text:string}|{note:JsonElement}):number{this.footnotes.push(entry);if(this.footnotes.length===1)this.#rel(relType.footnotes,"footnotes.xml",false);return this.footnotes.length;}
   /** One superscript `w:footnoteReference` run; the note joins `word/footnotes.xml`. */
   #footnoteReference(note:Footnote):string{
-    this.footnotes.push(note.text);if(this.footnotes.length===1)this.#rel(relType.footnotes,"footnotes.xml",false);
-    return `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="${this.footnotes.length}"/></w:r>`;
+    return `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="${this.#addFootnote({text:note.text})}"/></w:r>`;
   }
-  /** The note paragraphs of `word/footnotes.xml`: the reference mark, a space and the plain text. */
-  footnoteBodies():string[]{return this.footnotes.map(text=>`<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteRef/></w:r><w:r>${this.#runContent(` ${text}`)}</w:r></w:p>`);}
-  #linkRel(href:string):string{let id=this.#links.get(href);if(!id){id=this.#rel(relType.hyperlink,escAttr(href),true);this.#links.set(href,id);}return id;}
+  /** The note paragraphs of `word/footnotes.xml`: the reference mark, a space and the plain text (opt-in footnotes), or
+   * a rich note's blocks with the mark opening its first paragraph. */
+  footnoteBodies():string[]{return this.footnotes.map(entry=>"text" in entry?`<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteRef/></w:r><w:r>${this.#runContent(` ${entry.text}`)}</w:r></w:p>`:entry.xml??"");}
+  endnoteBodies():string[]{return this.endnotes.map(entry=>entry.xml??"");}
+  /**
+   * Rich V6 note reference: the first one of a note in the document becomes a Word footnote or endnote reference;
+   * Word notes have exactly one reference, so a repeated reference (or one inside a note body) is its number as
+   * superscript text (`style-approximation`). A dangling reference is a superscript "?" (`note-dangling`).
+   */
+  #noteReference(id:string):string{
+    const notes=this.#richNotes;if(!notes)return "";
+    const sup=(text:string)=>`<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+    const number=notes.number(id);if(!number){this.losses.add("note-dangling");return sup("?");}
+    const [kind,n]=number,written=this.#wordNotes.get(id);
+    if(written!==undefined||this.#part!=="document"){this.losses.add("style-approximation");return sup(String(written??n));}
+    const note=storedNotes(this.#root as never).find(stored=>stored.id===id)!.note as unknown as JsonElement;
+    if(kind===1){const wordId=this.#addFootnote({note});this.#wordNotes.set(id,wordId);return `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="${wordId}"/></w:r>`;}
+    this.endnotes.push({note});if(this.endnotes.length===1)this.#rel(relType.endnotes,"endnotes.xml",false);
+    this.#wordNotes.set(id,this.endnotes.length);
+    return `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:endnoteReference w:id="${this.endnotes.length}"/></w:r>`;
+  }
+  /** Write the bodies of the rich notes referenced so far into their parts, each opening with Word's note mark. */
+  #noteBodies():void{
+    for(const [part,entries,mark] of [["footnotes",this.footnotes,"footnoteRef"],["endnotes",this.endnotes,"endnoteRef"]] as const){
+      for(const entry of entries){
+        if(!("note" in entry)||entry.xml!==undefined)continue;
+        this.#part=part;
+        try{
+          const xml=this.blocks(entry.note.children,rootCtx,2),run=`<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:${mark}/></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r>`;
+          const open=/^<w:p>(?:<w:pPr>.*?<\/w:pPr>)?/.exec(xml);
+          entry.xml=open?open[0]+run+xml.slice(open[0].length):`<w:p>${run}</w:p>${xml}`;
+        }finally{this.#part="document";}
+      }
+    }
+  }
+  /** After one root: its unreferenced notes are dropped (`note-unreferenced`); a note referenced only inside note
+   * bodies has no Word reference, so its body is dropped too (`removed-content`). */
+  #finishRichNotes():void{
+    const notes=this.#richNotes;if(!notes)return;
+    const unreferenced=notes.unreferenced();if(unreferenced)this.losses.add("note-unreferenced",unreferenced);
+    const unwritten=[...notes.ordered[0],...notes.ordered[1]].filter(id=>!this.#wordNotes.has(id)).length;if(unwritten)this.losses.add("removed-content",unwritten);
+    this.#richNotes=undefined;this.#wordNotes=new Map();
+  }
+  #linkRel(href:string):string{const key=`${this.#part}\u0000${href}`;let id=this.#links.get(key);if(!id){id=this.#rel(relType.hyperlink,escAttr(href),true);this.#links.set(key,id);}return id;}
+  /** An image's relationship id in the part being written (one per media file and part). */
+  #mediaRel(name:string):string{const key=`${this.#part}\u0000${name}`;let id=this.#mediaRels.get(key);if(!id){id=this.#rel(relType.image,`media/${name}`,false);this.#mediaRels.set(key,id);}return id;}
   #num(kind:AbstractKind,level:number,start:number|null,bulletOffset=0):number {
     let abstract=this.abstracts.find(a=>a.kind===kind&&a.bulletOffset===bulletOffset);
     if(!abstract){abstract={id:this.abstracts.length,kind,bulletOffset};this.abstracts.push(abstract);}
@@ -258,6 +313,12 @@ export class DocxWriter {
       const literal=piece.formats.find(f=>f.type===footnoteFormat);if(!literal)return undefined;
       piece.formats=piece.formats.filter(f=>f.type!==footnoteFormat);const value=footnoteOf(literal);if(value===undefined)this.losses.add("removed-content");return value;
     });
+    // Rich V6 note references: the literal leaves the run formats; the note marker follows each reference's last piece.
+    const rich=pieces.map(piece=>{
+      const literal=piece.formats.find(f=>f.type===noteReferenceFormat);if(!literal)return undefined;
+      piece.formats=piece.formats.filter(f=>f.type!==noteReferenceFormat);return referenceOf(literal);
+    });
+    const next=(i:number)=>{for(let j=i+1;j<pieces.length;j++){if(!pieces[j]!.text&&!pieces[j]!.pageBreak)continue;return j;}return undefined;};
     // V6 inline bookmark: the anchor leaves the run formats; its first stretch is wrapped in
     // `w:bookmarkStart`/`w:bookmarkEnd` (later stretches keep their text only).
     const anchors=pieces.map(piece=>{
@@ -265,18 +326,27 @@ export class DocxWriter {
       piece.formats=piece.formats.filter(f=>f.type!==bookmarkAnchorFormat);return name;
     });
     const anchorOpen=new Map<number,string>(),anchorClose=new Map<number,number>();
+    // Only written pieces (non-empty text after the CRLF pass) carry a marker, so each start has its end.
+    const written=(i:number)=>!pieces[i]!.pageBreak&&pieces[i]!.text!=="";
+    // A stretch is consecutive pieces of one name (a page break ends it); its first *written* piece opens it,
+    // so empty leading pieces never hide the stretch.
+    let stretch:string|undefined,started=false;
     for(let i=0;i<pieces.length;i++){
-      const name=anchors[i];if(name===undefined||pieces[i]!.pageBreak||(i>0&&anchors[i-1]===name&&!pieces[i-1]!.pageBreak))continue;
+      const name=anchors[i];if(name===undefined||pieces[i]!.pageBreak){stretch=undefined;continue;}
+      if(name!==stretch){stretch=name;started=false;}
+      if(!written(i)||started)continue;started=true;
       if(this.#writtenBookmarks.has(name))continue;
       this.#writtenBookmarks.add(name);if(name.length>40||name.includes("-"))this.losses.add("style-approximation");
-      let end=i;while(end+1<pieces.length&&anchors[end+1]===name&&!pieces[end+1]!.pageBreak)end++;
+      let end=i;for(let j=i+1;j<pieces.length&&anchors[j]===name&&!pieces[j]!.pageBreak;j++)if(written(j))end=j;
       const id=this.#bookmarkId++;anchorOpen.set(i,`<w:bookmarkStart w:id="${id}" w:name="${escAttr(name)}"/>`);anchorClose.set(end,id);
     }
     const opened=(i:number):string=>anchorOpen.get(i)??"",closed=(i:number):string=>{const id=anchorClose.get(i);return id===undefined?"":`<w:bookmarkEnd w:id="${id}"/>`;};
     const reference=(i:number):string=>{
-      const note=notes[i];if(!note)return "";
-      for(let j=i+1;j<pieces.length;j++){if(!pieces[j]!.text&&!pieces[j]!.pageBreak)continue;const next=notes[j];if(next&&next.id===note.id&&next.text===note.text)return "";break;}
-      return this.#footnoteReference(note);
+      let out="";const note=notes[i],j=next(i);
+      if(note){const after=j===undefined?undefined:notes[j];if(!(after&&after.id===note.id&&after.text===note.text))out+=this.#footnoteReference(note);}
+      const own:NoteReference|undefined=rich[i];
+      if(own&&!(j!==undefined&&sameReference(rich[j],own)))out+=this.#noteReference(own.id);
+      return out;
     };
     let out="",group:{key:string;href:string|null;anchor?:string;newWindow:boolean;runs:string}|null=null;
     const flush=()=>{if(!group)return;out+=group.anchor!==undefined?`<w:hyperlink w:anchor="${escAttr(group.anchor)}" w:history="1">${group.runs}</w:hyperlink>`:group.href!==null?`<w:hyperlink r:id="${this.#linkRel(group.href)}"${group.newWindow?' w:tgtFrame="_blank"':""} w:history="1">${group.runs}</w:hyperlink>`:group.runs;group=null;};
@@ -306,8 +376,9 @@ export class DocxWriter {
         group.runs+=runs(anchor!==undefined);index=consumed;continue;
       }
       if(link){
-        const source=link.properties["breditor-inline/href"];href=typeof source==="string"?safeUrl(source):null;
-        if(href===null)this.losses.add("unsafe-link");newWindow=link.properties["breditor-inline/new-window"]===true;
+        const source=link.properties["breditor-inline/href"];href=typeof source==="string"?safeUrl(source,FILE_LINK_POLICY):null;
+        // A contact link (mailto:/tel:/sms:) always opens in the same window, as in HTML export.
+        if(href===null)this.losses.add("unsafe-link");newWindow=link.properties["breditor-inline/new-window"]===true&&href!==null&&/^https?:/i.test(href);
       }
       if(!group||group.key!==key){flush();group={key,href,newWindow,runs:""};}
       group.runs+=runs(href!==null);index=consumed;
@@ -379,13 +450,16 @@ export class DocxWriter {
     // Rich V6 General HTML: Word keeps no stored HTML element or attribute.
     if(holdsGeneralHtml(node as never))this.losses.add("html-feature");
     switch(node.type){
+      // Rich V6 notes: the container is written into the notes parts (`#noteBodies`).
+      case notesKind:return "";
       case "breditor/html-block":this.losses.add("html-feature");return body();
       case "breditor/paragraph":return this.#paragraph(node,undefined,this.inline(node.children),ctx);
       // V6 document title: Word's built-in Title style (and `dc:title`, see `exportDocx`).
       case "breditor/document-title":this.documentTitle??=node.children.map(run=>isRecord(run)&&run["kind"]==="text"?String(run["text"]):"").join("");return this.#paragraph(node,"Title",this.inline(node.children),ctx);
       case "breditor/heading":{
         const level=prop(node,"level");if(!intIn(level,1,6)){this.losses.add("unsupported-attribute");return this.#paragraph(node,undefined,this.inline(node.children),ctx);}
-        const ordinal=this.#headings++,bookmark=(this.options.contents??this.blockContents)?.admit(node,level,ordinal,()=>this.losses.add("contents-entry"));
+        // A heading inside a rich note body is not listed by contents.
+        const ordinal=this.#headings++,bookmark=this.#part!=="document"?undefined:(this.options.contents??this.blockContents)?.admit(node,level,ordinal,()=>this.losses.add("contents-entry"));
         return this.#paragraph(node,`Heading${level}`,this.inline(node.children),ctx,bookmark);
       }
       case "breditor/blockquote":{
@@ -503,9 +577,9 @@ export class DocxWriter {
   #image(node:JsonElement,ctx:Ctx,depth:number,load?:()=>unknown):string {
     const asset=prop(node,"asset-id"),generation=prop(node,"asset-generation"),alt=prop(node,"alt-text")??"",decorative=prop(node,"decorative")===true;
     if(typeof asset!=="string"||typeof generation!=="string"||typeof alt!=="string")fail("invalid-source");
-    const href=prop(node,"image-href"),newWindow=prop(node,"image-link-new-window")===true;
+    const href=prop(node,"image-href"),newWindow=prop(node,"image-link-new-window")===true&&typeof href==="string"&&/^https?:/i.test(href);
     let link:string|null=null;
-    if(href!==undefined){if(isEmittableImageLinkHrefV1(href))link=href;else this.losses.add("unsafe-link");}
+    if(href!==undefined){if(isEmittableImageLinkHrefFor(href,FILE_LINK_POLICY))link=href;else this.losses.add("unsafe-link");}
     const media=this.#media({asset,generation},load);
     let content:string;
     if(media){
@@ -532,7 +606,7 @@ export class DocxWriter {
     return out;
   }
   #media(binding:DocxImageBinding,load:()=>unknown=()=>this.options.image?.(Object.freeze({...binding}))):Media|null {
-    const key=`${binding.asset}\u0000${binding.generation}`,known=this.#images.get(key);if(known!==undefined){if(!known)this.losses.add("image-reference");return known;}
+    const key=`${binding.asset}\u0000${binding.generation}`,known=this.#images.get(key);if(known!==undefined){if(!known)this.losses.add("image-reference");return known&&{...known,relId:this.#mediaRel(known.name)};}
     let bytes:unknown;try{bytes=load();}catch{fail("asset-policy");}
     if(bytes===undefined){this.#images.set(key,null);this.losses.add("image-reference");return null;}
     if(!(bytes instanceof Uint8Array))fail("asset-policy");
@@ -541,7 +615,7 @@ export class DocxWriter {
     if(!image){this.#images.set(key,null);this.losses.add("image-format");return null;}
     const name=`image${this.media.length+1}.${image.extension}`;
     this.media.push({name,data:new Uint8Array(bytes),image});
-    const media={relId:this.#rel(relType.image,`media/${name}`,false),name,image};this.#images.set(key,media);return media;
+    const media={relId:this.#mediaRel(name),name,image};this.#images.set(key,media);return media;
   }
   #table(node:JsonElement,ctx:Ctx,depth:number):string {
     const elements=node.children.map(checkNode);elements.forEach(()=>this.#visit());
@@ -579,14 +653,15 @@ export class DocxWriter {
     const empty=(cell:JsonElement)=>cell.children.every(c=>isRecord(c)&&c["kind"]==="element"&&c["type"]==="breditor/paragraph"&&textOf(c as unknown as JsonElement)==="");
     const finish=(xml:string)=>xml.endsWith("</w:p>")?xml:`${xml}<w:p/>`;
     const span=(c:number,cs:number)=>columns.slice(c,c+cs).reduce((s,col)=>s+col.width*twipsPerPixel,0);
-    const tcPr=(c:number,cs:number,vMerge:""|"restart"|"continue",shade:boolean)=>`<w:tcPr><w:tcW w:w="${span(c,cs)}" w:type="dxa"/>${cs>1?`<w:gridSpan w:val="${cs}"/>`:""}${vMerge==="restart"?'<w:vMerge w:val="restart"/>':vMerge==="continue"?"<w:vMerge/>":""}${shade?'<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>':""}</w:tcPr>`;
+    // V6 slice 4: a stored fill replaces the header shade; padding and vertical alignment follow in schema order.
+    const tcPr=(c:number,cs:number,vMerge:""|"restart"|"continue",shade:boolean,cell?:JsonElement)=>{const look=cell?docxCellPresentation(cell as unknown as import("../wire.js").Element):{};return `<w:tcPr><w:tcW w:w="${span(c,cs)}" w:type="dxa"/>${cs>1?`<w:gridSpan w:val="${cs}"/>`:""}${vMerge==="restart"?'<w:vMerge w:val="restart"/>':vMerge==="continue"?"<w:vMerge/>":""}${look.shd??(shade?'<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>':"")}${look.tcMar??""}${look.vAlign??""}</w:tcPr>`;};
     let body="";
     for(let r=0;r<rows.length;r++){
       let tr=r<headerRows?"<w:trPr><w:tblHeader/></w:trPr>":"";
       for(let c=0;c<columns.length;c++){
         const m=occupied.get(`${r}:${c}`);
         if(m&&m.c!==c)continue;
-        if(m&&m.r!==r){tr+=`<w:tc>${tcPr(c,m.cs,"continue",false)}<w:p/></w:tc>`;continue;}
+        if(m&&m.r!==r){tr+=`<w:tc>${tcPr(c,m.cs,"continue",false,cells[m.r]![m.c])}<w:p/></w:tc>`;continue;}
         const cell=cells[r]![c]!,isHeader=header(cell);
         if(isHeader&&r>=headerRows)this.losses.add("style-approximation");
         let content=this.blocks(cell.children,cellCtx,depth+3);
@@ -597,13 +672,14 @@ export class DocxWriter {
             if(!empty(covered)){this.losses.add("table-geometry");content+=this.blocks(covered.children,cellCtx,depth+3);}
           }
         }
-        tr+=`<w:tc>${tcPr(c,m?.cs??1,m&&m.rs>1?"restart":"",isHeader)}${finish(content)}</w:tc>`;
+        tr+=`<w:tc>${tcPr(c,m?.cs??1,m&&m.rs>1?"restart":"",isHeader,cell)}${finish(content)}</w:tc>`;
       }
       body+=`<w:tr>${tr}</w:tr>`;
     }
     const indent=720*(Math.min(ctx.listLevel,maxWordListLevel)+1)+720*ctx.quote,width=columns.reduce((s,c)=>s+c.width*twipsPerPixel,0);
-    const border=(side:string)=>`<w:${side} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`;
-    const tblPr=`<w:tblPr><w:tblW w:w="${width}" w:type="dxa"/>${indent?`<w:tblInd w:w="${indent}" w:type="dxa"/>`:""}<w:tblBorders>${["top","left","bottom","right","insideH","insideV"].map(border).join("")}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>`;
+    const look=docxTablePresentation(node as unknown as import("../wire.js").Element);
+    const border=look.border??((side:string)=>`<w:${side} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`);
+    const tblPr=`<w:tblPr>${look.full?'<w:tblW w:w="5000" w:type="pct"/>':`<w:tblW w:w="${width}" w:type="dxa"/>`}${indent?`<w:tblInd w:w="${indent}" w:type="dxa"/>`:""}<w:tblBorders>${["top","left","bottom","right","insideH","insideV"].map(border).join("")}</w:tblBorders>${look.shd??""}<w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>`;
     const grid=`<w:tblGrid>${columns.map(c=>`<w:gridCol w:w="${c.width*twipsPerPixel}"/>`).join("")}</w:tblGrid>`;
     return captionXml+this.#emit(`<w:tbl>${tblPr}${grid}${body}</w:tbl>`);
   }
@@ -633,7 +709,9 @@ export class DocxWriter {
   #rootBlocks(root:JsonElement):string {
     const collect=(node:JsonNode,depth:number):void=>{if(depth>docxLimits.depth)return;if(node.kind!=="element"){const anchor=anchorNameOf(node.formats);if(anchor!==undefined)this.#bookmarks.add(anchor);return;}const name=node.properties[bookmarkProperty];if(isBookmarkName(name))this.#bookmarks.add(name);for(const child of node.children)collect(child,depth+1);};
     collect(root,0);
-    return this.blocks(root.children,rootCtx,1);
+    // Rich note bodies of this root are written while its notes are current.
+    this.#root=root.children;this.#richNotes=RichNotes.of(root.children as never);
+    try{const xml=this.blocks(root.children,rootCtx,1);this.#noteBodies();return xml;}finally{this.#finishRichNotes();}
   }
   #contentsBlocks(raw:string):string{const contents=this.blockContents;return contents?raw.replace(/\u0001TOC([1-6])\u0001/gu,(_,level:string)=>contents.blockXml(Number(level))):raw;}
   // Placement "start": the contents precede the first body block.

@@ -69,16 +69,16 @@ const details=(summary:Text[]|string,body:Element[],open=false)=>el("details",op
 function image(properties:Json,caption:Element[]=[]):Element {
   return el("image",{"image-id":`img${++ids}`,"asset-id":"asset","asset-generation":"gen","alt-text":"","decorative":true,...properties},caption);
 }
-interface CellSpec {blocks:Element[];header?:boolean}
+interface CellSpec {blocks:Element[];header?:boolean;look?:Json}
 /** A table from rows of cells (`string` cells are one paragraph); merges are `[firstRow,firstColumn,lastRow,lastColumn]`. */
-function table(rows:(string|CellSpec)[][],options:{widths?:number[];merges?:[number,number,number,number][];caption?:Element;headerRow?:boolean}={}):Element {
+function table(rows:(string|CellSpec)[][],options:{widths?:number[];merges?:[number,number,number,number][];caption?:Element;headerRow?:boolean;look?:Json}={}):Element {
   const tableId=`t${++ids}`,columns=rows[0]!.map((_,i)=>({id:`${tableId}c${i}`,width:options.widths?.[i]??120})),rowIds=rows.map((_,i)=>`${tableId}r${i}`);
   const body=rows.map((row,r)=>el("table-row",{"row-id":rowIds[r]},row.map((cell,c)=>{
     const spec=typeof cell==="string"?{blocks:[p(cell)]}:cell;
-    return el("table-cell",{"column-id":columns[c]!.id,header:spec.header??(options.headerRow===true&&r===0)},spec.blocks);
+    return el("table-cell",{"column-id":columns[c]!.id,header:spec.header??(options.headerRow===true&&r===0),...("look" in spec?spec.look as object:{})},spec.blocks);
   })));
   const merges=(options.merges??[]).map(([r0,c0,r1,c1],i)=>sortKeys({columns:columns.slice(c0,c1+1).map(c=>c.id),counter:String(i+1),"first-column":columns[c0]!.id,"first-row":rowIds[r0]!,id:`${tableId}m${i}`,lamport:String(i+1),"last-column":columns[c1]!.id,"last-row":rowIds[r1]!,rows:rowIds.slice(r0,r1+1),writer:"1"}));
-  return el("table",{"table-id":tableId,columns,merges,"retracted-merges":[]},[...body,...(options.caption?[options.caption]:[])]);
+  return el("table",{"table-id":tableId,columns,merges,"retracted-merges":[],...(options.look as object|undefined)},[...body,...(options.caption?[options.caption]:[])]);
 }
 const doc=(...children:Element[]):Element=>({kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"doc"},children});
 
@@ -303,6 +303,24 @@ function inlineBookmarks():Case[] {
     {name:"v6-inline-bookmark-adjacent",profile:"v6",root:doc(p([t("a",anchor("one")),t("b",anchor("two")),t("c")]))}];
 }
 
+/** V6 table and cell presentation (slice 4): every token family, a merged region, and a top caption. */
+function tablePresentation():Case[] {
+  const cell=(text:string,look:Json):CellSpec=>({blocks:[p(text)],look});
+  return [{name:"v6-table-presentation",profile:"v6",root:doc(table([[cell("Top",{"cell-vertical-align":3,"cell-fill":1,"cell-padding":1}),{blocks:[p("Plain")]},cell("Mid",{"cell-vertical-align":2,"cell-fill":8,"cell-padding":2})],["a","b",cell("Merged",{"cell-fill":4})]],{merges:[[1,0,1,1]],caption:p("Above"),look:{"caption-side":1,"table-border":1,"table-background":2,"table-width":2}}))},
+    // Default tokens export nothing; a captioned bottom table keeps its caption below.
+    {name:"v6-table-presentation-defaults",profile:"v6",root:doc(table([[cell("A",{"cell-vertical-align":1,"cell-padding":2}),"B"]],{caption:p("Below"),look:{"caption-side":2,"table-border":3,"table-width":1}}))},
+    // With slice 17: presentation declarations come first, then the stored General HTML attributes.
+    {name:"v6-table-presentation-general-html",profile:"v6",root:doc(table([[cell("Both",{"cell-vertical-align":3,"cell-padding":3,"html-attributes":'class="k" style="border-top: 1px solid"'}),"B"]],{look:{"table-border":2,"html-attributes":'style="margin-left: 8px"'}}))},
+    // Native meaning wins: a stored declaration of a property the token sets is dropped (and reported).
+    {name:"v6-table-presentation-stored-overlap",profile:"v6",root:doc(table([[cell("Token",{"cell-vertical-align":3,"html-attributes":'style="vertical-align: top; border-top: 1px solid"'}),"B"]],{look:{"table-border":2,"html-attributes":'style="border: 3px dashed #888888; margin-left: 8px"'}}))}];
+}
+
+/** V6 layout and nested tables (slice 5), appended last: a layout table and a table inside a cell. */
+function layoutTables():Case[] {
+  return [{name:"v6-layout-table",profile:"v6",root:doc(table([["Logo","Address"]],{look:{"table-role":2,"table-border":1}}))},
+    {name:"v6-nested-table",profile:"v6",root:doc(table([[{blocks:[p("Outer"),table([["In","Side"]])]},"B"]],{headerRow:true}))}];
+}
+
 /** V6 HTML comment cases (slice 16), after every earlier case so no earlier block id renumbers. */
 function htmlComments():Case[] {
   const c=(name:string,root:Element):Case=>({name,profile:"v6",root});
@@ -344,12 +362,44 @@ function generalHtml():Case[] {
   ];
 }
 
+/** V6 rich footnotes and endnotes cases (slice 18), after every earlier case so no earlier block id renumbers. */
+function richNotes():Case[] {
+  const c=(name:string,root:Element):Case=>({name,profile:"v6",root});
+  const ref=(id:string,kind:1|2)=>f("breditor/note-reference",{"breditor/note-id":id,"breditor/note-kind":kind});
+  const container=(...notes:Element[])=>{const value=el("notes",{},notes);value.properties["breditor/block-id"]="breditor-notes";return value;};
+  const note=(id:string,kind:1|2,...body:Element[])=>el("note",{"note-id":id,"note-kind":kind},body);
+  return [
+    // A footnote referenced twice, an endnote, a dangling reference, an unreferenced note, references inside a list
+    // item, a table cell and a note body; every footnote body is one simple paragraph, so Markdown writes GFM footnotes.
+    c("v6-notes",doc(
+      p([t("Claim"),t(".",ref("a",1)),t(" again"),t("!",ref("a",1))]),
+      p([t("Later"),t("?",ref("b",2)),t(" gone"),t(";",ref("x",1))]),
+      ul(li(p([t("Item"),t("s",ref("c",1))]))),
+      table([[{blocks:[p([t("Cel"),t("l",ref("d",2))])]},"B"],["C","D"]],{headerRow:true}),
+      container(
+        note("a",1,p([t("Source "),t("A",strong)])),
+        note("b",2,p("End B"),p([t("Nested"),t("x",ref("c",1))])),
+        note("c",1,p("Item note")),
+        note("d",2,ul(li(p("Cell note")))),
+        note("u",1,p("Unused")),
+      ),
+    )),
+    // A footnote whose body has two blocks: Markdown keeps every footnote as HTML (`markdown-feature`).
+    c("v6-notes-html-fallback",doc(
+      p([t("One"),t("1",ref("m",1)),t(" two"),t("2",ref("s",1))]),
+      container(note("m",1,h(3,"Heading"),pre("code\n")),note("s",1,p("Simple"))),
+    )),
+    // An empty container and a dangling endnote reference only.
+    c("v6-notes-empty",doc(p([t("Dangle"),t("s",ref("zz",2))]),container())),
+  ];
+}
+
 // ---- export and compare -------------------------------------------------------------------------
 type Outcome={ok:true;value:string;losses:unknown[]}|{ok:false;error:string;losses:unknown[]};
 const outcome=(result:InterchangeResult<string>):Outcome=>result.ok?{ok:true,value:result.value,losses:[...result.losses]}:{ok:false,error:result.error,losses:[...result.losses]};
 function goldens():string {
   ids=0;
-  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...generalHtml(),...inlineBookmarks()];
+  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...generalHtml(),...inlineBookmarks(),...richNotes(),...tablePresentation(),...layoutTables()];
   const lines=cases.map(c=>{
     const owner=stagingOwner(c.profile!=="v3",c.profile==="v5"||c.profile==="v6"?2:1),exporter=createRichInterchange(owner),source=JSON.stringify({document:{root:c.root}});
     // Documents with images are also exported under the golden image URL policy (`imagedHtml`/`imagedMarkdown`).

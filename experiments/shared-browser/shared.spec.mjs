@@ -86,3 +86,23 @@ test("file paste and drop persist bytes before shared insertion and restore exac
   const checkpoint=a.checkpointJson(),documentJson=a.documentJson(),assets=await store.list(),asset=assets[0].asset;da.dispose();store.close();const reopened=await t.RichAssetStore.open(name),restored=new t.SharedRichEditor(t.wasm.RichReplicaProbe.restore("room",checkpoint));
   const before=restored.documentJson()===documentJson;restored.undo();const undone=JSON.parse(restored.documentJson()).root.children.length;restored.redo();const exact=restored.documentJson()===documentJson,bytes=(await reopened.blob(asset)).size;await t.sync(restored,b);restored.dispose();b.dispose();reopened.close();return JSON.stringify({before,undone,exact,assets:assets.length,status:assets[0].status,bytes,errors:t.errors});}));expect(r).toMatchObject({before:true,undone:2,exact:true,assets:1,status:"pending",errors:[]});expect(r.bytes).toBeGreaterThan(0);
 });
+
+test("an OS image pasted over a selected image replaces its asset for both writers in one Undo step",async({page})=>{
+ const r=JSON.parse(await page.evaluate(async()=>{const t=window.sharedTools,{a,b}=t.peers(),store=await t.RichAssetStore.open(`shared-replace-${crypto.randomUUID()}`);let pending=Promise.resolve();
+  const da=t.mountSharedEditor(document.querySelector("#a"),{core:a,onFiles:()=>{throw Error("inserted instead of replaced");},onImageFile:(file,block,revision)=>(pending=t.replaceSharedImageFile(a,store,file,block,revision)),onError:e=>t.errors.push(String(e))});
+  const props=core=>{const {["breditor/asset-id"]:asset,["breditor/asset-generation"]:generation,...kept}=t.node(core,"image-block").properties;return {asset,kept:JSON.stringify(kept)};};
+  const before=props(a),children=JSON.parse(a.documentJson()).root.children.length;
+  da.select({kind:"node",block:"image-block"});
+  const canvas=document.createElement("canvas");canvas.width=canvas.height=1;canvas.getContext("2d").fillRect(0,0,1,1);const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+  const paste=new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData:new DataTransfer()});paste.clipboardData.items.add(new File([blob],"pixel.png",{type:"image/png"}));
+  paste.clipboardData.setData("text/html",'<img src="https://example.com/remote.png" alt="remote">');
+  da.surface.dispatchEvent(paste);await pending;await t.sync(a,b);
+  const after=props(a),peer=props(b),admitted=(await store.list()).map(record=>record.asset);
+  a.undo();await t.sync(a,b);const undone=props(b);
+  const result={before,after,peer,admitted,undone,prevented:paste.defaultPrevented,children:JSON.parse(a.documentJson()).root.children.length-children,errors:t.errors};
+  da.dispose();store.close();a.dispose();b.dispose();return JSON.stringify(result);
+ }));
+ expect(r.prevented).toBe(true);expect(r.errors).toEqual([]);expect(r.children).toBe(0);
+ expect(r.after.asset).not.toBe(r.before.asset);expect(r.admitted).toEqual([r.after.asset]);
+ expect(r.after.kept).toBe(r.before.kept);expect(r.peer).toEqual(r.after);expect(r.undone).toEqual(r.before);
+});

@@ -7,6 +7,8 @@ import {createFootnoteMarker,createFootnotesSection,groupFootnoteRuns,hasFootnot
 import {createRubyElement,groupRubyRuns} from "./ruby.js";
 import {applyBlockLayout} from "./block_layout_presentation.js";
 import {applyListNumbering,bulletStyleOf,explicitBulletListMarker,isListContainer,listItemValueOf} from "./list_numbering_presentation.js";
+import {captionAbove,presentationAttributes} from "./table_presentation.js";
+import {richLayoutTableRoleCode} from "./layout_table.js";
 import {legalListAttribute,legalListMarkerAttribute,legalListMarkers} from "./list_structure.js";
 import {wrapImageLink} from "./image_link.js";
 import {createMentionChip,groupMentionRuns} from "./mention.js";
@@ -14,6 +16,7 @@ import {requireRichMentionRenderer,richMentionChipPresentation,type RichMentionR
 import {createPageBreakElement,richPageBreakKind} from "./page_break.js";
 import {createTableOfContentsElement,richTableOfContentsKind} from "./table_of_contents.js";
 import {createHtmlCommentElement,hasHtmlCommentAnchor,richHtmlCommentKind,wrapHtmlCommentAnchor} from "./html_comment.js";
+import {createNoteMarker,createNotesElement,noteReferenceOf,richNoteNumbering,richNoteReferenceFormat,richNotesKind,type RichNoteNumbering} from "./notes.js";
 import {applyLiveHtmlAttributes,createHtmlBlockElement,htmlAttributesOf,htmlBlockName,htmlInlineStack,richHtmlBlockKind,wrapHtmlInline} from "./general_html.js";
 import {createEmbedElement,groupInlineMathRuns,renderInlineMathIsland,embedFields,requireRichEmbedHost,richEmbedClass,richEmbedKind,type RichEmbedHost} from "./embed.js";
 import {createCustomBlockElement,richCustomBlockClass,richCustomBlockKind} from "./custom_block.js";
@@ -155,7 +158,7 @@ export function applyEditingPolicy(surface:HTMLElement,readOnly:boolean):void {
  surface.contentEditable=readOnly?"false":"true";surface.setAttribute("aria-readonly",String(readOnly));
  for(const link of surface.querySelectorAll<HTMLElement>("a[data-rich-image-link]")){if(readOnly)link.removeAttribute("tabindex");else link.tabIndex=-1;}
  // Footnote markers (opt-in extension) are inert while editing, ordinary links when read-only.
- for(const link of surface.querySelectorAll<HTMLElement>("sup[data-rich-footnote-ref]>a")){if(readOnly)link.removeAttribute("tabindex");else link.tabIndex=-1;}
+ for(const link of surface.querySelectorAll<HTMLElement>("sup[data-rich-footnote-ref]>a,sup[data-rich-note-ref]>a[href],section[data-rich-notes] a[role=doc-backlink]")){if(readOnly)link.removeAttribute("tabindex");else link.tabIndex=-1;}
  if(readOnly)surface.tabIndex=0;else surface.removeAttribute("tabindex");
  for(const caption of surface.querySelectorAll<HTMLElement>("figcaption"))caption.contentEditable=readOnly?"false":"true";
  for(const check of surface.querySelectorAll<HTMLInputElement>("input[data-task-check]"))check.disabled=readOnly;
@@ -227,8 +230,27 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
  // Opt-in footnote extension: a marker after each reference's anchor, numbered in render (document)
  // order, and the notes list as the surface's next sibling.
  const footnotes=options.inlinePresentation!==undefined&&richInlinePresentationHasFootnotes(options.inlinePresentation),notes:RichFootnote[]=[];
+ // V6 notes: a marker after each reference's anchor (numbers derived once per render), the notes area in place
+ // of the trailing container.
+ let noteNumbering:RichNoteNumbering|undefined;const noteOccurrences=new Map<string,number>();
+ const numbering=()=>noteNumbering??=richNoteNumbering(value.root);
  const appendInline=(target:HTMLElement,node:ElementNode):void=>{
   const runs=node.children.filter((child):child is TextNode=>child.kind==="text");
+  if(!runs.some(run=>run.formats.some(format=>format.type===richNoteReferenceFormat))){appendFootnoted(target,runs);return;}
+  let group:TextNode[]=[],current:{id:string;kind:1|2}|undefined;
+  const flush=()=>{
+   appendFootnoted(target,group);
+   if(current){const n=(noteOccurrences.get(current.id)??0)+1;noteOccurrences.set(current.id,n);const stored=numbering().notes.get(current.id),kind=stored?(stored.properties["breditor/note-kind"] as 1|2):current.kind;target.append(createNoteMarker(document,current.id,kind,numbering().numbers.get(current.id),n,chrome()));}
+   group=[];
+  };
+  for(const run of runs){
+   const literal=run.formats.find(format=>format.type===richNoteReferenceFormat),reference=literal&&noteReferenceOf(literal);
+   if(reference?.id!==current?.id&&group.length)flush();
+   current=reference;group.push(run);
+  }
+  if(group.length)flush();
+ };
+ const appendFootnoted=(target:HTMLElement,runs:readonly TextNode[]):void=>{
   if(!footnotes||!hasFootnoteRuns(runs)){target.append(...rubyInline(runs));return;}
   for(const segment of groupFootnoteRuns(runs,(run,formats)=>({...run,formats}))){
    target.append(...rubyInline(segment.runs));
@@ -269,6 +291,11 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   if(node.type===richHtmlBlockKind){
    const element=createHtmlBlockElement(document,node,chrome().text("htmlBlockLabel",{name:htmlBlockName(node)})),outer=parentKind;parentKind=node.type;
    try{for(const child of node.children)element.append(flow(child));}finally{parentKind=outer;}return element;
+  }
+  // V6 notes area: footnotes, endnotes and unreferenced notes, each note's body editable in place.
+  if(node.type===richNotesKind){
+   const outer=parentKind;parentKind="breditor/note";
+   try{return createNotesElement(document,node,numbering(),note=>note.children.map(flow),chrome());}finally{parentKind=outer;}
   }
   // V6 block HTML comment: a non-editable, node-selectable marker showing its data as text.
   if(node.type===richHtmlCommentKind)return createHtmlCommentElement(document,node,chrome().text("htmlCommentLabel"));
@@ -362,6 +389,11 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
  };
  const table=(node:ElementNode):HTMLElement=>{
   const element=document.createElement("table"),tableId=String(property(node,"table-id"));element.dataset["richBlock"]=id(node);element.dataset["richTable"]=tableId;
+  // V6 slice 4: closed presentation tokens as data attributes, styled by `richTablePresentationStyles`.
+  for(const [name,token] of presentationAttributes(node.properties,false))element.setAttribute(name,token);
+  // V6 slice 5: a layout table is presentational for assistive technology.
+  const layout=property(node,"table-role")===richLayoutTableRoleCode;
+  if(layout){element.setAttribute("role","presentation");element.dataset["richTableRole"]="layout";}
   const geometry=value.view.tables.find(table=>table.id===tableId);
   if(!geometry||geometry.hidden){const placeholder=document.createElement("div");placeholder.contentEditable="false";placeholder.dataset["selectNode"]=id(node);placeholder.textContent="Hidden table — select to restore axes or remove";return placeholder;}
   const bodies=new Map<string,ElementNode>();
@@ -369,7 +401,7 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   // V4 caption: the table's trailing paragraph. HTML requires <caption> as the table's
   // first child; `caption-side:bottom` shows it after the rows, matching document/reading order.
   const captionNode=node.children[node.children.length-1];
-  if(captionNode?.kind==="element"&&captionNode.type==="breditor/paragraph"){const caption=document.createElement("caption");caption.dataset["richTableCaption"]=tableId;caption.style.captionSide="bottom";caption.append(flow(captionNode));element.append(caption);}
+  if(captionNode?.kind==="element"&&captionNode.type==="breditor/paragraph"){const caption=document.createElement("caption");caption.dataset["richTableCaption"]=tableId;caption.style.captionSide=captionAbove(node.properties)?"top":"bottom";caption.append(flow(captionNode));element.append(caption);}
   const cols=document.createElement("colgroup");for(const column of geometry.columns){const col=document.createElement("col");col.style.width=`${column.width}px`;cols.append(col);}element.append(cols);
   const cells=new Map(geometry.cells.map(cell=>[cellKey(cell.base),cell] as const));
   // Leading header rows form a <thead> so paged media repeats them on every printed page, exactly as the
@@ -393,6 +425,7 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
    for(const column of geometry.columns){const key=cellKey({table:tableId,row,column:column.id}),cell=cells.get(key);
     if(!cell||cell.master.table!==tableId||cell.master.row!==row||cell.master.column!==column.id)continue;
     const base=bodies.get(key),td=document.createElement(property(base??node,"header")===true?"th":"td");td.rowSpan=cell.rowSpan;td.colSpan=cell.columnSpan;td.dataset["richCell"]=key;
+    if(base)for(const [name,token] of presentationAttributes(base.properties,true))td.setAttribute(name,token);
     const pick=document.createElement("button");pick.type="button";pick.contentEditable="false";pick.dataset["selectCell"]=JSON.stringify(cell.base);pick.textContent="Select cell";td.append(pick);
     for(const source of cell.sources){const original=bodies.get(cellKey(source));if(!original)continue;const partition=document.createElement("div");partition.dataset["sourceCell"]=JSON.stringify(source);for(const child of original.children)partition.append(flow(child));td.append(partition);}
     tr.append(td);
@@ -403,9 +436,9 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   controls.dataset["richTableScrollControls"]="";
   controls.contentEditable="false";
   viewport.dataset["richTableScroll"]=tableId;
-  viewport.setAttribute("role","region");
+  // A layout table's scroll viewport is not announced as a table region.
   const ui=chrome(),number=++tableNumber;
-  viewport.setAttribute("aria-label",ui.text("tableScrollRegion",{number}));
+  if(!layout){viewport.setAttribute("role","region");viewport.setAttribute("aria-label",ui.text("tableScrollRegion",{number}));}
   element.style.minInlineSize=`${geometry.columns.reduce((width,column)=>width+column.width,0)}px`;
   for(const [direction,icon,delta] of [["left","←",-72],["right","→",72]] as const){
    const button=document.createElement("button");

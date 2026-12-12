@@ -11,6 +11,7 @@ use super::{
         opens_new_window, ruby_units, safe_url,
     },
 };
+use crate::rich_content::RichPresentationField;
 use serde_json::Value;
 use std::{collections::HashMap, fmt::Write as _};
 
@@ -29,7 +30,11 @@ pub(crate) fn export_root(
 ) -> Outcome<String> {
     let mut writer = HtmlWriter::new(std::mem::take(budget), bookmarks, images);
     writer.contents = contents_headings(nodes);
-    let result = writer.blocks(nodes, 0).map(|blocks| blocks + &writer.notes_section());
+    writer.rich_notes = super::notes::RichNotes::of(nodes);
+    let result = writer.blocks(nodes, 0).and_then(|blocks| {
+        let sections = writer.rich_note_sections(nodes, 0)?;
+        Ok(blocks + &sections + &writer.notes_section())
+    });
     *budget = writer.budget;
     bounded(result?)
 }
@@ -58,6 +63,8 @@ pub(crate) struct HtmlWriter<'a> {
     /// references are not decoded inside comments, so a comment holding one is dropped with
     /// `html-comment` instead of being rewritten (`markdownBlock`).
     pub(crate) markdown_block: bool,
+    /// V6 slice 18: derived numbering of rich notes (`None` without references or notes).
+    pub(crate) rich_notes: Option<super::notes::RichNotes>,
 }
 
 /// One heading a V6 contents block lists: level, bookmark name, block identity and plain text.
@@ -132,6 +139,7 @@ impl<'a> HtmlWriter<'a> {
             contents: None,
             anchors: Vec::new(),
             markdown_block: false,
+            rich_notes: None,
         }
     }
     fn visit(&mut self) -> Outcome<()> {
@@ -272,7 +280,96 @@ impl<'a> HtmlWriter<'a> {
         }
         Some(format!("<!--{text}-->"))
     }
+    /// V6 slice 18: a rich note reference is its anchor runs followed by the note marker.
     fn notes(&mut self, nodes: &[Node]) -> Outcome<String> {
+        use super::notes::{NOTE_REFERENCE, reference_at};
+        if !nodes.iter().any(|node| node.as_run().is_some_and(|run| run.has(NOTE_REFERENCE))) {
+            return self.footnotes(nodes);
+        }
+        let mut out = String::new();
+        let mut index = 0;
+        while index < nodes.len() {
+            let reference = reference_at(&nodes[index]);
+            let mut group = Vec::new();
+            while let Some(node) = nodes.get(index) {
+                if reference_at(node) != reference {
+                    break;
+                }
+                group.push(match node {
+                    Node::Text(run) => Node::Text(run.without(NOTE_REFERENCE)),
+                    Node::Element(_) => node.clone(),
+                });
+                index += 1;
+            }
+            out += &self.footnotes(&group)?;
+            if let Some((id, _)) = reference {
+                out += &self.note_marker(&id);
+            }
+        }
+        Ok(out)
+    }
+    /// One rich note marker; a dangling reference shows "?" and reports `note-dangling`.
+    pub(crate) fn note_marker(&mut self, id: &str) -> String {
+        use super::notes::{note_anchor, reference_anchor};
+        let Some(notes) = self.rich_notes.as_mut() else { return String::new() };
+        let k = notes.occurrence(id);
+        if let Some((kind, n)) = notes.number(id) {
+            format!(
+                "<sup id=\"{}\"><a href=\"#{}\" role=\"doc-noteref\">{n}</a></sup>",
+                reference_anchor(kind, n, k),
+                note_anchor(kind, n)
+            )
+        } else {
+            self.budget.loss("note-dangling");
+            "<sup><a role=\"doc-noteref\">?</a></sup>".to_owned()
+        }
+    }
+    /// The footnote and endnote sections after the content; unreferenced notes are dropped
+    /// with `note-unreferenced`.
+    pub(crate) fn rich_note_sections(&mut self, root: &[Node], depth: usize) -> Outcome<String> {
+        use super::notes::{note_anchor, reference_anchor, stored};
+        let Some(notes) = self.rich_notes.as_ref() else { return Ok(String::new()) };
+        let (unreferenced, skip_footnotes) = (notes.unreferenced(), notes.skip_footnotes);
+        let ordered = notes.ordered.clone();
+        for _ in 0..unreferenced {
+            self.budget.loss("note-unreferenced");
+        }
+        let bodies: HashMap<String, Element> =
+            stored(root).into_iter().map(|(id, _, note)| (id, note.clone())).collect();
+        let mut out = String::new();
+        for (index, role) in [(0, "doc-footnotes"), (1, "doc-endnotes")] {
+            if index == 0 && skip_footnotes {
+                continue;
+            }
+            let kind = if index == 0 { 1 } else { 2 };
+            let mut items = String::new();
+            for (position, id) in ordered[index].iter().enumerate() {
+                let n = position + 1;
+                let Some(body) = bodies.get(id) else { continue };
+                let content = self.body(body, depth)?;
+                let count = self.rich_notes.as_ref().map_or(0, |notes| notes.count(id));
+                let backlinks = (1..=count)
+                    .map(|k| {
+                        format!(
+                            "<a href=\"#{}\" role=\"doc-backlink\">↩</a>",
+                            reference_anchor(kind, n, k)
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let _ = write!(
+                    items,
+                    "<li id=\"{}\">{content}<p>{backlinks}</p></li>",
+                    note_anchor(kind, n)
+                );
+            }
+            if !items.is_empty() {
+                let _ = write!(out, "<section role=\"{role}\"><ol>{items}</ol></section>");
+            }
+        }
+        Ok(out)
+    }
+    fn footnotes(&mut self, nodes: &[Node]) -> Outcome<String> {
         if !has_footnotes(nodes) {
             return self.ruby(nodes);
         }
@@ -462,12 +559,16 @@ impl<'a> HtmlWriter<'a> {
             return Ok(if f.kind == TEXT_COLOR {
                 format!("<span style=\"color:#{hex}\">{value}</span>")
             } else {
+                // `<mark>` around a span with the exact colour: producers that ignore `<mark>`
+                // styles (LibreOffice) keep the span's background; import reads one highlight.
                 let inherit = if run.iter().any(|other| other.kind == TEXT_COLOR) {
                     ""
                 } else {
-                    ";color:inherit"
+                    " style=\"color:inherit\""
                 };
-                format!("<mark style=\"background-color:#{hex}{inherit}\">{value}</mark>")
+                format!(
+                    "<mark{inherit}><span style=\"background-color:#{hex}\">{value}</span></mark>"
+                )
             });
         }
         if f.kind == "breditor-inline/text-size"
@@ -611,6 +712,8 @@ impl<'a> HtmlWriter<'a> {
     #[allow(clippy::too_many_lines)] // One arm per block kind, in `html_export.ts` order.
     fn native_block(&mut self, node: &Element, depth: usize) -> Outcome<String> {
         Ok(match node.kind.as_str() {
+            // V6 slice 18: the notes container is written after the content.
+            "breditor/notes" => String::new(),
             "breditor/paragraph" => {
                 let anchor = self.anchor(node)?;
                 let layout = Self::layout(node);
@@ -1053,7 +1156,14 @@ impl<'a> HtmlWriter<'a> {
                 let content = self.compactly(|writer| {
                     writer.blocks(&[Node::Element(caption.clone())], depth + 1)
                 })?;
-                format!("<caption style=\"caption-side:bottom\">{content}</caption>")
+                // V6 slice 4: a stored `caption-side` top shows the caption above.
+                let side = if presentation_code(node, RichPresentationField::CaptionSide) == Some(1)
+                {
+                    "top"
+                } else {
+                    "bottom"
+                };
+                format!("<caption style=\"caption-side:{side}\">{content}</caption>")
             }
             None => String::new(),
         };
@@ -1144,9 +1254,12 @@ impl<'a> HtmlWriter<'a> {
                 let spans = merge
                     .map(|merge| format!(" rowspan=\"{}\" colspan=\"{}\"", merge.rs, merge.cs))
                     .unwrap_or_default();
-                let align = cell_alignment(&sources)
-                    .map(|align| format!(" style=\"text-align:{align}\""))
-                    .unwrap_or_default();
+                let mut declarations: Vec<String> = cell_alignment(&sources)
+                    .map(|align| format!("text-align:{align}"))
+                    .into_iter()
+                    .collect();
+                declarations.extend(presentation_declarations(cell, &RichPresentationField::CELL));
+                let align = style_attribute(&declarations);
                 let markup = format!("<{tag}{spans}{align}>{content}</{tag}>");
                 // V6 slice 17: the anchor cell's stored attributes; a covered source's are lost.
                 for source in
@@ -1168,7 +1281,45 @@ impl<'a> HtmlWriter<'a> {
             };
             let _ = write!(colgroup, "<col width=\"{width}\">");
         }
-        Ok(format!("<table>{caption}<colgroup>{colgroup}</colgroup><tbody>{body}</tbody></table>"))
+        let style =
+            style_attribute(&presentation_declarations(node, &RichPresentationField::TABLE));
+        // V6 slice 5: a layout table is presentational for assistive technology.
+        let role =
+            if node.property(crate::rich_content::RICH_TABLE_ROLE_PROPERTY).and_then(Value::as_i64)
+                == Some(2)
+            {
+                " role=\"presentation\""
+            } else {
+                ""
+            };
+        Ok(format!(
+            "<table{role}{style}>{caption}<colgroup>{colgroup}</colgroup><tbody>{body}</tbody></table>"
+        ))
+    }
+}
+
+/// The stored code of one V6 presentation field (slice 4), when in range.
+fn presentation_code(node: &Element, field: RichPresentationField) -> Option<i64> {
+    let code = node.property(field.local_name()).and_then(Value::as_i64)?;
+    field.token(code).map(|_| code)
+}
+
+/// `presentationDeclarations`: the exported CSS of each stored non-default token.
+fn presentation_declarations(node: &Element, fields: &[RichPresentationField]) -> Vec<String> {
+    fields
+        .iter()
+        .filter_map(|field| {
+            presentation_code(node, *field)
+                .and_then(|code| crate::rich_content::presentation_css(*field, code))
+        })
+        .collect()
+}
+
+fn style_attribute(declarations: &[String]) -> String {
+    if declarations.is_empty() {
+        String::new()
+    } else {
+        format!(" style=\"{}\"", declarations.join(";"))
     }
 }
 
@@ -1340,11 +1491,33 @@ pub(crate) fn merge_start_tag(markup: &str, tag: &str, stored: &str) -> (String,
             extra.push((name, value));
         }
     }
+    // Native meaning wins: a stored declaration of a property the native style already
+    // sets (a V6 table presentation token, say) is dropped and reported.
+    let native_names: Vec<&str> = native
+        .iter()
+        .filter(|(name, _)| *name == "style")
+        .filter_map(|(_, value)| *value)
+        .flat_map(|value| value.split(';'))
+        .filter_map(|declaration| declaration.split_once(':'))
+        .map(|(property, _)| property.trim())
+        .collect();
+    let kept_style = style.map(|stored| {
+        let mut kept = Vec::new();
+        for declaration in stored.split(';').map(str::trim).filter(|d| !d.is_empty()) {
+            let property = declaration.split_once(':').map_or(declaration, |(p, _)| p.trim());
+            if native_names.contains(&property) {
+                skipped += 1;
+            } else {
+                kept.push(declaration);
+            }
+        }
+        kept.join("; ")
+    });
     let mut out = String::with_capacity(markup.len() + stored.len() + 2);
     out += &markup[..head_start];
     for (name, value) in &native {
-        match (*name, value, style) {
-            ("style", Some(value), Some(stored)) => {
+        match (*name, value, kept_style.as_deref()) {
+            ("style", Some(value), Some(stored)) if !stored.is_empty() => {
                 let _ = write!(out, " style=\"{value};{stored}\"");
             }
             (_, Some(value), _) => {
