@@ -305,6 +305,15 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
         }
     }
     assert!(widened > 4, "embed admitted in root and container flow");
+    // Slice 18: the notes container (its note bodies admit embeds, so the loop took them).
+    let notes = QualifiedName::try_new(crate::rich_content::RICH_NOTES_KIND)?;
+    assert!(
+        lookalike
+            .elements
+            .contains_key(&QualifiedName::try_new(crate::rich_content::RICH_NOTE_KIND)?)
+    );
+    let v6_notes = v6.definition().elements.get(&notes).ok_or("notes container")?.clone();
+    assert!(lookalike.elements.insert(notes, v6_notes).is_none());
     // Slice 17: the HTML block (a quote's flow, admitted wherever a quote is) was taken by the
     // flow loop above, since its flow admits embeds.
     assert!(lookalike.elements.contains_key(&QualifiedName::try_new("breditor/html-block")?));
@@ -350,6 +359,10 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
     let v6_anchor = v6.definition().inline_formats.get(&anchor).ok_or("bookmark anchor")?;
     assert!(v6_anchor.revision.get() == 1 && v6_anchor.property_contract.is_some());
     assert!(lookalike.inline_formats.insert(anchor, v6_anchor.clone()).is_none());
+    // Slice 18: the note reference (one required identity and kind).
+    let note = QualifiedName::try_new(crate::rich_content::RICH_NOTE_REFERENCE_FORMAT)?;
+    let v6_note = v6.definition().inline_formats.get(&note).ok_or("note reference")?;
+    assert!(lookalike.inline_formats.insert(note, v6_note.clone()).is_none());
     assert_eq!(lookalike.inline_formats, v6.definition().inline_formats);
     lookalike.rich_content_contract = Some(6);
     assert_eq!(fingerprint(&lookalike), v6.fingerprint());

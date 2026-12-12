@@ -103,6 +103,7 @@ impl RichReplica {
             format["type"] != RUBY_FORMAT
                 && format["type"] != FOOTNOTE_FORMAT
                 && format["type"] != breditor_core::rich_content::RICH_HTML_COMMENT_ANCHOR_FORMAT
+                && format["type"] != breditor_core::rich_content::RICH_NOTE_REFERENCE_FORMAT
         });
         Ok(formats)
     }

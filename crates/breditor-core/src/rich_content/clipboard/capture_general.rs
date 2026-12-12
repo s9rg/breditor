@@ -53,7 +53,10 @@ impl RichClipboardFragment {
             .iter()
             .map(super::super::document_title::title_as_heading)
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(Some(Self::from_nodes(context, RichClipboardKind::Flow, nodes)?))
+        Ok(Some(
+            Self::from_nodes(context, RichClipboardKind::Flow, nodes)?
+                .carrying_notes(context, document)?,
+        ))
     }
 }
 #[derive(Clone, Copy, Eq, PartialEq)]

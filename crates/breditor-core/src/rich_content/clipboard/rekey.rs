@@ -96,10 +96,25 @@ pub(super) fn prepare_avoiding(
     RichClipboardFragment::from_nodes(context, fragment.kind, nodes)
 }
 
+/// Fresh identities for nodes moving into `target` outside the fragment flow (V6 carried
+/// note bodies), checked against the fragment's and the target's identities.
+pub(super) fn rekey_nodes(
+    fragment: &RichClipboardFragment,
+    target: &crate::rich_content::RichDocument,
+    nodes: &[NodeRef],
+    allocator: &mut dyn RichClipboardIdAllocator,
+) -> Result<Vec<NodeRef>, RichClipboardError> {
+    let mut source = BTreeMap::new();
+    inventory(fragment.document.document().root(), &mut source)?;
+    inventory(target.document().root(), &mut source)?;
+    let mut rekeyer = Rekeyer { fragment, allocator, source, used: BTreeMap::new() };
+    nodes.iter().map(|node| rekeyer.node(node, None)).collect()
+}
+
 fn string<'a>(node: &'a ElementNode, local: &str) -> Result<&'a str, RichClipboardError> {
     ast_properties::string(node, local).map_err(|_| RichClipboardError::Invariant)
 }
-fn inventory(
+pub(super) fn inventory(
     node: &NodeRef,
     values: &mut BTreeMap<RichClipboardIdentityKind, BTreeSet<String>>,
 ) -> Result<(), RichClipboardError> {

@@ -29,6 +29,7 @@ mod html;
 mod markdown;
 mod markdown_it;
 mod model;
+mod notes;
 mod policy;
 mod punctuation;
 
