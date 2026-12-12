@@ -17,7 +17,8 @@ const CORPUS: &[(&str, bool)] = &[
     ("<P>x</P>", false),
     ("<p title=\"a\" dir=\"ltr\">x</p>", false),
     ("<p onclick=\"x()\">x</p>", false),
-    ("<p style=\"color:red\">x</p>", false),
+    ("<p style=\"color:red\">x</p>", true),
+    ("<p style=\"color: red\">x</p>", false),
     ("<p class=\"c\">x</p>", false),
     ("<script>x</script>", false),
     ("<img src=\"x\">", false),
@@ -38,7 +39,8 @@ fn the_embed_snippet_law_is_the_checker_under_the_embed_policy() {
         assert_eq!(rich_html_admitted(&RICH_EMBED_HTML_POLICY, fragment), *expected, "{fragment}");
     }
     assert_eq!(rich_embed_html_snippet::ELEMENTS, RICH_EMBED_HTML_POLICY.elements);
-    assert_eq!(RICH_EMBED_HTML_POLICY.elements.len(), 54);
+    assert_eq!(RICH_EMBED_HTML_POLICY.elements.len(), 55);
+    assert_eq!(RICH_EMBED_HTML_POLICY.required, &[("button", "type", "button")]);
     assert_eq!(RICH_EMBED_HTML_POLICY.void_elements, &["br", "hr"]);
     assert_eq!(RICH_EMBED_HTML_POLICY.max_depth, 64);
     for (element, attribute, value, expected) in [
@@ -67,8 +69,13 @@ fn data_any(_element: &str, attribute: &str, _value: &str) -> bool {
 
 #[test]
 fn attribute_names_stay_canonical_under_a_permissive_policy() {
-    let policy =
-        RichHtmlPolicy { elements: &["p"], void_elements: &[], attribute: data_any, max_depth: 4 };
+    let policy = RichHtmlPolicy {
+        elements: &["p"],
+        void_elements: &[],
+        attribute: data_any,
+        max_depth: 4,
+        required: &[],
+    };
     assert!(rich_html_admitted(&policy, "<p data-a=\"1\" data-b=\"2\">x</p>"));
     for hostile in [
         "<p data-x>y=\"1\">x</p>",
@@ -92,6 +99,7 @@ fn another_policy_changes_only_its_lists_and_keeps_the_canonical_form() {
         void_elements: &["img"],
         attribute: class_only,
         max_depth: 2,
+        required: &[],
     };
     assert!(rich_html_admitted(&policy, "<section class=\"note\"><img></section>"));
     // Not in this policy, even though the embed default admits it.
@@ -111,4 +119,78 @@ fn another_policy_changes_only_its_lists_and_keeps_the_canonical_form() {
     // The embed default never admits what only this policy lists.
     assert!(!rich_html_admitted(&RICH_EMBED_HTML_POLICY, "<section class=\"note\">x</section>"));
     assert!(!rich_html_admitted(&RICH_EMBED_HTML_POLICY, "<img>"));
+}
+
+/// The layout extension (owner decision 2026-12-11): an inert `<button type="button">` and canonical
+/// `style` declarations; each banned construct is refused on its own.
+#[test]
+fn the_layout_extension_admits_inert_buttons_and_canonical_styles_only() {
+    for admitted in [
+        "<button type=\"button\">Go</button>",
+        "<button title=\"t\" type=\"button\">Go</button>",
+        "<div style=\"display:flex;gap:4px 8px;position:relative\"><button type=\"button\">x</button></div>",
+        "<div style=\"grid-template-columns:repeat(2, minmax(0, 1fr));width:calc(100% - 2px)\">x</div>",
+        "<span style=\"background-color:rgb(1, 2, 3);color:#ff0000\">x</span>",
+    ] {
+        assert!(rich_html_admitted(&RICH_EMBED_HTML_POLICY, admitted), "{admitted}");
+    }
+    let style = |declarations: &str| format!("<div style=\"{declarations}\">x</div>");
+    let mut refused = vec![
+        "<button>Go</button>".to_owned(),
+        "<button type=\"submit\">Go</button>".to_owned(),
+        "<button type=\"reset\">Go</button>".to_owned(),
+        "<button onclick=\"x()\" type=\"button\">Go</button>".to_owned(),
+        "<button form=\"f\" type=\"button\">Go</button>".to_owned(),
+        "<button formaction=\"https://e.example/\" type=\"button\">Go</button>".to_owned(),
+        "<button name=\"n\" type=\"button\">Go</button>".to_owned(),
+        "<div type=\"button\">x</div>".to_owned(),
+        "<form><button type=\"button\">x</button></form>".to_owned(),
+    ];
+    for declarations in [
+        "background-color:url(https://evil.example/x)",
+        "color:image-set(x 1x)",
+        "color:var(--x)",
+        "width:env(safe-area-inset-left)",
+        "width:attr(data-w)",
+        "width:expression(alert(1))",
+        "behavior:url(x.htc)",
+        "-moz-binding:url(x)",
+        "position:fixed",
+        "position:sticky",
+        "position:absolute",
+        "z-index:9999",
+        "transform:translate(0,0)",
+        "background:red",
+        "content:x",
+        "pointer-events:none",
+        "color:red !important",
+        "color:\\72 ed",
+        "color:red/**/",
+        "font-size:&quot;x&quot;",
+        "--x:1",
+        "width:foo(1px)",
+        "Display:flex",
+        "display: flex",
+        "display:flex;",
+        "display:Flex",
+        "display:flex;display:block",
+        "display:flex  ",
+    ] {
+        refused.push(style(declarations));
+    }
+    refused.push(style(&format!("width:{}px", "1".repeat(300))));
+    refused.push(style(
+        &(0..33)
+            .map(|i| format!("{}:{i}", ["margin", "padding"][i % 2]))
+            .collect::<Vec<_>>()
+            .join(";"),
+    ));
+    refused.push(style(
+        &["width", "height", "margin", "padding", "top"]
+            .map(|name| format!("{name}:{}", "1".repeat(250)))
+            .join(";"),
+    ));
+    for fragment in &refused {
+        assert!(!rich_html_admitted(&RICH_EMBED_HTML_POLICY, fragment), "{fragment}");
+    }
 }

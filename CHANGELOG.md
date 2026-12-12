@@ -14,6 +14,28 @@ its durable formats and Wasm transport.
   an invalid declaration or override is refused before any profile exists.
   The schema fingerprint is the same for every configuration.
   [Extension SDK](docs/EXTENSION_SDK.md#extension-options)
+- Rich V6 HTML snippet embeds can carry an inert `<button type="button">` and
+  layout styles (`style` limited to an allowlist of layout and presentation
+  properties: no `url()` or other resource functions, no `fixed`, `sticky` or
+  `absolute` positioning, no `z-index` or `transform`, bounded length). The
+  rule is identical in Rust and both TypeScript sanitizers, rendered snippets
+  are clipped to their box, and HTML export re-checks the stored snippet.
+  Styled snippets need `style-src-attr 'unsafe-inline'` to show their layout.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md)
+- HTML converters for extension marks: `createRichInterchange(owner,
+  {extensionMarks})` maps an extension inline format to `<span class>` with
+  one `data-*` attribute per typed property. Export writes the span instead of
+  the `unsupported-style` loss, and import restores the mark only when every
+  value fits the format's contract (otherwise the text stays plain with an
+  `unsupported-attribute` loss). Converters are checked against the owner's
+  inline catalog when the adapter is created; rich editors now report it
+  through `inlineCatalogJson()`.
+  [Extension SDK](docs/EXTENSION_SDK.md#html-converters-for-extension-marks)
+- History is implemented. The four-peer relay-restart flake was the harness giving
+  cold-launched peer browsers 5 s to start on a loaded runner; it now has an explicit
+  startup budget, records each peer's time to Ready and names a stalled close (30 of
+  30 in WebKit). A new case cancels SDK openings at every point in all three engines;
+  the old WebKit cancelled-mount TypeError did not reproduce in 8,250 cancellations.
 - Rich V6 custom block kinds: a host registers namespaced block kinds with a
   validated attribute schema and typed options
   (`setCustomBlockRegistry`, with per-kind option overrides that narrow what

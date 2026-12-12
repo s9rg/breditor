@@ -11,6 +11,7 @@ import {approximatedInlineElements,blockElements,containerElements,normalizeAlia
 import {canonicalLanguageTagV1,languageTagDirectionV1} from "./language_tag.js";
 import {imageHrefProperty,imageLinkNewWindowProperty,isImageLinkHrefFor} from "./image_link_href.js";
 import {linkPolicyOf} from "./safe_url.js";
+import {extensionMarkLiteral,extensionMarksOf} from "./extension_marks.js";
 import {mentionFormat,mentionFromSpan,inlineMathFormat,inlineMathFromSpan,inlineMathLiteral,isInlineMathSource} from "./mention.js";
 import {isRubyAnnotation,rubyFormat,rubyLiteral} from "./ruby.js";
 import {footnoteFormat,footnoteLiteral,isFootnoteText,lastGraphemeLength} from "./footnote.js";
@@ -309,6 +310,17 @@ export class HtmlConversion {
     if(githubLinkMetadata(node,name)||name==="data-token-index"&&node.tagName==="span")return true;
     return name==="role"&&structuralRoles.has(value.trim().toLowerCase())||name==="aria-level"&&node.tagName==="li";
   }
+  /** The extension mark a `<span>` with a converter's class carries (`literal` undefined, reported as
+   * `unsupported-attribute`, when its attributes break the contract); the converter's attributes are interpreted. */
+  #extensionMark(node:HtmlElement):{readonly literal:Literal|undefined;readonly attributes:ReadonlySet<string>}|undefined {
+    const marks=extensionMarksOf(this.options).byClass;
+    if(node.tagName!=="span"||marks.size===0)return undefined;
+    const mark=(attribute(node,"class")??"").split(/[\t\n\f\r ]+/).map(token=>marks.get(token)).find(Boolean);
+    if(!mark)return undefined;
+    const literal=extensionMarkLiteral(mark,name=>attribute(node,name));
+    if(!literal)this.b.loss("unsupported-attribute");
+    return {literal,attributes:mark.attributes};
+  }
   /** Bookmark-capable owners only: the bookmark name of an `<a href="#…">` fragment in the native grammar. */
   #internalHref(node:HtmlElement):string|undefined {
     if(!this.capabilities.bookmarks||node.tagName!=="a")return undefined;
@@ -411,8 +423,11 @@ export class HtmlConversion {
         }
         // V4: the exact exported mention span becomes a mention over its `@label` text.
         const mention=this.capabilities.mentions?mentionFromSpan(node.tagName,name=>attribute(node,name),plainText(node),this.capabilities.mentionKinds===true):undefined;
-        const next=this.style(node,parent,mention?mentionAttributes:undefined);
+        // A host converter's extension mark: `<span class>` whose data attributes fit the format's contract.
+        const mark=mention?undefined:this.#extensionMark(node);
+        const next=this.style(node,parent,mention?mentionAttributes:mark?.attributes);
         if(mention)next.formats.set(mentionFormat,mention);
+        if(mark?.literal)next.formats.set(mark.literal.type,mark.literal);
         if(node.tagName==="br"){if(attribute(node,"data-breditor-placeholder")!=="1")append(this.b,output,"\n",[...next.formats.values()]);continue;}
         if(node.tagName==="o:p"){walk(node.childNodes,next);continue;}
         if(node.tagName==="img"){const image=this.image(node,next);if(image)output.push(image);else this.#inlineText(output,attribute(node,"alt")??"",next);continue;}

@@ -58,6 +58,7 @@
         "MarkdownExportOptions",
         "MediaSource",
         "ResolvedEmailPreset",
+        "RichExtensionMarkConverter",
         "RichInterchange",
         "RootSetExportRoot",
         "TruncatingLimitLossCode"

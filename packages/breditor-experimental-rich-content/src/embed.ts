@@ -143,9 +143,9 @@ export function embedFieldsFromUrl(value:string,title?:string):RichEmbedFields|u
 }
 
 // --- Canonical HTML snippet subset (Rust `embed::html_snippet`) -------------------------------------------------
-export const richEmbedHtmlElements:readonly string[]=Object.freeze(["a","abbr","article","aside","b","blockquote","br","caption","cite","code","dd","del","div","dl","dt","em","figcaption","figure","footer","h1","h2","h3","h4","h5","h6","header","hr","i","ins","kbd","li","mark","ol","p","pre","q","s","samp","section","small","span","strong","sub","sup","table","tbody","td","tfoot","th","thead","tr","u","ul","var"]);
+export const richEmbedHtmlElements:readonly string[]=Object.freeze(["a","abbr","article","aside","b","blockquote","br","button","caption","cite","code","dd","del","div","dl","dt","em","figcaption","figure","footer","h1","h2","h3","h4","h5","h6","header","hr","i","ins","kbd","li","mark","ol","p","pre","q","s","samp","section","small","span","strong","sub","sup","table","tbody","td","tfoot","th","thead","tr","u","ul","var"]);
 /** Containers dropped with their content by every policy (they can never be stored). */
-const dropped:ReadonlySet<string>=new Set(["script","style","template","iframe","object","embed","noscript","svg","math","link","meta","base","form","input","textarea","select","button","frame","frameset","title","head"]);
+const dropped:ReadonlySet<string>=new Set(["script","style","template","iframe","object","embed","noscript","svg","math","link","meta","base","form","input","textarea","select","frame","frameset","title","head"]);
 const positive=(value:string,max:number):boolean=>/^[1-9][0-9]{0,3}$/.test(value)&&Number(value)<=max;
 /**
  * One HTML allowlist (Rust `html_policy::RichHtmlPolicy`): the elements, the void elements written without a
@@ -157,8 +157,45 @@ export interface RichHtmlPolicy {
  readonly elements:ReadonlySet<string>;
  readonly voidElements:ReadonlySet<string>;
  readonly attribute:(element:string,attribute:string,value:string)=>boolean;
+ /** `[element, attribute, value]`: such an element must carry exactly that value, else it is unwrapped (Rust
+  * `RichHtmlPolicy::required`). */
+ readonly required?:readonly (readonly [string,string,string])[];
+ /** The canonical form of an author attribute value before the law checks it (undefined drops the attribute). */
+ readonly canonicalize?:(element:string,attribute:string,value:string)=>string|undefined;
  readonly maxDepth:number;
  readonly maxBytes:number;
+}
+// --- Embed layout extension (owner decision 2026-12-11; Rust `html_policy::embed_style_admitted`) -----------------
+/** Most bytes of one embed `style` attribute and most declarations in it. */
+export const embedStyleLimits=Object.freeze({bytes:1024,declarations:32,valueBytes:256});
+/** Layout and presentation properties an embed `style` may set (Rust `EMBED_STYLE_PROPERTIES`). */
+export const embedStyleProperties:ReadonlySet<string>=new Set(["align-content","align-items","align-self","background-color","border","border-bottom","border-collapse","border-color","border-left","border-radius","border-right","border-spacing","border-style","border-top","border-width","bottom","box-sizing","clear","color","column-gap","display","flex","flex-basis","flex-direction","flex-flow","flex-grow","flex-shrink","flex-wrap","float","font-size","font-style","font-weight","gap","grid-auto-columns","grid-auto-flow","grid-auto-rows","grid-column","grid-column-end","grid-column-start","grid-row","grid-row-end","grid-row-start","grid-template-columns","grid-template-rows","height","justify-content","justify-items","justify-self","left","letter-spacing","line-height","list-style-type","margin","margin-bottom","margin-left","margin-right","margin-top","max-height","max-width","min-height","min-width","opacity","order","overflow","overflow-wrap","overflow-x","overflow-y","padding","padding-bottom","padding-left","padding-right","padding-top","place-content","place-items","place-self","position","right","row-gap","table-layout","text-align","text-decoration","text-indent","text-transform","top","vertical-align","white-space","width","word-break"]);
+const embedStyleFunctions:ReadonlySet<string>=new Set(["calc","clamp","hsl","hsla","max","min","minmax","repeat","rgb","rgba"]);
+/** One canonical declaration (`name` lowercase, `value` lowercase with single inner spaces). */
+export function embedStyleDeclarationAdmitted(name:string,value:string):boolean{
+ if(!embedStyleProperties.has(name)||value===""||encoder.encode(value).length>embedStyleLimits.valueBytes||value!==value.trim()||value.includes("  ")||!/^[a-z0-9#%.,()+\-/ ]+$/.test(value))return false;
+ for(let at=value.indexOf("(");at>=0;at=value.indexOf("(",at+1)){const ident=/[a-z-]*$/.exec(value.slice(0,at))![0];if(!embedStyleFunctions.has(ident))return false;}
+ return name!=="position"||value==="static"||value==="relative";
+}
+/** Rust `embed_style_admitted`: a canonical declaration list (`name:value` joined by `;`, each property once). */
+export function embedStyleAdmitted(style:string):boolean{
+ if(style===""||encoder.encode(style).length>embedStyleLimits.bytes)return false;
+ const parts=style.split(";");if(parts.length>embedStyleLimits.declarations)return false;
+ const seen=new Set<string>();
+ return parts.every(part=>{const colon=part.indexOf(":");if(colon<0)return false;const name=part.slice(0,colon),value=part.slice(colon+1);if(seen.has(name))return false;seen.add(name);return embedStyleDeclarationAdmitted(name,value);});
+}
+/** The canonical form of an author `style`: allow-listed declarations only (a later one replaces an earlier one of
+ * the same property), lowercase, single spaces. Undefined when nothing admitted remains or the result is over bound. */
+export function canonicalEmbedStyle(raw:string):string|undefined{
+ const declarations=new Map<string,string>();
+ for(const part of raw.split(";")){
+  const colon=part.indexOf(":");if(colon<0)continue;
+  const name=part.slice(0,colon).trim().toLowerCase(),value=part.slice(colon+1).trim().toLowerCase().replace(/\s+/g," ");
+  if(!embedStyleDeclarationAdmitted(name,value))continue;
+  declarations.delete(name);declarations.set(name,value);
+ }
+ const style=[...declarations].map(([name,value])=>`${name}:${value}`).join(";");
+ return style!==""&&embedStyleAdmitted(style)?style:undefined;
 }
 /** Rust `html_policy::embed_attribute_admitted`. */
 export function htmlSnippetAttributeAdmitted(element:string,attribute:string,value:string):boolean{
@@ -169,11 +206,14 @@ export function htmlSnippetAttributeAdmitted(element:string,attribute:string,val
   case "href":return element==="a"&&isImageLinkHrefV1(value);
   case "colspan":case "rowspan":return (element==="td"||element==="th")&&positive(value,1000);
   case "start":return element==="ol"&&positive(value,9999);
+  // Layout extension: an inert `<button type="button">` and canonical `style` declarations.
+  case "type":return element==="button"&&value==="button";
+  case "style":return embedStyleAdmitted(value);
   default:return false;
  }
 }
 /** The V6 HTML snippet embed policy (Rust `RICH_EMBED_HTML_POLICY`). */
-export const richEmbedHtmlPolicy:RichHtmlPolicy=Object.freeze({elements:new Set(richEmbedHtmlElements),voidElements:new Set(["br","hr"]),attribute:htmlSnippetAttributeAdmitted,maxDepth:64,maxBytes:richEmbedLimits.sourceBytes});
+export const richEmbedHtmlPolicy:RichHtmlPolicy=Object.freeze({elements:new Set(richEmbedHtmlElements),voidElements:new Set(["br","hr"]),attribute:htmlSnippetAttributeAdmitted,maxDepth:64,required:[["button","type","button"] as const],canonicalize:(_element:string,attribute:string,value:string)=>attribute==="style"?canonicalEmbedStyle(value):value,maxBytes:richEmbedLimits.sourceBytes});
 /** Canonical attribute names under every policy (Rust `html_policy::attribute_name`). */
 const attributeName=/^[a-z][a-z0-9-]{0,63}$/;
 const escapeText=(value:string):string=>value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/ /g,"&nbsp;");
@@ -200,8 +240,11 @@ export function serializeEmbedHtml<N>(nodes:readonly N[],adapter:RichEmbedHtmlAd
    const attributes=new Map<string,string>();
    for(const [raw,value]of adapter.attributes(node)){
     const name=raw.toLowerCase();
-    if(attributeName.test(name)&&policy.attribute(tag,name,value)&&!attributes.has(name))attributes.set(name,value);else removed++;
+    const canonical=attributeName.test(name)?(policy.canonicalize?policy.canonicalize(tag,name,value):value):undefined;
+    if(canonical!==undefined&&policy.attribute(tag,name,canonical)&&!attributes.has(name))attributes.set(name,canonical);else removed++;
    }
+   // A required attribute that is missing (a `<button>` that is not `type="button"`) unwraps the element.
+   if(policy.required?.some(([element,name,value])=>element===tag&&attributes.get(name)!==value)){removed++;out+=walk(adapter.children(node),depth);continue;}
    const open=`<${tag}${[...attributes].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([name,value])=>` ${name}="${escapeAttribute(value)}"`).join("")}>`;
    out+=policy.voidElements.has(tag)?open:`${open}${walk(adapter.children(node),depth+1)}</${tag}>`;
   }
@@ -405,7 +448,8 @@ export function createEmbedElement(document:Document,node:ElementNode,host:RichE
    const body=document.createElement("div");body.className=`${richEmbedClass}-html`;
    // The stored snippet is in the canonical inert subset; sanitize again so a foreign document cannot widen it.
    body.innerHTML=sanitizeEmbedHtml(document,String(fields["source"]??""))?.html??"";
-   for(const link of body.querySelectorAll("a"))link.tabIndex=-1;
+   // Links and inert buttons stay out of the editor's tab order; a button has no action of its own.
+   for(const control of body.querySelectorAll("a, button"))(control as HTMLElement).tabIndex=-1;
    figure.append(body);figure.dataset["embedState"]="ready";
   }else{sourceBlock("html");figure.dataset["embedState"]="source";}
  }
@@ -416,7 +460,7 @@ export const richEmbedStyles=`:is([data-breditor-rich],[data-breditor-shared]) .
  `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} :is(iframe,video){display:block;max-width:100%;border:0}`+
  `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} audio{display:block;width:100%}`+
  `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}`+
- `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} figcaption{margin-top:4px;color:GrayText;font-size:.9em}`;
+ `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} figcaption{margin-top:4px;color:GrayText;font-size:.9em}:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass}-html{position:relative;overflow:hidden;contain:paint;isolation:isolate}`;
 
 // --- Controls ----------------------------------------------------------------------------------------------------------
 type EmbedOwner={richLanguageVersion?():number;supportsEmbeds?():boolean;supportsInlineMath?():boolean};

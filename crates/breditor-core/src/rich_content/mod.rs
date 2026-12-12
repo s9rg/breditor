@@ -158,8 +158,11 @@ pub use html_comment_anchor::{
     RichHtmlCommentPlacement,
 };
 pub use html_policy::{
-    RICH_EMBED_HTML_POLICY, RichHtmlPolicy, admitted as rich_html_admitted,
-    embed_attribute_admitted as rich_embed_html_attribute_admitted,
+    EMBED_STYLE_MAX_BYTES as RICH_EMBED_STYLE_MAX_BYTES,
+    EMBED_STYLE_MAX_DECLARATIONS as RICH_EMBED_STYLE_MAX_DECLARATIONS,
+    EMBED_STYLE_PROPERTIES as RICH_EMBED_STYLE_PROPERTIES, RICH_EMBED_HTML_POLICY, RichHtmlPolicy,
+    admitted as rich_html_admitted, embed_attribute_admitted as rich_embed_html_attribute_admitted,
+    embed_style_admitted as rich_embed_style_admitted,
 };
 pub use image_draft::ImageDraft;
 pub use image_link::{
