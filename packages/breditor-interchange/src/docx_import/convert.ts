@@ -9,9 +9,9 @@ import {admitValue,matchFont,type InterchangeValueKind,type InterchangeValuePoli
 import {Budget,fail,limits} from "../budget.js";
 import {append,element,format,type Element,type Literal,type Node} from "../wire.js";
 import {bulletMarker,bulletMarkerOfGlyph,bulletMarkers,isListContainer} from "../bullet_markers.js";
-import {safeUrl} from "../safe_url.js";
+import {safeUrl,type LinkPolicyVersion} from "../safe_url.js";
 import {canonicalLanguageTagV1,languageTagDirectionV1} from "../language_tag.js";
-import {imageHrefProperty,imageLinkNewWindowProperty,isImageLinkHrefV1} from "../image_link_href.js";
+import {imageHrefProperty,imageLinkNewWindowProperty,isImageLinkHrefFor} from "../image_link_href.js";
 import {bookmarkAnchorFormat,bookmarkAnchorLiteral,bookmarkAnchorNameProperty,bookmarkProperty,isBookmarkName} from "../bookmark.js";
 import {isRubyAnnotation,rubyLiteral} from "../ruby.js";
 import {NS,type Relationship} from "./package.js";
@@ -43,11 +43,24 @@ export class ImportLosses {
 export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`): a partial in-paragraph range imports as an anchor. */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation. */readonly tablePresentation?:boolean}
 export type TrackedChangePolicy="accept"|"reject"|"refuse";
 export interface ResolvedImage {readonly asset:string;readonly generation:string}
+/**
+ * LibreOffice writes a contact link's escaped UTF-8 query decoded, as an IRI (`mailto:a@b.example?subject=✓`).
+ * The standard IRI-to-URI step (RFC 3987 §3.1) re-escapes non-ASCII characters of a `mailto:`/`sms:` query as
+ * UTF-8 before the link policy decides; the address part is untouched, so a raw Unicode address is still refused.
+ */
+export function producerTarget(target:string):string {
+  const query=target.indexOf("?");
+  if(query<0||!/^(?:mailto|sms):/i.test(target))return target;
+  // A lone surrogate cannot be encoded; the target is then left as it is, for the policy to refuse.
+  try{return target.slice(0,query)+target.slice(query).replace(/[^\u0000-\u007f]/gu,ch=>encodeURIComponent(ch));}catch{return target;}
+}
 export interface ConvertOptions {
   readonly styles:Styles;readonly numbering:Numbering;
   /** Optional host font/size/color policy (docs/FONT_AND_COLOR_POLICY.md). */
   readonly valuePolicy?:InterchangeValuePolicy|undefined;
   readonly rels:ReadonlyMap<string,Relationship>;
+  /** The owner's link URL policy: `safeLinkV2` (contact links) for a rich V5 owner, else `safeLinkV1`. */
+  readonly linkPolicy?:LinkPolicyVersion;
   /** Internal part name of an image relationship id, if it resolves inside the archive. */
   readonly imagePart:(id:string)=>string|undefined;
   /** Host bindings by media part, or the loss code reported at each use when it was refused. */
@@ -391,7 +404,7 @@ export class DocxConverter {
     frame.kind="hyperlink";
     const target=/^HYPERLINK\s+(?:"([^"]*)"|(\S+))/i.exec(instr),anchor=/\\l\s+"([^"]*)"/.exec(instr),newWindow=/\\t\s+"_blank"/i.test(instr)||/\\n(?:\s|$)/.test(instr);
     const url=target?.[1]??target?.[2];
-    if(url&&!url.startsWith("\\")){const href=safeUrl(url+(anchor?`#${anchor[1]}`:""));if(href===null){this.losses.add("unsafe-link");frame.link=null;}else frame.link=format("link",{"breditor-inline/href":href,"breditor-inline/new-window":newWindow});}
+    if(url&&!url.startsWith("\\")){const href=safeUrl(producerTarget(url+(anchor?`#${anchor[1]}`:"")),this.options.linkPolicy);if(href===null){this.losses.add("unsafe-link");frame.link=null;}else frame.link=format("link",{"breditor-inline/href":href,"breditor-inline/new-window":newWindow});}
     else if(anchor)frame.link=this.#internal(anchor[1]!);
     else{this.losses.add("unsafe-link");frame.link=null;}
   }
@@ -402,7 +415,7 @@ export class DocxConverter {
     if(id!==undefined){
       const rel=this.options.rels.get(id);
       if(!rel||!rel.external){this.losses.add("unsafe-link");return null;}
-      const href=safeUrl(rel.target+(anchor!==undefined?`#${anchor}`:""));
+      const href=safeUrl(producerTarget(rel.target+(anchor!==undefined?`#${anchor}`:"")),this.options.linkPolicy);
       if(href===null){this.losses.add("unsafe-link");return null;}
       return format("link",{"breditor-inline/href":href,"breditor-inline/new-window":newWindow});
     }
@@ -562,7 +575,7 @@ export class DocxConverter {
     if(!pic||!blip){this.losses.add("unsupported-element");if(description.trim())this.#text(description,state,undefined,out);return;}
     const click=child(docPr,NS.a,"hlinkClick"),clickId=click?attr(click,NS.r,"id"):undefined;
     let link=state.link;
-    if(clickId!==undefined&&link===undefined){const rel=this.options.rels.get(clickId);const href=rel?.external?safeUrl(rel.target):null;if(href===null)this.losses.add("unsafe-link");link=href===null?null:format("link",{"breditor-inline/href":href,"breditor-inline/new-window":false});}
+    if(clickId!==undefined&&link===undefined){const rel=this.options.rels.get(clickId);const href=rel?.external?safeUrl(producerTarget(rel.target),this.options.linkPolicy):null;if(href===null)this.losses.add("unsafe-link");link=href===null?null:format("link",{"breditor-inline/href":href,"breditor-inline/new-window":false});}
     const id=attr(blip,NS.r,"embed");
     this.#image(id,decorative,description,title,emu(attr(extent,"","cx")),emu(attr(extent,"","cy")),link,state,out);
   }
@@ -595,7 +608,7 @@ export class DocxConverter {
     else if(width!==undefined||height!==undefined)this.losses.add("image-size");
     if(link){
       const href=link.properties["breditor-inline/href"];
-      if(!this.options.capabilities.imageLinks||typeof href!=="string"||href.startsWith("#")||!isImageLinkHrefV1(href))this.losses.add("unsafe-link");
+      if(!this.options.capabilities.imageLinks||typeof href!=="string"||href.startsWith("#")||!isImageLinkHrefFor(href,this.options.linkPolicy??1))this.losses.add("unsafe-link");
       else if(decorative)this.losses.add("image-alt");
       else{props[imageHrefProperty]=href;if(link.properties["breditor-inline/new-window"]===true)props[imageLinkNewWindowProperty]=true;}
     }

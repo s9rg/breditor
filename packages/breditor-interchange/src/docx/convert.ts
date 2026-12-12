@@ -9,9 +9,9 @@ import {withoutEditableRanges} from "../editable_range.js";
 import {isSkipItem} from "../skip_item.js";
 import {fail,limits} from "../budget.js";
 import {bulletMarkers} from "../bullet_markers.js";
-import {safeUrl} from "../safe_url.js";
+import {FILE_LINK_POLICY,safeUrl} from "../safe_url.js";
 import {isCanonicalLanguageTagV1} from "../language_tag.js";
-import {isEmittableImageLinkHrefV1} from "../image_link_href.js";
+import {isEmittableImageLinkHrefFor} from "../image_link_href.js";
 import {mentionUnits,mentionFormat} from "../mention.js";
 import {rubyAnnotationOf,rubyFormat} from "../ruby.js";
 import {footnoteFormat,footnoteOf,type Footnote} from "../footnote.js";
@@ -311,8 +311,9 @@ export class DocxWriter {
         group.runs+=runs(anchor!==undefined);index=consumed;continue;
       }
       if(link){
-        const source=link.properties["breditor-inline/href"];href=typeof source==="string"?safeUrl(source):null;
-        if(href===null)this.losses.add("unsafe-link");newWindow=link.properties["breditor-inline/new-window"]===true;
+        const source=link.properties["breditor-inline/href"];href=typeof source==="string"?safeUrl(source,FILE_LINK_POLICY):null;
+        // A contact link (mailto:/tel:/sms:) always opens in the same window, as in HTML export.
+        if(href===null)this.losses.add("unsafe-link");newWindow=link.properties["breditor-inline/new-window"]===true&&href!==null&&/^https?:/i.test(href);
       }
       if(!group||group.key!==key){flush();group={key,href,newWindow,runs:""};}
       group.runs+=runs(href!==null);index=consumed;
@@ -503,9 +504,9 @@ export class DocxWriter {
   #image(node:JsonElement,ctx:Ctx,depth:number):string {
     const asset=prop(node,"asset-id"),generation=prop(node,"asset-generation"),alt=prop(node,"alt-text")??"",decorative=prop(node,"decorative")===true;
     if(typeof asset!=="string"||typeof generation!=="string"||typeof alt!=="string")fail("invalid-source");
-    const href=prop(node,"image-href"),newWindow=prop(node,"image-link-new-window")===true;
+    const href=prop(node,"image-href"),newWindow=prop(node,"image-link-new-window")===true&&typeof href==="string"&&/^https?:/i.test(href);
     let link:string|null=null;
-    if(href!==undefined){if(isEmittableImageLinkHrefV1(href))link=href;else this.losses.add("unsafe-link");}
+    if(href!==undefined){if(isEmittableImageLinkHrefFor(href,FILE_LINK_POLICY))link=href;else this.losses.add("unsafe-link");}
     const media=this.#media({asset,generation});
     let content:string;
     if(media){

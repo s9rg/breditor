@@ -18,6 +18,18 @@ its durable formats and Wasm transport.
   - New catalog keys: `atomEditCaption`, `atomEditCell`, `shortcutEditInside`,
     `shortcutLeaveInside` and the `edit-inside` control label, translated in
     all bundled locales.
+- DOCX, ODT and EPUB export of a rich V5 document now keep canonical `mailto:`,
+  `tel:` and `sms:` links (written to open in the same window) instead of
+  dropping them with `unsafe-link`, and `importDocx` keeps them for a V5 owner.
+  V1–V4 output is unchanged. DOCX import re-escapes the decoded UTF-8 query that
+  LibreOffice writes for a contact link, so these links survive a LibreOffice
+  round trip. The shared link case tables now also run in Chromium, Firefox and
+  WebKit, and `scripts/check-link-producers.mjs` checks every canonical target
+  through LibreOffice (DOCX, ODT, HTML) and Cocoa (RTF) round trips.
+- Subscript and superscript, strike, highlight, colour, size and font family now
+  have a captured Microsoft Word (desktop, macOS) clipboard sample. Its import
+  matches the source document exactly. This replaces the planned Word for the web
+  sample.
 - HTML import reads Google Docs smart chips and keeps the nearest representation:
   - a date chip keeps its displayed date;
   - a dropdown chip keeps its selected value;
