@@ -18,12 +18,13 @@ import {footnoteFormat,footnoteOf,type Footnote} from "../footnote.js";
 import {anchorNameOf,bookmarkAnchorFormat,bookmarkProperty,internalLinkOf,isBookmarkName} from "../bookmark.js";
 import {sniffImage,type SniffedImage} from "./image.js";
 import {embedFallbackText} from "../embed.js";
+import {whiteboardFallback} from "../whiteboard_fallback.js";
 import {relType,type AbstractKind,type NumAbstract,type NumInstance} from "./parts.js";
 import type {ContentsCollector} from "./contents.js";
 
 /** Reused interchange codes plus DOCX-specific ones (`image-format`, `mention-entity`, and
  * `contents-entry` when an opt-in contents list's cached entry differs from what Word regenerates). */
-export type DocxLossCode="unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-format"|"block-structure"|"table-geometry"|"list-numbering"|"mention-entity"|"removed-content"|"contents-entry"|"html-comment"|"html-feature";
+export type DocxLossCode="unsupported-element"|"whiteboard-drawing"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-format"|"block-structure"|"table-geometry"|"list-numbering"|"mention-entity"|"removed-content"|"contents-entry"|"html-comment"|"html-feature";
 export interface DocxLoss {readonly code:DocxLossCode;readonly count:number;readonly effect:"loss"}
 export interface DocxImageBinding {readonly asset:string;readonly generation:string}
 export const docxLimits=Object.freeze({
@@ -409,6 +410,9 @@ export class DocxWriter {
       // V6 slice 15: Word has no custom block: its fallback text as a paragraph.
       case "breditor/custom-block":{this.losses.add("unsupported-element");const fallback=prop(node,"custom-fallback");
         return this.#paragraph(node,undefined,typeof fallback==="string"&&fallback?`<w:r>${this.#runContent(fallback)}</w:r>`:"",ctx);}
+      // V6 slice 21: Word gets no drawing: the title as a caption, then the object texts as a list.
+      case "breditor/whiteboard":{this.losses.add("whiteboard-drawing");const fallback=whiteboardFallback(node);
+        return this.#paragraph(fallback.caption as JsonElement,"Caption",this.inline(fallback.caption.children as JsonNode[]),ctx)+(fallback.list?this.blocks([fallback.list as JsonElement],ctx,depth+1):"");}
       case "breditor/page-break":return this.#flushMarker(ctx)+this.#emit('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
       // V6 contents block: a `TOC` field at its position, resolved after every heading is collected.
       case "breditor/table-of-contents":{const max=prop(node,"max-level");return this.#flushMarker(ctx)+this.#emit(`\u0001TOC${intIn(max,1,6)?max:6}\u0001`);}

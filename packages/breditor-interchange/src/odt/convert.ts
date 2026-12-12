@@ -18,6 +18,7 @@ import {bookmarkProperty,internalLinkOf,isBookmarkName} from "../bookmark.js";
 import {checkNode,docxLimits as odtLimits,esc,escAttr,LossLedger,textOf,type DocxImageBinding,type JsonElement,type JsonNode,type JsonText} from "../docx/convert.js";
 import {sniffImage,type SniffedImage} from "../docx/image.js";
 import {embedFallbackText} from "../embed.js";
+import {whiteboardFallback} from "../whiteboard_fallback.js";
 export {odtLimits};
 type Literal=JsonText["formats"][number];
 const isRecord=(v:unknown):v is Record<string,unknown>=>v!==null&&typeof v==="object"&&!Array.isArray(v);
@@ -221,6 +222,9 @@ export class OdtWriter {
       // V6 slice 15: ODF has no custom block: its fallback text as a paragraph.
       case "breditor/custom-block":{this.losses.add("unsupported-element");const fallback=node.properties["breditor/custom-fallback"];
         return this.#paragraph(node,"Standard",this.#text(typeof fallback==="string"?fallback:"",{space:false}),ctx,{breakBefore});}
+      // V6 slice 21: ODF gets no drawing: the title as a caption, then the object texts as a list.
+      case "breditor/whiteboard":{this.losses.add("whiteboard-drawing");const fallback=whiteboardFallback(node);
+        return this.#paragraph(fallback.caption as JsonElement,"Caption",this.inline(fallback.caption.children as JsonNode[]),ctx,{breakBefore})+(fallback.list?this.blocks([fallback.list as JsonElement],ctx,depth+1):"");}
       case "breditor/bullet-list":case "breditor/ordered-list":case "breditor/task-list":return first(this.#list(node,ctx,depth));
       case "breditor/image":return first(this.#image(node,ctx,depth));
       case "breditor/table":return first(this.#table(node,ctx,depth));

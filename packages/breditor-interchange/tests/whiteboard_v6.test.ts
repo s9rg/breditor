@@ -2,6 +2,10 @@ import {describe,it,expect} from "vitest";
 import {readFileSync} from "node:fs";
 import {createRichInterchange,type InterchangeOwner} from "../src/index.js";
 import {rootOf} from "./docx_import_support.js";
+import {exportDocx} from "../src/docx.js";
+import {exportOdt} from "../src/odt.js";
+import {exportEpub} from "../src/epub.js";
+import {unzip} from "./docx_support.js";
 
 /** Rich V6 whiteboards (docs/RICH_LANGUAGE_V6.md slice 21) through HTML and Markdown. Parser-unit staging owners:
  * V6 (`supportsWhiteboards`) and an older owner; native admission and the byte-identical Rust export are covered by
@@ -83,5 +87,34 @@ describe("rich V6 whiteboards: Markdown",()=>{
   expect(md.value).not.toMatch(/\n\s*\n[^\n]*<\/svg>/);
   const back=rootOf(createRichInterchange(owner(true)).importMarkdown(md.value));
   expect(stripped(back)).toEqual(stripped(doc([board(objects)])));
+ });
+});
+
+describe("rich V6 whiteboards: DOCX, ODT and EPUB",()=>{
+ const source=JSON.stringify({format:"breditor/document",formatVersion:2,root:doc([board(objects),paragraph("p","After")])});
+ const part=(bytes:Uint8Array,name:string)=>new TextDecoder().decode(new Map(unzip(bytes).map(file=>[file.name,file.data])).get(name));
+ it("writes the title as a caption and the object texts as a list in reading order, with whiteboard-drawing",()=>{
+  const word=exportDocx(source);if(!word.ok)throw Error(word.error);
+  expect(word.losses.map(l=>l.code)).toContain("whiteboard-drawing");
+  const xml=part(word.value,"word/document.xml");
+  expect(xml).toMatch(/<w:pStyle w:val="Caption"\/>.*Plan &amp; &lt;goals&gt;/);
+  const order=["Shape (diamond), green: Plan","Sticky note, yellow: Idea second","Arrow from Idea second to Plan","Drawing: Squiggle","Text, black"].map(s=>xml.indexOf(s.replace(/&/g,"&amp;")));
+  // Reading order is top-to-bottom, then left-to-right, by bounds (the rotated shape reaches highest).
+  expect(order.every(i=>i>0)).toBe(true);expect([...order].sort((a,b)=>a-b)).toEqual(order);
+  expect(xml).toContain("<w:numPr>");
+  const odf=exportOdt(source);if(!odf.ok)throw Error(odf.error);
+  expect(odf.losses.map(l=>l.code)).toContain("whiteboard-drawing");
+  const content=part(odf.value,"content.xml");
+  expect(content).toMatch(/text:style-name="Caption"[^>]*>Plan &amp; &lt;goals&gt;/);
+  expect(content).toContain("<text:list");
+  expect(content).toContain("Sticky note, yellow: Idea");
+ });
+ it("keeps the inline SVG in EPUB with no loss",()=>{
+  const epub=exportEpub(source,{title:"Board",language:"en",identifier:"urn:uuid:5e1f3c2a-0000-4000-8000-000000000002",modified:"2026-12-12T00:00:00Z"});
+  if(!epub.ok)throw Error(epub.error);
+  expect(epub.losses).toEqual([]);
+  const chapter=part(epub.value,"EPUB/chapter-1.xhtml");
+  expect(chapter).toContain('<figure data-breditor-whiteboard="" data-board-height="480"><svg xmlns="http://www.w3.org/2000/svg"');
+  expect(chapter).toContain("<figcaption>Plan &amp; &lt;goals&gt;</figcaption>");
  });
 });

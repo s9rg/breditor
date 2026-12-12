@@ -284,7 +284,7 @@ interface DocxLoss {
 ### DocxLossCode
 
 ```ts
-type DocxLossCode = "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "image-format" | "block-structure" | "table-geometry" | "list-numbering" | "mention-entity" | "removed-content" | "contents-entry" | "html-comment" | "html-feature";
+type DocxLossCode = "unsupported-element" | "whiteboard-drawing" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "image-format" | "block-structure" | "table-geometry" | "list-numbering" | "mention-entity" | "removed-content" | "contents-entry" | "html-comment" | "html-feature";
 ```
 
 ### DocxResult
@@ -440,7 +440,7 @@ interface EpubLoss {
 ### EpubLossCode
 
 ```ts
-type EpubLossCode = Exclude<InterchangeLossCode, "html-repaired" | "markdown-feature"> | "image-format";
+type EpubLossCode = Exclude<InterchangeLossCode, "html-repaired" | "markdown-feature" | "whiteboard-drawing"> | "image-format";
 ```
 
 ### EpubMetadata
