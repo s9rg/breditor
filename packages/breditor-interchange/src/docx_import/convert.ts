@@ -11,7 +11,7 @@ import {append,element,format,type Element,type Literal,type Node} from "../wire
 import {bulletMarker,bulletMarkerOfGlyph,bulletMarkers,isListContainer} from "../bullet_markers.js";
 import {safeUrl,type LinkPolicyVersion} from "../safe_url.js";
 import {canonicalLanguageTagV1,languageTagDirectionV1} from "../language_tag.js";
-import {imageHrefProperty,imageLinkNewWindowProperty,isImageLinkHrefV1} from "../image_link_href.js";
+import {imageHrefProperty,imageLinkNewWindowProperty,isImageLinkHrefFor} from "../image_link_href.js";
 import {bookmarkAnchorFormat,bookmarkAnchorLiteral,bookmarkAnchorNameProperty,bookmarkProperty,isBookmarkName} from "../bookmark.js";
 import {isRubyAnnotation,rubyLiteral} from "../ruby.js";
 import {NS,type Relationship} from "./package.js";
@@ -608,7 +608,7 @@ export class DocxConverter {
     else if(width!==undefined||height!==undefined)this.losses.add("image-size");
     if(link){
       const href=link.properties["breditor-inline/href"];
-      if(!this.options.capabilities.imageLinks||typeof href!=="string"||href.startsWith("#")||!isImageLinkHrefV1(href))this.losses.add("unsafe-link");
+      if(!this.options.capabilities.imageLinks||typeof href!=="string"||href.startsWith("#")||!isImageLinkHrefFor(href,this.options.linkPolicy??1))this.losses.add("unsafe-link");
       else if(decorative)this.losses.add("image-alt");
       else{props[imageHrefProperty]=href;if(link.properties["breditor-inline/new-window"]===true)props[imageLinkNewWindowProperty]=true;}
     }

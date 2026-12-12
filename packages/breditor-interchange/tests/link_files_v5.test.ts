@@ -6,6 +6,7 @@ import {exportOdt} from "../src/odt.js";
 import {exportEpub} from "../src/epub.js";
 import type {InterchangeOwner} from "../src/index.js";
 import {unzip} from "./docx_support.js";
+import {PNG} from "./docx_import_png.js";
 
 /**
  * Rich V5 contact links (safeLinkV2: canonical mailto:, tel:, sms:) through the file formats (docs/RICH_LANGUAGE_V5.md,
@@ -20,7 +21,7 @@ const LINK="breditor-inline/link";
 const documentJson=(targets:readonly string[])=>JSON.stringify({root:{kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"d"},children:targets.map((href,i)=>(
  {kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":`p${i}`},children:[{kind:"text",text:`link ${i}`,formats:[{type:LINK,properties:{"breditor-inline/href":href,"breditor-inline/new-window":true}}]}]}))}});
 function owner(linkPolicy:1|2):InterchangeOwner{
- return {supportsClipboardInterchange:()=>true,linkPolicyVersion:()=>linkPolicy,
+ return {supportsClipboardInterchange:()=>true,supportsImageLinks:()=>true,linkPolicyVersion:()=>linkPolicy,
   admitClipboardRoot(kind,root){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind,structuredJson:JSON.stringify({kind,document:{root:JSON.parse(root)}}),plainText:""};},
   validateClipboard(source){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind:"flow",structuredJson:source,plainText:""};}};
 }
@@ -64,5 +65,21 @@ describe("rich V5 contact links in DOCX, ODT and EPUB",()=>{
   expect(producerTarget("https://example.com/?q=✓")).toBe("https://example.com/?q=✓");
   // A lone surrogate cannot be escaped: the target is returned unchanged, never thrown on.
   expect(producerTarget("mailto:a@b.example?subject=\ud800")).toBe("mailto:a@b.example?subject=\ud800");
+ });
+
+ it("a linked image keeps its contact link through DOCX for a V5 owner and drops it for a V4 owner",async()=>{
+  const href="mailto:jane@example.com?subject=Hello%20there";
+  const source=JSON.stringify({root:{kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"d"},children:[
+   {kind:"element",type:"breditor/image",entityId:null,properties:{"breditor/image-id":"i1","breditor/asset-id":"a1","breditor/asset-generation":"g1","breditor/alt-text":"Mail us","breditor/decorative":false,"breditor/image-href":href,"breditor/image-link-new-window":true},children:[]}]}});
+  const docx=ok(exportDocx(source,{image:()=>PNG}));
+  expect(text(docx,"word/_rels/document.xml.rels")).toContain(`Target="${href}"`);
+  expect(text(docx,"word/document.xml")).not.toContain("w:tgtFrame");
+  const image=(r:Awaited<ReturnType<typeof importDocx>>)=>{const find=(n:J):J=>n.type==="breditor/image"?n:(n.children??[]).map(find).find(Boolean);return find(JSON.parse(ok(r).structuredJson).document.root)?.properties;};
+  const v5=await importDocx(owner(2),docx,{image:()=>({asset:"a1",generation:"g1"})});
+  expect(image(v5)?.["breditor/image-href"]).toBe(href);
+  expect(image(v5)?.["breditor/image-link-new-window"]).toBeUndefined();
+  const v4=await importDocx(owner(1),docx,{image:()=>({asset:"a1",generation:"g1"})});
+  expect(image(v4)?.["breditor/image-href"]).toBeUndefined();
+  expect(v4.ok&&v4.losses.some(l=>l.code==="unsafe-link")).toBe(true);
  });
 });
