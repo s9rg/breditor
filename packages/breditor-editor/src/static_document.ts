@@ -70,6 +70,11 @@ export interface StaticRenderOptions {
   * (`data-breditor-embed-align`), with their rules in a `<style data-breditor-embeds>` of the full document.
   */
  embedStyles?:readonly string[];
+ /**
+  * Number block equations (V6 math embeds) (1), (2), … in document order: each gets `data-equation-number` and a
+  * visible `<span class="breditor-equation-number">(n)</span>` label after its source. Off by default.
+  */
+ equationNumbers?:boolean;
  /** `"error"` (default) throws on unknown node types or inline format kinds; `"skip"` omits and reports them. */
  unknown?:"error"|"skip";
  /** Emit only the block children, without the surface wrapper element. */
@@ -537,7 +542,7 @@ class Renderer {
  #hasMentionDisplay=false;
  readonly #mentionStyles:boolean;
  get hasMentionDisplay():boolean{return this.#hasMentionDisplay;}
- #hasEmbedAlign=false;readonly #embedStyles:ReadonlySet<string>;
+ #hasEmbedAlign=false;readonly #embedStyles:ReadonlySet<string>;readonly #equationNumbers:boolean;#equations=0;
  get hasEmbedAlign():boolean{return this.#hasEmbedAlign;}
  constructor(options:StaticRenderOptions,styles=true){
   this.#mentionStyles=styles;
@@ -548,6 +553,8 @@ class Renderer {
   const embedStyles=options.embedStyles;
   if(embedStyles!==undefined&&(!Array.isArray(embedStyles)||embedStyles.length>32||!embedStyles.every(embedStyleTokenAdmitted)||new Set(embedStyles).size!==embedStyles.length))throw new TypeError("embedStyles must be up to 32 unique style tokens");
   this.#embedStyles=new Set(embedStyles??[]);
+  if(options.equationNumbers!==undefined&&typeof options.equationNumbers!=="boolean")throw new TypeError("equationNumbers must be a boolean");
+  this.#equationNumbers=options.equationNumbers===true;
   if(options.linkPolicyVersion!==undefined&&options.linkPolicyVersion!==1&&options.linkPolicyVersion!==2)throw new TypeError("linkPolicyVersion must be 1 or 2");
   this.#linkPolicy=options.linkPolicyVersion??1;
   const label=options.pageBreakLabel??richUiStringsEn.pageBreakLabel;
@@ -1044,6 +1051,7 @@ class Renderer {
    return `<figure${open}>${link(url)}</figure>`;
   }
   if(kind==="iframe")return `<figure${open}>${link(String(p["url"]))}</figure>`;
+  if(kind==="math"&&this.#equationNumbers){const n=++this.#equations;return `<pre${open} data-equation-number="${n}"><code class="language-latex">${escapeHtmlText(String(p["source"]))}</code><span class="breditor-equation-number">(${n})</span></pre>`;}
   if(kind==="math"||kind==="mermaid")return `<pre${open}><code class="language-${kind==="math"?"latex":"mermaid"}">${escapeHtmlText(String(p["source"]))}</code></pre>`;
   if(kind==="html")return `<div${open}>${title!==undefined?escapeHtmlText(title):""}</div>`;
   const resolve=(prefix:string):string|undefined=>{

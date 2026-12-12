@@ -34,6 +34,7 @@ export class HtmlExport {
    * exported; otherwise output is the original one. `email`: every element also carries the fixed
    * inline decoration of `html_email.ts` (see `exportEmailRoot`). `emailDirection`: the direction an
    * email block without its own direction inherits from the page, for physical alignment fallbacks. */
+  #equations=0;
   constructor(readonly b:Budget,readonly options:InterchangeOptions,readonly bookmarks=false,
     readonly preparedImage?:(binding:ImportedAsset)=>string|undefined,readonly email=false,
     readonly emailDirection:"ltr"|"rtl"|"auto"="ltr"){}
@@ -368,6 +369,7 @@ export class HtmlExport {
     }
     if(kind==="math"||kind==="mermaid"){
       const source=string("source")??fail("native-admission");
+      if(kind==="math"&&this.options.equationNumbers===true){const n=++this.#equations;return `<pre${attributes} data-equation-number="${n}"><code class="language-latex">${t(source)}</code><span class="breditor-equation-number">(${n})</span></pre>`;}
       return `<pre${attributes}><code class="language-${kind==="math"?"latex":"mermaid"}">${t(source)}</code></pre>`;
     }
     // The native owner admitted the snippet in the canonical sanitized subset; check it again before writing it.

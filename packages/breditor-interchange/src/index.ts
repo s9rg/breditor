@@ -38,6 +38,7 @@ export function createRichInterchange(owner:InterchangeOwner,options:Interchange
   // The owner (never host options) selects the link policy: safeLinkV2 for an explicit rich V5 owner.
   const linkPolicyVersion=owner.linkPolicyVersion?.()===2?2 as const:1 as const;
   const {admit,validate}=nativeInterchange(owner),policy:ResolvedInterchangeOptions=Object.freeze({...options,linkPolicyVersion,resolvedExtensionMarks:resolveExtensionMarks(options.extensionMarks,typeof owner.inlineCatalogJson==="function"?()=>owner.inlineCatalogJson!():undefined)}),capabilities=ownerCapabilities(owner);
+  if(options.equationNumbers!==undefined&&typeof options.equationNumbers!=="boolean")throw new TypeError("equationNumbers must be a boolean");
   const htmlLimits=resolveHtmlImportLimits(options?.htmlImportLimits);
   const run=<T>(work:(b:Budget)=>T,importing=false):InterchangeResult<T>=>{
     const b=new Budget(htmlLimits);try{return Object.freeze({ok:true,value:work(b),losses:b.losses()});}catch(error){return failureResult(error,b.losses(),importing);}
