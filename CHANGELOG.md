@@ -16,6 +16,13 @@ its durable formats and Wasm transport.
   editor's notice catalog and its five locales). Before, chips kept their text
   but reported only a generic `unsupported-attribute`.
   [Rich interchange](docs/RICH_INTERCHANGE.md)
+- HTML export (TypeScript and Rust, including email, Markdown fallback and EPUB)
+  now writes a highlight as `<mark>` around a `<span style="background-color">`
+  instead of a styled `<mark>`. LibreOffice and other producers that ignore
+  `<mark>` styles now keep the highlight colour. Import reads both forms back
+  as one exact highlight. Hosts that match exported HTML byte for byte will
+  see the new form.
+  [Clear inline formatting](docs/CLEAR_INLINE_FORMATTING.md)
 - HTML import reads the legacy `<font color face size>` element written by
   LibreOffice and mail clients such as Gmail, and recognizes the same producer
   font names as DOCX import (Helvetica Neue, Segoe UI, Aptos, Roboto, Liberation,
