@@ -18,6 +18,8 @@ import {footnoteFormat,footnoteLiteral,isFootnoteText,lastGraphemeLength} from "
 import {firstGraphemeLength,htmlCommentAnchorFormat,htmlCommentAnchorLiteral,htmlCommentAnchorOf,htmlCommentJoin,isHtmlCommentText} from "./html_comment.js";
 import {presentationAttributeNames,presentationCssNames} from "./html_table_presentation.js";
 import {anchorName,bookmarkAnchorFormat,bookmarkAnchorLiteral,bookmarkProperty,internalLinkFormat} from "./bookmark.js";
+import {escapeAttributeValue,generalAttributeAdmitted,htmlAttributesProperty,htmlInlineFormat,htmlStackProperty,isCanonicalStyle,isHtmlBlockName,isHtmlInlineName,isValidHtmlAttributes,isValidHtmlStack,generalHtmlLimits} from "./general_html.js";
+import {originalTagName} from "./html_element_policy.js";
 import {unwrapEmailPresentation} from "./html_email_import.js";
 import {bulletMarker,bulletMarkerKeyword,bulletMarkers} from "./bullet_markers.js";
 import {classTokens,githubLinkMetadata,notionClipboardSource,notionLeaf,notionTodoBlock,notionTodoParts,taskMarker,unstrikeChecked,type NotionTodoParts} from "./task_items.js";
@@ -68,7 +70,7 @@ const htmlNodeAdapter:EmbedHtmlAdapter<HtmlNode>={
 /** Target-owner capabilities read once by the adapter; they select conversion, never admission. */
 export interface ImportCapabilities {readonly listNumbering:boolean;
   /** Rich V6 list markers: `decimal-leading-zero`, a stored bullet marker and explicit item ordinals. */
-  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;/** Rich V6 custom blocks (`supportsCustomBlocks`). */readonly customBlocks?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`). */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation (`supportsTablePresentation`). */readonly tablePresentation?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
+  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;/** Rich V6 custom blocks (`supportsCustomBlocks`). */readonly customBlocks?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 General HTML: the owner's current host allowlist (`generalHtmlPolicy`), read once per import; absent or `null` imports no General HTML. */readonly generalHtml?:()=>GeneralHtmlImportPolicy|null;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`). */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation (`supportsTablePresentation`). */readonly tablePresentation?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
 /** Rich V4 native text-language format (Rust `text_language.rs`). */
 export const textLanguageFormat="breditor/text-language",textLanguageTag="breditor/language-tag";
 /** Rich V6 explicit run direction (Rust `text_direction.rs`): 1 ltr, 2 rtl. */
@@ -231,6 +233,84 @@ export class HtmlConversion {
   #dropLeadingComments(output:Node[]):void {if(this.#leadingComments.delete(output))this.b.loss("removed-content");}
   /** The source is Notion's clipboard HTML, whose to-dos are `[ ]`/`[x]` bullet prefixes. */
   notionClipboard=false;
+  // --- Rich V6 slice 17: General HTML Support -------------------------------------------------------------
+  // Only names the host allowlist admits are kept; native meaning wins (`u`/`s`/`del` stay underline/strike, `lang`
+  // stays the text language, `colspan`/`rowspan` stay the merge, `value` stays the item ordinal), so a General
+  // HTML attribute or style declaration holds only what native conversion would otherwise drop.
+  #ghsPolicyRead=false;#ghsPolicyValue:GeneralHtmlImportPolicy|null=null;
+  #ghsInfo=new Map<HtmlElement,GeneralHtmlInfo|undefined>();
+  #ghsPolicy():GeneralHtmlImportPolicy|null{
+    if(!this.#ghsPolicyRead){this.#ghsPolicyRead=true;const policy=this.capabilities.generalHtml?.()??null;this.#ghsPolicyValue=policy&&Array.isArray(policy.elements)&&Array.isArray(policy.attributes)?policy:null;}
+    return this.#ghsPolicyValue;
+  }
+  /** The kept attributes of one element (memoized): the canonical list, its names and the style properties it took. */
+  #ghs(node:HtmlElement):GeneralHtmlInfo|undefined{
+    const policy=this.#ghsPolicy();if(!policy)return undefined;
+    if(this.#ghsInfo.has(node))return this.#ghsInfo.get(node);
+    const element=ghsCarrierElement(node,policy),info=element===undefined?undefined:this.#ghsCollect(node,element,policy);
+    this.#ghsInfo.set(node,info);return info;
+  }
+  #ghsCollect(node:HtmlElement,element:string,policy:GeneralHtmlImportPolicy):GeneralHtmlInfo|undefined{
+    const admits=(name:string)=>policy.attributes.some(entry=>entry===name||entry==="aria-*"&&name.startsWith("aria-")||entry==="data-*"&&name.startsWith("data-"));
+    const pairs:[string,string][]=[],css=new Set<string>();
+    for(const attr of node.attrs){
+      const name=attr.name;
+      if(attr.namespace!==undefined||attr.prefix!==undefined||!admits(name)||pairs.some(([other])=>other===name))continue;
+      // Native meaning wins.
+      if(name==="lang"&&this.capabilities.textLanguage||(name==="colspan"||name==="rowspan")||name==="value"&&element==="li"||name==="id"&&this.#anchors.has(node))continue;
+      if(name==="style"){
+        const kept=new Map<string,string>();
+        for(const declaration of attr.value.split(";")){
+          const colon=declaration.indexOf(":");if(colon<0)continue;
+          const property=declaration.slice(0,colon).trim().toLowerCase(),value=declaration.slice(colon+1).trim().replace(/[\t\n\f\r ]+/gu," ");
+          if(nativeStyle(element,property)||this.capabilities.tablePresentation===true&&presentationCssNames(element).includes(property)||!isCanonicalStyle(`${property}: ${value}`))continue;
+          kept.delete(property);kept.set(property,value);
+        }
+        const style=[...kept].map(([property,value])=>`${property}: ${value}`).join("; ");
+        if(!kept.size||!isCanonicalStyle(style))continue;
+        for(const property of kept.keys())css.add(property);
+        pairs.push([name,style]);continue;
+      }
+      const value=attr.value.normalize("NFC");
+      if(generalAttributeAdmitted(element,name,value))pairs.push([name,value]);
+    }
+    if(!pairs.length)return undefined;
+    pairs.sort(([x],[y])=>x<y?-1:x>y?1:0);
+    const list=pairs.map(([name,value])=>`${name}="${escapeAttributeValue(value)}"`).join(" ");
+    // Over the bounds (32 attributes, 4096 bytes): every attribute stays reported.
+    if(pairs.length>generalHtmlLimits.attributes||!isValidHtmlAttributes(element,list))return undefined;
+    return {attributes:list,kept:new Set(pairs.map(([name])=>name)),css,stored:false};
+  }
+  /** The canonical attributes a carrier stores for `node` (marked kept), or `undefined`. */
+  generalAttributes(node:HtmlElement):string|undefined{const info=this.#ghs(node);if(!info)return undefined;info.stored=true;return info.attributes;}
+  #storeGeneralAttributes(node:HtmlElement,target:Element|undefined):void{
+    if(!target)return;const list=this.generalAttributes(node);if(list!==undefined)target.properties[htmlAttributesProperty]=list;
+  }
+  /** The admitted block element name of `node`, or `undefined` (native conversion owns it). */
+  #ghsBlockName(node:HtmlElement):string|undefined{
+    const policy=this.#ghsPolicy(),name=node.tagName;
+    if(!policy||!isHtmlBlockName(name)||!policy.elements.includes(name))return undefined;
+    if(name==="figure"&&node.childNodes.some(n=>isElement(n)&&["img","picture","table"].includes(n.tagName)))return undefined;
+    return name;
+  }
+  #ghsDetails(node:HtmlElement):boolean{
+    if(this.#ghsBlockName(node)===undefined)return false;
+    const summary=node.childNodes.find((n):n is HtmlElement=>isElement(n)&&n.tagName==="summary");
+    return summary===undefined||summary.childNodes.some(n=>isElement(n)&&this.blockLevel(n));
+  }
+  /** Push `node`'s inline element onto the stack of `state`; whether it is kept. */
+  #ghsInline(node:HtmlElement,state:StyleState):boolean{
+    const policy=this.#ghsPolicy();if(!policy)return false;
+    const name=ghsName(node);if(!isHtmlInlineName(name)||nativeInlineExports.has(name)||!policy.elements.includes(name))return false;
+    const info=this.#ghs(node);if(name==="span"&&!info)return false;
+    const current=state.formats.get(htmlInlineFormat)?.properties[htmlStackProperty];
+    const stack=`${typeof current==="string"?current:""}<${name}${info?` ${info.attributes}`:""}>`;
+    if(!isValidHtmlStack(stack)){this.b.loss("unsupported-element");return false;}
+    state.formats.set(htmlInlineFormat,{type:htmlInlineFormat,properties:{[htmlStackProperty]:stack}});
+    if(info)info.stored=true;return true;
+  }
+  /** Kept attributes no stored form ended up holding are reported once per element. */
+  reportUnstoredGeneralHtml():void{for(const info of this.#ghsInfo.values())if(info&&!info.stored)this.b.loss("unsupported-attribute");}
   constructor(readonly b:Budget,readonly options:InterchangeOptions,readonly sheets:Stylesheets,readonly capabilities:ImportCapabilities={listNumbering:false},
     private readonly interchangeNewline?:HtmlElement){}
   /** Cascaded CSS of one element; custom properties come from its nearest HTML ancestor (computed first, once). */
@@ -252,6 +332,7 @@ export class HtmlConversion {
     // V6 slice 4: table import interprets cell and table presentation (`table_presentation.ts`).
     const presentation=this.capabilities.tablePresentation===true?presentationCssNames(node.tagName):[],presentationAttributes=this.capabilities.tablePresentation===true?presentationAttributeNames(node.tagName):[];
     if(presentationAttributes.length)interpreted=new Set([...(interpreted??[]),...presentationAttributes]);
+    const ghs=this.#ghs(node);if(ghs)interpreted=new Set([...(interpreted??[]),...ghs.kept]);
     for(const attr of node.attrs)if(attr.namespace!==undefined||attr.prefix!==undefined||!this.#knownAttribute(node,attr.name,attr.value,interpreted))this.b.loss("unsupported-attribute");
     const css=this.css(node),broken=this.#breakConsumed.has(node)?this.#carrier.has(node)?carrierProperties:new Set<string>(breakProperties):undefined;
     const consumed=presentation.length?new Set([...(broken??[]),...presentation]):broken;
@@ -259,7 +340,7 @@ export class HtmlConversion {
     // V4: `href="#name"` (or `#bm-name`) is an internal link; the external link policy never sees it.
     const internal=this.#internalHref(node),linkless=internal===undefined?node:{...node,attrs:node.attrs.filter(attr=>attr.name!=="href")};
     const source=presentationAttributes.length?{...linkless,attrs:linkless.attrs.filter(attr=>!presentationAttributes.includes(attr.name))}:linkless;
-    const state=styleFor(source,parent,this.b,consumed||listStyle||checklist?new Map([...css].filter(([name])=>!consumed?.has(name)&&!(listStyle&&name==="list-style-type")&&!(checklist&&checklistLayoutProperties.has(name)))):css,this.options.valuePolicy,linkPolicyOf(this.options));
+    const state=styleFor(source,parent,this.b,consumed||listStyle||checklist||ghs?.css.size?new Map([...css].filter(([name])=>!consumed?.has(name)&&!ghs?.css.has(name)&&!(listStyle&&name==="list-style-type")&&!(checklist&&checklistLayoutProperties.has(name)))):css,this.options.valuePolicy,linkPolicyOf(this.options));
     if(internal!==undefined){state.formats.set("breditor-inline/link",internalLinkFormat(internal));if(attribute(node,"target")?.toLowerCase()==="_blank")this.b.loss("unsupported-attribute");}
     if(this.capabilities.textLanguage)this.#language(node,state);
     return state;
@@ -444,6 +525,7 @@ export class HtmlConversion {
         const next=this.style(node,parent,mention?mentionAttributes:mark?.attributes);
         if(mention)next.formats.set(mentionFormat,mention);
         if(mark?.literal)next.formats.set(mark.literal.type,mark.literal);
+        const general=!mention&&!mark&&this.#ghsInline(node,next);
         if(node.tagName==="br"){if(attribute(node,"data-breditor-placeholder")!=="1")append(this.b,output,"\n",[...next.formats.values()]);continue;}
         if(node.tagName==="o:p"){walk(node.childNodes,next);continue;}
         if(node.tagName==="img"){const image=this.image(node,next);if(image)output.push(image);else this.#inlineText(output,attribute(node,"alt")??"",next);continue;}
@@ -455,11 +537,14 @@ export class HtmlConversion {
           const end=output.at(-1);if(end?.kind==="text"&&end.text&&!end.text.endsWith("\n")){append(this.b,output,"\n",[...parent.formats.values()]);syntheticBreaks.add(output.at(-1) as Text);}
           continue;
         }
-        if(!inlineTags.has(node.tagName))this.b.loss("unsupported-element");
-        if(node.tagName==="small"||node.tagName==="big"||node.tagName==="font"||node.tagName==="abbr")this.b.loss("unsupported-style");
-        if(approximatedInlineElements.has(node.tagName))this.b.loss("style-approximation");
-        // `<q>` renders quotation marks; they become text, alternating double and single by nesting.
-        if(node.tagName==="q"){const marks=this.#quoteMarks(node);this.#inlineText(output,marks[0],next);walk(node.childNodes,next);this.#inlineText(output,marks[1],next);continue;}
+        if(!general){
+          if(!inlineTags.has(node.tagName))this.b.loss("unsupported-element");
+          if(node.tagName==="small"||node.tagName==="big"||node.tagName==="font"||node.tagName==="abbr")this.b.loss("unsupported-style");
+          if(approximatedInlineElements.has(node.tagName))this.b.loss("style-approximation");
+        }
+        // `<q>` renders quotation marks; they become text, alternating double and single by nesting
+        // (a kept General HTML `<q>` draws its own).
+        if(node.tagName==="q"&&!general){const marks=this.#quoteMarks(node);this.#inlineText(output,marks[0],next);walk(node.childNodes,next);this.#inlineText(output,marks[1],next);continue;}
         walk(node.childNodes,next);
       }
     };
@@ -583,16 +668,25 @@ export class HtmlConversion {
         for(let start=0;start<items.length;){let end=start+1;while(end<items.length&&items[end]!.group===items[start]!.group)end++;output.push(...this.#flatLists(items.slice(start,end),state));start=end;}
         continue;
       }
-      if(node.tagName==="details"&&this.capabilities.details){flush();if(this.#safe(node))output.push(...this.#details(node,state,insideTable));continue;}
+      // A General HTML `<details>` (its summary holds blocks, or it has none) stays that element when admitted.
+      if(node.tagName==="details"&&this.capabilities.details&&!this.#ghsDetails(node)){flush();if(this.#safe(node))output.push(...this.#details(node,state,insideTable));continue;}
       if(!this.blockLevel(node)&&!containers.has(node.tagName)&&!this.#containsBlock(node)){pending.push(node);continue;}
       flush();if(!this.#safe(node))continue;
       // V4: forced breaks declared on a content block become page breaks around its output.
       const breaks=this.#blockBreaks(node),mark=output.length;
       const tag=node.tagName,next=tag==="ul"||tag==="ol"?this.#listStyle(node,state):this.style(node,state);
-      if(containers.has(tag))output.push(...this.flow(node.childNodes,next,insideTable));
+      const generalBlock=this.#ghsBlockName(node);
+      // V6 slice 17: an admitted General HTML block keeps its element around its flow.
+      if(generalBlock!==undefined){
+        const body=this.flow(node.childNodes,next,insideTable),properties:Record<string,unknown>={"breditor/html-name":generalBlock};
+        const list=this.generalAttributes(node);if(list!==undefined)properties[htmlAttributesProperty]=list;
+        output.push(element(this.b,"html-block",body.length?body:[element(this.b,"paragraph")],properties));
+      }
+      else if(containers.has(tag))output.push(...this.flow(node.childNodes,next,insideTable));
       // A paragraph holding author-CSS blocks (`<span style="display:block">`) lays out as those blocks.
       else if(tag==="p"&&this.#containsBlock(node)){const anchors=this.#anchorCandidates(node),start=output.length;output.push(...this.flow(node.childNodes,next,insideTable));this.#adoptAnchors(anchors,output,start);}
       else if(tag==="p"||/^h[1-6]$/.test(tag)){const anchors=this.#anchorCandidates(node),start=output.length;output.push(...this.prose(node.childNodes,next,tag==="p"?undefined:Number(tag[1])));this.#adoptAnchors(anchors,output,start);
+        if(output.length===start+1)this.#storeGeneralAttributes(node,output[start]);
         // V6: a marked level-1 heading is a document-title candidate (see `documentTitleRoot`).
         if(tag==="h1"&&attribute(node,"data-breditor-document-title")!==undefined&&output.length===start+1)this.#titleCandidates.add(output[start]!);}
       else if(tag==="ul"||tag==="ol"){
@@ -602,12 +696,13 @@ export class HtmlConversion {
         const notion=tag==="ul"&&classTokens(node).includes("to-do-list");
         if(notion&&first?.type==="breditor/task-list"&&previous&&this.#notionTaskLists.has(previous)){previous.children.push(...first.children);lists.shift();}
         if(notion)for(const list of lists)if(list.type==="breditor/task-list")this.#notionTaskLists.add(list);
+        if(lists.length===1)this.#storeGeneralAttributes(node,lists[0]);
         output.push(...lists);
       }
       else if(tag==="blockquote"){const body=this.flow(node.childNodes,next,insideTable);output.push(element(this.b,"blockquote",body.length?body:[element(this.b,"paragraph")]));}
-      else if(tag==="pre"){const anchors=this.#anchorCandidates(node),start=output.length;output.push(this.#code(node,next));this.#adoptAnchors(anchors,output,start);}
+      else if(tag==="pre"){const anchors=this.#anchorCandidates(node),start=output.length;const code=this.#code(node,next);this.#storeGeneralAttributes(node,code);output.push(code);this.#adoptAnchors(anchors,output,start);}
       else if(tag==="hr")output.push(element(this.b,"horizontal-rule"));
-      else if(tag==="table"){if(insideTable)fail("unsupported-content");output.push(...importTable(this,node,next));}
+      else if(tag==="table"){if(insideTable)fail("unsupported-content");const parts=importTable(this,node,next);this.#storeGeneralAttributes(node,parts.find(part=>part.type==="breditor/table"));output.push(...parts);}
       else if(tag==="figure")output.push(...this.#figure(node,next,insideTable));
       else {if(!inlineTags.has(tag)&&!paragraphElements.has(tag))this.b.loss("unsupported-element");if(approximatedInlineElements.has(tag))this.b.loss("style-approximation");output.push(...this.flow(node.childNodes,next,insideTable));}
       if(breaks?.before)output.splice(mark,0,this.#pageBreak(true));
@@ -764,7 +859,9 @@ export class HtmlConversion {
       const url=attribute(node,"data-url");
       if(url!==undefined)fields={"embed-kind":"iframe",url,title:title??url,...size(attribute(node,"data-width"),attribute(node,"data-height"))};
     }else if(marked==="math"||marked==="mermaid"){
-      fields={"embed-kind":marked,source:plainText(node).replace(/\r\n?/g,"\n"),...titled};
+      // The source is the `code` child when there is one, so an equation number label is not part of it.
+      const code=node.childNodes.filter(isElement).find(child=>child.tagName==="code");
+      fields={"embed-kind":marked,source:plainText(code??node).replace(/\r\n?/g,"\n"),...titled};
     }else if(marked==="html"){
       const result=serializeEmbedHtml(node.childNodes,htmlNodeAdapter);if(result.removed)this.b.loss("removed-content");
       fields={"embed-kind":"html",source:result.html,...titled};
@@ -795,7 +892,7 @@ export class HtmlConversion {
     const css=this.css(node),rawWidth=css.get("width")??attribute(node,"width"),rawHeight=css.get("height")??attribute(node,"height"),width=pixels(rawWidth),height=pixels(rawHeight);
     if(rawWidth!==undefined||rawHeight!==undefined){if(width!==null&&height!==null&&width>=1&&width<=4096&&height>=1&&height<=4096){props["breditor/width"]=Math.round(width);props["breditor/height"]=Math.round(height);if(!Number.isInteger(width)||!Number.isInteger(height))this.b.loss("image-size");}else this.b.loss("image-size");}
     if(this.capabilities.imageLinks)this.#imageLink(props,state);
-    return element(this.b,"image",[],props);
+    const image=element(this.b,"image",[],props);this.#storeGeneralAttributes(node,image);return image;
   }
   /**
    * V4: an enclosing safe `<a href>` (already canonicalized by the inline-link policy,
@@ -979,7 +1076,8 @@ export class HtmlConversion {
       const skip=this.capabilities.skipItems===true&&!task&&this.#markerNone(child,listNone)&&body.length===1&&(body[0]!.type==="breditor/bullet-list"||body[0]!.type==="breditor/ordered-list");
       if(!skip&&(!body.length||!['breditor/paragraph','breditor/heading'].includes(body[0]!.type)))body.unshift(element(this.b,"paragraph"));
       if(marker?.checked&&marker.struck)unstrikeChecked(body[0]);
-      current.children.push(element(this.b,task?"task-item":"list-item",body,task?{"breditor/checked":marker.checked}:itemValue!==undefined?{"breditor/list-item-value":itemValue}:{}));ordinal+=step;
+      const item=element(this.b,task?"task-item":"list-item",body,task?{"breditor/checked":marker.checked}:itemValue!==undefined?{"breditor/list-item-value":itemValue}:{});
+      this.#storeGeneralAttributes(child,item);current.children.push(item);ordinal+=step;
     }
     }finally{this.#listDepth--;}
     if(!output.length)this.b.loss("block-structure");return output;
@@ -1146,10 +1244,30 @@ export function importHtmlTree(sourceNodes:HtmlNode[],b:Budget,options:Interchan
   const converter=new HtmlConversion(b,options,new Stylesheets(sourceNodes,b),capabilities,trailingInterchangeNewline(sourceNodes));
   converter.notionClipboard=notionClipboardSource(sourceNodes);
   converter.collectFootnotes(sourceNodes);
-  const body=converter.documentTitleRoot(converter.pageBreakRoot(converter.flow(sourceNodes)));converter.reportUnreferencedFootnotes();
+  const body=converter.documentTitleRoot(converter.pageBreakRoot(converter.flow(sourceNodes)));converter.reportUnreferencedFootnotes();converter.reportUnstoredGeneralHtml();
   const containsBlock=(n:HtmlNode):boolean=>isElement(n)&&(converter.blockLevel(n)||n.childNodes.some(containsBlock));
   const inline=!sourceNodes.some(containsBlock)&&body.length===1&&body[0]!.type==="breditor/paragraph"&&Object.keys(body[0]!.properties).every(k=>k==="breditor/block-id")&&body[0]!.children.length>0&&body[0]!.children.every(n=>n.kind==="text");
   return{root:rootJson(b,body),kind:inline?"text":"flow"};
+}
+
+/** A host General HTML allowlist (rich-content `RichGeneralHtmlPolicy`). */
+export interface GeneralHtmlImportPolicy {readonly elements:readonly string[];readonly attributes:readonly string[]}
+interface GeneralHtmlInfo {readonly attributes:string;readonly kept:ReadonlySet<string>;readonly css:ReadonlySet<string>;stored:boolean}
+/** Inline names the native exporter writes for formats (`<u>`, `<s>`) or reads as one (`<del>`): they always stay those formats. */
+const nativeInlineExports:ReadonlySet<string>=new Set(["u","s","del"]);
+/** The source name before alias renaming (`acronym` → `abbr`). */
+const ghsName=(node:HtmlElement):string=>originalTagName(node)==="acronym"?"acronym":node.tagName;
+/** The attribute-law element of a native carrier or an admitted General HTML element. */
+function ghsCarrierElement(node:HtmlElement,policy:GeneralHtmlImportPolicy):string|undefined{
+  const name=ghsName(node);
+  if(name==="p"||name==="pre"||/^h[1-6]$/u.test(name))return "p";
+  if(["ul","ol","li","table","img"].includes(name))return name;
+  if(name==="td"||name==="th")return "td";
+  return (isHtmlBlockName(name)||isHtmlInlineName(name))&&!nativeInlineExports.has(name)&&policy.elements.includes(name)?name:undefined;
+}
+/** Style properties native conversion reads for `element` (they never become stored style). */
+function nativeStyle(element:string,property:string):boolean{
+  return property==="line-height"||property==="width"&&["table","td","img"].includes(element)||property==="height"&&element==="img";
 }
 
 function sortFormats(formats:Literal[]):Literal[]{return formats.sort((a,c)=>a.type<c.type?-1:a.type>c.type?1:0);}

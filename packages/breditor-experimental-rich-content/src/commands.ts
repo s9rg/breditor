@@ -20,7 +20,7 @@ export type FlowDraft = ({kind:"paragraph"}&TextDraft)|({kind:"heading";level:nu
  |{kind:"taskList";block:string;items:readonly {block:string;checked:boolean;body:readonly FlowDraft[]}[]}
  |{kind:"list";block:string;start:number|null;items:readonly {block:string;body:readonly FlowDraft[]}[]}
  |({kind:"image"}&ImageDraft)|({kind:"table"}&TableDraft);
-export interface FlowPosition {parent:{kind:"document"}|{kind:"cell";cell:RichCell}|{kind:"listItem"|"blockquote"|"taskItem"|"details";block:string};before:string|null}
+export interface FlowPosition {parent:{kind:"document"}|{kind:"cell";cell:RichCell}|{kind:"listItem"|"blockquote"|"taskItem"|"details"|"htmlBlock";block:string};before:string|null}
 /** Use a unique prefix for every authored paste, including failed/undone ones. */
 export interface ClipboardAllocation {prefix:string;replica:string;counter:string;lamport:string}
 /** Full admitted literals are retained for removals; Rust chooses all selected targets. */
@@ -94,6 +94,11 @@ export type RichCommand =
  |{kind:"insertHtmlComment";data:{position:FlowPosition;block:string;text:string}}
  |{kind:"setHtmlCommentText";data:{block:string;text:string}}
  |{kind:"deleteHtmlComment";data:{block:string;paragraph:string}}
+ /** Rich V6 slice 17 General HTML: attribute lists, HTML blocks and inline element stacks (`null` clears); the host policy gates names. */
+ |{kind:"setHtmlAttributes";data:{block:string;attributes:string|null}}
+ |{kind:"wrapHtmlBlock";data:{first:string;last:string;wrapper:string;name:string;attributes:string|null}}
+ |{kind:"unwrapHtmlBlock";data:{wrapper:string}}
+ |{kind:"setHtmlInline";data:{stack:string|null}}
  /** Rich V6 slice 12: embeds. `fields` are the stored local-name fields without `block-id`. */
  |{kind:"insertEmbed";data:{position:FlowPosition;block:string;fields:Readonly<Record<string,string|number|boolean>>}}
  |{kind:"setEmbed";data:{block:string;fields:Readonly<Record<string,string|number|boolean>>}}

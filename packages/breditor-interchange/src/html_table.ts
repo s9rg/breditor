@@ -52,7 +52,7 @@ export function importTable(c:HtmlConversion,node:HtmlElement,state:StyleState,
   if(figureCaption)addCaption(figureCaption.node,figureCaption.parent);
   if(!rows.length){c.b.loss("table-geometry");return caption?[...captions,caption]:captions;}
   if(rows.length>limits.rows)failLimit("tableRows");
-  const tableId=c.b.id(),rowIds=rows.map(()=>c.b.id()),columns:string[]=[],grid:({body:Element[];header:boolean;look:Record<string,number>}|undefined)[][]=rows.map(()=>[]),merges:{r:number;c:number;rs:number;cs:number}[]=[];
+  const tableId=c.b.id(),rowIds=rows.map(()=>c.b.id()),columns:string[]=[],grid:({body:Element[];header:boolean;look:Record<string,number>;attributes?:string}|undefined)[][]=rows.map(()=>[]),merges:{r:number;c:number;rs:number;cs:number}[]=[];
   const ensureColumn=(i:number)=>{if(i>=limits.columns)failLimit("tableColumns");if((i+1)*rows.length>limits.cells)failLimit("tableCells");while(columns.length<=i)columns.push(c.b.id());};
   for(const [r,row]of rows.entries()){
     const rowStyle=c.style(row.node,row.state);let column=0;
@@ -75,6 +75,8 @@ export function importTable(c:HtmlConversion,node:HtmlElement,state:StyleState,
         const body=c.flow(cell.childNodes,cellStyle,true);if(!body.length)body.push(element(c.b,"paragraph"));
         for(let y=r;y<r+rs;y++)for(let x=column;x<column+cs;x++)grid[y]![x]={body:y===r&&x===column?body:[element(c.b,"paragraph")],header:cell.tagName==="th"||row.head,look};
       }
+      // V6 slice 17: the source cell's kept General HTML attributes belong to its anchor cell.
+      const attributes=c.generalAttributes(cell);if(attributes!==undefined)grid[r]![column]!.attributes=attributes;
       const rawWidth=c.css(cell).get("width")??attribute(cell,"width"),width=pixels(rawWidth);
       if(width!==null&&cs===1&&colWidths[column]===undefined)colWidths[column]=width;else if(rawWidth!==undefined&&(width===null||cs>1))c.b.loss("table-width");
       if(rs>1||cs>1)merges.push({r,c:column,rs,cs});column+=cs;
@@ -84,7 +86,7 @@ export function importTable(c:HtmlConversion,node:HtmlElement,state:StyleState,
   if(colWidths.length>columns.length){c.b.loss("table-geometry");for(let i=columns.length;i<colWidths.length;i++)ensureColumn(i);}
   const nativeRows=rows.map((_row,r)=>element(c.b,"table-row",columns.map((column,x)=>{
     let value=grid[r]![x];if(!value){value={header:false,body:[element(c.b,"paragraph")],look:{}};c.b.loss("table-geometry");}
-    return element(c.b,"table-cell",value.body,{"breditor/column-id":column,"breditor/header":value.header,...value.look});
+    return element(c.b,"table-cell",value.body,{"breditor/column-id":column,"breditor/header":value.header,...value.look,...(value.attributes!==undefined?{"breditor/html-attributes":value.attributes}:{})});
   }),{"breditor/row-id":rowIds[r]}));
   const rawTableWidth=c.css(node).get("width")??attribute(node,"width"),full=presentation&&rawTableWidth?.trim()==="100%",tableWidth=full?null:pixels(rawTableWidth);
   if(rawTableWidth!==undefined&&tableWidth===null&&!full)c.b.loss("table-width");

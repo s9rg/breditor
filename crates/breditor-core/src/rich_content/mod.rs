@@ -28,6 +28,7 @@ pub(crate) mod embed;
 mod export;
 mod flow_position;
 mod footnote_v1;
+pub(crate) mod general_html;
 mod general_range_ids;
 mod grid_destination;
 pub(crate) mod html_comment;
@@ -150,6 +151,15 @@ pub use footnote_v1::{
     RICH_FOOTNOTE_EXTENSION_V1_NAME, RICH_FOOTNOTE_FORMAT_V1, RICH_FOOTNOTE_ID_MAX_BYTES,
     RICH_FOOTNOTE_ID_V1, RICH_FOOTNOTE_TEXT_MAX_BYTES, RICH_FOOTNOTE_TEXT_V1, RichFootnote,
     RichFootnoteError, footnote_extension_v1,
+};
+pub use general_html::{
+    RICH_GENERAL_HTML_ATTRIBUTES, RICH_GENERAL_HTML_BLOCK_ELEMENTS,
+    RICH_GENERAL_HTML_INLINE_ELEMENTS, RICH_GENERAL_HTML_POLICY, RICH_HTML_ATTRIBUTES_MAX_BYTES,
+    RICH_HTML_ATTRIBUTES_MAX_COUNT, RICH_HTML_BLOCK_KIND, RICH_HTML_INLINE_FORMAT,
+    RICH_HTML_STACK_MAX_BYTES, RICH_HTML_STACK_MAX_DEPTH, RICH_HTML_STACK_PROPERTY,
+    RichGeneralHtmlError, RichGeneralHtmlPolicy, general_attribute_admitted, html_inline_format,
+    html_stack_close, html_stack_entries, is_canonical_style, is_html_block_name,
+    is_html_inline_name, is_valid_html_attributes, is_valid_html_stack, stack_of as html_stack_of,
 };
 pub use general_range_ids::allocate_general_range_paragraphs;
 pub use html_comment::{

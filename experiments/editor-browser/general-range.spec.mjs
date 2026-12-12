@@ -144,3 +144,85 @@ for(const mode of ["local","shared"])for(const backward of [false,true]){
   await clean(page);
  });
 }
+
+for(const language of [1,2,3,4,5,6]){
+ test(`shared V${language} aborting the general range upgrade keeps the original journal; rollback restores it exactly`,async({page})=>{
+  // An original-range store reopened with rangeEditing general-v1 is upgraded once, transactionally.
+  await page.goto("/shared-session.html");await expect(page.locator("#ready")).toHaveText("Ready",{timeout:startupMs});
+  const result=await page.evaluate(async richLanguage=>{
+   const t=window.durableSdk,host=document.querySelector("#a"),peerHost=document.querySelector("#b");
+   const database=`aborted-range-upgrade-${richLanguage}`;
+   const options={host,database,room:"upgrade-room",writer:"101",richLanguage,history:"explicit",
+    initial:{kind:"empty",blockId:"p"},onError:error=>t.errors.push(String(error))};
+   const resume={...options,initial:{kind:"resume"}},general={...resume,rangeEditing:"general-v1"};
+   const read=()=>new Promise((resolve,reject)=>{
+    const request=indexedDB.open(database,1);
+    request.onerror=()=>reject(request.error);
+    request.onsuccess=()=>{
+     const db=request.result,tx=db.transaction("journals","readonly");
+     const stored=tx.objectStore("journals").get([options.room,options.writer]);
+     tx.oncomplete=()=>{db.close();resolve(stored.result);};
+     tx.onabort=()=>{db.close();reject(tx.error);};
+    };
+   });
+   await Promise.all([t.a.close(),t.b.close()]);
+   const source=await t.openSharedEditor(options);
+   const peer=await t.openSharedEditor({...options,host:peerHost,database:`${database}-peer`,writer:"202",
+    initial:{kind:"frame",frame:source.core.updateFrame()}});
+   source.select(t.range("p",0));source.core.type("Legacy edit ");
+   peer.select(t.range("p",0));peer.core.type("Peer edit ");
+   await source.core.receiveFrame(peer.core.updateFrame());
+   const edited=source.view().documentJson;
+   source.core.undo();
+   const legacy=source.checkpointJson(),undone=source.view().documentJson;
+   await Promise.all([source.close(),peer.close()]);
+   const storedLegacy=await read();
+
+   // The first general write commits its request, then its transaction aborts.
+   const sentinel=document.createElement("button"),put=IDBObjectStore.prototype.put;
+   host.replaceChildren(sentinel);
+   let aborted=0,failure;
+   IDBObjectStore.prototype.put=function(value,key){
+    const request=put.call(this,value,key),tx=this.transaction;
+    if(tx.db.name===database&&this.name==="journals"&&value?.format==="breditor/shared-general-checkpoint-record"){
+     request.addEventListener("success",()=>{tx.abort();aborted++;},{once:true});
+    }
+    return request;
+   };
+   try{const unexpected=await t.openSharedEditor({...general,onError:()=>{}});await unexpected.close();}
+   catch(error){failure=error.code;}
+   finally{IDBObjectStore.prototype.put=put;}
+   const keptHost=host.firstChild===sentinel,keptRecord=JSON.stringify(await read())===JSON.stringify(storedLegacy);
+
+   const original=await t.openSharedEditor(resume);
+   const reopenedOriginal=original.checkpointJson()===legacy&&original.view().redoDepth===1&&original.rangePolicy?.()!=="general-v1";
+   await original.close();
+   const upgraded=await t.openSharedEditor(general);
+   const policy=upgraded.rangePolicy?.();
+   const retainedRedo=upgraded.view().redoDepth===1&&upgraded.view().documentJson===undone;
+   upgraded.core.redo();const exactRedo=upgraded.view().documentJson===edited;
+   upgraded.core.undo();const exactUndo=upgraded.view().documentJson===undone;
+   const upgradedCheckpoint=upgraded.checkpointJson();
+   await upgraded.close();
+   let refused;
+   try{const unexpected=await t.openSharedEditor(resume);await unexpected.close();}catch(error){refused=error.code;}
+   const storedGeneral=await read(),reopened=await t.openSharedEditor(general);
+   const exactUpgrade=reopened.checkpointJson()===upgradedCheckpoint&&storedGeneral.format==="breditor/shared-general-checkpoint-record";
+   await reopened.close();
+   // Rollback: the saved original checkpoint restores into a fresh database without the opt-in.
+   const rollback=await t.openSharedEditor({...options,database:`${database}-original-restore`,initial:{kind:"checkpoint",checkpointJson:legacy}});
+   const exactRollback=rollback.checkpointJson()===legacy&&rollback.view().redoDepth===1;
+   rollback.core.redo();const rollbackRedo=rollback.view().documentJson===edited;
+   await rollback.close();
+   return {aborted,failure,keptHost,keptRecord,reopenedOriginal,policy,retainedRedo,exactRedo,exactUndo,refused,exactUpgrade,
+    exactRollback,rollbackRedo,
+    // An original record carries no general format marker.
+    storedOriginal:storedLegacy?.format??null,
+    peer:undone.includes("Peer edit ")&&!undone.includes("Legacy edit "),errors:t.errors};
+  },language);
+  expect(result).toEqual({aborted:1,failure:"session_write",keptHost:true,keptRecord:true,reopenedOriginal:true,policy:"general-v1",
+   retainedRedo:true,exactRedo:true,exactUndo:true,refused:"session_range",exactUpgrade:true,
+   exactRollback:true,rollbackRedo:true,storedOriginal:null,peer:true,errors:[]});
+ });
+}
+

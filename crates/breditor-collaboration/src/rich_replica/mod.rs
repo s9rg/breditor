@@ -119,6 +119,7 @@ mod selection_coverage;
 mod selection_formats;
 mod session;
 mod set_custom_block_registry;
+mod set_general_html_policy;
 mod set_pending_formats;
 mod set_read_only;
 mod set_restricted_editing;

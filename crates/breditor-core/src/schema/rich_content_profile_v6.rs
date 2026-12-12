@@ -46,6 +46,11 @@
 //! persisted type revision 2 and admit closed presentation tokens (`caption-side`,
 //! `table-border`, `table-background`, `table-width`; `cell-vertical-align`, `cell-fill`,
 //! `cell-padding`) checked by validation.
+//! Slice 17 (General HTML Support): a `breditor/html-block` container (persisted type
+//! revision 1) with a quote's container flow, admitted wherever a quote is (and inside
+//! itself); a new inline format `breditor/html-inline` with one required
+//! `breditor/html-stack`; the optional `breditor/html-attributes` on carriers and the
+//! sealed element, attribute and style laws are V6 rich rules checked by validation.
 //!
 //! Slice 14 (mention kinds and prefixes): the `breditor/mention` format admits an open kind
 //! token and a required stored prefix (persisted type revision 2 of the format).
@@ -152,6 +157,8 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
     // every container flow), and the inline comment anchor format.
     admit_atom_beside_rule(&mut spec, "html-comment");
     spec.inline_formats.push(html_comment_anchor_format());
+    admit_html_block(&mut spec);
+    spec.inline_formats.push(html_inline_format());
     spec.inline_formats.push(inline_math_format());
     spec.inline_formats.push(editable_range_format());
     spec.inline_formats.push(bookmark_anchor_format());
@@ -172,6 +179,60 @@ fn inline_math_format() -> InlineFormatSpec {
             QualifiedName::from_known_static(inline_math::RICH_INLINE_MATH_SOURCE_PROPERTY),
             PropertyPresenceV1::Required,
             value_type,
+        )],
+    );
+    InlineFormatSpec {
+        kind,
+        owner: DeclarationOwner::Breditor,
+        revision: PersistedTypeRevision::one(),
+        property_contract: Some(contract),
+    }
+}
+
+/// Slice 17: an HTML block has a quote's children and is admitted wherever a quote is,
+/// including inside itself.
+fn admit_html_block(spec: &mut SchemaSpec) {
+    let quote = ChildKind::Element(super::rich_content_profile::name("blockquote"));
+    let kind = super::rich_content_profile::name("html-block");
+    let children = spec
+        .elements
+        .iter()
+        .find(|element| element.kind.as_str() == "breditor/blockquote")
+        .map_or_else(|| unreachable!("V2+ declares the quote"), |element| element.children.clone());
+    spec.elements.push(ElementSpec {
+        kind: kind.clone(),
+        owner: DeclarationOwner::Breditor,
+        revision: PersistedTypeRevision::one(),
+        allows_properties: true,
+        property_contract: None,
+        allows_entity_id: false,
+        children,
+    });
+    for element in &mut spec.elements {
+        for group in &mut element.children.groups {
+            if group.kinds.contains(&quote) {
+                group.kinds.push(ChildKind::Element(kind.clone()));
+            }
+        }
+    }
+}
+
+fn html_inline_format() -> InlineFormatSpec {
+    use crate::rich_content::{
+        RICH_HTML_INLINE_FORMAT, RICH_HTML_STACK_MAX_BYTES, RICH_HTML_STACK_PROPERTY,
+    };
+    let kind = QualifiedName::from_known_static(RICH_HTML_INLINE_FORMAT);
+    let contract = InlineFormatPropertyContractV1::new_core(
+        kind.clone(),
+        vec![InlineFormatPropertySpecV1::new(
+            QualifiedName::from_known_static(RICH_HTML_STACK_PROPERTY),
+            PropertyPresenceV1::Required,
+            InlineFormatPropertyTypeV1::try_string(
+                1,
+                u32::try_from(RICH_HTML_STACK_MAX_BYTES)
+                    .unwrap_or_else(|_| unreachable!("2048 fits")),
+            )
+            .unwrap_or_else(|_| unreachable!("trusted stack bounds")),
         )],
     );
     InlineFormatSpec {

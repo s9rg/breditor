@@ -10,6 +10,7 @@ import {PlainTextRender} from "./plain_text_render.js";
 import {richPageBreakStyles} from "./page_break.js";
 import {contentsKey,contentsTarget,richTableOfContentsStyles} from "./table_of_contents.js";
 import {htmlCommentRemovalMessage,richHtmlCommentStyles} from "./html_comment.js";
+import {richGeneralHtmlStyles,type RichGeneralHtmlPolicy} from "./general_html.js";
 import {richEmbedStyles} from "./embed.js";
 import {richCustomBlockStyles} from "./custom_block.js";
 import {richBookmarkStyles} from "./bookmark.js";
@@ -108,6 +109,12 @@ export interface RichEditorOptions<P extends RichSelectionPolicy="original"> ext
   * Notices go to `onValuePolicy` after the edit is applied.
   */
  valuePolicy?:StandardInlineValuePolicyV1;
+ /**
+  * Rich V6 slice 17: the General HTML host allowlist (a subset of the sealed element and attribute names), installed
+  * on the owner at mount before any control reads it. Omitted keeps the owner's current policy (none by default, so
+  * General HTML commands and pastes carrying General HTML are refused); stored documents always load.
+  */
+ generalHtml?:RichGeneralHtmlPolicy;
  /** Per-value `style-approximation`/`unsupported-style` notices (kind, source value, admitted value) for an applied edit. */
  onValuePolicy?:(notices:readonly StandardInlineValueNotice[])=>void;
 }
@@ -161,7 +168,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   if(this.#document&&options.rangeEditing==="original")throw Error("Document selection requires native general-range browser routing");
   this.#general=!!this.#document||options.rangeEditing==="general-v1";
   if(this.#general&&options.core.supportsGeneralRanges?.()!==true)throw Error("Use a matching native general-range owner");
-  this.#root=root;this.#options=options;this.#model=this.#read();this.#namespace=`br:${crypto.randomUUID()}`;this.#footnotes=options.inlinePresentation!==undefined&&richInlinePresentationHasFootnotes(options.inlinePresentation);this.#htmlComments=(options.core as {supportsHtmlComments?():boolean}).supportsHtmlComments?.()===true;this.#logicalSelection=this.#logical();
+  this.#root=root;this.#options=options;if(options.generalHtml!==undefined){if(options.core.supportsGeneralHtml?.()!==true||!options.core.setGeneralHtmlPolicy)throw Error("generalHtml requires a matching rich V6 owner with General HTML Support");options.core.setGeneralHtmlPolicy(options.generalHtml);}this.#model=this.#read();this.#namespace=`br:${crypto.randomUUID()}`;this.#footnotes=options.inlinePresentation!==undefined&&richInlinePresentationHasFootnotes(options.inlinePresentation);this.#htmlComments=(options.core as {supportsHtmlComments?():boolean}).supportsHtmlComments?.()===true;this.#logicalSelection=this.#logical();
   requireRenderOptions(this.#model,options);
   if(this.#model.view.historyGrouping==="typing-v1"&&(options.core.supportsTypingHistory?.()!==true||!options.core.closeTypingGroup))throw Error("Use matching native natural typing history");
   for(const control of options.toolbar??defaultToolbarFor<P>())if(control.owner!==undefined&&control.owner!==options.core)throw Error("Toolbar control belongs to a different Rust owner");
@@ -179,7 +186,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.status=document.createElement("p");this.status.className="breditor-rich-status";this.status.setAttribute("role","status");ui.applyChrome(this.status);
   this.#markdownPaste=new MarkdownPasteSession(markdownPaste,{ui,anchor:this.status,notice:options.markdownPasteNotice===true,onEvent:event=>this.#options.onMarkdownPaste?.(event),report:error=>this.#report(error),signal:this.#abort.signal});
   this.#placeholder=placeholder?new RichPlaceholderPresentation(this.surface,placeholder.label):undefined;
-  const style=createRichStyleElement(document,styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richTableOfContentsStyles+richHtmlCommentStyles+richEmbedStyles+richCustomBlockStyles+richBookmarkStyles+richLegalListStyles+richTablePresentationStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();
+  const style=createRichStyleElement(document,styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richTableOfContentsStyles+richHtmlCommentStyles+richGeneralHtmlStyles+richEmbedStyles+richCustomBlockStyles+richBookmarkStyles+richLegalListStyles+richTablePresentationStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();
   if(layout){
    const byId=new Map(admitted.map(control=>[control.id,control] as const));
    this.#layout=arrangeRichToolbar({toolbar:this.toolbar,plan:layout,ui,signal:this.#abort.signal,focusEditor:()=>this.focus(),mount:(container,id,hook)=>{const control=byId.get(id)!,view=this.#mountControl(container,control,this.#abort.signal,hook);this.#controls.push({control,view});return view;}});
@@ -536,6 +543,12 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   if((this.#searchEvents.notifying||this.#writingEvents.notifying))throw Error("Read notifications cannot publish reentrantly");
   if(this.#queue.length>=128)throw Error("Rich editor command queue is full");
   this.#queue.push({region:direction,revision:expectedRevision,focus:true});return this.#drain();
+ }
+ /** Rich V6 slice 17: install, replace or clear (`null`) the General HTML host allowlist; it gates later commands and pastes. */
+ setGeneralHtmlPolicy(policy:RichGeneralHtmlPolicy|null):boolean {
+  this.#live();if(this.#busy||(this.#searchEvents.notifying||this.#writingEvents.notifying))throw Error("Editing policy cannot publish reentrantly");
+  const core=this.#options.core;if(!core.setGeneralHtmlPolicy||core.supportsGeneralHtml?.()!==true)throw Error("Use a matching rich V6 owner with General HTML Support");
+  const changed=core.setGeneralHtmlPolicy(policy);if(changed)this.#reconcile();return changed;
  }
  /** Install, replace or clear (`null`) the live restricted-editing policy; queued edits are cancelled. */
  setRestrictedEditing(policy:RichRestrictedPolicy|null,revision=this.#options.core.view().revision):boolean {

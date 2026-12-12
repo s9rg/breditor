@@ -87,12 +87,18 @@ pub(super) fn prepare_v2(doc: &LoroDoc) -> Result<(), Error> {
     }
     for id in owners.keys() {
         let kind = model::string(&model::metadata(doc, id)?, "type")?;
-        if matches!(kind.as_str(), "breditor/task-item" | "breditor/blockquote") {
+        if matches!(
+            kind.as_str(),
+            "breditor/task-item" | "breditor/blockquote" | "breditor/html-block"
+        ) {
             derived::reserve_default(doc, id)?;
         }
         if matches!(
             kind.as_str(),
-            "breditor/task-item" | "breditor/task-list" | "breditor/blockquote"
+            "breditor/task-item"
+                | "breditor/task-list"
+                | "breditor/blockquote"
+                | "breditor/html-block"
         ) {
             placement::prepare(doc, Some(id))?;
         }
@@ -209,6 +215,7 @@ pub(super) fn apply(
                     node.value["type"].as_str(),
                     Some(
                         "breditor/blockquote"
+                            | "breditor/html-block"
                             | "breditor/task-list"
                             | "breditor/task-item"
                             | "breditor/horizontal-rule"

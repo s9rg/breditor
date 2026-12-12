@@ -16,6 +16,30 @@ its durable formats and Wasm transport.
   email HTML and DOCX carry the values, import maps colours to the nearest
   palette entry, and Markdown keeps such tables as HTML.
   [Rich language V6](docs/RICH_LANGUAGE_V6.md#4-table-and-cell-presentation)
+- The font, size and color value policy now has browser tests against the real
+  Wasm core in Chromium, Firefox and WebKit, for local editors, native paste,
+  toolbars and installed shared editors.
+  [Font and color policy](docs/FONT_AND_COLOR_POLICY.md#browser-tests-against-the-real-core)
+- The default opening (no `richLanguage`) is now documented as the default
+  distributed profile: rich language 1 with the standard profile and toolbar,
+  including inline marks, Subscript/Superscript, Highlight, colors, text size and
+  font family. **No default changes**: the default `richLanguage` stays 1,
+  `@breditor/browser`'s bootstrap is unchanged and stored documents open with
+  the same bytes. Task lists still need `richLanguage` 2 or higher.
+  [Compatibility](docs/COMPATIBILITY.md#default-distributed-profile)
+- The new inline-formatting cases (Highlight, Clear formatting, native formatRemove,
+  Ctrl/Cmd+\\) pass in shared editors in Firefox and WebKit, not only Chromium.
+  [Clear inline formatting](docs/CLEAR_INLINE_FORMATTING.md)
+- Upgrading an original-range shared store to `rangeEditing: "general-v1"` is
+  documented with its error codes and an exact rollback, and an installed
+  regression covers an aborted first write in rich languages 1 to 6 and all three
+  browsers. [Compatibility](docs/COMPATIBILITY.md#original-to-general-range-editing)
+- Rich V6 equations gain a chemistry notation (`\ce{H2O}`, expanded by
+  Breditor so host KaTeX needs no mhchem build), handwritten input through a
+  host recognizer (`RichEmbedHost.handwriting`) with an ink-capture panel,
+  a reference HTTP adapter and a test stub (no model ships), and equation
+  numbering in the live editor, static rendering and HTML export.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md)
 - General selections pass a supported-environment reliability run: 690 of 690
   repeated Select All, cross-parent list, general range and selection formatting
   runs in Chromium, Firefox and WebKit, after fixing a Chromium test race and giving
@@ -75,6 +99,29 @@ its durable formats and Wasm transport.
 - Restricted editing, including V6 inline editable ranges, passes its final
   qualification in Chromium, Firefox and WebKit, both locally and through the
   installed shared SDK. [Restricted editing](docs/RESTRICTED_EDITING.md)
+- Rich V6 adds General HTML Support. A host allowlist
+  (`setGeneralHtmlPolicy({elements, attributes})`, empty by default) admits
+  names from sealed, safety-reviewed sets: block elements such as `section`,
+  `aside` or `div` become an outlined HTML block around ordinary content,
+  inline elements such as `abbr`, `kbd` or `span` become an inline element
+  stack, and attributes such as `id`, `class`, `title`, `data-*`, non-ID
+  `aria-*` and a filtered `style` are stored on paragraphs, headings, code
+  blocks, lists, items, tables, cells and images. Each command
+  (`setHtmlAttributes`, `wrapHtmlBlock`, `unwrapHtmlBlock`, `setHtmlInline`)
+  is one Undo step, locally and in shared editing, and admission or paste of
+  anything outside the allowlist is refused. A shared writer has its own
+  allowlist (`SharedRichEditor.setGeneralHtmlPolicy`, also empty by default):
+  its own changes that add unlisted markup fail with
+  `breditor_shared.general_html_policy`, while peer changes are never
+  filtered. A stored `id` cannot use the exporter's anchor prefixes (`bm-`,
+  `toc-`, `fn-`, `fnref-`). The editor applies only `title`,
+  `lang` and `translate` on the editing surface. HTML import keeps only what
+  the allowlist admits; HTML export and the static renderer write the stored
+  markup (Rust and TypeScript byte-identical); Markdown writes such blocks as
+  HTML; DOCX, ODT and EPUB (for obsolete elements) drop it with a new
+  `html-feature` loss, and email keeps it only with the new `generalHtml`
+  option or email profile feature.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md#17-general-html-support)
 - Rich V6 keeps HTML comments. A comment between blocks becomes a block
   comment, admitted wherever a horizontal rule is, and a comment inside text
   becomes an inline comment on the character before it (or after it, at the

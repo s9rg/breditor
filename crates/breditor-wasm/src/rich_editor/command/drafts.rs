@@ -347,6 +347,7 @@ enum ParentRecord {
     Blockquote { block: String },
     TaskItem { block: String },
     Details { block: String },
+    HtmlBlock { block: String },
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -372,6 +373,9 @@ impl PositionRecord {
                 }
                 ParentRecord::Details { block } => {
                     RichFlowParent::Details(checked(BlockId::try_new(block))?)
+                }
+                ParentRecord::HtmlBlock { block } => {
+                    RichFlowParent::HtmlBlock(checked(BlockId::try_new(block))?)
                 }
             },
             self.before.map(BlockId::try_new).map(checked).transpose()?,

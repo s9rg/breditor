@@ -30,6 +30,7 @@ mod embed;
 mod exit_code_block;
 mod exit_task_item;
 mod flow_direction;
+mod general_html;
 mod html_comment;
 mod indent_list_items;
 mod indent_task_items;
@@ -216,6 +217,10 @@ enum CommandTag {
     InsertHtmlComment,
     SetHtmlCommentText,
     DeleteHtmlComment,
+    SetHtmlAttributes,
+    WrapHtmlBlock,
+    UnwrapHtmlBlock,
+    SetHtmlInline,
     InsertEmbed,
     SetEmbed,
     DeleteEmbed,

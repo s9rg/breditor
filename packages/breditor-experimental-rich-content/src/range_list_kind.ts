@@ -7,7 +7,7 @@ export type RichListConversionStep=
  |{readonly kind:"setKind";readonly list:string};
 const lists=new Set(["breditor/bullet-list","breditor/ordered-list"]);
 // Parents whose prose children may be wrapped in a list (list items are handled as their list).
-const wrappable=new Set(["breditor/document","breditor/blockquote","breditor/details"]);
+const wrappable=new Set(["breditor/document","breditor/blockquote","breditor/details","breditor/html-block"]);
 // Both local command groups and shared dispatches admit at most 64 steps.
 const maxSteps=64;
 

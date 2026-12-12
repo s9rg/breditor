@@ -6,7 +6,7 @@ import type {RichInlineFormatStateRead,SharedHistoryProbe} from "./types.js";
 import type {SharedWriterGroupsV2} from "./types.js";
 import type {RichClipboardTextProjection} from "./types.js";
 import type {SharedSelectionPolicy,SharedEditorView} from "./types.js";
-import type {RichClipboardTransfer,RichRestrictedPolicy,RichCustomBlockManifest} from "@breditor/experimental-rich-content";
+import type {RichClipboardTransfer,RichGeneralHtmlPolicy,RichRestrictedPolicy,RichCustomBlockManifest} from "@breditor/experimental-rich-content";
 import {parseCustomBlockManifest} from "@breditor/experimental-rich-content/rendering";
 import type {RichWritingToolsRead} from "@breditor/experimental-rich-content";
 import type {RichRetainedAssetReferencesRead} from "@breditor/experimental-rich-content";
@@ -704,6 +704,47 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
   if(!this.supportsTableOfContents())throw new SharedEditorError("table_of_contents_unavailable","Use an explicitly selected native shared V6 owner");
   if(maxLevel!==undefined&&!(Number.isInteger(maxLevel)&&maxLevel>=1&&maxLevel<=6))throw new SharedEditorError("table_of_contents_level","Contents level must be 1 to 6");
   return this.dispatch({commands:[{kind:"insert_table_of_contents",data:{block,before,...(maxLevel===undefined?{}:{max_level:maxLevel})}}]},revision);
+ }
+ /** Rich V6 slice 17: General HTML (`wrap_html_block` / `unwrap_html_block` / `set_html_attributes`; inline stacks via selection formats). */
+ supportsGeneralHtml():boolean{return this.richLanguageVersion()===6&&this.#live().general_html_version?.()==="1";}
+ /** Wrap the direct sibling range `first`..`last` in one fresh HTML block `wrapper` named `name` (a sealed block element). */
+ wrapHtmlBlock(first:string,last:string,wrapper:string,name:string,attributes:string|null,revision?:string):boolean{
+  if(!this.supportsGeneralHtml())throw new SharedEditorError("general_html_unavailable","Use an explicitly selected native shared V6 owner");
+  return this.dispatch({commands:[{kind:"wrap_html_block",data:{first,last,wrapper,name,attributes}}]},revision);
+ }
+ /** Remove one HTML block layer; its body keeps its identities. */
+ unwrapHtmlBlock(wrapper:string,revision?:string):boolean{
+  if(!this.supportsGeneralHtml())throw new SharedEditorError("general_html_unavailable","Use an explicitly selected native shared V6 owner");
+  return this.dispatch({commands:[{kind:"unwrap_html_block",data:{wrapper}}]},revision);
+ }
+ /** Replace (`string`) or remove (`null`) a carrier's canonical attribute list as one writer-local Undo step. */
+ setHtmlAttributes(block:string,attributes:string|null,revision?:string):boolean{
+  if(!this.supportsGeneralHtml())throw new SharedEditorError("general_html_unavailable","Use an explicitly selected native shared V6 owner");
+  return this.dispatch({commands:[{kind:"set_html_attributes",data:{block,attributes}}]},revision);
+ }
+ /** The live host General HTML allowlist, or `null` while it is empty (the default: no General HTML). */
+ generalHtmlPolicy():RichGeneralHtmlPolicy|null{
+  if(!this.supportsGeneralHtml())return null;
+  const parsed=JSON.parse(this.#live().general_html_policy_json?.()??"null") as RichGeneralHtmlPolicy|null;
+  return parsed&&(parsed.elements.length||parsed.attributes.length)?Object.freeze({elements:Object.freeze([...parsed.elements]),attributes:Object.freeze([...parsed.attributes])}):null;
+ }
+ /** Replace this writer's host allowlist (`null` empties it); returns whether it changed. Content and history
+  * are kept; later local changes that add refused markup fail with `breditor_shared.general_html_policy`.
+  * Peer changes are never filtered: the allowlist is a host input of this owner, not room authority. */
+ setGeneralHtmlPolicy(policy:RichGeneralHtmlPolicy|null,revision?:string):boolean{
+  if(!this.supportsGeneralHtml())throw new SharedEditorError("general_html_unavailable","Use an explicitly selected native shared V6 owner");
+  const names=(value:unknown):string[]=>{if(!Array.isArray(value)||value.some(item=>typeof item!=="string"))throw new TypeError("A General HTML policy lists element and attribute names");return [...value as string[]];};
+  const input=policy===null?"null":JSON.stringify({elements:names(policy?.elements),attributes:names(policy?.attributes)});
+  return this.#run("local",(raw,observation)=>{
+   if(typeof raw.set_general_html_policy!=="function")throw new SharedEditorError("general_html_unavailable","Use a matching native shared V6 owner");
+   return raw.set_general_html_policy(observation,input);
+  },revision,false);
+ }
+ /** Set (`string`, a canonical stack) or clear (`null`) the selection's inline HTML element stack. */
+ setHtmlInline(stack:string|null,revision?:string):boolean{
+  if(!this.supportsGeneralHtml())throw new SharedEditorError("general_html_unavailable","Use an explicitly selected native shared V6 owner");
+  const literal=JSON.stringify([{type:"breditor/html-inline",properties:{"breditor/html-stack":stack??"<span>"}}]);
+  return this.changeSelectionFormats([{kind:stack===null?"remove":"set",formatsJson:literal}],revision);
  }
  /** Rich V6 slice 12: embeds (`insert_embed` / `set_embed` / `delete_embed`). */
  supportsEmbeds():boolean{return this.richLanguageVersion()===6&&this.#live().embed_version?.()==="1";}

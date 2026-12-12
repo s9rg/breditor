@@ -617,7 +617,8 @@ setup returns `{ok: true, profile}`:
 
 - `layout`: the resolved preset (width, backgrounds, preheader);
 - `features`: every email content feature with its effective value
-  (`emailProfileFeatures` lists the defaults; `fontFamily` is off by default);
+  (`emailProfileFeatures` lists the defaults; `fontFamily` and `generalHtml`
+  are off by default);
 - `safeStyles`: the CSS properties the export may write inline;
 - `controls`: the standard toolbar control ids to keep, so a host filters its
   toolbar with `profile.controls.includes(control.id)`;
@@ -625,7 +626,9 @@ setup returns `{ok: true, profile}`:
 - `exportHtml(owner, clipboardJson, page?)`: `exportEmailHtml` with the
   profile's layout and image policy. Disabled features are output policy too:
   their formats (and alignment) are removed before export and reported as
-  `unsupported-style`.
+  `unsupported-style`. Rich V6 General HTML (stored elements and attributes)
+  is written only with `generalHtml: true` (`exportEmailHtml`'s
+  `generalHtml` option); otherwise it is removed with `html-feature`.
 
 Invalid options return `{ok: false, diagnostics}`. Each diagnostic has a
 `code`, a dotted `path` and a message:

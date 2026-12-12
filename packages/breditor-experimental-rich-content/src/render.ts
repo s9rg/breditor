@@ -15,6 +15,7 @@ import {requireRichMentionRenderer,richMentionChipPresentation,type RichMentionR
 import {createPageBreakElement,richPageBreakKind} from "./page_break.js";
 import {createTableOfContentsElement,richTableOfContentsKind} from "./table_of_contents.js";
 import {createHtmlCommentElement,hasHtmlCommentAnchor,richHtmlCommentKind,wrapHtmlCommentAnchor} from "./html_comment.js";
+import {applyLiveHtmlAttributes,createHtmlBlockElement,htmlAttributesOf,htmlBlockName,htmlInlineStack,richHtmlBlockKind,wrapHtmlInline} from "./general_html.js";
 import {createEmbedElement,groupInlineMathRuns,renderInlineMathIsland,embedFields,requireRichEmbedHost,richEmbedClass,richEmbedKind,type RichEmbedHost} from "./embed.js";
 import {createCustomBlockElement,richCustomBlockClass,richCustomBlockKind} from "./custom_block.js";
 import {anchorOf,bookmarkAttributes,bookmarkNames,bookmarkOf,internalLinkAttributes,internalLinkOf,richBookmarkAnchorFormat} from "./bookmark.js";
@@ -246,6 +247,8 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
      if(internal!==undefined)for(const attribute of internalLinkAttributes(internal,bookmarks!.has(internal)))wrapper.setAttribute(attribute.name,attribute.value);
      wrapper.append(result);result=wrapper;
     }
+    // V6 inline HTML element stack: its sealed elements around the styled run (behaviour-neutral attributes only).
+    const stack=htmlInlineStack(node.formats);if(stack!==undefined)result=wrapHtmlInline(document,result,stack);
     // V6 inline HTML comment: an inert span on the anchor (outermost); its data is never rendered.
     if(hasHtmlCommentAnchor(node.formats))result=wrapHtmlCommentAnchor(document,result);
    }else for(const format of node.formats.filter(format=>format.type!==richEditableRangeFormat&&format.type!==richBookmarkAnchorFormat)){const tag=options.inlineTag?.(format)??(format.type==="breditor/strong"?"strong":"span");if(!["span","strong","em","code"].includes(tag))throw new TypeError("Unsupported legacy inline tag");const wrapper=document.createElement(tag);wrapper.dataset["richFormat"]=format.type;wrapper.append(result);result=wrapper;}
@@ -263,6 +266,11 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   if(node.type===richPageBreakKind)return createPageBreakElement(document,node,chrome().text("pageBreakLabel"));
   // V6 contents block: a non-editable, node-selectable list derived from the current headings.
   if(node.type===richTableOfContentsKind)return createTableOfContentsElement(document,node,value.root,{label:chrome().text("tableOfContentsLabel"),empty:chrome().text("tableOfContentsEmpty")});
+  // V6 HTML block: its sealed element (outlined and named) around an editable quote-like flow.
+  if(node.type===richHtmlBlockKind){
+   const element=createHtmlBlockElement(document,node,chrome().text("htmlBlockLabel",{name:htmlBlockName(node)})),outer=parentKind;parentKind=node.type;
+   try{for(const child of node.children)element.append(flow(child));}finally{parentKind=outer;}return element;
+  }
   // V6 block HTML comment: a non-editable, node-selectable marker showing its data as text.
   if(node.type===richHtmlCommentKind)return createHtmlCommentElement(document,node,chrome().text("htmlCommentLabel"));
   // V6 embed: a non-editable, node-selectable figure; players and renderers are host opt-in.
@@ -318,7 +326,7 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
    const code=document.createElement("code");for(const child of node.children)code.append(flow(child));if(node.children.length===0)code.append(document.createElement("br"));appendTrailingBreak(code,node);pre.append(code);return pre;
   }
   const tag=node.type==="breditor/paragraph"?"p":node.type==="breditor/heading"?`h${String(property(node,"level"))}`:node.type==="breditor/bullet-list"||node.type==="breditor/task-list"?"ul":node.type==="breditor/ordered-list"?"ol":node.type==="breditor/list-item"?"li":node.type==="breditor/blockquote"?"blockquote":"div";
-  const element=document.createElement(tag);element.dataset["richBlock"]=id(node);
+  const element=document.createElement(tag);element.dataset["richBlock"]=id(node);applyLiveHtmlAttributes(element,htmlAttributesOf(node));
   if(node.type==="breditor/task-list"){element.dataset["taskList"]="";element.setAttribute("role","list");}
   if(node.type==="breditor/ordered-list")applyListNumbering(element,node);
   // Default bullet cycle (disc, circle, square), explicit only where the user agent stops cycling.

@@ -308,7 +308,9 @@ function tablePresentation():Case[] {
   const cell=(text:string,look:Json):CellSpec=>({blocks:[p(text)],look});
   return [{name:"v6-table-presentation",profile:"v6",root:doc(table([[cell("Top",{"cell-vertical-align":3,"cell-fill":1,"cell-padding":1}),{blocks:[p("Plain")]},cell("Mid",{"cell-vertical-align":2,"cell-fill":8,"cell-padding":2})],["a","b",cell("Merged",{"cell-fill":4})]],{merges:[[1,0,1,1]],caption:p("Above"),look:{"caption-side":1,"table-border":1,"table-background":2,"table-width":2}}))},
     // Default tokens export nothing; a captioned bottom table keeps its caption below.
-    {name:"v6-table-presentation-defaults",profile:"v6",root:doc(table([[cell("A",{"cell-vertical-align":1,"cell-padding":2}),"B"]],{caption:p("Below"),look:{"caption-side":2,"table-border":3,"table-width":1}}))}];
+    {name:"v6-table-presentation-defaults",profile:"v6",root:doc(table([[cell("A",{"cell-vertical-align":1,"cell-padding":2}),"B"]],{caption:p("Below"),look:{"caption-side":2,"table-border":3,"table-width":1}}))},
+    // With slice 17: presentation declarations come first, then the stored General HTML attributes.
+    {name:"v6-table-presentation-general-html",profile:"v6",root:doc(table([[cell("Both",{"cell-vertical-align":3,"cell-padding":3,"html-attributes":'class="k" style="border-top: 1px solid"'}),"B"]],{look:{"table-border":2,"html-attributes":'style="margin-left: 8px"'}}))}];
 }
 
 /** V6 HTML comment cases (slice 16), after every earlier case so no earlier block id renumbers. */
@@ -323,12 +325,41 @@ function htmlComments():Case[] {
   ];
 }
 
+/** V6 General HTML cases (slice 17), after every earlier case so no earlier block id renumbers. */
+function generalHtml():Case[] {
+  const c=(name:string,root:Element):Case=>({name,profile:"v6",root});
+  const stack=(value:string)=>f("breditor/html-inline",{"breditor/html-stack":value});
+  const block=(name:string,children:Element[],attributes?:string)=>el("html-block",{"html-name":name,...(attributes?{"html-attributes":attributes}:{})},children);
+  const a=(value:string):Json=>({"html-attributes":value});
+  const cell=(text:string,attributes?:string):CellSpec=>({blocks:[p(text)],...(attributes?{attributes}:{})});
+  const merged=table([[cell("A",'class="x"'),cell("B",'title="covered"')],[cell("C"),cell("D",'data-k="v"')]],{merges:[[0,0,0,1]]});
+  for(const [r,row] of [[cell("A",'class="x"'),cell("B",'title="covered"')],[cell("C"),cell("D",'data-k="v"')]].entries())for(const [x,spec] of row.entries())
+    if(spec.attributes)((merged.children[r] as Element).children[x] as Element).properties["breditor/html-attributes"]=spec.attributes;
+  return [
+    // Carrier attributes merged into native start tags (style after the native style), General HTML blocks (nested),
+    // grouped inline stacks (equal adjacent runs are one element; nested entries), list, item, code and table attributes,
+    // and a covered merged cell whose attributes are lost (`html-feature`).
+    c("v6-general-html",doc(
+      p([t("ab",stack('<span class="k">')),t("c")],a('class="lead" style="margin-left: 2em"')),
+      block("section",[p("Inside"),block("aside",[p([t("Deep",stack('<abbr title="Hyper &amp; &quot;Text&quot;">'))])])],'data-x="1" role="note"'),
+      h(2,"Titled",a('id="t1" lang="en"')),
+      p([t("A",stack('<span class="a"><kbd>')),t("B",strong,stack('<span class="a"><kbd>')),t(" C",stack('<time datetime="2026-12-11">'))]),
+      el("bullet-list",a('class="l"'),[el("list-item",a('data-i="1"'),[p("Item")])]),
+      pre("x = 1",a('class="language-py"')),
+      merged,
+      block("details",[block("summary",[p("More")]),p("Hidden")],'open=""'),
+    )),
+    // A paragraph holding only an inline stack: Markdown writes it as HTML.
+    c("v6-general-html-inline",doc(p([t("Pre ",stack("<small>")),t("post")]))),
+  ];
+}
+
 // ---- export and compare -------------------------------------------------------------------------
 type Outcome={ok:true;value:string;losses:unknown[]}|{ok:false;error:string;losses:unknown[]};
 const outcome=(result:InterchangeResult<string>):Outcome=>result.ok?{ok:true,value:result.value,losses:[...result.losses]}:{ok:false,error:result.error,losses:[...result.losses]};
 function goldens():string {
   ids=0;
-  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...inlineBookmarks(),...tablePresentation()];
+  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...generalHtml(),...inlineBookmarks(),...tablePresentation()];
   const lines=cases.map(c=>{
     const owner=stagingOwner(c.profile!=="v3",c.profile==="v5"||c.profile==="v6"?2:1),exporter=createRichInterchange(owner),source=JSON.stringify({document:{root:c.root}});
     // Documents with images are also exported under the golden image URL policy (`imagedHtml`/`imagedMarkdown`).

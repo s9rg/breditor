@@ -506,6 +506,9 @@ impl<'a> ReadSet<'a> {
             Command::DeleteTableOfContents(value) => self.placed(&value.block)?,
             Command::InsertHtmlComment(value) => self.children(value.parent.as_deref())?,
             Command::SetHtmlCommentText(value) => self.placed(&value.block)?,
+            Command::WrapHtmlBlock(value) => self.siblings(&value.first, &value.last)?,
+            Command::UnwrapHtmlBlock(value) => self.placed(&value.wrapper)?,
+            Command::SetHtmlAttributes(value) => self.placed(&value.block)?,
             Command::DeleteHtmlComment(value) => self.placed(&value.block)?,
             Command::InsertEmbed(value) => self.children(value.parent.as_deref())?,
             // A replacement writes the embed's whole field set as one register.

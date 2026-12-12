@@ -101,3 +101,23 @@ describe("rich V6 table presentation: DOCX",()=>{
   expect(stored(old.children[0].children[0])).toEqual({});
  });
 });
+
+describe("rich V6 table presentation with General HTML (slice 17)",()=>{
+ // Both capabilities: presentation CSS has native meaning, so General HTML never keeps it twice.
+ const both:InterchangeOwner={...owner(true),supportsGeneralHtml:()=>true,generalHtmlPolicy:()=>({elements:[],attributes:["class","style"]})};
+ it("presentation takes its CSS and General HTML keeps the rest; export writes both once",()=>{
+  const adapter=createRichInterchange(both);
+  const imported=adapter.importHtml('<table style="border:1px solid #c8ccd0;margin-left:8px"><tr><td class="k" style="vertical-align:bottom;padding:12px;border-top:1px solid">One</td></tr></table>');
+  if(!imported.ok)throw Error(imported.error);
+  const tableNode=JSON.parse(imported.value.structuredJson).document.root.children.find((n:J)=>n.type==="breditor/table");
+  const td=tableNode.children[0].children[0];
+  expect(stored(td)).toEqual({"breditor/cell-vertical-align":3,"breditor/cell-padding":3});
+  expect(td.properties["breditor/html-attributes"]).toBe('class="k" style="border-top: 1px solid"');
+  expect(stored(tableNode)).toEqual({"breditor/table-border":2});
+  expect(tableNode.properties["breditor/html-attributes"]).toBe('style="margin-left: 8px"');
+  const html=adapter.exportHtml(imported.value.structuredJson);if(!html.ok)throw Error(html.error);
+  expect(html.value).toContain('<table style="border:1px solid #c8ccd0;margin-left: 8px">');
+  expect(html.value).toContain('<td style="vertical-align:bottom;padding:8px 12px;border-top: 1px solid" class="k">');
+  expect(html.value.match(/vertical-align/gu)).toHaveLength(1);
+ });
+});

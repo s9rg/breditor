@@ -75,6 +75,9 @@ pub enum Error {
     /// The live restricted-editing policy forbids changing content outside editable regions.
     #[error("shared change touches content outside the editable regions")]
     Restricted,
+    /// The live host General HTML allowlist does not admit an element or attribute the change adds.
+    #[error("shared change adds HTML the host General HTML policy does not admit")]
+    GeneralHtmlPolicy,
     /// Released replication engine rejected an operation.
     #[error(transparent)]
     Engine(#[from] loro::LoroError),

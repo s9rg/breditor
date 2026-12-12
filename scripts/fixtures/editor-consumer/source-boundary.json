@@ -2649,6 +2649,7 @@
         "staticEmbedAlignStyles",
         "staticFootnoteFormatV1",
         "staticHtmlCommentAnchorFormatV6",
+        "staticHtmlInlineFormatV6",
         "staticImageUrl",
         "staticInlineCatalogV1",
         "staticInlineCatalogV4",
