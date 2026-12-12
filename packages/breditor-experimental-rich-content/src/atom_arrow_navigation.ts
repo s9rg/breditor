@@ -105,7 +105,11 @@ export interface VerticalProbe{readonly element:HTMLElement;readonly node:Node|n
  /** The caret's horizontal position before the move, when layout reports one. */
  readonly x?:number}
 /** Routed commands for one key. A `probe` means: apply only if the native vertical move crossed the block. */
-export interface AtomArrowPlan{readonly commands:readonly RichCommand[];readonly probe:VerticalProbe|null}
+export interface AtomArrowPlan{readonly commands:readonly RichCommand[];readonly probe:VerticalProbe|null;
+ /** Replaces `crossedBlock` as the after-the-native-move check, when present. */
+ readonly settled?:()=>boolean}
+/** The after-the-native-move check of a deferred plan: its own `settled`, else `crossedBlock`. */
+export function shouldApplyDeferred(plan:AtomArrowPlan):boolean{return plan.settled?plan.settled():crossedBlock(plan.probe!);}
 /** After the native default of a vertical key: did the caret leave the text block, or not move? */
 export function crossedBlock(probe:VerticalProbe):boolean{
  const selection=probe.element.ownerDocument.getSelection();
@@ -185,7 +189,7 @@ export function caretProbe(surface:HTMLElement,model:RichPresentationModel):Vert
  * - in a general-range editor, Shift+Left/Right at the text edge next to such an atom extends the focus past it
  *   to the edge of the next text block, so the atom is inside the range (natively the selection would skip
  *   the non-editable atom or stop inside its caption). Left/Right follow the focus block's direction.
- * Shift+Up/Down stay native (a vertical extension cannot be measured; see the module notes).
+ * Shift+Up/Down: see `atomShiftVerticalPlan`.
  */
 export function atomKeyCommands(surface:HTMLElement,model:RichPresentationModel,key:string,shift:boolean):RichCommand[]|null{
  const s=model.view.selection;
@@ -205,4 +209,36 @@ export function atomKeyCommands(surface:HTMLElement,model:RichPresentationModel,
  if(!beyond||!isText(beyond))return null;
  const focus={block:id(beyond),offset:String(forward?0:text(beyond).length),affinity:forward?"after" as const:"before" as const};
  return [{kind:"setSelection",selection:{kind:"text",anchor:{...s.anchor},focus}}];
+}
+/**
+ * Shift+Up/Down in a general-range editor whose focus is in a text block next to an image, rule or page break
+ * (in the key's direction), or `null` to keep native handling. The native extension runs first, since a vertical
+ * move cannot be measured (module notes). The plan is applied only if the native focus then stopped short:
+ * it did not move, left every text block, or landed inside the atom (an image caption). The focus then moves to the
+ * near edge of the text block beyond the atom (its start going down, its end going up), so the atom is inside the
+ * range, as with Shift+Left/Right. When the native focus reached a text block past the atom, it is kept, with its
+ * column.
+ */
+export function atomShiftVerticalPlan(surface:HTMLElement,model:RichPresentationModel,key:string):AtomArrowPlan|null{
+ const s=model.view.selection;
+ if((key!=="ArrowUp"&&key!=="ArrowDown")||s?.kind!=="text"||(model.view as {rangeEditing?:string}).rangeEditing!=="general-v1")return null;
+ const forward=key==="ArrowDown",node=model.nodes.get(s.focus.block);if(!node||!isText(node))return null;
+ const element=textElements(surface).find(candidate=>candidate.dataset["richText"]===id(node));if(!element)return null;
+ const atom=adjacentFlowStop(model,id(node),forward);if(!atom||!CARET_ATOMS.includes(atom.type))return null;
+ let beyond=adjacentFlowStop(model,id(atom),forward);
+ while(beyond&&CARET_ATOMS.includes(beyond.type))beyond=adjacentFlowStop(model,id(beyond),forward);
+ if(!beyond||!isText(beyond))return null;
+ const focus={block:id(beyond),offset:String(forward?0:text(beyond).length),affinity:forward?"after" as const:"before" as const};
+ const probe=probeVerticalMove(element);
+ const settled=():boolean=>{
+  const selection=element.ownerDocument.getSelection(),now=selection?.focusNode;
+  if(!selection||selection.rangeCount===0||!now)return true;
+  if(element.contains(now))return now===probe.node&&selection.focusOffset===probe.offset;
+  const landed=(now.nodeType===1?now as Element:now.parentElement)?.closest<HTMLElement>("[data-rich-text]");
+  if(!landed||!surface.contains(landed))return true;
+  // Inside an atom (an image caption) the extension stopped short of the text beyond it.
+  const atomElement=blockElement(surface,id(atom));
+  return atomElement!==undefined&&atomElement.contains(landed);
+ };
+ return {commands:[{kind:"setSelection",selection:{kind:"text",anchor:{...s.anchor},focus}}],probe,settled};
 }

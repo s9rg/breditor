@@ -103,8 +103,16 @@ node selection has no DOM caret, so these keys would otherwise do nothing. In
 a general-range editor, Shift+Left/Right at the text edge next to an image,
 rule or page break extends the focus past it (and past any atoms right after
 it) to the edge of the next text block, so the atom is inside the range.
-Shift+Up/Down, Shift extension next to a table (tables are entered cell by
-cell) and Home/End inside text stay native. Native
+Shift+Up/Down from a text block next to such atoms first let the native
+extension run, since a vertical move can't be measured. The editor steps in only
+when the native focus stopped short: it didn't move, left every text block, or
+landed inside the atom (an image caption). In that case the focus moves to the
+near edge of the text block beyond the atoms: its start going down, its end
+going up. When the native focus did reach that text, it is kept, with its
+column (`atomShiftVerticalPlan`; browser spec
+`experiments/rich-browser/atom-shift-vertical.spec.mjs`). Shift extension next
+to a table (tables are entered cell by cell) and Home/End inside text stay
+native. Native
 contracts are in `rich_atom_caret_reachability.rs`; planner unit tests are in
 `tests/atom_arrow_navigation.test.ts`. Browser specs use real keyboard input in
 Chromium, Firefox and WebKit:

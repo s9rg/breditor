@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {describe,expect,it} from "vitest";
-import {adjacentFlowStop,atomArrowPlan,atomKeyCommands,crossedBlock,probeVerticalMove,selectedAtomAnnouncement} from "../src/atom_arrow_navigation.js";
+import {adjacentFlowStop,atomArrowPlan,atomKeyCommands,atomShiftVerticalPlan,crossedBlock,shouldApplyDeferred,probeVerticalMove,selectedAtomAnnouncement} from "../src/atom_arrow_navigation.js";
 import {id,type ElementNode,type RichPresentationModel} from "../src/model.js";
 
 const element=(type:string,block:string,children:ElementNode[]=[],extra:Record<string,unknown>={}):ElementNode=>({kind:"element",type:`breditor/${type}`,properties:{"breditor/block-id":block,...extra},children});
@@ -158,5 +158,45 @@ describe("Home/End/PageUp/PageDown on atoms and Shift+Left/Right across them",()
   // A table is entered cell by cell, never jumped over.
   const tableDoc=general(model([p("a","Before"),element("table","t",[element("table-row","r",[element("table-cell","k",[p("c","x")])])]),p("b","After")],caretAt("a",6)));
   expect(atomKeyCommands(surface('<p data-rich-text="a">Before</p><table data-rich-table data-rich-block="t"></table><p data-rich-text="b">After</p>'),tableDoc,"ArrowRight",true)).toBeNull();
+ });
+});
+describe("Shift+Up/Down across atoms in a general-range editor",()=>{
+ const general=(value:RichPresentationModel)=>({...value,view:{...value.view,rangeEditing:"general-v1"}}) as RichPresentationModel;
+ const range=(anchor:[string,number],focus:[string,number])=>({kind:"text",anchor:{block:anchor[0],offset:String(anchor[1]),affinity:"after"},focus:{block:focus[0],offset:String(focus[1]),affinity:"after"}});
+ const doc=(selection:unknown)=>model([p("a","Before"),element("image","im",[p("cap","Caption")]),element("horizontal-rule","x"),p("b","After")],selection);
+ const dom=()=>surface('<p data-rich-text="a">Before</p><figure data-rich-block="im"><img alt=""><figcaption><p data-rich-text="cap">Caption</p></figcaption></figure><hr data-rich-block="x"><p data-rich-text="b">After</p>');
+ /** Put the DOM caret (focus) at `offset` of the text in `block`, as the native move would leave it. */
+ const caret=(root:HTMLElement,block:string,offset:number)=>{const text=root.querySelector(`[data-rich-text="${block}"]`)!.firstChild!;const selection=document.getSelection()!;selection.removeAllRanges();const r=document.createRange();r.setStart(text,offset);r.collapse(true);selection.addRange(r);};
+ const extendTo=(focus:{block:string;offset:string;affinity:string},anchor:[string,number])=>[{kind:"setSelection",selection:{kind:"text",anchor:{block:anchor[0],offset:String(anchor[1]),affinity:"after"},focus}}];
+ it("plans the focus at the near edge of the text beyond every adjacent atom, both ways",()=>{
+  const root=dom();caret(root,"a",2);
+  const down=atomShiftVerticalPlan(root,general(doc(range(["a",1],["a",2]))),"ArrowDown")!;
+  expect(down.commands).toEqual(extendTo({block:"b",offset:"0",affinity:"after"},["a",1]));
+  caret(root,"b",3);
+  const up=atomShiftVerticalPlan(root,general(doc(range(["b",4],["b",3]))),"ArrowUp")!;
+  expect(up.commands).toEqual(extendTo({block:"a",offset:"6",affinity:"before"},["b",4]));
+ });
+ it("applies only when the native extension stopped short: unmoved, in the caption, or outside text",()=>{
+  const root=dom();caret(root,"a",2);
+  const plan=atomShiftVerticalPlan(root,general(doc(range(["a",1],["a",2]))),"ArrowDown")!;
+  expect(shouldApplyDeferred(plan)).toBe(true);
+  caret(root,"cap",3);expect(shouldApplyDeferred(plan)).toBe(true);
+  document.getSelection()!.removeAllRanges();expect(shouldApplyDeferred(plan)).toBe(true);
+  // A move within the block, or a native landing in the text past the atoms, keeps the native focus (and column).
+  caret(root,"a",5);expect(shouldApplyDeferred(plan)).toBe(false);
+  caret(root,"b",2);expect(shouldApplyDeferred(plan)).toBe(false);
+ });
+ it("keeps native Shift+Up/Down without general ranges, away from atoms, and next to tables",()=>{
+  const root=dom();caret(root,"a",2);
+  expect(atomShiftVerticalPlan(root,doc(range(["a",1],["a",2])),"ArrowDown")).toBeNull();
+  expect(atomShiftVerticalPlan(root,general(doc(range(["a",1],["a",2]))),"ArrowUp")).toBeNull();
+  expect(atomShiftVerticalPlan(root,general(doc(range(["a",1],["a",2]))),"ArrowRight")).toBeNull();
+  const tableDoc=general(model([p("a","Before"),element("table","t",[element("table-row","r",[element("table-cell","k",[p("c","x")])])]),p("b","After")],range(["a",1],["a",6])));
+  expect(atomShiftVerticalPlan(surface('<p data-rich-text="a">Before</p><table data-rich-table data-rich-block="t"></table><p data-rich-text="b">After</p>'),tableDoc,"ArrowDown")).toBeNull();
+ });
+ it("a plain deferred plan still settles by crossedBlock",()=>{
+  const root=surface('<p data-rich-text="a">Before</p>');caret(root,"a",2);
+  const plan={commands:[],probe:probeVerticalMove(root.querySelector<HTMLElement>("[data-rich-text]")!)};
+  expect(shouldApplyDeferred(plan)).toBe(true);caret(root,"a",4);expect(shouldApplyDeferred(plan)).toBe(false);
  });
 });
