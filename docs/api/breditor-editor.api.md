@@ -15911,6 +15911,8 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     wrapHtmlBlock(first: string, last: string, wrapper: string, name: string, attributes: string | null, revision?: string): boolean;
     unwrapHtmlBlock(wrapper: string, revision?: string): boolean;
     setHtmlAttributes(block: string, attributes: string | null, revision?: string): boolean;
+    generalHtmlPolicy(): RichGeneralHtmlPolicy | null;
+    setGeneralHtmlPolicy(policy: RichGeneralHtmlPolicy | null, revision?: string): boolean;
     setHtmlInline(stack: string | null, revision?: string): boolean;
     supportsEmbeds(): boolean;
     supportsInlineMath(): boolean;
@@ -17071,6 +17073,8 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     history_probe_version?(): string;
     history_probe_json?(): string;
     set_restricted_editing?(observation: unknown, policyJson: string): boolean;
+    set_general_html_policy?(observation: unknown, policyJson: string): boolean;
+    general_html_policy_json?(): string;
     navigate_restricted_region?(observation: unknown, forward: boolean): boolean;
     initial_read_only_version?(): string;
     initialize_read_only?(value: boolean): void;
@@ -21441,7 +21445,7 @@ function sharedNativeErrorCode(message: string): SharedNativeErrorCode;
 ### sharedNativeErrorCodes
 
 ```ts
-const sharedNativeErrorCodes: readonly ["breditor_shared.read_only", "breditor_shared.restricted", "breditor_shared.stale", "breditor_shared.selection", "breditor_shared.request", "breditor_shared.limit", "breditor_shared.move_block", "breditor_shared.search_query", "breditor_shared.search_replacement", "breditor_shared.search_stale", "breditor_shared.replica", "breditor_shared.refused"];
+const sharedNativeErrorCodes: readonly ["breditor_shared.read_only", "breditor_shared.restricted", "breditor_shared.general_html_policy", "breditor_shared.stale", "breditor_shared.selection", "breditor_shared.request", "breditor_shared.limit", "breditor_shared.move_block", "breditor_shared.search_query", "breditor_shared.search_replacement", "breditor_shared.search_stale", "breditor_shared.replica", "breditor_shared.refused"];
 ```
 
 ### sharedPageBreakBefore
