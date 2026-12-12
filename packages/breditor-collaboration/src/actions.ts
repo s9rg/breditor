@@ -17,6 +17,8 @@ type IntentCore=Pick<SharedRichEditor,"splitWithAutolink"|"dispatch"|"select"|"s
  selectionPolicy?():SharedSelectionPolicy;replaceDocumentPlainText?(paragraph:string,text:string,revision?:string):boolean;
  /** Rich V6 skip-level list items; an older owner may omit it. */
  supportsSkipItems?():boolean;
+ /** Rich V6 layout and nested tables (a table inside a table cell); an older owner may omit it. */
+ supportsLayoutTables?():boolean;
 };
 export interface SharedIntentContext extends Omit<ActionContext,"core"|"model"> {core:IntentCore;model:RichPresentationModel}
 export interface SharedToolbarControl<P extends SharedSelectionPolicy="original"> {id:string;label:string;type?:"text"|"number";owner?:SharedRichEditor<P>;fields?:readonly RichToolbarField[];shortcut?:string;mixedHint?:string;readOnlySafe?:boolean;read?:(context:ActionContext<P>)=>RichToolbarReading;enabled:(context:ActionContext<P>)=>boolean;value?:(context:ActionContext<P>)=>string;run:(context:ActionContext<P>,value?:string,fields?:Readonly<Record<string,string>>)=>void;panel?:NonNullable<import("@breditor/experimental-rich-content/rendering").RichControlPresentation<ActionContext<P>>["panel"]>;attach?:NonNullable<import("@breditor/experimental-rich-content/rendering").RichControlPresentation<ActionContext<P>>["attach"]>;preview?:NonNullable<import("@breditor/experimental-rich-content/rendering").RichControlPresentation<ActionContext<P>>["preview"]>;assist?:NonNullable<import("@breditor/experimental-rich-content/rendering").RichControlPresentation<ActionContext<P>>["assist"]>;

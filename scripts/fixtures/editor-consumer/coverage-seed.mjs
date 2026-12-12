@@ -15,3 +15,9 @@ export function coverageSeed(binding){
 export const point=(block,offset="0")=>({block,offset:String(offset),affinity:"after"});
 export const range=(a,x,b=a,y=x)=>({kind:"text",anchor:point(a,x),focus:point(b,y)});
 export const grid=(row="r1",column="c1")=>{const c={table:"t",row,column};return {kind:"grid",anchor:c,focus:c};};
+/** `?seed=atoms`: text above and below two horizontal rules, for vertical Shift extension across atoms. */
+export function atomSeed(binding){
+ const root=element("document","unused",[paragraph("above","Above the rules"),element("horizontal-rule","rule-1"),element("horizontal-rule","rule-2"),paragraph("below","Below the rules"),paragraph("last","Last line")]);
+ root.properties={"breditor/document-id":"room"};
+ return JSON.stringify({format:"breditor/document",formatVersion:2,schema:binding.schema,schemaFingerprint:binding.schemaFingerprint,root:canonical(root)});
+}

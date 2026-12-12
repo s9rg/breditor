@@ -8,9 +8,9 @@
 import {holdsGeneralHtml} from "../general_html.js";
 import {fail} from "../budget.js";
 import {bulletMarkers} from "../bullet_markers.js";
-import {safeUrl} from "../safe_url.js";
+import {FILE_LINK_POLICY,safeUrl} from "../safe_url.js";
 import {isCanonicalLanguageTagV1} from "../language_tag.js";
-import {isEmittableImageLinkHrefV1} from "../image_link_href.js";
+import {isEmittableImageLinkHrefFor} from "../image_link_href.js";
 import {mentionUnits} from "../mention.js";
 import {rubyAnnotationOf,rubyFormat} from "../ruby.js";
 import {footnoteFormat,footnoteOf} from "../footnote.js";
@@ -133,9 +133,10 @@ export class OdtWriter {
         const internal=internalLinkOf(link);
         if(internal!==undefined){if(this.#bookmarks.has(internal))open=`<text:a xlink:type="simple" xlink:href="#${escAttr(internal)}">`;else this.losses.add("unsafe-link");}
         else{
-          const source=link.properties["breditor-inline/href"],href=typeof source==="string"?safeUrl(source):null;
+          const source=link.properties["breditor-inline/href"],href=typeof source==="string"?safeUrl(source,FILE_LINK_POLICY):null;
           if(href===null)this.losses.add("unsafe-link");
-          else open=`<text:a xlink:type="simple" xlink:href="${escAttr(href)}"${link.properties["breditor-inline/new-window"]===true?' office:target-frame-name="_blank" xlink:show="new"':""}>`;
+          // A contact link (mailto:/tel:/sms:) always opens in the same window, as in HTML export.
+          else open=`<text:a xlink:type="simple" xlink:href="${escAttr(href)}"${link.properties["breditor-inline/new-window"]===true&&/^https?:/i.test(href)?' office:target-frame-name="_blank" xlink:show="new"':""}>`;
         }
       }
       if(!group||group.key!==key){flush();group={key,open,body:""};}
@@ -297,8 +298,8 @@ export class OdtWriter {
     const asset=prop(node,"asset-id"),generation=prop(node,"asset-generation"),alt=prop(node,"alt-text")??"",decorative=prop(node,"decorative")===true;
     if(typeof asset!=="string"||typeof generation!=="string"||typeof alt!=="string")fail("invalid-source");
     const href=prop(node,"image-href");let link:string|null=null;
-    if(href!==undefined){if(isEmittableImageLinkHrefV1(href))link=href;else this.losses.add("unsafe-link");}
-    const newWindow=prop(node,"image-link-new-window")===true;
+    if(href!==undefined){if(isEmittableImageLinkHrefFor(href,FILE_LINK_POLICY))link=href;else this.losses.add("unsafe-link");}
+    const newWindow=prop(node,"image-link-new-window")===true&&link!==null&&/^https?:/i.test(link);
     const anchor=(xml:string)=>link?`<draw:a xlink:type="simple" xlink:href="${escAttr(link)}"${newWindow?' office:target-frame-name="_blank" xlink:show="new"':""}>${xml}</draw:a>`:xml;
     const picture=this.#picture({asset,generation});
     let content:string;

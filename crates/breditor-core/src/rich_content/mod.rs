@@ -41,6 +41,7 @@ pub(crate) mod image_link;
 mod inline_format_state;
 pub(crate) mod inline_math;
 mod input_rules;
+pub(crate) mod layout_table;
 mod limits;
 mod list_draft;
 pub(crate) mod list_numbering;
@@ -76,6 +77,7 @@ mod table_draft;
 mod table_geometry;
 pub(crate) mod table_of_contents;
 mod table_paste_draft;
+pub(crate) mod table_presentation;
 pub(crate) mod text_direction;
 pub(crate) mod text_language;
 mod writing_tools;
@@ -201,6 +203,10 @@ pub use input_rules::{
     RichTypographyConfigError, RichTypographyMatch, RichTypographyRequest, RichTypographyRule,
     rich_typography_replacement,
 };
+pub use layout_table::{
+    RICH_TABLE_NESTING_LIMIT, RICH_TABLE_ROLE_PROPERTY, RichTableRole, RichTableRoleError,
+    table_role_state,
+};
 pub use limits::{RICH_MAX_DOCUMENT_IMAGES, RichLimit, RichLimitCause};
 pub use list_draft::{RichListDraft, RichListItemDraft, RichListKind};
 pub use list_numbering::{
@@ -282,6 +288,11 @@ pub use table_of_contents::{
     table_of_contents_entries,
 };
 pub use table_paste_draft::{TableCellPasteDraft, TablePasteDraft, TablePasteMerge};
+pub use table_presentation::{
+    RICH_PRESENTATION_PALETTE, RICH_PRESENTATION_PALETTE_LIGHT, RichPresentationField,
+    RichPresentationPatch, RichPresentationValue, RichTablePresentationError,
+    RichTablePresentationState, presentation_css, table_presentation_state,
+};
 pub use text_direction::{
     RICH_TEXT_DIRECTION_FORMAT, RICH_TEXT_DIRECTION_PROPERTY, RichTextDirection,
     RichTextDirectionError,

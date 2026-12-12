@@ -1,0 +1,22 @@
+{
+ "format": "breditor/general-range-upgrade-qualification",
+ "formatVersion": 1,
+ "date": "2026-12-12",
+ "source": {"commit": "f8adfd398", "note": "Installed editor package built from main after #715. No product code changes."},
+ "host": {"cpu": "Apple M1 Pro", "os": "macOS 26.6.2", "playwright": "1.62.1", "browsers": ["chromium-1234", "firefox-1538", "webkit-2336"]},
+ "publicApi": "rangeEditing 'general-v1', the general checkpoint initial kinds, rangePolicy() and the local/shared document editor openings are in the V1 source API the owner approved and froze on 2026-12-07 (docs/V1_SOURCE_API_CANDIDATE.md, docs/api/breditor-editor.api.md), governed by docs/API_CHANGE_POLICY.md.",
+ "migration": {
+  "guide": "docs/COMPATIBILITY.md#original-to-general-range-editing",
+  "case": "experiments/editor-browser/general-range.spec.mjs: shared V<n> aborting the general range upgrade keeps the original journal; rollback restores it exactly",
+  "sequence": [
+   "Original-range writer and a peer edit; the writer undoes its own edit (Redo branch of depth 1).",
+   "First opening with rangeEditing general-v1: the general record's write request succeeds, then its transaction aborts. Result: session_write, original record unchanged, host children unchanged.",
+   "The original store still opens without the option, exact, Redo depth 1.",
+   "Retry with the option: rangePolicy general-v1, Redo branch retained, Redo/Undo exact, peer edit kept.",
+   "An opening without the option is refused with session_range; the general record reopens exactly.",
+   "Rollback: the saved original checkpoint restored into a fresh database without the option is exact and its Redo replays the original edit."
+  ],
+  "languages": [1, 2, 3, 4, 5, 6],
+  "runs": {"repeatEach": 3, "total": 54, "passed": 54, "byProject": {"chromium": 18, "firefox": 18, "webkit": 18}}
+ }
+}

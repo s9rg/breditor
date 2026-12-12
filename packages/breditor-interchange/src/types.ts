@@ -51,6 +51,11 @@ export interface InterchangeOwner {
   supportsSkipItems?():boolean;
   /** Rich V6 inline bookmarks: `<span id="bm-name">` inside a block imports as a `breditor/bookmark-anchor`. */
   supportsInlineBookmarks?():boolean;
+  /** Rich V6 table and cell presentation tokens (`breditor/cell-*`, `breditor/table-*`, `breditor/caption-side`). */
+  supportsTablePresentation?():boolean;
+  /** Rich V6 layout and nested tables: `breditor/table-role` and a table inside a table cell (two deep). Absent or
+   * false refuses nested HTML tables and flattens nested DOCX tables (`nested-table`). */
+  supportsLayoutTables?():boolean;
   /** Rich V4 owners admit one trailing table caption paragraph. Absent or false keeps the
    * original conversion: `<caption>` content becomes ordinary flow before the table (`block-structure`). */
   supportsTableCaptions?():boolean;
@@ -78,7 +83,7 @@ export interface InterchangeOwner {
    * `InterchangeOptions.extensionMarks`, which are checked against it when the adapter is created. */
   inlineCatalogJson?():string;
 }
-export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"media-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"table-cell-style"|"list-numbering"|"markdown-feature"|"html-comment"|"html-feature"|"equation-number"|TruncatingLimitLossCode;
+export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"media-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"table-cell-style"|"list-numbering"|"markdown-feature"|"html-comment"|"html-feature"|"smart-chip"|"equation-number"|TruncatingLimitLossCode;
 /**
  * HTML import limits a host may set through `InterchangeOptions.htmlImportLimits` (defaults and
  * maxima: `htmlImportLimitBounds`). Byte counts are UTF-8.

@@ -284,18 +284,24 @@ schema fingerprint and collaboration wire unchanged.
 - **Removing part of a highlight:** select the part, then press Highlight
   (or Reset background color). Only that interval loses
   `background-color`. Undo restores the exact previous colours.
-- **HTML export:** a highlight is written as a semantic
-  `<mark style="background-color:#rrggbb;color:inherit">`. `color:inherit`
-  cancels the browser default `mark{color:MarkText}`, so uncoloured text keeps
-  its surrounding colour. A run that also has a text color omits it, because
-  the inner text-color `<span>` sets the colour. Text color stays a `<span>`.
+- **HTML export:** a highlight is written as a semantic `<mark>` around a
+  `<span>` with the exact colour:
+  `<mark style="color:inherit"><span style="background-color:#rrggbb">…</span></mark>`.
+  The span keeps the colour in producers that ignore `<mark>` styles, such as
+  LibreOffice. `color:inherit` cancels the browser default
+  `mark{color:MarkText}`, so uncoloured text keeps its surrounding colour. A
+  run that also has a text color writes a bare `<mark>`, because the inner
+  text-color `<span>` sets the colour. Text color stays a `<span>`.
   Email export (`exportEmailHtml`) writes the same `<mark>`: its style is
   already inline and semantic, so it gets no email decoration prefix and the
   email importer reads it back exactly. A highlighted link keeps the email link
   colour on the inner `<a>`. EPUB XHTML admits `<mark>` unchanged.
 - **HTML import:** `<mark>` reads as `#ffff00`, and a parseable
   `background-color` declaration then sets the exact colour, so export and
-  re-import are lossless. `color:inherit` is accepted without a loss.
+  re-import are lossless. A `<mark>` whose whole content is one `<span>` with a
+  non-transparent `background-color` (Breditor's own form) adds no default:
+  the span sets the one highlight, so a value policy sees only that colour.
+  `color:inherit` is accepted without a loss.
 - **Disallowed colours on import:**
   - The schema admits every RGB24 value. A colour outside the import
     grammar (alpha below 1, `hsl()` and other unsupported syntax) is
@@ -323,6 +329,10 @@ schema fingerprint and collaboration wire unchanged.
 | `inline-highlight-mark@1` | Disallowed colour loss | `packages/breditor-interchange/tests/highlight.test.ts` "reports a colour outside the RGB24 grammar…"; jsdom palette rejection |
 | `inline-highlight-mark@1` | Internal clipboard round trip | browser "catalog inline-highlight-mark: highlight survives internal clipboard paste…" |
 | `inline-highlight-mark@1` | Two writers converge; selective Undo keeps the peer's highlight | `experiments/shared-browser/standard-toolbar.spec.mjs` "catalog inline-highlight-mark: two writers converge…" |
+
+The shared toolbar spec, which runs the browser checks above against a shared editor, passes in
+Chromium, Firefox and WebKit
+([record](archive/qualification/2026-12-12-inline-formatting-shared-engines.json)).
 
 ### Limitations
 

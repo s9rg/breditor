@@ -323,7 +323,7 @@ describe("shortcut registry",()=>{
   expect(entries.map(e=>[e.id,e.group,e.keys.map(k=>formatRichShortcut(k,"other",defaultRichUi).text).join(" ")])).toEqual([
    ["control:bold","formatting","Ctrl+B"],["control:strike","formatting","Ctrl+Shift+X"],["control:exit-code","commands","Ctrl+Enter"],
    ["undo","history","Ctrl+Z"],["redo","history","Ctrl+Y Ctrl+Shift+Z"],["italic","formatting","Ctrl+I"],["underline","formatting","Ctrl+U"],["select-all","navigation","Ctrl+A"],["hard-break","blocks","Shift+Enter"],
-   ["align-left","blocks","Ctrl+Shift+L"],["align-center","blocks","Ctrl+Shift+E"],["align-right","blocks","Ctrl+Shift+R"],["align-justify","blocks","Ctrl+Shift+J"],["flow-before","navigation","Alt+Page Up"],["flow-after","navigation","Alt+Page Down"]]);
+   ["align-left","blocks","Ctrl+Shift+L"],["align-center","blocks","Ctrl+Shift+E"],["align-right","blocks","Ctrl+Shift+R"],["align-justify","blocks","Ctrl+Shift+J"],["flow-before","navigation","Alt+Page Up"],["flow-after","navigation","Alt+Page Down"],["edit-inside","navigation","F2"],["leave-inside","navigation","Esc"]]);
   expect(Object.isFrozen(entries)&&Object.isFrozen(entries[0])&&Object.isFrozen(entries[0]!.keys)).toBe(true);
   const plain=richCoordinatorShortcuts({ui:defaultRichUi,controls:[],structural:false,selectionFormatting:false,flowNavigation:false,blockLayout:false});
   expect(plain.map(e=>e.id)).toEqual(["undo","redo","bold","select-all","hard-break"]);

@@ -1,0 +1,85 @@
+{
+ "format": "breditor/task-list-reliability",
+ "formatVersion": 1,
+ "date": "2026-12-12",
+ "source": {
+  "commit": null,
+  "note": "Rich runtime (packages/breditor-experimental-rich-content/dist) and the installed editor consumer were built from main-based branches during the default-profile promotion work (#720); the exact build commit was not captured. No product or spec changes were made for this record."
+ },
+ "host": {
+  "cpu": "Apple M1 Pro",
+  "logicalCpus": 10,
+  "os": "macOS 26.6.2",
+  "playwright": "1.62.1",
+  "browsers": [
+   "chromium-1234",
+   "firefox-1538",
+   "webkit-2336"
+  ],
+  "load": "shared runner; other sessions' Rust test builds ran during part of the first pass"
+ },
+ "scope": "Automated browser reliability on this host. Testing by outside people with physical devices is outside the approved V1 scope (owner decision; see the task-lists row).",
+ "specs": {
+  "installed": {
+   "files": [
+    "experiments/editor-browser/task-structure.spec.mjs",
+    "experiments/editor-browser/task-accessibility.spec.mjs",
+    "experiments/editor-browser/structural-v2.spec.mjs",
+    "experiments/editor-browser/shared-structural-v2.spec.mjs"
+   ],
+   "grep": "task|checkbox",
+   "testsPerProject": 25,
+   "repeatEach": 10,
+   "byProject": {
+    "chromium": {
+     "passed": 250,
+     "total": 250
+    },
+    "firefox": {
+     "passed": 250,
+     "total": 250
+    },
+    "webkit": {
+     "passed": 250,
+     "total": 250
+    }
+   }
+  },
+  "richBrowser": {
+   "files": [
+    "experiments/rich-browser/task-list-paste.spec.mjs",
+    "experiments/rich-browser/input-rules-lists.spec.mjs"
+   ],
+   "repeatEach": 10,
+   "byProject": {
+    "chromium": 60,
+    "firefox": 60,
+    "webkit-12": 40,
+    "webkit-9": 20
+   },
+   "passed": 180,
+   "total": 180
+  }
+ },
+ "covers": [
+  "checkbox pointer and Space/keyboard activation",
+  "item split/join and empty exit",
+  "Tab/Shift+Tab nesting and toolbar indent/outdent",
+  "React ownership and restored future history",
+  "task accessibility (roles, names, checked state, focus)",
+  "shared offline completion, selective history and durable reload",
+  "shared clipboard rekeying of nested tasks",
+  "task image paste with real asset bytes",
+  "producer task-list paste through the real Wasm owner",
+  "Markdown task input rules"
+ ],
+ "result": {
+  "passed": 930,
+  "total": 930,
+  "failed": 0,
+  "flaky": 0
+ },
+ "notes": [
+  "The installed harness has a fixed 10-minute global timeout, so Firefox and WebKit ran in four batches of at most 150 runs; the first combined pass stopped at that limit with no failures."
+ ]
+}

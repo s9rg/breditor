@@ -14,8 +14,8 @@ export {mountToolbarControl,toolbarControlStyles} from "./dist/browser/toolbar_c
 export {standardInlineControls,standardSelectionInlineControls,selectionFormatChanges,pendingStandardFormats,standardRemovalLiteral,standardDefaultHighlightColor} from "./dist/browser/standard_inline_controls.js";
 export {taskContext} from "./dist/browser/task_actions_v2.js";
 export {nearestStructuralV2,replaceableFlowV2,structuralIntervalV2} from "./dist/browser/structural_context_v2.js";
-export {flowEdgeEligible,selectedFlowAtom} from "./dist/browser/flow_controls.js";
-export {atomArrowPlan,atomKeyCommands,crossedBlock,caretProbe,selectedAtomAnnouncement} from "./dist/browser/atom_arrow_navigation.js";
+export {flowEdgeEligible,selectedFlowAtom,hiddenOnlyDocument,isHiddenTable} from "./dist/browser/flow_controls.js";
+export {atomArrowPlan,atomKeyCommands,atomShiftVerticalPlan,shouldApplyDeferred,atomEditEntry,atomEditExit,crossedBlock,caretProbe,selectedAtomAnnouncement} from "./dist/browser/atom_arrow_navigation.js";
 export {captionArrowCommands} from "./dist/browser/table_caption_navigation.js";
 export {isMultiBlockKindRange,rangeBlockKindTargets} from "./dist/browser/range_block_kind.js";
 export {crossParentListSteps} from "./dist/browser/range_list_kind.js";
@@ -46,6 +46,8 @@ export {mountRichTextDragPort,resolveRichTextDrop,isRichMultiBlockTextDrop,richT
 export {compileInlineFormatRecipes,createInlineFormatRenderManifest,resolveInlineFormatRenderAttributes,canonicalLanguageTagV1,isCanonicalLanguageTagV1,isImageLinkHrefV1,canonicalImageLinkHrefV1,imageLinkRenderAttributesV1,isImageLinkHrefV2,canonicalImageLinkHrefV2,imageLinkRenderAttributesV2,canonicalSafeLinkHrefV2,isContactHrefV2} from "@breditor/browser/presentation";
 export {imageLinkOf,wrapImageLink,richImageHrefProperty,richImageLinkNewWindowProperty} from "./dist/browser/image_link.js";
 export {richTextLanguageFormat,richTextLanguageTagProperty,richTextLanguageRecipeV4,textLanguageOf} from "./dist/browser/text_language.js";
+export {richLayoutTableStyles,richLayoutTableRoleCode,richTableNestingLimit,encodeTableRoleIntent,parseTableRoleState} from "./dist/browser/layout_table.js";
+export {richCellPresentationFields,richTablePresentationFields,presentationToken,presentationAttributes,presentationDeclarations,presentationCss,captionAbove,richTablePresentationStyles,richPresentationPalette,richPresentationPaletteLight,richPresentationPaletteDark,encodeCellPresentationIntent,encodeTablePresentationIntent,parseTablePresentationState} from "./dist/browser/table_presentation.js";
 export {richTextDirectionFormat,richTextDirectionProperty,richTextDirectionRecipeV6,textDirectionOf,textDirectionControl} from "./dist/browser/text_direction.js";
 export {resolveRichUi,defaultRichUi,richUiStringsEn,richChromeIsRtl} from "./dist/browser/ui_locale.js";
 export {richUiError,richUiPanelStringsEn,richUiNoticeCodes} from "./dist/browser/ui_locale.js";

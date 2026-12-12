@@ -211,7 +211,12 @@ Export writes what V4 stores:
   HTML has no `vertical-align`, so other HTML renderers show the browser default
   (middle) where Breditor shows top.
 
-### V5 candidate (not started; a decision for the owner)
+### V5 candidate (built as rich language V6 slice 4)
+
+This design shipped in rich language V6 instead of a separate V5 slice, with
+padding and table-level presentation added; see
+[RICH_LANGUAGE_V6.md §4](RICH_LANGUAGE_V6.md#4-table-and-cell-presentation)
+for what was implemented and where it differs. The original design follows.
 
 V5 = V4 + this slice (plus any other V5 slices, for example in
 [LIST_STRUCTURE.md](LIST_STRUCTURE.md)), with its own bootstrap format,
@@ -391,9 +396,17 @@ data by fingerprint.
 
 ## Nested-table policy
 
-Nested tables are **intentionally unsupported** in the admitted rich grammar.
-This is a deliberate product boundary, not an accidental omission. The rules
-below describe what happens today, and they are tested.
+Rich language V6 admits nested tables (slice 5,
+[RICH_LANGUAGE_V6.md §5](RICH_LANGUAGE_V6.md#5-layout-and-nested-tables)): a
+table cell may hold a table, two tables deep, and a V6 owner with
+`supportsLayoutTables()` imports nested HTML tables and nests DOCX `w:tbl` in
+`w:tc` (a third level is refused in HTML and flattened in DOCX). The rules
+below are the policy for V1–V5 owners, which is unchanged, and for anything
+deeper than the V6 bound.
+
+In V1–V5 nested tables are **intentionally unsupported** in the admitted rich
+grammar. This is a deliberate product boundary, not an accidental omission. The
+rules below describe what happens, and they are tested.
 
 1. **Grammar.** A `breditor/table` may not contain another `breditor/table` at
    any depth. Intermediate cell content such as quotes, list items or task

@@ -7,6 +7,8 @@ import {createFootnoteMarker,createFootnotesSection,groupFootnoteRuns,hasFootnot
 import {createRubyElement,groupRubyRuns} from "./ruby.js";
 import {applyBlockLayout} from "./block_layout_presentation.js";
 import {applyListNumbering,bulletStyleOf,explicitBulletListMarker,isListContainer,listItemValueOf} from "./list_numbering_presentation.js";
+import {captionAbove,presentationAttributes} from "./table_presentation.js";
+import {richLayoutTableRoleCode} from "./layout_table.js";
 import {legalListAttribute,legalListMarkerAttribute,legalListMarkers} from "./list_structure.js";
 import {wrapImageLink} from "./image_link.js";
 import {createMentionChip,groupMentionRuns} from "./mention.js";
@@ -362,6 +364,11 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
  };
  const table=(node:ElementNode):HTMLElement=>{
   const element=document.createElement("table"),tableId=String(property(node,"table-id"));element.dataset["richBlock"]=id(node);element.dataset["richTable"]=tableId;
+  // V6 slice 4: closed presentation tokens as data attributes, styled by `richTablePresentationStyles`.
+  for(const [name,token] of presentationAttributes(node.properties,false))element.setAttribute(name,token);
+  // V6 slice 5: a layout table is presentational for assistive technology.
+  const layout=property(node,"table-role")===richLayoutTableRoleCode;
+  if(layout){element.setAttribute("role","presentation");element.dataset["richTableRole"]="layout";}
   const geometry=value.view.tables.find(table=>table.id===tableId);
   if(!geometry||geometry.hidden){const placeholder=document.createElement("div");placeholder.contentEditable="false";placeholder.dataset["selectNode"]=id(node);placeholder.textContent="Hidden table — select to restore axes or remove";return placeholder;}
   const bodies=new Map<string,ElementNode>();
@@ -369,7 +376,7 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   // V4 caption: the table's trailing paragraph. HTML requires <caption> as the table's
   // first child; `caption-side:bottom` shows it after the rows, matching document/reading order.
   const captionNode=node.children[node.children.length-1];
-  if(captionNode?.kind==="element"&&captionNode.type==="breditor/paragraph"){const caption=document.createElement("caption");caption.dataset["richTableCaption"]=tableId;caption.style.captionSide="bottom";caption.append(flow(captionNode));element.append(caption);}
+  if(captionNode?.kind==="element"&&captionNode.type==="breditor/paragraph"){const caption=document.createElement("caption");caption.dataset["richTableCaption"]=tableId;caption.style.captionSide=captionAbove(node.properties)?"top":"bottom";caption.append(flow(captionNode));element.append(caption);}
   const cols=document.createElement("colgroup");for(const column of geometry.columns){const col=document.createElement("col");col.style.width=`${column.width}px`;cols.append(col);}element.append(cols);
   const cells=new Map(geometry.cells.map(cell=>[cellKey(cell.base),cell] as const));
   // Leading header rows form a <thead> so paged media repeats them on every printed page, exactly as the
@@ -393,6 +400,7 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
    for(const column of geometry.columns){const key=cellKey({table:tableId,row,column:column.id}),cell=cells.get(key);
     if(!cell||cell.master.table!==tableId||cell.master.row!==row||cell.master.column!==column.id)continue;
     const base=bodies.get(key),td=document.createElement(property(base??node,"header")===true?"th":"td");td.rowSpan=cell.rowSpan;td.colSpan=cell.columnSpan;td.dataset["richCell"]=key;
+    if(base)for(const [name,token] of presentationAttributes(base.properties,true))td.setAttribute(name,token);
     const pick=document.createElement("button");pick.type="button";pick.contentEditable="false";pick.dataset["selectCell"]=JSON.stringify(cell.base);pick.textContent="Select cell";td.append(pick);
     for(const source of cell.sources){const original=bodies.get(cellKey(source));if(!original)continue;const partition=document.createElement("div");partition.dataset["sourceCell"]=JSON.stringify(source);for(const child of original.children)partition.append(flow(child));td.append(partition);}
     tr.append(td);
@@ -403,9 +411,9 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   controls.dataset["richTableScrollControls"]="";
   controls.contentEditable="false";
   viewport.dataset["richTableScroll"]=tableId;
-  viewport.setAttribute("role","region");
+  // A layout table's scroll viewport is not announced as a table region.
   const ui=chrome(),number=++tableNumber;
-  viewport.setAttribute("aria-label",ui.text("tableScrollRegion",{number}));
+  if(!layout){viewport.setAttribute("role","region");viewport.setAttribute("aria-label",ui.text("tableScrollRegion",{number}));}
   element.style.minInlineSize=`${geometry.columns.reduce((width,column)=>width+column.width,0)}px`;
   for(const [direction,icon,delta] of [["left","←",-72],["right","→",72]] as const){
    const button=document.createElement("button");

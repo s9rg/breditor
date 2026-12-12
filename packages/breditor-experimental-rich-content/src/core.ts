@@ -223,6 +223,14 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   supportsEditableRanges?():boolean;
   /** Rich V6 inline bookmarks (`breditor/bookmark-anchor`, `setBookmarkAnchor`); an older owner may omit it. */
   supportsInlineBookmarks?():boolean;
+  /** Rich V6 table and cell presentation (`setTableCellPresentation`, `setTablePresentation`); an older owner may omit it. */
+  supportsTablePresentation?():boolean;
+  /** Rich V6 layout and nested tables (`setTableRole`, a table inside a table cell); an older owner may omit it. */
+  supportsLayoutTables?():boolean;
+  /** Rich V6: the native role of the covered table, or `null` when none is covered. */
+  tableRoleState?():import("./layout_table.js").RichTableRole|null;
+  /** Rich V6: native presentation state under the current selection (controls read mixed values from it). */
+  tablePresentationState?():import("./table_presentation.js").RichTablePresentationState;
   /** Rich V6 skip-level list items (`indentListItems` with `skipItem`); an older owner may omit it. */
   supportsSkipItems?():boolean;
   /** Rich V6 document title (`setDocumentTitle`, `enterDocumentBody`, `pasteDocumentTitle`); an older owner may omit it. */

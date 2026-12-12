@@ -1,10 +1,10 @@
 import {sharedPasteDocumentTitle} from "./structure_v4.js";
 import {createRichStyleElement,isStructuralRichLanguage,richMentionScopedDisplayStyles,createDocumentSourceHost} from "@breditor/experimental-rich-content/rendering";
 import type {RichDocumentSourceHost} from "@breditor/experimental-rich-content";
-import {id,text,sourceCell,render,requireRenderOptions,paintSelection,refreshAssets,readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,standardInlineStylesV1,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,richPageBreakStyles,richTableOfContentsStyles,richHtmlCommentStyles,richGeneralHtmlStyles,richEmbedStyles,richCustomBlockStyles,contentsTarget,contentsKey,richLegalListStyles,type RichModel,type RenderOptions} from "@breditor/experimental-rich-content/rendering";
+import {id,text,sourceCell,render,requireRenderOptions,paintSelection,refreshAssets,readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,standardInlineStylesV1,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,richPageBreakStyles,richTableOfContentsStyles,richHtmlCommentStyles,richGeneralHtmlStyles,richEmbedStyles,richCustomBlockStyles,contentsTarget,contentsKey,richLegalListStyles,richTablePresentationStyles,richLayoutTableStyles,type RichModel,type RenderOptions} from "@breditor/experimental-rich-content/rendering";
 import {SharedRichEditor,SharedEditorError} from "./core.js";
 import {admitStandardInlineClipboard,applyStandardInlineValuePolicyToSharedDispatch,createStandardInlineValuePolicyV1,standardInlineCarriedValues,type StandardInlineValueNotice,type StandardInlineValuePolicyV1} from "@breditor/experimental-rich-content";
-import {bold,boundaryDelete,caret,cellBlock,enter,positionAfter,removeSelection,type ActionContext,type SharedToolbarControl} from "./actions.js";
+import {bold,boundaryDelete,caret,cellBlock,enter,paragraph,positionAfter,removeSelection,type ActionContext,type SharedToolbarControl} from "./actions.js";
 import {defaultSharedToolbarFor,moveSharedToolbarFor,sharedListTab,sharedListTabApplies} from "./toolbar.js";
 import type {SharedDispatch,SharedPublication,RichSelection,Navigation,SharedSelectionPolicy,SharedEditorView,SharedDocumentSelection} from "./types.js";
 import {sharedPresentationModel} from "./document_presentation.js";
@@ -12,8 +12,8 @@ import {requireSharedDocumentBrowserCore} from "./document_core.js";
 import {sharedDocumentSelectionStyles} from "./document_selection_styles.js";
 import type {RichClipboardTextProjection} from "./types.js";
 import {sharedTaskTab} from "./task_actions_v2.js";
-import {flowEdgeEligible,selectedFlowAtom} from "@breditor/experimental-rich-content/rendering";
-import {atomArrowPlan,atomKeyCommands,crossedBlock,caretProbe,captionArrowCommands,selectedAtomAnnouncement,type AtomArrowPlan} from "@breditor/experimental-rich-content/rendering";
+import {flowEdgeEligible,selectedFlowAtom,hiddenOnlyDocument,isHiddenTable} from "@breditor/experimental-rich-content/rendering";
+import {atomArrowPlan,atomKeyCommands,atomShiftVerticalPlan,shouldApplyDeferred,atomEditEntry,atomEditExit,caretProbe,captionArrowCommands,selectedAtomAnnouncement,type AtomArrowPlan} from "@breditor/experimental-rich-content/rendering";
 import {mountToolbarControl,toolbarControlStyles,isCurrentCaretTarget,revealCaretAfterInput,type RichControlView} from "@breditor/experimental-rich-content/rendering";
 import {planRichToolbarLayout,arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles,type RichToolbarLayout,type RichToolbarLayoutState,type RichToolbarLayoutView} from "@breditor/experimental-rich-content/rendering";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "@breditor/experimental-rich-content/rendering";
@@ -65,6 +65,8 @@ export interface SharedDomOptions<P extends SharedSelectionPolicy="original"> ex
  /** Delivered once per accepted automatic conversion, after `onInterchange`. */
  onMarkdownPaste?:(event:RichMarkdownPasteEvent)=>void;
  onFiles?:(files:readonly File[],position:{parent:string|null;before:string|null},revision:string)=>void|Promise<void>;
+ /** One OS image file while a whole image is selected: replace that image's asset (`replaceSharedImageFile`); absent, it is inserted after it through `onFiles`. */
+ onImageFile?:(file:File,block:string,revision:string)=>void|Promise<void>;
  /** Document-aware asset replacement retains this guard and submits one native rich paste. */
  onDocumentFiles?:(files:readonly File[],revision:string)=>void|Promise<void>;
  /**
@@ -131,7 +133,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   admitRichControlShortcuts(admitted);
   const layout=options.toolbarLayout===undefined?undefined:planRichToolbarLayout(options.toolbarLayout,[...seen]);
   if(options.toolbarContainer!==undefined)checkRichToolbarContainer(options.toolbarContainer,root);
-  const d=root.ownerDocument,style=createRichStyleElement(d,styles+standardInlineStylesV1+toolbarControlStyles+(structuralBlockStylesV2+richTableOfContentsStyles+richHtmlCommentStyles+richGeneralHtmlStyles+richEmbedStyles+richCustomBlockStyles+richPageBreakStyles+richLegalListStyles).replaceAll("[data-breditor-rich]","[data-breditor-shared]")+(options.scrollableTables?richTableScrollStyles:"")+(this.#document?sharedDocumentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorShared"]="";
+  const d=root.ownerDocument,style=createRichStyleElement(d,styles+standardInlineStylesV1+toolbarControlStyles+(structuralBlockStylesV2+richTableOfContentsStyles+richHtmlCommentStyles+richGeneralHtmlStyles+richEmbedStyles+richCustomBlockStyles+richPageBreakStyles+richLegalListStyles+richTablePresentationStyles+richLayoutTableStyles).replaceAll("[data-breditor-rich]","[data-breditor-shared]")+(options.scrollableTables?richTableScrollStyles:"")+(this.#document?sharedDocumentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorShared"]="";
   this.surface=d.createElement("div");this.surface.contentEditable="true";this.surface.className="breditor-shared-surface";this.surface.setAttribute("role","textbox");this.surface.setAttribute("aria-multiline","true");this.surface.setAttribute("aria-label",options.label??ui.text("sharedEditorLabel"));
   this.toolbar=d.createElement("div");this.toolbar.className="breditor-shared-toolbar";this.toolbar.setAttribute("role","toolbar");this.toolbar.setAttribute("aria-label",ui.text("sharedToolbarLabel"));
   // A host that supplies no controls gets no toolbar: an empty labelled toolbar is announced but has nothing to reach.
@@ -391,10 +393,19 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   }
   if(c.model.view.rangeEditing==="general-v1")c.core.replaceGeneralRangePlainText(selection,"",c.allocate("range"),c.revision);else c.core.replace(selection,"",c.revision);
  }
+ /** A document of hidden tables only, while writable and not composing: see `hiddenOnlyDocument`. */
+ #hiddenOnly():boolean{return !this.#composition&&this.#options.core.view().readOnly!==true&&this.#model.view.selection?.kind!=="document"&&hiddenOnlyDocument(this.#model);}
+ /** Insert one recovery paragraph (holding `value`) at the document end and put the caret at its end (one Undo step). */
+ #recoverHiddenOnly(value=""):void{this.#attempt(()=>{this.#sync();if(!hiddenOnlyDocument(this.#model))return;this.#perform(c=>{
+  const block=c.allocate("p");c.core.dispatch({commands:[{kind:"insert_blocks",data:{parent:null,before:null,nodes:[paragraph(block,value)]}}]},c.revision);
+  const caret={block,offset:String(value.length),affinity:"before" as const};c.core.select({kind:"text",anchor:caret,focus:caret},c.core.view().revision);});});}
  #pick(event:MouseEvent):void{const target=event.target as Element,cell=target.closest<HTMLElement>("[data-select-cell]"),node=target.closest<HTMLElement>("[data-select-node]"),figure=target.closest<HTMLElement>("[data-rich-image]");
   this.#boundary();
   if(target.closest("input[data-task-check]"))return;
   if(cell){event.preventDefault();const focus=JSON.parse(cell.dataset["selectCell"]!) as Extract<RichSelection,{kind:"grid"}>["focus"],prior=this.#model.view.selection,anchor=event.shiftKey&&prior?.kind==="grid"&&prior.anchor.table===focus.table?prior.anchor:focus;this.#attempt(()=>this.select({kind:"grid",anchor,focus}));}
+  else if(node&&this.#hiddenOnly()){event.preventDefault();this.#recoverHiddenOnly();}
+  // Rust never selects a hidden table; its placeholder is inert while other text remains reachable.
+  else if(node&&isHiddenTable(this.#model,node.dataset["selectNode"]??"")){event.preventDefault();}
   else if(node||(figure&&!target.closest("[data-rich-text]"))){event.preventDefault();const block=node?.dataset["selectNode"]??figure?.dataset["richBlock"];if(block)this.#attempt(()=>this.select({kind:"node",block}));}else this.#logical=false;
  }
  #taskCheck(event:MouseEvent):void{
@@ -443,7 +454,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   this.surface.ownerDocument.defaultView?.clearTimeout(pending.timer);
   try{
    if(this.#disposed||this.#busy||this.#composition)return;
-   this.#attempt(()=>{if(pending.revision===this.#model.view.revision&&crossedBlock(pending.plan.probe!))this.#applyArrowPlan(pending.plan);else this.#sync();});
+   this.#attempt(()=>{if(pending.revision===this.#model.view.revision&&shouldApplyDeferred(pending.plan))this.#applyArrowPlan(pending.plan);else this.#sync();});
   }finally{pending.release();}
  }
  /** Reveal the admitted destination after rendering, in its own scroll container. */
@@ -501,9 +512,21 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   }
   // Atom blocks: the same routing as the local coordinator; Rust plans every destination.
   // Home/End/PageUp/PageDown on a selected atom and Shift+Left/Right across one (atomKeyCommands).
-  if(!mod&&!event.altKey&&(event.shiftKey?event.key==="ArrowLeft"||event.key==="ArrowRight":["Home","End","PageUp","PageDown"].includes(event.key))&&isStructuralRichLanguage(this.#options.core.richLanguageVersion())&&this.#options.core.supportsFlowNavigation()){
+  if(!mod&&!event.altKey&&(event.shiftKey?["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(event.key):["Home","End","PageUp","PageDown"].includes(event.key))&&isStructuralRichLanguage(this.#options.core.richLanguageVersion())&&this.#options.core.supportsFlowNavigation()){
    this.#attempt(()=>{this.#sync();const commands=atomKeyCommands(this.surface,this.#model as never,event.key,event.shiftKey);if(!commands)return;event.preventDefault();this.#applyArrowPlan({commands});});
    if(event.defaultPrevented)return;
+  }
+  // F2 enters a selected image's caption or table's cells; Escape there selects the image or table again.
+  if(!mod&&!event.altKey&&!event.shiftKey&&(event.key==="F2"||event.key==="Escape")&&!event.defaultPrevented&&isStructuralRichLanguage(this.#options.core.richLanguageVersion())&&this.#options.core.supportsFlowNavigation()){
+   this.#attempt(()=>{this.#sync();
+    const entry=event.key==="F2"?atomEditEntry(this.#model as never):null,commands=entry?entry.commands:event.key==="Escape"?atomEditExit(this.#model as never):null;if(!commands)return;
+    event.preventDefault();this.#applyArrowPlan({commands});
+    if(entry)this.status.textContent=this.#ui.text(entry.kind==="caption"?"atomEditCaption":"atomEditCell");});
+   if(event.defaultPrevented)return;
+  }
+  // Shift+Up/Down across an adjacent image/rule/page break in a general-range editor (atomShiftVerticalPlan).
+  if(!mod&&!event.altKey&&event.shiftKey&&(event.key==="ArrowUp"||event.key==="ArrowDown")&&isStructuralRichLanguage(this.#options.core.richLanguageVersion())&&this.#options.core.supportsFlowNavigation()){
+   this.#attempt(()=>{this.#sync();const plan=atomShiftVerticalPlan(this.surface,this.#model as never,event.key);if(plan)this.#deferVertical(plan);});
   }
   if(!mod&&!event.altKey&&!event.shiftKey&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)&&isStructuralRichLanguage(this.#options.core.richLanguageVersion())&&this.#options.core.supportsFlowNavigation()){
    let deferred=false;
@@ -528,6 +551,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
     // Letting the browser PageDown default run would move/collapse the range.
     event.preventDefault();this.#attempt(()=>{this.#sync();const movement=event.key==="PageUp"?"before":"after";if(flowEdgeEligible(this.#model,movement))this.#perform(c=>{c.core.navigateFlow(movement,c.revision);});});return;
    }
+   if(!mod&&!event.altKey&&(event.key==="Enter"||[...event.key].length===1)&&this.#hiddenOnly()){event.preventDefault();this.#recoverHiddenOnly(event.key==="Enter"?"":event.key);return;}
    if(event.key==="Enter"&&!mod&&!event.altKey){this.#attempt(()=>{this.#sync();if(selectedFlowAtom(this.#model)){event.preventDefault();this.#perform(c=>{c.core.insertParagraphAdjacent(c.allocate("p"),event.shiftKey?"before":"after",c.revision);});}});if(event.defaultPrevented)return;}
   }
   // Independent of toolbar composition; never turn a selected range into code loss.
@@ -595,7 +619,10 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  #pasteTransfer(transfer:DataTransfer,mode:Parameters<typeof readClipboardInput>[3]="default"):void{
   const foreign=mode!=="literal"&&this.#interchange&&transfer.types.some(t=>["application/x-breditor-rich+json","text/html","text/markdown"].includes(t)),files=[...transfer.files];
   // The literal escape pastes text whenever text/plain exists; only a text-free clipboard may carry files.
-  if(files.length&&!foreign&&!(mode==="literal"&&transfer.types.includes("text/plain"))){this.#files(files);return;}
+  // A single OS image over a selected image replaces it even when the clipboard also carries HTML (a browser's
+  // "Copy image" writes both); the HTML would only describe the same picture by URL.
+  if(files.length===1&&files[0]!.type.startsWith("image/")&&mode!=="literal"&&this.#options.onImageFile&&this.#imageSelected()){this.#files(files,true);return;}
+  if(files.length&&!foreign&&!(mode==="literal"&&transfer.types.includes("text/plain"))){this.#files(files,true);return;}
   this.#pasteInput(grid=>readClipboardInput(transfer,this.#interchange,grid,mode));
  }
  /** Write the exact Copy flavors of the current selection (Copy, Cut and native drags); null when it has none. */
@@ -640,7 +667,8 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   if(destination){if(display&&!this.#interchange)this.#pasteLoss(destination);else try{this.#options.onPasteLoss?.(destination);}catch(error){this.#report(error);}}
  }
  #pasteLoss(report:RichClipboardTextProjection):void{this.status.textContent=this.#ui.text("pasteLoss",clipboardProjectionText(report,this.#ui));try{this.#options.onPasteLoss?.(report);}catch(error){this.#report(error);}}
- #files(files:readonly File[]):void{if(this.#options.core.view().readOnly===true)return;this.#boundary();this.#attempt(()=>{this.#sync();if(this.#model.view.selection?.kind==="document"){if(!this.#options.onDocumentFiles)throw Error("Whole-document image replacement requires a document-aware asset host");void Promise.resolve(this.#options.onDocumentFiles(files,this.#model.view.revision)).catch(error=>this.#report(error));return;}if(!this.#options.onFiles)throw Error("Image files require an asset host");const position=positionAfter(this.#context()),revision=this.#model.view.revision;void Promise.resolve(this.#options.onFiles(files,position,revision)).catch(error=>this.#report(error));});}
+ #imageSelected():boolean{const selection=this.#model.view.selection;return selection?.kind==="node"&&this.#model.nodes.get(selection.block)?.type==="breditor/image";}
+ #files(files:readonly File[],paste=false):void{if(this.#options.core.view().readOnly===true)return;this.#boundary();this.#attempt(()=>{this.#sync();if(this.#model.view.selection?.kind==="document"){if(!this.#options.onDocumentFiles)throw Error("Whole-document image replacement requires a document-aware asset host");void Promise.resolve(this.#options.onDocumentFiles(files,this.#model.view.revision)).catch(error=>this.#report(error));return;}const selection=this.#model.view.selection,image=paste&&files.length===1&&files[0]!.type.startsWith("image/")&&selection?.kind==="node"&&this.#model.nodes.get(selection.block)?.type==="breditor/image"?selection.block:undefined;if(image&&this.#options.onImageFile){void Promise.resolve(this.#options.onImageFile(files[0]!,image,this.#model.view.revision)).catch(error=>this.#report(error));return;}if(!this.#options.onFiles)throw Error("Image files require an asset host");const position=positionAfter(this.#context()),revision=this.#model.view.revision;void Promise.resolve(this.#options.onFiles(files,position,revision)).catch(error=>this.#report(error));});}
  #replaceDocumentInput(c:ActionContext<P>,text:string,typing:boolean):void{const core=this.#documentOwner(),paragraph=c.allocate("p");if(typing&&c.model.view.historyGrouping==="typing-v1")core.replaceDocumentTypingText(paragraph,text,this.#clock(),c.revision);else core.replaceDocumentPlainText(paragraph,text,c.revision);}
  #startComposition():void{if(this.#composition||this.#model.view.readOnly===true)return;this.#boundary();this.#attempt(()=>{if(this.#model.view.readOnly===true)return;this.#sync();const s=this.#model.view.selection;if(s?.kind==="document"&&this.#document){this.#composition={document:true,revision:this.#model.view.revision,release:this.#options.core.holdRemotes()};return;}if(s?.kind!=="text")return;const cross=s.anchor.block!==s.focus.block;if(cross&&this.#model.view.rangeEditing!=="general-v1")return;const n=this.#model.nodes.get(s.focus.block);if(n)this.#composition={block:id(n),original:text(n),revision:this.#model.view.revision,release:this.#options.core.holdRemotes(),...(cross?{target:structuredClone(s)}:{})};});this.#notifySearch();}
  #finishComposition(composition:Composition,pending:Work<P>[],force:boolean):void{try{for(const work of pending)this.#attempt(()=>{try{this.#perform(work.run,work.focus,work.revision,work.boundary,work.accepted,work.completion);}catch(error){work.completion?.reject(error);throw error;}});this.#refresh(false,force);}finally{composition.release();this.#notifySearch();}}
