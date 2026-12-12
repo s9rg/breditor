@@ -1,0 +1,339 @@
+{
+ "format": "breditor/font-color-producer-check",
+ "formatVersion": 1,
+ "date": "2026-12-12",
+ "tools": {
+  "libreoffice": "LibreOffice 26.8.3.1 082986e0cae7a351ff1aec9515dba3c453aec5c0",
+  "textutil": "/usr/bin/textutil (macOS 26.6.2)"
+ },
+ "fixture": 17,
+ "trips": {
+  "breditor-self-docx": {
+   "counts": {
+    "exact": 19,
+    "documented": 1
+   },
+   "differences": [
+    {
+     "label": "Family mono",
+     "property": "font-family",
+     "expected": 4,
+     "actual": null,
+     "verdict": "documented",
+     "reason": "DOCX writes the monospace family and inline code as Courier New; DOCX import reads Courier New as inline code (docs/DOCUMENT_CONVERSION.md)."
+    }
+   ]
+  },
+  "breditor-self-html": {
+   "counts": {
+    "exact": 20
+   },
+   "differences": []
+  },
+  "libreoffice-docx-to-docx": {
+   "counts": {
+    "exact": 19,
+    "documented": 1
+   },
+   "differences": [
+    {
+     "label": "Family mono",
+     "property": "font-family",
+     "expected": 4,
+     "actual": null,
+     "verdict": "documented",
+     "reason": "DOCX writes the monospace family and inline code as Courier New; DOCX import reads Courier New as inline code (docs/DOCUMENT_CONVERSION.md)."
+    }
+   ]
+  },
+  "libreoffice-odt-to-docx": {
+   "counts": {
+    "exact": 18,
+    "documented": 2
+   },
+   "differences": [
+    {
+     "label": "Family mono",
+     "property": "font-family",
+     "expected": 4,
+     "actual": null,
+     "verdict": "documented",
+     "reason": "DOCX writes the monospace family and inline code as Courier New; DOCX import reads Courier New as inline code (docs/DOCUMENT_CONVERSION.md)."
+    },
+    {
+     "label": "Size 16",
+     "property": "text-size",
+     "expected": 16,
+     "actual": null,
+     "verdict": "documented",
+     "reason": "LibreOffice writes 12 pt (16 px) as the document default size, so the run is unformatted and renders at the editor's 16 px default."
+    }
+   ]
+  },
+  "libreoffice-html-to-html": {
+   "counts": {
+    "exact": 16,
+    "rounded": 1,
+    "documented": 3
+   },
+   "differences": [
+    {
+     "label": "Size 21",
+     "property": "text-size",
+     "expected": 21,
+     "actual": 20,
+     "verdict": "rounded"
+    },
+    {
+     "label": "Background yellow",
+     "property": "background-color",
+     "expected": "#fef08a",
+     "actual": null,
+     "verdict": "documented",
+     "reason": "LibreOffice's HTML import ignores the background of Breditor's semantic <mark> (it keeps a <span> background); the DOCX and ODT trips keep the highlight."
+    },
+    {
+     "label": "Background green",
+     "property": "background-color",
+     "expected": "#bbf7d0",
+     "actual": null,
+     "verdict": "documented",
+     "reason": "LibreOffice's HTML import ignores the background of Breditor's semantic <mark> (it keeps a <span> background); the DOCX and ODT trips keep the highlight."
+    },
+    {
+     "label": "Combined serif 24 blue on yellow",
+     "property": "background-color",
+     "expected": "#fef08a",
+     "actual": null,
+     "verdict": "documented",
+     "reason": "LibreOffice's HTML import ignores the background of Breditor's semantic <mark> (it keeps a <span> background); the DOCX and ODT trips keep the highlight."
+    }
+   ]
+  },
+  "cocoa-html-rtf-html": {
+   "counts": {
+    "documented": 8,
+    "added": 21,
+    "exact": 12
+   },
+   "differences": [
+    {
+     "label": "Family system",
+     "property": "font-family",
+     "expected": 1,
+     "actual": 2,
+     "verdict": "documented",
+     "reason": "Cocoa writes system-ui as 'Helvetica Neue', which approximates the sans-serif preset."
+    },
+    {
+     "label": "Family system",
+     "property": "text-size",
+     "expected": null,
+     "actual": 12,
+     "verdict": "added"
+    },
+    {
+     "label": "Family sans",
+     "property": "text-size",
+     "expected": null,
+     "actual": 12,
+     "verdict": "added"
+    },
+    {
+     "label": "Family serif",
+     "property": "text-size",
+     "expected": null,
+     "actual": 12,
+     "verdict": "added"
+    },
+    {
+     "label": "Family mono",
+     "property": "text-size",
+     "expected": null,
+     "actual": 13,
+     "verdict": "added"
+    },
+    {
+     "label": "Size 8",
+     "property": "font-family",
+     "expected": null,
+     "actual": 3,
+     "verdict": "added"
+    },
+    {
+     "label": "Size 12",
+     "property": "font-family",
+     "expected": null,
+     "actual": 3,
+     "verdict": "added"
+    },
+    {
+     "label": "Size 15",
+     "property": "font-family",
+     "expected": null,
+     "actual": 3,
+     "verdict": "added"
+    },
+    {
+     "label": "Size 16",
+     "property": "font-family",
+     "expected": null,
+     "actual": 3,
+     "verdict": "added"
+    },
+    {
+     "label": "Size 21",
+     "property": "font-family",
+     "expected": null,
+     "actual": 3,
+     "verdict": "added"
+    },
+    {
+     "label": "Size 36",
+     "property": "font-family",
+     "expected": null,
+     "actual": 3,
+     "verdict": "added"
+    },
+    {
+     "label": "Size 96",
+     "property": "font-family",
+     "expected": null,
+     "actual": 3,
+     "verdict": "added"
+    },
+    {
+     "label": "Color red",
+     "property": "text-color",
+     "expected": "#d92d20",
+     "actual": "#cd1719",
+     "verdict": "documented",
+     "reason": "Cocoa keeps the exact sRGB colour in its RTF (\\cssrgb) but its HTML writer converts it to device RGB (each channel within 32)."
+    },
+    {
+     "label": "Color red",
+     "property": "font-family",
+     "expected": null,
+     "actual": 3,
+     "verdict": "added"
+    },
+    {
+     "label": "Color red",
+     "property": "text-size",
+     "expected": null,
+     "actual": 12,
+     "verdict": "added"
+    },
+    {
+     "label": "Color blue",
+     "property": "text-color",
+     "expected": "#175cd3",
+     "actual": "#1443c9",
+     "verdict": "documented",
+     "reason": "Cocoa keeps the exact sRGB colour in its RTF (\\cssrgb) but its HTML writer converts it to device RGB (each channel within 32)."
+    },
+    {
+     "label": "Color blue",
+     "property": "font-family",
+     "expected": null,
+     "actual": 3,
+     "verdict": "added"
+    },
+    {
+     "label": "Color blue",
+     "property": "text-size",
+     "expected": null,
+     "actual": 12,
+     "verdict": "added"
+    },
+    {
+     "label": "Color near black",
+     "property": "text-color",
+     "expected": "#1f2933",
+     "actual": "#181f26",
+     "verdict": "documented",
+     "reason": "Cocoa keeps the exact sRGB colour in its RTF (\\cssrgb) but its HTML writer converts it to device RGB (each channel within 32)."
+    },
+    {
+     "label": "Color near black",
+     "property": "font-family",
+     "expected": null,
+     "actual": 3,
+     "verdict": "added"
+    },
+    {
+     "label": "Color near black",
+     "property": "text-size",
+     "expected": null,
+     "actual": 12,
+     "verdict": "added"
+    },
+    {
+     "label": "Background yellow",
+     "property": "background-color",
+     "expected": "#fef08a",
+     "actual": "#fdef78",
+     "verdict": "documented",
+     "reason": "Cocoa keeps the exact sRGB colour in its RTF (\\cssrgb) but its HTML writer converts it to device RGB (each channel within 32)."
+    },
+    {
+     "label": "Background yellow",
+     "property": "font-family",
+     "expected": null,
+     "actual": 3,
+     "verdict": "added"
+    },
+    {
+     "label": "Background yellow",
+     "property": "text-size",
+     "expected": null,
+     "actual": 12,
+     "verdict": "added"
+    },
+    {
+     "label": "Background green",
+     "property": "background-color",
+     "expected": "#bbf7d0",
+     "actual": "#aff8c5",
+     "verdict": "documented",
+     "reason": "Cocoa keeps the exact sRGB colour in its RTF (\\cssrgb) but its HTML writer converts it to device RGB (each channel within 32)."
+    },
+    {
+     "label": "Background green",
+     "property": "font-family",
+     "expected": null,
+     "actual": 3,
+     "verdict": "added"
+    },
+    {
+     "label": "Background green",
+     "property": "text-size",
+     "expected": null,
+     "actual": 12,
+     "verdict": "added"
+    },
+    {
+     "label": "Combined serif 24 blue on yellow",
+     "property": "text-color",
+     "expected": "#175cd3",
+     "actual": "#1443c9",
+     "verdict": "documented",
+     "reason": "Cocoa keeps the exact sRGB colour in its RTF (\\cssrgb) but its HTML writer converts it to device RGB (each channel within 32)."
+    },
+    {
+     "label": "Combined serif 24 blue on yellow",
+     "property": "background-color",
+     "expected": "#fef08a",
+     "actual": "#fdef78",
+     "verdict": "documented",
+     "reason": "Cocoa keeps the exact sRGB colour in its RTF (\\cssrgb) but its HTML writer converts it to device RGB (each channel within 32)."
+    }
+   ]
+  }
+ },
+ "source": {
+  "branch": "claude/font-color-producers",
+  "note": "Interchange package built from this branch (legacy <font> hints and the shared font-name table)."
+ },
+ "script": "scripts/check-font-color-producers.mjs"
+}

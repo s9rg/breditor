@@ -4,6 +4,7 @@ import {Budget,boundedBytes} from "./budget.js";
 import {asciiLowercase,attribute,type HtmlElement} from "./html_tree.js";
 import {format,type Literal} from "./wire.js";
 import {safeUrl,type LinkPolicyVersion} from "./safe_url.js";
+import {fontNamePresets} from "./font_names.js";
 import {admitValue,cssColor,cssFontNames,cssPixels,matchFont,type InterchangeValuePolicy} from "./value_policy.js";
 export interface StyleState {formats:Map<string,Literal>;layout:Record<string,unknown>;whiteSpace:"normal"|"pre"|"pre-line"}
 export const initialStyle=():StyleState=>({formats:new Map(),layout:{},whiteSpace:"normal"});
@@ -85,9 +86,35 @@ export function declarationValues({property,value}:Declaration): Array<[string,s
   if(!parts.has("font-size")||!parts.has("font-family"))return unexpanded;
   return fontLonghands.map(([key,reset])=>[key,parts.get(key)?.join(" ")??reset]);
 }
+const legacyFontSizes=["x-small","small","medium","large","x-large","xx-large","xxx-large"] as const;
+const genericFamilies:ReadonlySet<string>=new Set(["serif","sans-serif","monospace","cursive","fantasy","system-ui","ui-serif","ui-sans-serif","ui-monospace","ui-rounded"]);
+/**
+ * The presentational hints of a legacy `<font>` element as CSS declarations: `color`, `face` (a comma-separated
+ * family list) and `size` (HTML's "rules for parsing a legacy font size": optional sign, digits, relative to 3,
+ * clamped to 1..7, mapped to the CSS keywords x-small..xxx-large). Inline `style` declarations override them.
+ */
+function legacyFontHints(node:HtmlElement):string {
+  if(node.tagName!=="font")return "";
+  const hints:string[]=[];
+  const color=attribute(node,"color")?.trim();
+  if(color)hints.push(`color:${/^[0-9a-f]{6}$/iu.test(color)?`#${color}`:color}`);
+  const face=attribute(node,"face");
+  if(face){
+    const names=face.split(",").map(name=>name.trim()).filter(Boolean)
+      .map(name=>{const lower=asciiLowercase(name)??name;return genericFamilies.has(lower)?lower:`"${name.replace(/["\\]/gu,"")}"`;});
+    if(names.length)hints.push(`font-family:${names.join(",")}`);
+  }
+  const size=/^[\t\n\f\r ]*([+-]?)([0-9]+)/u.exec(attribute(node,"size")??"");
+  if(size){
+    const digits=Math.min(Number(size[2]!.slice(0,3)),99),value=size[1]==="+"?3+digits:size[1]==="-"?3-digits:digits;
+    hints.push(`font-size:${legacyFontSizes[Math.min(Math.max(value,1),7)-1]}`);
+  }
+  return hints.join(";");
+}
 /** Parse CSS as inert data. Only individually recognized bounded values enter native literals. */
 export function declarations(node:HtmlElement,b:Budget,important?:Set<string>):Map<string,string> {
-  const raw=attribute(node,"style");if(!raw)return new Map();
+  const hints=legacyFontHints(node),style=attribute(node,"style");
+  const raw=hints&&style?`${hints};${style}`:hints||style;if(!raw)return new Map();
   // `htmlTree` already drops oversized style attributes; this guards trees built elsewhere.
   if(boundedBytes(raw,b.html.styleAttributeBytes)>b.html.styleAttributeBytes){b.truncated("styleAttributeBytes");return new Map();}
   const values=new Map<string,{value:string;important:boolean}>();
@@ -117,7 +144,7 @@ const cellVerticalAlign:ReadonlySet<string>=new Set(["top","middle","bottom","ba
 const olListStyles:ReadonlySet<string>=new Set(["lower-alpha","lower-latin","upper-alpha","upper-latin","lower-roman","upper-roman"]);
 const align:Readonly<Record<string,number>>={start:1,center:2,end:3,justify:4,left:5,right:6};
 const direction:Readonly<Record<string,number>>={ltr:1,rtl:2,auto:3};
-const fontPresets:Readonly<Record<string,number>>={"monospace":4,"courier new":4,courier:4,"system-ui":1,"-apple-system":1,blinkmacsystemfont:1,"sans-serif":2,arial:2,helvetica:2,calibri:2,serif:3,"times new roman":3,times:3,georgia:3};
+
 /**
  * The policy path of `color`, `background-color`, `font-size` and `font-family` (docs/FONT_AND_COLOR_POLICY.md).
  * Malformed values and disallowed syntaxes report `unsupported-style`; the policy then keeps, adjusts
@@ -139,7 +166,7 @@ function policyStyle(policy:InterchangeValuePolicy,name:string,value:string,b:Bu
     return {format:"text-size",properties:{"breditor-inline/pixels":size}};
   }
   const names=cssFontNames(value);if(names===null){loss("unsupported-style");return null;}
-  const matched=matchFont(policy,names),fallback=names.map(n=>fontPresets[n.toLowerCase()]).find(v=>typeof v==="number");
+  const matched=matchFont(policy,names),fallback=names.map(n=>fontNamePresets.get(n.toLowerCase())).find(v=>typeof v==="number");
   const candidate=matched?.family??fallback;if(candidate===undefined){loss("unsupported-style");return null;}
   const family=admitValue(policy,"font-family",candidate,loss);if(family===null)return null;
   if(family===candidate&&!matched?.first)loss("style-approximation");
@@ -272,8 +299,7 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
       }
       case "font-family":{
         const names=value.split(",").map(v=>v.trim().replace(/^['"]|['"]$/g,""));
-        const presets:Readonly<Record<string,number>>={"monospace":4,"courier new":4,courier:4,"system-ui":1,"-apple-system":1,blinkmacsystemfont:1,"sans-serif":2,arial:2,helvetica:2,calibri:2,serif:3,"times new roman":3,times:3,georgia:3};
-        const first=names[0]??"",family=names.map(v=>presets[v]).find(v=>typeof v==="number")??null;
+        const first=names[0]??"",family=names.map(v=>fontNamePresets.get(v.toLowerCase())).find(v=>typeof v==="number")??null;
         if(family){set("font-family",{"breditor-inline/family":family});if(!["system-ui","sans-serif","serif","monospace"].includes(first))b.loss("style-approximation");}else b.loss("unsupported-style");break;
       }
       case "white-space":if(["pre","pre-wrap","break-spaces"].includes(value)){state.whiteSpace="pre";if(value==="break-spaces")b.loss("style-approximation");}else if(value==="pre-line")state.whiteSpace="pre-line";else if(value==="normal"||value==="nowrap"){state.whiteSpace="normal";if(value==="nowrap")b.loss("style-approximation");}else b.loss("unsupported-style");break;

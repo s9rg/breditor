@@ -392,6 +392,8 @@ export class HtmlConversion {
     if(knownAttributes.has(name)||interpreted?.has(name))return true;
     // Interpreted (and reported as `table-cell-style` unless kept) by `styleFor`.
     if((name==="valign"||name==="bgcolor")&&tableStructure.has(node.tagName))return true;
+    // Legacy `<font color face size>` (LibreOffice's HTML writer, Gmail and other mail clients): read by `declarations`.
+    if(node.tagName==="font"&&(name==="color"||name==="face"||name==="size"))return true;
     if(this.#carrier.has(node)&&carrierAttributes.has(name))return true;
     // Namespace declarations (Office `xmlns:o`, Sheets `xmlns`) and `xml:lang` (same as `lang`) are syntax, not content.
     if(name==="xmlns"||name.startsWith("xmlns:")||name==="xml:lang")return true;
@@ -542,7 +544,7 @@ export class HtmlConversion {
         }
         if(!general){
           if(!inlineTags.has(node.tagName))this.b.loss("unsupported-element");
-          if(node.tagName==="small"||node.tagName==="big"||node.tagName==="font"||node.tagName==="abbr")this.b.loss("unsupported-style");
+          if(node.tagName==="small"||node.tagName==="big"||node.tagName==="abbr")this.b.loss("unsupported-style");
           if(approximatedInlineElements.has(node.tagName))this.b.loss("style-approximation");
         }
         // `<q>` renders quotation marks; they become text, alternating double and single by nesting

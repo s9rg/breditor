@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- HTML import reads the legacy `<font color face size>` element written by
+  LibreOffice and mail clients such as Gmail, and recognizes the same producer
+  font names as DOCX import (Helvetica Neue, Segoe UI, Aptos, Roboto, Liberation,
+  DejaVu, Menlo, Consolas and more). Imports that used these fonts now keep their
+  family instead of reporting `unsupported-style`. A new producer round-trip
+  check covers LibreOffice and Cocoa.
+  [Font and color policy](docs/FONT_AND_COLOR_POLICY.md#producer-interchange)
 - Task lists passed a reliability qualification: 930 of 930 browser runs of the
   task specs across Chromium, Firefox and WebKit, with no failures or flakes.
   [Record](docs/archive/qualification/2026-12-12-task-list-reliability.json)
