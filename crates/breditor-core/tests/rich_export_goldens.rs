@@ -8,7 +8,9 @@
 //! is stale). Every document must be admitted natively under its profile, and the Rust exporters
 //! must reproduce every result byte for byte from the canonical re-encoded Document JSON. Documents
 //! with images also carry `imagedHtml`/`imagedMarkdown`: the results under a fixed `exportImage`
-//! URL policy, reproduced through `export_rich_*_with_images` with the same policy.
+//! URL policy, reproduced through `export_rich_*_with_images` with the same policy. Documents with
+//! block equations also carry `numberedHtml`/`numberedMarkdown`: the results with
+//! `equationNumbers`, reproduced with [`RichExportOptions::equation_numbers`].
 #![cfg(feature = "experimental-rich-content")]
 use breditor_core::{
     codec::DocumentJsonCodecV2,
@@ -87,7 +89,7 @@ fn native_exporters_match_the_typescript_goldens_byte_for_byte() -> Result {
         .map(|p| Ok((p, schema(p)?)))
         .collect::<Result<_>>()?;
     let mut failures = String::new();
-    let (mut compared, mut fallbacks, mut imaged) = (0, 0, 0);
+    let (mut compared, mut fallbacks, mut imaged, mut numbered) = (0, 0, 0, 0);
     for case in cases {
         let name = case["name"].as_str().ok_or("name")?;
         let profile = case["profile"].as_str().ok_or("profile")?;
@@ -125,6 +127,12 @@ fn native_exporters_match_the_typescript_goldens_byte_for_byte() -> Result {
                 export_rich_markdown_with_images(&canonical, options, &image_url),
             ));
         }
+        if case.get("numberedHtml").is_some() {
+            numbered += 1;
+            let options = RichExportOptions { equation_numbers: true, ..options };
+            results.push(("numberedHtml", export_rich_html(&canonical, options)));
+            results.push(("numberedMarkdown", export_rich_markdown(&canonical, options)));
+        }
         for (format, result) in results {
             compared += 1;
             let actual = outcome(&result);
@@ -147,5 +155,6 @@ fn native_exporters_match_the_typescript_goldens_byte_for_byte() -> Result {
     );
     assert!(compared > 1000 && fallbacks > 50, "compared {compared}, fallbacks {fallbacks}");
     assert!(imaged >= 4, "only {imaged} documents with images were exported under a URL policy");
+    assert!(numbered >= 2, "only {numbered} documents were exported with equation numbers");
     Ok(())
 }

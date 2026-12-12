@@ -225,6 +225,7 @@ function imagePolicy():Case[] {
 }
 /** The golden host image URL policy (`exportImage`); the Rust test passes the same function. */
 const imageUrl=({asset,generation}:{asset:string;generation:string}):string|undefined=>asset==="missing"?undefined:`https://assets.example/${asset}/${generation}?size=full&v=1`;
+const hasEquation=(n:Node):boolean=>n.kind==="element"&&(n.type==="breditor/embed"&&n.properties["breditor/embed-kind"]==="math"||n.children.some(hasEquation));
 const hasImage=(n:Node):boolean=>n.kind==="element"&&(n.type==="breditor/image"||n.type==="breditor/embed"&&n.properties["breditor/asset-id"]!==undefined||n.children.some(hasImage));
 
 /** V6 document title cases, after every earlier case so no earlier block id renumbers. */
@@ -394,18 +395,33 @@ function richNotes():Case[] {
   ];
 }
 
+/** V6 equation numbering, after every earlier case so no earlier block id renumbers. */
+function equationNumbering():Case[] {
+  const c=(name:string,root:Element):Case=>({name,profile:"v6",root});
+  const e=(fields:Json)=>el("embed",fields,[]);
+  return [
+    // Equation numbering (`numberedHtml`/`numberedMarkdown`): math in document order, inside a quote, titled and
+    // placed; Mermaid is never numbered; Markdown reports one `equation-number` loss per equation.
+    c("v6-embed-numbered",doc(e({"embed-kind":"math",source:"E=mc^2"}),e({"embed-kind":"mermaid",source:"graph TD"}),
+      el("blockquote",{},[e({"embed-kind":"math",source:"\\ce{H2O}",title:"Water"})]),e({"embed-kind":"math",source:"a<b",align:"center"}),p("After"))),
+  ];
+}
+
 // ---- export and compare -------------------------------------------------------------------------
 type Outcome={ok:true;value:string;losses:unknown[]}|{ok:false;error:string;losses:unknown[]};
 const outcome=(result:InterchangeResult<string>):Outcome=>result.ok?{ok:true,value:result.value,losses:[...result.losses]}:{ok:false,error:result.error,losses:[...result.losses]};
 function goldens():string {
   ids=0;
-  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...generalHtml(),...inlineBookmarks(),...richNotes(),...tablePresentation(),...layoutTables()];
+  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...generalHtml(),...inlineBookmarks(),...richNotes(),...tablePresentation(),...layoutTables(),...equationNumbering()];
   const lines=cases.map(c=>{
     const owner=stagingOwner(c.profile!=="v3",c.profile==="v5"||c.profile==="v6"?2:1),exporter=createRichInterchange(owner),source=JSON.stringify({document:{root:c.root}});
     // Documents with images are also exported under the golden image URL policy (`imagedHtml`/`imagedMarkdown`).
     const imaged=hasImage(c.root)?createRichInterchange(owner,{exportImage:imageUrl}):undefined;
+    // Documents with block equations are also exported with `equationNumbers` (`numberedHtml`/`numberedMarkdown`).
+    const numbered=hasEquation(c.root)?createRichInterchange(owner,{equationNumbers:true}):undefined;
     return JSON.stringify({name:c.name,profile:c.profile,root:c.root,html:outcome(exporter.exportHtml(source)),markdown:outcome(exporter.exportMarkdown(source)),
-      ...(imaged?{imagedHtml:outcome(imaged.exportHtml(source)),imagedMarkdown:outcome(imaged.exportMarkdown(source))}:{})});
+      ...(imaged?{imagedHtml:outcome(imaged.exportHtml(source)),imagedMarkdown:outcome(imaged.exportMarkdown(source))}:{}),
+      ...(numbered?{numberedHtml:outcome(numbered.exportHtml(source)),numberedMarkdown:outcome(numbered.exportMarkdown(source))}:{})});
   });
   const header=JSON.stringify({format:"breditor/rich-export-goldens",formatVersion:1,html:interchangeContractV1.html,markdown:interchangeContractV1.markdown,generator:"packages/breditor-interchange/tests/rust_export_goldens.test.ts"});
   return `{"header":${header},\n"cases":[\n${lines.join(",\n")}\n]}\n`;

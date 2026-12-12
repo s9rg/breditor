@@ -1,7 +1,7 @@
 //! `commonmark-tables-strike-tasks-and-sanitized-html-v1`: the port of `exportMarkdownRoot`
 //! (`markdown.ts`) without the opt-in contents section.
 use super::{
-    Budget, ImageUrls, Outcome, RichExportErrorCode, bounded, fail,
+    Budget, ImageUrls, Outcome, RichExportErrorCode, RichExportOptions, bounded, fail,
     html::{HtmlWriter, image_link},
     limits,
     markdown_it::{InlineToken, autolink_round_trips, image_round_trips, parse_inline},
@@ -32,12 +32,15 @@ const IMAGE_KEYS: [&str; 7] = [
 pub(crate) fn export_root(
     nodes: &[Node],
     budget: &mut Budget,
-    bookmarks: bool,
+    options: RichExportOptions,
     images: Option<&ImageUrls<'_>>,
 ) -> Outcome<String> {
+    let bookmarks = options.bookmarks;
     let mut html = HtmlWriter::new(std::mem::take(budget), bookmarks, images);
     html.markdown_block = true;
     html.rich_notes = super::notes::RichNotes::of(nodes);
+    // The dialect has no equation numbers: each block equation reports `equation-number`.
+    html.equations = options.equation_numbers.then_some(0);
     let gfm_notes = gfm_footnotes(nodes, html.rich_notes.as_ref());
     let mut writer = MarkdownWriter { html, bookmarks, gfm_notes };
     let result = writer.export(nodes);
@@ -71,6 +74,17 @@ fn gfm_footnotes(root: &[Node], notes: Option<&super::notes::RichNotes>) -> bool
 }
 
 impl MarkdownWriter<'_> {
+    /// A fenced embed reports `markdown-feature`; the dialect has no equation numbers, so a
+    /// numbered math block also reports `equation-number`.
+    fn fenced_embed_losses(&mut self, n: &Element) {
+        self.html.budget.loss("markdown-feature");
+        if self.html.equations.is_some()
+            && n.property("embed-kind").and_then(Value::as_str) == Some("math")
+        {
+            self.html.budget.loss("equation-number");
+        }
+    }
+
     fn export(&mut self, nodes: &[Node]) -> Outcome<String> {
         let content = self.sequence(nodes, 0)?;
         let content = self.rich_note_tail(nodes, content)?;
@@ -235,7 +249,7 @@ impl MarkdownWriter<'_> {
                         Some("math" | "mermaid")
                     ) =>
             {
-                self.html.budget.loss("markdown-feature");
+                self.fenced_embed_losses(n);
                 let content = n.property("source").and_then(Value::as_str).unwrap_or_default();
                 let content = if content.ends_with('\n') {
                     content.to_owned()

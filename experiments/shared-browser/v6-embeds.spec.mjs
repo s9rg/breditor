@@ -2,10 +2,12 @@ import {test,expect} from "@playwright/test";
 // Shared rich V6 embeds over two real Rust/Wasm writers (docs/RICH_LANGUAGE_V6.md slice 12a): the shared Equation
 // control publishes one insert_embed that both panes show, a peer's set_embed replaces the fields as one register,
 // the HTML snippet control publishes only the sanitized subset, inline math converges as one unit, the shared Inline
-// math control (slice 12c) publishes one insert_inline_math both panes render, and Undo is per writer.
+// math control (slice 12c) publishes one insert_inline_math both panes render, and Undo is per writer. Handwritten
+// equations (owner decision 2026-12-11) go through the same shared Equation form: a host recognizer stub, a reviewed
+// candidate one writer applies and the other sees, and Escape publishing nothing.
 async function install(page){
  await page.evaluate(async()=>{
-  const shared=await import("/shared.js"),{createStandardRichInlinePresentationV1}=await import("/rich.js"),tools=window.sharedTools;
+  const shared=await import("/shared.js"),{createStandardRichInlinePresentationV1,createHandwritingTestStub}=await import("/rich.js"),tools=window.sharedTools;
   const configuration={format:"breditor/shared-rich-profile",formatVersion:6,schema:{name:"example/shared-v6-embeds",version:1},extensions:[]};
   const profile=shared.compileStandardRichSharedProfileV6(tools.wasm,configuration),descriptor=JSON.parse(profile.descriptor_json());
   const math={type:"breditor/inline-math",properties:{"breditor/math-source":"x^2"}};
@@ -15,7 +17,7 @@ async function install(page){
   const a=new shared.SharedRichEditor(profile.create(JSON.stringify({format:"breditor/document",formatVersion:2,schema:descriptor.schema,schemaFingerprint:descriptor.schemaFingerprint,root:canonical(root)}),"101"));
   const b=new shared.SharedRichEditor(profile.join_frame("room","202",a.updateFrame())),errors=[];
   const presentation=createStandardRichInlinePresentationV1(profile.inline_catalog_json(),undefined,a.linkPolicyVersion());
-  const embeds={html:true,styles:[{token:"callout",label:"Callout"}],inlineMath:(source,target)=>{const mi=document.createElement("mi");mi.textContent=source;target.append(mi);return true;}};
+  const embeds={html:true,styles:[{token:"callout",label:"Callout"}],handwriting:createHandwritingTestStub({1:["\\sqrt{2}","v2"]}),equationNumbers:true,inlineMath:(source,target)=>{const mi=document.createElement("mi");mi.textContent=source;target.append(mi);return true;}};
   const mount=(core,name)=>shared.mountSharedEditor(document.querySelector(`#${name}`),{core,inlinePresentation:presentation,toolbar:shared.createRichSharedToolbarV6(core,presentation,{embeds}),label:`Writer ${name}`,embeds,onError:error=>errors.push(String(error))});
   const da=mount(a,"a"),db=mount(b,"b");
   const synchronize=async()=>{const x=a.updateFrame(),y=b.updateFrame();await Promise.all([a.receiveFrame(y),b.receiveFrame(x)]);if(a.documentJson()!==b.documentJson())throw Error("replicas differ");};
@@ -108,5 +110,41 @@ test("the shared Placement control publishes one alignment and declared style bo
  }
  // The shared owner refuses an unlawful token from a peer.
  expect(await page.evaluate(id=>{try{window.v6.b.setEmbed(id,{"embed-kind":"math",source:"x",style:"url(x)"});return false;}catch{return true;}},id)).toBe(true);
+ expect(await page.evaluate(()=>window.v6.errors)).toEqual([]);
+});
+
+test("a handwritten equation: Escape publishes nothing; a reviewed candidate one writer applies reaches the other",async({page})=>{
+ const state=()=>page.evaluate(async()=>{const t=window.v6;await t.synchronize();return {a:t.a.documentJson(),b:t.b.documentJson(),depth:t.a.view().undoDepth};});
+ await page.evaluate(()=>{const point={block:"tail",offset:"4",affinity:"after"};window.v6.a.select({kind:"text",anchor:point,focus:point});});
+ const before=await state();
+ const draw=async()=>{const ink=page.locator("#a [data-ink-area]");await ink.scrollIntoViewIfNeeded();const box=await ink.boundingBox();
+  await page.mouse.move(box.x+20,box.y+20);await page.mouse.down();await page.mouse.move(box.x+70,box.y+50,{steps:5});await page.mouse.up();};
+ const choose=async()=>{await draw();await page.locator('#a [data-ink-action="recognize"]').click();
+  await expect(page.locator("#a [data-ink-candidate]")).toHaveCount(2);
+  await expect(page.locator("#a [data-ink-candidate]").first()).toHaveText("\\sqrt{2}");
+  await page.locator("#a [data-ink-candidate]").first().click();
+  await expect(page.locator('#a [data-shared-field="math-source"]')).toHaveValue("\\sqrt{2}");};
+ await page.locator('#a [data-shared-control="math"] summary').click();
+ await expect(page.locator("#b [data-ink-area]")).toHaveCount(0);
+ await choose();
+ // Escape while drawing cancels (pen-down focuses the ink area): the form closes, nothing is published, and neither
+ // replica changes.
+ await draw();
+ await expect(page.locator("#a [data-ink-area]")).toBeFocused();
+ await page.keyboard.press("Escape");
+ await expect(page.locator("#a [data-ink-capture]")).toHaveCount(0);
+ expect(await state()).toEqual(before);
+ // Reopen, choose, correct one symbol, apply: one insert_embed both panes show, numbered (1).
+ await page.locator('#a [data-shared-control="math"] summary').click();
+ await choose();
+ await page.locator('#a [data-shared-field="math-source"]').fill("\\sqrt{3}");
+ await page.locator('#a [data-shared-action="math"]').click();
+ await page.evaluate(()=>window.v6.synchronize());
+ expect(await page.evaluate(()=>window.v6.children(window.v6.b).filter(n=>n.type==="breditor/embed").map(n=>[n.properties["breditor/embed-kind"],n.properties["breditor/source"]]))).toEqual([["math","\\sqrt{3}"]]);
+ expect(await page.evaluate(()=>window.v6.a.view().undoDepth)).toBe(before.depth+1);
+ for(const pane of ["#a","#b"]){
+  const figure=page.locator(`${pane} .breditor-embed[data-equation-numbered]`);
+  await expect(figure).toHaveCount(1);await expect(figure).toContainText("\\sqrt{3}");
+ }
  expect(await page.evaluate(()=>window.v6.errors)).toEqual([]);
 });

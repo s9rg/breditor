@@ -112,7 +112,9 @@ its durable formats and Wasm transport.
   Breditor so host KaTeX needs no mhchem build), handwritten input through a
   host recognizer (`RichEmbedHost.handwriting`) with an ink-capture panel,
   a reference HTTP adapter and a test stub (no model ships), and equation
-  numbering in the live editor, static rendering and HTML export.
+  numbering in the live editor, static rendering and HTML export (TypeScript
+  and Rust byte-identical; Markdown reports an `equation-number` loss per
+  equation).
   [Rich language V6](docs/RICH_LANGUAGE_V6.md)
 - General selections pass a supported-environment reliability run: 690 of 690
   repeated Select All, cross-parent list, general range and selection formatting

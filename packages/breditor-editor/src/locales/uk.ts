@@ -775,6 +775,7 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "note-dangling":"Посилання на відсутню примітку",
  "note-unreferenced":"Вилучено примітку без посилання",
  "smart-chip":"Смарт-чипи перетворено на текст або посилання",
+ "equation-number":"Вилучено номери рівнянь",
  "inline-formatting":"Вбудоване форматування",
  "block-properties":"Властивості блоків",
  "embedded-content":"Вбудований вміст",

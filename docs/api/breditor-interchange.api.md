@@ -440,7 +440,7 @@ interface EpubLoss {
 ### EpubLossCode
 
 ```ts
-type EpubLossCode = Exclude<InterchangeLossCode, "html-repaired" | "markdown-feature"> | "image-format";
+type EpubLossCode = Exclude<InterchangeLossCode, "html-repaired" | "markdown-feature" | "equation-number"> | "image-format";
 ```
 
 ### EpubMetadata
@@ -587,7 +587,7 @@ interface InterchangeLoss {
 ### InterchangeLossCode
 
 ```ts
-type InterchangeLossCode = "html-repaired" | "removed-content" | "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "media-reference" | "image-alt" | "image-size" | "block-structure" | "table-geometry" | "table-width" | "table-cell-style" | "list-numbering" | "markdown-feature" | "html-comment" | "html-feature" | "note-dangling" | "note-unreferenced" | "smart-chip" | TruncatingLimitLossCode;
+type InterchangeLossCode = "html-repaired" | "removed-content" | "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "media-reference" | "image-alt" | "image-size" | "block-structure" | "table-geometry" | "table-width" | "table-cell-style" | "list-numbering" | "markdown-feature" | "html-comment" | "html-feature" | "note-dangling" | "note-unreferenced" | "smart-chip" | "equation-number" | TruncatingLimitLossCode;
 ```
 
 ### InterchangeOptions
