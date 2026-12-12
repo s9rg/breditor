@@ -12,6 +12,19 @@ use crate::{
 use super::{ValidationCode, ValidationDetail, ValidationState, ValidationSubject};
 
 impl ValidationState<'_> {
+    /// V6 slice 5: a table may sit inside one table's cell (older languages admit none), and a
+    /// layout table's role is closed and excludes header cells.
+    fn validate_table_nesting_and_role(&mut self, element: &ElementNode, path: &NodePathCursor) {
+        let layout = self.schema.supports_rich_layout_tables();
+        let limit = if layout { crate::rich_content::RICH_TABLE_NESTING_LIMIT - 1 } else { 0 };
+        if self.rich_table_depth > limit {
+            self.rich_issue(ValidationCode::NestedTable, path, "tables cannot contain tables");
+        }
+        if layout && let Err(reason) = crate::rich_content::layout_table::validate(element) {
+            self.rich_issue(ValidationCode::RichContentContract, path, reason);
+        }
+    }
+
     pub(super) fn validate_rich_content(&mut self, element: &ElementNode, path: &NodePathCursor) {
         let kind = element.kind().as_str();
         for local in ast_properties::required_properties(kind) {
@@ -92,9 +105,7 @@ impl ValidationState<'_> {
             self.retain_rich_identity(domain, id, path);
         }
         if kind == "breditor/table" {
-            if self.rich_table_depth != 0 {
-                self.rich_issue(ValidationCode::NestedTable, path, "tables cannot contain tables");
-            }
+            self.validate_table_nesting_and_role(element, path);
             if let Err(reason) = ast_properties::table_view(element) {
                 // Same code and text as before; the detail makes the supported-limit cause typed.
                 let detail = if ast_properties::table_exceeds_limits(element) {
@@ -136,6 +147,8 @@ impl ValidationState<'_> {
                 && crate::rich_content::custom_block::allows_property(kind, name))
             || (schema.supports_rich_table_presentation()
                 && crate::rich_content::table_presentation::allows_property(kind, name))
+            || (schema.supports_rich_layout_tables()
+                && crate::rich_content::layout_table::allows_property(kind, name))
     }
 
     /// Rich V6 atomic blocks: the contents block (slice 11) and the embed field value law

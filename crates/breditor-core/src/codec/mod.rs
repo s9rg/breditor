@@ -56,6 +56,8 @@ mod rich_bookmark_anchor;
 #[cfg(feature = "experimental-rich-content")]
 mod rich_table_presentation;
 #[cfg(feature = "experimental-rich-content")]
+mod rich_table_role;
+#[cfg(feature = "experimental-rich-content")]
 mod rich_text_direction;
 #[cfg(feature = "experimental-rich-content")]
 mod rich_text_language;
@@ -65,6 +67,8 @@ pub use rich_bookmark_anchor::{RichBookmarkAnchorCodecError, decode_rich_bookmar
 pub use rich_table_presentation::{
     RichTablePresentationCodecError, decode_rich_table_presentation_command,
 };
+#[cfg(feature = "experimental-rich-content")]
+pub use rich_table_role::{RichTableRoleCodecError, decode_rich_table_role_command};
 #[cfg(feature = "experimental-rich-content")]
 pub use rich_text_direction::{RichTextDirectionCodecError, decode_rich_text_direction_command};
 #[cfg(feature = "experimental-rich-content")]

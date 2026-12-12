@@ -633,6 +633,7 @@ interface InterchangeOwner {
     supportsSkipItems?(): boolean;
     supportsInlineBookmarks?(): boolean;
     supportsTablePresentation?(): boolean;
+    supportsLayoutTables?(): boolean;
     supportsTableCaptions?(): boolean;
     supportsPageBreaks?(): boolean;
     supportsBookmarks?(): boolean;

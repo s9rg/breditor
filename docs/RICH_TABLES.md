@@ -396,9 +396,17 @@ data by fingerprint.
 
 ## Nested-table policy
 
-Nested tables are **intentionally unsupported** in the admitted rich grammar.
-This is a deliberate product boundary, not an accidental omission. The rules
-below describe what happens today, and they are tested.
+Rich language V6 admits nested tables (slice 5,
+[RICH_LANGUAGE_V6.md §5](RICH_LANGUAGE_V6.md#5-layout-and-nested-tables)): a
+table cell may hold a table, two tables deep, and a V6 owner with
+`supportsLayoutTables()` imports nested HTML tables and nests DOCX `w:tbl` in
+`w:tc` (a third level is refused in HTML and flattened in DOCX). The rules
+below are the policy for V1–V5 owners, which is unchanged, and for anything
+deeper than the V6 bound.
+
+In V1–V5 nested tables are **intentionally unsupported** in the admitted rich
+grammar. This is a deliberate product boundary, not an accidental omission. The
+rules below describe what happens, and they are tested.
 
 1. **Grammar.** A `breditor/table` may not contain another `breditor/table` at
    any depth. Intermediate cell content such as quotes, list items or task
