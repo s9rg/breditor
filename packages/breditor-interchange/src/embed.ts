@@ -221,12 +221,19 @@ const allowed:Readonly<Record<string,readonly string[]>>={
  asset:["asset-id","asset-generation","poster-asset-id","poster-asset-generation","captions-asset-id","captions-asset-generation","captions-language","width","height"],
  audio:["asset-id","asset-generation"],iframe:["url","width","height"],source:["source"],
 };
+/** Built-in embed alignments (Rust `RICH_EMBED_ALIGNMENTS`). */
+export const embedAlignments:readonly string[]=Object.freeze(["start","center","end","full"]);
+/** A host style token (Rust `rich_embed_style_token_admitted`): lowercase letter, then lowercase letters, digits and
+ * single inner hyphens, at most 32 bytes. */
+export function embedStyleTokenAdmitted(token:unknown):token is string{return typeof token==="string"&&token.length<=32&&/^[a-z](?:[a-z0-9]|-(?=[a-z0-9]))*$/.test(token);}
 /** Whether `fields` satisfy the embed value law; HTML sources must already be canonical (`canonicalHtml`). */
 export function embedFieldsAdmitted(fields:EmbedFields,canonicalHtml:(html:string)=>boolean):boolean{
  const kind=fields["embed-kind"];if(typeof kind!=="string"||!embedKinds.includes(kind))return false;
  if(fields["title"]!==undefined&&!label(fields["title"],embedLimits.titleBytes))return false;
+ if(fields["align"]!==undefined&&!embedAlignments.includes(fields["align"] as string))return false;
+ if(fields["style"]!==undefined&&!embedStyleTokenAdmitted(fields["style"]))return false;
  const group=kind==="video"?(fields["provider"]!==undefined?"provider":"asset"):kind==="audio"?"audio":kind==="iframe"?"iframe":"source";
- if(Object.keys(fields).some(name=>name!=="embed-kind"&&name!=="title"&&!allowed[group]!.includes(name)))return false;
+ if(Object.keys(fields).some(name=>name!=="embed-kind"&&name!=="title"&&name!=="align"&&name!=="style"&&!allowed[group]!.includes(name)))return false;
  const size=(fields["width"]===undefined)===(fields["height"]===undefined)&&(fields["width"]===undefined||integer(fields["width"],1,4096)&&integer(fields["height"],1,4096));
  switch(group){
   case "provider":{

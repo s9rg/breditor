@@ -701,6 +701,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "inline-math":{label:"Fórmula en línea",fields:{source:{label:"LaTeX"}}},
  "diagram":{label:"Diagrama",fields:{source:{label:"Código Mermaid"},title:{label:"Título"}}},
  "html-embed":{label:"Fragmento HTML",fields:{source:{label:"HTML"},title:{label:"Título"}}},
+ "embed-placement":{label:"Ubicación",fields:{align:{label:"Alineación",options:{"":"Predeterminada",start:"Inicio",center:"Centro",end:"Final",full:"Ancho completo"}},style:{label:"Estilo",options:{"":"Ninguno"}}}},
  "bookmark":{label:"Marcador",mixedHint:"Al cambiar el nombre de un marcador se actualizan todos los vínculos que apuntan a él.",fields:{name:{label:"Nombre del marcador",placeholder:"nombre-de-seccion"}}},
  "remove-bookmark":{label:"Quitar marcador"},
  "link-bookmark":{label:"Vincular a marcador",mixedHint:"Vincula el texto seleccionado a un marcador de este documento.",fields:{target:{label:"Marcador"}}},

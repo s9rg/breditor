@@ -2646,6 +2646,7 @@
         "renderStaticDocumentWithReport",
         "resolveTableGeometry",
         "staticCodeHighlightingStyles",
+        "staticEmbedAlignStyles",
         "staticFootnoteFormatV1",
         "staticHtmlCommentAnchorFormatV6",
         "staticImageUrl",

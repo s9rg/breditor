@@ -456,6 +456,32 @@ Implemented (12a, the block):
     re-checks the snippet (Rust and TypeScript) before writing it. The
     extension is part of the embed policy only; another policy (General HTML
     Support) lists its own elements and attributes.
+- Placement (owner decision 2026-12-11, additive: no version change). Every
+  kind may also store `align`, a built-in alignment `start`, `center`, `end`
+  or `full` (absent is the default flow placement), and `style`, a host style
+  token (a lowercase letter, then lowercase letters, digits and single inner
+  hyphens, at most 32 bytes). The document stores only the token. Which tokens
+  exist, their labels and their look are the host's declared list
+  (`RichEmbedHost.styles`, at most 32 unique tokens, checked at setup). The
+  live and static renderers write `data-breditor-embed-align` always and
+  `data-breditor-embed-style` only for a declared token; an undeclared stored
+  token falls back to the default presentation and is reported as
+  `data-embed-style-state="unavailable"`, so nothing a host did not declare
+  reaches the view. Built-in alignment rules ship in `richEmbedStyles` (live)
+  and `<style data-breditor-embeds>` / `staticEmbedAlignStyles` (static; the
+  style element carries the nonce); host styles come from the host's own
+  stylesheet keyed by `[data-breditor-embed-style="…"]`. The **Placement**
+  control (local and shared V6 toolbars, enabled on a selected embed) offers
+  the alignments and the declared styles and applies one `set_embed` (one Undo
+  step). An undeclared stored token reads as None and is kept until a declared
+  style is chosen. Equation, Diagram, HTML snippet and Media embed edits keep
+  the placement. HTML export writes both as `data-breditor-embed-align` /
+  `data-breditor-embed-style` after re-checking them (Rust and TypeScript);
+  import keeps a built-in alignment and a lawful token and drops any other
+  value with `unsupported-attribute`. Markdown keeps placement only where the embed is
+  written as HTML (untitled math and Mermaid are fenced, with the existing
+  `markdown-feature` notice); DOCX and ODT write the embed's text stand-in
+  without placement.
 - Local `insert_embed(position, block, fields)`, `set_embed(block, fields)`
   (replaces the whole field set) and `delete_embed(block, paragraph)`, one
   history group each; the embed is a node-selectable flow atom like a rule.

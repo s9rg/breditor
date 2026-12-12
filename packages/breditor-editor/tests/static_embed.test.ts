@@ -36,3 +36,18 @@ describe("static renderer: rich V6 embeds",()=>{
   expect(html([p("m",[text("y",[math("y")]),text("yy",[math("y")])])],{blockIds:false})).toBe('<p><span class="breditor-inline-math" data-inline-math="">y</span><span class="breditor-inline-math" data-inline-math="">y</span><span class="breditor-inline-math" data-inline-math="">y</span></p>');
  });
 });
+
+describe("static renderer: embed placement",()=>{
+ it("writes the alignment with its stylesheet and only a declared style token",()=>{
+  const out=html([embed("m",{"embed-kind":"math",source:"x",align:"end",style:"callout"}),embed("n",{"embed-kind":"math",source:"y",style:"brand-x"})],{blockIds:false,embedStyles:["callout"]});
+  expect(out).toBe('<pre data-breditor-embed="math" data-breditor-embed-align="end" data-breditor-embed-style="callout"><code class="language-latex">x</code></pre><pre data-breditor-embed="math" data-embed-style-state="unavailable"><code class="language-latex">y</code></pre>');
+  const full=renderStaticDocument(envelope([embed("m",{"embed-kind":"math",source:"x",align:"center"})]));
+  expect(full).toContain('<style data-breditor-embeds="">');
+  expect(renderStaticDocument(envelope([embed("m",{"embed-kind":"math",source:"x"})]))).not.toContain("data-breditor-embeds");
+ });
+ it("refuses placement outside the law and an invalid declared list",()=>{
+  expect(code(()=>html([embed("m",{"embed-kind":"math",source:"x",align:"left"})]))).toBe("property");
+  expect(code(()=>html([embed("m",{"embed-kind":"math",source:"x",style:"Bad"})]))).toBe("property");
+  for(const embedStyles of [["Bad"],["a","a"],"callout"])expect(()=>html([],{embedStyles})).toThrow(TypeError);
+ });
+});

@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich V6 embeds can be aligned (start, center, end, full width) and carry a
+  host style token validated against the host's declared list
+  (`RichEmbedHost.styles`; static `embedStyles`). Only declared styles reach
+  the live or published view; another host's token falls back and is
+  reported. A new **Placement** control applies both in one Undo step, HTML
+  interchange carries them, and the native law refuses anything else.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md)
 - Rich V6 HTML snippet embeds can carry an inert `<button type="button">` and
   layout styles (`style` limited to an allowlist of layout and presentation
   properties: no `url()` or other resource functions, no `fixed`, `sticky` or

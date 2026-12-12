@@ -712,6 +712,19 @@ impl<'a> HtmlWriter<'a> {
         if let Some(title) = title {
             let _ = write!(attributes, " title=\"{}\"", a(title)?);
         }
+        // Placement: the built-in alignment and the host style token, re-checked here.
+        if let Some(align) = string("align") {
+            if !crate::rich_content::RICH_EMBED_ALIGNMENTS.contains(&align) {
+                return fail(RichExportErrorCode::NativeAdmission);
+            }
+            let _ = write!(attributes, " data-breditor-embed-align=\"{align}\"");
+        }
+        if let Some(token) = string("style") {
+            if !crate::rich_content::rich_embed_style_token_admitted(token) {
+                return fail(RichExportErrorCode::NativeAdmission);
+            }
+            let _ = write!(attributes, " data-breditor-embed-style=\"{token}\"");
+        }
         let size = match (
             integer_in(node.property("width"), 1, 4096),
             integer_in(node.property("height"), 1, 4096),

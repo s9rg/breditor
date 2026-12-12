@@ -701,6 +701,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "inline-math":{label:"Formule en ligne",fields:{source:{label:"LaTeX"}}},
  "diagram":{label:"Diagramme",fields:{source:{label:"Source Mermaid"},title:{label:"Titre"}}},
  "html-embed":{label:"Extrait HTML",fields:{source:{label:"HTML"},title:{label:"Titre"}}},
+ "embed-placement":{label:"Placement",fields:{align:{label:"Alignement",options:{"":"Par défaut",start:"Début",center:"Centre",end:"Fin",full:"Pleine largeur"}},style:{label:"Style",options:{"":"Aucun"}}}},
  "bookmark":{label:"Signet",mixedHint:"Renommer un signet met à jour tous les liens qui y renvoient.",fields:{name:{label:"Nom du signet",placeholder:"nom-de-section"}}},
  "remove-bookmark":{label:"Supprimer le signet"},
  "link-bookmark":{label:"Lien vers un signet",mixedHint:"Lie le texte sélectionné à un signet de ce document.",fields:{target:{label:"Signet"}}},

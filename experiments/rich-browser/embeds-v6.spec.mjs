@@ -125,6 +125,43 @@ test("the embed layout extension stores inert buttons and allow-listed styles, c
  expect(await page.evaluate(()=>window.t.errors)).toEqual([]);
 });
 
+test("the Placement control aligns an embed and applies only a host-declared style, in one Undo step each",async({page})=>{
+ const depth=await page.evaluate(()=>{const t=window.t;
+  const style=document.createElement("style");style.textContent=".breditor-embed[data-breditor-embed-style=callout]{outline:3px solid rgb(255,0,0)}";document.head.append(style);
+  const host={styles:[{token:"callout",label:"Callout"}]};
+  t.core=t.open(t.profile,[t.paragraph("lead",t.runs(["Lead"])),{kind:"element",type:"breditor/embed",entityId:null,properties:{"breditor/block-id":"m","breditor/embed-kind":"math","breditor/source":"x","breditor/style":"brand-x"},children:[]},t.paragraph("tail",t.runs(["Tail"]))]);
+  t.editor=t.mount(t.core,{embeds:host,toolbar:t.api.createRichToolbarV6(t.core,t.presentation,{embeds:host})});
+  return t.core.view().undoDepth;});
+ const embed=page.locator(".breditor-embed");
+ // Another host's token is stored but never styles the view.
+ await expect(embed).toHaveAttribute("data-embed-style-state","unavailable");
+ expect(await embed.getAttribute("data-breditor-embed-style")).toBeNull();
+ await page.evaluate(()=>window.t.editor.execute({kind:"setSelection",selection:{kind:"node",block:"m"}}));
+ await page.locator('[data-rich-control="embed-placement"] summary').click();
+ await page.locator('[data-rich-field="embed-placement-align"]').selectOption("center");
+ await page.locator('[data-rich-action="embed-placement"]').click();
+ // Changing only the alignment keeps the foreign token.
+ expect(await page.evaluate(()=>{const p=window.t.children(window.t.core)[1].properties;return [p["breditor/align"],p["breditor/style"],window.t.core.view().undoDepth];})).toEqual(["center","brand-x",depth+1]);
+ const box=await embed.evaluate(element=>{const s=getComputedStyle(element);return {left:parseFloat(s.marginLeft),right:parseFloat(s.marginRight),parent:element.parentElement.clientWidth,width:element.getBoundingClientRect().width};});
+ expect(box.width).toBeLessThan(box.parent);
+ expect(Math.abs(box.left-box.right)).toBeLessThan(2);
+ await page.evaluate(()=>window.t.editor.execute({kind:"setSelection",selection:{kind:"node",block:"m"}}));
+ await page.locator('[data-rich-control="embed-placement"] summary').click();
+ await page.locator('[data-rich-field="embed-placement-style"]').selectOption("callout");
+ await page.locator('[data-rich-action="embed-placement"]').click();
+ await expect(embed).toHaveAttribute("data-breditor-embed-style","callout");
+ // The host's stylesheet styles the declared token (checked off the selection, whose outline is the editor's).
+ await page.evaluate(()=>window.t.editor.execute(window.t.select("lead",1)));
+ await expect.poll(()=>embed.evaluate(element=>getComputedStyle(element).outlineColor)).toBe("rgb(255, 0, 0)");
+ expect(await page.evaluate(()=>window.t.core.view().undoDepth)).toBe(depth+2);
+ // The native owner refuses an unknown alignment or an unlawful token.
+ const refused=await page.evaluate(()=>[{align:"left"},{style:"url(x)"}].map(extra=>{try{window.t.core.execute({kind:"setEmbed",data:{block:"m",fields:{"embed-kind":"math",source:"x",...extra}}});return false;}catch{return true;}}));
+ expect(refused).toEqual([true,true]);
+ await page.evaluate(()=>{const t=window.t;t.editor.execute({kind:"undo"});t.editor.execute({kind:"undo"});});
+ expect(await page.evaluate(()=>{const p=window.t.children(window.t.core)[1].properties;return [p["breditor/align"],p["breditor/style"]];})).toEqual([undefined,"brand-x"]);
+ expect(await page.evaluate(()=>window.t.errors)).toEqual([]);
+});
+
 test("inline math shows its source as one unit and the caret never stops inside it",async({page})=>{
  await page.evaluate(()=>{const t=window.t;t.core=t.open(t.profile,[t.paragraph("m",t.runs(["Area "],["\\pi r^2",[t.math("\\pi r^2")]],[" ok"]))]);t.editor=t.mount(t.core);});
  const math=page.locator(".breditor-inline-math");

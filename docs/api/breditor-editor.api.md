@@ -1860,6 +1860,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - renderStaticDocumentWithReport
 - resolveTableGeometry
 - staticCodeHighlightingStyles
+- staticEmbedAlignStyles
 - staticFootnoteFormatV1
 - staticHtmlCommentAnchorFormatV6
 - staticImageUrl
@@ -19381,6 +19382,7 @@ interface StaticRenderLimits {
 ```ts
 interface StaticRenderOptions {
     resolveAsset?: (binding: StaticAssetBinding) => string | undefined | null;
+    embedStyles?: readonly string[];
     unknown?: "error" | "skip";
     fragment?: boolean;
     blockIds?: boolean;
@@ -21602,6 +21604,12 @@ const standardSharedSuggestionActions: readonly SharedSuggestionComposerAction[]
 
 ```ts
 const staticCodeHighlightingStyles: string;
+```
+
+### staticEmbedAlignStyles
+
+```ts
+const staticEmbedAlignStyles = "[data-breditor-embed-align=start],[data-breditor-embed-align=center],[data-breditor-embed-align=end]{width:fit-content;max-width:100%;box-sizing:border-box}[data-breditor-embed-align=start]{margin-inline:0 auto}[data-breditor-embed-align=center]{margin-inline:auto}[data-breditor-embed-align=end]{margin-inline:auto 0}[data-breditor-embed-align=full]{width:auto}";
 ```
 
 ### staticFootnoteFormatV1
@@ -25656,6 +25664,7 @@ interface RichEmbedHost {
     readonly inlineMath?: (source: string, target: HTMLElement) => boolean | void | Promise<boolean | void>;
     readonly html?: boolean;
     readonly customBlocks?: Readonly<Record<string, RichCustomBlockRenderer>>;
+    readonly styles?: readonly RichEmbedStyle[];
 }
 ```
 
@@ -25663,6 +25672,15 @@ interface RichEmbedHost {
 
 ```ts
 type RichEmbedProvider = "youtube" | "vimeo" | "twitch";
+```
+
+### RichEmbedStyle
+
+```ts
+interface RichEmbedStyle {
+    readonly token: string;
+    readonly label: string;
+}
 ```
 
 ### RichEmojiCategory
