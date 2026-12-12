@@ -93,9 +93,11 @@ linked-image import, and HTML, email HTML and Markdown export keep canonical
 `unsafe-link`; a contact link is written without `target`/`rel`. V1–V4 owners
 keep the original conversion byte for byte. The native Rust exporter mirrors
 this through `RichExportOptions::link_policy` (`RichExportOptions::for_schema`),
-and the relay's export endpoint uses the room language's policy. Not covered:
-DOCX and EPUB keep `safeLinkV1` (contact links are dropped with `unsafe-link`),
-and Markdown autolink literals stay http(s)/`www.` only.
+and the relay's export endpoint uses the room language's policy. DOCX, ODT and
+EPUB export write canonical contact links too (same window), and DOCX import
+keeps them for a V5 owner
+([LINK_URL_POLICY.md](LINK_URL_POLICY.md#producer-interchange)). Markdown
+autolink literals stay http(s)/`www.` only.
 
 ## Tests
 
