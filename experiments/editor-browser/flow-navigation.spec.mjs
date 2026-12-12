@@ -207,3 +207,18 @@ test("installed shared React flow insertion retains grouped history on rerender 
  await page.evaluate(()=>{const e=window.sharedV2React.ref.current.getEditor();e.core.undo();e.core.undo();});expect(await page.evaluate(()=>window.sharedV2React.ref.current.getEditor().view().documentJson)).toBe(before);
  await page.evaluate(()=>{const e=window.sharedV2React.ref.current.getEditor();e.core.redo();e.core.redo();});expect(await page.evaluate(()=>window.sharedV2React.ref.current.getEditor().view().documentJson)).toBe(saved.document);expect(await page.evaluate(()=>({errors:window.sharedV2React.errors,closeErrors:window.sharedV2React.closeErrors}))).toEqual({errors:[],closeErrors:[]});
 });
+
+for(const mode of ["local","shared"]){
+ test(`installed ${mode}: type-around buttons are on by default and insert beside the selected table`,async({page})=>{
+  await ready(page,mode,"&toolbar=none");
+  await select(page,node("table-block"));
+  const shown=page.locator("#a [data-breditor-type-around] button:not([hidden])");
+  await expect(shown).toHaveCount(2);
+  await page.keyboard.press("Tab");await expect(page.locator("#a").getByRole("button",{name:"Insert paragraph before"})).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect.poll(async()=>(await selection(page))?.kind).toBe("text");
+  const fresh=(await selection(page)).focus.block,where=await placement(page,"table-block",fresh);
+  expect(where.fresh).toBe(where.index-1);
+  await errors(page);
+ });
+}

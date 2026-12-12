@@ -6,6 +6,17 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Insert-paragraph buttons on atoms (type-around): a selected or hovered image,
+  table, rule, page break, table of contents, HTML comment, embed or custom
+  block shows "Insert paragraph before" and "Insert paragraph after" buttons at
+  its top and bottom edges. Tab reaches them while the atom is selected and
+  Escape returns to the editor. Each inserts an empty paragraph with the caret
+  in it, as one Undo step. They are hidden while read-only and, under
+  restricted editing, for atoms outside an editable region. Labelled in all
+  shipped locales. **Defaults:** on in `@breditor/editor` (opt out with
+  `typeAround: false`); opt-in (`typeAround: true`) for the lower-level
+  `mountRichEditor`, `mountDocumentRichEditor`, `mountSharedEditor` and
+  `mountSharedDocumentEditor`.
 - OS input on a selected image, table, rule or page break: the emoji panel,
   dictation, mobile soft keyboards and IME composition now replace the atom in
   Firefox and WebKit too, not only in Chromium. A selected atom carries a

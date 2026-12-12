@@ -1,3 +1,4 @@
+import {mountRichTypeAround,type RichTypeAround} from "./type_around.js";
 import {createRichStyleElement} from "./style_element.js";
 import {isStructuralRichLanguage} from "./rich_language.js";
 // One DOM coordinator around the exclusive Rust owner. Rendering and callbacks cannot publish reentrantly.
@@ -105,6 +106,12 @@ export interface RichEditorOptions<P extends RichSelectionPolicy="original"> ext
   */
  onImageFile?:(file:File,image:string,revision:string)=>void|Promise<void>;
  /**
+  * "Insert paragraph before/after" buttons on the selected or hovered atom (image, table, rule, page break, table of
+  * contents, HTML comment, embed, custom block), reachable by Tab while the atom is selected. Each runs
+  * `insertParagraphAdjacent`. Off by default here; `@breditor/editor` turns it on for structural rich languages.
+  */
+ typeAround?:boolean;
+ /**
   * Opt-in font/size/color policy (docs/FONT_AND_COLOR_POLICY.md), validated strictly at mount.
   * - `execute`: every standard value a command **introduces** (not already present in the document or at the
   *   caret) is admitted before queueing. An adjusted value (clamped, snapped, nearest palette colour, default
@@ -155,6 +162,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  /** One native read per publication, shared by every writing consumer (panels, status bars, contents). */
  #writingMemo:RichWritingToolsRead|undefined;
  readonly #placeholder:RichPlaceholderPresentation|undefined;
+ #typeAround:RichTypeAround|undefined;
  #layout:RichToolbarLayoutView|undefined;
  #flatToolbar:ReturnType<typeof wireFlatRichToolbar>|undefined;
  #external:RichExternalToolbar|undefined;
@@ -192,7 +200,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.status=document.createElement("p");this.status.className="breditor-rich-status";this.status.setAttribute("role","status");ui.applyChrome(this.status);
   this.#markdownPaste=new MarkdownPasteSession(markdownPaste,{ui,anchor:this.status,notice:options.markdownPasteNotice===true,onEvent:event=>this.#options.onMarkdownPaste?.(event),report:error=>this.#report(error),signal:this.#abort.signal});
   this.#placeholder=placeholder?new RichPlaceholderPresentation(this.surface,placeholder.label):undefined;
-  const style=createRichStyleElement(document,styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richTableOfContentsStyles+richHtmlCommentStyles+richGeneralHtmlStyles+richEmbedStyles+richCustomBlockStyles+richBookmarkStyles+richLegalListStyles+richTablePresentationStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();
+  const style=createRichStyleElement(document,styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richTableOfContentsStyles+richHtmlCommentStyles+richGeneralHtmlStyles+richEmbedStyles+richCustomBlockStyles+richBookmarkStyles+richLegalListStyles+richTablePresentationStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);
+  if(options.typeAround===true&&isStructuralRichLanguage(options.core.richLanguageVersion?.())&&options.core.supportsFlowNavigation?.()===true)this.#typeAround=mountRichTypeAround({surface:this.surface,ui,model:()=>this.#disposed?null:this.#model,writable:()=>!this.#disposed&&!this.#busy&&!this.#composition&&this.#model.view.readOnly!==true,insert:(block,side)=>this.#insertAround(block,side)});this.#markdownPaste.mount();
   if(layout){
    const byId=new Map(admitted.map(control=>[control.id,control] as const));
    this.#layout=arrangeRichToolbar({toolbar:this.toolbar,plan:layout,ui,signal:this.#abort.signal,focusEditor:()=>this.focus(),mount:(container,id,hook)=>{const control=byId.get(id)!,view=this.#mountControl(container,control,this.#abort.signal,hook);this.#controls.push({control,view});return view;}});
@@ -302,7 +311,15 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  #refreshControls(only?:LocalControl<P>):void {
   // Bind drafts to the admitted view that populated the controls.
   const context=this.#context(),stamp=snapshotToolbarView(context.model.view);for(const {control,view} of only?[only]:[...this.#controls,...this.#borrowed])view.refresh(context,control.enabled(context)&&(this.#model.view.readOnly!==true&&this.#model.view.restricted?.selectionEditable!==false||control.readOnlySafe===true),stamp);
-  this.#layout?.update();this.#flatToolbar?.update();
+  this.#layout?.update();this.#flatToolbar?.update();this.#typeAround?.refresh();
+ }
+ /** A type-around button: select its atom if needed, then insert the paragraph beside it with the caret in it. */
+ #insertAround(block:string,side:"before"|"after"):void {
+  this.#attempt(()=>{
+   this.#sync();const s=this.#model.view.selection;
+   if(s?.kind!=="node"||s.block!==block)this.execute({kind:"setSelection",selection:{kind:"node",block}},true);
+   if(selectedFlowAtom(this.#model))this.execute({kind:"insertParagraphAdjacent",data:{paragraph:this.#context().allocate("p"),side}},true);
+  });
  }
  /** Opt-in toolbar layout presentation state (open popup, overflowed items, aggregated group state); null without `toolbarLayout`. */
  toolbarLayoutState():RichToolbarLayoutState|null{return this.#layout?.state()??null;}
@@ -979,7 +996,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   });
  }
  /** Unmount the surface and release its transferred exclusive core owner. */
- dispose():void {if(this.#disposed)return;this.#disposed=true;if(this.#vertical)this.surface.ownerDocument.defaultView?.clearTimeout(this.#vertical.timer);this.#vertical=undefined;this.#placeholder?.dispose();this.#abort.abort();this.#cancelQueue(Error("The rich DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();this.#plainText.reset();releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorRich"];this.#options.core.dispose();}
+ dispose():void {if(this.#disposed)return;this.#disposed=true;this.#typeAround?.dispose();if(this.#vertical)this.surface.ownerDocument.defaultView?.clearTimeout(this.#vertical.timer);this.#vertical=undefined;this.#placeholder?.dispose();this.#abort.abort();this.#cancelQueue(Error("The rich DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();this.#plainText.reset();releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorRich"];this.#options.core.dispose();}
 }
 export function mountRichEditor(root:HTMLElement,options:RichEditorOptions):RichDomEditor{return new RichDomEditor(root,options);}
 /** Opt-in extended coordinator; ordinary mounts and original execute/selection DTOs stay closed. */

@@ -52,6 +52,7 @@ export {richPresentationPalette,richPresentationPaletteLight,richPresentationPal
 export {textDirectionControl,textDirectionOf,richTextDirectionFormat,richTextDirectionProperty,richTextDirectionRecipeV6,type TextDirectionControl,type RichTextDirection} from "./text_direction.js";
 export {textLanguageControls,canonicalTextLanguage,textLanguageOf,richTextLanguageFormat,richTextLanguageTagProperty,richTextLanguageRecipeV4,type TextLanguageControl} from "./text_language.js";
 export {createFlowNavigationControls,flowEdgeEligible,selectedFlowAtom} from "./flow_controls.js";
+export {mountRichTypeAround,richFlowAtomTypes,richTypeAroundStyles,type RichTypeAround,type RichTypeAroundPort} from "./type_around.js";
 export type {RichToolbarField,RichToolbarReading,RichControlAssistPort} from "./toolbar_control_view.js";
 export type {RichSearchHost,RichSearchHostState} from "./search_host.js";
 export {mountRichSearchPanel,type RichSearchPanel,type RichSearchPanelOptions,type RichSearchPanelState} from "./search_panel.js";

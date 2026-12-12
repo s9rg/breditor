@@ -12,7 +12,7 @@ import {requireSharedDocumentBrowserCore} from "./document_core.js";
 import {sharedDocumentSelectionStyles} from "./document_selection_styles.js";
 import type {RichClipboardTextProjection} from "./types.js";
 import {sharedTaskTab} from "./task_actions_v2.js";
-import {flowEdgeEligible,selectedFlowAtom,hiddenOnlyDocument,isHiddenTable} from "@breditor/experimental-rich-content/rendering";
+import {flowEdgeEligible,selectedFlowAtom,hiddenOnlyDocument,isHiddenTable,mountRichTypeAround,type RichTypeAround} from "@breditor/experimental-rich-content/rendering";
 import {atomArrowPlan,atomKeyCommands,atomShiftVerticalPlan,shouldApplyDeferred,atomEditEntry,atomEditExit,caretProbe,captionArrowCommands,selectedAtomAnnouncement,type AtomArrowPlan} from "@breditor/experimental-rich-content/rendering";
 import {mountToolbarControl,toolbarControlStyles,isCurrentCaretTarget,revealCaretAfterInput,type RichControlView} from "@breditor/experimental-rich-content/rendering";
 import {planRichToolbarLayout,arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles,type RichToolbarLayout,type RichToolbarLayoutState,type RichToolbarLayoutView} from "@breditor/experimental-rich-content/rendering";
@@ -67,6 +67,11 @@ export interface SharedDomOptions<P extends SharedSelectionPolicy="original"> ex
  onFiles?:(files:readonly File[],position:{parent:string|null;before:string|null},revision:string)=>void|Promise<void>;
  /** One OS image file while a whole image is selected: replace that image's asset (`replaceSharedImageFile`); absent, it is inserted after it through `onFiles`. */
  onImageFile?:(file:File,block:string,revision:string)=>void|Promise<void>;
+ /**
+  * "Insert paragraph before/after" buttons on the selected or hovered atom, reachable by Tab while it is selected.
+  * Each runs `insertParagraphAdjacent`. Off by default here; `@breditor/editor` turns it on for structural languages.
+  */
+ typeAround?:boolean;
  /** Document-aware asset replacement retains this guard and submits one native rich paste. */
  onDocumentFiles?:(files:readonly File[],revision:string)=>void|Promise<void>;
  /**
@@ -103,6 +108,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  /** One native read per publication, shared by every writing consumer (panels, status bars, contents). */
  #writingMemo:RichWritingToolsRead|undefined;
  readonly #placeholder:RichPlaceholderPresentation|undefined;
+ #typeAround:RichTypeAround|undefined;
  #layout:RichToolbarLayoutView|undefined;
  #flatToolbar:ReturnType<typeof wireFlatRichToolbar>|undefined;
  #external:RichExternalToolbar|undefined;
@@ -148,7 +154,8 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
    this.#flatToolbar=wireFlatRichToolbar(this.toolbar,this.#abort.signal);
   }
   this.#placeholder=placeholder?new RichPlaceholderPresentation(this.surface,placeholder.label):undefined;
-  root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();render(this.surface,this.#model,sharedV4RenderOptions(options.core,options));this.#refreshControls();this.#layout?.arrange();
+  root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);
+  if(options.typeAround===true&&isStructuralRichLanguage(options.core.richLanguageVersion())&&options.core.supportsFlowNavigation())this.#typeAround=mountRichTypeAround({surface:this.surface,ui,model:()=>this.#disposed?null:this.#model,writable:()=>!this.#disposed&&!this.#busy&&!this.#composition&&this.#model.view.readOnly!==true,insert:(block,side)=>this.#insertAround(block,side)});this.#markdownPaste.mount();render(this.surface,this.#model,sharedV4RenderOptions(options.core,options));this.#refreshControls();this.#layout?.arrange();
   if(this.#placeholder){this.#placeholder.update(placeholder!.empty&&this.#model.view.readOnly!==true);this.#writingEvents.subscribe(()=>this.#refreshPlaceholder());}
   if(this.#model.view.readOnly===true)this.status.textContent=ui.text("sharedStatusReadOnly",{revision:this.#model.view.revision});
   this.#unsubscribe=options.core.subscribe(event=>{const policy=event.view.readOnlyRevision!==this.#model.view.readOnlyRevision||event.view.readOnly!==this.#model.view.readOnly;if(policy){const composition=this.#composition;this.#composition=undefined;this.#cancelQueue(Error("Editing policy cancelled queued search work"));composition?.release();this.#refresh(false);}else if(!this.#busy&&!this.#composition)this.#refresh(false);try{void Promise.resolve(options.onChange?.(event)).catch(error=>this.#report(error));}catch(error){this.#report(error);}});
@@ -250,7 +257,15 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   // Undo the presentation-only format change for comparison with the live shared view on submit.
   const stamp=JSON.stringify({...context.model.view,format:this.#document?"breditor/shared-document-view":"breditor/shared-rich-view"});
   for(const {control,view}of only?[only]:[...this.#controls,...this.#borrowed])view.refresh(context,control.enabled(context)&&(this.#model.view.readOnly!==true&&this.#model.view.restricted?.selectionEditable!==false||control.readOnlySafe===true),stamp);
-  this.#layout?.update();this.#flatToolbar?.update();
+  this.#layout?.update();this.#flatToolbar?.update();this.#typeAround?.refresh();
+ }
+ /** A type-around button: select its atom if needed, then insert the paragraph beside it with the caret in it. */
+ #insertAround(block:string,side:"before"|"after"):void{
+  this.#attempt(()=>{
+   this.#sync();const s=this.#model.view.selection;
+   if(s?.kind!=="node"||s.block!==block)this.select({kind:"node",block},true);
+   if(selectedFlowAtom(this.#model))this.#perform(c=>{c.core.insertParagraphAdjacent(c.allocate("p"),side,c.revision);});
+  });
  }
  /** Opt-in toolbar layout presentation state (open popup, overflowed items, aggregated group state); null without `toolbarLayout`. */
  toolbarLayoutState():RichToolbarLayoutState|null{return this.#layout?.state()??null;}
@@ -712,7 +727,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   try{if(composition.original!==final&&!cancelledDeletion){const point={block:composition.block,affinity:"after" as const};this.#perform(c=>{c.core.replace({kind:"text",anchor:{...point,offset:String(start)},focus:{...point,offset:String(oldEnd)}},final.slice(start,newEnd),c.revision);},true,composition.revision);}}
   catch(error){this.#report(error);}finally{this.#finishComposition(composition,pending,true);}
  });}
- dispose():void{if(this.#disposed)return;this.#disposed=true;const vertical=this.#vertical;this.#vertical=undefined;if(vertical)this.surface.ownerDocument.defaultView?.clearTimeout(vertical.timer);this.#placeholder?.dispose();this.#unsubscribe();vertical?.release();this.#abort.abort();this.#cancelQueue(Error("The shared DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();if(this.#options.coreOwnership!=="borrow")this.#options.core.dispose();this.#composition?.release();this.#composition=undefined;releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorShared"];}
+ dispose():void{if(this.#disposed)return;this.#disposed=true;this.#typeAround?.dispose();const vertical=this.#vertical;this.#vertical=undefined;if(vertical)this.surface.ownerDocument.defaultView?.clearTimeout(vertical.timer);this.#placeholder?.dispose();this.#unsubscribe();vertical?.release();this.#abort.abort();this.#cancelQueue(Error("The shared DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();if(this.#options.coreOwnership!=="borrow")this.#options.core.dispose();this.#composition?.release();this.#composition=undefined;releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorShared"];}
 }
 export const mountSharedEditor=(root:HTMLElement,options:SharedDomOptions):SharedDomEditor=>new SharedDomEditor(root,options);
 /** Explicit extended coordinator; the default mount/execute/selection DTOs remain closed. */

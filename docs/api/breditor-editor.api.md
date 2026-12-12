@@ -9127,6 +9127,8 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly footnotesLabel: string;
     readonly footnoteReferenceLabel: string;
     readonly footnoteBackLabel: string;
+    readonly typeAroundBefore: string;
+    readonly typeAroundAfter: string;
     readonly atomSelectedImage: string;
     readonly atomSelectedImageAlt: string;
     readonly atomSelectedRule: string;
@@ -11499,6 +11501,7 @@ interface SharedDomOptions<P extends SharedSelectionPolicy = "original"> extends
         before: string | null;
     }, revision: string) => void | Promise<void>;
     onImageFile?: (file: File, block: string, revision: string) => void | Promise<void>;
+    typeAround?: boolean;
     onDocumentFiles?: (files: readonly File[], revision: string) => void | Promise<void>;
     valuePolicy?: StandardInlineValuePolicyV1;
     onValuePolicy?: (notices: readonly StandardInlineValueNotice[]) => void;
@@ -25785,6 +25788,7 @@ interface RichEditorOptions<P extends RichSelectionPolicy = "original"> extends 
     toolbarContainer?: HTMLElement;
     onDocumentFiles?: (files: readonly File[], revision: string) => void | Promise<void>;
     onImageFile?: (file: File, image: string, revision: string) => void | Promise<void>;
+    typeAround?: boolean;
     valuePolicy?: StandardInlineValuePolicyV1;
     generalHtml?: RichGeneralHtmlPolicy;
     onValuePolicy?: (notices: readonly StandardInlineValueNotice[]) => void;
