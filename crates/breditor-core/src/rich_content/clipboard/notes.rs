@@ -87,6 +87,9 @@ impl RichClipboardFragment {
     /// Paste side: split off the carried notes for `target`. A carried id the target already
     /// uses becomes `<id>-<n>` (the first free `n` from 2), in the note and in every pasted
     /// reference; note bodies get fresh block and image identities that avoid the target's.
+    /// A note body may hold a table (inside a quote or list); its merges are authored with
+    /// `merge_stamp`, the paste's host-supplied priority. Without one (a paste that allocates
+    /// no identities) such a note is not carried and its references paste dangling.
     ///
     /// # Errors
     /// Malformed carried notes or a fragment that no longer admits.
@@ -94,6 +97,7 @@ impl RichClipboardFragment {
         &self,
         context: &EditorContext,
         target: &RichDocument,
+        merge_stamp: Option<CausalStamp>,
     ) -> Result<RichClipboardNotes, RichClipboardError> {
         let root =
             self.document.document().root().as_element().ok_or(RichClipboardError::Invariant)?;
@@ -142,8 +146,17 @@ impl RichClipboardFragment {
                 None => note,
             });
         }
-        let mut allocator = DerivedIds::new(self, target)?;
-        let notes = rekey::rekey_nodes(self, target, &moved, &mut allocator)?;
+        let mut allocator = DerivedIds::new(self, target, merge_stamp)?;
+        let mut notes = Vec::with_capacity(moved.len());
+        for note in &moved {
+            match rekey::rekey_nodes(self, target, std::slice::from_ref(note), &mut allocator) {
+                Ok(mut rekeyed) => notes.append(&mut rekeyed),
+                Err(RichClipboardError::Allocation) if allocator.needed_merge_stamp => {
+                    allocator.needed_merge_stamp = false;
+                }
+                Err(error) => return Err(error),
+            }
+        }
         Ok(RichClipboardNotes { content: Self::from_nodes(context, self.kind, payload)?, notes })
     }
 }
@@ -204,21 +217,29 @@ fn renamed(
 }
 
 /// Deterministic fresh identities for carried note bodies (`breditor-pasted-note-<n>`), skipping
-/// every identity the fragment or the target already uses. Note bodies hold no tables, so no
-/// merge is ever authored.
+/// every identity the fragment or the target already uses. A table merge inside a note body is
+/// authored with the paste's host stamp; without one the allocation fails for that note only.
 struct DerivedIds {
     taken: BTreeSet<String>,
     next: u64,
+    merge_stamp: Option<CausalStamp>,
+    needed_merge_stamp: bool,
 }
 impl DerivedIds {
     fn new(
         fragment: &RichClipboardFragment,
         target: &RichDocument,
+        merge_stamp: Option<CausalStamp>,
     ) -> Result<Self, RichClipboardError> {
         let mut inventory = BTreeMap::new();
         rekey::inventory(fragment.document.document().root(), &mut inventory)?;
         rekey::inventory(target.document().root(), &mut inventory)?;
-        Ok(Self { taken: inventory.into_values().flatten().collect(), next: 0 })
+        Ok(Self {
+            taken: inventory.into_values().flatten().collect(),
+            next: 0,
+            merge_stamp,
+            needed_merge_stamp: false,
+        })
     }
 }
 impl RichClipboardIdAllocator for DerivedIds {
@@ -232,6 +253,9 @@ impl RichClipboardIdAllocator for DerivedIds {
         }
     }
     fn merge_stamp(&mut self) -> Result<CausalStamp, RichClipboardError> {
-        Err(RichClipboardError::Allocation)
+        self.merge_stamp.ok_or_else(|| {
+            self.needed_merge_stamp = true;
+            RichClipboardError::Allocation
+        })
     }
 }

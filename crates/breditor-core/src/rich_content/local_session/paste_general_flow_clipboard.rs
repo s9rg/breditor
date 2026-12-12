@@ -23,7 +23,8 @@ impl RichLocalSession {
         allocator: &mut dyn RichClipboardIdAllocator,
     ) -> Result<RichLocalOutcome, RichLocalSessionError> {
         // V6 slice 18: the notes the clipboard carried join in the same history unit.
-        self.paste_carrying_notes(clipboard, |session, clipboard| {
+        let merge_stamp = allocator.merge_stamp().ok();
+        self.paste_carrying_notes(clipboard, merge_stamp, |session, clipboard| {
             session.paste_general_flow_content(snapshot, target, clipboard, empty, right, allocator)
         })?
     }

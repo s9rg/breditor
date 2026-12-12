@@ -19,7 +19,7 @@ impl RichLocalSession {
         empty: &[BlockId],
     ) -> Result<RichLocalOutcome, RichLocalSessionError> {
         // V6 slice 18: the notes the clipboard carried join in the same history unit.
-        self.paste_carrying_notes(clipboard, |session, clipboard| {
+        self.paste_carrying_notes(clipboard, None, |session, clipboard| {
             session.paste_general_inline_content(snapshot, target, clipboard, empty)
         })?
     }

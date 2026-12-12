@@ -11,8 +11,19 @@ impl RichClipboardFragment {
     ///
     /// # Errors
     /// Returns an error only if an admitted private tree contradicts its proof.
+    ///
+    /// V6 slice 18: carried notes (the trailing notes container) are a structured-channel
+    /// payload only; the plain fallback is the copied content alone.
     pub fn plain_text(&self) -> Result<String, RichClipboardError> {
-        text(self.document.document().root())
+        let root =
+            self.document.document().root().as_element().ok_or(RichClipboardError::Invariant)?;
+        let values = root
+            .children()
+            .iter()
+            .filter(|node| !super::notes::is_container(node))
+            .map(text)
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(values.join("\n"))
     }
 }
 fn text(node: &NodeRef) -> Result<String, RichClipboardError> {
