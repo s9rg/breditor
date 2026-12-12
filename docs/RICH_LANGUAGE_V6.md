@@ -1378,6 +1378,61 @@ document-utilities gap for cross-reference fields, and its acceptance item
   - ODT: `text:bookmark-ref` / `text:note-ref`.
   - Markdown: a `#` link with `markdown-feature`.
 
+Implementation decisions (in progress on `claude/v6-xrefs`, stacked on `claude/v6-templates`):
+
+- **Target identities.** `bookmark:` uses the bookmark name law, `note:` the
+  note id law, and `heading:` and `caption:` the content-identity grammar
+  (`[A-Za-z0-9][A-Za-z0-9._:-]{0,127}`). A caption target names a table's
+  `table-id` or an image's `image-id`. A cached value is 1–1024 bytes of plain
+  text. It is never empty, because it is the unit's text.
+- **Live values.**
+  - Text (display 1) is the target's plain text: a heading's or block
+    bookmark's block, an inline anchor's first anchored stretch, or the caption
+    paragraph. For a note, it is the note's number.
+  - Number (display 2) is a heading's outline number (`1.2`; skipped levels are
+    left out), a note's number under its kind, or a captioned table's or
+    figure's ordinal. Tables and figures are counted separately, and only
+    captioned ones count. A bookmark has no number, so it shows its text.
+  - Page (display 3) exists only in paginated output. A flow editor shows the
+    cached value and never marks it stale.
+  - Above/below (display 4) compares document order: block order, then the
+    offset inside a text block. The words are localized by the host.
+
+  A target with no text (an unreferenced note) keeps the cached value and is
+  stale.
+- **TypeScript first.** `@breditor/experimental-rich-content` `xrefs.ts`
+  provides:
+  - the laws, and whole-unit grouping (whole copies of the cached value, as for
+    mentions and merge fields);
+  - `resolveRichCrossReferences`, the read behind live rendering, which marks
+    each unit `current`, `stale` or `dangling`;
+  - `richCrossReferenceIssues`, the TypeScript mirror of
+    `crossReferenceIssues()`.
+- **Interchange.** `@breditor/interchange` `xrefs.ts` is a copy of the laws (a
+  parity test compares them). The HTML shape, the target anchors, the import
+  rewrite to imported identities, the `cross-reference-dangling` loss and the
+  Markdown fallback are described in `docs/RICH_INTERCHANGE.md`. The
+  TypeScript exporter writes the cached value: the editor's export path runs
+  the native `updateCrossReferences()` first.
+- **Still to build (needs a Rust slot).** In Rust:
+  - the native format and its unit law; target admission (dangling targets are
+    admitted);
+  - the three commands, and the update as one history step touching only stale
+    units;
+  - bookmark rename retargeting;
+  - clipboard rekeying of `heading:`, `caption:` and `note:` targets with their
+    targets;
+  - shared registers and the writer-group update;
+  - `supports_rich_cross_references()` and the `crossReferenceVersion`
+    descriptor field;
+  - the Rust HTML exporter and the `v6-cross-references` goldens;
+  - DOCX `REF`/`NOTEREF`/`PAGEREF` and ODT `text:bookmark-ref`/`text:note-ref`,
+    both ways.
+
+  In TypeScript, after the native half: the editor's live rendering with the
+  stale and dangling marks, the "Reference missing" label in every locale, and
+  the insert and update controls.
+
 ### 21. Whiteboards
 
 Approved by the coordinator on 2026-12-11 under the owner's V6 decision (no

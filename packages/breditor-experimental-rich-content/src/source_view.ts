@@ -61,6 +61,7 @@ const lossText:Readonly<Record<string,string>>=Object.freeze({
  "note-dangling":"Note reference without its note",
  "note-unreferenced":"Unreferenced note dropped",
  "smart-chip":"Smart chips converted to text or links",
+ "cross-reference-dangling":"Cross-references whose target is missing",
  "resource-limit-attributes":"Attributes past the per-element limit removed",
  "resource-limit-attribute-bytes":"Oversized attribute values removed",
  "resource-limit-style-attributes":"Style attributes past the document limit removed",

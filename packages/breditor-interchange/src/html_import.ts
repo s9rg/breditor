@@ -6,6 +6,7 @@ import {append,element,nodeText,rootJson,type Element,type Literal,type Node,typ
 import type {ImportedAsset,InterchangeOptions,MediaSource} from "./types.js";
 import {customBlockAdmitted} from "./custom_block.js";
 import {fieldFromSpan,mergeFieldFormat,slotFromDiv,slotProperties} from "./templates.js";
+import {crossReferenceFormat,parseXrefTarget,xrefFromAnchor} from "./xrefs.js";
 import {embedAlignments,embedFieldsAdmitted,embedIframeUrlAdmitted,embedStyleTokenAdmitted,recognizeEmbedProviderUrl,serializeEmbedHtml,type EmbedFields,type EmbedHtmlAdapter} from "./embed.js";
 import {importTable,pixels} from "./html_table.js";
 import {Stylesheets,type CascadedStyle} from "./html_stylesheet.js";
@@ -28,6 +29,7 @@ import {bulletMarker,bulletMarkerKeyword,bulletMarkers} from "./bullet_markers.j
 import {classTokens,githubLinkMetadata,notionClipboardSource,notionLeaf,notionTodoBlock,notionTodoParts,taskMarker,unstrikeChecked,type NotionTodoParts} from "./task_items.js";
 /** Attributes consumed by a recognized V6 merge field span and template slot `div`. */
 const fieldAttributes:ReadonlySet<string>=new Set(["data-merge-field","data-default"]);
+const xrefAttributes:ReadonlySet<string>=new Set(["data-xref","data-xref-display"]);
 const slotAttributes:ReadonlySet<string>=new Set(["data-template-slot","data-label","data-required"]);
 /** Attributes consumed by a recognized V4 mention span. */
 const mentionAttributes:ReadonlySet<string>=new Set(["data-mention-kind","data-mention-id"]);
@@ -81,7 +83,7 @@ const htmlNodeAdapter:EmbedHtmlAdapter<HtmlNode>={
 /** Target-owner capabilities read once by the adapter; they select conversion, never admission. */
 export interface ImportCapabilities {readonly listNumbering:boolean;
   /** Rich V6 list markers: `decimal-leading-zero`, a stored bullet marker and explicit item ordinals. */
-  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;/** Rich V6 custom blocks (`supportsCustomBlocks`). */readonly customBlocks?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 General HTML: the owner's current host allowlist (`generalHtmlPolicy`), read once per import; absent or `null` imports no General HTML. */readonly generalHtml?:()=>GeneralHtmlImportPolicy|null;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`). */readonly inlineBookmarks?:boolean;/** Rich V6 slice 19 merge fields and template slots (`supportsTemplates`). */readonly templates?:boolean;/** Rich V6 table and cell presentation (`supportsTablePresentation`). */readonly tablePresentation?:boolean;/** Rich V6 slice 18 footnotes and endnotes (`supportsNotes`): notes import with rich bodies instead of the plain-text footnote extension. */readonly notes?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
+  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;/** Rich V6 custom blocks (`supportsCustomBlocks`). */readonly customBlocks?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 General HTML: the owner's current host allowlist (`generalHtmlPolicy`), read once per import; absent or `null` imports no General HTML. */readonly generalHtml?:()=>GeneralHtmlImportPolicy|null;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`). */readonly inlineBookmarks?:boolean;/** Rich V6 slice 19 merge fields and template slots (`supportsTemplates`). */readonly templates?:boolean;/** Rich V6 slice 20 cross-references (`supportsCrossReferences`). */readonly crossReferences?:boolean;/** Rich V6 table and cell presentation (`supportsTablePresentation`). */readonly tablePresentation?:boolean;/** Rich V6 slice 18 footnotes and endnotes (`supportsNotes`): notes import with rich bodies instead of the plain-text footnote extension. */readonly notes?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
 /** Rich V4 native text-language format (Rust `text_language.rs`). */
 export const textLanguageFormat="breditor/text-language",textLanguageTag="breditor/language-tag";
 /** Rich V6 explicit run direction (Rust `text_direction.rs`): 1 ltr, 2 rtl. */
@@ -193,6 +195,20 @@ export class HtmlConversion {
   }
   // --- Rich V6 slice 18: footnotes and endnotes with rich bodies ------------------------------------------
   /** Note sources by every target key a reference may name; a source takes its note id at its first reference. */
+  /** V6 slice 20: imported references and their exported target anchors, and the imported identity of each anchor. */
+  #xrefFixups:{literal:Literal;fragment:string}[]=[];#xrefIds=new Map<string,string>();
+  /**
+   * Rewrite each imported reference to the imported identity of its target: a heading (`toc-<block>` or its `bm-` id),
+   * a captioned table or figure (`xref-<id>`), or a note (its list item). A reference whose anchor did not import keeps
+   * its stored target (dangling unless that identity exists). Bookmark targets are names and need no rewrite.
+   */
+  resolveCrossReferences():void{
+    for(const {literal,fragment} of this.#xrefFixups){
+      const target=parseXrefTarget(literal.properties["breditor/xref-target"]);if(!target||target.kind==="bookmark")continue;
+      const id=target.kind==="note"?this.#richSources.get(fragment)?.id:this.#xrefIds.get(`${target.kind}:${fragment}`);
+      if(id!==undefined)literal.properties["breditor/xref-target"]=`${target.kind}:${id}`;
+    }
+  }
   #richSources=new Map<string,RichNoteSource>();#richOrder:RichNoteSource[]=[];#noteBacklinks=new WeakSet<HtmlElement>();
   /** References seen in a text block before any text, anchored on its first grapheme (`#inlineText`). */
   #leadingReferences=new WeakMap<Node[],RichNoteSource[]>();
@@ -549,7 +565,7 @@ export class HtmlConversion {
    * `<a id>` inside it, in document order. Collected before the block converts so `name` is consumed.
    */
   #anchorCandidates(node:HtmlElement):string[] {
-    if(!this.capabilities.bookmarks)return [];
+    if(!this.capabilities.bookmarks){const own=attribute(node,"id");return this.capabilities.crossReferences===true&&own?.startsWith("toc-")?[own]:[];}
     const found:string[]=[],own=attribute(node,"id");if(own!==undefined)found.push(own);
     const walk=(items:readonly HtmlNode[])=>{for(const item of items){if(!isElement(item))continue;
       if(item.tagName==="a"){const value=attribute(item,"name")??attribute(item,"id");if(value!==undefined){found.push(value);this.#anchors.add(item);}}
@@ -564,7 +580,11 @@ export class HtmlConversion {
   #adoptAnchors(candidates:readonly string[],output:readonly Element[],start:number):void {
     if(!candidates.length)return;
     const target=output.slice(start).find(n=>["breditor/paragraph","breditor/heading","breditor/code-block"].includes(n.type));
+    const heading=target?.type==="breditor/heading"?target.properties["breditor/block-id"] as string:undefined;
     for(const raw of candidates){
+      if(heading!==undefined&&!this.#xrefIds.has(`heading:${raw}`))this.#xrefIds.set(`heading:${raw}`,heading);
+      // V6 slice 20: the exporter's derived heading id is navigation, never a bookmark.
+      if(heading!==undefined&&raw.startsWith("toc-"))continue;
       const name=anchorName(raw);
       if(target&&name!==undefined&&!this.#bookmarkNames.has(name)&&target.properties[bookmarkProperty]===undefined){target.properties[bookmarkProperty]=name;this.#bookmarkNames.add(name);}
       else this.b.loss("unsupported-attribute");
@@ -641,6 +661,13 @@ export class HtmlConversion {
          if(exact){const next=this.style(node,parent,inlineMathAttributes);next.formats.set(inlineMathFormat,exact);walk(node.childNodes,next);continue;}
          const delimited=delimitedInlineMath(node.tagName,attribute(node,"class"),text);
          if(delimited!==undefined){const next=this.style(node,parent);next.formats.set(inlineMathFormat,inlineMathLiteral(delimited));this.#inlineText(output,delimited,next);continue;}
+        }
+        // V6 slice 20: the exact exported cross-reference anchor becomes a reference over its cached text. Its href
+        // is the exporter's derived anchor, so it is not kept as a link.
+        const xref=this.capabilities.crossReferences===true?xrefFromAnchor(node.tagName,name=>attribute(node,name),plainText(node)):undefined;
+        if(xref){
+         const href=attribute(node,"href");if(href?.startsWith("#"))this.#xrefFixups.push({literal:xref,fragment:href.slice(1)});
+         const next=this.style({...node,attrs:node.attrs.filter(attr=>attr.name!=="href")},parent,xrefAttributes);next.formats.delete("breditor-inline/link");next.formats.set(crossReferenceFormat,xref);walk(node.childNodes,next);continue;
         }
         // V6 slice 8: a `<span id="bm-name">` (this exporter's form) inside a block is an inline bookmark
         // over its text. A name already taken by a bookmark keeps its text only (`unsupported-attribute`).
@@ -844,8 +871,8 @@ export class HtmlConversion {
       else if(tag==="blockquote"){const body=this.flow(node.childNodes,next,insideTable);output.push(element(this.b,"blockquote",body.length?body:[element(this.b,"paragraph")]));}
       else if(tag==="pre"){const anchors=this.#anchorCandidates(node),start=output.length;const code=this.#code(node,next);this.#storeGeneralAttributes(node,code);output.push(code);this.#adoptAnchors(anchors,output,start);}
       else if(tag==="hr")output.push(element(this.b,"horizontal-rule"));
-      else if(tag==="table"){if(insideTable)fail("unsupported-content");const parts=importTable(this,node,next);this.#storeGeneralAttributes(node,parts.find(part=>part.type==="breditor/table"));output.push(...parts);}
-      else if(tag==="figure")output.push(...this.#figure(node,next,insideTable));
+      else if(tag==="table"){if(insideTable)fail("unsupported-content");const parts=importTable(this,node,next);this.#storeGeneralAttributes(node,parts.find(part=>part.type==="breditor/table"));this.#captionAnchor(node,parts);output.push(...parts);}
+      else if(tag==="figure"){const parts=this.#figure(node,next,insideTable);this.#captionAnchor(node,parts);output.push(...parts);}
       else {if(!inlineTags.has(tag)&&!paragraphElements.has(tag))this.b.loss("unsupported-element");if(approximatedInlineElements.has(tag))this.b.loss("style-approximation");output.push(...this.flow(node.childNodes,next,insideTable));}
       if(breaks?.before)output.splice(mark,0,this.#pageBreak(true));
       if(breaks?.after)output.push(this.#pageBreak(true));
@@ -1055,6 +1082,12 @@ export class HtmlConversion {
     const elements=node.childNodes.filter(isElement);
     if(elements.length!==1||elements[0]!.tagName!=="img"||node.childNodes.some(n=>!isElement(n)&&plainText(n).trim()))return undefined;
     return elements[0];
+  }
+  /** V6 slice 20: a table's or figure's `xref-<id>` anchor names the imported table or image identity. */
+  #captionAnchor(node:HtmlElement,parts:readonly Element[]):void{
+    const raw=attribute(node,"id");if(this.capabilities.crossReferences!==true||!raw?.startsWith("xref-"))return;
+    const find=(nodes:readonly Node[]):string|undefined=>{for(const n of nodes){if(n.kind!=="element")continue;const id=n.properties["breditor/table-id"]??n.properties["breditor/image-id"];if(typeof id==="string")return id;const deep=find(n.children);if(deep)return deep;}return undefined;};
+    const id=find(parts);if(id!==undefined&&!this.#xrefIds.has(`caption:${raw}`))this.#xrefIds.set(`caption:${raw}`,id);
   }
   #figure(node:HtmlElement,state:StyleState,insideTable:boolean):Element[] {
     const children=node.childNodes.filter(isElement),[table,tableCaption]=children;
@@ -1388,7 +1421,7 @@ export function importHtmlTree(sourceNodes:HtmlNode[],b:Budget,options:Interchan
   converter.collectFootnotes(sourceNodes);
   const body=converter.documentTitleRoot(converter.pageBreakRoot(converter.flow(sourceNodes)));
   // Rich V6 notes: the referenced bodies close the root in one container.
-  const notes=converter.richNotesContainer();if(notes)body.push(notes);converter.reportUnreferencedFootnotes();converter.reportUnstoredGeneralHtml();
+  const notes=converter.richNotesContainer();if(notes)body.push(notes);converter.resolveCrossReferences();converter.reportUnreferencedFootnotes();converter.reportUnstoredGeneralHtml();
   const containsBlock=(n:HtmlNode):boolean=>isElement(n)&&(converter.blockLevel(n)||n.childNodes.some(containsBlock));
   const inline=!sourceNodes.some(containsBlock)&&body.length===1&&body[0]!.type==="breditor/paragraph"&&Object.keys(body[0]!.properties).every(k=>k==="breditor/block-id")&&body[0]!.children.length>0&&body[0]!.children.every(n=>n.kind==="text");
   return{root:rootJson(b,body),kind:inline?"text":"flow"};

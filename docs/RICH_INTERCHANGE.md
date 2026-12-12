@@ -657,6 +657,36 @@ export: each kind counts its referenced notes in first-reference order.
   names, are dropped with `removed-content`. Imported notes get fresh ids `n1`,
   `n2`, … in first-reference order.
 
+### Cross-references (V6 slice 20)
+
+Owners that report `supportsCrossReferences()` exchange the
+`breditor/cross-reference` format. Its unit's text is the cached value, and the
+editor runs `updateCrossReferences()` before export, so the cached value is the
+live one. This is the TypeScript half; the Rust exporter, the
+`v6-cross-references` goldens, and DOCX and ODT fields come with the native
+format.
+
+- **HTML export.** Each whole unit is
+  `<a href="#…" data-xref="target" data-xref-display="n">cached</a>` around its
+  styled pieces. The href is the target's exported anchor:
+  - `bm-<name>` for a bookmark;
+  - the heading's bookmark anchor, or `toc-<block>`, which a referenced heading
+    then carries even without a contents block;
+  - the note's list item;
+  - `xref-<id>` on a referenced, captioned `<table>` or `<figure>`.
+
+  A link on the pieces would nest anchors, so it is dropped with
+  `unsupported-style`. A reference whose target is missing has no href and
+  reports `cross-reference-dangling`.
+- **HTML import.** Only that exact anchor is read back: a known target, a
+  display of 1–4, and text that is a valid cached value. Each target is then
+  rewritten to the imported identity found through its anchor: the heading,
+  the table or image, or the imported note id. A target whose anchor did not
+  import is kept as stored. A heading's `toc-` id is navigation, never a
+  bookmark. Other owners keep the cached text as ordinary text.
+- **Markdown.** Each unit keeps its cached text with `markdown-feature`. A
+  bookmark target becomes the internal link `#name`.
+
 Remaining gaps: real captured clipboard dumps per producer/platform/version,
 Word for the web non-decimal formats (reported, rendered as decimal),
 Excel/Sheets hidden rows and columns (still rejected), cell

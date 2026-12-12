@@ -16,6 +16,7 @@ let exportLinkPolicy:LinkPolicyVersion=1;
 import type {InterchangeOptions} from "./types.js";
 import {footnoteFormat,footnoteOf,type Footnote} from "./footnote.js";
 import {withoutTemplates} from "./templates.js";
+import {withoutCrossReferences} from "./xrefs.js";
 import {noteReferenceFormat,notesKind,referenceAt,RichNotes,sameReference,storedNotes} from "./notes.js";
 import {hasTablePresentation} from "./table_presentation.js";
 import {GithubSlugger,markdownContentsLabel,markdownContentsLimits,type ResolvedMarkdownContents} from "./markdown_contents.js";
@@ -441,6 +442,8 @@ function gfmFootnotes(root:readonly Node[],notes:RichNotes|undefined):boolean {
 function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,bookmarks:boolean,contents?:ResolvedMarkdownContents):string {
   // V6 slice 19: Markdown has no fields or slots: each field keeps its label as text and each slot its content.
   nodes=withoutTemplates(nodes,()=>b.loss("markdown-feature"));
+  // V6 slice 20: Markdown has no cross-references: each keeps its cached text, a bookmark target its `#name` link.
+  nodes=withoutCrossReferences(nodes,()=>b.loss("markdown-feature"));
   // Equation numbers are an HTML export option; Markdown fences some equations, so it never numbers any.
   const html=new HtmlExport(b,{...options,equationNumbers:false},bookmarks);html.markdownBlock=true;
   // Opt-in footnotes share one numbering with markers in HTML fallback blocks.

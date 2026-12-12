@@ -776,6 +776,7 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "note-dangling":"إحالة إلى ملاحظة غير موجودة",
  "note-unreferenced":"أُزيلت ملاحظة بلا إحالة",
  "smart-chip":"حُوّلت الشرائح الذكية إلى نص أو روابط",
+ "cross-reference-dangling":"إحالات مرجعية بلا هدف",
  "inline-formatting":"إسقاط التنسيق المضمّن",
  "block-properties":"إسقاط خصائص الكتل",
  "embedded-content":"إسقاط المحتوى المُدمَج (إطارات، وسائط)",

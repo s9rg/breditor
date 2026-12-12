@@ -11,6 +11,7 @@ import {languageTagDirectionV1} from "./language_tag.js";
 import {isEmittableImageLinkHrefFor,isImageLinkHrefFor} from "./image_link_href.js";
 import {mentionUnits} from "./mention.js";
 import {fieldUnits,hasMergeField,slotOf,templateSlotKind} from "./templates.js";
+import {captionAnchor,hasCrossReference,xrefAnchors,xrefUnits} from "./xrefs.js";
 import {rubyFormat,rubyUnits} from "./ruby.js";
 import {hasHtmlCommentAnchors,htmlCommentKind,htmlCommentMarkup,htmlCommentUnits,isHtmlCommentText} from "./html_comment.js";
 import {footnoteNoteId,footnoteRefId,footnoteUnits,hasFootnotes,type Footnote} from "./footnote.js";
@@ -200,9 +201,25 @@ export class HtmlExport {
   }
   #plain(nodes:readonly Node[]):string{
     // V6 slice 19: each whole merge field is one span naming the field around its styled label pieces.
-    if(!hasMergeField(nodes))return this.#atoms(nodes);
-    return fieldUnits(nodes).map(unit=>unit.kind==="nodes"?this.#atoms(unit.nodes)
+    if(!hasMergeField(nodes))return this.#xrefs(nodes);
+    return fieldUnits(nodes).map(unit=>unit.kind==="nodes"?this.#xrefs(unit.nodes)
       :`<span data-merge-field="${a(unit.field.name)}"${unit.field.default!==undefined?` data-default="${a(unit.field.default)}"`:""}>${this.#atoms(unit.pieces)}</span>`).join("");
+  }
+  /** V6 slice 20 anchors: set by the whole-document exporters (`xrefAnchors`); absent, references export unlinked. */
+  xrefs:ReturnType<typeof xrefAnchors>|undefined;
+  #xrefs(nodes:readonly Node[]):string{
+    // V6 slice 20: each whole cross-reference is one anchor naming its target around its styled cached value.
+    if(!hasCrossReference(nodes))return this.#atoms(nodes);
+    return xrefUnits(nodes).map(unit=>{
+      if(unit.kind==="nodes")return this.#atoms(unit.nodes);
+      const {target,display}=unit.xref,colon=target.indexOf(":");
+      const fragment=this.xrefs?.anchors.get(target);let href=fragment!==undefined?`#${fragment}`:undefined;
+      if(target.slice(0,colon)==="note"){const id=target.slice(colon+1),number=this.richNotes?.number(id);href=number&&(this.noteHref?.(number[0],number[1],id)??`#${noteAnchor(number[0],number[1])}`);}
+      if(href===undefined&&this.xrefs)this.b.loss("cross-reference-dangling");
+      // A link on the pieces would nest anchors; the reference is the link.
+      const pieces=unit.pieces.map(piece=>piece.formats.some(f=>f.type==="breditor-inline/link")?(this.b.loss("unsupported-style"),{...piece,formats:piece.formats.filter(f=>f.type!=="breditor-inline/link")}):piece);
+      return `<a${href!==undefined?` href="${a(href)}"`:""} data-xref="${a(target)}" data-xref-display="${display}"${this.email?this.#style("a"):""}>${this.#atoms(pieces)}</a>`;
+    }).join("");
   }
   #atoms(nodes:readonly Node[]):string{return mentionUnits(nodes).map(unit=>{
     // V4: each whole mention is one inert entity span around its styled pieces; V6 names its prefix.
@@ -298,7 +315,7 @@ export class HtmlExport {
         case "breditor/paragraph":return `<p${this.#anchor(node)}${this.#layout(node,"p",this.#compact?1:0)}>${this.inline(node.children)}</p>`;
         case "breditor/heading":{const rank=property(node,"level");if(typeof rank!=="number"||!Number.isInteger(rank)||rank<1||rank>6)fail("native-admission");
           // A document with a contents block gives every heading a navigation target.
-          let anchor=this.#anchor(node);const id=property(node,"block-id");if(!anchor&&this.contents!==undefined&&typeof id==="string")anchor=` id="toc-${a(id)}"`;
+          let anchor=this.#anchor(node);const id=property(node,"block-id");if(!anchor&&typeof id==="string"&&(this.contents!==undefined||this.xrefs?.headings.has(id)))anchor=` id="toc-${a(id)}"`;
           return `<h${rank}${anchor}${this.#layout(node,`h${rank}`)}>${this.inline(node.children)}</h${rank}>`;}
         // V6: the document title is a marked level-1 heading of plain text.
         case "breditor/document-title":return `<h1 data-breditor-document-title${this.#style("h1")}>${this.inline(node.children)}</h1>`;
@@ -448,7 +465,8 @@ export class HtmlExport {
     if(!src)return `<p${this.#style("p",["white-space:pre-wrap"],this.#compact?1:0)}>${link?`${link.open}${t(alt)}</a>`:t(alt)}</p>${caption}`;
     const width=property(node,"width"),height=property(node,"height"),size=typeof width==="number"&&typeof height==="number"&&Number.isInteger(width)&&Number.isInteger(height)&&width>=1&&height>=1&&width<=4096&&height<=4096?` width="${width}" height="${height}"`:"";
     const image=`<img src="${a(src)}" alt="${a(alt)}"${size}${this.#style("img")}>`;
-    return `<figure${this.#style("figure")}>${link?`${link.open}${image}</a>`:image}${caption?`<figcaption${this.#style("figcaption")}>${caption}</figcaption>`:""}</figure>`;
+    const imageId=property(node,"image-id"),xrefId=typeof imageId==="string"&&this.xrefs?.captions.has(imageId)?` id="${a(captionAnchor(imageId))}"`:"";
+    return `<figure${xrefId}${this.#style("figure")}>${link?`${link.open}${image}</a>`:image}${caption?`<figcaption${this.#style("figcaption")}>${caption}</figcaption>`:""}</figure>`;
   }
   #table(node:Element,depth:number):string {
     const elements=node.children.filter((n):n is Element=>n.kind==="element"),last=elements.at(-1);
@@ -477,7 +495,8 @@ export class HtmlExport {
       return this.#generalAttributes(markup,tag,"td",cell);
     }).join("")}</tr>`).join("");
     const legacy=this.email?emailTableAttributes.map(([name,value])=>` ${name}="${value}"`).join(""):"";
-    return `<table${legacy}${this.#style("table",presentationDeclarations(node,false))}>${caption}<colgroup>${columns.map(c=>{if(!Number.isInteger(c.width)||c.width<32||c.width>4096)fail("native-admission");return `<col width="${c.width}">`;}).join("")}</colgroup><tbody>${body}</tbody></table>`;
+    const tableId=property(node,"table-id"),xrefId=typeof tableId==="string"&&this.xrefs?.captions.has(tableId)?` id="${a(captionAnchor(tableId))}"`:"";
+    return `<table${xrefId}${legacy}${this.#style("table",presentationDeclarations(node,false))}>${caption}<colgroup>${columns.map(c=>{if(!Number.isInteger(c.width)||c.width<32||c.width>4096)fail("native-admission");return `<col width="${c.width}">`;}).join("")}</colgroup><tbody>${body}</tbody></table>`;
   }
 }
 const cellAlignments:Readonly<Record<number,string>>={2:"center",4:"justify",5:"left",6:"right"};
@@ -515,12 +534,12 @@ const emailFamilies=["","system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-se
 export function exportEmailRoot(nodes:Node[],b:Budget,options:InterchangeOptions,kind:"text"|"flow"|"grid",bookmarks=false,
   direction:"ltr"|"rtl"|"auto"="ltr",generalHtml=false):string {
   if(kind==="text")b.loss("block-structure");
-  const writer=new HtmlExport(b,options,bookmarks,undefined,true,direction);writer.generalHtml=generalHtml?"keep":"drop";writer.contents=contentsHeadings(nodes);writer.richNotes=RichNotes.of(nodes);const result=writer.blocks(nodes)+writer.richNoteSections(nodes)+writer.notesSection();
+  const writer=new HtmlExport(b,options,bookmarks,undefined,true,direction);writer.generalHtml=generalHtml?"keep":"drop";writer.contents=contentsHeadings(nodes);writer.richNotes=RichNotes.of(nodes);writer.xrefs=xrefAnchors(nodes,bookmarks);const result=writer.blocks(nodes)+writer.richNoteSections(nodes)+writer.notesSection();
   if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
 }
 export function exportHtmlRoot(nodes:Node[],b:Budget,options:InterchangeOptions,kind:"text"|"flow"|"grid",bookmarks=false,
   preparedImage?:(binding:ImportedAsset)=>string|undefined):string {
-  const writer=new HtmlExport(b,options,bookmarks,preparedImage),wrapper=nodes[0];writer.contents=contentsHeadings(nodes);writer.richNotes=RichNotes.of(nodes);
+  const writer=new HtmlExport(b,options,bookmarks,preparedImage),wrapper=nodes[0];writer.contents=contentsHeadings(nodes);writer.richNotes=RichNotes.of(nodes);writer.xrefs=xrefAnchors(nodes,bookmarks);
   if(kind==="text"&&(nodes.length!==1||wrapper?.kind!=="element"||wrapper.type!=="breditor/paragraph"))fail("native-admission");
   if(kind==="text"&&wrapper?.kind==="element"&&Object.keys(wrapper.properties).some(k=>k!=="breditor/block-id"))b.loss("block-structure");
   const result=kind==="text"&&wrapper?.kind==="element"?`<span style="white-space:pre-wrap">${writer.inline(wrapper.children)}</span>${writer.richNoteSections(nodes)}${writer.notesSection()}`:writer.blocks(nodes)+writer.richNoteSections(nodes)+writer.notesSection();if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;

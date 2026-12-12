@@ -775,6 +775,7 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "note-dangling":"Anmerkungsverweis ohne Anmerkung",
  "note-unreferenced":"Nicht referenzierte Anmerkung entfernt",
  "smart-chip":"Smart Chips in Text oder Links umgewandelt",
+ "cross-reference-dangling":"Querverweise ohne Ziel",
  "inline-formatting":"Inline-Formatierung",
  "block-properties":"Blockeigenschaften",
  "embedded-content":"Eingebettete Inhalte",
