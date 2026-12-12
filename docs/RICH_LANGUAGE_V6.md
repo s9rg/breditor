@@ -1400,26 +1400,32 @@ Built by the ui-sdk session; this section comes first, as its own PR.
   - The board is an SVG built with `createElementNS`. Only a fixed set of
     elements and attributes is written; text goes in through
     `textContent`; colors come from tokens through CSS variables. There is
-    no `href`, no `url()` except a same-SVG `#` clip path, no `foreignObject`, script or event attribute. The
-    static renderer writes the same SVG.
+    no `href`, no `url()` except a same-SVG `#` clip path, and no
+    `foreignObject`, script or event attribute. The static renderer writes
+    the same SVG.
   - Tools: select, sticky, shape, text, arrow, pen and eraser. Pointer, pen
     and touch use pointer events with `touch-action: none` inside the board
     frame only; pinch zoom and two-finger pan are view-only. Zoom is
     10%–400%. Snap to an 8-unit grid is optional; Alt suspends it.
 - **Accessibility.**
-  - The board frame is a `figure` with the title as its caption and
-    `role="group"`, `aria-roledescription="whiteboard"`.
+  - The board is a `figure` with the title as its caption. Its drawing
+    area is the focusable `role="group"` with
+    `aria-roledescription="whiteboard"`, labelled by the caption, and
+    points at the selected object with `aria-activedescendant`.
   - Every object is reachable without a pointer. Tab enters the board and
-    leaves it, and arrow keys move between objects in reading order (top to
-    bottom, then left to right).
+    leaves it. With nothing selected, an arrow key selects the first object
+    in reading order (top to bottom, then left to right); N and Shift+N (or
+    Page Down and Page Up) move the selection through that order.
   - Each object is announced by kind, text or label, color, position and
     attachments ("Arrow from Idea to Plan").
   - Keyboard commands are one Undo step each:
     - an arrow key moves the selection 8 units, Shift+arrow 64 units;
     - Alt+arrow resizes;
-    - Enter edits text, Escape leaves text or the board;
+    - Enter edits text (Ctrl+Enter or leaving the field commits it, Escape
+      cancels it), Escape clears the selection;
     - Delete deletes;
-    - `[` and `]` change stacking;
+    - `[` and `]` move one step back or forward, Shift+`[` and Shift+`]` to
+      the back or front;
     - `+`, `-` and `0` zoom and reset;
     - the tools have toolbar buttons that place a new object at the view
       center.
