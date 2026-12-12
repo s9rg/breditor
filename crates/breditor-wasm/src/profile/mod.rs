@@ -7,6 +7,7 @@ mod create_engine_from_session_checkpoint_json;
 mod descriptor;
 #[cfg(feature = "experimental-rich-content")]
 mod extension_diagnosis;
+mod extension_options;
 mod from_bootstrap_json;
 mod generation;
 

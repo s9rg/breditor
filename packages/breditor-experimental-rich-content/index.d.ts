@@ -81,7 +81,11 @@ export {createLayoutRichToolbarV3} from "./dist/browser/index.js";
 /** Bootstrap V9 selects the unreleased candidate rich V4 (V3 plus ordered-list numbering, text-run language and image links). */
 export function compileRichProfileV4(wasm:RichWasmModule,bootstrapJson:string):RichCoreProfile;
 /** One resolved extension in the public manifest (`name@version` identities). */
-export interface RichResolvedExtension {readonly id:string;readonly dependencies:readonly string[];readonly conflicts:readonly string[];readonly inlineFormats:readonly string[]}
+export interface RichResolvedExtension {readonly id:string;readonly dependencies:readonly string[];readonly conflicts:readonly string[];readonly inlineFormats:readonly string[];
+ /** Effective option values (declared defaults with the bootstrap's `extensionOptions` overrides), by option name. */
+ readonly options:Readonly<Record<string,boolean|number|string>>;
+ /** The inline formats advertised for authoring under those options (a format gated off by `enabledBy` stays storable). */
+ readonly authoringFormats:readonly string[]}
 export type RichExtensionDiagnosis={readonly ok:true;readonly extensions:readonly RichResolvedExtension[]}|{readonly ok:false;readonly code:string;readonly message:string;readonly declaration:number|null};
 /** Resolve a bootstrap's extension declarations without compiling (docs/EXTENSION_SDK.md). */
 export function diagnoseRichProfileExtensions(wasm:RichWasmModule&{diagnoseProfileBootstrapJson(input:string):string},bootstrapJson:string):RichExtensionDiagnosis;
