@@ -4,7 +4,7 @@
 // `#` clip path. No `href`, external `url()`, `foreignObject`, script or event attribute is ever produced.
 import {
  anchorPoint,boardBounds,describeObject,endpointPoint,readingOrder,richWhiteboardPalette,stackingOrder,
- defaultRichWhiteboardLabels,type RichWhiteboard,type RichWhiteboardBox,type RichWhiteboardBounds,type RichWhiteboardLabels,
+ defaultRichWhiteboardLabels,readWhiteboard,whiteboardStoredProperties,type RichWhiteboard,type RichWhiteboardBox,type RichWhiteboardStoredElement,type RichWhiteboardBounds,type RichWhiteboardLabels,
  type RichWhiteboardObject,
 } from "./whiteboard.js";
 
@@ -133,4 +133,19 @@ export function buildSvg(document:Document,node:RichSvgNode):SVGElement{
 /** The anchor points of a box (connection handles). */
 export function connectionHandles(box:RichWhiteboardBox):readonly {readonly anchor:"top"|"right"|"bottom"|"left";readonly x:number;readonly y:number}[]{
  return (["top","right","bottom","left"] as const).map(anchor=>({anchor,...anchorPoint(box,anchor)}));
+}
+/**
+ * A stored board as a non-editable, node-selectable figure: the export drawing (scaled to the frame width, at most
+ * its stored height) and the title as the caption. Used where a board is shown without its editing view; a board
+ * outside the law shows its title only (`data-whiteboard-state="refused"`).
+ */
+export function createWhiteboardFigure(document:Document,node:RichWhiteboardStoredElement,labels:RichWhiteboardLabels=defaultRichWhiteboardLabels):HTMLElement{
+ const block=String(node.properties["breditor/block-id"]??""),figure=document.createElement("figure");
+ figure.className="breditor-whiteboard";figure.dataset["richBlock"]=block;figure.dataset["selectNode"]=block;figure.setAttribute("contenteditable","false");
+ const caption=document.createElement("figcaption"),title=node.properties["breditor/title"];caption.textContent=typeof title==="string"?title:"";
+ let board:RichWhiteboard|undefined;try{board=readWhiteboard(node);}catch{board=undefined;}
+ if(!board){figure.dataset["whiteboardState"]="refused";figure.append(caption);return figure;}
+ const svg=buildSvg(document,whiteboardSvgTree(board,{stored:whiteboardStoredProperties(node),labels,idPrefix:`wb-live-${block}-`}));
+ svg.style.maxHeight=`${board.height}px`;svg.style.maxWidth="100%";svg.style.height="auto";
+ figure.style.margin="12px 0";figure.append(svg,caption);return figure;
 }
