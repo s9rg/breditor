@@ -6,6 +6,9 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Task lists passed a reliability qualification: 930 of 930 browser runs of the
+  task specs across Chromium, Firefox and WebKit, with no failures or flakes.
+  [Record](docs/archive/qualification/2026-12-12-task-list-reliability.json)
 - The font, size and color value policy now has browser tests against the real
   Wasm core in Chromium, Firefox and WebKit, for local editors, native paste,
   toolbars and installed shared editors.
