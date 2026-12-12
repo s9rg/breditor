@@ -73,3 +73,5 @@ export * from "./dist/browser/standard_inline_value_policy.js";
 export {revealCaretAfterInput} from "./dist/browser/fullscreen_scroll.js";
 export {richSourceViewPanel,richSourceViewAvailable,richSourceViewControlId} from "./dist/browser/source_view_control.js";
 export {createDocumentSourceHost} from "./dist/browser/source_view_host.js";
+export {chemistryToLatex,chemistryBody,expandChemistry,richChemistryMaxLength} from "./dist/browser/chemistry.js";
+export {checkedMathCandidates,createHttpHandwritingRecognizer,createHandwritingTestStub,inkJson,mountInkCapture,richInkLimits,defaultRichInkCaptureLabels} from "./dist/browser/handwriting.js";

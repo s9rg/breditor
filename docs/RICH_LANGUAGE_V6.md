@@ -484,6 +484,41 @@ Implemented (12a, the block):
     re-checks the snippet (Rust and TypeScript) before writing it. The
     extension is part of the embed policy only; another policy (General HTML
     Support) lists its own elements and attributes.
+- Math input aids (owner decision 2026-12-11; no grammar or version change):
+  - Chemistry. The **Equation** control has a Notation field (LaTeX or
+    Chemistry). Chemistry stores the formula as `\ce{…}` in the ordinary math
+    `source`, and reopening reads it back in chemistry mode. Breditor expands
+    an mhchem-style subset (`chemistry.ts`: element symbols, counts, leading
+    coefficients, charges such as `Na+`, `Fe3+`, `SO4^2-`, states `(aq)`,
+    `(s)`, `(l)`, `(g)`, `+`, arrows `->`, `<-`, `<->`, `<=>`, and a hydrate
+    dot) into plain LaTeX before any host math renderer sees the source, so a
+    KaTeX build without the mhchem extension still shows `H₂O`. A body outside
+    the subset is left as written: the renderer fails and the source stays
+    visible. The Equation control refuses it in chemistry mode.
+  - Handwriting. `RichEmbedHost.handwriting` is a host recognizer
+    `(ink, {signal}) => Promise<{latex, confidence?}[]>`. With one, the
+    Equation form shows an ink-capture panel: a pointer-drawn area (pen, touch
+    or mouse; at most 256 strokes and 8192 points), Undo stroke, Clear and
+    Recognize, and candidate buttons. Choosing a candidate writes its LaTeX
+    into the source field for review and correction. Nothing changes the
+    document until Apply (one Undo step), and Escape keeps the document,
+    revision and selection. Results are checked: at most 8 candidates, each
+    nonblank LaTeX within 8 KiB without NUL or CR, confidence 0–1. A late
+    answer after the panel closes is dropped. No recognition model ships in
+    the bundle. `createHttpHandwritingRecognizer` is the reference adapter: it
+    POSTs `breditor/ink` JSON to an `https:` (or localhost) endpoint without
+    cookies or referrer, with a timeout and a 64 KiB answer cap.
+    `createHandwritingTestStub` answers by stroke count for tests and demos.
+    The panel's labels are in the shipped locales.
+  - Equation numbering. Block equations (`embed-kind` math, chemistry
+    included) are numbered (1), (2), … in document order when enabled: live
+    with `RichEmbedHost.equationNumbers` (CSS counters; the label is
+    presentational), in the static renderer with `equationNumbers`, and in
+    TypeScript HTML export with `InterchangeOptions.equationNumbers`. The last
+    two write `data-equation-number` and a visible
+    `<span class="breditor-equation-number">(n)</span>` after the source. The
+    Rust HTML export writes no numbers. HTML import reads the source from the
+    `code` child only, so a number label never enters the formula.
 - Placement (owner decision 2026-12-11, additive: no version change). Every
   kind may also store `align`, a built-in alignment `start`, `center`, `end`
   or `full` (absent is the default flow placement), and `style`, a host style

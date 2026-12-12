@@ -112,3 +112,16 @@ describe("rich V6 embeds: placement through HTML",()=>{
   }
  });
 });
+
+describe("rich V6 embeds: equation numbering through HTML",()=>{
+ it("numbers equations on export when asked, and import ignores the label",()=>{
+  const two=JSON.stringify({kind:"flow",document:{root:doc([embed("m",{"embed-kind":"math",source:"x"}),embed("n",{"embed-kind":"math",source:"\\ce{H2O}"})])}});
+  const numbered=createRichInterchange(owner(true),{equationNumbers:true}).exportHtml(two);
+  if(!numbered.ok)throw Error(numbered.error);
+  expect(numbered.value).toContain('data-equation-number="2"><code class="language-latex">\\ce{H2O}</code><span class="breditor-equation-number">(2)</span></pre>');
+  const plain=createRichInterchange(owner(true)).exportHtml(two);
+  expect(plain.ok&&plain.value.includes("data-equation-number")).toBe(false);
+  expect(fields(rootOf(createRichInterchange(owner(true)).importHtml(numbered.value)))).toEqual([{"embed-kind":"math",source:"x"},{"embed-kind":"math",source:"\\ce{H2O}"}]);
+  expect(()=>createRichInterchange(owner(true),{equationNumbers:"yes" as never})).toThrow(TypeError);
+ });
+});

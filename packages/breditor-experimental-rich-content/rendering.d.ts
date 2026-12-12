@@ -9,7 +9,7 @@ export {createKatexMathRenderer,createMermaidDiagramRenderer,type RichKatexLike,
 export {contentsKey,contentsTarget,richTableOfContentsStyles,richTableOfContentsKind,richTableOfContentsClass,richTableOfContentsMaxLevelProperty,tableOfContentsEntries,tableOfContentsMaxLevel,createTableOfContentsElement,isTableOfContents,tableOfContentsToolbarControls,type RichTableOfContentsEntry} from "./dist/browser/table_of_contents.js";
 export {richHtmlCommentKind,richHtmlCommentTextProperty,richHtmlCommentAnchorFormat,richHtmlCommentIdProperty,richHtmlCommentPlacementProperty,richHtmlCommentClass,richHtmlCommentLimits,richHtmlCommentJoin,richHtmlCommentStyles,richHtmlCommentAnchorClass,hasHtmlCommentAnchor,wrapHtmlCommentAnchor,isRichHtmlCommentText,isHtmlComment,htmlCommentText,htmlCommentAnchorText,createHtmlCommentElement,selectedHtmlComment,htmlCommentToolbarControls,removedInlineHtmlComments,htmlCommentRemovalMessage} from "./dist/browser/html_comment.js";
 export type {RichView,RichDocumentView,RichSelection,RichDocumentSelection,RichSelectionPolicy,RichPoint,RichCell,FormatLiteral,RichInlineFormatState,RichInlineFormatStateRead} from "./dist/browser/core.js";
-export {mountToolbarControl,toolbarControlStyles,type RichToolbarField,type RichToolbarReading,type RichControlPresentation,type RichControlPanelPort,type RichControlAttachPort,type RichControlView} from "./dist/browser/toolbar_control_view.js";
+export {mountToolbarControl,toolbarControlStyles,type RichToolbarField,type RichToolbarReading,type RichControlAssistPort,type RichControlPresentation,type RichControlPanelPort,type RichControlAttachPort,type RichControlView} from "./dist/browser/toolbar_control_view.js";
 export * from "./dist/browser/standard_inline_controls.js";
 export type {RichInlinePresentation} from "./dist/browser/inline_presentation.js";
 export {taskContext} from "./dist/browser/task_actions_v2.js";
@@ -70,3 +70,5 @@ export * from "./dist/browser/standard_inline_value_policy.js";
 export {revealCaretAfterInput} from "./dist/browser/fullscreen_scroll.js";
 export {richSourceViewPanel,richSourceViewAvailable,richSourceViewControlId,type RichSourceViewControlOptions} from "./dist/browser/source_view_control.js";
 export {createDocumentSourceHost,type RichDocumentSourcePort,type RichDocumentSourceCore} from "./dist/browser/source_view_host.js";
+export {chemistryToLatex,chemistryBody,expandChemistry,richChemistryMaxLength} from "./dist/browser/chemistry.js";
+export {checkedMathCandidates,createHttpHandwritingRecognizer,createHandwritingTestStub,inkJson,mountInkCapture,richInkLimits,defaultRichInkCaptureLabels,type RichInk,type RichInkPoint,type RichMathCandidate,type RichHandwritingRecognizer,type RichInkCaptureLabels,type RichInkCapturePort} from "./dist/browser/handwriting.js";

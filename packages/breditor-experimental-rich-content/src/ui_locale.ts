@@ -41,6 +41,8 @@ export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, Rich
  readonly sharedStatusReadOnly:string;readonly sharedStatus:string;readonly sharedStatusReadOnlyLive:string;
  readonly inputRuleRefused:string;readonly pasteLoss:string;
  readonly controlApply:string;readonly controlPanel:string;readonly controlMixedHint:string;readonly controlPreview:string;
+ /** Handwritten math panel (Equation control with a host recognizer). */
+ readonly inkArea:string;readonly inkRecognize:string;readonly inkClear:string;readonly inkUndo:string;readonly inkCandidates:string;readonly inkWorking:string;readonly inkNone:string;readonly inkFailed:string;readonly inkEmpty:string;
  readonly fieldChoose:string;readonly fieldMixed:string;readonly fieldMixedChoose:string;
  readonly selectionToolbarLabel:string;readonly contextMenuLabel:string;
  readonly slashLabel:string;readonly slashLoading:string;readonly slashCountOne:string;readonly slashCount:string;readonly slashEmpty:string;
@@ -86,7 +88,7 @@ export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
  sharedStatusReadOnlyLive:"Read-only · Shared revision {revision} · {undo} undo · {pending} pending remote",
  inputRuleRefused:"Typed text was kept; the Markdown shortcut was refused.",
  pasteLoss:"Pasted text into {target}; formatting loss: {losses}.",
- controlApply:"Apply {label}",controlPanel:"{label} formatting",controlMixedHint:"Mixed values: applying replaces this complete format.",controlPreview:"{label} preview",
+ controlApply:"Apply {label}",controlPanel:"{label} formatting",controlMixedHint:"Mixed values: applying replaces this complete format.",controlPreview:"{label} preview",inkArea:"Handwriting area",inkRecognize:"Recognize",inkClear:"Clear",inkUndo:"Undo stroke",inkCandidates:"Recognized formulas",inkWorking:"Recognizing…",inkNone:"No formula recognized",inkFailed:"Recognition failed",inkEmpty:"Write a formula first",
  fieldChoose:"Choose…",fieldMixed:"Mixed",fieldMixedChoose:"Mixed — choose…",
  selectionToolbarLabel:"Selection formatting",contextMenuLabel:"Editor actions",
  slashLabel:"Commands",slashLoading:"Loading commands…",slashCountOne:"1 command available",slashCount:"{count} commands available",slashEmpty:"No matching commands",

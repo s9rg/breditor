@@ -599,6 +599,7 @@ interface InterchangeOptions {
     readonly valuePolicy?: InterchangeValuePolicy;
     readonly htmlImportLimits?: HtmlImportLimitOptions;
     readonly extensionMarks?: readonly RichExtensionMarkConverter[];
+    readonly equationNumbers?: boolean;
 }
 ```
 
