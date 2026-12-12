@@ -15,6 +15,7 @@ import {isImageLinkHrefFor} from "./image_link_href.js";
 let exportLinkPolicy:LinkPolicyVersion=1;
 import type {InterchangeOptions} from "./types.js";
 import {footnoteFormat,footnoteOf,type Footnote} from "./footnote.js";
+import {noteReferenceFormat,notesKind,referenceAt,RichNotes,sameReference,storedNotes} from "./notes.js";
 import {hasTablePresentation} from "./table_presentation.js";
 import {GithubSlugger,markdownContentsLabel,markdownContentsLimits,type ResolvedMarkdownContents} from "./markdown_contents.js";
 // Inline tokens a GFM autolink literal may start right after (`*`, `_`, `~` openers) or end right before.
@@ -258,7 +259,8 @@ export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=fa
   const result=md.renderer.render(tokens,md.options,env)+(footnotes?footnoteSection(md,env):"");if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");b.renderedMarkdown=true;return result;
 }
 // Opt-in footnotes are not a Markdown format: `inlineMarkdown` appends their `[^N]` markers.
-const simpleFormats=new Set(["breditor/strong","breditor-inline/italic","breditor-inline/strike","breditor-inline/code","breditor-inline/link",footnoteFormat]);
+// V6 slice 18: a rich note reference is not a Markdown format either: `inlineMarkdown` appends its marker.
+const simpleFormats=new Set(["breditor/strong","breditor-inline/italic","breditor-inline/strike","breditor-inline/code","breditor-inline/link",footnoteFormat,noteReferenceFormat]);
 /**
  * Whitespace CommonMark does not keep literally, checked on the block's whole text (all runs joined), not per run:
  * paragraph/heading/cell content is trimmed, 2+ spaces are collapsed by HTML (and before a line end form a hard
@@ -299,7 +301,7 @@ function inlineRoundTrips(nodes:readonly Node[],markdown:string):boolean {
   const expected:Segment[]=[];
   for(const n of nodes){
     if(n.kind!=="text")return false;
-    const keys=n.formats.filter(f=>f.type!==footnoteFormat).filter(f=>f.type!=="breditor-inline/link"||(typeof f.properties["breditor-inline/href"]==="string"&&safeUrl(f.properties["breditor-inline/href"],exportLinkPolicy)!==null)).map(f=>f.type).sort().join("+");
+    const keys=n.formats.filter(f=>f.type!==footnoteFormat&&f.type!==noteReferenceFormat).filter(f=>f.type!=="breditor-inline/link"||(typeof f.properties["breditor-inline/href"]==="string"&&safeUrl(f.properties["breditor-inline/href"],exportLinkPolicy)!==null)).map(f=>f.type).sort().join("+");
     pushSegment(expected,n.text,keys);
   }
   let tokens:Token[];
@@ -335,13 +337,15 @@ const destination=(url:string)=>`<${url.replace(/</g,"%3C").replace(/>/g,"%3E")}
 /** An HTML block ends at a blank line, so blank lines inside fallback HTML become character references. */
 const htmlBlock=(html:string)=>html.replace(/\n(?=[ \t]*\n)/g,"&#10;");
 /** `marker` (footnotes): the `[^N]` after each reference; omitted, footnote literals are ignored (verification).
- * `text` (optional) observes each run's text before its marker, in output order. */
-function inlineMarkdown(nodes:readonly Node[],b:Budget,marker?:(footnote:Footnote)=>string,text?:(run:string)=>void):string {
+ * `text` (optional) observes each run's text before its marker, in output order. `rich` (V6 slice 18): the
+ * marker after the last run of each rich note reference (Rust `inline_markdown`); omitted, references are ignored. */
+function inlineMarkdown(nodes:readonly Node[],b:Budget,marker?:(footnote:Footnote)=>string,text?:(run:string)=>void,rich?:(id:string)=>string):string {
   const literal=(n:Node|undefined)=>n?.kind==="text"?n.formats.find(f=>f.type===footnoteFormat):undefined;
   return nodes.map((n,index)=>{
     const note=marker&&literal(n),after=note&&JSON.stringify(literal(nodes[index+1]))!==JSON.stringify(note)?footnoteOf(note):undefined;
+    const reference=rich?referenceAt(n):undefined,last=reference&&!sameReference(referenceAt(nodes[index+1]),reference)?reference:undefined;
     const run=markdownRun(n,b);if(n.kind==="text")text?.(n.text);
-    return run+(after?marker!(after):"");
+    return run+(after?marker!(after):"")+(last?rich!(last.id):"");
   }).join("");
 }
 function markdownRun(n:Node,b:Budget):string {
@@ -423,6 +427,16 @@ export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOpti
   const previous=exportLinkPolicy;exportLinkPolicy=linkPolicyOf(options);
   try{return exportMarkdownWith(nodes,b,options,bookmarks,contents);}finally{exportLinkPolicy=previous;}
 }
+/** Whether every referenced rich footnote's body is one paragraph GFM can hold (Rust `gfm_footnotes`). */
+function gfmFootnotes(root:readonly Node[],notes:RichNotes|undefined):boolean {
+  if(!notes)return true;
+  const bodies=storedNotes(root);
+  return notes.ordered[0].every(id=>{
+    const note=bodies.find(stored=>stored.id===id)?.note,p=note?.children[0];
+    if(!note||note.children.length!==1||p?.kind!=="element"||p.type!=="breditor/paragraph"||!p.children.length||!simpleInline(p,true,false))return false;
+    try{return inlineRoundTrips(p.children,inlineMarkdown(p.children,new Budget()));}catch{return false;}
+  });
+}
 function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,bookmarks:boolean,contents?:ResolvedMarkdownContents):string {
   // Equation numbers are an HTML export option; Markdown fences some equations, so it never numbers any.
   const html=new HtmlExport(b,{...options,equationNumbers:false},bookmarks);html.markdownBlock=true;
@@ -431,12 +445,21 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
   // order of first use (HTML fallback markers are plain HTML to it); `githubNotes` tracks that count.
   let githubNotes=0;
   const marker=(footnote:Footnote)=>{githubNotes++;return `[^${html.noteNumber(footnote)}]`;};
+  // V6 slice 18: rich notes. Footnotes are GFM `[^note-N]` when every referenced footnote body is one simple
+  // paragraph; otherwise (and always for endnotes and dangling references) the HTML marker (`markdown-feature`).
+  const richNotes=html.richNotes=RichNotes.of(nodes),gfmNotes=gfmFootnotes(nodes,richNotes),githubRich=new Map<string,number>();
+  const richMarker=(id:string):string=>{
+    const number=richNotes?.number(id);
+    if(number?.[0]===1&&gfmNotes){richNotes!.occurrence(id);return `[^note-${number[1]}]`;}
+    b.loss("markdown-feature");return html.noteMarker(id);
+  };
   // Every heading of the output with the text GitHub derives its id from (contents section only).
   const githubHeadings:GithubHeadings=new Map();
   // Adjacent lists sharing a marker merge into one Markdown list, so each next one alternates `-`/`*` or `.`/`)`.
   const sequence=(source:readonly Node[],depth:number):string=>{
     // V6: Markdown has no contents construct; a contents block is dropped with a notice.
-    const items=source.filter(v=>!(v.kind==="element"&&v.type==="breditor/table-of-contents"&&(b.loss("markdown-feature"),true)));
+    // V6 slice 18: the notes container is written after the content.
+    const items=source.filter(v=>!(v.kind==="element"&&(v.type===notesKind||v.type==="breditor/table-of-contents"&&(b.loss("markdown-feature"),true))));
     let last="",flip=false;
     return items.map(v=>{const kind=v.kind!=="element"?"":v.type==="breditor/ordered-list"?"ordered":v.type==="breditor/bullet-list"||v.type==="breditor/task-list"?"bullet":"";flip=kind!==""&&kind===last&&!flip;last=kind;return block(v,depth,flip);}).join("\n\n");
   };
@@ -454,9 +477,15 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
       // Markdown has no anchor or fragment-link construct: the HTML block keeps both.
       if(bookmarks&&(hasInternalLink(n.children)||hasBookmarkAnchor(n.children)))return fallback();
       if(!n.children.length||!simpleInline(n,n.type==="breditor/paragraph")||!inlineRoundTrips(n.children,inlineMarkdown(n.children,new Budget())))return fallback();
-      if(n.type==="breditor/paragraph")return inlineMarkdown(n.children,b,marker);
+      if(n.type==="breditor/paragraph")return inlineMarkdown(n.children,b,marker,undefined,richMarker);
       let text="";
-      const inline=inlineMarkdown(n.children,b,footnote=>{const value=marker(footnote);text+=String(githubNotes);return value;},run=>{text+=run;});
+      // GitHub slugs a heading's rendered text: a GFM note reference shows its GitHub number, an HTML marker its own.
+      const inline=inlineMarkdown(n.children,b,footnote=>{const value=marker(footnote);text+=String(githubNotes);return value;},run=>{text+=run;},id=>{
+        const value=richMarker(id);
+        if(value.startsWith("[^")){let number=githubRich.get(value);if(number===undefined)githubRich.set(value,number=++githubNotes);text+=String(number);}
+        else text+=/>([^<]*)<\/a>/.exec(value)?.[1]??"";
+        return value;
+      });
       githubHeadings.set(n,{text,html:false});
       return `${"#".repeat(title?1:Number(property(n,"level")))} ${inline}`;
     }
@@ -518,7 +547,7 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
       // GFM alignment is per column: left/center/right only, uniform from header to last row.
       const content=(r:Element,c:string)=>cell(r,c).children[0] as Element,align=columns.map(c=>{const values=new Set(rows.map(r=>String(property(content(r,c.id),"block-align")??"none")));return values.size===1?alignMarkers[[...values][0]!]:undefined;});
       if(align.some(a=>a===undefined)||!rows.every(r=>columns.every(c=>{const cells=content(r,c.id).children;return inlineRoundTrips(cells,inlineMarkdown(cells,new Budget()));})))return fallback();
-      const lines=rows.map(r=>`| ${columns.map(c=>inlineMarkdown(content(r,c.id).children,b,marker)).join(" | ")} |`);lines.splice(1,0,`| ${align.join(" | ")} |`);return lines.join("\n");
+      const lines=rows.map(r=>`| ${columns.map(c=>inlineMarkdown(content(r,c.id).children,b,marker,undefined,richMarker)).join(" | ")} |`);lines.splice(1,0,`| ${align.join(" | ")} |`);return lines.join("\n");
     }
     if(n.type==="breditor/image"){
       // HTML retains captions, display size and alt text a Markdown label cannot carry exactly.
@@ -530,6 +559,23 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
     }
     return fallback();
   };
-  const content=sequence(nodes,0),section=contents?contentsSection(nodes,githubHeadings,contents,bookmarks,b):"",body=section&&content?`${section}\n\n${content}`:section||content,notes=html.notes.map((text,i)=>`[^${i+1}]: ${escape(text)}`).join("\n");
+  // Rust `rich_note_tail`: the HTML note sections (endnotes, and footnotes GFM cannot hold), then the GFM definitions.
+  const richTail=(content:string):string=>{
+    if(!richNotes)return content;
+    const ordered=[[...richNotes.ordered[0]],[...richNotes.ordered[1]]] as const,parts=[content];
+    richNotes.skipFootnotes=gfmNotes;
+    const sections=html.richNoteSections(nodes,0);
+    if(sections){b.loss("markdown-feature",(gfmNotes?0:ordered[0].length)+ordered[1].length);parts.push(htmlBlock(sections));}
+    if(gfmNotes&&ordered[0].length){
+      const bodies=storedNotes(nodes),lines:string[]=[];
+      ordered[0].forEach((id,position)=>{
+        const paragraph=bodies.find(stored=>stored.id===id)?.note.children[0];if(paragraph?.kind!=="element")return;
+        lines.push(`[^note-${position+1}]: ${inlineMarkdown(paragraph.children,b,marker,undefined,richMarker)}`);
+      });
+      parts.push(lines.join("\n"));
+    }
+    return parts.filter(part=>part).join("\n\n");
+  };
+  const content=richTail(sequence(nodes,0)),section=contents?contentsSection(nodes,githubHeadings,contents,bookmarks,b):"",body=section&&content?`${section}\n\n${content}`:section||content,notes=html.notes.map((text,i)=>`[^${i+1}]: ${escape(text)}`).join("\n");
   const result=body+(notes?`\n\n${notes}`:"");if(result.includes("\u0000"))fail("unsupported-content");if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
 }

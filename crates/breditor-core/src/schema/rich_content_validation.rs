@@ -179,6 +179,12 @@ impl ValidationState<'_> {
         {
             self.rich_issue(ValidationCode::RichContentContract, path, reason);
         }
+        // V6 slice 18: note identity and kind, the container identity and unique note ids.
+        if self.schema.supports_rich_notes()
+            && let Err(reason) = crate::rich_content::notes::validate(element)
+        {
+            self.rich_issue(ValidationCode::RichContentContract, path, reason);
+        }
     }
 
     /// V6 slice 16: a block comment carries exactly its comment data under the sealed law.

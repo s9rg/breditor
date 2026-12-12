@@ -152,6 +152,21 @@ its durable formats and Wasm transport.
 - Restricted editing, including V6 inline editable ranges, passes its final
   qualification in Chromium, Firefox and WebKit, both locally and through the
   installed shared SDK. [Restricted editing](docs/RESTRICTED_EDITING.md)
+- Rich V6 adds footnotes and endnotes with formatted, multi-paragraph bodies.
+  A `breditor/note-reference` format marks the referenced character and a
+  trailing notes container holds the bodies; `insertNote`, `removeNote` and
+  `convertNote` are one Undo step locally and in shared editing
+  (`insert_note`, `remove_note`, `convert_note`). Numbers are derived per
+  kind, a reference without its note shows "?", and a note whose reference is
+  deleted is kept, announced and listed under "Unreferenced notes". Copy
+  carries the referenced notes and local paste renames colliding ids in the
+  same Undo step. The editor shows markers and a notes area with back-links,
+  print places footnotes on the page of their reference, and the static
+  renderer writes both lists. HTML (Rust and TypeScript byte-identical),
+  Markdown, DOCX, ODT and EPUB import and export them, reporting the new
+  `note-dangling` and `note-unreferenced` losses. Capability:
+  `supportsNotes()` and the descriptor field `noteVersion: 1`.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md#18-rich-footnotes-and-endnotes)
 - Rich V6 adds General HTML Support. A host allowlist
   (`setGeneralHtmlPolicy({elements, attributes})`, empty by default) admits
   names from sealed, safety-reviewed sets: block elements such as `section`,

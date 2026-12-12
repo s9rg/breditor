@@ -94,6 +94,13 @@ impl BreditorRichEditor {
     pub fn html_comment_version(&self) -> String {
         if self.inner.context().schema().supports_rich_html_comments() { "1" } else { "0" }.into()
     }
+    /// String1 selects rich V6 footnotes and endnotes (`insertNote`, `removeNote`,
+    /// `convertNote`); String0 means unsupported.
+    #[must_use]
+    #[wasm_bindgen(js_name=noteVersion)]
+    pub fn note_version(&self) -> String {
+        if self.inner.context().schema().supports_rich_notes() { "1" } else { "0" }.into()
+    }
     /// String1 selects rich V6 General HTML Support (`setHtmlAttributes`, `wrapHtmlBlock`,
     /// `unwrapHtmlBlock`, `setHtmlInline` and `setGeneralHtmlPolicy`); String0 means unsupported.
     #[must_use]

@@ -49,6 +49,7 @@ pub(crate) mod mention;
 mod native_history_usage;
 mod navigate_flow;
 mod navigate_grid;
+pub(crate) mod notes;
 pub(crate) mod page_break;
 mod restricted_editing;
 pub mod review;
@@ -106,7 +107,7 @@ pub use case_change::{
 };
 pub use clipboard::{
     RichClipboardError, RichClipboardFragment, RichClipboardIdAllocator, RichClipboardIdentityKind,
-    RichClipboardKind, RichClipboardNamespace, RichClipboardTextProjection,
+    RichClipboardKind, RichClipboardNamespace, RichClipboardNotes, RichClipboardTextProjection,
     RichDocumentClipboardPlan,
 };
 pub use code_language::{CodeLanguage, CodeLanguageError};
@@ -226,6 +227,12 @@ pub use native_history_usage::NativeHistoryUsage;
 pub use navigate_flow::{FlowMove, FlowNavigationOutcome, navigate_flow};
 pub use navigate_grid::{
     GridBoundary, GridMove, GridNavigationMode, GridNavigationOutcome, navigate_grid,
+};
+pub use notes::{
+    RICH_NOTE_ID_MAX_BYTES, RICH_NOTE_ID_PROPERTY, RICH_NOTE_KIND, RICH_NOTE_KIND_PROPERTY,
+    RICH_NOTE_REFERENCE_FORMAT, RICH_NOTES_BLOCK_ID, RICH_NOTES_KIND, RichNoteError, RichNoteKind,
+    RichNoteNumbering, RichNoteReference, is_valid_note_id, note_of, notes as stored_notes,
+    notes_container, references as note_references,
 };
 pub use page_break::{RICH_PAGE_BREAK_KIND, RichPageBreakError};
 pub use restricted_editing::{

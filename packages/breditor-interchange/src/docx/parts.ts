@@ -20,10 +20,11 @@ export const relType={
   image:"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image",
   hyperlink:"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink",
   footnotes:"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes",
+  endnotes:"http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes",
 } as const;
 export const docxContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export const xmlDeclaration='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
-export function contentTypes(media:readonly {extension:string;contentType:string}[],footnotes=false):string {
+export function contentTypes(media:readonly {extension:string;contentType:string}[],footnotes=false,endnotes=false):string {
   const defaults=[["rels","application/vnd.openxmlformats-package.relationships+xml"],["xml","application/xml"],...media.map(m=>[m.extension,m.contentType])];
   const overrides=[
     ["/word/document.xml","application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"],
@@ -33,6 +34,7 @@ export function contentTypes(media:readonly {extension:string;contentType:string
     ["/docProps/core.xml","application/vnd.openxmlformats-package.core-properties+xml"],
     ["/docProps/app.xml","application/vnd.openxmlformats-officedocument.extended-properties+xml"],
     ...(footnotes?[["/word/footnotes.xml","application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"]]:[]),
+    ...(endnotes?[["/word/endnotes.xml","application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml"]]:[]),
   ];
   return `${xmlDeclaration}<Types xmlns="${ns.ct}">${defaults.map(([e,t])=>`<Default Extension="${e}" ContentType="${t}"/>`).join("")}${overrides.map(([p,t])=>`<Override PartName="${p}" ContentType="${t}"/>`).join("")}</Types>`;
 }
@@ -43,7 +45,8 @@ export function coreXml(title:string|undefined,language:string|undefined):string
   return `${xmlDeclaration}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${title!==undefined?`<dc:title>${title}</dc:title>`:""}${language!==undefined?`<dc:language>${language}</dc:language>`:""}</cp:coreProperties>`;
 }
 /** `updateFields` (CT_Settings order: after `characterSpacingControl`, before `compat`) asks Word to refresh fields on open. */
-export const settingsXml=(updateFields=false,footnotes=false)=>`${xmlDeclaration}<w:settings xmlns:w="${ns.w}"><w:defaultTabStop w:val="720"/><w:characterSpacingControl w:val="doNotCompress"/>${updateFields?'<w:updateFields w:val="true"/>':""}${footnotes?'<w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/></w:footnotePr>':""}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`;
+/** Rich V6 endnotes number in decimal, as Breditor shows them (Word's default is lower Roman). */
+export const settingsXml=(updateFields=false,footnotes=false,endnotes=false)=>`${xmlDeclaration}<w:settings xmlns:w="${ns.w}"><w:defaultTabStop w:val="720"/><w:characterSpacingControl w:val="doNotCompress"/>${updateFields?'<w:updateFields w:val="true"/>':""}${footnotes?'<w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/></w:footnotePr>':""}${endnotes?'<w:endnotePr><w:numFmt w:val="decimal"/><w:endnote w:id="-1"/><w:endnote w:id="0"/></w:endnotePr>':""}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`;
 /** Paragraph/character styles referenced by document.xml. Built-in names map to Word's own styles. */
 export function stylesXml(language:string|undefined,contents=false,listQuoteStyles="",title=false,tableSeparator=false):string {
   const heading=(n:number,size:number)=>`<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="240" w:after="80"/><w:outlineLvl w:val="${n-1}"/></w:pPr><w:rPr><w:b/><w:bCs/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/></w:rPr></w:style>`;
@@ -99,8 +102,10 @@ export function documentRels(rels:readonly {id:string;type:string;target:string;
   return `${xmlDeclaration}<Relationships xmlns="${ns.rel}">${rels.map(r=>`<Relationship Id="${r.id}" Type="${r.type}" Target="${r.target}"${r.external?' TargetMode="External"':""}/>`).join("")}</Relationships>`;
 }
 
-/** Opt-in footnotes: the separator (-1) and continuation separator (0) notes Word expects, then notes 1…N. */
-export function footnotesXml(bodies:readonly string[]):string {
-  const separator=(type:string,id:number,mark:string)=>`<w:footnote w:type="${type}" w:id="${id}"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r>${mark}</w:r></w:p></w:footnote>`;
-  return `${xmlDeclaration}<w:footnotes xmlns:w="${ns.w}" xmlns:r="${ns.r}">${separator("separator",-1,"<w:separator/>")}${separator("continuationSeparator",0,"<w:continuationSeparator/>")}${bodies.map((body,i)=>`<w:footnote w:id="${i+1}">${body}</w:footnote>`).join("")}</w:footnotes>`;
+/** Footnotes (or rich V6 endnotes): the separator (-1) and continuation separator (0) notes Word expects, then notes 1…N.
+ * Rich note bodies may hold drawings, so the drawing namespaces are declared too when `rich`. */
+export function footnotesXml(bodies:readonly string[],local:"footnote"|"endnote"="footnote",rich=false):string {
+  const separator=(type:string,id:number,mark:string)=>`<w:${local} w:type="${type}" w:id="${id}"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r>${mark}</w:r></w:p></w:${local}>`;
+  const drawing=rich?` xmlns:wp="${ns.wp}" xmlns:a="${ns.a}" xmlns:pic="${ns.pic}"`:"";
+  return `${xmlDeclaration}<w:${local}s xmlns:w="${ns.w}" xmlns:r="${ns.r}"${drawing}>${separator("separator",-1,"<w:separator/>")}${separator("continuationSeparator",0,"<w:continuationSeparator/>")}${bodies.map((body,i)=>`<w:${local} w:id="${i+1}">${body}</w:${local}>`).join("")}</w:${local}s>`;
 }

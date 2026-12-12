@@ -28,6 +28,7 @@ import {legalListMarkersWith,richLegalListStyles,explicitBulletListMarker,isList
 import {richTaskCheckLabel} from "@breditor/experimental-rich-content/rendering";
 import {pageBreakAttributes,richPrintStyles,resolveRichPrintLayout,richUiStringsEn,type RichPrintOptions,type RichPrintLayout} from "@breditor/experimental-rich-content/rendering";
 import {headingHierarchy,richTableOfContentsClass,type HeadingBranch} from "@breditor/experimental-rich-content/rendering";
+import {isRichNoteId,richNoteIdProperty,richNoteKindProperty,richNoteKind,richNoteRefClass,richNoteReferenceFormat,richNotesClass,richNotesKind} from "@breditor/experimental-rich-content/rendering";
 import {isRichHtmlCommentText,richHtmlCommentAnchorClass,richHtmlCommentAnchorFormat,richHtmlCommentIdProperty,richHtmlCommentPlacementProperty,richHtmlCommentTextProperty} from "@breditor/experimental-rich-content/rendering";
 import {embedFieldsAdmitted,embedStyleTokenAdmitted,providerUrl} from "@breditor/experimental-rich-content/rendering";
 import {isRichGeneralHtmlAttributes,isRichHtmlStack,mergeHtmlStartTag,htmlStackEntries,richGeneralHtmlBlockElements,richHtmlBlockKind,richHtmlInlineFormat,richHtmlStackProperty} from "@breditor/experimental-rich-content/rendering";
@@ -91,6 +92,10 @@ export interface StaticRenderOptions {
  /** Opt-in footnote extension chrome (default the English catalog `footnotesLabel`, `footnoteReferenceLabel`
   * and `footnoteBackLabel`; `{number}` is replaced by the derived note number). */
  footnoteLabels?:{readonly notes?:string;readonly reference?:string;readonly back?:string};
+ /** Rich V6 footnotes and endnotes chrome (default the English catalog `notesLabel`, `notesFootnotes`,
+  * `notesEndnotes`, `notesUnreferenced`, `noteFootnoteLabel`, `noteEndnoteLabel`, `noteMissingLabel` and
+  * `noteBackLabel`; `{number}` is replaced by the derived note number). */
+ noteLabels?:Readonly<Partial<Record<StaticNoteLabel,string>>>;
  /**
   * Accessible label of a task checkbox whose task text is empty (default the English catalog
   * `taskCheckFallbackLabel`, "Task completed"). Other task checkboxes are named by their task text, cut to
@@ -283,6 +288,13 @@ export const staticHtmlCommentAnchorFormatV6:BrowserProfileFormatDescriptor=Obje
  {name:richHtmlCommentPlacementProperty,presence:"required",valueType:integerType(1,2)},
  {name:richHtmlCommentTextProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:0,maximumUtf8Bytes:4096}},
 ])} as BrowserProfileFormatDescriptor);
+/** Rich V6 note chrome a host may relabel (`StaticRenderOptions.noteLabels`). */
+export type StaticNoteLabel="notes"|"footnotes"|"endnotes"|"unreferenced"|"footnote"|"endnote"|"missing"|"back";
+/** @internal Rich V6 note reference on its anchor grapheme (Rust `notes.rs`); rendered as a marker after its run, not a recipe. */
+export const staticNoteReferenceFormatV6:BrowserProfileFormatDescriptor=Object.freeze({kind:richNoteReferenceFormat,revision:1,properties:Object.freeze([
+ {name:richNoteIdProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:64}},
+ {name:richNoteKindProperty,presence:"required",valueType:integerType(1,2)},
+])} as BrowserProfileFormatDescriptor);
 /** @internal Rich V6 General HTML inline element stack (Rust `html_inline.rs`); rendered by the stack, not a recipe. */
 export const staticHtmlInlineFormatV6:BrowserProfileFormatDescriptor=Object.freeze({kind:richHtmlInlineFormat,revision:1,properties:Object.freeze([
  {name:richHtmlStackProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:2048}},
@@ -349,7 +361,7 @@ export const staticFootnoteFormatV1:BrowserProfileFormatDescriptor=Object.freeze
  {name:richFootnoteIdProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:richFootnoteIdMaxBytes}},
  {name:richFootnoteTextProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:richFootnoteTextMaxBytes}},
 ])} as BrowserProfileFormatDescriptor);
-const catalogByKind=new Map([...staticInlineCatalogV4,staticHtmlCommentAnchorFormatV6,staticHtmlInlineFormatV6,staticMentionFormatV4,staticRubyFormatV1,staticFootnoteFormatV1].map(format=>[format.kind,format]));
+const catalogByKind=new Map([...staticInlineCatalogV4,staticHtmlCommentAnchorFormatV6,staticHtmlInlineFormatV6,staticNoteReferenceFormatV6,staticMentionFormatV4,staticRubyFormatV1,staticFootnoteFormatV1].map(format=>[format.kind,format]));
 const linkPolicy=staticInlineRecipesV1.find(recipe=>recipe.formatKind===K.link)!.attributes!;
 
 /** Block layout codes, identical to `applyBlockLayout` and Rust `block_layout.rs`. */
@@ -376,7 +388,7 @@ const flowWithTables=[...flowKinds,"breditor/table"];
 interface Grammar {readonly children:readonly string[]|"text"|"none";readonly minimum:number;readonly maximum?:number;readonly required:readonly string[];readonly optional?:readonly string[];readonly firstTextBlock?:boolean}
 const layout=["block-align","block-direction","block-indent","line-height-percent"];
 const grammar:Readonly<Record<string,Grammar>>={
- "breditor/document":{children:["breditor/document-title",...flowWithTables,"breditor/page-break","breditor/table-of-contents"],minimum:1,required:["document-id"]},
+ "breditor/document":{children:["breditor/document-title",...flowWithTables,"breditor/page-break","breditor/table-of-contents",richNotesKind],minimum:1,required:["document-id"]},
  /** Rich V6: at most one plain-text title, only as the root's first child (Rust `document_title.rs`). */
  "breditor/document-title":{children:"text",minimum:0,required:["block-id"]},
  // Rich V6 slice 17: every carrier admits an optional canonical General HTML attribute list (`html-attributes`).
@@ -393,6 +405,9 @@ const grammar:Readonly<Record<string,Grammar>>={
  "breditor/horizontal-rule":{children:"none",minimum:0,maximum:0,required:["block-id"]},
  "breditor/page-break":{children:"none",minimum:0,maximum:0,required:["block-id"]},
  "breditor/html-comment":{children:"none",minimum:0,maximum:0,required:["block-id","comment-text"]},
+ // Rich V6 slice 18: one trailing notes container of note bodies (a quote's flow without tables).
+ [richNotesKind]:{children:[richNoteKind],minimum:0,required:["block-id"]},
+ [richNoteKind]:{children:flowKinds,minimum:1,required:["block-id","note-id","note-kind"]},
  // Rich V6 slice 12: an atomic embed wherever a horizontal rule is.
  "breditor/embed":{children:"none",minimum:0,maximum:0,required:["block-id","embed-kind"],optional:embedProperties.slice(1)},
  // Rich V6 slice 15: an atomic custom block of any kind wherever an embed is; values follow the opaque law.
@@ -516,6 +531,44 @@ function safeHref(value:string):string|undefined {
  return attributes[0]?.name==="href"?attributes[0].value:undefined;
 }
 
+const noteLabelDefaults:Readonly<Record<StaticNoteLabel,string>>=Object.freeze({notes:richUiStringsEn.notesLabel,footnotes:richUiStringsEn.notesFootnotes,endnotes:richUiStringsEn.notesEndnotes,unreferenced:richUiStringsEn.notesUnreferenced,
+ footnote:richUiStringsEn.noteFootnoteLabel,endnote:richUiStringsEn.noteEndnoteLabel,missing:richUiStringsEn.noteMissingLabel,back:richUiStringsEn.noteBackLabel});
+/** The export's note anchors (Rust `export/notes.rs`): `fn-note-N`, `fn-endnote-N`, `fnref-…-N[-k]`. */
+const staticNoteAnchor=(kind:number,n:number)=>`fn-${kind===2?"endnote":"note"}-${n}`;
+const staticReferenceAnchor=(kind:number,n:number,k:number)=>`fnref-${kind===2?"endnote":"note"}-${n}${k===1?"":`-${k}`}`;
+interface StaticNoteReference {readonly id:string;readonly kind:number}
+const noteReferenceIn=(run:Text):StaticNoteReference|undefined=>{
+ const literal=run.formats.find(format=>format.type===richNoteReferenceFormat);
+ return literal?{id:String(literal.properties[richNoteIdProperty]),kind:Number(literal.properties[richNoteKindProperty])}:undefined;
+};
+const sameNoteReference=(a:StaticNoteReference|undefined,b:StaticNoteReference|undefined)=>a?.id===b?.id&&a?.kind===b?.kind;
+function hasNoteReference(node:Element):boolean{return node.children.some(child=>child.kind==="text"?noteReferenceIn(child)!==undefined:hasNoteReference(child));}
+/** Derived note numbering (Rust `RichNotes`): each kind counts its stored notes in first-reference order. */
+interface StaticNoteNumbering {readonly numbers:Map<string,number>;readonly kinds:Map<string,number>;readonly counts:Map<string,number>;readonly seen:Map<string,number>;readonly footnotes:Element[];readonly endnotes:Element[];readonly unreferenced:Element[]}
+function staticNoteNumbering(root:Element):StaticNoteNumbering{
+ const container=root.children.find((child):child is Element=>child.kind==="element"&&child.type===richNotesKind);
+ const stored=new Map<string,Element>();
+ for(const note of container?.children??[])if(note.kind==="element")stored.set(String(note.properties["note-id"]),note);
+ // References in document order: the main flow, then note bodies in container order; adjacent runs of one literal are one.
+ const references:StaticNoteReference[]=[];
+ const walk=(node:Element):void=>{
+  let previous:StaticNoteReference|undefined;
+  for(const child of node.children){
+   if(child.kind==="text"){const reference=noteReferenceIn(child);if(reference&&!sameNoteReference(previous,reference))references.push(reference);previous=reference;}
+   else{previous=undefined;if(child.type!==richNotesKind)walk(child);}
+  }
+ };
+ walk(root);for(const note of stored.values())walk(note);
+ const numbers=new Map<string,number>(),kinds=new Map<string,number>(),counts=new Map<string,number>(),ordered:[Element[],Element[]]=[[],[]];
+ for(const reference of references){
+  const note=stored.get(reference.id);if(!note)continue;
+  counts.set(reference.id,(counts.get(reference.id)??0)+1);
+  if(numbers.has(reference.id))continue;
+  const kind=Number(note.properties["note-kind"]),list=ordered[kind-1]!;list.push(note);numbers.set(reference.id,list.length);kinds.set(reference.id,kind);
+ }
+ return {numbers,kinds,counts,seen:new Map(),footnotes:ordered[0],endnotes:ordered[1],unreferenced:[...stored.values()].filter(note=>!numbers.has(String(note.properties["note-id"])))};
+}
+
 class Renderer {
  readonly skipped:{kind:"node"|"format";type:string;path:string}[]=[];
  readonly images:{image:string;state:StaticImageState}[]=[];
@@ -525,6 +578,9 @@ class Renderer {
  readonly #maxBytes:number;readonly #maxDepth:number;readonly #maxNodes:number;readonly #pageBreak:string;readonly #tableOfContents:{readonly label:string;readonly empty:string};readonly #taskFallback:string;
  /** Opt-in footnotes: labels and the notes collected in output (document) order. */
  readonly #footnoteLabels:{readonly notes:string;readonly reference:string;readonly back:string};readonly #notes:string[]=[];
+ /** Rich V6 notes: chrome labels, and the numbering derived from the admitted tree before output. */
+ readonly #noteLabels:Readonly<Record<StaticNoteLabel,string>>;
+ #richNotes:StaticNoteNumbering|undefined;
  /** Validated print layout, or undefined when print mode is off. */
  readonly print:RichPrintLayout|undefined;
  #nodes=0;#textBytes=0;#detailsDepth=0;
@@ -570,6 +626,9 @@ class Renderer {
   const labels=options.footnoteLabels??{};
   if(typeof labels!=="object"||labels===null||Array.isArray(labels)||Object.keys(labels).some(key=>!["notes","reference","back"].includes(key)))throw new TypeError("footnoteLabels must be an object with notes, reference and back");
   const label_=(value:unknown,fallback:string,name:string)=>{const text=value??fallback;if(typeof text!=="string"||!text.trim()||text.length>512||/[\u0000-\u001F\u007F]/.test(text))throw new TypeError(`footnoteLabels.${name} must be a nonempty string of at most 512 characters without control characters`);return text;};
+  const noteLabels=options.noteLabels??{};
+  if(typeof noteLabels!=="object"||noteLabels===null||Array.isArray(noteLabels)||Object.keys(noteLabels).some(key=>!(key in noteLabelDefaults)))throw new TypeError(`noteLabels must be an object with ${Object.keys(noteLabelDefaults).join(", ")}`);
+  this.#noteLabels=Object.freeze(Object.fromEntries(Object.entries(noteLabelDefaults).map(([key,fallback])=>[key,label_((noteLabels as Record<string,unknown>)[key],fallback,key)])) as Record<StaticNoteLabel,string>);
   this.#footnoteLabels=Object.freeze({notes:label_(labels.notes,richUiStringsEn.footnotesLabel,"notes"),reference:label_(labels.reference,richUiStringsEn.footnoteReferenceLabel,"reference"),back:label_(labels.back,richUiStringsEn.footnoteBackLabel,"back")});
   if(options.legalListNumbering!==undefined&&typeof options.legalListNumbering!=="boolean")throw new TypeError("legalListNumbering must be a Boolean");
   this.#legal=options.legalListNumbering===true;
@@ -650,6 +709,12 @@ class Renderer {
    admitted.push(child);
   }
   if(section)this.#detailsDepth--;
+  // Rich V6 notes: the container is the root's last child and its note ids are unique.
+  if(type===richNotesKind){
+   const ids=admitted.map(child=>child.kind==="element"?String(child.properties["note-id"]):"");
+   if(new Set(ids).size!==ids.length)this.#fail("grammar","Note ids are unique",path);
+  }
+  if(type==="breditor/document"&&admitted.some((child,index)=>child.kind==="element"&&child.type===richNotesKind&&index!==admitted.length-1))this.#fail("grammar","The notes container is the root's last child",path);
   // A General HTML figure keeps the native picture model: it never holds an image directly.
   if(type===richHtmlBlockKind&&props["html-name"]==="figure"&&admitted.some(child=>child.kind==="element"&&child.type==="breditor/image"))this.#fail("grammar","An HTML figure cannot hold an image",path);
   // V6 title: plain text without line breaks, at most 1024 UTF-8 bytes.
@@ -713,6 +778,7 @@ class Renderer {
     copy[property.name]=item;
    }
    if(declaration.kind===richMentionFormat&&!mentionOf({type,properties:copy}))this.#fail("format","Format literal property is outside its declared domain",formatPath);
+   if(declaration.kind===richNoteReferenceFormat&&!isRichNoteId(copy[richNoteIdProperty]))this.#fail("format","Format literal property is outside its declared domain",formatPath);
    if(declaration.kind===richHtmlInlineFormat&&!isRichHtmlStack(copy[richHtmlStackProperty]))this.#fail("format","Format literal property is outside its declared domain",formatPath);
    if(declaration.kind===INLINE_MATH&&(!String(copy[INLINE_MATH_SOURCE]).trim()||/\p{Cc}/u.test(String(copy[INLINE_MATH_SOURCE]))))this.#fail("format","Format literal property is outside its declared domain",formatPath);
    admitted.push({type,properties:Object.freeze(copy)});
@@ -738,6 +804,7 @@ class Renderer {
    case "breditor/bullet-list":if(Object.hasOwn(result,"bullet-style"))integer("bullet-style",1,3);break;
    case "breditor/list-item":if(Object.hasOwn(result,"list-item-value"))integer("list-item-value",1,MAX_ORDINAL);break;
    case "breditor/table-of-contents":if(Object.hasOwn(result,"max-level"))integer("max-level",1,6);break;
+   case richNoteKind:if(!isRichNoteId(result["note-id"]))this.#fail("property","Invalid note id",at("note-id"));integer("note-kind",1,2);break;
    case "breditor/html-comment":if(!isRichHtmlCommentText(result["comment-text"]))this.#fail("property","Comment data outside the HTML comment law",at("comment-text"));break;
    case "breditor/task-item":boolean("checked");break;
    case "breditor/embed":{
@@ -799,7 +866,33 @@ class Renderer {
  // ---- output -----------------------------------------------------------------------
  children(element:Element):string {return element.children.map(child=>this.#flow(child)).join("");}
  /** Collect contents while rendering headings, so both links and targets use displayed order. */
- render(root:Element):string {return this.#withFootnotes(this.#body(root));}
+ render(root:Element):string {
+  this.#richNotes=root.children.some(child=>child.kind==="element"&&child.type===richNotesKind)||hasNoteReference(root)?staticNoteNumbering(root):undefined;
+  return this.#withFootnotes(this.#body(root));
+ }
+ /** Rich V6 note marker after a reference's runs: the export's `fnref-note-N[-k]` anchors; "?" for a missing note. */
+ #noteMarker(id:string,kind:number):string {
+  const numbering=this.#richNotes!,number=numbering.numbers.get(id),attributes=` class="${richNoteRefClass}" data-rich-note-ref="${escapeHtmlAttribute(id)}" data-note-kind="${kind}"`;
+  if(number===undefined)return `<sup${attributes} data-note-dangling=""><a role="doc-noteref" aria-label="${escapeHtmlAttribute(this.#noteLabels.missing)}">?</a></sup>`;
+  const k=(numbering.seen.get(id)??0)+1,noteKind=numbering.kinds.get(id)!;numbering.seen.set(id,k);
+  return `<sup${attributes} id="${staticReferenceAnchor(noteKind,number,k)}"><a href="#${staticNoteAnchor(noteKind,number)}" role="doc-noteref" aria-label="${escapeHtmlAttribute(this.#noteLabels[noteKind===1?"footnote":"endnote"].replaceAll("{number}",String(number)))}">${number}</a></sup>`;
+ }
+ /** Rich V6 notes area in place of the container: footnotes, endnotes, then unreferenced notes (as live). */
+ #notesSection(container:Element):string {
+  const numbering=this.#richNotes!;
+  const group=(name:"footnotes"|"endnotes"|"unreferenced",notes:readonly Element[]):string=>{
+   if(!notes.length)return "";
+   const items=notes.map(note=>{
+    const id=String(note.properties["note-id"]),kind=Number(note.properties["note-kind"]),number=numbering.numbers.get(id),count=numbering.counts.get(id)??0;
+    const back=number===undefined||!count?"":`<p class="${richNotesClass}-back">${Array.from({length:count},(_,index)=>`<a href="#${staticReferenceAnchor(kind,number,index+1)}" role="doc-backlink" aria-label="${escapeHtmlAttribute(this.#noteLabels.back.replaceAll("{number}",String(number)))}">\u21a9</a>`).join(" ")}</p>`;
+    return `<li${number===undefined?"":` id="${staticNoteAnchor(kind,number)}"`}${this.#blockAttributes(note,false)} data-rich-note="${escapeHtmlAttribute(id)}" data-note-number="${number??""}">${this.#flowChildren(note)}${back}</li>`;
+   }).join("");
+   const role=name==="unreferenced"?"":` role="doc-${name}"`;
+   return `<p class="${richNotesClass}-heading" data-rich-notes-heading="${name}">${escapeHtmlText(this.#noteLabels[name])}</p><ol data-rich-notes-group="${name}"${role}>${items}</ol>`;
+  };
+  const body=group("footnotes",numbering.footnotes)+group("endnotes",numbering.endnotes)+group("unreferenced",numbering.unreferenced);
+  return body?`<section class="${richNotesClass}"${this.#blockAttributes(container,false)} data-rich-notes="" aria-label="${escapeHtmlAttribute(this.#noteLabels.notes)}">${body}</section>`:"";
+ }
  /** Opt-in footnotes: the notes list after the document, numbered like the markers. */
  #withFootnotes(body:string):string {
   if(!this.#notes.length)return body;
@@ -968,8 +1061,19 @@ class Renderer {
    }).join("");
   };
   // Opt-in footnote extension: each reference's anchor is followed by its numbered marker.
-  if(!hasFootnoteRuns(runs))return ruby(runs,items);
-  return groupFootnoteRuns(runs,(run,formats)=>rebuild(run,run.text,formats)).map(segment=>ruby(segment.runs)+(segment.kind==="footnote"?this.#footnoteMarker(segment.footnote.text):"")).join("");
+  const footnoted=(list:readonly Text[],grouped?:ReturnType<typeof groupMentionRuns<Text>>)=>{
+   if(!hasFootnoteRuns(list))return ruby(list,grouped);
+   return groupFootnoteRuns(list,(run,formats)=>rebuild(run,run.text,formats)).map(segment=>ruby(segment.runs)+(segment.kind==="footnote"?this.#footnoteMarker(segment.footnote.text):"")).join("");
+  };
+  // Rich V6 notes (outside the footnote extension, as in Rust `notes`): each reference's runs, then its marker.
+  if(!runs.some(run=>noteReferenceIn(run)))return footnoted(runs,items);
+  let out="";
+  for(let index=0;index<runs.length;){
+   const reference=noteReferenceIn(runs[index]!),group:Text[]=[];
+   while(index<runs.length&&sameNoteReference(noteReferenceIn(runs[index]!),reference)){const run=runs[index]!;group.push(reference?rebuild(run,run.text,run.formats.filter(format=>format.type!==richNoteReferenceFormat)):run);index++;}
+   out+=footnoted(group)+(reference?this.#noteMarker(reference.id,reference.kind):"");
+  }
+  return out;
  }
  /** Ancestor list containers of the node being rendered (bullet markers cycle by this depth). */
  #listDepth=0;
@@ -1019,6 +1123,7 @@ class Renderer {
    case richHtmlBlockKind:{const name=String(p["html-name"]);return `<${name}${this.#blockAttributes(node,false)}>${inner()}</${name}>`;}
    case "breditor/horizontal-rule":return `<hr${this.#blockAttributes(node,false)}>`;
    // V6 block comment: a real HTML comment; the admitted data law keeps it inside the comment.
+   case richNotesKind:return this.#notesSection(node);
    case "breditor/html-comment":return `<!--${String(p["comment-text"])}-->`;
    case "breditor/embed":return this.#embed(node);
    // V6 slice 15: the opaque custom block form with its fallback text; host renderers never run here.

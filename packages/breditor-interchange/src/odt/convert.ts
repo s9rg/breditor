@@ -14,6 +14,7 @@ import {isEmittableImageLinkHrefFor} from "../image_link_href.js";
 import {mentionUnits} from "../mention.js";
 import {rubyAnnotationOf,rubyFormat} from "../ruby.js";
 import {footnoteFormat,footnoteOf} from "../footnote.js";
+import {noteReferenceFormat,notesKind,referenceOf,RichNotes,sameReference,storedNotes} from "../notes.js";
 import {bookmarkProperty,internalLinkOf,isBookmarkName} from "../bookmark.js";
 import {checkNode,docxLimits as odtLimits,esc,escAttr,LossLedger,textOf,type DocxImageBinding,type JsonElement,type JsonNode,type JsonText} from "../docx/convert.js";
 import {sniffImage,type SniffedImage} from "../docx/image.js";
@@ -46,7 +47,26 @@ export class OdtWriter {
   #styles:string[]=[];#styleKeys=new Map<string,string>();#listStyles:string[]=[];#listKeys=new Map<string,string>();
   #images=new Map<string,Picture|null>();#imageBytes=0;#frames=0;#notes=0;#tables=0;#visited=0;#chars=0;
   #bookmarks=new Set<string>();
+  /** Rich V6 notes of the document, the `text:id` of each written note, the note bodies being written, endnotes written. */
+  #richNotes:RichNotes|undefined;#writtenNotes=new Map<string,string>();#noteDepth=0;#root:readonly JsonNode[]=[];endnotes=0;
   constructor(readonly options:OdtConvertOptions){}
+  /**
+   * Rich V6 note reference: the first one of a note is a `text:note` holding its body blocks; a repeated one is a
+   * `text:note-ref` to it. ODF notes cannot nest, so a reference inside a note body to a note not yet written is its
+   * number as superscript text (`style-approximation`). A dangling reference is a superscript "?" (`note-dangling`).
+   */
+  #richNote(id:string):string{
+    const notes=this.#richNotes;if(!notes)return "";
+    const sup=(content:string)=>`<text:span text:style-name="${this.#style("text","T",'<style:text-properties style:text-position="super 58%"/>')}">${content}</text:span>`;
+    const number=notes.number(id);if(!number){this.losses.add("note-dangling");return sup("?");}
+    const [kind,n]=number,noteClass=kind===1?"footnote":"endnote",written=this.#writtenNotes.get(id);
+    if(written!==undefined)return sup(`<text:note-ref text:note-class="${noteClass}" text:reference-format="text" text:ref-name="${written}">${n}</text:note-ref>`);
+    if(this.#noteDepth){this.losses.add("style-approximation");return sup(String(n));}
+    const name=`${kind===1?"ftn":"edn"}${++this.#notes}`;this.#writtenNotes.set(id,name);if(kind===2)this.endnotes++;
+    const note=storedNotes(this.#root as never).find(stored=>stored.id===id)!.note as unknown as JsonElement;
+    this.#noteDepth++;let body:string;try{body=this.blocks(note.children,rootCtx,2);}finally{this.#noteDepth--;}
+    return `<text:note text:id="${name}" text:note-class="${noteClass}"><text:note-citation>${n}</text:note-citation><text:note-body>${body}</text:note-body></text:note>`;
+  }
   #visit():void{if(++this.#visited>odtLimits.nodes)fail("resource-limit");}
   #emit(xml:string):string{this.#chars+=xml.length;if(this.#chars>odtLimits.xmlChars)fail("resource-limit");return xml;}
   /** One automatic style per distinct property set, named by family prefix and first use. */
@@ -126,7 +146,8 @@ export class OdtWriter {
     for(let i=0;i<pieces.length;i++){
       const piece=pieces[i]!;if(!piece.text)continue;
       const ruby=piece.formats.find(f=>f.type===rubyFormat),note=piece.formats.find(f=>f.type===footnoteFormat);
-      const formats=piece.formats.filter(f=>f.type!==rubyFormat&&f.type!==footnoteFormat);
+      const richLiteral=piece.formats.find(f=>f.type===noteReferenceFormat),rich=richLiteral&&referenceOf(richLiteral);
+      const formats=piece.formats.filter(f=>f.type!==rubyFormat&&f.type!==footnoteFormat&&f.type!==noteReferenceFormat);
       const link=formats.find(f=>f.type==="breditor-inline/link"),key=link?JSON.stringify(link):"";
       let open="";
       if(link){
@@ -155,6 +176,11 @@ export class OdtWriter {
           const id=++this.#notes;
           body+=`<text:note text:id="ftn${id}" text:note-class="footnote"><text:note-citation>${id}</text:note-citation><text:note-body><text:p text:style-name="Footnote">${this.#text(value.text,{space:true})}</text:p></text:note-body></text:note>`;
         }
+      }
+      // Rich V6: one note after the last piece of each reference.
+      if(rich){
+        const next=pieces.slice(i+1).find(p=>p.text),literal=next?.formats.find(f=>f.type===noteReferenceFormat);
+        if(!sameReference(literal&&referenceOf(literal),rich))body+=this.#richNote(rich.id);
       }
       group.body+=body;
     }
@@ -196,6 +222,8 @@ export class OdtWriter {
     // Rich V6 General HTML: ODF keeps no stored HTML element or attribute.
     if(holdsGeneralHtml(node as never))this.losses.add("html-feature");
     switch(node.type){
+      // Rich V6 notes: each body is written at its first reference.
+      case notesKind:return "";
       case "breditor/html-block":this.losses.add("html-feature");return first(this.blocks(node.children,ctx,depth+1));
       case "breditor/paragraph":return this.#paragraph(node,"Standard",this.inline(node.children),ctx,{breakBefore});
       case "breditor/heading":{
@@ -382,6 +410,13 @@ export class OdtWriter {
   body(root:JsonElement):string {
     const collect=(node:JsonNode,depth:number):void=>{if(depth>odtLimits.depth||node.kind!=="element")return;const name=node.properties[bookmarkProperty];if(isBookmarkName(name))this.#bookmarks.add(name);for(const child of node.children)collect(child,depth+1);};
     collect(root,0);
-    return this.blocks(root.children,rootCtx,1);
+    this.#root=root.children;this.#richNotes=RichNotes.of(root.children as never);
+    const xml=this.blocks(root.children,rootCtx,1),notes=this.#richNotes;
+    if(notes){
+      // Unreferenced notes are dropped; a note referenced only inside note bodies has no `text:note` of its own.
+      const unreferenced=notes.unreferenced();if(unreferenced)this.losses.add("note-unreferenced",unreferenced);
+      const unwritten=[...notes.ordered[0],...notes.ordered[1]].filter(id=>!this.#writtenNotes.has(id)).length;if(unwritten)this.losses.add("removed-content",unwritten);
+    }
+    return xml;
   }
 }

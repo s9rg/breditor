@@ -17,6 +17,7 @@ import {anchorUnits,bookmarkIdPrefix,hasBookmarkAnchor,internalLinkOf,isBookmark
 import {emailStyle,emailTableAttributes} from "./html_email.js";
 import {captionAbove,presentationDeclarations} from "./table_presentation.js";
 import {embedAlignments,embedHtmlAdmitted,embedMaxStart,embedProviderUrl,embedStyleTokenAdmitted} from "./embed.js";
+import {hasNoteReference,noteAnchor,referenceAnchor,referenceAt,sameReference,storedNotes,withoutReference,RichNotes,notesKind} from "./notes.js";
 import {carrierTag,hasHtmlInline,htmlBlockKind,htmlInlineFormat,htmlStackClose,isHtmlBlockName,isValidHtmlAttributes,mergeStartTag,obsoleteGeneralHtmlElements,stackAt} from "./general_html.js";
 export const subscriptFormat="breditor-inline/subscript",superscriptFormat="breditor-inline/superscript";
 /**
@@ -115,12 +116,63 @@ export class HtmlExport {
   #commented(nodes:readonly Node[]):string{
     // Rich V6 inline HTML comments: each comment's anchor run, with the comment before or after it.
     if(hasHtmlCommentAnchors(nodes))return htmlCommentUnits(nodes,()=>this.b.loss("removed-content")).map(unit=>{
-      if(unit.kind==="nodes")return this.#notes(unit.nodes);
-      const anchor=this.#notes(unit.runs),comment=this.#commentMarkup(unit.comment.text);
+      if(unit.kind==="nodes")return this.#richNotes(unit.nodes);
+      const anchor=this.#richNotes(unit.runs),comment=this.#commentMarkup(unit.comment.text);
       if(comment===undefined)return anchor;
       return unit.comment.placement===2?comment+anchor:anchor+comment;
     }).join("");
-    return this.#notes(nodes);
+    return this.#richNotes(nodes);
+  }
+  /** V6 slice 18: derived numbering of rich notes (`undefined` without references or notes). */
+  richNotes:RichNotes|undefined;
+  /** V6 slice 18: a rich note reference is its anchor runs followed by the note marker (Rust `notes`). */
+  #richNotes(nodes:readonly Node[]):string{
+    if(!nodes.some(hasNoteReference))return this.#notes(nodes);
+    let out="",index=0;
+    while(index<nodes.length){
+      const reference=referenceAt(nodes[index]),group:Node[]=[];
+      while(index<nodes.length&&sameReference(referenceAt(nodes[index]),reference))group.push(withoutReference(nodes[index++]!));
+      out+=this.#notes(group);
+      if(reference)out+=this.noteMarker(reference.id);
+    }
+    return out;
+  }
+  /** EPUB: the target of a note marker (another content document may hold the note); markers are `epub:type="noteref"`. */
+  noteHref:((kind:number,n:number,id:string)=>string)|undefined;
+  /** One rich note marker; a dangling reference shows "?" and reports `note-dangling`. */
+  noteMarker(id:string):string{
+    const notes=this.richNotes;if(!notes)return "";
+    const k=notes.occurrence(id),number=notes.number(id),link=this.email?this.#style("a"):this.noteHref?' epub:type="noteref"':"";
+    if(!number){this.b.loss("note-dangling");return `<sup><a${link} role="doc-noteref">?</a></sup>`;}
+    const [kind,n]=number;
+    return `<sup id="${referenceAnchor(kind,n,k)}"><a${link} href="${this.noteHref?.(kind,n,id)??`#${noteAnchor(kind,n)}`}" role="doc-noteref">${n}</a></sup>`;
+  }
+  /** One note's body blocks (EPUB asides). */
+  noteBody(note:Element):string{return this.#body(note,0);}
+  /** The footnote and endnote sections after the content; unreferenced notes are dropped with
+   * `note-unreferenced` (Rust `rich_note_sections`). Email writes each as a styled `<div>`. */
+  richNoteSections(root:readonly Node[],depth=0):string{
+    const notes=this.richNotes;if(!notes)return "";
+    const unreferenced=notes.unreferenced();if(unreferenced)this.b.loss("note-unreferenced",unreferenced);
+    const bodies=new Map(storedNotes(root).map(stored=>[stored.id,stored.note] as const));
+    let out="";
+    for(const [index,role] of [[0,"doc-footnotes"],[1,"doc-endnotes"]] as const){
+      if(index===0&&notes.skipFootnotes)continue;
+      const kind=index+1;let items="";
+      notes.ordered[index].forEach((id,position)=>{
+        const n=position+1,body=bodies.get(id);if(!body)return;
+        const content=this.#compactly(()=>this.#body(body,depth));
+        const backlinks=Array.from({length:notes.count(id)},(_,k)=>`<a${this.email?this.#style("a"):""} href="#${referenceAnchor(kind,n,k+1)}" role="doc-backlink">↩</a>`).join(" ");
+        items+=`<li${this.email?this.#style("li"):""} id="${noteAnchor(kind,n)}">${content}<p${this.email?this.#style("p",[],1):""}>${backlinks}</p></li>`;
+      });
+      if(items)out+=this.email?`<div role="${role}"${this.#style("div")}><ol${this.#style("ol")}>${items}</ol></div>`:`<section role="${role}"><ol>${items}</ol></section>`;
+    }
+    return out;
+  }
+  /** Rust `body`: an element's children as blocks one level down (list depth and ordering as its kind). */
+  #body(node:Element,depth:number):string{
+    const list=isListContainer(node.type);if(list)this.#listDepth++;const ordered=this.#ordered;this.#ordered=node.type==="breditor/ordered-list";
+    try{return this.blocks(node.children,depth+1);}finally{if(list)this.#listDepth--;this.#ordered=ordered;}
   }
   #notes(nodes:readonly Node[]):string{
     // Opt-in footnote extension: each reference's anchor is followed by its numbered marker.
@@ -234,6 +286,8 @@ export class HtmlExport {
       this.#visit();if(node.kind==="text"){this.b.loss("block-structure");return t(node.text);}
       const list=isListContainer(node.type),body=()=>{if(list)this.#listDepth++;const ordered=this.#ordered;this.#ordered=node.type==="breditor/ordered-list";try{return this.blocks(node.children,depth+1);}finally{if(list)this.#listDepth--;this.#ordered=ordered;}};
       const markup=(():string=>{switch(node.type){
+        // V6 slice 18: the notes container is written after the content.
+        case notesKind:return "";
         case "breditor/paragraph":return `<p${this.#anchor(node)}${this.#layout(node,"p",this.#compact?1:0)}>${this.inline(node.children)}</p>`;
         case "breditor/heading":{const rank=property(node,"level");if(typeof rank!=="number"||!Number.isInteger(rank)||rank<1||rank>6)fail("native-admission");
           // A document with a contents block gives every heading a navigation target.
@@ -451,15 +505,15 @@ const emailFamilies=["","system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-se
 export function exportEmailRoot(nodes:Node[],b:Budget,options:InterchangeOptions,kind:"text"|"flow"|"grid",bookmarks=false,
   direction:"ltr"|"rtl"|"auto"="ltr",generalHtml=false):string {
   if(kind==="text")b.loss("block-structure");
-  const writer=new HtmlExport(b,options,bookmarks,undefined,true,direction);writer.generalHtml=generalHtml?"keep":"drop";writer.contents=contentsHeadings(nodes);const result=writer.blocks(nodes)+writer.notesSection();
+  const writer=new HtmlExport(b,options,bookmarks,undefined,true,direction);writer.generalHtml=generalHtml?"keep":"drop";writer.contents=contentsHeadings(nodes);writer.richNotes=RichNotes.of(nodes);const result=writer.blocks(nodes)+writer.richNoteSections(nodes)+writer.notesSection();
   if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
 }
 export function exportHtmlRoot(nodes:Node[],b:Budget,options:InterchangeOptions,kind:"text"|"flow"|"grid",bookmarks=false,
   preparedImage?:(binding:ImportedAsset)=>string|undefined):string {
-  const writer=new HtmlExport(b,options,bookmarks,preparedImage),wrapper=nodes[0];writer.contents=contentsHeadings(nodes);
+  const writer=new HtmlExport(b,options,bookmarks,preparedImage),wrapper=nodes[0];writer.contents=contentsHeadings(nodes);writer.richNotes=RichNotes.of(nodes);
   if(kind==="text"&&(nodes.length!==1||wrapper?.kind!=="element"||wrapper.type!=="breditor/paragraph"))fail("native-admission");
   if(kind==="text"&&wrapper?.kind==="element"&&Object.keys(wrapper.properties).some(k=>k!=="breditor/block-id"))b.loss("block-structure");
-  const result=kind==="text"&&wrapper?.kind==="element"?`<span style="white-space:pre-wrap">${writer.inline(wrapper.children)}</span>${writer.notesSection()}`:writer.blocks(nodes)+writer.notesSection();if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
+  const result=kind==="text"&&wrapper?.kind==="element"?`<span style="white-space:pre-wrap">${writer.inline(wrapper.children)}</span>${writer.richNoteSections(nodes)}${writer.notesSection()}`:writer.blocks(nodes)+writer.richNoteSections(nodes)+writer.notesSection();if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
 }
 
 /** The `dir` token of one V6 `breditor/text-direction` literal (1 ltr, 2 rtl), or `null`. */

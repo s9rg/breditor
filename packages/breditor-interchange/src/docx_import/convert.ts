@@ -14,6 +14,9 @@ import {canonicalLanguageTagV1,languageTagDirectionV1} from "../language_tag.js"
 import {imageHrefProperty,imageLinkNewWindowProperty,isImageLinkHrefFor} from "../image_link_href.js";
 import {bookmarkAnchorFormat,bookmarkAnchorLiteral,bookmarkAnchorNameProperty,bookmarkProperty,isBookmarkName} from "../bookmark.js";
 import {isRubyAnnotation,rubyLiteral} from "../ruby.js";
+import {noteReferenceFormat,noteReferenceLiteral,richNoteBody,richNotesContainer,type NoteKind} from "../notes.js";
+import {lastGraphemeLength} from "../footnote.js";
+import {firstGraphemeLength} from "../html_comment.js";
 import {NS,type Relationship} from "./package.js";
 import {attr,child,children,elements,isEl,textOf,type XmlElement} from "./xml.js";
 import {docxImportCell,docxImportTable} from "../table_presentation.js";
@@ -40,7 +43,7 @@ export class ImportLosses {
   has(code:DocxImportLossCode):boolean{return this.#map.has(code);}
   list():readonly DocxImportLoss[]{return Object.freeze([...this.#map].sort(([a],[b])=>a<b?-1:1).map(([code,count])=>Object.freeze({code,count,effect:"loss" as const})));}
 }
-export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`): a partial in-paragraph range imports as an anchor. */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation. */readonly tablePresentation?:boolean}
+export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`): a partial in-paragraph range imports as an anchor. */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation. */readonly tablePresentation?:boolean;/** Rich V6 footnotes and endnotes (`supportsNotes`). */readonly notes?:boolean}
 export type TrackedChangePolicy="accept"|"reject"|"refuse";
 export interface ResolvedImage {readonly asset:string;readonly generation:string}
 /**
@@ -67,7 +70,13 @@ export interface ConvertOptions {
   readonly images:ReadonlyMap<string,ResolvedImage|"image-format"|"image-reference">;
   readonly capabilities:ImportCapabilities;
   readonly trackedChanges:TrackedChangePolicy;
+  /** Rich V6 notes (`supportsNotes`): the `w:footnote`/`w:endnote` bodies by Word id, with their parts' relationships.
+   * Absent, every note reference reports `note`. */
+  readonly notes?:DocxNoteParts|undefined;
 }
+/** One notes part: its notes by `w:id`, its relationships and its image part lookup. */
+export interface DocxNotePart {readonly notes:ReadonlyMap<string,XmlElement>;readonly rels:ReadonlyMap<string,Relationship>;readonly imagePart:(id:string)=>string|undefined}
+export interface DocxNoteParts {readonly footnotes?:DocxNotePart|undefined;readonly endnotes?:DocxNotePart|undefined}
 
 // --- Run properties -------------------------------------------------------------------------
 interface RunProps {
@@ -149,9 +158,11 @@ export class DocxConverter {
   body(body:XmlElement):Element[] {
     const items=this.#flow(elements(body),false);
     const out=this.#documentTitle(this.#build(items,true));
+    const notes=this.#richNotes();
     this.#finishBookmarks();
     if(this.#comments.size)this.losses.add("comment",this.#comments.size);
     if(!out.length)out.push(element(this.b,"paragraph"));
+    if(notes)out.push(notes);
     for(const node of out)this.#normalize(node,0);
     return out;
   }
@@ -174,6 +185,47 @@ export class DocxConverter {
     while(new TextEncoder().encode(plain).length>1024){plain=Array.from(plain).slice(0,-1).join("");lossy=true;}
     if(lossy)this.losses.add("style-approximation");
     return [element(this.b,"document-title",plain?[{kind:"text",text:plain,formats:[]}]:[]),...(out.length>1?out.slice(1):[element(this.b,"paragraph")])];
+  }
+  // ---- Rich V6 footnotes and endnotes ---------------------------------------------------
+  /** Referenced Word notes in first-reference order, by `kind:w:id`; the part being converted (relationships). */
+  #noteIds=new Map<string,string>();#noteOrder:{kind:NoteKind;id:string;body:XmlElement;part:DocxNotePart}[]=[];
+  #notePart:DocxNotePart|undefined;#pendingNote:(()=>Literal)|undefined;
+  get #rels():ReadonlyMap<string,Relationship>{return this.#notePart?.rels??this.options.rels;}
+  #imagePart(id:string):string|undefined{return this.#notePart?this.#notePart.imagePart(id):this.options.imagePart(id);}
+  /** A `w:footnoteReference`/`w:endnoteReference`: the note's reference format on the grapheme before it (trailing
+   * spaces skipped), or on the first grapheme after it when the paragraph has no text yet. */
+  #noteReference(kind:NoteKind,c:XmlElement,out:Piece[]):void {
+    const part=kind===1?this.options.notes?.footnotes:this.options.notes?.endnotes,wordId=wAttr(c,"id"),body=wordId===undefined?undefined:part?.notes.get(wordId);
+    // A note inside a note body has no rich form either.
+    if(!part||!body||this.#notePart){this.losses.add("note");return;}
+    // The note takes its id when its reference is anchored, so an unanchored reference leaves no note behind.
+    const literal=()=>{
+      const key=`${kind}:${wordId}`;let id=this.#noteIds.get(key);
+      if(id===undefined){id=`n${this.#noteOrder.length+1}`;this.#noteIds.set(key,id);this.#noteOrder.push({kind,id,body,part});}
+      return noteReferenceLiteral(id,kind);
+    };
+    const last=out.at(-1),text=last?.kind==="text"?last.text.replace(/ +$/,""):"";
+    if(last?.kind!=="text"||!text||text.endsWith("\n")){if(this.#pendingNote)this.losses.add("removed-content");this.#pendingNote=literal;return;}
+    if(last.formats.some(f=>f.type===noteReferenceFormat)){this.losses.add("removed-content");return;}
+    const length=lastGraphemeLength(text),tail=last.text.slice(text.length);
+    last.text=text.slice(0,-length);if(!last.text)out.pop();
+    out.push({kind:"text",text:text.slice(-length),formats:[...last.formats,literal()]});
+    if(tail)out.push({kind:"text",text:tail,formats:[...last.formats]});
+  }
+  /** The trailing notes container: each referenced note's body as note flow, in first-reference order. */
+  #richNotes():Element|undefined {
+    if(!this.#noteOrder.length)return undefined;
+    const notes=this.#noteOrder.map(({kind,id,body,part})=>{
+      this.#notePart=part;
+      try{
+        const blocks=richNoteBody(this.b,this.#build(this.#flow(elements(body),false),false)),first=blocks[0];
+        // The space Word writes after the note's own reference mark separates nothing.
+        const lead=first?.type==="breditor/paragraph"?first.children[0]:undefined;
+        if(lead?.kind==="text"){lead.text=lead.text.replace(/^[ \u00a0\t]+/u,"");if(!lead.text)first!.children.shift();}
+        return element(this.b,"note",blocks,{"breditor/note-id":id,"breditor/note-kind":kind});
+      }finally{this.#notePart=undefined;}
+    });
+    return richNotesContainer(this.b,notes);
   }
   /** Report cell bullet losses after recovery of list ancestry, and merge equivalent text runs. */
   #normalize(node:Element,listDepth:number):void {
@@ -277,6 +329,8 @@ export class DocxConverter {
     const wasSuppressed=this.#suppressed;this.#produced=false;
     const pieces:Piece[]=[];
     this.#inline(elements(p).filter(c=>!isEl(c,W,"pPr")),{link:undefined,paragraphRPr,hyperlink:false},pieces);
+    // A rich note reference in a paragraph without text keeps no anchor; its note is dropped.
+    if(this.#pendingNote){this.#pendingNote=undefined;this.losses.add("removed-content");}
     const bookmarks=this.#pendingBookmarks;this.#pendingBookmarks=[];
     const anchors=this.#inlineMarks(pieces,bookmarks);
     // Anchors reserve their names only where their pieces reach a non-code text block; elsewhere
@@ -413,7 +467,7 @@ export class DocxConverter {
   #hyperlink(node:XmlElement):Literal|null {
     const id=attr(node,NS.r,"id"),anchor=wAttr(node,"anchor"),newWindow=wAttr(node,"tgtFrame")==="_blank";
     if(id!==undefined){
-      const rel=this.options.rels.get(id);
+      const rel=this.#rels.get(id);
       if(!rel||!rel.external){this.losses.add("unsafe-link");return null;}
       const href=safeUrl(producerTarget(rel.target+(anchor!==undefined?`#${anchor}`:"")),this.options.linkPolicy);
       if(href===null){this.losses.add("unsafe-link");return null;}
@@ -455,7 +509,7 @@ export class DocxConverter {
           }
           case "drawing":if(!this.#suppressed)this.#drawing(c,state,out);continue;
           case "pict":if(!this.#suppressed)this.#pict(c,state,out);continue;
-          case "footnoteReference":case "endnoteReference":this.losses.add("note");continue;
+          case "footnoteReference":case "endnoteReference":if(!this.#suppressed)this.#noteReference(c.local==="footnoteReference"?1:2,c,out);continue;
           case "commentReference":{const id=wAttr(c,"id");if(id!==undefined)this.#comments.add(id);continue;}
           case "ruby":if(!this.#suppressed)this.#ruby(c,state,out);continue;
           case "lastRenderedPageBreak":case "annotationRef":case "footnoteRef":case "endnoteRef":case "separator":case "continuationSeparator":case "contentPart":continue;
@@ -547,6 +601,9 @@ export class DocxConverter {
     if(hidden){this.losses.add("removed-content");return;}
     this.#produced=true;
     const last=out.at(-1);
+    // A rich note reference with no text before it anchors on this text's first grapheme.
+    const pending=this.#pendingNote;
+    if(pending){this.#pendingNote=undefined;const length=firstGraphemeLength(text);out.push({kind:"text",text:text.slice(0,length),formats:[...formats,pending()]});if(text.length>length)out.push({kind:"text",text:text.slice(length),formats});return;}
     if(last?.kind==="text"&&sameFormats(last.formats,formats))last.text+=text;else out.push({kind:"text",text,formats});
   }
   #ruby(ruby:XmlElement,state:InlineState,out:Piece[]):void {
@@ -575,7 +632,7 @@ export class DocxConverter {
     if(!pic||!blip){this.losses.add("unsupported-element");if(description.trim())this.#text(description,state,undefined,out);return;}
     const click=child(docPr,NS.a,"hlinkClick"),clickId=click?attr(click,NS.r,"id"):undefined;
     let link=state.link;
-    if(clickId!==undefined&&link===undefined){const rel=this.options.rels.get(clickId);const href=rel?.external?safeUrl(producerTarget(rel.target),this.options.linkPolicy):null;if(href===null)this.losses.add("unsafe-link");link=href===null?null:format("link",{"breditor-inline/href":href,"breditor-inline/new-window":false});}
+    if(clickId!==undefined&&link===undefined){const rel=this.#rels.get(clickId);const href=rel?.external?safeUrl(producerTarget(rel.target),this.options.linkPolicy):null;if(href===null)this.losses.add("unsafe-link");link=href===null?null:format("link",{"breditor-inline/href":href,"breditor-inline/new-window":false});}
     const id=attr(blip,NS.r,"embed");
     this.#image(id,decorative,description,title,emu(attr(extent,"","cx")),emu(attr(extent,"","cy")),link,state,out);
   }
@@ -594,7 +651,7 @@ export class DocxConverter {
   }
   #image(id:string|undefined,decorative:boolean,description:string,title:string,width:number|undefined,height:number|undefined,link:Literal|null|undefined,state:InlineState,out:Piece[]):void {
     const altText=(description.trim()?description:title.trim()?title:"").trim();
-    const part=id===undefined?undefined:this.options.imagePart(id),binding=part===undefined?undefined:this.options.images.get(part);
+    const part=id===undefined?undefined:this.#imagePart(id),binding=part===undefined?undefined:this.options.images.get(part);
     if(binding===undefined||typeof binding==="string"){
       // Unresolved bytes (missing part, external link, refused by host or format): keep the alt text.
       this.losses.add(binding??"image-reference");

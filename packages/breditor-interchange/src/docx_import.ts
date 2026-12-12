@@ -14,9 +14,9 @@ import {rootJson} from "./wire.js";
 import {sniffImage} from "./docx/image.js";
 import {DocxPackage,NS,REL,resolvePart} from "./docx_import/package.js";
 import {docxZipLimits} from "./docx_import/zip.js";
-import {child,elements,isEl,attr,docxXmlLimits,type XmlElement} from "./docx_import/xml.js";
+import {child,children,elements,isEl,attr,docxXmlLimits,type XmlElement} from "./docx_import/xml.js";
 import {Numbering,Styles} from "./docx_import/styles.js";
-import {DocxConverter,ImportLosses,type DocxImportLoss,type ImportCapabilities,type ResolvedImage,type TrackedChangePolicy} from "./docx_import/convert.js";
+import {DocxConverter,ImportLosses,type DocxImportLoss,type DocxNotePart,type ImportCapabilities,type ResolvedImage,type TrackedChangePolicy} from "./docx_import/convert.js";
 import type {ClipboardTransfer,ImportedAsset,InterchangeOwner} from "./types.js";
 import {checkValuePolicy,type InterchangeValuePolicy} from "./value_policy.js";
 export type {DocxImportLoss,DocxImportLossCode,TrackedChangePolicy} from "./docx_import/convert.js";
@@ -57,7 +57,7 @@ const optionNames=new Set(["image","trackedChanges","valuePolicy"]);
 
 function capabilitiesOf(owner:InterchangeOwner):ImportCapabilities {
   // Read once: an owner's compiled language never changes. Native admission still decides validity.
-  return Object.freeze({listNumbering:owner.supportsListNumbering?.()===true,listMarkers:owner.supportsListMarkers?.()===true,textLanguage:owner.supportsTextLanguage?.()===true,textDirection:owner.supportsTextDirection?.()===true,tableOfContents:owner.supportsTableOfContents?.()===true,htmlComments:owner.supportsHtmlComments?.()===true,imageLinks:owner.supportsImageLinks?.()===true,tableCaptions:owner.supportsTableCaptions?.()===true,pageBreaks:owner.supportsPageBreaks?.()===true,bookmarks:owner.supportsBookmarks?.()===true,ruby:owner.supportsRubyAnnotations?.()===true,documentTitle:owner.supportsDocumentTitle?.()===true,skipItems:owner.supportsSkipItems?.()===true,inlineBookmarks:owner.supportsInlineBookmarks?.()===true,tablePresentation:owner.supportsTablePresentation?.()===true});
+  return Object.freeze({listNumbering:owner.supportsListNumbering?.()===true,listMarkers:owner.supportsListMarkers?.()===true,textLanguage:owner.supportsTextLanguage?.()===true,textDirection:owner.supportsTextDirection?.()===true,tableOfContents:owner.supportsTableOfContents?.()===true,htmlComments:owner.supportsHtmlComments?.()===true,imageLinks:owner.supportsImageLinks?.()===true,tableCaptions:owner.supportsTableCaptions?.()===true,pageBreaks:owner.supportsPageBreaks?.()===true,bookmarks:owner.supportsBookmarks?.()===true,ruby:owner.supportsRubyAnnotations?.()===true,documentTitle:owner.supportsDocumentTitle?.()===true,skipItems:owner.supportsSkipItems?.()===true,inlineBookmarks:owner.supportsInlineBookmarks?.()===true,tablePresentation:owner.supportsTablePresentation?.()===true,notes:owner.supportsNotes?.()===true});
 }
 class AdmissionFailure extends Error {}
 
@@ -106,13 +106,29 @@ export async function importDocx(owner:InterchangeOwner,source:Uint8Array|ArrayB
     const styles=new Styles(stylesPart?await pkg.xml(stylesPart):undefined);
     const numbering=new Numbering(numberingPart?await pkg.xml(numberingPart):undefined,styles);
     const rels=await pkg.relationships(pkg.main);
-    const parts=new Map<string,string>();
-    for(const rel of rels.values())if(rel.type===REL.image&&!rel.external){const name=resolvePart(pkg.main,rel.target);if(name&&pkg.has(name))parts.set(rel.id,name);}
+    const imageParts=(source:string,relationships:ReadonlyMap<string,{readonly id:string;readonly type:string;readonly target:string;readonly external:boolean}>)=>{
+      const out=new Map<string,string>();
+      for(const rel of relationships.values())if(rel.type===REL.image&&!rel.external){const name=resolvePart(source,rel.target);if(name&&pkg.has(name))out.set(rel.id,name);}
+      return out;
+    };
+    const parts=imageParts(pkg.main,rels);
+    // Rich V6 notes: the footnotes and endnotes parts (separator notes are layout, not content).
+    const noteParts:{part:DocxNotePart;xml:XmlElement;images:ReadonlyMap<string,string>}[]=[];
+    const notesPart=async(type:string,local:"footnote"|"endnote")=>{
+      if(!capabilities.notes)return undefined;
+      const name=await pkg.related(pkg.main,type);if(!name)return undefined;
+      const xml=await pkg.xml(name);if(!xml||xml.ns!==NS.w)return undefined;
+      const notes=new Map<string,XmlElement>();
+      for(const note of children(xml,NS.w,local)){const kind=attr(note,NS.w,"type"),id=attr(note,NS.w,"id");if((kind===undefined||kind==="normal")&&id!==undefined&&!notes.has(id))notes.set(id,note);}
+      const noteRels=await pkg.relationships(name),images=imageParts(name,noteRels);
+      const part:DocxNotePart={notes,rels:noteRels,imagePart:id=>images.get(id)};noteParts.push({part,xml,images});return part;
+    };
+    const footnotes=await notesPart(REL.footnotes,"footnote"),endnotes=await notesPart(REL.endnotes,"endnote");
     // Host image admission, once per distinct part, in document order.
     const images=new Map<string,ResolvedImage|"image-format"|"image-reference">();
     let total=0;
-    for(const id of imageIds(body,policy)){
-      const part=parts.get(id);if(part===undefined||images.has(part))continue;
+    const used=[...imageIds(body,policy).map(id=>parts.get(id)),...noteParts.flatMap(notes=>imageIds(notes.xml,policy).map(id=>notes.images.get(id)))];
+    for(const part of used){if(part===undefined||images.has(part))continue;
       if(image===undefined){images.set(part,"image-reference");continue;}
       if(images.size>=docxImportLimits.images)fail("resource-limit");
       const data=await pkg.bytes(part,docxImportLimits.imageBytes);if(!data)continue;
@@ -129,7 +145,7 @@ export async function importDocx(owner:InterchangeOwner,source:Uint8Array|ArrayB
       images.set(part,Object.freeze({asset,generation}));
     }
     const budget=new Budget();
-    const converter=new DocxConverter(budget,{styles,numbering,rels,imagePart:id=>parts.get(id),images,capabilities,trackedChanges:policy,valuePolicy,linkPolicy:owner.linkPolicyVersion?.()===2?2:1});
+    const converter=new DocxConverter(budget,{styles,numbering,rels,imagePart:id=>parts.get(id),images,capabilities,trackedChanges:policy,valuePolicy,linkPolicy:owner.linkPolicyVersion?.()===2?2:1,notes:footnotes||endnotes?{footnotes,endnotes}:undefined});
     losses=converter.losses;
     const root=rootJson(budget,converter.body(body));
     let transfer:ClipboardTransfer;

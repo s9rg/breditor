@@ -89,7 +89,7 @@ pub(super) fn prepare_v2(doc: &LoroDoc) -> Result<(), Error> {
         let kind = model::string(&model::metadata(doc, id)?, "type")?;
         if matches!(
             kind.as_str(),
-            "breditor/task-item" | "breditor/blockquote" | "breditor/html-block"
+            "breditor/task-item" | "breditor/blockquote" | "breditor/html-block" | "breditor/note"
         ) {
             derived::reserve_default(doc, id)?;
         }
@@ -99,6 +99,7 @@ pub(super) fn prepare_v2(doc: &LoroDoc) -> Result<(), Error> {
                 | "breditor/task-list"
                 | "breditor/blockquote"
                 | "breditor/html-block"
+                | "breditor/note"
         ) {
             placement::prepare(doc, Some(id))?;
         }

@@ -6,6 +6,7 @@
 import {Budget,fail} from "../budget.js";
 import {bookmarkIdPrefix,isBookmarkName} from "../bookmark.js";
 import {HtmlExport} from "../html_export.js";
+import {noteAnchor,RichNotes,storedNotes} from "../notes.js";
 import {escapeText,FILE_LINK_POLICY,type ResolvedInterchangeOptions} from "../safe_url.js";
 import type {ImportedAsset} from "../types.js";
 import {nodeText,property,type Node} from "../wire.js";
@@ -43,9 +44,23 @@ const headingLabel=(node:Node):string=>escapeText(nodeText(node).replace(/[\t\n\
 export function renderFlow(chapters:readonly Node[][],budget:Budget,bookmarks:boolean,imageHref:(binding:ImportedAsset)=>string|undefined,fileName:(index:number)=>string):RenderedFlow {
   const nav:NavEntry[]=[],anchors=new Map<string,string>(),rendered:{file:string;body:string}[]=[];
   let generatedIds=0;
+  // Rich V6 notes, numbered over the whole book: a footnote is an `aside epub:type="footnote"` at the end of the content
+  // document of its first reference; endnotes are `aside epub:type="endnote"` in an endnotes section closing the last one.
+  const all=chapters.flat(),notes=RichNotes.of(all),bodies=new Map(storedNotes(all).map(stored=>[stored.id,stored.note] as const));
+  const lastFile=fileName(chapters.length-1),placed=new Map<string,string>();
+  if(notes){const unreferenced=notes.unreferenced();if(unreferenced)budget.loss("note-unreferenced",unreferenced);}
   chapters.forEach((nodes,index)=>{
     // One writer per content document: the per-writer node bound applies to each document.
     const file=fileName(index),writer=new HtmlExport(budget,{linkPolicyVersion:FILE_LINK_POLICY} as ResolvedInterchangeOptions,bookmarks,imageHref);writer.dropComments=true;writer.generalHtml="epub";
+    const queue:string[]=[];
+    if(notes){
+      writer.richNotes=notes;
+      writer.noteHref=(kind,n,id)=>{
+        if(kind===2)return `${lastFile===file?"":lastFile}#${noteAnchor(2,n)}`;
+        let home=placed.get(id);if(home===undefined){placed.set(id,home=file);queue.push(id);}
+        return `${home===file?"":home}#${noteAnchor(1,n)}`;
+      };
+    }
     const parts=nodes.map(node=>{
       let html=writer.blocks([node]);
       if(node.kind==="element"&&node.type==="breditor/heading"){
@@ -58,11 +73,21 @@ export function renderFlow(chapters:readonly Node[][],budget:Budget,bookmarks:bo
       }
       return html;
     });
+    let asides="";
+    const footnotes=()=>{while(queue.length){const id=queue.shift()!;asides+=`<aside epub:type="footnote" id="${noteAnchor(1,notes!.number(id)![1])}">${writer.noteBody(bodies.get(id)!)}</aside>`;}};
+    footnotes();
+    if(notes&&index===chapters.length-1&&notes.ordered[1].length){
+      let endnotes="";
+      notes.ordered[1].forEach((id,position)=>{endnotes+=`<aside epub:type="endnote" id="${noteAnchor(2,position+1)}">${writer.noteBody(bodies.get(id)!)}</aside>`;});
+      asides+=`<section epub:type="endnotes" role="doc-endnotes">${endnotes}</section>`;footnotes();
+    }
     // Opt-in footnotes: each content document lists its own notes (numbered from 1) after its content.
-    const body=htmlToXhtml(parts.join("")+writer.notesSection());
+    const body=htmlToXhtml(parts.join("")+asides+writer.notesSection());
     for(const id of anchorIds(body))if(!anchors.has(id))anchors.set(id,file);
     rendered.push({file,body});
   });
+  // A footnote referenced only inside bodies that were never written has no place.
+  if(notes){const unplaced=notes.ordered[0].filter(id=>!placed.has(id)).length;if(unplaced)budget.loss("removed-content",unplaced);}
   let danglingLinks=0;
   const linked=rendered.map(({file,body})=>{const r=resolveInternalLinks(body,file,anchors);danglingLinks+=r.dangling;return Object.freeze({file,body:r.xhtml});});
   return Object.freeze({chapters:Object.freeze(linked),nav:Object.freeze(nav),danglingLinks});

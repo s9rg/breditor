@@ -23,7 +23,7 @@ export function metaXml(title:string|undefined,language:string|undefined):string
 }
 const heading=(level:number,size:number)=>`<style:style style:name="Heading_20_${level}" style:display-name="Heading ${level}" style:family="paragraph" style:parent-style-name="Heading" style:next-style-name="Text_20_body" style:default-outline-level="${level}" style:class="text"><style:text-properties fo:font-size="${size}pt" fo:font-weight="bold" style:font-size-asian="${size}pt" style:font-weight-asian="bold" style:font-size-complex="${size}pt" style:font-weight-complex="bold"/></style:style>`;
 /** Named paragraph and character styles, the default language and the page layout. */
-export function stylesXml(page:{width:number;height:number},language:string|undefined):string {
+export function stylesXml(page:{width:number;height:number},language:string|undefined,endnotes=false):string {
   const parts=language?.split("-"),region=parts?.find((part,i)=>i>0&&/^(?:[A-Z]{2}|\d{3})$/.test(part));
   const lang=parts?` fo:language="${parts[0]}"${region?` fo:country="${region}"`:""}`:"";
   return `${declaration}<office:document-styles ${ns} office:version="1.3"><office:styles>`+
@@ -42,6 +42,8 @@ export function stylesXml(page:{width:number;height:number},language:string|unde
     '<style:style style:name="Numbering_20_Symbols" style:display-name="Numbering Symbols" style:family="text"/>'+
     '<style:style style:name="Bullet_20_Symbols" style:display-name="Bullet Symbols" style:family="text"/>'+
     '<text:notes-configuration text:note-class="footnote" style:num-format="1" text:start-value="0" text:footnotes-position="page" text:start-numbering-at="document"/>'+
+    // Rich V6 endnotes number in decimal, as Breditor shows them (written only when the document has one).
+    (endnotes?'<text:notes-configuration text:note-class="endnote" style:num-format="1" text:start-value="0"/>':"")+
     `</office:styles><office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="${page.width}in" fo:page-height="${page.height}in" style:print-orientation="portrait" fo:margin-top="1in" fo:margin-bottom="1in" fo:margin-left="1in" fo:margin-right="1in"/></style:page-layout></office:automatic-styles>`+
     '<office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"/></office:master-styles></office:document-styles>';
 }

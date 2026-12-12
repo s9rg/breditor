@@ -24,7 +24,7 @@ import type {SharedReviewedHistoryIdentity,SharedOwnedSuggestionAcceptance,Share
 import {sharedProtocolLanguage} from "./protocol.js";
 import {sharedTextLanguageInput,sharedMentionInput,sharedImageLinkInput,type SharedImageLinkIntent} from "./inline_v4_input.js";
 import {encodeBlockLayoutPatch} from "@breditor/experimental-rich-content/rendering";
-import {isRichHtmlCommentText} from "@breditor/experimental-rich-content/rendering";
+import {isRichHtmlCommentText,isRichNoteId} from "@breditor/experimental-rich-content/rendering";
 import {isRichRubyDeclaration,isRichFootnoteDeclaration} from "@breditor/experimental-rich-content/rendering";
 import {encodeCaseChangeIntent} from "@breditor/experimental-rich-content/rendering";
 import {encodeCellPresentationIntent,encodeTablePresentationIntent,parseTablePresentationState,type RichCellPresentationIntent,type RichTablePresentationIntent,type RichTablePresentationState} from "@breditor/experimental-rich-content/rendering";
@@ -745,6 +745,25 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
   if(!this.supportsGeneralHtml())throw new SharedEditorError("general_html_unavailable","Use an explicitly selected native shared V6 owner");
   const literal=JSON.stringify([{type:"breditor/html-inline",properties:{"breditor/html-stack":stack??"<span>"}}]);
   return this.changeSelectionFormats([{kind:stack===null?"remove":"set",formatsJson:literal}],revision);
+ }
+ /** Rich V6 slice 18: footnotes and endnotes (`insert_note` / `remove_note` / `convert_note`). */
+ supportsNotes():boolean{return this.richLanguageVersion()===6&&this.#live().note_version?.()==="1";}
+ /** Create note `id` of `kind` (1 footnote, 2 endnote) in fresh block `note` with the fresh flow `body`, referenced from
+  * `length` UTF-16 units at `offset` of text block `block`; one writer-local Undo step. */
+ insertNote(block:string,offset:number,length:number,kind:1|2,id:string,note:string,body:readonly unknown[],revision?:string):boolean{
+  if(!this.supportsNotes())throw new SharedEditorError("notes_unavailable","Use an explicitly selected native shared V6 owner");
+  if(!isRichNoteId(id))throw new SharedEditorError("note_id","A note id is 1-64 characters of [a-z0-9-] starting with a letter or digit");
+  return this.dispatch({commands:[{kind:"insert_note",data:{block,offset,length,kind,id,note,body}}]},revision);
+ }
+ /** Remove note `id` and every reference to it. */
+ removeNote(id:string,revision?:string):boolean{
+  if(!this.supportsNotes())throw new SharedEditorError("notes_unavailable","Use an explicitly selected native shared V6 owner");
+  return this.dispatch({commands:[{kind:"remove_note",data:{id}}]},revision);
+ }
+ /** Switch note `id` (and its references) to `kind`. */
+ convertNote(id:string,kind:1|2,revision?:string):boolean{
+  if(!this.supportsNotes())throw new SharedEditorError("notes_unavailable","Use an explicitly selected native shared V6 owner");
+  return this.dispatch({commands:[{kind:"convert_note",data:{id,kind}}]},revision);
  }
  /** Rich V6 slice 12: embeds (`insert_embed` / `set_embed` / `delete_embed`). */
  supportsEmbeds():boolean{return this.richLanguageVersion()===6&&this.#live().embed_version?.()==="1";}

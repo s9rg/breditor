@@ -15,6 +15,7 @@ import {requireRichMentionRenderer,richMentionChipPresentation,type RichMentionR
 import {createPageBreakElement,richPageBreakKind} from "./page_break.js";
 import {createTableOfContentsElement,richTableOfContentsKind} from "./table_of_contents.js";
 import {createHtmlCommentElement,hasHtmlCommentAnchor,richHtmlCommentKind,wrapHtmlCommentAnchor} from "./html_comment.js";
+import {createNoteMarker,createNotesElement,noteReferenceOf,richNoteNumbering,richNoteReferenceFormat,richNotesKind,type RichNoteNumbering} from "./notes.js";
 import {applyLiveHtmlAttributes,createHtmlBlockElement,htmlAttributesOf,htmlBlockName,htmlInlineStack,richHtmlBlockKind,wrapHtmlInline} from "./general_html.js";
 import {createEmbedElement,groupInlineMathRuns,renderInlineMathIsland,embedFields,requireRichEmbedHost,richEmbedClass,richEmbedKind,type RichEmbedHost} from "./embed.js";
 import {createCustomBlockElement,richCustomBlockClass,richCustomBlockKind} from "./custom_block.js";
@@ -156,7 +157,7 @@ export function applyEditingPolicy(surface:HTMLElement,readOnly:boolean):void {
  surface.contentEditable=readOnly?"false":"true";surface.setAttribute("aria-readonly",String(readOnly));
  for(const link of surface.querySelectorAll<HTMLElement>("a[data-rich-image-link]")){if(readOnly)link.removeAttribute("tabindex");else link.tabIndex=-1;}
  // Footnote markers (opt-in extension) are inert while editing, ordinary links when read-only.
- for(const link of surface.querySelectorAll<HTMLElement>("sup[data-rich-footnote-ref]>a")){if(readOnly)link.removeAttribute("tabindex");else link.tabIndex=-1;}
+ for(const link of surface.querySelectorAll<HTMLElement>("sup[data-rich-footnote-ref]>a,sup[data-rich-note-ref]>a[href],section[data-rich-notes] a[role=doc-backlink]")){if(readOnly)link.removeAttribute("tabindex");else link.tabIndex=-1;}
  if(readOnly)surface.tabIndex=0;else surface.removeAttribute("tabindex");
  for(const caption of surface.querySelectorAll<HTMLElement>("figcaption"))caption.contentEditable=readOnly?"false":"true";
  for(const check of surface.querySelectorAll<HTMLInputElement>("input[data-task-check]"))check.disabled=readOnly;
@@ -228,8 +229,27 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
  // Opt-in footnote extension: a marker after each reference's anchor, numbered in render (document)
  // order, and the notes list as the surface's next sibling.
  const footnotes=options.inlinePresentation!==undefined&&richInlinePresentationHasFootnotes(options.inlinePresentation),notes:RichFootnote[]=[];
+ // V6 notes: a marker after each reference's anchor (numbers derived once per render), the notes area in place
+ // of the trailing container.
+ let noteNumbering:RichNoteNumbering|undefined;const noteOccurrences=new Map<string,number>();
+ const numbering=()=>noteNumbering??=richNoteNumbering(value.root);
  const appendInline=(target:HTMLElement,node:ElementNode):void=>{
   const runs=node.children.filter((child):child is TextNode=>child.kind==="text");
+  if(!runs.some(run=>run.formats.some(format=>format.type===richNoteReferenceFormat))){appendFootnoted(target,runs);return;}
+  let group:TextNode[]=[],current:{id:string;kind:1|2}|undefined;
+  const flush=()=>{
+   appendFootnoted(target,group);
+   if(current){const n=(noteOccurrences.get(current.id)??0)+1;noteOccurrences.set(current.id,n);const stored=numbering().notes.get(current.id),kind=stored?(stored.properties["breditor/note-kind"] as 1|2):current.kind;target.append(createNoteMarker(document,current.id,kind,numbering().numbers.get(current.id),n,chrome()));}
+   group=[];
+  };
+  for(const run of runs){
+   const literal=run.formats.find(format=>format.type===richNoteReferenceFormat),reference=literal&&noteReferenceOf(literal);
+   if(reference?.id!==current?.id&&group.length)flush();
+   current=reference;group.push(run);
+  }
+  if(group.length)flush();
+ };
+ const appendFootnoted=(target:HTMLElement,runs:readonly TextNode[]):void=>{
   if(!footnotes||!hasFootnoteRuns(runs)){target.append(...rubyInline(runs));return;}
   for(const segment of groupFootnoteRuns(runs,(run,formats)=>({...run,formats}))){
    target.append(...rubyInline(segment.runs));
@@ -270,6 +290,11 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   if(node.type===richHtmlBlockKind){
    const element=createHtmlBlockElement(document,node,chrome().text("htmlBlockLabel",{name:htmlBlockName(node)})),outer=parentKind;parentKind=node.type;
    try{for(const child of node.children)element.append(flow(child));}finally{parentKind=outer;}return element;
+  }
+  // V6 notes area: footnotes, endnotes and unreferenced notes, each note's body editable in place.
+  if(node.type===richNotesKind){
+   const outer=parentKind;parentKind="breditor/note";
+   try{return createNotesElement(document,node,numbering(),note=>note.children.map(flow),chrome());}finally{parentKind=outer;}
   }
   // V6 block HTML comment: a non-editable, node-selectable marker showing its data as text.
   if(node.type===richHtmlCommentKind)return createHtmlCommentElement(document,node,chrome().text("htmlCommentLabel"));

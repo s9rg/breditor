@@ -134,6 +134,12 @@ impl RichReplicaProbe {
     pub fn general_html_version(&self) -> String {
         if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
     }
+    /// "1" only for an explicit shared V6 owner (model 16): rich footnotes and endnotes
+    /// (`insert_note`, `remove_note`, `convert_note` in the command batch).
+    #[must_use]
+    pub fn note_version(&self) -> String {
+        if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
+    }
     /// "1" only for an explicit shared V4, V5 or V6 owner (model 14, 15 or 16).
     #[must_use]
     pub fn table_caption_version(&self) -> String {

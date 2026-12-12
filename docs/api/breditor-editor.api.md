@@ -1846,6 +1846,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - StaticDocumentError
 - StaticImageState
 - StaticMergeConflictReason
+- StaticNoteLabel
 - StaticRenderLimits
 - StaticRenderOptions
 - StaticRenderReport
@@ -1871,6 +1872,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - staticInlineRecipesV4
 - staticMentionFormatV4
 - staticMentionFormatV6
+- staticNoteReferenceFormatV6
 - staticRubyFormatV1
 - staticSafeHref
 - staticSurfaceClass
@@ -6047,6 +6049,28 @@ type RichCommand = {
     };
 }
  | {
+    kind: "insertNote";
+    data: {
+        block: string;
+        start: number;
+        end: number;
+        kind: 1 | 2;
+        id: string;
+        body: readonly FlowDraft[];
+    };
+} | {
+    kind: "removeNote";
+    data: {
+        id: string;
+    };
+} | {
+    kind: "convertNote";
+    data: {
+        id: string;
+        kind: 1 | 2;
+    };
+}
+ | {
     kind: "insertEmbed";
     data: {
         position: FlowPosition;
@@ -6722,6 +6746,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsGeneralHtml?(): boolean;
     generalHtmlPolicy?(): import("<package>").RichGeneralHtmlPolicy | null;
     setGeneralHtmlPolicy?(policy: import("<package>").RichGeneralHtmlPolicy | null): boolean;
+    supportsNotes?(): boolean;
     supportsEmbeds?(): boolean;
     supportsInlineMath?(): boolean;
     supportsCustomBlocks?(): boolean;
@@ -9112,6 +9137,17 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly customBlockUnavailable: string;
     readonly htmlCommentLabel: string;
     readonly htmlBlockLabel: string;
+    readonly notesLabel: string;
+    readonly notesFootnotes: string;
+    readonly notesEndnotes: string;
+    readonly notesUnreferenced: string;
+    readonly noteFootnoteLabel: string;
+    readonly noteEndnoteLabel: string;
+    readonly noteMissingLabel: string;
+    readonly noteBackLabel: string;
+    readonly noteSelected: string;
+    readonly noteUnreferenced: string;
+    readonly notesUnreferencedCount: string;
     readonly documentTitleRole: string;
     readonly pagedViewLabel: string;
     readonly pagedZoomOut: string;
@@ -10569,6 +10605,20 @@ type SharedCommand = Op<"paste_flow_at_text", {
 }> | Op<"set_html_attributes", {
     block: string;
     attributes: string | null;
+}>
+ | Op<"insert_note", {
+    block: string;
+    offset: number;
+    length: number;
+    kind: 1 | 2;
+    id: string;
+    note: string;
+    body: readonly unknown[];
+}> | Op<"remove_note", {
+    id: string;
+}> | Op<"convert_note", {
+    id: string;
+    kind: 1 | 2;
 }> | Op<"set_html_comment_text", {
     block: string;
     text: string;
@@ -15940,6 +15990,10 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     generalHtmlPolicy(): RichGeneralHtmlPolicy | null;
     setGeneralHtmlPolicy(policy: RichGeneralHtmlPolicy | null, revision?: string): boolean;
     setHtmlInline(stack: string | null, revision?: string): boolean;
+    supportsNotes(): boolean;
+    insertNote(block: string, offset: number, length: number, kind: 1 | 2, id: string, note: string, body: readonly unknown[], revision?: string): boolean;
+    removeNote(id: string, revision?: string): boolean;
+    convertNote(id: string, kind: 1 | 2, revision?: string): boolean;
     supportsEmbeds(): boolean;
     supportsInlineMath(): boolean;
     insertInlineMath(selection: Extract<RichSelection, {
@@ -17167,6 +17221,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     table_of_contents_version?(): string;
     html_comment_version?(): string;
     general_html_version?(): string;
+    note_version?(): string;
     embed_version?(): string;
     custom_block_version?(): string;
     set_custom_block_registry?(registryJson: string | undefined): string;
@@ -19457,6 +19512,12 @@ type StaticImageState = "ready" | "unresolved" | "rejected" | "error";
 type StaticMergeConflictReason = "axes-deleted" | "axes-reordered" | "old-axis-moved-inside" | "singleton" | "overlap";
 ```
 
+### StaticNoteLabel
+
+```ts
+type StaticNoteLabel = "notes" | "footnotes" | "endnotes" | "unreferenced" | "footnote" | "endnote" | "missing" | "back";
+```
+
 ### StaticRenderLimits
 
 ```ts
@@ -19486,6 +19547,7 @@ interface StaticRenderOptions {
         readonly reference?: string;
         readonly back?: string;
     };
+    noteLabels?: Readonly<Partial<Record<StaticNoteLabel, string>>>;
     taskCheckFallbackLabel?: string;
     print?: boolean | RichPrintOptions;
     legalListNumbering?: boolean;
@@ -21315,7 +21377,7 @@ const richSpecialCharacterCategories: readonly RichSpecialCharacterCategory[];
 ### richUiNoticeCodes
 
 ```ts
-const richUiNoticeCodes: readonly ["html-repaired", "removed-content", "unsupported-element", "unsupported-attribute", "unsupported-style", "style-approximation", "unsafe-link", "image-reference", "media-reference", "image-alt", "image-size", "block-structure", "table-geometry", "table-width", "table-cell-style", "list-numbering", "markdown-feature", "html-feature", "smart-chip", "inline-formatting", "block-properties", "embedded-content", "resource-limit-attributes", "resource-limit-attribute-bytes", "resource-limit-style-attributes", "resource-limit-style-attribute-bytes", "resource-limit-style-elements", "resource-limit-stylesheet-bytes", "resource-limit-css-rules", "resource-limit-css-declarations", "resource-limit-url-bytes"];
+const richUiNoticeCodes: readonly ["html-repaired", "removed-content", "unsupported-element", "unsupported-attribute", "unsupported-style", "style-approximation", "unsafe-link", "image-reference", "media-reference", "image-alt", "image-size", "block-structure", "table-geometry", "table-width", "table-cell-style", "list-numbering", "markdown-feature", "html-feature", "note-dangling", "note-unreferenced", "smart-chip", "inline-formatting", "block-properties", "embedded-content", "resource-limit-attributes", "resource-limit-attribute-bytes", "resource-limit-style-attributes", "resource-limit-style-attribute-bytes", "resource-limit-style-elements", "resource-limit-stylesheet-bytes", "resource-limit-css-rules", "resource-limit-css-declarations", "resource-limit-url-bytes"];
 ```
 
 ### richUiStringsEn
@@ -21762,6 +21824,12 @@ const staticMentionFormatV4: BrowserProfileFormatDescriptor;
 
 ```ts
 const staticMentionFormatV6: BrowserProfileFormatDescriptor;
+```
+
+### staticNoteReferenceFormatV6
+
+```ts
+const staticNoteReferenceFormatV6: BrowserProfileFormatDescriptor;
 ```
 
 ### staticRubyFormatV1

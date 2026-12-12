@@ -263,7 +263,12 @@ fn insert_flow(
         ) || (protocol.structural()
             && matches!(
                 node["type"].as_str(),
-                Some("breditor/blockquote" | "breditor/task-item" | "breditor/html-block")
+                Some(
+                    "breditor/blockquote"
+                        | "breditor/task-item"
+                        | "breditor/html-block"
+                        | "breditor/note"
+                )
             ))
             || (protocol.v4() && node["type"] == "breditor/details");
         if !allowed {

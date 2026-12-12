@@ -17,6 +17,7 @@ import {mentionFormat,mentionFromSpan,inlineMathFormat,inlineMathFromSpan,inline
 import {isRubyAnnotation,rubyFormat,rubyLiteral} from "./ruby.js";
 import {footnoteFormat,footnoteLiteral,isFootnoteText,lastGraphemeLength} from "./footnote.js";
 import {firstGraphemeLength,htmlCommentAnchorFormat,htmlCommentAnchorLiteral,htmlCommentAnchorOf,htmlCommentJoin,isHtmlCommentText} from "./html_comment.js";
+import {noteReferenceFormat,noteReferenceLiteral,richNotesContainer,richNoteBody,type NoteKind} from "./notes.js";
 import {presentationAttributeNames,presentationCssNames,presentationOwnsCss} from "./html_table_presentation.js";
 import {anchorName,bookmarkAnchorFormat,bookmarkAnchorLiteral,bookmarkIdPrefix,bookmarkProperty,internalLinkFormat} from "./bookmark.js";
 import {escapeAttributeValue,generalAttributeAdmitted,htmlAttributesProperty,htmlInlineFormat,htmlStackProperty,isCanonicalStyle,isHtmlBlockName,isHtmlInlineName,isValidHtmlAttributes,isValidHtmlStack,generalHtmlLimits} from "./general_html.js";
@@ -76,7 +77,7 @@ const htmlNodeAdapter:EmbedHtmlAdapter<HtmlNode>={
 /** Target-owner capabilities read once by the adapter; they select conversion, never admission. */
 export interface ImportCapabilities {readonly listNumbering:boolean;
   /** Rich V6 list markers: `decimal-leading-zero`, a stored bullet marker and explicit item ordinals. */
-  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;/** Rich V6 custom blocks (`supportsCustomBlocks`). */readonly customBlocks?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 General HTML: the owner's current host allowlist (`generalHtmlPolicy`), read once per import; absent or `null` imports no General HTML. */readonly generalHtml?:()=>GeneralHtmlImportPolicy|null;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`). */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation (`supportsTablePresentation`). */readonly tablePresentation?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
+  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;/** Rich V6 custom blocks (`supportsCustomBlocks`). */readonly customBlocks?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 General HTML: the owner's current host allowlist (`generalHtmlPolicy`), read once per import; absent or `null` imports no General HTML. */readonly generalHtml?:()=>GeneralHtmlImportPolicy|null;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`). */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation (`supportsTablePresentation`). */readonly tablePresentation?:boolean;/** Rich V6 slice 18 footnotes and endnotes (`supportsNotes`): notes import with rich bodies instead of the plain-text footnote extension. */readonly notes?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
 /** Rich V4 native text-language format (Rust `text_language.rs`). */
 export const textLanguageFormat="breditor/text-language",textLanguageTag="breditor/language-tag";
 /** Rich V6 explicit run direction (Rust `text_direction.rs`): 1 ltr, 2 rtl. */
@@ -171,6 +172,7 @@ export class HtmlConversion {
    * `data-footnotes`. Each `li[id]` inside is one note; its text is whitespace-collapsed without back-links.
    */
   collectFootnotes(nodes:readonly HtmlNode[]):void {
+    if(this.capabilities.notes){this.#collectRichNotes(nodes);return;}
     if(!this.capabilities.footnotes)return;
     const tokens=(node:HtmlElement,name:string)=>(attribute(node,name)??"").split(/[\t\n\f\r ]+/);
     const container=(node:HtmlElement)=>["section","div","aside","footer","ol"].includes(node.tagName)&&(tokens(node,"class").includes("footnotes")||["doc-endnotes","doc-footnotes"].includes(attribute(node,"role")??"")||attribute(node,"data-footnotes")!==undefined);
@@ -181,7 +183,115 @@ export class HtmlConversion {
     for(const node of nodes)visit(node);
   }
   /** Notes no marker referenced are dropped: one `removed-content` each. */
-  reportUnreferencedFootnotes():void {const unused=[...this.#notes.keys()].filter(key=>!this.#usedNotes.has(key)).length;if(unused)this.b.loss("removed-content",unused);}
+  reportUnreferencedFootnotes():void {
+    const unused=[...this.#notes.keys()].filter(key=>!this.#usedNotes.has(key)).length+[...new Set(this.#richSources.values())].filter(source=>source.id===undefined).length;
+    if(unused)this.b.loss("removed-content",unused);
+  }
+  // --- Rich V6 slice 18: footnotes and endnotes with rich bodies ------------------------------------------
+  /** Note sources by every target key a reference may name; a source takes its note id at its first reference. */
+  #richSources=new Map<string,RichNoteSource>();#richOrder:RichNoteSource[]=[];#noteBacklinks=new WeakSet<HtmlElement>();
+  /** References seen in a text block before any text, anchored on its first grapheme (`#inlineText`). */
+  #leadingReferences=new WeakMap<Node[],RichNoteSource[]>();
+  /**
+   * Find note bodies: Breditor's and standard notes sections (`role="doc-footnotes"`, `role="doc-endnotes"`, and the
+   * plain-extension `class="footnotes"` lists, as footnotes) whose `li[id]` hold the bodies; Word HTML footnote and
+   * endnote lists (`mso-element:footnote-list`/`endnote-list`, targets `_ftnN`/`_ednN`); Google Docs notes (the
+   * `<a id="ftntN" href="#ftnt_refN">` back-link that opens each note's `<div>`). Back-links are dropped.
+   */
+  #collectRichNotes(nodes:readonly HtmlNode[]):void {
+    const tokens=(node:HtmlElement,name:string)=>(attribute(node,name)??"").split(/[\t\n\f\r ]+/);
+    const role=(node:HtmlElement)=>attribute(node,"role")??"";
+    const standard=(node:HtmlElement)=>["section","div","aside","footer","ol"].includes(node.tagName)&&(tokens(node,"class").includes("footnotes")||["doc-endnotes","doc-footnotes"].includes(role(node))||attribute(node,"data-footnotes")!==undefined);
+    const msoElement=(node:HtmlElement)=>this.css(node).get("mso-element")?.trim().toLowerCase();
+    const backlink=(node:HtmlElement)=>node.tagName==="a"&&(attribute(node,"href")??"").startsWith("#")&&(attribute(node,"role")==="doc-backlink"||tokens(node,"class").some(c=>c==="footnote-back"||c==="footnote-backref"||c==="data-footnote-backref")||attribute(node,"data-footnote-backref")!==undefined||/^[\u21a9\u2191\ufe0e\s]+$/u.test(plainText(node)));
+    const add=(keys:readonly (string|undefined)[],kind:NoteKind,body:readonly HtmlNode[])=>{const source:RichNoteSource={kind,body,id:undefined};for(const key of keys)if(key&&!this.#richSources.has(key))this.#richSources.set(key,source);};
+    const marks=(node:HtmlNode,test:(a:HtmlElement)=>boolean)=>{if(!isElement(node))return;if(test(node))this.#noteBacklinks.add(node);else node.childNodes.forEach(child=>marks(child,test));};
+    const items=(node:HtmlElement,kind:NoteKind)=>{for(const child of node.childNodes){if(!isElement(child))continue;const key=child.tagName==="li"?attribute(child,"id"):undefined;if(key){marks(child,backlink);add([key],kind,child.childNodes);}else items(child,kind);}};
+    const word=(node:HtmlElement,kind:NoteKind)=>{
+      for(const child of node.childNodes){
+        if(!isElement(child))continue;
+        if(msoElement(child)!==(kind===1?"footnote":"endnote")){word(child,kind);continue;}
+        const keys:(string|undefined)[]=[attribute(child,"id")],back=kind===1?"#_ftnref":"#_ednref";
+        marks(child,a=>{if(a.tagName!=="a"||!(attribute(a,"href")??"").startsWith(back))return false;keys.push(attribute(a,"name"));return true;});
+        add(keys,kind,child.childNodes);
+      }
+    };
+    const google=(node:HtmlElement,ancestors:readonly HtmlElement[])=>{
+      if(node.tagName==="a"&&/^ftnt\d+$/.test(attribute(node,"id")??"")&&/^#ftnt_ref\d+$/.test(attribute(node,"href")??"")){
+        const holder=[...ancestors].reverse().find(a=>a.tagName==="div")??[...ancestors].reverse().find(a=>a.tagName==="p");
+        if(holder){this.#noteBacklinks.add(node);this.#noteContainers.add(holder);add([attribute(node,"id")],1,holder.childNodes);}
+        return;
+      }
+      for(const child of node.childNodes)if(isElement(child))google(child,[...ancestors,node]);
+    };
+    const visit=(node:HtmlNode)=>{
+      if(!isElement(node))return;
+      if(standard(node)){this.#noteContainers.add(node);items(node,role(node)==="doc-endnotes"&&!tokens(node,"class").includes("footnotes")?2:1);return;}
+      const mso=msoElement(node);
+      if(mso==="footnote-list"||mso==="endnote-list"){this.#noteContainers.add(node);word(node,mso==="footnote-list"?1:2);return;}
+      for(const child of node.childNodes)visit(child);
+    };
+    for(const node of nodes)visit(node);
+    for(const node of nodes)if(isElement(node))google(node,[]);
+  }
+  /** The rich note source a reference marker points at: `<sup><a href="#key"></a></sup>` or an `<a href="#key">`. A
+   * `role="doc-noteref"` marker with no note to point at (Breditor's dangling "?") stays a dangling reference. */
+  #richReference(node:HtmlElement):RichNoteSource|undefined {
+    if(!this.capabilities.notes)return undefined;
+    const target=(a:HtmlElement)=>{
+      const href=attribute(a,"href"),source=href?.startsWith("#")?this.#richSources.get(href.slice(1)):undefined;
+      return source??(attribute(a,"role")==="doc-noteref"&&!a.childNodes.some(isElement)?{kind:1,body:[],id:undefined,dangling:true}:undefined);
+    };
+    if(node.tagName==="sup"){const significant=node.childNodes.filter(n=>isElement(n)||plainText(n).trim()!=="");const only=significant[0];return significant.length===1&&only&&isElement(only)&&only.tagName==="a"?target(only):undefined;}
+    return node.tagName==="a"?target(node):undefined;
+  }
+  /** The note id of a source, assigned at its first anchored reference (`n1`, `n2`, …). */
+  #richNoteId(source:RichNoteSource):string {
+    if(source.id===undefined){this.#richOrder.push(source);source.id=`n${this.#richOrder.length}`;}
+    return source.id;
+  }
+  /** Anchor one reference on the grapheme before its marker (trailing spaces skipped); with no text before it in this
+   * block, on the first grapheme after it. A grapheme already anchoring a reference refuses another (reported). */
+  #attachRichReference(output:Node[],source:RichNoteSource):void {
+    const last=output.at(-1);
+    const text=last?.kind==="text"?last.text.replace(/ +$/,""):"";
+    if(last?.kind!=="text"||!text||text.endsWith("\n")){const pending=this.#leadingReferences.get(output)??[];pending.push(source);this.#leadingReferences.set(output,pending);return;}
+    if(last.formats.some(f=>f.type===noteReferenceFormat)){this.b.loss("removed-content");return;}
+    const length=lastGraphemeLength(text),anchor=text.slice(-length),tail=last.text.slice(text.length),formats=last.formats;
+    last.text=text.slice(0,-length);if(!last.text)output.pop();
+    this.b.node();output.push({kind:"text",text:anchor,formats:sortFormats([...formats,noteReferenceLiteral(this.#richNoteId(source),source.kind)])});
+    if(tail){this.b.node();output.push({kind:"text",text:tail,formats:[...formats]});}
+  }
+  /** Anchor this block's leading references on the first grapheme of the text just appended (one reference each). */
+  #anchorLeadingReferences(output:Node[],start:number,offset:number):void {
+    const pending=this.#leadingReferences.get(output);if(!pending)return;
+    const run=output[start];if(run?.kind!=="text"||run.text.length<=offset)return;
+    this.#leadingReferences.delete(output);
+    const [first,...rest]=pending;if(rest.length)this.b.loss("removed-content",rest.length);
+    const before=run.text.slice(0,offset),after=run.text.slice(offset),length=firstGraphemeLength(after);
+    const pieces:Node[]=[];
+    if(before)pieces.push({kind:"text",text:before,formats:[...run.formats]});
+    pieces.push({kind:"text",text:after.slice(0,length),formats:sortFormats([...run.formats,noteReferenceLiteral(this.#richNoteId(first!),first!.kind)])});
+    if(after.length>length)pieces.push({kind:"text",text:after.slice(length),formats:[...run.formats]});
+    for(let n=1;n<pieces.length;n++)this.b.node();
+    output.splice(start,1,...pieces);
+  }
+  /** A block that ended with leading references and no text keeps none of them (reported). */
+  #dropLeadingReferences(output:Node[]):void {const pending=this.#leadingReferences.get(output);if(pending){this.#leadingReferences.delete(output);this.b.loss("removed-content",pending.length);}}
+  /** The trailing notes container: each referenced note's body in note-id order, converted as flow (a body note
+   * references are numbered too); `undefined` without referenced notes. */
+  richNotesContainer():Element|undefined {
+    const notes:Element[]=[];
+    for(let index=0;index<this.#richOrder.length;index++){
+      const source=this.#richOrder[index]!;if(source.dangling)continue;
+      const body=richNoteBody(this.b,this.flow(source.body)),first=body[0];
+      // The space after a Word or Google Docs back-link number separates nothing.
+      const lead=first?.type==="breditor/paragraph"?first.children[0]:undefined;
+      if(lead?.kind==="text"){lead.text=lead.text.replace(/^[ \u00a0]+/u,"");if(!lead.text)first!.children.shift();}
+      notes.push(element(this.b,"note",body,{"breditor/note-id":source.id!,"breditor/note-kind":source.kind}));
+    }
+    return notes.length?richNotesContainer(this.b,notes):undefined;
+  }
   /** The note id a reference marker points at: `<sup><a href="#id"></a></sup>` or a marked bare `<a>`. */
   #noteRef(node:HtmlElement):string|undefined {
     if(!this.#notes.size)return undefined;
@@ -494,7 +604,9 @@ export class HtmlConversion {
     else if(state.whiteSpace==="pre-line")value=value.replace(/[\t\f\r ]+/g," ");
     if(state.whiteSpace!=="pre"&&(!output.length||output.at(-1)?.kind==="element"||output.at(-1)?.kind==="text"&&/[ \n]$/.test((output.at(-1) as Text).text)))value=value.replace(/^ +/,"");
     if(!value)return;
+    const leading=this.#leadingReferences.has(output),start=output.length,previous=output.at(-1),offset=previous?.kind==="text"?previous.text.length:0;
     append(this.b,output,value,[...state.formats.values()]);
+    if(leading)this.#anchorLeadingReferences(output,output.at(-1)===previous?start-1:start,output.at(-1)===previous?offset:0);
     if(this.capabilities.htmlComments)this.#anchorLeadingComments(output);
     const last=output.at(-1);if(last?.kind==="text"){if(state.whiteSpace==="pre")this.#preservedEnd.add(last);else this.#preservedEnd.delete(last);}
   }
@@ -508,7 +620,9 @@ export class HtmlConversion {
           else if(node.nodeName==="#comment"&&this.capabilities.htmlComments){const data=this.#commentData(node);if(data!==undefined)this.#attachComment(output,data);}
           continue;
         }
-        if(!this.#safe(node)||this.#markers.has(node)||this.#checkboxes.has(node)||this.#paragraphMark(node)||node===this.interchangeNewline||this.#noteContainers.has(node))continue;
+        if(!this.#safe(node)||this.#markers.has(node)||this.#checkboxes.has(node)||this.#paragraphMark(node)||node===this.interchangeNewline||this.#noteContainers.has(node)||this.#noteBacklinks.has(node))continue;
+        // Rich V6 notes: a reference marker anchors its note on the grapheme before it.
+        const richReference=this.#richReference(node);if(richReference!==undefined){this.#attachRichReference(output,richReference);continue;}
         // Opt-in footnote extension: a reference marker attaches its note to the preceding grapheme.
         const noteRef=this.#noteRef(node);if(noteRef!==undefined){this.#attachNote(output,noteRef);continue;}
         // A due date, reminder or assignee inside a task item keeps its text but not its meaning.
@@ -565,7 +679,7 @@ export class HtmlConversion {
       }
     };
     walk(nodes,state);
-    this.#dropLeadingComments(output);
+    this.#dropLeadingComments(output);this.#dropLeadingReferences(output);
     // A line break added after an author-CSS block that ends the text separates nothing.
     const last=output.at(-1);
     if(last?.kind==="text"&&syntheticBreaks.has(last)&&last.text.endsWith("\n")){last.text=last.text.slice(0,-1);if(!last.text)output.pop();}
@@ -1260,12 +1374,16 @@ export function importHtmlTree(sourceNodes:HtmlNode[],b:Budget,options:Interchan
   const converter=new HtmlConversion(b,options,new Stylesheets(sourceNodes,b),capabilities,trailingInterchangeNewline(sourceNodes));
   converter.notionClipboard=notionClipboardSource(sourceNodes);
   converter.collectFootnotes(sourceNodes);
-  const body=converter.documentTitleRoot(converter.pageBreakRoot(converter.flow(sourceNodes)));converter.reportUnreferencedFootnotes();converter.reportUnstoredGeneralHtml();
+  const body=converter.documentTitleRoot(converter.pageBreakRoot(converter.flow(sourceNodes)));
+  // Rich V6 notes: the referenced bodies close the root in one container.
+  const notes=converter.richNotesContainer();if(notes)body.push(notes);converter.reportUnreferencedFootnotes();converter.reportUnstoredGeneralHtml();
   const containsBlock=(n:HtmlNode):boolean=>isElement(n)&&(converter.blockLevel(n)||n.childNodes.some(containsBlock));
   const inline=!sourceNodes.some(containsBlock)&&body.length===1&&body[0]!.type==="breditor/paragraph"&&Object.keys(body[0]!.properties).every(k=>k==="breditor/block-id")&&body[0]!.children.length>0&&body[0]!.children.every(n=>n.kind==="text");
   return{root:rootJson(b,body),kind:inline?"text":"flow"};
 }
 
+/** One source note body: its kind, its source nodes and the note id its first reference assigned. */
+interface RichNoteSource {readonly kind:NoteKind;readonly body:readonly HtmlNode[];id:string|undefined;readonly dangling?:true}
 /** A host General HTML allowlist (rich-content `RichGeneralHtmlPolicy`). */
 export interface GeneralHtmlImportPolicy {readonly elements:readonly string[];readonly attributes:readonly string[]}
 interface GeneralHtmlInfo {readonly attributes:string;readonly kept:ReadonlySet<string>;readonly css:ReadonlySet<string>;stored:boolean}

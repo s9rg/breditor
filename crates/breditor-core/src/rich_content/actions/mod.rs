@@ -48,6 +48,7 @@ mod move_block;
 mod move_table_column;
 mod move_table_row;
 mod node_patch;
+mod notes;
 mod outdent_list_items;
 mod outdent_task_items;
 mod paste_table_cells;
@@ -136,6 +137,7 @@ pub use merge_table_cells::MergeTableCells;
 pub use move_block::MoveBlock;
 pub use move_table_column::MoveTableColumn;
 pub use move_table_row::MoveTableRow;
+pub use notes::{ConvertNote, InsertNote, RemoveNote};
 pub use outdent_list_items::OutdentListItems;
 pub use outdent_task_items::OutdentTaskItems;
 pub use paste_table_cells::PasteTableCells;
@@ -219,6 +221,12 @@ pub enum RichAction {
     WrapHtmlBlock(WrapHtmlBlock),
     /// Rich V6 slice 17: remove one General HTML block, keeping its flow.
     UnwrapHtmlBlock(UnwrapHtmlBlock),
+    /// Rich V6 slice 18: create one note reference and its note.
+    InsertNote(InsertNote),
+    /// Rich V6 slice 18: remove one note and all its references.
+    RemoveNote(RemoveNote),
+    /// Rich V6 slice 18: switch one note between footnote and endnote.
+    ConvertNote(ConvertNote),
     /// Replace an existing V6 embed's stored fields.
     SetEmbed(SetEmbed),
     /// Replace one custom block's value (V6 slice 15).
@@ -396,6 +404,9 @@ impl RichAction {
             Self::SetHtmlAttributes(action) => action.apply(context, document),
             Self::WrapHtmlBlock(action) => action.apply(context, document),
             Self::UnwrapHtmlBlock(action) => action.apply(context, document),
+            Self::InsertNote(action) => action.apply(context, document),
+            Self::RemoveNote(action) => action.apply(context, document),
+            Self::ConvertNote(action) => action.apply(context, document),
             Self::SetEmbed(action) => action.apply(context, document),
             Self::SetCustomBlock(action) => action.apply(context, document),
             Self::SetTaskChecked(action) => action.apply(context, document),
@@ -551,6 +562,9 @@ pub enum RichActionError {
     /// Typed V6 General HTML profile, target, name, attribute, stack or host policy failure.
     #[error(transparent)]
     GeneralHtml(#[from] super::RichGeneralHtmlError),
+    /// Typed V6 note profile, identity, target or missing-note failure.
+    #[error(transparent)]
+    Note(#[from] super::RichNoteError),
     /// Typed V6 contents-block profile, target, placement or level admission failed.
     #[error(transparent)]
     TableOfContents(#[from] super::RichTableOfContentsError),

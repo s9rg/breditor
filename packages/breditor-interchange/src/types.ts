@@ -29,6 +29,9 @@ export interface InterchangeOwner {
   supportsGeneralHtml?():boolean;
   /** The current host General HTML allowlist; `null` (the default) admits nothing. */
   generalHtmlPolicy?():{readonly elements:readonly string[];readonly attributes:readonly string[]}|null;
+  /** Rich V6 slice 18: rich footnotes and endnotes (`breditor/note-reference` and the `breditor/notes` container).
+   * HTML and DOCX import then keep notes as rich bodies instead of the plain-text footnote extension. */
+  supportsNotes?():boolean;
   /** Rich V6 embeds (`breditor/embed`). */
   supportsEmbeds?():boolean;
   /** Rich V6 custom blocks (`breditor/custom-block`, slice 15): the exported `div.breditor-custom-block` imports
@@ -80,7 +83,7 @@ export interface InterchangeOwner {
    * `InterchangeOptions.extensionMarks`, which are checked against it when the adapter is created. */
   inlineCatalogJson?():string;
 }
-export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"media-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"table-cell-style"|"list-numbering"|"markdown-feature"|"html-comment"|"html-feature"|"smart-chip"|TruncatingLimitLossCode;
+export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"media-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"table-cell-style"|"list-numbering"|"markdown-feature"|"html-comment"|"html-feature"|"note-dangling"|"note-unreferenced"|"smart-chip"|TruncatingLimitLossCode;
 /**
  * HTML import limits a host may set through `InterchangeOptions.htmlImportLimits` (defaults and
  * maxima: `htmlImportLimitBounds`). Byte counts are UTF-8.

@@ -72,7 +72,7 @@ export function exportOdt(documentJson:string,options:OdtExportOptions={}):OdtRe
       xml("mimetype",odtContentType),
       xml("META-INF/manifest.xml",manifestXml(writer.pictures.map(p=>({name:p.name,contentType:p.image.contentType})))),
       xml("content.xml",contentXml(writer.automaticStyles(),body)),
-      xml("styles.xml",stylesXml(page,lang)),
+      xml("styles.xml",stylesXml(page,lang,writer.endnotes>0)),
       xml("meta.xml",metaXml(titleXml,lang)),
       ...writer.pictures.map(p=>({name:p.name,data:p.data})),
     ];

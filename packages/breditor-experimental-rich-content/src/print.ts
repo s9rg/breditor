@@ -88,7 +88,10 @@ const printRules=`@media print{${[
   rule(["p","li","summary"],"orphans:2;widows:2"),
   rule(["img"],"max-width:100%;height:auto"),
   rule(["pre"],"white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible"),
- ].join("")}}`;
+  // Rich V6 notes: once footnotes are placed per page, the collected footnotes list is not printed again.
+  rule(["[data-breditor-print-footnotes-placed] [role=doc-footnotes]","[data-breditor-print-footnotes-placed] [data-rich-notes-heading=footnotes]"],"display:none!important"),
+  rule(["aside[data-breditor-print-footnotes]"],"display:block!important;break-after:page;page-break-after:always;border-top:1px solid #999;margin-top:12px;padding-top:4px;font-size:.85em"),
+ ].join("")}}@media screen{aside[data-breditor-print-footnotes]{display:none}}`;
 
 /**
  * Screen-only preview styles for an element carrying `data-breditor-print-preview`: the element is sized to
@@ -192,15 +195,64 @@ export function mountRichPrintPreview(surface:HTMLElement,options:RichPrintPrevi
  // Custom elements can react synchronously to the preview's attribute writes.
  surface.setAttribute("data-breditor-print-preview","");apply();
  let disposed=false;
+ // Rich V6 footnotes print at the end of their page: placed while printing, removed afterwards.
+ const view=document.defaultView;let unplace:(()=>void)|undefined;
+ const beforePrint=()=>{if(!disposed&&print&&!unplace)unplace=placeRichPrintFootnotes(surface,layout);};
+ const afterPrint=()=>{unplace?.();unplace=undefined;};
+ view?.addEventListener("beforeprint",beforePrint);view?.addEventListener("afterprint",afterPrint);
  return {
   get layout(){return layout;},
   update(next:RichPrintOptions):RichPrintLayout{if(disposed)throw Error("The print preview was disposed");layout=resolveRichPrintLayout(next);apply();return layout;},
   measure():RichPrintPreviewMeasurement{if(disposed)throw Error("The print preview was disposed");return measurePreview(surface,layout);},
   dispose():void{
-   if(disposed)return;disposed=true;style.remove();pageStyle?.remove();
+   if(disposed)return;disposed=true;afterPrint();view?.removeEventListener("beforeprint",beforePrint);view?.removeEventListener("afterprint",afterPrint);style.remove();pageStyle?.remove();
    for(const [name,value]of previous){
     if(value===null)surface.removeAttribute(name);else surface.setAttribute(name,value);
    }
   },
  };
+}
+
+/**
+ * Rich V6 footnotes in print (docs/RICH_LANGUAGE_V6.md slice 18): each footnote is copied to the end of the printed
+ * page that holds its first reference, and the collected footnotes list is then hidden in print; endnotes stay at the
+ * document end. `root` is a live surface or a static wrapper laid out at the printable width (a print preview or
+ * paged view guarantees that); pages are measured like the preview guides, so placement is as approximate as they
+ * are. Returns the undo, which removes the copies. A document without footnotes is left untouched.
+ */
+export function placeRichPrintFootnotes(root:HTMLElement,options:RichPrintOptions|RichPrintLayout={}):()=>void{
+ const layout=resolveRichPrintLayout(options),document=root.ownerDocument;
+ // Live: `ol[role=doc-footnotes]>li`; static and exported HTML: `section[role=doc-footnotes]>ol>li`.
+ const items=[...root.querySelectorAll<HTMLLIElement>("ol[role=doc-footnotes]>li[id],section[role=doc-footnotes]>ol>li[id]")];
+ if(!items.length||root.hasAttribute("data-breditor-print-footnotes-placed"))return ()=>{};
+ const notesArea=items[0]!.closest("section")!;
+ const number=(item:HTMLLIElement,index:number)=>Number(item.dataset["noteNumber"]||0)||index+1;
+ const byTarget=new Map(items.map((item,index)=>[item.id,{item,number:number(item,index)}] as const));
+ const blocks=[...root.children].filter((child):child is HTMLElement=>child instanceof document.defaultView!.HTMLElement&&child!==notesArea&&!child.contains(notesArea)&&child.tagName!=="STYLE"&&!child.hasAttribute("data-breditor-print-footnotes"));
+ const pageHeight=layout.contentHeightMm*96/25.4,placed=new Set<string>(),asides:HTMLElement[]=[];
+ const aside=(notes:readonly {item:HTMLLIElement;number:number}[]):HTMLElement=>{
+  const element=document.createElement("aside");element.dataset["breditorPrintFootnotes"]="";element.setAttribute("contenteditable","false");element.setAttribute("aria-hidden","true");
+  const list=document.createElement("ol");
+  for(const note of notes){
+   const copy=note.item.cloneNode(true) as HTMLLIElement;copy.removeAttribute("id");for(const inner of copy.querySelectorAll("[id]"))inner.removeAttribute("id");
+   for(const back of copy.querySelectorAll("[role=doc-backlink]"))back.closest("p")?.remove();
+   copy.value=note.number;list.append(copy);
+  }
+  element.append(list);asides.push(element);return element;
+ };
+ const references=(block:HTMLElement)=>[...block.querySelectorAll<HTMLAnchorElement>("a[role=doc-noteref][href^='#']")].map(link=>link.getAttribute("href")!.slice(1)).filter(target=>byTarget.has(target)&&!placed.has(target)).filter((target,index,all)=>all.indexOf(target)===index);
+ let pending:{item:HTMLLIElement;number:number}[]=[],pageTop=blocks[0]?.getBoundingClientRect().top??0,area=0;
+ for(const block of blocks){
+  const forced=block.classList.contains(richPageBreakClass),fresh=references(block).map(target=>byTarget.get(target)!);
+  const extra=fresh.reduce((sum,note)=>sum+note.item.getBoundingClientRect().height,0);
+  if(pending.length&&block.getBoundingClientRect().bottom-pageTop+area+extra>pageHeight){
+   block.before(aside(pending));pending=[];area=0;pageTop=block.getBoundingClientRect().top;
+  }
+  for(const note of fresh){placed.add(note.item.id);pending.push(note);}area+=extra;
+  // A page break ends its page: its footnotes print before it.
+  if(forced&&pending.length){block.before(aside(pending));pending=[];area=0;pageTop=block.getBoundingClientRect().bottom;}
+ }
+ if(pending.length){const last=blocks[blocks.length-1];if(last)last.after(aside(pending));else root.prepend(aside(pending));}
+ root.setAttribute("data-breditor-print-footnotes-placed","");
+ return ()=>{for(const element of asides)element.remove();root.removeAttribute("data-breditor-print-footnotes-placed");};
 }

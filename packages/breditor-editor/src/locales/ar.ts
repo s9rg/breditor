@@ -401,6 +401,8 @@ const strings:UiStrings={
  printPreviewLabel:"معاينة الطباعة: حدود الصفحات تقريبية",
  pagedViewLabel:"عرض الصفحات",pagedZoomOut:"تصغير",pagedZoomIn:"تكبير",pagedZoomReset:"إعادة التكبير إلى 100٪",pagedZoomValue:"{percent}٪",pagedPreviousPage:"الصفحة السابقة",pagedNextPage:"الصفحة التالية",pagedPageNumber:"رقم الصفحة",pagedPageOf:"من {count}",pagedPageStatus:"الصفحة {page} من {count}",
  footnotesLabel:"الحواشي",footnoteReferenceLabel:"حاشية {number}",footnoteBackLabel:"العودة إلى الإحالة {number}",atomSelectedImage:"تم تحديد الصورة",atomSelectedImageAlt:"تم تحديد الصورة: {alt}",atomSelectedRule:"تم تحديد الخط الأفقي",atomSelectedPageBreak:"تم تحديد فاصل الصفحة",atomSelectedTableOfContents:"تم تحديد المحتويات",atomSelectedHtmlComment:"تم تحديد تعليق HTML",htmlCommentDeleted:"تم حذف تعليق HTML",htmlCommentsDeleted:"عدد تعليقات HTML المحذوفة: {count}",atomSelectedEmbed:"تم تحديد العنصر المضمّن",atomSelectedCustomBlock:"تم تحديد الكتلة المخصّصة",atomSelectedTable:"تم تحديد الجدول",atomEditCaption:"تحرير تسمية الصورة",atomEditCell:"تحرير خلية الجدول",footnoteSelected:"تم تحديد الحاشية {number}؛ اضغط مرة أخرى لحذفها",footnoteDeleted:"تم حذف الحاشية {number}",footnotesDeleted:"عدد الحواشي المحذوفة: {count}",
+ // Rich V6 footnotes and endnotes (slice 18).
+ notesLabel:"الملاحظات",notesFootnotes:"الحواشي",notesEndnotes:"التعليقات الختامية",notesUnreferenced:"ملاحظات بلا إحالة",noteFootnoteLabel:"حاشية {number}",noteEndnoteLabel:"تعليق ختامي {number}",noteMissingLabel:"ملاحظة مفقودة",noteBackLabel:"العودة إلى الإحالة {number}",noteSelected:"تم تحديد الملاحظة {number}. اضغط مرة أخرى لحذف إحالتها.",noteUnreferenced:"لم تعد هناك إحالة إلى الملاحظة {number}؛ وهي محفوظة ضمن «ملاحظات بلا إحالة».",notesUnreferencedCount:"عدد الملاحظات التي لم تعد لها إحالة: {count}؛ وهي محفوظة ضمن «ملاحظات بلا إحالة».",
  tableScrollRegion:"الجدول {number}",
  tableScrollLeft:"تمرير الجدول {number} إلى اليسار",
  tableScrollRight:"تمرير الجدول {number} إلى اليمين",
@@ -727,6 +729,10 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-ruby":{label:"إزالة روبي"},
  "footnote":{label:"حاشية سفلية",fields:{text:{label:"نص الحاشية"}}},
  "remove-footnote":{label:"إزالة الحاشية"},
+ "insert-footnote":{label:"حاشية",fields:{text:{label:"نص الملاحظة"}}},
+ "insert-endnote":{label:"تعليق ختامي",fields:{text:{label:"نص الملاحظة"}}},
+ "convert-note":{label:"تحويل الملاحظة"},
+ "remove-note":{label:"إزالة الملاحظة"},
  "image-url":{label:"صورة من عنوان URL",fields:{url:{label:"عنوان الصورة"},presentation:{label:"وصف الصورة",options:{description:"صِف الصورة",decorative:"زخرفية (بلا وصف)"}},alt:{label:"النص البديل"}}},
 };
 
@@ -767,6 +773,8 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "list-numbering":"تغيير ترقيم القوائم",
  "markdown-feature":"ميزة ماركداون غير مدعومة",
  "html-feature":"أُزيلت عناصر أو سمات HTML",
+ "note-dangling":"إحالة إلى ملاحظة غير موجودة",
+ "note-unreferenced":"أُزيلت ملاحظة بلا إحالة",
  "smart-chip":"حُوّلت الشرائح الذكية إلى نص أو روابط",
  "inline-formatting":"إسقاط التنسيق المضمّن",
  "block-properties":"إسقاط خصائص الكتل",
@@ -947,6 +955,7 @@ const refusals:Readonly<Record<string,string>>={
  "breditor_rich.abi":refusalText.setup,
  "breditor_rich.module":refusalText.setup,
  "breditor_rich.bookmark_runtime":refusalText.setup,
+ "breditor_rich.note_runtime":refusalText.setup,
  "breditor_rich.link_policy_runtime":refusalText.setup,
  "breditor_rich.details_runtime":refusalText.setup,
  "breditor_rich.image_link_runtime":refusalText.setup,
