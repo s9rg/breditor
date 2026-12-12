@@ -231,7 +231,7 @@ export function diagnoseRichProfileExtensions(wasm,bootstrapJson){
  if(typeof bootstrapJson!=="string")throw new TypeError("Expected bootstrap JSON text");
  const result=JSON.parse(wasm.diagnoseProfileBootstrapJson(bootstrapJson));
  if(result?.format!=="breditor/profile-extension-diagnosis"||result.formatVersion!==1||typeof result.ok!=="boolean")throw new RichCommandError("breditor_rich.boundary","Unexpected extension diagnosis");
- return result.ok?Object.freeze({ok:true,extensions:Object.freeze(result.extensions.map(entry=>Object.freeze({id:entry.id,dependencies:Object.freeze([...entry.dependencies]),conflicts:Object.freeze([...entry.conflicts]),inlineFormats:Object.freeze([...entry.inlineFormats])})))})
+ return result.ok?Object.freeze({ok:true,extensions:Object.freeze(result.extensions.map(entry=>Object.freeze({id:entry.id,dependencies:Object.freeze([...entry.dependencies]),conflicts:Object.freeze([...entry.conflicts]),inlineFormats:Object.freeze([...entry.inlineFormats]),options:Object.freeze({...(entry.options??{})}),authoringFormats:Object.freeze([...(entry.authoringFormats??entry.inlineFormats)])})))})
   :Object.freeze({ok:false,code:result.code,message:result.message,declaration:result.declaration??null});
 }
 export function compileStandardRichProfileV4(wasm,bootstrapJson){

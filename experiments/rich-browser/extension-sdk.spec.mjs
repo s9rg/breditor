@@ -24,9 +24,31 @@ test.beforeEach(async({page})=>{
 test("the extension manifest resolves dependencies and diagnostics name the rejected declaration",async({page})=>{
  const result=await page.evaluate(({ok,missing})=>{const {api}=window.sdk;return {ok:api.diagnoseRichProfileExtensions(window.rich.wasm,ok),missing:api.diagnoseRichProfileExtensions(window.rich.wasm,missing)};},
   {ok:bootstrap([extension("example/child",["example/base"]),extension("example/base")]),missing:bootstrap([extension("example/child",["example/base"])])});
- expect(result.ok).toEqual({ok:true,extensions:[{id:"example/base@1",dependencies:[],conflicts:[],inlineFormats:["example/base-mark"]},{id:"example/child@1",dependencies:["example/base@1"],conflicts:[],inlineFormats:["example/child-mark"]}]});
+ expect(result.ok).toEqual({ok:true,extensions:[{id:"example/base@1",dependencies:[],conflicts:[],inlineFormats:["example/base-mark"],options:{},authoringFormats:["example/base-mark"]},{id:"example/child@1",dependencies:["example/base@1"],conflicts:[],inlineFormats:["example/child-mark"],options:{},authoringFormats:["example/child-mark"]}]});
  expect(result.missing).toMatchObject({ok:false,code:"breditor_wasm.profile_compilation",declaration:0});
  expect(result.missing.message).toContain("example/child@1");expect(result.missing.message).toContain("example/base@1");
+});
+
+test("an option override changes only the advertised configuration and an invalid one fails before any profile",async({page})=>{
+ const result=await page.evaluate(()=>{const {api}=window.sdk;
+  const levels={id:{name:"example/levels",version:1},dependencies:[{name:"example/base",version:1}],conflicts:[],
+   inlineFormats:[{kind:"example/level-mark",revision:1,enabledBy:"example/editable"},{kind:"example/flag-mark",revision:1}],
+   inlineFormatPropertyContracts:[],inlineFormatToggles:[],inlineFormatSets:[],
+   options:[{name:"example/editable",valueType:{kind:"boolean"},default:true},{name:"example/style",valueType:{kind:"enum",values:["plain","badge"]},default:"plain"}]};
+  const base={id:{name:"example/base",version:1},dependencies:[],conflicts:[],inlineFormats:[{kind:"example/base-mark",revision:1}],inlineFormatPropertyContracts:[],inlineFormatToggles:[],inlineFormatSets:[]};
+  const v11=extensionOptions=>JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:11,schema:{name:"example/options",version:1},extensions:[levels,base],...(extensionOptions?{extensionOptions}:{})});
+  const override=v11([{extension:{name:"example/levels",version:1},values:[{name:"example/editable",value:false},{name:"example/style",value:"badge"}]}]);
+  const invalid=v11([{extension:{name:"example/levels",version:1},values:[{name:"example/style",value:"loud"}]}]);
+  const entry=json=>api.diagnoseRichProfileExtensions(window.rich.wasm,json).extensions.find(extension=>extension.id==="example/levels@1");
+  const fingerprint=json=>{const profile=api.compileStandardRichProfileV6(window.rich.wasm,json);const value=profile.descriptor().schemaFingerprint;profile.dispose();return value;};
+  let compiled=true;try{api.compileStandardRichProfileV6(window.rich.wasm,invalid).dispose();}catch{compiled=false;}
+  return {defaults:entry(v11()),override:entry(override),sameGrammar:fingerprint(v11())===fingerprint(override),invalid:api.diagnoseRichProfileExtensions(window.rich.wasm,invalid),compiled};
+ });
+ expect(result.defaults).toMatchObject({dependencies:["example/base@1"],options:{"example/editable":true,"example/style":"plain"},authoringFormats:["example/level-mark","example/flag-mark"]});
+ expect(result.override).toMatchObject({options:{"example/editable":false,"example/style":"badge"},authoringFormats:["example/flag-mark"]});
+ expect(result.sameGrammar).toBe(true);
+ expect(result.invalid).toMatchObject({ok:false,declaration:0});expect(result.invalid.message).toContain("example/style");
+ expect(result.compiled).toBe(false);
 });
 
 test("duplicate control chords are refused before the editor mounts anything",async({page})=>{

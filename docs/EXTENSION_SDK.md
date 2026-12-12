@@ -26,6 +26,7 @@ const diagnosis = diagnoseRichProfileExtensions(wasm, bootstrapJson);
 if (diagnosis.ok) {
   // The public manifest, in resolution order:
   // [{id: "example/base@1", dependencies: [], conflicts: [], inlineFormats: ["example/base-mark"]}, …]
+  // Each entry also has `options` and `authoringFormats` (see "Extension options").
   console.table(diagnosis.extensions);
 } else {
   // {code, message, declaration}: the message names the rejected declaration and `declaration` is its
@@ -38,6 +39,40 @@ Refused configurations include a missing exact dependency, a duplicate identity,
 dependency on a version that is not installed, an explicit conflict with an installed extension, a dependency
 cycle, a malformed declaration and the count limits. The ordinary profile factories refuse exactly the same
 inputs. A diagnosis never creates a profile, a document or a publication.
+
+## Extension options
+
+Bootstrap V11 (rich V6) lets an extension declare typed options with defaults and lets the profile override them.
+Older bootstrap versions refuse every option field.
+
+```jsonc
+{"format": "breditor/profile-bootstrap", "formatVersion": 11, "schema": {…},
+ "extensions": [{
+   "id": {"name": "example/levels", "version": 1}, …,
+   "inlineFormats": [{"kind": "example/level-mark", "revision": 1, "enabledBy": "example/editable"}],
+   "options": [
+     {"name": "example/editable", "valueType": {"kind": "boolean"}, "default": true},
+     {"name": "example/depth", "valueType": {"kind": "integer", "minimum": 1, "maximum": 3}, "default": 2},
+     {"name": "example/style", "valueType": {"kind": "enum", "values": ["plain", "badge"]}, "default": "plain"}]}],
+ "extensionOptions": [{"extension": {"name": "example/levels", "version": 1},
+                       "values": [{"name": "example/editable", "value": false}]}]}
+```
+
+- An option is `boolean`, `integer` (both bounds required, within the JavaScript safe range) or `enum` (1–16
+  distinct values of 1–64 bytes without control characters). Names are qualified and unique per extension; the
+  default must fit the type. An extension declares at most 16 options and a bootstrap has at most 64 override
+  entries.
+- `extensionOptions` overrides values per exact extension identity. Naming an extension that is not declared,
+  overriding one twice, setting an undeclared option or a value outside its type refuses the whole bootstrap.
+- `enabledBy` on an inline format names a boolean option of the same extension. When it resolves to `false` the
+  format is not advertised for authoring. It stays in the grammar, so the schema fingerprint is the same for every
+  configuration and stored marks keep validating, round-tripping and merging.
+
+The manifest from `diagnoseRichProfileExtensions` carries the effective configuration of each extension:
+`options` (defaults with overrides, by name) and `authoringFormats` (its inline formats advertised under them). An
+invalid configuration is a diagnosis naming the extension declaration (`declaration`, or `null` for an override of
+an undeclared extension), and the profile factories refuse the same input before any profile exists. Options are
+read by host code (presentation, converters, toolbar controls); they never reach stored content.
 
 ## Commands and keyboard bindings
 
@@ -101,9 +136,12 @@ diagnostic state beyond its declared API.
 
 ## Not covered
 
-- Custom block kinds and extension options are covered by rich V6, not by this SDK's inline declarations: one
-  generic `breditor/custom-block` node carries every registered kind, a host registry outside the grammar checks
-  authoring and resolves option overrides, and editors without the extension keep the block byte for byte (see
+- Custom block kinds are covered by rich V6, not by this SDK's inline declarations: one generic
+  `breditor/custom-block` node carries every registered kind, a host registry outside the grammar checks authoring
+  and resolves its own option overrides, and editors without the extension keep the block byte for byte (see
   [RICH_LANGUAGE_V6.md §15](RICH_LANGUAGE_V6.md)). Rich V1–V5 grammars stay sealed.
+- Native enforcement of `enabledBy`: a format that is not advertised for authoring is still admitted by the generic
+  format commands, paste and shared replay (it is part of the grammar). Hosts build controls from
+  `authoringFormats`.
 - Generic HTML converters for extension marks: interchange support is per first-party extension (ruby, footnotes,
   mentions); other extension marks degrade to the documented `unsupported-style` loss.
