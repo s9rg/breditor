@@ -82,6 +82,7 @@ mod set_list_numbering;
 mod set_table_caption;
 mod set_table_header;
 mod set_table_presentation;
+mod set_table_role;
 mod set_task_checked;
 mod split_list_item;
 mod split_table_cell;
@@ -169,6 +170,7 @@ pub use set_list_numbering::SetListNumbering;
 pub use set_table_caption::SetTableCaption;
 pub use set_table_header::SetTableHeader;
 pub use set_table_presentation::SetTablePresentation;
+pub use set_table_role::SetTableRole;
 pub use set_task_checked::SetTaskChecked;
 pub use split_list_item::SplitListItem;
 pub use split_table_cell::SplitTableCell;
@@ -321,6 +323,8 @@ pub enum RichAction {
     SetTableHeader(SetTableHeader),
     /// Set or clear rich V6 table or cell presentation tokens (slice 4).
     SetTablePresentation(SetTablePresentation),
+    /// Mark a table as a rich V6 data or layout table (slice 5).
+    SetTableRole(SetTableRole),
     /// Insert one drafted stable row with its explicit cell bodies.
     InsertTableRow(InsertTableRow),
     /// Delete one row while retaining its exact subtree in the local inverse.
@@ -450,6 +454,7 @@ impl RichAction {
             Self::SplitTableCell(action) => action.apply(context, document),
             Self::SetTableHeader(action) => action.apply(context, document),
             Self::SetTablePresentation(action) => action.apply(context, document),
+            Self::SetTableRole(action) => action.apply(context, document),
             Self::InsertTableRow(action) => action.apply(context, document),
             Self::DeleteTableRow(action) => action.apply(context, document),
             Self::InsertTableColumn(action) => action.apply(context, document),

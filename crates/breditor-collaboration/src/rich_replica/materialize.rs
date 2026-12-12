@@ -296,6 +296,7 @@ fn complete_row(
     row: &mut Value,
     columns: &[Value],
 ) -> Result<(), Error> {
+    let layout = table.get("breditor/table-role").and_then(Value::as_i64) == Some(2);
     let table = table
         .get("breditor/table-id")
         .and_then(Value::as_str)
@@ -338,6 +339,15 @@ fn complete_row(
             json!({"kind":"element","type":"breditor/table-cell","entityId":null,"properties":{"breditor/block-id":block,"breditor/column-id":column,"breditor/header":false},"children":[fallback(doc,flows,placements,&text)?.0]})
         };
         existing.push(cell);
+    }
+    // V6 slice 5: a layout table has no header cells, so a concurrent header flag on one of
+    // its cells projects as a data cell (the flag stays owned and returns with the data role).
+    if layout {
+        for cell in existing.iter_mut() {
+            if let Some(properties) = cell.get_mut("properties").and_then(Value::as_object_mut) {
+                properties.insert("breditor/header".to_owned(), Value::Bool(false));
+            }
+        }
     }
     Ok(())
 }

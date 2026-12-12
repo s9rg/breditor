@@ -6,6 +6,7 @@ import {encodeListNumberingPatch} from "./dist/browser/list_numbering_serializat
 import {encodeTextLanguageIntent} from "./dist/browser/text_language.js";
 import {encodeTextDirectionIntent} from "./dist/browser/text_direction.js";
 import {encodeCellPresentationIntent,encodeTablePresentationIntent,parseTablePresentationState} from "./dist/browser/table_presentation.js";
+import {encodeTableRoleIntent,parseTableRoleState} from "./dist/browser/layout_table.js";
 import {encodeImageLinkIntent} from "./dist/browser/image_link.js";
 import {encodeMentionIntent} from "./dist/browser/mention.js";
 import {isRichRubyDeclaration} from "./dist/browser/ruby.js";
@@ -115,6 +116,7 @@ export {richHtmlCommentKind,richHtmlCommentTextProperty,richHtmlCommentAnchorFor
 export {richHtmlBlockKind,richHtmlNameProperty,richHtmlAttributesProperty,richHtmlInlineFormat,richHtmlStackProperty,richGeneralHtmlLimits,richGeneralHtmlBlockElements,richGeneralHtmlInlineElements,richGeneralHtmlAttributes,richHtmlBlockClass,richHtmlInlineClass,richGeneralHtmlStyles,escapeHtmlAttributeValue,htmlAttributePairs,canonicalHtmlAttributes,htmlStackEntries,isHtmlBlock,htmlBlockName,htmlAttributesOf,htmlInlineStack,applyLiveHtmlAttributes,createHtmlBlockElement,wrapHtmlInline,htmlAttributeTarget,generalHtmlToolbarControls} from "./dist/browser/general_html.js";
 export {richPrintStyles,resolveRichPrintLayout,richPrintPreviewStyles,mountRichPrintPreview,richPrintPageSizes,richPrintOrientations,richPrintMargins} from "./dist/browser/index.js";
 export {mountRichPagedView,richPagedViewZoomSteps} from "./dist/browser/paged_view.js";
+export {richTableRoles,richTableNestingLimit,richLayoutTableRoleCode,encodeTableRoleIntent,parseTableRoleState,richLayoutTableStyles,tableRoleToolbarControls} from "./dist/browser/layout_table.js";
 export {richPresentationPalette,richPresentationPaletteLight,richPresentationPaletteDark,richCellPresentationFields,richTablePresentationFields,presentationToken,presentationAttributes,presentationDeclarations,presentationCss,captionAbove,richTablePresentationStyles,encodeCellPresentationIntent,encodeTablePresentationIntent,parseTablePresentationState,tablePresentationToolbarControls} from "./dist/browser/table_presentation.js";
 export {textDirectionControl,textDirectionOf,richTextDirectionFormat,richTextDirectionProperty,richTextDirectionRecipeV6} from "./dist/browser/text_direction.js";
 export {textLanguageControls,canonicalTextLanguage,textLanguageOf,richTextLanguageFormat,richTextLanguageTagProperty,richTextLanguageRecipeV4} from "./dist/browser/index.js";
@@ -201,6 +203,7 @@ function compiledProfile(result,language=1) {
     if(language===6?descriptor.customBlockVersion!==1:descriptor.customBlockVersion!==undefined)throw new RichCommandError("breditor_rich.custom_block_profile","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.textDirectionVersion!==1:descriptor.textDirectionVersion!==undefined)throw new RichCommandError("breditor_rich.text_direction_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.tablePresentationVersion!==1:descriptor.tablePresentationVersion!==undefined)throw new RichCommandError("breditor_rich.table_presentation_runtime","Use the matching explicitly selected rich V6 profile");
+    if(language===6?descriptor.layoutTablesVersion!==1:descriptor.layoutTablesVersion!==undefined)throw new RichCommandError("breditor_rich.layout_tables_runtime","Use the matching explicitly selected rich V6 profile");
     // Rich V5 and V6 owners report the safeLinkV2 link URL policy; V1–V4 descriptors never carry it.
     if(language===5||language===6?descriptor.linkPolicyVersion!==2:descriptor.linkPolicyVersion!==undefined)throw new RichCommandError("breditor_rich.link_policy_runtime","Use the matching explicitly selected rich V5 profile");
     return new RichCoreProfile(raw, descriptor);
@@ -411,7 +414,7 @@ class RichCoreEditor {
     if (expectedRevision !== undefined && expectedRevision !== this.#observation.revision) {
       throw new RichCommandError("breditor_rich.stale_observation", "The command was prepared from an older rich view");
     }
-    const input = typeof command === "string" ? command : JSON.stringify(command?.kind==="changeSelectionLayout"?{...command,data:JSON.parse(encodeBlockLayoutPatch(command.data))}:command?.kind==="setListNumbering"?{...command,data:encodeListNumberingPatch(command.data)}:command?.kind==="setTextLanguage"?{...command,data:encodeTextLanguageIntent(command.data)}:command?.kind==="setTextDirection"?{...command,data:encodeTextDirectionIntent(command.data)}:command?.kind==="setTableCellPresentation"?{...command,data:encodeCellPresentationIntent(command.data)}:command?.kind==="setTablePresentation"?{...command,data:encodeTablePresentationIntent(command.data)}:command?.kind==="setImageLink"?{...command,data:encodeImageLinkIntent(command.data)}:command?.kind==="insertMention"?{...command,data:encodeMentionIntent(command.data)}:command?.kind==="setBookmark"?{...command,data:encodeSetBookmarkIntent(command.data)}:command?.kind==="renameBookmark"?{...command,data:encodeRenameBookmarkIntent(command.data)}:command?.kind==="setBookmarkAnchor"?{...command,data:encodeBookmarkAnchorIntent(command.data)}:command);
+    const input = typeof command === "string" ? command : JSON.stringify(command?.kind==="changeSelectionLayout"?{...command,data:JSON.parse(encodeBlockLayoutPatch(command.data))}:command?.kind==="setListNumbering"?{...command,data:encodeListNumberingPatch(command.data)}:command?.kind==="setTextLanguage"?{...command,data:encodeTextLanguageIntent(command.data)}:command?.kind==="setTextDirection"?{...command,data:encodeTextDirectionIntent(command.data)}:command?.kind==="setTableCellPresentation"?{...command,data:encodeCellPresentationIntent(command.data)}:command?.kind==="setTablePresentation"?{...command,data:encodeTablePresentationIntent(command.data)}:command?.kind==="setTableRole"?{...command,data:encodeTableRoleIntent(command.data)}:command?.kind==="setImageLink"?{...command,data:encodeImageLinkIntent(command.data)}:command?.kind==="insertMention"?{...command,data:encodeMentionIntent(command.data)}:command?.kind==="setBookmark"?{...command,data:encodeSetBookmarkIntent(command.data)}:command?.kind==="renameBookmark"?{...command,data:encodeRenameBookmarkIntent(command.data)}:command?.kind==="setBookmarkAnchor"?{...command,data:encodeBookmarkAnchorIntent(command.data)}:command);
     return this.#publish(raw.execute(this.#observation,input));
   }
   #publish(result){
@@ -499,6 +502,9 @@ class RichCoreEditor {
   /** Rich V6 table and cell presentation: `setTableCellPresentation`, `setTablePresentation` and the state read. */
   supportsTablePresentation(){const raw=this.#live();return this.#language===6&&typeof raw.tablePresentationVersion==="function"&&raw.tablePresentationVersion()==="1";}
   tablePresentationState(){this.#live();if(!this.supportsTablePresentation()||typeof this.#observation.tablePresentationStateJson!=="function")throw new RichCommandError("breditor_rich.table_presentation_unavailable","Use an explicitly selected matching rich V6 owner");return parseTablePresentationState(this.#observation.tablePresentationStateJson());}
+  /** Rich V6 layout and nested tables: `setTableRole`, the role read and a table inside a table cell. */
+  supportsLayoutTables(){const raw=this.#live();return this.#language===6&&typeof raw.layoutTablesVersion==="function"&&raw.layoutTablesVersion()==="1";}
+  tableRoleState(){this.#live();if(!this.supportsLayoutTables()||typeof this.#observation.tableRoleState!=="function")throw new RichCommandError("breditor_rich.layout_tables_unavailable","Use an explicitly selected matching rich V6 owner");return parseTableRoleState(this.#observation.tableRoleState());}
   /** Rich V6 inline bookmarks: the `breditor/bookmark-anchor` format and `setBookmarkAnchor`. */
   supportsInlineBookmarks(){const raw=this.#live();return this.#language===6&&typeof raw.inlineBookmarkVersion==="function"&&raw.inlineBookmarkVersion()==="1";}
   supportsEditableRanges(){const raw=this.#live();return this.#language===6&&typeof raw.editableRangeVersion==="function"&&raw.editableRangeVersion()==="1";}

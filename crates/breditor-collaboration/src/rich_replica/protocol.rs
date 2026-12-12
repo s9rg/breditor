@@ -245,6 +245,8 @@ impl Protocol {
             descriptor["inlineBookmarkVersion"] = serde_json::json!(1);
             // Slice 4: table and cell presentation.
             descriptor["tablePresentationVersion"] = serde_json::json!(1);
+            // Slice 5: layout and nested tables.
+            descriptor["layoutTablesVersion"] = serde_json::json!(1);
         }
         if self.document_title() {
             descriptor["documentTitleVersion"] = serde_json::json!(1);

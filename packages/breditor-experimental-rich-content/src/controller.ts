@@ -16,6 +16,7 @@ import {richCustomBlockStyles} from "./custom_block.js";
 import {richBookmarkStyles} from "./bookmark.js";
 import {richLegalListStyles} from "./list_structure.js";
 import {richTablePresentationStyles} from "./table_presentation.js";
+import {richLayoutTableStyles} from "./layout_table.js";
 import {readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,isCurrentCaretTarget} from "./selection.js";
 import {documentSelectionStyles} from "./document_selection_presentation.js";
 import {requireDocumentBrowserCore} from "./document_core.js";
@@ -192,7 +193,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.status=document.createElement("p");this.status.className="breditor-rich-status";this.status.setAttribute("role","status");ui.applyChrome(this.status);
   this.#markdownPaste=new MarkdownPasteSession(markdownPaste,{ui,anchor:this.status,notice:options.markdownPasteNotice===true,onEvent:event=>this.#options.onMarkdownPaste?.(event),report:error=>this.#report(error),signal:this.#abort.signal});
   this.#placeholder=placeholder?new RichPlaceholderPresentation(this.surface,placeholder.label):undefined;
-  const style=createRichStyleElement(document,styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richTableOfContentsStyles+richHtmlCommentStyles+richGeneralHtmlStyles+richEmbedStyles+richCustomBlockStyles+richBookmarkStyles+richLegalListStyles+richTablePresentationStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();
+  const style=createRichStyleElement(document,styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richTableOfContentsStyles+richHtmlCommentStyles+richGeneralHtmlStyles+richEmbedStyles+richCustomBlockStyles+richBookmarkStyles+richLegalListStyles+richTablePresentationStyles+richLayoutTableStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();
   if(layout){
    const byId=new Map(admitted.map(control=>[control.id,control] as const));
    this.#layout=arrangeRichToolbar({toolbar:this.toolbar,plan:layout,ui,signal:this.#abort.signal,focusEditor:()=>this.focus(),mount:(container,id,hook)=>{const control=byId.get(id)!,view=this.#mountControl(container,control,this.#abort.signal,hook);this.#controls.push({control,view});return view;}});
@@ -507,6 +508,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  supportsInlineBookmarks():boolean{this.#live();return this.#options.core.supportsInlineBookmarks?.()===true;}
  /** Rich V6 table and cell presentation (`setTableCellPresentation`, `setTablePresentation`). */
  supportsTablePresentation():boolean{this.#live();return this.#options.core.supportsTablePresentation?.()===true;}
+ /** Rich V6 layout and nested tables (`setTableRole`, a table inside a table cell). */
+ supportsLayoutTables():boolean{this.#live();return this.#options.core.supportsLayoutTables?.()===true;}
  supportsEditableRanges():boolean{this.#live();return this.#options.core.supportsEditableRanges?.()===true;}
  /** Rich V6 skip-level list items (`indentListItems` with `skipItem`). */
  supportsSkipItems():boolean{this.#live();return this.#options.core.supportsSkipItems?.()===true;}

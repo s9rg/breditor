@@ -145,6 +145,7 @@ fn candidate_v4(
         CommandTag::SetTablePresentation => {
             super::table_presentation::table(owner, observation, input)
         }
+        CommandTag::SetTableRole => super::table_role::execute(owner, observation, input),
         CommandTag::SetImageLink => super::set_image_link::execute(owner, observation, input),
         CommandTag::WrapDetails => super::details::wrap(owner, observation, input),
         CommandTag::UnwrapDetails => super::details::unwrap(owner, observation, input),

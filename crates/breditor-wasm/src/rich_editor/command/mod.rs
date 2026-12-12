@@ -106,6 +106,7 @@ mod support;
 mod table_caption;
 mod table_of_contents;
 mod table_presentation;
+mod table_role;
 mod undo;
 mod unwrap_blockquote;
 mod unwrap_list;
@@ -198,6 +199,7 @@ enum CommandTag {
     SetBookmarkAnchor,
     SetTableCellPresentation,
     SetTablePresentation,
+    SetTableRole,
     SetImageLink,
     WrapDetails,
     UnwrapDetails,

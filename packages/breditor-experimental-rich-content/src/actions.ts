@@ -2,6 +2,7 @@ import {crossParentListSteps} from "./range_list_kind.js";
 import {isStructuralRichLanguage} from "./rich_language.js";
 // Browser command preparation only. The Rust owner checks and commits each complete semantic action.
 import type {FlowPosition,FormatLiteral,RichCell,RichCommand,RichCoreEditor,RichSelection,TableCellDraft,TableDraft} from "./core.js";
+import {richTableNestingLimit} from "./layout_table.js";
 import {formatsAt,id,isInlineText,isProse,isSkipItem,isSummary,isText,isTitle,property,selectedImage,selectedTable,selectedText,sourceCell,text,textTargets,type ElementNode,type RichModel} from "./model.js";
 import type {RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";
 import {exitEmptyTask} from "./task_actions_v2.js";
@@ -31,6 +32,17 @@ export interface ToolbarControl<P extends RichSelectionPolicy="original"> {
  assist?:NonNullable<import("./toolbar_control_view.js").RichControlPresentation<ActionContext<P>>["assist"]>;
  /** Optional: open this control's form (a panel control such as "Image from URL"); used by slash picks with `open: true`. */
  open?:()=>void;
+}
+/** V6 slice 5: how many tables enclose the insertion point (a table may nest inside one table's cell). */
+function enclosingTables(context:IntentContext):number{
+ const value=context.model,selection=value.view.selection;
+ // A grid inserts into its focus cell, so its own table encloses the insertion point.
+ let node=selection?.kind==="grid"?[...value.nodes.values()].find(candidate=>candidate.type==="breditor/table"&&property(candidate,"table-id")===selection.focus.table):selection?.kind==="node"?value.nodes.get(selection.block):selectedText(value);
+ let count=selection?.kind==="grid"&&node?1:0;
+ // A caption inserts after its table (see `positionAfter`), so its own table does not enclose the insertion point.
+ const parent=node&&value.parents.get(id(node));if(selection?.kind!=="grid"&&parent?.type==="breditor/table")node=parent;
+ for(node=node&&value.parents.get(id(node));node;node=value.parents.get(id(node)))if(node.type==="breditor/table")count++;
+ return count;
 }
 export function positionAfter(context:IntentContext):FlowPosition {
  if(context.model.view.selection?.kind==="document")throw Error("Whole-document insertion requires an explicit replacement intent");
@@ -275,7 +287,7 @@ const commonToolbar:readonly Omit<ToolbarControl<RichSelectionPolicy>,"owner">[]
   if(list.first===0)return c.core?.supportsSkipItems?.()===true?{kind:"indentListItems",data:{...range,nested:{block:c.allocate("list"),start},skipItem:c.allocate("skip")}}:null;
   const previous=list.items[list.first-1],last=previous?.children[previous.children.length-1];return {kind:"indentListItems",data:{...range,nested:last?.kind==="element"&&last.type===kind?null:{block:c.allocate("list"),start}}};}},
  {id:"outdent",label:"Outdent",enabled:c=>listContext(c.model)!==undefined,command:c=>{const list=listContext(c.model);return list?{kind:"outdentListItems",data:{container:id(list.list),first:id(list.items[list.first]!),last:id(list.items[list.last]!),tail:list.first>0&&list.last<list.items.length-1?c.allocate("list"):null}}:null;}},
- {id:"table",label:"Insert table",enabled:c=>c.model.view.selection?.kind!=="document"&&!selectedTable(c.model),command:c=>{const columns=[{id:c.allocate("col"),width:160},{id:c.allocate("col"),width:160}],table:TableDraft={block:c.allocate("table-block"),table:c.allocate("table"),columns,rows:[0,1].map(()=>({block:c.allocate("row-block"),id:c.allocate("row"),cells:columns.map(column=>emptyCell(c,column.id))}))};return {kind:"insertTable",data:{position:positionAfter(c),table}};}},
+ {id:"table",label:"Insert table",enabled:c=>c.model.view.selection?.kind!=="document"&&(c.core?.supportsLayoutTables?.()===true?!(c.model.view.selection?.kind==="node"&&c.model.nodes.get(c.model.view.selection.block)?.type==="breditor/table")&&enclosingTables(c)<richTableNestingLimit:!selectedTable(c.model)),command:c=>{const columns=[{id:c.allocate("col"),width:160},{id:c.allocate("col"),width:160}],table:TableDraft={block:c.allocate("table-block"),table:c.allocate("table"),columns,rows:[0,1].map(()=>({block:c.allocate("row-block"),id:c.allocate("row"),cells:columns.map(column=>emptyCell(c,column.id))}))};return {kind:"insertTable",data:{position:positionAfter(c),table}};}},
  {id:"row",label:"Add row",enabled:tableEnabled,command:c=>{const axis=tableAxis(c);return axis?{kind:"insertTableRow",data:{table:axis.table,before:null,row:{block:c.allocate("row-block"),id:c.allocate("row"),cells:axis.view.columns.map(column=>emptyCell(c,column.id))}}}:null;}},
  {id:"column",label:"Add column",enabled:tableEnabled,command:c=>{const axis=tableAxis(c),column={id:c.allocate("col"),width:160};return axis?{kind:"insertTableColumn",data:{table:axis.table,before:null,column,cells:axis.view.rows.map(row=>({row,cell:emptyCell(c,column.id)}))}}:null;}},
  {id:"delete-row",label:"Delete row",enabled:c=>selectedCell(c)!==undefined,command:c=>{const cell=selectedCell(c);return cell?{kind:"deleteTableRow",data:{table:cell.table,row:cell.row}}:null;}},
@@ -286,7 +298,7 @@ const commonToolbar:readonly Omit<ToolbarControl<RichSelectionPolicy>,"owner">[]
  {id:"column-right",label:"Move column right",enabled:c=>moveAxis(c,false,1)!==null,command:c=>moveAxis(c,false,1)},
  {id:"merge",label:"Merge cells",enabled:c=>gridEnabled(c)&&(c.model.view.grid?.cells.length??0)>1,command:c=>({kind:"mergeTableCells",data:{merge:c.allocate("merge"),...c.stamp()}})},
  {id:"split",label:"Split cell",enabled:gridEnabled,command:c=>{const cell=selectedCell(c);return cell?{kind:"splitTableCell",data:{cell}}:null;}},
- {id:"header",label:"Header cells",enabled:gridEnabled,command:c=>({kind:"setTableHeader",data:{header:headerIntent(c)}})},
+ {id:"header",label:"Header cells",enabled:c=>gridEnabled(c)&&!(c.core?.supportsLayoutTables?.()===true&&c.core.tableRoleState?.()==="layout"),command:c=>({kind:"setTableHeader",data:{header:headerIntent(c)}})},
  {id:"clear",label:"Clear cells",enabled:gridEnabled,command:c=>deleteSelection(c)},
  {id:"column-width",label:"Column width",type:"number",enabled:c=>selectedCell(c)!==undefined,value:c=>{const axis=tableAxis(c);return String(axis?.view.columns.find(column=>column.id===axis.cell?.column)?.width??160);},command:(c,input)=>{const cell=selectedCell(c),width=dimension(input);return cell&&width?{kind:"resizeTableColumn",data:{table:cell.table,column:cell.column,width}}:null;}},
  {id:"delete-node",label:"Delete selected node",enabled:c=>c.model.view.selection?.kind==="node",command:c=>deleteSelection(c)},

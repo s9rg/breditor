@@ -487,6 +487,12 @@ impl<'a> ReadSet<'a> {
                     self.property(&value.block, &format!("breditor/{}", field.local_name()))?;
                 }
             }
+            Command::SetTableRole(value) => {
+                self.property(&value.block, "breditor/table-role")?;
+                for cell in &value.headers {
+                    self.property(cell, "breditor/header")?;
+                }
+            }
             Command::SetListItemValue(value) => {
                 self.property(&value.item, "breditor/list-item-value")?;
             }

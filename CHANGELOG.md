@@ -19,6 +19,14 @@ its durable formats and Wasm transport.
     size and caption kept, one Undo step) when the host passes the new
     `onImageFile` option, answered with the new `replaceImageFile` (local) or
     `replaceSharedImageFile` (shared). Copy is unchanged. Additive API change.
+- Rich V6 tables can be layout tables and can nest. A new **Table role**
+  control (and `setTableRole`) marks a table as a layout table in one Undo
+  step: it renders `role="presentation"`, has no header cells and is not
+  announced as a table region. Insert table now works inside a table cell, two
+  tables deep, locally and in shared V6 rooms. HTML, Markdown (as HTML), the
+  static renderer and DOCX (`w:tbl` inside `w:tc`) carry nested tables, and
+  HTML carries the layout role. Older languages keep refusing nested tables.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md#5-layout-and-nested-tables)
 - Keyboard navigation around atoms:
   - In a general-range editor, Shift+Up/Down now extends a selection across an
     adjacent image, horizontal rule or page break instead of stopping in a

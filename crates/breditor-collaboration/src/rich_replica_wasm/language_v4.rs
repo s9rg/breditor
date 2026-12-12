@@ -73,6 +73,12 @@ impl RichReplicaProbe {
     pub fn table_presentation_version(&self) -> String {
         if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
     }
+    /// "1" only for an explicit shared V6 owner (model 16): layout and nested tables
+    /// (`set_table_role`, `table_role_state`, a table inside a table cell).
+    #[must_use]
+    pub fn layout_tables_version(&self) -> String {
+        if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
+    }
     /// "1" only for an explicit shared V6 owner (model 16): skip-level list items
     /// (`indent_list_items` with `skip_item`).
     #[must_use]
