@@ -127,7 +127,9 @@ test("a handwritten equation: Escape publishes nothing; a reviewed candidate one
  await page.locator('#a [data-shared-control="math"] summary').click();
  await expect(page.locator("#b [data-ink-area]")).toHaveCount(0);
  await choose();
- // Escape cancels: the form closes, nothing is published, and neither replica changes.
+ // Escape while drawing cancels (pen-down focuses the ink area): the form closes, nothing is published, and neither
+ // replica changes.
+ await draw();
  await expect(page.locator("#a [data-ink-area]")).toBeFocused();
  await page.keyboard.press("Escape");
  await expect(page.locator("#a [data-ink-capture]")).toHaveCount(0);
