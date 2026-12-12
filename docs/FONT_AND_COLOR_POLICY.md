@@ -417,7 +417,7 @@ property with the original:
 | Breditor HTML → Breditor | exact |
 | LibreOffice Writer: DOCX → DOCX | exact, except monospace |
 | LibreOffice Writer: ODT → DOCX | exact, except monospace and 16 px |
-| LibreOffice Writer/Web: HTML → HTML | exact; one size rounds by 1 px; highlights lost |
+| LibreOffice Writer/Web: HTML → HTML | exact; one size rounds by 1 px |
 | Cocoa (`textutil`): HTML → RTF → HTML | sizes and families kept; colours shifted; system font becomes sans |
 
 The script fails on any other difference. The differences it accepts, each
@@ -429,9 +429,6 @@ checked:
 - **16 px through LibreOffice ODT.** LibreOffice writes 12 pt (16 px) as the
   document default, so the run comes back unformatted. It still renders at the
   editor's 16 px default.
-- **Highlights through LibreOffice HTML.** LibreOffice's HTML import ignores the
-  background of Breditor's semantic `<mark>`, though it keeps a `<span>`
-  background. The DOCX and ODT trips keep highlights.
 - **Cocoa colours.** Cocoa keeps the exact sRGB colour in its RTF (`\cssrgb`),
   but its HTML writer converts it to device RGB. Each channel stays within 32 of
   the original.
@@ -443,9 +440,16 @@ The script reports these as added values; they are not failures.
 
 Run it with LibreOffice installed (`$BREDITOR_SOFFICE` or the macOS app) on
 macOS, after building `@breditor/interchange`. The last run is recorded in
-`docs/archive/qualification/2026-12-12-font-color-producers.json`.
+`docs/archive/qualification/2026-12-12-highlight-mark-span.json`.
 
-The check led to two import changes:
+The check led to three changes:
+
+- **Highlight export.** HTML export writes a highlight as `<mark>` around a
+  `<span>` with the exact background colour, in both the TypeScript and Rust
+  exporters (byte-identical, pinned by the export goldens). LibreOffice's HTML
+  import ignores a `<mark>`'s own background but keeps the span's, so
+  highlights now survive its HTML round trip. Import reads the pair back as one
+  highlight (docs/CLEAR_INLINE_FORMATTING.md, "Highlight").
 
 - **Legacy `<font>`.** HTML import now reads `<font color face size>`, the element
   LibreOffice's HTML writer and mail clients such as Gmail use. The attributes are
