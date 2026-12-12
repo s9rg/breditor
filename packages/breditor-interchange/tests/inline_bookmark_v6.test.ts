@@ -44,6 +44,10 @@ describe("rich V6 inline bookmarks: HTML and Markdown",()=>{
   const old=createRichInterchange(owner(false)).importHtml('<p>See <span id="bm-terms">the clause</span></p>');
   if(!old.ok)throw Error(old.error);
   expect(runs(JSON.parse(old.value.structuredJson).document.root.children[0])).toEqual(["See the clause"]);
+  // Only this exporter's `bm-` ids: a page's own span ids stay plain text.
+  const page=createRichInterchange(owner(true)).importHtml('<p>Our <span id="History">history</span></p>');
+  if(!page.ok)throw Error(page.error);
+  expect(runs(JSON.parse(page.value.structuredJson).document.root.children[0])).toEqual(["Our history"]);
   const taken=createRichInterchange(owner(true)).importHtml('<p id="bm-x">A</p><p>B <span id="bm-x">c</span></p>');
   if(!taken.ok)throw Error(taken.error);
   const blocks=JSON.parse(taken.value.structuredJson).document.root.children;

@@ -785,7 +785,9 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  /** Rich V6 document title (`set_document_title`; typing through `insert_text` / `delete_text`). */
  /** Rich V6 inline editable exceptions (`breditor/editable-range`, restricted policy `ranges`). */
  /** Rich V6 inline bookmarks (`breditor/bookmark-anchor`; rename rewrites every stretch). */
- supportsInlineBookmarks():boolean{return this.richLanguageVersion()===6&&this.#live().inline_bookmark_version?.()==="1";}
+ supportsInlineBookmarks():boolean{const raw=this.#live();return this.richLanguageVersion()===6&&raw.inline_bookmark_version?.()==="1"&&typeof raw.set_bookmark_anchor==="function"&&this.supportsSelectionFormatting();}
+ /** Mark (`name`) or unmark (`null`) the selection as a rich V6 inline bookmark in one Undo step; a block bookmark's name is refused. */
+ setBookmarkAnchor(name:string|null,revision?:string):boolean{if(name!==null&&typeof name!=="string")throw new SharedEditorError("bookmark_anchor_input","Bookmark anchor name must be a string or null");const input=JSON.stringify({name});return this.#run("local",(raw,o)=>{if(!this.supportsInlineBookmarks())throw new SharedEditorError("bookmark_anchor_unavailable","Use an explicitly selected native shared V6 owner");return raw.set_bookmark_anchor!(o,input);},revision);}
  supportsEditableRanges():boolean{return this.richLanguageVersion()===6&&this.#live().editable_range_version?.()==="1";}
  /** Rich V6 skip-level list items (`indent_list_items` with `skip_item`). */
  supportsSkipItems():boolean{return this.richLanguageVersion()===6&&this.#live().skip_item_version?.()==="1";}
