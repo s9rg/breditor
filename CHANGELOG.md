@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- HTML import reads the legacy `<font color face size>` element written by
+  LibreOffice and mail clients such as Gmail, and recognizes the same producer
+  font names as DOCX import (Helvetica Neue, Segoe UI, Aptos, Roboto, Liberation,
+  DejaVu, Menlo, Consolas and more). Imports that used these fonts now keep their
+  family instead of reporting `unsupported-style`. A new producer round-trip
+  check covers LibreOffice and Cocoa.
+  [Font and color policy](docs/FONT_AND_COLOR_POLICY.md#producer-interchange)
 - The font, size and color value policy now has browser tests against the real
   Wasm core in Chromium, Firefox and WebKit, for local editors, native paste,
   toolbars and installed shared editors.
