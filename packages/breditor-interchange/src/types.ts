@@ -54,6 +54,8 @@ export interface InterchangeOwner {
   supportsSkipItems?():boolean;
   /** Rich V6 inline bookmarks: `<span id="bm-name">` inside a block imports as a `breditor/bookmark-anchor`. */
   supportsInlineBookmarks?():boolean;
+  /** Rich V6 slice 19: merge fields and template slots. */
+  supportsTemplates?():boolean;
   /** Rich V4 owners admit one trailing table caption paragraph. Absent or false keeps the
    * original conversion: `<caption>` content becomes ordinary flow before the table (`block-structure`). */
   supportsTableCaptions?():boolean;

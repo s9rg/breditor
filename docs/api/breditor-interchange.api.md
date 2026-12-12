@@ -631,6 +631,7 @@ interface InterchangeOwner {
     supportsDocumentTitle?(): boolean;
     supportsSkipItems?(): boolean;
     supportsInlineBookmarks?(): boolean;
+    supportsTemplates?(): boolean;
     supportsTableCaptions?(): boolean;
     supportsPageBreaks?(): boolean;
     supportsBookmarks?(): boolean;

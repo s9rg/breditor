@@ -15,6 +15,7 @@ import {isImageLinkHrefFor} from "./image_link_href.js";
 let exportLinkPolicy:LinkPolicyVersion=1;
 import type {InterchangeOptions} from "./types.js";
 import {footnoteFormat,footnoteOf,type Footnote} from "./footnote.js";
+import {withoutTemplates} from "./templates.js";
 import {noteReferenceFormat,notesKind,referenceAt,RichNotes,sameReference,storedNotes} from "./notes.js";
 import {GithubSlugger,markdownContentsLabel,markdownContentsLimits,type ResolvedMarkdownContents} from "./markdown_contents.js";
 // Inline tokens a GFM autolink literal may start right after (`*`, `_`, `~` openers) or end right before.
@@ -437,6 +438,8 @@ function gfmFootnotes(root:readonly Node[],notes:RichNotes|undefined):boolean {
   });
 }
 function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,bookmarks:boolean,contents?:ResolvedMarkdownContents):string {
+  // V6 slice 19: Markdown has no fields or slots: each field keeps its label as text and each slot its content.
+  nodes=withoutTemplates(nodes,()=>b.loss("markdown-feature"));
   const html=new HtmlExport(b,options,bookmarks);html.markdownBlock=true;
   // Opt-in footnotes share one numbering with markers in HTML fallback blocks.
   // GitHub renders a Markdown reference with its own number, counted over Markdown references only in
