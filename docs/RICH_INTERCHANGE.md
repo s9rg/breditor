@@ -441,6 +441,30 @@ mentions (`<time>@December 4, 2026</time>`) keep their text and report
 their text; page-DOM mention tokens keep their text and report their editor
 attributes and styles.
 
+**Google Docs smart chips.** Docs writes each smart chip as a `<span>` (or
+`<a>`) whose `data-rich-links` attribute holds a JSON object with a `type`.
+Breditor has no chip entities, so HTML import keeps the nearest representation
+and reports one `smart-chip` notice per chip for what is lost. This applies in
+task items and everywhere else (`src/smart_chips.ts`).
+
+| Chip `type` | Imports as | Lost |
+| --- | --- | --- |
+| `date` | the date text as Docs displays it, in the account's UI language (`15 дек. 2026 г.`) | the date value and its display format |
+| `dropdown` | the selected value's text (`Draft`) | the option list, the other values and their colours |
+| `first-party-link` (a file chip) | its title, linked to the file URL of Docs' surrounding `<a>` | the file type |
+| `person` | the name, as a `mailto:` link to its `per_e` email when that email is valid and the chip is not already inside a link; the owner's link policy decides as for any `<a href>`, so the default policy keeps only the name and reports `unsafe-link` | the person's account identity |
+| any other type (`place`, `event`, …) | its text | the chip data |
+
+A person chip does not become a Breditor mention: a mention needs the host's own
+entity ID, which a Docs chip does not carry. `data-rich-links` that is not a JSON
+object with a lowercase `type` token, or that is on any other element, stays an
+`unsupported-attribute`. The date, dropdown and file chips, including a date chip
+and a dropdown chip inside checklist items, are covered by a captured Docs
+clipboard (`google-docs-smart-chips.json`, a throwaway document with its document
+ID replaced by a placeholder). Docs offered no person chip for an address outside
+the account's contacts, so the person cases are reconstructed
+(`packages/breditor-interchange/tests/smart_chips.test.ts`).
+
 Captured producer output (not reconstructions) backs these rules too:
 `scripts/capture-script-task-fixtures.mjs` records GitHub's own Markdown renderer
 (`gh api markdown`), Chromium, Firefox and WebKit's clipboard copies of that render,
