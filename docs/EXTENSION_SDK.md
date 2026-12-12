@@ -101,11 +101,9 @@ diagnostic state beyond its declared API.
 
 ## Not covered
 
-- Custom **block** (node) kinds. The rich grammars are sealed: a custom block needs a node declaration in the
-  grammar, node operations, shared merge rules and a generic interchange converter registry, so it belongs to a
-  rich language version (see [EXTENSION_ARCHITECTURE.md §5](EXTENSION_ARCHITECTURE.md)). Custom marks are
-  supported through typed inline declarations.
-- Extension **options** that change semantics. Options would change the schema fingerprint; there is no option
-  override model yet.
+- Custom block kinds and extension options are covered by rich V6, not by this SDK's inline declarations: one
+  generic `breditor/custom-block` node carries every registered kind, a host registry outside the grammar checks
+  authoring and resolves option overrides, and editors without the extension keep the block byte for byte (see
+  [RICH_LANGUAGE_V6.md §15](RICH_LANGUAGE_V6.md)). Rich V1–V5 grammars stay sealed.
 - Generic HTML converters for extension marks: interchange support is per first-party extension (ruby, footnotes,
   mentions); other extension marks degrade to the documented `unsupported-style` loss.

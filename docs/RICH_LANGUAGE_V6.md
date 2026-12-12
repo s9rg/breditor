@@ -80,7 +80,8 @@ commands and report its interchange values as losses, as they do today.
 | 12 | Embeds, media, math and diagrams | widgets-and-embeds / media, audio/video, math, diagram and Mermaid cases | 12a: the complete stored grammar (embed block and inline math), local, shared, interchange and inert rendering; 12b: host math and Mermaid renderer adapters and authoring previews; 12c inline math behaviour follows |
 | 13 | Document title | editing-aids / `document-title-field` | implemented (local, shared, interchange, placeholder rendering); richer UI by the ui-sdk session |
 | 14 | Mention kinds and prefixes | mentions-slash / `mention-identity-trigger-and-output` | implemented (local, shared, interchange, prefixed feeds); richer UI by the ui-sdk session |
-| 16 | HTML comments | html-source-and-email / HTML comments | |
+| 15 | Custom block kinds | extension-sdk / custom block (node) kinds and extension options | stored grammar, registry with option overrides, local and shared commands, rendering, generated controls and interchange |
+| 16 | HTML comments | html-source-and-email / HTML comments | implemented (local, shared, interchange, static rendering) |
 | 17 | General HTML Support | html-source-and-email / general HTML support | |
 | 18 | Rich footnotes and endnotes | document-utilities / rich notes, endnotes | |
 | 19 | Merge fields and template slots | document-utilities / templates, merge fields, slots | |
@@ -275,8 +276,9 @@ Implemented:
 
 - A native inline format, `breditor/bookmark-anchor`, with one required
   `breditor/name` in the V4 bookmark grammar (`[A-Za-z][A-Za-z0-9_-]{0,63}`).
-  It is the fourth native V6 inline format, so V6's extension share of the
-  inline-format ceiling is four lower than V4's.
+  With text direction, HTML comment anchors, inline math and editable ranges
+  it is one of five native V6 inline formats, so V6's extension share of the
+  inline-format ceiling is five lower than V4's.
 - An anchor is each maximal stretch of runs carrying one name; other formats
   may split it into several runs. A name may mark several stretches, so
   splitting text (Enter, paste) never makes a document invalid; the **first**
@@ -760,19 +762,131 @@ revision 2 in V6 (V4 and V5 are unchanged):
   prefixed V6 span as plain text. Markdown and DOCX keep
   the visible text with a `markdown-feature` / `field` notice, as V4 does.
 
+### 15. Custom block kinds
+
+Approved by the owner on 2026-12-08: a namespaced registered block kind, a
+validated attribute schema, an opaque round trip for editors without the
+extension, and an option-override model. The design keeps the V6 grammar
+sealed: one generic node carries every custom kind, so the grammar and its
+fingerprint never depend on which extensions a host installs.
+
+Stored grammar:
+
+- `breditor/custom-block` (persisted type revision 1) is an atomic,
+  content-free block admitted wherever an embed is. It stores:
+  - `breditor/custom-kind` (required): a qualified kind `namespace/name`,
+    each part `[a-z][a-z0-9-]{0,63}`, never in the reserved `breditor`
+    namespace;
+  - `breditor/custom-revision` (required): the kind's attribute revision,
+    1–65535;
+  - `breditor/custom-attributes` (required): a canonical JSON object of at
+    most 16 KiB. Canonical means the exact bytes of re-serializing it with
+    keys in ascending order and no whitespace. Keys are ASCII
+    `[A-Za-z][A-Za-z0-9_-]{0,63}`; values are `null`, booleans, safe integers,
+    strings without control characters other than tab and line feed, arrays
+    of at most 64 items and objects of at most 64 keys, nested at most 4
+    deep. No floats, so Rust and TypeScript produce the same bytes;
+  - `breditor/custom-fallback` (optional): plain text of at most 1024 bytes
+    without control characters other than line feed. Editors without the
+    extension show it, and plain text, Markdown, DOCX and ODT use it.
+- This opaque law is all an owner checks when it admits a document,
+  checkpoint, journal or peer operation. An unregistered kind is preserved
+  byte for byte through editing, Undo, shared merging and interchange.
+
+Registry (authoring policy, outside the grammar):
+
+- A host compiles a registry (`breditor/custom-block-registry`,
+  `formatVersion` 1) and gives it to an owner. It is never stored in a
+  document, journal or checkpoint, and it does not change the fingerprint,
+  exactly like a restricted-editing policy.
+- Each registered kind declares its `kind`, `revision`, a `label`, a flat
+  attribute schema and typed options. Attribute types are `string`
+  (`maxBytes`, `multiline`), `integer` (`minimum`, `maximum`), `boolean` and
+  `enum` (`values`), each optionally `required`. A registered kind admits no
+  attribute outside its schema.
+- Option-override model: an option is `boolean`, `integer` (bounds), `enum`
+  or `enum-set` (a subset of declared values), with a declared default. The
+  registry's `overrides` replace defaults per kind; an unknown option or a
+  value outside its type refuses the whole registry. Resolved options are
+  exposed to the host's renderer and controls. An `enum` attribute may name
+  an `enum-set` option in `allowedBy`, which then narrows the values new
+  commands may write. Options only narrow authoring: a stored value they no
+  longer allow stays valid, renders and round-trips.
+- Authoring commands need a registered kind at its registered revision, and
+  attributes that match its schema and resolved options. A block stored at
+  another revision is preserved but cannot be edited (no migration in V6).
+
+Commands (each one Undo step; V1–V5 refuse them):
+
+- Local `insertCustomBlock {position, block, kind, attributes, fallback?}`,
+  `setCustomBlock {block, attributes, fallback?}` and
+  `deleteCustomBlock {block, paragraph}`; shared `insert_custom_block`,
+  `set_custom_block` (one register for the whole field set) and
+  `delete_custom_block`.
+- Capability: `customBlockVersion() === "1"` (local), the profile
+  descriptor's `customBlockVersion: 1`, and `custom_block_version() === "1"`
+  plus the shared descriptor's `customBlockVersion: 1` (shared).
+- Registry: `setCustomBlockRegistry(json | null)` on the local core editor
+  and the shared owner installs or clears it and returns the resolved
+  manifest (`[{kind, revision, label, attributes, options}]`). A refused
+  registry keeps the previous one. On a shared owner the registry checks only
+  that owner's own submissions: replay, Undo and remote changes never consult
+  it, so a peer without the registry keeps, merges and may delete every
+  block. Shared `insert_custom_block` carries the kind's `revision` from the
+  manifest, so replay needs no registry.
+
+Rendering and controls:
+
+- `RichEmbedHost.customBlocks` maps a kind to a host renderer
+  `(value, target)` that receives `{kind, revision, attributes, fallback?}`.
+  Without one, or when it returns `false`, throws or rejects, the block shows
+  its kind and fallback text as an inert, non-editable card. Renderers run
+  only in host code; the document never carries script.
+- Each registered kind gets a toolbar control whose fields come from its
+  attribute schema: strings are text or multi-line fields, integers number
+  fields, booleans and enums selects (the blank choice leaves an optional one
+  unset; `allowedBy` applied), plus a **Fallback text** field. The toolbar
+  form holds 8 fields, so a kind with more than 7 attributes gets no
+  generated control; the host builds its own from the manifest. Toolbars read the
+  manifest when they are made, so make them again after changing the
+  registry. Double-click or Enter on the block opens its control.
+- Plain-text copy writes the fallback text.
+
+Interchange:
+
+- HTML: `<div class="breditor-custom-block" data-custom-kind="…"
+  data-custom-revision="…" data-custom-attributes="…"
+  style="white-space:pre-wrap">fallback</div>`, byte-identical in Rust and
+  TypeScript. Import on a V6 owner reads back
+  exactly that shape under the opaque law; anything else is ordinary HTML.
+- Markdown keeps the same HTML block (`markdown-feature`). DOCX and ODT
+  write the fallback text as a paragraph and report `unsupported-element`,
+  as embeds do.
+
+Tests: Rust `crates/breditor-core/tests/rich_custom_blocks_v6.rs` and
+`crates/breditor-collaboration/tests/shared_v6_custom_blocks.rs` (with its
+research mirror); vitest `custom_block_v6.test.ts` (rich-content,
+interchange); Playwright `experiments/rich-browser/custom-blocks-v6.spec.mjs`
+and `experiments/shared-browser/v6-custom-blocks.spec.mjs` (Chromium,
+Firefox, WebKit).
+
 ### 16. HTML comments
 
 Owner-approved under the 2026-12-07 V6 decision (no scope cutting). It closes
 the comments gap in html-source-and-email (CKEditor `HtmlComment`).
+**Implemented** (local, Wasm, shared, interchange, static rendering).
 
-- **Block comments.** A root and container flow atom, `breditor/html-comment`
-  (persisted type revision 1, no children), with one required string,
-  `breditor/comment-text`. It holds a comment that stood between blocks.
+- **Block comments.** A flow atom, `breditor/html-comment` (persisted type
+  revision 1, no children), with one required string,
+  `breditor/comment-text`. It is admitted wherever a horizontal rule is: the
+  document root, quotes, list and task items, sections and table cells. It
+  holds a comment that stood between blocks.
 - **Inline comments.** A new inline format, `breditor/html-comment-anchor`, on
   one anchor grapheme, as [footnotes](FOOTNOTES.md) do. It has three required
   properties:
-  - `breditor/comment-id`: an opaque token, so two equal neighbouring comments
-    never merge;
+  - `breditor/comment-id`: an opaque token of 1–64 bytes
+    (`[A-Za-z0-9][A-Za-z0-9._:-]*`), so two equal neighbouring comments never
+    merge;
   - `breditor/comment-placement`: 1 means after the grapheme, 2 means before
     it. Before is only used for a comment at the start of a text block;
   - `breditor/comment-text`.
@@ -784,38 +898,60 @@ the comments gap in html-source-and-email (CKEditor `HtmlComment`).
   - it has no C0 controls other than TAB and LF, and no DEL.
 - **Several comments at one spot.** Two or more comments at the same inline
   position are stored as one comment whose text joins them with `--><!--`.
-  Export writes them back as separate comments, so the round trip is exact.
+  The law applies to each part. Export writes them back as separate comments,
+  so the round trip is exact.
 - **Editing.**
-  - Both kinds render as a compact, non-editable `<!-- … -->` marker with an
-    accessible name. The localized label is "HTML comment".
-  - A block comment is node-selectable like the contents block: whole-atom
-    deletion, flow navigation and `MoveBlock` apply.
-  - An inline comment travels with its anchor through copy, paste, move and
-    Undo. Deleting the anchor deletes the comment, which the editor announces.
-  - Typing never inherits the format.
+  - A block comment renders as a compact, non-editable `<!--text-->` marker
+    (`role="note"`) whose accessible name is the localized "HTML comment"; its
+    data is shown as text, never parsed. It is node-selectable like the
+    contents block: whole-atom deletion, flow navigation, `MoveBlock` and the
+    selected-atom announcement apply.
+  - An inline comment renders as an inert span on its anchor with a dotted
+    underline and a small generated `<!---->` marker that is not document text.
+    It travels with its anchor through copy, paste, move and Undo. Deleting
+    the anchor deletes the comment, and the editor's status says so ("HTML
+    comment deleted").
+  - Typing never inherits the format, and search replacement treats an
+    anchor as protected.
+  - Controls: **HTML comment** inserts a block comment after the selection's
+    block in its own flow; **Edit HTML comment** replaces a node-selected
+    comment's data. Both refuse data outside the law before dispatch.
 - **Commands.**
   - Local: `insert_html_comment(position, block, text)`,
-    `set_html_comment_text(block, text)`, `set_inline_html_comment(block,
-    range, placement, id, text | None)`. Each is one history group.
-  - Wasm: `insertHtmlComment`, `setHtmlCommentText`, `setInlineHtmlComment`,
-    `htmlCommentVersion()`.
-  - Shared: `insert_html_comment {block, before, text}`,
-    `set_html_comment_text`, and the inline format through ordinary format
-    replication. The text is one owned register.
+    `set_html_comment_text(block, text)` and `delete_html_comment(block,
+    paragraph)`, each one history group. An inline comment is the ordinary
+    inline format change (`change_selection_formats` / `SetInlineFormat`).
+  - Wasm: `insertHtmlComment {position, block, text}`, `setHtmlCommentText
+    {block, text}`, `deleteHtmlComment {block, paragraph}`, and
+    `htmlCommentVersion()`. Inline comments use the generic format commands.
+  - Shared: `insert_html_comment {block, parent, before, text}`,
+    `set_html_comment_text {block, text}` (one owned register) and
+    `delete_html_comment {block, paragraph}`. The inline format replicates
+    through ordinary `set_format`.
 - **Capability.** `supports_rich_html_comments()`, the descriptor field
   `htmlCommentVersion: 1` (local and shared), and JavaScript
   `supportsHtmlComments()`.
 - **Interchange.**
   - HTML: `<!--text-->` both ways. Rust and TypeScript exporters stay
     byte-identical (`v6-html-comments` goldens). A V6 importer keeps comments
-    between blocks and inside text. Older owners keep today's behaviour: they
-    drop comments with no notice.
-  - Markdown: comments export as raw HTML `<!--text-->`, which CommonMark
-    keeps, and re-import as comments.
+    between blocks and inside text; clipboard fragment markers
+    (`StartFragment`/`EndFragment`) and Office conditional comments are not
+    kept, and a comment outside the law is reported as removed content. Older
+    owners keep today's behaviour: they drop comments with no notice.
+  - Markdown: a block comment exports as raw HTML `<!--text-->`, which
+    CommonMark keeps, and re-imports as a comment. A text block with inline
+    comments falls back to HTML. An HTML block ends at a blank line, and a
+    comment decodes no character references, so a comment inside fallback
+    HTML whose data holds a blank line is dropped with an `html-comment`
+    loss (its text stays). A block comment written as its own Markdown block
+    keeps blank lines.
   - The source view shows them.
-  - DOCX, ODT and EPUB: DOCX and ODT have no comment construct (Word comments
-    are review annotations), so these exports drop them with a new
-    `html-comment` loss. EPUB keeps them in its XHTML.
+  - The static renderer writes block comments back as real comments and an
+    inline anchor as the same inert span.
+  - DOCX, ODT and EPUB: these exports drop comments with a new `html-comment`
+    loss. DOCX and ODT have no comment construct (Word comments are review
+    annotations). EPUB drops them too: XHTML is XML, where a comment may not
+    contain `--`, which the HTML law allows.
 
 ### 17. General HTML Support
 
@@ -1078,3 +1214,5 @@ shared commands and fields of slices 1 and 2.
 | Slice 12 | Rust `RICH_INLINE_MATH_FORMAT`, `rich_inline_math_source_admitted`, `RICH_EMBED_KIND`, `RichEmbedFields`, `RichEmbedError`, `rich_embed_provider_url`, `rich_embed_html_snippet`, `supports_rich_embeds()`, `RichLocalSession::insert_embed` / `set_embed` / `delete_embed`; Wasm `insertEmbed`, `setEmbed`, `deleteEmbed`, `embedVersion()`; shared `insert_embed`, `set_embed`, `delete_embed`, `embed_version()`; JavaScript `supportsEmbeds()`, `embedToolbarControls`, `embedControlDefinitions`, `createEmbedElement`, `recognizeProviderUrl`, `sanitizeEmbedHtml`, `RichEmbedHost`; interchange `resolveMedia`, `media-reference` |
 | Slice 12 tests | Rust `crates/breditor-core/tests/rich_embeds_v6.rs`, `crates/breditor-core/tests/rich_inline_math_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_embeds.rs` (and its research mirror); vitest `embed_v6.test.ts` (rich-content, interchange), `static_embed.test.ts` (editor); the `v6-embed-*` export goldens; Playwright `experiments/rich-browser/embeds-v6.spec.mjs` and `experiments/shared-browser/v6-embeds.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 13 tests | Rust `crates/breditor-core/tests/rich_document_title_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_document_title.rs` (and its research mirror); vitest `document_title_v6.test.ts` (rich-content, interchange); the `v6-document-title` export goldens; Playwright `experiments/rich-browser/document-title-v6.spec.mjs` (Chromium, Firefox, WebKit) |
+| Slice 16 | Rust `RICH_HTML_COMMENT_KIND`, `RICH_HTML_COMMENT_ANCHOR_FORMAT`, `is_valid_html_comment_text`, `supports_rich_html_comments()`, `RichLocalSession::insert_html_comment` / `set_html_comment_text` / `delete_html_comment`; Wasm `insertHtmlComment`, `setHtmlCommentText`, `deleteHtmlComment`, `htmlCommentVersion()`, descriptor `htmlCommentVersion: 1`; shared `insert_html_comment`, `set_html_comment_text`, `delete_html_comment`, `html_comment_version()`; JavaScript `supportsHtmlComments()`, `createHtmlCommentElement`, `htmlCommentToolbarControls`; interchange HTML/Markdown `<!--…-->` both ways, DOCX/ODT/EPUB `html-comment` loss |
+| Slice 16 tests | Rust `crates/breditor-core/tests/rich_html_comments_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_html_comments.rs` (and its research mirror); vitest `html_comment_v6.test.ts` (rich-content), `html_comments_v6.test.ts` (interchange); the `v6-html-comments` export golden; Playwright `experiments/rich-browser/html-comments-v6.spec.mjs`, `experiments/shared-browser/v6-html-comments.spec.mjs` |

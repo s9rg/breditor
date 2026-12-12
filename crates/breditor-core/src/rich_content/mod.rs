@@ -18,6 +18,8 @@ mod case_change;
 pub(crate) mod clipboard;
 mod code_language;
 mod collapse_document_selection;
+pub(crate) mod custom_block;
+mod custom_block_registry;
 pub(crate) mod details;
 pub(crate) mod document_title;
 mod drafts;
@@ -28,6 +30,8 @@ mod flow_position;
 mod footnote_v1;
 mod general_range_ids;
 mod grid_destination;
+pub(crate) mod html_comment;
+pub(crate) mod html_comment_anchor;
 pub(crate) mod html_policy;
 mod identity;
 mod image_binding;
@@ -105,6 +109,15 @@ pub use clipboard::{
 };
 pub use code_language::{CodeLanguage, CodeLanguageError};
 pub use collapse_document_selection::collapse_document_selection;
+pub use custom_block::{
+    RICH_CUSTOM_ATTRIBUTES_BYTES, RICH_CUSTOM_BLOCK_KIND, RICH_CUSTOM_FALLBACK_BYTES,
+    RICH_CUSTOM_MAX_REVISION, RichCustomBlockError, RichCustomBlockValue,
+    attribute_key_admitted as rich_custom_attribute_key_admitted,
+    attributes_admitted as rich_custom_attributes_admitted,
+    canonical_attributes as rich_custom_canonical_attributes,
+    fallback_admitted as rich_custom_fallback_admitted, kind_admitted as rich_custom_kind_admitted,
+};
+pub use custom_block_registry::{RICH_CUSTOM_REGISTRY_BYTES, RichCustomBlockRegistry};
 pub use details::{
     RICH_DETAILS_KIND, RICH_DETAILS_MAX_DEPTH, RICH_DETAILS_SUMMARY_KIND, RichDetailsError,
 };
@@ -136,6 +149,15 @@ pub use footnote_v1::{
     RichFootnoteError, footnote_extension_v1,
 };
 pub use general_range_ids::allocate_general_range_paragraphs;
+pub use html_comment::{
+    RICH_HTML_COMMENT_JOIN, RICH_HTML_COMMENT_KIND, RICH_HTML_COMMENT_MAX_BYTES,
+    RichHtmlCommentError, is_valid_html_comment_text,
+};
+pub use html_comment_anchor::{
+    RICH_HTML_COMMENT_ANCHOR_FORMAT, RICH_HTML_COMMENT_ID_MAX_BYTES, RICH_HTML_COMMENT_ID_PROPERTY,
+    RICH_HTML_COMMENT_PLACEMENT_PROPERTY, RICH_HTML_COMMENT_TEXT_PROPERTY, RichHtmlCommentAnchor,
+    RichHtmlCommentPlacement,
+};
 pub use html_policy::{
     RICH_EMBED_HTML_POLICY, RichHtmlPolicy, admitted as rich_html_admitted,
     embed_attribute_admitted as rich_embed_html_attribute_admitted,

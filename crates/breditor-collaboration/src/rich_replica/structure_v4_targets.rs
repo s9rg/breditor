@@ -26,6 +26,9 @@ pub(super) fn validate(
             Err(Error::Contract("shared V4 structure command requires model 14"))
         }
     };
+    let gate = |enabled: bool, message: &'static str| {
+        if enabled { Ok(()) } else { Err(Error::Contract(message)) }
+    };
     match command {
         Command::WrapDetails(value) => {
             v4()?;
@@ -47,17 +50,13 @@ pub(super) fn validate(
             require(&value.block, "breditor/page-break")?;
         }
         Command::InsertTableOfContents(value) => {
-            if !protocol.document_title() {
-                return Err(Error::Contract("shared contents block requires model 16"));
-            }
+            gate(protocol.document_title(), "shared contents block requires model 16")?;
             if let Some(before) = &value.before {
                 kind(before)?;
             }
         }
         Command::InsertEmbed(value) => {
-            if !protocol.document_title() {
-                return Err(Error::Contract("shared embed requires model 16"));
-            }
+            gate(protocol.document_title(), "shared embed requires model 16")?;
             if let Some(parent) = &value.parent {
                 kind(parent)?;
             }
@@ -66,22 +65,36 @@ pub(super) fn validate(
             }
         }
         Command::SetEmbed(value) => {
-            if !protocol.document_title() {
-                return Err(Error::Contract("shared embed requires model 16"));
-            }
+            gate(protocol.document_title(), "shared embed requires model 16")?;
             require(&value.block, "breditor/embed")?;
         }
         Command::DeleteEmbed(value) => {
-            if !protocol.document_title() {
-                return Err(Error::Contract("shared embed requires model 16"));
-            }
+            gate(protocol.document_title(), "shared embed requires model 16")?;
             require(&value.block, "breditor/embed")?;
         }
+        Command::InsertCustomBlock(_)
+        | Command::SetCustomBlock(_)
+        | Command::DeleteCustomBlock(_) => custom_block(protocol, command, document, declared)?,
         Command::DeleteTableOfContents(value) => {
-            if !protocol.document_title() {
-                return Err(Error::Contract("shared contents block requires model 16"));
-            }
+            gate(protocol.document_title(), "shared contents block requires model 16")?;
             require(&value.block, "breditor/table-of-contents")?;
+        }
+        Command::InsertHtmlComment(value) => {
+            gate(protocol.html_comments(), "shared HTML comment requires model 16")?;
+            if let Some(parent) = &value.parent {
+                kind(parent)?;
+            }
+            if let Some(before) = &value.before {
+                kind(before)?;
+            }
+        }
+        Command::SetHtmlCommentText(value) => {
+            gate(protocol.html_comments(), "shared HTML comment requires model 16")?;
+            require(&value.block, "breditor/html-comment")?;
+        }
+        Command::DeleteHtmlComment(value) => {
+            gate(protocol.html_comments(), "shared HTML comment requires model 16")?;
+            require(&value.block, "breditor/html-comment")?;
         }
         Command::AddTableCaption(value) => {
             v4()?;
@@ -92,11 +105,37 @@ pub(super) fn validate(
             require(&value.block, "breditor/table")?;
         }
         Command::SetDocumentTitle(_) => {
-            if !protocol.document_title() {
-                return Err(Error::Contract("shared document title requires model 16"));
-            }
+            gate(protocol.document_title(), "shared document title requires model 16")?;
         }
         _ => return Ok(false),
     }
     Ok(true)
+}
+
+/// V6 slice 15: custom block commands need model 16; anchors and targets are checked like embeds.
+fn custom_block(
+    protocol: Protocol,
+    command: &Command,
+    document: &RichDocument,
+    declared: &TargetKinds,
+) -> Result<(), Error> {
+    if !protocol.document_title() {
+        return Err(Error::Contract("shared custom block requires model 16"));
+    }
+    let target = match command {
+        Command::InsertCustomBlock(value) => {
+            for anchor in [&value.parent, &value.before].into_iter().flatten() {
+                declared.kind(document, &id(anchor)?)?;
+            }
+            return Ok(());
+        }
+        Command::SetCustomBlock(value) => &value.block,
+        Command::DeleteCustomBlock(value) => &value.block,
+        _ => return Ok(()),
+    };
+    if declared.kind(document, &id(target)?)? == "breditor/custom-block" {
+        Ok(())
+    } else {
+        Err(Error::Contract("shared V4 structure target kind"))
+    }
 }

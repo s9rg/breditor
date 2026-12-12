@@ -1,6 +1,7 @@
 import {isSkipItem} from "./skip_item.js";
 import {bulletMarkers,explicitBulletMarker,isListContainer} from "./bullet_markers.js";
 import {Budget,bytes,fail,failLimit,limits} from "./budget.js";
+import {customBlockAdmitted} from "./custom_block.js";
 import {escapeAttribute as a,escapeText as t,linkPolicyOf,safeUrl,type LinkPolicyVersion} from "./safe_url.js";
 import {isContactHrefV2} from "./safe_link_href.js";
 import {nodeText,property,stringProperty,type Element,type Literal,type Node} from "./wire.js";
@@ -9,6 +10,7 @@ import {languageTagDirectionV1} from "./language_tag.js";
 import {isEmittableImageLinkHrefFor,isImageLinkHrefFor} from "./image_link_href.js";
 import {mentionUnits} from "./mention.js";
 import {rubyFormat,rubyUnits} from "./ruby.js";
+import {hasHtmlCommentAnchors,htmlCommentKind,htmlCommentMarkup,htmlCommentUnits,isHtmlCommentText} from "./html_comment.js";
 import {footnoteNoteId,footnoteRefId,footnoteUnits,hasFootnotes,type Footnote} from "./footnote.js";
 import {anchorUnits,bookmarkIdPrefix,hasBookmarkAnchor,internalLinkOf,isBookmarkName} from "./bookmark.js";
 import {emailStyle,emailTableAttributes} from "./html_email.js";
@@ -34,6 +36,16 @@ export class HtmlExport {
     readonly preparedImage?:(binding:ImportedAsset)=>string|undefined,readonly email=false,
     readonly emailDirection:"ltr"|"rtl"|"auto"="ltr"){}
   #visited=0;
+  /** XHTML (EPUB) output: comments are dropped with `html-comment` (XML comments forbid `--`). */
+  dropComments=false;
+  /** Markdown HTML-block fallback: a blank line ends the block and comments decode no references, so a
+   * comment holding one is dropped with `html-comment` (Rust `markdown_block`). */
+  markdownBlock=false;
+  /** Admitted comment data as markup, or `undefined` (reported) where it cannot stay exact. */
+  #commentMarkup(text:string):string|undefined{
+    if(this.dropComments||(this.markdownBlock&&/\n[ \t]*\n/.test(text))){this.b.loss("html-comment");return undefined;}
+    return htmlCommentMarkup(text);
+  }
   /** V6 contents blocks: every heading of the exported tree, collected only when it holds a contents block
    * (headings then carry a navigation `id`), identical to Rust `contents_headings`. */
   contents:readonly ContentsHeading[]|undefined;
@@ -56,15 +68,25 @@ export class HtmlExport {
   readonly #anchors=new Set<string>();
   inline(nodes:readonly Node[]):string{
     // V6 inline anchors: consecutive runs carrying one name are one `<span id="bm-…">`, for its first stretch only.
-    if(!hasBookmarkAnchor(nodes))return this.#noted(nodes);
+    if(!hasBookmarkAnchor(nodes))return this.#commented(nodes);
     return anchorUnits(nodes).map(unit=>{
-      if(unit.kind==="nodes")return this.#noted(unit.nodes);
-      const inner=this.#noted(unit.runs);
+      if(unit.kind==="nodes")return this.#commented(unit.nodes);
+      const inner=this.#commented(unit.runs);
       if(!this.bookmarks||!isBookmarkName(unit.name)||this.#anchors.has(unit.name))return inner;
       this.#anchors.add(unit.name);return `<span id="${bookmarkIdPrefix}${a(unit.name)}">${inner}</span>`;
     }).join("");
   }
-  #noted(nodes:readonly Node[]):string{
+  #commented(nodes:readonly Node[]):string{
+    // Rich V6 inline HTML comments: each comment's anchor run, with the comment before or after it.
+    if(hasHtmlCommentAnchors(nodes))return htmlCommentUnits(nodes,()=>this.b.loss("removed-content")).map(unit=>{
+      if(unit.kind==="nodes")return this.#notes(unit.nodes);
+      const anchor=this.#notes(unit.runs),comment=this.#commentMarkup(unit.comment.text);
+      if(comment===undefined)return anchor;
+      return unit.comment.placement===2?comment+anchor:anchor+comment;
+    }).join("");
+    return this.#notes(nodes);
+  }
+  #notes(nodes:readonly Node[]):string{
     // Opt-in footnote extension: each reference's anchor is followed by its numbered marker.
     if(!hasFootnotes(nodes))return this.#ruby(nodes);
     return footnoteUnits(nodes,()=>this.b.loss("removed-content")).map(unit=>unit.kind==="nodes"?this.#ruby(unit.nodes):this.#ruby(unit.runs)+this.marker(unit.footnote)).join("");
@@ -191,8 +213,12 @@ export class HtmlExport {
         case "breditor/page-break":return '<div style="break-after:page;page-break-after:always"></div>';
         // V6 contents block: one `<li>` per current heading up to `max-level` (entries are never stored).
         case "breditor/table-of-contents":return this.#contents(node);
+        // V6 slice 16: a block comment writes its admitted comment data back as a comment.
+        case htmlCommentKind:{const text=property(node,"comment-text");if(!isHtmlCommentText(text))fail("native-admission");return this.#commentMarkup(text)??"";}
         // V6 slice 12: links, media elements, code blocks or the sanitized snippet (Rust `embed`).
         case "breditor/embed":return this.#embed(node);
+        // V6 slice 15: the opaque custom block form, any kind (Rust `custom_block`).
+        case "breditor/custom-block":return this.#customBlock(node);
         // The default bullet cycle (disc, circle, square) as CSS where browsers stop cycling (depth 3+).
         // A rich V6 stored marker always wins over the cycle.
         case "breditor/bullet-list":{
@@ -239,6 +265,13 @@ export class HtmlExport {
     if(typeof asset!=="string"||typeof generation!=="string")return undefined;
     let raw;try{raw=this.options.exportImage?.(Object.freeze({asset,generation}));}catch{fail("asset-policy");}
     return typeof raw==="string"&&safeUrl(raw)===raw?raw:undefined;
+  }
+  /** One custom block: its kind, revision and canonical attributes as data attributes and its fallback as
+   * pre-wrapped text, byte-identical to Rust. */
+  #customBlock(node:Element):string {
+    if(!customBlockAdmitted(node.properties))fail("native-admission");
+    const kind=property(node,"custom-kind") as string,revision=property(node,"custom-revision") as number,attributes=property(node,"custom-attributes") as string,fallback=property(node,"custom-fallback");
+    return `<div class="breditor-custom-block" data-custom-kind="${a(kind)}" data-custom-revision="${revision}" data-custom-attributes="${a(attributes)}" style="white-space:pre-wrap">${typeof fallback==="string"?t(fallback):""}</div>`;
   }
   /** One embed (`data-breditor-embed` names its kind; `title` follows when stored), byte-identical to Rust. */
   #embed(node:Element):string {

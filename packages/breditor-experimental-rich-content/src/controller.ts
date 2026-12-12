@@ -9,7 +9,9 @@ import {paintSelection,render,requireRenderOptions,structuralBlockStylesV2,richT
 import {PlainTextRender} from "./plain_text_render.js";
 import {richPageBreakStyles} from "./page_break.js";
 import {contentsKey,contentsTarget,richTableOfContentsStyles} from "./table_of_contents.js";
+import {htmlCommentRemovalMessage,richHtmlCommentStyles} from "./html_comment.js";
 import {richEmbedStyles} from "./embed.js";
+import {richCustomBlockStyles} from "./custom_block.js";
 import {richBookmarkStyles} from "./bookmark.js";
 import {richLegalListStyles} from "./list_structure.js";
 import {readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,isCurrentCaretTarget} from "./selection.js";
@@ -128,7 +130,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  readonly status:HTMLParagraphElement;
  #root:HTMLElement;#options:RichEditorOptions<P>;#bookmarks=false;#ui:RichUiLocale;#model:RichModel<P>;#abort=new AbortController();#queue:Work[]=[];#busy=false;#disposed=false;#composition:Composition|undefined;
  readonly #plainText:PlainTextRender;
- #namespace:string;#footnotes=false;#footnoteNotice:string|undefined;#counter=0n;#logicalSelection=false;#vertical:{plan:AtomArrowPlan;revision:string;timer:number}|undefined;#controls:LocalControl<P>[]=[];
+ #namespace:string;#footnotes=false;#htmlComments=false;#footnoteNotice:string|undefined;#counter=0n;#logicalSelection=false;#vertical:{plan:AtomArrowPlan;revision:string;timer:number}|undefined;#controls:LocalControl<P>[]=[];
  readonly #borrowed=new Set<LocalControl<P>>();
  readonly #selectionPolicy:P;readonly #document:RichDocumentCoreEditor|undefined;
  #general=false;
@@ -158,7 +160,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   if(this.#document&&options.rangeEditing==="original")throw Error("Document selection requires native general-range browser routing");
   this.#general=!!this.#document||options.rangeEditing==="general-v1";
   if(this.#general&&options.core.supportsGeneralRanges?.()!==true)throw Error("Use a matching native general-range owner");
-  this.#root=root;this.#options=options;this.#model=this.#read();this.#namespace=`br:${crypto.randomUUID()}`;this.#footnotes=options.inlinePresentation!==undefined&&richInlinePresentationHasFootnotes(options.inlinePresentation);this.#logicalSelection=this.#logical();
+  this.#root=root;this.#options=options;this.#model=this.#read();this.#namespace=`br:${crypto.randomUUID()}`;this.#footnotes=options.inlinePresentation!==undefined&&richInlinePresentationHasFootnotes(options.inlinePresentation);this.#htmlComments=(options.core as {supportsHtmlComments?():boolean}).supportsHtmlComments?.()===true;this.#logicalSelection=this.#logical();
   requireRenderOptions(this.#model,options);
   if(this.#model.view.historyGrouping==="typing-v1"&&(options.core.supportsTypingHistory?.()!==true||!options.core.closeTypingGroup))throw Error("Use matching native natural typing history");
   for(const control of options.toolbar??defaultToolbarFor<P>())if(control.owner!==undefined&&control.owner!==options.core)throw Error("Toolbar control belongs to a different Rust owner");
@@ -176,7 +178,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.status=document.createElement("p");this.status.className="breditor-rich-status";this.status.setAttribute("role","status");ui.applyChrome(this.status);
   this.#markdownPaste=new MarkdownPasteSession(markdownPaste,{ui,anchor:this.status,notice:options.markdownPasteNotice===true,onEvent:event=>this.#options.onMarkdownPaste?.(event),report:error=>this.#report(error),signal:this.#abort.signal});
   this.#placeholder=placeholder?new RichPlaceholderPresentation(this.surface,placeholder.label):undefined;
-  const style=createRichStyleElement(document,styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richTableOfContentsStyles+richEmbedStyles+richBookmarkStyles+richLegalListStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();
+  const style=createRichStyleElement(document,styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richTableOfContentsStyles+richHtmlCommentStyles+richEmbedStyles+richCustomBlockStyles+richBookmarkStyles+richLegalListStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();
   if(layout){
    const byId=new Map(admitted.map(control=>[control.id,control] as const));
    this.#layout=arrangeRichToolbar({toolbar:this.toolbar,plan:layout,ui,signal:this.#abort.signal,focusEditor:()=>this.focus(),mount:(container,id,hook)=>{const control=byId.get(id)!,view=this.#mountControl(container,control,this.#abort.signal,hook);this.#controls.push({control,view});return view;}});
@@ -448,6 +450,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
     this.#refreshControls();this.status.textContent=this.#ui.text(this.#model.view.readOnly===true?"richStatusReadOnlyOutcome":"richStatusOutcome",{outcome,revision:this.#model.view.revision});
     // Opt-in footnotes: a local edit that removed references says so (never blocks the edit).
     if(this.#footnotes&&outcome==="content"){const message=footnoteRemovalMessage(before.root,this.#model.root,this.#ui);this.#footnoteNotice=message;if(message)this.status.textContent=message;}
+    // Rich V6 inline HTML comments: deleting an anchor deletes its comment, which is said too.
+    if(this.#htmlComments&&outcome==="content"){const message=htmlCommentRemovalMessage(before.root,this.#model.root,this.#ui);if(message)this.status.textContent=this.#footnoteNotice?`${this.#footnoteNotice} ${message}`:message;}
     if(outcome!=="unchanged")this.#options.onChange?.(this.#options.core.view(),outcome);
    }catch(error){display=false;if(!published)work.completion?.reject(error);if(first===undefined)throw error;this.#report(error);}
    finally{if(published){work.completion?.resolve();work.accepted?.(display);if(inputRuleOutcome==="refused")this.#inputRuleRefused();}}

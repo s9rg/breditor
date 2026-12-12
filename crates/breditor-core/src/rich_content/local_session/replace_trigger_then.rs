@@ -134,6 +134,7 @@ impl RichLocalSession {
             read_only: false,
             read_only_revision: None,
             restricted: None,
+            custom_blocks: self.custom_blocks.clone(),
             typing_history: None,
             probe: super::history_probe::RichHistoryProbe::default(),
         }

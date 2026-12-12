@@ -3,11 +3,12 @@ use super::{
     Budget, ImageUrls, Outcome, RichExportErrorCode, bounded, fail, limits,
     model::{Element, Literal, Node, Run, integer_in, js_string},
     policy::{
-        AnchorUnit, BOOKMARK_ID_PREFIX, FootnoteUnit, HREF, LINK_FORMAT, MentionUnit, NEW_WINDOW,
-        RUBY_FORMAT, RubyUnit, anchor_units, escape_attribute as a, escape_text as t,
-        explicit_bullet_marker, footnote_units, has_anchor, has_footnotes, has_ruby, internal_link,
-        is_bookmark_name, is_emittable_href, is_list_container, is_stored_href, language_direction,
-        mention_units, opens_new_window, ruby_units, safe_url,
+        AnchorUnit, BOOKMARK_ID_PREFIX, FootnoteUnit, HREF, HtmlCommentUnit, LINK_FORMAT,
+        MentionUnit, NEW_WINDOW, RUBY_FORMAT, RubyUnit, anchor_units, escape_attribute as a,
+        escape_text as t, explicit_bullet_marker, footnote_units, has_anchor, has_footnotes,
+        has_html_comment_anchors, has_ruby, html_comment_units, internal_link, is_bookmark_name,
+        is_emittable_href, is_list_container, is_stored_href, language_direction, mention_units,
+        opens_new_window, ruby_units, safe_url,
     },
 };
 use serde_json::Value;
@@ -53,6 +54,10 @@ pub(crate) struct HtmlWriter<'a> {
     contents: Option<Vec<ContentsHeading>>,
     /// V6 inline anchor names already written: only a name's first stretch gets its `id`.
     anchors: Vec<String>,
+    /// Markdown HTML-block fallback: a blank line would end the block, and character
+    /// references are not decoded inside comments, so a comment holding one is dropped with
+    /// `html-comment` instead of being rewritten (`markdownBlock`).
+    pub(crate) markdown_block: bool,
 }
 
 /// One heading a V6 contents block lists: level, bookmark name, block identity and plain text.
@@ -126,6 +131,7 @@ impl<'a> HtmlWriter<'a> {
             notes: Vec::new(),
             contents: None,
             anchors: Vec::new(),
+            markdown_block: false,
         }
     }
     fn visit(&mut self) -> Outcome<()> {
@@ -153,16 +159,16 @@ impl<'a> HtmlWriter<'a> {
 
     pub(crate) fn inline(&mut self, nodes: &[Node]) -> Outcome<String> {
         if !has_anchor(nodes) {
-            return self.noted(nodes);
+            return self.commented(nodes);
         }
         // V6 inline anchors: consecutive runs carrying one name are one `<span id="bm-…">`,
         // written for the name's first stretch only (ids stay unique).
         let mut out = String::new();
         for unit in anchor_units(nodes) {
             match unit {
-                AnchorUnit::Nodes(nodes) => out += &self.noted(&nodes)?,
+                AnchorUnit::Nodes(nodes) => out += &self.commented(&nodes)?,
                 AnchorUnit::Anchor { name, runs } => {
-                    let inner = self.noted(&runs)?;
+                    let inner = self.commented(&runs)?;
                     if self.bookmarks
                         && is_bookmark_name(Some(&Value::String(name.clone())))
                         && !self.anchors.contains(&name)
@@ -181,7 +187,44 @@ impl<'a> HtmlWriter<'a> {
         }
         Ok(out)
     }
-    fn noted(&mut self, nodes: &[Node]) -> Outcome<String> {
+    /// V6 inline HTML comments: each anchor run with its comment before or after it.
+    fn commented(&mut self, nodes: &[Node]) -> Outcome<String> {
+        if !has_html_comment_anchors(nodes) {
+            return self.notes(nodes);
+        }
+        let budget = &mut self.budget;
+        let units = html_comment_units(nodes, || budget.loss("removed-content"));
+        let mut out = String::new();
+        for unit in units {
+            match unit {
+                HtmlCommentUnit::Nodes(nodes) => out += &self.notes(&nodes)?,
+                HtmlCommentUnit::Comment { comment, runs } => {
+                    let anchor = self.notes(&runs)?;
+                    let Some(markup) = self.comment_markup(&comment.text) else {
+                        out += &anchor;
+                        continue;
+                    };
+                    if comment.placement == 2 {
+                        out += &markup;
+                        out += &anchor;
+                    } else {
+                        out += &anchor;
+                        out += &markup;
+                    }
+                }
+            }
+        }
+        Ok(out)
+    }
+    /// Admitted comment data as comment markup, or `None` (reported) where it cannot stay exact.
+    fn comment_markup(&mut self, text: &str) -> Option<String> {
+        if self.markdown_block && has_blank_line(text) {
+            self.budget.loss("html-comment");
+            return None;
+        }
+        Some(format!("<!--{text}-->"))
+    }
+    fn notes(&mut self, nodes: &[Node]) -> Outcome<String> {
         if !has_footnotes(nodes) {
             return self.ruby(nodes);
         }
@@ -553,8 +596,19 @@ impl<'a> HtmlWriter<'a> {
             }
             // V6: a contents block lists the current headings up to its `max-level`.
             "breditor/table-of-contents" => self.contents(node)?,
+            // V6 slice 16: a block comment writes its admitted comment data back as a comment.
+            "breditor/html-comment" => match node.property("comment-text") {
+                Some(Value::String(text))
+                    if crate::rich_content::is_valid_html_comment_text(text) =>
+                {
+                    self.comment_markup(text).unwrap_or_default()
+                }
+                _ => return fail(RichExportErrorCode::NativeAdmission),
+            },
             // V6 slice 12: links, media elements, code blocks or the sanitized snippet.
             "breditor/embed" => self.embed(node)?,
+            // V6 slice 15: the opaque custom block value, with its fallback as visible text.
+            "breditor/custom-block" => Self::custom_block(node)?,
             "breditor/bullet-list" => {
                 // A stored V6 marker always wins; otherwise the derived depth cycle.
                 let stored = node.property("bullet-style");
@@ -660,6 +714,25 @@ impl<'a> HtmlWriter<'a> {
         let generation = node.property(&format!("{prefix}asset-generation"))?.as_str()?;
         images(asset, generation)
             .filter(|url| crate::rich_content::RichLinkPolicy::SafeLinkV1.admits_new(url))
+    }
+    /// One custom block (V6 slice 15): kind, revision and canonical attributes as data
+    /// attributes, the fallback as pre-wrapped text, byte-identical to TypeScript.
+    fn custom_block(node: &Element) -> Outcome<String> {
+        let string = |name: &str| node.property(name).and_then(Value::as_str);
+        let (Some(kind), Some(revision), Some(attributes)) = (
+            string("custom-kind"),
+            integer_in(node.property("custom-revision"), 1, 65_535),
+            string("custom-attributes"),
+        ) else {
+            return fail(RichExportErrorCode::NativeAdmission);
+        };
+        let fallback = string("custom-fallback").unwrap_or_default();
+        Ok(format!(
+            "<div class=\"breditor-custom-block\" data-custom-kind=\"{}\" data-custom-revision=\"{revision}\" data-custom-attributes=\"{}\" style=\"white-space:pre-wrap\">{}</div>",
+            a(kind)?,
+            a(attributes)?,
+            t(fallback)?
+        ))
     }
     /// One embed (`data-breditor-embed` names its kind; `title` follows when stored).
     #[allow(clippy::too_many_lines)] // One arm per closed kind, in `#embed` order.
@@ -1068,4 +1141,13 @@ pub(crate) fn is_skip_item(node: &Element) -> bool {
     node.is("breditor/list-item")
         && matches!(node.children.as_slice(), [Node::Element(only)]
             if only.is("breditor/bullet-list") || only.is("breditor/ordered-list"))
+}
+
+/// `/\n[ \t]*\n/`: a line holding only spaces and tabs (it ends a Markdown HTML block).
+fn has_blank_line(text: &str) -> bool {
+    let lines: Vec<&str> = text.split('\n').collect();
+    lines.len() > 2
+        && lines[1..lines.len() - 1]
+            .iter()
+            .any(|line| line.trim_start_matches([' ', '\t']).is_empty())
 }

@@ -1,8 +1,9 @@
 import {Budget,fail,limits} from "./budget.js";
 import {asciiLowercase,attribute,htmlTree,isElement,plainText,type HtmlElement,type HtmlNode} from "./html_tree.js";
 import {declarations,initialStyle,styleFor,tableStructure,type StyleState} from "./html_style.js";
-import {append,element,nodeText,rootJson,type Element,type Node,type Text} from "./wire.js";
+import {append,element,nodeText,rootJson,type Element,type Literal,type Node,type Text} from "./wire.js";
 import type {ImportedAsset,InterchangeOptions,MediaSource} from "./types.js";
+import {customBlockAdmitted} from "./custom_block.js";
 import {embedFieldsAdmitted,embedIframeUrlAdmitted,recognizeEmbedProviderUrl,serializeEmbedHtml,type EmbedFields,type EmbedHtmlAdapter} from "./embed.js";
 import {importTable,pixels} from "./html_table.js";
 import {Stylesheets,type CascadedStyle} from "./html_stylesheet.js";
@@ -13,6 +14,7 @@ import {linkPolicyOf} from "./safe_url.js";
 import {mentionFormat,mentionFromSpan,inlineMathFormat,inlineMathFromSpan,inlineMathLiteral,isInlineMathSource} from "./mention.js";
 import {isRubyAnnotation,rubyFormat,rubyLiteral} from "./ruby.js";
 import {footnoteFormat,footnoteLiteral,isFootnoteText,lastGraphemeLength} from "./footnote.js";
+import {firstGraphemeLength,htmlCommentAnchorFormat,htmlCommentAnchorLiteral,htmlCommentAnchorOf,htmlCommentJoin,isHtmlCommentText} from "./html_comment.js";
 import {anchorName,bookmarkAnchorFormat,bookmarkAnchorLiteral,bookmarkProperty,internalLinkFormat} from "./bookmark.js";
 import {unwrapEmailPresentation} from "./html_email_import.js";
 import {bulletMarker,bulletMarkerKeyword,bulletMarkers} from "./bullet_markers.js";
@@ -64,7 +66,7 @@ const htmlNodeAdapter:EmbedHtmlAdapter<HtmlNode>={
 /** Target-owner capabilities read once by the adapter; they select conversion, never admission. */
 export interface ImportCapabilities {readonly listNumbering:boolean;
   /** Rich V6 list markers: `decimal-leading-zero`, a stored bullet marker and explicit item ordinals. */
-  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`). */readonly inlineBookmarks?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
+  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;/** Rich V6 custom blocks (`supportsCustomBlocks`). */readonly customBlocks?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`). */readonly inlineBookmarks?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
 /** Rich V4 native text-language format (Rust `text_language.rs`). */
 export const textLanguageFormat="breditor/text-language",textLanguageTag="breditor/language-tag";
 /** Rich V6 explicit run direction (Rust `text_direction.rs`): 1 ltr, 2 rtl. */
@@ -186,6 +188,45 @@ export class HtmlConversion {
     last.text=last.text.slice(0,-length);if(!last.text)output.pop();
     this.b.node();output.push({kind:"text",text:anchor,formats:[...last.formats,footnoteLiteral({id:`fn-${this.b.id()}`,text:value})].sort((a,c)=>a.type<c.type?-1:a.type>c.type?1:0)});
   }
+  /** V6 slice 16: comments seen in a text block before any text, anchored before its first grapheme. */
+  #leadingComments=new WeakMap<Node[],string[]>();
+  /** The admitted data of one parsed comment node, or `undefined` (reported) when the law refuses it. */
+  #commentData(node:HtmlNode):string|undefined{
+    const data=(node as unknown as {data:string}).data;
+    // Clipboard plumbing, not authored content: CF_HTML fragment markers and Office conditional comments.
+    if(/^\s*(?:StartFragment|EndFragment)\s*$/i.test(data)||/^\[if\b|^\[endif\]|<!\[endif\]$/i.test(data))return undefined;
+    if(isHtmlCommentText(data))return data;
+    this.b.loss("removed-content");return undefined;
+  }
+  /** Rich V6 inline comment: after the grapheme before it, joined with a comment already there; before the
+   * first grapheme when no text precedes it in this block. */
+  #attachComment(output:Node[],data:string):void {
+    const last=output.at(-1);
+    if(last?.kind!=="text"||!last.text){const pending=this.#leadingComments.get(output)??[];pending.push(data);this.#leadingComments.set(output,pending);return;}
+    const length=lastGraphemeLength(last.text),existing=last.formats.find(f=>f.type===htmlCommentAnchorFormat);
+    const current=existing?htmlCommentAnchorOf(existing):undefined;
+    if(existing&&last.text.length===length&&current?.placement===1){
+      const joined=current.text+htmlCommentJoin+data;
+      if(!isHtmlCommentText(joined)){this.b.loss("removed-content");return;}
+      last.formats=last.formats.map(f=>f===existing?htmlCommentAnchorLiteral({...current,text:joined}):f);return;
+    }
+    if(existing){this.b.loss("removed-content");return;}
+    const anchor=last.text.slice(-length);last.text=last.text.slice(0,-length);if(!last.text)output.pop();
+    this.b.node();output.push({kind:"text",text:anchor,formats:sortFormats([...last.formats,htmlCommentAnchorLiteral({id:`hc-${this.b.id()}`,placement:1,text:data})])});
+  }
+  /** Anchor this block's leading comments before the first grapheme of the text just appended. */
+  #anchorLeadingComments(output:Node[]):void {
+    const pending=this.#leadingComments.get(output),last=output.at(-1);
+    if(!pending||last?.kind!=="text"||!last.text)return;
+    this.#leadingComments.delete(output);
+    const data=pending.join(htmlCommentJoin);
+    if(!isHtmlCommentText(data)||last.formats.some(f=>f.type===htmlCommentAnchorFormat)){this.b.loss("removed-content");return;}
+    const length=firstGraphemeLength(last.text),head=last.text.slice(0,length);
+    output.splice(output.length-1,0,{kind:"text",text:head,formats:sortFormats([...last.formats,htmlCommentAnchorLiteral({id:`hc-${this.b.id()}`,placement:2,text:data})])});
+    this.b.node();last.text=last.text.slice(length);if(!last.text)output.pop();
+  }
+  /** A block that ended with leading comments and no text keeps none of them (reported). */
+  #dropLeadingComments(output:Node[]):void {if(this.#leadingComments.delete(output))this.b.loss("removed-content");}
   /** The source is Notion's clipboard HTML, whose to-dos are `[ ]`/`[x]` bullet prefixes. */
   notionClipboard=false;
   constructor(readonly b:Budget,readonly options:InterchangeOptions,readonly sheets:Stylesheets,readonly capabilities:ImportCapabilities={listNumbering:false},
@@ -340,13 +381,19 @@ export class HtmlConversion {
     if(state.whiteSpace!=="pre"&&(!output.length||output.at(-1)?.kind==="element"||output.at(-1)?.kind==="text"&&/[ \n]$/.test((output.at(-1) as Text).text)))value=value.replace(/^ +/,"");
     if(!value)return;
     append(this.b,output,value,[...state.formats.values()]);
+    if(this.capabilities.htmlComments)this.#anchorLeadingComments(output);
     const last=output.at(-1);if(last?.kind==="text"){if(state.whiteSpace==="pre")this.#preservedEnd.add(last);else this.#preservedEnd.delete(last);}
   }
   inline(nodes:readonly HtmlNode[],state:StyleState):Node[] {
     const output:Node[]=[],syntheticBreaks=new Set<Text>();
     const walk=(items:readonly HtmlNode[],parent:StyleState)=>{
       for(const node of items){
-        if(!isElement(node)){if(node.nodeName==="#text")this.#inlineText(output,plainText(node).slice(this.#glyphs.get(node)??0),parent);continue;}
+        if(!isElement(node)){
+          if(node.nodeName==="#text")this.#inlineText(output,plainText(node).slice(this.#glyphs.get(node)??0),parent);
+          // Rich V6: a comment inside text is kept on its anchor grapheme.
+          else if(node.nodeName==="#comment"&&this.capabilities.htmlComments){const data=this.#commentData(node);if(data!==undefined)this.#attachComment(output,data);}
+          continue;
+        }
         if(!this.#safe(node)||this.#markers.has(node)||this.#checkboxes.has(node)||this.#paragraphMark(node)||node===this.interchangeNewline||this.#noteContainers.has(node))continue;
         // Opt-in footnote extension: a reference marker attaches its note to the preceding grapheme.
         const noteRef=this.#noteRef(node);if(noteRef!==undefined){this.#attachNote(output,noteRef);continue;}
@@ -396,6 +443,7 @@ export class HtmlConversion {
       }
     };
     walk(nodes,state);
+    this.#dropLeadingComments(output);
     // A line break added after an author-CSS block that ends the text separates nothing.
     const last=output.at(-1);
     if(last?.kind==="text"&&syntheticBreaks.has(last)&&last.text.endsWith("\n")){last.text=last.text.slice(0,-1);if(!last.text)output.pop();}
@@ -464,6 +512,10 @@ export class HtmlConversion {
     const blank=(n:HtmlNode)=>!isElement(n)&&!plainText(n).trim();
     for(let i=0;i<nodes.length;i++){
       const node=nodes[i]!;
+      // Rich V6: a comment with no text before it in this flow position is a block comment.
+      if(node.nodeName==="#comment"&&this.capabilities.htmlComments&&pending.every(blank)){
+        pending=[];const data=this.#commentData(node);if(data!==undefined)output.push(element(this.b,"html-comment",[],{"breditor/comment-text":data}));continue;
+      }
       if(!isElement(node)){pending.push(node);continue;}
       if(this.#noteContainers.has(node)||this.#checkboxes.has(node))continue;
       // Notion page DOM: consecutive to-do blocks with checkbox evidence are one task list. Every other
@@ -483,6 +535,8 @@ export class HtmlConversion {
         output.push(element(this.b,"table-of-contents",[],level===undefined?{}:{"breditor/max-level":level}));continue;
       }
       // V6 slice 12: our exported embeds, provider/https iframes and host-resolved video/audio.
+      // V6 slice 15: our exported custom block form, any kind, under the opaque law.
+      if(this.capabilities.customBlocks===true&&!this.#hidden(node)){const custom=this.#customBlock(node);if(custom){flush();output.push(custom);continue;}}
       if(this.capabilities.embeds===true&&!this.#hidden(node)){const embed=this.#embed(node);if(embed!==undefined){flush();if(embed)output.push(embed);continue;}}
       // V4: Google Docs' hidden `<hr style="page-break-before:always;display:none">` and our own
       // `<div style="break-after:page"></div>` are page-break carriers: each is exactly one page break.
@@ -631,6 +685,16 @@ export class HtmlConversion {
     }
     const body=[...lead,...this.flow(rest,next,insideTable)];this.#detailsDepth--;
     return [element(this.b,"details",[element(this.b,"details-summary",runs),...(body.length?body:[element(this.b,"paragraph")])],attribute(node,"open")!==undefined?{"breditor/details-open":true}:{})];
+  }
+  /** The custom block a `div.breditor-custom-block` carries, or undefined (ordinary conversion continues) when it is
+   * not exactly the exported form or its value breaks the opaque law. The text content is the fallback. */
+  #customBlock(node:HtmlElement):Element|undefined {
+    if(node.tagName!=="div"||!(attribute(node,"class")??"").split(/[\t\n\f\r ]+/).includes("breditor-custom-block"))return undefined;
+    const kind=attribute(node,"data-custom-kind"),revision=attribute(node,"data-custom-revision"),attributes=attribute(node,"data-custom-attributes");
+    if(kind===undefined||revision===undefined||attributes===undefined||!/^[1-9][0-9]{0,4}$/.test(revision))return undefined;
+    const fallback=plainText(node).replace(/\r\n?/g,"\n");
+    const properties:Record<string,string|number>={"breditor/custom-kind":kind,"breditor/custom-revision":Number(revision),"breditor/custom-attributes":attributes,...(fallback!==""?{"breditor/custom-fallback":fallback}:{})};
+    return customBlockAdmitted(properties)?element(this.b,"custom-block",[],properties):undefined;
   }
   /** The embed `node` carries: an element, `null` when it is an embed that is dropped (reported), or undefined
    * when it is not one (ordinary conversion continues). Every field set is checked against the value law. */
@@ -1060,3 +1124,5 @@ export function importHtmlTree(sourceNodes:HtmlNode[],b:Budget,options:Interchan
   const inline=!sourceNodes.some(containsBlock)&&body.length===1&&body[0]!.type==="breditor/paragraph"&&Object.keys(body[0]!.properties).every(k=>k==="breditor/block-id")&&body[0]!.children.length>0&&body[0]!.children.every(n=>n.kind==="text");
   return{root:rootJson(b,body),kind:inline?"text":"flow"};
 }
+
+function sortFormats(formats:Literal[]):Literal[]{return formats.sort((a,c)=>a.type<c.type?-1:a.type>c.type?1:0);}

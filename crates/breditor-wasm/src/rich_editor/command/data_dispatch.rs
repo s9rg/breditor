@@ -163,9 +163,15 @@ fn candidate_v4(
         CommandTag::InsertEmbed => super::embed::insert(owner, observation, input),
         CommandTag::SetEmbed => super::embed::set(owner, observation, input),
         CommandTag::DeleteEmbed => super::embed::delete(owner, observation, input),
+        CommandTag::InsertCustomBlock => super::custom_block::insert(owner, observation, input),
+        CommandTag::SetCustomBlock => super::custom_block::set(owner, observation, input),
+        CommandTag::DeleteCustomBlock => super::custom_block::delete(owner, observation, input),
         CommandTag::DeleteTableOfContents => {
             super::table_of_contents::delete(owner, observation, input)
         }
+        CommandTag::InsertHtmlComment => super::html_comment::insert(owner, observation, input),
+        CommandTag::SetHtmlCommentText => super::html_comment::set(owner, observation, input),
+        CommandTag::DeleteHtmlComment => super::html_comment::delete(owner, observation, input),
         CommandTag::SetBookmark => super::bookmark::set(owner, observation, input),
         CommandTag::RenameBookmark => super::bookmark::rename(owner, observation, input),
         _ => Err(super::invalid()),

@@ -1,3 +1,4 @@
+import type {RichCustomBlockManifest} from "./custom_block.js";
 import type {RichCommand} from "./commands.js";
 import type {RichWritingToolsRead} from "./writing_tools_types.js";
 export type {RichWritingToolsRead,RichWritingCounts,RichWritingHeading} from "./writing_tools_types.js";
@@ -244,10 +245,21 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   supportsPageBreaks?():boolean;
   /** Rich V6 slice 11: the root-level contents block (`insertTableOfContents`). */
   supportsTableOfContents?():boolean;
+  /** Rich V6 slice 16: block HTML comments (`insertHtmlComment`, `setHtmlCommentText`, `deleteHtmlComment`) and inline ones. */
+  supportsHtmlComments?():boolean;
   /** Rich V6 slice 12: embeds (`insertEmbed`, `setEmbed`, `deleteEmbed`). */
   supportsEmbeds?():boolean;
   /** Rich V6 slice 12c: inline math authoring (`insertInlineMath`). */
   supportsInlineMath?():boolean;
+  /** Rich V6 slice 15: custom blocks (`insertCustomBlock`, `setCustomBlock`, `deleteCustomBlock`). */
+  supportsCustomBlocks?():boolean;
+  /** Install (`registryJson`) or clear (`null`) the host custom block registry and return its resolved manifest.
+   * It gates authoring only; blocks of other kinds are kept and deletable. Toolbars read the manifest when made. */
+  setCustomBlockRegistry?(registryJson:string|null):RichCustomBlockManifest;
+  /** The manifest of the installed registry (empty when none). */
+  customBlockManifest?():RichCustomBlockManifest;
+  /** The stored value of custom block `block`. */
+  customBlock?(block:string):{readonly kind:string;readonly revision:number;readonly attributes:Readonly<Record<string,unknown>>;readonly fallback?:string};
   /** Rich V4 bookmarks and internal links (`setBookmark`, `renameBookmark`); an older owner may omit it. */
   supportsBookmarks?():boolean;
   /** Rich V4: exact bookmark/internal-link inventory, including dangling links, of the current snapshot. */

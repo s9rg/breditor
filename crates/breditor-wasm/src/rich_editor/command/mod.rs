@@ -11,6 +11,7 @@ mod change_selection_layout;
 mod clear_table_cells;
 mod clipboard_ids;
 mod command_group;
+mod custom_block;
 mod data_dispatch;
 mod delete_atom;
 mod delete_horizontal_rule;
@@ -29,6 +30,7 @@ mod embed;
 mod exit_code_block;
 mod exit_task_item;
 mod flow_direction;
+mod html_comment;
 mod indent_list_items;
 mod indent_task_items;
 mod input_plan;
@@ -208,9 +210,15 @@ enum CommandTag {
     DeletePageBreak,
     InsertTableOfContents,
     DeleteTableOfContents,
+    InsertHtmlComment,
+    SetHtmlCommentText,
+    DeleteHtmlComment,
     InsertEmbed,
     SetEmbed,
     DeleteEmbed,
+    InsertCustomBlock,
+    SetCustomBlock,
+    DeleteCustomBlock,
     SetBookmark,
     RenameBookmark,
     OutdentListItems,

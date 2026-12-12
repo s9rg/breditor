@@ -65,10 +65,12 @@ mod set_block_layout;
 mod set_bookmark;
 mod set_code_block;
 mod set_code_language;
+mod set_custom_block;
 mod set_details_open;
 mod set_document_title;
 mod set_embed;
 mod set_heading;
+mod set_html_comment_text;
 mod set_image_alt;
 mod set_image_caption;
 mod set_image_link;
@@ -146,10 +148,12 @@ pub use set_block_layout::SetBlockLayout;
 pub use set_bookmark::SetBookmark;
 pub use set_code_block::{CodeFormatPolicy, SetCodeBlock};
 pub use set_code_language::SetCodeLanguage;
+pub use set_custom_block::SetCustomBlock;
 pub use set_details_open::SetDetailsOpen;
 pub use set_document_title::SetDocumentTitle;
 pub use set_embed::SetEmbed;
 pub use set_heading::SetHeading;
+pub use set_html_comment_text::SetHtmlCommentText;
 pub use set_image_alt::SetImageAlt;
 pub use set_image_caption::SetImageCaption;
 pub use set_image_link::SetImageLink;
@@ -199,8 +203,12 @@ pub enum RichAction {
     SetCodeBlock(SetCodeBlock),
     /// Change an existing code block's inert optional language token.
     SetCodeLanguage(SetCodeLanguage),
+    /// Rich V6 slice 16: replace one block HTML comment's comment data.
+    SetHtmlCommentText(SetHtmlCommentText),
     /// Replace an existing V6 embed's stored fields.
     SetEmbed(SetEmbed),
+    /// Replace one custom block's value (V6 slice 15).
+    SetCustomBlock(SetCustomBlock),
     /// Set explicit task completion without changing its retained rich body.
     SetTaskChecked(SetTaskChecked),
     /// Wrap a rich sibling range in one explicitly identified blockquote.
@@ -368,7 +376,9 @@ impl RichAction {
             Self::SetCodeBlock(action) => action.apply(context, document),
             Self::SetBlockLayout(action) => action.apply(context, document),
             Self::SetCodeLanguage(action) => action.apply(context, document),
+            Self::SetHtmlCommentText(action) => action.apply(context, document),
             Self::SetEmbed(action) => action.apply(context, document),
+            Self::SetCustomBlock(action) => action.apply(context, document),
             Self::SetTaskChecked(action) => action.apply(context, document),
             Self::WrapBlockquote(action) => action.apply(context, document),
             Self::UnwrapBlockquote(action) => action.apply(context, document),
@@ -512,6 +522,9 @@ pub enum RichActionError {
     /// Typed V6 per-run text-direction profile or value admission failed.
     #[error(transparent)]
     TextDirection(#[from] super::RichTextDirectionError),
+    /// Typed V6 HTML comment profile, target or comment data admission failed.
+    #[error(transparent)]
+    HtmlComment(#[from] super::RichHtmlCommentError),
     /// Typed V6 contents-block profile, target, placement or level admission failed.
     #[error(transparent)]
     TableOfContents(#[from] super::RichTableOfContentsError),
@@ -524,6 +537,9 @@ pub enum RichActionError {
     /// V6 inline math profile, target or source admission failed.
     #[error(transparent)]
     InlineMath(#[from] super::RichInlineMathError),
+    /// Rich V6 slice 15 custom block refusal.
+    #[error(transparent)]
+    CustomBlock(#[from] super::RichCustomBlockError),
     /// The operation requires an existing code block rather than arbitrary prose/flow.
     #[error("rich code action requires a code block")]
     CodeTarget,

@@ -1861,6 +1861,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - resolveTableGeometry
 - staticCodeHighlightingStyles
 - staticFootnoteFormatV1
+- staticHtmlCommentAnchorFormatV6
 - staticImageUrl
 - staticInlineCatalogV1
 - staticInlineCatalogV4
@@ -5998,6 +5999,26 @@ type RichCommand = {
     };
 }
  | {
+    kind: "insertHtmlComment";
+    data: {
+        position: FlowPosition;
+        block: string;
+        text: string;
+    };
+} | {
+    kind: "setHtmlCommentText";
+    data: {
+        block: string;
+        text: string;
+    };
+} | {
+    kind: "deleteHtmlComment";
+    data: {
+        block: string;
+        paragraph: string;
+    };
+}
+ | {
     kind: "insertEmbed";
     data: {
         position: FlowPosition;
@@ -6012,6 +6033,28 @@ type RichCommand = {
     };
 } | {
     kind: "deleteEmbed";
+    data: {
+        block: string;
+        paragraph: string;
+    };
+} | {
+    kind: "insertCustomBlock";
+    data: {
+        position: FlowPosition;
+        block: string;
+        kind: string;
+        attributes: Readonly<Record<string, unknown>>;
+        fallback?: string;
+    };
+} | {
+    kind: "setCustomBlock";
+    data: {
+        block: string;
+        attributes: Readonly<Record<string, unknown>>;
+        fallback?: string;
+    };
+} | {
+    kind: "deleteCustomBlock";
     data: {
         block: string;
         paragraph: string;
@@ -6638,8 +6681,18 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsTableCaptions?(): boolean;
     supportsPageBreaks?(): boolean;
     supportsTableOfContents?(): boolean;
+    supportsHtmlComments?(): boolean;
     supportsEmbeds?(): boolean;
     supportsInlineMath?(): boolean;
+    supportsCustomBlocks?(): boolean;
+    setCustomBlockRegistry?(registryJson: string | null): RichCustomBlockManifest;
+    customBlockManifest?(): RichCustomBlockManifest;
+    customBlock?(block: string): {
+        readonly kind: string;
+        readonly revision: number;
+        readonly attributes: Readonly<Record<string, unknown>>;
+        readonly fallback?: string;
+    };
     supportsBookmarks?(): boolean;
     bookmarkIndex?(): import("<package>").RichBookmarkIndex;
     selectionCoverage?(scope?: "selection" | "document"): RichSelectionCoverageRead;
@@ -9006,6 +9059,9 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly embedMermaid: string;
     readonly embedHtml: string;
     readonly embedUnavailable: string;
+    readonly customBlockGeneric: string;
+    readonly customBlockUnavailable: string;
+    readonly htmlCommentLabel: string;
     readonly documentTitleRole: string;
     readonly pagedViewLabel: string;
     readonly pagedZoomOut: string;
@@ -9025,7 +9081,11 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly atomSelectedRule: string;
     readonly atomSelectedPageBreak: string;
     readonly atomSelectedTableOfContents: string;
+    readonly atomSelectedHtmlComment: string;
+    readonly htmlCommentDeleted: string;
+    readonly htmlCommentsDeleted: string;
     readonly atomSelectedEmbed: string;
+    readonly atomSelectedCustomBlock: string;
     readonly atomSelectedTable: string;
     readonly footnoteSelected: string;
     readonly footnoteDeleted: string;
@@ -10439,6 +10499,18 @@ type SharedCommand = Op<"paste_flow_at_text", {
     block: string;
     paragraph: string | null;
 }>
+ | Op<"insert_html_comment", {
+    block: string;
+    parent: string | null;
+    before: string | null;
+    text: string;
+}> | Op<"set_html_comment_text", {
+    block: string;
+    text: string;
+}> | Op<"delete_html_comment", {
+    block: string;
+    paragraph: string | null;
+}>
  | Op<"insert_embed", Position & {
     block: string;
     fields: Readonly<Record<string, string | number | boolean>>;
@@ -10446,6 +10518,19 @@ type SharedCommand = Op<"paste_flow_at_text", {
     block: string;
     fields: Readonly<Record<string, string | number | boolean>>;
 }> | Op<"delete_embed", {
+    block: string;
+    paragraph: string | null;
+}> | Op<"insert_custom_block", Position & {
+    block: string;
+    kind: string;
+    revision: number;
+    attributes: Readonly<Record<string, unknown>>;
+    fallback?: string;
+}> | Op<"set_custom_block", {
+    block: string;
+    attributes: Readonly<Record<string, unknown>>;
+    fallback?: string;
+}> | Op<"delete_custom_block", {
     block: string;
     paragraph: string | null;
 }> | Op<"add_table_caption", {
@@ -15778,6 +15863,9 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsPageBreaks(): boolean;
     wrapDetails(first: string, last: string, wrapper: string, summary: string, revision?: string): boolean;
     unwrapDetails(wrapper: string, revision?: string): boolean;
+    supportsHtmlComments(): boolean;
+    insertHtmlComment(block: string, parent: string | null, before: string | null, text: string, revision?: string): boolean;
+    setHtmlCommentText(block: string, text: string, revision?: string): boolean;
     supportsTableOfContents(): boolean;
     insertTableOfContents(block: string, before: string | null, maxLevel?: number, revision?: string): boolean;
     supportsEmbeds(): boolean;
@@ -15787,6 +15875,12 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     }>, source: string, revision?: string): boolean;
     insertEmbed(block: string, parent: string | null, before: string | null, fields: Readonly<Record<string, string | number | boolean>>, revision?: string): boolean;
     setEmbed(block: string, fields: Readonly<Record<string, string | number | boolean>>, revision?: string): boolean;
+    supportsCustomBlocks(): boolean;
+    setCustomBlockRegistry(registryJson: string | null): RichCustomBlockManifest;
+    customBlockManifest(): RichCustomBlockManifest;
+    insertCustomBlock(block: string, parent: string | null, before: string | null, kind: string, attributes: Readonly<Record<string, unknown>>, fallback?: string, revision?: string): boolean;
+    setCustomBlock(block: string, attributes: Readonly<Record<string, unknown>>, fallback?: string, revision?: string): boolean;
+    deleteCustomBlock(block: string, paragraph: string | null, revision?: string): boolean;
     insertPageBreak(block: string, before: string | null, revision?: string): boolean;
     deletePageBreak(block: string, paragraph: string | null, revision?: string): boolean;
     addTableCaption(table: string, caption: string, revision?: string): boolean;
@@ -16990,7 +17084,10 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     mention_kind_version?(): string;
     document_title_version?(): string;
     table_of_contents_version?(): string;
+    html_comment_version?(): string;
     embed_version?(): string;
+    custom_block_version?(): string;
+    set_custom_block_registry?(registryJson: string | undefined): string;
     skip_item_version?(): string;
     editable_range_version?(): string;
     inline_bookmark_version?(): string;
@@ -21517,6 +21614,12 @@ const staticCodeHighlightingStyles: string;
 const staticFootnoteFormatV1: BrowserProfileFormatDescriptor;
 ```
 
+### staticHtmlCommentAnchorFormatV6
+
+```ts
+const staticHtmlCommentAnchorFormatV6: BrowserProfileFormatDescriptor;
+```
+
 ### staticImageUrl
 
 ```ts
@@ -21703,6 +21806,15 @@ type AssetStatus = "pending" | "failed" | "cancelled" | "uploaded";
 
 ```ts
 type AstNode = TextNode | ElementNode;
+```
+
+### AttributeBase
+
+```ts
+interface AttributeBase {
+    readonly required: boolean;
+    readonly label?: string;
+}
 ```
 
 ### AutomaticRolloverThresholds
@@ -25335,6 +25447,75 @@ type RichCoverageDomain = {
 };
 ```
 
+### RichCustomAttributeSpec
+
+```ts
+type RichCustomAttributeSpec = (AttributeBase & {
+    readonly type: "string";
+    readonly maxBytes: number;
+    readonly multiline: boolean;
+}) | (AttributeBase & {
+    readonly type: "integer";
+    readonly minimum: number;
+    readonly maximum: number;
+}) | (AttributeBase & {
+    readonly type: "boolean";
+}) | (AttributeBase & {
+    readonly type: "enum";
+    readonly values: readonly string[];
+    readonly allowedBy?: string;
+});
+```
+
+### RichCustomAttributeValue
+
+```ts
+type RichCustomAttributeValue = null | boolean | number | string | readonly RichCustomAttributeValue[] | {
+    readonly [key: string]: RichCustomAttributeValue;
+};
+```
+
+### RichCustomAttributes
+
+```ts
+type RichCustomAttributes = Readonly<Record<string, RichCustomAttributeValue>>;
+```
+
+### RichCustomBlockManifest
+
+```ts
+type RichCustomBlockManifest = readonly RichCustomBlockManifestEntry[];
+```
+
+### RichCustomBlockManifestEntry
+
+```ts
+interface RichCustomBlockManifestEntry {
+    readonly kind: string;
+    readonly revision: number;
+    readonly label: string;
+    readonly attributes: Readonly<Record<string, RichCustomAttributeSpec>>;
+    readonly options: Readonly<Record<string, boolean | number | string | readonly string[]>>;
+}
+```
+
+### RichCustomBlockRenderer
+
+```ts
+type RichCustomBlockRenderer = (value: RichCustomBlockValue, target: HTMLElement) => boolean | void | Promise<boolean | void>;
+```
+
+### RichCustomBlockValue
+
+```ts
+interface RichCustomBlockValue {
+    readonly kind: string;
+    readonly revision: number;
+    readonly attributes: RichCustomAttributes;
+    readonly fallback?: string;
+}
+```
+
 ### RichDocumentEditorOptions
 
 ```ts
@@ -25488,6 +25669,7 @@ interface RichEmbedHost {
     readonly mermaid?: (source: string, target: HTMLElement) => boolean | void | Promise<boolean | void>;
     readonly inlineMath?: (source: string, target: HTMLElement) => boolean | void | Promise<boolean | void>;
     readonly html?: boolean;
+    readonly customBlocks?: Readonly<Record<string, RichCustomBlockRenderer>>;
 }
 ```
 
@@ -26417,7 +26599,7 @@ type RichTriggerCompositeCommand = Extract<RichCommand, {
 ### RichTriggerCompositeKind
 
 ```ts
-type RichTriggerCompositeKind = "setHeading" | "setCodeBlock" | "wrapList" | "setListKind" | "wrapTaskList" | "wrapBlockquote" | "wrapDetails" | "insertHorizontalRule" | "insertTable" | "insertBlocks" | "insertPageBreak" | "insertTableOfContents" | "insertEmbed";
+type RichTriggerCompositeKind = "setHeading" | "setCodeBlock" | "wrapList" | "setListKind" | "wrapTaskList" | "wrapBlockquote" | "wrapDetails" | "insertHorizontalRule" | "insertTable" | "insertBlocks" | "insertPageBreak" | "insertTableOfContents" | "insertHtmlComment" | "insertEmbed";
 ```
 
 ### RichTypographyOptions
@@ -26869,7 +27051,9 @@ type SharedProtocolBinding = {
     documentTitleVersion?: never;
     tableOfContentsVersion?: never;
     embedVersion?: never;
+    customBlockVersion?: never;
     skipItemVersion?: never;
+    htmlCommentVersion?: never;
     editableRangeVersion?: never;
     inlineBookmarkVersion?: never;
     textDirectionVersion?: never;
@@ -26887,7 +27071,9 @@ type SharedProtocolBinding = {
     documentTitleVersion: 1;
     tableOfContentsVersion: 1;
     embedVersion: 1;
+    customBlockVersion: 1;
     skipItemVersion: 1;
+    htmlCommentVersion: 1;
     editableRangeVersion: 1;
     inlineBookmarkVersion: 1;
     textDirectionVersion: 1;

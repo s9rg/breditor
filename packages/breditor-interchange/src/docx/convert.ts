@@ -22,7 +22,7 @@ import type {ContentsCollector} from "./contents.js";
 
 /** Reused interchange codes plus DOCX-specific ones (`image-format`, `mention-entity`, and
  * `contents-entry` when an opt-in contents list's cached entry differs from what Word regenerates). */
-export type DocxLossCode="unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-format"|"block-structure"|"table-geometry"|"list-numbering"|"mention-entity"|"removed-content"|"contents-entry";
+export type DocxLossCode="unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-format"|"block-structure"|"table-geometry"|"list-numbering"|"mention-entity"|"removed-content"|"contents-entry"|"html-comment";
 export interface DocxLoss {readonly code:DocxLossCode;readonly count:number;readonly effect:"loss"}
 export interface DocxImageBinding {readonly asset:string;readonly generation:string}
 export const docxLimits=Object.freeze({
@@ -207,6 +207,8 @@ export class DocxWriter {
         // Rich V6 explicit run direction: `w:rtl` (1 writes it explicitly off).
         case "breditor/text-direction":{const v=p["breditor/direction"];if(v!==1&&v!==2){this.losses.add("unsupported-attribute");break;}rtl=v===2?"<w:rtl/>":'<w:rtl w:val="0"/>';break;}
         case mentionFormat:this.losses.add("mention-entity");break;
+        // Rich V6 inline HTML comment: Word has no comment-data construct (its comments are review notes).
+        case "breditor/html-comment-anchor":this.losses.add("html-comment");break;
         default:this.losses.add("unsupported-style");
       }
     }
@@ -362,6 +364,7 @@ export class DocxWriter {
       const xml=this.#block(node,ctx,depth);
       // (Flags, not `out.endsWith`: reading the end of the growing string would flatten it on every block.)
       if(afterTable&&xml.startsWith("<w:tbl>")){out+=this.#emit('<w:p><w:pPr><w:pStyle w:val="BreditorTableSeparator"/></w:pPr></w:p>');this.tableSeparator=true;}
+      if(!xml)continue;
       out+=xml;afterTable=xml.endsWith("</w:tbl>");
     }
     return out;
@@ -393,9 +396,14 @@ export class DocxWriter {
         return this.#paragraph(node,"BreditorCodeBlock",`<w:r>${this.#runContent(textOf(node))}</w:r>`,ctx);
       }
       case "breditor/horizontal-rule":return this.#paragraph(undefined,"BreditorHorizontalRule","",ctx);
+      // Rich V6 block HTML comment: no Word construct holds it.
+      case "breditor/html-comment":this.losses.add("html-comment");return "";
       // V6 slice 12: Word has no embed: math/Mermaid source as code, media as its title and address.
       case "breditor/embed":{this.losses.add("unsupported-element");const fallback=embedFallbackText(node.properties);
         return this.#paragraph(node,fallback.code?"BreditorCodeBlock":undefined,fallback.text?`<w:r>${this.#runContent(fallback.text)}</w:r>`:"",ctx);}
+      // V6 slice 15: Word has no custom block: its fallback text as a paragraph.
+      case "breditor/custom-block":{this.losses.add("unsupported-element");const fallback=prop(node,"custom-fallback");
+        return this.#paragraph(node,undefined,typeof fallback==="string"&&fallback?`<w:r>${this.#runContent(fallback)}</w:r>`:"",ctx);}
       case "breditor/page-break":return this.#flushMarker(ctx)+this.#emit('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
       // V6 contents block: a `TOC` field at its position, resolved after every heading is collected.
       case "breditor/table-of-contents":{const max=prop(node,"max-level");return this.#flushMarker(ctx)+this.#emit(`\u0001TOC${intIn(max,1,6)?max:6}\u0001`);}

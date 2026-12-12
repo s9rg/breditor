@@ -4,8 +4,8 @@ export type SharedProtocolBinding=
  |{abiVersion:1;modelVersion:12;journalVersion:13;richLanguageVersion:2;blockLayoutVersion?:never}
  |{abiVersion:1;modelVersion:13;journalVersion:14;richLanguageVersion:3;blockLayoutVersion:1}
  |({abiVersion:1;modelVersion:14;journalVersion:15;richLanguageVersion:4;blockLayoutVersion:1;linkPolicyVersion?:never}&{readonly [K in SharedV4SliceVersion]:1})
- |({abiVersion:1;modelVersion:15;journalVersion:16;richLanguageVersion:5;blockLayoutVersion:1;linkPolicyVersion:2;listMarkerVersion?:never;mentionKindVersion?:never;documentTitleVersion?:never;tableOfContentsVersion?:never;embedVersion?:never;skipItemVersion?:never;editableRangeVersion?:never;inlineBookmarkVersion?:never;textDirectionVersion?:never}&{readonly [K in SharedV4SliceVersion]:1})
- |({abiVersion:1;modelVersion:16;journalVersion:17;richLanguageVersion:6;blockLayoutVersion:1;linkPolicyVersion:2;listMarkerVersion:1;mentionKindVersion:1;documentTitleVersion:1;tableOfContentsVersion:1;embedVersion:1;skipItemVersion:1;editableRangeVersion:1;inlineBookmarkVersion:1;textDirectionVersion:1}&{readonly [K in SharedV4SliceVersion]:1});
+ |({abiVersion:1;modelVersion:15;journalVersion:16;richLanguageVersion:5;blockLayoutVersion:1;linkPolicyVersion:2;listMarkerVersion?:never;mentionKindVersion?:never;documentTitleVersion?:never;tableOfContentsVersion?:never;embedVersion?:never;customBlockVersion?:never;skipItemVersion?:never;htmlCommentVersion?:never;editableRangeVersion?:never;inlineBookmarkVersion?:never;textDirectionVersion?:never}&{readonly [K in SharedV4SliceVersion]:1})
+ |({abiVersion:1;modelVersion:16;journalVersion:17;richLanguageVersion:6;blockLayoutVersion:1;linkPolicyVersion:2;listMarkerVersion:1;mentionKindVersion:1;documentTitleVersion:1;tableOfContentsVersion:1;embedVersion:1;customBlockVersion:1;skipItemVersion:1;htmlCommentVersion:1;editableRangeVersion:1;inlineBookmarkVersion:1;textDirectionVersion:1}&{readonly [K in SharedV4SliceVersion]:1});
 /** Explicit shared rich languages. 4 is the frozen V4 grammar with causal model 14 and journal 15;
  * 5 is V4 with the safeLinkV2 link policy, causal model 15 and journal 16; 6 is V5 plus the V1 parity grammar
  * slices (docs/RICH_LANGUAGE_V6.md), causal model 16 and journal 17. */
@@ -24,12 +24,12 @@ export function sharedProtocolLanguage(value:unknown):SharedRichLanguage|undefin
  const d=value as Record<string,unknown>;
  if(d["abiVersion"]!==1)return undefined;
  const slices=sharedV4SliceVersions.map(name=>d[name]);
- const link=d["linkPolicyVersion"],markers=d["listMarkerVersion"],kinds=d["mentionKindVersion"],title=d["documentTitleVersion"],contents=d["tableOfContentsVersion"],embeds=d["embedVersion"],skip=d["skipItemVersion"],ranges=d["editableRangeVersion"],anchors=d["inlineBookmarkVersion"],direction=d["textDirectionVersion"],noV6=markers===undefined&&kinds===undefined&&title===undefined&&contents===undefined&&embeds===undefined&&skip===undefined&&ranges===undefined&&anchors===undefined&&direction===undefined,noSlices=slices.every(version=>version===undefined)&&link===undefined&&noV6;
+ const link=d["linkPolicyVersion"],markers=d["listMarkerVersion"],kinds=d["mentionKindVersion"],title=d["documentTitleVersion"],contents=d["tableOfContentsVersion"],embeds=d["embedVersion"],custom=d["customBlockVersion"],skip=d["skipItemVersion"],comments=d["htmlCommentVersion"],ranges=d["editableRangeVersion"],anchors=d["inlineBookmarkVersion"],direction=d["textDirectionVersion"],noV6=markers===undefined&&kinds===undefined&&title===undefined&&contents===undefined&&embeds===undefined&&custom===undefined&&skip===undefined&&comments===undefined&&ranges===undefined&&anchors===undefined&&direction===undefined,noSlices=slices.every(version=>version===undefined)&&link===undefined&&noV6;
  if(d["modelVersion"]===11&&d["journalVersion"]===12&&d["richLanguageVersion"]===undefined&&d["blockLayoutVersion"]===undefined&&noSlices)return 1;
  if(d["modelVersion"]===12&&d["journalVersion"]===13&&d["richLanguageVersion"]===2&&d["blockLayoutVersion"]===undefined&&noSlices)return 2;
  if(d["modelVersion"]===13&&d["journalVersion"]===14&&d["richLanguageVersion"]===3&&d["blockLayoutVersion"]===1&&noSlices)return 3;
  if(d["modelVersion"]===14&&d["journalVersion"]===15&&d["richLanguageVersion"]===4&&d["blockLayoutVersion"]===1&&slices.every(version=>version===1)&&link===undefined&&noV6)return 4;
  if(d["modelVersion"]===15&&d["journalVersion"]===16&&d["richLanguageVersion"]===5&&d["blockLayoutVersion"]===1&&slices.every(version=>version===1)&&link===2&&noV6)return 5;
- if(d["modelVersion"]===16&&d["journalVersion"]===17&&d["richLanguageVersion"]===6&&d["blockLayoutVersion"]===1&&slices.every(version=>version===1)&&link===2&&markers===1&&kinds===1&&title===1&&contents===1&&embeds===1&&skip===1&&ranges===1&&anchors===1&&direction===1)return 6;
+ if(d["modelVersion"]===16&&d["journalVersion"]===17&&d["richLanguageVersion"]===6&&d["blockLayoutVersion"]===1&&slices.every(version=>version===1)&&link===2&&markers===1&&kinds===1&&title===1&&contents===1&&embeds===1&&custom===1&&skip===1&&comments===1&&ranges===1&&anchors===1&&direction===1)return 6;
  return undefined;
 }

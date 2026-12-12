@@ -158,9 +158,17 @@ impl BreditorRichProfile {
         if self.schema.supports_rich_table_of_contents() {
             value["tableOfContentsVersion"] = serde_json::json!(1);
         }
+        // Rich V6 slice 16: block and inline HTML comments.
+        if self.schema.supports_rich_html_comments() {
+            value["htmlCommentVersion"] = serde_json::json!(1);
+        }
         // Rich V6 slice 12: embeds.
         if self.schema.supports_rich_embeds() {
             value["embedVersion"] = serde_json::json!(1);
+        }
+        // Rich V6 slice 15: custom blocks.
+        if self.schema.supports_rich_custom_blocks() {
+            value["customBlockVersion"] = serde_json::json!(1);
         }
         // Rich V6 slice 7: explicit per-run text direction.
         if self.schema.supports_rich_text_direction() {

@@ -35,10 +35,9 @@ pub(crate) fn export_root(
     bookmarks: bool,
     images: Option<&ImageUrls<'_>>,
 ) -> Outcome<String> {
-    let mut writer = MarkdownWriter {
-        html: HtmlWriter::new(std::mem::take(budget), bookmarks, images),
-        bookmarks,
-    };
+    let mut html = HtmlWriter::new(std::mem::take(budget), bookmarks, images);
+    html.markdown_block = true;
+    let mut writer = MarkdownWriter { html, bookmarks };
     let result = writer.export(nodes);
     *budget = std::mem::take(&mut writer.html.budget);
     result
@@ -129,6 +128,15 @@ impl MarkdownWriter<'_> {
                 Ok(format!("{} {inline}", "#".repeat(usize::try_from(level).unwrap_or(1))))
             }
             "breditor/horizontal-rule" => Ok("---".to_owned()),
+            // V6 slice 16: a block comment is a raw HTML comment block (it ends at `-->`).
+            "breditor/html-comment" => match n.property("comment-text") {
+                Some(serde_json::Value::String(text))
+                    if crate::rich_content::is_valid_html_comment_text(text) =>
+                {
+                    Ok(format!("<!--{text}-->"))
+                }
+                _ => super::fail(super::RichExportErrorCode::NativeAdmission),
+            },
             // V6 slice 12: untitled math and Mermaid are fenced (re-importing as code blocks, with a
             // `markdown-feature` notice); every other embed is HTML.
             "breditor/embed"

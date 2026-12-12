@@ -28,7 +28,7 @@ function nativeInterchange(owner:InterchangeOwner){
 }
 function ownerCapabilities(owner:InterchangeOwner){
   // Read once: an owner's compiled language never changes. Native admission still decides validity.
-  return Object.freeze({listNumbering:owner.supportsListNumbering?.()===true,listMarkers:owner.supportsListMarkers?.()===true,textLanguage:owner.supportsTextLanguage?.()===true,textDirection:owner.supportsTextDirection?.()===true,tableOfContents:owner.supportsTableOfContents?.()===true,embeds:owner.supportsEmbeds?.()===true,imageLinks:owner.supportsImageLinks?.()===true,details:owner.supportsDetails?.()===true,mentions:owner.supportsMentions?.()===true,mentionKinds:owner.supportsMentionKinds?.()===true,documentTitle:owner.supportsDocumentTitle?.()===true,skipItems:owner.supportsSkipItems?.()===true,inlineBookmarks:owner.supportsInlineBookmarks?.()===true,tableCaptions:owner.supportsTableCaptions?.()===true,pageBreaks:owner.supportsPageBreaks?.()===true,bookmarks:owner.supportsBookmarks?.()===true,ruby:owner.supportsRubyAnnotations?.()===true,footnotes:owner.supportsFootnotes?.()===true});
+  return Object.freeze({listNumbering:owner.supportsListNumbering?.()===true,listMarkers:owner.supportsListMarkers?.()===true,textLanguage:owner.supportsTextLanguage?.()===true,textDirection:owner.supportsTextDirection?.()===true,tableOfContents:owner.supportsTableOfContents?.()===true,htmlComments:owner.supportsHtmlComments?.()===true,embeds:owner.supportsEmbeds?.()===true,customBlocks:owner.supportsCustomBlocks?.()===true,imageLinks:owner.supportsImageLinks?.()===true,details:owner.supportsDetails?.()===true,mentions:owner.supportsMentions?.()===true,mentionKinds:owner.supportsMentionKinds?.()===true,documentTitle:owner.supportsDocumentTitle?.()===true,skipItems:owner.supportsSkipItems?.()===true,inlineBookmarks:owner.supportsInlineBookmarks?.()===true,tableCaptions:owner.supportsTableCaptions?.()===true,pageBreaks:owner.supportsPageBreaks?.()===true,bookmarks:owner.supportsBookmarks?.()===true,ruby:owner.supportsRubyAnnotations?.()===true,footnotes:owner.supportsFootnotes?.()===true});
 }
 /** Separate explicit dependency: importing/mounting the editor never enables foreign clipboard admission. */
 export function createRichInterchange(owner:InterchangeOwner,options:InterchangeOptions={}):RichInterchange {
@@ -49,7 +49,7 @@ export function createRichInterchange(owner:InterchangeOwner,options:Interchange
     importMarkdown:(source:string,target?:InterchangeImportOptions)=>run(b=>{
       const autolinks=target?.autolinks,gfm=target?.gfm;
       if(autolinks!==undefined&&typeof autolinks!=="boolean"||gfm!==undefined&&typeof gfm!=="boolean")fail("unsupported-content");
-      return importSource(markdownHtml(source,b,autolinks===true,capabilities.footnotes,gfm===true,capabilities.listMarkers),b,target);
+      return importSource(markdownHtml(source,b,autolinks===true,capabilities.footnotes,gfm===true,capabilities.listMarkers,capabilities.htmlComments),b,target);
     },true),
     exportHtml:(source:string)=>run(b=>{const sourceContent=exportSource(source);return exportHtmlRoot(sourceContent.nodes,b,policy,sourceContent.kind,capabilities.bookmarks);}),
     exportMarkdown:(source:string,target?:MarkdownExportOptions)=>run(b=>{

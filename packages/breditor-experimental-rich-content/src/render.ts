@@ -13,7 +13,9 @@ import {createMentionChip,groupMentionRuns} from "./mention.js";
 import {requireRichMentionRenderer,richMentionChipPresentation,type RichMentionRenderer} from "./mention_presentation.js";
 import {createPageBreakElement,richPageBreakKind} from "./page_break.js";
 import {createTableOfContentsElement,richTableOfContentsKind} from "./table_of_contents.js";
+import {createHtmlCommentElement,hasHtmlCommentAnchor,richHtmlCommentKind,wrapHtmlCommentAnchor} from "./html_comment.js";
 import {createEmbedElement,groupInlineMathRuns,renderInlineMathIsland,embedFields,requireRichEmbedHost,richEmbedClass,richEmbedKind,type RichEmbedHost} from "./embed.js";
+import {createCustomBlockElement,richCustomBlockClass,richCustomBlockKind} from "./custom_block.js";
 import {anchorOf,bookmarkAttributes,bookmarkNames,bookmarkOf,internalLinkAttributes,internalLinkOf,richBookmarkAnchorFormat} from "./bookmark.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {richTaskCheckLabel} from "./task_check_label.js";
@@ -179,7 +181,7 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
  const tableScroll=new Map<string,{offset:number;focus:string|undefined}>();
  const tableViewports:{viewport:HTMLElement;table:HTMLTableElement;controls:HTMLElement}[]=[];
  const priorEmbeds=new Map<string,HTMLElement>();
- for(const element of surface.querySelectorAll<HTMLElement>(`.${richEmbedClass}`)){const signature=embedSignatures.get(element);if(signature!==undefined)priorEmbeds.set(signature,element);}
+ for(const element of surface.querySelectorAll<HTMLElement>(`.${richEmbedClass},.${richCustomBlockClass}`)){const signature=embedSignatures.get(element);if(signature!==undefined)priorEmbeds.set(signature,element);}
  releaseRichTableScroll(surface);
  if(options.scrollableTables){
   for(const viewport of surface.querySelectorAll<HTMLElement>("[data-rich-table-scroll]")){
@@ -243,6 +245,8 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
      if(internal!==undefined)for(const attribute of internalLinkAttributes(internal,bookmarks!.has(internal)))wrapper.setAttribute(attribute.name,attribute.value);
      wrapper.append(result);result=wrapper;
     }
+    // V6 inline HTML comment: an inert span on the anchor (outermost); its data is never rendered.
+    if(hasHtmlCommentAnchor(node.formats))result=wrapHtmlCommentAnchor(document,result);
    }else for(const format of node.formats.filter(format=>format.type!==richEditableRangeFormat&&format.type!==richBookmarkAnchorFormat)){const tag=options.inlineTag?.(format)??(format.type==="breditor/strong"?"strong":"span");if(!["span","strong","em","code"].includes(tag))throw new TypeError("Unsupported legacy inline tag");const wrapper=document.createElement(tag);wrapper.dataset["richFormat"]=format.type;wrapper.append(result);result=wrapper;}
    // A rich V6 inline bookmark anchor: a structural span; the name's first stretch carries the anchor id.
    const anchorName=anchorOf(node.formats);
@@ -258,6 +262,8 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   if(node.type===richPageBreakKind)return createPageBreakElement(document,node,chrome().text("pageBreakLabel"));
   // V6 contents block: a non-editable, node-selectable list derived from the current headings.
   if(node.type===richTableOfContentsKind)return createTableOfContentsElement(document,node,value.root,{label:chrome().text("tableOfContentsLabel"),empty:chrome().text("tableOfContentsEmpty")});
+  // V6 block HTML comment: a non-editable, node-selectable marker showing its data as text.
+  if(node.type===richHtmlCommentKind)return createHtmlCommentElement(document,node,chrome().text("htmlCommentLabel"));
   // V6 embed: a non-editable, node-selectable figure; players and renderers are host opt-in.
   // An unchanged embed (same fields, host and labels) keeps its element, so a playing player or a rendered
   // equation survives edits elsewhere; at the top level it is never detached (see `reconcileChildren`).
@@ -266,6 +272,14 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
    const signature=embedSignature(node,options.embeds,labels),prior=priorEmbeds.get(signature);
    if(prior){priorEmbeds.delete(signature);return prior;}
    const element=createEmbedElement(document,node,options.embeds,labels);embedSignatures.set(element,signature);return element;
+  }
+  // V6 custom block (slice 15): the host renderer for its kind, or an opaque card with the fallback text. An
+  // unchanged block keeps its element, like an embed.
+  if(node.type===richCustomBlockKind){
+   const t=chrome(),labels={block:t.text("customBlockGeneric"),unavailable:t.text("customBlockUnavailable")};
+   const signature=embedSignature(node,options.embeds,labels),prior=priorEmbeds.get(signature);
+   if(prior){priorEmbeds.delete(signature);return prior;}
+   const element=createCustomBlockElement(document,node,options.embeds?.customBlocks,labels);embedSignatures.set(element,signature);return element;
   }
   if(node.type==="breditor/horizontal-rule"){
    const rule=document.createElement("hr");rule.contentEditable="false";rule.dataset["richBlock"]=id(node);rule.dataset["selectNode"]=id(node);return rule;

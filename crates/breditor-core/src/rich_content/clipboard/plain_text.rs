@@ -39,6 +39,11 @@ fn text(node: &NodeRef) -> Result<String, RichClipboardError> {
             }
             Ok(values.join("\n"))
         }
+        // V6 slice 15: a custom block reads as its fallback text (empty without one).
+        "breditor/custom-block" => Ok(ast_properties::property(node, "custom-fallback")
+            .and_then(crate::document::PropertyValue::as_string)
+            .unwrap_or_default()
+            .to_owned()),
         _ => Ok(values.join("\n")),
     }
 }

@@ -6,7 +6,7 @@
  * *_page_break.rs and table_caption_v4.rs). User-visible semantics mirror the local V4 slice
  * commands (docs/RICH_LANGUAGE_V4.md); the shared encoding is in docs/SHARED_RICH_V4.md.
  */
-import {id,property,text,isText,selectedText,selectedTable,structuralIntervalV2,embedControlDefinitions,inlineMathControlDefinition,type RichEmbedHost,type ElementNode,type RichPresentationModel} from "@breditor/experimental-rich-content/rendering";
+import {id,property,text,isText,selectedText,selectedTable,structuralIntervalV2,embedControlDefinitions,inlineMathControlDefinition,customBlockControlDefinitions,type RichCustomBlockManifest,type RichEmbedHost,type ElementNode,type RichPresentationModel} from "@breditor/experimental-rich-content/rendering";
 import {publish,caret,positionAfter,paragraph as emptyParagraph,type ActionContext,type SharedIntentContext,type SharedToolbarControl} from "./actions.js";
 import {SharedEditorError} from "./shared_editor_error.js";
 import {sharedSelectedDetails} from "./v4_block_fields.js";
@@ -99,6 +99,13 @@ export function createSharedStructureControlsV4<P extends SharedSelectionPolicy=
    read:c=>definition.read(c.model),
    run:(c,_value,values={})=>{const result=definition.apply(c.model,values);
     publish(c,[result.edit!==undefined?{kind:"set_embed",data:{block:result.edit,fields:result.fields}}:{kind:"insert_embed",data:{...positionAfter(c),block:c.allocate("embed"),fields:result.fields}}]);}})):[]),
+  // Rich V6 slice 15: one control per kind of the owner's installed custom block registry (insert after the selection,
+  // or edit a selected block of the control's kind), each one writer-local Undo step.
+  ...((core as {supportsCustomBlocks?():boolean}).supportsCustomBlocks?.()===true?customBlockControlDefinitions((core as {customBlockManifest?():RichCustomBlockManifest}).customBlockManifest?.()??[]).map((definition):SharedToolbarControl<P>=>({id:definition.id,label:definition.label,fields:definition.fields,attach:definition.attach,
+   enabled:c=>{const s=c.model.view.selection;return s!==null&&s?.kind!=="document";},
+   read:c=>definition.read(c.model),
+   run:(c,_value,values={})=>{const result=definition.apply(c.model,values),fallback=result.fallback!==undefined?{fallback:result.fallback}:{};
+    publish(c,[result.edit!==undefined?{kind:"set_custom_block",data:{block:result.edit,attributes:result.attributes,...fallback}}:{kind:"insert_custom_block",data:{...positionAfter(c),block:c.allocate("custom"),kind:definition.kind,revision:definition.revision,attributes:result.attributes,...fallback}}]);}})):[]),
   // Rich V6 slice 12c: Inline math over the text selection (a selected formula is replaced whole), one Undo step.
   ...((core as {supportsInlineMath?():boolean}).supportsInlineMath?.()===true?[((definition):SharedToolbarControl<P>=>({id:definition.id,label:definition.label,fields:definition.fields,preview:definition.preview,attach:definition.attach,
    enabled:c=>{const s=c.model.view.selection;return s?.kind==="text"&&s.anchor.block===s.focus.block;},

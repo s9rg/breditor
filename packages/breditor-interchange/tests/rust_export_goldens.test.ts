@@ -303,12 +303,24 @@ function inlineBookmarks():Case[] {
     {name:"v6-inline-bookmark-adjacent",profile:"v6",root:doc(p([t("a",anchor("one")),t("b",anchor("two")),t("c")]))}];
 }
 
+/** V6 HTML comment cases (slice 16), after every earlier case so no earlier block id renumbers. */
+function htmlComments():Case[] {
+  const c=(name:string,root:Element):Case=>({name,profile:"v6",root});
+  const comment=(text:string)=>el("html-comment",{"comment-text":text},[]);
+  const anchor=(id:string,placement:1|2,text:string)=>f("breditor/html-comment-anchor",{"breditor/comment-id":id,"breditor/comment-placement":placement,"breditor/comment-text":text});
+  return [
+    // Block comments at the root, in a quote and empty; inline comments before and after their anchors (one
+    // holding two joined comments) inside formatted text; unescaped data that is valid comment text.
+    c("v6-html-comments",doc(comment(" <b>&amp; \"x\" "),p([t("O",anchor("a1",2,"lead")),t("ne ",strong),t("t",strong,anchor("a2",1,"one--><!--two")),t("wo & <three>")]),el("blockquote",{},[p("Quoted"),comment("in quote")]),comment(""))),
+  ];
+}
+
 // ---- export and compare -------------------------------------------------------------------------
 type Outcome={ok:true;value:string;losses:unknown[]}|{ok:false;error:string;losses:unknown[]};
 const outcome=(result:InterchangeResult<string>):Outcome=>result.ok?{ok:true,value:result.value,losses:[...result.losses]}:{ok:false,error:result.error,losses:[...result.losses]};
 function goldens():string {
   ids=0;
-  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...inlineBookmarks()];
+  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...inlineBookmarks()];
   const lines=cases.map(c=>{
     const owner=stagingOwner(c.profile!=="v3",c.profile==="v5"||c.profile==="v6"?2:1),exporter=createRichInterchange(owner),source=JSON.stringify({document:{root:c.root}});
     // Documents with images are also exported under the golden image URL policy (`imagedHtml`/`imagedMarkdown`).

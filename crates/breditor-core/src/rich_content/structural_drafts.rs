@@ -110,6 +110,21 @@ impl RichBlockDraft {
         }
         Ok(Self::from_node(element("table-of-contents", properties, vec![])?))
     }
+    /// V6 atomic block HTML comment with an explicit stable identity and its comment data.
+    ///
+    /// Admission (V6 only; the comment data law) is deferred to the complete-tree proof.
+    /// # Errors
+    /// Rejects an internal AST construction invariant.
+    pub fn html_comment(id: &BlockId, text: &str) -> Result<Self, RichDraftError> {
+        Ok(Self::from_node(element(
+            "html-comment",
+            vec![
+                ("block-id", PropertyValue::from_string(id.as_str())),
+                (super::html_comment::TEXT, super::html_comment::text_value(text)),
+            ],
+            vec![],
+        )?))
+    }
     /// V6 atomic embed with an explicit stable identity and checked fields.
     ///
     /// Admission (V6 only, flow positions) is deferred to the complete-tree proof.
@@ -117,6 +132,15 @@ impl RichBlockDraft {
     /// Rejects an internal AST construction invariant.
     pub fn embed(id: &BlockId, fields: &super::RichEmbedFields) -> Result<Self, RichDraftError> {
         Ok(Self::from_node(fields.element(id).map_err(|_| RichDraftError::Invariant)?))
+    }
+    /// V6 atomic custom block with an explicit stable identity and a checked value.
+    /// # Errors
+    /// Rejects an internal AST construction invariant.
+    pub fn custom_block(
+        id: &BlockId,
+        value: &super::RichCustomBlockValue,
+    ) -> Result<Self, RichDraftError> {
+        Ok(Self::from_node(value.element(id).map_err(|_| RichDraftError::Invariant)?))
     }
 }
 

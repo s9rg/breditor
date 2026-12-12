@@ -1,4 +1,5 @@
 import {isSkipItem} from "./skip_item.js";
+import {htmlCommentKind,htmlCommentMarkup,isHtmlCommentText} from "./html_comment.js";
 import MarkdownIt,{type Token} from "markdown-it";
 import {Budget,bytes,fail,failLimit,limits,sourceWithinBudget} from "./budget.js";
 import {HtmlExport,imageLink} from "./html_export.js";
@@ -189,7 +190,7 @@ function templateBalance(html:string):number {
   for(const match of html.matchAll(/<(\/?)template(?=[\t\n\f\r />])/gi))open=match[1]?Math.max(0,open-1):open+1;
   return open;
 }
-export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=false,gfm=false,listMarkers=false):string {
+export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=false,gfm=false,listMarkers=false,htmlComments=false):string {
   sourceWithinBudget(source,b.html.sourceBytes);
   const md=new MarkdownIt({html:true,linkify:false,typographer:false,breaks:false,maxNesting:limits.depth});
   // Let the single downstream HTML URL policy see link/image destinations and report removals.
@@ -222,8 +223,9 @@ export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=fa
   while(todo.length){
     const token=todo.pop()!;observe(token);if(token.level>=limits.depth)failLimit("depth");if(token.children)todo.push(...token.children);
     // Fence info after the language word, and raw comments/declarations/CDATA, have no native field and no rendered HTML.
+    // A rich V6 target keeps comments (the HTML import reports one it cannot keep).
     if(token.type==="fence"&&/\S\s+\S/.test(token.info.trim()))b.loss("unsupported-attribute");
-    if((token.type==="html_block"||token.type==="html_inline")&&/<!--|<\?|<![A-Za-z[]/.test(token.content))b.loss("removed-content");
+    if((token.type==="html_block"||token.type==="html_inline")&&(htmlComments?/<\?|<![A-Za-z[]/:/<!--|<\?|<![A-Za-z[]/).test(token.content))b.loss("removed-content");
     if(token.type==="html_inline"||token.type==="html_block")token.content=filterHtml(token);
   }
   // A raw `<template>` the Markdown block leaves open would hold every later block as inert template
@@ -420,7 +422,7 @@ export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOpti
   try{return exportMarkdownWith(nodes,b,options,bookmarks,contents);}finally{exportLinkPolicy=previous;}
 }
 function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,bookmarks:boolean,contents?:ResolvedMarkdownContents):string {
-  const html=new HtmlExport(b,options,bookmarks);
+  const html=new HtmlExport(b,options,bookmarks);html.markdownBlock=true;
   // Opt-in footnotes share one numbering with markers in HTML fallback blocks.
   // GitHub renders a Markdown reference with its own number, counted over Markdown references only in
   // order of first use (HTML fallback markers are plain HTML to it); `githubNotes` tracks that count.
@@ -453,6 +455,8 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
       return `${"#".repeat(title?1:Number(property(n,"level")))} ${inline}`;
     }
     if(n.type==="breditor/horizontal-rule")return"---";
+    // V6 slice 16: a block comment is a raw HTML comment block (CommonMark keeps it; it ends at `-->`).
+    if(n.type===htmlCommentKind){const text=property(n,"comment-text");if(!isHtmlCommentText(text))fail("native-admission");return htmlCommentMarkup(text);}
     // V6 slice 12: untitled math and Mermaid are fenced (re-importing as code blocks, with a `markdown-feature`
     // notice); every other embed is HTML (Rust `markdown.rs`).
     if(n.type==="breditor/embed"&&property(n,"title")===undefined&&(property(n,"embed-kind")==="math"||property(n,"embed-kind")==="mermaid")){

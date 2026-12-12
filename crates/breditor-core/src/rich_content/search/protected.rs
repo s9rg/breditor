@@ -31,7 +31,12 @@ pub(super) fn footnote_anchors(
     for child in node.children() {
         let run = child.as_text().ok_or(RichSearchError::Invariant)?;
         let end = offset + run.text().len();
-        if run.formats().iter().any(|format| format.kind().as_str() == RICH_FOOTNOTE_FORMAT_V1) {
+        if run.formats().iter().any(|format| {
+            matches!(
+                format.kind().as_str(),
+                RICH_FOOTNOTE_FORMAT_V1 | crate::rich_content::RICH_HTML_COMMENT_ANCHOR_FORMAT
+            )
+        }) {
             match result.last_mut() {
                 Some(last) if last.1 == offset => last.1 = end,
                 _ => result.push((offset, end)),
@@ -61,6 +66,7 @@ pub(super) fn inherits_entity(formats: &FormatSet) -> bool {
 fn is_entity(kind: &str) -> bool {
     kind == RICH_MENTION_FORMAT
         || kind == RICH_FOOTNOTE_FORMAT_V1
+        || kind == crate::rich_content::RICH_HTML_COMMENT_ANCHOR_FORMAT
         || kind == crate::rich_content::RICH_INLINE_MATH_FORMAT
 }
 

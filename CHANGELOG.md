@@ -6,6 +6,38 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich V6 custom block kinds: a host registers namespaced block kinds with a
+  validated attribute schema and typed options
+  (`setCustomBlockRegistry`, with per-kind option overrides that narrow what
+  new edits may write). Each kind gets a generated toolbar control and an
+  optional host renderer (`embeds.customBlocks`); editors without the
+  extension show an opaque card with the block's fallback text and keep it
+  byte for byte. Local `insertCustomBlock` / `setCustomBlock` /
+  `deleteCustomBlock` and shared `insert_custom_block` / `set_custom_block` /
+  `delete_custom_block` are one Undo step each, and HTML export and import
+  carry the block as `div.breditor-custom-block`.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md)
+- Installed measurement after the joined-typing fix: the slowest shared typing
+  call is now 369 ms in Firefox (was 1.1–1.6 s) and 58 ms in Chromium, so editor
+  processing no longer splits a typing burst at the 750 ms boundary.
+  [Rich typing history](docs/RICH_TYPING_HISTORY.md#shared-replay-projection-reuse)
+- Restricted editing, including V6 inline editable ranges, passes its final
+  qualification in Chromium, Firefox and WebKit, both locally and through the
+  installed shared SDK. [Restricted editing](docs/RESTRICTED_EDITING.md)
+- Rich V6 keeps HTML comments. A comment between blocks becomes a block
+  comment, admitted wherever a horizontal rule is, and a comment inside text
+  becomes an inline comment on the character before it (or after it, at the
+  start of a block). Comment data follows the HTML comment rules and is at
+  most 4096 bytes. HTML and Markdown import and export keep them exactly,
+  except that Markdown drops a comment holding a blank line inside an HTML
+  fallback block, with an `html-comment` loss; DOCX, ODT and EPUB drop them with an `html-comment` loss. The editor shows a
+  block comment as a non-editable `<!--…-->` marker that can be inserted,
+  edited, moved and deleted, each one Undo step, locally and in shared editing
+  (`insertHtmlComment`, `setHtmlCommentText`, `deleteHtmlComment`; shared
+  `insert_html_comment`, `set_html_comment_text`, `delete_html_comment`).
+  Typing never extends an inline comment, and deleting its character deletes
+  it with a status message. Older rich languages keep dropping comments.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md#16-html-comments)
 - Shared typing no longer replays the whole edit journal on the second keystroke
   of a burst. An ordinary shared owner now reopens its open typing group on a
   live fork, as segmented owners already did. This removes the latency spike

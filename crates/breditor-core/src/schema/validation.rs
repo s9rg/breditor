@@ -1089,6 +1089,8 @@ impl<'a> ValidationState<'a> {
         #[cfg(feature = "experimental-rich-content")]
         self.validate_rich_mention(format, path, index);
         #[cfg(feature = "experimental-rich-content")]
+        self.validate_rich_html_comment_anchor(format, path, index);
+        #[cfg(feature = "experimental-rich-content")]
         self.validate_rich_internal_link(format, path, index);
         #[cfg(feature = "experimental-rich-content")]
         self.validate_rich_editable_range(format, path, index);
