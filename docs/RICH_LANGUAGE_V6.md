@@ -87,7 +87,7 @@ commands and report its interchange values as losses, as they do today.
 | 18 | Rich footnotes and endnotes | document-utilities / rich notes, endnotes | |
 | 19 | Merge fields and template slots | document-utilities / templates, merge fields, slots | |
 | 20 | Cross-references | document-utilities / cross-reference fields | |
-| 21 | Whiteboards | widgets-and-embeds / `whiteboards` | design (this section); build by the ui-sdk session |
+| 21 | Whiteboards | widgets-and-embeds / `whiteboards` | 21A: value law, admission, export, static and read-only live rendering; 21B: commands, editing view, shared |
 
 ### 1. List markers
 
@@ -1412,7 +1412,19 @@ Approved by the coordinator on 2026-12-11 under the owner's V6 decision (no
 scope cutting). It covers widgets-and-embeds / `whiteboards`: a board with
 sticky notes, shapes, text, arrows and pen strokes that are moved and
 edited, panned and zoomed, undone and redone, reopened, and exported.
-Built by the ui-sdk session; this section comes first, as its own PR.
+Built by the ui-sdk session in two PRs after this design:
+
+- **21A** — the value law in Rust and TypeScript, V6 grammar admission
+  (local, shared and import), the capability, the SVG/HTML/Markdown
+  exporters with `v6-whiteboard` goldens, static rendering, and a read-only
+  board figure in the live editor (node-selectable, deletable as a block).
+  There is no way to create or edit a board yet: the Whiteboard control
+  stays empty because no native owner reports `supportsWhiteboards()`.
+- **21B** — the native commands (Rust actions, local session, Wasm), the
+  editing view and toolbar control, paste and duplicate with identity
+  refresh, the shared registers with convergence tests, DOCX/ODT/EPUB
+  through the native owner, and the local and shared Playwright catalog
+  scenario with axe.
 
 - **Stored form.** A new block, `breditor/whiteboard`, at root and in
   container flows (not in table cells, list items or other boards). Its
@@ -1423,9 +1435,12 @@ Built by the ui-sdk session; this section comes first, as its own PR.
     `breditor/board-height` (required, 120–4096), the height in CSS pixels of
     its frame in the flow. Width follows the flow.
   - Object properties shared by every kind:
+    - `breditor/block-id` (required): the object's block identity, as for
+      every other block. History, selective Undo and the shared replica key
+      objects by it. Import gives each object a fresh one;
     - `breditor/object-id` (required): `[a-z0-9][a-z0-9-]{0,31}`, unique in
       the board (the UI writes a per-writer prefix and counter, so peers
-      never collide);
+      never collide). It is the board-local name that arrows attach to;
     - `breditor/object-kind` (required): `sticky`, `shape`, `text`, `arrow`
       or `stroke`;
     - `breditor/z` (required): a fractional stacking key,
@@ -1476,6 +1491,11 @@ Built by the ui-sdk session; this section comes first, as its own PR.
     edits its title and height; drawing happens on the board itself.
   - `addWhiteboardObjects(block, objects)`: one or more new objects, ids
     chosen by the caller; a duplicate id is refused.
+  - Paste and duplicate refresh both identities of every copied object (a
+    new `block-id` and a new `object-id`). Arrow endpoints attached to an
+    object in the copied set are remapped to its new `object-id`; endpoints
+    attached outside the set keep their target if it is in the destination
+    board, and otherwise become free at their cached point.
   - `updateWhiteboardObjects(block, patches)`: a list of
     `{object, geometry?, z?, color?, shape?, arrowStart?, arrowEnd?,
     arrowHead?, line?, strokeWidth?, label?}`. One drag of a multi-object

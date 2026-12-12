@@ -2,7 +2,7 @@ import {test,expect} from "@playwright/test";
 // Rich V6 whiteboards over the actual Rust/Wasm owner (docs/RICH_LANGUAGE_V6.md slice 21): the native law admits a
 // board (V5 refuses it), the live editor shows it as a non-editable, node-selectable figure with the board drawing
 // and title, deleting the selected board is one Undo step that restores it exactly, and a board outside the law never
-// reaches the document.
+// reaches the document. Creating and editing boards arrive with the native commands (slice 21B).
 const BOARD={kind:"element",type:"breditor/whiteboard",entityId:null,properties:{"breditor/block-id":"wb","breditor/board-height":360,"breditor/title":"Release plan"},children:[
  {kind:"element",type:"breditor/whiteboard-object",entityId:null,properties:{"breditor/block-id":"o-a","breditor/geometry":[0,0,160,120,0],"breditor/object-id":"idea","breditor/object-kind":"sticky","breditor/z":"h"},children:[{kind:"text",text:"Idea",formats:[]}]},
  {kind:"element",type:"breditor/whiteboard-object",entityId:null,properties:{"breditor/block-id":"o-b","breditor/geometry":[300,0,120,80,0],"breditor/object-id":"plan","breditor/object-kind":"shape","breditor/shape":"ellipse","breditor/z":"i"},children:[{kind:"text",text:"Plan",formats:[]}]},
@@ -57,4 +57,14 @@ test("the live editor shows a node-selectable figure; deleting it is one Undo st
  expect(await page.evaluate(()=>window.t.core.documentJson())).toBe(before.json);
  await expect(figure.locator("svg g[data-breditor-object]")).toHaveCount(3);
  expect(await page.evaluate(()=>window.t.errors)).toEqual([]);
+});
+
+test("until the native commands land, no control or command can create or edit a board",async({page})=>{
+ const result=await page.evaluate(()=>{const t=window.t;const core=t.open(t.profile,[t.paragraph("lead","Lead")]);
+  try{
+   const controls=t.api.whiteboardToolbarControls(core).length,toolbar=t.api.createRichToolbarV6(core,t.api.createStandardRichInlinePresentationV1(t.profile.inlineCatalogJson(),undefined,2)).filter(c=>/whiteboard/i.test(c.id)).length;
+   let refused=false;try{core.execute({kind:"insertWhiteboard",data:{position:{parent:{kind:"document"},before:null},block:"wb",title:"New",height:480}});}catch{refused=true;}
+   return {supports:core.supportsWhiteboards?.()??null,controls,toolbar,refused,types:JSON.parse(core.documentJson()).root.children.map(n=>n.type)};
+  }finally{core.dispose();}});
+ expect(result).toEqual({supports:null,controls:0,toolbar:0,refused:true,types:["breditor/paragraph"]});
 });
