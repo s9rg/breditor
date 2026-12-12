@@ -177,6 +177,7 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  paste_general_flow_clipboard?(observation:unknown,input:string):boolean;
  general_text_drop_version?():string;
  drop_general_text?(observation:unknown,input:string):boolean;
+ drop_text_at_gap?(observation:unknown,input:string):boolean;
  general_copy_version?():string;
  clipboard_text_policy_version?():string;project_clipboard_text?(observation:unknown,input:string):string;
  copy_general_clipboard?(observation:unknown):string;

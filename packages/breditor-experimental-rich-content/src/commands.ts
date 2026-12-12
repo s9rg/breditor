@@ -151,6 +151,9 @@ export type RichCommand =
  /** Inline drag-and-drop: move (or copy) one nonempty single-block text range to a caret as one
   * native history group. The dropped runs keep their formats and mentions; the result is selected. */
  |{kind:"dropText";data:{source:Extract<RichSelection,{kind:"text"}>;target:RichPoint;effect:"move"|"copy"}}
+ /** A text range dragged onto a gap: moved (or copied) into fresh blocks at `position`, one Undo step. A one-block
+  * range becomes one paragraph keeping its formats; a multi-block range keeps its blocks. */
+ |{kind:"dropTextAtGap";data:{source:Extract<RichSelection,{kind:"text"}>;position:FlowPosition;effect:"move"|"copy";allocation:ClipboardAllocation}}
  |{kind:"dropGeneralText";data:{source:Extract<RichSelection,{kind:"text"}>;target:RichPoint;effect:"move"|"copy";allocation:ClipboardAllocation;right:string}}
  |{kind:"moveTableColumn";data:{table:string;column:string;before:string|null}}
  |{kind:"resizeTableColumn";data:{table:string;column:string;width:number}}

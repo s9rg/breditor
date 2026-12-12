@@ -222,7 +222,7 @@ pub use list_numbering::{
 };
 pub use local_session::{
     RICH_COMMAND_GROUP_MAX_STEPS, RICH_TYPING_GROUP_MAX_STEPS, RICH_TYPING_GROUP_WINDOW_MS,
-    RichCommandGroupError, RichGeneralPlainRangePlan, RichGeneralTextDropPlan, RichHistoryProbe,
+    RichCommandGroupError, RichGeneralPlainRangePlan, RichGapTextDropPlan, RichGeneralTextDropPlan, RichHistoryProbe,
     RichLocalOutcome, RichLocalSession, RichLocalSessionError, RichLocalSnapshot, RichLocalState,
     RichPendingFormatsUpdate, RichSelectionUpdate, RichTextDropEffect, RichTextDropError,
     RichTriggerStepError, RichTypingDeleteDirection,

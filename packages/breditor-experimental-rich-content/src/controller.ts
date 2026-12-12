@@ -289,6 +289,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
     this.#executeIntent(command,false,model.view.revision);removed=this.#options.core.view().documentJson!==documentJson;});return removed;},
    gapAt:(x,y)=>this.#gap?proposeGapAt(this.surface,this.#model,x,y):null,
    showGap:gap=>this.#gap?.preview(this.#model,gap),
+   dropAtGap:(source,gap,effect,revision)=>this.#attempt(()=>{this.execute({kind:"dropTextAtGap",data:{source,position:{parent:gap.parent,before:gap.before},effect,allocation:{prefix:this.#allocate("drag"),replica:"1",counter:String(this.#counter++),lamport:revision}}},true,revision);}),
    files:(files,gap)=>{if(gap){let selected=false;this.#attempt(()=>{this.execute({kind:"setSelection",selection:gap},false);selected=this.#model.view.selection?.kind==="gap";});if(!selected)return;}this.#files(files);}});
   this.surface.addEventListener("compositionstart",()=>this.#startComposition(),{signal:this.#abort.signal});
   this.surface.addEventListener("compositionend",event=>this.#endComposition(event.data),{signal:this.#abort.signal});

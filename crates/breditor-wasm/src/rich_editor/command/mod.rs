@@ -25,6 +25,7 @@ mod details;
 mod document_title;
 mod drafts;
 mod drop_general_text;
+mod drop_text_at_gap;
 mod drop_text;
 mod embed;
 mod exit_code_block;
@@ -182,6 +183,7 @@ enum CommandTag {
     MoveBlock,
     DropText,
     DropGeneralText,
+    DropTextAtGap,
     MoveTableRow,
     MoveTableColumn,
     ResizeTableColumn,

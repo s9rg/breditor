@@ -29,16 +29,14 @@ needs a build slot):
   a flow clipboard is pasted at the gap's position, plain text becomes one
   paragraph per line (local `insertBlocks`, shared `insert_lines_at_gap`), and
   OS image paste and file drops go to `onFiles` at the gap. A drag over a gap
-  paints the gap bar as its drop indicator.
-
-Known gap: a drag from inside the same editor is refused at a gap. Moving the
-range into a new paragraph there in one Undo step cannot be built from the
-existing TypeScript primitives without losing formats: `insertBlocks` drafts
-carry one format set per paragraph, `dropText`/`dropGeneralText` target only a
-text point, and `commandGroup` cannot hold a drop or a paste. It needs a native
-drop-at-gap command (local and shared) that captures the source fragment,
-inserts it as a fresh paragraph at the gap and removes the source in one
-history group.
+  paints the gap bar as its drop indicator;
+- a drag from inside the same editor onto a gap (`drop_text_at_gap`, local
+  Wasm `dropTextAtGap`, shared `drop_text_at_gap`): the range moves (or, with
+  the copy modifier, is copied) into fresh blocks at the gap in one Undo step.
+  A one-block range becomes one paragraph keeping every run's formats; a
+  multi-block range keeps its blocks. The blocks are inserted first and the
+  source is then deleted as Delete would, so a gap inside the source range is
+  refused.
 
 Not yet compiled or run: the Rust (slices 1–3 and the additions above) and the
 browser specs (slice 5), which wait for a build slot. The owner decided on
@@ -153,6 +151,7 @@ history. After the edit there is no gap any more.
 | Enter | Empty paragraph, caret at 0 |
 | Shift+Enter | Same as Enter (a soft break needs a text block) |
 | Paste or a text drop | The flow fragment is inserted at `position`, as a paste at an insertion point does today. A text-only fragment becomes paragraphs |
+| A drag of selected text in the same editor | Moved (or copied) into fresh blocks at `position`, formats kept, one Undo step (`drop_text_at_gap`) |
 | An OS image paste or a file drop | Inserted at `position` through `onFiles` (the host's existing image admission) |
 | Backspace | Selects the atom before, if any. Never deletes, matching ProseMirror's `selectNodeBackward` |
 | Delete | Selects the atom after, if any |

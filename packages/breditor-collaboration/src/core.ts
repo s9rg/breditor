@@ -649,6 +649,8 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  /** Version 2 also moves multi-block ranges across containers (boundaries trimmed in place); version 1 copies them only. */
  supportsCrossContainerTextMove():boolean{const raw=this.#live();return this.supportsGeneralTextDrop()&&raw.general_text_drop_version!()==="2";}
  /** Move or copy a multi-block text range to a caret; `false` when a move lands on its own edge. */
+ /** A text range dragged onto a gap: moved (or copied) into fresh blocks there, one Undo step. */
+ dropTextAtGap(source:Extract<RichSelection,{kind:"text"}>,gap:Extract<RichSelection,{kind:"gap"}>,effect:"move"|"copy",prefix:string,revision?:string):boolean{return this.#run("local",(raw,o)=>{if(!this.supportsGapCursor())throw new SharedEditorError("gap_cursor_unavailable","Use a matching native gap-cursor owner");return raw.drop_text_at_gap!(o,JSON.stringify({source,parent:gap.parent,before:gap.before,effect,prefix}));},revision);}
  dropGeneralText(source:Extract<RichSelection,{kind:"text"}>,target:RichPoint,effect:"move"|"copy",prefix:string,right:string,revision?:string):boolean{return this.#run("local",(raw,o)=>{if(!this.supportsGeneralTextDrop())throw new SharedEditorError("general_text_drop_unavailable","Use a native owner with multi-block text drop");return raw.drop_general_text!(o,JSON.stringify({source,target,effect,prefix,right}));},revision);}
  #generalOwner():SharedRustOwner{if(!this.supportsGeneralRanges())throw new SharedEditorError("general_range_unavailable","Use a matching native general-range owner");return this.#live();}
  /** Explicit one-way native admission. Durable hosts must bind the matching save family first. */

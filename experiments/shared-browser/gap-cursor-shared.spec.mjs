@@ -73,3 +73,17 @@ test("read-only: arrows still reach the gap but typing changes nothing",async({p
  await page.keyboard.type("x");await page.keyboard.press("Enter");await settle(page);
  expect(await page.evaluate(()=>window.atoms.a.documentJson())).toBe(before);
 });
+
+test("writer A drags a range onto a gap: it moves into a new paragraph there in one Undo step and writer B converges",async({page})=>{
+ await mount(page,["p:a:Before","rule:x","break:y"]);
+ const point=offset=>({block:"a",offset:String(offset),affinity:"after"});
+ const from=await page.evaluate(([anchor,focus])=>{window.atoms.da.focus();window.atoms.da.select({kind:"text",anchor,focus});const box=window.getSelection().getRangeAt(0).getBoundingClientRect();return {x:box.left+box.width/2,y:box.top+box.height/2};},[point(1),point(5)]);
+ const to=await page.evaluate(()=>{const scope=document.querySelector("#a"),x=scope.querySelector('[data-rich-block="x"]').getBoundingClientRect(),y=scope.querySelector('[data-rich-block="y"]').getBoundingClientRect();return {x:x.left+x.width/2,y:(x.bottom+y.top)/2};});
+ const before=await page.evaluate(()=>window.atoms.a.documentJson());
+ await page.mouse.move(from.x,from.y);await page.mouse.down();await page.waitForTimeout(300);
+ await page.mouse.move(from.x+8,from.y,{steps:3});await page.mouse.move(to.x,to.y,{steps:8});await page.mouse.up();await settle(page);
+ expect(await roots(page)).toEqual(["p:Be","horizontal-rule","p:efor","page-break"]);
+ expect(await outcome(page)).toEqual({errors:[],same:true});
+ await page.evaluate(()=>window.atoms.a.undo());await settle(page);
+ expect(await page.evaluate(()=>window.atoms.a.documentJson())).toBe(before);
+});

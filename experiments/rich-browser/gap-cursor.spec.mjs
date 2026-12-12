@@ -136,3 +136,40 @@ test("without the option there are no gaps: arrows go from atom to atom as befor
  expect(await press(page,["ArrowDown"])).toEqual(["node:y"]);
  await expect(bar(page)).toHaveCount(0);
 });
+
+/** Select `block` [start, end) and return the selection's centre in the viewport. */
+const selectText=(page,block,start,end)=>page.evaluate(([block,start,end])=>{
+ const point=offset=>({block,offset:String(offset),affinity:"after"});
+ window.atoms.editor.focus();window.atoms.editor.execute({kind:"setSelection",selection:{kind:"text",anchor:point(start),focus:point(end)}},true);
+ const box=window.getSelection().getRangeAt(0).getBoundingClientRect();return {x:box.left+box.width/2,y:box.top+box.height/2};
+},[block,start,end]);
+/** The centre of the band between two rendered blocks. */
+const between=(page,first,second)=>page.evaluate(([first,second])=>{
+ const a=document.querySelector(`[data-rich-block="${first}"]`).getBoundingClientRect(),b=document.querySelector(`[data-rich-block="${second}"]`).getBoundingClientRect();
+ return {x:a.left+a.width/2,y:(a.bottom+b.top)/2};
+},[first,second]);
+async function dragTo(page,from,to){
+ await page.mouse.move(from.x,from.y);await page.mouse.down();
+ // Chromium on macOS starts a text-selection drag only after the press is held (its text drag delay).
+ await page.waitForTimeout(300);
+ await page.mouse.move(from.x+8,from.y,{steps:3});
+ await page.mouse.move(to.x,to.y,{steps:8});
+}
+
+test("dragging selected text onto a gap moves it into a new paragraph there, keeping its formats, in one Undo step",async({page})=>{
+ await mountAt(page,["p:a:Before","rule:x","break:y"],null);
+ // "Bef" bold with the real shortcut, so the dragged range carries mixed formats.
+ await selectText(page,"a",0,3);await page.keyboard.press("ControlOrMeta+b");await settle(page);
+ const original=await doc(page),from=await selectText(page,"a",1,5),to=await between(page,"x","y");
+ await dragTo(page,from,to);
+ await expect(bar(page)).toBeVisible();
+ await page.mouse.up();await settle(page);
+ // "Bef" is strong; "efor" leaves "Be" behind and keeps "ef" strong at the gap.
+ expect(await blocks(page)).toEqual(["p:Be","horizontal-rule","p:efor","page-break"]);
+ const moved=await page.evaluate(()=>JSON.parse(window.atoms.editor.view().documentJson).root.children[2]);
+ expect(moved.type).toBe("breditor/paragraph");
+ expect(moved.children.map(run=>[run.text,run.formats.length>0])).toEqual([["ef",true],["or",false]]);
+ await undo(page);await settle(page);
+ expect(await doc(page)).toBe(original);
+ expect(await errors(page)).toEqual([]);
+});

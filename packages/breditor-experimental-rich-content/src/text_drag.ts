@@ -204,6 +204,9 @@ export interface RichTextDragPort {
  /** The gap cursor's gap under a pointer, if any (docs/RICH_GAP_CURSOR.md). A drop from outside this editor there
   * pastes at the gap, and dropped files go to the gap; a drag from inside this editor is refused there. */
  gapAt?(x:number,y:number):RichTextDropGap|null;
+ /** Publish a same-editor drag of `source` onto `gap` (move or copy into fresh blocks there, one Undo step). Without
+  * it a drag from inside this editor is refused at a gap. */
+ dropAtGap?(source:Extract<RichSelection,{kind:"text"}>,gap:RichTextDropGap,effect:RichTextDropEffect,revision:string):void;
  /** Paint (or with null, clear) the gap bar as the drop indicator while a drag is over a gap. */
  showGap?(gap:RichTextDropGap|null):void;
  /**
@@ -247,6 +250,16 @@ export function mountRichTextDragPort(port:RichTextDragPort):RichTextDrag{
  const files=(data:DataTransfer):boolean=>!internal(data)&&[...data.types].includes("Files");
  /** Claim the event with dropEffect "none" so the browser shows its no-drop cursor. */
  const refuse=(event:DragEvent,data:DataTransfer):void=>{event.preventDefault();data.dropEffect="none";};
+ /** The gap under the pointer that this drag may drop onto, if any (never while read-only or composing). */
+ const gapTarget=(data:DataTransfer,event:DragEvent):RichTextDropGap|null=>{
+  if(port.model().view.readOnly===true||port.state().composing||(internal(data)&&!port.dropAtGap))return null;
+  return port.gapAt?.(event.clientX,event.clientY)??null;
+ };
+ /** The dragged range of a same-editor drag: the current nonempty text selection. */
+ const dragSource=():Extract<RichSelection,{kind:"text"}>|null=>{
+  const s=port.model().view.selection;
+  return s?.kind==="text"&&!(s.anchor.block===s.focus.block&&s.anchor.offset===s.focus.offset)?s:null;
+ };
  const plan=(event:DragEvent,located:Located|null):RichTextDropResolution=>{
   if(!located)return {kind:"rejected",reason:"not_editable"};
   const model=port.model();return resolveRichTextDrop(model,model.view.selection,located.point,richTextDropEffect(event),{crossContainerMoves:port.crossContainerMoves?.()===true});
@@ -268,8 +281,13 @@ export function mountRichTextDragPort(port:RichTextDragPort):RichTextDrag{
  surface.addEventListener("dragover",event=>{
   const data=event.dataTransfer;if(!data)return;
   if(files(data)){event.preventDefault();return;}
-  const gap=internal(data)?null:port.gapAt?.(event.clientX,event.clientY)??null;
-  if(gap&&port.model().view.readOnly!==true&&!port.state().composing){hide();port.showGap?.(gap);event.preventDefault();data.dropEffect=sibling(data)&&richTextDropEffect(event)==="move"?"move":"copy";return;}
+  const gap=gapTarget(data,event);
+  if(gap&&internal(data)){
+   // A same-editor drag onto a gap moves (or copies) the dragged range into fresh blocks there.
+   if(!dragSource()){hide();refuse(event,data);return;}
+   hide();port.showGap?.(gap);event.preventDefault();data.dropEffect=richTextDropEffect(event);return;
+  }
+  if(gap){hide();port.showGap?.(gap);event.preventDefault();data.dropEffect=sibling(data)&&richTextDropEffect(event)==="move"?"move":"copy";return;}
   const located=richTextDropPoint(surface,event.clientX,event.clientY);
   if(internal(data)){
    const resolution=plan(event,located);
@@ -287,9 +305,14 @@ export function mountRichTextDragPort(port:RichTextDragPort):RichTextDrag{
   hide();const data=event.dataTransfer;if(!data)return;
   // The browser never edits the surface itself; every outcome below goes through the owner.
   event.preventDefault();
-  const state=port.state(),gap=internal(data)||state.busy||state.composing||port.model().view.readOnly===true?null:port.gapAt?.(event.clientX,event.clientY)??null;
+  const state=port.state(),gap=state.busy?null:gapTarget(data,event);
   if(files(data)){if(data.files.length)port.files([...data.files],gap??undefined);return;}
   if(state.busy||state.composing)return;
+  if(gap&&internal(data)){
+   port.closeTypingGroup();const source=dragSource();
+   if(source)port.dropAtGap!(source,gap,richTextDropEffect(event),port.model().view.revision);
+   return;
+  }
   // A drop from outside this editor at a gap pastes there; a move from another editor removes its source as below.
   if(gap){const from=richTextDropEffect(event)==="move"?sibling(data):undefined;if(port.paste(data,gap)===true&&from)from.remove();return;}
   const located=richTextDropPoint(surface,event.clientX,event.clientY);if(!located)return;

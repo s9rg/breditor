@@ -8,6 +8,8 @@ use breditor_core::{
     identity::QualifiedName,
     position::{Affinity, TextOffset},
     rich_content::{
+        CausalStamp, ChangeId, ReplicaId, RichClipboardError, RichClipboardIdAllocator,
+        RichClipboardIdentityKind, RichLocalSessionError, RichTextDropEffect, RichTextDropError,
         BlockId, FlowMove, FlowNavigationOutcome, RichDocument, RichFlowParent, RichFlowPosition,
         RichGap, RichLocalOutcome, RichLocalSession, RichSelection, RichSelectionError,
         RichSelectionKind, RichTextPoint, navigate_flow, navigate_flow_with_gaps,
@@ -228,6 +230,158 @@ fn an_inline_paste_at_a_gap_is_one_fresh_paragraph_and_one_undo_step() -> Result
         a.state().selection().ok_or("selection")?.kind(),
         &RichSelectionKind::TextRange { anchor: end.clone(), focus: end }
     );
+    a.undo(&a.snapshot())?;
+    assert_eq!(a.state().document().document(), &original);
+    Ok(())
+}
+
+/// Fresh clipboard identities for drops, as a host allocation would give them.
+#[derive(Default)]
+struct DropIds(u64);
+impl RichClipboardIdAllocator for DropIds {
+    fn next(&mut self, kind: RichClipboardIdentityKind) -> std::result::Result<String, RichClipboardError> {
+        self.0 += 1;
+        Ok(format!("drop-{kind:?}-{}", self.0))
+    }
+    fn merge_stamp(&mut self) -> std::result::Result<CausalStamp, RichClipboardError> {
+        Ok(CausalStamp::new(
+            100,
+            ChangeId::new(ReplicaId::try_new(7).map_err(|_| RichClipboardError::Allocation)?, 10),
+        ))
+    }
+}
+/// `a` = `ab` + strong `c`, `b` = `def`, the fixture's table, then `extra` blocks.
+fn drop_session(c: &EditorContext, extra: Vec<Value>) -> Result<RichLocalSession> {
+    let mut root: Value = serde_json::from_str(include_str!("fixtures/rich-local-root.json"))?;
+    let children = root["children"].as_array_mut().ok_or("root")?;
+    children.insert(0, prose("b", "def"));
+    children.insert(
+        0,
+        json!({"kind":"element","type":"breditor/paragraph","entityId":null,"properties":{"breditor/block-id":"a"},"children":[
+            {"kind":"text","text":"ab","formats":[]},
+            {"kind":"text","text":"c","formats":[{"type":"breditor/strong","properties":{}}]}]}),
+    );
+    children.extend(extra);
+    let input=json!({"format":"breditor/document","formatVersion":2,"schema":{"name":"example/gap-cursor","version":1},"schemaFingerprint":c.schema().fingerprint().to_string(),"root":root}).to_string();
+    let doc = RichDocument::try_admit(
+        c.schema(),
+        DocumentJsonCodecV2::new(c.schema().clone()).with_limits(c.limits().clone()).decode(&input)?,
+        c.limits(),
+    )?;
+    Ok(RichLocalSession::try_new(c.clone(), doc, None, HistoryCapacity::default())?)
+}
+fn range(from: (&str, u64), to: (&str, u64)) -> Result<RichSelectionKind> {
+    Ok(RichSelectionKind::TextRange {
+        anchor: RichTextPoint::new(id(from.0)?, TextOffset::try_new(from.1)?, Affinity::After),
+        focus: RichTextPoint::new(id(to.0)?, TextOffset::try_new(to.1)?, Affinity::After),
+    })
+}
+fn end_position() -> RichFlowPosition {
+    RichFlowPosition::new(RichFlowParent::Document, None)
+}
+fn root_children(c: &EditorContext, a: &RichLocalSession) -> Result<Vec<Value>> {
+    let json: Value = serde_json::from_str(
+        &DocumentJsonCodecV2::new(c.schema().clone()).encode(a.state().document().document())?,
+    )?;
+    Ok(json["root"]["children"].as_array().ok_or("children")?.clone())
+}
+
+#[test]
+fn a_one_block_drop_onto_a_gap_moves_its_runs_with_formats_in_one_undo_step() -> Result {
+    let c = context()?;
+    let mut a = drop_session(&c, vec![])?;
+    let original = a.state().document().document().clone();
+    a.drop_text_at_gap(
+        &a.snapshot(),
+        range(("a", 1), ("a", 3))?,
+        &end_position(),
+        RichTextDropEffect::Move,
+        &mut DropIds::default(),
+    )?;
+    let children = root_children(&c, &a)?;
+    let moved = children.last().ok_or("moved")?;
+    assert_eq!(moved["type"], "breditor/paragraph");
+    assert_eq!(
+        moved["children"],
+        json!([{"kind":"text","text":"b","formats":[]},
+               {"kind":"text","text":"c","formats":[{"type":"breditor/strong","properties":{}}]}])
+    );
+    assert_eq!(children[0]["children"], json!([{"kind":"text","text":"a","formats":[]}]));
+    let fresh = id(moved["properties"]["breditor/block-id"].as_str().ok_or("id")?)?;
+    assert_eq!(
+        a.state().selection().ok_or("selection")?.kind(),
+        &RichSelectionKind::TextRange {
+            anchor: RichTextPoint::new(fresh.clone(), TextOffset::ZERO, Affinity::After),
+            focus: RichTextPoint::new(fresh, TextOffset::try_new(2)?, Affinity::After),
+        }
+    );
+    a.undo(&a.snapshot())?;
+    assert_eq!(a.state().document().document(), &original);
+    Ok(())
+}
+
+#[test]
+fn a_multi_block_drop_onto_a_gap_moves_whole_blocks_and_a_copy_keeps_the_source() -> Result {
+    let c = context()?;
+    let mut a = drop_session(&c, vec![])?;
+    let original = a.state().document().document().clone();
+    a.drop_text_at_gap(
+        &a.snapshot(),
+        range(("b", 2), ("a", 1))?,
+        &end_position(),
+        RichTextDropEffect::Move,
+        &mut DropIds::default(),
+    )?;
+    let children = root_children(&c, &a)?;
+    let texts: Vec<String> = children
+        .iter()
+        .map(|n| n["children"].as_array().map_or_else(String::new, |r| r.iter().filter_map(|t| t["text"].as_str()).collect()))
+        .collect();
+    // The joined deletion leaves "a" + "f"; the moved blocks follow the table.
+    assert_eq!(texts.first().map(String::as_str), Some("af"));
+    assert_eq!(texts[texts.len() - 2..], ["bc".to_owned(), "de".to_owned()]);
+    assert_eq!(children[children.len() - 2]["children"][1]["formats"], json!([{"type":"breditor/strong","properties":{}}]));
+    a.undo(&a.snapshot())?;
+    assert_eq!(a.state().document().document(), &original);
+    let mut b = drop_session(&c, vec![])?;
+    b.drop_text_at_gap(
+        &b.snapshot(),
+        range(("a", 0), ("b", 3))?,
+        &end_position(),
+        RichTextDropEffect::Copy,
+        &mut DropIds::default(),
+    )?;
+    let copied = root_children(&c, &b)?;
+    assert_eq!(copied.len(), 5);
+    assert_eq!(copied[1]["children"], json!([{"kind":"text","text":"def","formats":[]}]));
+    Ok(())
+}
+
+#[test]
+fn a_drop_onto_a_gap_inside_its_source_or_onto_a_non_gap_publishes_nothing() -> Result {
+    let c = context()?;
+    let rule = json!({"kind":"element","type":"breditor/horizontal-rule","entityId":null,"properties":{"breditor/block-id":"r"},"children":[]});
+    let mut a = drop_session(&c, vec![rule, prose("z", "xyz")])?;
+    let original = a.state().document().document().clone();
+    // The gap between the table and the rule lies inside a range from `a` to `z`.
+    let inside = RichFlowPosition::new(RichFlowParent::Document, Some(id("r")?));
+    assert!(matches!(
+        a.drop_text_at_gap(&a.snapshot(), range(("a", 1), ("z", 1))?, &inside, RichTextDropEffect::Move, &mut DropIds::default()),
+        Err(RichLocalSessionError::TextDrop(RichTextDropError::InsideSource))
+    ));
+    // Before `b` is beside text, so it is not a gap.
+    let text_side = RichFlowPosition::new(RichFlowParent::Document, Some(id("b")?));
+    assert!(a
+        .drop_text_at_gap(&a.snapshot(), range(("a", 0), ("a", 1))?, &text_side, RichTextDropEffect::Move, &mut DropIds::default())
+        .is_err());
+    // A collapsed source is refused.
+    assert!(a
+        .drop_text_at_gap(&a.snapshot(), range(("a", 1), ("a", 1))?, &inside, RichTextDropEffect::Move, &mut DropIds::default())
+        .is_err());
+    assert_eq!(a.state().document().document(), &original);
+    // The same gap accepts a source outside it, and one Undo restores the document.
+    a.drop_text_at_gap(&a.snapshot(), range(("z", 0), ("z", 1))?, &inside, RichTextDropEffect::Move, &mut DropIds::default())?;
+    assert_ne!(a.state().document().document(), &original);
     a.undo(&a.snapshot())?;
     assert_eq!(a.state().document().document(), &original);
     Ok(())

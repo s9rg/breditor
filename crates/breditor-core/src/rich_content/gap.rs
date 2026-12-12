@@ -83,7 +83,7 @@ pub(crate) fn is_atom_kind(kind: &str) -> bool {
     )
 }
 
-fn block_id(node: &ElementNode) -> Result<BlockId, RichSelectionError> {
+pub(crate) fn block_id(node: &ElementNode) -> Result<BlockId, RichSelectionError> {
     BlockId::try_new(
         super::ast_properties::string(node, "block-id")
             .map_err(|_| RichSelectionError::Invariant)?,
@@ -125,7 +125,7 @@ fn side(document: &RichDocument, node: Option<&NodeRef>) -> Result<Side, RichSel
     }
 }
 
-fn element_at<'a>(
+pub(crate) fn element_at<'a>(
     document: &'a RichDocument,
     path: &NodePath,
 ) -> Result<&'a ElementNode, RichSelectionError> {

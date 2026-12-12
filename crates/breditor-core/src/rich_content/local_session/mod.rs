@@ -19,6 +19,7 @@ mod details;
 mod dispatch;
 mod document_title;
 mod drop_general_text;
+mod drop_text_at_gap;
 mod drop_text;
 pub(crate) mod durable;
 mod embed;
@@ -86,6 +87,7 @@ mod validate_observation;
 
 pub use command_group::{RICH_COMMAND_GROUP_MAX_STEPS, RichCommandGroupError};
 pub use drop_general_text::RichGeneralTextDropPlan;
+pub use drop_text_at_gap::RichGapTextDropPlan;
 pub use drop_text::{RichTextDropEffect, RichTextDropError};
 pub use error::RichLocalSessionError;
 pub use history_probe::RichHistoryProbe;

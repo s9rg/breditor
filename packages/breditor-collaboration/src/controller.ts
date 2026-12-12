@@ -220,6 +220,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
     removed=this.#options.core.view().documentJson!==documentJson;});return removed;},
    gapAt:(x,y)=>this.#gap?proposeGapAt(this.surface,this.#model,x,y):null,
    showGap:gap=>this.#gap?.preview(this.#model,gap),
+   dropAtGap:(source,gap,effect,revision)=>{const prefix=this.#allocate("drag");this.#perform(c=>{c.core.dropTextAtGap(source,gap,effect,prefix,c.revision);},true,revision);},
    files:(files,gap)=>{if(gap){let selected=false;this.#attempt(()=>this.#perform(c=>{c.core.select(gap,c.revision);selected=true;}));if(!selected)return;}this.#files(files);}});
   this.surface.addEventListener("compositionstart",()=>this.#startComposition(),{signal});this.surface.addEventListener("compositionend",event=>this.#endComposition(event.data),{signal});
   d.addEventListener("selectionchange",()=>{if(!this.#busy&&!this.#composition)this.#attempt(()=>this.#sync());},{signal});
