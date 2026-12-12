@@ -353,9 +353,15 @@ directly in a list, which now rebuild one nested list (a level-1 item of another
 list override restarts it); `<thead>` rows are header rows; and Word's automatic
 text color (`color:black;mso-color-alt:windowtext`) is no color.
 `tests/captured_office_fixtures.test.ts` compares both with outlines written from
-their source content. Word for the web, Google Docs and Google Sheets need a
-signed-in browser account; until they are captured, the reconstructed fixtures
-above stand in for them.
+their source content. A third desktop Word capture,
+`word-desktop-inline-macos.json`, copies the inline-formatting fixture
+(`wordInlineDocument()`): subscripts and superscripts, strike, highlights, text
+colour, sizes and families. `tests/captured_word_inline.test.ts` compares its
+import with that same source document, run by run. By owner decision
+(2026-12-12) it replaces the planned Word for the web sample, which needs a
+Microsoft online account. Word for the web and Google Sheets need a signed-in
+browser account; until they are captured, the reconstructed fixtures above stand
+in for them.
 
 `tests/producer_fixtures.test.ts` asserts each fixture's exact native outline,
 marks, host image-registry calls and complete `{code, count, effect}` notices
