@@ -111,6 +111,15 @@ function legacyFontHints(node:HtmlElement):string {
   }
   return hints.join(";");
 }
+/** A mark whose whole content is one `<span>` declaring a parseable, non-transparent background colour. */
+function carriesHighlight(mark:HtmlElement):boolean {
+  if(mark.childNodes.length!==1)return false;
+  const child=mark.childNodes[0]!;
+  if(!("tagName" in child)||child.tagName!=="span")return false;
+  const match=/(?:^|;)\s*background-color\s*:\s*([^;]*)/i.exec(attribute(child,"style")??"");
+  // Only a colour import can read: otherwise the span sets nothing and the mark keeps its default highlight.
+  return match!==null&&match[1]!.trim().toLowerCase()!=="transparent"&&rgb(match[1]!.replace(/!important\s*$/i,"").trim())!==null;
+}
 /** Parse CSS as inert data. Only individually recognized bounded values enter native literals. */
 export function declarations(node:HtmlElement,b:Budget,important?:Set<string>):Map<string,string> {
   const hints=legacyFontHints(node),style=attribute(node,"style");
@@ -211,7 +220,9 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
   const initial=freeTags[node.tagName]??inlineElementFormats[node.tagName];if(typeof initial==="string")set(initial);
   // Scripts are mutually exclusive: the innermost `<sub>`/`<sup>` (or vertical-align) wins.
   if(node.tagName==="sub")remove("superscript");else if(node.tagName==="sup")remove("subscript");
-  if(node.tagName==="mark"){
+  // Breditor's own highlight is `<mark><span style="background-color:…">` (the span keeps the colour through
+  // producers that ignore `<mark>` styles, such as LibreOffice): the span sets the colour, so the mark adds no default.
+  if(node.tagName==="mark"&&!carriesHighlight(node)){
     // The default highlight is yellow; under a host value policy it is admitted like any other color, unless
     // the mark's own background-color declaration (admitted below) replaces it anyway.
     if(!policy)set("background-color",{"breditor-inline/rgb24":0xffff00});

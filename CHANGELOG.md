@@ -10,6 +10,13 @@ its durable formats and Wasm transport.
   have a captured Microsoft Word (desktop, macOS) clipboard sample. Its import
   matches the source document exactly. This replaces the planned Word for the web
   sample.
+- HTML export (TypeScript and Rust, including email, Markdown fallback and EPUB)
+  now writes a highlight as `<mark>` around a `<span style="background-color">`
+  instead of a styled `<mark>`. LibreOffice and other producers that ignore
+  `<mark>` styles now keep the highlight colour. Import reads both forms back
+  as one exact highlight. Hosts that match exported HTML byte for byte will
+  see the new form.
+  [Clear inline formatting](docs/CLEAR_INLINE_FORMATTING.md)
 - HTML import reads the legacy `<font color face size>` element written by
   LibreOffice and mail clients such as Gmail, and recognizes the same producer
   font names as DOCX import (Helvetica Neue, Segoe UI, Aptos, Roboto, Liberation,
