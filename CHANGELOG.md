@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- General selections pass a supported-environment reliability run: 690 of 690
+  repeated Select All, cross-parent list, general range and selection formatting
+  runs in Chromium, Firefox and WebKit, after fixing a Chromium test race and giving
+  cold page startups an explicit budget. [Select All](docs/SELECT_ALL.md)
 - Rich V6 HTML snippet embeds can carry an inert `<button type="button">` and
   layout styles (`style` limited to an allowlist of layout and presentation
   properties: no `url()` or other resource functions, no `fixed`, `sticky` or
