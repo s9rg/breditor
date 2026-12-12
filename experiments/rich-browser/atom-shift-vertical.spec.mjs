@@ -19,6 +19,7 @@ test.beforeEach(async({page})=>{
   const editor=api.mountRichEditor(host,{core,inlinePresentation:presentation,toolbar:api.createRichToolbarV4(core,presentation),rangeEditing:"general-v1",onError:error=>window.errors.push(String(error))});
   const point=(block,offset)=>({block,offset:String(offset),affinity:"after"});
   window.shift={core,
+   node(block){editor.execute({kind:"setSelection",selection:{kind:"node",block}},true);editor.focus();},
    caret(block,offset){editor.execute({kind:"setSelection",selection:{kind:"text",anchor:point(block,offset),focus:point(block,offset)}},true);editor.focus();},
    selection:()=>core.view().selection,document:()=>core.view().documentJson};
  });
@@ -49,6 +50,24 @@ test("Shift+Up from text below a page break and rule extends the range to the te
  // The extended range is a real range over the atoms: Shift+Down shrinks it back into b.
  await page.keyboard.press("Shift+ArrowDown");await settle(page);
  expect(ends(await page.evaluate(()=>window.shift.selection()))).toEqual({anchor:"b",focus:"b"});
+ expect(await page.evaluate(()=>window.shift.document())).toBe(before);
+ expect(await page.evaluate(()=>window.errors)).toEqual([]);
+});
+test("Shift+arrows on a selected atom become a range holding the atoms; plain arrows collapse it to an edge",async({page})=>{
+ const before=await page.evaluate(()=>window.shift.document());
+ const selectNode=block=>page.evaluate(block=>{window.shift.node(block);},block);
+ const seen=page=>page.evaluate(()=>{const s=window.shift.selection();return s.kind==="text"?`${s.anchor.block}:${s.anchor.offset}-${s.focus.block}:${s.focus.offset}`:`${s.kind}:${s.block??""}`;});
+ for(const [key,expected] of [["Shift+ArrowRight","a:16-b:0"],["Shift+ArrowDown","a:16-b:0"],["Shift+ArrowLeft","b:0-a:16"],["Shift+ArrowUp","b:0-a:16"]]){
+  await selectNode("x");await page.keyboard.press(key);await settle(page);
+  expect(await seen(page),key).toBe(expected);
+ }
+ // Plain Left/Right collapse a range that spans the atoms to its start/end text, never onto an atom or into it.
+ await selectNode("pb");await page.keyboard.press("Shift+ArrowRight");await settle(page);
+ await page.keyboard.press("ArrowLeft");await settle(page);
+ expect(await seen(page)).toBe("a:16-a:16");
+ await selectNode("pb");await page.keyboard.press("Shift+ArrowRight");await settle(page);
+ await page.keyboard.press("ArrowRight");await settle(page);
+ expect(await seen(page)).toBe("b:0-b:0");
  expect(await page.evaluate(()=>window.shift.document())).toBe(before);
  expect(await page.evaluate(()=>window.errors)).toEqual([]);
 });

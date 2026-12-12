@@ -24,6 +24,7 @@ pub(super) const fn handles(command: &Command) -> bool {
         Command::SetListNumbering(_)
             | Command::SetBulletStyle(_)
             | Command::SetTablePresentation(_)
+            | Command::SetTableRole(_)
             | Command::SetListItemValue(_)
             | Command::SetBookmark(_)
             | Command::RenameBookmark(_)
@@ -54,6 +55,12 @@ pub(super) fn validate(
         }
         Command::SetTablePresentation(_) => {
             return Err(Error::Contract("shared table presentation requires model 16"));
+        }
+        Command::SetTableRole(value) if protocol.list_markers() => {
+            (&value.block, &["breditor/table"])
+        }
+        Command::SetTableRole(_) => {
+            return Err(Error::Contract("shared table role requires model 16"));
         }
         Command::SetBulletStyle(_) | Command::SetListItemValue(_) => {
             return Err(Error::Contract("shared list marker requires model 16"));

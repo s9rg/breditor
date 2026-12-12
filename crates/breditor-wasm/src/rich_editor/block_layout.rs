@@ -40,6 +40,13 @@ impl BreditorRichEditor {
         if self.inner.context().schema().supports_rich_inline_bookmarks() { "1" } else { "0" }
             .into()
     }
+    /// String1 selects rich V6 layout and nested tables (`setTableRole`, `tableRoleState`, a
+    /// table inside a table cell); String0 means unsupported.
+    #[must_use]
+    #[wasm_bindgen(js_name=layoutTablesVersion)]
+    pub fn layout_tables_version(&self) -> String {
+        if self.inner.context().schema().supports_rich_layout_tables() { "1" } else { "0" }.into()
+    }
     /// String1 selects rich V6 table and cell presentation (`setTableCellPresentation`,
     /// `setTablePresentation`, `tablePresentationStateJson`); String0 means unsupported.
     #[must_use]

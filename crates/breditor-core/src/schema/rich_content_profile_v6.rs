@@ -58,6 +58,10 @@
 //! children are a quote's container flow without tables; the identity, kind, container
 //! identity and uniqueness laws are sealed V6 rich rules checked by validation.
 //!
+//! Slice 5 (layout and nested tables): `breditor/table` admits `table-role` (1 data, 2 layout;
+//! a layout table has no header cells) and `breditor/table-cell` admits a table in its flow,
+//! two tables deep (both within type revision 2, which V6 introduced in slice 4).
+//!
 //! Slice 14 (mention kinds and prefixes): the `breditor/mention` format admits an open kind
 //! token and a required stored prefix (persisted type revision 2 of the format).
 use super::{
@@ -108,6 +112,16 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
         if matches!(element.kind.as_str(), "breditor/table" | "breditor/table-cell") {
             element.revision = PersistedTypeRevision::try_new(TABLE_PRESENTATION_REVISION)
                 .unwrap_or_else(|_| unreachable!("trusted nonzero table revision"));
+        }
+    }
+    // Slice 5: a table cell admits a table (nesting depth is a validation law).
+    let table = ChildKind::Element(super::rich_content_profile::name("table"));
+    for element in &mut spec.elements {
+        if element.kind.as_str() == "breditor/table-cell"
+            && let Some(flow) = element.children.groups.last_mut()
+            && !flow.kinds.contains(&table)
+        {
+            flow.kinds.push(table.clone());
         }
     }
     let contents = super::rich_content_profile::name("table-of-contents");

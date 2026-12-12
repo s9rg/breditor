@@ -71,7 +71,7 @@ commands and report its interchange values as losses, as they do today.
 | 2 | Stored legal numbering | list-structure-advanced / `stored-legal-multilevel-numbering` (and list-properties) | implemented (local, shared, interchange) |
 | 3 | Skip-level list items | list-structure-advanced / `skip-level-list-items` | implemented (local, shared, interchange) |
 | 4 | Table and cell presentation | advanced-tables / `table-and-cell-style-controls`, `table-caption-edit-and-placement` | implemented (local, shared, interchange, static rendering); shared row/column insertion does not copy presentation yet |
-| 5 | Layout and nested tables | advanced-tables / `layout-table-presentation` | |
+| 5 | Layout and nested tables | advanced-tables / `layout-table-presentation` | implemented (local, shared, interchange, static rendering); DOCX does not carry the role |
 | 6 | Image layout and hotlinked images | advanced-images / `image-inline-break-and-wrap-layouts`, reference images | |
 | 7 | Per-run text direction | localization-and-bidi / `text-part-language-and-direction` | |
 | 8 | Inline bookmarks | document-utilities / `inline-bookmark-position` | implemented (local, shared, interchange) |
@@ -254,6 +254,53 @@ Implemented:
   are per table, so a nested table is an ordinary block inside a cell.
 - Interchange: nested HTML tables import for V6 owners instead of being
   flattened with `nested-table`. DOCX nests `w:tbl` in `w:tc`.
+
+Implemented (local, shared, interchange, static rendering):
+
+- Storage: `breditor/table-role` is an integer, 1 or 2; absent means data.
+  `breditor/table-cell` admits `breditor/table` in its flow under V6 (both
+  stay at the type revision 2 that slice 4 introduced). Validation refuses a
+  table with two enclosing tables (`document.nested_table`), a role outside
+  1–2 and a layout table with a header cell. Every table nests only through a
+  cell, because a caption is one paragraph.
+- Command: `{kind:"setTableRole",data:{role:"data"|"layout"}}` over the table
+  presentation coverage (a grid's table, the table holding a text selection,
+  or a selected table node; the innermost table for a selection inside a
+  nested one). Data clears the stored role; layout stores 2 and turns every
+  header cell into a data cell in the same rewrite, so it is one Undo step. The
+  native decoder is strict (one `role` key, 512-byte cap).
+  `tableRoleState()` (`tableRoleState` natively, shared `table_role_state`)
+  returns `"data"`, `"layout"` or `null` (`""` natively) when no table is
+  covered. The **Table role** toolbar control (V6 toolbars) reads and sets it.
+- Insert table works inside a table cell when the owner supports layout
+  tables, and is disabled where the new table would be a third level.
+- Rendering: a layout table gets `role="presentation"` and
+  `data-rich-table-role="layout"`; `richLayoutTableStyles` draws its grid as
+  dashed guides while editing, and its scroll viewport is not a labelled
+  `region`. The static renderer writes `role="presentation"` and applies the
+  same nesting bound and header law.
+- Shared: the role is the table block's owned `property:breditor/table-role`
+  field; `set_table_role` also writes the header flag of each header cell it
+  turns into a data cell (one history group). The projection shows a
+  concurrent header flag on a layout table's cell as a data cell. Placement
+  applies the depth law to concurrent moves: a move that would nest three
+  tables deep is suspended like a nested-table move in older models.
+- Export: HTML writes `<table role="presentation">` (Rust and TypeScript
+  byte-identical, goldens `v6-layout-table`, `v6-nested-table`), and a nested
+  table inside its cell. Markdown keeps layout tables (they have no header
+  row) and tables with a nested table as HTML. DOCX writes the nested `w:tbl`
+  inside its `w:tc`; it has no layout role, so a layout table exports as a
+  table without header rows.
+- Import: `role="presentation"`, `role="none"` or
+  `data-breditor-table-role="layout"` makes a layout table; with header cells
+  the table stays a data table and reports `unsupported-attribute`. Nested
+  HTML tables import one level deep inside a cell; a third level, or a table
+  in a caption, refuses the import with `unsupported-content` as before. DOCX
+  keeps one level of `w:tbl` in `w:tc` and flattens deeper ones
+  (`nested-table`). Owners without the capability keep the V1–V5 policy.
+- Capability: `supports_rich_layout_tables()`, descriptor
+  `layoutTablesVersion: 1` (local and shared), JavaScript
+  `supportsLayoutTables()`, interchange owners' `supportsLayoutTables()`.
 
 ### 6. Image layout and hotlinked images
 

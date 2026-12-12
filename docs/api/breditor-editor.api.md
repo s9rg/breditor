@@ -1625,6 +1625,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - registerSharedReviewObserver
 - registerSharedReviewWriter
 - registerSharedSuggestionObserver
+- replaceSharedImageFile
 - requireSharedSlashItems
 - resolveSharedBlockMove
 - resolveSharedBlockRangeMove
@@ -6408,6 +6409,9 @@ type RichCommand = {
 } | {
     kind: "setTablePresentation";
     data: import("<package>").RichTablePresentationIntent;
+} | {
+    kind: "setTableRole";
+    data: import("<package>").RichTableRoleIntent;
 }
  | {
     kind: "insertMention";
@@ -6729,6 +6733,8 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsEditableRanges?(): boolean;
     supportsInlineBookmarks?(): boolean;
     supportsTablePresentation?(): boolean;
+    supportsLayoutTables?(): boolean;
+    tableRoleState?(): import("<package>").RichTableRole | null;
     tablePresentationState?(): import("<package>").RichTablePresentationState;
     supportsSkipItems?(): boolean;
     supportsDocumentTitle?(): boolean;
@@ -11547,6 +11553,7 @@ interface SharedDomOptions<P extends SharedSelectionPolicy = "original"> extends
         parent: string | null;
         before: string | null;
     }, revision: string) => void | Promise<void>;
+    onImageFile?: (file: File, block: string, revision: string) => void | Promise<void>;
     onDocumentFiles?: (files: readonly File[], revision: string) => void | Promise<void>;
     valuePolicy?: StandardInlineValuePolicyV1;
     onValuePolicy?: (notices: readonly StandardInlineValueNotice[]) => void;
@@ -16033,6 +16040,9 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     tablePresentationState(): RichTablePresentationState;
     setTableCellPresentation(data: RichCellPresentationIntent, revision?: string): boolean;
     setTablePresentation(data: RichTablePresentationIntent, revision?: string): boolean;
+    supportsLayoutTables(): boolean;
+    tableRoleState(): RichTableRole | null;
+    setTableRole(data: RichTableRoleIntent, revision?: string): boolean;
     setBookmarkAnchor(name: string | null, revision?: string): boolean;
     supportsEditableRanges(): boolean;
     supportsSkipItems(): boolean;
@@ -17230,6 +17240,9 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     inline_bookmark_version?(): string;
     text_direction_version?(): string;
     table_presentation_version?(): string;
+    layout_tables_version?(): string;
+    set_table_role?(observation: unknown, input: string): boolean;
+    table_role_state?(observation: unknown): string;
     set_table_cell_presentation?(observation: unknown, input: string): boolean;
     set_table_presentation?(observation: unknown, input: string): boolean;
     table_presentation_state_json?(observation: unknown): string;
@@ -21150,6 +21163,12 @@ function renderStaticDocumentTrustedContents(document: unknown, options?: Omit<S
 
 ```ts
 function renderStaticDocumentWithReport(document: unknown, options?: StaticRenderOptions): StaticRenderResult;
+```
+
+### replaceSharedImageFile
+
+```ts
+function replaceSharedImageFile(core: SharedRichEditor, store: SharedAssetStore, file: File, block: string, revision?: string): Promise<void>;
 ```
 
 ### requireSharedSlashItems
@@ -25774,6 +25793,7 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     supportsMentionKinds(): boolean;
     supportsInlineBookmarks(): boolean;
     supportsTablePresentation(): boolean;
+    supportsLayoutTables(): boolean;
     supportsEditableRanges(): boolean;
     supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
@@ -25844,6 +25864,7 @@ interface RichEditorOptions<P extends RichSelectionPolicy = "original"> extends 
     onFiles?: (files: readonly File[], position: FlowPosition) => void | Promise<void>;
     toolbarContainer?: HTMLElement;
     onDocumentFiles?: (files: readonly File[], revision: string) => void | Promise<void>;
+    onImageFile?: (file: File, image: string, revision: string) => void | Promise<void>;
     valuePolicy?: StandardInlineValuePolicyV1;
     generalHtml?: RichGeneralHtmlPolicy;
     onValuePolicy?: (notices: readonly StandardInlineValueNotice[]) => void;
@@ -26773,6 +26794,20 @@ interface RichTablePresentationState {
 }
 ```
 
+### RichTableRole
+
+```ts
+type RichTableRole = (typeof richTableRoles)[number];
+```
+
+### RichTableRoleIntent
+
+```ts
+interface RichTableRoleIntent {
+    readonly role: RichTableRole;
+}
+```
+
 ### RichTextPasteIntent
 
 ```ts
@@ -27355,6 +27390,7 @@ type SharedProtocolBinding = {
     inlineBookmarkVersion?: never;
     textDirectionVersion?: never;
     tablePresentationVersion?: never;
+    layoutTablesVersion?: never;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
 }) | ({
@@ -27377,6 +27413,7 @@ type SharedProtocolBinding = {
     inlineBookmarkVersion: 1;
     textDirectionVersion: 1;
     tablePresentationVersion: 1;
+    layoutTablesVersion: 1;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
 });
@@ -28109,6 +28146,12 @@ const richMentionKinds: readonly ["user", "page", "tag"];
 
 ```ts
 const richPresentationPalette: readonly ["gray", "brown", "orange", "yellow", "green", "blue", "purple", "red"];
+```
+
+### richTableRoles
+
+```ts
+const richTableRoles: readonly ["data", "layout"];
 ```
 
 ### snapshotFlatLocalPolicy

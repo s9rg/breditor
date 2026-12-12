@@ -44,6 +44,18 @@ impl RichReplicaProbe {
     ) -> Result<String, JsValue> {
         self.inner.table_presentation_state_json(&observation.inner).map_err(error)
     }
+    /// `{"role":"data"|"layout"}`: rich V6 role of the covered table (one Undo step).
+    pub fn set_table_role(
+        &mut self,
+        observation: &RichSharedObservation,
+        input: &str,
+    ) -> Result<bool, JsValue> {
+        self.inner.set_table_role_json_guarded(&observation.inner, input).map_err(error)
+    }
+    /// Rich V6 role of the covered table: `"data"`, `"layout"` or `""` when none is covered.
+    pub fn table_role_state(&self, observation: &RichSharedObservation) -> Result<String, JsValue> {
+        self.inner.table_role_state(&observation.inner).map_err(error)
+    }
     /// `{captionSide?, border?, background?, width?}`: rich V6 presentation of the covered table.
     pub fn set_table_presentation(
         &mut self,

@@ -20,7 +20,7 @@ export {checkedAssetLimits as checkRichAssetLimits} from "./assets/limits.js";
 export {inspectRichRaster,type RichRasterInspection,type RichRasterInspectionOptions} from "./assets/inspect_raster.js";
 export {prepareRichRasterUrl,RichRasterUrlError,type RichRasterUrlOptions,type RichRasterUrlLoadRequest,type RichRasterUrlLoadResponse} from "./assets/prepare_raster_url.js";
 export {prepareRichRasterRendition,type RichRasterRenditionCandidate,type RichRasterRenditionOptions,type RichRasterRenditionResult} from "./assets/prepare_raster_rendition.js";
-export {insertImageFiles} from "./assets/insert_image_files.js";
+export {insertImageFiles,replaceImageFile} from "./assets/insert_image_files.js";
 export {RichLocalSessionStore} from "./persistence/local_session_store.js";
 export {RichDocumentSessionStore,type RichDocumentSessionStoreOptions} from "./persistence/document_session_store.js";
 export {createRichInlinePresentation,type RichInlinePresentation,type RichInlineSchema} from "./inline_presentation.js";
@@ -50,6 +50,7 @@ export type {RichNoteKindCode,RichNoteReference,RichNoteNumbering,RichNoteContro
 export {placeRichPrintFootnotes,richPrintStyles,resolveRichPrintLayout,richPrintPreviewStyles,mountRichPrintPreview,richPrintPageSizes,richPrintOrientations,richPrintMargins,type RichPrintOptions,type RichPrintLayout,type RichPrintPageSize,type RichPrintOrientation,type RichPrintMargin,type RichPrintPreview,type RichPrintPreviewMeasurement,type RichPrintPreviewPage} from "./print.js";
 export {mountRichPagedView,richPagedViewZoomSteps,type RichPagedView,type RichPagedViewOptions,type RichPagedViewState} from "./paged_view.js";
 export {richEditableRangeFormat,richEditableRangeIdProperty} from "./editable_range.js";
+export {richTableRoles,richTableNestingLimit,richLayoutTableRoleCode,encodeTableRoleIntent,parseTableRoleState,richLayoutTableStyles,tableRoleToolbarControls,type RichTableRole,type RichTableRoleIntent} from "./layout_table.js";
 export {richPresentationPalette,richPresentationPaletteLight,richPresentationPaletteDark,richCellPresentationFields,richTablePresentationFields,presentationToken,presentationAttributes,presentationDeclarations,presentationCss,captionAbove,richTablePresentationStyles,encodeCellPresentationIntent,encodeTablePresentationIntent,parseTablePresentationState,tablePresentationToolbarControls,type RichPresentationColor,type RichCellPresentation,type RichTablePresentation,type RichCellPresentationIntent,type RichTablePresentationIntent,type RichTablePresentationState} from "./table_presentation.js";
 export {textDirectionControl,textDirectionOf,richTextDirectionFormat,richTextDirectionProperty,richTextDirectionRecipeV6,type TextDirectionControl,type RichTextDirection} from "./text_direction.js";
 export {textLanguageControls,canonicalTextLanguage,textLanguageOf,richTextLanguageFormat,richTextLanguageTagProperty,richTextLanguageRecipeV4,type TextLanguageControl} from "./text_language.js";

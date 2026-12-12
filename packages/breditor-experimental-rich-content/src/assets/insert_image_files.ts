@@ -23,3 +23,16 @@ export async function insertImageFiles(editor: RichDomEditor, store: RichAssetSt
   editor.execute({kind: "insertBlocks", data: {position: target, blocks}}, false);
   return assets;
 }
+
+/**
+ * Replace a selected image's asset with one OS image file, admitted through the same store (and so the same asset
+ * policy) as insertion. Alt text, size and caption are kept; the replacement is one Undo step. Rust rejects a missing
+ * image or a stale binding without partial change; admitted bytes stay durable either way.
+ */
+export async function replaceImageFile(editor: RichDomEditor, store: RichAssetStore, file: File, image: string): Promise<AssetInfo> {
+  const policy=editor.view();if(policy.readOnly===true)throw Error("The rich editor is read-only");
+  const admitted = await store.ingest(file);
+  if(editor.view().readOnly===true||editor.view().readOnlyRevision!==policy.readOnlyRevision)throw Error("Editing policy changed before image replacement");
+  editor.execute({kind: "replaceImage", data: {image, asset: admitted.asset, generation: `file:${crypto.randomUUID()}:generation`}}, false);
+  return admitted;
+}
