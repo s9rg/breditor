@@ -137,6 +137,10 @@ export interface InterchangeOptions {
    * property. HTML export writes that span (no `unsupported-style` loss) and HTML import turns it back into the mark
    * when every value fits the declared contract. An invalid list throws `TypeError` when the adapter is created. */
   readonly extensionMarks?:readonly RichExtensionMarkConverter[];
+  /** Number block equations (V6 math embeds) on HTML export: `data-equation-number` plus a visible
+   * `<span class="breditor-equation-number">(n)</span>` after the source, in document order. TypeScript export only
+   * (the Rust export writes no numbers); import ignores the label. */
+  readonly equationNumbers?:boolean;
 }
 /** Explicit host target policy; native kind/shape admission still decides whether it is valid. */
 export interface InterchangeImportOptions {

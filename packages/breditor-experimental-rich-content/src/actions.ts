@@ -27,6 +27,8 @@ export interface ToolbarControl<P extends RichSelectionPolicy="original"> {
  attach?:NonNullable<import("./toolbar_control_view.js").RichControlPresentation<ActionContext<P>>["attach"]>;
  /** Optional live form preview (see `RichControlPresentation.preview`). */
  preview?:NonNullable<import("./toolbar_control_view.js").RichControlPresentation<ActionContext<P>>["preview"]>;
+ /** Optional form input aid (see `RichControlPresentation.assist`). */
+ assist?:NonNullable<import("./toolbar_control_view.js").RichControlPresentation<ActionContext<P>>["assist"]>;
  /** Optional: open this control's form (a panel control such as "Image from URL"); used by slash picks with `open: true`. */
  open?:()=>void;
 }

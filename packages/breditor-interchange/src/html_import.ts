@@ -853,7 +853,9 @@ export class HtmlConversion {
       const url=attribute(node,"data-url");
       if(url!==undefined)fields={"embed-kind":"iframe",url,title:title??url,...size(attribute(node,"data-width"),attribute(node,"data-height"))};
     }else if(marked==="math"||marked==="mermaid"){
-      fields={"embed-kind":marked,source:plainText(node).replace(/\r\n?/g,"\n"),...titled};
+      // The source is the `code` child when there is one, so an equation number label is not part of it.
+      const code=node.childNodes.filter(isElement).find(child=>child.tagName==="code");
+      fields={"embed-kind":marked,source:plainText(code??node).replace(/\r\n?/g,"\n"),...titled};
     }else if(marked==="html"){
       const result=serializeEmbedHtml(node.childNodes,htmlNodeAdapter);if(result.removed)this.b.loss("removed-content");
       fields={"embed-kind":"html",source:result.html,...titled};
