@@ -155,8 +155,11 @@ place.
   rendered in read-only editors, nor under restricted editing outside an
   editable region. Built: `typeAround` option, on by default in `@breditor/editor`
   and opt-in for the lower-level mounts (the same split as the gap cursor).
-  A hovered atom's buttons are for the pointer only (`tabIndex=-1`); an image's
-  own "Select image" button comes before them in the Tab order. Specs:
+  A hovered atom's buttons are for the pointer only (`tabIndex=-1`). Tab on
+  a selected atom jumps straight to its "before" button, because in DOM order
+  the buttons follow every focusable control inside the surface (cell
+  selectors, task checkboxes, an image's own button). Shift+Tab from it
+  returns to the editor. Restricted editing keeps its own Tab route. Specs:
   `experiments/rich-browser/atom-type-around.spec.mjs`, the shared test in
   `atom-os-input-shared.spec.mjs` and the installed test in
   `experiments/editor-browser/flow-navigation.spec.mjs`.
