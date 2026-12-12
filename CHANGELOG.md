@@ -13,6 +13,14 @@ its durable formats and Wasm transport.
   reported. A new **Placement** control applies both in one Undo step, HTML
   interchange carries them, and the native law refuses anything else.
   [Rich language V6](docs/RICH_LANGUAGE_V6.md)
+- Typed extension options: a bootstrap V11 extension declares boolean,
+  integer or enum options with defaults, the profile overrides them in
+  `extensionOptions`, and `enabledBy` on an inline format controls whether it
+  is advertised for authoring. The `diagnoseRichProfileExtensions` manifest
+  now reports each extension's effective `options` and `authoringFormats`;
+  an invalid declaration or override is refused before any profile exists.
+  The schema fingerprint is the same for every configuration.
+  [Extension SDK](docs/EXTENSION_SDK.md#extension-options)
 - Rich V6 HTML snippet embeds can carry an inert `<button type="button">` and
   layout styles (`style` limited to an allowlist of layout and presentation
   properties: no `url()` or other resource functions, no `fixed`, `sticky` or
