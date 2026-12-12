@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- The default opening (no `richLanguage`) is now documented as the default
+  distributed profile: rich language 1 with the standard profile and toolbar,
+  including inline marks, Subscript/Superscript, Highlight, colors, text size and
+  font family. **No default changes**: the default `richLanguage` stays 1,
+  `@breditor/browser`'s bootstrap is unchanged and stored documents open with
+  the same bytes. Task lists still need `richLanguage` 2 or higher.
+  [Compatibility](docs/COMPATIBILITY.md#default-distributed-profile)
 - The new inline-formatting cases (Highlight, Clear formatting, native formatRemove,
   Ctrl/Cmd+\\) pass in shared editors in Firefox and WebKit, not only Chromium.
   [Clear inline formatting](docs/CLEAR_INLINE_FORMATTING.md)
