@@ -52,6 +52,11 @@ describe("HTML import under a font/size/color policy (CSS subset fixture)",()=>{
     expect(own.losses).toEqual([]);
     expect(summary(formatsOf(JSON.parse(free.value.structuredJson).document.root,"m"))).toEqual([{type:"breditor-inline/background-color",value:0xffff00}]);
     expect(free.losses).toEqual([]);
+    // Breditor's own mark-and-span highlight: the span's admitted color is the only admission (no default yellow refusal).
+    const pair=narrow.importHtml('<p><mark style="color:inherit"><span style="background-color:#fef08a">m</span></mark></p>');
+    if(!pair.ok)throw Error(pair.error);
+    expect(summary(formatsOf(JSON.parse(pair.value.structuredJson).document.root,"m"))).toEqual([{type:"breditor-inline/background-color",value:0xfef08a}]);
+    expect(pair.losses).toEqual([]);
     // `transparent` on a mark paints nothing, so the default yellow stays, with or without a policy.
     for(const adapter of [strict,createRichInterchange(owner)]){const t=adapter.importHtml('<p><mark style="background-color:transparent">m</mark></p>');if(!t.ok)throw Error(t.error);expect(summary(formatsOf(JSON.parse(t.value.structuredJson).document.root,"m"))).toEqual([{type:"breditor-inline/background-color",value:0xffff00}]);expect(t.losses).toEqual([]);}
   });

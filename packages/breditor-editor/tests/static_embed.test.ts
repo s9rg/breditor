@@ -51,3 +51,15 @@ describe("static renderer: embed placement",()=>{
   for(const embedStyles of [["Bad"],["a","a"],"callout"])expect(()=>html([],{embedStyles})).toThrow(TypeError);
  });
 });
+
+describe("static renderer: equation numbering",()=>{
+ it("numbers block equations in document order, including inside containers, only when enabled",()=>{
+  const body=[embed("a",{"embed-kind":"math",source:"x"}),embed("d",{"embed-kind":"mermaid",source:"graph TD"}),el("blockquote",{"block-id":"q"},[embed("b",{"embed-kind":"math",source:"\\ce{H2O}"})])];
+  const out=html(body,{blockIds:false,equationNumbers:true});
+  expect(out).toContain('<pre data-breditor-embed="math" data-equation-number="1"><code class="language-latex">x</code><span class="breditor-equation-number">(1)</span></pre>');
+  expect(out).toContain('<pre data-breditor-embed="math" data-equation-number="2"><code class="language-latex">\\ce{H2O}</code><span class="breditor-equation-number">(2)</span></pre>');
+  expect(out).not.toContain('data-equation-number="3"');
+  expect(html(body,{blockIds:false})).not.toContain("data-equation-number");
+  expect(()=>html([],{equationNumbers:"yes"})).toThrow(TypeError);
+ });
+});

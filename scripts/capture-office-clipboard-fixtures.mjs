@@ -10,7 +10,7 @@
  * Only documents this script creates are opened. Each is closed without saving, and an application is quit
  * only when this script launched it and no other document is open. macOS asks the owner to allow the
  * automation once. The account's home directory in producer-local file: paths is replaced by
- * /Users/owner; nothing else is edited. Usage: node scripts/capture-office-clipboard-fixtures.mjs [word|excel ...]
+ * /Users/owner; nothing else is edited. Usage: node scripts/capture-office-clipboard-fixtures.mjs [word|word-inline|excel ...]
  */
 import {execFileSync} from "node:child_process";
 import {mkdtempSync,rmSync,writeFileSync} from "node:fs";
@@ -18,7 +18,7 @@ import {homedir,tmpdir} from "node:os";
 import {dirname,join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {exportDocx} from "../packages/breditor-interchange/dist/docx.js";
-import {png,wordDocument} from "./office-fixture-document.mjs";
+import {png,wordDocument,wordInlineDocument} from "./office-fixture-document.mjs";
 
 const directory=join(dirname(fileURLToPath(import.meta.url)),"../packages/breditor-interchange/tests/fixtures/captured");
 const osascript=script=>execFileSync("osascript",["-e",script],{encoding:"utf8"}).trim();
@@ -41,9 +41,9 @@ function record(name,producer,method,rawHtml,rawText,kinds){
     source:"scripts/capture-office-clipboard-fixtures.mjs",capturedAt:new Date().toISOString().slice(0,10),types:kinds,html,text};
   writeFileSync(join(directory,name),JSON.stringify(value,null,2)+"\n");console.log(`${producer}: ${html.length} HTML bytes -> ${name}`);
 }
-function captureWord(){
-  const work=mkdtempSync(join(tmpdir(),"breditor-word-")),path=join(work,"BreditorWordClipboardFixture.docx");
-  const exported=exportDocx(wordDocument(),{image:()=>png(),title:"Breditor Word clipboard fixture",language:"en-US"});
+function captureWord(source=wordDocument,base="BreditorWordClipboardFixture",fixture="word-desktop-macos.json",what="a DOCX written by scripts/capture-office-clipboard-fixtures.mjs"){
+  const work=mkdtempSync(join(tmpdir(),"breditor-word-")),path=join(work,`${base}.docx`);
+  const exported=exportDocx(source(),{image:()=>png(),title:"Breditor Word clipboard fixture",language:"en-US"});
   if(!exported.ok)throw Error(exported.error);
   writeFileSync(path,exported.value);
   const launched=!running("Microsoft Word");
@@ -51,14 +51,14 @@ function captureWord(){
     osascript(`tell application "Microsoft Word"
       open POSIX file "${path}"
       delay 2
-      set fixture to document "BreditorWordClipboardFixture.docx"
+      set fixture to document "${base}.docx"
       select text object of fixture
       copy object selection
     end tell`);
     execFileSync("sleep",["1"]);
-    record("word-desktop-macos.json","microsoft-word","Word opens a DOCX written by scripts/capture-office-clipboard-fixtures.mjs; select all; copy; pasteboard HTML and text flavors",flavor("HTML"),plainText(),types());
+    record(fixture,"microsoft-word",`Word opens ${what}; select all; copy; pasteboard HTML and text flavors`,flavor("HTML"),plainText(),types());
   }finally{
-    osascript(`tell application "Microsoft Word" to close document "BreditorWordClipboardFixture.docx" saving no`);
+    osascript(`tell application "Microsoft Word" to close document "${base}.docx" saving no`);
     if(launched&&osascript(`tell application "Microsoft Word" to return count of documents`)==="0")osascript(`tell application "Microsoft Word" to quit saving no`);
     rmSync(work,{recursive:true,force:true});
   }
@@ -98,5 +98,5 @@ function captureExcel(){
 }
 if(import.meta.url===`file://${process.argv[1]}`){
   const selected=process.argv.slice(2).length?process.argv.slice(2):["word","excel"];
-  for(const name of selected){if(name==="word")captureWord();else if(name==="excel")captureExcel();else throw Error(`unknown producer ${name}`);}
+  for(const name of selected){if(name==="word")captureWord();else if(name==="word-inline")captureWord(wordInlineDocument,"BreditorWordInlineFixture","word-desktop-inline-macos.json","a DOCX of inline formatting (sub/superscript, strike, highlight, colours, size, family) written by scripts/capture-office-clipboard-fixtures.mjs");else if(name==="excel")captureExcel();else throw Error(`unknown producer ${name}`);}
 }

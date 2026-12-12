@@ -15,7 +15,7 @@ export type {RichNoteKindCode,RichNoteReference,RichNoteNumbering,RichNoteContro
 export {richMergeFieldFormat,richFieldNameProperty,richFieldLabelProperty,richFieldDefaultProperty,richTemplateSlotKind,richSlotNameProperty,richSlotLabelProperty,richSlotRequiredProperty,richMergeFieldClass,richTemplateSlotClass,richFieldDefaultMaxBytes,isRichFieldName,isRichFieldLabel,isRichFieldValue,mergeFieldOf,mergeFieldFormat,templateSlotOf,groupMergeFieldRuns,mergeRichTemplate,richTemplateStyles} from "./dist/browser/templates.js";
 export type {RichMergeField,RichTemplateSlot,RichFieldUnit,RichMergeReport,RichMergeResult} from "./dist/browser/templates.js";
 export type {RichView,RichDocumentView,RichSelection,RichDocumentSelection,RichSelectionPolicy,RichPoint,RichCell,FormatLiteral,RichInlineFormatState,RichInlineFormatStateRead} from "./dist/browser/core.js";
-export {mountToolbarControl,toolbarControlStyles,type RichToolbarField,type RichToolbarReading,type RichControlPresentation,type RichControlPanelPort,type RichControlAttachPort,type RichControlView} from "./dist/browser/toolbar_control_view.js";
+export {mountToolbarControl,toolbarControlStyles,type RichToolbarField,type RichToolbarReading,type RichControlAssistPort,type RichControlPresentation,type RichControlPanelPort,type RichControlAttachPort,type RichControlView} from "./dist/browser/toolbar_control_view.js";
 export * from "./dist/browser/standard_inline_controls.js";
 export type {RichInlinePresentation} from "./dist/browser/inline_presentation.js";
 export {taskContext} from "./dist/browser/task_actions_v2.js";
@@ -52,6 +52,7 @@ export {mountRichTextDragPort,resolveRichTextDrop,isRichMultiBlockTextDrop,richT
 export {compileInlineFormatRecipes,createInlineFormatRenderManifest,resolveInlineFormatRenderAttributes,canonicalLanguageTagV1,isCanonicalLanguageTagV1,isImageLinkHrefV1,canonicalImageLinkHrefV1,imageLinkRenderAttributesV1,isImageLinkHrefV2,canonicalImageLinkHrefV2,imageLinkRenderAttributesV2,canonicalSafeLinkHrefV2,isContactHrefV2,type BrowserProfileFormatDescriptor,type InlineFormatRenderRecipe,type InlineFormatRenderAttribute} from "@breditor/browser/presentation";
 export {imageLinkOf,wrapImageLink,richImageHrefProperty,richImageLinkNewWindowProperty,type RichImageLinkRead} from "./dist/browser/image_link.js";
 export {richTextLanguageFormat,richTextLanguageTagProperty,richTextLanguageRecipeV4,textLanguageOf} from "./dist/browser/text_language.js";
+export {richCellPresentationFields,richTablePresentationFields,presentationToken,presentationAttributes,presentationDeclarations,presentationCss,captionAbove,richTablePresentationStyles,richPresentationPalette,richPresentationPaletteLight,richPresentationPaletteDark,encodeCellPresentationIntent,encodeTablePresentationIntent,parseTablePresentationState,type RichPresentationColor,type RichCellPresentationIntent,type RichTablePresentationIntent,type RichTablePresentationState} from "./dist/browser/table_presentation.js";
 export {richTextDirectionFormat,richTextDirectionProperty,richTextDirectionRecipeV6,textDirectionOf,textDirectionControl,type RichTextDirection,type TextDirectionControl} from "./dist/browser/text_direction.js";
 export * from "./dist/browser/ui_locale.js";
 export * from "./dist/browser/ui_chrome_text.js";
@@ -76,3 +77,5 @@ export * from "./dist/browser/standard_inline_value_policy.js";
 export {revealCaretAfterInput} from "./dist/browser/fullscreen_scroll.js";
 export {richSourceViewPanel,richSourceViewAvailable,richSourceViewControlId,type RichSourceViewControlOptions} from "./dist/browser/source_view_control.js";
 export {createDocumentSourceHost,type RichDocumentSourcePort,type RichDocumentSourceCore} from "./dist/browser/source_view_host.js";
+export {chemistryToLatex,chemistryBody,expandChemistry,richChemistryMaxLength} from "./dist/browser/chemistry.js";
+export {checkedMathCandidates,createHttpHandwritingRecognizer,createHandwritingTestStub,inkJson,mountInkCapture,richInkLimits,defaultRichInkCaptureLabels,type RichInk,type RichInkPoint,type RichMathCandidate,type RichHandwritingRecognizer,type RichInkCaptureLabels,type RichInkCapturePort} from "./dist/browser/handwriting.js";

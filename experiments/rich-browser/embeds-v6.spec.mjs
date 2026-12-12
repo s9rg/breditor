@@ -162,6 +162,55 @@ test("the Placement control aligns an embed and applies only a host-declared sty
  expect(await page.evaluate(()=>window.t.errors)).toEqual([]);
 });
 
+test("handwritten and chemistry equations: review before insert, cancel keeps the document, numbering follows order",async({page})=>{
+ const before=await page.evaluate(()=>{const t=window.t;
+  const host={handwriting:t.api.createHandwritingTestStub({1:["\\frac{1}{2}","1/2"]}),equationNumbers:true,math:(source,target)=>{target.textContent=`[${source}]`;return true;}};
+  t.core=t.open(t.profile);t.editor=t.mount(t.core,{embeds:host,toolbar:t.api.createRichToolbarV6(t.core,t.presentation,{embeds:host})});
+  t.editor.execute(t.select("lead",4));return {depth:t.core.view().undoDepth,doc:t.core.documentJson(),selection:JSON.stringify(t.core.view().selection)};});
+ await page.locator('[data-rich-control="math"] summary').click();
+ const area=page.locator("[data-ink-area]");await expect(area).toBeVisible();
+ const draw=async()=>{const ink=page.locator("[data-ink-area]");await ink.scrollIntoViewIfNeeded();const box=await ink.boundingBox();
+  await page.mouse.move(box.x+20,box.y+20);await page.mouse.down();await page.mouse.move(box.x+60,box.y+40,{steps:5});await page.mouse.up();};
+ await draw();
+ // Cancelling keeps the document, its revision and the selection.
+ await expect(area).toBeFocused();
+ await page.keyboard.press("Escape");
+ await expect(page.locator("[data-ink-capture]")).toHaveCount(0);
+ expect(await page.evaluate(()=>{const t=window.t;return {depth:t.core.view().undoDepth,doc:t.core.documentJson(),selection:JSON.stringify(t.core.view().selection)};})).toEqual(before);
+ await page.locator('[data-rich-control="math"] summary').click();
+ await draw();
+ await page.locator('[data-ink-action="recognize"]').click();
+ await expect(page.locator("[data-ink-candidate]")).toHaveCount(2);
+ await expect(page.locator("[data-ink-candidate]").first()).toHaveText("\\frac{1}{2}");
+ await page.locator("[data-ink-candidate]").first().click();
+ const source=page.locator('[data-rich-field="math-source"]');
+ await expect(source).toHaveValue("\\frac{1}{2}");
+ // Correct one recognized symbol, then apply: one embed, one Undo step.
+ await source.fill("\\frac{1}{3}");
+ await page.locator('[data-rich-action="math"]').click();
+ expect(await page.evaluate(()=>{const t=window.t;return [t.children(t.core)[1].properties["breditor/source"],t.core.view().undoDepth];})).toEqual(["\\frac{1}{3}",before.depth+1]);
+ // Chemistry: H2O through the notation mode, stored as \ce{H2O} and shown through the host renderer as plain LaTeX.
+ await page.evaluate(()=>window.t.editor.execute(window.t.select("tail",4)));
+ await page.locator('[data-rich-control="math"] summary').click();
+ await page.locator('[data-rich-field="math-source"]').fill("H2O");
+ await page.locator('[data-rich-field="math-mode"]').selectOption("chemistry");
+ await page.locator('[data-rich-action="math"]').click();
+ const embeds=page.locator('.breditor-embed[data-rich-embed="math"]');
+ await expect(embeds).toHaveCount(2);
+ await expect(embeds.nth(1)).toContainText("[{\\mathrm{H}_{2}\\mathrm{O}}]");
+ expect(await page.evaluate(()=>window.t.children(window.t.core).filter(n=>n.type==="breditor/embed").map(n=>n.properties["breditor/source"]))).toEqual(["\\frac{1}{3}","\\ce{H2O}"]);
+ // Reopen: the chemistry equation reads back in chemistry mode for editing.
+ const id=await page.evaluate(()=>window.t.children(window.t.core).filter(n=>n.type==="breditor/embed")[1].properties["breditor/block-id"]);
+ await page.evaluate(id=>window.t.editor.execute({kind:"setSelection",selection:{kind:"node",block:id}}),id);
+ await page.locator('[data-rich-control="math"] summary').click();
+ await expect(page.locator('[data-rich-field="math-mode"]')).toHaveValue("chemistry");
+ await expect(page.locator('[data-rich-field="math-source"]')).toHaveValue("H2O");
+ await page.keyboard.press("Escape");
+ // Numbering: both equations are numbered by the counter, in document order.
+ expect(await embeds.evaluateAll(list=>list.map(e=>[e.hasAttribute("data-equation-numbered"),getComputedStyle(e).counterIncrement]))).toEqual([[true,"breditor-equation 1"],[true,"breditor-equation 1"]]);
+ expect(await page.evaluate(()=>window.t.errors)).toEqual([]);
+});
+
 test("inline math shows its source as one unit and the caret never stops inside it",async({page})=>{
  await page.evaluate(()=>{const t=window.t;t.core=t.open(t.profile,[t.paragraph("m",t.runs(["Area "],["\\pi r^2",[t.math("\\pi r^2")]],[" ok"]))]);t.editor=t.mount(t.core);});
  const math=page.locator(".breditor-inline-math");

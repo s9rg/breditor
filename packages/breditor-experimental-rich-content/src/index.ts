@@ -50,10 +50,11 @@ export type {RichNoteKindCode,RichNoteReference,RichNoteNumbering,RichNoteContro
 export {placeRichPrintFootnotes,richPrintStyles,resolveRichPrintLayout,richPrintPreviewStyles,mountRichPrintPreview,richPrintPageSizes,richPrintOrientations,richPrintMargins,type RichPrintOptions,type RichPrintLayout,type RichPrintPageSize,type RichPrintOrientation,type RichPrintMargin,type RichPrintPreview,type RichPrintPreviewMeasurement,type RichPrintPreviewPage} from "./print.js";
 export {mountRichPagedView,richPagedViewZoomSteps,type RichPagedView,type RichPagedViewOptions,type RichPagedViewState} from "./paged_view.js";
 export {richEditableRangeFormat,richEditableRangeIdProperty} from "./editable_range.js";
+export {richPresentationPalette,richPresentationPaletteLight,richPresentationPaletteDark,richCellPresentationFields,richTablePresentationFields,presentationToken,presentationAttributes,presentationDeclarations,presentationCss,captionAbove,richTablePresentationStyles,encodeCellPresentationIntent,encodeTablePresentationIntent,parseTablePresentationState,tablePresentationToolbarControls,type RichPresentationColor,type RichCellPresentation,type RichTablePresentation,type RichCellPresentationIntent,type RichTablePresentationIntent,type RichTablePresentationState} from "./table_presentation.js";
 export {textDirectionControl,textDirectionOf,richTextDirectionFormat,richTextDirectionProperty,richTextDirectionRecipeV6,type TextDirectionControl,type RichTextDirection} from "./text_direction.js";
 export {textLanguageControls,canonicalTextLanguage,textLanguageOf,richTextLanguageFormat,richTextLanguageTagProperty,richTextLanguageRecipeV4,type TextLanguageControl} from "./text_language.js";
 export {createFlowNavigationControls,flowEdgeEligible,selectedFlowAtom} from "./flow_controls.js";
-export type {RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";
+export type {RichToolbarField,RichToolbarReading,RichControlAssistPort} from "./toolbar_control_view.js";
 export type {RichSearchHost,RichSearchHostState} from "./search_host.js";
 export {mountRichSearchPanel,type RichSearchPanel,type RichSearchPanelOptions,type RichSearchPanelState} from "./search_panel.js";
 export type {RichWritingToolsHost,RichWritingToolsHostState} from "./writing_tools_host.js";
@@ -124,3 +125,5 @@ export {createRichEmojiCatalog,applyRichEmojiSkinTone,readRichEmojiRecent,record
 export {mountRichEmojiSuggestions,mountRichEmojiSuggestionSession,mountRichEmojiShortcodes,mountRichEmojiShortcodeRule,richEmojiReplacementCommand,richTextHasCodeAt,richEmojiTrigger,richEmojiShortcodeRuleId,type RichEmojiOption,type RichEmojiProvider,type RichEmojiSuggestionOptions,type RichEmojiSuggestionState,type RichEmojiSuggestions,type RichEmojiExecution,type RichEmojiReplacement,type RichEmojiShortcodeOptions,type RichEmojiShortcodeState,type RichEmojiShortcodes} from "./emoji_session.js";
 export {mountRichEmojiPicker,richEmojiControlSpec,createRichEmojiToolbar,richEmojiCategoryLabel,richEmojiControlId,richEmojiPickerStyles,type RichEmojiPickerOptions} from "./emoji_picker.js";
 export {richEmojiUiStringsEn,richEmojiCategoryUiKeys,richEmojiToneUiKeys,type RichEmojiUiStrings} from "./ui_locale_emoji.js";
+export {chemistryToLatex,chemistryBody,expandChemistry,richChemistryMaxLength} from "./chemistry.js";
+export {checkedMathCandidates,createHttpHandwritingRecognizer,createHandwritingTestStub,inkJson,mountInkCapture,richInkLimits,defaultRichInkCaptureLabels,type RichInk,type RichInkPoint,type RichMathCandidate,type RichHandwritingRecognizer,type RichInkCaptureLabels,type RichInkCapturePort} from "./handwriting.js";

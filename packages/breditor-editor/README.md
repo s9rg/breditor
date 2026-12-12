@@ -300,7 +300,9 @@ storage records, not a JSON shape guess. Reopening requires the same range
 option, selected `richLanguage`, and `history: 'typing-v1'` for naturally grouped
 saves. Explicit opt-in can transactionally upgrade a legacy stored journal,
 preserving its old history and Redo branch. Failed writes retain the previous
-durable value. A live original session cannot silently switch its save family.
+durable value. A live original session cannot silently switch its save family. See
+[upgrading and rolling back](../../docs/COMPATIBILITY.md#original-to-general-range-editing)
+for the exact sequence and error codes.
 
 For a first-opening general shared save, use
 `initial: {kind: 'generalCheckpoint', checkpointJson}` or
@@ -465,6 +467,21 @@ Policy is not stored permission: restored owners start editable, so hosts must
 reapply their policy before exposing them. Server authorization and editable
 region restrictions are separate contracts. See `docs/RICH_READ_ONLY.md` in the
 repository for publication, composition and asynchronous-file behavior.
+
+### Default profile
+
+An opening without `richLanguage` uses rich language 1 with the standard profile
+and toolbar. This is the default distributed profile. With no opt-in it provides
+Bold, Italic, Underline, Strike, Inline code, Subscript and Superscript, Highlight,
+text and background color, text size, font family, Link and Clear standard
+formatting, plus Undo and Redo.
+
+Task lists are the one exception the owner approved: the default `richLanguage`
+stays 1 so existing stores open unchanged, and task lists need `richLanguage` 2
+or higher. Languages never migrate each other's checkpoints or journals: a
+language 1 checkpoint opened with `richLanguage: 2` or `3` is refused and the
+host is left as it was. Moving a document to tasks means a new store opened with
+the higher language.
 
 Use a bundler that supports JavaScript `new URL` asset references. Generated Wasm
 glue loads the matching packaged binary; applications do not need a file from

@@ -67,6 +67,12 @@ impl RichReplicaProbe {
     pub fn inline_bookmark_version(&self) -> String {
         if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
     }
+    /// "1" only for an explicit shared V6 owner (model 16): table and cell presentation
+    /// (`set_table_cell_presentation`, `set_table_presentation`).
+    #[must_use]
+    pub fn table_presentation_version(&self) -> String {
+        if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
+    }
     /// "1" only for an explicit shared V6 owner (model 16): skip-level list items
     /// (`indent_list_items` with `skip_item`).
     #[must_use]

@@ -1,3 +1,4 @@
+import {fontNamePresets} from "../font_names.js";
 import {admitValue,matchFont,type InterchangeValueKind,type InterchangeValuePolicy} from "../value_policy.js";
 /**
  * WordprocessingML → native rich node records (the same neutral DTOs the HTML importer stages
@@ -8,9 +9,9 @@ import {admitValue,matchFont,type InterchangeValueKind,type InterchangeValuePoli
 import {Budget,fail,limits} from "../budget.js";
 import {append,element,format,type Element,type Literal,type Node} from "../wire.js";
 import {bulletMarker,bulletMarkerOfGlyph,bulletMarkers,isListContainer} from "../bullet_markers.js";
-import {safeUrl} from "../safe_url.js";
+import {safeUrl,type LinkPolicyVersion} from "../safe_url.js";
 import {canonicalLanguageTagV1,languageTagDirectionV1} from "../language_tag.js";
-import {imageHrefProperty,imageLinkNewWindowProperty,isImageLinkHrefV1} from "../image_link_href.js";
+import {imageHrefProperty,imageLinkNewWindowProperty,isImageLinkHrefFor} from "../image_link_href.js";
 import {bookmarkAnchorFormat,bookmarkAnchorLiteral,bookmarkAnchorNameProperty,bookmarkProperty,isBookmarkName} from "../bookmark.js";
 import {isRubyAnnotation,rubyLiteral} from "../ruby.js";
 import {noteReferenceFormat,noteReferenceLiteral,richNoteBody,richNotesContainer,type NoteKind} from "../notes.js";
@@ -18,6 +19,7 @@ import {lastGraphemeLength} from "../footnote.js";
 import {firstGraphemeLength} from "../html_comment.js";
 import {NS,type Relationship} from "./package.js";
 import {attr,child,children,elements,isEl,textOf,type XmlElement} from "./xml.js";
+import {docxImportCell,docxImportTable} from "../table_presentation.js";
 import {intAttr,onOff,wAttr,type ListLevel,type NumberingLevel,type Numbering,type Styles} from "./styles.js";
 
 const W=NS.w;
@@ -41,14 +43,27 @@ export class ImportLosses {
   has(code:DocxImportLossCode):boolean{return this.#map.has(code);}
   list():readonly DocxImportLoss[]{return Object.freeze([...this.#map].sort(([a],[b])=>a<b?-1:1).map(([code,count])=>Object.freeze({code,count,effect:"loss" as const})));}
 }
-export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`): a partial in-paragraph range imports as an anchor. */readonly inlineBookmarks?:boolean;/** Rich V6 footnotes and endnotes (`supportsNotes`). */readonly notes?:boolean}
+export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`): a partial in-paragraph range imports as an anchor. */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation. */readonly tablePresentation?:boolean;/** Rich V6 footnotes and endnotes (`supportsNotes`). */readonly notes?:boolean}
 export type TrackedChangePolicy="accept"|"reject"|"refuse";
 export interface ResolvedImage {readonly asset:string;readonly generation:string}
+/**
+ * LibreOffice writes a contact link's escaped UTF-8 query decoded, as an IRI (`mailto:a@b.example?subject=✓`).
+ * The standard IRI-to-URI step (RFC 3987 §3.1) re-escapes non-ASCII characters of a `mailto:`/`sms:` query as
+ * UTF-8 before the link policy decides; the address part is untouched, so a raw Unicode address is still refused.
+ */
+export function producerTarget(target:string):string {
+  const query=target.indexOf("?");
+  if(query<0||!/^(?:mailto|sms):/i.test(target))return target;
+  // A lone surrogate cannot be encoded; the target is then left as it is, for the policy to refuse.
+  try{return target.slice(0,query)+target.slice(query).replace(/[^\u0000-\u007f]/gu,ch=>encodeURIComponent(ch));}catch{return target;}
+}
 export interface ConvertOptions {
   readonly styles:Styles;readonly numbering:Numbering;
   /** Optional host font/size/color policy (docs/FONT_AND_COLOR_POLICY.md). */
   readonly valuePolicy?:InterchangeValuePolicy|undefined;
   readonly rels:ReadonlyMap<string,Relationship>;
+  /** The owner's link URL policy: `safeLinkV2` (contact links) for a rich V5 owner, else `safeLinkV1`. */
+  readonly linkPolicy?:LinkPolicyVersion;
   /** Internal part name of an image relationship id, if it resolves inside the archive. */
   readonly imagePart:(id:string)=>string|undefined;
   /** Host bindings by media part, or the loss code reported at each use when it was refused. */
@@ -96,12 +111,8 @@ function layer(base:RunProps,rPr:XmlElement|undefined):RunProps {
 const highlights:ReadonlyMap<string,number>=new Map([["yellow",0xffff00],["green",0x00ff00],["cyan",0x00ffff],["magenta",0xff00ff],["blue",0x0000ff],["red",0xff0000],["darkBlue",0x000080],["darkCyan",0x008080],["darkGreen",0x008000],["darkMagenta",0x800080],["darkRed",0x800000],["darkYellow",0x808000],["darkGray",0x808080],["lightGray",0xc0c0c0],["black",0x000000],["white",0xffffff]]);
 /** Native font family codes: 1 system-ui, 2 sans-serif, 3 serif; `code` = inline code. */
 const exactFonts:ReadonlyMap<string,number|"code">=new Map<string,number|"code">([["segoe ui",1],["arial",2],["times new roman",3],["courier new","code"]]);
-const approximateFonts:ReadonlyMap<string,number|"code">=new Map<string,number|"code">([
-  ...["system-ui","-apple-system","san francisco"].map(f=>[f,1] as const),
-  ...["helvetica","helvetica neue","calibri","calibri light","aptos","verdana","tahoma","trebuchet ms","open sans","roboto","lato","liberation sans","dejavu sans","noto sans","carlito","arimo","sans-serif"].map(f=>[f,2] as const),
-  ...["times","georgia","cambria","garamond","book antiqua","palatino linotype","liberation serif","dejavu serif","noto serif","tinos","caladea","serif"].map(f=>[f,3] as const),
-  ...["courier","consolas","menlo","monaco","lucida console","source code pro","roboto mono","liberation mono","dejavu sans mono","cousine","monospace","fira code","jetbrains mono"].map(f=>[f,"code"] as const),
-]);
+const approximateFonts:ReadonlyMap<string,number|"code">=new Map<string,number|"code">(
+  [...fontNamePresets].filter(([name])=>!exactFonts.has(name)).map(([name,preset])=>[name,preset===4?"code":preset]));
 const codeCharacterStyles=new Set(["html code","source text","verbatim char","html typewriter","html keyboard","html sample","code","inline code"]);
 const linkColors=new Set(["0563C1","0000FF","1155CC","0000EE","467886","954F72"]);
 
@@ -129,7 +140,7 @@ export class DocxConverter {
   #bookmarkBlocks:{block:Element;names:string[]}[]=[];
   /** V6 inline bookmarks: ranges open in the current paragraph (by `w:id`), closed ranges, and adopted anchors. */
   #openMarks=new Map<string,{name:string;start:number}>();#closedMarks:{name:string;start:number;end:number}[]=[];
-  #inlineAnchors:{literal:Literal;raw:string}[]=[];#internalLinks:{literal:Literal;raw:string}[]=[];
+  #inlineAnchors:{literal:Literal;raw:string}[]=[];#rubyDepth=0;#internalLinks:{literal:Literal;raw:string}[]=[];
   #comments=new Set<string>();#counters=new Map<string,(number|undefined)[]>();#restarted=new Set<string>();#nesting=0;
   /** Cell lists are built before their table is placed in the enclosing flow. */
   #cellBulletGlyphs=new WeakMap<Element,string>();
@@ -321,7 +332,11 @@ export class DocxConverter {
     // A rich note reference in a paragraph without text keeps no anchor; its note is dropped.
     if(this.#pendingNote){this.#pendingNote=undefined;this.losses.add("removed-content");}
     const bookmarks=this.#pendingBookmarks;this.#pendingBookmarks=[];
-    this.#inlineMarks(pieces,bookmarks);
+    const anchors=this.#inlineMarks(pieces,bookmarks);
+    // Anchors reserve their names only where their pieces reach a non-code text block; elsewhere
+    // (code, or a suppressed paragraph) the name stays a block bookmark candidate, as before V6.
+    if(semanticRole!=="code"&&semanticRole!=="breditor-code"&&!((wasSuppressed||this.#suppressed)&&!this.#produced))this.#inlineAnchors.push(...anchors);
+    else bookmarks.push(...anchors.map(anchor=>anchor.raw));
     if((wasSuppressed||this.#suppressed)&&!this.#produced){this.#pendingBookmarks=bookmarks.filter(n=>!n.startsWith("_Toc"));return[];}
     const layout=this.#layout(props,list,semanticRole==="quote");
     const isCode=semanticRole==="code"||semanticRole==="breditor-code";
@@ -343,7 +358,7 @@ export class DocxConverter {
     };
     const textBlock=(runs:Piece[])=>{
       if(isCode){
-        let code="",styled=false;for(const r of runs)if(r.kind==="text"){code+=r.text;if(r.formats.some(f=>f.type!=="breditor-inline/code"))styled=true;}
+        let code="",styled=false;for(const r of runs)if(r.kind==="text"){code+=r.text;if(r.formats.some(f=>f.type!=="breditor-inline/code"&&f.type!==bookmarkAnchorFormat))styled=true;}
         if(styled)this.losses.add("unsupported-style");
         const nodes:Node[]=[];append(this.b,nodes,code,[]);push(element(this.b,"code-block",nodes,{...layout}),true);return;
       }
@@ -416,10 +431,12 @@ export class DocxConverter {
         case "bookmarkStart":{
           const name=wAttr(node,"name"),id=wAttr(node,"id");if(name===undefined||this.#suppressed)continue;
           // V6: a visible bookmark inside a paragraph may become an inline anchor (decided when the paragraph ends).
-          if(this.options.capabilities.inlineBookmarks&&id!==undefined&&!name.startsWith("_")){this.#openMarks.set(id,{name,start:this.#boundary(out)});continue;}
+          // Inside a ruby base the piece indices belong to the base, not the paragraph: block candidate.
+          if(this.options.capabilities.inlineBookmarks&&id!==undefined&&!name.startsWith("_")&&this.#rubyDepth===0){this.#openMarks.set(id,{name,start:this.#boundary(out)});continue;}
           this.#pendingBookmarks.push(name);continue;
         }
-        case "bookmarkEnd":{const id=wAttr(node,"id"),open=id===undefined?undefined:this.#openMarks.get(id);if(open&&id!==undefined){this.#openMarks.delete(id);this.#closedMarks.push({...open,end:this.#boundary(out)});}continue;}
+        // Inside a ruby base the piece indices are the base's: the range stays open (a block candidate).
+        case "bookmarkEnd":{const id=wAttr(node,"id"),open=id===undefined||this.#rubyDepth>0?undefined:this.#openMarks.get(id);if(open&&id!==undefined){this.#openMarks.delete(id);this.#closedMarks.push({...open,end:this.#boundary(out)});}continue;}
         case "commentRangeStart":{const id=wAttr(node,"id");if(id!==undefined)this.#comments.add(id);continue;}
         case "proofErr":case "permStart":case "permEnd":case "commentRangeEnd":case "moveFromRangeStart":case "moveFromRangeEnd":case "moveToRangeStart":case "moveToRangeEnd":
         case "customXmlInsRangeStart":case "customXmlInsRangeEnd":case "customXmlDelRangeStart":case "customXmlDelRangeEnd":case "customXmlPr":case "smartTagPr":case "sdtPr":case "sdtEndPr":continue;
@@ -441,7 +458,7 @@ export class DocxConverter {
     frame.kind="hyperlink";
     const target=/^HYPERLINK\s+(?:"([^"]*)"|(\S+))/i.exec(instr),anchor=/\\l\s+"([^"]*)"/.exec(instr),newWindow=/\\t\s+"_blank"/i.test(instr)||/\\n(?:\s|$)/.test(instr);
     const url=target?.[1]??target?.[2];
-    if(url&&!url.startsWith("\\")){const href=safeUrl(url+(anchor?`#${anchor[1]}`:""));if(href===null){this.losses.add("unsafe-link");frame.link=null;}else frame.link=format("link",{"breditor-inline/href":href,"breditor-inline/new-window":newWindow});}
+    if(url&&!url.startsWith("\\")){const href=safeUrl(producerTarget(url+(anchor?`#${anchor[1]}`:"")),this.options.linkPolicy);if(href===null){this.losses.add("unsafe-link");frame.link=null;}else frame.link=format("link",{"breditor-inline/href":href,"breditor-inline/new-window":newWindow});}
     else if(anchor)frame.link=this.#internal(anchor[1]!);
     else{this.losses.add("unsafe-link");frame.link=null;}
   }
@@ -452,7 +469,7 @@ export class DocxConverter {
     if(id!==undefined){
       const rel=this.#rels.get(id);
       if(!rel||!rel.external){this.losses.add("unsafe-link");return null;}
-      const href=safeUrl(rel.target+(anchor!==undefined?`#${anchor}`:""));
+      const href=safeUrl(producerTarget(rel.target+(anchor!==undefined?`#${anchor}`:"")),this.options.linkPolicy);
       if(href===null){this.losses.add("unsafe-link");return null;}
       return format("link",{"breditor-inline/href":href,"breditor-inline/new-window":newWindow});
     }
@@ -591,7 +608,7 @@ export class DocxConverter {
   }
   #ruby(ruby:XmlElement,state:InlineState,out:Piece[]):void {
     const annotation=children(child(ruby,W,"rt"),W,"r").map(r=>children(r,W,"t").map(textOf).join("")).join("");
-    const base:Piece[]=[];this.#inline(elements(child(ruby,W,"rubyBase")),state,base);
+    const base:Piece[]=[];this.#rubyDepth++;try{this.#inline(elements(child(ruby,W,"rubyBase")),state,base);}finally{this.#rubyDepth--;}
     let literal:Literal|undefined;
     if(!this.options.capabilities.ruby)this.losses.add("unsupported-element");
     else if(isRubyAnnotation(annotation))literal=rubyLiteral(annotation);
@@ -615,7 +632,7 @@ export class DocxConverter {
     if(!pic||!blip){this.losses.add("unsupported-element");if(description.trim())this.#text(description,state,undefined,out);return;}
     const click=child(docPr,NS.a,"hlinkClick"),clickId=click?attr(click,NS.r,"id"):undefined;
     let link=state.link;
-    if(clickId!==undefined&&link===undefined){const rel=this.#rels.get(clickId);const href=rel?.external?safeUrl(rel.target):null;if(href===null)this.losses.add("unsafe-link");link=href===null?null:format("link",{"breditor-inline/href":href,"breditor-inline/new-window":false});}
+    if(clickId!==undefined&&link===undefined){const rel=this.#rels.get(clickId);const href=rel?.external?safeUrl(producerTarget(rel.target),this.options.linkPolicy):null;if(href===null)this.losses.add("unsafe-link");link=href===null?null:format("link",{"breditor-inline/href":href,"breditor-inline/new-window":false});}
     const id=attr(blip,NS.r,"embed");
     this.#image(id,decorative,description,title,emu(attr(extent,"","cx")),emu(attr(extent,"","cy")),link,state,out);
   }
@@ -648,7 +665,7 @@ export class DocxConverter {
     else if(width!==undefined||height!==undefined)this.losses.add("image-size");
     if(link){
       const href=link.properties["breditor-inline/href"];
-      if(!this.options.capabilities.imageLinks||typeof href!=="string"||href.startsWith("#")||!isImageLinkHrefV1(href))this.losses.add("unsafe-link");
+      if(!this.options.capabilities.imageLinks||typeof href!=="string"||href.startsWith("#")||!isImageLinkHrefFor(href,this.options.linkPolicy??1))this.losses.add("unsafe-link");
       else if(decorative)this.losses.add("image-alt");
       else{props[imageHrefProperty]=href;if(link.properties["breditor-inline/new-window"]===true)props[imageLinkNewWindowProperty]=true;}
     }
@@ -701,7 +718,9 @@ export class DocxConverter {
     const gridCols=children(child(tbl,W,"tblGrid"),W,"gridCol").map(g=>intAttr(g,"w"));
     const rows=this.#rows(tbl);
     if(rows.length>limits.rows)fail("resource-limit");
-    interface Origin {r:number;c:number;rs:number;cs:number;content:XmlElement[];header:boolean}
+    interface Origin {r:number;c:number;rs:number;cs:number;content:XmlElement[];header:boolean;look:Record<string,number>}
+    // V6 slice 4: an owner with table presentation stores cell and table presentation tokens.
+    const presentation=this.options.capabilities.tablePresentation===true,report={loss:(code:"table-cell-style"|"style-approximation")=>this.losses.add(code)};
     const grid:(Origin|undefined)[][]=rows.map(()=>[]);const origins:Origin[]=[];
     let headerRows=0,headerOpen=true,width=gridCols.length;
     rows.forEach((row,r)=>{
@@ -715,7 +734,7 @@ export class DocxConverter {
         const tcPr=child(tc,W,"tcPr");
         if(child(tcPr,W,"cellIns")||child(tcPr,W,"cellDel")||child(tcPr,W,"cellMerge")||child(tcPr,W,"tcPrChange"))this.#tracked(true);
         // After the leading-row update above, `headerOpen` means this row imports as header cells.
-        if(cellPresentationLost(tcPr,headerOpen))this.losses.add("table-cell-style");
+        if(!presentation&&cellPresentationLost(tcPr,headerOpen))this.losses.add("table-cell-style");
         const span=Math.max(1,intAttr(child(tcPr,W,"gridSpan"),"val")??1),vMerge=child(tcPr,W,"vMerge"),hMerge=child(tcPr,W,"hMerge");
         if(c+span>limits.columns)fail("resource-limit");
         const content=elements(tc).filter(x=>!isEl(x,W,"tcPr"));
@@ -733,7 +752,14 @@ export class DocxConverter {
           }
           this.losses.add("table-geometry");
         }
-        const origin:Origin={r,c,rs:1,cs:span,content,header:false};origins.push(origin);
+        let look:Record<string,number>={};
+        if(presentation){
+          const shade=wAttr(child(tcPr,W,"shd"),"fill")?.toUpperCase(),mar=child(tcPr,W,"tcMar");
+          const margins=mar?["top","left","bottom","right"].map(side=>intAttr(child(mar,W,side)??child(mar,W,side==="left"?"start":side==="right"?"end":side),"w")).filter((m):m is number=>m!==undefined):[];
+          // The export's own header shade on a header-row cell is no fill.
+          look=docxImportCell(wAttr(child(tcPr,W,"vAlign"),"val"),shade==="AUTO"||headerOpen&&shade===breditorHeaderShade?undefined:shade,margins,report);
+        }
+        const origin:Origin={r,c,rs:1,cs:span,content,header:false,look};origins.push(origin);
         for(let x=c;x<c+span;x++)grid[r]![x]=origin;c+=span;
       }
       width=Math.max(width,c);
@@ -755,11 +781,16 @@ export class DocxConverter {
       if(!origin){filled=true;body=[element(this.b,"paragraph")];}
       else if(origin.r===r&&origin.c===x){body=this.#build(this.#flow(origin.content,true),false);dropTrailingEmpty(body);if(!body.length)body.push(element(this.b,"paragraph"));}
       else body=[element(this.b,"paragraph")];
-      return element(this.b,"table-cell",body,{"breditor/column-id":column,"breditor/header":origin?.header===true||origin===undefined&&r<headerRows});
+      return element(this.b,"table-cell",body,{"breditor/column-id":column,"breditor/header":origin?.header===true||origin===undefined&&r<headerRows,...origin?.look});
     }),{"breditor/row-id":rowIds[r]}));
     if(filled)this.losses.add("table-geometry");
     const merges=origins.filter(o=>o.rs>1||o.cs>1).map((m,i)=>({id:this.b.id(),lamport:"1",writer:"1",counter:String(i+1),rows:rowIds,columns:columnIds,"first-row":rowIds[m.r],"last-row":rowIds[m.r+m.rs-1],"first-column":columnIds[m.c],"last-column":columnIds[m.c+m.cs-1]})).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
-    const block=element(this.b,"table",nativeRows,{"breditor/table-id":tableId,"breditor/columns":columns,"breditor/merges":merges,"breditor/retracted-merges":[]});
+    let tableLook:Record<string,number>={};
+    if(presentation){
+      const top=child(child(tblPr,W,"tblBorders"),W,"top"),tblW=child(tblPr,W,"tblW"),fill=wAttr(child(tblPr,W,"shd"),"fill")?.toUpperCase();
+      tableLook=docxImportTable(top?{val:wAttr(top,"val"),size:intAttr(top,"sz"),color:wAttr(top,"color")}:undefined,fill==="AUTO"?undefined:fill,wAttr(tblW,"type")==="pct"&&intAttr(tblW,"w")===5000,report);
+    }
+    const block=element(this.b,"table",nativeRows,{"breditor/table-id":tableId,"breditor/columns":columns,"breditor/merges":merges,"breditor/retracted-merges":[],...tableLook});
     return{block,quote:false,left:indent,caption:false,pageBreak:false,table:true,mergeCode:false};
   }
 
@@ -963,18 +994,20 @@ export class DocxConverter {
    */
   /** An empty text piece that later text may extend but never merge across: an inline bookmark edge. */
   #boundary(out:Piece[]):number{out.push({kind:"text",text:"",formats:[]});return out.length-1;}
-  #inlineMarks(pieces:Piece[],bookmarks:string[]):void {
+  #inlineMarks(pieces:Piece[],bookmarks:string[]):{literal:Literal;raw:string}[] {
+    const adopted:{literal:Literal;raw:string}[]=[];
     const text=(i:number)=>pieces[i]?.kind==="text"&&(pieces[i] as {text:string}).text!=="";
     const first=pieces.findIndex((_,i)=>text(i));let last=pieces.length-1;while(last>=0&&!text(last))last--;
     for(const {name,start,end} of this.#closedMarks){
       let covered=false;for(let i=start;i<end;i++)if(text(i))covered=true;
       const whole=first<0||(start<=first&&end>last);
       if(!covered||whole){bookmarks.push(name);continue;}
-      const literal=bookmarkAnchorLiteral(name);this.#inlineAnchors.push({literal,raw:name});
+      const literal=bookmarkAnchorLiteral(name);adopted.push({literal,raw:name});
       for(let i=start;i<end;i++){const piece=pieces[i];if(piece?.kind==="text")piece.formats=[...piece.formats.filter(f=>f.type!==bookmarkAnchorFormat),literal];}
     }
     for(const {name} of this.#openMarks.values())bookmarks.push(name);
     this.#openMarks.clear();this.#closedMarks=[];
+    return adopted;
   }
   #finishBookmarks():void {
     const referenced=new Set(this.#internalLinks.map(l=>l.raw)),capable=this.options.capabilities.bookmarks;

@@ -9,6 +9,8 @@ import {id,type ElementNode} from "./model.js";
 import {isImageLinkHrefV1} from "@breditor/browser/presentation";
 import {canonicalTextLanguage} from "./text_language.js";
 import {requireCustomBlockRenderers,type RichCustomBlockRenderer} from "./custom_block.js";
+import {chemistryBody,chemistryToLatex,expandChemistry} from "./chemistry.js";
+import {mountInkCapture,type RichHandwritingRecognizer} from "./handwriting.js";
 
 /** Rich V6 inline math (Rust `inline_math.rs`): an atomic valued inline format over the exact text of its LaTeX
  * source. Slice 12a stores and renders it as source text; authoring and host rendering are slice 12c. */
@@ -359,6 +361,11 @@ export interface RichEmbedHost {
   * declared token reaches the view as `data-breditor-embed-style`; the host's stylesheet styles it. An embed whose
   * stored token is not declared renders with the default presentation and `data-embed-style-state="unavailable"`. */
  readonly styles?:readonly RichEmbedStyle[];
+ /** Handwritten math: a host recognizer (see `RichHandwritingRecognizer`). The Equation control then shows an
+  * ink-capture panel whose candidates fill the LaTeX field for review before Apply. No model ships with Breditor. */
+ readonly handwriting?:RichHandwritingRecognizer;
+ /** Number block equations (1), (2), … in document order (live: CSS counters; see the static and HTML options). */
+ readonly equationNumbers?:boolean;
 }
 /** One host embed style: its stored token and the label the Placement control shows. */
 export interface RichEmbedStyle {readonly token:string;readonly label:string}
@@ -386,6 +393,8 @@ export function requireRichEmbedHost(host:unknown):asserts host is RichEmbedHost
   }
  }
  requireCustomBlockRenderers(h["customBlocks"]);
+ if(h["handwriting"]!==undefined&&typeof h["handwriting"]!=="function")throw new TypeError("embeds.handwriting must be a function");
+ if(h["equationNumbers"]!==undefined&&typeof h["equationNumbers"]!=="boolean")throw new TypeError("embeds.equationNumbers must be a boolean");
 }
 export const richEmbedSandbox="allow-scripts allow-same-origin allow-presentation allow-popups";
 /** The player URL a provider reference renders with under `host` (undefined when not allowed). */
@@ -468,6 +477,8 @@ export function createEmbedElement(document:Document,node:ElementNode,host:RichE
   else{fallbackLink(url,title??url);figure.dataset["embedState"]="placeholder";}
  }else if(kind==="math"||kind==="mermaid"){
   const renderer=kind==="math"?host?.math:host?.mermaid,fallback=sourceBlock(kind==="math"?"latex":"mermaid");
+  // Equation numbering: a counter-driven label (the number is not part of the document).
+  if(kind==="math"&&host?.equationNumbers===true){figure.dataset["equationNumbered"]="";const number=document.createElement("span");number.className="breditor-equation-number";number.setAttribute("aria-hidden","true");figure.append(number);}
   figure.dataset["embedState"]="source";
   if(renderer){
    const target=document.createElement("div");target.className=`${richEmbedClass}-rendered`;
@@ -475,7 +486,7 @@ export function createEmbedElement(document:Document,node:ElementNode,host:RichE
    // bubble, so listen in the capture phase.
    target.addEventListener("error",event=>{if(!(event.target instanceof HTMLImageElement))return;target.remove();fallback.hidden=false;figure.dataset["embedState"]="error";},{capture:true});
    const settle=(ok:boolean|void):void=>{if(ok===false)return;fallback.hidden=true;figure.insertBefore(target,fallback);figure.dataset["embedState"]="ready";};
-   try{const result=renderer(String(fields["source"]),target);if(result instanceof Promise)void result.then(settle,()=>{figure.dataset["embedState"]="error";});else settle(result);}
+   try{const result=renderer(kind==="math"?expandChemistry(String(fields["source"])):String(fields["source"]),target);if(result instanceof Promise)void result.then(settle,()=>{figure.dataset["embedState"]="error";});else settle(result);}
    catch{figure.dataset["embedState"]="error";}
   }
  }else if(kind==="html"){
@@ -496,6 +507,10 @@ export const richEmbedStyles=`:is([data-breditor-rich],[data-breditor-shared]) .
  `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} audio{display:block;width:100%}`+
  `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass}:is([data-breditor-embed-align=start],[data-breditor-embed-align=center],[data-breditor-embed-align=end]){width:fit-content;max-width:100%;box-sizing:border-box}`+
  `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass}[data-breditor-embed-align=start]{margin-inline:0 auto}`+
+ `:is([data-breditor-rich],[data-breditor-shared]){counter-reset:breditor-equation}`+
+ `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass}[data-equation-numbered]{counter-increment:breditor-equation;position:relative;padding-inline-end:4em}`+
+ `:is([data-breditor-rich],[data-breditor-shared]) .breditor-equation-number{position:absolute;inset-inline-end:8px;top:50%;transform:translateY(-50%)}`+
+ `:is([data-breditor-rich],[data-breditor-shared]) .breditor-equation-number::before{content:"(" counter(breditor-equation) ")"}`+
  `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass}[data-breditor-embed-align=center]{margin-inline:auto}`+
  `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass}[data-breditor-embed-align=end]{margin-inline:auto 0}`+
  `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass}[data-breditor-embed-align=full]{width:auto}`+
@@ -519,6 +534,8 @@ export interface RichEmbedControlDefinition {
  readonly id:"media-embed"|"math"|"diagram"|"html-embed"|"embed-placement";readonly label:string;readonly fields:readonly RichToolbarField[];
  /** When the control can apply (default: any selection but the whole document). */
  enabled?(model:ModelLike):boolean;
+ /** Optional form input aid (the Equation control's handwriting panel when the host has a recognizer). */
+ assist?(container:HTMLElement,port:{readonly signal:AbortSignal;readonly ui?:{text(key:"inkArea"|"inkRecognize"|"inkClear"|"inkUndo"|"inkCandidates"|"inkWorking"|"inkNone"|"inkFailed"|"inkEmpty"):string};set(field:string,value:string):void}):void;
  read(model:ModelLike):RichToolbarReading;
  apply(model:ModelLike,values:Readonly<Record<string,string>>):{readonly fields:RichEmbedFields;readonly edit?:string};
  /** Live form preview (slice 12b): the formula or diagram through the host renderer, the sanitized snippet, or the
@@ -560,7 +577,7 @@ export function embedControlDefinitions(options:{readonly document?:Document;rea
   const body=doc.createElement("div");body.className=`${richEmbedClass}-rendered`;target.append(body);
   // A stale asynchronous render (the author kept typing) never writes into the current preview.
   const settle=(ok:boolean|void):void=>{if(ok===false&&body.isConnected)body.textContent="";};
-  try{const result=renderer(text,body);if(result instanceof Promise)void result.then(settle,()=>settle(false));else settle(result);}catch{settle(false);}
+  try{const result=renderer(kind==="math"?expandChemistry(text):text,body);if(result instanceof Promise)void result.then(settle,()=>settle(false));else settle(result);}catch{settle(false);}
  };
  const checked=(fields:RichEmbedFields):RichEmbedFields=>{if(!embedFieldsAdmitted(fields))throw new TypeError("These embed details are not admitted");return fields;};
  // Editing an embed's content keeps its placement (alignment and style token).
@@ -585,16 +602,26 @@ export function embedControlDefinitions(options:{readonly document?:Document;rea
  const sources=(["math","diagram","html-embed"] as const).map((control):RichEmbedControlDefinition=>{
   const kind=sourceKinds[control];
   return {id:control,label:control==="math"?"Equation":control==="diagram"?"Diagram":"HTML snippet",
-   fields:Object.freeze([{id:"source",label:control==="math"?"LaTeX":control==="diagram"?"Mermaid source":"HTML",type:"textarea"},{id:"title",label:"Title",type:"text",maxLength:richEmbedLimits.titleBytes}] satisfies RichToolbarField[]),
+   // The Equation control also has a notation mode: LaTeX, or chemistry (an mhchem-style formula stored as `\ce{…}`).
+   fields:Object.freeze([{id:"source",label:control==="math"?"LaTeX":control==="diagram"?"Mermaid source":"HTML",type:"textarea"},...(control==="math"?[{id:"mode",label:"Notation",type:"select" as const,options:[{value:"latex",label:"LaTeX"},{value:"chemistry",label:"Chemistry"}]}]:[]),{id:"title",label:"Title",type:"text",maxLength:richEmbedLimits.titleBytes}] satisfies RichToolbarField[]),
    read:model=>{const node=selectedEmbed(model),fields=node?embedFields(node):undefined;
-    return fields?.["embed-kind"]===kind?{kind:"uniform",values:{source:String(fields["source"]??""),title:typeof fields["title"]==="string"?fields["title"]:""}}:{kind:"unset"};},
+    if(fields?.["embed-kind"]!==kind)return control==="math"?{kind:"unset",values:{mode:"latex"}}:{kind:"unset"};
+    const stored=String(fields["source"]??""),body=control==="math"?chemistryBody(stored):undefined;
+    return {kind:"uniform",values:{source:body??stored,...(control==="math"?{mode:body!==undefined?"chemistry":"latex"}:{}),title:typeof fields["title"]==="string"?fields["title"]:""}};},
    apply:(model,values)=>{const node=selectedEmbed(model);
     let text=(values["source"]??"").replace(/\r\n?/g,"\n");
+    if(control==="math"&&values["mode"]==="chemistry"){
+     const formula=text.trim();if(/[{}]/.test(formula)||chemistryToLatex(formula)===undefined)throw new TypeError("This chemistry formula is outside the supported notation");
+     text=`\\ce{${formula}}`;
+    }
     if(kind==="html"){const doc=options.document??(typeof document==="undefined"?undefined:document);if(!doc)throw new TypeError("HTML snippets need a document to sanitize");text=sanitizeEmbedHtml(doc,text)?.html??"";}
     const title=values["title"]?.trim()?values["title"]:undefined;
     const editable=node!==undefined&&embedFields(node)["embed-kind"]===kind;
     return {fields:checked(Object.freeze({"embed-kind":kind,source:text,...(title?{title}:{}),...(editable?placementOf(embedFields(node!)):{})})),...(editable?{edit:id(node!)}:{})};},
-   preview:(values,target)=>sourcePreview(kind,values,target),
+   preview:(values,target)=>sourcePreview(kind,control==="math"&&values["mode"]==="chemistry"?{...values,source:`\\ce{${(values["source"]??"").trim()}}`}:values,target),
+   ...(control==="math"&&host?.handwriting?{assist:(container:HTMLElement,port:{readonly signal:AbortSignal;readonly ui?:{text(key:"inkArea"|"inkRecognize"|"inkClear"|"inkUndo"|"inkCandidates"|"inkWorking"|"inkNone"|"inkFailed"|"inkEmpty"):string};set(field:string,value:string):void})=>{
+    const t=port.ui?(key:Parameters<NonNullable<typeof port.ui>["text"]>[0])=>port.ui!.text(key):undefined;
+    mountInkCapture(container,port,host.handwriting!,t?{labels:{area:t("inkArea"),recognize:t("inkRecognize"),clear:t("inkClear"),undo:t("inkUndo"),candidates:t("inkCandidates"),working:t("inkWorking"),none:t("inkNone"),failed:t("inkFailed"),empty:t("inkEmpty")}}:{});}}:{}),
    attach:attachFor(element=>kindOf(element)===kind)};
  });
  // **Placement**: the selected embed's alignment and (when the host declares styles) its style token, replacing the
@@ -642,7 +669,7 @@ export function renderInlineMathIsland(document:Document,span:HTMLElement,source
  const ready=():void=>{if(!target.innerHTML){failed();return;}shown.remove();target.hidden=false;span.dataset["inlineMathState"]="ready";
   if(!cache.has(source)){if(cache.size>=256)cache.delete(cache.keys().next().value!);cache.set(source,target.innerHTML);}};
  const failed=():void=>{island.remove();span.dataset["inlineMathState"]="error";};
- try{const result=renderer(source,target);if(result instanceof Promise)void result.then(ok=>ok===false?failed():ready(),failed);else if(result===false)failed();else ready();}catch{failed();}
+ try{const result=renderer(expandChemistry(source),target);if(result instanceof Promise)void result.then(ok=>ok===false?failed():ready(),failed);else if(result===false)failed();else ready();}catch{failed();}
 }
 /** Rich V6 slice 12c: the Inline math control, shared by the local and collaborative editors. It reads the formula
  * the selection covers (or touches from inside), and `apply` returns the source to insert over the selection: a
@@ -703,7 +730,7 @@ export function inlineMathControlDefinition(options:{readonly embeds?:RichEmbedH
 export function embedToolbarControls<P extends RichSelectionPolicy>(core:RichCoreEditor<P>&EmbedOwner,options:{readonly document?:Document;readonly embeds?:RichEmbedHost}={}):readonly ToolbarControl<P>[]{
  if(core.richLanguageVersion?.()!==6||core.supportsEmbeds?.()!==true)return Object.freeze([]);
  const bound=(c:ActionContext<P>):void=>{if(c.core!==core)throw Error("Embed control belongs to a different Rust owner");};
- return Object.freeze(embedControlDefinitions(options).map((definition):ToolbarControl<P>=>({id:definition.id,label:definition.label,owner:core,fields:definition.fields,preview:definition.preview,attach:definition.attach,
+ return Object.freeze(embedControlDefinitions(options).map((definition):ToolbarControl<P>=>({id:definition.id,label:definition.label,owner:core,fields:definition.fields,preview:definition.preview,attach:definition.attach,...(definition.assist?{assist:definition.assist}:{}),
   enabled:c=>{const s=c.model.view.selection;return definition.enabled?definition.enabled(c.model):s!==null&&s?.kind!=="document";},
   read:c=>definition.read(c.model),
   command:(c,_value,values={})=>{bound(c);const result=definition.apply(c.model,values);

@@ -28,7 +28,8 @@ pub(super) fn execute(
         RichClipboardJsonCodec::new(owner.context().clone()).decode(&record.clipboard_json),
     )?;
     // V6 slice 18: the notes the clipboard carried join in the same history unit.
-    admitted(owner.paste_carrying_notes(&fragment, |owner, fragment| {
+    let merge_stamp = Some(record.allocation.stamp()?);
+    admitted(owner.paste_carrying_notes(&fragment, merge_stamp, |owner, fragment| {
         paste(owner, observation, record, fragment)
     }))?
 }

@@ -1,5 +1,6 @@
 import {Budget,fail,limits} from "./budget.js";
 import {asciiLowercase,attribute,htmlTree,isElement,plainText,type HtmlElement,type HtmlNode} from "./html_tree.js";
+import {smartChipAttribute,smartChipOf} from "./smart_chips.js";
 import {declarations,initialStyle,styleFor,tableStructure,type StyleState} from "./html_style.js";
 import {append,element,nodeText,rootJson,type Element,type Literal,type Node,type Text} from "./wire.js";
 import type {ImportedAsset,InterchangeOptions,MediaSource} from "./types.js";
@@ -17,8 +18,9 @@ import {mentionFormat,mentionFromSpan,inlineMathFormat,inlineMathFromSpan,inline
 import {isRubyAnnotation,rubyFormat,rubyLiteral} from "./ruby.js";
 import {footnoteFormat,footnoteLiteral,isFootnoteText,lastGraphemeLength} from "./footnote.js";
 import {firstGraphemeLength,htmlCommentAnchorFormat,htmlCommentAnchorLiteral,htmlCommentAnchorOf,htmlCommentJoin,isHtmlCommentText} from "./html_comment.js";
-import {anchorName,bookmarkAnchorFormat,bookmarkAnchorLiteral,bookmarkProperty,internalLinkFormat} from "./bookmark.js";
 import {noteReferenceFormat,noteReferenceLiteral,richNotesContainer,richNoteBody,type NoteKind} from "./notes.js";
+import {presentationAttributeNames,presentationCssNames,presentationOwnsCss} from "./html_table_presentation.js";
+import {anchorName,bookmarkAnchorFormat,bookmarkAnchorLiteral,bookmarkIdPrefix,bookmarkProperty,internalLinkFormat} from "./bookmark.js";
 import {escapeAttributeValue,generalAttributeAdmitted,htmlAttributesProperty,htmlInlineFormat,htmlStackProperty,isCanonicalStyle,isHtmlBlockName,isHtmlInlineName,isValidHtmlAttributes,isValidHtmlStack,generalHtmlLimits} from "./general_html.js";
 import {originalTagName} from "./html_element_policy.js";
 import {unwrapEmailPresentation} from "./html_email_import.js";
@@ -55,6 +57,11 @@ const inlineTags:ReadonlySet<string>=new Set(["span","b","strong","i","em","u","
 const blockDisplays:ReadonlySet<string>=new Set(["block","flex","grid","flow-root","list-item","table"]);
 const captionInline=(node:HtmlElement):boolean=>node.childNodes.every(child=>!isElement(child)||
   (inlineTags.has(child.tagName)||["br","ruby","rt","rp"].includes(child.tagName))&&captionInline(child));
+/** Whether an ancestor `<a>` already links this element. */
+function insideLink(node:HtmlElement):boolean {
+  for(let up:unknown=node.parentNode;up&&typeof up==="object"&&"tagName" in up;up=(up as HtmlElement).parentNode)if((up as HtmlElement).tagName==="a")return true;
+  return false;
+}
 const knownAttributes=new Set(["style","class","id","dir","align","lang","href","target","rel","src","alt","width","height","start","value","rowspan","colspan","span","type","checked","disabled","data-breditor-placeholder","data-breditor-document-title","data-breditor-table-of-contents","data-breditor-cell-partition","data-breditor-cell-row","data-breditor-cell-column","data-breditor-cell-header"]);
 const structuralRoles=new Set(["presentation","none","list","listitem"]);
 // Google Docs checklist items carry their checked state as ARIA; task conversion consumes it.
@@ -74,7 +81,7 @@ const htmlNodeAdapter:EmbedHtmlAdapter<HtmlNode>={
 /** Target-owner capabilities read once by the adapter; they select conversion, never admission. */
 export interface ImportCapabilities {readonly listNumbering:boolean;
   /** Rich V6 list markers: `decimal-leading-zero`, a stored bullet marker and explicit item ordinals. */
-  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;/** Rich V6 custom blocks (`supportsCustomBlocks`). */readonly customBlocks?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 General HTML: the owner's current host allowlist (`generalHtmlPolicy`), read once per import; absent or `null` imports no General HTML. */readonly generalHtml?:()=>GeneralHtmlImportPolicy|null;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`). */readonly inlineBookmarks?:boolean;/** Rich V6 slice 19 merge fields and template slots (`supportsTemplates`). */readonly templates?:boolean;/** Rich V6 slice 18 footnotes and endnotes (`supportsNotes`): notes import with rich bodies instead of the plain-text footnote extension. */readonly notes?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
+  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;/** Rich V6 custom blocks (`supportsCustomBlocks`). */readonly customBlocks?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 General HTML: the owner's current host allowlist (`generalHtmlPolicy`), read once per import; absent or `null` imports no General HTML. */readonly generalHtml?:()=>GeneralHtmlImportPolicy|null;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`). */readonly inlineBookmarks?:boolean;/** Rich V6 slice 19 merge fields and template slots (`supportsTemplates`). */readonly templates?:boolean;/** Rich V6 table and cell presentation (`supportsTablePresentation`). */readonly tablePresentation?:boolean;/** Rich V6 slice 18 footnotes and endnotes (`supportsNotes`): notes import with rich bodies instead of the plain-text footnote extension. */readonly notes?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
 /** Rich V4 native text-language format (Rust `text_language.rs`). */
 export const textLanguageFormat="breditor/text-language",textLanguageTag="breditor/language-tag";
 /** Rich V6 explicit run direction (Rust `text_direction.rs`): 1 ltr, 2 rtl. */
@@ -376,7 +383,7 @@ export class HtmlConversion {
         for(const declaration of attr.value.split(";")){
           const colon=declaration.indexOf(":");if(colon<0)continue;
           const property=declaration.slice(0,colon).trim().toLowerCase(),value=declaration.slice(colon+1).trim().replace(/[\t\n\f\r ]+/gu," ");
-          if(nativeStyle(element,property)||!isCanonicalStyle(`${property}: ${value}`))continue;
+          if(nativeStyle(element,property)||this.capabilities.tablePresentation===true&&presentationOwnsCss(element,property,value)||!isCanonicalStyle(`${property}: ${value}`))continue;
           kept.delete(property);kept.set(property,value);
         }
         const style=[...kept].map(([property,value])=>`${property}: ${value}`).join("; ");
@@ -394,6 +401,8 @@ export class HtmlConversion {
     if(pairs.length>generalHtmlLimits.attributes||!isValidHtmlAttributes(element,list))return undefined;
     return {attributes:list,kept:new Set(pairs.map(([name])=>name)),css,stored:false};
   }
+  /** The CSS properties General HTML keeps for `node` (table presentation leaves them alone). */
+  generalKeptCss(node:HtmlElement):ReadonlySet<string>{return this.#ghs(node)?.css??new Set();}
   /** The canonical attributes a carrier stores for `node` (marked kept), or `undefined`. */
   generalAttributes(node:HtmlElement):string|undefined{const info=this.#ghs(node);if(!info)return undefined;info.stored=true;return info.attributes;}
   #storeGeneralAttributes(node:HtmlElement,target:Element|undefined):void{
@@ -442,12 +451,22 @@ export class HtmlConversion {
   style(node:HtmlElement,parent:StyleState,interpreted?:ReadonlySet<string>):StyleState {
     if(interpreted===undefined&&node.tagName==="ol"&&this.capabilities.listNumbering)interpreted=this.capabilities.listMarkers===true?markerNumberingAttributes:numberingAttributes;
     if(this.#anchors.has(node))interpreted=new Set([...(interpreted??[]),"name"]);
+    // V6 slice 4: table import interprets cell and table presentation (`table_presentation.ts`).
+    const presentation=this.capabilities.tablePresentation===true?presentationCssNames(node.tagName):[],presentationAttributes=this.capabilities.tablePresentation===true?presentationAttributeNames(node.tagName):[];
+    if(presentationAttributes.length)interpreted=new Set([...(interpreted??[]),...presentationAttributes]);
     const ghs=this.#ghs(node);if(ghs)interpreted=new Set([...(interpreted??[]),...ghs.kept]);
+    // Google Docs smart chips (`smart_chips.ts`): the visible text stays; one `smart-chip` notice per chip.
+    const chip=smartChipOf(node);
+    if(chip){interpreted=new Set([...(interpreted??[]),smartChipAttribute]);this.b.loss("smart-chip");}
     for(const attr of node.attrs)if(attr.namespace!==undefined||attr.prefix!==undefined||!this.#knownAttribute(node,attr.name,attr.value,interpreted))this.b.loss("unsupported-attribute");
-    const css=this.css(node),consumed=this.#breakConsumed.has(node)?this.#carrier.has(node)?carrierProperties:new Set<string>(breakProperties):undefined;
+    const css=this.css(node),broken=this.#breakConsumed.has(node)?this.#carrier.has(node)?carrierProperties:new Set<string>(breakProperties):undefined;
+    const consumed=presentation.length?new Set([...(broken??[]),...presentation]):broken;
     const listStyle=this.#listStyleConsumed.has(node),checklist=this.#checklistLayout.has(node);
     // V4: `href="#name"` (or `#bm-name`) is an internal link; the external link policy never sees it.
-    const internal=this.#internalHref(node),source=internal===undefined?node:{...node,attrs:node.attrs.filter(attr=>attr.name!=="href")};
+    const internal=this.#internalHref(node),linkless=internal===undefined?node:{...node,attrs:node.attrs.filter(attr=>attr.name!=="href")};
+    const filtered=presentationAttributes.length?{...linkless,attrs:linkless.attrs.filter(attr=>!presentationAttributes.includes(attr.name))}:linkless;
+    // A person chip outside any link reads as a `mailto:` link to its email, under the same link policy as `<a href>`.
+    const source=chip?.email!==undefined&&node.tagName==="span"&&!insideLink(node)?{...filtered,tagName:"a",attrs:[...filtered.attrs,{name:"href",value:`mailto:${chip.email}`}]}:filtered;
     const state=styleFor(source,parent,this.b,consumed||listStyle||checklist||ghs?.css.size?new Map([...css].filter(([name])=>!consumed?.has(name)&&!ghs?.css.has(name)&&!(listStyle&&name==="list-style-type")&&!(checklist&&checklistLayoutProperties.has(name)))):css,this.options.valuePolicy,linkPolicyOf(this.options));
     if(internal!==undefined){state.formats.set("breditor-inline/link",internalLinkFormat(internal));if(attribute(node,"target")?.toLowerCase()==="_blank")this.b.loss("unsupported-attribute");}
     if(this.capabilities.textLanguage)this.#language(node,state);
@@ -498,6 +517,8 @@ export class HtmlConversion {
     if(knownAttributes.has(name)||interpreted?.has(name))return true;
     // Interpreted (and reported as `table-cell-style` unless kept) by `styleFor`.
     if((name==="valign"||name==="bgcolor")&&tableStructure.has(node.tagName))return true;
+    // Legacy `<font color face size>` (LibreOffice's HTML writer, Gmail and other mail clients): read by `declarations`.
+    if(node.tagName==="font"&&(name==="color"||name==="face"||name==="size"))return true;
     if(this.#carrier.has(node)&&carrierAttributes.has(name))return true;
     // Namespace declarations (Office `xmlns:o`, Sheets `xmlns`) and `xml:lang` (same as `lang`) are syntax, not content.
     if(name==="xmlns"||name.startsWith("xmlns:")||name==="xml:lang")return true;
@@ -621,10 +642,11 @@ export class HtmlConversion {
          const delimited=delimitedInlineMath(node.tagName,attribute(node,"class"),text);
          if(delimited!==undefined){const next=this.style(node,parent);next.formats.set(inlineMathFormat,inlineMathLiteral(delimited));this.#inlineText(output,delimited,next);continue;}
         }
-        // V6 slice 8: a `<span id>` (this exporter's `bm-name`, or a bare name) inside a block is an inline bookmark
+        // V6 slice 8: a `<span id="bm-name">` (this exporter's form) inside a block is an inline bookmark
         // over its text. A name already taken by a bookmark keeps its text only (`unsupported-attribute`).
         if(this.capabilities.inlineBookmarks&&node.tagName==="span"){
-         const raw=attribute(node,"id"),name=raw===undefined?undefined:anchorName(raw);
+         // Only this exporter's `bm-` ids: arbitrary page ids (headline or citation spans) stay plain text.
+         const raw=attribute(node,"id"),name=raw?.startsWith(bookmarkIdPrefix)?anchorName(raw):undefined;
          if(name!==undefined&&!this.#bookmarkNames.has(name)){
           this.#bookmarkNames.add(name);
           const next=this.style(node,parent,inlineBookmarkAttributes);next.formats.set(bookmarkAnchorFormat,bookmarkAnchorLiteral(name));walk(node.childNodes,next);continue;
@@ -654,7 +676,7 @@ export class HtmlConversion {
         }
         if(!general){
           if(!inlineTags.has(node.tagName))this.b.loss("unsupported-element");
-          if(node.tagName==="small"||node.tagName==="big"||node.tagName==="font"||node.tagName==="abbr")this.b.loss("unsupported-style");
+          if(node.tagName==="small"||node.tagName==="big"||node.tagName==="abbr")this.b.loss("unsupported-style");
           if(approximatedInlineElements.has(node.tagName))this.b.loss("style-approximation");
         }
         // `<q>` renders quotation marks; they become text, alternating double and single by nesting
@@ -979,7 +1001,9 @@ export class HtmlConversion {
       const url=attribute(node,"data-url");
       if(url!==undefined)fields={"embed-kind":"iframe",url,title:title??url,...size(attribute(node,"data-width"),attribute(node,"data-height"))};
     }else if(marked==="math"||marked==="mermaid"){
-      fields={"embed-kind":marked,source:plainText(node).replace(/\r\n?/g,"\n"),...titled};
+      // The source is the `code` child when there is one, so an equation number label is not part of it.
+      const code=node.childNodes.filter(isElement).find(child=>child.tagName==="code");
+      fields={"embed-kind":marked,source:plainText(code??node).replace(/\r\n?/g,"\n"),...titled};
     }else if(marked==="html"){
       const result=serializeEmbedHtml(node.childNodes,htmlNodeAdapter);if(result.removed)this.b.loss("removed-content");
       fields={"embed-kind":"html",source:result.html,...titled};

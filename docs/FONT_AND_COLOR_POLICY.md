@@ -364,6 +364,104 @@ new SharedDomEditor(root, {core, toolbar, valuePolicy: policy, onValuePolicy: no
 Tests: `packages/breditor-editor/tests/shared_value_policy_dom.test.ts` (jsdom,
 recording shared owner).
 
+## Browser tests against the real core
+
+The jsdom tests above use recording stub cores. Two browser specs run the same
+policy (the shared fixture's `narrow` record) against the real generated
+Rust/Wasm in Chromium, Firefox and WebKit:
+
+- `experiments/rich-browser/value-policy.spec.mjs` (`RichDomEditor`):
+  - the TypeScript mirror and the Wasm `richStandardInlineValuePolicyJson` /
+    `richStandardInlineValueAdmissionJson` agree on every fixture policy and
+    admission case;
+  - in the real owner, an `execute` size is clamped and a rejected highlight
+    is refused before dispatch;
+  - an off-palette color moves to the nearest entry;
+  - a value the range already carries is admitted;
+  - stored off-policy values load unchanged;
+  - Undo, Redo and checkpoint restore are exact;
+  - a real copied fragment pasted through a native `paste` event is
+    rewritten and loses its rejected value;
+  - the policy-bound toolbar offers only configured families, sizes and
+    palette colors;
+  - a toolbar built without the policy still has its choice clamped.
+- `experiments/editor-browser/shared-value-policy.spec.mjs` (installed
+  `@breditor/editor`, `openSharedEditor` with `valuePolicy`):
+  - the real collaboration core stores the clamped size, and a refused
+    highlight dispatches nothing;
+  - a peer without the policy applies that highlight and the policy-bound
+    replica receives it unfiltered;
+  - selective Undo, Redo and a durable reopen are exact.
+
+`openLocalEditor` and `openSharedEditor` pass `valuePolicy` and
+`onValuePolicy` to their DOM editors, but their stock toolbars are built
+without the policy. Those toolbars can offer a value the policy excludes. The
+editor still narrows it when the control runs, and reports it to
+`onValuePolicy`. For language 1, a host that wants a toolbar offering only
+configured values can return its own from the `toolbar` callback. It builds that
+toolbar with `createStandardRichToolbarV1(core, presentation, {valuePolicy})` from
+`@breditor/experimental-rich-content`, or with `createStandardSharedToolbarV1`
+from `@breditor/collaboration`. The stock toolbars of languages 2 to 6 cannot be
+narrowed this way yet.
+
+## Producer interchange
+
+`scripts/check-font-color-producers.mjs` exports one fixture (each family preset,
+sizes from 8 to 96 px, text and background colours, and a combined run) and has
+real producers open and re-save it. It then imports the result and compares every
+property with the original:
+
+| Trip | Result |
+| --- | --- |
+| Breditor DOCX → Breditor | exact, except monospace (see below) |
+| Breditor HTML → Breditor | exact |
+| LibreOffice Writer: DOCX → DOCX | exact, except monospace |
+| LibreOffice Writer: ODT → DOCX | exact, except monospace and 16 px |
+| LibreOffice Writer/Web: HTML → HTML | exact; one size rounds by 1 px |
+| Cocoa (`textutil`): HTML → RTF → HTML | sizes and families kept; colours shifted; system font becomes sans |
+
+The script fails on any other difference. The differences it accepts, each
+checked:
+
+- **Monospace in DOCX.** The DOCX export writes both the monospace family and
+  inline code as Courier New, and DOCX import reads Courier New as inline code.
+  The run comes back as inline code.
+- **16 px through LibreOffice ODT.** LibreOffice writes 12 pt (16 px) as the
+  document default, so the run comes back unformatted. It still renders at the
+  editor's 16 px default.
+- **Cocoa colours.** Cocoa keeps the exact sRGB colour in its RTF (`\cssrgb`),
+  but its HTML writer converts it to device RGB. Each channel stays within 32 of
+  the original.
+- **Cocoa system font.** Cocoa writes `system-ui` as `'Helvetica Neue'`, which
+  imports as the sans-serif preset.
+
+Cocoa also makes its own defaults explicit (Times, 12 px) on every paragraph.
+The script reports these as added values; they are not failures.
+
+Run it with LibreOffice installed (`$BREDITOR_SOFFICE` or the macOS app) on
+macOS, after building `@breditor/interchange`. The last run is recorded in
+`docs/archive/qualification/2026-12-12-highlight-mark-span.json`.
+
+The check led to three changes:
+
+- **Highlight export.** HTML export writes a highlight as `<mark>` around a
+  `<span>` with the exact background colour, in both the TypeScript and Rust
+  exporters (byte-identical, pinned by the export goldens). LibreOffice's HTML
+  import ignores a `<mark>`'s own background but keeps the span's, so
+  highlights now survive its HTML round trip. Import reads the pair back as one
+  highlight (docs/CLEAR_INLINE_FORMATTING.md, "Highlight").
+
+- **Legacy `<font>`.** HTML import now reads `<font color face size>`, the element
+  LibreOffice's HTML writer and mail clients such as Gmail use. The attributes are
+  presentational hints, below the element's own `style`. `size` follows HTML's
+  legacy rules: 1 to 7, `+n`/`-n` relative to 3, clamped, mapped to `x-small`
+  through `xxx-large`.
+- **Shared font names.** HTML import now uses the same table of producer font
+  names as DOCX import (`src/font_names.ts`). That includes Helvetica Neue,
+  Segoe UI, Aptos, Roboto, the Liberation and DejaVu families, Menlo and
+  Consolas. In HTML, monospace names stay the monospace preset rather than
+  becoming inline code.
+
 ## Limitations
 
 - Non-ASCII font names compare exactly. Case folding is ASCII-only, and there

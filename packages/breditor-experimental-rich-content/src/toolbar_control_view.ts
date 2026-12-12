@@ -29,7 +29,12 @@ export interface RichControlPresentation<C> {
  readonly preview?:(values:Readonly<Record<string,string>>,target:HTMLElement)=>void;
  /** Optional editor-surface attachment (format painter, Shift+F3). Implementations must be idempotent per surface. */
  readonly attach?:(port:RichControlAttachPort)=>void;
+ /** Optional input aid mounted below the fields of a form control (for example handwriting capture). It may write
+  * field values for review through `set`; it never changes the document. `signal` aborts when the panel closes. */
+ readonly assist?:(container:HTMLElement,port:RichControlAssistPort)=>void;
 }
+/** Given to a form's input aid. `set` writes one field as if typed (the form becomes a draft and the preview updates). */
+export interface RichControlAssistPort {readonly signal:AbortSignal;readonly ui:RichUiLocale;set(field:string,value:string):void}
 /** Given to a custom panel body. `apply` runs the owner's command path exactly like the Apply button. */
 export interface RichControlPanelPort {readonly signal:AbortSignal;readonly ui:RichUiLocale;apply(fields:Readonly<Record<string,string>>):void;close():void;enabled():boolean}
 /** Given to a surface attachment. `run` syncs the native selection, then runs the owner's command path. */
@@ -96,6 +101,17 @@ export function mountToolbarControlWithSnapshot<C>(toolbar:HTMLElement,source:Ri
   else{const blank=d.createElement("option");blank.value="";blank.textContent=ui.text("fieldChoose");input.append(blank);for(const option of field.options??[]){const node=d.createElement("option");node.value=option.value;node.textContent=option.label;input.append(node);}}
   input.dataset[`${hooks.prefix}Field`]=control.fields?`${control.id}-${field.id}`:control.id;input.setAttribute("aria-label",field.label);label.append(input);container.append(label);fields.set(field.id,input);
  }
+ // Optional input aid (fields only): mounted each time the panel opens, aborted when it closes.
+ const assist=control.assist&&control.fields&&panel?d.createElement("div"):undefined;
+ if(assist){assist.className="breditor-control-assist";assist.dataset[`${hooks.prefix}Assist`]=control.id;container.append(assist);}
+ let assistRun:AbortController|undefined;
+ const openAssist=():void=>{
+  if(!assist||!control.assist||assistRun)return;
+  const run=new AbortController();assistRun=run;hooks.signal.addEventListener("abort",()=>run.abort(),{once:true,signal:run.signal});
+  assist.replaceChildren();
+  try{control.assist(assist,{signal:run.signal,ui,set(id,value){const input=fields.get(id);if(!input||run.signal.aborted)return;input.value=value;input.dispatchEvent(new Event("input",{bubbles:true}));}});}catch{assist.replaceChildren();}
+ };
+ const closeAssist=():void=>{assistRun?.abort();assistRun=undefined;assist?.replaceChildren();};
  // Optional preview region (fields only), refreshed after a short pause so typing stays responsive.
  const preview=control.preview&&control.fields?d.createElement("div"):undefined;
  if(preview){preview.className="breditor-control-preview";preview.dataset[`${hooks.prefix}Preview`]=control.id;preview.setAttribute("aria-live","polite");preview.setAttribute("aria-label",ui.text("controlPreview",{label:control.label}));container.append(preview);}
@@ -150,7 +166,7 @@ export function mountToolbarControlWithSnapshot<C>(toolbar:HTMLElement,source:Ri
  });
  container.addEventListener("pointerdown",event=>hooks.attempt(()=>{if(!definitions.length)event.preventDefault();hooks.sync();}),{signal:hooks.signal});
  summary?.addEventListener("click",event=>{if(!enabled)event.preventDefault();},{signal:hooks.signal});
- panel?.addEventListener("toggle",()=>{if(panel.open)renderPreview();},{signal:hooks.signal});
+ panel?.addEventListener("toggle",()=>{if(panel.open){renderPreview();openAssist();}else closeAssist();},{signal:hooks.signal});
  button.addEventListener("click",submit,{signal:hooks.signal});
  for(const input of fields.values()){
   const dirty=()=>{draft??=lastStamp;write();schedulePreview();};input.addEventListener("input",dirty,{signal:hooks.signal});input.addEventListener("change",dirty,{signal:hooks.signal});

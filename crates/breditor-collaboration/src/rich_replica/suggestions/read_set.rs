@@ -477,6 +477,16 @@ impl<'a> ReadSet<'a> {
             Command::SetBulletStyle(value) => {
                 self.property(&value.list, "breditor/bullet-style")?;
             }
+            Command::SetTablePresentation(value) => {
+                for key in value.changes.keys() {
+                    let field = breditor_core::rich_content::RichPresentationField::CELL
+                        .iter()
+                        .chain(breditor_core::rich_content::RichPresentationField::TABLE.iter())
+                        .find(|field| field.key() == key)
+                        .ok_or(crate::Error::Contract("shared table presentation field"))?;
+                    self.property(&value.block, &format!("breditor/{}", field.local_name()))?;
+                }
+            }
             Command::SetListItemValue(value) => {
                 self.property(&value.item, "breditor/list-item-value")?;
             }

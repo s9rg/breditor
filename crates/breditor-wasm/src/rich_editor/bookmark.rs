@@ -58,3 +58,38 @@ impl BreditorRichObservation {
         }
     }
 }
+
+#[wasm_bindgen]
+impl BreditorRichObservation {
+    /// Rich V6 slice 4: `{"cell":{verticalAlign,fill,padding}|null,"table":{captionSide,
+    /// border,background,width}|null}` under this snapshot's selection. Each value is a token,
+    /// `null` (none stored) or `"mixed"`; a `null` group means nothing of that kind is covered.
+    #[must_use]
+    #[wasm_bindgen(js_name=tablePresentationStateJson)]
+    pub fn table_presentation_state_json(&self) -> String {
+        use breditor_core::rich_content::{RichPresentationValue, table_presentation_state};
+        let state = self.inner.state();
+        let group = |fields: Option<
+            Vec<(breditor_core::rich_content::RichPresentationField, RichPresentationValue)>,
+        >| {
+            fields.map(|fields| {
+                fields
+                    .into_iter()
+                    .map(|(field, value)| {
+                        let value = match value {
+                            RichPresentationValue::Uniform(token) => serde_json::json!(token),
+                            RichPresentationValue::Mixed => serde_json::json!("mixed"),
+                        };
+                        (field.key().to_owned(), value)
+                    })
+                    .collect::<serde_json::Map<_, _>>()
+            })
+        };
+        let presentation = match state.selection() {
+            Some(selection) => table_presentation_state(state.document(), selection),
+            None => return serde_json::json!({"cell": null, "table": null}).to_string(),
+        };
+        serde_json::json!({"cell": group(presentation.cell), "table": group(presentation.table)})
+            .to_string()
+    }
+}

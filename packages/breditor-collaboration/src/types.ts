@@ -259,12 +259,13 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  inline_commands_v4_version?():string;
  set_text_language?(observation:unknown,input:string):boolean;
  set_text_direction?(observation:unknown,input:string):boolean;
+ set_bookmark_anchor?(observation:unknown,input:string):boolean;
  case_change_version?():string;
  change_selection_case?(observation:unknown,input:string):boolean;
  insert_mention?(observation:unknown,input:string):boolean;
  insert_inline_math?(observation:unknown,input:string):boolean;inline_math_version?():string;
  set_image_link?(observation:unknown,input:string):boolean;
- v4_block_fields_version?():string;list_marker_version?():string;mention_kind_version?():string;document_title_version?():string;table_of_contents_version?():string;html_comment_version?():string;general_html_version?():string;note_version?():string;embed_version?():string;custom_block_version?():string;set_custom_block_registry?(registryJson:string|undefined):string;skip_item_version?():string;editable_range_version?():string;inline_bookmark_version?():string;text_direction_version?():string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
+ v4_block_fields_version?():string;list_marker_version?():string;mention_kind_version?():string;document_title_version?():string;table_of_contents_version?():string;html_comment_version?():string;general_html_version?():string;note_version?():string;embed_version?():string;custom_block_version?():string;set_custom_block_registry?(registryJson:string|undefined):string;skip_item_version?():string;editable_range_version?():string;inline_bookmark_version?():string;text_direction_version?():string;table_presentation_version?():string;set_table_cell_presentation?(observation:unknown,input:string):boolean;set_table_presentation?(observation:unknown,input:string):boolean;table_presentation_state_json?(observation:unknown):string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
  block_layout_state_json?(observation:unknown):string;
  change_selection_layout?(observation:unknown,input:string):boolean;
  typing_history_version?():string;

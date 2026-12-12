@@ -16,7 +16,7 @@ export const arabicStrings:RichUiStrings={
  sharedStatusReadOnlyLive:"للقراءة فقط · المراجعة المشتركة {revision} · تراجع {undo} · {pending} بانتظار الاستلام",
  inputRuleRefused:"احتُفظ بالنص المكتوب؛ ورُفض اختصار ماركداون.",
  pasteLoss:"لُصق النص في {target}؛ فُقد التنسيق: {losses}.",
- controlApply:"تطبيق {label}",controlPanel:"تنسيق {label}",controlMixedHint:"قيم مختلطة: التطبيق يستبدل التنسيق بالكامل.",controlPreview:"معاينة {label}",
+ controlApply:"تطبيق {label}",controlPanel:"تنسيق {label}",controlMixedHint:"قيم مختلطة: التطبيق يستبدل التنسيق بالكامل.",controlPreview:"معاينة {label}",inkArea:"منطقة الكتابة اليدوية",inkRecognize:"تعرّف",inkClear:"مسح",inkUndo:"تراجع عن الخط",inkCandidates:"الصيغ المتعرَّف عليها",inkWorking:"جارٍ التعرّف…",inkNone:"لم يُتعرَّف على أي صيغة",inkFailed:"فشل التعرّف",inkEmpty:"اكتب صيغة أولًا",
  fieldChoose:"اختر…",fieldMixed:"مختلط",fieldMixedChoose:"مختلط — اختر…",
  selectionToolbarLabel:"تنسيق التحديد",contextMenuLabel:"إجراءات المحرر",
  slashLabel:"الأوامر",slashLoading:"جارٍ تحميل الأوامر…",slashCountOne:"أمر واحد متاح",slashCount:"الأوامر المتاحة: {count}",slashEmpty:"لا توجد أوامر مطابقة",

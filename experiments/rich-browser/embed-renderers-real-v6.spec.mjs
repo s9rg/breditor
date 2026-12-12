@@ -69,3 +69,17 @@ test("real Mermaid draws a strict diagram as a decodable blob: image; its links 
  await expect(page.locator('[data-rich-block="bad"] img')).toHaveCount(0);
  expect(await page.evaluate(()=>[window.fired,location.protocol,window.t.errors])).toEqual([0,"http:",[]]);
 });
+
+test("real KaTeX without the mhchem extension renders Breditor's chemistry notation",async({page})=>{
+ await page.evaluate(()=>{const t=window.t;t.core=t.open([t.embed("water","math","\\ce{H2O}"),t.embed("reaction","math","\\ce{2H2 + O2 -> 2H2O}"),t.embed("bad","math","\\ce{h2o}"),t.paragraph("tail","Tail")]);t.editor=t.mount(t.core);});
+ const water=page.locator('[data-rich-block="water"]');
+ await expect(water).toHaveAttribute("data-embed-state","ready");
+ await expect(water.locator(".katex math msub")).toHaveCount(1);
+ await expect(water.locator(".katex math msub mn")).toHaveText("2");
+ await expect(page.locator('[data-rich-block="reaction"]')).toHaveAttribute("data-embed-state","ready");
+ await expect(page.locator('[data-rich-block="reaction"] .katex math mo').filter({hasText:"→"})).toHaveCount(1);
+ // Outside the subset the source stays visible (the stored text is never rewritten).
+ await expect(page.locator('[data-rich-block="bad"] code.language-latex')).toHaveText("\\ce{h2o}");
+ expect(await page.evaluate(()=>JSON.parse(window.t.core.documentJson()).root.children[0].properties["breditor/source"])).toBe("\\ce{H2O}");
+ expect(await page.evaluate(()=>window.t.errors)).toEqual([]);
+});

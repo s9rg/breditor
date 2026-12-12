@@ -36,3 +36,16 @@ export function wordDocument(){
     p(t("Closing paragraph.")),
   ]}});
 }
+
+/** The Word inline-formatting fixture: scripts, strike, highlight, colours, size and family in one paragraph each. */
+export function wordInlineDocument(){
+  ids=0;
+  const sub=f("breditor-inline/subscript"),sup=f("breditor-inline/superscript");
+  return JSON.stringify({format:"breditor/document",formatVersion:2,root:{kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"word-inline-fixture"},children:[
+    p(t("Water is H"),t("2",sub),t("O and E = mc"),t("2",sup),t(".")),
+    p(t("Footnote marker"),t("1",sup),t(" and index x"),t("i",sub),t(".")),
+    p(t("Struck",f("breditor-inline/strike")),t(" and "),t("highlighted",f("breditor-inline/background-color",{"breditor-inline/rgb24":0xffff00})),t(" and "),t("blue on green",f("breditor-inline/text-color",{"breditor-inline/rgb24":0x1f4e79}),f("breditor-inline/background-color",{"breditor-inline/rgb24":0xc6efce})),t(".")),
+    p(t("Large",f("breditor-inline/text-size",{"breditor-inline/pixels":24})),t(" and "),t("small",f("breditor-inline/text-size",{"breditor-inline/pixels":10})),t(" text.")),
+    p(t("Arial",f("breditor-inline/font-family",{"breditor-inline/family":2})),t(", "),t("Times",f("breditor-inline/font-family",{"breditor-inline/family":3})),t(" and "),t("Courier",f("breditor-inline/font-family",{"breditor-inline/family":4})),t(".")),
+  ]}});
+}

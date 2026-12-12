@@ -57,7 +57,7 @@ const optionNames=new Set(["image","trackedChanges","valuePolicy"]);
 
 function capabilitiesOf(owner:InterchangeOwner):ImportCapabilities {
   // Read once: an owner's compiled language never changes. Native admission still decides validity.
-  return Object.freeze({listNumbering:owner.supportsListNumbering?.()===true,listMarkers:owner.supportsListMarkers?.()===true,textLanguage:owner.supportsTextLanguage?.()===true,textDirection:owner.supportsTextDirection?.()===true,tableOfContents:owner.supportsTableOfContents?.()===true,htmlComments:owner.supportsHtmlComments?.()===true,imageLinks:owner.supportsImageLinks?.()===true,tableCaptions:owner.supportsTableCaptions?.()===true,pageBreaks:owner.supportsPageBreaks?.()===true,bookmarks:owner.supportsBookmarks?.()===true,ruby:owner.supportsRubyAnnotations?.()===true,documentTitle:owner.supportsDocumentTitle?.()===true,skipItems:owner.supportsSkipItems?.()===true,inlineBookmarks:owner.supportsInlineBookmarks?.()===true,notes:owner.supportsNotes?.()===true});
+  return Object.freeze({listNumbering:owner.supportsListNumbering?.()===true,listMarkers:owner.supportsListMarkers?.()===true,textLanguage:owner.supportsTextLanguage?.()===true,textDirection:owner.supportsTextDirection?.()===true,tableOfContents:owner.supportsTableOfContents?.()===true,htmlComments:owner.supportsHtmlComments?.()===true,imageLinks:owner.supportsImageLinks?.()===true,tableCaptions:owner.supportsTableCaptions?.()===true,pageBreaks:owner.supportsPageBreaks?.()===true,bookmarks:owner.supportsBookmarks?.()===true,ruby:owner.supportsRubyAnnotations?.()===true,documentTitle:owner.supportsDocumentTitle?.()===true,skipItems:owner.supportsSkipItems?.()===true,inlineBookmarks:owner.supportsInlineBookmarks?.()===true,tablePresentation:owner.supportsTablePresentation?.()===true,notes:owner.supportsNotes?.()===true});
 }
 class AdmissionFailure extends Error {}
 
@@ -145,7 +145,7 @@ export async function importDocx(owner:InterchangeOwner,source:Uint8Array|ArrayB
       images.set(part,Object.freeze({asset,generation}));
     }
     const budget=new Budget();
-    const converter=new DocxConverter(budget,{styles,numbering,rels,imagePart:id=>parts.get(id),images,capabilities,trackedChanges:policy,valuePolicy,notes:footnotes||endnotes?{footnotes,endnotes}:undefined});
+    const converter=new DocxConverter(budget,{styles,numbering,rels,imagePart:id=>parts.get(id),images,capabilities,trackedChanges:policy,valuePolicy,linkPolicy:owner.linkPolicyVersion?.()===2?2:1,notes:footnotes||endnotes?{footnotes,endnotes}:undefined});
     losses=converter.losses;
     const root=rootJson(budget,converter.body(body));
     let transfer:ClipboardTransfer;
