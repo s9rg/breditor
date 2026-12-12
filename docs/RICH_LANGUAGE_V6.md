@@ -1400,7 +1400,7 @@ Built by the ui-sdk session; this section comes first, as its own PR.
   - The board is an SVG built with `createElementNS`. Only a fixed set of
     elements and attributes is written; text goes in through
     `textContent`; colors come from tokens through CSS variables. There is
-    no `href`, `url()`, `foreignObject`, script or event attribute. The
+    no `href`, no `url()` except a same-SVG `#` clip path, no `foreignObject`, script or event attribute. The
     static renderer writes the same SVG.
   - Tools: select, sticky, shape, text, arrow, pen and eraser. Pointer, pen
     and touch use pointer events with `touch-action: none` inside the board
