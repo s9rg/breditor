@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Subscript and superscript, strike, highlight, colour, size and font family now
+  have a captured Microsoft Word (desktop, macOS) clipboard sample. Its import
+  matches the source document exactly. This replaces the planned Word for the web
+  sample.
 - HTML import reads Google Docs smart chips and keeps the nearest representation:
   - a date chip keeps its displayed date;
   - a dropdown chip keeps its selected value;
