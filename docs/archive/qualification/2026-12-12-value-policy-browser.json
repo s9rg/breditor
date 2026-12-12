@@ -1,0 +1,15 @@
+{
+ "format": "breditor/value-policy-browser-qualification",
+ "formatVersion": 1,
+ "date": "2026-12-12",
+ "source": {"commit": "757a63025", "note": "Rich runtime and installed editor package built from main; no product code changes."},
+ "host": {"cpu": "Apple M1 Pro", "os": "macOS 26.6.2", "playwright": "1.62.1", "projects": ["chromium", "firefox", "webkit"]},
+ "policy": "crates/breditor-core/tests/fixtures/standard-inline-value-policy-v1.json policies.narrow",
+ "specs": [
+  {"path": "experiments/rich-browser/value-policy.spec.mjs", "owner": "RichDomEditor over the real rich Wasm", "tests": 5, "repeatEach": 5, "passed": 75, "total": 75,
+   "covers": ["TypeScript mirror and Wasm canonical records and every fixture admission agree", "execute clamp, refusal before dispatch, nearest palette color, carried value admitted", "stored off-policy values load unchanged", "exact Undo/Redo and checkpoint restore", "real copied fragment through a native paste event rewritten and filtered", "policy-bound toolbar offers only configured families, sizes and palette colors", "toolbar built without the policy still clamped by the editor"]},
+  {"path": "experiments/editor-browser/shared-value-policy.spec.mjs", "owner": "installed @breditor/editor openSharedEditor over the real collaboration Wasm", "tests": 1, "repeatEach": 5, "passed": 15, "total": 15,
+   "covers": ["clamped size stored by the real core", "refused highlight dispatches nothing", "a peer without the policy is received unfiltered", "exact selective Undo/Redo and durable reopen"]}
+ ],
+ "notes": ["Firefox copies a ClipboardEvent's init DataTransfer; the paste case reads and writes the event's own clipboardData.", "The SDK's stock toolbars are built without the policy; enforcement still applies when their controls run. Narrowing stock toolbars of languages 2-6 is a follow-up."]
+}
