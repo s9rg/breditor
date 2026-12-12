@@ -10,6 +10,16 @@ its durable formats and Wasm transport.
   have a captured Microsoft Word (desktop, macOS) clipboard sample. Its import
   matches the source document exactly. This replaces the planned Word for the web
   sample.
+- HTML import reads Google Docs smart chips and keeps the nearest representation:
+  - a date chip keeps its displayed date;
+  - a dropdown chip keeps its selected value;
+  - a file chip keeps its title, linked to the file;
+  - a person chip keeps its name, as a `mailto:` link when the link policy allows.
+  Each chip reports a new `smart-chip` notice (minor API change: a new
+  `InterchangeLossCode` member and `richUiNoticeCodes` entry, labelled in the
+  editor's notice catalog and its five locales). Before, chips kept their text
+  but reported only a generic `unsupported-attribute`.
+  [Rich interchange](docs/RICH_INTERCHANGE.md)
 - HTML export (TypeScript and Rust, including email, Markdown fallback and EPUB)
   now writes a highlight as `<mark>` around a `<span style="background-color">`
   instead of a styled `<mark>`. LibreOffice and other producers that ignore
