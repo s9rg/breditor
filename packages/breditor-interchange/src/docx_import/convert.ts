@@ -1,3 +1,4 @@
+import {fontNamePresets} from "../font_names.js";
 import {admitValue,matchFont,type InterchangeValueKind,type InterchangeValuePolicy} from "../value_policy.js";
 /**
  * WordprocessingML → native rich node records (the same neutral DTOs the HTML importer stages
@@ -88,12 +89,8 @@ function layer(base:RunProps,rPr:XmlElement|undefined):RunProps {
 const highlights:ReadonlyMap<string,number>=new Map([["yellow",0xffff00],["green",0x00ff00],["cyan",0x00ffff],["magenta",0xff00ff],["blue",0x0000ff],["red",0xff0000],["darkBlue",0x000080],["darkCyan",0x008080],["darkGreen",0x008000],["darkMagenta",0x800080],["darkRed",0x800000],["darkYellow",0x808000],["darkGray",0x808080],["lightGray",0xc0c0c0],["black",0x000000],["white",0xffffff]]);
 /** Native font family codes: 1 system-ui, 2 sans-serif, 3 serif; `code` = inline code. */
 const exactFonts:ReadonlyMap<string,number|"code">=new Map<string,number|"code">([["segoe ui",1],["arial",2],["times new roman",3],["courier new","code"]]);
-const approximateFonts:ReadonlyMap<string,number|"code">=new Map<string,number|"code">([
-  ...["system-ui","-apple-system","san francisco"].map(f=>[f,1] as const),
-  ...["helvetica","helvetica neue","calibri","calibri light","aptos","verdana","tahoma","trebuchet ms","open sans","roboto","lato","liberation sans","dejavu sans","noto sans","carlito","arimo","sans-serif"].map(f=>[f,2] as const),
-  ...["times","georgia","cambria","garamond","book antiqua","palatino linotype","liberation serif","dejavu serif","noto serif","tinos","caladea","serif"].map(f=>[f,3] as const),
-  ...["courier","consolas","menlo","monaco","lucida console","source code pro","roboto mono","liberation mono","dejavu sans mono","cousine","monospace","fira code","jetbrains mono"].map(f=>[f,"code"] as const),
-]);
+const approximateFonts:ReadonlyMap<string,number|"code">=new Map<string,number|"code">(
+  [...fontNamePresets].filter(([name])=>!exactFonts.has(name)).map(([name,preset])=>[name,preset===4?"code":preset]));
 const codeCharacterStyles=new Set(["html code","source text","verbatim char","html typewriter","html keyboard","html sample","code","inline code"]);
 const linkColors=new Set(["0563C1","0000FF","1155CC","0000EE","467886","954F72"]);
 
