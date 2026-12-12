@@ -215,6 +215,9 @@ for(const mode of ["local","shared"]){
   const shown=page.locator("#a [data-breditor-type-around] button:not([hidden])");
   await expect(shown).toHaveCount(2);
   await page.keyboard.press("Tab");await expect(page.locator("#a").getByRole("button",{name:"Insert paragraph before"})).toBeFocused();
+  // Shift+Tab returns to the editor with the table still selected; Tab comes back.
+  await page.keyboard.press("Shift+Tab");await expect.poll(async()=>(await selection(page))?.kind).toBe("node");
+  await page.keyboard.press("Tab");await expect(page.locator("#a").getByRole("button",{name:"Insert paragraph before"})).toBeFocused();
   await page.keyboard.press("Enter");
   await expect.poll(async()=>(await selection(page))?.kind).toBe("text");
   const fresh=(await selection(page)).focus.block,where=await placement(page,"table-block",fresh);

@@ -87,3 +87,12 @@ test("restricted editing: an atom outside every editable region has no buttons",
  await page.evaluate(()=>window.atoms.editor.setRestrictedEditing(null));await settle(page);
  await expect(buttons(page)).toHaveCount(2);
 });
+
+test("Tab on a selected image goes to its buttons before the image's own controls; Shift+Tab returns",async({page})=>{
+ await mountAtoms(page,["image:x","p:b:After"],node("x"),typeAround);
+ await page.evaluate(()=>window.atoms.editor.focus());await settle(page);
+ await page.keyboard.press("Tab");await expect(before(page)).toBeFocused();
+ await page.keyboard.press("Shift+Tab");await settle(page);
+ expect(await page.evaluate(()=>document.activeElement===window.atoms.editor.surface)).toBe(true);
+ expect(await at(page)).toBe("node:x");
+});

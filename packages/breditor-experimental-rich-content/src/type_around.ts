@@ -105,6 +105,14 @@ export function mountRichTypeAround(port:RichTypeAroundPort):RichTypeAround {
   if(next!==hovered){hovered=next;refresh();}
  },{passive:true,signal:abort.signal});
  layer.addEventListener("pointerleave",event=>{if(!(event.relatedTarget instanceof win.Node&&surface.contains(event.relatedTarget))&&hovered!==undefined){hovered=undefined;refresh();}},{signal:abort.signal});
+ // Tab on a selected atom goes straight to its buttons: in DOM order they follow every focusable control inside
+ // the surface (cell selectors, task checkboxes, an image's own button). Restricted editing keeps its own Tab route.
+ surface.addEventListener("keydown",event=>{
+  if(event.key!=="Tab"||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey||event.defaultPrevented||event.isComposing)return;
+  if(before.hidden||before.tabIndex!==0||port.model()?.view.restricted)return;
+  event.preventDefault();before.focus();
+ },{signal:abort.signal});
+ before.addEventListener("keydown",event=>{if(event.key==="Tab"&&event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey){event.preventDefault();surface.focus({preventScroll:true});}},{signal:abort.signal});
  // Escape on a button returns to the editor with the atom still selected.
  layer.addEventListener("keydown",event=>{if(event.key==="Escape"){event.preventDefault();surface.focus({preventScroll:true});}},{signal:abort.signal});
  surface.addEventListener("pointerleave",event=>{
