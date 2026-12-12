@@ -1,6 +1,7 @@
 // Stable logical selections bridge native ranges; DOM coordinates never become durable identity.
 import type {RichPoint,RichSelection,RichDocumentSelection} from "./core.js";
-import {sourceCell,type RichPresentationModel} from "./model.js";
+import {id,sourceCell,type ElementNode,type RichPresentationModel} from "./model.js";
+import {gapNeighbours} from "./gap_cursor.js";
 const blockSelector="[data-rich-text]";
 function containing(node:Node):HTMLElement|null {
  return (node.nodeType===1?node as Element:node.parentElement)?.closest<HTMLElement>(blockSelector)??null;
@@ -22,6 +23,8 @@ function point(surface:HTMLElement,node:Node,offset:number,side:"start"|"end"):R
 export function readNative(surface:HTMLElement,value:RichPresentationModel,rangeEditing:"original"|"general-v1"=value.view.format==="breditor/rich-document-view"?"general-v1":value.view.rangeEditing??"original"):RichSelection|null {
  const native=surface.ownerDocument.getSelection();
  if(!native?.anchorNode||!native.focusNode)return null;
+ // A caret in the gap cursor's provisional input is the gap itself, never a text position.
+ if(inGapInput(native.anchorNode)||inGapInput(native.focusNode))return null;
  let anchor=point(surface,native.anchorNode,native.anchorOffset,"start"),focus=native.isCollapsed&&anchor?{...anchor}:point(surface,native.focusNode,native.focusOffset,"end");
  if(!anchor||!focus)return null;
  const prior=value.view.selection;
@@ -60,7 +63,7 @@ function outsideMention(block:HTMLElement,node:Node,offset:number):[Node,number]
  const index=Array.prototype.indexOf.call(chip.parentNode.childNodes,chip) as number;
  return [chip.parentNode,before.toString().length===0?index:index+1];
 }
-export function restoreNative(surface:HTMLElement,selection:RichSelection|null):void {
+export function restoreNative(surface:HTMLElement,selection:RichSelection|null,model?:RichPresentationModel):void {
  const native=surface.ownerDocument.getSelection();if(!native)return;
  // A selected atom gets a native range around its element: Firefox and WebKit send no beforeinput or composition
  // for OS input (emoji panel, dictation, a soft keyboard, an IME) without one. The controllers own every such input.
@@ -68,13 +71,35 @@ export function restoreNative(surface:HTMLElement,selection:RichSelection|null):
   const element=[...surface.querySelectorAll<HTMLElement>("[data-rich-block]")].find(candidate=>candidate.dataset["richBlock"]===selection.block);
   if(element?.parentNode){const range=surface.ownerDocument.createRange();range.selectNode(element);native.removeAllRanges();native.addRange(range);return;}
  }
+ surface.querySelector(`[${gapInputAttribute}]`)?.remove();
+ if(selection?.kind==="gap"&&model&&placeGapInput(surface,selection,native,model))return;
  if(selection?.kind!=="text"){native.removeAllRanges();return;}
  const anchor=endpoint(surface,selection.anchor),focus=endpoint(surface,selection.focus);
  if(anchor&&focus)native.setBaseAndExtent(anchor[0],anchor[1],focus[0],focus[1]);
 }
+/** The gap cursor's provisional input: a presentation-only, zero-height paragraph at the gap. */
+export const gapInputAttribute="data-breditor-gap-input";
+function inGapInput(node:Node):boolean {
+ return !!(node.nodeType===1?node as Element:node.parentElement)?.closest(`[${gapInputAttribute}]`);
+}
+/**
+ * A gap has no text, but an IME, dictation or a soft keyboard needs a native caret to compose into. Put one in a
+ * provisional paragraph at the gap: render removes it (it is not in the model), the controllers read only the
+ * committed composition text from it, and a cancelled composition leaves nothing behind.
+ */
+function placeGapInput(surface:HTMLElement,gap:Extract<RichSelection,{kind:"gap"}>,native:Selection,model:RichPresentationModel):boolean {
+ const d=surface.ownerDocument;surface.querySelector(`[${gapInputAttribute}]`)?.remove();
+ const found=gapNeighbours(model,gap);if(!found)return false;
+ const element=(node:ElementNode|null)=>node?[...surface.querySelectorAll<HTMLElement>("[data-rich-block]")].find(e=>e.dataset["richBlock"]===id(node))??null:null;
+ const next=element(found.next),prev=next?null:element(found.prev);
+ if(!next&&!prev)return false;
+ const input=d.createElement("p");input.setAttribute(gapInputAttribute,"");input.className="breditor-rich-gap-input";input.append(d.createElement("br"));
+ if(next)next.before(input);else prev!.after(input);
+ const range=d.createRange();range.setStart(input,0);range.collapse(true);native.removeAllRanges();native.addRange(range);return true;
+}
 /** Whole-root DOM selection is presentation only, not synthetic native text coordinates. */
-export function restoreDocumentNative(surface:HTMLElement,selection:RichDocumentSelection|null):void {
- if(selection?.kind!=="document"){restoreNative(surface,selection);return;}
+export function restoreDocumentNative(surface:HTMLElement,selection:RichDocumentSelection|null,model?:RichPresentationModel):void {
+ if(selection?.kind!=="document"){restoreNative(surface,selection,model);return;}
  const native=surface.ownerDocument.getSelection();if(!native)return;
  const range=surface.ownerDocument.createRange();range.selectNodeContents(surface);native.removeAllRanges();native.addRange(range);
 }

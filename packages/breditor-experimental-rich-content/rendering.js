@@ -1,7 +1,7 @@
 // Opt-in read-only rendering/selection primitives shared by local and collaborative coordinators.
 export {model,documentModel,presentationModel,id,property,isText,isProse,text,cellKey,textTargets,formatsAt,selectedText,selectedTable,selectedImage,sourceCell} from "./dist/browser/model.js";
 export {render,requireRenderOptions,paintSelection,refreshAssets,applyEditingPolicy,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,applyRestrictedPresentation,richRestrictedEditingStyles} from "./dist/browser/render.js";
-export {readNative,readTarget,restoreNative,restoreDocumentNative,nativeSelectsDocument,isCurrentCaretTarget} from "./dist/browser/selection.js";
+export {readNative,readTarget,restoreNative,restoreDocumentNative,nativeSelectsDocument,isCurrentCaretTarget,gapInputAttribute} from "./dist/browser/selection.js";
 export {standardInlineStylesV1} from "./dist/browser/standard_inline_v1.js";
 export {richPageBreakStyles} from "./dist/browser/page_break.js";
 export {richInlineMathFormat,richInlineMathSourceProperty,groupInlineMathRuns,inlineMathControlDefinition,selectedInlineMath,richInlineMathSourceBytes,embedToolbarControls,embedControlDefinitions,selectedEmbed,requireRichEmbedHost,embedFields,embedFieldsAdmitted,embedStyleTokenAdmitted,declaredEmbedStyle,richEmbedAlignments,richEmbedStyleTokenBytes,embedFieldsFromUrl,embedFieldsFromPastedText,recognizeProviderUrl,providerUrl,providerPlayerUrl,providerIdAdmitted,iframeUrlAdmitted,sanitizeEmbedHtml,serializeEmbedHtml,htmlSnippetAttributeAdmitted,richEmbedHtmlPolicy,createEmbedElement,isEmbed,richEmbedKind,richEmbedKinds,richEmbedClass,richEmbedLimits,richEmbedStyles,richEmbedSandbox,richEmbedHtmlElements,defaultRichEmbedLabels} from "./dist/browser/embed.js";
@@ -18,7 +18,7 @@ export {nearestStructuralV2,replaceableFlowV2,structuralIntervalV2} from "./dist
 export {flowEdgeEligible,selectedFlowAtom,hiddenOnlyDocument,isHiddenTable} from "./dist/browser/flow_controls.js";
 export {mountRichTypeAround,richFlowAtomTypes,richTypeAroundStyles} from "./dist/browser/type_around.js";
 export {gapAnnouncement,gapNeighbours,gapParentNode,gapParentOf,isGapCandidate,isGapSelection,mountRichGapCursor,proposeGapAt,richGapCursorStyles} from "./dist/browser/gap_cursor.js";
-export {atGap,gapInputIntent,gapKeyPlan} from "./dist/browser/gap_routing.js";
+export {atGap,gapInputIntent,gapKeyPlan,gapPlainTextBlocks} from "./dist/browser/gap_routing.js";
 export {atomArrowPlan,atomKeyCommands,atomShiftVerticalPlan,shouldApplyDeferred,atomEditEntry,atomEditExit,crossedBlock,caretProbe,selectedAtomAnnouncement} from "./dist/browser/atom_arrow_navigation.js";
 export {captionArrowCommands} from "./dist/browser/table_caption_navigation.js";
 export {isMultiBlockKindRange,rangeBlockKindTargets} from "./dist/browser/range_block_kind.js";

@@ -59,6 +59,11 @@ export type RichCommand =
  |{kind:"navigateFlowWithGaps";data:{movement:"before"|"after"}}
  /** One fresh plain paragraph holding one line of `text` at the selected gap, caret at its end; one Undo step. */
  |{kind:"insertTextAtGap";data:{paragraph:string;text:string}}
+ /** Typing at a gap under typing-v1 history: as `insertTextAtGap`, and later caret typing joins the same Undo step. */
+ |{kind:"insertTypingTextAtGap";data:{paragraph:string;text:string;clockMs:string}}
+ /** An inline (`text`) clipboard at the selected gap: one fresh paragraph keeping its formats; one Undo step. A
+  * flow clipboard at a gap is `pasteFlowClipboard` at the gap's position. */
+ |{kind:"pasteTextClipboardAtGap";data:{paragraph:string;clipboardJson:string}}
  /** Backspace (`before`) / Delete (`after`) at a gap: select that side's atom; nothing is deleted. */
  |{kind:"selectGapNeighbour";data:{movement:"before"|"after"}}
  |{kind:"insertParagraphAdjacent";data:{paragraph:string;side:"before"|"after"}}

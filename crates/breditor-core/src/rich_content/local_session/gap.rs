@@ -2,6 +2,7 @@
 use super::{
     RichLocalOutcome, RichLocalSession, RichLocalSessionError, RichLocalSnapshot,
     RichPendingFormatsUpdate, RichSelectionUpdate,
+    typing_history::{Kind, separator},
 };
 use crate::{
     document::{FormatSet, TextFragment, TextRun},
@@ -29,17 +30,6 @@ impl RichLocalSession {
         paragraph: &BlockId,
         text: &str,
     ) -> Result<RichLocalOutcome, RichLocalSessionError> {
-        self.check(snapshot)?;
-        self.require_writable()?;
-        let Some(RichSelectionKind::Gap(gap)) =
-            self.state.selection.as_ref().map(crate::rich_content::RichSelection::kind)
-        else {
-            return Err(RichSelectionError::TargetKind.into());
-        };
-        crate::rich_content::gap::resolve_gap(&self.state.document, gap.position())?;
-        if self.state.document.block_path(paragraph).is_some() {
-            return Err(RichLocalSessionError::AtomIdentityReuse);
-        }
         if text.contains(['\n', '\r']) {
             return Err(RichActionError::TextPrimitive.into());
         }
@@ -51,6 +41,41 @@ impl RichLocalSession {
                 .map_err(|_| RichActionError::TextPrimitive)?
                 .into()
         };
+        self.insert_fragment_at_gap(snapshot, paragraph, fragment, Some(formats))
+    }
+
+    /// Paste an inline (text) clipboard at the selected gap: one fresh paragraph
+    /// holding the fragment with its formats, caret at its end, one Undo step.
+    /// A flow clipboard at a gap uses `paste_flow_clipboard` at the gap's position.
+    /// # Errors
+    /// As [`Self::insert_text_at_gap`].
+    pub fn paste_text_at_gap(
+        &mut self,
+        snapshot: &RichLocalSnapshot,
+        paragraph: &BlockId,
+        fragment: &TextFragment,
+    ) -> Result<RichLocalOutcome, RichLocalSessionError> {
+        self.insert_fragment_at_gap(snapshot, paragraph, fragment.clone(), None)
+    }
+
+    fn insert_fragment_at_gap(
+        &mut self,
+        snapshot: &RichLocalSnapshot,
+        paragraph: &BlockId,
+        fragment: TextFragment,
+        pending: Option<FormatSet>,
+    ) -> Result<RichLocalOutcome, RichLocalSessionError> {
+        self.check(snapshot)?;
+        self.require_writable()?;
+        let Some(RichSelectionKind::Gap(gap)) =
+            self.state.selection.as_ref().map(crate::rich_content::RichSelection::kind)
+        else {
+            return Err(RichSelectionError::TargetKind.into());
+        };
+        crate::rich_content::gap::resolve_gap(&self.state.document, gap.position())?;
+        if self.state.document.block_path(paragraph).is_some() {
+            return Err(RichLocalSessionError::AtomIdentityReuse);
+        }
         let draft =
             RichBlockDraft::paragraph(paragraph, &fragment).map_err(RichActionError::from)?;
         let position = gap.position().clone();
@@ -63,8 +88,35 @@ impl RichLocalSession {
                 anchor: point.clone(),
                 focus: point,
             })),
-            RichPendingFormatsUpdate::Set(Some(formats)),
+            RichPendingFormatsUpdate::Set(pending),
         )
+    }
+
+    /// Typing at a gap: [`Self::insert_text_at_gap`] that starts a typing-v1
+    /// burst, so later caret typing joins it and one Undo removes the paragraph
+    /// and the typed run. Empty text publishes nothing.
+    /// # Errors
+    /// As [`Self::insert_text_at_gap`], plus disabled typing history.
+    pub fn insert_typing_text_at_gap(
+        &mut self,
+        snapshot: &RichLocalSnapshot,
+        paragraph: &BlockId,
+        text: &str,
+        clock_ms: u64,
+    ) -> Result<RichLocalOutcome, RichLocalSessionError> {
+        self.check(snapshot)?;
+        self.require_writable()?;
+        if !self.typing_history_enabled() {
+            return Err(RichLocalSessionError::TypingHistoryDisabled);
+        }
+        if text.is_empty() {
+            return Ok(RichLocalOutcome::Unchanged);
+        }
+        let outcome = self.insert_text_at_gap(snapshot, paragraph, text)?;
+        if outcome == RichLocalOutcome::ContentCommitted {
+            self.typing_after(false, Kind::Insert, clock_ms, FormatSet::default(), separator(text));
+        }
+        Ok(outcome)
     }
 
     /// Flow movement with gap stops (`navigate_flow_with_gaps`); selection only.

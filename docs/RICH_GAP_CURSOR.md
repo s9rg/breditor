@@ -18,18 +18,22 @@ needs a build slot):
 - Rust slice 3: the Wasm selection codec, the three commands and
   `gapCursorVersion()` / `gap_cursor_version()`;
 - the `gapCursor` option (on in `@breditor/editor`, opt-in for the lower
-  mounts), caret painting, the click hit test and announcements.
+  mounts), caret painting, the click hit test and announcements;
+- typing at a gap under typing-v1 history (`insert_typing_text_at_gap`): the
+  paragraph and the typed run are one Undo step with the typing that follows;
+- composition at a gap in a provisional, presentation-only input
+  (`selection.ts`): only the committed text reaches Rust, so a cancelled
+  composition changes nothing;
+- paste and drops at a gap: an inline clipboard becomes one fresh paragraph
+  keeping its formats (local `paste_text_at_gap`, shared `PasteTarget::Gap`),
+  a flow clipboard is pasted at the gap's position, plain text becomes one
+  paragraph per line (local `insertBlocks`, shared `insert_lines_at_gap`), and
+  OS image paste and file drops go to `onFiles` at the gap. A drag over a gap
+  paints the gap bar as its drop indicator; a drag from inside the same editor
+  is still refused there (moving a range into a gap is not part of 1.0).
 
-Differences from the design below, to settle in review:
-
-- Typing at a gap is one plain-text Undo step; it does not start a typing-v1
-  group.
-- An IME, dictation or dead key at a gap first creates an empty paragraph and
-  lets the composition run there, so a cancelled composition leaves that empty
-  paragraph (one Undo step removes it).
-- Paste, drops and OS image paste at a gap are not routed yet.
-
-Not built: the browser specs (slice 5). The owner decided on
+Not yet compiled or run: the Rust (slices 1–3 and the additions above) and the
+browser specs (slice 5), which wait for a build slot. The owner decided on
 2026-12-12 that the editor gets a real gap cursor. It is a new selection kind, in the spirit of
 Tiptap's Gapcursor and CKEditor's widget type-around. This note fixes the native
 (Rust) contract first. TypeScript follows, and then one build slot for the Rust

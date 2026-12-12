@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {describe,expect,it} from "vitest";
-import {gapInputIntent,gapKeyPlan} from "../src/gap_routing.js";
+import {gapInputIntent,gapKeyPlan,gapPlainTextBlocks} from "../src/gap_routing.js";
+import {gapInputAttribute,readNative,restoreNative} from "../src/selection.js";
 import {id,type ElementNode,type RichPresentationModel} from "../src/model.js";
 
 const image:ElementNode={kind:"element",type:"breditor/image",properties:{"breditor/block-id":"i"},children:[]};
@@ -37,9 +38,9 @@ describe("gap key routing",()=>{
   expect(gapKeyPlan(surface,atGap,key("z",{ctrlKey:true}))).toBeNull();
   expect(gapKeyPlan(surface,atGap,key("Tab"))).toBeNull();
  });
- it("lets an IME compose in a fresh empty paragraph",()=>{
-  expect(gapKeyPlan(surface,atGap,key("Process",{keyCode:229}))).toEqual({intent:{kind:"insert",text:""},keepDefault:true});
-  expect(gapKeyPlan(surface,atGap,key("Dead"))?.keepDefault).toBe(true);
+ it("leaves IME, dictation and dead keys to the browser (they compose in the provisional input)",()=>{
+  expect(gapKeyPlan(surface,atGap,key("Process",{keyCode:229}))).toBeNull();
+  expect(gapKeyPlan(surface,atGap,key("Dead"))).toBeNull();
  });
 });
 
@@ -53,5 +54,35 @@ describe("gap input routing",()=>{
   expect(gapInputIntent(atGap,"deleteWordBackward",null)).toEqual({kind:"select",movement:"before"});
   expect(gapInputIntent(onAtom,"insertText","x")).toBeNull();
   expect(gapInputIntent(atGap,"formatBold",null)).toBeNull();
+ });
+});
+
+describe("paste and composition at a gap",()=>{
+ it("turns plain text into one paragraph per line at the gap, with the caret at the end of the last",()=>{
+  let n=0;const gap={kind:"gap" as const,parent:{kind:"document" as const},before:"i"};
+  const planned=gapPlainTextBlocks(gap,"one\r\ntwo\nthree",()=>`p${n++}`);
+  expect(planned.insert).toEqual({kind:"insertBlocks",data:{position:{parent:{kind:"document"},before:"i"},blocks:[
+   {kind:"paragraph",block:"p0",text:"one",formatsJson:"[]"},{kind:"paragraph",block:"p1",text:"two",formatsJson:"[]"},{kind:"paragraph",block:"p2",text:"three",formatsJson:"[]"}]}});
+  expect(planned.caret).toEqual({kind:"setSelection",selection:{kind:"text",anchor:{block:"p2",offset:"5",affinity:"after"},focus:{block:"p2",offset:"5",affinity:"after"}}});
+ });
+ it("puts the native caret in a provisional input at the gap, which readNative never reports and a text selection removes",()=>{
+  const host=document.createElement("div");document.body.append(host);host.contentEditable="true";
+  const figure=document.createElement("figure");figure.dataset["richBlock"]="i";
+  const paragraph=document.createElement("p");paragraph.dataset["richBlock"]="p";paragraph.dataset["richText"]="p";paragraph.textContent="x";
+  host.append(figure,paragraph);
+  restoreNative(host,{kind:"gap",parent:{kind:"document"},before:"i"},atGap);
+  const input=host.querySelector(`[${gapInputAttribute}]`)!;
+  expect(input.nextElementSibling).toBe(figure);
+  expect(document.getSelection()!.anchorNode).toBe(input);
+  expect(readNative(host,atGap)).toBeNull();
+  // The gap at the end of the flow (no `before`) sits after the last block.
+  const end=model({kind:"gap",parent:{kind:"document"},before:null});
+  restoreNative(host,{kind:"gap",parent:{kind:"document"},before:null},end);
+  expect(host.querySelectorAll(`[${gapInputAttribute}]`)).toHaveLength(1);
+  expect(host.lastElementChild?.hasAttribute(gapInputAttribute)).toBe(true);
+  const caret={block:"p",offset:"1",affinity:"after" as const};
+  restoreNative(host,{kind:"text",anchor:caret,focus:caret},inText);
+  expect(host.querySelector(`[${gapInputAttribute}]`)).toBeNull();
+  host.remove();
  });
 });

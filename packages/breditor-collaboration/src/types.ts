@@ -124,7 +124,7 @@ export type SharedCommand=
  |Op<"add_table_caption",{block:string;caption:string}>
  |Op<"remove_table_caption",{block:string}>;
 export interface SharedDispatch {commands:readonly SharedCommand[];selectionUpdate?:{kind:"map"}|{kind:"set";value:RichSelection|null};pendingFormatsUpdate?:{kind:"map"}|{kind:"set";value:readonly FormatLiteral[]|null}}
-export type PasteTarget={kind:"text"}|{kind:"grid"}|({kind:"flow"}&Position);
+export type PasteTarget={kind:"text"}|{kind:"grid"}|({kind:"flow"}&Position)|{kind:"gap";paragraph:string};
 export type Navigation="next"|"previous"|"left"|"right"|"up"|"down"|"rowStart"|"rowEnd"|"tableStart"|"tableEnd";
 export type NavigationResult={kind:"moved"|"unchanged"}|{kind:"boundary";boundary:string};
 export interface ClipboardContent {richJson:string;plainText:string}
@@ -236,6 +236,8 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  navigate_flow_with_gaps?(observation:unknown,movement:string):boolean;
  select_gap_neighbour?(observation:unknown,movement:string):boolean;
  insert_text_at_gap?(observation:unknown,paragraph:string,text:string):boolean;
+ insert_typing_text_at_gap?(observation:unknown,paragraph:string,text:string,clockMs:string):boolean;
+ insert_lines_at_gap?(observation:unknown,paragraphsJson:string,text:string):boolean;
  atom_edit_version?():string;
  delete_atom?(observation:unknown,paragraph:string,movement:string):boolean;
  replace_atom_plain_text?(observation:unknown,paragraph:string,text:string):boolean;

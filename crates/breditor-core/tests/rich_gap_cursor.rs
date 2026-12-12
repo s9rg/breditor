@@ -2,6 +2,7 @@
 //! Backspace/Delete neighbour selection and the checkpoint downgrade.
 #![cfg(feature = "experimental-rich-content")]
 use breditor_core::{
+    document::{FormatSet, TextFragment, TextRun},
     codec::{DocumentJsonCodecV2, RichSessionJsonCodec},
     extension::{ExtensionLimits, ExtensionSet},
     identity::QualifiedName,
@@ -190,5 +191,44 @@ fn checkpoints_record_a_gap_as_its_nearest_atom() -> Result {
     assert!(!saved.contains("\"gap\""));
     let restored = RichSessionJsonCodec::new(c.clone()).decode(&saved)?;
     assert_eq!(restored.state().selection().ok_or("selection")?.kind(), &node("table-block")?);
+    Ok(())
+}
+
+#[test]
+fn typing_at_a_gap_joins_the_typing_group_so_one_undo_removes_paragraph_and_run() -> Result {
+    let c = context()?;
+    let mut a = session(&c, false, gap(None)?)?;
+    a.enable_typing_history(&a.snapshot())?;
+    let original = a.state().document().document().clone();
+    assert_eq!(
+        a.insert_typing_text_at_gap(&a.snapshot(), &id("fresh")?, "", 100)?,
+        RichLocalOutcome::Unchanged
+    );
+    a.insert_typing_text_at_gap(&a.snapshot(), &id("fresh")?, "H", 100)?;
+    a.insert_typing_text(&a.snapshot(), "i", 200)?;
+    assert!(a.state().document().block_path(&id("fresh")?).is_some());
+    a.undo(&a.snapshot())?;
+    assert_eq!(a.state().document().document(), &original);
+    // Without typing history the typing variant refuses (the controller uses insert_text_at_gap).
+    let mut b = session(&c, false, gap(None)?)?;
+    assert!(b.insert_typing_text_at_gap(&b.snapshot(), &id("fresh")?, "H", 1).is_err());
+    Ok(())
+}
+
+#[test]
+fn an_inline_paste_at_a_gap_is_one_fresh_paragraph_and_one_undo_step() -> Result {
+    let c = context()?;
+    let mut a = session(&c, false, gap(Some("table-block"))?)?;
+    let original = a.state().document().document().clone();
+    let fragment = TextFragment::from(TextRun::try_new("Pasted", FormatSet::default())?);
+    a.paste_text_at_gap(&a.snapshot(), &id("fresh")?, &fragment)?;
+    assert_eq!(a.state().document().block_path(&id("fresh")?).ok_or("fresh")?.to_vec(), vec![0]);
+    let end = RichTextPoint::new(id("fresh")?, TextOffset::try_new(6)?, Affinity::After);
+    assert_eq!(
+        a.state().selection().ok_or("selection")?.kind(),
+        &RichSelectionKind::TextRange { anchor: end.clone(), focus: end }
+    );
+    a.undo(&a.snapshot())?;
+    assert_eq!(a.state().document().document(), &original);
     Ok(())
 }

@@ -4,6 +4,7 @@ use super::{
     Command, PendingFormatsUpdate, RichReplica, SelectionUpdate, SharedObservation,
     actions::InsertBlocks,
     selection::{Selection, TextPoint},
+    typing_history::{Kind, Request, separator},
 };
 use crate::{Error, anchor::Affinity};
 use breditor_core::rich_content::{
@@ -83,33 +84,131 @@ impl RichReplica {
     ) -> Result<bool, Error> {
         self.check(observation)?;
         self.require_writable()?;
+        let (commands, selection, pending) = self.plan_gap_insert(paragraph, text)?;
+        self.apply_with_state(commands, selection, pending)
+    }
+
+    /// One fresh paragraph holding pasted inline runs (with their formats) at the
+    /// selected gap; the caller already checked the observation and writability.
+    pub(super) fn paste_runs_at_gap(
+        &mut self,
+        paragraph: &str,
+        runs: Vec<serde_json::Value>,
+    ) -> Result<bool, Error> {
+        let units = runs
+            .iter()
+            .map(|run| run["text"].as_str().map_or(0, |text| text.encode_utf16().count()))
+            .sum::<usize>();
+        let node = serde_json::json!({"kind":"element","type":"breditor/paragraph","entityId":null,
+            "properties":{"breditor/block-id":paragraph},"children":runs});
+        let (commands, selection, _) = self.plan_gap_nodes(&[paragraph], vec![node], units)?;
+        self.apply_with_state(commands, selection, PendingFormatsUpdate::Set(None))
+    }
+
+    /// Plain text pasted or dropped at the selected gap: one fresh plain paragraph
+    /// per line (`paragraphs` holds one fresh ID per line), caret at the end of the
+    /// last, one history group.
+    /// # Errors
+    /// As [`Self::insert_text_at_gap_guarded`]; the ID count must match the lines.
+    pub fn insert_lines_at_gap_guarded(
+        &mut self,
+        observation: &SharedObservation,
+        paragraphs: &[String],
+        text: &str,
+    ) -> Result<bool, Error> {
+        self.check(observation)?;
+        self.require_writable()?;
+        let lines: Vec<&str> = text.split("\r\n").flat_map(|part| part.split(['\n', '\r'])).collect();
+        if lines.len() != paragraphs.len() || lines.len() > 4096 {
+            return Err(Error::Contract("one fresh paragraph per pasted line"));
+        }
+        let nodes = paragraphs
+            .iter()
+            .zip(&lines)
+            .map(|(id, line)| super::atom_edit::paragraph(id, line))
+            .collect::<Result<Vec<_>, Error>>()?;
+        let ids: Vec<&str> = paragraphs.iter().map(String::as_str).collect();
+        let units = lines.last().map_or(0, |line| line.encode_utf16().count());
+        let (commands, selection, _) = self.plan_gap_nodes(&ids, nodes, units)?;
+        self.apply_with_state(commands, selection, PendingFormatsUpdate::Set(None))
+    }
+
+    /// Typing at a gap: starts a typing-v1 burst that later caret typing joins,
+    /// so one Undo removes the paragraph and the typed run. Empty text publishes nothing.
+    /// # Errors
+    /// As [`Self::insert_text_at_gap_guarded`], plus disabled typing history.
+    pub fn insert_typing_text_at_gap_guarded(
+        &mut self,
+        observation: &SharedObservation,
+        paragraph: &str,
+        text: &str,
+        clock_ms: u64,
+    ) -> Result<bool, Error> {
+        self.check(observation)?;
+        self.require_writable()?;
+        if !self.typing_history_enabled() {
+            return Err(Error::Contract("shared typing history disabled"));
+        }
+        let (commands, selection, pending) = self.plan_gap_insert(paragraph, text)?;
+        if text.is_empty() {
+            return Ok(false);
+        }
+        let request = Request {
+            join: false,
+            kind: Kind::Insert,
+            clock: clock_ms,
+            formats: vec![],
+            isolated: separator(text),
+        };
+        self.apply_with_state_inner(commands, selection, pending, Some(request), None)
+    }
+
+    fn plan_gap_insert(
+        &self,
+        paragraph: &str,
+        text: &str,
+    ) -> Result<(Vec<Command>, SelectionUpdate, PendingFormatsUpdate), Error> {
+        if text.contains(['\n', '\r']) {
+            return Err(Error::Contract("text at a gap is one line"));
+        }
+        let node = super::atom_edit::paragraph(paragraph, text)?;
+        self.plan_gap_nodes(&[paragraph], vec![node], text.encode_utf16().count())
+    }
+
+    fn plan_gap_nodes(
+        &self,
+        paragraphs: &[&str],
+        nodes: Vec<serde_json::Value>,
+        units: usize,
+    ) -> Result<(Vec<Command>, SelectionUpdate, PendingFormatsUpdate), Error> {
         let Some(source @ Selection::Gap { .. }) = self.selection()? else {
-            return Err(Error::Contract("text at a gap requires a gap selection"));
+            return Err(Error::Contract("insertion at a gap requires a gap selection"));
         };
         let proof = source.admit(&self.document)?;
         let RichSelectionKind::Gap(gap) = proof.kind() else {
             return Err(Error::Contract("shared gap admission"));
         };
-        if text.contains(['\n', '\r']) {
-            return Err(Error::Contract("text at a gap is one line"));
+        let mut fresh = std::collections::BTreeSet::new();
+        for paragraph in paragraphs {
+            let id = super::paragraphs::id(paragraph)?;
+            if self.document.block_path(&id).is_some() || !fresh.insert(*paragraph) {
+                return Err(Error::Contract("text at a gap requires a fresh paragraph"));
+            }
         }
-        let id = super::paragraphs::id(paragraph)?;
-        if self.document.block_path(&id).is_some() {
-            return Err(Error::Contract("text at a gap requires a fresh paragraph"));
-        }
+        let paragraph = *paragraphs.last().ok_or(Error::Contract("text at a gap requires a paragraph"))?;
         let parent =
             super::apply_markdown_input_rule::parent(&self.document, gap.position().parent())?;
         let before = gap.position().before().map(|id| id.as_str().to_owned());
-        let offset = u32::try_from(text.encode_utf16().count()).map_err(|_| Error::Offset)?;
+        let offset = u32::try_from(units).map_err(|_| Error::Offset)?;
         let next = TextPoint { block: paragraph.into(), offset, affinity: Affinity::After };
-        self.apply_with_state(
+        Ok((
             vec![Command::InsertBlocks(InsertBlocks {
                 parent,
                 before,
-                nodes: vec![super::atom_edit::paragraph(paragraph, text)?],
+                nodes,
             })],
             SelectionUpdate::Set(Some(Selection::TextRange { anchor: next.clone(), focus: next })),
             PendingFormatsUpdate::Set(Some(vec![])),
-        )
+        ))
     }
 }

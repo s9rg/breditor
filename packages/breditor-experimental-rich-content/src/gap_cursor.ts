@@ -145,26 +145,36 @@ export function proposeGapAt(surface:HTMLElement,model:RichPresentationModel,x:n
 function ancestry(model:RichPresentationModel,node:ElementNode):number {let depth=0;for(let at=model.parents.get(id(node));at&&at!==model.root;at=model.parents.get(id(at)))depth++;return depth;}
 
 export const richGapCursorStyles=`[data-breditor-gap-layer]{position:relative;height:0;overflow:visible;pointer-events:none}`+
+ // The provisional composition input (selection.ts) takes no room until an IME composes in it.
+ `.breditor-rich-gap-input{height:0;margin:0;padding:0;overflow:hidden;caret-color:transparent}`+
+ `.breditor-rich-gap-input[data-composing]{height:auto;overflow:visible;caret-color:auto}`+
  `.breditor-rich-gap-cursor{position:absolute;height:2px;background:currentColor;animation:breditor-gap-blink 1.06s steps(1) infinite}`+
  `.breditor-rich-gap-cursor[hidden]{display:none}`+
+ `.breditor-rich-gap-cursor[data-preview]{animation:none}`+
  `@keyframes breditor-gap-blink{50%{opacity:0}}`+
  `@media (prefers-reduced-motion:reduce){.breditor-rich-gap-cursor{animation:none}}`+
  `@media print{[data-breditor-gap-layer]{display:none}}`;
 
-export interface RichGapCursorPainter {paint(model:RichPresentationModel|null):void;dispose():void}
+/** `preview` paints the bar at a drop target instead of the selection (a drag over a gap); null ends the preview. */
+export interface RichGapCursorPainter {paint(model:RichPresentationModel|null):void;preview(model:RichPresentationModel|null,gap:RichGapSelection|null):void;dispose():void}
 /** An `aria-hidden` caret bar in a layer right after the surface, shown while the selection is a gap. */
 export function mountRichGapCursor(surface:HTMLElement):RichGapCursorPainter {
  const d=surface.ownerDocument,layer=d.createElement("div"),bar=d.createElement("div");
  layer.dataset["breditorGapLayer"]="";bar.className="breditor-rich-gap-cursor";bar.setAttribute("aria-hidden","true");bar.hidden=true;
  layer.append(createRichStyleElement(d,richGapCursorStyles),bar);surface.after(layer);
- return {
-  paint(model){
-   const s=model?.view.selection;
+ let previewing=false,last:RichPresentationModel|null=null;
+ const draw=(model:RichPresentationModel|null,s:unknown):void=>{
    const geometry=model&&isGapSelection(s)?gapGeometry(surface,model,s):null;
    if(!geometry){bar.hidden=true;return;}
    const origin=layer.getBoundingClientRect();bar.hidden=false;
    bar.style.color=d.defaultView!.getComputedStyle(surface).color;
    bar.style.left=`${geometry.left-origin.left}px`;bar.style.width=`${Math.max(8,geometry.right-geometry.left)}px`;bar.style.top=`${geometry.top-origin.top-1}px`;
+ };
+ return {
+  paint(model){last=model;if(!previewing)draw(model,model?.view.selection);},
+  preview(model,gap){
+   if(gap){previewing=true;bar.dataset["preview"]="";draw(model,gap);return;}
+   if(!previewing)return;previewing=false;delete bar.dataset["preview"];draw(last,last?.view.selection);
   },
   dispose(){layer.remove();},
  };

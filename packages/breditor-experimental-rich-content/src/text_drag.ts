@@ -200,18 +200,25 @@ export interface RichTextDragPort {
   * A drop from outside this editor: place the caret at `target` and run the ordinary paste path.
   * Return true when the paste changed the document; a move between editors removes the source only then.
   */
- paste(data:DataTransfer,target:RichPoint):boolean|void;
+ paste(data:DataTransfer,target:RichPoint|RichTextDropGap):boolean|void;
+ /** The gap cursor's gap under a pointer, if any (docs/RICH_GAP_CURSOR.md). A drop from outside this editor there
+  * pastes at the gap, and dropped files go to the gap; a drag from inside this editor is refused there. */
+ gapAt?(x:number,y:number):RichTextDropGap|null;
+ /** Paint (or with null, clear) the gap bar as the drop indicator while a drag is over a gap. */
+ showGap?(gap:RichTextDropGap|null):void;
  /**
   * Remove exactly `source` after another editor on the page accepted it as a moved drop. Refuse (return false)
   * unless this owner's document is still `documentJson`, the publication the drag started from. Without this
   * method a drag out of this editor is always a copy.
   */
  removeDragSource?(source:RichTextDropSource,documentJson:string):boolean;
- /** The existing file-drop path. */
- files(files:readonly File[]):void;
+ /** The existing file-drop path; `gap` first selects the gap the files were dropped at. */
+ files(files:readonly File[],gap?:RichTextDropGap):void;
 }
 export interface RichTextDrag {readonly cursor:HTMLDivElement;dispose():void}
 
+/** A gap target, as the gap cursor selects it. */
+export type RichTextDropGap=Extract<RichSelection,{kind:"gap"}>;
 /** The open drag of each mounted editor on this page, keyed by its private drag type. */
 interface RichTextDragSession {readonly writable:boolean;remove():boolean}
 const dragSessions=new Map<string,RichTextDragSession>();
@@ -229,7 +236,7 @@ export function mountRichTextDragPort(port:RichTextDragPort):RichTextDrag{
  const mark=`application/x-breditor-drag-${Array.from(crypto.getRandomValues(new Uint8Array(8)),byte=>byte.toString(16).padStart(2,"0")).join("")}`;
  const abort=new AbortController(),signal=abort.signal;
  if(port.signal.aborted)abort.abort();else port.signal.addEventListener("abort",()=>abort.abort(),{once:true,signal});
- const hide=():void=>{cursor.hidden=true;delete cursor.dataset["state"];delete cursor.dataset["dropRejected"];};
+ const hide=():void=>{port.showGap?.(null);cursor.hidden=true;delete cursor.dataset["state"];delete cursor.dataset["dropRejected"];};
  const show=(located:Located,rejected:RichTextDropRejection|null):void=>{
   cursor.hidden=false;cursor.style.left=`${located.rect.left}px`;cursor.style.top=`${located.rect.top}px`;cursor.style.height=`${located.rect.height}px`;
   cursor.dataset["state"]=rejected?"invalid":"valid";if(rejected)cursor.dataset["dropRejected"]=rejected;else delete cursor.dataset["dropRejected"];
@@ -261,6 +268,8 @@ export function mountRichTextDragPort(port:RichTextDragPort):RichTextDrag{
  surface.addEventListener("dragover",event=>{
   const data=event.dataTransfer;if(!data)return;
   if(files(data)){event.preventDefault();return;}
+  const gap=internal(data)?null:port.gapAt?.(event.clientX,event.clientY)??null;
+  if(gap&&port.model().view.readOnly!==true&&!port.state().composing){hide();port.showGap?.(gap);event.preventDefault();data.dropEffect=sibling(data)&&richTextDropEffect(event)==="move"?"move":"copy";return;}
   const located=richTextDropPoint(surface,event.clientX,event.clientY);
   if(internal(data)){
    const resolution=plan(event,located);
@@ -278,8 +287,11 @@ export function mountRichTextDragPort(port:RichTextDragPort):RichTextDrag{
   hide();const data=event.dataTransfer;if(!data)return;
   // The browser never edits the surface itself; every outcome below goes through the owner.
   event.preventDefault();
-  if(files(data)){if(data.files.length)port.files([...data.files]);return;}
-  const state=port.state();if(state.busy||state.composing)return;
+  const state=port.state(),gap=internal(data)||state.busy||state.composing||port.model().view.readOnly===true?null:port.gapAt?.(event.clientX,event.clientY)??null;
+  if(files(data)){if(data.files.length)port.files([...data.files],gap??undefined);return;}
+  if(state.busy||state.composing)return;
+  // A drop from outside this editor at a gap pastes there; a move from another editor removes its source as below.
+  if(gap){const from=richTextDropEffect(event)==="move"?sibling(data):undefined;if(port.paste(data,gap)===true&&from)from.remove();return;}
   const located=richTextDropPoint(surface,event.clientX,event.clientY);if(!located)return;
   if(internal(data)){
    // Close an open typing group first, then plan against that fresh publication and its revision.

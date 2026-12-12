@@ -1,7 +1,7 @@
 import {sharedPasteDocumentTitle} from "./structure_v4.js";
 import {createRichStyleElement,isStructuralRichLanguage,richMentionScopedDisplayStyles,createDocumentSourceHost} from "@breditor/experimental-rich-content/rendering";
 import type {RichDocumentSourceHost} from "@breditor/experimental-rich-content";
-import {id,text,sourceCell,render,requireRenderOptions,paintSelection,refreshAssets,readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,standardInlineStylesV1,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,richPageBreakStyles,richTableOfContentsStyles,richHtmlCommentStyles,richGeneralHtmlStyles,richEmbedStyles,richCustomBlockStyles,contentsTarget,contentsKey,richLegalListStyles,richTablePresentationStyles,richImageLayoutStylesFor,richLayoutTableStyles,type RichModel,type RenderOptions} from "@breditor/experimental-rich-content/rendering";
+import {id,text,sourceCell,render,requireRenderOptions,paintSelection,refreshAssets,readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,gapInputAttribute,standardInlineStylesV1,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,richPageBreakStyles,richTableOfContentsStyles,richHtmlCommentStyles,richGeneralHtmlStyles,richEmbedStyles,richCustomBlockStyles,contentsTarget,contentsKey,richLegalListStyles,richTablePresentationStyles,richImageLayoutStylesFor,richLayoutTableStyles,type RichModel,type RenderOptions} from "@breditor/experimental-rich-content/rendering";
 import {SharedRichEditor,SharedEditorError} from "./core.js";
 import {admitStandardInlineClipboard,applyStandardInlineValuePolicyToSharedDispatch,createStandardInlineValuePolicyV1,standardInlineCarriedValues,type StandardInlineValueNotice,type StandardInlineValuePolicyV1} from "@breditor/experimental-rich-content";
 import {bold,boundaryDelete,caret,cellBlock,enter,paragraph,positionAfter,removeSelection,type ActionContext,type SharedToolbarControl} from "./actions.js";
@@ -100,7 +100,7 @@ export interface SharedDomOptions<P extends SharedSelectionPolicy="original"> ex
 }
 export type SharedDocumentDomOptions=Omit<SharedDomOptions<"document-v1">,"selectionEditing">&{selectionEditing:"document-v1"};
 interface Work<P extends SharedSelectionPolicy> {run:(context:ActionContext<P>)=>void;revision:string;focus:boolean;boundary:boolean;accepted?:((display:boolean)=>void)|undefined;completion?:RichSearchCompletion|undefined}
-type Composition=({block:string;original:string;revision:string;release:()=>void;target?:Extract<RichSelection,{kind:"text"}>}|{document:true;revision:string;release:()=>void}|{atom:true;revision:string;release:()=>void})&{lastComposingKeyWasEscape?:boolean};
+type Composition=({block:string;original:string;revision:string;release:()=>void;target?:Extract<RichSelection,{kind:"text"}>}|{document:true;revision:string;release:()=>void}|{atom:true;revision:string;release:()=>void}|{gap:true;revision:string;release:()=>void})&{lastComposingKeyWasEscape?:boolean};
 function sameSelection(a:SharedDocumentSelection|null,b:SharedDocumentSelection|null):boolean{
  if(a?.kind!==b?.kind)return false;if(!a||!b)return a===b;
  if(a.kind==="node"&&b.kind==="node")return a.block===b.block;
@@ -209,7 +209,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
    drop:(drop,revision)=>this.#attempt(()=>{
     if(isRichMultiBlockTextDrop(drop)){const prefix=this.#allocate("drag"),right=this.#allocate("p");this.#perform(c=>{c.core.dropGeneralText(drop.source,drop.target,drop.effect,prefix,right,c.revision);},true,revision);return;}
     const dispatch=sharedTextDrop(this.#model,drop);this.#perform(c=>{c.core.dispatch(dispatch,c.revision);},true,revision);}),
-   paste:(data,target)=>{this.#boundary();let changed=false;this.#attempt(()=>{this.#perform(c=>{c.core.select({kind:"text",anchor:target,focus:target},c.revision);},true);const before=this.#options.core.view().documentJson;this.#pasteTransfer(data);changed=this.#options.core.view().documentJson!==before;});return changed;},
+   paste:(data,target)=>{this.#boundary();let changed=false;this.#attempt(()=>{this.#perform(c=>{c.core.select("kind" in target?target:{kind:"text",anchor:target,focus:target},c.revision);},true);const before=this.#options.core.view().documentJson;this.#pasteTransfer(data);changed=this.#options.core.view().documentJson!==before;});return changed;},
    removeDragSource:(source,documentJson)=>{let removed=false;this.#boundary();this.#attempt(()=>{
     // Another editor on the page accepted this drag as a move. Remove exactly the dragged range, and only when
     // nothing has changed this replica's document since the drag began (otherwise the drop stays a copy).
@@ -218,7 +218,9 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
     this.#perform(c=>{const selection=c.model.view.selection;if(selection?.kind!=="text")return;
      if(c.model.view.rangeEditing==="general-v1")c.core.replaceGeneralRangePlainText(selection,"",c.allocate("range"),c.revision);else removeSelection(c);},false);
     removed=this.#options.core.view().documentJson!==documentJson;});return removed;},
-   files:files=>this.#files(files)});
+   gapAt:(x,y)=>this.#gap?proposeGapAt(this.surface,this.#model,x,y):null,
+   showGap:gap=>this.#gap?.preview(this.#model,gap),
+   files:(files,gap)=>{if(gap){let selected=false;this.#attempt(()=>this.#perform(c=>{c.core.select(gap,c.revision);selected=true;}));if(!selected)return;}this.#files(files);}});
   this.surface.addEventListener("compositionstart",()=>this.#startComposition(),{signal});this.surface.addEventListener("compositionend",event=>this.#endComposition(event.data),{signal});
   d.addEventListener("selectionchange",()=>{if(!this.#busy&&!this.#composition)this.#attempt(()=>this.#sync());},{signal});
   this.#placeholder?.activate();
@@ -288,6 +290,8 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  #runGap(c:ActionContext<P>,intent:RichGapIntent):void{
   if(intent.kind==="navigate")c.core.navigateFlowWithGaps(intent.movement,c.revision);
   else if(intent.kind==="select")c.core.selectGapNeighbour(intent.movement,c.revision);
+  // Typing-v1: the paragraph and the typed run are one Undo step with the typing that follows (as ordinary typing).
+  else if(intent.text&&c.model.view.historyGrouping==="typing-v1")c.core.insertTypingTextAtGap(c.allocate("p"),intent.text,this.#clock(),c.revision);
   else c.core.insertTextAtGap(c.allocate("p"),intent.text,c.revision);
  }
  /** A type-around button: select its atom if needed, then insert the paragraph beside it with the caret in it. */
@@ -304,7 +308,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   if(this.#disposed||this.#composition)return;this.#refreshing=true;try{const previous=this.#model.view.documentJson,policy=this.#model.view.readOnlyRevision,active=this.surface.ownerDocument.activeElement,ownedFocus=active===this.surface||!!active&&this.surface.contains(active);
   this.#model=this.#read();this.#logical=this.#isLogical();this.#markdownPaste.sync(this.#model.view.revision);
   if(force||previous!==this.#model.view.documentJson||policy!==this.#model.view.readOnlyRevision)render(this.surface,this.#model,sharedV4RenderOptions(this.#options.core,this.#options));else paintSelection(this.surface,this.#model);
-  if(focus||ownedFocus){this.surface.focus({preventScroll:true});restoreDocumentNative(this.surface,this.#model.view.selection);}this.#refreshControls();
+  if(focus||ownedFocus){this.surface.focus({preventScroll:true});restoreDocumentNative(this.surface,this.#model.view.selection,this.#model);}this.#refreshControls();
   this.status.textContent=this.#ui.text(this.#model.view.readOnly===true?"sharedStatusReadOnlyLive":"sharedStatus",{revision:this.#model.view.revision,undo:this.#model.view.undoDepth,pending:this.#options.core.pendingRemote().frames});
   }finally{this.#refreshing=false;this.#notifySearch();}
  }
@@ -355,7 +359,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  get fullscreenRoot():HTMLElement{return this.#root;}
  fullscreenState():import("@breditor/experimental-rich-content/rendering").RichFullscreenHostState{return Object.freeze({revision:this.#model.view.revision,closed:this.#disposed,busy:this.#busy,composing:!!this.#composition});}
  subscribeFullscreen(listener:()=>void):()=>void{this.#live();return this.#writingEvents.subscribe(listener);}
- focusFullscreen(revision:string):void{this.#live();const state=this.fullscreenState();if(state.busy||state.composing||state.revision!==revision||this.#searchEvents.notifying||this.#writingEvents.notifying)throw Error("Fullscreen focus requires the exact idle publication outside composition or notifications");this.surface.focus({preventScroll:true});restoreDocumentNative(this.surface,this.#model.view.selection);}
+ focusFullscreen(revision:string):void{this.#live();const state=this.fullscreenState();if(state.busy||state.composing||state.revision!==revision||this.#searchEvents.notifying||this.#writingEvents.notifying)throw Error("Fullscreen focus requires the exact idle publication outside composition or notifications");this.surface.focus({preventScroll:true});restoreDocumentNative(this.surface,this.#model.view.selection,this.#model);}
  readWritingTools(revision=this.#model.view.revision):RichWritingToolsRead{this.#live();const state=this.writingState();if(state.busy||state.composing)throw Error("Writing reads wait for the current operation or composition");if(!state.available)throw Error("Use complete matching native writing reads");const memo=this.#writingMemo;if(memo&&memo.revision===revision&&revision===this.#model.view.revision)return memo;const read=this.#writingReads.retain(this.#options.core.writingTools(revision),revision);if(revision===this.#model.view.revision)this.#writingMemo=read;return read;}
  selectWritingHeading(read:RichWritingToolsRead,index:number,revision=read.revision):Promise<void>{return new Promise((resolve,reject)=>{try{this.#live();const state=this.writingState();if(state.busy||state.composing||this.#searchEvents.notifying||this.#writingEvents.notifying)throw Error("Writing navigation waits for the current operation, composition or read notification");const entry=this.#writingReads.heading(read,index,revision),point={block:entry.block,offset:"0",affinity:"after" as const};this.#perform(c=>{c.core.select({kind:"text",anchor:point,focus:point},c.revision);},true,revision,false,undefined,{resolve,reject});}catch(error){reject(error);}});}
  #cancelQueue(error:unknown):void{const pending=this.#queue;this.#queue=[];for(const work of pending)work.completion?.reject(error);}
@@ -420,7 +424,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  pasteDocumentClipboard(this:SharedDomEditor<"document-v1">,clipboardJson:string,revision=this.#options.core.view().revision):void{const core=this.#documentOwner(),prefix=this.#allocate("paste");this.#perform(c=>{core.pasteDocumentClipboard(clipboardJson,prefix,c.revision);},true,revision);}
  view():SharedEditorView<P>{this.#live();return this.#options.core.view();}
  checkpointJson():string{this.#live();return this.#options.core.checkpointJson();}
- focus():void{this.#live();this.surface.focus();restoreDocumentNative(this.surface,this.#model.view.selection);}
+ focus():void{this.#live();this.surface.focus();restoreDocumentNative(this.surface,this.#model.view.selection,this.#model);}
  /** Read-only retry after independently transferred image bytes become available. */
  refreshAssets():void{this.#live();refreshAssets(this.surface,this.#options);}
  /** Install, replace or clear the current owner’s restricted-editing policy. */
@@ -639,8 +643,8 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   if((s?.kind==="node"||s?.kind==="grid")&&(event.key==="Backspace"||event.key==="Delete")){event.preventDefault();this.#attempt(()=>this.#perform(c=>removeSelection(c,event.key==="Backspace"?"before":"after")));}
  }
  #input(event:InputEvent):void{if(this.#model.view.readOnly===true){event.preventDefault();return;}
-  // Chromium can commit a composition on a selected atom as a plain insertText with no compositionend.
-  const atom=this.#composition;if(atom&&"atom" in atom&&!event.isComposing&&event.inputType==="insertText"){this.#composition=undefined;const pending=this.#queue;this.#queue=[];queueMicrotask(()=>this.#finishComposition(atom,pending,true));}
+  // Chromium can commit a composition on a selected atom or a gap as a plain insertText with no compositionend.
+  const atom=this.#composition;if(atom&&("atom" in atom||"gap" in atom)&&!event.isComposing&&event.inputType==="insertText"){this.#composition=undefined;const pending=this.#queue;this.#queue=[];queueMicrotask(()=>this.#finishComposition(atom,pending,true));}
   if(this.#composition||event.isComposing)return;event.preventDefault();this.#attempt(()=>{const markdown=this.#captureMarkdownInput(event);this.#sync();if(markdown){this.#typeMarkdown(markdown,event.data!);return;}const kind=event.inputType;
   if(kind!=="insertText"&&!kind.startsWith("delete"))this.#boundary();
   const action=({formatBold:"bold",formatItalic:"italic",formatUnderline:"underline",formatStrikeThrough:"strike",formatSubscript:"subscript",formatSuperscript:"superscript",formatRemove:"clear-inline"} as Record<string,string>)[kind],control=this.#controls.find(item=>item.control.id===action);if(control){control.view.activate();return;}
@@ -708,6 +712,15 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
    const s=c.model.view.selection,general=c.model.view.rangeEditing==="general-v1";
    // V6 document title: plain text only; the first line stays there, the rest go to the body start.
    if(plain&&sharedPasteDocumentTitle(c,plain))return;
+   // Paste at a gap inserts at the gap (docs/RICH_GAP_CURSOR.md): inline content as one fresh paragraph keeping its
+   // formats, flow content at the gap's position, plain text as one paragraph per line. One Undo step each.
+   if(s?.kind==="gap"){
+    const kind=fragment?(JSON.parse(fragment) as {kind:string}).kind:null;
+    if(kind==="text")c.core.paste(fragment,{kind:"gap",paragraph:c.allocate("p")},c.allocate("paste"),c.revision);
+    else if(kind)c.core.paste(fragment,{kind:"flow",...positionAfter(c)},c.allocate("paste"),c.revision);
+    else c.core.insertLinesAtGap(plain.split(/\r\n|\n|\r/u).map(()=>c.allocate("p")),plain,c.revision);
+    return;
+   }
    if(s?.kind==="document"&&this.#document){if(fragment)this.#document.pasteDocumentClipboard(fragment,c.allocate("paste"),c.revision);else this.#replaceDocumentInput(c,plain,false);return;}
    if(!fragment){if(general&&s?.kind==="text")c.core.replaceGeneralRangePlainText(s,plain,c.allocate("range"),c.revision);else if(isStructuralRichLanguage(c.core.richLanguageVersion())&&c.core.supportsAtomEditing()&&selectedFlowAtom(c.model))c.core.replaceAtomPlainText(c.allocate("p"),plain,c.revision);else c.core.type(plain,c.revision);return;}
    const kind=(JSON.parse(fragment) as {kind:string}).kind,prefix=c.allocate("paste");
@@ -741,10 +754,21 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  #replaceAtomText(c:ActionContext<P>,value:string):void{const paragraph=c.allocate("p");if(c.model.view.historyGrouping==="typing-v1")c.core.replaceAtomTypingText(paragraph,value,this.#clock(),c.revision);else c.core.replaceAtomPlainText(paragraph,value,c.revision);}
  #startComposition():void{if(this.#composition||this.#model.view.readOnly===true)return;this.#boundary();this.#attempt(()=>{if(this.#model.view.readOnly===true)return;this.#sync();const s=this.#model.view.selection;if(s?.kind==="document"&&this.#document){this.#composition={document:true,revision:this.#model.view.revision,release:this.#options.core.holdRemotes()};return;}
    // An IME, dictation or soft-keyboard composition on a selected atom: its committed text replaces the atom.
-   if(s?.kind==="node"&&this.#atomEditing()){this.#composition={atom:true,revision:this.#model.view.revision,release:this.#options.core.holdRemotes()};return;}if(s?.kind!=="text")return;const cross=s.anchor.block!==s.focus.block;if(cross&&this.#model.view.rangeEditing!=="general-v1")return;const n=this.#model.nodes.get(s.focus.block);if(n)this.#composition={block:id(n),original:text(n),revision:this.#model.view.revision,release:this.#options.core.holdRemotes(),...(cross?{target:structuredClone(s)}:{})};});this.#notifySearch();}
+   if(s?.kind==="node"&&this.#atomEditing()){this.#composition={atom:true,revision:this.#model.view.revision,release:this.#options.core.holdRemotes()};return;}
+   // At a gap the IME composes in the provisional input (selection.ts); only the committed text is inserted.
+   if(s?.kind==="gap"){this.surface.querySelector<HTMLElement>(`[${gapInputAttribute}]`)?.setAttribute("data-composing","");this.#composition={gap:true,revision:this.#model.view.revision,release:this.#options.core.holdRemotes()};return;}
+   if(s?.kind!=="text")return;const cross=s.anchor.block!==s.focus.block;if(cross&&this.#model.view.rangeEditing!=="general-v1")return;const n=this.#model.nodes.get(s.focus.block);if(n)this.#composition={block:id(n),original:text(n),revision:this.#model.view.revision,release:this.#options.core.holdRemotes(),...(cross?{target:structuredClone(s)}:{})};});this.#notifySearch();}
  #finishComposition(composition:Composition,pending:Work<P>[],force:boolean):void{try{for(const work of pending)this.#attempt(()=>{try{this.#perform(work.run,work.focus,work.revision,work.boundary,work.accepted,work.completion);}catch(error){work.completion?.reject(error);throw error;}});this.#refresh(false,force);}finally{composition.release();this.#notifySearch();}}
  #endComposition(committedText:string):void{const composition=this.#composition;if(!composition)return;this.surface.ownerDocument.defaultView?.requestAnimationFrame(()=>{
   if(this.#disposed||this.#composition!==composition)return;
+  if("gap" in composition){
+   // A cancelled composition commits "": nothing is inserted and the next render drops the provisional input.
+   this.#composition=undefined;const pending=this.#queue;this.#queue=[];
+   try{if(committedText)this.#perform(c=>{if(c.model.view.selection?.kind==="gap")this.#runGap(c,{kind:"insert",text:committedText.replace(/\r\n|[\r\n]/gu," ")});},true,composition.revision);}
+   catch(error){this.#report(error);}
+   finally{this.#finishComposition(composition,pending,true);}
+   return;
+  }
   if("atom" in composition){
    this.#composition=undefined;const pending=this.#queue;this.#queue=[];
    try{if(committedText)this.#perform(c=>{this.#replaceAtomText(c,committedText);},true,composition.revision);}

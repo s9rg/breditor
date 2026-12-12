@@ -4608,7 +4608,10 @@ type PasteTarget = {
     kind: "grid";
 } | ({
     kind: "flow";
-} & Position);
+} & Position) | {
+    kind: "gap";
+    paragraph: string;
+};
 ```
 
 ### PhysicalRoomRecordCutArchive
@@ -5882,6 +5885,21 @@ type RichCommand = {
     data: {
         paragraph: string;
         text: string;
+    };
+}
+ | {
+    kind: "insertTypingTextAtGap";
+    data: {
+        paragraph: string;
+        text: string;
+        clockMs: string;
+    };
+}
+ | {
+    kind: "pasteTextClipboardAtGap";
+    data: {
+        paragraph: string;
+        clipboardJson: string;
     };
 }
  | {
@@ -16124,6 +16142,8 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsGapCursor(): boolean;
     navigateFlowWithGaps(movement: "before" | "after", revision?: string): boolean;
     selectGapNeighbour(movement: "before" | "after", revision?: string): boolean;
+    insertTypingTextAtGap(paragraph: string, text: string, clockMs: string, revision?: string): boolean;
+    insertLinesAtGap(paragraphs: readonly string[], text: string, revision?: string): boolean;
     insertTextAtGap(paragraph: string, text: string, revision?: string): boolean;
     insertParagraphAdjacent(paragraph: string, side: "before" | "after", revision?: string): boolean;
     supportsCodeExitFromBlankLine(): boolean;
@@ -17257,6 +17277,8 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     navigate_flow_with_gaps?(observation: unknown, movement: string): boolean;
     select_gap_neighbour?(observation: unknown, movement: string): boolean;
     insert_text_at_gap?(observation: unknown, paragraph: string, text: string): boolean;
+    insert_typing_text_at_gap?(observation: unknown, paragraph: string, text: string, clockMs: string): boolean;
+    insert_lines_at_gap?(observation: unknown, paragraphsJson: string, text: string): boolean;
     atom_edit_version?(): string;
     delete_atom?(observation: unknown, paragraph: string, movement: string): boolean;
     replace_atom_plain_text?(observation: unknown, paragraph: string, text: string): boolean;

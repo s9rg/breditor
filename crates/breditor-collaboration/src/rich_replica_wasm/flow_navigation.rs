@@ -84,4 +84,42 @@ impl RichReplicaProbe {
         }
         self.inner.insert_text_at_gap_guarded(&observation.inner, paragraph, text).map_err(error)
     }
+    /// Plain text at a gap: one fresh paragraph per line (`paragraphs_json` is a JSON
+    /// array of fresh IDs, one per line), one history group.
+    pub fn insert_lines_at_gap(
+        &mut self,
+        observation: &RichSharedObservation,
+        paragraphs_json: &str,
+        text: &str,
+    ) -> Result<bool, JsValue> {
+        self.inner.check(&observation.inner).map_err(error)?;
+        if self.inner.is_read_only() {
+            return Err(error(Error::ReadOnly));
+        }
+        let paragraphs: Vec<String> =
+            serde_json::from_str(paragraphs_json).map_err(|_| error(Error::Contract("paragraph IDs")))?;
+        self.inner
+            .insert_lines_at_gap_guarded(&observation.inner, &paragraphs, text)
+            .map_err(error)
+    }
+    /// Typing at a gap: one typing-v1 group with the typing that follows.
+    pub fn insert_typing_text_at_gap(
+        &mut self,
+        observation: &RichSharedObservation,
+        paragraph: &str,
+        text: &str,
+        clock_ms: &str,
+    ) -> Result<bool, JsValue> {
+        self.inner.check(&observation.inner).map_err(error)?;
+        if self.inner.is_read_only() {
+            return Err(error(Error::ReadOnly));
+        }
+        let clock = clock_ms.parse::<u64>().map_err(|_| error(Error::Contract("gap typing clock")))?;
+        if clock.to_string() != clock_ms {
+            return Err(error(Error::Contract("gap typing clock")));
+        }
+        self.inner
+            .insert_typing_text_at_gap_guarded(&observation.inner, paragraph, text, clock)
+            .map_err(error)
+    }
 }

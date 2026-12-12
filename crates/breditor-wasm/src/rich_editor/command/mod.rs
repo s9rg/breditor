@@ -141,6 +141,8 @@ enum CommandTag {
     NavigateFlow,
     NavigateFlowWithGaps,
     InsertTextAtGap,
+    InsertTypingTextAtGap,
+    PasteTextClipboardAtGap,
     SelectGapNeighbour,
     InsertParagraphAdjacent,
     InsertTypingText,
