@@ -67,8 +67,9 @@ Chromium moved it to offset one before a rule.
   selected" for a decorative or unlabelled image), "Horizontal rule selected",
   "Page break selected" or "Table selected". The strings are localized
   (`atomSelected*` catalog keys).
-- **Image captions.** Captions stay reachable by pointer. From a caption,
-  native movement leaves the image.
+- **Image captions.** Captions are reachable by pointer and with F2 (see
+  [Editing inside an atom](#editing-inside-an-atom)). From a caption, native
+  movement leaves the image.
 - **Tables.** A table holds the caret, so arrow keys from adjacent text enter
   its first cell text (forward) or last cell text (backward). Up/Down keep
   the caret's column: before the native move the controller reads only the
@@ -121,6 +122,30 @@ kind, with right-to-left and wrapped-line cases, and
 `experiments/shared-browser/atom-caret-shared.spec.mjs` covers the shared
 editor.
 
+### Editing inside an atom
+
+Arrow keys treat an image or a table as one stop. They select it rather than
+entering its caption or cells, so F2 provides the keyboard route inside:
+
+- **F2** on a selected image puts the caret at the end of its caption text. On
+  a selected table it puts the caret at the start of its first cell's text (not
+  the table caption). The status region announces "Editing the image caption"
+  or "Editing the table cell" (`atomEditCaption`, `atomEditCell`). F2 does
+  nothing for other selections, including an image with no caption block.
+- **Esc** in an image caption, or in a table cell or table caption, selects
+  that image or table again and announces it like an arrow key does. The whole
+  text selection must be inside one image or table; the nearest one wins, so
+  an image inside a cell is selected before its table. Other selections keep
+  Esc native, and a widget that has already handled Esc keeps it.
+- **Without F2.** Mac laptops need Fn for F2, so the same move is also the
+  `edit-inside` control ("Edit caption or cells"). It is in the flow navigation
+  controls of every structural toolbar, the shell's Edit menu and the default
+  context menu, and is enabled only while F2 would act. The shortcut help lists
+  F2 and Esc under navigation (`shortcutEditInside`, `shortcutLeaveInside`).
+
+Both editors use the same planner (`atomEditEntry`, `atomEditExit` in
+`atom_arrow_navigation.ts`). Browser spec:
+`experiments/rich-browser/atom-edit-inside.spec.mjs`.
 ## Native movement contract
 
 `navigate_flow` checks a selection against its exact immutable document. A

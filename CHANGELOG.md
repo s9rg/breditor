@@ -6,6 +6,18 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Keyboard navigation around atoms:
+  - In a general-range editor, Shift+Up/Down now extends a selection across an
+    adjacent image, horizontal rule or page break instead of stopping in a
+    caption or on the atom.
+  - F2 on a selected image moves the caret into its caption, and on a selected
+    table into its first cell. Esc there selects the image or table again.
+  - The move is announced, listed in the shortcut help, and also available as
+    the new "Edit caption or cells" (`edit-inside`) control in the toolbar,
+    Edit menu and context menu.
+  - New catalog keys: `atomEditCaption`, `atomEditCell`, `shortcutEditInside`,
+    `shortcutLeaveInside` and the `edit-inside` control label, translated in
+    all bundled locales.
 - HTML import reads Google Docs smart chips and keeps the nearest representation:
   - a date chip keeps its displayed date;
   - a dropdown chip keeps its selected value;

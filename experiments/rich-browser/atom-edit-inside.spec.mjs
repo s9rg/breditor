@@ -1,0 +1,47 @@
+import {test,expect} from "@playwright/test";
+import {mountAtoms,focusAt,press,node,caret,at,blocks,errors,ANNOUNCEMENTS} from "./atom-caret-support.mjs";
+// F2 from a selected image or table enters its caption or first cell; Escape selects it again (docs/RICH_FLOW_NAVIGATION.md,
+// "Editing inside an atom"). Real keys over the actual Rust/Wasm V4 owner; every step asserts the Rust selection.
+const status=page=>page.evaluate(()=>window.atoms.editor.status.textContent);
+
+test("F2 enters a selected image's caption at its end, typing edits it, and Escape selects the image again",async({page})=>{
+ await mountAtoms(page,["p:a:Before","image:x","p:b:After"]);
+ await focusAt(page,node("x"));
+ expect(await press(page,["F2"])).toEqual(["x-cap:7"]);
+ expect(await status(page)).toBe("Editing the image caption");
+ await page.keyboard.type("!");
+ const caption=await page.evaluate(()=>JSON.parse(window.atoms.editor.view().documentJson).root.children[1].children[0].children[0].text);
+ expect(caption).toBe("Caption!");
+ expect(await press(page,["Escape"])).toEqual(["node:x"]);
+ expect(await status(page)).toBe(ANNOUNCEMENTS.image);
+ expect(await blocks(page)).toEqual(["p:Before","image","p:After"]);
+ expect(await errors(page)).toEqual([]);
+});
+test("F2 enters a selected table's first cell at its start, and Escape from any cell selects the table again",async({page})=>{
+ await mountAtoms(page,["p:a:Before","table:t","p:b:After"]);
+ await focusAt(page,node("t"));
+ expect(await press(page,["F2"])).toEqual(["t-r1a-p:0"]);
+ expect(await status(page)).toBe("Editing the table cell");
+ // Native movement inside the table stays native; Escape from the second cell still leaves to the table.
+ await focusAt(page,caret("t-r1b-p",2));
+ expect(await press(page,["Escape"])).toEqual(["node:t"]);
+ expect(await status(page)).toBe(ANNOUNCEMENTS.table);
+ expect(await errors(page)).toEqual([]);
+});
+test("F2 and Escape leave other selections alone, and the Edit caption or cells control does what F2 does",async({page})=>{
+ const before=["p:a:Before","rule:x","image:i","p:b:After"];
+ await mountAtoms(page,before);
+ await focusAt(page,node("x"));
+ expect(await press(page,["F2"])).toEqual(["node:x"]);
+ await focusAt(page,caret("a",2));
+ expect(await press(page,["Escape"])).toEqual(["a:2"]);
+ await focusAt(page,node("i"));
+ const button=page.locator('[data-control="edit-inside"], button[aria-label="Edit caption or cells"], button:text-is("Edit caption or cells")').first();
+ await expect(button).toBeEnabled();
+ await button.click();
+ expect(await at(page)).toBe("i-cap:7");
+ // On a text caret the control is disabled.
+ await focusAt(page,caret("a",2));
+ await expect(button).toBeDisabled();
+ expect(await errors(page)).toEqual([]);
+});

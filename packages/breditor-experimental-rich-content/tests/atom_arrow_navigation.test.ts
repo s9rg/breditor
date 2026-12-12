@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {describe,expect,it} from "vitest";
-import {adjacentFlowStop,atomArrowPlan,atomKeyCommands,atomShiftVerticalPlan,crossedBlock,shouldApplyDeferred,probeVerticalMove,selectedAtomAnnouncement} from "../src/atom_arrow_navigation.js";
+import {adjacentFlowStop,atomArrowPlan,atomEditEntry,atomEditExit,atomKeyCommands,atomShiftVerticalPlan,crossedBlock,shouldApplyDeferred,probeVerticalMove,selectedAtomAnnouncement} from "../src/atom_arrow_navigation.js";
 import {id,type ElementNode,type RichPresentationModel} from "../src/model.js";
 
 const element=(type:string,block:string,children:ElementNode[]=[],extra:Record<string,unknown>={}):ElementNode=>({kind:"element",type:`breditor/${type}`,properties:{"breditor/block-id":block,...extra},children});
@@ -198,5 +198,38 @@ describe("Shift+Up/Down across atoms in a general-range editor",()=>{
   const root=surface('<p data-rich-text="a">Before</p>');caret(root,"a",2);
   const plan={commands:[],probe:probeVerticalMove(root.querySelector<HTMLElement>("[data-rich-text]")!)};
   expect(shouldApplyDeferred(plan)).toBe(true);caret(root,"a",4);expect(shouldApplyDeferred(plan)).toBe(false);
+ });
+});
+
+describe("F2 into an image caption or table cells, Escape back to the image or table",()=>{
+ const caption=element("image","im",[p("cap","Caption")]);
+ const table=element("table","t",[element("table-caption","tc",[p("tcap","Totals")]),element("table-row","r",[element("table-cell","k1",[p("c1","one")]),element("table-cell","k2",[p("c2","two")])])]);
+ const nested=element("table","t2",[element("table-row","r2",[element("table-cell","k3",[element("image","im2",[p("cap2","Inner")])])])]);
+ const doc=(selection:unknown)=>{const value=model([p("a","Before"),caption,table,nested,element("horizontal-rule","x"),element("image","bare")],selection);
+  // model() derives parents from the tree.
+  return value;};
+ const point=(block:string,offset:number,affinity="after")=>({block,offset:String(offset),affinity});
+ it("F2 on a selected image puts the caret at the end of its caption",()=>{
+  expect(atomEditEntry(doc({kind:"node",block:"im"}))).toEqual({kind:"caption",commands:[{kind:"setSelection",selection:{kind:"text",anchor:point("cap",7,"before"),focus:point("cap",7,"before")}}]});
+ });
+ it("F2 on a selected table puts the caret at the start of its first cell, not its caption",()=>{
+  expect(atomEditEntry(doc({kind:"node",block:"t"}))).toEqual({kind:"cell",commands:[{kind:"setSelection",selection:{kind:"text",anchor:point("c1",0),focus:point("c1",0)}}]});
+ });
+ it("F2 does nothing for a rule, an image without a caption block, or a text selection",()=>{
+  expect(atomEditEntry(doc({kind:"node",block:"x"}))).toBeNull();
+  expect(atomEditEntry(doc({kind:"node",block:"bare"}))).toBeNull();
+  expect(atomEditEntry(doc(caretAt("a",2)))).toBeNull();
+ });
+ it("Escape selects the nearest image or table holding the whole selection",()=>{
+  const node=(block:string)=>[{kind:"setSelection",selection:{kind:"node",block}}];
+  expect(atomEditExit(doc(caretAt("cap",3)))).toEqual(node("im"));
+  expect(atomEditExit(doc(caretAt("c2",1)))).toEqual(node("t"));
+  expect(atomEditExit(doc(caretAt("tcap",0)))).toEqual(node("t"));
+  // An image caption inside a cell leaves to the image first.
+  expect(atomEditExit(doc(caretAt("cap2",0)))).toEqual(node("im2"));
+  const across={kind:"text",anchor:point("cap",1),focus:point("c1",1)};
+  expect(atomEditExit(doc(across))).toBeNull();
+  expect(atomEditExit(doc(caretAt("a",1)))).toBeNull();
+  expect(atomEditExit(doc({kind:"node",block:"im"}))).toBeNull();
  });
 });

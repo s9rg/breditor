@@ -242,3 +242,45 @@ export function atomShiftVerticalPlan(surface:HTMLElement,model:RichPresentation
  };
  return {commands:[{kind:"setSelection",selection:{kind:"text",anchor:{...s.anchor},focus}}],probe,settled};
 }
+/** The text blocks inside `node` in document order (captions, cells and their nested text). */
+function textsWithin(node:ElementNode,skip?:(child:ElementNode)=>boolean):ElementNode[]{
+ const out:ElementNode[]=[];
+ const walk=(n:ElementNode):void=>{if(isText(n)){out.push(n);return;}for(const child of n.children)if(child.kind==="element"&&!skip?.(child))walk(child);};
+ for(const child of node.children)if(child.kind==="element"&&!skip?.(child))walk(child);
+ return out;
+}
+/** What F2 enters from a selected image or table: its caption, or its cells. */
+export type AtomEditEntry={readonly kind:"caption"|"cell";readonly commands:readonly RichCommand[]};
+/**
+ * F2 (and the `edit-inside` control) on a selected image or table (docs/RICH_FLOW_NAVIGATION.md, "Editing inside an
+ * atom"): an image puts the caret at the end of its caption text, a table at the start of its first cell's text.
+ * `null` for any other selection, or an image without a caption block.
+ */
+export function atomEditEntry(model:RichPresentationModel):AtomEditEntry|null{
+ const s=model.view.selection;if(s?.kind!=="node")return null;
+ const node=model.nodes.get(s.block);
+ if(node?.type==="breditor/image"){
+  const last=textsWithin(node).at(-1);if(!last)return null;
+  return {kind:"caption",commands:[caretAt(id(last),text(last).length,"before")]};
+ }
+ if(node?.type==="breditor/table"){
+  const first=textsWithin(node,child=>child.type==="breditor/table-caption")[0];if(!first)return null;
+  return {kind:"cell",commands:[caretAt(id(first),0,"after")]};
+ }
+ return null;
+}
+/** The nearest image or table holding `block`, below the document. */
+export function enclosingEditableAtom(model:RichPresentationModel,block:string):ElementNode|undefined{
+ let node=model.parents.get(block);
+ while(node){if(node.type==="breditor/image"||node.type==="breditor/table")return node;node=model.parents.get(id(node));}
+ return undefined;
+}
+/**
+ * Escape in an image caption or a table cell or caption: selects that image or table again (the reverse of F2).
+ * Both ends of a text selection must be inside the same image/table; `null` otherwise (Escape stays native).
+ */
+export function atomEditExit(model:RichPresentationModel):RichCommand[]|null{
+ const s=model.view.selection;if(s?.kind!=="text")return null;
+ const atom=enclosingEditableAtom(model,s.focus.block);if(!atom||enclosingEditableAtom(model,s.anchor.block)!==atom)return null;
+ return [{kind:"setSelection",selection:{kind:"node",block:id(atom)}}];
+}
