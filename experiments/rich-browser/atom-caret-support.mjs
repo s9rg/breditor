@@ -5,7 +5,7 @@ import {expect} from "@playwright/test";
 /**
  * Build `[kinds...]` where each entry is "p:<id>:<text>", "r:<id>:<text>" (a paragraph with block
  * layout direction right to left) or "<atom>:<id>", and mount it. `options.rtl` makes the whole host
- * right to left; `options.width` narrows it so long paragraphs wrap.
+ * right to left; `options.width` narrows it so long paragraphs wrap; `options.editor` adds mount options.
  */
 export async function mountAtoms(page,blocks,selection,options={}){
  await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
@@ -33,7 +33,7 @@ export async function mountAtoms(page,blocks,selection,options={}){
   const presentation=api.createStandardRichInlinePresentationV1(profile.inlineCatalogJson());
   const host=document.createElement("main"),errors=[];document.body.append(host);
   if(options.rtl)host.dir="rtl";if(options.width)host.style.width=`${options.width}px`;
-  const editor=api.mountDocumentRichEditor(host,{core,selectionEditing:"document-v1",inlinePresentation:presentation,toolbar:api.createRichToolbarV4(core,presentation),onError:error=>errors.push(String(error))});
+  const editor=api.mountDocumentRichEditor(host,{core,selectionEditing:"document-v1",inlinePresentation:presentation,toolbar:api.createRichToolbarV4(core,presentation),onError:error=>errors.push(String(error)),...(options.editor??{})});
   profile.dispose();
   if(selection)editor.execute({kind:"setSelection",selection},true);
   window.atoms={editor,core,errors};

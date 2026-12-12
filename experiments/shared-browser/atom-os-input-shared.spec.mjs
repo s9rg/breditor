@@ -20,7 +20,7 @@ async function mount(page,blocks,options={}){
   }};
   if(options.rtl)document.querySelector("#a").dir="rtl";
   if(options.width)document.querySelector("#a").style.width=`${options.width}px`;
-  window.atoms=structureFixtureV4(shared,{children:blocks.map(make)});
+  window.atoms=structureFixtureV4(shared,{children:blocks.map(make),editor:options.editor??{}});
  },{blocks,options});
 }
 const at=page=>page.evaluate(()=>{const s=window.atoms.a.view().selection;
@@ -62,3 +62,17 @@ for(const atom of ["rule","image"]){
   expect(result.same).toBe(true);expect(await blocks(page)).toEqual(["Before","🙂","After"]);expect(result.errors).toEqual([]);
  });
 }
+
+test("shared: the type-around buttons insert a paragraph beside the selected atom for both writers",async({page})=>{
+ await mount(page,["p:a:Before","rule:x","p:b:After"],{editor:{typeAround:true}});
+ await focusAt(page,{kind:"node",block:"x"});await settle(page);
+ const visible=page.locator("#a [data-breditor-type-around] button:not([hidden])");
+ await expect(visible).toHaveCount(2);
+ await page.keyboard.press("Tab");await expect(page.locator("#a").getByRole("button",{name:"Insert paragraph before"})).toBeFocused();
+ await page.keyboard.press("Tab");await page.keyboard.press("Enter");await settle(page);
+ await page.keyboard.type("new");await settle(page);
+ const result=await outcome(page);
+ expect(result.same).toBe(true);expect(await blocks(page)).toEqual(["Before","horizontal-rule","new","After"]);expect(result.errors).toEqual([]);
+ await page.locator("#b [data-rich-block='x']").first().hover();await settle(page);
+ await expect(page.locator("#b [data-breditor-type-around] button:not([hidden])")).toHaveCount(2);
+});

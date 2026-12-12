@@ -227,7 +227,7 @@ export async function openLocalEditor(options:LocalEditorOptions):Promise<LocalE
   const toolbar=options.toolbar?.(core,standard,presentation)??standard;
   const render:RenderOptions={inlinePresentation:presentation,...(options.resolveAsset?{resolveAsset:options.resolveAsset}:{}),...(options.embeds?{embeds:options.embeds}:{})};
   const {clipboardInterchange:factory,imageUrl:_imageUrl,...domOptions}=options,interchange=clipboardInterchangeOptions(factory,core);
-  claim.assert();dom=mountRichEditor(options.host,{...domOptions,...interchange,core,...render,toolbar});mounted=dom;claim.assert();
+  claim.assert();dom=mountRichEditor(options.host,{...domOptions,typeAround:options.typeAround??true,...interchange,core,...render,toolbar});mounted=dom;claim.assert();
   return new LocalEditorOwner(dom,claim.release,render,imageUrl&&urlControl?{...imageUrl,open:()=>urlControl.spec.open()}:undefined);
  }catch(error){try{if(dom)dom.dispose();else core?.dispose();}finally{claim.rollback();}throw error;}
  finally{profile?.dispose();}

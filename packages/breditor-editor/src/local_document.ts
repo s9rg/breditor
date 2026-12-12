@@ -99,7 +99,7 @@ export async function openLocalDocumentEditor(options:LocalDocumentEditorOptions
   const standard=localLanguageToolbar(core,presentation,language,options.embeds),toolbar=options.toolbar?.(core,standard,presentation)??standard;
   const render:RenderOptions={inlinePresentation:presentation,...(options.resolveAsset?{resolveAsset:options.resolveAsset}:{}),...(options.embeds?{embeds:options.embeds}:{})};
   const {clipboardInterchange:factory,...domOptions}=options,interchange=clipboardInterchangeOptions(factory,core);
-  claim.assert();dom=mountDocumentRichEditor(options.host,{...domOptions,...interchange,core,...render,toolbar});claim.assert();return new DocumentOwner(dom,claim.release,render);
+  claim.assert();dom=mountDocumentRichEditor(options.host,{...domOptions,typeAround:options.typeAround??true,...interchange,core,...render,toolbar});claim.assert();return new DocumentOwner(dom,claim.release,render);
  }catch(error){try{if(dom)dom.dispose();else core?.dispose();}finally{claim.rollback();}throw error;}
  finally{profile?.dispose();}
 }

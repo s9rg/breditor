@@ -2,10 +2,11 @@
 import type {RichCommand,RichCoreEditor,RichSelectionPolicy} from "./core.js";
 import {atomEditEntry} from "./atom_arrow_navigation.js";
 import {text,type RichPresentationModel} from "./model.js";
+import {richFlowAtomTypes} from "./type_around.js";
 import type {ToolbarControl} from "./actions.js";
 export function selectedFlowAtom(value:RichPresentationModel):boolean{
  const s=value.view.selection,n=s?.kind==="node"?value.nodes.get(s.block):undefined;
- return !!n&&["breditor/image","breditor/table","breditor/horizontal-rule","breditor/page-break","breditor/table-of-contents","breditor/html-comment","breditor/embed","breditor/custom-block"].includes(n.type);
+ return !!n&&richFlowAtomTypes.includes(n.type);
 }
 /**
  * Whether the document holds only hidden tables (tables with no visible row or column, rendered as placeholders). Rust

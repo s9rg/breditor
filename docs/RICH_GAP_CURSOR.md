@@ -1,6 +1,8 @@
 # Gap cursor: contract and design
 
-Status: design approved on 2026-12-12; no code yet. The owner decided on
+Status: design approved on 2026-12-12. The type-around buttons are built
+(`src/type_around.ts`, local and shared controllers); the gap selection itself
+waits for the Rust slices. The owner decided on
 2026-12-12 that the editor gets a real gap cursor. It is a new selection kind, in the spirit of
 Tiptap's Gapcursor and CKEditor's widget type-around. This note fixes the native
 (Rust) contract first. TypeScript follows, and then one build slot for the Rust
@@ -144,7 +146,13 @@ place.
   elements, reachable by Tab while their atom is selected, with a visible focus
   ring. Two new locale keys label them in all five locales. They are not
   rendered in read-only editors, nor under restricted editing outside an
-  editable region.
+  editable region. Built: `typeAround` option, on by default in `@breditor/editor`
+  and opt-in for the lower-level mounts (the same split as the gap cursor).
+  A hovered atom's buttons are for the pointer only (`tabIndex=-1`); an image's
+  own "Select image" button comes before them in the Tab order. Specs:
+  `experiments/rich-browser/atom-type-around.spec.mjs`, the shared test in
+  `atom-os-input-shared.spec.mjs` and the installed test in
+  `experiments/editor-browser/flow-navigation.spec.mjs`.
 - **Announcements.** Landing on a gap announces "Between image and rule",
   "After table" or "Before image" through the existing live region. That adds
   new `ui_locale` keys in all five locales.
