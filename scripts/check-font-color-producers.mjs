@@ -71,8 +71,6 @@ function documented(trip,label,key,value,actual,got){
   return "DOCX writes the monospace family and inline code as Courier New; DOCX import reads Courier New as inline code (docs/DOCUMENT_CONVERSION.md).";
  if(trip==="libreoffice-odt-to-docx"&&key==="text-size"&&value===16&&actual===undefined)
   return "LibreOffice writes 12 pt (16 px) as the document default size, so the run is unformatted and renders at the editor's 16 px default.";
- if(trip==="libreoffice-html-to-html"&&key==="background-color"&&actual===undefined)
-  return "LibreOffice's HTML import ignores the background of Breditor's semantic <mark> (it keeps a <span> background); the DOCX and ODT trips keep the highlight.";
  if(trip==="cocoa-html-rtf-html"&&key==="font-family"&&value===1&&actual===2)
   return "Cocoa writes system-ui as 'Helvetica Neue', which approximates the sans-serif preset.";
  if(trip==="cocoa-html-rtf-html"&&key.endsWith("color")&&typeof actual==="number"&&channels(value).every((c,i)=>Math.abs(c-channels(actual)[i])<=32))
