@@ -6674,6 +6674,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsDocumentTitle?(): boolean;
     documentTitle?(): string | null;
     supportsRubyAnnotations?(): boolean;
+    inlineCatalogJson?(): string;
     supportsFootnotes?(): boolean;
     supportsTriggerComposite?(): boolean;
     supportsCommandGroup?(): boolean;
@@ -15907,6 +15908,7 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
     documentTitle(): string | null;
+    inlineCatalogJson(): string;
     supportsRubyAnnotations(): boolean;
     supportsFootnotes(): boolean;
     supportsImageLinks(): boolean;

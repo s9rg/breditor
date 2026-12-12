@@ -231,6 +231,9 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   documentTitle?():string|null;
   /** The owner's profile includes the opt-in ruby V1 extension (`breditor-ruby/ruby`); any rich language. */
   supportsRubyAnnotations?():boolean;
+  /** The profile's typed inline catalog (`breditor/inline-format-catalog`), e.g. for interchange
+   * `extensionMarks` converters. */
+  inlineCatalogJson?():string;
   /** The owner's profile includes the opt-in footnote V1 extension (`breditor-footnote/footnote`); any rich language. */
   supportsFootnotes?():boolean;
   /** Native `replaceTriggerThen` (slash commands as one Undo step); an older owner may omit it. */

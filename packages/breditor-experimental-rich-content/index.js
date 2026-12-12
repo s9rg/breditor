@@ -13,6 +13,8 @@ const rubyOwners=new WeakSet();
 import {isRichFootnoteDeclaration} from "./dist/browser/footnote.js";
 /** Owners whose profile declares the exact footnote V1 extension (interchange capability). */
 const footnoteOwners=new WeakSet();
+// Each local editor reports its profile's typed inline catalog (read once; a compiled profile never changes).
+const catalogOwners=new WeakMap();
 import {encodeSetBookmarkIntent,encodeRenameBookmarkIntent,encodeBookmarkAnchorIntent} from "./dist/browser/bookmark.js";
 import {parseCustomBlockManifest} from "./dist/browser/custom_block.js";
 import {parseRichSearchMetadata} from "./dist/browser/search_metadata.js";
@@ -261,9 +263,9 @@ export function compileStandardRichProfileV6(wasm,bootstrapJson){
 }
 
 class RichCoreProfile {
-  #raw; #descriptor; #ruby; #footnotes;
-  constructor(raw, descriptor) { this.#raw = raw; this.#descriptor = JSON.stringify(descriptor); try{const formats=JSON.parse(read(raw.inlineCatalogJson())).formats??[];this.#ruby=formats.some(format=>isRichRubyDeclaration(format));this.#footnotes=formats.some(format=>isRichFootnoteDeclaration(format));}catch{this.#ruby=false;this.#footnotes=false;} }
-  #own(editor){if(this.#ruby)rubyOwners.add(editor);if(this.#footnotes)footnoteOwners.add(editor);return editor;}
+  #raw; #descriptor; #ruby; #footnotes; #catalog;
+  constructor(raw, descriptor) { this.#raw = raw; this.#descriptor = JSON.stringify(descriptor); try{this.#catalog=read(raw.inlineCatalogJson());const formats=JSON.parse(this.#catalog).formats??[];this.#ruby=formats.some(format=>isRichRubyDeclaration(format));this.#footnotes=formats.some(format=>isRichFootnoteDeclaration(format));}catch{this.#ruby=false;this.#footnotes=false;} }
+  #own(editor){if(this.#catalog!==undefined)catalogOwners.set(editor,this.#catalog);if(this.#ruby)rubyOwners.add(editor);if(this.#footnotes)footnoteOwners.add(editor);return editor;}
   #live() { if (!this.#raw) throw new RichCommandError("breditor_rich.disposed", "The rich profile is disposed"); return this.#raw; }
   descriptor() { this.#live(); return JSON.parse(this.#descriptor); }
   supportsPlaceholder(){return this.#live().placeholderVersion?.()==="1";}
@@ -483,6 +485,7 @@ class RichCoreEditor {
   supportsDetails(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.detailsVersion==="function"&&raw.detailsVersion()==="1";}
   /** The owner's profile includes the opt-in ruby V1 extension (`breditor-ruby/ruby`). */
   supportsRubyAnnotations(){this.#live();return rubyOwners.has(this);}
+  inlineCatalogJson(){this.#live();const catalog=catalogOwners.get(this);if(catalog===undefined)throw new RichCommandError("breditor_rich.inline_catalog","This editor's profile reported no inline catalog");return catalog;}
   /** The owner's profile includes the opt-in footnote V1 extension (`breditor-footnote/footnote`). */
   supportsFootnotes(){this.#live();return footnoteOwners.has(this);}
   supportsMentions(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.mentionVersion==="function"&&raw.mentionVersion()==="1";}

@@ -986,6 +986,7 @@ const refusals:Readonly<Record<string,string>>={
  "breditor_rich.typing_history_unavailable":refusalText.unavailable,
  "breditor_rich.writing_tools_unavailable":refusalText.unavailable,
  "breditor_rich.disposed":refusalText.closed,
+ "breditor_rich.inline_catalog":refusalText.setup,
  // Shared (collaboration) owner refusals, coded by sharedNativeErrorCode in @breditor/collaboration.
  "breditor_shared.read_only":refusalText.readOnly,
  "breditor_shared.restricted":refusalText.restricted,

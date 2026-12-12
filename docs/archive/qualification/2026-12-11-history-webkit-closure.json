@@ -1,0 +1,25 @@
+{
+ "format": "breditor/history-webkit-closure",
+ "formatVersion": 1,
+ "date": "2026-12-11",
+ "source": {"commit": "263d4cd99", "note": "Installed editor package built from main after #703; spec changes in this record are harness-only."},
+ "host": {"cpu": "Apple M1 Pro", "logicalCpus": 10, "os": "macOS 26.6.2", "playwright": "1.62.1", "browsers": ["chromium-1234", "firefox-1538", "webkit-2336"]},
+ "fourPeerTimeout": {
+  "case": "experiments/editor-browser/shared-structural-network.spec.mjs: four peers across Chromium, Firefox and WebKit retain offline edits and selective history across relay restart (WebKit project)",
+  "reproduction": [
+   {"runs": 10, "failed": 1, "note": "60 s test timeout; the WebKit page's last call was the four-peer close."},
+   {"runs": 22, "failed": 1, "note": "30 requested; the suite's 10-minute global timeout stopped it at 22. The failure was a peer page still 'Starting' after the default 5 s."},
+   {"runs": 40, "failed": 5, "note": "No global timeout. All five failures: the Firefox peer (charlie) finished navigation in 2.5-17.2 s and was not Ready within the default 5 s expectation; the WebKit and Chromium peers were Ready in under 1 s."}
+  ],
+  "cause": "Harness startup budget. In the WebKit project the Firefox and Chromium peers are browsers launched fresh for each run, so their first page loads the 14.9 MB Wasm runtime cold. Isolated cold launches reach Ready in 1.3-1.7 s (Firefox), 0.27-0.30 s (Chromium) and 0.74-0.78 s (WebKit). Under ten CPU-saturating processes the Firefox peer took 1.7-4.5 s (10 of 10 passed, one at 4.5 s of the 5 s budget); while the shared runner's load average was 35-91 on 10 cores, the failing runs' Firefox navigations took up to 17.2 s, with no page error, console error or crash in the traces. A page that stayed 'Starting' was slow, not stuck: with a 60 s budget every peer became Ready (30 of 30, Firefox at most 2.3 s).",
+  "closeStall": "The 1-in-10 60 s timeout stalled in the peers' close, whose relay flush waits up to 30 s. It did not recur in the 132 runs since. The close now runs peer by peer with stage marks and fails after 25 s naming the page, peer and step, so a recurrence is classified rather than timing out.",
+  "fix": "The first load of the four peers has an explicit 30 s startup budget (coldPeerStartupMs) and each peer's time to Ready is recorded in the four-peer measurement (peerReadyMs).",
+  "verification": {"runs": 30, "passed": 30, "loadAverage": "62-91 on 10 cores", "peerReadyMs": {"webkit": {"min": 808, "median": 1042, "max": 1991}, "chromium": {"min": 405, "median": 481, "max": 625}, "firefox": {"min": 1181, "median": 1508, "max": 2738}}}
+ },
+ "cancelledMount": {
+  "original": "2026-10-15: one WebKit run of the durable cancelled-mount case returned an error named TypeError instead of AbortError; the original host children and the exact recovered journal were retained. Only the name was recorded.",
+  "existingCase": {"case": "shared-lifecycle.spec.mjs: installed durable SDK excludes duplicate writers and rolls back a cancelled render without freeing its saved history", "cancellationsPerRun": 100, "runs": 60, "engines": ["chromium", "firefox", "webkit"], "passed": 60, "note": "6,000 cancellations at the mount's asset resolution, all AbortError with the host restored. A first attempt failed 2 of 60 on Firefox page startup (navigation 3.0 and 8.5 s, no page error) before any cancellation; the spec's ready helper now has the same explicit 30 s startup budget."},
+  "newCase": {"case": "shared-lifecycle.spec.mjs: installed durable SDK cancels an opening at any point without a stray error, lost host or held writer", "abortPoints": ["synchronous", "microtask", "0-200 ms timers (13 points)"], "attemptsPerRun": 150, "runs": 15, "engines": ["chromium", "firefox", "webkit"], "passed": 15, "attempts": 2250, "result": "Every attempt ended as AbortError or a complete editor at the saved checkpoint. No other error, no window error or unhandled rejection, every aborted host kept its children, no writer lease stayed held, and the journal reopened exactly. Aborts land through runtime start, storage, restore and mount: up to 8 ms in Chromium, 120 ms in Firefox and 30 ms in WebKit."},
+  "classification": "Not reproduced in 8,250 cancellations across the three engines, at the original mount point and across the whole opening. The October outcome already kept the host and journal, which the new case asserts for every abort point; a non-AbortError, stray error, lost host, held writer or inexact journal now fails the case. Its error name alone does not identify a cause; the same WebKit build line later showed a JavaScriptCore DFG/FTL fault (2026-12-11-webkit-pilot-jit-classification.json), which is not claimed as the cause here."
+ }
+}
