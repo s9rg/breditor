@@ -1,0 +1,22 @@
+{
+ "format": "breditor/inline-formatting-shared-engines",
+ "formatVersion": 1,
+ "date": "2026-12-12",
+ "source": {"commit": "f8adfd398", "note": "Shared harness (feasibility Wasm and relay), rich runtime and installed editor package built from main after #715. No code changes."},
+ "host": {"cpu": "Apple M1 Pro", "logicalCpus": 10, "os": "macOS 26.6.2", "playwright": "1.62.1", "browsers": ["chromium-1234", "firefox-1538", "webkit-2336"]},
+ "runs": [
+  {
+   "scope": "Shared standard toolbar: every stock control in a shared editor, including the catalog cases clear-formatting-mixed-range, native formatRemove, inline-highlight-mark (default/configured colour, partial removal, exact Undo, internal clipboard) and two-writer highlight convergence with selective Undo",
+   "command": "playwright test -c experiments/shared-browser/playwright.config.mjs standard-toolbar --project=chromium --project=firefox --project='webkit*' --repeat-each=5",
+   "tests": 20, "repeatEach": 5,
+   "byProject": {"chromium": "100/100", "firefox": "100/100", "webkit": "100/100"}
+  },
+  {
+   "scope": "Ctrl/Cmd+\\ clears standard formatting over the selection in one Undo step, local and shared, installed package",
+   "command": "playwright test -c experiments/editor-browser/playwright.config.mjs editor-keys -g backslash --repeat-each=5",
+   "tests": 2, "repeatEach": 5,
+   "byProject": {"chromium": "10/10", "firefox": "10/10", "webkit": "10/10"}
+  }
+ ],
+ "result": "The new inline-formatting cases pass in shared editors in Firefox and WebKit as well as Chromium: 330 of 330 runs, no failures."
+}

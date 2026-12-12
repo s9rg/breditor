@@ -9027,6 +9027,15 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly controlPanel: string;
     readonly controlMixedHint: string;
     readonly controlPreview: string;
+    readonly inkArea: string;
+    readonly inkRecognize: string;
+    readonly inkClear: string;
+    readonly inkUndo: string;
+    readonly inkCandidates: string;
+    readonly inkWorking: string;
+    readonly inkNone: string;
+    readonly inkFailed: string;
+    readonly inkEmpty: string;
     readonly fieldChoose: string;
     readonly fieldMixed: string;
     readonly fieldMixedChoose: string;
@@ -19217,6 +19226,7 @@ interface SharedToolbarControl<P extends SharedSelectionPolicy = "original"> {
     panel?: NonNullable<import("@breditor/experimental-rich-content/rendering").RichControlPresentation<ActionContext<P>>["panel"]>;
     attach?: NonNullable<import("@breditor/experimental-rich-content/rendering").RichControlPresentation<ActionContext<P>>["attach"]>;
     preview?: NonNullable<import("@breditor/experimental-rich-content/rendering").RichControlPresentation<ActionContext<P>>["preview"]>;
+    assist?: NonNullable<import("@breditor/experimental-rich-content/rendering").RichControlPresentation<ActionContext<P>>["assist"]>;
     open?: () => void;
 }
 ```
@@ -19445,6 +19455,7 @@ interface StaticRenderLimits {
 interface StaticRenderOptions {
     resolveAsset?: (binding: StaticAssetBinding) => string | undefined | null;
     embedStyles?: readonly string[];
+    equationNumbers?: boolean;
     unknown?: "error" | "skip";
     fragment?: boolean;
     blockIds?: boolean;
@@ -19544,6 +19555,7 @@ interface ToolbarControl<P extends RichSelectionPolicy = "original"> {
     panel?: NonNullable<import("<package>").RichControlPresentation<ActionContext<P>>["panel"]>;
     attach?: NonNullable<import("<package>").RichControlPresentation<ActionContext<P>>["attach"]>;
     preview?: NonNullable<import("<package>").RichControlPresentation<ActionContext<P>>["preview"]>;
+    assist?: NonNullable<import("<package>").RichControlPresentation<ActionContext<P>>["assist"]>;
     open?: () => void;
 }
 ```
@@ -25460,6 +25472,16 @@ type RichCommandGroupStep = Extract<RichCommand, {
 type RichCommandOutcome = "content" | "selection" | "typing" | "undo" | "redo" | "unchanged";
 ```
 
+### RichControlAssistPort
+
+```ts
+interface RichControlAssistPort {
+    readonly signal: AbortSignal;
+    readonly ui: RichUiLocale;
+    set(field: string, value: string): void;
+}
+```
+
 ### RichControlAttachPort
 
 ```ts
@@ -25500,6 +25522,7 @@ interface RichControlPresentation<C> {
     readonly panel?: (body: HTMLElement, port: RichControlPanelPort) => void;
     readonly preview?: (values: Readonly<Record<string, string>>, target: HTMLElement) => void;
     readonly attach?: (port: RichControlAttachPort) => void;
+    readonly assist?: (container: HTMLElement, port: RichControlAssistPort) => void;
 }
 ```
 
@@ -25745,6 +25768,8 @@ interface RichEmbedHost {
     readonly html?: boolean;
     readonly customBlocks?: Readonly<Record<string, RichCustomBlockRenderer>>;
     readonly styles?: readonly RichEmbedStyle[];
+    readonly handwriting?: RichHandwritingRecognizer;
+    readonly equationNumbers?: boolean;
 }
 ```
 
@@ -25836,6 +25861,14 @@ interface RichGeneralHtmlPolicy {
     readonly elements: readonly string[];
     readonly attributes: readonly string[];
 }
+```
+
+### RichHandwritingRecognizer
+
+```ts
+type RichHandwritingRecognizer = (ink: RichInk, options: {
+    readonly signal: AbortSignal;
+}) => Promise<readonly RichMathCandidate[]>;
 ```
 
 ### RichHistoryPolicy
@@ -25936,6 +25969,26 @@ interface RichImageUrlUiStrings {
 }
 ```
 
+### RichInk
+
+```ts
+interface RichInk {
+    readonly width: number;
+    readonly height: number;
+    readonly strokes: readonly (readonly RichInkPoint[])[];
+}
+```
+
+### RichInkPoint
+
+```ts
+interface RichInkPoint {
+    readonly x: number;
+    readonly y: number;
+    readonly t: number;
+}
+```
+
 ### RichInlineSchema
 
 ```ts
@@ -26023,6 +26076,15 @@ interface RichMarkdownPasteReport {
     readonly revision: string;
     readonly score: number;
     readonly signals: readonly MarkdownPasteSignal[];
+}
+```
+
+### RichMathCandidate
+
+```ts
+interface RichMathCandidate {
+    readonly latex: string;
+    readonly confidence?: number;
 }
 ```
 
