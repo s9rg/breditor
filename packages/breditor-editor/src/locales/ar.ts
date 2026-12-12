@@ -766,6 +766,7 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "list-numbering":"تغيير ترقيم القوائم",
  "markdown-feature":"ميزة ماركداون غير مدعومة",
  "html-feature":"أُزيلت عناصر أو سمات HTML",
+ "equation-number":"أُزيلت أرقام المعادلات",
  "inline-formatting":"إسقاط التنسيق المضمّن",
  "block-properties":"إسقاط خصائص الكتل",
  "embedded-content":"إسقاط المحتوى المُدمَج (إطارات، وسائط)",

@@ -127,11 +127,14 @@ describe("rich V6 embeds: equation numbering through HTML",()=>{
 });
 
 describe("rich V6 embeds: Markdown never numbers equations",()=>{
- it("ignores equationNumbers for titled (HTML-written) equations",()=>{
-  const titled=JSON.stringify({kind:"flow",document:{root:doc([embed("m",{"embed-kind":"math",source:"x",title:"Area"})])}});
+ it("reports one equation-number loss per fenced or HTML-written equation instead",()=>{
+  const titled=JSON.stringify({kind:"flow",document:{root:doc([embed("m",{"embed-kind":"math",source:"x",title:"Area"}),embed("n",{"embed-kind":"math",source:"y"}),embed("d",{"embed-kind":"mermaid",source:"graph TD"})])}});
   const md=createRichInterchange(owner(true),{equationNumbers:true}).exportMarkdown(titled);
   if(!md.ok)throw Error(md.error);
   expect(md.value).toContain('data-breditor-embed="math"');
   expect(md.value).not.toContain("data-equation-number");
+  expect(md.losses).toContainEqual({code:"equation-number",count:2,effect:"loss"});
+  const off=createRichInterchange(owner(true)).exportMarkdown(titled);
+  expect(off.ok&&off.losses.some(l=>l.code==="equation-number")).toBe(false);
  });
 });

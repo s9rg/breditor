@@ -514,11 +514,15 @@ Implemented (12a, the block):
     included) are numbered (1), (2), … in document order when enabled: live
     with `RichEmbedHost.equationNumbers` (CSS counters; the label is
     presentational), in the static renderer with `equationNumbers`, and in
-    TypeScript HTML export with `InterchangeOptions.equationNumbers`. The last
-    two write `data-equation-number` and a visible
-    `<span class="breditor-equation-number">(n)</span>` after the source. The
-    Rust HTML export writes no numbers. HTML import reads the source from the
-    `code` child only, so a number label never enters the formula.
+    HTML export with `InterchangeOptions.equationNumbers` (TypeScript) or
+    `RichExportOptions::equation_numbers` (Rust; byte-identical, checked by
+    the export goldens). The last two write `data-equation-number` and a
+    visible `<span class="breditor-equation-number">(n)</span>` after the
+    source. Markdown (CommonMark/GFM) has no equation numbers, so Markdown
+    export with the option reports one `equation-number` loss per block
+    equation, fenced or in an HTML fallback block. HTML import reads the
+    source from the `code` child only, so a number label never enters the
+    formula.
 - Placement (owner decision 2026-12-11, additive: no version change). Every
   kind may also store `align`, a built-in alignment `start`, `center`, `end`
   or `full` (absent is the default flow placement), and `style`, a host style

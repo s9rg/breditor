@@ -369,7 +369,8 @@ export class HtmlExport {
     }
     if(kind==="math"||kind==="mermaid"){
       const source=string("source")??fail("native-admission");
-      if(kind==="math"&&this.options.equationNumbers===true){const n=++this.#equations;return `<pre${attributes} data-equation-number="${n}"><code class="language-latex">${t(source)}</code><span class="breditor-equation-number">(${n})</span></pre>`;}
+      if(kind==="math"&&this.options.equationNumbers===true&&this.markdownBlock)this.b.loss("equation-number");
+      else if(kind==="math"&&this.options.equationNumbers===true){const n=++this.#equations;return `<pre${attributes} data-equation-number="${n}"><code class="language-latex">${t(source)}</code><span class="breditor-equation-number">(${n})</span></pre>`;}
       return `<pre${attributes}><code class="language-${kind==="math"?"latex":"mermaid"}">${t(source)}</code></pre>`;
     }
     // The native owner admitted the snippet in the canonical sanitized subset; check it again before writing it.

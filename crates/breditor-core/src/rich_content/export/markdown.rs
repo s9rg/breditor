@@ -1,7 +1,7 @@
 //! `commonmark-tables-strike-tasks-and-sanitized-html-v1`: the port of `exportMarkdownRoot`
 //! (`markdown.ts`) without the opt-in contents section.
 use super::{
-    Budget, ImageUrls, Outcome, RichExportErrorCode, bounded, fail,
+    Budget, ImageUrls, Outcome, RichExportErrorCode, RichExportOptions, bounded, fail,
     html::{HtmlWriter, image_link},
     limits,
     markdown_it::{InlineToken, autolink_round_trips, image_round_trips, parse_inline},
@@ -32,11 +32,14 @@ const IMAGE_KEYS: [&str; 7] = [
 pub(crate) fn export_root(
     nodes: &[Node],
     budget: &mut Budget,
-    bookmarks: bool,
+    options: RichExportOptions,
     images: Option<&ImageUrls<'_>>,
 ) -> Outcome<String> {
+    let bookmarks = options.bookmarks;
     let mut html = HtmlWriter::new(std::mem::take(budget), bookmarks, images);
     html.markdown_block = true;
+    // The dialect has no equation numbers: each block equation reports `equation-number`.
+    html.equations = options.equation_numbers.then_some(0);
     let mut writer = MarkdownWriter { html, bookmarks };
     let result = writer.export(nodes);
     *budget = std::mem::take(&mut writer.html.budget);
@@ -158,6 +161,11 @@ impl MarkdownWriter<'_> {
                     ) =>
             {
                 self.html.budget.loss("markdown-feature");
+                if self.html.equations.is_some()
+                    && n.property("embed-kind").and_then(Value::as_str) == Some("math")
+                {
+                    self.html.budget.loss("equation-number");
+                }
                 let content = n.property("source").and_then(Value::as_str).unwrap_or_default();
                 let content = if content.ends_with('\n') {
                     content.to_owned()
