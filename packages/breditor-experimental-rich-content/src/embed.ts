@@ -46,6 +46,14 @@ export const richEmbedClass="breditor-embed";
 /** Bounds identical to Rust `RICH_EMBED_*`. */
 export const richEmbedLimits=Object.freeze({mathBytes:8*1024,sourceBytes:24*1024,titleBytes:256,urlBytes:2048,maxStart:359_999});
 export type RichEmbedKindName="video"|"audio"|"iframe"|"math"|"mermaid"|"html";
+/** Built-in block alignments an embed may store in `align` (Rust `RICH_EMBED_ALIGNMENTS`); absent is the default
+ * flow placement. */
+export const richEmbedAlignments:readonly ("start"|"center"|"end"|"full")[]=Object.freeze(["start","center","end","full"]);
+/** The maximum byte length of a host style token in `style` (Rust `RICH_EMBED_STYLE_TOKEN_BYTES`). */
+export const richEmbedStyleTokenBytes=32;
+/** A host style token: a lowercase letter, then lowercase letters, digits and single inner hyphens (Rust
+ * `rich_embed_style_token_admitted`). The document stores only the token; the host declares which exist. */
+export function embedStyleTokenAdmitted(token:unknown):token is string{return typeof token==="string"&&token.length<=richEmbedStyleTokenBytes&&/^[a-z](?:[a-z0-9]|-(?=[a-z0-9]))*$/.test(token);}
 export const richEmbedKinds:readonly RichEmbedKindName[]=Object.freeze(["video","audio","iframe","math","mermaid","html"]);
 /** An embed's stored fields by local name, without `block-id` (the `insertEmbed`/`setEmbed` wire form). */
 export type RichEmbedFields=Readonly<Record<string,string|number|boolean>>;
@@ -143,9 +151,9 @@ export function embedFieldsFromUrl(value:string,title?:string):RichEmbedFields|u
 }
 
 // --- Canonical HTML snippet subset (Rust `embed::html_snippet`) -------------------------------------------------
-export const richEmbedHtmlElements:readonly string[]=Object.freeze(["a","abbr","article","aside","b","blockquote","br","caption","cite","code","dd","del","div","dl","dt","em","figcaption","figure","footer","h1","h2","h3","h4","h5","h6","header","hr","i","ins","kbd","li","mark","ol","p","pre","q","s","samp","section","small","span","strong","sub","sup","table","tbody","td","tfoot","th","thead","tr","u","ul","var"]);
+export const richEmbedHtmlElements:readonly string[]=Object.freeze(["a","abbr","article","aside","b","blockquote","br","button","caption","cite","code","dd","del","div","dl","dt","em","figcaption","figure","footer","h1","h2","h3","h4","h5","h6","header","hr","i","ins","kbd","li","mark","ol","p","pre","q","s","samp","section","small","span","strong","sub","sup","table","tbody","td","tfoot","th","thead","tr","u","ul","var"]);
 /** Containers dropped with their content by every policy (they can never be stored). */
-const dropped:ReadonlySet<string>=new Set(["script","style","template","iframe","object","embed","noscript","svg","math","link","meta","base","form","input","textarea","select","button","frame","frameset","title","head"]);
+const dropped:ReadonlySet<string>=new Set(["script","style","template","iframe","object","embed","noscript","svg","math","link","meta","base","form","input","textarea","select","frame","frameset","title","head"]);
 const positive=(value:string,max:number):boolean=>/^[1-9][0-9]{0,3}$/.test(value)&&Number(value)<=max;
 /**
  * One HTML allowlist (Rust `html_policy::RichHtmlPolicy`): the elements, the void elements written without a
@@ -157,8 +165,45 @@ export interface RichHtmlPolicy {
  readonly elements:ReadonlySet<string>;
  readonly voidElements:ReadonlySet<string>;
  readonly attribute:(element:string,attribute:string,value:string)=>boolean;
+ /** `[element, attribute, value]`: such an element must carry exactly that value, else it is unwrapped (Rust
+  * `RichHtmlPolicy::required`). */
+ readonly required?:readonly (readonly [string,string,string])[];
+ /** The canonical form of an author attribute value before the law checks it (undefined drops the attribute). */
+ readonly canonicalize?:(element:string,attribute:string,value:string)=>string|undefined;
  readonly maxDepth:number;
  readonly maxBytes:number;
+}
+// --- Embed layout extension (owner decision 2026-12-11; Rust `html_policy::embed_style_admitted`) -----------------
+/** Most bytes of one embed `style` attribute and most declarations in it. */
+export const embedStyleLimits=Object.freeze({bytes:1024,declarations:32,valueBytes:256});
+/** Layout and presentation properties an embed `style` may set (Rust `EMBED_STYLE_PROPERTIES`). */
+export const embedStyleProperties:ReadonlySet<string>=new Set(["align-content","align-items","align-self","background-color","border","border-bottom","border-collapse","border-color","border-left","border-radius","border-right","border-spacing","border-style","border-top","border-width","bottom","box-sizing","clear","color","column-gap","display","flex","flex-basis","flex-direction","flex-flow","flex-grow","flex-shrink","flex-wrap","float","font-size","font-style","font-weight","gap","grid-auto-columns","grid-auto-flow","grid-auto-rows","grid-column","grid-column-end","grid-column-start","grid-row","grid-row-end","grid-row-start","grid-template-columns","grid-template-rows","height","justify-content","justify-items","justify-self","left","letter-spacing","line-height","list-style-type","margin","margin-bottom","margin-left","margin-right","margin-top","max-height","max-width","min-height","min-width","opacity","order","overflow","overflow-wrap","overflow-x","overflow-y","padding","padding-bottom","padding-left","padding-right","padding-top","place-content","place-items","place-self","position","right","row-gap","table-layout","text-align","text-decoration","text-indent","text-transform","top","vertical-align","white-space","width","word-break"]);
+const embedStyleFunctions:ReadonlySet<string>=new Set(["calc","clamp","hsl","hsla","max","min","minmax","repeat","rgb","rgba"]);
+/** One canonical declaration (`name` lowercase, `value` lowercase with single inner spaces). */
+export function embedStyleDeclarationAdmitted(name:string,value:string):boolean{
+ if(!embedStyleProperties.has(name)||value===""||encoder.encode(value).length>embedStyleLimits.valueBytes||value!==value.trim()||value.includes("  ")||!/^[a-z0-9#%.,()+\-/ ]+$/.test(value))return false;
+ for(let at=value.indexOf("(");at>=0;at=value.indexOf("(",at+1)){const ident=/[a-z-]*$/.exec(value.slice(0,at))![0];if(!embedStyleFunctions.has(ident))return false;}
+ return name!=="position"||value==="static"||value==="relative";
+}
+/** Rust `embed_style_admitted`: a canonical declaration list (`name:value` joined by `;`, each property once). */
+export function embedStyleAdmitted(style:string):boolean{
+ if(style===""||encoder.encode(style).length>embedStyleLimits.bytes)return false;
+ const parts=style.split(";");if(parts.length>embedStyleLimits.declarations)return false;
+ const seen=new Set<string>();
+ return parts.every(part=>{const colon=part.indexOf(":");if(colon<0)return false;const name=part.slice(0,colon),value=part.slice(colon+1);if(seen.has(name))return false;seen.add(name);return embedStyleDeclarationAdmitted(name,value);});
+}
+/** The canonical form of an author `style`: allow-listed declarations only (a later one replaces an earlier one of
+ * the same property), lowercase, single spaces. Undefined when nothing admitted remains or the result is over bound. */
+export function canonicalEmbedStyle(raw:string):string|undefined{
+ const declarations=new Map<string,string>();
+ for(const part of raw.split(";")){
+  const colon=part.indexOf(":");if(colon<0)continue;
+  const name=part.slice(0,colon).trim().toLowerCase(),value=part.slice(colon+1).trim().toLowerCase().replace(/\s+/g," ");
+  if(!embedStyleDeclarationAdmitted(name,value))continue;
+  declarations.delete(name);declarations.set(name,value);
+ }
+ const style=[...declarations].map(([name,value])=>`${name}:${value}`).join(";");
+ return style!==""&&embedStyleAdmitted(style)?style:undefined;
 }
 /** Rust `html_policy::embed_attribute_admitted`. */
 export function htmlSnippetAttributeAdmitted(element:string,attribute:string,value:string):boolean{
@@ -169,11 +214,14 @@ export function htmlSnippetAttributeAdmitted(element:string,attribute:string,val
   case "href":return element==="a"&&isImageLinkHrefV1(value);
   case "colspan":case "rowspan":return (element==="td"||element==="th")&&positive(value,1000);
   case "start":return element==="ol"&&positive(value,9999);
+  // Layout extension: an inert `<button type="button">` and canonical `style` declarations.
+  case "type":return element==="button"&&value==="button";
+  case "style":return embedStyleAdmitted(value);
   default:return false;
  }
 }
 /** The V6 HTML snippet embed policy (Rust `RICH_EMBED_HTML_POLICY`). */
-export const richEmbedHtmlPolicy:RichHtmlPolicy=Object.freeze({elements:new Set(richEmbedHtmlElements),voidElements:new Set(["br","hr"]),attribute:htmlSnippetAttributeAdmitted,maxDepth:64,maxBytes:richEmbedLimits.sourceBytes});
+export const richEmbedHtmlPolicy:RichHtmlPolicy=Object.freeze({elements:new Set(richEmbedHtmlElements),voidElements:new Set(["br","hr"]),attribute:htmlSnippetAttributeAdmitted,maxDepth:64,required:[["button","type","button"] as const],canonicalize:(_element:string,attribute:string,value:string)=>attribute==="style"?canonicalEmbedStyle(value):value,maxBytes:richEmbedLimits.sourceBytes});
 /** Canonical attribute names under every policy (Rust `html_policy::attribute_name`). */
 const attributeName=/^[a-z][a-z0-9-]{0,63}$/;
 const escapeText=(value:string):string=>value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/ /g,"&nbsp;");
@@ -200,8 +248,11 @@ export function serializeEmbedHtml<N>(nodes:readonly N[],adapter:RichEmbedHtmlAd
    const attributes=new Map<string,string>();
    for(const [raw,value]of adapter.attributes(node)){
     const name=raw.toLowerCase();
-    if(attributeName.test(name)&&policy.attribute(tag,name,value)&&!attributes.has(name))attributes.set(name,value);else removed++;
+    const canonical=attributeName.test(name)?(policy.canonicalize?policy.canonicalize(tag,name,value):value):undefined;
+    if(canonical!==undefined&&policy.attribute(tag,name,canonical)&&!attributes.has(name))attributes.set(name,canonical);else removed++;
    }
+   // A required attribute that is missing (a `<button>` that is not `type="button"`) unwraps the element.
+   if(policy.required?.some(([element,name,value])=>element===tag&&attributes.get(name)!==value)){removed++;out+=walk(adapter.children(node),depth);continue;}
    const open=`<${tag}${[...attributes].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([name,value])=>` ${name}="${escapeAttribute(value)}"`).join("")}>`;
    out+=policy.voidElements.has(tag)?open:`${open}${walk(adapter.children(node),depth+1)}</${tag}>`;
   }
@@ -246,8 +297,10 @@ const allowed:Readonly<Record<string,readonly string[]>>={
 export function embedFieldsAdmitted(fields:RichEmbedFields,options:{readonly html?:(source:string)=>boolean}={}):boolean{
  const kind=fields["embed-kind"];if(typeof kind!=="string"||!richEmbedKinds.includes(kind as RichEmbedKindName))return false;
  if(fields["title"]!==undefined&&!label(fields["title"],richEmbedLimits.titleBytes))return false;
+ if(fields["align"]!==undefined&&!richEmbedAlignments.includes(fields["align"] as "start"))return false;
+ if(fields["style"]!==undefined&&!embedStyleTokenAdmitted(fields["style"]))return false;
  const group=kind==="video"?(fields["provider"]!==undefined?"provider":"asset"):kind==="audio"?"audio":kind==="iframe"?"iframe":"source";
- if(Object.keys(fields).some(name=>name!=="embed-kind"&&name!=="title"&&!allowed[group]!.includes(name)))return false;
+ if(Object.keys(fields).some(name=>name!=="embed-kind"&&name!=="title"&&name!=="align"&&name!=="style"&&!allowed[group]!.includes(name)))return false;
  const size=(fields["width"]===undefined)===(fields["height"]===undefined)&&(fields["width"]===undefined||integer(fields["width"],1,4096)&&integer(fields["height"],1,4096));
  switch(group){
   case "provider":{
@@ -302,7 +355,16 @@ export interface RichEmbedHost {
  /** Slice 15: renderers for registered custom block kinds, keyed by kind (see `RichCustomBlockRenderer`). A kind
   * without one shows its opaque card. */
  readonly customBlocks?:Readonly<Record<string,RichCustomBlockRenderer>>;
+ /** Host-declared embed styles (at most 32, unique tokens): the **Placement** control offers them, and only a
+  * declared token reaches the view as `data-breditor-embed-style`; the host's stylesheet styles it. An embed whose
+  * stored token is not declared renders with the default presentation and `data-embed-style-state="unavailable"`. */
+ readonly styles?:readonly RichEmbedStyle[];
 }
+/** One host embed style: its stored token and the label the Placement control shows. */
+export interface RichEmbedStyle {readonly token:string;readonly label:string}
+const richEmbedMaxStyles=32;
+/** The host's declared style for `token`, if any. */
+export function declaredEmbedStyle(host:RichEmbedHost|undefined,token:unknown):RichEmbedStyle|undefined{return typeof token==="string"?host?.styles?.find(style=>style.token===token):undefined;}
 /** Validate host embed options (`RenderOptions.embeds`); throws `TypeError`. */
 export function requireRichEmbedHost(host:unknown):asserts host is RichEmbedHost|undefined{
  if(host===undefined)return;
@@ -313,6 +375,16 @@ export function requireRichEmbedHost(host:unknown):asserts host is RichEmbedHost
  list("iframeOrigins",value=>{if(typeof value!=="string")return false;try{const url=new URL(value);return url.protocol==="https:"&&url.origin===value;}catch{return false;}});
  for(const name of ["media","math","mermaid","inlineMath"])if(h[name]!==undefined&&typeof h[name]!=="function")throw new TypeError(`embeds.${name} must be a function`);
  if(h["html"]!==undefined&&typeof h["html"]!=="boolean")throw new TypeError("embeds.html must be a boolean");
+ const styles=h["styles"];
+ if(styles!==undefined){
+  if(!Array.isArray(styles)||styles.length>richEmbedMaxStyles)throw new TypeError("embeds.styles is invalid");
+  const seen=new Set<string>();
+  for(const style of styles as unknown[]){
+   const s=style as Record<string,unknown>|null;
+   if(s===null||typeof s!=="object"||!embedStyleTokenAdmitted(s["token"])||seen.has(s["token"])||!label(s["label"],richEmbedLimits.titleBytes))throw new TypeError("embeds.styles is invalid");
+   seen.add(s["token"]);
+  }
+ }
  requireCustomBlockRenderers(h["customBlocks"]);
 }
 export const richEmbedSandbox="allow-scripts allow-same-origin allow-presentation allow-popups";
@@ -351,6 +423,12 @@ export function createEmbedElement(document:Document,node:ElementNode,host:RichE
  const block=id(node),fields=embedFields(node),kind=String(fields["embed-kind"]??""),figure=document.createElement("figure");
  figure.className=richEmbedClass;figure.dataset["richBlock"]=block;figure.dataset["richEmbed"]=kind;figure.dataset["selectNode"]=block;
  figure.setAttribute("contenteditable","false");
+ // Placement: the built-in alignment, and the host style only when the host declares its token.
+ if(richEmbedAlignments.includes(fields["align"] as "start"))figure.dataset["breditorEmbedAlign"]=String(fields["align"]);
+ if(fields["style"]!==undefined){
+  if(declaredEmbedStyle(host,fields["style"])){figure.dataset["breditorEmbedStyle"]=String(fields["style"]);figure.dataset["embedStyleState"]="ready";}
+  else figure.dataset["embedStyleState"]="unavailable";
+ }
  const title=typeof fields["title"]==="string"?fields["title"]:undefined,name=labels[kind as keyof RichEmbedLabels]??labels.embed;
  figure.setAttribute("aria-label",title?`${name}: ${title}`:name);
  const caption=(text:string):void=>{const element=document.createElement("figcaption");element.textContent=text;figure.append(element);};
@@ -405,7 +483,8 @@ export function createEmbedElement(document:Document,node:ElementNode,host:RichE
    const body=document.createElement("div");body.className=`${richEmbedClass}-html`;
    // The stored snippet is in the canonical inert subset; sanitize again so a foreign document cannot widen it.
    body.innerHTML=sanitizeEmbedHtml(document,String(fields["source"]??""))?.html??"";
-   for(const link of body.querySelectorAll("a"))link.tabIndex=-1;
+   // Links and inert buttons stay out of the editor's tab order; a button has no action of its own.
+   for(const control of body.querySelectorAll("a, button"))(control as HTMLElement).tabIndex=-1;
    figure.append(body);figure.dataset["embedState"]="ready";
   }else{sourceBlock("html");figure.dataset["embedState"]="source";}
  }
@@ -415,8 +494,14 @@ export function createEmbedElement(document:Document,node:ElementNode,host:RichE
 export const richEmbedStyles=`:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass}{margin:12px 0;padding:8px;border:1px solid #cbd5e1;border-radius:4px;cursor:default;user-select:none;-webkit-user-select:none}:is([data-breditor-rich],[data-breditor-shared]) [data-inline-math-rendered]{display:inline-block;cursor:default;user-select:all}:is([data-breditor-rich],[data-breditor-shared]) [data-inline-math-state=ready]>.breditor-inline-math-source{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}:is([data-breditor-rich],[data-breditor-shared]) [data-inline-math-state=source]>.breditor-inline-math-island,:is([data-breditor-rich],[data-breditor-shared]) [data-inline-math-state=error]>.breditor-inline-math-island{display:none}`+
  `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} :is(iframe,video){display:block;max-width:100%;border:0}`+
  `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} audio{display:block;width:100%}`+
+ `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass}:is([data-breditor-embed-align=start],[data-breditor-embed-align=center],[data-breditor-embed-align=end]){width:fit-content;max-width:100%;box-sizing:border-box}`+
+ `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass}[data-breditor-embed-align=start]{margin-inline:0 auto}`+
+ `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass}[data-breditor-embed-align=center]{margin-inline:auto}`+
+ `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass}[data-breditor-embed-align=end]{margin-inline:auto 0}`+
+ `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass}[data-breditor-embed-align=full]{width:auto}`+
+ `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass}[data-breditor-embed-align=full] :is(iframe,video){width:100%;height:auto;aspect-ratio:16/9}`+
  `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}`+
- `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} figcaption{margin-top:4px;color:GrayText;font-size:.9em}`;
+ `:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass} figcaption{margin-top:4px;color:GrayText;font-size:.9em}:is([data-breditor-rich],[data-breditor-shared]) .${richEmbedClass}-html{position:relative;overflow:hidden;contain:paint;isolation:isolate}`;
 
 // --- Controls ----------------------------------------------------------------------------------------------------------
 type EmbedOwner={richLanguageVersion?():number;supportsEmbeds?():boolean;supportsInlineMath?():boolean};
@@ -431,7 +516,9 @@ export function selectedEmbed(model:ModelLike):ElementNode|undefined{
  * produces with the embed it edits (`edit`, when the selection is an embed of the control's kind) or none (insert).
  */
 export interface RichEmbedControlDefinition {
- readonly id:"media-embed"|"math"|"diagram"|"html-embed";readonly label:string;readonly fields:readonly RichToolbarField[];
+ readonly id:"media-embed"|"math"|"diagram"|"html-embed"|"embed-placement";readonly label:string;readonly fields:readonly RichToolbarField[];
+ /** When the control can apply (default: any selection but the whole document). */
+ enabled?(model:ModelLike):boolean;
  read(model:ModelLike):RichToolbarReading;
  apply(model:ModelLike,values:Readonly<Record<string,string>>):{readonly fields:RichEmbedFields;readonly edit?:string};
  /** Live form preview (slice 12b): the formula or diagram through the host renderer, the sanitized snippet, or the
@@ -476,6 +563,8 @@ export function embedControlDefinitions(options:{readonly document?:Document;rea
   try{const result=renderer(text,body);if(result instanceof Promise)void result.then(settle,()=>settle(false));else settle(result);}catch{settle(false);}
  };
  const checked=(fields:RichEmbedFields):RichEmbedFields=>{if(!embedFieldsAdmitted(fields))throw new TypeError("These embed details are not admitted");return fields;};
+ // Editing an embed's content keeps its placement (alignment and style token).
+ const placementOf=(fields:RichEmbedFields|undefined):RichEmbedFields=>Object.freeze({...(fields?.["align"]!==undefined?{align:fields["align"]}:{}),...(fields?.["style"]!==undefined?{style:fields["style"]}:{})});
  const media:RichEmbedControlDefinition={id:"media-embed",label:"Media embed",
   fields:Object.freeze([{id:"url",label:"Address",type:"text",placeholder:"https://"},{id:"title",label:"Title",type:"text",maxLength:richEmbedLimits.titleBytes}] satisfies RichToolbarField[]),
   read:model=>{const node=selectedEmbed(model),fields=node?embedFields(node):undefined;
@@ -486,7 +575,7 @@ export function embedControlDefinitions(options:{readonly document?:Document;rea
    const fields=embedFieldsFromUrl(values["url"]??"",values["title"]);if(!fields)throw new TypeError("Enter a supported video address or an https address");
    const kept=previous&&fields["embed-kind"]==="video"&&previous["provider"]===fields["provider"]?{...(previous["privacy"]===true&&fields["provider"]==="youtube"?{privacy:true}:{}),...(typeof previous["width"]==="number"?{width:previous["width"],height:previous["height"]!}:{})}:{};
    const editable=node!==undefined&&(previous?.["embed-kind"]==="iframe"||typeof previous?.["provider"]==="string");
-   return {fields:checked(Object.freeze({...fields,...kept})),...(editable?{edit:id(node!)}:{})};},
+   return {fields:checked(Object.freeze({...fields,...kept,...(editable?placementOf(previous):{})})),...(editable?{edit:id(node!)}:{})};},
   preview:(values,target)=>{
    const value=(values["url"]??"").trim();if(!value)return;
    const fields=embedFieldsFromUrl(value),note=target.ownerDocument.createElement("p");
@@ -504,11 +593,31 @@ export function embedControlDefinitions(options:{readonly document?:Document;rea
     if(kind==="html"){const doc=options.document??(typeof document==="undefined"?undefined:document);if(!doc)throw new TypeError("HTML snippets need a document to sanitize");text=sanitizeEmbedHtml(doc,text)?.html??"";}
     const title=values["title"]?.trim()?values["title"]:undefined;
     const editable=node!==undefined&&embedFields(node)["embed-kind"]===kind;
-    return {fields:checked(Object.freeze({"embed-kind":kind,source:text,...(title?{title}:{})})),...(editable?{edit:id(node!)}:{})};},
+    return {fields:checked(Object.freeze({"embed-kind":kind,source:text,...(title?{title}:{}),...(editable?placementOf(embedFields(node!)):{})})),...(editable?{edit:id(node!)}:{})};},
    preview:(values,target)=>sourcePreview(kind,values,target),
    attach:attachFor(element=>kindOf(element)===kind)};
  });
- return Object.freeze([media,...sources]);
+ // **Placement**: the selected embed's alignment and (when the host declares styles) its style token, replacing the
+ // whole field set in one `setEmbed` (one Undo step). A stored token the host does not declare reads as "None" and
+ // is kept until the author picks a declared style, so changing the alignment never drops another host's style.
+ const styles=host?.styles??[];
+ const placement:RichEmbedControlDefinition={id:"embed-placement",label:"Placement",
+  fields:Object.freeze([
+   {id:"align",label:"Alignment",type:"select",options:[{value:"",label:"Default"},{value:"start",label:"Start"},{value:"center",label:"Center"},{value:"end",label:"End"},{value:"full",label:"Full width"}]},
+   ...(styles.length?[{id:"style",label:"Style",type:"select" as const,options:[{value:"",label:"None"},...styles.map(style=>({value:style.token,label:style.label}))]}]:[]),
+  ] satisfies RichToolbarField[]),
+  enabled:model=>selectedEmbed(model)!==undefined,
+  read:model=>{const node=selectedEmbed(model);if(!node)return {kind:"unset"};const fields=embedFields(node);
+   return {kind:"uniform",values:{align:typeof fields["align"]==="string"?fields["align"]:"",...(styles.length?{style:typeof fields["style"]==="string"?fields["style"]:""}:{})}};},
+  apply:(model,values)=>{const node=selectedEmbed(model);if(!node)throw new TypeError("Select an embed to change its placement");
+   const {align:_align,style:stored,...rest}=embedFields(node) as Record<string,RichEmbedFields[string]>;
+   const align=values["align"]??"";if(align!==""&&!richEmbedAlignments.includes(align as "start"))throw new TypeError("Choose a listed alignment");
+   // Without declared styles there is no style field: the stored token stays as it is.
+   const chosen=values["style"]??"",requested=styles.length&&(chosen!==""||declaredEmbedStyle(host,stored))?chosen:stored;
+   if(styles.length&&requested!==""&&requested!==stored&&!declaredEmbedStyle(host,requested))throw new TypeError("Choose a listed style");
+   return {fields:checked(Object.freeze({...rest,...(align?{align}:{}),...(requested?{style:requested}:{})}) as RichEmbedFields),edit:id(node)};},
+  preview:()=>{},attach:()=>{}};
+ return Object.freeze([media,...sources,placement]);
 }
 const inlineMathCache=new WeakMap<object,Map<string,string>>();
 /**
@@ -595,7 +704,7 @@ export function embedToolbarControls<P extends RichSelectionPolicy>(core:RichCor
  if(core.richLanguageVersion?.()!==6||core.supportsEmbeds?.()!==true)return Object.freeze([]);
  const bound=(c:ActionContext<P>):void=>{if(c.core!==core)throw Error("Embed control belongs to a different Rust owner");};
  return Object.freeze(embedControlDefinitions(options).map((definition):ToolbarControl<P>=>({id:definition.id,label:definition.label,owner:core,fields:definition.fields,preview:definition.preview,attach:definition.attach,
-  enabled:c=>{const s=c.model.view.selection;return s!==null&&s?.kind!=="document";},
+  enabled:c=>{const s=c.model.view.selection;return definition.enabled?definition.enabled(c.model):s!==null&&s?.kind!=="document";},
   read:c=>definition.read(c.model),
   command:(c,_value,values={})=>{bound(c);const result=definition.apply(c.model,values);
    return result.edit!==undefined?{kind:"setEmbed",data:{block:result.edit,fields:result.fields}}:{kind:"insertEmbed",data:{position:positionAfter(c),block:c.allocate("embed"),fields:result.fields}};}})).concat(core.supportsInlineMath?.()===true?[inlineMathToolbarControl(core,options)]:[]));

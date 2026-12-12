@@ -73,7 +73,7 @@ commands and report its interchange values as losses, as they do today.
 | 5 | Layout and nested tables | advanced-tables / `layout-table-presentation` | |
 | 6 | Image layout and hotlinked images | advanced-images / `image-inline-break-and-wrap-layouts`, reference images | |
 | 7 | Per-run text direction | localization-and-bidi / `text-part-language-and-direction` | |
-| 8 | Inline bookmarks | document-utilities / `inline-bookmark-position` | |
+| 8 | Inline bookmarks | document-utilities / `inline-bookmark-position` | implemented (local, shared, interchange) |
 | 9 | Inline editable exceptions | restricted-editing / `restricted-inline-exceptions` | implemented (local, shared, interchange) |
 | 10 | Running header, footer and page fields | pagination / `page-headers-footers-and-number-fields` | |
 | 11 | Contents block | table-of-contents / `movable-persisted-table-of-contents` | |
@@ -274,14 +274,42 @@ Implemented:
 
 ### 8. Inline bookmarks
 
-- A new inline format, `breditor/bookmark-anchor`, with a required `name` in
-  the V4 bookmark grammar. It covers at least one grapheme, and names stay
-  unique across block bookmarks and inline anchors. Internal `#name` links can
-  target either kind.
-- Splitting or editing the text keeps the anchor on its characters, and rename
-  retargets links exactly as block bookmarks do.
-- Interchange: `<span id="bm-name">` (and `<a name>` on import). DOCX uses
-  `w:bookmarkStart` / `w:bookmarkEnd` inside the paragraph.
+- A native inline format, `breditor/bookmark-anchor`, with one required
+  `breditor/name` in the V4 bookmark grammar (`[A-Za-z][A-Za-z0-9_-]{0,63}`).
+  With text direction, HTML comment anchors, inline math and editable ranges
+  it is one of five native V6 inline formats, so V6's extension share of the
+  inline-format ceiling is five lower than V4's.
+- An anchor is each maximal stretch of runs carrying one name; other formats
+  may split it into several runs. A name may mark several stretches, so
+  splitting text (Enter, paste) never makes a document invalid; the **first**
+  stretch in document order is the link target. A name is either a block
+  bookmark or an inline anchor, never both (admission refuses either order; a
+  shared projection drops the block bookmark when concurrent edits collide).
+- Internal `#name` links target either kind. `RichBookmarkIndex` lists an
+  anchor once (`RichBookmarkEntry::is_inline()`), and `bookmarkIndexJson` adds
+  `"inline": [names]` only when a document has any, so V4 output stays
+  byte-exact.
+- `setBookmarkAnchor {name}` marks the selection (one selection-format change,
+  one Undo step); `{name: null}` unmarks it. Marking with a block bookmark's
+  name is refused. `renameBookmark` renames an anchor on every stretch and
+  retargets every `#from` link in the same group, locally and in shared rooms;
+  the block-scoped `setBookmark` refuses an inline name.
+- Copies (every clipboard capture) drop the anchor, as they drop block
+  bookmarks, so a paste never duplicates a target.
+- Live and static rendering wrap anchored runs in
+  `<span data-rich-bookmark-anchor="name">`; the first one also carries
+  `id="bm-name" data-rich-bookmark="name"`, so read-only internal links scroll
+  to it.
+- Interchange: HTML writes `<span id="bm-name">` around the first stretch only
+  (Rust and TypeScript byte-identical: `v6-inline-bookmark` goldens); Markdown
+  keeps a block with an anchor as HTML; a V6 importer turns `<span id>` inside
+  a block into an anchor (a name already taken stays text). DOCX writes
+  `w:bookmarkStart` / `w:bookmarkEnd` around the first stretch, and a V6
+  importer turns a range covering only part of a paragraph into an anchor
+  (a whole-paragraph range stays a block bookmark, as before).
+- Capability: `supports_rich_inline_bookmarks()`, descriptor
+  `inlineBookmarkVersion: 1` (local and shared), JavaScript
+  `supportsInlineBookmarks()`, interchange owners' `supportsInlineBookmarks()`.
 
 ### 9. Inline editable exceptions
 
@@ -437,6 +465,51 @@ Implemented (12a, the block):
     `colspan`/`rowspan` (cells, 1–1000) and `start` (`ol`, 1–9999) sorted by
     name, fixed escaping and depth 64. Nothing in the subset can run script,
     load a resource or style the page.
+  - Layout extension (owner decision 2026-12-11): the subset also admits an
+    inert `<button type="button">` (the `type` is required and is its only own
+    attribute: no `form`, `formaction`, `name`, `value` or event handler; any
+    other button is unwrapped to its text) and a `style` attribute on every
+    element whose canonical form is `name:value` declarations joined by `;`
+    (at most 32 declarations and 1024 bytes, values at most 256 bytes,
+    lowercase, single inner spaces). Only the layout and presentation
+    properties in `EMBED_STYLE_PROPERTIES` are admitted; values use
+    `[a-z0-9#%.,()+-/ ]` and only the functions `calc`, `clamp`, `min`, `max`,
+    `minmax`, `repeat`, `rgb(a)` and `hsl(a)`, so `url()`, `image-set()`,
+    `var()`, `env()`, `attr()`, `expression()`, `behavior`, `-moz-binding`,
+    `!important`, comments, escapes, quotes and at-rules cannot be written.
+    `position` is only `static` or `relative` (never `fixed`, `sticky` or
+    `absolute`), and `z-index`, `transform`, `pointer-events` and `cursor` are
+    not admitted. Renderers clip a snippet to its own box
+    (`contain: paint`), keep its buttons out of the tab order, and HTML export
+    re-checks the snippet (Rust and TypeScript) before writing it. The
+    extension is part of the embed policy only; another policy (General HTML
+    Support) lists its own elements and attributes.
+- Placement (owner decision 2026-12-11, additive: no version change). Every
+  kind may also store `align`, a built-in alignment `start`, `center`, `end`
+  or `full` (absent is the default flow placement), and `style`, a host style
+  token (a lowercase letter, then lowercase letters, digits and single inner
+  hyphens, at most 32 bytes). The document stores only the token. Which tokens
+  exist, their labels and their look are the host's declared list
+  (`RichEmbedHost.styles`, at most 32 unique tokens, checked at setup). The
+  live and static renderers write `data-breditor-embed-align` always and
+  `data-breditor-embed-style` only for a declared token; an undeclared stored
+  token falls back to the default presentation and is reported as
+  `data-embed-style-state="unavailable"`, so nothing a host did not declare
+  reaches the view. Built-in alignment rules ship in `richEmbedStyles` (live)
+  and `<style data-breditor-embeds>` / `staticEmbedAlignStyles` (static; the
+  style element carries the nonce); host styles come from the host's own
+  stylesheet keyed by `[data-breditor-embed-style="…"]`. The **Placement**
+  control (local and shared V6 toolbars, enabled on a selected embed) offers
+  the alignments and the declared styles and applies one `set_embed` (one Undo
+  step). An undeclared stored token reads as None and is kept until a declared
+  style is chosen. Equation, Diagram, HTML snippet and Media embed edits keep
+  the placement. HTML export writes both as `data-breditor-embed-align` /
+  `data-breditor-embed-style` after re-checking them (Rust and TypeScript);
+  import keeps a built-in alignment and a lawful token and drops any other
+  value with `unsupported-attribute`. Markdown keeps placement only where the embed is
+  written as HTML (untitled math and Mermaid are fenced, with the existing
+  `markdown-feature` notice); DOCX and ODT write the embed's text stand-in
+  without placement.
 - Local `insert_embed(position, block, fields)`, `set_embed(block, fields)`
   (replaces the whole field set) and `delete_embed(block, paragraph)`, one
   history group each; the embed is a node-selectable flow atom like a rule.
@@ -1216,6 +1289,8 @@ shared commands and fields of slices 1 and 2.
 | Slice 7 | Rust `RichTextDirection`, `supports_rich_text_direction()`, `RichLocalSession::set_text_direction`, codec `decode_rich_text_direction_command`; Wasm `textDirectionVersion()`, descriptor `textDirectionVersion: 1`, `setTextDirection`; shared `set_text_direction`, `text_direction_version()`; JavaScript `supportsTextDirection()`, `richTextDirectionRecipeV6`, `textDirectionControl`; browser policy `safeTextDirectionV1`; interchange `dir` (HTML) and `w:rtl` (DOCX) |
 | Slice 7 tests | Rust `crates/breditor-core/tests/rich_text_direction_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_text_direction.rs` (and its research mirror); vitest `text_direction_v6.test.ts` (rich-content, interchange); the `v6-text-direction` export golden; Playwright `experiments/rich-browser/text-direction-v6.spec.mjs` and `experiments/shared-browser/v6-text-direction.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 9 tests | Rust `crates/breditor-core/tests/rich_editable_ranges_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_editable_ranges.rs` (and its research mirror); vitest `editable_range_v6.test.ts` (interchange); the `v6-editable-range` and `v6-editable-range-merged` export goldens; vitest `static_editable_range.test.ts`; Playwright `experiments/rich-browser/editable-ranges-v6.spec.mjs` (Chromium, Firefox, WebKit) |
+| Slice 8 | Rust `RICH_BOOKMARK_ANCHOR_FORMAT`, `RICH_BOOKMARK_ANCHOR_NAME_PROPERTY`, `supports_rich_inline_bookmarks()`, `RichBookmarkEntry::is_inline`, `RichBookmarkIndex::entry`, `RichLocalSession::set_bookmark_anchor`, codec `decode_rich_bookmark_anchor_command`; Wasm `inlineBookmarkVersion()`, descriptor `inlineBookmarkVersion: 1`, `setBookmarkAnchor`; shared `inline_bookmark_version()`, `rename_bookmark` over anchors; JavaScript `supportsInlineBookmarks()`, `encodeBookmarkAnchorIntent`, `anchorOf`, `richBookmarkAnchorFormat` |
+| Slice 8 tests | Rust `crates/breditor-core/tests/rich_bookmark_anchors_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_bookmark_anchors.rs` (and its research mirror); vitest `inline_bookmark_v6.test.ts` (interchange), `static_inline_bookmark.test.ts` (editor); the `v6-inline-bookmark` export goldens; Playwright `experiments/rich-browser/inline-bookmarks-v6.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 3 tests | Rust `crates/breditor-core/tests/rich_skip_items_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_skip_items.rs` (and its research mirror); vitest `skip_items_v6.test.ts` (interchange); the `v6-skip-items` export golden; Playwright `experiments/rich-browser/skip-items-v6.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 11 | Rust `RICH_TABLE_OF_CONTENTS_KIND`, `table_of_contents_entries`, `supports_rich_table_of_contents()`, `RichLocalSession::insert_table_of_contents` / `delete_table_of_contents`; Wasm `insertTableOfContents`, `deleteTableOfContents`, `tableOfContentsVersion()`; shared `insert_table_of_contents`, `delete_table_of_contents`, `table_of_contents_version()`; JavaScript `supportsTableOfContents()`, `tableOfContentsToolbarControls`, `tableOfContentsEntries`, `createTableOfContentsElement`; interchange `nav` (HTML), `TOC` field (DOCX) |
 | Slice 11 tests | Rust `crates/breditor-core/tests/rich_table_of_contents_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_table_of_contents.rs` (and its research mirror); vitest `table_of_contents_v6.test.ts` (interchange); the `v6-table-of-contents` export goldens; Playwright `experiments/rich-browser/table-of-contents-v6.spec.mjs` and `experiments/shared-browser/v6-table-of-contents.spec.mjs` (Chromium, Firefox, WebKit) |

@@ -133,6 +133,8 @@ pub const RICH_GENERAL_HTML_POLICY: RichHtmlPolicy = RichHtmlPolicy {
     void_elements: &["img"],
     attribute: general_attribute_admitted,
     max_depth: RICH_HTML_STACK_MAX_DEPTH,
+    // No element must carry a fixed attribute (unlike the embed policy's inert button).
+    required: &[],
 };
 
 /// Payload-free General HTML Support failure.

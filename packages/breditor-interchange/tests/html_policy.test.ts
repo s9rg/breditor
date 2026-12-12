@@ -18,7 +18,7 @@ describe("HTML policy",()=>{
   expect(serializeEmbedHtml(tree,adapter)).toEqual(expected);
   expect(serializeEmbedHtml(tree,adapter,embedHtmlPolicy)).toEqual(expected);
   expect(embedHtmlPolicy.elements).toBe(embedHtmlElements);
-  expect([embedHtmlElements.size,embedHtmlPolicy.maxDepth,[...embedHtmlPolicy.voidElements]]).toEqual([54,64,["br","hr"]]);
+  expect([embedHtmlElements.size,embedHtmlPolicy.maxDepth,[...embedHtmlPolicy.voidElements]]).toEqual([55,64,["br","hr"]]);
   expect(Object.isFrozen(embedHtmlPolicy)).toBe(true);
  });
  it("keeps attribute names canonical under a permissive policy",()=>{

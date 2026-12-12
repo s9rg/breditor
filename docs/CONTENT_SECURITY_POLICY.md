@@ -186,6 +186,7 @@ the relaxation it applies with none.
 | V6 provider video and iframe embeds (`RenderOptions.embeds`) | the player or page origins you allow-list, in `frame-src` |
 | V6 asset video and audio embeds | the origins your `media` resolver returns, in `media-src` (`blob:` for object URLs) |
 | V6 math through `createKatexMathRenderer` | KaTeX's stylesheet and font origins in `style-src` / `font-src`, and `style-src-attr 'unsafe-inline'` (KaTeX positions glyphs with inline styles) |
+| V6 HTML snippet embeds with `style` (embed layout extension) | `style-src-attr 'unsafe-inline'`. Without it the snippet keeps its content and inert buttons and only its layout styles are not applied (each reports a `style-src-attr` violation). The styles never load anything: `url()` and every other resource function are refused at admission |
 | V6 diagrams through `createMermaidDiagramRenderer` | what your Mermaid build needs to lay out the diagram; the result is shown through `blob:`, already in the strict policy |
 | A development server (Vite dev, HMR) | not covered. Development servers inject inline scripts and websockets. Test the production build. |
 

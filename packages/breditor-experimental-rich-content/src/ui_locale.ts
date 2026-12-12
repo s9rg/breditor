@@ -322,7 +322,9 @@ class Locale implements RichUiLocale {
   const fields=control.fields?.map(field=>{const local=entry.fields?.[field.id];if(!local)return field;
    const options=local.options;
    return Object.freeze({...field,...(local.label?{label:local.label}:{}),...(local.placeholder?{placeholder:local.placeholder}:{}),...(field.options&&options?{options:Object.freeze(field.options.map(option=>{
-    const label=options[option.value]??options[alternateControlOption(control.id,field.id,option.value)];
+    // Own keys only: option values can be host tokens (embed styles), so `constructor` must not read Object.prototype.
+    const own=(key:string|undefined):string|undefined=>key!==undefined&&Object.prototype.hasOwnProperty.call(options,key)?options[key]:undefined;
+    const label=own(option.value)??own(alternateControlOption(control.id,field.id,option.value));
     return label?Object.freeze({...option,label}):option;
    }))}:{})});});
   return Object.freeze({...control,...(entry.label?{label:entry.label}:{}),...(entry.mixedHint?{mixedHint:entry.mixedHint}:{}),...(fields?{fields:Object.freeze(fields)}:{})}) as T;

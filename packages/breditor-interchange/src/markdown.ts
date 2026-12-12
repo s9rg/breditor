@@ -5,7 +5,7 @@ import MarkdownIt,{type Token} from "markdown-it";
 import {Budget,bytes,fail,failLimit,limits,sourceWithinBudget} from "./budget.js";
 import {HtmlExport,imageLink} from "./html_export.js";
 import {htmlTree,isElement,plainText,type HtmlNode} from "./html_tree.js";
-import {bookmarkIdPrefix,hasInternalLink,isBookmarkName} from "./bookmark.js";
+import {bookmarkIdPrefix,hasBookmarkAnchor,hasInternalLink,isBookmarkName} from "./bookmark.js";
 import {property,type Element,type Node,type Text} from "./wire.js";
 import {linkPolicyOf,safeUrl,type LinkPolicyVersion} from "./safe_url.js";
 import {autolinkRun} from "./autolink.js";
@@ -472,7 +472,8 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
     const title=n.type==="breditor/document-title";if(title)b.loss("markdown-feature");
     if(n.type==="breditor/paragraph"||n.type==="breditor/heading"||title){
       // V4: bookmarks (a block property) and internal links have no CommonMark syntax: exact HTML.
-      if(bookmarks&&hasInternalLink(n.children))return fallback();
+      // Markdown has no anchor or fragment-link construct: the HTML block keeps both.
+      if(bookmarks&&(hasInternalLink(n.children)||hasBookmarkAnchor(n.children)))return fallback();
       if(!n.children.length||!simpleInline(n,n.type==="breditor/paragraph")||!inlineRoundTrips(n.children,inlineMarkdown(n.children,new Budget())))return fallback();
       if(n.type==="breditor/paragraph")return inlineMarkdown(n.children,b,marker,undefined,richMarker);
       let text="";

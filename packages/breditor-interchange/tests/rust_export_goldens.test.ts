@@ -295,6 +295,13 @@ function editableRanges():Case[] {
     // Formatting that crosses the span's edge exports as one run once the mark is dropped.
     {name:"v6-editable-range-merged",profile:"v6",root:doc(p([t("Dear ",strong),t("name",strong,range),t(", welcome.")]))}];
 }
+function inlineBookmarks():Case[] {
+  const anchor=(name:string):Literal=>({type:"breditor/bookmark-anchor",properties:{"breditor/name":name}});
+  // One id span around the first stretch (styled pieces inside); a later stretch is text; a same-window link resolves.
+  return [{name:"v6-inline-bookmark",profile:"v6",root:doc(p([t("See "),t("the ",anchor("terms")),t("clause",anchor("terms"),strong),t(" and "),t("again",anchor("terms"))]),p([t("Read "),t("it",link("#terms"))]))},
+    // Adjacent stretches of two names are two spans.
+    {name:"v6-inline-bookmark-adjacent",profile:"v6",root:doc(p([t("a",anchor("one")),t("b",anchor("two")),t("c")]))}];
+}
 
 /** V6 HTML comment cases (slice 16), after every earlier case so no earlier block id renumbers. */
 function htmlComments():Case[] {
@@ -374,7 +381,7 @@ type Outcome={ok:true;value:string;losses:unknown[]}|{ok:false;error:string;loss
 const outcome=(result:InterchangeResult<string>):Outcome=>result.ok?{ok:true,value:result.value,losses:[...result.losses]}:{ok:false,error:result.error,losses:[...result.losses]};
 function goldens():string {
   ids=0;
-  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...generalHtml(),...richNotes()];
+  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...generalHtml(),...inlineBookmarks(),...richNotes()];
   const lines=cases.map(c=>{
     const owner=stagingOwner(c.profile!=="v3",c.profile==="v5"||c.profile==="v6"?2:1),exporter=createRichInterchange(owner),source=JSON.stringify({document:{root:c.root}});
     // Documents with images are also exported under the golden image URL policy (`imagedHtml`/`imagedMarkdown`).

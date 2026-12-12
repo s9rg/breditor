@@ -3,6 +3,7 @@ import {bulletMarkers,explicitBulletMarker,isListContainer} from "./bullet_marke
 import {Budget,bytes,fail,failLimit,limits} from "./budget.js";
 import {customBlockAdmitted} from "./custom_block.js";
 import {escapeAttribute as a,escapeText as t,linkPolicyOf,safeUrl,type LinkPolicyVersion} from "./safe_url.js";
+import {extensionMarkAttributes,extensionMarksOf} from "./extension_marks.js";
 import {isContactHrefV2} from "./safe_link_href.js";
 import {nodeText,property,stringProperty,type Element,type Literal,type Node} from "./wire.js";
 import type {ImportedAsset,InterchangeOptions} from "./types.js";
@@ -12,9 +13,9 @@ import {mentionUnits} from "./mention.js";
 import {rubyFormat,rubyUnits} from "./ruby.js";
 import {hasHtmlCommentAnchors,htmlCommentKind,htmlCommentMarkup,htmlCommentUnits,isHtmlCommentText} from "./html_comment.js";
 import {footnoteNoteId,footnoteRefId,footnoteUnits,hasFootnotes,type Footnote} from "./footnote.js";
-import {bookmarkIdPrefix,internalLinkOf,isBookmarkName} from "./bookmark.js";
+import {anchorUnits,bookmarkIdPrefix,hasBookmarkAnchor,internalLinkOf,isBookmarkName} from "./bookmark.js";
 import {emailStyle,emailTableAttributes} from "./html_email.js";
-import {embedMaxStart,embedProviderUrl} from "./embed.js";
+import {embedAlignments,embedHtmlAdmitted,embedMaxStart,embedProviderUrl,embedStyleTokenAdmitted} from "./embed.js";
 import {hasNoteReference,noteAnchor,referenceAnchor,referenceAt,sameReference,storedNotes,withoutReference,RichNotes,notesKind} from "./notes.js";
 import {carrierTag,hasHtmlInline,htmlBlockKind,htmlInlineFormat,htmlStackClose,isHtmlBlockName,isValidHtmlAttributes,mergeStartTag,obsoleteGeneralHtmlElements,stackAt} from "./general_html.js";
 export const subscriptFormat="breditor-inline/subscript",superscriptFormat="breditor-inline/superscript";
@@ -70,9 +71,21 @@ export class HtmlExport {
    * `general-html` feature), `"epub"` removes the obsolete elements; each removal reports `html-feature`. */
   generalHtml:"keep"|"drop"|"epub"="keep";
   #keepsElement(name:string):boolean{return this.generalHtml==="keep"||this.generalHtml==="epub"&&!obsoleteGeneralHtmlElements.has(name);}
+  /** V6 inline anchor names already written: only a name's first stretch gets its `id`. */
+  readonly #anchors=new Set<string>();
   inline(nodes:readonly Node[]):string{
+    // V6 inline anchors: consecutive runs carrying one name are one `<span id="bm-…">`, for its first stretch only.
+    if(!hasBookmarkAnchor(nodes))return this.#stacked(nodes);
+    return anchorUnits(nodes).map(unit=>{
+      if(unit.kind==="nodes")return this.#stacked(unit.nodes);
+      const inner=this.#stacked(unit.runs);
+      if(!this.bookmarks||!isBookmarkName(unit.name)||this.#anchors.has(unit.name))return inner;
+      this.#anchors.add(unit.name);return `<span id="${bookmarkIdPrefix}${a(unit.name)}">${inner}</span>`;
+    }).join("");
+  }
+  #stacked(nodes:readonly Node[]):string{
     // V6 General HTML: equal adjacent inline stacks are one element around their runs (Rust `inline`).
-    if(!hasHtmlInline(nodes))return this.#comments(nodes);
+    if(!hasHtmlInline(nodes))return this.#commented(nodes);
     let out="",index=0;
     while(index<nodes.length){
       const stack=stackAt(nodes[index]!),group:Node[]=[];
@@ -85,7 +98,7 @@ export class HtmlExport {
         }else group.push(node);
         index++;
       }
-      const inner=this.#comments(group);
+      const inner=this.#commented(group);
       if(stack===undefined){out+=inner;continue;}
       const kept=this.#keptStack(stack);
       out+=kept===""?inner:kept+inner+htmlStackClose(kept);
@@ -98,7 +111,7 @@ export class HtmlExport {
     const tags=stack.match(/<[^>]*>/gu)??[];
     return tags.filter(tag=>{const name=/^<([a-z0-9-]+)/u.exec(tag)![1]!;if(this.#keepsElement(name))return true;this.b.loss("html-feature");return false;}).join("");
   }
-  #comments(nodes:readonly Node[]):string{
+  #commented(nodes:readonly Node[]):string{
     // Rich V6 inline HTML comments: each comment's anchor run, with the comment before or after it.
     if(hasHtmlCommentAnchors(nodes))return htmlCommentUnits(nodes,()=>this.b.loss("removed-content")).map(unit=>{
       if(unit.kind==="nodes")return this.#richNotes(unit.nodes);
@@ -226,6 +239,10 @@ export class HtmlExport {
     if(["breditor-inline/text-color","breditor-inline/background-color"].includes(f.type)&&typeof rgb==="number"&&Number.isInteger(rgb)&&rgb>=0&&rgb<=0xffffff){const hex=rgb.toString(16).padStart(6,"0");return f.type==="breditor-inline/text-color"?`<span style="color:#${hex}">${value}</span>`:`<mark style="background-color:#${hex}${run.some(other=>other.type==="breditor-inline/text-color")?"":";color:inherit"}">${value}</mark>`;}
     if(f.type==="breditor-inline/text-size"&&typeof pixels==="number"&&Number.isInteger(pixels)&&pixels>=8&&pixels<=96)return `<span style="font-size:${pixels}px">${value}</span>`;
     if(f.type==="breditor-inline/font-family"&&typeof family==="number"&&Number.isInteger(family)&&family>=1&&family<=4)return `<span style="font-family:${(this.email?emailFamilies:families)[family]}">${value}</span>`;
+    // A host converter for an extension mark (docs/EXTENSION_SDK.md): `<span class data-…>`; a literal outside its
+    // contract, or a mark without a converter, stays the documented `unsupported-style` loss.
+    const mark=extensionMarksOf(this.options).byFormat.get(f.type);
+    if(mark){const attributes=extensionMarkAttributes(mark,f);if(attributes)return `<span class="${a(mark.className)}"${attributes.map(([name,raw])=>` ${name}="${a(raw)}"`).join("")}>${value}</span>`;}
     this.b.loss("unsupported-style");return value;
   }
   /** V4 bookmark: `id="bm-<name>"` from an admitted name only. */
@@ -370,6 +387,10 @@ export class HtmlExport {
     const integer=(name:string,min:number,max:number):number|undefined=>{const value=property(node,name);return typeof value==="number"&&Number.isSafeInteger(value)&&value>=min&&value<=max?value:undefined;};
     const kind=string("embed-kind")??fail("native-admission"),title=string("title");
     let attributes=` data-breditor-embed="${a(kind)}"${title!==undefined?` title="${a(title)}"`:""}`;
+    // Placement: the built-in alignment and the host style token, re-checked here (Rust `embed`).
+    const align=string("align"),style=string("style");
+    if(align!==undefined){if(!embedAlignments.includes(align))fail("native-admission");attributes+=` data-breditor-embed-align="${align}"`;}
+    if(style!==undefined){if(!embedStyleTokenAdmitted(style))fail("native-admission");attributes+=` data-breditor-embed-style="${style}"`;}
     const width=integer("width",1,4096),height=integer("height",1,4096),size=width!==undefined&&height!==undefined?{width,height}:undefined;
     if(kind==="video"&&string("provider")!==undefined){
       const provider=string("provider")!,media=string("provider-media")??fail("native-admission"),id=string("provider-id")??fail("native-admission");
@@ -403,8 +424,8 @@ export class HtmlExport {
       const source=string("source")??fail("native-admission");
       return `<pre${attributes}><code class="language-${kind==="math"?"latex":"mermaid"}">${t(source)}</code></pre>`;
     }
-    // The native owner admitted the snippet in the canonical sanitized subset.
-    if(kind==="html")return `<div${attributes}>${string("source")??fail("native-admission")}</div>`;
+    // The native owner admitted the snippet in the canonical sanitized subset; check it again before writing it.
+    if(kind==="html"){const source=string("source");if(source===undefined||!embedHtmlAdmitted(source))fail("native-admission");return `<div${attributes}>${source}</div>`;}
     return fail("native-admission");
   }
   #image(node:Element,depth:number):string {

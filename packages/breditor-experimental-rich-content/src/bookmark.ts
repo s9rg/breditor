@@ -49,8 +49,26 @@ export function internalLinkAttributes(name:string,resolved:boolean):readonly Ri
 /** Every bookmark name of one admitted tree, in document order. */
 export function bookmarkNames(root:ElementNode):readonly string[]{
  const names:string[]=[];
- const visit=(node:AstNode):void=>{if(node.kind!=="element")return;const name=bookmarkOf(node);if(name!==undefined)names.push(name);for(const child of node.children)visit(child);};
+ const visit=(node:AstNode):void=>{
+  if(node.kind!=="element"){const anchor=anchorOf(node.formats);if(anchor!==undefined&&!names.includes(anchor))names.push(anchor);return;}
+  const name=bookmarkOf(node);if(name!==undefined)names.push(name);for(const child of node.children)visit(child);
+ };
  visit(root);return names;
+}
+/** Rich V6 inline bookmark anchor format (Rust `bookmark.rs`, slice 8) and its name property. */
+export const richBookmarkAnchorFormat="breditor/bookmark-anchor";
+export const richBookmarkAnchorNameProperty="breditor/name";
+/** The admitted inline anchor name a run carries, if any. */
+export function anchorOf(formats:readonly {readonly type:string;readonly properties:Readonly<Record<string,unknown>>}[]):string|undefined{
+ const name=formats.find(format=>format.type===richBookmarkAnchorFormat)?.properties[richBookmarkAnchorNameProperty];
+ return isBookmarkName(name)?name:undefined;
+}
+export type RichBookmarkAnchorIntent={name:string|null};
+/** Snapshot primitive `setBookmarkAnchor` intent before JSON; Rust decides admission. */
+export function encodeBookmarkAnchorIntent(input:unknown):RichBookmarkAnchorIntent{
+ const record=plain(input,["name"],"Bookmark anchor"),name=record["name"];
+ if(name!==null&&typeof name!=="string")throw new TypeError("Bookmark anchor name must be a primitive string or null");
+ return {name};
 }
 /** Optional host CSS: dangling internal links are visibly marked. */
 export const richBookmarkStyles=`[data-breditor-rich] a[data-rich-link-broken]{text-decoration:underline wavy #b3261e;cursor:not-allowed}`;
@@ -58,6 +76,8 @@ export const richBookmarkStyles=`[data-breditor-rich] a[data-rich-link-broken]{t
 /** Inventory read from `bookmarkIndexJson()` (document order). */
 export interface RichBookmarkIndex {
  readonly bookmarks:readonly {readonly name:string;readonly block:string}[];
+ /** Rich V6 inline anchor names (present only when the document has any). */
+ readonly inline?:readonly string[];
  readonly links:readonly {readonly block:string;readonly target:string}[];
  readonly brokenLinks:readonly {readonly block:string;readonly target:string}[];
 }

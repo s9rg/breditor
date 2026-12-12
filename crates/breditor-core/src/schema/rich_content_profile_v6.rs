@@ -18,6 +18,9 @@
 //! atomic, content-free `breditor/embed` (persisted type revision 1) whose closed kind and
 //! canonical data are checked by validation.
 //!
+//! Slice 8 (inline bookmarks): the native `breditor/bookmark-anchor` inline format with one
+//! required `breditor/name` in the V4 bookmark grammar; a name is a block bookmark or an
+//! inline anchor, never both (checked by validation).
 //! Slice 15 (custom block kinds): wherever an embed is admitted, an atomic, content-free
 //! `breditor/custom-block` (persisted type revision 1) whose opaque kind, revision, canonical
 //! attributes and fallback are checked by validation.
@@ -151,6 +154,7 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
     spec.inline_formats.push(note_reference_format());
     spec.inline_formats.push(inline_math_format());
     spec.inline_formats.push(editable_range_format());
+    spec.inline_formats.push(bookmark_anchor_format());
     spec
 }
 
@@ -297,6 +301,32 @@ fn html_inline_format() -> InlineFormatSpec {
                     .unwrap_or_else(|_| unreachable!("2048 fits")),
             )
             .unwrap_or_else(|_| unreachable!("trusted stack bounds")),
+        )],
+    );
+    InlineFormatSpec {
+        kind,
+        owner: DeclarationOwner::Breditor,
+        revision: PersistedTypeRevision::one(),
+        property_contract: Some(contract),
+    }
+}
+
+/// V6 slice 8: one required bookmark name (the V4 bookmark grammar, checked by validation).
+fn bookmark_anchor_format() -> InlineFormatSpec {
+    use crate::rich_content::bookmark;
+    let kind = QualifiedName::from_known_static(bookmark::RICH_BOOKMARK_ANCHOR_FORMAT);
+    let value_type = InlineFormatPropertyTypeV1::try_string(
+        1,
+        u32::try_from(bookmark::RICH_BOOKMARK_NAME_MAX_BYTES)
+            .unwrap_or_else(|_| unreachable!("trusted bookmark name bound")),
+    )
+    .unwrap_or_else(|_| unreachable!("trusted bookmark name bounds"));
+    let contract = InlineFormatPropertyContractV1::new_core(
+        kind.clone(),
+        vec![InlineFormatPropertySpecV1::new(
+            QualifiedName::from_known_static(bookmark::RICH_BOOKMARK_ANCHOR_NAME_PROPERTY),
+            PropertyPresenceV1::Required,
+            value_type,
         )],
     );
     InlineFormatSpec {

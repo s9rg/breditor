@@ -17,6 +17,12 @@
 //! links exactly ([`RichBookmarkIndex::broken_links`]) and renderers mark them.
 //! Renaming through [`crate::rich_content::actions::SetBookmark::rename`] rewrites
 //! every referencing link in the same history group, so a rename never breaks a link.
+//!
+//! **Inline anchors (rich V6 slice 8).** The inline format `breditor/bookmark-anchor`
+//! with a required `breditor/name` marks characters inside a text block as a bookmark.
+//! A name is either a block bookmark or an inline anchor, never both. One anchor name
+//! may mark several stretches (splitting a block or a run keeps every piece valid);
+//! the first stretch in document order is the target, and a rename rewrites them all.
 use super::{BlockId, RichDocument};
 use crate::{
     document::{ElementNode, Format, NodeRef, PropertyMap, PropertyValue},
@@ -30,6 +36,11 @@ pub(crate) const BOOKMARK: &str = "bookmark";
 pub const RICH_BOOKMARK_NAME_MAX_BYTES: usize = 64;
 /// Prefix of an internal link target: `#` + bookmark name.
 pub const RICH_INTERNAL_LINK_PREFIX: char = '#';
+
+/// Rich V6 inline bookmark anchor format (`docs/RICH_LANGUAGE_V6.md` slice 8).
+pub const RICH_BOOKMARK_ANCHOR_FORMAT: &str = "breditor/bookmark-anchor";
+/// Required name property of an inline bookmark anchor (the bookmark-name grammar).
+pub const RICH_BOOKMARK_ANCHOR_NAME_PROPERTY: &str = "breditor/name";
 
 const LINK_FORMAT: &str = "breditor-inline/link";
 const LINK_HREF: &str = "breditor-inline/href";
@@ -129,6 +140,62 @@ pub(crate) fn is_link(format: &Format) -> bool {
     format.kind().as_str() == LINK_FORMAT
 }
 
+/// Whether `format` is a V6 inline bookmark anchor.
+pub(crate) fn is_anchor(format: &Format) -> bool {
+    format.kind().as_str() == RICH_BOOKMARK_ANCHOR_FORMAT
+}
+
+/// The name an inline anchor literal carries (validated by admission).
+pub(crate) fn anchor_name(format: &Format) -> Option<&str> {
+    if !is_anchor(format) {
+        return None;
+    }
+    format
+        .properties()
+        .get(&QualifiedName::from_known_static(RICH_BOOKMARK_ANCHOR_NAME_PROPERTY))?
+        .as_string()
+}
+
+/// The inline anchor name of one run's formats, if any.
+pub(crate) fn anchor_of(formats: &crate::document::FormatSet) -> Option<&str> {
+    formats.iter().find_map(anchor_name)
+}
+
+/// V6 value law of one anchor literal: its name is in the bookmark-name grammar.
+pub(crate) fn validate_anchor(format: &Format) -> Result<(), &'static str> {
+    match anchor_name(format) {
+        _ if !is_anchor(format) => Ok(()),
+        Some(name) if is_valid_name(name) => Ok(()),
+        _ => Err("invalid bookmark anchor name"),
+    }
+}
+
+/// The distinct inline anchor names of one text block, in order.
+pub(crate) fn block_anchors(element: &ElementNode) -> Vec<&str> {
+    let mut names: Vec<&str> = Vec::new();
+    for child in element.children() {
+        if let Some(name) = child.as_text().and_then(|text| anchor_of(text.formats()))
+            && !names.contains(&name)
+        {
+            names.push(name);
+        }
+    }
+    names
+}
+
+/// `format` renamed from `from` to `to` when it is the anchor `from`.
+fn rename_anchor(format: &Format, from: &str, to: &RichBookmarkName) -> Option<Format> {
+    if anchor_name(format) != Some(from) {
+        return None;
+    }
+    let properties = PropertyMap::try_from_sorted(vec![(
+        QualifiedName::from_known_static(RICH_BOOKMARK_ANCHOR_NAME_PROPERTY),
+        PropertyValue::from_string(to.as_str()),
+    )])
+    .ok()?;
+    Some(Format::new(format.kind().clone(), properties))
+}
+
 /// The internal target name of a standard link format, if its href starts with `#`.
 /// `Some(Err(()))` marks a `#` target outside the grammar.
 pub(crate) fn link_fragment(format: &Format) -> Option<Result<&str, ()>> {
@@ -186,6 +253,7 @@ pub(crate) fn retarget_link(format: &Format, from: &str, to: &RichBookmarkName) 
 pub struct RichBookmarkEntry {
     name: RichBookmarkName,
     block: BlockId,
+    inline: bool,
 }
 
 impl RichBookmarkEntry {
@@ -194,10 +262,16 @@ impl RichBookmarkEntry {
     pub const fn name(&self) -> &RichBookmarkName {
         &self.name
     }
-    /// Stable identity of the block carrying it.
+    /// Stable identity of the block carrying it (for an inline anchor, the text block
+    /// holding its first stretch).
     #[must_use]
     pub const fn block(&self) -> &BlockId {
         &self.block
+    }
+    /// Whether this is a V6 inline anchor rather than a block bookmark.
+    #[must_use]
+    pub const fn is_inline(&self) -> bool {
+        self.inline
     }
 }
 
@@ -262,6 +336,11 @@ impl RichBookmarkIndex {
     pub fn links(&self) -> &[RichInternalLink] {
         &self.links
     }
+    /// The entry named `name`, if any (block bookmark or inline anchor).
+    #[must_use]
+    pub fn entry(&self, name: &str) -> Option<&RichBookmarkEntry> {
+        self.bookmarks.iter().find(|entry| entry.name.as_str() == name)
+    }
     /// Block carrying `name`, if any.
     #[must_use]
     pub fn block_of(&self, name: &str) -> Option<&BlockId> {
@@ -283,7 +362,16 @@ fn visit(node: &NodeRef, index: &mut RichBookmarkIndex) {
     if let Some(name) = name_of(element)
         && let (Ok(name), Some(block)) = (RichBookmarkName::try_new(name), block_id(element))
     {
-        index.bookmarks.push(RichBookmarkEntry { name, block });
+        index.bookmarks.push(RichBookmarkEntry { name, block, inline: false });
+    }
+    // V6 inline anchors: the first stretch of each name in document order is its entry.
+    for name in block_anchors(element) {
+        if index.bookmarks.iter().any(|entry| entry.name.as_str() == name) {
+            continue;
+        }
+        if let (Ok(name), Some(block)) = (RichBookmarkName::try_new(name), block_id(element)) {
+            index.bookmarks.push(RichBookmarkEntry { name, block, inline: true });
+        }
     }
     let mut previous: Option<&Format> = None;
     for child in element.children() {
@@ -307,7 +395,8 @@ fn visit(node: &NodeRef, index: &mut RichBookmarkIndex) {
     }
 }
 
-/// `node` with every internal link `#from` retargeted to `#to`; `None` when unchanged.
+/// `node` with every internal link `#from` retargeted to `#to` and every inline anchor
+/// `from` renamed to `to`; `None` when unchanged.
 pub(crate) fn retarget_block(node: &NodeRef, from: &str, to: &RichBookmarkName) -> Option<NodeRef> {
     let element = node.as_element()?;
     let mut changed = false;
@@ -316,14 +405,17 @@ pub(crate) fn retarget_block(node: &NodeRef, from: &str, to: &RichBookmarkName) 
         .iter()
         .map(|child| {
             let Some(text) = child.as_text() else { return Some(child.clone()) };
-            if !text.formats().iter().any(|format| retarget_link(format, from, to).is_some()) {
+            let renamed = |format: &Format| {
+                retarget_link(format, from, to).or_else(|| rename_anchor(format, from, to))
+            };
+            if !text.formats().iter().any(|format| renamed(format).is_some()) {
                 return Some(child.clone());
             }
             changed = true;
             let formats = crate::document::FormatSet::try_from_formats(
                 text.formats()
                     .iter()
-                    .map(|format| retarget_link(format, from, to).unwrap_or_else(|| format.clone()))
+                    .map(|format| renamed(format).unwrap_or_else(|| format.clone()))
                     .collect(),
             )
             .ok()?;
@@ -338,7 +430,8 @@ pub(crate) fn retarget_block(node: &NodeRef, from: &str, to: &RichBookmarkName) 
     Some(NodeRef::element(element.try_with_children(children).ok()?))
 }
 
-/// Text blocks (in document order) holding at least one internal link to `from`.
+/// Text blocks (in document order) holding at least one internal link to `from` or a
+/// stretch of the inline anchor `from`.
 pub(crate) fn referencing_blocks(document: &RichDocument, from: &str) -> Vec<BlockId> {
     let mut blocks = Vec::new();
     for link in RichBookmarkIndex::scan(document).links {
@@ -346,7 +439,21 @@ pub(crate) fn referencing_blocks(document: &RichDocument, from: &str) -> Vec<Blo
             blocks.push(link.block);
         }
     }
+    anchor_blocks(document.document().root(), from, &mut blocks);
     blocks
+}
+
+fn anchor_blocks(node: &NodeRef, name: &str, blocks: &mut Vec<BlockId>) {
+    let Some(element) = node.as_element() else { return };
+    if block_anchors(element).contains(&name)
+        && let Some(block) = block_id(element)
+        && !blocks.contains(&block)
+    {
+        blocks.push(block);
+    }
+    for child in element.children() {
+        anchor_blocks(child, name, blocks);
+    }
 }
 
 impl RichDocument {

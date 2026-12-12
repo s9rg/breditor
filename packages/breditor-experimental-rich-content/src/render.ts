@@ -18,7 +18,7 @@ import {createNoteMarker,createNotesElement,noteReferenceOf,richNoteNumbering,ri
 import {applyLiveHtmlAttributes,createHtmlBlockElement,htmlAttributesOf,htmlBlockName,htmlInlineStack,richHtmlBlockKind,wrapHtmlInline} from "./general_html.js";
 import {createEmbedElement,groupInlineMathRuns,renderInlineMathIsland,embedFields,requireRichEmbedHost,richEmbedClass,richEmbedKind,type RichEmbedHost} from "./embed.js";
 import {createCustomBlockElement,richCustomBlockClass,richCustomBlockKind} from "./custom_block.js";
-import {bookmarkAttributes,bookmarkNames,bookmarkOf,internalLinkAttributes,internalLinkOf} from "./bookmark.js";
+import {anchorOf,bookmarkAttributes,bookmarkNames,bookmarkOf,internalLinkAttributes,internalLinkOf,richBookmarkAnchorFormat} from "./bookmark.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {richTaskCheckLabel} from "./task_check_label.js";
 import {isLongPlainAsciiToken,longTokenAttribute} from "./plain_text_render.js";
@@ -195,6 +195,8 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
  // The chrome catalog, resolved at most once per render (`renderUi` resolves afresh when `options.ui` is undefined).
  let chromeUi:RichUiLocale|undefined;const chrome=():RichUiLocale=>chromeUi??=renderUi(options);
  const bookmarks=options.bookmarks===true?new Set(bookmarkNames(value.root)):undefined;
+ // V6 inline anchor names already rendered (only a name's first stretch carries its id).
+ const anchored=new Set<string>();
  // The host option numbers every chain; otherwise only chains that store rich V6 legal numbering.
  // Walk the tree only when it can produce markers.
  const storedLegal=options.legalListNumbering!==true&&[...value.nodes.values()].some(node=>node.type==="breditor/ordered-list"&&property(node,"list-legal")===true);
@@ -268,7 +270,10 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
     const stack=htmlInlineStack(node.formats);if(stack!==undefined)result=wrapHtmlInline(document,result,stack);
     // V6 inline HTML comment: an inert span on the anchor (outermost); its data is never rendered.
     if(hasHtmlCommentAnchor(node.formats))result=wrapHtmlCommentAnchor(document,result);
-   }else for(const format of node.formats.filter(format=>format.type!==richEditableRangeFormat)){const tag=options.inlineTag?.(format)??(format.type==="breditor/strong"?"strong":"span");if(!["span","strong","em","code"].includes(tag))throw new TypeError("Unsupported legacy inline tag");const wrapper=document.createElement(tag);wrapper.dataset["richFormat"]=format.type;wrapper.append(result);result=wrapper;}
+   }else for(const format of node.formats.filter(format=>format.type!==richEditableRangeFormat&&format.type!==richBookmarkAnchorFormat)){const tag=options.inlineTag?.(format)??(format.type==="breditor/strong"?"strong":"span");if(!["span","strong","em","code"].includes(tag))throw new TypeError("Unsupported legacy inline tag");const wrapper=document.createElement(tag);wrapper.dataset["richFormat"]=format.type;wrapper.append(result);result=wrapper;}
+   // A rich V6 inline bookmark anchor: a structural span; the name's first stretch carries the anchor id.
+   const anchorName=anchorOf(node.formats);
+   if(anchorName!==undefined){const span=document.createElement("span");span.dataset["richBookmarkAnchor"]=anchorName;if(bookmarks&&!anchored.has(anchorName)){anchored.add(anchorName);for(const attribute of bookmarkAttributes(anchorName))span.setAttribute(attribute.name,attribute.value);}span.append(result);result=span;}
    // A rich V6 inline editable exception: a structural span (no recipe) that restricted styles outline.
    const range=node.formats.find(format=>format.type===richEditableRangeFormat);
    if(range){const span=document.createElement("span");span.className="breditor-editable-range";span.dataset["richEditableRange"]=String(range.properties[richEditableRangeIdProperty]??"");span.append(result);result=span;}

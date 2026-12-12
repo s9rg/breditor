@@ -844,6 +844,8 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  supportsMentionKinds():boolean{return this.richLanguageVersion()===6&&this.supportsMentions()&&this.#live().mention_kind_version?.()==="1";}
  /** Rich V6 document title (`set_document_title`; typing through `insert_text` / `delete_text`). */
  /** Rich V6 inline editable exceptions (`breditor/editable-range`, restricted policy `ranges`). */
+ /** Rich V6 inline bookmarks (`breditor/bookmark-anchor`; rename rewrites every stretch). */
+ supportsInlineBookmarks():boolean{return this.richLanguageVersion()===6&&this.#live().inline_bookmark_version?.()==="1";}
  supportsEditableRanges():boolean{return this.richLanguageVersion()===6&&this.#live().editable_range_version?.()==="1";}
  /** Rich V6 skip-level list items (`indent_list_items` with `skip_item`). */
  supportsSkipItems():boolean{return this.richLanguageVersion()===6&&this.#live().skip_item_version?.()==="1";}
@@ -854,6 +856,8 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
   const root=(JSON.parse(this.documentJson()) as {root:{children:{type?:string;children?:{text?:string}[]}[]}}).root,first=root.children[0];
   return first?.type==="breditor/document-title"?(first.children??[]).map(run=>run.text??"").join(""):null;
  }
+ /** The owner schema's typed inline catalog (`breditor/inline-format-catalog`), e.g. for interchange `extensionMarks`. */
+ inlineCatalogJson():string{const raw=this.#live();if(typeof raw.inline_catalog_json!=="function")throw new SharedEditorError("inline_catalog_unavailable","Use a native owner that reports its inline catalog");return raw.inline_catalog_json();}
  /** The owner's schema includes the opt-in ruby V1 extension (`breditor-ruby/ruby`), the same rule as local owners;
   * interchange then maps `<ruby>`. Owners without the additive catalog read report false. */
  supportsRubyAnnotations():boolean{const raw=this.#live();if(this.#ruby===undefined){try{this.#ruby=typeof raw.inline_catalog_json==="function"&&((JSON.parse(raw.inline_catalog_json()) as {formats?:unknown[]}).formats??[]).some(format=>isRichRubyDeclaration(format as never));}catch{this.#ruby=false;}}return this.#ruby;}

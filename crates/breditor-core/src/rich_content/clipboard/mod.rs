@@ -64,7 +64,8 @@ impl RichClipboardFragment {
         kind: RichClipboardKind,
         nodes: Vec<NodeRef>,
     ) -> Result<Self, RichClipboardError> {
-        // A V6 editable range is a permission anchor, not content: copies never carry it.
+        // A V6 editable range (a permission anchor) and a V6 inline bookmark anchor (a
+        // document-unique name) are not content: copies never carry them.
         let root = super::drafts::element(
             "document",
             vec![("document-id", PropertyValue::from_string("breditor-clipboard"))],

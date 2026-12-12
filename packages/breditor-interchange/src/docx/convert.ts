@@ -16,7 +16,7 @@ import {mentionUnits,mentionFormat} from "../mention.js";
 import {rubyAnnotationOf,rubyFormat} from "../ruby.js";
 import {footnoteFormat,footnoteOf,type Footnote} from "../footnote.js";
 import {noteReferenceFormat,notesKind,referenceOf,RichNotes,sameReference,storedNotes,type NoteReference} from "../notes.js";
-import {bookmarkProperty,internalLinkOf,isBookmarkName} from "../bookmark.js";
+import {anchorNameOf,bookmarkAnchorFormat,bookmarkProperty,internalLinkOf,isBookmarkName} from "../bookmark.js";
 import {sniffImage,type SniffedImage} from "./image.js";
 import {embedFallbackText} from "../embed.js";
 import {relType,type AbstractKind,type NumAbstract,type NumInstance} from "./parts.js";
@@ -315,6 +315,21 @@ export class DocxWriter {
       piece.formats=piece.formats.filter(f=>f.type!==noteReferenceFormat);return referenceOf(literal);
     });
     const next=(i:number)=>{for(let j=i+1;j<pieces.length;j++){if(!pieces[j]!.text&&!pieces[j]!.pageBreak)continue;return j;}return undefined;};
+    // V6 inline bookmark: the anchor leaves the run formats; its first stretch is wrapped in
+    // `w:bookmarkStart`/`w:bookmarkEnd` (later stretches keep their text only).
+    const anchors=pieces.map(piece=>{
+      const name=anchorNameOf(piece.formats);if(name===undefined)return undefined;
+      piece.formats=piece.formats.filter(f=>f.type!==bookmarkAnchorFormat);return name;
+    });
+    const anchorOpen=new Map<number,string>(),anchorClose=new Map<number,number>();
+    for(let i=0;i<pieces.length;i++){
+      const name=anchors[i];if(name===undefined||pieces[i]!.pageBreak||(i>0&&anchors[i-1]===name&&!pieces[i-1]!.pageBreak))continue;
+      if(this.#writtenBookmarks.has(name))continue;
+      this.#writtenBookmarks.add(name);if(name.length>40||name.includes("-"))this.losses.add("style-approximation");
+      let end=i;while(end+1<pieces.length&&anchors[end+1]===name&&!pieces[end+1]!.pageBreak)end++;
+      const id=this.#bookmarkId++;anchorOpen.set(i,`<w:bookmarkStart w:id="${id}" w:name="${escAttr(name)}"/>`);anchorClose.set(end,id);
+    }
+    const opened=(i:number):string=>anchorOpen.get(i)??"",closed=(i:number):string=>{const id=anchorClose.get(i);return id===undefined?"":`<w:bookmarkEnd w:id="${id}"/>`;};
     const reference=(i:number):string=>{
       let out="";const note=notes[i],j=next(i);
       if(note){const after=j===undefined?undefined:notes[j];if(!(after&&after.id===note.id&&after.text===note.text))out+=this.#footnoteReference(note);}
@@ -333,7 +348,7 @@ export class DocxWriter {
       let last=index;if(annotation!==undefined)while(last+1<pieces.length&&ruby[last+1]===annotation&&!pieces[last+1]!.pageBreak&&linkKey(pieces[last+1]!)===linkKey(piece))last++;
       const runs=(linked:boolean)=>{
         let base="",references="";
-        for(let j=index;j<=last;j++){const p=pieces[j]!;if(!p.text)continue;base+=`<w:r>${this.#rPr(p.formats,linked)}${this.#runContent(p.text)}</w:r>`;const marker=reference(j);if(annotation===undefined)base+=marker;else references+=marker;}
+        for(let j=index;j<=last;j++){const p=pieces[j]!;base+=opened(j);if(p.text)base+=`<w:r>${this.#rPr(p.formats,linked)}${this.#runContent(p.text)}</w:r>`;const marker=reference(j)+closed(j);if(annotation===undefined)base+=marker;else references+=marker;}
         if(annotation===undefined)return base;
         const tag=piece.formats.find(f=>f.type==="breditor/text-language")?.properties["breditor/language-tag"],lid=isCanonicalLanguageTagV1(tag)?tag:"ja-JP";
         return `<w:r><w:ruby><w:rubyPr><w:rubyAlign w:val="distributeSpace"/><w:hps w:val="10"/><w:hpsRaise w:val="20"/><w:hpsBaseText w:val="21"/><w:lid w:val="${escAttr(lid)}"/></w:rubyPr><w:rt><w:r><w:rPr><w:sz w:val="10"/><w:szCs w:val="10"/></w:rPr>${this.#runContent(annotation)}</w:r></w:rt><w:rubyBase>${base}</w:rubyBase></w:ruby></w:r>`+references;
@@ -673,7 +688,7 @@ export class DocxWriter {
     return this.#withContents(/<\/w:p>(<w:bookmarkEnd w:id="\d+"\/>)$/.test(xml)?xml:`${xml}<w:p/>`);
   }
   #rootBlocks(root:JsonElement):string {
-    const collect=(node:JsonNode,depth:number):void=>{if(depth>docxLimits.depth||node.kind!=="element")return;const name=node.properties[bookmarkProperty];if(isBookmarkName(name))this.#bookmarks.add(name);for(const child of node.children)collect(child,depth+1);};
+    const collect=(node:JsonNode,depth:number):void=>{if(depth>docxLimits.depth)return;if(node.kind!=="element"){const anchor=anchorNameOf(node.formats);if(anchor!==undefined)this.#bookmarks.add(anchor);return;}const name=node.properties[bookmarkProperty];if(isBookmarkName(name))this.#bookmarks.add(name);for(const child of node.children)collect(child,depth+1);};
     collect(root,0);
     // Rich note bodies of this root are written while its notes are current.
     this.#root=root.children;this.#richNotes=RichNotes.of(root.children as never);

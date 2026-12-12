@@ -52,6 +52,8 @@ export interface InterchangeOwner {
   supportsDocumentTitle?():boolean;
   /** Rich V6 skip-level list items: an `<li>` holding only a nested list imports as a skip item. */
   supportsSkipItems?():boolean;
+  /** Rich V6 inline bookmarks: `<span id="bm-name">` inside a block imports as a `breditor/bookmark-anchor`. */
+  supportsInlineBookmarks?():boolean;
   /** Rich V4 owners admit one trailing table caption paragraph. Absent or false keeps the
    * original conversion: `<caption>` content becomes ordinary flow before the table (`block-structure`). */
   supportsTableCaptions?():boolean;
@@ -75,6 +77,9 @@ export interface InterchangeOwner {
    * canonical `mailto:`, `tel:` and `sms:` links in addition to http(s); absent or `1` keeps the
    * original `safeLinkV1` conversion (contact links report `unsafe-link`). See docs/LINK_URL_POLICY.md. */
   linkPolicyVersion?():number;
+  /** The owner's typed inline catalog (`breditor/inline-format-catalog`). Required only for
+   * `InterchangeOptions.extensionMarks`, which are checked against it when the adapter is created. */
+  inlineCatalogJson?():string;
 }
 export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"media-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"table-cell-style"|"list-numbering"|"markdown-feature"|"html-comment"|"html-feature"|"note-dangling"|"note-unreferenced"|TruncatingLimitLossCode;
 /**
@@ -130,6 +135,11 @@ export interface InterchangeOptions {
    * `importHtml` and `importMarkdown`. An unknown name or a value that is not an integer from 1 to
    * the maximum throws when the adapter is created. */
   readonly htmlImportLimits?:HtmlImportLimitOptions;
+  /** HTML converters for extension inline formats (docs/EXTENSION_SDK.md, "HTML converters for extension marks"):
+   * each maps one format of the owner's inline catalog to `<span class>` with one `data-*` attribute per typed
+   * property. HTML export writes that span (no `unsupported-style` loss) and HTML import turns it back into the mark
+   * when every value fits the declared contract. An invalid list throws `TypeError` when the adapter is created. */
+  readonly extensionMarks?:readonly RichExtensionMarkConverter[];
 }
 /** Explicit host target policy; native kind/shape admission still decides whether it is valid. */
 export interface InterchangeImportOptions {
@@ -180,4 +190,16 @@ export interface InterchangeValuePolicy {
   admit(kind:InterchangeValueKind,value:number):Readonly<{kind:"kept"|"adjusted";value:number}>|Readonly<{kind:"rejected"}>;
   matchFontFamily(names:readonly string[]):Readonly<{preset:"system"|"sans"|"serif"|"mono";first:boolean}>|null;
   colorSyntaxes(channel:"text"|"background"):readonly InterchangeColorSyntax[];
+}
+/** One extension mark's HTML form: `<span class="className" data-…>` around the marked text. */
+export interface RichExtensionMarkConverter {
+  /** The extension inline format kind, as the owner's inline catalog lists it (never a first-party `breditor…`
+   * namespace: those have their own conversion). */
+  readonly format:string;
+  /** The class token that identifies the mark on import and is written on export: `[a-z][a-z0-9-]{0,63}`, not
+   * starting with `breditor`, unique among the converters. */
+  readonly className:string;
+  /** Property name → `data-*` attribute name (`data-[a-z][a-z0-9-]{0,58}`, not `data-breditor-…`). Every property of
+   * the format's contract must be mapped, and nothing else. */
+  readonly attributes?:Readonly<Record<string,string>>;
 }

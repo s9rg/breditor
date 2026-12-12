@@ -92,3 +92,23 @@ describe("rich V6 embeds: Markdown, DOCX and ODT",()=>{
   expect(content).toContain("Map (https://maps.example/embed)");
  });
 });
+
+describe("rich V6 embeds: placement through HTML",()=>{
+ it("round-trips an alignment and a style token, and drops and reports any other value",()=>{
+  const placed=JSON.stringify({kind:"flow",document:{root:doc([embed("m",{"embed-kind":"math",source:"x",align:"center",style:"callout"})])}});
+  const html=createRichInterchange(owner(true)).exportHtml(placed);
+  if(!html.ok)throw Error(html.error);
+  expect(html.value).toContain('<pre data-breditor-embed="math" data-breditor-embed-align="center" data-breditor-embed-style="callout"><code');
+  expect(fields(rootOf(createRichInterchange(owner(true)).importHtml(html.value)))).toEqual([{"embed-kind":"math",source:"x",align:"center",style:"callout"}]);
+  const hostile=createRichInterchange(owner(true)).importHtml('<pre data-breditor-embed="math" data-breditor-embed-align="left" data-breditor-embed-style="url(https://evil.example/)"><code>x</code></pre>');
+  expect(fields(rootOf(hostile))).toEqual([{"embed-kind":"math",source:"x"}]);
+  expect(codes(hostile as never)["unsupported-attribute"]).toBe(2);
+ });
+ it("re-checks stored placement on export",()=>{
+  for(const bad of [{align:"left"},{style:"Bad Token"}]){
+   const forged=JSON.stringify({kind:"flow",document:{root:doc([embed("m",{"embed-kind":"math",source:"x",...bad})])}});
+   const result=createRichInterchange(owner(true)).exportHtml(forged);
+   expect(result.ok,JSON.stringify(bad)).toBe(false);
+  }
+ });
+});

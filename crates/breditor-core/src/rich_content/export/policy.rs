@@ -98,6 +98,51 @@ pub(crate) fn internal_link(format: &Literal) -> Option<&str> {
 }
 
 /// `hasInternalLink`: any text run below `nodes` carries an internal link.
+/// Whether any text run below these nodes carries a V6 inline bookmark anchor.
+pub(crate) fn has_anchor(nodes: &[Node]) -> bool {
+    nodes.iter().any(|node| match node {
+        Node::Text(run) => run.formats.iter().any(|format| format.kind == ANCHOR_FORMAT),
+        Node::Element(element) => has_anchor(&element.children),
+    })
+}
+
+const ANCHOR_FORMAT: &str = crate::rich_content::RICH_BOOKMARK_ANCHOR_FORMAT;
+
+/// One stretch of inline nodes: ordinary nodes, or consecutive runs carrying one anchor
+/// name (the anchor literal removed from each run).
+pub(crate) enum AnchorUnit {
+    Nodes(Vec<Node>),
+    Anchor { name: String, runs: Vec<Node> },
+}
+
+/// Split inline nodes into anchor stretches (the anchor literal never reaches a writer).
+pub(crate) fn anchor_units(nodes: &[Node]) -> Vec<AnchorUnit> {
+    let mut units: Vec<AnchorUnit> = Vec::new();
+    for node in nodes {
+        let anchor = node.as_run().and_then(|run| {
+            run.formats.iter().find(|format| format.kind == ANCHOR_FORMAT).map(|format| {
+                let name = format
+                    .property(crate::rich_content::RICH_BOOKMARK_ANCHOR_NAME_PROPERTY)
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
+                let mut run = run.clone();
+                run.formats.retain(|format| format.kind != ANCHOR_FORMAT);
+                (name, Node::Text(run))
+            })
+        });
+        match (anchor, units.last_mut()) {
+            (Some((name, run)), Some(AnchorUnit::Anchor { name: last, runs })) if *last == name => {
+                runs.push(run);
+            }
+            (Some((name, run)), _) => units.push(AnchorUnit::Anchor { name, runs: vec![run] }),
+            (None, Some(AnchorUnit::Nodes(nodes))) => nodes.push(node.clone()),
+            (None, _) => units.push(AnchorUnit::Nodes(vec![node.clone()])),
+        }
+    }
+    units
+}
+
 pub(crate) fn has_internal_link(nodes: &[Node]) -> bool {
     nodes.iter().any(|node| match node {
         Node::Text(run) => run.formats.iter().any(|format| internal_link(format).is_some()),

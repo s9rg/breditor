@@ -34,6 +34,11 @@ pub const RICH_EMBED_TITLE_BYTES: usize = 256;
 pub const RICH_EMBED_URL_BYTES: usize = 2048;
 /// Largest stored playback start, in seconds (99:59:59).
 pub const RICH_EMBED_MAX_START: i64 = 359_999;
+/// The built-in block alignments an embed may store in `align` (absent is the default flow
+/// placement).
+pub const RICH_EMBED_ALIGNMENTS: &[&str] = &["start", "center", "end", "full"];
+/// The maximum byte length of a host style token in `style`.
+pub const RICH_EMBED_STYLE_TOKEN_BYTES: usize = 32;
 
 /// The closed set of embed kinds.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -114,6 +119,8 @@ const PROPERTIES: &[&str] = &[
     "width",
     "height",
     "source",
+    "align",
+    "style",
 ];
 
 /// Whether `node` is an embed element.
@@ -218,11 +225,25 @@ fn size(node: &ElementNode) -> Result<(), RichEmbedError> {
     }
 }
 
-/// Only `allowed` (plus `embed-kind`, `title` and `block-id`) may be present.
+/// A host style token: an ASCII lowercase letter, then lowercase letters, digits and single
+/// inner hyphens, at most [`RICH_EMBED_STYLE_TOKEN_BYTES`]. The document stores only the token;
+/// which tokens exist, and what they look like, is the host's declared list.
+#[must_use]
+pub fn style_token_admitted(token: &str) -> bool {
+    token.len() <= RICH_EMBED_STYLE_TOKEN_BYTES
+        && token.starts_with(|c: char| c.is_ascii_lowercase())
+        && !token.ends_with('-')
+        && !token.contains("--")
+        && token.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// Only `allowed` (plus `embed-kind`, `title`, `align`, `style` and `block-id`) may be present.
 fn only(node: &ElementNode, allowed: &[&str]) -> Result<(), RichEmbedError> {
     for (name, _) in node.properties() {
         let local = name.local_name();
-        if !matches!(local, "block-id" | "embed-kind" | "title") && !allowed.contains(&local) {
+        if !matches!(local, "block-id" | "embed-kind" | "title" | "align" | "style")
+            && !allowed.contains(&local)
+        {
             return Err(RichEmbedError::Value);
         }
     }
@@ -236,7 +257,10 @@ pub(crate) fn check(node: &ElementNode) -> Result<RichEmbedKind, RichEmbedError>
     let kind = string(node, "embed-kind")?
         .and_then(RichEmbedKind::from_token)
         .ok_or(RichEmbedError::Value)?;
-    if string(node, "title")?.is_some_and(|title| !label(title, RICH_EMBED_TITLE_BYTES)) {
+    if string(node, "title")?.is_some_and(|title| !label(title, RICH_EMBED_TITLE_BYTES))
+        || string(node, "align")?.is_some_and(|align| !RICH_EMBED_ALIGNMENTS.contains(&align))
+        || string(node, "style")?.is_some_and(|token| !style_token_admitted(token))
+    {
         return Err(RichEmbedError::Value);
     }
     match kind {

@@ -1099,6 +1099,8 @@ impl<'a> ValidationState<'a> {
         #[cfg(feature = "experimental-rich-content")]
         self.validate_rich_editable_range(format, path, index);
         #[cfg(feature = "experimental-rich-content")]
+        self.validate_rich_bookmark_anchor(format, path, index);
+        #[cfg(feature = "experimental-rich-content")]
         self.validate_safe_inline_link_href(format, path, index);
         let property_contract = self.schema.format_property_contract(format.kind());
         if let Some(contract) = property_contract {
