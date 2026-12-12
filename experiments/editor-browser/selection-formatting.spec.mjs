@@ -1,6 +1,6 @@
 import {test,expect} from "@playwright/test";
-// Every load and reload starts the Wasm runtime in a fresh page. On a loaded runner a cold
-// Firefox page stayed "Starting" past the default 5 s; give startup an explicit budget.
+// Every load and reload starts the Wasm runtime in a fresh page. The same startup path in
+// general-range.spec.mjs stayed "Starting" past the default 5 s on a loaded runner.
 const startupMs=30_000;
 const ready=async(page,mode,extra="")=>{await page.goto(`/selection-formatting.html?mode=${mode}${extra}`);await expect(page.locator("#ready")).toHaveText("Ready",{timeout:startupMs});};
 const document=page=>page.evaluate(()=>window.coverage.a.view().documentJson);
