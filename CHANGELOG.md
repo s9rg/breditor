@@ -6,6 +6,14 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich V6 tables can be layout tables and can nest. A new **Table role**
+  control (and `setTableRole`) marks a table as a layout table in one Undo
+  step: it renders `role="presentation"`, has no header cells and is not
+  announced as a table region. Insert table now works inside a table cell, two
+  tables deep, locally and in shared V6 rooms. HTML, Markdown (as HTML), the
+  static renderer and DOCX (`w:tbl` inside `w:tc`) carry nested tables, and
+  HTML carries the layout role. Older languages keep refusing nested tables.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md#5-layout-and-nested-tables)
 - Rich V6 tables and cells can be styled with closed tokens: cell vertical
   alignment, fill (eight palette colours with light and dark values) and
   padding, and table caption position (above or below), border, background

@@ -53,6 +53,9 @@ export interface InterchangeOwner {
   supportsInlineBookmarks?():boolean;
   /** Rich V6 table and cell presentation tokens (`breditor/cell-*`, `breditor/table-*`, `breditor/caption-side`). */
   supportsTablePresentation?():boolean;
+  /** Rich V6 layout and nested tables: `breditor/table-role` and a table inside a table cell (two deep). Absent or
+   * false refuses nested HTML tables and flattens nested DOCX tables (`nested-table`). */
+  supportsLayoutTables?():boolean;
   /** Rich V4 owners admit one trailing table caption paragraph. Absent or false keeps the
    * original conversion: `<caption>` content becomes ordinary flow before the table (`block-structure`). */
   supportsTableCaptions?():boolean;

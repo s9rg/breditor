@@ -1,3 +1,4 @@
+import {tableNestingLimit} from "../layout_table.js";
 import {admitValue,matchFont,type InterchangeValueKind,type InterchangeValuePolicy} from "../value_policy.js";
 /**
  * WordprocessingML → native rich node records (the same neutral DTOs the HTML importer stages
@@ -39,7 +40,7 @@ export class ImportLosses {
   has(code:DocxImportLossCode):boolean{return this.#map.has(code);}
   list():readonly DocxImportLoss[]{return Object.freeze([...this.#map].sort(([a],[b])=>a<b?-1:1).map(([code,count])=>Object.freeze({code,count,effect:"loss" as const})));}
 }
-export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`): a partial in-paragraph range imports as an anchor. */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation. */readonly tablePresentation?:boolean}
+export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`): a partial in-paragraph range imports as an anchor. */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation. */readonly tablePresentation?:boolean;/** Rich V6 layout and nested tables (`supportsLayoutTables`). */readonly layoutTables?:boolean}
 export type TrackedChangePolicy="accept"|"reject"|"refuse";
 export interface ResolvedImage {readonly asset:string;readonly generation:string}
 export interface ConvertOptions {
@@ -188,12 +189,15 @@ export class DocxConverter {
       if(!headed&&!skip){this.losses.add("block-structure");merged.unshift(element(this.b,"paragraph"));}
     }
   }
+  /** Tables whose cells are being converted around the current flow (V6 slice 5 nesting bound). */
+  #tableDepth=0;
   #flow(nodes:readonly XmlElement[],inTable:boolean):Item[] {
     const items:Item[]=[];
     for(const node of nodes){
       if(node.ns===W)switch(node.local){
         case "p":items.push(...this.#paragraph(node,inTable));continue;
-        case "tbl":if(inTable)items.push(...this.#flattenTable(node));else items.push(this.#table(node));continue;
+        // V6 slice 5: a layout-tables owner keeps a table inside a table cell, one level deep.
+        case "tbl":if(!inTable||this.options.capabilities.layoutTables===true&&this.#tableDepth<tableNestingLimit)items.push(this.#table(node));else items.push(...this.#flattenTable(node));continue;
         case "sdt":items.push(...this.#flow(elements(child(node,W,"sdtContent")),inTable));continue;
         case "customXml":case "smartTag":items.push(...this.#flow(elements(node),inTable));continue;
         case "ins":case "moveTo":if(this.#tracked(true))items.push(...this.#flow(elements(node),inTable));continue;
@@ -607,7 +611,8 @@ export class DocxConverter {
 
   // ---- tables --------------------------------------------------------------------------
   /**
-   * The native grammar has no nested tables (docs/RICH_TABLES.md). A table inside a table cell is
+   * Without V6 layout tables the native grammar has no nested tables (docs/RICH_TABLES.md); with them, a
+   * table nests one level deep and a deeper one is flattened here. A flattened table inside a table cell is
    * replaced by its cells' blocks in row-major order inside the outer cell, recursively, and reported
    * once per flattened table (`nested-table`). Covered merge cells without content add nothing.
    * Nesting deeper than the interchange depth bound fails with `resource-limit`.
@@ -709,13 +714,15 @@ export class DocxConverter {
     });
     if(geometry)this.losses.add("table-geometry");
     let filled=false;
-    const nativeRows=rows.map((_row,r)=>element(this.b,"table-row",columnIds.map((column,x)=>{
+    this.#tableDepth++;
+    let nativeRows:Element[];
+    try{nativeRows=rows.map((_row,r)=>element(this.b,"table-row",columnIds.map((column,x)=>{
       const origin=grid[r]![x];let body:Element[];
       if(!origin){filled=true;body=[element(this.b,"paragraph")];}
       else if(origin.r===r&&origin.c===x){body=this.#build(this.#flow(origin.content,true),false);dropTrailingEmpty(body);if(!body.length)body.push(element(this.b,"paragraph"));}
       else body=[element(this.b,"paragraph")];
       return element(this.b,"table-cell",body,{"breditor/column-id":column,"breditor/header":origin?.header===true||origin===undefined&&r<headerRows,...origin?.look});
-    }),{"breditor/row-id":rowIds[r]}));
+    }),{"breditor/row-id":rowIds[r]}));}finally{this.#tableDepth--;}
     if(filled)this.losses.add("table-geometry");
     const merges=origins.filter(o=>o.rs>1||o.cs>1).map((m,i)=>({id:this.b.id(),lamport:"1",writer:"1",counter:String(i+1),rows:rowIds,columns:columnIds,"first-row":rowIds[m.r],"last-row":rowIds[m.r+m.rs-1],"first-column":columnIds[m.c],"last-column":columnIds[m.c+m.cs-1]})).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
     let tableLook:Record<string,number>={};

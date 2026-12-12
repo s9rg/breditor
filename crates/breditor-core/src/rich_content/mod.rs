@@ -41,6 +41,7 @@ pub(crate) mod image_link;
 mod inline_format_state;
 pub(crate) mod inline_math;
 mod input_rules;
+pub(crate) mod layout_table;
 mod limits;
 mod list_draft;
 pub(crate) mod list_numbering;
@@ -201,6 +202,10 @@ pub use input_rules::{
     RICH_TYPOGRAPHY_DEFAULT_GROUPS, RICH_TYPOGRAPHY_GROUPS, RichQuoteStyle, RichTypographyConfig,
     RichTypographyConfigError, RichTypographyMatch, RichTypographyRequest, RichTypographyRule,
     rich_typography_replacement,
+};
+pub use layout_table::{
+    RICH_TABLE_NESTING_LIMIT, RICH_TABLE_ROLE_PROPERTY, RichTableRole, RichTableRoleError,
+    table_role_state,
 };
 pub use limits::{RICH_MAX_DOCUMENT_IMAGES, RichLimit, RichLimitCause};
 pub use list_draft::{RichListDraft, RichListItemDraft, RichListKind};

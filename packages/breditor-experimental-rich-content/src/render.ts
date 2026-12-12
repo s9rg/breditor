@@ -8,6 +8,7 @@ import {createRubyElement,groupRubyRuns} from "./ruby.js";
 import {applyBlockLayout} from "./block_layout_presentation.js";
 import {applyListNumbering,bulletStyleOf,explicitBulletListMarker,isListContainer,listItemValueOf} from "./list_numbering_presentation.js";
 import {captionAbove,presentationAttributes} from "./table_presentation.js";
+import {richLayoutTableRoleCode} from "./layout_table.js";
 import {legalListAttribute,legalListMarkerAttribute,legalListMarkers} from "./list_structure.js";
 import {wrapImageLink} from "./image_link.js";
 import {createMentionChip,groupMentionRuns} from "./mention.js";
@@ -365,6 +366,9 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   const element=document.createElement("table"),tableId=String(property(node,"table-id"));element.dataset["richBlock"]=id(node);element.dataset["richTable"]=tableId;
   // V6 slice 4: closed presentation tokens as data attributes, styled by `richTablePresentationStyles`.
   for(const [name,token] of presentationAttributes(node.properties,false))element.setAttribute(name,token);
+  // V6 slice 5: a layout table is presentational for assistive technology.
+  const layout=property(node,"table-role")===richLayoutTableRoleCode;
+  if(layout){element.setAttribute("role","presentation");element.dataset["richTableRole"]="layout";}
   const geometry=value.view.tables.find(table=>table.id===tableId);
   if(!geometry||geometry.hidden){const placeholder=document.createElement("div");placeholder.contentEditable="false";placeholder.dataset["selectNode"]=id(node);placeholder.textContent="Hidden table — select to restore axes or remove";return placeholder;}
   const bodies=new Map<string,ElementNode>();
@@ -407,9 +411,9 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   controls.dataset["richTableScrollControls"]="";
   controls.contentEditable="false";
   viewport.dataset["richTableScroll"]=tableId;
-  viewport.setAttribute("role","region");
+  // A layout table's scroll viewport is not announced as a table region.
   const ui=chrome(),number=++tableNumber;
-  viewport.setAttribute("aria-label",ui.text("tableScrollRegion",{number}));
+  if(!layout){viewport.setAttribute("role","region");viewport.setAttribute("aria-label",ui.text("tableScrollRegion",{number}));}
   element.style.minInlineSize=`${geometry.columns.reduce((width,column)=>width+column.width,0)}px`;
   for(const [direction,icon,delta] of [["left","←",-72],["right","→",72]] as const){
    const button=document.createElement("button");

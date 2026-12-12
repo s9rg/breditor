@@ -1,6 +1,7 @@
 import {fail,failLimit,limits} from "./budget.js";
 import {attribute,isElement,plainText,type HtmlElement} from "./html_tree.js";
 import type {HtmlConversion} from "./html_import.js";
+import {declaresLayoutTable,layoutTableRole} from "./layout_table.js";
 import type {StyleState} from "./html_style.js";
 import {element,type Element} from "./wire.js";
 import {importCellPresentation,importTablePresentation} from "./html_table_presentation.js";
@@ -21,7 +22,7 @@ export function importTable(c:HtmlConversion,node:HtmlElement,state:StyleState,
   const presentation=c.capabilities.tablePresentation===true;
   const addCaption=(source:HtmlElement,parent:StyleState)=>{
     captionSource??=source;
-    const blocks=c.flow(source.childNodes,c.style(source,parent),true);
+    const blocks=c.flow(source.childNodes,c.style(source,parent),"caption");
     if(c.capabilities.tableCaptions===true&&!captioned){captioned=true;const kept=tableCaption(c,blocks);caption=kept.caption;captions.push(...kept.before);}
     else{c.b.loss("block-structure");captions.push(...blocks);if(presentation&&c.css(source).has("caption-side"))c.b.loss("unsupported-style");}
   };
@@ -73,10 +74,10 @@ export function importTable(c:HtmlConversion,node:HtmlElement,state:StyleState,
         for(const part of parts){
           const y=attribute(part,"data-breditor-cell-row"),x=attribute(part,"data-breditor-cell-column"),header=attribute(part,"data-breditor-cell-header");
           if(part.tagName!=="div"||attribute(part,"data-breditor-cell-partition")!=="1"||y===undefined||x===undefined||!/^\d+$/.test(y)||!/^\d+$/.test(x)||Number(y)>=rs||Number(x)>=cs||!["0","1"].includes(header??""))fail("malformed-table");
-          const py=r+Number(y),px=column+Number(x);if(grid[py]![px])fail("malformed-table");const body=c.flow(part.childNodes,c.style(part,cellStyle),true);grid[py]![px]={body:body.length?body:[element(c.b,"paragraph")],header:header==="1",look};
+          const py=r+Number(y),px=column+Number(x);if(grid[py]![px])fail("malformed-table");const body=c.flow(part.childNodes,c.style(part,cellStyle),"cell");grid[py]![px]={body:body.length?body:[element(c.b,"paragraph")],header:header==="1",look};
         }
       }else{
-        const body=c.flow(cell.childNodes,cellStyle,true);if(!body.length)body.push(element(c.b,"paragraph"));
+        const body=c.flow(cell.childNodes,cellStyle,"cell");if(!body.length)body.push(element(c.b,"paragraph"));
         for(let y=r;y<r+rs;y++)for(let x=column;x<column+cs;x++)grid[y]![x]={body:y===r&&x===column?body:[element(c.b,"paragraph")],header:cell.tagName==="th"||row.head,look};
       }
       // V6 slice 17: the source cell's kept General HTML attributes belong to its anchor cell.
@@ -97,7 +98,12 @@ export function importTable(c:HtmlConversion,node:HtmlElement,state:StyleState,
   const tableLook=presentation?importTablePresentation(withoutKept(c,node),node,c.b,captionSource&&caption?c.css(captionSource):undefined,full):{};
   const nativeColumns=columns.map((id,i)=>{const source=colWidths[i]??(tableWidth===null?120:tableWidth/columns.length),width=Math.min(4096,Math.max(32,Math.round(source)));if(source!==width)c.b.loss("table-width");return{id,width};});
   const records=merges.map((m,i)=>({id:c.b.id(),lamport:"1",writer:"1",counter:String(i+1),rows:rowIds,columns,"first-row":rowIds[m.r],"last-row":rowIds[m.r+m.rs-1],"first-column":columns[m.c],"last-column":columns[m.c+m.cs-1]})).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
-  return[...captions,element(c.b,"table",caption?[...nativeRows,caption]:nativeRows,{"breditor/table-id":tableId,"breditor/columns":nativeColumns,"breditor/merges":records,"breditor/retracted-merges":[],...tableLook})];
+  // V6 slice 5: a presentational table is a layout table, unless it has header cells (they keep it a data table).
+  let role={};
+  if(c.capabilities.layoutTables===true&&declaresLayoutTable({getAttribute:name=>attribute(node,name)??null})){
+    if(grid.some(row=>row.some(cell=>cell?.header===true)))c.b.loss("unsupported-attribute");else role={"breditor/table-role":layoutTableRole};
+  }
+  return[...captions,element(c.b,"table",caption?[...nativeRows,caption]:nativeRows,{"breditor/table-id":tableId,"breditor/columns":nativeColumns,"breditor/merges":records,"breditor/retracted-merges":[],...tableLook,...role})];
 }
 /** One `<caption>` for a V4 owner: its single paragraph is the caption. A leading heading
  * becomes a paragraph with the same inline content; any further (or unsupported) blocks stay as flow

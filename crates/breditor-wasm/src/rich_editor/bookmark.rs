@@ -93,3 +93,21 @@ impl BreditorRichObservation {
             .to_string()
     }
 }
+
+#[wasm_bindgen]
+impl BreditorRichObservation {
+    /// Rich V6 slice 5: `"data"` or `"layout"` for the table under this snapshot's selection
+    /// (the table presentation coverage), or an empty string when no table is covered.
+    #[must_use]
+    #[wasm_bindgen(js_name=tableRoleState)]
+    pub fn table_role_state(&self) -> String {
+        let state = self.inner.state();
+        state
+            .selection()
+            .and_then(|selection| {
+                breditor_core::rich_content::table_role_state(state.document(), selection)
+            })
+            .map_or("", breditor_core::rich_content::RichTableRole::token)
+            .into()
+    }
+}

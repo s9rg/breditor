@@ -16,6 +16,7 @@ import {mentionFormat,mentionFromSpan,inlineMathFormat,inlineMathFromSpan,inline
 import {isRubyAnnotation,rubyFormat,rubyLiteral} from "./ruby.js";
 import {footnoteFormat,footnoteLiteral,isFootnoteText,lastGraphemeLength} from "./footnote.js";
 import {firstGraphemeLength,htmlCommentAnchorFormat,htmlCommentAnchorLiteral,htmlCommentAnchorOf,htmlCommentJoin,isHtmlCommentText} from "./html_comment.js";
+import {tableNestingLimit} from "./layout_table.js";
 import {presentationAttributeNames,presentationCssNames,presentationOwnsCss} from "./html_table_presentation.js";
 import {anchorName,bookmarkAnchorFormat,bookmarkAnchorLiteral,bookmarkIdPrefix,bookmarkProperty,internalLinkFormat} from "./bookmark.js";
 import {escapeAttributeValue,generalAttributeAdmitted,htmlAttributesProperty,htmlInlineFormat,htmlStackProperty,isCanonicalStyle,isHtmlBlockName,isHtmlInlineName,isValidHtmlAttributes,isValidHtmlStack,generalHtmlLimits} from "./general_html.js";
@@ -70,7 +71,7 @@ const htmlNodeAdapter:EmbedHtmlAdapter<HtmlNode>={
 /** Target-owner capabilities read once by the adapter; they select conversion, never admission. */
 export interface ImportCapabilities {readonly listNumbering:boolean;
   /** Rich V6 list markers: `decimal-leading-zero`, a stored bullet marker and explicit item ordinals. */
-  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;/** Rich V6 custom blocks (`supportsCustomBlocks`). */readonly customBlocks?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 General HTML: the owner's current host allowlist (`generalHtmlPolicy`), read once per import; absent or `null` imports no General HTML. */readonly generalHtml?:()=>GeneralHtmlImportPolicy|null;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`). */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation (`supportsTablePresentation`). */readonly tablePresentation?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
+  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;/** Rich V6 custom blocks (`supportsCustomBlocks`). */readonly customBlocks?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 General HTML: the owner's current host allowlist (`generalHtmlPolicy`), read once per import; absent or `null` imports no General HTML. */readonly generalHtml?:()=>GeneralHtmlImportPolicy|null;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`). */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation (`supportsTablePresentation`). */readonly tablePresentation?:boolean;/** Rich V6 layout and nested tables (`supportsLayoutTables`). */readonly layoutTables?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
 /** Rich V4 native text-language format (Rust `text_language.rs`). */
 export const textLanguageFormat="breditor/text-language",textLanguageTag="breditor/language-tag";
 /** Rich V6 explicit run direction (Rust `text_direction.rs`): 1 ltr, 2 rtl. */
@@ -398,6 +399,8 @@ export class HtmlConversion {
     // Structural ARIA that only restates the list/paragraph structure being imported.
     // GitHub link hovercard metadata and Notion's per-run `data-token-index` describe nothing the content keeps.
     if(githubLinkMetadata(node,name)||name==="data-token-index"&&node.tagName==="span")return true;
+    // V6 slice 5: the Breditor layout marker is the table role, read by `importTable`.
+    if(name==="data-breditor-table-role"&&node.tagName==="table"&&this.capabilities.layoutTables===true)return true;
     return name==="role"&&structuralRoles.has(value.trim().toLowerCase())||name==="aria-level"&&node.tagName==="li";
   }
   /** The extension mark a `<span>` with a converter's class carries (`literal` undefined, reported as
@@ -609,7 +612,16 @@ export class HtmlConversion {
     if(!output.length)output.push(element(this.b,heading===undefined?"paragraph":"heading",[],layout));
     return output;
   }
-  flow(nodes:readonly HtmlNode[],state=initialStyle(),insideTable=false):Element[] {
+  /** Tables being imported around the current flow (V6 slice 5 nesting bound). */
+  #tableDepth=0;
+  /** Whether a table may start in this flow: anywhere outside tables, or (V6 layout tables) in a table cell while
+   * fewer than `tableNestingLimit` tables enclose it. A caption never holds a table. */
+  #tableAdmitted(insideTable:boolean|"cell"|"caption"):boolean{
+    return !insideTable||this.capabilities.layoutTables===true&&insideTable==="cell"&&this.#tableDepth<tableNestingLimit;
+  }
+  /** Import one table (and its leading caption blocks), counting it as enclosing its cells' flows. */
+  #nestedTable(run:()=>Element[]):Element[]{this.#tableDepth++;try{return run();}finally{this.#tableDepth--;}}
+  flow(nodes:readonly HtmlNode[],state=initialStyle(),insideTable:boolean|"cell"|"caption"=false):Element[] {
     const output:Element[]=[];let pending:HtmlNode[]=[];
     const flush=()=>{
       // A lone <br> between blocks renders one empty line (Docs, Notes): an empty paragraph, not a hard break.
@@ -705,7 +717,7 @@ export class HtmlConversion {
       else if(tag==="blockquote"){const body=this.flow(node.childNodes,next,insideTable);output.push(element(this.b,"blockquote",body.length?body:[element(this.b,"paragraph")]));}
       else if(tag==="pre"){const anchors=this.#anchorCandidates(node),start=output.length;const code=this.#code(node,next);this.#storeGeneralAttributes(node,code);output.push(code);this.#adoptAnchors(anchors,output,start);}
       else if(tag==="hr")output.push(element(this.b,"horizontal-rule"));
-      else if(tag==="table"){if(insideTable)fail("unsupported-content");const parts=importTable(this,node,next);this.#storeGeneralAttributes(node,parts.find(part=>part.type==="breditor/table"));output.push(...parts);}
+      else if(tag==="table"){if(!this.#tableAdmitted(insideTable))fail("unsupported-content");const parts=this.#nestedTable(()=>importTable(this,node,next));this.#storeGeneralAttributes(node,parts.find(part=>part.type==="breditor/table"));output.push(...parts);}
       else if(tag==="figure")output.push(...this.#figure(node,next,insideTable));
       else {if(!inlineTags.has(tag)&&!paragraphElements.has(tag))this.b.loss("unsupported-element");if(approximatedInlineElements.has(tag))this.b.loss("style-approximation");output.push(...this.flow(node.childNodes,next,insideTable));}
       if(breaks?.before)output.splice(mark,0,this.#pageBreak(true));
@@ -786,7 +798,7 @@ export class HtmlConversion {
    * or a heading summary. `open` maps to persisted open state. Beyond the nesting bound a section is
    * lifted (summary text as a paragraph, then its body) with `block-structure`.
    */
-  #details(node:HtmlElement,state:StyleState,insideTable:boolean):Element[] {
+  #details(node:HtmlElement,state:StyleState,insideTable:boolean|"cell"|"caption"):Element[] {
     const next=this.style(node,state,detailsAttributes),summary=node.childNodes.find((n):n is HtmlElement=>isElement(n)&&n.tagName==="summary");
     let runs:Node[]=[];const lead:Element[]=[];
     if(summary&&this.#safe(summary)){
@@ -917,7 +929,7 @@ export class HtmlConversion {
     if(elements.length!==1||elements[0]!.tagName!=="img"||node.childNodes.some(n=>!isElement(n)&&plainText(n).trim()))return undefined;
     return elements[0];
   }
-  #figure(node:HtmlElement,state:StyleState,insideTable:boolean):Element[] {
+  #figure(node:HtmlElement,state:StyleState,insideTable:boolean|"cell"|"caption"):Element[] {
     const children=node.childNodes.filter(isElement),[table,tableCaption]=children;
     // The table's own caption wins if both shapes are authored. Other figure contents keep ordinary flow.
     if(this.capabilities.tableCaptions&&children.length===2&&table?.tagName==="table"&&tableCaption?.tagName==="figcaption"&&
@@ -926,8 +938,8 @@ export class HtmlConversion {
       const content=tableCaption.childNodes.filter(child=>isElement(child)||plainText(child).replace(htmlSpace,""));
       const [first]=content,prose=content.length===1&&first&&isElement(first)&&first.tagName==="p"?first:tableCaption;
       if(captionInline(prose)){
-        if(insideTable)fail("unsupported-content");
-        return importTable(this,table,this.style(table,state),{node:tableCaption,parent:state});
+        if(!this.#tableAdmitted(insideTable))fail("unsupported-content");
+        return this.#nestedTable(()=>importTable(this,table,this.style(table,state),{node:tableCaption,parent:state}));
       }
     }
     const images:HtmlElement[]=[],captions:HtmlElement[]=[];let other=false;
@@ -982,7 +994,7 @@ export class HtmlConversion {
    * chrome (further leaves, child blocks, images, tables, stray text) follows in document order and converts as
    * ordinary content, with that content's usual notices. Only chrome (empty layout wrappers, the checkbox) is dropped.
    */
-  #notionTask(node:HtmlElement,state:StyleState,insideTable:boolean):Element {
+  #notionTask(node:HtmlElement,state:StyleState,insideTable:boolean|"cell"|"caption"):Element {
     const parts=this.#notionParts(node);
     for(const n of parts.rest)if(isElement(n)&&notionLeaf(n))this.#notionLeaves.add(n);
     const body=this.prose(parts.leaf!.childNodes,state);
@@ -1012,7 +1024,7 @@ export class HtmlConversion {
     if(this.capabilities.listMarkers===true&&attribute(node,"data-breditor-list-legal")!==undefined)props["breditor/list-legal"]=true;
     return {props,reversed};
   }
-  #list(node:HtmlElement,state:StyleState,insideTable:boolean):Element[] {
+  #list(node:HtmlElement,state:StyleState,insideTable:boolean|"cell"|"caption"):Element[] {
     const ordered=node.tagName==="ol",numbering=ordered&&this.capabilities.listNumbering?this.#numbering(node):undefined,step=numbering?.reversed?-1:1;
     const rawStart=attribute(node,"start"),listNone=this.#listStyleType(node)==="none";
     // HTML counts a reversed list without `start` down from its item count; V4 stores that start explicitly.

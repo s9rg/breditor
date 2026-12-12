@@ -24,7 +24,7 @@ import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChi
 import {bookmarkAttributes,internalLinkAttributes,internalLinkOf,isBookmarkName} from "@breditor/experimental-rich-content/rendering";
 import {groupRubyRuns,richRubyAnnotationMaxBytes,richRubyAnnotationProperty,richRubyClass,richRubyFormat} from "@breditor/experimental-rich-content/rendering";
 import {groupFootnoteRuns,hasFootnoteRuns,richFootnoteFormat,richFootnoteIdMaxBytes,richFootnoteIdPrefix,richFootnoteIdProperty,richFootnoteRefClass,richFootnoteRefIdPrefix,richFootnotesClass,richFootnoteTextMaxBytes,richFootnoteTextProperty} from "@breditor/experimental-rich-content/rendering";
-import {legalListMarkersWith,richLegalListStyles,explicitBulletListMarker,isListContainer,captionAbove,presentationAttributes,richCellPresentationFields,richTablePresentationFields,richTablePresentationStyles} from "@breditor/experimental-rich-content/rendering";
+import {legalListMarkersWith,richLegalListStyles,explicitBulletListMarker,isListContainer,captionAbove,presentationAttributes,richCellPresentationFields,richTablePresentationFields,richLayoutTableRoleCode,richTableNestingLimit,richTablePresentationStyles} from "@breditor/experimental-rich-content/rendering";
 import {richTaskCheckLabel} from "@breditor/experimental-rich-content/rendering";
 import {pageBreakAttributes,richPrintStyles,resolveRichPrintLayout,richUiStringsEn,type RichPrintOptions,type RichPrintLayout} from "@breditor/experimental-rich-content/rendering";
 import {headingHierarchy,richTableOfContentsClass,type HeadingBranch} from "@breditor/experimental-rich-content/rendering";
@@ -402,9 +402,9 @@ const grammar:Readonly<Record<string,Grammar>>={
  "breditor/details":{children:["breditor/details-summary",...flowWithTables],minimum:2,required:["block-id"],optional:["details-open"]},
  "breditor/details-summary":{children:"text",minimum:0,required:["block-id"]},
  "breditor/image":{children:["breditor/paragraph"],minimum:0,maximum:1,required:["block-id","image-id","asset-id","asset-generation","alt-text","decorative"],optional:["width","height","image-href","image-link-new-window","html-attributes"]},
- "breditor/table":{children:["breditor/table-row","breditor/paragraph"],minimum:0,maximum:257,required:["block-id","table-id","columns","merges","retracted-merges"],optional:["caption-side","table-border","table-background","table-width","html-attributes"]},
+ "breditor/table":{children:["breditor/table-row","breditor/paragraph"],minimum:0,maximum:257,required:["block-id","table-id","columns","merges","retracted-merges"],optional:["caption-side","table-border","table-background","table-width","table-role","html-attributes"]},
  "breditor/table-row":{children:["breditor/table-cell"],minimum:0,maximum:128,required:["block-id","row-id"]},
- "breditor/table-cell":{children:flowKinds,minimum:1,required:["block-id","column-id","header"],optional:["cell-vertical-align","cell-fill","cell-padding","html-attributes"]},
+ "breditor/table-cell":{children:flowWithTables,minimum:1,required:["block-id","column-id","header"],optional:["cell-vertical-align","cell-fill","cell-padding","html-attributes"]},
 };
 /** The start tag a rendered carrier's stored attributes merge into (headings and HTML blocks are computed). */
 const carrierTags:Readonly<Record<string,string>>={"breditor/paragraph":"p","breditor/code-block":"pre","breditor/bullet-list":"ul","breditor/task-list":"ul","breditor/ordered-list":"ol",
@@ -527,7 +527,7 @@ class Renderer {
  readonly #footnoteLabels:{readonly notes:string;readonly reference:string;readonly back:string};readonly #notes:string[]=[];
  /** Validated print layout, or undefined when print mode is off. */
  readonly print:RichPrintLayout|undefined;
- #nodes=0;#textBytes=0;#detailsDepth=0;
+ #nodes=0;#textBytes=0;#detailsDepth=0;#tableDepth=0;
  /** V4 bookmark names seen during admission (unique per document). */
  readonly #bookmarks=new Set<string>();
  /** V6 inline anchor names seen during admission, and those whose first stretch was rendered. */
@@ -636,6 +636,9 @@ class Renderer {
   if(type==="breditor/table"&&raw.length>256&&!(isRecord(raw[256])&&own(raw[256],"type")==="breditor/paragraph"))this.#fail("grammar","Child count is outside the rich grammar",path);
   const admitted:Node[]=[],section=type==="breditor/details";
   if(section&&++this.#detailsDepth>MAX_DETAILS_DEPTH)this.#fail("grammar","Collapsible sections exceed the nesting bound",path);
+  // Rich V6 slice 5 (Rust `layout_table.rs`): a table may sit inside one table's cell, no deeper.
+  const tabular=type==="breditor/table";
+  if(tabular&&++this.#tableDepth>richTableNestingLimit)this.#fail("grammar","Tables exceed the nesting bound",path);
   for(let index=0;index<raw.length;index++){
    const childPath=`${path}.children[${index}]`,child=this.#node(raw[index],childPath,depth+1,type);
    if(!child)continue;
@@ -650,6 +653,11 @@ class Renderer {
    admitted.push(child);
   }
   if(section)this.#detailsDepth--;
+  if(tabular){
+   this.#tableDepth--;
+   // A layout table has no header cells.
+   if(props["table-role"]===richLayoutTableRoleCode&&admitted.some(row=>row.kind==="element"&&row.type==="breditor/table-row"&&row.children.some(cell=>cell.kind==="element"&&cell.properties["header"]===true)))this.#fail("grammar","A layout table cannot have header cells",path);
+  }
   // A General HTML figure keeps the native picture model: it never holds an image directly.
   if(type===richHtmlBlockKind&&props["html-name"]==="figure"&&admitted.some(child=>child.kind==="element"&&child.type==="breditor/image"))this.#fail("grammar","An HTML figure cannot hold an image",path);
   // V6 title: plain text without line breaks, at most 1024 UTF-8 bytes.
@@ -773,7 +781,8 @@ class Renderer {
     break;
    }
    case "breditor/table":id("table-id");
-    for(const field of richTablePresentationFields)if(Object.hasOwn(result,field.property))integer(field.property,1,field.tokens.length);break;
+    for(const field of richTablePresentationFields)if(Object.hasOwn(result,field.property))integer(field.property,1,field.tokens.length);
+    if(Object.hasOwn(result,"table-role"))integer("table-role",1,2);break;
    case richHtmlBlockKind:if(typeof result["html-name"]!=="string"||!richGeneralHtmlBlockElements.includes(result["html-name"]))this.#fail("property","HTML block name is outside the sealed set",at("html-name"));break;
   }
   // Rich V6 slice 17 (Rust `general_html::validate`): a canonical sealed list the carrier's element may hold; a
@@ -1114,7 +1123,9 @@ class Renderer {
   for(const row of node.children)if(row.kind==="element")for(const cell of row.children)if(cell.kind==="element")bodies.set(cellKey({table:tableId,row:String(row.properties["row-id"]),column:String(cell.properties["column-id"])}),cell);
   const block=this.#ids?` data-rich-block="${escapeHtmlAttribute(String(node.properties["block-id"]))}"`:"";
   const look=this.#presentation(node.properties,false);
-  let html=`<table${block} data-rich-table="${escapeHtmlAttribute(tableId)}"${look}>${caption}<colgroup>`;
+  // V6 slice 5: a layout table is presentational for assistive technology.
+  const role=node.properties["table-role"]===richLayoutTableRoleCode?' role="presentation"':"";
+  let html=`<table${block} data-rich-table="${escapeHtmlAttribute(tableId)}"${role}${look}>${caption}<colgroup>`;
   for(const column of geometry.columns)html+=`<col style="width:${column.width}px">`;
   html+="</colgroup>";
   const head=this.print?headerRows(geometry,bodies):0;
