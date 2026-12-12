@@ -364,6 +364,46 @@ new SharedDomEditor(root, {core, toolbar, valuePolicy: policy, onValuePolicy: no
 Tests: `packages/breditor-editor/tests/shared_value_policy_dom.test.ts` (jsdom,
 recording shared owner).
 
+## Browser tests against the real core
+
+The jsdom tests above use recording stub cores. Two browser specs run the same
+policy (the shared fixture's `narrow` record) against the real generated
+Rust/Wasm in Chromium, Firefox and WebKit:
+
+- `experiments/rich-browser/value-policy.spec.mjs` (`RichDomEditor`):
+  - the TypeScript mirror and the Wasm `richStandardInlineValuePolicyJson` /
+    `richStandardInlineValueAdmissionJson` agree on every fixture policy and
+    admission case;
+  - in the real owner, an `execute` size is clamped and a rejected highlight
+    is refused before dispatch;
+  - an off-palette color moves to the nearest entry;
+  - a value the range already carries is admitted;
+  - stored off-policy values load unchanged;
+  - Undo, Redo and checkpoint restore are exact;
+  - a real copied fragment pasted through a native `paste` event is
+    rewritten and loses its rejected value;
+  - the policy-bound toolbar offers only configured families, sizes and
+    palette colors;
+  - a toolbar built without the policy still has its choice clamped.
+- `experiments/editor-browser/shared-value-policy.spec.mjs` (installed
+  `@breditor/editor`, `openSharedEditor` with `valuePolicy`):
+  - the real collaboration core stores the clamped size, and a refused
+    highlight dispatches nothing;
+  - a peer without the policy applies that highlight and the policy-bound
+    replica receives it unfiltered;
+  - selective Undo, Redo and a durable reopen are exact.
+
+`openLocalEditor` and `openSharedEditor` pass `valuePolicy` and
+`onValuePolicy` to their DOM editors, but their stock toolbars are built
+without the policy. Those toolbars can offer a value the policy excludes. The
+editor still narrows it when the control runs, and reports it to
+`onValuePolicy`. For language 1, a host that wants a toolbar offering only
+configured values can return its own from the `toolbar` callback. It builds that
+toolbar with `createStandardRichToolbarV1(core, presentation, {valuePolicy})` from
+`@breditor/experimental-rich-content`, or with `createStandardSharedToolbarV1`
+from `@breditor/collaboration`. The stock toolbars of languages 2 to 6 cannot be
+narrowed this way yet.
+
 ## Limitations
 
 - Non-ASCII font names compare exactly. Case folding is ASCII-only, and there

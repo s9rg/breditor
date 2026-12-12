@@ -211,7 +211,12 @@ Export writes what V4 stores:
   HTML has no `vertical-align`, so other HTML renderers show the browser default
   (middle) where Breditor shows top.
 
-### V5 candidate (not started; a decision for the owner)
+### V5 candidate (built as rich language V6 slice 4)
+
+This design shipped in rich language V6 instead of a separate V5 slice, with
+padding and table-level presentation added; see
+[RICH_LANGUAGE_V6.md §4](RICH_LANGUAGE_V6.md#4-table-and-cell-presentation)
+for what was implemented and where it differs. The original design follows.
 
 V5 = V4 + this slice (plus any other V5 slices, for example in
 [LIST_STRUCTURE.md](LIST_STRUCTURE.md)), with its own bootstrap format,

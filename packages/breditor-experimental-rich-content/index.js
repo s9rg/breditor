@@ -5,6 +5,7 @@ import {encodeBlockLayoutPatch} from "./dist/browser/block_layout_serialization.
 import {encodeListNumberingPatch} from "./dist/browser/list_numbering_serialization.js";
 import {encodeTextLanguageIntent} from "./dist/browser/text_language.js";
 import {encodeTextDirectionIntent} from "./dist/browser/text_direction.js";
+import {encodeCellPresentationIntent,encodeTablePresentationIntent,parseTablePresentationState} from "./dist/browser/table_presentation.js";
 import {encodeImageLinkIntent} from "./dist/browser/image_link.js";
 import {encodeMentionIntent} from "./dist/browser/mention.js";
 import {isRichRubyDeclaration} from "./dist/browser/ruby.js";
@@ -115,6 +116,7 @@ export {richHtmlBlockKind,richHtmlNameProperty,richHtmlAttributesProperty,richHt
 export {richNoteReferenceFormat,richNoteIdProperty,richNoteKindProperty,richNotesKind,richNoteKind,richNoteKinds,richNoteIdMaxBytes,richNoteRefClass,richNotesClass,richNoteIdPrefix,richNoteRefIdPrefix,richNoteStyles,isRichNoteId,noteReferenceOf,noteReferenceFormat,isNotesContainer,isNote,noteOf,storedNotes,blockNoteReferences,noteReferences,richNoteNumbering,createNoteMarker,createNotesElement,noteReferenceAt,noteDeletionGuard,newlyUnreferencedNotes,noteUnreferencedMessage,noteAnchorTarget,selectedNote,noteToolbarControls} from "./dist/browser/notes.js";
 export {placeRichPrintFootnotes,richPrintStyles,resolveRichPrintLayout,richPrintPreviewStyles,mountRichPrintPreview,richPrintPageSizes,richPrintOrientations,richPrintMargins} from "./dist/browser/index.js";
 export {mountRichPagedView,richPagedViewZoomSteps} from "./dist/browser/paged_view.js";
+export {richPresentationPalette,richPresentationPaletteLight,richPresentationPaletteDark,richCellPresentationFields,richTablePresentationFields,presentationToken,presentationAttributes,presentationDeclarations,presentationCss,captionAbove,richTablePresentationStyles,encodeCellPresentationIntent,encodeTablePresentationIntent,parseTablePresentationState,tablePresentationToolbarControls} from "./dist/browser/table_presentation.js";
 export {textDirectionControl,textDirectionOf,richTextDirectionFormat,richTextDirectionProperty,richTextDirectionRecipeV6} from "./dist/browser/text_direction.js";
 export {textLanguageControls,canonicalTextLanguage,textLanguageOf,richTextLanguageFormat,richTextLanguageTagProperty,richTextLanguageRecipeV4} from "./dist/browser/index.js";
 export {createFlowNavigationControls} from "./dist/browser/index.js";
@@ -200,6 +202,7 @@ function compiledProfile(result,language=1) {
     if(language===6?descriptor.embedVersion!==1:descriptor.embedVersion!==undefined)throw new RichCommandError("breditor_rich.embed_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.customBlockVersion!==1:descriptor.customBlockVersion!==undefined)throw new RichCommandError("breditor_rich.custom_block_profile","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.textDirectionVersion!==1:descriptor.textDirectionVersion!==undefined)throw new RichCommandError("breditor_rich.text_direction_runtime","Use the matching explicitly selected rich V6 profile");
+    if(language===6?descriptor.tablePresentationVersion!==1:descriptor.tablePresentationVersion!==undefined)throw new RichCommandError("breditor_rich.table_presentation_runtime","Use the matching explicitly selected rich V6 profile");
     // Rich V5 and V6 owners report the safeLinkV2 link URL policy; V1–V4 descriptors never carry it.
     if(language===5||language===6?descriptor.linkPolicyVersion!==2:descriptor.linkPolicyVersion!==undefined)throw new RichCommandError("breditor_rich.link_policy_runtime","Use the matching explicitly selected rich V5 profile");
     return new RichCoreProfile(raw, descriptor);
@@ -410,7 +413,7 @@ class RichCoreEditor {
     if (expectedRevision !== undefined && expectedRevision !== this.#observation.revision) {
       throw new RichCommandError("breditor_rich.stale_observation", "The command was prepared from an older rich view");
     }
-    const input = typeof command === "string" ? command : JSON.stringify(command?.kind==="changeSelectionLayout"?{...command,data:JSON.parse(encodeBlockLayoutPatch(command.data))}:command?.kind==="setListNumbering"?{...command,data:encodeListNumberingPatch(command.data)}:command?.kind==="setTextLanguage"?{...command,data:encodeTextLanguageIntent(command.data)}:command?.kind==="setTextDirection"?{...command,data:encodeTextDirectionIntent(command.data)}:command?.kind==="setImageLink"?{...command,data:encodeImageLinkIntent(command.data)}:command?.kind==="insertMention"?{...command,data:encodeMentionIntent(command.data)}:command?.kind==="setBookmark"?{...command,data:encodeSetBookmarkIntent(command.data)}:command?.kind==="renameBookmark"?{...command,data:encodeRenameBookmarkIntent(command.data)}:command?.kind==="setBookmarkAnchor"?{...command,data:encodeBookmarkAnchorIntent(command.data)}:command);
+    const input = typeof command === "string" ? command : JSON.stringify(command?.kind==="changeSelectionLayout"?{...command,data:JSON.parse(encodeBlockLayoutPatch(command.data))}:command?.kind==="setListNumbering"?{...command,data:encodeListNumberingPatch(command.data)}:command?.kind==="setTextLanguage"?{...command,data:encodeTextLanguageIntent(command.data)}:command?.kind==="setTextDirection"?{...command,data:encodeTextDirectionIntent(command.data)}:command?.kind==="setTableCellPresentation"?{...command,data:encodeCellPresentationIntent(command.data)}:command?.kind==="setTablePresentation"?{...command,data:encodeTablePresentationIntent(command.data)}:command?.kind==="setImageLink"?{...command,data:encodeImageLinkIntent(command.data)}:command?.kind==="insertMention"?{...command,data:encodeMentionIntent(command.data)}:command?.kind==="setBookmark"?{...command,data:encodeSetBookmarkIntent(command.data)}:command?.kind==="renameBookmark"?{...command,data:encodeRenameBookmarkIntent(command.data)}:command?.kind==="setBookmarkAnchor"?{...command,data:encodeBookmarkAnchorIntent(command.data)}:command);
     return this.#publish(raw.execute(this.#observation,input));
   }
   #publish(result){
@@ -495,6 +498,9 @@ class RichCoreEditor {
   supportsMentions(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.mentionVersion==="function"&&raw.mentionVersion()==="1";}
   supportsMentionKinds(){const raw=this.#live();return this.#language===6&&typeof raw.mentionKindVersion==="function"&&raw.mentionKindVersion()==="1";}
   /** Rich V6 inline editable exceptions: the `breditor/editable-range` format and policy `ranges`. */
+  /** Rich V6 table and cell presentation: `setTableCellPresentation`, `setTablePresentation` and the state read. */
+  supportsTablePresentation(){const raw=this.#live();return this.#language===6&&typeof raw.tablePresentationVersion==="function"&&raw.tablePresentationVersion()==="1";}
+  tablePresentationState(){this.#live();if(!this.supportsTablePresentation()||typeof this.#observation.tablePresentationStateJson!=="function")throw new RichCommandError("breditor_rich.table_presentation_unavailable","Use an explicitly selected matching rich V6 owner");return parseTablePresentationState(this.#observation.tablePresentationStateJson());}
   /** Rich V6 inline bookmarks: the `breditor/bookmark-anchor` format and `setBookmarkAnchor`. */
   supportsInlineBookmarks(){const raw=this.#live();return this.#language===6&&typeof raw.inlineBookmarkVersion==="function"&&raw.inlineBookmarkVersion()==="1";}
   supportsEditableRanges(){const raw=this.#live();return this.#language===6&&typeof raw.editableRangeVersion==="function"&&raw.editableRangeVersion()==="1";}
@@ -603,3 +609,5 @@ export {richUiPanelStringsEn,richUiNoticeCodes} from "./dist/browser/ui_locale.j
 export {richRestrictedEditingStyles,applyRestrictedPresentation} from "./dist/browser/render.js";
 // Opt-in emoji autocomplete, shortcode rule and picker (docs/EMOJI.md). Built-in data ships separately (@breditor/editor/emoji-data).
 export {createRichEmojiCatalog,applyRichEmojiSkinTone,readRichEmojiRecent,recordRichEmojiRecent,readRichEmojiSkinTone,requireRichEmojiSkinTone,requireRichEmojiCatalog,isRichEmojiText,richEmojiNameShortcode,richGraphemeCount,richEmojiSkinTones,richEmojiBuiltInCategories,RICH_EMOJI_MAX_CATEGORIES,RICH_EMOJI_MAX_ENTRIES,RICH_EMOJI_MAX_RECENT,mountRichEmojiSuggestions,mountRichEmojiSuggestionSession,mountRichEmojiShortcodes,mountRichEmojiShortcodeRule,richEmojiReplacementCommand,richTextHasCodeAt,richEmojiTrigger,richEmojiShortcodeRuleId,mountRichEmojiPicker,richEmojiControlSpec,createRichEmojiToolbar,richEmojiCategoryLabel,richEmojiControlId,richEmojiPickerStyles,richEmojiUiStringsEn,richEmojiCategoryUiKeys,richEmojiToneUiKeys} from "./dist/browser/index.js";
+export {chemistryToLatex,chemistryBody,expandChemistry,richChemistryMaxLength} from "./dist/browser/chemistry.js";
+export {checkedMathCandidates,createHttpHandwritingRecognizer,createHandwritingTestStub,inkJson,mountInkCapture,richInkLimits,defaultRichInkCaptureLabels} from "./dist/browser/handwriting.js";

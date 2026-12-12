@@ -15,6 +15,7 @@ import {hasHtmlCommentAnchors,htmlCommentKind,htmlCommentMarkup,htmlCommentUnits
 import {footnoteNoteId,footnoteRefId,footnoteUnits,hasFootnotes,type Footnote} from "./footnote.js";
 import {anchorUnits,bookmarkIdPrefix,hasBookmarkAnchor,internalLinkOf,isBookmarkName} from "./bookmark.js";
 import {emailStyle,emailTableAttributes} from "./html_email.js";
+import {captionAbove,presentationDeclarations} from "./table_presentation.js";
 import {embedAlignments,embedHtmlAdmitted,embedMaxStart,embedProviderUrl,embedStyleTokenAdmitted} from "./embed.js";
 import {hasNoteReference,noteAnchor,referenceAnchor,referenceAt,sameReference,storedNotes,withoutReference,RichNotes,notesKind} from "./notes.js";
 import {carrierTag,hasHtmlInline,htmlBlockKind,htmlInlineFormat,htmlStackClose,isHtmlBlockName,isValidHtmlAttributes,mergeStartTag,obsoleteGeneralHtmlElements,stackAt} from "./general_html.js";
@@ -35,6 +36,7 @@ export class HtmlExport {
    * exported; otherwise output is the original one. `email`: every element also carries the fixed
    * inline decoration of `html_email.ts` (see `exportEmailRoot`). `emailDirection`: the direction an
    * email block without its own direction inherits from the page, for physical alignment fallbacks. */
+  #equations=0;
   constructor(readonly b:Budget,readonly options:InterchangeOptions,readonly bookmarks=false,
     readonly preparedImage?:(binding:ImportedAsset)=>string|undefined,readonly email=false,
     readonly emailDirection:"ltr"|"rtl"|"auto"="ltr"){}
@@ -422,6 +424,7 @@ export class HtmlExport {
     }
     if(kind==="math"||kind==="mermaid"){
       const source=string("source")??fail("native-admission");
+      if(kind==="math"&&this.options.equationNumbers===true){const n=++this.#equations;return `<pre${attributes} data-equation-number="${n}"><code class="language-latex">${t(source)}</code><span class="breditor-equation-number">(${n})</span></pre>`;}
       return `<pre${attributes}><code class="language-${kind==="math"?"latex":"mermaid"}">${t(source)}</code></pre>`;
     }
     // The native owner admitted the snippet in the canonical sanitized subset; check it again before writing it.
@@ -442,7 +445,7 @@ export class HtmlExport {
     const captionNode=last?.type==="breditor/paragraph"?last:undefined,rows=captionNode?elements.slice(0,-1):elements;
     const columns=property(node,"columns") as {id:string;width:number}[],merges=property(node,"merges") as Record<string,unknown>[];
     if(!Array.isArray(columns)||!Array.isArray(merges))fail("native-admission");if(!rows.length){this.b.loss("table-geometry");return captionNode?this.blocks([captionNode],depth+1):"";}
-    const caption=captionNode?`<caption${this.#style("caption",["caption-side:bottom"])}>${this.#compactly(()=>this.blocks([captionNode],depth+1))}</caption>`:"";
+    const caption=captionNode?`<caption${this.#style("caption",[`caption-side:${captionAbove(node)?"top":"bottom"}`])}>${this.#compactly(()=>this.blocks([captionNode],depth+1))}</caption>`:"";
     const occupied=new Map<string,{r:number;c:number;rs:number;cs:number}>(),rowIds=rows.map(r=>stringProperty(r,"row-id")),columnIds=columns.map(c=>c.id);
     for(const merge of merges){const r=rowIds.indexOf(String(merge["first-row"])),endR=rowIds.indexOf(String(merge["last-row"])),c=columnIds.indexOf(String(merge["first-column"])),endC=columnIds.indexOf(String(merge["last-column"]));if(r<0||c<0||endR<r||endC<c)fail("native-admission");const bounds={r,c,rs:endR-r+1,cs:endC-c+1};for(let y=r;y<=endR;y++)for(let x=c;x<=endC;x++)occupied.set(`${y}:${x}`,bounds);}
     const cells=rows.map(row=>columnIds.map(column=>row.children.find((n):n is Element=>n.kind==="element"&&property(n,"column-id")===column)??fail("native-admission")));
@@ -453,13 +456,17 @@ export class HtmlExport {
       if(merge){const partitions:string[]=[];for(let y=r;y<r+merge.rs;y++)for(let x=c;x<c+merge.cs;x++){const source=cells[y]![x]!;sources.push(source);partitions.push(`<div data-breditor-cell-partition="1" data-breditor-cell-row="${y-r}" data-breditor-cell-column="${x-c}" data-breditor-cell-header="${property(source,"header")===true?1:0}">${this.#compactly(()=>this.blocks(source.children,depth+1))}</div>`);}content=partitions.join("");}
       else{sources.push(cell);content=this.#compactly(()=>this.blocks(cell.children,depth+1));}
       const align=cellAlignment(sources);
-      const markup=`<${tag}${merge?` rowspan="${merge.rs}" colspan="${merge.cs}"`:""}${this.#style(tag,align?[`text-align:${align}`]:[])}>${content}</${tag}>`;
+      // V6 slice 4: the master cell's stored presentation (a merged region shares it).
+      const look=presentationDeclarations(cell,true);
+      // Email clients that ignore CSS on cells still read the legacy attributes.
+      const legacyLook=this.email?look.map(d=>d.startsWith("vertical-align:")?` valign="${d.slice(15)}"`:d.startsWith("background-color:")?` bgcolor="${d.slice(17)}"`:"").join(""):"";
+      const markup=`<${tag}${merge?` rowspan="${merge.rs}" colspan="${merge.cs}"`:""}${legacyLook}${this.#style(tag,[...(align?[`text-align:${align}`]:[]),...look])}>${content}</${tag}>`;
       // V6 slice 17: the anchor cell's stored attributes; a covered source's are lost.
       for(const source of sources)if(source!==cell&&property(source,"html-attributes")!==undefined)this.b.loss("html-feature");
       return this.#generalAttributes(markup,tag,"td",cell);
     }).join("")}</tr>`).join("");
     const legacy=this.email?emailTableAttributes.map(([name,value])=>` ${name}="${value}"`).join(""):"";
-    return `<table${legacy}${this.#style("table")}>${caption}<colgroup>${columns.map(c=>{if(!Number.isInteger(c.width)||c.width<32||c.width>4096)fail("native-admission");return `<col width="${c.width}">`;}).join("")}</colgroup><tbody>${body}</tbody></table>`;
+    return `<table${legacy}${this.#style("table",presentationDeclarations(node,false))}>${caption}<colgroup>${columns.map(c=>{if(!Number.isInteger(c.width)||c.width<32||c.width>4096)fail("native-admission");return `<col width="${c.width}">`;}).join("")}</colgroup><tbody>${body}</tbody></table>`;
   }
 }
 const cellAlignments:Readonly<Record<number,string>>={2:"center",4:"justify",5:"left",6:"right"};

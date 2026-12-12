@@ -80,7 +80,18 @@ impl InsertTableColumn {
             .map(|(node, row)| {
                 let element = node.as_element().ok_or(RichActionError::Rewrite)?;
                 let mut children = element.children().to_vec();
-                children.insert(index, bodies.remove(row).ok_or(RichActionError::AxisShape)?);
+                let mut cell = bodies.remove(row).ok_or(RichActionError::AxisShape)?;
+                // V6 slice 4: copy the neighbouring column's cell presentation (left, or
+                // right when inserting first).
+                if let Some(fields) = children
+                    .get(index.checked_sub(1).unwrap_or(index))
+                    .and_then(NodeRef::as_element)
+                    .map(crate::rich_content::table_presentation::inherited_cell_fields)
+                    .filter(|fields| !fields.is_empty())
+                {
+                    cell = super::rewrite_properties::with_properties(&cell, fields)?;
+                }
+                children.insert(index, cell);
                 Ok(NodeRef::element(
                     element.try_with_children(children).map_err(|_| RichActionError::Rewrite)?,
                 ))

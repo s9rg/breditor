@@ -54,6 +54,8 @@ export interface InterchangeOwner {
   supportsSkipItems?():boolean;
   /** Rich V6 inline bookmarks: `<span id="bm-name">` inside a block imports as a `breditor/bookmark-anchor`. */
   supportsInlineBookmarks?():boolean;
+  /** Rich V6 table and cell presentation tokens (`breditor/cell-*`, `breditor/table-*`, `breditor/caption-side`). */
+  supportsTablePresentation?():boolean;
   /** Rich V4 owners admit one trailing table caption paragraph. Absent or false keeps the
    * original conversion: `<caption>` content becomes ordinary flow before the table (`block-structure`). */
   supportsTableCaptions?():boolean;
@@ -140,6 +142,10 @@ export interface InterchangeOptions {
    * property. HTML export writes that span (no `unsupported-style` loss) and HTML import turns it back into the mark
    * when every value fits the declared contract. An invalid list throws `TypeError` when the adapter is created. */
   readonly extensionMarks?:readonly RichExtensionMarkConverter[];
+  /** Number block equations (V6 math embeds) on HTML export: `data-equation-number` plus a visible
+   * `<span class="breditor-equation-number">(n)</span>` after the source, in document order. TypeScript export only
+   * (the Rust export writes no numbers); import ignores the label. */
+  readonly equationNumbers?:boolean;
 }
 /** Explicit host target policy; native kind/shape admission still decides whether it is valid. */
 export interface InterchangeImportOptions {

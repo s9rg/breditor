@@ -6402,6 +6402,12 @@ type RichCommand = {
 } | {
     kind: "setBookmarkAnchor";
     data: import("<package>").RichBookmarkAnchorIntent;
+} | {
+    kind: "setTableCellPresentation";
+    data: import("<package>").RichCellPresentationIntent;
+} | {
+    kind: "setTablePresentation";
+    data: import("<package>").RichTablePresentationIntent;
 }
  | {
     kind: "insertMention";
@@ -6722,6 +6728,8 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsMentionKinds?(): boolean;
     supportsEditableRanges?(): boolean;
     supportsInlineBookmarks?(): boolean;
+    supportsTablePresentation?(): boolean;
+    tablePresentationState?(): import("<package>").RichTablePresentationState;
     supportsSkipItems?(): boolean;
     supportsDocumentTitle?(): boolean;
     documentTitle?(): string | null;
@@ -9052,6 +9060,15 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly controlPanel: string;
     readonly controlMixedHint: string;
     readonly controlPreview: string;
+    readonly inkArea: string;
+    readonly inkRecognize: string;
+    readonly inkClear: string;
+    readonly inkUndo: string;
+    readonly inkCandidates: string;
+    readonly inkWorking: string;
+    readonly inkNone: string;
+    readonly inkFailed: string;
+    readonly inkEmpty: string;
     readonly fieldChoose: string;
     readonly fieldMixed: string;
     readonly fieldMixedChoose: string;
@@ -10279,6 +10296,7 @@ interface SharedBookmarkIndex {
         readonly block: string;
         readonly target: string;
     }[];
+    readonly inline?: readonly string[];
 }
 ```
 
@@ -16009,6 +16027,11 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsMentions(): boolean;
     supportsMentionKinds(): boolean;
     supportsInlineBookmarks(): boolean;
+    supportsTablePresentation(): boolean;
+    tablePresentationState(): RichTablePresentationState;
+    setTableCellPresentation(data: RichCellPresentationIntent, revision?: string): boolean;
+    setTablePresentation(data: RichTablePresentationIntent, revision?: string): boolean;
+    setBookmarkAnchor(name: string | null, revision?: string): boolean;
     supportsEditableRanges(): boolean;
     supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
@@ -17182,6 +17205,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     inline_commands_v4_version?(): string;
     set_text_language?(observation: unknown, input: string): boolean;
     set_text_direction?(observation: unknown, input: string): boolean;
+    set_bookmark_anchor?(observation: unknown, input: string): boolean;
     case_change_version?(): string;
     change_selection_case?(observation: unknown, input: string): boolean;
     insert_mention?(observation: unknown, input: string): boolean;
@@ -17203,6 +17227,10 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     editable_range_version?(): string;
     inline_bookmark_version?(): string;
     text_direction_version?(): string;
+    table_presentation_version?(): string;
+    set_table_cell_presentation?(observation: unknown, input: string): boolean;
+    set_table_presentation?(observation: unknown, input: string): boolean;
+    table_presentation_state_json?(observation: unknown): string;
     set_details_open?(observation: unknown, block: string, open: boolean): boolean;
     bookmark_index_json?(observation: unknown): string;
     block_layout_state_json?(observation: unknown): string;
@@ -19269,6 +19297,7 @@ interface SharedToolbarControl<P extends SharedSelectionPolicy = "original"> {
     panel?: NonNullable<import("@breditor/experimental-rich-content/rendering").RichControlPresentation<ActionContext<P>>["panel"]>;
     attach?: NonNullable<import("@breditor/experimental-rich-content/rendering").RichControlPresentation<ActionContext<P>>["attach"]>;
     preview?: NonNullable<import("@breditor/experimental-rich-content/rendering").RichControlPresentation<ActionContext<P>>["preview"]>;
+    assist?: NonNullable<import("@breditor/experimental-rich-content/rendering").RichControlPresentation<ActionContext<P>>["assist"]>;
     open?: () => void;
 }
 ```
@@ -19503,6 +19532,7 @@ interface StaticRenderLimits {
 interface StaticRenderOptions {
     resolveAsset?: (binding: StaticAssetBinding) => string | undefined | null;
     embedStyles?: readonly string[];
+    equationNumbers?: boolean;
     unknown?: "error" | "skip";
     fragment?: boolean;
     blockIds?: boolean;
@@ -19603,6 +19633,7 @@ interface ToolbarControl<P extends RichSelectionPolicy = "original"> {
     panel?: NonNullable<import("<package>").RichControlPresentation<ActionContext<P>>["panel"]>;
     attach?: NonNullable<import("<package>").RichControlPresentation<ActionContext<P>>["attach"]>;
     preview?: NonNullable<import("<package>").RichControlPresentation<ActionContext<P>>["preview"]>;
+    assist?: NonNullable<import("<package>").RichControlPresentation<ActionContext<P>>["assist"]>;
     open?: () => void;
 }
 ```
@@ -25496,6 +25527,24 @@ interface RichBulletStylePatch {
 type RichCaseChangeMode = "upper" | "lower" | "title" | "cycle";
 ```
 
+### RichCellPresentation
+
+```ts
+interface RichCellPresentation {
+    readonly verticalAlign?: "top" | "middle" | "bottom";
+    readonly fill?: RichPresentationColor;
+    readonly padding?: "compact" | "normal" | "relaxed";
+}
+```
+
+### RichCellPresentationIntent
+
+```ts
+type RichCellPresentationIntent = {
+    -readonly [K in keyof RichCellPresentation]?: RichCellPresentation[K] | null;
+};
+```
+
 ### RichCheckedImageUrlPolicy
 
 ```ts
@@ -25523,6 +25572,16 @@ type RichCommandGroupStep = Extract<RichCommand, {
 
 ```ts
 type RichCommandOutcome = "content" | "selection" | "typing" | "undo" | "redo" | "unchanged";
+```
+
+### RichControlAssistPort
+
+```ts
+interface RichControlAssistPort {
+    readonly signal: AbortSignal;
+    readonly ui: RichUiLocale;
+    set(field: string, value: string): void;
+}
 ```
 
 ### RichControlAttachPort
@@ -25565,6 +25624,7 @@ interface RichControlPresentation<C> {
     readonly panel?: (body: HTMLElement, port: RichControlPanelPort) => void;
     readonly preview?: (values: Readonly<Record<string, string>>, target: HTMLElement) => void;
     readonly attach?: (port: RichControlAttachPort) => void;
+    readonly assist?: (container: HTMLElement, port: RichControlAssistPort) => void;
 }
 ```
 
@@ -25711,6 +25771,7 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     supportsTriggerComposite(): boolean;
     supportsMentionKinds(): boolean;
     supportsInlineBookmarks(): boolean;
+    supportsTablePresentation(): boolean;
     supportsEditableRanges(): boolean;
     supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
@@ -25810,6 +25871,8 @@ interface RichEmbedHost {
     readonly html?: boolean;
     readonly customBlocks?: Readonly<Record<string, RichCustomBlockRenderer>>;
     readonly styles?: readonly RichEmbedStyle[];
+    readonly handwriting?: RichHandwritingRecognizer;
+    readonly equationNumbers?: boolean;
 }
 ```
 
@@ -25901,6 +25964,14 @@ interface RichGeneralHtmlPolicy {
     readonly elements: readonly string[];
     readonly attributes: readonly string[];
 }
+```
+
+### RichHandwritingRecognizer
+
+```ts
+type RichHandwritingRecognizer = (ink: RichInk, options: {
+    readonly signal: AbortSignal;
+}) => Promise<readonly RichMathCandidate[]>;
 ```
 
 ### RichHistoryPolicy
@@ -26001,6 +26072,26 @@ interface RichImageUrlUiStrings {
 }
 ```
 
+### RichInk
+
+```ts
+interface RichInk {
+    readonly width: number;
+    readonly height: number;
+    readonly strokes: readonly (readonly RichInkPoint[])[];
+}
+```
+
+### RichInkPoint
+
+```ts
+interface RichInkPoint {
+    readonly x: number;
+    readonly y: number;
+    readonly t: number;
+}
+```
+
 ### RichInlineSchema
 
 ```ts
@@ -26088,6 +26179,15 @@ interface RichMarkdownPasteReport {
     readonly revision: string;
     readonly score: number;
     readonly signals: readonly MarkdownPasteSignal[];
+}
+```
+
+### RichMathCandidate
+
+```ts
+interface RichMathCandidate {
+    readonly latex: string;
+    readonly confidence?: number;
 }
 ```
 
@@ -26276,6 +26376,12 @@ interface RichPresenceUiStrings {
     readonly presenceLeft: string;
     readonly presenceMore: string;
 }
+```
+
+### RichPresentationColor
+
+```ts
+type RichPresentationColor = typeof richPresentationPalette[number];
 ```
 
 ### RichPresentationModel
@@ -26632,6 +26738,34 @@ interface RichTableColumnResizeHostState {
     readonly busy: boolean;
     readonly composing: boolean;
     readonly readOnly: boolean;
+}
+```
+
+### RichTablePresentation
+
+```ts
+interface RichTablePresentation {
+    readonly captionSide?: "top" | "bottom";
+    readonly border?: "none" | "light" | "normal" | "strong";
+    readonly background?: RichPresentationColor;
+    readonly width?: "auto" | "full";
+}
+```
+
+### RichTablePresentationIntent
+
+```ts
+type RichTablePresentationIntent = {
+    -readonly [K in keyof RichTablePresentation]?: RichTablePresentation[K] | null;
+};
+```
+
+### RichTablePresentationState
+
+```ts
+interface RichTablePresentationState {
+    readonly cell: Readonly<Record<string, string | null>> | null;
+    readonly table: Readonly<Record<string, string | null>> | null;
 }
 ```
 
@@ -27216,6 +27350,7 @@ type SharedProtocolBinding = {
     editableRangeVersion?: never;
     inlineBookmarkVersion?: never;
     textDirectionVersion?: never;
+    tablePresentationVersion?: never;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
 }) | ({
@@ -27237,6 +27372,7 @@ type SharedProtocolBinding = {
     editableRangeVersion: 1;
     inlineBookmarkVersion: 1;
     textDirectionVersion: 1;
+    tablePresentationVersion: 1;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
 });
@@ -27963,6 +28099,12 @@ const richAgentFormats: readonly ["bold", "italic", "underline", "strikethrough"
 
 ```ts
 const richMentionKinds: readonly ["user", "page", "tag"];
+```
+
+### richPresentationPalette
+
+```ts
+const richPresentationPalette: readonly ["gray", "brown", "orange", "yellow", "green", "blue", "purple", "red"];
 ```
 
 ### snapshotFlatLocalPolicy

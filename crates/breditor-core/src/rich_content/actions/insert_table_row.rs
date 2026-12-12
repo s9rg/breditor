@@ -55,6 +55,13 @@ impl InsertTableRow {
         }
         let source = table_node(document, table)?;
         let mut rows = source.as_element().ok_or(RichActionError::Rewrite)?.children().to_vec();
+        // V6 slice 4: the new row copies the neighbouring row's cell presentation (the row
+        // above, or the row below when inserting first), like Word. Older documents store
+        // none, so their rows stay byte-exact.
+        let node = match rows.get(index.checked_sub(1).unwrap_or(index)) {
+            Some(neighbour) => inherit_row(&node, neighbour)?,
+            None => node,
+        };
         rows.insert(index, node);
         Ok(Self { patch: TablePatch::capture(document, table, rebuild(source, None, rows)?)?, row })
     }
@@ -80,4 +87,32 @@ impl InsertTableRow {
             )),
         }))
     }
+}
+
+/// `row` with each cell carrying the presentation of the same column's cell in `neighbour`.
+fn inherit_row(
+    row: &crate::document::NodeRef,
+    neighbour: &crate::document::NodeRef,
+) -> Result<crate::document::NodeRef, RichActionError> {
+    let element = row.as_element().ok_or(RichActionError::Rewrite)?;
+    let beside = neighbour.as_element().ok_or(RichActionError::Rewrite)?.children();
+    let cells = element
+        .children()
+        .iter()
+        .zip(beside)
+        .map(|(cell, beside)| {
+            let fields = beside
+                .as_element()
+                .map(crate::rich_content::table_presentation::inherited_cell_fields)
+                .unwrap_or_default();
+            if fields.is_empty() {
+                Ok(cell.clone())
+            } else {
+                super::rewrite_properties::with_properties(cell, fields)
+            }
+        })
+        .collect::<Result<Vec<_>, RichActionError>>()?;
+    Ok(crate::document::NodeRef::element(
+        element.try_with_children(cells).map_err(|_| RichActionError::Rewrite)?,
+    ))
 }
