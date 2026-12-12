@@ -67,8 +67,9 @@ Chromium moved it to offset one before a rule.
   selected" for a decorative or unlabelled image), "Horizontal rule selected",
   "Page break selected" or "Table selected". The strings are localized
   (`atomSelected*` catalog keys).
-- **Image captions.** Captions stay reachable by pointer. From a caption,
-  native movement leaves the image.
+- **Image captions.** Captions are reachable by pointer and with F2 (see
+  [Editing inside an atom](#editing-inside-an-atom)). From a caption, native
+  movement leaves the image.
 - **Tables.** A table holds the caret, so arrow keys from adjacent text enter
   its first cell text (forward) or last cell text (backward). Up/Down keep
   the caret's column: before the native move the controller reads only the
@@ -103,8 +104,16 @@ node selection has no DOM caret, so these keys would otherwise do nothing. In
 a general-range editor, Shift+Left/Right at the text edge next to an image,
 rule or page break extends the focus past it (and past any atoms right after
 it) to the edge of the next text block, so the atom is inside the range.
-Shift+Up/Down, Shift extension next to a table (tables are entered cell by
-cell) and Home/End inside text stay native. Native
+Shift+Up/Down from a text block next to such atoms first let the native
+extension run, since a vertical move can't be measured. The editor steps in only
+when the native focus stopped short: it didn't move, left every text block, or
+landed inside the atom (an image caption). In that case the focus moves to the
+near edge of the text block beyond the atoms: its start going down, its end
+going up. When the native focus did reach that text, it is kept, with its
+column (`atomShiftVerticalPlan`; browser spec
+`experiments/rich-browser/atom-shift-vertical.spec.mjs`). Shift extension next
+to a table (tables are entered cell by cell) and Home/End inside text stay
+native. Native
 contracts are in `rich_atom_caret_reachability.rs`; planner unit tests are in
 `tests/atom_arrow_navigation.test.ts`. Browser specs use real keyboard input in
 Chromium, Firefox and WebKit:
@@ -113,6 +122,36 @@ kind, with right-to-left and wrapped-line cases, and
 `experiments/shared-browser/atom-caret-shared.spec.mjs` covers the shared
 editor.
 
+### Editing inside an atom
+
+Arrow keys treat an image or a table as one stop. They select it rather than
+entering its caption or cells, so F2 provides the keyboard route inside:
+
+- **F2** on a selected image puts the caret at the end of its caption text. On
+  a selected table it puts the caret at the start of its first cell's text (not
+  the table caption). The status region announces "Editing the image caption"
+  or "Editing the table cell" (`atomEditCaption`, `atomEditCell`). F2 does
+  nothing for other selections, including an image with no caption block.
+- **Esc** in an image caption, or in a table cell or table caption, selects
+  that image or table again and announces it like an arrow key does. The whole
+  text selection must be inside one image or table; the nearest one wins, so
+  an image inside a cell is selected before its table. Other selections keep
+  Esc native, and a widget that has already handled Esc keeps it. A visible
+  selection toolbar or floating block menu closes on Esc first (it listens in
+  the capture phase), and the next Esc leaves the caption or cell.
+- **Without F2.** Mac laptops need Fn for F2, so the same move is also the
+  `edit-inside` control ("Edit caption or cells"). It is in the flow navigation
+  controls of every structural toolbar, the shell's Edit menu and the default
+  context menu, and is enabled only while F2 would act. The shortcut help lists
+  F2 and Esc under navigation (`shortcutEditInside`, `shortcutLeaveInside`).
+
+Both editors use the same planner (`atomEditEntry`, `atomEditExit` in
+`atom_arrow_navigation.ts`). Browser specs:
+`experiments/rich-browser/atom-edit-inside.spec.mjs` (local) and
+`experiments/shared-browser/atom-edit-inside-shared.spec.mjs` (two shared
+writers). Shift+Up/Down is also run through the installed SDK, local and
+shared, in `experiments/editor-browser/atom-shift-vertical.spec.mjs`
+(`general-range.html?seed=atoms`).
 ## Native movement contract
 
 `navigate_flow` checks a selection against its exact immutable document. A

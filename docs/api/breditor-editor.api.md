@@ -9173,6 +9173,8 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly atomSelectedEmbed: string;
     readonly atomSelectedCustomBlock: string;
     readonly atomSelectedTable: string;
+    readonly atomEditCaption: string;
+    readonly atomEditCell: string;
     readonly footnoteSelected: string;
     readonly footnoteDeleted: string;
     readonly footnotesDeleted: string;
@@ -26567,6 +26569,8 @@ interface RichShellUiStrings {
     readonly shortcutAlignJustify: string;
     readonly shortcutFlowBefore: string;
     readonly shortcutFlowAfter: string;
+    readonly shortcutEditInside: string;
+    readonly shortcutLeaveInside: string;
     readonly shortcutFocusToolbar: string;
     readonly shortcutFocusEditorToolbar: string;
     readonly shortcutFocusBlockMenu: string;
