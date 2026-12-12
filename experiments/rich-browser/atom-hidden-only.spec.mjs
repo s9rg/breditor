@@ -28,7 +28,11 @@ for(const [label,act,text] of [["a click on the placeholder",page=>page.locator(
 }
 test("a document with any text left is not touched: Enter and typing stay ordinary",async({page})=>{
  await mountAtoms(page,["p:a:x","table:t"]);await hideAll(page,["t"]);
+ // The placeholder is inert here (Rust never selects a hidden table): no error, no change.
+ await page.locator('[data-select-node="t"]').click();
+ expect(await children(page)).toEqual(["paragraph:1","table:0"]);expect(await errors(page)).toEqual([]);
  await page.locator('[data-rich-text="a"]').click();await page.keyboard.press("End");await page.keyboard.type("y");
  expect(await children(page)).toEqual(["paragraph:1","table:0"]);
  expect(await page.evaluate(()=>window.atoms.editor.view().documentJson)).toContain('"text":"xy"');
+ expect(await errors(page)).toEqual([]);
 });

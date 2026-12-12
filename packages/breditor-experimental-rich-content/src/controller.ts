@@ -31,7 +31,7 @@ import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js
 import {taskTab} from "./task_actions_v2.js";
 import {captionArrowCommands} from "./table_caption_navigation.js";
 import {atomArrowPlan,atomKeyCommands,atomShiftVerticalPlan,shouldApplyDeferred,atomEditEntry,atomEditExit,caretProbe,selectedAtomAnnouncement,type AtomArrowPlan} from "./atom_arrow_navigation.js";
-import {flowEdgeEligible,selectedFlowAtom,hiddenOnlyDocument} from "./flow_controls.js";
+import {flowEdgeEligible,selectedFlowAtom,hiddenOnlyDocument,isHiddenTable} from "./flow_controls.js";
 import {standardSelectionInlineControls,selectionFormatChanges} from "./standard_inline_controls.js";
 import {blockLayoutShortcut} from "./block_layout_controls.js";
 import {isRichMultiBlockTextDrop,mountRichTextDragPort} from "./text_drag.js";
@@ -580,6 +580,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   const target=event.target as Element,button=target.closest<HTMLElement>("[data-select-cell]"),figure=target.closest<HTMLElement>("[data-rich-image]"),node=target.closest<HTMLElement>("[data-select-node]");
   if(button){event.preventDefault();const cell=JSON.parse(button.dataset["selectCell"]!) as Extract<RichSelection,{kind:"grid"}>["focus"],prior=this.#model.view.selection;const anchor=event.shiftKey&&prior?.kind==="grid"&&prior.anchor.table===cell.table?prior.anchor:cell;this.#attempt(()=>this.execute({kind:"setSelection",selection:{kind:"grid",anchor,focus:cell}}));}
   else if(node&&this.#hiddenOnly()){event.preventDefault();this.#recoverHiddenOnly();}
+  // Rust never selects a hidden table; its placeholder is inert while other text remains reachable.
+  else if(node&&isHiddenTable(this.#model,node.dataset["selectNode"]??"")){event.preventDefault();}
   else if(node||(figure&&!target.closest("[data-rich-text]"))){event.preventDefault();const block=node?.dataset["selectNode"]??figure?.dataset["richBlock"];if(block)this.#attempt(()=>this.execute({kind:"setSelection",selection:{kind:"node",block}}));}
   else this.#logicalSelection=false;
  }

@@ -14,11 +14,13 @@ export function selectedFlowAtom(value:RichPresentationModel):boolean{
  */
 export function hiddenOnlyDocument(value:RichPresentationModel):boolean{
  const children=value.root.children;
- return children.length>0&&children.every(child=>{
-  if(child.kind!=="element"||child.type!=="breditor/table")return false;
-  const table=String(child.properties["breditor/table-id"]),geometry=value.view.tables.find(candidate=>candidate.id===table);
-  return !geometry||geometry.hidden;
- });
+ return children.length>0&&children.every(child=>child.kind==="element"&&isHiddenTable(value,String(child.properties["breditor/block-id"])));
+}
+/** Whether `block` is a table with no visible row or column (rendered as a placeholder; Rust never selects it). */
+export function isHiddenTable(value:RichPresentationModel,block:string):boolean{
+ const node=value.nodes.get(block);if(node?.type!=="breditor/table")return false;
+ const table=String(node.properties["breditor/table-id"]),geometry=value.view.tables.find(candidate=>candidate.id===table);
+ return !geometry||geometry.hidden;
 }
 /** A ranged/grid/interior selection belongs to another command; never silently collapse it. */
 export function flowEdgeEligible(value:RichPresentationModel,movement:"before"|"after"):boolean{

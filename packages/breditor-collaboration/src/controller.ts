@@ -12,7 +12,7 @@ import {requireSharedDocumentBrowserCore} from "./document_core.js";
 import {sharedDocumentSelectionStyles} from "./document_selection_styles.js";
 import type {RichClipboardTextProjection} from "./types.js";
 import {sharedTaskTab} from "./task_actions_v2.js";
-import {flowEdgeEligible,selectedFlowAtom,hiddenOnlyDocument} from "@breditor/experimental-rich-content/rendering";
+import {flowEdgeEligible,selectedFlowAtom,hiddenOnlyDocument,isHiddenTable} from "@breditor/experimental-rich-content/rendering";
 import {atomArrowPlan,atomKeyCommands,atomShiftVerticalPlan,shouldApplyDeferred,atomEditEntry,atomEditExit,caretProbe,captionArrowCommands,selectedAtomAnnouncement,type AtomArrowPlan} from "@breditor/experimental-rich-content/rendering";
 import {mountToolbarControl,toolbarControlStyles,isCurrentCaretTarget,revealCaretAfterInput,type RichControlView} from "@breditor/experimental-rich-content/rendering";
 import {planRichToolbarLayout,arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles,type RichToolbarLayout,type RichToolbarLayoutState,type RichToolbarLayoutView} from "@breditor/experimental-rich-content/rendering";
@@ -404,6 +404,8 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   if(target.closest("input[data-task-check]"))return;
   if(cell){event.preventDefault();const focus=JSON.parse(cell.dataset["selectCell"]!) as Extract<RichSelection,{kind:"grid"}>["focus"],prior=this.#model.view.selection,anchor=event.shiftKey&&prior?.kind==="grid"&&prior.anchor.table===focus.table?prior.anchor:focus;this.#attempt(()=>this.select({kind:"grid",anchor,focus}));}
   else if(node&&this.#hiddenOnly()){event.preventDefault();this.#recoverHiddenOnly();}
+  // Rust never selects a hidden table; its placeholder is inert while other text remains reachable.
+  else if(node&&isHiddenTable(this.#model,node.dataset["selectNode"]??"")){event.preventDefault();}
   else if(node||(figure&&!target.closest("[data-rich-text]"))){event.preventDefault();const block=node?.dataset["selectNode"]??figure?.dataset["richBlock"];if(block)this.#attempt(()=>this.select({kind:"node",block}));}else this.#logical=false;
  }
  #taskCheck(event:MouseEvent):void{

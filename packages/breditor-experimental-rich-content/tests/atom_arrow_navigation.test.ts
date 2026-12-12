@@ -245,6 +245,9 @@ describe("horizontal keys in a block mixing both directions",()=>{
   expect(isMixedDirection("Hello world")).toBe(false);
   expect(isMixedDirection("שלום עולם 123")).toBe(false);
   expect(isMixedDirection("مرحبا abc")).toBe(true);
+  // Supplementary-plane RTL scripts (Adlam here) count as right to left.
+  expect(isMixedDirection("\u{1E900}\u{1E901} abc")).toBe(true);
+  expect(isMixedDirection("\u{1E900}\u{1E901}")).toBe(false);
  });
  it("defers the key with a probe from any offset, routing to the atom only if the native move stalls",()=>{
   const root=dom();

@@ -97,7 +97,7 @@ function enterTable(surface:HTMLElement,model:RichPresentationModel,target:Eleme
  return entry&&entryNode?[caretAt(id(entryNode),forward?0:text(entryNode).length,forward?"after":"before")]:null;
 }
 /** Whether `element` lays out right to left (block layout direction or an inherited `dir`). */
-const strongRtl=/[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]|\ud802[\udc00-\udfff]|\ud803[\udc00-\udfff]|\ud83a[\udc00-\udfff]/u;
+const strongRtl=/[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
 const strongLtr=/[A-Za-z\u00c0-\u02af\u0370-\u058f\u0900-\u1fff\u2c00-\u2dff\u3040-\ud7ff\uf900-\ufaff]/u;
 /** Does the text hold strong characters of both directions (so its visual and logical edges can differ)? */
 export function isMixedDirection(value:string):boolean{return strongRtl.test(value)&&strongLtr.test(value);}
