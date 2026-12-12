@@ -901,6 +901,14 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  setImageLink(intent:SharedImageLinkIntent,revision?:string):boolean{const input=sharedImageLinkInput(intent);return this.#run("local",(raw,o)=>{if(!this.supportsImageLinks())throw new SharedEditorError("image_link_unavailable","Use an explicitly selected native shared V4 owner");return raw.set_image_link!(o,input);},revision);}
  /** Logical before/after is not visual/bidi arrow layout; this publication never authors content. */
  navigateFlow(movement:"before"|"after",revision?:string):boolean{return this.#run("local",(raw,o)=>{if(!this.supportsFlowNavigation())throw new SharedEditorError("flow_navigation_unavailable","Use a matching native flow-navigation owner");return raw.navigate_flow!(o,movement);},revision,false);}
+ /** Gap selections and the gap commands (docs/RICH_GAP_CURSOR.md). */
+ supportsGapCursor():boolean{const raw=this.#live();return this.supportsFlowNavigation()&&typeof raw.gap_cursor_version==="function"&&raw.gap_cursor_version()==="1"&&typeof raw.navigate_flow_with_gaps==="function"&&typeof raw.select_gap_neighbour==="function"&&typeof raw.insert_text_at_gap==="function";}
+ /** Flow movement with gap stops; selection only, allowed when read-only. */
+ navigateFlowWithGaps(movement:"before"|"after",revision?:string):boolean{return this.#run("local",(raw,o)=>{if(!this.supportsGapCursor())throw new SharedEditorError("gap_cursor_unavailable","Use a matching native gap-cursor owner");return raw.navigate_flow_with_gaps!(o,movement);},revision,false);}
+ /** Backspace (`before`) / Delete (`after`) at a gap: select that side's atom; nothing is deleted. */
+ selectGapNeighbour(movement:"before"|"after",revision?:string):boolean{return this.#run("local",(raw,o)=>{if(!this.supportsGapCursor())throw new SharedEditorError("gap_cursor_unavailable","Use a matching native gap-cursor owner");return raw.select_gap_neighbour!(o,movement);},revision,false);}
+ /** One fresh plain paragraph holding one line of `text` at the selected gap; one history group. */
+ insertTextAtGap(paragraph:string,text:string,revision?:string):boolean{return this.#run("local",(raw,o)=>{if(!this.supportsGapCursor())throw new SharedEditorError("gap_cursor_unavailable","Use a matching native gap-cursor owner");return raw.insert_text_at_gap!(o,paragraph,text);},revision);}
  insertParagraphAdjacent(paragraph:string,side:"before"|"after",revision?:string):boolean{return this.#run("local",(raw,o)=>{if(!this.supportsFlowNavigation())throw new SharedEditorError("flow_navigation_unavailable","Use a matching native flow-navigation owner");return raw.insert_paragraph_adjacent!(o,paragraph,side);},revision);}
  /** Double-Enter code exit: native removal of the trailing LF plus the code-exit paragraph, one history group. */
  supportsCodeExitFromBlankLine():boolean{return this.supportsCodeExit()&&typeof this.#live().exit_code_block_from_blank_line==="function";}

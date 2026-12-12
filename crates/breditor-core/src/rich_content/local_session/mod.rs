@@ -25,6 +25,7 @@ mod embed;
 mod enable_typing_history;
 mod error;
 mod exit_code_block;
+mod gap;
 mod general_html;
 mod history_entry;
 mod history_probe;

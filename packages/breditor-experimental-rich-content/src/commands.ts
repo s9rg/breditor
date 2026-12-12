@@ -55,6 +55,12 @@ export type RichCommand =
  /** One existing insertion recipe; native Rust derives the same-flow position from the caret. */
  |{kind:"exitCodeBlock";data:{paragraph:string;fromBlankLine?:boolean}}
  |{kind:"navigateFlow";data:{movement:"before"|"after"}}
+ /** Gap cursor (docs/RICH_GAP_CURSOR.md; `gapCursorVersion()==="1"`): flow movement with gap stops. */
+ |{kind:"navigateFlowWithGaps";data:{movement:"before"|"after"}}
+ /** One fresh plain paragraph holding one line of `text` at the selected gap, caret at its end; one Undo step. */
+ |{kind:"insertTextAtGap";data:{paragraph:string;text:string}}
+ /** Backspace (`before`) / Delete (`after`) at a gap: select that side's atom; nothing is deleted. */
+ |{kind:"selectGapNeighbour";data:{movement:"before"|"after"}}
  |{kind:"insertParagraphAdjacent";data:{paragraph:string;side:"before"|"after"}}
  |{kind:"setTaskChecked";data:{item:string;checked:boolean}}
  |{kind:"wrapBlockquote";data:{first:string;last:string;wrapper:string}}

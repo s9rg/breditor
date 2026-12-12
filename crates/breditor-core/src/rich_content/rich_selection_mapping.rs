@@ -231,6 +231,7 @@ pub(crate) fn rebase_with_text_maps(
         return Err(RichSelectionError::Binding);
     }
     let kind = match selection.kind() {
+        RichSelectionKind::Gap(gap) => return map_gap(before, after, gap),
         RichSelectionKind::Document => RichSelectionKind::Document,
         RichSelectionKind::Node(id) => {
             let Some(_) = after.block_path(id) else {
@@ -312,4 +313,106 @@ pub(crate) fn rebase_with_text_maps(
         RichSelectionMappingOutcome::Relocated
     };
     Ok(RichSelectionMapping { selection: Some(RichSelection::try_new(after, kind)?), outcome })
+}
+
+fn child_id(node: &NodeRef) -> Option<BlockId> {
+    BlockId::try_new(super::ast_properties::string(node.as_element()?, "block-id").ok()?).ok()
+}
+
+/// Map a gap through a structural edit (docs/RICH_GAP_CURSOR.md, "Mapping across edits").
+///
+/// The same position when it is still a gap; else the next surviving sibling's
+/// gap when the anchor was deleted; else a caret at the near edge of adjacent
+/// text (content pasted at the gap); else the adjacent atom; else cleared.
+fn map_gap(
+    before: &RichDocument,
+    after: &RichDocument,
+    gap: &super::RichGap,
+) -> Result<RichSelectionMapping, RichSelectionError> {
+    let position = gap.position();
+    let Some(parent) = position.parent().path(after) else {
+        return Ok(cleared(RichSelectionLoss::TargetDeleted));
+    };
+    let children = after
+        .document()
+        .node_at(&parent)
+        .ok()
+        .and_then(NodeRef::as_element)
+        .ok_or(RichSelectionError::Invariant)?
+        .children();
+    let index_of = |id: &BlockId| children.iter().position(|child| child_id(child).as_ref() == Some(id));
+    // The anchor if it is still a direct child, else the next surviving old sibling.
+    let anchor = match position.before() {
+        None => None,
+        Some(id) if index_of(id).is_some() => Some(id.clone()),
+        Some(id) => {
+            let old_parent = position.parent().path(before).ok_or(RichSelectionError::Invariant)?;
+            let old = before
+                .document()
+                .node_at(&old_parent)
+                .ok()
+                .and_then(NodeRef::as_element)
+                .ok_or(RichSelectionError::Invariant)?
+                .children();
+            let start = old
+                .iter()
+                .position(|child| child_id(child).as_ref() == Some(id))
+                .ok_or(RichSelectionError::Invariant)?;
+            old[start + 1..].iter().filter_map(child_id).find(|id| index_of(id).is_some())
+        }
+    };
+    let candidate = super::RichFlowPosition::new(position.parent().clone(), anchor.clone());
+    let outcome = if &candidate == position {
+        RichSelectionMappingOutcome::Preserved
+    } else {
+        RichSelectionMappingOutcome::Relocated
+    };
+    match RichSelection::try_new(after, RichSelectionKind::Gap(super::RichGap::new(candidate))) {
+        Ok(selection) => return Ok(RichSelectionMapping { selection: Some(selection), outcome }),
+        Err(RichSelectionError::NotAGap | RichSelectionError::MissingTarget) => {}
+        Err(error) => return Err(error),
+    }
+    let index = anchor.as_ref().and_then(index_of).unwrap_or(children.len());
+    let next = children.get(index);
+    let previous = index.checked_sub(1).and_then(|i| children.get(i));
+    let relocated = |kind: RichSelectionKind| -> Result<RichSelectionMapping, RichSelectionError> {
+        Ok(RichSelectionMapping {
+            selection: Some(RichSelection::try_new(after, kind)?),
+            outcome: RichSelectionMappingOutcome::Relocated,
+        })
+    };
+    // Text now beside the gap: a caret at its near edge.
+    for (node, affinity) in [(next, Affinity::After), (previous, Affinity::Before)] {
+        // Never descend into an atom (a table's first cell is not "beside" the gap).
+        let text = node.filter(|node| {
+            node.as_element().is_some_and(|e| !super::gap::is_atom_kind(e.kind().as_str()))
+        });
+        if let Some(caret) = text.and_then(|node| caret_block(node, affinity)) {
+            let id = BlockId::try_new(
+                super::ast_properties::string(caret, "block-id")
+                    .map_err(|_| RichSelectionError::Invariant)?,
+            )
+            .map_err(|_| RichSelectionError::Invariant)?;
+            let offset =
+                if affinity == Affinity::Before { text_length(caret)? } else { TextOffset::ZERO };
+            let point = RichTextPoint::new(id, offset, affinity);
+            return relocated(RichSelectionKind::TextRange { anchor: point.clone(), focus: point });
+        }
+    }
+    // Else the adjacent visible atom.
+    for node in [next, previous].into_iter().flatten() {
+        if let Some(id) = child_id(node) {
+            match RichSelection::try_new(after, RichSelectionKind::Node(id)) {
+                Ok(selection) => {
+                    return Ok(RichSelectionMapping {
+                        selection: Some(selection),
+                        outcome: RichSelectionMappingOutcome::Relocated,
+                    });
+                }
+                Err(RichSelectionError::HiddenTable | RichSelectionError::TargetKind) => {}
+                Err(error) => return Err(error),
+            }
+        }
+    }
+    Ok(cleared(RichSelectionLoss::TargetDeleted))
 }

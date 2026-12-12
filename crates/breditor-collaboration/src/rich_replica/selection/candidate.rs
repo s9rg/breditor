@@ -3,8 +3,8 @@ use crate::{Error, anchor::Affinity};
 use breditor_core::{
     position::TextOffset,
     rich_content::{
-        BlockId, CellId, ColumnId, RichDocument, RichSelection, RichSelectionKind, RichTextPoint,
-        RowId, TableId,
+        BlockId, CellId, ColumnId, RichDocument, RichFlowParent, RichFlowPosition, RichGap,
+        RichSelection, RichSelectionKind, RichTextPoint, RowId, TableId,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -58,6 +58,92 @@ pub enum Selection {
         /// Moving base cell.
         focus: CellTarget,
     },
+    /// A gap cursor beside an atom (docs/RICH_GAP_CURSOR.md). Presence publishes
+    /// it as its nearest atom's node selection, so peers never see this kind.
+    Gap {
+        /// The flow parent.
+        parent: FlowParentTarget,
+        /// The direct child after the gap; `None` at the parent's end.
+        before: Option<String>,
+    },
+}
+
+/// A stable flow parent, the same shape as a command `FlowPosition` parent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum FlowParentTarget {
+    /// The document root flow.
+    Document,
+    /// One base cell's flow.
+    Cell {
+        /// The cell.
+        cell: CellTarget,
+    },
+    /// A list item's flow after its leading text.
+    ListItem {
+        /// The item block.
+        block: String,
+    },
+    /// A blockquote's flow.
+    Blockquote {
+        /// The quote block.
+        block: String,
+    },
+    /// A task item's flow after its leading prose.
+    TaskItem {
+        /// The item block.
+        block: String,
+    },
+    /// A collapsible section's body.
+    Details {
+        /// The section block.
+        block: String,
+    },
+    /// A General HTML block's flow.
+    HtmlBlock {
+        /// The HTML block.
+        block: String,
+    },
+}
+
+impl FlowParentTarget {
+    fn core(&self) -> Result<RichFlowParent, Error> {
+        let id = |block: &str| {
+            BlockId::try_new(block).map_err(|_| Error::Contract("shared gap parent block"))
+        };
+        Ok(match self {
+            Self::Document => RichFlowParent::Document,
+            Self::Cell { cell } => RichFlowParent::Cell(cell.core()?),
+            Self::ListItem { block } => RichFlowParent::ListItem(id(block)?),
+            Self::Blockquote { block } => RichFlowParent::Blockquote(id(block)?),
+            Self::TaskItem { block } => RichFlowParent::TaskItem(id(block)?),
+            Self::Details { block } => RichFlowParent::Details(id(block)?),
+            Self::HtmlBlock { block } => RichFlowParent::HtmlBlock(id(block)?),
+        })
+    }
+    pub(in crate::rich_replica) fn from_core(parent: &RichFlowParent) -> Self {
+        match parent {
+            RichFlowParent::Document => Self::Document,
+            RichFlowParent::Cell(cell) => Self::Cell { cell: CellTarget::from_core(cell) },
+            RichFlowParent::ListItem(id) => Self::ListItem { block: id.as_str().into() },
+            RichFlowParent::Blockquote(id) => Self::Blockquote { block: id.as_str().into() },
+            RichFlowParent::TaskItem(id) => Self::TaskItem { block: id.as_str().into() },
+            RichFlowParent::Details(id) => Self::Details { block: id.as_str().into() },
+            RichFlowParent::HtmlBlock(id) => Self::HtmlBlock { block: id.as_str().into() },
+        }
+    }
+    /// The parent's own block, if it is a block.
+    #[must_use]
+    pub fn block(&self) -> Option<&str> {
+        match self {
+            Self::Document | Self::Cell { .. } => None,
+            Self::ListItem { block }
+            | Self::Blockquote { block }
+            | Self::TaskItem { block }
+            | Self::Details { block }
+            | Self::HtmlBlock { block } => Some(block),
+        }
+    }
 }
 
 /// Why a selection cannot remain visible after a structural change.
@@ -140,9 +226,40 @@ impl Selection {
             Self::Grid { anchor, focus } => {
                 RichSelectionKind::Grid { anchor: anchor.core()?, focus: focus.core()? }
             }
+            Self::Gap { parent, before } => RichSelectionKind::Gap(RichGap::new(
+                RichFlowPosition::new(
+                    parent.core()?,
+                    before
+                        .as_deref()
+                        .map(BlockId::try_new)
+                        .transpose()
+                        .map_err(|_| Error::Contract("shared gap anchor"))?,
+                ),
+            )),
         };
         RichSelection::try_new(document, kind)
             .map_err(|_| Error::Contract("shared selection admission"))
+    }
+    /// The shared form of an admitted core gap.
+    pub(in crate::rich_replica) fn from_gap(gap: &RichGap) -> Self {
+        Self::Gap {
+            parent: FlowParentTarget::from_core(gap.position().parent()),
+            before: gap.position().before().map(|id| id.as_str().into()),
+        }
+    }
+    /// What presence and other peers see: a gap becomes its nearest atom's node
+    /// selection (or nothing in a flow with no visible stop); others are unchanged.
+    #[must_use]
+    pub fn downgraded(&self, document: &RichDocument) -> Option<Self> {
+        match self {
+            Self::Gap { .. } => {
+                let RichSelectionKind::Gap(gap) = self.admit(document).ok()?.kind().clone() else {
+                    return None;
+                };
+                gap.nearest_atom().map(|atom| Self::Node { block: atom.as_str().into() })
+            }
+            other => Some(other.clone()),
+        }
     }
     /// Collapsed caret without discarding affinity or directional range values.
     #[must_use]

@@ -50,9 +50,10 @@ export function gapParentNode(model:RichPresentationModel,parent:RichGapParent):
  const node=model.nodes.get(parent.block);return node&&flowParentTypes[node.type]===parent.kind?node:null;
 }
 
-/** The parent's flow children, without a section's summary (no gap ever sits before it). */
+/** The parent's element children. A section's summary and an item's leading text are text stops, so (as in Rust)
+ * no gap sits beside them. */
 function flowChildren(parent:ElementNode):ElementNode[] {
- return parent.children.filter((child):child is ElementNode=>child.kind==="element"&&child.type!=="breditor/details-summary");
+ return parent.children.filter((child):child is ElementNode=>child.kind==="element");
 }
 function side(model:RichPresentationModel,node:ElementNode|null):RichGapSide {
  if(!node)return "edge";

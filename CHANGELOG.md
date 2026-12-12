@@ -6,6 +6,20 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Gap cursor (not yet compiled; see `docs/RICH_GAP_CURSOR.md`): a new
+  `gap` selection between an atom and a neighbouring atom or the edge of its
+  flow (document, cell, quote, list item, section body), where no caret
+  exists. Arrow keys on a selected atom stop there, a click in that band
+  selects it, and a thin blinking bar marks it. Typing or Enter there creates
+  a paragraph (one Undo step); Backspace and Delete select the atom on that
+  side and never delete. Screen readers hear "Between image and table",
+  "After table" and similar. Checkpoints and shared presence record a gap as
+  its nearest atom's selection, so no saved format changes; after a reload,
+  Undo restores that atom selection instead of the gap. New commands
+  `navigateFlowWithGaps`, `insertTextAtGap` and `selectGapNeighbour`, the
+  capability `supportsGapCursor()`, and `RichSelection` gains the `gap`
+  variant. **Defaults:** on in `@breditor/editor` (opt out with
+  `gapCursor: false`); opt-in (`gapCursor: true`) for the lower-level mounts.
 - Insert-paragraph buttons on atoms (type-around): a selected or hovered image,
   table, rule, page break, table of contents, HTML comment, embed or custom
   block shows "Insert paragraph before" and "Insert paragraph after" buttons at

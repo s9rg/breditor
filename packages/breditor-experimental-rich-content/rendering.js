@@ -18,6 +18,7 @@ export {nearestStructuralV2,replaceableFlowV2,structuralIntervalV2} from "./dist
 export {flowEdgeEligible,selectedFlowAtom,hiddenOnlyDocument,isHiddenTable} from "./dist/browser/flow_controls.js";
 export {mountRichTypeAround,richFlowAtomTypes,richTypeAroundStyles} from "./dist/browser/type_around.js";
 export {gapAnnouncement,gapNeighbours,gapParentNode,gapParentOf,isGapCandidate,isGapSelection,mountRichGapCursor,proposeGapAt,richGapCursorStyles} from "./dist/browser/gap_cursor.js";
+export {atGap,gapInputIntent,gapKeyPlan} from "./dist/browser/gap_routing.js";
 export {atomArrowPlan,atomKeyCommands,atomShiftVerticalPlan,shouldApplyDeferred,atomEditEntry,atomEditExit,crossedBlock,caretProbe,selectedAtomAnnouncement} from "./dist/browser/atom_arrow_navigation.js";
 export {captionArrowCommands} from "./dist/browser/table_caption_navigation.js";
 export {isMultiBlockKindRange,rangeBlockKindTargets} from "./dist/browser/range_block_kind.js";

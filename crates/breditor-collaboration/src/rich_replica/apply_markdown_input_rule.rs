@@ -326,7 +326,7 @@ fn list_command(
         _ => return Err(Error::Contract("input rule step lowering")),
     })
 }
-fn parent(document: &RichDocument, parent: &RichFlowParent) -> Result<Option<String>, Error> {
+pub(super) fn parent(document: &RichDocument, parent: &RichFlowParent) -> Result<Option<String>, Error> {
     Ok(match parent {
         RichFlowParent::Document => None,
         RichFlowParent::ListItem(id)

@@ -48,6 +48,8 @@ export function sharedPresencePlace<P extends SharedSelectionPolicy>(view:Shared
   return {activity:collapsed?"editing":"selecting",section:section(headings,block)};
  }
  if(selection.kind==="node")return {activity:"selecting",section:section(headings,find(surface,"data-rich-block",selection.block))};
+ // Peers publish a gap as its nearest atom's node selection; a gap here is never remote.
+ if(selection.kind==="gap")return {activity:"editing",section:selection.before===null?null:section(headings,find(surface,"data-rich-block",selection.before))};
  // Cell keys are JSON `[table,row,column]`, so a prefix match finds a cell of the table without parsing keys.
  const table=find(surface,"data-rich-block",selection.anchor.table)??find(surface,"data-rich-cell",`[${JSON.stringify(selection.anchor.table)},`,true);
  return {activity:"selecting",section:section(headings,table)};

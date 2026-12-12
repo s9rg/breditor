@@ -1,15 +1,35 @@
 # Gap cursor: contract and design
 
-Status: design approved on 2026-12-12. Built so far, in TypeScript:
+Status: design approved on 2026-12-12. Written, not yet compiled (the Rust
+needs a build slot):
 
 - the type-around buttons (`src/type_around.ts`, local and shared controllers);
-- the read-only gap helpers in `src/gap_cursor.ts`: the selection type, flow
-  parents, neighbours, a mirror of the gap rule used only for pointer
-  proposals, announcements (13 new locale keys in every shipped locale), the
-  click hit test and the caret bar (unit tests in `tests/gap_cursor.test.ts`).
+- the read-only gap helpers in `src/gap_cursor.ts` and the key/input routing in
+  `src/gap_routing.ts` (unit tests in `tests/gap_cursor.test.ts` and
+  `tests/gap_routing.test.ts`);
+- Rust slice 1: `RichSelectionKind::Gap(RichGap)` (`rich_content/gap.rs`),
+  `RichSelectionError::NotAGap`, the opt-in `navigate_flow_with_gaps` (plain
+  `navigate_flow` is unchanged), `gap_neighbour_atom`, the session commands
+  `insert_text_at_gap`, `navigate_flow_with_gaps` and `select_gap_neighbour`,
+  gap mapping and the checkpoint downgrade (`tests/rich_gap_cursor.rs`);
+- Rust slice 2: shared `Selection::Gap`, `AnchoredSelection::Gap` (never
+  written: the journal and presence serialize it as its nearest atom), the
+  three shared commands;
+- Rust slice 3: the Wasm selection codec, the three commands and
+  `gapCursorVersion()` / `gap_cursor_version()`;
+- the `gapCursor` option (on in `@breditor/editor`, opt-in for the lower
+  mounts), caret painting, the click hit test and announcements.
 
-Not built: the Rust slices 1 to 3, then the controller routing, the `gapCursor`
-option and the browser specs, which need the Wasm capability to test. The owner decided on
+Differences from the design below, to settle in review:
+
+- Typing at a gap is one plain-text Undo step; it does not start a typing-v1
+  group.
+- An IME, dictation or dead key at a gap first creates an empty paragraph and
+  lets the composition run there, so a cancelled composition leaves that empty
+  paragraph (one Undo step removes it).
+- Paste, drops and OS image paste at a gap are not routed yet.
+
+Not built: the browser specs (slice 5). The owner decided on
 2026-12-12 that the editor gets a real gap cursor. It is a new selection kind, in the spirit of
 Tiptap's Gapcursor and CKEditor's widget type-around. This note fixes the native
 (Rust) contract first. TypeScript follows, and then one build slot for the Rust

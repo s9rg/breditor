@@ -27,6 +27,7 @@ pub(crate) mod editable_range;
 pub(crate) mod embed;
 mod export;
 mod flow_position;
+mod gap;
 mod footnote_v1;
 pub(crate) mod general_html;
 mod general_range_ids;
@@ -151,6 +152,7 @@ pub use export::{
     export_rich_markdown, export_rich_markdown_with_images,
 };
 pub use flow_position::{RichFlowParent, RichFlowPosition};
+pub use gap::{RichGap, gap_neighbour_atom, navigate_flow_with_gaps};
 pub use footnote_v1::{
     RICH_FOOTNOTE_EXTENSION_V1_NAME, RICH_FOOTNOTE_FORMAT_V1, RICH_FOOTNOTE_ID_MAX_BYTES,
     RICH_FOOTNOTE_ID_V1, RICH_FOOTNOTE_TEXT_MAX_BYTES, RICH_FOOTNOTE_TEXT_V1, RichFootnote,

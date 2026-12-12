@@ -37,9 +37,11 @@ describe("gap rule mirror (proposals only; Rust admits)",()=>{
  it("never puts a gap before a section summary",()=>{
   const value=model([element("details","d",[element("details-summary","s"),element("image","di")])]);
   const details={kind:"details",block:"d"} as const;
-  expect(gapNeighbours(value,gap("di",details))?.prev).toBeNull();
-  expect(isGapCandidate(value,gap("di",details))).toBe(true);
-  expect(gapNeighbours(value,gap("s",details))).toBeNull();
+  // The summary is a text stop: no gap between it and the first body atom, as in Rust.
+  expect(gapNeighbours(value,gap("di",details))?.prev?.type).toBe("breditor/details-summary");
+  expect(isGapCandidate(value,gap("di",details))).toBe(false);
+  expect(isGapCandidate(value,gap("s",details))).toBe(false);
+  expect(isGapCandidate(value,gap(null,details))).toBe(true);
  });
  it("finds no gap when its anchor or parent is gone",()=>{
   const value=model([element("image","i")]);

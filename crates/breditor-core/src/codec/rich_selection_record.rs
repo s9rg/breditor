@@ -43,7 +43,22 @@ impl SelectionRecord {
                 anchor: CellRecord::from_cell(anchor),
                 focus: CellRecord::from_cell(focus),
             },
+            // Records stay closed: a gap is written as its nearest atom's node
+            // selection. Callers drop a gap with no atom (see `downgrade`).
+            RichSelectionKind::Gap(gap) => {
+                Self::Node { block: gap.nearest_atom()?.as_str().to_owned() }
+            }
         })
+    }
+    /// The recorded form of a live selection: a gap becomes its nearest atom's
+    /// node selection, or no selection in a flow with no visible stop.
+    pub(super) fn downgrade(kind: &RichSelectionKind) -> Option<std::borrow::Cow<'_, RichSelectionKind>> {
+        match kind {
+            RichSelectionKind::Gap(gap) => gap
+                .nearest_atom()
+                .map(|atom| std::borrow::Cow::Owned(RichSelectionKind::Node(atom.clone()))),
+            other => Some(std::borrow::Cow::Borrowed(other)),
+        }
     }
     pub(super) fn into_kind(self) -> Result<RichSelectionKind, RichSessionCodecError> {
         Ok(match self {

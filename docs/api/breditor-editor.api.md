@@ -5870,6 +5870,25 @@ type RichCommand = {
     data: {
         movement: "before" | "after";
     };
+}
+ | {
+    kind: "navigateFlowWithGaps";
+    data: {
+        movement: "before" | "after";
+    };
+}
+ | {
+    kind: "insertTextAtGap";
+    data: {
+        paragraph: string;
+        text: string;
+    };
+}
+ | {
+    kind: "selectGapNeighbour";
+    data: {
+        movement: "before" | "after";
+    };
 } | {
     kind: "insertParagraphAdjacent";
     data: {
@@ -6712,6 +6731,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsCodeExit?(): boolean;
     supportsCodeExitFromBlankLine?(): boolean;
     supportsFlowNavigation?(): boolean;
+    supportsGapCursor?(): boolean;
     supportsAtomEditing?(): boolean;
     supportsGeneralRanges?(): boolean;
     supportsGeneralInlinePaste?(): boolean;
@@ -8192,6 +8212,10 @@ type RichSelection = {
     kind: "grid";
     anchor: RichCell;
     focus: RichCell;
+} | {
+    kind: "gap";
+    parent: FlowPosition["parent"];
+    before: string | null;
 };
 ```
 
@@ -11578,6 +11602,7 @@ interface SharedDomOptions<P extends SharedSelectionPolicy = "original"> extends
     }, revision: string) => void | Promise<void>;
     onImageFile?: (file: File, block: string, revision: string) => void | Promise<void>;
     typeAround?: boolean;
+    gapCursor?: boolean;
     onDocumentFiles?: (files: readonly File[], revision: string) => void | Promise<void>;
     valuePolicy?: StandardInlineValuePolicyV1;
     onValuePolicy?: (notices: readonly StandardInlineValueNotice[]) => void;
@@ -16096,6 +16121,10 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     }, revision?: string): boolean;
     setImageLink(intent: SharedImageLinkIntent, revision?: string): boolean;
     navigateFlow(movement: "before" | "after", revision?: string): boolean;
+    supportsGapCursor(): boolean;
+    navigateFlowWithGaps(movement: "before" | "after", revision?: string): boolean;
+    selectGapNeighbour(movement: "before" | "after", revision?: string): boolean;
+    insertTextAtGap(paragraph: string, text: string, revision?: string): boolean;
     insertParagraphAdjacent(paragraph: string, side: "before" | "after", revision?: string): boolean;
     supportsCodeExitFromBlankLine(): boolean;
     exitCodeBlockFromBlankLine(paragraph: string, revision?: string): boolean;
@@ -17224,6 +17253,10 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     flow_navigation_version?(): string;
     navigate_flow?(observation: unknown, movement: string): boolean;
     insert_paragraph_adjacent?(observation: unknown, paragraph: string, side: string): boolean;
+    gap_cursor_version?(): string;
+    navigate_flow_with_gaps?(observation: unknown, movement: string): boolean;
+    select_gap_neighbour?(observation: unknown, movement: string): boolean;
+    insert_text_at_gap?(observation: unknown, paragraph: string, text: string): boolean;
     atom_edit_version?(): string;
     delete_atom?(observation: unknown, paragraph: string, movement: string): boolean;
     replace_atom_plain_text?(observation: unknown, paragraph: string, text: string): boolean;
@@ -25919,6 +25952,7 @@ interface RichEditorOptions<P extends RichSelectionPolicy = "original"> extends 
     onDocumentFiles?: (files: readonly File[], revision: string) => void | Promise<void>;
     onImageFile?: (file: File, image: string, revision: string) => void | Promise<void>;
     typeAround?: boolean;
+    gapCursor?: boolean;
     valuePolicy?: StandardInlineValuePolicyV1;
     generalHtml?: RichGeneralHtmlPolicy;
     onValuePolicy?: (notices: readonly StandardInlineValueNotice[]) => void;

@@ -45,6 +45,7 @@ mod insert_image;
 mod insert_inline_math;
 mod insert_mention;
 pub(super) mod insert_paragraph;
+mod gap;
 mod insert_paragraph_adjacent;
 mod insert_plain_text;
 mod insert_table;
@@ -138,6 +139,9 @@ enum CommandTag {
     ReplaceAtomPlainText,
     ReplaceAtomTypingText,
     NavigateFlow,
+    NavigateFlowWithGaps,
+    InsertTextAtGap,
+    SelectGapNeighbour,
     InsertParagraphAdjacent,
     InsertTypingText,
     DeleteTypingRange,
@@ -321,7 +325,11 @@ pub(super) fn execute(
     if owner.is_read_only()
         && !matches!(
             command.kind,
-            CommandTag::SetSelection | CommandTag::NavigateGrid | CommandTag::NavigateFlow
+            CommandTag::SetSelection
+                | CommandTag::NavigateGrid
+                | CommandTag::NavigateFlow
+                | CommandTag::NavigateFlowWithGaps
+                | CommandTag::SelectGapNeighbour
         )
     {
         return Err(error::rejected("breditor_rich.read_only"));

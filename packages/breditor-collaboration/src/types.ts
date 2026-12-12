@@ -232,6 +232,10 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  flow_navigation_version?():string;
  navigate_flow?(observation:unknown,movement:string):boolean;
  insert_paragraph_adjacent?(observation:unknown,paragraph:string,side:string):boolean;
+ gap_cursor_version?():string;
+ navigate_flow_with_gaps?(observation:unknown,movement:string):boolean;
+ select_gap_neighbour?(observation:unknown,movement:string):boolean;
+ insert_text_at_gap?(observation:unknown,paragraph:string,text:string):boolean;
  atom_edit_version?():string;
  delete_atom?(observation:unknown,paragraph:string,movement:string):boolean;
  replace_atom_plain_text?(observation:unknown,paragraph:string,text:string):boolean;

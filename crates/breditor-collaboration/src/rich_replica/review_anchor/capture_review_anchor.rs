@@ -43,6 +43,10 @@ impl RichReplica {
                     Selection::Grid { anchor, focus } => {
                         Anchors::Grid { anchor: anchor.clone(), focus: focus.clone() }
                     }
+                    // A gap covers no content to comment on.
+                    Selection::Gap { .. } => {
+                        return Err(Error::Contract("review anchor cannot be a gap"));
+                    }
                 }
             }
         };

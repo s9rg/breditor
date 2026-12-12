@@ -11,6 +11,9 @@ pub(super) fn execute(
 ) -> Result<RichLocalOutcome, BreditorError> {
     match tag {
         CommandTag::NavigateFlow => super::navigate_flow::execute(owner, observation, input),
+        CommandTag::NavigateFlowWithGaps => super::gap::navigate(owner, observation, input),
+        CommandTag::InsertTextAtGap => super::gap::insert_text(owner, observation, input),
+        CommandTag::SelectGapNeighbour => super::gap::select_neighbour(owner, observation, input),
         CommandTag::InsertParagraphAdjacent => {
             super::insert_paragraph_adjacent::execute(owner, observation, input)
         }

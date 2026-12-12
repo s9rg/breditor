@@ -13,6 +13,7 @@ import {sharedDocumentSelectionStyles} from "./document_selection_styles.js";
 import type {RichClipboardTextProjection} from "./types.js";
 import {sharedTaskTab} from "./task_actions_v2.js";
 import {flowEdgeEligible,selectedFlowAtom,hiddenOnlyDocument,isHiddenTable,mountRichTypeAround,type RichTypeAround} from "@breditor/experimental-rich-content/rendering";
+import {gapAnnouncement,gapInputIntent,gapKeyPlan,isGapSelection,mountRichGapCursor,proposeGapAt,type RichGapCursorPainter,type RichGapIntent,type RichGapSelection} from "@breditor/experimental-rich-content/rendering";
 import {atomArrowPlan,atomKeyCommands,atomShiftVerticalPlan,shouldApplyDeferred,atomEditEntry,atomEditExit,caretProbe,captionArrowCommands,selectedAtomAnnouncement,type AtomArrowPlan} from "@breditor/experimental-rich-content/rendering";
 import {mountToolbarControl,toolbarControlStyles,isCurrentCaretTarget,revealCaretAfterInput,type RichControlView} from "@breditor/experimental-rich-content/rendering";
 import {planRichToolbarLayout,arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles,type RichToolbarLayout,type RichToolbarLayoutState,type RichToolbarLayoutView} from "@breditor/experimental-rich-content/rendering";
@@ -75,6 +76,12 @@ export interface SharedDomOptions<P extends SharedSelectionPolicy="original"> ex
   * Each runs `insertParagraphAdjacent`. Off by default here; `@breditor/editor` turns it on for structural languages.
   */
  typeAround?:boolean;
+ /**
+  * A gap cursor beside atoms (docs/RICH_GAP_CURSOR.md): arrows on an atom stop between it and a neighbouring atom or
+  * the flow's edge, a click there selects the gap, and typing or Enter there creates a paragraph. Peers see a gap as
+  * its nearest atom's selection. Off by default here; `@breditor/editor` turns it on.
+  */
+ gapCursor?:boolean;
  /** Document-aware asset replacement retains this guard and submits one native rich paste. */
  onDocumentFiles?:(files:readonly File[],revision:string)=>void|Promise<void>;
  /**
@@ -112,6 +119,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  #writingMemo:RichWritingToolsRead|undefined;
  readonly #placeholder:RichPlaceholderPresentation|undefined;
  #typeAround:RichTypeAround|undefined;
+ #gap:RichGapCursorPainter|undefined;#gapAnnounced="";#gapText:((gap:RichGapSelection)=>string)|undefined;
  #layout:RichToolbarLayoutView|undefined;
  #flatToolbar:ReturnType<typeof wireFlatRichToolbar>|undefined;
  #external:RichExternalToolbar|undefined;
@@ -158,6 +166,15 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   }
   this.#placeholder=placeholder?new RichPlaceholderPresentation(this.surface,placeholder.label):undefined;
   root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);
+  if(options.gapCursor===true&&isStructuralRichLanguage(options.core.richLanguageVersion())&&options.core.supportsGapCursor()){
+   this.#gap=mountRichGapCursor(this.surface);this.#gapText=gap=>gapAnnouncement(this.#model,gap,ui);
+   // A primary click in the band between an atom and its neighbour (or the flow's edge) selects that gap.
+   this.surface.addEventListener("mousedown",event=>{
+    if(this.#disposed||event.button!==0||event.shiftKey||event.detail>1||this.#composition)return;
+    const gap=proposeGapAt(this.surface,this.#model,event.clientX,event.clientY);if(!gap)return;
+    event.preventDefault();this.surface.focus({preventScroll:true});this.#attempt(()=>this.#perform(c=>{c.core.select(gap,c.revision);}));
+   },{signal:this.#abort.signal});
+  }
   if(options.typeAround===true&&isStructuralRichLanguage(options.core.richLanguageVersion())&&options.core.supportsFlowNavigation())this.#typeAround=mountRichTypeAround({surface:this.surface,ui,model:()=>this.#disposed?null:this.#model,writable:()=>!this.#disposed&&!this.#busy&&!this.#composition&&this.#model.view.readOnly!==true,insert:(block,side)=>this.#insertAround(block,side)});this.#markdownPaste.mount();render(this.surface,this.#model,sharedV4RenderOptions(options.core,options));this.#refreshControls();this.#layout?.arrange();
   if(this.#placeholder){this.#placeholder.update(placeholder!.empty&&this.#model.view.readOnly!==true);this.#writingEvents.subscribe(()=>this.#refreshPlaceholder());}
   if(this.#model.view.readOnly===true)this.status.textContent=ui.text("sharedStatusReadOnly",{revision:this.#model.view.revision});
@@ -232,7 +249,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  #mountControl(container:HTMLElement,control:SharedToolbarControl<P>,signal:AbortSignal,layout?:{reveal():void}):RichControlView<ActionContext<P>>{return mountToolbarControl(container,control,{prefix:"shared",...(layout?{layout}:{}),ui:this.#ui,surface:this.surface,signal,sync:()=>this.#sync(),stamp:()=>JSON.stringify(this.#options.core.view()),attempt:work=>this.#attempt(work),focus:()=>this.focus(),run:(value,fields)=>this.#perform(c=>control.run(c,value,fields))});}
  /** Context UI port (see RichContextUiHost): the same admitted control, widget, gating and command path in another presentation. */
  contextUiState():{readonly revision:string;readonly closed:boolean;readonly busy:boolean;readonly composing:boolean;readonly readOnly:boolean;readonly selection:"none"|"caret"|"text"|"node"|"grid"|"document";readonly emptyParagraph:boolean}{
-  const view=this.#model.view,s=view.selection,selection=!s?"none" as const:s.kind==="text"?(s.anchor.block===s.focus.block&&s.anchor.offset===s.focus.offset?"caret" as const:"text" as const):s.kind;
+  const view=this.#model.view,s=view.selection,selection=!s?"none" as const:s.kind==="text"?(s.anchor.block===s.focus.block&&s.anchor.offset===s.focus.offset?"caret" as const:"text" as const):s.kind==="gap"?"none" as const:s.kind;
   const node=selection==="caret"&&s?.kind==="text"?this.#model.nodes.get(s.focus.block):undefined,emptyParagraph=node?.type==="breditor/paragraph"&&node.children.every(child=>child.kind==="text"&&!child.text);
   return Object.freeze({revision:view.revision,closed:this.#disposed,busy:this.#busy,composing:!!this.#composition,readOnly:view.readOnly===true,selection,emptyParagraph});
  }
@@ -261,6 +278,17 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   const stamp=JSON.stringify({...context.model.view,format:this.#document?"breditor/shared-document-view":"breditor/shared-rich-view"});
   for(const {control,view}of only?[only]:[...this.#controls,...this.#borrowed])view.refresh(context,control.enabled(context)&&(this.#model.view.readOnly!==true&&this.#model.view.restricted?.selectionEditable!==false||control.readOnlySafe===true),stamp);
   this.#layout?.update();this.#flatToolbar?.update();this.#typeAround?.refresh();
+  if(this.#gap){
+   this.#gap.paint(this.#model);const s=this.#model.view.selection,key=isGapSelection(s)?JSON.stringify(s):"";
+   if(key&&key!==this.#gapAnnounced&&isGapSelection(s)&&this.#gapText)this.status.textContent=this.#gapText(s);
+   this.#gapAnnounced=key;
+  }
+ }
+ /** Run a gap intent (gap_routing.ts) through the shared core. */
+ #runGap(c:ActionContext<P>,intent:RichGapIntent):void{
+  if(intent.kind==="navigate")c.core.navigateFlowWithGaps(intent.movement,c.revision);
+  else if(intent.kind==="select")c.core.selectGapNeighbour(intent.movement,c.revision);
+  else c.core.insertTextAtGap(c.allocate("p"),intent.text,c.revision);
  }
  /** A type-around button: select its atom if needed, then insert the paragraph beside it with the caret in it. */
  #insertAround(block:string,side:"before"|"after"):void{
@@ -528,6 +556,11 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
    if(!mod&&!event.altKey&&[...event.key].length===1){event.preventDefault();this.#attempt(()=>this.#perform(c=>this.#replaceDocumentInput(c,event.key,true)));return;}
    if(side&&event.shiftKey)this.#logical=false;
   }
+  // Gap cursor: arrows on a selected atom or at a gap, and Enter, Backspace, Delete and typing at a gap.
+  if(this.#gap){
+   const plan=gapKeyPlan(this.surface,this.#model,event);
+   if(plan){if(!plan.keepDefault)event.preventDefault();this.#attempt(()=>{this.#sync();this.#perform(c=>this.#runGap(c,plan.intent));});return;}
+  }
   // V4 table captions: <caption> is first in the DOM but laid out after the rows, so the arrow keys at the four
   // caption boundaries are routed exactly as in the local coordinator (table_caption_navigation.ts).
   if(!mod&&!event.altKey&&!event.shiftKey&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)&&this.#options.core.supportsTableCaptions()&&this.#options.core.supportsFlowNavigation()){
@@ -619,6 +652,8 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
     if(kind==="insertParagraph"||kind==="insertLineBreak"){this.#replaceDocumentInput(c,kind==="insertLineBreak"?"\n":"",false);return;}
     if((kind==="insertText"||kind==="insertReplacementText")&&event.data)this.#replaceDocumentInput(c,event.data,kind==="insertText");return;
    }
+   const gapIntent=this.#gap?gapInputIntent(c.model,kind,event.data):null;
+   if(gapIntent){this.#runGap(c,gapIntent);return;}
    if((kind==="insertParagraph"||kind==="insertLineBreak")&&isStructuralRichLanguage(c.core.richLanguageVersion())&&c.core.supportsFlowNavigation()&&selectedFlowAtom(c.model)){c.core.insertParagraphAdjacent(c.allocate("p"),kind==="insertLineBreak"?"before":"after",c.revision);return;}
    if(kind==="insertParagraph"&&this.#codeEnter(c)){paragraph=publishMarkdownInput(c.core,{text:"\n",namespace:this.#allocate("rule"),...(needsInputRuleSets(this.#inputRuleIds)?{rules:this.#inputRuleIds!,...(this.#typography?{typography:this.#typography}:{})}:{})},c.revision);return;}
    if(kind==="insertParagraph"){const range=event.getTargetRanges?.()[0],target=c.model.view.rangeEditing==="general-v1"&&range?readTarget(this.surface,range):null;paragraph=enter(c,target&&target.anchor.block!==target.focus.block?target:undefined,!!this.#inputRuleIds?.includes("autolink-v1")&&!this.#logical);return;}
@@ -740,7 +775,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   try{if(composition.original!==final&&!cancelledDeletion){const point={block:composition.block,affinity:"after" as const};this.#perform(c=>{c.core.replace({kind:"text",anchor:{...point,offset:String(start)},focus:{...point,offset:String(oldEnd)}},final.slice(start,newEnd),c.revision);},true,composition.revision);}}
   catch(error){this.#report(error);}finally{this.#finishComposition(composition,pending,true);}
  });}
- dispose():void{if(this.#disposed)return;this.#disposed=true;this.#typeAround?.dispose();const vertical=this.#vertical;this.#vertical=undefined;if(vertical)this.surface.ownerDocument.defaultView?.clearTimeout(vertical.timer);this.#placeholder?.dispose();this.#unsubscribe();vertical?.release();this.#abort.abort();this.#cancelQueue(Error("The shared DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();if(this.#options.coreOwnership!=="borrow")this.#options.core.dispose();this.#composition?.release();this.#composition=undefined;releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorShared"];}
+ dispose():void{if(this.#disposed)return;this.#disposed=true;this.#typeAround?.dispose();this.#gap?.dispose();const vertical=this.#vertical;this.#vertical=undefined;if(vertical)this.surface.ownerDocument.defaultView?.clearTimeout(vertical.timer);this.#placeholder?.dispose();this.#unsubscribe();vertical?.release();this.#abort.abort();this.#cancelQueue(Error("The shared DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();if(this.#options.coreOwnership!=="borrow")this.#options.core.dispose();this.#composition?.release();this.#composition=undefined;releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorShared"];}
 }
 export const mountSharedEditor=(root:HTMLElement,options:SharedDomOptions):SharedDomEditor=>new SharedDomEditor(root,options);
 /** Explicit extended coordinator; the default mount/execute/selection DTOs remain closed. */

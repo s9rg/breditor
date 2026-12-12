@@ -22,7 +22,10 @@ pub(super) struct Packet {
     pub engine: String,
     pub schema_fingerprint: String,
     pub clocks: Vec<Clock>,
-    #[serde(deserialize_with = "required_selection")]
+    #[serde(
+        deserialize_with = "required_selection",
+        serialize_with = "super::super::selection::serialize_recorded"
+    )]
     pub selection: Option<AnchoredSelection>,
 }
 fn required_selection<'de, D: Deserializer<'de>>(
