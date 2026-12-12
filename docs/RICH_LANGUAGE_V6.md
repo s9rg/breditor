@@ -1231,6 +1231,25 @@ slice.
   - ODT: `text:database-display` / sections with a loss.
   - Markdown: the label with `markdown-feature`.
 
+Implementation decisions (in progress on `claude/v6-templates`):
+
+- **TypeScript first.** `@breditor/experimental-rich-content` `templates.ts` mirrors the field and slot laws (name
+  token, label as the mention label law, plain value of at most 1024 bytes), groups whole field units (consecutive
+  runs of one literal that are whole copies of its label, as mentions), and carries `mergeRichTemplate`, the read
+  behind `mergeDocument`. Merging keeps a unit's first-piece styles on its value, reports each missing field once by
+  name and each empty required slot, unwraps every slot, and never changes its input. Host values are checked
+  against the value law and never parsed as markup.
+- **Interchange.** `@breditor/interchange` `templates.ts` is an identical copy of the laws (a parity test compares
+  them). HTML export writes `<span data-merge-field="name" data-default="…">` around the label's styled pieces and
+  `<div data-template-slot="name" data-label="…" data-required>` around the slot's flow. Import recognizes exactly
+  that span (its text must be a label that HTML white space processing cannot change) and that `div` for an owner
+  reporting `supportsTemplates()`; an inner slot `div` converts as ordinary markup, since slots never nest. Older
+  owners import the label and content as ordinary text. Markdown writes each label and each slot's content as
+  ordinary text with one `markdown-feature` notice.
+- **Still to build (needs a Rust slot).** The native format and container grammar, the five commands, the shared
+  registers, `supports_rich_templates()` and the `templateVersion` descriptor field, the Rust HTML exporter and the
+  `v6-templates` goldens, and DOCX `MERGEFIELD`/`w:sdt` and ODT both ways.
+
 ### 20. Cross-references
 
 Owner-approved under the 2026-12-07 V6 decision. It covers the
