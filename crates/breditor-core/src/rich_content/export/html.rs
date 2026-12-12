@@ -559,12 +559,16 @@ impl<'a> HtmlWriter<'a> {
             return Ok(if f.kind == TEXT_COLOR {
                 format!("<span style=\"color:#{hex}\">{value}</span>")
             } else {
+                // `<mark>` around a span with the exact colour: producers that ignore `<mark>`
+                // styles (LibreOffice) keep the span's background; import reads one highlight.
                 let inherit = if run.iter().any(|other| other.kind == TEXT_COLOR) {
                     ""
                 } else {
-                    ";color:inherit"
+                    " style=\"color:inherit\""
                 };
-                format!("<mark style=\"background-color:#{hex}{inherit}\">{value}</mark>")
+                format!(
+                    "<mark{inherit}><span style=\"background-color:#{hex}\">{value}</span></mark>"
+                )
             });
         }
         if f.kind == "breditor-inline/text-size"

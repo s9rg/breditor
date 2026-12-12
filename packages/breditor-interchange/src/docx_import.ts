@@ -145,7 +145,7 @@ export async function importDocx(owner:InterchangeOwner,source:Uint8Array|ArrayB
       images.set(part,Object.freeze({asset,generation}));
     }
     const budget=new Budget();
-    const converter=new DocxConverter(budget,{styles,numbering,rels,imagePart:id=>parts.get(id),images,capabilities,trackedChanges:policy,valuePolicy,notes:footnotes||endnotes?{footnotes,endnotes}:undefined});
+    const converter=new DocxConverter(budget,{styles,numbering,rels,imagePart:id=>parts.get(id),images,capabilities,trackedChanges:policy,valuePolicy,linkPolicy:owner.linkPolicyVersion?.()===2?2:1,notes:footnotes||endnotes?{footnotes,endnotes}:undefined});
     losses=converter.losses;
     const root=rootJson(budget,converter.body(body));
     let transfer:ClipboardTransfer;

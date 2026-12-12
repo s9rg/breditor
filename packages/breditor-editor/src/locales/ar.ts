@@ -774,6 +774,7 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "html-feature":"أُزيلت عناصر أو سمات HTML",
  "note-dangling":"إحالة إلى ملاحظة غير موجودة",
  "note-unreferenced":"أُزيلت ملاحظة بلا إحالة",
+ "smart-chip":"حُوّلت الشرائح الذكية إلى نص أو روابط",
  "inline-formatting":"إسقاط التنسيق المضمّن",
  "block-properties":"إسقاط خصائص الكتل",
  "embedded-content":"إسقاط المحتوى المُدمَج (إطارات، وسائط)",

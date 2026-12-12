@@ -21375,7 +21375,7 @@ const richSpecialCharacterCategories: readonly RichSpecialCharacterCategory[];
 ### richUiNoticeCodes
 
 ```ts
-const richUiNoticeCodes: readonly ["html-repaired", "removed-content", "unsupported-element", "unsupported-attribute", "unsupported-style", "style-approximation", "unsafe-link", "image-reference", "media-reference", "image-alt", "image-size", "block-structure", "table-geometry", "table-width", "table-cell-style", "list-numbering", "markdown-feature", "html-feature", "note-dangling", "note-unreferenced", "inline-formatting", "block-properties", "embedded-content", "resource-limit-attributes", "resource-limit-attribute-bytes", "resource-limit-style-attributes", "resource-limit-style-attribute-bytes", "resource-limit-style-elements", "resource-limit-stylesheet-bytes", "resource-limit-css-rules", "resource-limit-css-declarations", "resource-limit-url-bytes"];
+const richUiNoticeCodes: readonly ["html-repaired", "removed-content", "unsupported-element", "unsupported-attribute", "unsupported-style", "style-approximation", "unsafe-link", "image-reference", "media-reference", "image-alt", "image-size", "block-structure", "table-geometry", "table-width", "table-cell-style", "list-numbering", "markdown-feature", "html-feature", "note-dangling", "note-unreferenced", "smart-chip", "inline-formatting", "block-properties", "embedded-content", "resource-limit-attributes", "resource-limit-attribute-bytes", "resource-limit-style-attributes", "resource-limit-style-attribute-bytes", "resource-limit-style-elements", "resource-limit-stylesheet-bytes", "resource-limit-css-rules", "resource-limit-css-declarations", "resource-limit-url-bytes"];
 ```
 
 ### richUiStringsEn

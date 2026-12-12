@@ -773,6 +773,7 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "html-feature":"Elementos o atributos HTML eliminados",
  "note-dangling":"Llamada de nota sin nota",
  "note-unreferenced":"Nota sin referencia eliminada",
+ "smart-chip":"Chips inteligentes convertidos en texto o enlaces",
  "inline-formatting":"Formato en línea",
  "block-properties":"Propiedades de bloque",
  "embedded-content":"Contenido incrustado",

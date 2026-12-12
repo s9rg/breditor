@@ -773,6 +773,7 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "html-feature":"Вилучено елементи або атрибути HTML",
  "note-dangling":"Посилання на відсутню примітку",
  "note-unreferenced":"Вилучено примітку без посилання",
+ "smart-chip":"Смарт-чипи перетворено на текст або посилання",
  "inline-formatting":"Вбудоване форматування",
  "block-properties":"Властивості блоків",
  "embedded-content":"Вбудований вміст",
