@@ -30,6 +30,7 @@ import {pageBreakAttributes,richPrintStyles,resolveRichPrintLayout,richUiStrings
 import {headingHierarchy,richTableOfContentsClass,type HeadingBranch} from "@breditor/experimental-rich-content/rendering";
 import {isRichHtmlCommentText,richHtmlCommentAnchorClass,richHtmlCommentAnchorFormat,richHtmlCommentIdProperty,richHtmlCommentPlacementProperty,richHtmlCommentTextProperty} from "@breditor/experimental-rich-content/rendering";
 import {embedFieldsAdmitted,embedStyleTokenAdmitted,providerUrl} from "@breditor/experimental-rich-content/rendering";
+import {isRichGeneralHtmlAttributes,isRichHtmlStack,mergeHtmlStartTag,htmlStackEntries,richGeneralHtmlBlockElements,richHtmlBlockKind,richHtmlInlineFormat,richHtmlStackProperty} from "@breditor/experimental-rich-content/rendering";
 import {customKindAdmitted,customAttributesAdmitted,customFallbackAdmitted} from "@breditor/experimental-rich-content/rendering";
 import {CodeSyntaxBudget,codeSyntaxPalette} from "@breditor/experimental-rich-content/rendering";
 
@@ -69,6 +70,11 @@ export interface StaticRenderOptions {
   * (`data-breditor-embed-align`), with their rules in a `<style data-breditor-embeds>` of the full document.
   */
  embedStyles?:readonly string[];
+ /**
+  * Number block equations (V6 math embeds) (1), (2), … in document order: each gets `data-equation-number` and a
+  * visible `<span class="breditor-equation-number">(n)</span>` label after its source. Off by default.
+  */
+ equationNumbers?:boolean;
  /** `"error"` (default) throws on unknown node types or inline format kinds; `"skip"` omits and reports them. */
  unknown?:"error"|"skip";
  /** Emit only the block children, without the surface wrapper element. */
@@ -275,6 +281,10 @@ export const staticHtmlCommentAnchorFormatV6:BrowserProfileFormatDescriptor=Obje
  {name:richHtmlCommentPlacementProperty,presence:"required",valueType:integerType(1,2)},
  {name:richHtmlCommentTextProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:0,maximumUtf8Bytes:4096}},
 ])} as BrowserProfileFormatDescriptor);
+/** @internal Rich V6 General HTML inline element stack (Rust `html_inline.rs`); rendered by the stack, not a recipe. */
+export const staticHtmlInlineFormatV6:BrowserProfileFormatDescriptor=Object.freeze({kind:richHtmlInlineFormat,revision:1,properties:Object.freeze([
+ {name:richHtmlStackProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:2048}},
+])} as BrowserProfileFormatDescriptor);
 const free:readonly [string,InlineFormatRenderRecipe["element"]][]=[[K.strong,"strong"],[K.italic,"em"],[K.underline,"u"],[K.strike,"s"],[K.code,"code"],[K.subscript,"sub"],[K.superscript,"sup"]];
 /** @internal Outer-to-inner recipes, identical to the live standard inline V1 presentation. */
 export const staticInlineRecipesV1:readonly InlineFormatRenderRecipe[]=compileInlineFormatRecipes(staticInlineCatalogV1,createInlineFormatRenderManifest({recipes:[
@@ -337,7 +347,7 @@ export const staticFootnoteFormatV1:BrowserProfileFormatDescriptor=Object.freeze
  {name:richFootnoteIdProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:richFootnoteIdMaxBytes}},
  {name:richFootnoteTextProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:richFootnoteTextMaxBytes}},
 ])} as BrowserProfileFormatDescriptor);
-const catalogByKind=new Map([...staticInlineCatalogV4,staticHtmlCommentAnchorFormatV6,staticMentionFormatV4,staticRubyFormatV1,staticFootnoteFormatV1].map(format=>[format.kind,format]));
+const catalogByKind=new Map([...staticInlineCatalogV4,staticHtmlCommentAnchorFormatV6,staticHtmlInlineFormatV6,staticMentionFormatV4,staticRubyFormatV1,staticFootnoteFormatV1].map(format=>[format.kind,format]));
 const linkPolicy=staticInlineRecipesV1.find(recipe=>recipe.formatKind===K.link)!.attributes!;
 
 /** Block layout codes, identical to `applyBlockLayout` and Rust `block_layout.rs`. */
@@ -354,7 +364,8 @@ const bulletTypes=["disc","circle","square"] as const;
  * captions (one trailing `breditor/paragraph` after a table's rows, Rust `table_caption.rs`) and
  * page breaks (`breditor/page-break`, document root only, Rust `page_break.rs`). */
 // Rich V6 slice 16: a block HTML comment is admitted wherever a horizontal rule is.
-const flowKinds=["paragraph","heading","bullet-list","ordered-list","image","blockquote","code-block","horizontal-rule","html-comment","task-list","details","embed","custom-block"].map(local=>`breditor/${local}`);
+// Rich V6 slice 17: a General HTML block is admitted wherever a quote is.
+const flowKinds=["paragraph","heading","bullet-list","ordered-list","image","blockquote","html-block","code-block","horizontal-rule","html-comment","task-list","details","embed","custom-block"].map(local=>`breditor/${local}`);
 /** Rich V6 slice 12 embed fields (Rust `embed.rs`); values are checked by the shared embed law. */
 const embedProperties=["embed-kind","title","provider","provider-media","provider-id","start","privacy","asset-id","asset-generation","poster-asset-id","poster-asset-generation","captions-asset-id","captions-asset-generation","captions-language","url","width","height","source","align","style"];
 /** V4: at most this many sections on any root-to-leaf path (Rust `RICH_DETAILS_MAX_DEPTH`). */
@@ -366,15 +377,17 @@ const grammar:Readonly<Record<string,Grammar>>={
  "breditor/document":{children:["breditor/document-title",...flowWithTables,"breditor/page-break","breditor/table-of-contents"],minimum:1,required:["document-id"]},
  /** Rich V6: at most one plain-text title, only as the root's first child (Rust `document_title.rs`). */
  "breditor/document-title":{children:"text",minimum:0,required:["block-id"]},
- "breditor/paragraph":{children:"text",minimum:0,required:["block-id"],optional:[...layout,"bookmark"]},
- "breditor/heading":{children:"text",minimum:0,required:["block-id","level"],optional:[...layout,"bookmark"]},
- "breditor/code-block":{children:"text",minimum:0,required:["block-id"],optional:["language",...layout,"bookmark"]},
- "breditor/bullet-list":{children:["breditor/list-item"],minimum:1,required:["block-id"],optional:["bullet-style"]},
- "breditor/ordered-list":{children:["breditor/list-item"],minimum:1,required:["block-id","start"],optional:["list-style","list-reversed","list-legal"]},
- "breditor/list-item":{children:flowWithTables,minimum:1,required:["block-id"],optional:["list-item-value"],firstTextBlock:true},
- "breditor/task-list":{children:["breditor/task-item"],minimum:1,required:["block-id"]},
- "breditor/task-item":{children:flowWithTables,minimum:1,required:["block-id","checked"],firstTextBlock:true},
+ // Rich V6 slice 17: every carrier admits an optional canonical General HTML attribute list (`html-attributes`).
+ "breditor/paragraph":{children:"text",minimum:0,required:["block-id"],optional:[...layout,"bookmark","html-attributes"]},
+ "breditor/heading":{children:"text",minimum:0,required:["block-id","level"],optional:[...layout,"bookmark","html-attributes"]},
+ "breditor/code-block":{children:"text",minimum:0,required:["block-id"],optional:["language",...layout,"bookmark","html-attributes"]},
+ "breditor/bullet-list":{children:["breditor/list-item"],minimum:1,required:["block-id"],optional:["bullet-style","html-attributes"]},
+ "breditor/ordered-list":{children:["breditor/list-item"],minimum:1,required:["block-id","start"],optional:["list-style","list-reversed","list-legal","html-attributes"]},
+ "breditor/list-item":{children:flowWithTables,minimum:1,required:["block-id"],optional:["list-item-value","html-attributes"],firstTextBlock:true},
+ "breditor/task-list":{children:["breditor/task-item"],minimum:1,required:["block-id"],optional:["html-attributes"]},
+ "breditor/task-item":{children:flowWithTables,minimum:1,required:["block-id","checked"],optional:["html-attributes"],firstTextBlock:true},
  "breditor/blockquote":{children:flowWithTables,minimum:1,required:["block-id"]},
+ "breditor/html-block":{children:flowWithTables,minimum:1,required:["block-id","html-name"],optional:["html-attributes"]},
  "breditor/horizontal-rule":{children:"none",minimum:0,maximum:0,required:["block-id"]},
  "breditor/page-break":{children:"none",minimum:0,maximum:0,required:["block-id"]},
  "breditor/html-comment":{children:"none",minimum:0,maximum:0,required:["block-id","comment-text"]},
@@ -386,11 +399,28 @@ const grammar:Readonly<Record<string,Grammar>>={
  "breditor/table-of-contents":{children:"none",minimum:0,maximum:0,required:["block-id"],optional:["max-level"]},
  "breditor/details":{children:["breditor/details-summary",...flowWithTables],minimum:2,required:["block-id"],optional:["details-open"]},
  "breditor/details-summary":{children:"text",minimum:0,required:["block-id"]},
- "breditor/image":{children:["breditor/paragraph"],minimum:0,maximum:1,required:["block-id","image-id","asset-id","asset-generation","alt-text","decorative"],optional:["width","height","image-href","image-link-new-window"]},
- "breditor/table":{children:["breditor/table-row","breditor/paragraph"],minimum:0,maximum:257,required:["block-id","table-id","columns","merges","retracted-merges"]},
+ "breditor/image":{children:["breditor/paragraph"],minimum:0,maximum:1,required:["block-id","image-id","asset-id","asset-generation","alt-text","decorative"],optional:["width","height","image-href","image-link-new-window","html-attributes"]},
+ "breditor/table":{children:["breditor/table-row","breditor/paragraph"],minimum:0,maximum:257,required:["block-id","table-id","columns","merges","retracted-merges"],optional:["html-attributes"]},
  "breditor/table-row":{children:["breditor/table-cell"],minimum:0,maximum:128,required:["block-id","row-id"]},
- "breditor/table-cell":{children:flowKinds,minimum:1,required:["block-id","column-id","header"]},
+ "breditor/table-cell":{children:flowKinds,minimum:1,required:["block-id","column-id","header"],optional:["html-attributes"]},
 };
+/** The start tag a rendered carrier's stored attributes merge into (headings and HTML blocks are computed). */
+const carrierTags:Readonly<Record<string,string>>={"breditor/paragraph":"p","breditor/code-block":"pre","breditor/bullet-list":"ul","breditor/task-list":"ul","breditor/ordered-list":"ol",
+ "breditor/list-item":"li","breditor/task-item":"li","breditor/table":"table","breditor/image":"img"};
+/** The HTML element a carrier's General HTML attribute list is checked against (Rust `carrier_element`). */
+function carrierElement(type:string,properties:Readonly<Record<string,unknown>>):string|undefined {
+ switch(type){
+  case "breditor/paragraph":case "breditor/heading":case "breditor/code-block":return "p";
+  case "breditor/list-item":case "breditor/task-item":return "li";
+  case "breditor/bullet-list":case "breditor/task-list":return "ul";
+  case "breditor/ordered-list":return "ol";
+  case "breditor/table":return "table";
+  case "breditor/table-cell":return "td";
+  case "breditor/image":return "img";
+  case richHtmlBlockKind:return typeof properties["html-name"]==="string"?properties["html-name"]:undefined;
+  default:return undefined;
+ }
+}
 
 // ---------------------------------------------------------------------------------------
 // Admitted tree. Validation copies everything into this closed shape before any output.
@@ -512,7 +542,7 @@ class Renderer {
  #hasMentionDisplay=false;
  readonly #mentionStyles:boolean;
  get hasMentionDisplay():boolean{return this.#hasMentionDisplay;}
- #hasEmbedAlign=false;readonly #embedStyles:ReadonlySet<string>;
+ #hasEmbedAlign=false;readonly #embedStyles:ReadonlySet<string>;readonly #equationNumbers:boolean;#equations=0;
  get hasEmbedAlign():boolean{return this.#hasEmbedAlign;}
  constructor(options:StaticRenderOptions,styles=true){
   this.#mentionStyles=styles;
@@ -523,6 +553,8 @@ class Renderer {
   const embedStyles=options.embedStyles;
   if(embedStyles!==undefined&&(!Array.isArray(embedStyles)||embedStyles.length>32||!embedStyles.every(embedStyleTokenAdmitted)||new Set(embedStyles).size!==embedStyles.length))throw new TypeError("embedStyles must be up to 32 unique style tokens");
   this.#embedStyles=new Set(embedStyles??[]);
+  if(options.equationNumbers!==undefined&&typeof options.equationNumbers!=="boolean")throw new TypeError("equationNumbers must be a boolean");
+  this.#equationNumbers=options.equationNumbers===true;
   if(options.linkPolicyVersion!==undefined&&options.linkPolicyVersion!==1&&options.linkPolicyVersion!==2)throw new TypeError("linkPolicyVersion must be 1 or 2");
   this.#linkPolicy=options.linkPolicyVersion??1;
   const label=options.pageBreakLabel??richUiStringsEn.pageBreakLabel;
@@ -616,6 +648,8 @@ class Renderer {
    admitted.push(child);
   }
   if(section)this.#detailsDepth--;
+  // A General HTML figure keeps the native picture model: it never holds an image directly.
+  if(type===richHtmlBlockKind&&props["html-name"]==="figure"&&admitted.some(child=>child.kind==="element"&&child.type==="breditor/image"))this.#fail("grammar","An HTML figure cannot hold an image",path);
   // V6 title: plain text without line breaks, at most 1024 UTF-8 bytes.
   if(type==="breditor/document-title"){
    const value=admitted.map(child=>child.kind==="text"?child.text:"").join("");
@@ -677,6 +711,7 @@ class Renderer {
     copy[property.name]=item;
    }
    if(declaration.kind===richMentionFormat&&!mentionOf({type,properties:copy}))this.#fail("format","Format literal property is outside its declared domain",formatPath);
+   if(declaration.kind===richHtmlInlineFormat&&!isRichHtmlStack(copy[richHtmlStackProperty]))this.#fail("format","Format literal property is outside its declared domain",formatPath);
    if(declaration.kind===INLINE_MATH&&(!String(copy[INLINE_MATH_SOURCE]).trim()||/\p{Cc}/u.test(String(copy[INLINE_MATH_SOURCE]))))this.#fail("format","Format literal property is outside its declared domain",formatPath);
    admitted.push({type,properties:Object.freeze(copy)});
   }
@@ -734,6 +769,13 @@ class Renderer {
     break;
    }
    case "breditor/table":id("table-id");break;
+   case richHtmlBlockKind:if(typeof result["html-name"]!=="string"||!richGeneralHtmlBlockElements.includes(result["html-name"]))this.#fail("property","HTML block name is outside the sealed set",at("html-name"));break;
+  }
+  // Rich V6 slice 17 (Rust `general_html::validate`): a canonical sealed list the carrier's element may hold; a
+  // cell's span is native geometry, never an attribute.
+  if(Object.hasOwn(result,"html-attributes")){
+   const list=result["html-attributes"],element=carrierElement(type,result);
+   if(typeof list!=="string"||element===undefined||!isRichGeneralHtmlAttributes(element,list)||type==="breditor/table-cell"&&/(?:^| )(?:colspan|rowspan)="/u.test(list))this.#fail("property","html-attributes is not a canonical sealed attribute list",at("html-attributes"));
   }
   // V4 bookmark (Rust `bookmark.rs`): a bounded name, unique per document.
   if(Object.hasOwn(result,"bookmark")){
@@ -857,6 +899,9 @@ class Renderer {
   }
   // V6 inline HTML comment: the live renderer's inert anchor span; the comment data is never written.
   if(selected.has(richHtmlCommentAnchorFormat))html=`<span class="${richHtmlCommentAnchorClass}" data-rich-format="${richHtmlCommentAnchorFormat}">${html}</span>`;
+  // V6 slice 17: the admitted inline element stack, outer to inner, around everything else.
+  const stack=selected.get(richHtmlInlineFormat)?.properties[richHtmlStackProperty];
+  if(typeof stack==="string")for(const entry of [...(htmlStackEntries(stack)??[])].reverse())html=`<${entry.name}${entry.attributes?` ${entry.attributes}`:""}>${html}</${entry.name}>`;
   // V6 inline anchor: a structural span, as in the live renderer; the name's first stretch carries its id.
   const anchor=selected.get("breditor/bookmark-anchor")?.properties["breditor/name"];
   if(typeof anchor==="string"){
@@ -928,6 +973,14 @@ class Renderer {
   try{return node.children.map(child=>this.#flow(child)).join("");}finally{if(list)this.#listDepth--;this.#parentKind=outer;}
  }
  #flow(node:Node):string {
+  const html=this.#flowNode(node);
+  if(node.kind==="text")return html;
+  // Rich V6 slice 17: a carrier's stored General HTML attributes join its own start tag, after the renderer's own.
+  const stored=node.properties["html-attributes"];if(typeof stored!=="string")return html;
+  const tag=node.type==="breditor/heading"?`h${String(node.properties["level"])}`:node.type===richHtmlBlockKind?String(node.properties["html-name"]):carrierTags[node.type];
+  return tag===undefined?html:mergeHtmlStartTag(html,tag,stored)[0];
+ }
+ #flowNode(node:Node):string {
   if(node.kind==="text")return this.#inline(node);
   const p=node.properties,inner=()=>node.type==="breditor/paragraph"||node.type==="breditor/heading"||node.type==="breditor/details-summary"?this.#inlineChildren(node):this.#flowChildren(node);
   switch(node.type){
@@ -955,6 +1008,8 @@ class Renderer {
     return `<li${this.#blockAttributes(node,false)}${id}><input type="checkbox" data-task-check="${value}" aria-label="${escapeHtmlAttribute(label)}" disabled=""${p["checked"]===true?' checked=""':""}><div data-task-body="">${inner()}</div></li>`;
    }
    case "breditor/blockquote":return `<blockquote${this.#blockAttributes(node,false)}>${inner()}</blockquote>`;
+   // V6 slice 17: a General HTML block is its sealed element around its flow.
+   case richHtmlBlockKind:{const name=String(p["html-name"]);return `<${name}${this.#blockAttributes(node,false)}>${inner()}</${name}>`;}
    case "breditor/horizontal-rule":return `<hr${this.#blockAttributes(node,false)}>`;
    // V6 block comment: a real HTML comment; the admitted data law keeps it inside the comment.
    case "breditor/html-comment":return `<!--${String(p["comment-text"])}-->`;
@@ -996,6 +1051,7 @@ class Renderer {
    return `<figure${open}>${link(url)}</figure>`;
   }
   if(kind==="iframe")return `<figure${open}>${link(String(p["url"]))}</figure>`;
+  if(kind==="math"&&this.#equationNumbers){const n=++this.#equations;return `<pre${open} data-equation-number="${n}"><code class="language-latex">${escapeHtmlText(String(p["source"]))}</code><span class="breditor-equation-number">(${n})</span></pre>`;}
   if(kind==="math"||kind==="mermaid")return `<pre${open}><code class="language-${kind==="math"?"latex":"mermaid"}">${escapeHtmlText(String(p["source"]))}</code></pre>`;
   if(kind==="html")return `<div${open}>${title!==undefined?escapeHtmlText(title):""}</div>`;
   const resolve=(prefix:string):string|undefined=>{
@@ -1055,7 +1111,10 @@ class Renderer {
     const cell=geometry.cells.get(`${row}\u0000${column.id}`)!;
     if(cellKey(cell.base)!==cellKey(cell.master))continue;
     const base=bodies.get(cellKey(cell.base))!,tag=base.properties["header"]===true?"th":"td";
-    html+=`<${tag} rowspan="${cell.rowSpan}" colspan="${cell.columnSpan}"${this.#ids?` data-rich-cell="${escapeHtmlAttribute(cellKey(cell.base))}"`:""}>`;
+    const open=`<${tag} rowspan="${cell.rowSpan}" colspan="${cell.columnSpan}"${this.#ids?` data-rich-cell="${escapeHtmlAttribute(cellKey(cell.base))}"`:""}>`;
+    // V6 slice 17: the anchor cell's stored General HTML attributes (a covered cell's are not written).
+    const stored=base.properties["html-attributes"];
+    html+=typeof stored==="string"?mergeHtmlStartTag(open,tag,stored)[0]:open;
     for(const source of cell.sources){
      const original=bodies.get(cellKey(source));if(!original)continue;
      html+=`<div data-source-cell="${escapeHtmlAttribute(JSON.stringify(source))}">${original.children.map(child=>this.#flow(child)).join("")}</div>`;

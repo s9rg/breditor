@@ -15,6 +15,8 @@ export const emailProfileFeatures=Object.freeze({
   headings:true,lists:true,taskLists:true,quotes:true,codeBlocks:true,rules:true,tables:true,images:true,links:true,
   bold:true,italic:true,underline:true,strike:true,inlineCode:true,subscript:true,superscript:true,
   textColor:true,backgroundColor:true,textSize:true,fontFamily:false,alignment:true,
+  // Rich V6 slice 17: stored General HTML elements and attributes (off: removed with `html-feature`).
+  generalHtml:false,
 } as const);
 export type EmailProfileFeature=keyof typeof emailProfileFeatures;
 /**
@@ -29,6 +31,7 @@ const featureControls:Readonly<Record<EmailProfileFeature,readonly string[]>>=Ob
   links:["link","unlink"],bold:["bold"],italic:["italic"],underline:["underline"],strike:["strike"],inlineCode:["code"],
   subscript:["subscript"],superscript:["superscript"],textColor:["text-color","reset-text-color"],backgroundColor:["background-color","highlight","reset-background-color"],
   textSize:["text-size","reset-text-size"],fontFamily:["font-family","reset-font-family"],alignment:[],
+  generalHtml:["html-block","unwrap-html-block","html-attributes","html-inline","remove-html-inline"],
 });
 /** CSS properties the email exporter writes inline for each enabled feature. */
 const featureStyles:Readonly<Partial<Record<EmailProfileFeature,readonly string[]>>>=Object.freeze({
@@ -137,7 +140,7 @@ export function createEmailProfile(options:EmailProfileOptions={}):EmailProfileR
       // Disabled features are output policy too: their formats are removed (and reported) before export.
       const filtered=typeof clipboardJson==="string"?withoutDisabled(clipboardJson,denied,features["alignment"]!):null;
       const result=exportEmailHtml(owner,filtered?.json??clipboardJson,{
-        ...(exportImage?{exportImage}:{}),...(page?{page,preset:{width:resolved.width,background:resolved.background,contentBackground:resolved.contentBackground,...(resolved.preheader!==undefined?{preheader:resolved.preheader}:{})}}:{})});
+        ...(exportImage?{exportImage}:{}),...(features["generalHtml"]?{generalHtml:true}:{}),...(page?{page,preset:{width:resolved.width,background:resolved.background,contentBackground:resolved.contentBackground,...(resolved.preheader!==undefined?{preheader:resolved.preheader}:{})}}:{})});
       if(!filtered?.removed)return result;
       const counts=new Map(result.losses.map(l=>[l.code,l.count] as const));counts.set("unsupported-style",(counts.get("unsupported-style")??0)+filtered.removed);
       const losses=Object.freeze([...counts].sort(([a],[b])=>a<b?-1:1).map(([code,count])=>Object.freeze({code,count,effect:"loss" as const})));

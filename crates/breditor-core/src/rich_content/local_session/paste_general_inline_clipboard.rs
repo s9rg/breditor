@@ -20,6 +20,7 @@ impl RichLocalSession {
     ) -> Result<RichLocalOutcome, RichLocalSessionError> {
         self.check(snapshot)?;
         self.require_writable()?;
+        self.require_general_html_admits(clipboard.document().document().root())?;
         let inserted = clipboard.text_fragment(&self.context)?;
         // V6 inline exceptions: a paste at or inside a span the restricted policy names
         // joins that span (copies never carry the mark), exactly like typing there.

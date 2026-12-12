@@ -82,7 +82,7 @@ commands and report its interchange values as losses, as they do today.
 | 14 | Mention kinds and prefixes | mentions-slash / `mention-identity-trigger-and-output` | implemented (local, shared, interchange, prefixed feeds); richer UI by the ui-sdk session |
 | 15 | Custom block kinds | extension-sdk / custom block (node) kinds and extension options | stored grammar, registry with option overrides, local and shared commands, rendering, generated controls and interchange |
 | 16 | HTML comments | html-source-and-email / HTML comments | implemented (local, shared, interchange, static rendering) |
-| 17 | General HTML Support | html-source-and-email / general HTML support | |
+| 17 | General HTML Support | html-source-and-email / general HTML support | implemented (local, shared, interchange, static rendering) |
 | 18 | Rich footnotes and endnotes | document-utilities / rich notes, endnotes | |
 | 19 | Merge fields and template slots | document-utilities / templates, merge fields, slots | |
 | 20 | Cross-references | document-utilities / cross-reference fields | |
@@ -484,6 +484,41 @@ Implemented (12a, the block):
     re-checks the snippet (Rust and TypeScript) before writing it. The
     extension is part of the embed policy only; another policy (General HTML
     Support) lists its own elements and attributes.
+- Math input aids (owner decision 2026-12-11; no grammar or version change):
+  - Chemistry. The **Equation** control has a Notation field (LaTeX or
+    Chemistry). Chemistry stores the formula as `\ce{…}` in the ordinary math
+    `source`, and reopening reads it back in chemistry mode. Breditor expands
+    an mhchem-style subset (`chemistry.ts`: element symbols, counts, leading
+    coefficients, charges such as `Na+`, `Fe3+`, `SO4^2-`, states `(aq)`,
+    `(s)`, `(l)`, `(g)`, `+`, arrows `->`, `<-`, `<->`, `<=>`, and a hydrate
+    dot) into plain LaTeX before any host math renderer sees the source, so a
+    KaTeX build without the mhchem extension still shows `H₂O`. A body outside
+    the subset is left as written: the renderer fails and the source stays
+    visible. The Equation control refuses it in chemistry mode.
+  - Handwriting. `RichEmbedHost.handwriting` is a host recognizer
+    `(ink, {signal}) => Promise<{latex, confidence?}[]>`. With one, the
+    Equation form shows an ink-capture panel: a pointer-drawn area (pen, touch
+    or mouse; at most 256 strokes and 8192 points), Undo stroke, Clear and
+    Recognize, and candidate buttons. Choosing a candidate writes its LaTeX
+    into the source field for review and correction. Nothing changes the
+    document until Apply (one Undo step), and Escape keeps the document,
+    revision and selection. Results are checked: at most 8 candidates, each
+    nonblank LaTeX within 8 KiB without NUL or CR, confidence 0–1. A late
+    answer after the panel closes is dropped. No recognition model ships in
+    the bundle. `createHttpHandwritingRecognizer` is the reference adapter: it
+    POSTs `breditor/ink` JSON to an `https:` (or localhost) endpoint without
+    cookies or referrer, with a timeout and a 64 KiB answer cap.
+    `createHandwritingTestStub` answers by stroke count for tests and demos.
+    The panel's labels are in the shipped locales.
+  - Equation numbering. Block equations (`embed-kind` math, chemistry
+    included) are numbered (1), (2), … in document order when enabled: live
+    with `RichEmbedHost.equationNumbers` (CSS counters; the label is
+    presentational), in the static renderer with `equationNumbers`, and in
+    TypeScript HTML export with `InterchangeOptions.equationNumbers`. The last
+    two write `data-equation-number` and a visible
+    `<span class="breditor-equation-number">(n)</span>` after the source. The
+    Rust HTML export writes no numbers. HTML import reads the source from the
+    `code` child only, so a number label never enters the formula.
 - Placement (owner decision 2026-12-11, additive: no version change). Every
   kind may also store `align`, a built-in alignment `start`, `center`, `end`
   or `full` (absent is the default flow placement), and `style`, a host style
@@ -1066,6 +1101,44 @@ allowlisted, sanitized and round-tripped (CKEditor GHS).
     `markdown-feature` notice).
   - DOCX, ODT and EPUB keep the content and drop the extra markup with a new
     `html-feature` loss. EPUB keeps elements that XHTML allows.
+- **Implementation decisions.**
+  - The live editor applies only `title`, `lang` and `translate` from stored
+    lists; `id`, `class`, `style`, `role`, `aria-*` and `data-*` never reach
+    the editing surface, so they cannot change editor behaviour. A `details`
+    or `summary` block renders as an outlined `div` there. The static renderer
+    and HTML export write every stored attribute.
+  - Export merges a carrier's list into its own start tag: the native
+    attributes come first, a stored attribute with a native name is skipped
+    (`html-feature`), and a stored `style` follows a native one after `;`.
+    A merged table cell takes its anchor cell's list; a covered cell's list is
+    lost (`html-feature`).
+  - Import keeps only what the host allowlist admits, and native meaning wins:
+    `u`/`s`/`del` stay underline and strike, `lang` stays the text language,
+    `colspan`/`rowspan` stay the merge, `<li value>` stays the item ordinal,
+    a native-shaped `<details>` (inline summary) stays a native section, and
+    `line-height` and image or table sizes stay native. Other elements that
+    import already gives a format (`cite`, `kbd`, `ins`) keep both. A `span`
+    is kept only when it carries an admitted attribute. An inline element past
+    the depth or byte bound is dropped (`unsupported-element`), and kept
+    attributes that no stored form holds are reported once per element
+    (`unsupported-attribute`).
+  - A shared writer has its own host allowlist
+    (`SharedRichEditor.setGeneralHtmlPolicy`, empty by default, never
+    replicated or journaled). Each local adoption is refused whole
+    (`breditor_shared.general_html_policy`) when it adds an HTML block name,
+    attribute list or inline stack the allowlist refuses that the document did
+    not already hold; markup from peers may stay, move or be removed, and a
+    block whose element is no longer listed may lose its list but not change
+    it (the local core applies the same rule). Peer changes are never filtered:
+    the allowlist is a host input of that owner, not room authority. The
+    shared toolbar offers only listed names.
+  - A stored `id` follows the token law and cannot start with the exporter's
+    own anchor prefixes (`bm-`, `toc-`, `fn-`, `fnref-`), so it never
+    retargets a bookmark, contents entry or footnote link. Equal stored ids
+    on different blocks are kept as written.
+  - Email export removes General HTML unless the email profile enables its
+    `generalHtml` feature (default off), with `html-feature`. EPUB drops
+    `center`, `big`, `acronym` and `font`.
 
 ### 18. Rich footnotes and endnotes
 
@@ -1260,4 +1333,6 @@ shared commands and fields of slices 1 and 2.
 | Slice 12 tests | Rust `crates/breditor-core/tests/rich_embeds_v6.rs`, `crates/breditor-core/tests/rich_inline_math_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_embeds.rs` (and its research mirror); vitest `embed_v6.test.ts` (rich-content, interchange), `static_embed.test.ts` (editor); the `v6-embed-*` export goldens; Playwright `experiments/rich-browser/embeds-v6.spec.mjs` and `experiments/shared-browser/v6-embeds.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 13 tests | Rust `crates/breditor-core/tests/rich_document_title_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_document_title.rs` (and its research mirror); vitest `document_title_v6.test.ts` (rich-content, interchange); the `v6-document-title` export goldens; Playwright `experiments/rich-browser/document-title-v6.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 16 | Rust `RICH_HTML_COMMENT_KIND`, `RICH_HTML_COMMENT_ANCHOR_FORMAT`, `is_valid_html_comment_text`, `supports_rich_html_comments()`, `RichLocalSession::insert_html_comment` / `set_html_comment_text` / `delete_html_comment`; Wasm `insertHtmlComment`, `setHtmlCommentText`, `deleteHtmlComment`, `htmlCommentVersion()`, descriptor `htmlCommentVersion: 1`; shared `insert_html_comment`, `set_html_comment_text`, `delete_html_comment`, `html_comment_version()`; JavaScript `supportsHtmlComments()`, `createHtmlCommentElement`, `htmlCommentToolbarControls`; interchange HTML/Markdown `<!--…-->` both ways, DOCX/ODT/EPUB `html-comment` loss |
+| Slice 17 | Rust `RICH_HTML_BLOCK_KIND`, `RICH_HTML_INLINE_FORMAT`, `RICH_GENERAL_HTML_POLICY`, `RichGeneralHtmlPolicy`, `RichGeneralHtmlError`, `general_attribute_admitted`, `is_valid_html_attributes`, `is_valid_html_stack`, `supports_rich_general_html()`, `RichLocalSession::set_html_attributes` / `wrap_html_block` / `unwrap_html_block` / `set_html_inline` and the session policy; Wasm `setHtmlAttributes`, `wrapHtmlBlock`, `unwrapHtmlBlock`, `setHtmlInline`, `setGeneralHtmlPolicy`, `generalHtmlVersion()`, descriptor `generalHtmlVersion: 1`; shared `wrap_html_block`, `unwrap_html_block`, `set_html_attributes`, `general_html_version()`, `set_general_html_policy` / `general_html_policy_json` (`RichReplica::set_general_html_policy_guarded`, `RichGeneralHtmlPolicy::admits_change`), JavaScript `SharedRichEditor.setGeneralHtmlPolicy` / `generalHtmlPolicy`, refusal `breditor_shared.general_html_policy`; JavaScript `supportsGeneralHtml()`, `generalHtmlPolicy()`, `setGeneralHtmlPolicy()`, `generalHtmlToolbarControls`, `richGeneralAttributeAdmitted`, `isRichGeneralHtmlAttributes`, `isRichHtmlStack`, `mergeHtmlStartTag`; interchange HTML import and export, Markdown HTML fallback, DOCX/ODT/EPUB/email `html-feature` loss, email `generalHtml` option and profile feature; static renderer |
+| Slice 17 tests | Rust `crates/breditor-core/tests/rich_general_html_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_general_html.rs` (and its research mirror); vitest `general_html_v6.test.ts` (rich-content, interchange); the `v6-general-html` export goldens; Playwright `experiments/rich-browser/general-html-v6.spec.mjs`, `experiments/shared-browser/v6-general-html.spec.mjs` |
 | Slice 16 tests | Rust `crates/breditor-core/tests/rich_html_comments_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_html_comments.rs` (and its research mirror); vitest `html_comment_v6.test.ts` (rich-content), `html_comments_v6.test.ts` (interchange); the `v6-html-comments` export golden; Playwright `experiments/rich-browser/html-comments-v6.spec.mjs`, `experiments/shared-browser/v6-html-comments.spec.mjs` |

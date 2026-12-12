@@ -24,7 +24,7 @@ export type RichAgentStep=
  |{readonly kind:"replaceText";readonly block:string;readonly start:number;readonly end:number;readonly text:string}
  |{readonly kind:"setFormat";readonly block:string;readonly start:number;readonly end:number;readonly format:string;readonly enabled:boolean}
  |{readonly kind:"setHeading";readonly block:string;readonly level:number|null}
- |{readonly kind:"insertBlocks";readonly parent:{readonly block:string;readonly kind:"listItem"|"blockquote"|"taskItem"|"details"}|null;readonly before:string|null;readonly blocks:readonly {readonly block:string;readonly level:number|null;readonly text:string}[]}
+ |{readonly kind:"insertBlocks";readonly parent:{readonly block:string;readonly kind:"listItem"|"blockquote"|"taskItem"|"details"|"htmlBlock"}|null;readonly before:string|null;readonly blocks:readonly {readonly block:string;readonly level:number|null;readonly text:string}[]}
  |{readonly kind:"deleteBlock";readonly block:string};
 /** A complete ordered plan: applied as ONE publication (one Undo step) or filed as one proposal. */
 export interface RichAgentPlan {readonly steps:readonly RichAgentStep[]}
@@ -104,7 +104,7 @@ interface JsonText {kind:"text";text:string;formats?:readonly {type:string;prope
 interface JsonElement {kind:"element";type:string;properties:Record<string,unknown>;children:readonly (JsonElement|JsonText)[]}
 const textTypes=new Set(["breditor/paragraph","breditor/heading","breditor/code-block","breditor/details-summary"]);
 const atomTypes=new Set(["breditor/horizontal-rule","breditor/page-break","breditor/table-of-contents","breditor/html-comment","breditor/embed","breditor/custom-block","breditor/image","breditor/table"]);
-const containerKinds:Readonly<Record<string,"listItem"|"blockquote"|"taskItem"|"details">>={"breditor/list-item":"listItem","breditor/blockquote":"blockquote","breditor/task-item":"taskItem","breditor/details":"details"};
+const containerKinds:Readonly<Record<string,"listItem"|"blockquote"|"taskItem"|"details"|"htmlBlock">>={"breditor/list-item":"listItem","breditor/blockquote":"blockquote","breditor/task-item":"taskItem","breditor/details":"details","breditor/html-block":"htmlBlock"};
 const shortType=(type:string):string=>type.startsWith("breditor/")?type.slice(9).replace(/-([a-z])/g,(_,c:string)=>c.toUpperCase()):type;
 interface BlockInfo {readonly id:string;readonly type:string;readonly node:JsonElement;readonly parent:JsonElement;readonly index:number;readonly text:string|null}
 class DocRead {

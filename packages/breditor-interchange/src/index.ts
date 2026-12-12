@@ -12,6 +12,7 @@ import {Budget,bytes,ConversionFailure,fail,failureResult,limits,resolveHtmlImpo
 import {importHtmlContent,importHtmlTree} from "./html_import.js";
 import {htmlTree,withinImportDepth} from "./html_tree.js";
 import {exportEmailRoot,exportHtmlRoot} from "./html_export.js";
+import type {GeneralHtmlImportPolicy} from "./html_import.js";
 import {emailBodyStyle,emailContent,emailLayout,emailViewport,resolveEmailPreset,type EmailHtmlOptions} from "./html_email.js";
 import {unwrapEmailPresentation} from "./html_email_import.js";
 import {htmlPageOpening,readHtmlPageMetadata,type HtmlPageMetadata,type ImportedHtmlPage} from "./html_page.js";
@@ -29,7 +30,7 @@ function nativeInterchange(owner:InterchangeOwner){
 }
 function ownerCapabilities(owner:InterchangeOwner){
   // Read once: an owner's compiled language never changes. Native admission still decides validity.
-  return Object.freeze({listNumbering:owner.supportsListNumbering?.()===true,listMarkers:owner.supportsListMarkers?.()===true,textLanguage:owner.supportsTextLanguage?.()===true,textDirection:owner.supportsTextDirection?.()===true,tableOfContents:owner.supportsTableOfContents?.()===true,htmlComments:owner.supportsHtmlComments?.()===true,embeds:owner.supportsEmbeds?.()===true,customBlocks:owner.supportsCustomBlocks?.()===true,imageLinks:owner.supportsImageLinks?.()===true,details:owner.supportsDetails?.()===true,mentions:owner.supportsMentions?.()===true,mentionKinds:owner.supportsMentionKinds?.()===true,documentTitle:owner.supportsDocumentTitle?.()===true,skipItems:owner.supportsSkipItems?.()===true,inlineBookmarks:owner.supportsInlineBookmarks?.()===true,tableCaptions:owner.supportsTableCaptions?.()===true,pageBreaks:owner.supportsPageBreaks?.()===true,bookmarks:owner.supportsBookmarks?.()===true,ruby:owner.supportsRubyAnnotations?.()===true,footnotes:owner.supportsFootnotes?.()===true});
+  return Object.freeze({listNumbering:owner.supportsListNumbering?.()===true,listMarkers:owner.supportsListMarkers?.()===true,textLanguage:owner.supportsTextLanguage?.()===true,textDirection:owner.supportsTextDirection?.()===true,tableOfContents:owner.supportsTableOfContents?.()===true,htmlComments:owner.supportsHtmlComments?.()===true,embeds:owner.supportsEmbeds?.()===true,customBlocks:owner.supportsCustomBlocks?.()===true,imageLinks:owner.supportsImageLinks?.()===true,details:owner.supportsDetails?.()===true,mentions:owner.supportsMentions?.()===true,mentionKinds:owner.supportsMentionKinds?.()===true,documentTitle:owner.supportsDocumentTitle?.()===true,skipItems:owner.supportsSkipItems?.()===true,generalHtml:():GeneralHtmlImportPolicy|null=>owner.supportsGeneralHtml?.()===true?owner.generalHtmlPolicy?.()??null:null,inlineBookmarks:owner.supportsInlineBookmarks?.()===true,tableCaptions:owner.supportsTableCaptions?.()===true,pageBreaks:owner.supportsPageBreaks?.()===true,bookmarks:owner.supportsBookmarks?.()===true,ruby:owner.supportsRubyAnnotations?.()===true,footnotes:owner.supportsFootnotes?.()===true});
 }
 /** Separate explicit dependency: importing/mounting the editor never enables foreign clipboard admission. */
 export function createRichInterchange(owner:InterchangeOwner,options:InterchangeOptions={}):RichInterchange {
@@ -37,6 +38,7 @@ export function createRichInterchange(owner:InterchangeOwner,options:Interchange
   // The owner (never host options) selects the link policy: safeLinkV2 for an explicit rich V5 owner.
   const linkPolicyVersion=owner.linkPolicyVersion?.()===2?2 as const:1 as const;
   const {admit,validate}=nativeInterchange(owner),policy:ResolvedInterchangeOptions=Object.freeze({...options,linkPolicyVersion,resolvedExtensionMarks:resolveExtensionMarks(options.extensionMarks,typeof owner.inlineCatalogJson==="function"?()=>owner.inlineCatalogJson!():undefined)}),capabilities=ownerCapabilities(owner);
+  if(options.equationNumbers!==undefined&&typeof options.equationNumbers!=="boolean")throw new TypeError("equationNumbers must be a boolean");
   const htmlLimits=resolveHtmlImportLimits(options?.htmlImportLimits);
   const run=<T>(work:(b:Budget)=>T,importing=false):InterchangeResult<T>=>{
     const b=new Budget(htmlLimits);try{return Object.freeze({ok:true,value:work(b),losses:b.losses()});}catch(error){return failureResult(error,b.losses(),importing);}
@@ -85,7 +87,7 @@ function documentTitleOf(owner:InterchangeOwner,clipboardJson:string):string{
   return first?.kind==="element"&&first.type==="breditor/document-title"?first.children.map(run=>run.kind==="text"?run.text:"").join(""):"";
 }
 
-const emailOptionFields=new Set(["exportImage","page","preset"]);
+const emailOptionFields=new Set(["exportImage","page","preset","generalHtml"]);
 /**
  * Serialize an admitted clipboard snapshot as email HTML: every presentation is an inline `style`
  * (no `<style>`, class-based styling, script or event handler). With `page` the result is a
@@ -95,8 +97,8 @@ export function exportEmailHtml(owner:InterchangeOwner,clipboardJson:string,opti
   const budget=new Budget();
   try{
     if(!options||typeof options!=="object"||Array.isArray(options)||Object.keys(options).some(name=>!emailOptionFields.has(name)))fail("unsupported-content");
-    const {exportImage,page,preset}=options;
-    if(exportImage!==undefined&&typeof exportImage!=="function"||preset!==undefined&&page===undefined)fail("unsupported-content");
+    const {exportImage,page,preset,generalHtml}=options;
+    if(generalHtml!==undefined&&typeof generalHtml!=="boolean"||exportImage!==undefined&&typeof exportImage!=="function"||preset!==undefined&&page===undefined)fail("unsupported-content");
     const layout=preset===undefined?undefined:resolveEmailPreset(preset);
     const opening=page===undefined?"":htmlPageOpening(page,layout?{head:emailViewport,bodyStyle:emailBodyStyle(layout)}:{});
     const {validate}=nativeInterchange(owner);
@@ -104,7 +106,7 @@ export function exportEmailHtml(owner:InterchangeOwner,clipboardJson:string,opti
     const admitted=validate.call(owner,clipboardJson),record=JSON.parse(admitted.structuredJson) as {document:{root:{children:Node[]}}};
     // The page direction (validated by `htmlPageOpening`) is the base direction of every block.
     const raw=page?.direction,direction=raw==="ltr"||raw==="rtl"||raw==="auto"?raw:undefined;
-    const body=emailContent(exportEmailRoot(record.document.root.children.map(withoutEditableRanges),budget,Object.freeze({...(exportImage?{exportImage}:{}),linkPolicyVersion:owner.linkPolicyVersion?.()===2?2:1} as ResolvedInterchangeOptions),admitted.kind,owner.supportsBookmarks?.()===true,direction??"ltr"),direction);
+    const body=emailContent(exportEmailRoot(record.document.root.children.map(withoutEditableRanges),budget,Object.freeze({...(exportImage?{exportImage}:{}),linkPolicyVersion:owner.linkPolicyVersion?.()===2?2:1} as ResolvedInterchangeOptions),admitted.kind,owner.supportsBookmarks?.()===true,direction??"ltr",generalHtml===true),direction);
     const value=page===undefined?body:opening+(layout?emailLayout(layout,body,direction==="rtl"?"right":"left"):body)+"</body></html>";
     if(value.length>limits.outputBytes||bytes(value)>limits.outputBytes)fail("resource-limit");
     // Import depth bound only: the content root and preset tables add element levels, so

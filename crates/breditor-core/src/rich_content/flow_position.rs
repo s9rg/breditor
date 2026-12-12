@@ -19,6 +19,8 @@ pub enum RichFlowParent {
     /// One V4 collapsible section: its leading summary and nonempty body.
     /// An insertion before the summary is rejected by the complete-tree grammar.
     Details(BlockId),
+    /// One V6 General HTML block's nonempty flow sequence.
+    HtmlBlock(BlockId),
 }
 
 impl RichFlowParent {
@@ -37,22 +39,25 @@ impl RichFlowParent {
                         .is_some_and(|node| node.kind().as_str() == "breditor/list-item")
                 })
                 .cloned(),
-            Self::Blockquote(id) | Self::TaskItem(id) | Self::Details(id) => document
-                .block_path(id)
-                .filter(|path| {
-                    let expected = match self {
-                        Self::Blockquote(_) => "breditor/blockquote",
-                        Self::TaskItem(_) => "breditor/task-item",
-                        _ => "breditor/details",
-                    };
-                    document
-                        .document()
-                        .node_at(path)
-                        .ok()
-                        .and_then(crate::document::NodeRef::as_element)
-                        .is_some_and(|node| node.kind().as_str() == expected)
-                })
-                .cloned(),
+            Self::Blockquote(id) | Self::TaskItem(id) | Self::Details(id) | Self::HtmlBlock(id) => {
+                document
+                    .block_path(id)
+                    .filter(|path| {
+                        let expected = match self {
+                            Self::Blockquote(_) => "breditor/blockquote",
+                            Self::TaskItem(_) => "breditor/task-item",
+                            Self::HtmlBlock(_) => "breditor/html-block",
+                            _ => "breditor/details",
+                        };
+                        document
+                            .document()
+                            .node_at(path)
+                            .ok()
+                            .and_then(crate::document::NodeRef::as_element)
+                            .is_some_and(|node| node.kind().as_str() == expected)
+                    })
+                    .cloned()
+            }
         }
     }
     pub(crate) fn at_path(document: &RichDocument, path: &NodePath) -> Option<Self> {
@@ -72,6 +77,9 @@ impl RichFlowParent {
                 BlockId::try_new(super::ast_properties::string(element, "block-id").ok()?).ok()?,
             )),
             "breditor/task-item" => Some(Self::TaskItem(
+                BlockId::try_new(super::ast_properties::string(element, "block-id").ok()?).ok()?,
+            )),
+            "breditor/html-block" => Some(Self::HtmlBlock(
                 BlockId::try_new(super::ast_properties::string(element, "block-id").ok()?).ok()?,
             )),
             "breditor/details" => Some(Self::Details(

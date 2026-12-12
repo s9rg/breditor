@@ -4,6 +4,7 @@
  * clock, randomness or environment value is read. Every source feature without a faithful DOCX
  * representation reports an aggregated loss code; nothing is silently dropped.
  */
+import {holdsGeneralHtml} from "../general_html.js";
 import {withoutEditableRanges} from "../editable_range.js";
 import {isSkipItem} from "../skip_item.js";
 import {fail,limits} from "../budget.js";
@@ -22,7 +23,7 @@ import type {ContentsCollector} from "./contents.js";
 
 /** Reused interchange codes plus DOCX-specific ones (`image-format`, `mention-entity`, and
  * `contents-entry` when an opt-in contents list's cached entry differs from what Word regenerates). */
-export type DocxLossCode="unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-format"|"block-structure"|"table-geometry"|"list-numbering"|"mention-entity"|"removed-content"|"contents-entry"|"html-comment";
+export type DocxLossCode="unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-format"|"block-structure"|"table-geometry"|"list-numbering"|"mention-entity"|"removed-content"|"contents-entry"|"html-comment"|"html-feature";
 export interface DocxLoss {readonly code:DocxLossCode;readonly count:number;readonly effect:"loss"}
 export interface DocxImageBinding {readonly asset:string;readonly generation:string}
 export const docxLimits=Object.freeze({
@@ -209,6 +210,7 @@ export class DocxWriter {
         case mentionFormat:this.losses.add("mention-entity");break;
         // Rich V6 inline HTML comment: Word has no comment-data construct (its comments are review notes).
         case "breditor/html-comment-anchor":this.losses.add("html-comment");break;
+        case "breditor/html-inline":this.losses.add("html-feature");break;
         default:this.losses.add("unsupported-style");
       }
     }
@@ -371,7 +373,10 @@ export class DocxWriter {
   }
   #block(node:JsonElement,ctx:Ctx,depth:number):string {
     const body=(c:Ctx=ctx)=>this.blocks(node.children,c,depth+1);
+    // Rich V6 General HTML: Word keeps no stored HTML element or attribute.
+    if(holdsGeneralHtml(node as never))this.losses.add("html-feature");
     switch(node.type){
+      case "breditor/html-block":this.losses.add("html-feature");return body();
       case "breditor/paragraph":return this.#paragraph(node,undefined,this.inline(node.children),ctx);
       // V6 document title: Word's built-in Title style (and `dc:title`, see `exportDocx`).
       case "breditor/document-title":this.documentTitle??=node.children.map(run=>isRecord(run)&&run["kind"]==="text"?String(run["text"]):"").join("");return this.#paragraph(node,"Title",this.inline(node.children),ctx);

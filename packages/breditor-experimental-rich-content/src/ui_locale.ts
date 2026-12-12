@@ -41,6 +41,8 @@ export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, Rich
  readonly sharedStatusReadOnly:string;readonly sharedStatus:string;readonly sharedStatusReadOnlyLive:string;
  readonly inputRuleRefused:string;readonly pasteLoss:string;
  readonly controlApply:string;readonly controlPanel:string;readonly controlMixedHint:string;readonly controlPreview:string;
+ /** Handwritten math panel (Equation control with a host recognizer). */
+ readonly inkArea:string;readonly inkRecognize:string;readonly inkClear:string;readonly inkUndo:string;readonly inkCandidates:string;readonly inkWorking:string;readonly inkNone:string;readonly inkFailed:string;readonly inkEmpty:string;
  readonly fieldChoose:string;readonly fieldMixed:string;readonly fieldMixedChoose:string;
  readonly selectionToolbarLabel:string;readonly contextMenuLabel:string;
  readonly slashLabel:string;readonly slashLoading:string;readonly slashCountOne:string;readonly slashCount:string;readonly slashEmpty:string;
@@ -60,7 +62,7 @@ export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, Rich
  readonly pageBreakLabel:string;readonly printPreviewLabel:string;
  // Rich V6 document title placeholder (render.ts).
  readonly documentTitlePlaceholder:string;readonly tableOfContentsLabel:string;readonly tableOfContentsEmpty:string;
- readonly embedGeneric:string;readonly embedVideo:string;readonly embedAudio:string;readonly embedIframe:string;readonly embedMath:string;readonly embedMermaid:string;readonly embedHtml:string;readonly embedUnavailable:string;readonly customBlockGeneric:string;readonly customBlockUnavailable:string;readonly htmlCommentLabel:string;readonly documentTitleRole:string;
+ readonly embedGeneric:string;readonly embedVideo:string;readonly embedAudio:string;readonly embedIframe:string;readonly embedMath:string;readonly embedMermaid:string;readonly embedHtml:string;readonly embedUnavailable:string;readonly customBlockGeneric:string;readonly customBlockUnavailable:string;readonly htmlCommentLabel:string;readonly htmlBlockLabel:string;readonly documentTitleRole:string;
  // Opt-in paged editing view (paged_view.ts).
  readonly pagedViewLabel:string;readonly pagedZoomOut:string;readonly pagedZoomIn:string;readonly pagedZoomReset:string;readonly pagedZoomValue:string;
  readonly pagedPreviousPage:string;readonly pagedNextPage:string;readonly pagedPageNumber:string;readonly pagedPageOf:string;readonly pagedPageStatus:string;
@@ -86,7 +88,7 @@ export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
  sharedStatusReadOnlyLive:"Read-only · Shared revision {revision} · {undo} undo · {pending} pending remote",
  inputRuleRefused:"Typed text was kept; the Markdown shortcut was refused.",
  pasteLoss:"Pasted text into {target}; formatting loss: {losses}.",
- controlApply:"Apply {label}",controlPanel:"{label} formatting",controlMixedHint:"Mixed values: applying replaces this complete format.",controlPreview:"{label} preview",
+ controlApply:"Apply {label}",controlPanel:"{label} formatting",controlMixedHint:"Mixed values: applying replaces this complete format.",controlPreview:"{label} preview",inkArea:"Handwriting area",inkRecognize:"Recognize",inkClear:"Clear",inkUndo:"Undo stroke",inkCandidates:"Recognized formulas",inkWorking:"Recognizing…",inkNone:"No formula recognized",inkFailed:"Recognition failed",inkEmpty:"Write a formula first",
  fieldChoose:"Choose…",fieldMixed:"Mixed",fieldMixedChoose:"Mixed — choose…",
  selectionToolbarLabel:"Selection formatting",contextMenuLabel:"Editor actions",
  slashLabel:"Commands",slashLoading:"Loading commands…",slashCountOne:"1 command available",slashCount:"{count} commands available",slashEmpty:"No matching commands",
@@ -112,7 +114,7 @@ export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
  // Rich V4 page breaks and the opt-in print preview (page_break.ts, print.ts).
  pageBreakLabel:"Page break",printPreviewLabel:"Print preview: page boundaries are approximate",
  // Rich V6 document title placeholder (render.ts).
- documentTitlePlaceholder:"Title",tableOfContentsLabel:"Contents",tableOfContentsEmpty:"No headings yet",htmlCommentLabel:"HTML comment",
+ documentTitlePlaceholder:"Title",tableOfContentsLabel:"Contents",tableOfContentsEmpty:"No headings yet",htmlCommentLabel:"HTML comment",htmlBlockLabel:"HTML element {name}",
  embedGeneric:"Embed",embedVideo:"Video",embedAudio:"Audio",embedIframe:"Embedded page",embedMath:"Equation",embedMermaid:"Diagram",embedHtml:"HTML snippet",embedUnavailable:"Media unavailable",customBlockGeneric:"Custom block",customBlockUnavailable:"No preview available",documentTitleRole:"Document title",
  // Opt-in paged editing view (paged_view.ts).
  pagedViewLabel:"Page view",pagedZoomOut:"Zoom out",pagedZoomIn:"Zoom in",pagedZoomReset:"Reset zoom to 100%",pagedZoomValue:"{percent}%",
@@ -148,7 +150,7 @@ const parameters:Readonly<Partial<Record<RichUiStringKey,readonly string[]>>>={
  columnResizeLabel:["index","count"],columnResizeValue:["width"],columnResizePreview:["width"],columnResizeBadge:["width"],
  blockDragPickedUp:["count"],blockDragPosition:["index","count"],
  blockDragLabelBlocks:["count"],blockDragDraggingBlocks:["count"],blockDragMovedBlocks:["count"],blockDragPickedUpBlocks:["blocks","count"],
- footnoteReferenceLabel:["number"],footnoteBackLabel:["number"],atomSelectedImageAlt:["alt"],footnoteSelected:["number"],footnoteDeleted:["number"],footnotesDeleted:["count"],htmlCommentsDeleted:["count"],
+ footnoteReferenceLabel:["number"],footnoteBackLabel:["number"],atomSelectedImageAlt:["alt"],footnoteSelected:["number"],footnoteDeleted:["number"],footnotesDeleted:["count"],htmlCommentsDeleted:["count"],htmlBlockLabel:["name"],
  tableScrollRegion:["number"],tableScrollLeft:["number"],tableScrollRight:["number"],
  ...richUiPanelParameters,
  // Image resize handles (image_resize.ts).

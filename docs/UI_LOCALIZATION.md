@@ -365,6 +365,7 @@ exported from `@breditor/collaboration` with `sharedNativeErrorCodes`):
 | --- | --- |
 | `breditor_shared.read_only` | the shared editor is read-only |
 | `breditor_shared.restricted` | the change touches protected content |
+| `breditor_shared.general_html_policy` | the change adds HTML this writer's host General HTML allowlist does not admit |
 | `breditor_shared.stale` | a stale causal version or review observation |
 | `breditor_shared.selection` | an invalid offset, anchor or unmappable selection |
 | `breditor_shared.request` | a malformed request or other contract violation |

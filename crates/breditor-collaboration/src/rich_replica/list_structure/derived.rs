@@ -53,7 +53,10 @@ fn base(doc: &LoroDoc, parent: Option<&str>) -> Result<String, Error> {
         let kind = model::string(&model::metadata(doc, parent)?, "type")?;
         let original = matches!(kind.as_str(), "breditor/table-cell" | "breditor/list-item");
         let structural = super::super::protocol::Protocol::read(doc)?.structural()
-            && matches!(kind.as_str(), "breditor/task-item" | "breditor/blockquote");
+            && matches!(
+                kind.as_str(),
+                "breditor/task-item" | "breditor/blockquote" | "breditor/html-block"
+            );
         if !original && !structural {
             return Err(Error::Contract("retained normalization parent kind"));
         }

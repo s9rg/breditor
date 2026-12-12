@@ -27,6 +27,8 @@ export interface ToolbarControl<P extends RichSelectionPolicy="original"> {
  attach?:NonNullable<import("./toolbar_control_view.js").RichControlPresentation<ActionContext<P>>["attach"]>;
  /** Optional live form preview (see `RichControlPresentation.preview`). */
  preview?:NonNullable<import("./toolbar_control_view.js").RichControlPresentation<ActionContext<P>>["preview"]>;
+ /** Optional form input aid (see `RichControlPresentation.assist`). */
+ assist?:NonNullable<import("./toolbar_control_view.js").RichControlPresentation<ActionContext<P>>["assist"]>;
  /** Optional: open this control's form (a panel control such as "Image from URL"); used by slash picks with `open: true`. */
  open?:()=>void;
 }
@@ -48,6 +50,7 @@ export function positionAfter(context:IntentContext):FlowPosition {
  else if(parent?.type==="breditor/blockquote")target={kind:"blockquote",block:id(parent)};
  else if(parent?.type==="breditor/task-item")target={kind:"taskItem",block:id(parent)};
  else if(parent?.type==="breditor/details")target={kind:"details",block:id(parent)};
+ else if(parent?.type==="breditor/html-block")target={kind:"htmlBlock",block:id(parent)};
  return {parent:target,before:next?.kind==="element"?id(next):null};
 }
 export function selectedCell(context:IntentContext):RichCell|undefined {
@@ -129,11 +132,12 @@ export function boundaryDelete(context:IntentContext,backward:boolean):RichComma
  // A V4 table caption never merges with a cell or the next block. Backspace at the start
  // of an empty caption removes it; other caption boundaries do nothing.
  if(parent.type==="breditor/table")return backward&&text(node)===""?{kind:"removeTableCaption",data:{table:String(property(parent,"table-id"))}}:null;
- // Backspace at the start of a quote's first block lifts that block out of the quote, before it.
- // A quote holding only that block is unwrapped instead (moving it out would leave an empty quote).
- if(backward&&parent.type==="breditor/blockquote"&&parent.children[0]===node){
+ // Backspace at the start of a quote's (or a V6 HTML block's) first block lifts that block out, before it.
+ // A container holding only that block is unwrapped instead (moving it out would leave it empty).
+ if(backward&&(parent.type==="breditor/blockquote"||parent.type==="breditor/html-block")&&parent.children[0]===node){
   const outer=value.parents.get(id(parent));if(!outer)return null;
-  return parent.children.length===1?{kind:"unwrapBlockquote",data:{wrapper:id(parent)}}:{kind:"moveBlock",data:{block:id(node),parent:outer===value.root?null:id(outer),before:id(parent)}};
+  if(parent.children.length===1)return parent.type==="breditor/html-block"?{kind:"unwrapHtmlBlock",data:{wrapper:id(parent)}}:{kind:"unwrapBlockquote",data:{wrapper:id(parent)}};
+  return {kind:"moveBlock",data:{block:id(node),parent:outer===value.root?null:id(outer),before:id(parent)}};
  }
  const position=parent.children.indexOf(node),other=parent.children[position+(backward?-1:1)];
  // V6 title boundaries never merge: Backspace at the first body block's start moves to
