@@ -244,6 +244,7 @@ fn explicit_v5_is_exactly_v4_grammar_with_its_own_rule_revision_and_link_policy(
 }
 
 #[test]
+#[allow(clippy::too_many_lines)] // One exact step per V6 slice, in landing order.
 fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() -> TestResult {
     let id = SchemaId::new(QualifiedName::try_new("example/v6")?, SchemaVersion::try_new(1)?);
     let extensions = ExtensionSet::try_new(vec![], ExtensionLimits::default())?;
@@ -299,6 +300,9 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
         }
     }
     assert!(widened > 4, "embed admitted in root and container flow");
+    // Slice 17: the HTML block (a quote's flow, admitted wherever a quote is) was taken by the
+    // flow loop above, since its flow admits embeds.
+    assert!(lookalike.elements.contains_key(&QualifiedName::try_new("breditor/html-block")?));
     assert_eq!(lookalike.elements, v6.definition().elements);
     // Slice 14: only the mention format changes (open kind, required prefix, revision 2).
     let mention = QualifiedName::try_new(crate::rich_content::RICH_MENTION_FORMAT)?;
@@ -330,6 +334,12 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
     let v6_range = v6.definition().inline_formats.get(&range).ok_or("editable range")?.clone();
     assert_eq!(v6_range.revision.get(), 1);
     lookalike.inline_formats.insert(range, v6_range);
+    // Slice 17: one new format, the inline element stack (one required stack).
+    let stack = QualifiedName::try_new(crate::rich_content::RICH_HTML_INLINE_FORMAT)?;
+    assert!(!lookalike.inline_formats.contains_key(&stack));
+    let v6_stack = v6.definition().inline_formats.get(&stack).ok_or("html inline")?.clone();
+    assert!(v6_stack.property_contract.is_some());
+    lookalike.inline_formats.insert(stack, v6_stack);
     // Slice 8: the inline bookmark anchor (one required name).
     let anchor = QualifiedName::try_new(crate::rich_content::RICH_BOOKMARK_ANCHOR_FORMAT)?;
     let v6_anchor = v6.definition().inline_formats.get(&anchor).ok_or("bookmark anchor")?;

@@ -27,12 +27,21 @@ pub(crate) fn resolved_caret_formats(
         return Ok(crate::rich_content::mention::without_uninherited(formats));
     }
     match focus {
-        crate::position::Point::Text { text_path, .. } => document
+        crate::position::Point::Text { text_path, utf16_offset, .. } => document
             .document()
             .node_at(text_path)
             .ok()
             .and_then(crate::document::NodeRef::as_text)
-            .map(|text| crate::rich_content::mention::without_uninherited(text.formats()))
+            .map(|text| {
+                let formats = crate::rich_content::mention::without_uninherited(text.formats());
+                // A V6 inline HTML element is like a link run: text typed at either of its
+                // edges stays outside it; only text typed strictly inside extends it.
+                if *utf16_offset == 0 || *utf16_offset >= text.utf16_len() {
+                    without_html_inline(&formats)
+                } else {
+                    formats
+                }
+            })
             .ok_or(RichLocalSessionError::HistoryMismatch),
         crate::position::Point::Children { .. } => Ok(FormatSet::default()),
     }
@@ -120,4 +129,19 @@ pub(super) fn mapped(
         return None;
     }
     Some(formats.clone())
+}
+
+/// `formats` without a V6 inline HTML element stack.
+fn without_html_inline(formats: &FormatSet) -> FormatSet {
+    if !formats.iter().any(|f| f.kind().as_str() == crate::rich_content::RICH_HTML_INLINE_FORMAT) {
+        return formats.clone();
+    }
+    FormatSet::try_from_formats(
+        formats
+            .iter()
+            .filter(|f| f.kind().as_str() != crate::rich_content::RICH_HTML_INLINE_FORMAT)
+            .cloned()
+            .collect(),
+    )
+    .unwrap_or_else(|_| unreachable!("a subsequence of a canonical set stays canonical"))
 }

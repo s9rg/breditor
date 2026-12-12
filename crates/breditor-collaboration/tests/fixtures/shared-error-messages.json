@@ -5,6 +5,7 @@
   "messages": [
     {"variant": "ReadOnly", "message": "shared editor is read-only", "code": "breditor_shared.read_only"},
     {"variant": "Restricted", "message": "shared change touches content outside the editable regions", "code": "breditor_shared.restricted"},
+    {"variant": "GeneralHtmlPolicy", "message": "shared change adds HTML the host General HTML policy does not admit", "code": "breditor_shared.general_html_policy"},
     {"variant": "Contract(stale shared causal version)", "message": "contract violation: stale shared causal version", "code": "breditor_shared.stale"},
     {"variant": "Contract(shared grid movement)", "message": "contract violation: shared grid movement", "code": "breditor_shared.request"},
     {"variant": "Json", "message": "invalid JSON envelope", "code": "breditor_shared.request"},

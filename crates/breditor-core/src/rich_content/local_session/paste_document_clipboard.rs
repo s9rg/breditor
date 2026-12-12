@@ -21,6 +21,7 @@ impl RichLocalSession {
     ) -> Result<RichLocalOutcome, RichLocalSessionError> {
         self.check(snapshot)?;
         self.require_writable()?;
+        self.require_general_html_admits(clipboard.document().document().root())?;
         if !matches!(
             self.state.selection.as_ref().map(crate::rich_content::RichSelection::kind),
             Some(RichSelectionKind::Document)

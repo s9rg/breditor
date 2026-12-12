@@ -117,7 +117,7 @@ impl RichReplica {
         else {
             return Err(Error::Contract("shared typing selection"));
         };
-        let Point::Text { text_path, .. } = focus else {
+        let Point::Text { text_path, utf16_offset, .. } = focus else {
             return Ok(vec![]);
         };
         let node = self
@@ -131,9 +131,17 @@ impl RichReplica {
             self.codec.schema().clone(),
             self.codec.limits().clone(),
         ));
-        Ok(serde_json::from_str(
+        let mut formats: Vec<Value> = serde_json::from_str(
             &codec.encode(node.formats()).map_err(|_| Error::Contract("shared typing formats"))?,
-        )?)
+        )?;
+        // A V6 inline HTML element is like a link run: text typed at either of its edges stays
+        // outside it, exactly like the local core.
+        if utf16_offset == 0 || utf16_offset >= node.utf16_len() {
+            formats.retain(|format| {
+                format["type"] != breditor_core::rich_content::RICH_HTML_INLINE_FORMAT
+            });
+        }
+        Ok(formats)
     }
     pub(super) fn block_formats(&self, block: &str) -> Result<BTreeMap<String, Value>, Error> {
         let node = self

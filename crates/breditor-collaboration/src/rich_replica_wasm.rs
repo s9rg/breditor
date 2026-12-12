@@ -143,6 +143,22 @@ impl RichReplicaProbe {
     pub fn restricted_editing_version(&self) -> String {
         "1".to_owned()
     }
+    /// Rich V6 slice 17: replace the local host General HTML allowlist (`null` empties it) under
+    /// the exact guard. Local changes that add refused markup fail with `GeneralHtmlPolicy`.
+    pub fn set_general_html_policy(
+        &mut self,
+        observation: &RichSharedObservation,
+        policy_json: &str,
+    ) -> Result<bool, JsValue> {
+        self.inner
+            .set_general_html_policy_json_guarded(&observation.inner, policy_json)
+            .map_err(error)
+    }
+    /// The live host General HTML allowlist as `{"elements":[...],"attributes":[...]}`.
+    #[must_use]
+    pub fn general_html_policy_json(&self) -> String {
+        self.inner.general_html_policy_json()
+    }
     /// Install, replace or clear (`null`) the local restricted-editing policy under the exact guard.
     pub fn set_restricted_editing(
         &mut self,

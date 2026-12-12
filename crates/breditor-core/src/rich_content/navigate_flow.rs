@@ -189,6 +189,7 @@ pub(super) fn edge_stop(
             | "breditor/ordered-list"
             | "breditor/list-item"
             | "breditor/blockquote"
+            | "breditor/html-block"
             | "breditor/task-list"
             | "breditor/task-item"
             | "breditor/details" => None,

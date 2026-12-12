@@ -159,16 +159,16 @@ impl<'a> HtmlWriter<'a> {
 
     pub(crate) fn inline(&mut self, nodes: &[Node]) -> Outcome<String> {
         if !has_anchor(nodes) {
-            return self.commented(nodes);
+            return self.stacked(nodes);
         }
         // V6 inline anchors: consecutive runs carrying one name are one `<span id="bm-…">`,
         // written for the name's first stretch only (ids stay unique).
         let mut out = String::new();
         for unit in anchor_units(nodes) {
             match unit {
-                AnchorUnit::Nodes(nodes) => out += &self.commented(&nodes)?,
+                AnchorUnit::Nodes(nodes) => out += &self.stacked(&nodes)?,
                 AnchorUnit::Anchor { name, runs } => {
-                    let inner = self.commented(&runs)?;
+                    let inner = self.stacked(&runs)?;
                     if self.bookmarks
                         && is_bookmark_name(Some(&Value::String(name.clone())))
                         && !self.anchors.contains(&name)
@@ -186,6 +186,54 @@ impl<'a> HtmlWriter<'a> {
             }
         }
         Ok(out)
+    }
+    /// V6 General HTML: equal adjacent inline stacks are one element around their runs.
+    fn stacked(&mut self, nodes: &[Node]) -> Outcome<String> {
+        if !nodes.iter().any(|node| node.as_run().is_some_and(|run| run.has(HTML_INLINE))) {
+            return self.commented(nodes);
+        }
+        let mut out = String::new();
+        let mut index = 0;
+        while index < nodes.len() {
+            let stack = Self::stack_at(&nodes[index]);
+            let mut group = Vec::new();
+            while let Some(node) = nodes.get(index) {
+                if Self::stack_at(node) != stack {
+                    break;
+                }
+                if node.as_run().is_some_and(|run| run.has(HTML_INLINE)) && stack.is_none() {
+                    // An inadmissible stack is removed; its text stays.
+                    self.budget.loss("removed-content");
+                }
+                group.push(match node {
+                    Node::Text(run) => Node::Text(run.without(HTML_INLINE)),
+                    Node::Element(_) => node.clone(),
+                });
+                index += 1;
+            }
+            let inner = self.commented(&group)?;
+            match stack {
+                Some(stack) => {
+                    out += &stack;
+                    out += &inner;
+                    out += &crate::rich_content::html_stack_close(&stack);
+                }
+                None => out += &inner,
+            }
+        }
+        Ok(out)
+    }
+    /// The admitted inline element stack of one inline node, if any.
+    fn stack_at(node: &Node) -> Option<String> {
+        let literal = node.as_run()?.literal(HTML_INLINE)?;
+        if literal.properties.len() != 1 {
+            return None;
+        }
+        literal
+            .property(crate::rich_content::RICH_HTML_STACK_PROPERTY)?
+            .as_str()
+            .filter(|stack| crate::rich_content::is_valid_html_stack(stack))
+            .map(str::to_owned)
     }
     /// V6 inline HTML comments: each anchor run with its comment before or after it.
     fn commented(&mut self, nodes: &[Node]) -> Outcome<String> {
@@ -518,7 +566,6 @@ impl<'a> HtmlWriter<'a> {
         }
         result
     }
-    #[allow(clippy::too_many_lines)] // One arm per block kind, in `html_export.ts` order.
     fn block(&mut self, node: &Node, depth: usize) -> Outcome<String> {
         self.visit()?;
         let node = match node {
@@ -528,6 +575,41 @@ impl<'a> HtmlWriter<'a> {
             }
             Node::Element(element) => element,
         };
+        let markup = self.native_block(node, depth)?;
+        // V6 slice 17: a carrier's stored attributes join its own start tag.
+        match carrier_tag(node) {
+            Some((tag, element)) => self.general_attributes(markup, &tag, &element, node),
+            None => Ok(markup),
+        }
+    }
+
+    /// Merge a carrier's stored General HTML attribute list into the first `<tag` start tag
+    /// of `markup`: native attributes stay first and win, except `style`, whose stored
+    /// declarations follow the native ones; a skipped stored attribute reports
+    /// `html-feature`.
+    fn general_attributes(
+        &mut self,
+        markup: String,
+        tag: &str,
+        element: &str,
+        node: &Element,
+    ) -> Outcome<String> {
+        let Some(stored) = node.property("html-attributes") else { return Ok(markup) };
+        let Some(stored) = stored
+            .as_str()
+            .filter(|list| crate::rich_content::is_valid_html_attributes(element, list))
+        else {
+            return fail(RichExportErrorCode::NativeAdmission);
+        };
+        let (merged, skipped) = merge_start_tag(&markup, tag, stored);
+        for _ in 0..skipped {
+            self.budget.loss("html-feature");
+        }
+        Ok(merged)
+    }
+
+    #[allow(clippy::too_many_lines)] // One arm per block kind, in `html_export.ts` order.
+    fn native_block(&mut self, node: &Element, depth: usize) -> Outcome<String> {
         Ok(match node.kind.as_str() {
             "breditor/paragraph" => {
                 let anchor = self.anchor(node)?;
@@ -555,6 +637,19 @@ impl<'a> HtmlWriter<'a> {
             }
             "breditor/blockquote" => {
                 format!("<blockquote>{}</blockquote>", self.body(node, depth)?)
+            }
+            // V6 slice 17: a General HTML block is its sealed element around its flow.
+            "breditor/html-block" => {
+                let Some(name) = node
+                    .property("html-name")
+                    .and_then(Value::as_str)
+                    .filter(|name| crate::rich_content::is_html_block_name(name))
+                else {
+                    return fail(RichExportErrorCode::NativeAdmission);
+                };
+                let name = name.to_owned();
+                let body = self.body(node, depth)?;
+                format!("<{name}>{body}</{name}>")
             }
             "breditor/details" => {
                 let open = node.property("details-open");
@@ -1052,7 +1147,17 @@ impl<'a> HtmlWriter<'a> {
                 let align = cell_alignment(&sources)
                     .map(|align| format!(" style=\"text-align:{align}\""))
                     .unwrap_or_default();
-                let _ = write!(body, "<{tag}{spans}{align}>{content}</{tag}>");
+                let markup = format!("<{tag}{spans}{align}>{content}</{tag}>");
+                // V6 slice 17: the anchor cell's stored attributes; a covered source's are lost.
+                for source in
+                    sources.iter().filter(|source| !std::ptr::eq::<Element>(**source, *cell))
+                {
+                    if source.property("html-attributes").is_some() {
+                        self.budget.loss("html-feature");
+                    }
+                }
+                let markup = self.general_attributes(markup, tag, "td", cell)?;
+                body += &markup;
             }
             body += "</tr>";
         }
@@ -1163,4 +1268,96 @@ fn has_blank_line(text: &str) -> bool {
         && lines[1..lines.len() - 1]
             .iter()
             .any(|line| line.trim_start_matches([' ', '\t']).is_empty())
+}
+
+/// The V6 inline element stack format.
+const HTML_INLINE: &str = "breditor/html-inline";
+
+/// The start tag and checked element of a carrier that may hold General HTML attributes.
+fn carrier_tag(node: &Element) -> Option<(String, String)> {
+    let (tag, element) = match node.kind.as_str() {
+        "breditor/paragraph" => ("p".to_owned(), "p"),
+        "breditor/heading" => {
+            (format!("h{}", integer_in(node.property("level"), 1, 6).unwrap_or(1)), "p")
+        }
+        "breditor/code-block" => ("pre".to_owned(), "p"),
+        "breditor/bullet-list" | "breditor/task-list" => ("ul".to_owned(), "ul"),
+        "breditor/ordered-list" => ("ol".to_owned(), "ol"),
+        "breditor/list-item" | "breditor/task-item" => ("li".to_owned(), "li"),
+        "breditor/table" => ("table".to_owned(), "table"),
+        "breditor/image" => ("img".to_owned(), "img"),
+        "breditor/html-block" => {
+            let name = node.property("html-name").and_then(Value::as_str)?;
+            return Some((name.to_owned(), name.to_owned()));
+        }
+        _ => return None,
+    };
+    Some((tag, element.to_owned()))
+}
+
+/// `mergeStartTag`: `markup` with `stored` (a canonical attribute list) merged into its first
+/// `<tag` start tag, and how many stored attributes the native tag already wrote.
+pub(crate) fn merge_start_tag(markup: &str, tag: &str, stored: &str) -> (String, usize) {
+    let open = format!("<{tag}");
+    let Some(start) = markup
+        .match_indices(&open)
+        .map(|(index, _)| index)
+        .find(|index| matches!(markup.as_bytes().get(index + open.len()), Some(b' ' | b'>')))
+    else {
+        return (markup.to_owned(), 0);
+    };
+    let head_start = start + open.len();
+    let Some(end) = markup[head_start..].find('>').map(|end| head_start + end) else {
+        return (markup.to_owned(), 0);
+    };
+    let head = &markup[head_start..end];
+    let mut native: Vec<(&str, Option<&str>)> = Vec::new();
+    let mut rest = head;
+    while let Some(after) = rest.strip_prefix(' ') {
+        let name_end = after.find(['=', ' ']).unwrap_or(after.len());
+        let name = &after[..name_end];
+        let tail = &after[name_end..];
+        if let Some(value) = tail.strip_prefix("=\"") {
+            let close = value.find('"').unwrap_or(value.len());
+            native.push((name, Some(&value[..close])));
+            rest = value.get(close + 1..).unwrap_or("");
+        } else {
+            native.push((name, None));
+            rest = tail;
+        }
+    }
+    let mut skipped = 0;
+    let native_style = native.iter().any(|(name, value)| *name == "style" && value.is_some());
+    let mut style: Option<&str> = None;
+    // Stored pairs keep their canonical (ascending) order after the native attributes.
+    let mut extra: Vec<(&str, &str)> = Vec::new();
+    for (name, value) in crate::rich_content::general_html::attribute_pairs(stored) {
+        if name == "style" && native_style {
+            style = Some(value);
+        } else if native.iter().any(|(native, _)| *native == name) {
+            skipped += 1;
+        } else {
+            extra.push((name, value));
+        }
+    }
+    let mut out = String::with_capacity(markup.len() + stored.len() + 2);
+    out += &markup[..head_start];
+    for (name, value) in &native {
+        match (*name, value, style) {
+            ("style", Some(value), Some(stored)) => {
+                let _ = write!(out, " style=\"{value};{stored}\"");
+            }
+            (_, Some(value), _) => {
+                let _ = write!(out, " {name}=\"{value}\"");
+            }
+            (_, None, _) => {
+                let _ = write!(out, " {name}");
+            }
+        }
+    }
+    for (name, value) in extra {
+        let _ = write!(out, " {name}=\"{value}\"");
+    }
+    out += &markup[end..];
+    (out, skipped)
 }

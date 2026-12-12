@@ -79,6 +79,9 @@ export interface EmailHtmlOptions {
   readonly page?:HtmlPageMetadata;
   /** Centered fixed-width layout, preheader and backgrounds around the content root. */
   readonly preset?:EmailHtmlPreset;
+  /** Rich V6 slice 17: keep stored General HTML elements and attributes (default `false`: they are removed with
+   * `html-feature`, since mail clients rewrite or strip unknown markup). */
+  readonly generalHtml?:boolean;
 }
 /** A validated preset with defaults applied; `importHtmlPage` returns this for an exact preset page. */
 export interface ResolvedEmailPreset {

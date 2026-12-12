@@ -74,6 +74,8 @@ mod insert_table_of_contents;
 mod set_custom_block;
 // Shared rich language V6 slice 16 (HTML comments).
 mod html_comment;
+// Shared rich language V6 slice 17 (General HTML Support).
+mod general_html;
 mod set_embed;
 mod table_caption_v4;
 mod unwrap_details;
@@ -92,6 +94,7 @@ pub use delete_page_break::DeletePageBreak;
 pub use delete_table_of_contents::DeleteTableOfContents;
 pub use delete_text::DeleteText;
 pub use exit_task_item::ExitTaskItem;
+pub use general_html::{SetHtmlAttributes, UnwrapHtmlBlock, WrapHtmlBlock};
 pub use html_comment::{DeleteHtmlComment, InsertHtmlComment, SetHtmlCommentText};
 pub use indent_list_items::IndentListItems;
 pub use indent_task_items::IndentTaskItems;
@@ -350,6 +353,12 @@ pub enum Command {
     InsertHtmlComment(InsertHtmlComment),
     /// Rich V6 slice 16: replace one block HTML comment's data.
     SetHtmlCommentText(SetHtmlCommentText),
+    /// Rich V6 slice 17: wrap a sibling range in one HTML block.
+    WrapHtmlBlock(WrapHtmlBlock),
+    /// Rich V6 slice 17: remove one HTML block layer.
+    UnwrapHtmlBlock(UnwrapHtmlBlock),
+    /// Rich V6 slice 17: replace or remove a carrier's attribute list.
+    SetHtmlAttributes(SetHtmlAttributes),
     /// Rich V6 slice 16: delete one block HTML comment.
     DeleteHtmlComment(DeleteHtmlComment),
     /// Rich V6 slice 12: insert one embed at a flow position.
@@ -401,6 +410,7 @@ impl Command {
                 | Self::UnwrapList(_)
                 | Self::UnwrapTaskList(_)
                 | Self::UnwrapDetails(_)
+                | Self::UnwrapHtmlBlock(_)
         )
     }
     pub(super) fn prepare(
@@ -532,6 +542,9 @@ impl Command {
             Self::DeleteTableOfContents(value) => value.prepare(doc)?,
             Self::InsertHtmlComment(value) => value.prepare(doc)?,
             Self::SetHtmlCommentText(value) => value.prepare(doc)?,
+            Self::WrapHtmlBlock(value) => value.prepare(doc)?,
+            Self::UnwrapHtmlBlock(value) => value.prepare(doc, lowering)?,
+            Self::SetHtmlAttributes(value) => value.prepare(doc)?,
             Self::DeleteHtmlComment(value) => value.prepare(doc)?,
             Self::InsertEmbed(value) => value.prepare(doc)?,
             Self::SetEmbed(value) => value.prepare(doc)?,
@@ -646,6 +659,9 @@ impl Command {
             Self::DeleteTableOfContents(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::InsertHtmlComment(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::SetHtmlCommentText(value) => value.apply(doc, codec, document, stamp),
+            Self::WrapHtmlBlock(value) => value.apply(doc, codec, document, stamp),
+            Self::UnwrapHtmlBlock(value) => value.apply(doc, codec, document, stamp, lowering),
+            Self::SetHtmlAttributes(value) => value.apply(doc, codec, document, stamp),
             Self::DeleteHtmlComment(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::InsertEmbed(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::SetEmbed(value) => value.apply(doc, codec, document, stamp),

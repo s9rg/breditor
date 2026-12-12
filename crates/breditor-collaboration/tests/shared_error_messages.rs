@@ -12,6 +12,7 @@ fn error(variant: &str) -> Option<Error> {
     Some(match variant {
         "ReadOnly" => Error::ReadOnly,
         "Restricted" => Error::Restricted,
+        "GeneralHtmlPolicy" => Error::GeneralHtmlPolicy,
         "Contract(stale shared causal version)" => Error::Contract("stale shared causal version"),
         "Contract(shared grid movement)" => Error::Contract("shared grid movement"),
         "Json" => Error::Json,

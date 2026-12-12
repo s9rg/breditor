@@ -261,7 +261,10 @@ fn insert_flow(
             node["type"].as_str(),
             Some("breditor/table-cell" | "breditor/list-item" | "breditor/image")
         ) || (protocol.structural()
-            && matches!(node["type"].as_str(), Some("breditor/blockquote" | "breditor/task-item")))
+            && matches!(
+                node["type"].as_str(),
+                Some("breditor/blockquote" | "breditor/task-item" | "breditor/html-block")
+            ))
             || (protocol.v4() && node["type"] == "breditor/details");
         if !allowed {
             return Err(Error::Contract("shared creation flow parent"));

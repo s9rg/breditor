@@ -19,14 +19,14 @@ export type RichBlockMoveResolution=
  |{readonly kind:"unchanged"}
  |{readonly kind:"rejected";readonly reason:RichBlockMoveRejection};
 
-const FLOW=["breditor/paragraph","breditor/heading","breditor/bullet-list","breditor/ordered-list","breditor/image","breditor/blockquote","breditor/code-block","breditor/horizontal-rule","breditor/html-comment","breditor/task-list","breditor/details","breditor/embed","breditor/custom-block"];
+const FLOW=["breditor/paragraph","breditor/heading","breditor/bullet-list","breditor/ordered-list","breditor/image","breditor/blockquote","breditor/code-block","breditor/horizontal-rule","breditor/html-comment","breditor/task-list","breditor/details","breditor/embed","breditor/html-block","breditor/custom-block"];
 const FLOW_WITH_TABLES=[...FLOW,"breditor/table"];
 /** Mirrors the closed V1/V2/V4 child grammars. Older documents contain only their own subset,
  * whose admissions are identical, so one table serves every rich language. A V4
  * section's body admits flow; its summary is not a movable block (the section moves whole). */
 const ADMITS:Readonly<Record<string,readonly string[]>>={
  // V4 page breaks are admitted only by the document root.
- "breditor/document":[...FLOW_WITH_TABLES,"breditor/page-break","breditor/table-of-contents"],"breditor/blockquote":FLOW_WITH_TABLES,
+ "breditor/document":[...FLOW_WITH_TABLES,"breditor/page-break","breditor/table-of-contents"],"breditor/blockquote":FLOW_WITH_TABLES,"breditor/html-block":FLOW_WITH_TABLES,
  "breditor/list-item":FLOW_WITH_TABLES,"breditor/task-item":FLOW_WITH_TABLES,
  "breditor/table-cell":FLOW,"breditor/details":FLOW_WITH_TABLES,
  "breditor/bullet-list":["breditor/list-item"],"breditor/ordered-list":["breditor/list-item"],

@@ -180,7 +180,8 @@ fn normalize_body(
     }
     if kind == "breditor/table-cell"
         || kind == "breditor/list-item"
-        || (structural && matches!(kind, "breditor/task-item" | "breditor/blockquote"))
+        || (structural
+            && matches!(kind, "breditor/task-item" | "breditor/blockquote" | "breditor/html-block"))
     {
         let leading_text = children
             .first()

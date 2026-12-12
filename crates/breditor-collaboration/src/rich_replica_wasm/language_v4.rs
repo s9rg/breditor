@@ -121,6 +121,13 @@ impl RichReplicaProbe {
     pub fn document_title_version(&self) -> String {
         if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
     }
+    /// "1" only for an explicit shared V6 owner (model 16): General HTML Support
+    /// (`set_html_attributes`, `wrap_html_block`, `unwrap_html_block` in the command batch,
+    /// inline element stacks through `set_format`).
+    #[must_use]
+    pub fn general_html_version(&self) -> String {
+        if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
+    }
     /// "1" only for an explicit shared V4, V5 or V6 owner (model 14, 15 or 16).
     #[must_use]
     pub fn table_caption_version(&self) -> String {
