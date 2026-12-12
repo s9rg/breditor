@@ -15,6 +15,11 @@ its durable formats and Wasm transport.
   inline catalog when the adapter is created; rich editors now report it
   through `inlineCatalogJson()`.
   [Extension SDK](docs/EXTENSION_SDK.md#html-converters-for-extension-marks)
+- History is implemented. The four-peer relay-restart flake was the harness giving
+  cold-launched peer browsers 5 s to start on a loaded runner; it now has an explicit
+  startup budget, records each peer's time to Ready and names a stalled close (30 of
+  30 in WebKit). A new case cancels SDK openings at every point in all three engines;
+  the old WebKit cancelled-mount TypeError did not reproduce in 8,250 cancellations.
 - Rich V6 custom block kinds: a host registers namespaced block kinds with a
   validated attribute schema and typed options
   (`setCustomBlockRegistry`, with per-kind option overrides that narrow what
