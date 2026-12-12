@@ -126,7 +126,7 @@ describe("rich V6 embeds: equation numbering through HTML",()=>{
  });
 });
 
-describe("rich V6 embeds: Markdown never numbers equations",()=>{
+describe("rich V6 embeds: Markdown reports equation-number instead of numbering",()=>{
  it("reports one equation-number loss per fenced or HTML-written equation instead",()=>{
   const titled=JSON.stringify({kind:"flow",document:{root:doc([embed("m",{"embed-kind":"math",source:"x",title:"Area"}),embed("n",{"embed-kind":"math",source:"y"}),embed("d",{"embed-kind":"mermaid",source:"graph TD"})])}});
   const md=createRichInterchange(owner(true),{equationNumbers:true}).exportMarkdown(titled);
