@@ -606,3 +606,4 @@ export {readWhiteboard,whiteboardRefusal,whiteboardStoredProperties,isWhiteboard
 export {exportWhiteboardSvg,whiteboardSvgTree,whiteboardObjectNodes,serializeSvg,buildSvg,exportBounds,whiteboardTextClipped,lineOverflows,connectionHandles,richWhiteboardSvgElements,richWhiteboardSvgNamespace} from "./dist/browser/whiteboard_svg.js";
 export {mountWhiteboard,richWhiteboardTools,defaultRichWhiteboardViewLabels} from "./dist/browser/whiteboard_view.js";
 export {insertWhiteboard,setWhiteboard,addWhiteboardObjects,updateWhiteboardObjects,deleteWhiteboardObjects,setWhiteboardObjectText} from "./dist/browser/whiteboard_commands.js";
+export {whiteboardToolbarControls,whiteboardControlDefinition,selectedWhiteboard,defaultRichWhiteboardControlLabels} from "./dist/browser/whiteboard_controls.js";

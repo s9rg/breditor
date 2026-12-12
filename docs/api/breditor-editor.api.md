@@ -6065,6 +6065,54 @@ type RichCommand = {
         block: string;
         paragraph: string;
     };
+}
+ | {
+    kind: "insertWhiteboard";
+    data: {
+        position: FlowPosition;
+        block: string;
+        title: string;
+        height: number;
+    };
+} | {
+    kind: "setWhiteboard";
+    data: {
+        block: string;
+        title?: string;
+        height?: number;
+    };
+} | {
+    kind: "deleteWhiteboard";
+    data: {
+        block: string;
+        paragraph: string;
+    };
+} | {
+    kind: "addWhiteboardObjects";
+    data: {
+        block: string;
+        objects: readonly {
+            readonly id: string;
+            readonly kind: string;
+            readonly fields: Readonly<Record<string, unknown>>;
+            readonly text?: string;
+        }[];
+    };
+} | {
+    kind: "updateWhiteboardObjects";
+    data: {
+        block: string;
+        patches: readonly {
+            readonly object: string;
+            readonly fields: Readonly<Record<string, unknown>>;
+        }[];
+    };
+} | {
+    kind: "deleteWhiteboardObjects";
+    data: {
+        block: string;
+        ids: readonly string[];
+    };
 } | {
     kind: "insertCustomBlock";
     data: {
@@ -6714,6 +6762,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsGeneralHtml?(): boolean;
     generalHtmlPolicy?(): import("<package>").RichGeneralHtmlPolicy | null;
     setGeneralHtmlPolicy?(policy: import("<package>").RichGeneralHtmlPolicy | null): boolean;
+    supportsWhiteboards?(): boolean;
     supportsEmbeds?(): boolean;
     supportsInlineMath?(): boolean;
     supportsCustomBlocks?(): boolean;

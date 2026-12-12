@@ -39,7 +39,7 @@ export const richWhiteboardPalette:Readonly<Record<RichWhiteboardColor,{readonly
  teal:{fill:"#c4f0ec",stroke:"#0f766e",text:"#062b28"},green:{fill:"#d3f5c8",stroke:"#2e7d32",text:"#0b2a0c"},
  gray:{fill:"#e8eaed",stroke:"#5f6368",text:"#1f1f1f"},black:{fill:"#ffffff",stroke:"#1f1f1f",text:"#1f1f1f"},
 });
-export const richWhiteboardDefaults=Object.freeze({color:{sticky:"yellow",shape:"blue",text:"black",arrow:"black",stroke:"black"} as Readonly<Record<RichWhiteboardObjectKindName,RichWhiteboardColor>>,strokeWidth:3,arrowHead:"end" as RichWhiteboardArrowHead,line:"solid" as RichWhiteboardLine});
+export const richWhiteboardDefaults=Object.freeze({color:{sticky:"yellow",shape:"blue",text:"black",arrow:"black",stroke:"black"} as Readonly<Record<RichWhiteboardObjectKindName,RichWhiteboardColor>>,strokeWidth:3,/** The board height a new board starts with (CSS pixels). */height:480,arrowHead:"end" as RichWhiteboardArrowHead,line:"solid" as RichWhiteboardLine});
 
 export interface RichWhiteboardEndpoint {readonly x:number;readonly y:number;readonly object?:string;readonly anchor?:RichWhiteboardAnchor}
 interface ObjectBase {readonly id:string;readonly z:string;readonly color:RichWhiteboardColor}

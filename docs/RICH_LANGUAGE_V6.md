@@ -1356,6 +1356,9 @@ Built by the ui-sdk session; this section comes first, as its own PR.
   makes one Undo step, so Undo and Redo rebuild the exact earlier board.
   - `insertWhiteboard(position, title, height)`, `setWhiteboard(block,
     {title?, height?})`, `deleteWhiteboard(block)`.
+  - The **Whiteboard** toolbar control inserts a board after the selected
+    block (title, height defaulting to 480) or, on a node-selected board,
+    edits its title and height; drawing happens on the board itself.
   - `addWhiteboardObjects(block, objects)`: one or more new objects, ids
     chosen by the caller; a duplicate id is refused.
   - `updateWhiteboardObjects(block, patches)`: a list of
