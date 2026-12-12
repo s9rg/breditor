@@ -284,7 +284,7 @@ interface DocxLoss {
 ### DocxLossCode
 
 ```ts
-type DocxLossCode = "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "image-format" | "block-structure" | "table-geometry" | "list-numbering" | "mention-entity" | "removed-content" | "contents-entry" | "html-comment" | "html-feature";
+type DocxLossCode = "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "image-format" | "block-structure" | "table-geometry" | "list-numbering" | "mention-entity" | "removed-content" | "contents-entry" | "html-comment" | "html-feature" | "note-dangling" | "note-unreferenced";
 ```
 
 ### DocxResult
@@ -587,7 +587,7 @@ interface InterchangeLoss {
 ### InterchangeLossCode
 
 ```ts
-type InterchangeLossCode = "html-repaired" | "removed-content" | "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "media-reference" | "image-alt" | "image-size" | "block-structure" | "table-geometry" | "table-width" | "table-cell-style" | "list-numbering" | "markdown-feature" | "html-comment" | "html-feature" | TruncatingLimitLossCode;
+type InterchangeLossCode = "html-repaired" | "removed-content" | "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "media-reference" | "image-alt" | "image-size" | "block-structure" | "table-geometry" | "table-width" | "table-cell-style" | "list-numbering" | "markdown-feature" | "html-comment" | "html-feature" | "note-dangling" | "note-unreferenced" | TruncatingLimitLossCode;
 ```
 
 ### InterchangeOptions
@@ -621,6 +621,7 @@ interface InterchangeOwner {
         readonly elements: readonly string[];
         readonly attributes: readonly string[];
     } | null;
+    supportsNotes?(): boolean;
     supportsEmbeds?(): boolean;
     supportsCustomBlocks?(): boolean;
     supportsImageLinks?(): boolean;

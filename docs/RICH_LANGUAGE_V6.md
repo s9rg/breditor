@@ -1163,6 +1163,23 @@ footnote extension stays as it is for V4/V5 profiles.
   - EPUB: `epub:type="footnote"` / `"endnote"` asides.
   - Markdown: GFM `[^N]` for footnotes. An endnote or a body that GFM cannot
     hold falls back to HTML with `markdown-feature`.
+- **Implementation decisions.**
+  - Shared owners store notes at the root and project them into the one
+    trailing container, so two writers' concurrent first notes converge on
+    one container. A note's block identity is free: clipboard re-keying
+    assigns fresh ones.
+  - Copy appends the referenced notes (and the notes their bodies reference)
+    in a trailing container of the clipboard record. Local paste renames a
+    carried id the target already uses to `<id>-<n>` (the first free `n` from
+    2) in the note and every pasted reference, gives the bodies fresh
+    identities, and adds them in the paste's own Undo step. Shared paste does
+    not carry notes yet; its references to absent notes are dangling.
+  - The static renderer writes the export's anchors (`fn-note-N`,
+    `fn-endnote-N`, `fnref-…-N[-k]`) and lists unreferenced notes apart, as
+    the live editor does; its chrome is relabelled with `noteLabels`.
+  - Print keeps endnotes at the document end and moves each footnote to the
+    end of the printed page that holds its first reference
+    (`placeRichPrintFootnotes`, run before printing).
 
 ### 19. Merge fields and template slots
 
