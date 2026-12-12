@@ -153,31 +153,7 @@ pub(super) fn resolve(
             None,
         ));
     }
-    let mut resolved = Vec::with_capacity(declared.len());
-    for (index, extension) in declared.iter().enumerate() {
-        if extension.options.len() > MAX_OPTIONS_PER_EXTENSION {
-            return Err(error(
-                format!(
-                    "extension declaration {index} has more than {MAX_OPTIONS_PER_EXTENSION} options"
-                ),
-                Some(index),
-            ));
-        }
-        let mut values = BTreeMap::new();
-        for option in extension.options {
-            check_declaration(index, option)?;
-            if values.insert(option.name.clone(), option.default.clone()).is_some() {
-                return Err(error(
-                    format!(
-                        "extension declaration {index} declares option {:?} twice",
-                        option.name
-                    ),
-                    Some(index),
-                ));
-            }
-        }
-        resolved.push(ResolvedOptions { values, retained: Vec::new() });
-    }
+    let mut resolved = defaults(declared)?;
     let mut seen = Vec::<String>::new();
     for (entry, record) in overrides.iter().enumerate() {
         let id = format!("{}@{}", record.extension.name, record.extension.version);
@@ -226,6 +202,45 @@ pub(super) fn resolve(
             resolved[index].values.insert(value.name.clone(), value.value.clone());
         }
     }
+    gate(declared, &mut resolved)?;
+    Ok(resolved)
+}
+
+/// Each declaration's checked options at their defaults.
+fn defaults(declared: &[DeclaredOptions<'_>]) -> Result<Vec<ResolvedOptions>, OptionError> {
+    let mut resolved = Vec::with_capacity(declared.len());
+    for (index, extension) in declared.iter().enumerate() {
+        if extension.options.len() > MAX_OPTIONS_PER_EXTENSION {
+            return Err(error(
+                format!(
+                    "extension declaration {index} has more than {MAX_OPTIONS_PER_EXTENSION} options"
+                ),
+                Some(index),
+            ));
+        }
+        let mut values = BTreeMap::new();
+        for option in extension.options {
+            check_declaration(index, option)?;
+            if values.insert(option.name.clone(), option.default.clone()).is_some() {
+                return Err(error(
+                    format!(
+                        "extension declaration {index} declares option {:?} twice",
+                        option.name
+                    ),
+                    Some(index),
+                ));
+            }
+        }
+        resolved.push(ResolvedOptions { values, retained: Vec::new() });
+    }
+    Ok(resolved)
+}
+
+/// Resolve each format gate (`enabledBy`) against the effective values.
+fn gate(
+    declared: &[DeclaredOptions<'_>],
+    resolved: &mut [ResolvedOptions],
+) -> Result<(), OptionError> {
     for (index, extension) in declared.iter().enumerate() {
         let mut retained = Vec::with_capacity(extension.gates.len());
         for gate in &extension.gates {
@@ -249,5 +264,5 @@ pub(super) fn resolve(
         }
         resolved[index].retained = retained;
     }
-    Ok(resolved)
+    Ok(())
 }
