@@ -1,8 +1,15 @@
 # Gap cursor: contract and design
 
-Status: design approved on 2026-12-12. The type-around buttons are built
-(`src/type_around.ts`, local and shared controllers); the gap selection itself
-waits for the Rust slices. The owner decided on
+Status: design approved on 2026-12-12. Built so far, in TypeScript:
+
+- the type-around buttons (`src/type_around.ts`, local and shared controllers);
+- the read-only gap helpers in `src/gap_cursor.ts`: the selection type, flow
+  parents, neighbours, a mirror of the gap rule used only for pointer
+  proposals, announcements (13 new locale keys in every shipped locale), the
+  click hit test and the caret bar (unit tests in `tests/gap_cursor.test.ts`).
+
+Not built: the Rust slices 1 to 3, then the controller routing, the `gapCursor`
+option and the browser specs, which need the Wasm capability to test. The owner decided on
 2026-12-12 that the editor gets a real gap cursor. It is a new selection kind, in the spirit of
 Tiptap's Gapcursor and CKEditor's widget type-around. This note fixes the native
 (Rust) contract first. TypeScript follows, and then one build slot for the Rust
