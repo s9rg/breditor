@@ -14,6 +14,15 @@ its durable formats and Wasm transport.
   are clipped to their box, and HTML export re-checks the stored snippet.
   Styled snippets need `style-src-attr 'unsafe-inline'` to show their layout.
   [Rich language V6](docs/RICH_LANGUAGE_V6.md)
+- HTML converters for extension marks: `createRichInterchange(owner,
+  {extensionMarks})` maps an extension inline format to `<span class>` with
+  one `data-*` attribute per typed property. Export writes the span instead of
+  the `unsupported-style` loss, and import restores the mark only when every
+  value fits the format's contract (otherwise the text stays plain with an
+  `unsupported-attribute` loss). Converters are checked against the owner's
+  inline catalog when the adapter is created; rich editors now report it
+  through `inlineCatalogJson()`.
+  [Extension SDK](docs/EXTENSION_SDK.md#html-converters-for-extension-marks)
 - History is implemented. The four-peer relay-restart flake was the harness giving
   cold-launched peer browsers 5 s to start on a loaded runner; it now has an explicit
   startup budget, records each peer's time to Ready and names a stalled close (30 of
