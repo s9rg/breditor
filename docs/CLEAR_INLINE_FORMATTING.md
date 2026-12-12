@@ -324,7 +324,7 @@ schema fingerprint and collaboration wire unchanged.
 | `inline-highlight-mark@1` | Internal clipboard round trip | browser "catalog inline-highlight-mark: highlight survives internal clipboard paste…" |
 | `inline-highlight-mark@1` | Two writers converge; selective Undo keeps the peer's highlight | `experiments/shared-browser/standard-toolbar.spec.mjs` "catalog inline-highlight-mark: two writers converge…" |
 
-The shared toolbar spec, which runs every check above against a shared editor, passes in
+The shared toolbar spec, which runs the browser checks above against a shared editor, passes in
 Chromium, Firefox and WebKit
 ([record](archive/qualification/2026-12-12-inline-formatting-shared-engines.json)).
 
