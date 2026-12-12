@@ -1,5 +1,8 @@
 import {test,expect} from "@playwright/test";
-async function ready(page,path="/shared-session.html"){await page.goto(path);await expect(page.locator("#ready")).toHaveText("Ready");}
+// Each test starts a fresh browser context that loads the Wasm runtime cold. On a contended
+// runner a cold Firefox navigation took 3-8.5 s with no page error, beyond the default 5 s.
+const coldStartupMs=30_000;
+async function ready(page,path="/shared-session.html"){await page.goto(path);await expect(page.locator("#ready")).toHaveText("Ready",{timeout:coldStartupMs});}
 
 test("installed durable SDK restores exact mixed-content and selective peer history after close and page reload",async({page})=>{
  await ready(page);await page.evaluate(()=>{const t=window.durableSdk;t.a.select(t.range("deep-head",0));t.a.focus();});await page.keyboard.type("Local ");
@@ -44,6 +47,50 @@ test("installed durable SDK excludes duplicate writers and rolls back a cancelle
   }
   const kept=host.firstChild===original,reopened=await t.openSharedEditor({...t.options,host}),exact=reopened.checkpointJson()===checkpoint;await reopened.close();host.remove();return {duplicate,cancelled,kept,exact};
  },rounds);expect(result).toEqual({duplicate:"writer_in_use",cancelled:"AbortError",kept:true,exact:true});
+});
+
+test("installed durable SDK cancels an opening at any point without a stray error, lost host or held writer",async({page})=>{
+ // Abort points sweep the whole opening: runtime start, durable storage, restore, mount and the
+ // moment after mount. Every attempt must end as an AbortError or a complete editor.
+ const rounds=Number(process.env.BREDITOR_CANCEL_SWEEP_ROUNDS??"2");if(!Number.isSafeInteger(rounds)||rounds<1||rounds>50)throw Error("BREDITOR_CANCEL_SWEEP_ROUNDS must be between 1 and 50");
+ await ready(page,"/shared-session.html?mount=manual");
+ const result=await page.evaluate(async rounds=>{
+  const {options,openSharedEditor,errors}=window.durableSdk,stray=[];
+  const onError=event=>stray.push(`error ${event.message}`),onRejection=event=>stray.push(`unhandledrejection ${event.reason?.name}: ${event.reason?.message}`);
+  addEventListener("error",onError);addEventListener("unhandledrejection",onRejection);
+  const freshHost=()=>{const host=document.createElement("main"),original=document.createElement("button");host.append(original);document.body.append(host);return {host,original};};
+  const initial=freshHost(),first=await openSharedEditor({...options,host:initial.host});const checkpoint=first.checkpointJson();await first.close();initial.host.remove();
+  const delays=["sync","microtask",0,1,2,3,5,8,12,20,30,50,80,120,200],outcomes={},unexpected=[];
+  for(let round=0;round<rounds;round++)for(const delay of delays){
+   const abort=new AbortController(),{host,original}=freshHost();
+   if(delay==="sync")abort.abort();else if(delay==="microtask")queueMicrotask(()=>abort.abort());else setTimeout(()=>abort.abort(),delay);
+   let outcome;
+   try{
+    const editor=await openSharedEditor({...options,host,signal:abort.signal});
+    outcome="opened";
+    if(editor.checkpointJson()!==checkpoint)unexpected.push({delay,round,problem:"opened a different checkpoint"});
+    await editor.close();
+   }catch(error){
+    outcome=error?.name==="AbortError"?"aborted":"failed";
+    if(outcome==="failed")unexpected.push({delay,round,name:error?.name,code:error?.code,message:String(error?.message),stack:String(error?.stack).slice(0,2048),cause:String(error?.cause)});
+   }
+   await new Promise(resolve=>setTimeout(resolve,0));
+   // An abandoned opening leaves the host exactly as it found it.
+   if(outcome==="aborted"&&(host.firstChild!==original||host.childNodes.length!==1||host.hasAttribute("data-breditor-shared")))unexpected.push({delay,round,outcome,problem:"host not restored"});
+   host.remove();
+   outcomes[`${delay}`]=(outcomes[`${delay}`]??"")+outcome[0];
+  }
+  // Any opening that lost the race released its writer and left the journal exact.
+  await new Promise(resolve=>setTimeout(resolve,250));
+  const last=freshHost(),reopened=await openSharedEditor({...options,host:last.host}),exact=reopened.checkpointJson()===checkpoint;await reopened.close();last.host.remove();
+  removeEventListener("error",onError);removeEventListener("unhandledrejection",onRejection);
+  return {outcomes,unexpected,stray,errors,exact,aborted:Object.values(outcomes).join("").split("").filter(c=>c==="a").length};
+ },rounds);
+ console.log(`CANCEL-SWEEP ${JSON.stringify(result.outcomes)}`);
+ expect({unexpected:result.unexpected,stray:result.stray,errors:result.errors,exact:result.exact}).toEqual({unexpected:[],stray:[],errors:[],exact:true});
+ // The sweep must actually cancel openings at their beginning, not only complete them.
+ expect(result.outcomes.sync).toMatch(/^a+$/);
+ expect(result.aborted).toBeGreaterThan(rounds*2);
 });
 
 test("a shared SDK writer lease crosses browser tabs and releases after tab close",async({page,context})=>{
