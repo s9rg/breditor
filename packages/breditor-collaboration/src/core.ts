@@ -784,6 +784,8 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  supportsMentionKinds():boolean{return this.richLanguageVersion()===6&&this.supportsMentions()&&this.#live().mention_kind_version?.()==="1";}
  /** Rich V6 document title (`set_document_title`; typing through `insert_text` / `delete_text`). */
  /** Rich V6 inline editable exceptions (`breditor/editable-range`, restricted policy `ranges`). */
+ /** Rich V6 inline bookmarks (`breditor/bookmark-anchor`; rename rewrites every stretch). */
+ supportsInlineBookmarks():boolean{return this.richLanguageVersion()===6&&this.#live().inline_bookmark_version?.()==="1";}
  supportsEditableRanges():boolean{return this.richLanguageVersion()===6&&this.#live().editable_range_version?.()==="1";}
  /** Rich V6 skip-level list items (`indent_list_items` with `skip_item`). */
  supportsSkipItems():boolean{return this.richLanguageVersion()===6&&this.#live().skip_item_version?.()==="1";}

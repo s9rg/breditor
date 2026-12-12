@@ -168,6 +168,7 @@ export type RichCommand =
  /** Rich V4 only: rename one bookmark and retarget every internal `#from` link to `#to`,
   * in one history group. */
  |{kind:"renameBookmark";data:import("./bookmark.js").RichRenameBookmarkIntent}
+ |{kind:"setBookmarkAnchor";data:import("./bookmark.js").RichBookmarkAnchorIntent}
  /** Rich V4 only: replace one text range inside a paragraph or heading (normally the typed
   * `@query` trigger) by one mention plus a plain space, in one history group (one Undo step). */
  |{kind:"insertMention";data:{selection:Extract<RichSelection,{kind:"text"}>;mention:import("./mention.js").RichMention}}

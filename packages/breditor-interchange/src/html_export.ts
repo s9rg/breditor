@@ -13,9 +13,9 @@ import {mentionUnits} from "./mention.js";
 import {rubyFormat,rubyUnits} from "./ruby.js";
 import {hasHtmlCommentAnchors,htmlCommentKind,htmlCommentMarkup,htmlCommentUnits,isHtmlCommentText} from "./html_comment.js";
 import {footnoteNoteId,footnoteRefId,footnoteUnits,hasFootnotes,type Footnote} from "./footnote.js";
-import {bookmarkIdPrefix,internalLinkOf,isBookmarkName} from "./bookmark.js";
+import {anchorUnits,bookmarkIdPrefix,hasBookmarkAnchor,internalLinkOf,isBookmarkName} from "./bookmark.js";
 import {emailStyle,emailTableAttributes} from "./html_email.js";
-import {embedHtmlAdmitted,embedMaxStart,embedProviderUrl} from "./embed.js";
+import {embedAlignments,embedHtmlAdmitted,embedMaxStart,embedProviderUrl,embedStyleTokenAdmitted} from "./embed.js";
 export const subscriptFormat="breditor-inline/subscript",superscriptFormat="breditor-inline/superscript";
 /**
  * Subscript and superscript are mutually exclusive presentations. A stored run carrying both
@@ -65,7 +65,19 @@ export class HtmlExport {
   #visit():void{if(++this.#visited>limits.outputNodes)failLimit("outputNodes");}
   /** Opt-in footnotes: note texts in output order; each marker's number is its position + 1. */
   readonly notes:string[]=[];
+  /** V6 inline anchor names already written: only a name's first stretch gets its `id`. */
+  readonly #anchors=new Set<string>();
   inline(nodes:readonly Node[]):string{
+    // V6 inline anchors: consecutive runs carrying one name are one `<span id="bm-…">`, for its first stretch only.
+    if(!hasBookmarkAnchor(nodes))return this.#commented(nodes);
+    return anchorUnits(nodes).map(unit=>{
+      if(unit.kind==="nodes")return this.#commented(unit.nodes);
+      const inner=this.#commented(unit.runs);
+      if(!this.bookmarks||!isBookmarkName(unit.name)||this.#anchors.has(unit.name))return inner;
+      this.#anchors.add(unit.name);return `<span id="${bookmarkIdPrefix}${a(unit.name)}">${inner}</span>`;
+    }).join("");
+  }
+  #commented(nodes:readonly Node[]):string{
     // Rich V6 inline HTML comments: each comment's anchor run, with the comment before or after it.
     if(hasHtmlCommentAnchors(nodes))return htmlCommentUnits(nodes,()=>this.b.loss("removed-content")).map(unit=>{
       if(unit.kind==="nodes")return this.#notes(unit.nodes);
@@ -272,6 +284,10 @@ export class HtmlExport {
     const integer=(name:string,min:number,max:number):number|undefined=>{const value=property(node,name);return typeof value==="number"&&Number.isSafeInteger(value)&&value>=min&&value<=max?value:undefined;};
     const kind=string("embed-kind")??fail("native-admission"),title=string("title");
     let attributes=` data-breditor-embed="${a(kind)}"${title!==undefined?` title="${a(title)}"`:""}`;
+    // Placement: the built-in alignment and the host style token, re-checked here (Rust `embed`).
+    const align=string("align"),style=string("style");
+    if(align!==undefined){if(!embedAlignments.includes(align))fail("native-admission");attributes+=` data-breditor-embed-align="${align}"`;}
+    if(style!==undefined){if(!embedStyleTokenAdmitted(style))fail("native-admission");attributes+=` data-breditor-embed-style="${style}"`;}
     const width=integer("width",1,4096),height=integer("height",1,4096),size=width!==undefined&&height!==undefined?{width,height}:undefined;
     if(kind==="video"&&string("provider")!==undefined){
       const provider=string("provider")!,media=string("provider-media")??fail("native-admission"),id=string("provider-id")??fail("native-admission");

@@ -1860,6 +1860,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - renderStaticDocumentWithReport
 - resolveTableGeometry
 - staticCodeHighlightingStyles
+- staticEmbedAlignStyles
 - staticFootnoteFormatV1
 - staticHtmlCommentAnchorFormatV6
 - staticImageUrl
@@ -6347,6 +6348,9 @@ type RichCommand = {
  | {
     kind: "renameBookmark";
     data: import("<package>").RichRenameBookmarkIntent;
+} | {
+    kind: "setBookmarkAnchor";
+    data: import("<package>").RichBookmarkAnchorIntent;
 }
  | {
     kind: "insertMention";
@@ -6666,6 +6670,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsMentions?(): boolean;
     supportsMentionKinds?(): boolean;
     supportsEditableRanges?(): boolean;
+    supportsInlineBookmarks?(): boolean;
     supportsSkipItems?(): boolean;
     supportsDocumentTitle?(): boolean;
     documentTitle?(): string | null;
@@ -15899,6 +15904,7 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsTextLanguage(): boolean;
     supportsMentions(): boolean;
     supportsMentionKinds(): boolean;
+    supportsInlineBookmarks(): boolean;
     supportsEditableRanges(): boolean;
     supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
@@ -17087,6 +17093,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     set_custom_block_registry?(registryJson: string | undefined): string;
     skip_item_version?(): string;
     editable_range_version?(): string;
+    inline_bookmark_version?(): string;
     text_direction_version?(): string;
     set_details_open?(observation: unknown, block: string, open: boolean): boolean;
     bookmark_index_json?(observation: unknown): string;
@@ -19381,6 +19388,7 @@ interface StaticRenderLimits {
 ```ts
 interface StaticRenderOptions {
     resolveAsset?: (binding: StaticAssetBinding) => string | undefined | null;
+    embedStyles?: readonly string[];
     unknown?: "error" | "skip";
     fragment?: boolean;
     blockIds?: boolean;
@@ -21602,6 +21610,12 @@ const standardSharedSuggestionActions: readonly SharedSuggestionComposerAction[]
 
 ```ts
 const staticCodeHighlightingStyles: string;
+```
+
+### staticEmbedAlignStyles
+
+```ts
+const staticEmbedAlignStyles = "[data-breditor-embed-align=start],[data-breditor-embed-align=center],[data-breditor-embed-align=end]{width:fit-content;max-width:100%;box-sizing:border-box}[data-breditor-embed-align=start]{margin-inline:0 auto}[data-breditor-embed-align=center]{margin-inline:auto}[data-breditor-embed-align=end]{margin-inline:auto 0}[data-breditor-embed-align=full]{width:auto}";
 ```
 
 ### staticFootnoteFormatV1
@@ -25306,6 +25320,14 @@ type RichBlockMovePolicy = "sibling-v1" | "flow-v1";
 type RichBlockMoveRejection = "read_only" | "unknown_block" | "not_movable" | "invalid_target" | "cyclic" | "cross_container" | "grammar" | "empties_source" | "item_lead" | "boundary" | "too_many";
 ```
 
+### RichBookmarkAnchorIntent
+
+```ts
+type RichBookmarkAnchorIntent = {
+    name: string | null;
+};
+```
+
 ### RichBookmarkIndex
 
 ```ts
@@ -25314,6 +25336,7 @@ interface RichBookmarkIndex {
         readonly name: string;
         readonly block: string;
     }[];
+    readonly inline?: readonly string[];
     readonly links: readonly {
         readonly block: string;
         readonly target: string;
@@ -25560,6 +25583,7 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     view(): RichEditorView<P>;
     supportsTriggerComposite(): boolean;
     supportsMentionKinds(): boolean;
+    supportsInlineBookmarks(): boolean;
     supportsEditableRanges(): boolean;
     supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
@@ -25656,6 +25680,7 @@ interface RichEmbedHost {
     readonly inlineMath?: (source: string, target: HTMLElement) => boolean | void | Promise<boolean | void>;
     readonly html?: boolean;
     readonly customBlocks?: Readonly<Record<string, RichCustomBlockRenderer>>;
+    readonly styles?: readonly RichEmbedStyle[];
 }
 ```
 
@@ -25663,6 +25688,15 @@ interface RichEmbedHost {
 
 ```ts
 type RichEmbedProvider = "youtube" | "vimeo" | "twitch";
+```
+
+### RichEmbedStyle
+
+```ts
+interface RichEmbedStyle {
+    readonly token: string;
+    readonly label: string;
+}
 ```
 
 ### RichEmojiCategory
@@ -26192,6 +26226,7 @@ interface RichProfileDescriptor {
     documentTitleVersion?: 1;
     skipItemVersion?: 1;
     editableRangeVersion?: 1;
+    inlineBookmarkVersion?: 1;
     textLanguageVersion?: 1;
     imageLinkVersion?: 1;
     detailsVersion?: 1;
@@ -27040,6 +27075,7 @@ type SharedProtocolBinding = {
     skipItemVersion?: never;
     htmlCommentVersion?: never;
     editableRangeVersion?: never;
+    inlineBookmarkVersion?: never;
     textDirectionVersion?: never;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
@@ -27059,6 +27095,7 @@ type SharedProtocolBinding = {
     skipItemVersion: 1;
     htmlCommentVersion: 1;
     editableRangeVersion: 1;
+    inlineBookmarkVersion: 1;
     textDirectionVersion: 1;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;

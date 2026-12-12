@@ -7,7 +7,7 @@ use super::{
     markdown_it::{InlineToken, autolink_round_trips, image_round_trips, parse_inline},
     model::{Element, Literal, Node, integer_in, js_string, js_trim},
     policy::{
-        FOOTNOTE_FORMAT, HREF, LINK_FORMAT, NEW_WINDOW, footnote_of, has_internal_link,
+        FOOTNOTE_FORMAT, HREF, LINK_FORMAT, NEW_WINDOW, footnote_of, has_anchor, has_internal_link,
         is_stored_href, safe_url,
     },
 };
@@ -107,7 +107,8 @@ impl MarkdownWriter<'_> {
                 if title {
                     self.html.budget.loss("markdown-feature");
                 }
-                if self.bookmarks && has_internal_link(&n.children) {
+                // Markdown has no anchor or fragment-link construct: the HTML block keeps both.
+                if self.bookmarks && (has_internal_link(&n.children) || has_anchor(&n.children)) {
                     return self.fallback(n, depth);
                 }
                 if n.children.is_empty()

@@ -33,7 +33,7 @@ impl BreditorRichObservation {
                         "target": link.target().as_str(),
                     })
                 };
-                let value = serde_json::json!({
+                let mut value = serde_json::json!({
                     "bookmarks": index.bookmarks().iter().map(|entry| serde_json::json!({
                         "name": entry.name().as_str(),
                         "block": entry.block().as_str(),
@@ -41,6 +41,17 @@ impl BreditorRichObservation {
                     "links": index.links().iter().map(link).collect::<Vec<_>>(),
                     "brokenLinks": index.broken_links().into_iter().map(link).collect::<Vec<_>>(),
                 });
+                // Rich V6 inline anchors (first stretch of each name), only when present, so
+                // V4/V5 indexes stay byte-exact.
+                let inline = index
+                    .bookmarks()
+                    .iter()
+                    .filter(|entry| entry.is_inline())
+                    .map(|entry| entry.name().as_str())
+                    .collect::<Vec<_>>();
+                if !inline.is_empty() {
+                    value["inline"] = serde_json::json!(inline);
+                }
                 BreditorStringResult::from_value(value.to_string())
             }
             Err(_) => BreditorStringResult::from_error(error::rejected("breditor_rich.bookmark")),

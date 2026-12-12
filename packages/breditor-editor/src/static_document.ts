@@ -29,7 +29,7 @@ import {richTaskCheckLabel} from "@breditor/experimental-rich-content/rendering"
 import {pageBreakAttributes,richPrintStyles,resolveRichPrintLayout,richUiStringsEn,type RichPrintOptions,type RichPrintLayout} from "@breditor/experimental-rich-content/rendering";
 import {headingHierarchy,richTableOfContentsClass,type HeadingBranch} from "@breditor/experimental-rich-content/rendering";
 import {isRichHtmlCommentText,richHtmlCommentAnchorClass,richHtmlCommentAnchorFormat,richHtmlCommentIdProperty,richHtmlCommentPlacementProperty,richHtmlCommentTextProperty} from "@breditor/experimental-rich-content/rendering";
-import {embedFieldsAdmitted,providerUrl} from "@breditor/experimental-rich-content/rendering";
+import {embedFieldsAdmitted,embedStyleTokenAdmitted,providerUrl} from "@breditor/experimental-rich-content/rendering";
 import {customKindAdmitted,customAttributesAdmitted,customFallbackAdmitted} from "@breditor/experimental-rich-content/rendering";
 import {CodeSyntaxBudget,codeSyntaxPalette} from "@breditor/experimental-rich-content/rendering";
 
@@ -62,6 +62,13 @@ export interface StaticRenderOptions {
   * captions) resolve through it too, with `image` set to the embed's block id.
   */
  resolveAsset?:(binding:StaticAssetBinding)=>string|undefined|null;
+ /**
+  * Rich V6 embed styles the host declares (style tokens, at most 32). Only an embed whose stored `style` token is
+  * listed is written with `data-breditor-embed-style`, for the host's own stylesheet; any other stored token is
+  * left out and the embed carries `data-embed-style-state="unavailable"`. Built-in alignments are always written
+  * (`data-breditor-embed-align`), with their rules in a `<style data-breditor-embeds>` of the full document.
+  */
+ embedStyles?:readonly string[];
  /** `"error"` (default) throws on unknown node types or inline format kinds; `"skip"` omits and reports them. */
  unknown?:"error"|"skip";
  /** Emit only the block children, without the surface wrapper element. */
@@ -158,6 +165,8 @@ export const staticSurfaceClass="breditor-rich-surface";
  * specificity, so host overrides still win as before. The declarations are unchanged.
  */
 const staticMentionDisplayStyles=richMentionScopedDisplayStyles;
+/** Built-in embed alignment rules (`data-breditor-embed-align`); include them with fragment output. */
+export const staticEmbedAlignStyles="[data-breditor-embed-align=start],[data-breditor-embed-align=center],[data-breditor-embed-align=end]{width:fit-content;max-width:100%;box-sizing:border-box}[data-breditor-embed-align=start]{margin-inline:0 auto}[data-breditor-embed-align=center]{margin-inline:auto}[data-breditor-embed-align=end]{margin-inline:auto 0}[data-breditor-embed-align=full]{width:auto}";
 /** Include this stylesheet with fragment output or apply an equivalent host theme. */
 export const staticCodeHighlightingStyles=Object.entries(codeSyntaxPalette).map(([kind,color])=>
  `[data-breditor-code-token="${kind}"]{color:var(--breditor-code-${kind},${color})}`
@@ -219,6 +228,7 @@ function renderContents(document:unknown,options:StaticRenderOptions,includeStyl
   options.legalListNumbering===true||renderer.hasLegalMarkers?`<style data-breditor-legal-lists=""${nonce}>${richLegalListStyles}</style>`:"",
   renderer.hasCodeColors?`<style data-breditor-code-highlighting=""${nonce}>${staticCodeHighlightingStyles}</style>`:"",
   renderer.hasMentionDisplay?`<style data-breditor-mentions=""${nonce}>${staticMentionDisplayStyles}</style>`:"",
+  renderer.hasEmbedAlign?`<style data-breditor-embeds=""${nonce}>${staticEmbedAlignStyles}</style>`:"",
  ].join(""):"";
  return {html:style+body,report:Object.freeze({skipped:Object.freeze(renderer.skipped),images:Object.freeze(renderer.images),hiddenTables:Object.freeze(renderer.hiddenTables),inactiveMerges:Object.freeze(renderer.inactiveMerges)})};
 }
@@ -346,7 +356,7 @@ const bulletTypes=["disc","circle","square"] as const;
 // Rich V6 slice 16: a block HTML comment is admitted wherever a horizontal rule is.
 const flowKinds=["paragraph","heading","bullet-list","ordered-list","image","blockquote","code-block","horizontal-rule","html-comment","task-list","details","embed","custom-block"].map(local=>`breditor/${local}`);
 /** Rich V6 slice 12 embed fields (Rust `embed.rs`); values are checked by the shared embed law. */
-const embedProperties=["embed-kind","title","provider","provider-media","provider-id","start","privacy","asset-id","asset-generation","poster-asset-id","poster-asset-generation","captions-asset-id","captions-asset-generation","captions-language","url","width","height","source"];
+const embedProperties=["embed-kind","title","provider","provider-media","provider-id","start","privacy","asset-id","asset-generation","poster-asset-id","poster-asset-generation","captions-asset-id","captions-asset-generation","captions-language","url","width","height","source","align","style"];
 /** V4: at most this many sections on any root-to-leaf path (Rust `RICH_DETAILS_MAX_DEPTH`). */
 const MAX_DETAILS_DEPTH=8;
 const flowWithTables=[...flowKinds,"breditor/table"];
@@ -488,6 +498,9 @@ class Renderer {
  #nodes=0;#textBytes=0;#detailsDepth=0;
  /** V4 bookmark names seen during admission (unique per document). */
  readonly #bookmarks=new Set<string>();
+ /** V6 inline anchor names seen during admission, and those whose first stretch was rendered. */
+ readonly #anchors=new Set<string>();
+ readonly #anchored=new Set<string>();
  readonly #linkPolicy:1|2;readonly #legal:boolean;#markers:ReadonlyMap<Element,string>=new Map();
  readonly #contentsOptions:Readonly<StaticTableOfContentsOptions>|undefined;
  readonly #contentsHeadings=new Map<string,ContentsHeading>();
@@ -499,12 +512,17 @@ class Renderer {
  #hasMentionDisplay=false;
  readonly #mentionStyles:boolean;
  get hasMentionDisplay():boolean{return this.#hasMentionDisplay;}
+ #hasEmbedAlign=false;readonly #embedStyles:ReadonlySet<string>;
+ get hasEmbedAlign():boolean{return this.#hasEmbedAlign;}
  constructor(options:StaticRenderOptions,styles=true){
   this.#mentionStyles=styles;
   if(typeof options!=="object"||options===null||Array.isArray(options))throw new TypeError("Static render options must be an object");
   if(options.unknown!==undefined&&options.unknown!=="error"&&options.unknown!=="skip")throw new TypeError("unknown must be \"error\" or \"skip\"");
   if(options.resolveAsset!==undefined&&typeof options.resolveAsset!=="function")throw new TypeError("resolveAsset must be a function");
   this.#skip=options.unknown==="skip";this.#ids=options.blockIds!==false;this.#resolve=options.resolveAsset;
+  const embedStyles=options.embedStyles;
+  if(embedStyles!==undefined&&(!Array.isArray(embedStyles)||embedStyles.length>32||!embedStyles.every(embedStyleTokenAdmitted)||new Set(embedStyles).size!==embedStyles.length))throw new TypeError("embedStyles must be up to 32 unique style tokens");
+  this.#embedStyles=new Set(embedStyles??[]);
   if(options.linkPolicyVersion!==undefined&&options.linkPolicyVersion!==1&&options.linkPolicyVersion!==2)throw new TypeError("linkPolicyVersion must be 1 or 2");
   this.#linkPolicy=options.linkPolicyVersion??1;
   const label=options.pageBreakLabel??richUiStringsEn.pageBreakLabel;
@@ -635,6 +653,13 @@ class Renderer {
     if(Object.keys(properties).length!==1||typeof id!=="string"||!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(id))this.#fail("format","Invalid editable range literal",formatPath);
     continue;
    }
+   // A rich V6 inline bookmark anchor (Rust `bookmark.rs`): a bookmark name, never also a block bookmark.
+   if(type==="breditor/bookmark-anchor"){
+    const name=properties["breditor/name"];
+    if(Object.keys(properties).length!==1||!isBookmarkName(name)||this.#bookmarks.has(name))this.#fail("format","Invalid bookmark anchor literal",formatPath);
+    this.#anchors.add(name);admitted.push({type,properties:Object.freeze({"breditor/name":name})});
+    continue;
+   }
    // A mention literal with a stored prefix is the V6 revision; the union grammar admits both.
    const declaration=type===richMentionFormat&&Object.hasOwn(properties,richMentionPrefixProperty)?staticMentionFormatV6:catalogByKind.get(type);
    if(!declaration){
@@ -714,7 +739,7 @@ class Renderer {
   if(Object.hasOwn(result,"bookmark")){
    const name=result["bookmark"];
    if(!isBookmarkName(name))this.#fail("property","Invalid bookmark name",at("bookmark"));
-   if(this.#bookmarks.has(name))this.#fail("property","Duplicate bookmark name",at("bookmark"));
+   if(this.#bookmarks.has(name)||this.#anchors.has(name))this.#fail("property","Duplicate bookmark name",at("bookmark"));
    this.#bookmarks.add(name);
   }
   if(Object.hasOwn(result,"block-align"))integer("block-align",1,6);
@@ -827,11 +852,17 @@ class Renderer {
    for(const attribute of attributes)open+=` ${attribute.name}="${escapeHtmlAttribute(attribute.value)}"`;
    // V4 internal link `#name`: `href="#bm-name"`, or a broken marker for a dangling target.
    const internal=recipe.formatKind===K.link?internalLinkOf(literal):undefined;
-   if(internal!==undefined)for(const attribute of internalLinkAttributes(internal,this.#bookmarks.has(internal)))open+=` ${attribute.name}="${escapeHtmlAttribute(attribute.value)}"`;
+   if(internal!==undefined)for(const attribute of internalLinkAttributes(internal,this.#bookmarks.has(internal)||this.#anchors.has(internal)))open+=` ${attribute.name}="${escapeHtmlAttribute(attribute.value)}"`;
    html=`${open}>${html}</${recipe.element}>`;
   }
   // V6 inline HTML comment: the live renderer's inert anchor span; the comment data is never written.
   if(selected.has(richHtmlCommentAnchorFormat))html=`<span class="${richHtmlCommentAnchorClass}" data-rich-format="${richHtmlCommentAnchorFormat}">${html}</span>`;
+  // V6 inline anchor: a structural span, as in the live renderer; the name's first stretch carries its id.
+  const anchor=selected.get("breditor/bookmark-anchor")?.properties["breditor/name"];
+  if(typeof anchor==="string"){
+   const first=!this.#anchored.has(anchor);this.#anchored.add(anchor);
+   html=`<span data-rich-bookmark-anchor="${escapeHtmlAttribute(anchor)}"${first?bookmarkAttributes(anchor).map(a=>` ${a.name}="${escapeHtmlAttribute(a.value)}"`).join(""):""}>${html}</span>`;
+  }
   return html;
  }
  /** V4 mentions: whole `@label` units (V6: prefix + label) become chips around their styled pieces. */
@@ -954,7 +985,11 @@ class Renderer {
  #embed(node:Element):string {
   const p=node.properties,kind=String(p["embed-kind"]),title=typeof p["title"]==="string"?p["title"]:undefined;
   const block=this.#ids?` data-rich-block="${escapeHtmlAttribute(String(p["block-id"]))}"`:"";
-  const open=`${block} data-breditor-embed="${escapeHtmlAttribute(kind)}"${title!==undefined?` title="${escapeHtmlAttribute(title)}"`:""}`;
+  // Placement: the alignment (checked by the embed law at admission) and only a host-declared style token.
+  const align=typeof p["align"]==="string"?` data-breditor-embed-align="${escapeHtmlAttribute(p["align"])}"`:"";
+  if(align)this.#hasEmbedAlign=true;
+  const style=typeof p["style"]!=="string"?"":this.#embedStyles.has(p["style"])?` data-breditor-embed-style="${escapeHtmlAttribute(p["style"])}"`:` data-embed-style-state="unavailable"`;
+  const open=`${block} data-breditor-embed="${escapeHtmlAttribute(kind)}"${title!==undefined?` title="${escapeHtmlAttribute(title)}"`:""}${align}${style}`;
   const link=(url:string)=>`<a href="${escapeHtmlAttribute(url)}" rel="noopener noreferrer">${escapeHtmlText(title??url)}</a>`;
   if(kind==="video"&&typeof p["provider"]==="string"){
    const url=providerUrl(p["provider"],String(p["provider-media"]),String(p["provider-id"]),typeof p["start"]==="number"?p["start"]:undefined)!;

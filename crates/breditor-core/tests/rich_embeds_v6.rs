@@ -262,3 +262,51 @@ fn exports_write_links_media_code_and_the_snippet_and_report_media_assets() -> R
     assert_eq!(assets, ["clip", "poster", "song", "vtt"]);
     Ok(())
 }
+
+#[test]
+fn placement_stores_a_built_in_alignment_and_a_lawful_style_token_on_every_kind() -> Result {
+    let v6 = context(6)?;
+    for (i, mut value) in valid().into_iter().enumerate() {
+        value["align"] = json!(["start", "center", "end", "full"][i % 4]);
+        value["style"] = json!("side-note2");
+        admit(&v6, &root(vec![embed(&format!("e{i}"), value.clone())]))?;
+        assert_eq!(fields(value)?.to_json()["style"], json!("side-note2"));
+    }
+    let base = || json!({"embed-kind":"math","source":"x"});
+    for (name, bad) in [
+        ("align", json!("left")),
+        ("align", json!("Center")),
+        ("align", json!("")),
+        ("align", json!(1)),
+        ("style", json!("")),
+        ("style", json!("Wide")),
+        ("style", json!("1wide")),
+        ("style", json!("-wide")),
+        ("style", json!("wide-")),
+        ("style", json!("wide--card")),
+        ("style", json!("wide card")),
+        ("style", json!("wide_card")),
+        ("style", json!("url(x)")),
+        ("style", json!("a".repeat(33))),
+        ("style", json!(true)),
+    ] {
+        let mut value = base();
+        value[name] = bad.clone();
+        assert!(fields(value.clone()).is_err(), "{name} {bad}");
+        assert!(admit(&v6, &root(vec![embed("e", value)])).is_err(), "{name} {bad}");
+    }
+    assert!(breditor_core::rich_content::rich_embed_style_token_admitted(&"a".repeat(32)));
+    let mut placed = base();
+    placed["align"] = json!("center");
+    placed["style"] = json!("callout");
+    let html = export_rich_html(
+        &input(&v6, &root(vec![embed("e", placed)])),
+        RichExportOptions::default(),
+    )?;
+    assert!(
+        html.value.contains(r#"<pre data-breditor-embed="math" data-breditor-embed-align="center" data-breditor-embed-style="callout"><code"#),
+        "{}",
+        html.value
+    );
+    Ok(())
+}

@@ -325,7 +325,8 @@ impl SetBookmark {
 }
 
 /// Rename bookmark `from` to `to` and retarget every same-window `#from` link in every
-/// text block to `#to`, in one group (the native link-preserving rename).
+/// text block to `#to`, in one group (the native link-preserving rename). A V6 inline
+/// anchor `from` is renamed on every stretch it marks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RenameBookmark {
@@ -347,21 +348,35 @@ fn link_target(format: &Value) -> Option<&str> {
         .flatten()
 }
 fn link_runs(document: &Value, target: &str) -> Result<Vec<LinkRun>, Error> {
-    fn visit(node: &Value, target: &str, out: &mut Vec<LinkRun>) -> Result<(), Error> {
+    format_runs(document, &|format| link_target(format) == Some(target))
+}
+/// Maximal runs of the V6 inline bookmark anchor `name` (one per stretch).
+fn anchor_runs(document: &Value, name: &str) -> Result<Vec<LinkRun>, Error> {
+    format_runs(document, &|format| {
+        format["type"] == ANCHOR && format["properties"][ANCHOR_NAME] == name
+    })
+}
+const ANCHOR: &str = breditor_core::rich_content::RICH_BOOKMARK_ANCHOR_FORMAT;
+const ANCHOR_NAME: &str = breditor_core::rich_content::RICH_BOOKMARK_ANCHOR_NAME_PROPERTY;
+fn format_runs(document: &Value, matches: &dyn Fn(&Value) -> bool) -> Result<Vec<LinkRun>, Error> {
+    fn visit(
+        node: &Value,
+        matches: &dyn Fn(&Value) -> bool,
+        out: &mut Vec<LinkRun>,
+    ) -> Result<(), Error> {
         let Some(children) = node["children"].as_array() else { return Ok(()) };
         let block = node["properties"]["breditor/block-id"].as_str();
         let mut offset = 0_u32;
         for child in children {
             if child["kind"] == "element" {
-                visit(child, target, out)?;
+                visit(child, matches, out)?;
                 continue;
             }
             let length =
                 u32::try_from(child["text"].as_str().unwrap_or_default().encode_utf16().count())
                     .map_err(|_| Error::Offset)?;
-            let linked = child["formats"]
-                .as_array()
-                .is_some_and(|formats| formats.iter().any(|f| link_target(f) == Some(target)));
+            let linked =
+                child["formats"].as_array().is_some_and(|formats| formats.iter().any(matches));
             if linked && let Some(block) = block {
                 match out.last_mut() {
                     Some(run) if run.block == block && run.offset + run.length == offset => {
@@ -375,7 +390,7 @@ fn link_runs(document: &Value, target: &str) -> Result<Vec<LinkRun>, Error> {
         Ok(())
     }
     let mut out = vec![];
-    visit(&document["root"], target, &mut out)?;
+    visit(&document["root"], matches, &mut out)?;
     Ok(out)
 }
 fn document_json(codec: &DocumentJsonCodecV2, document: &RichDocument) -> Result<Value, Error> {
@@ -403,10 +418,14 @@ impl RenameBookmark {
     ) -> Result<(), Error> {
         require_v4(doc)?;
         let basis = document_json(codec, document)?;
-        let block =
-            holder(&basis, &self.from).ok_or(Error::Contract("shared bookmark does not exist"))?;
-        prepare(doc, &block, BOOKMARK)?;
-        for run in link_runs(&basis, &format!("#{}", self.from))? {
+        // A V6 inline anchor is renamed on its stretches; a block bookmark on its block.
+        let anchors = anchor_runs(&basis, &self.from)?;
+        if anchors.is_empty() {
+            let block = holder(&basis, &self.from)
+                .ok_or(Error::Contract("shared bookmark does not exist"))?;
+            prepare(doc, &block, BOOKMARK)?;
+        }
+        for run in anchors.iter().chain(&link_runs(&basis, &format!("#{}", self.from))?) {
             super::super::text_flow::prepare_root(doc, &run.block)?;
         }
         Ok(())
@@ -429,11 +448,20 @@ impl RenameBookmark {
             return Ok(());
         };
         let basis = document_json(codec, document)?;
-        let block =
-            holder(&basis, &self.from).ok_or(Error::Contract("shared bookmark does not exist"))?;
-        write(doc, &block, BOOKMARK, Some(json!(self.to)), stamp)?;
+        let anchors = anchor_runs(&basis, &self.from)?;
+        if anchors.is_empty() {
+            let block = holder(&basis, &self.from)
+                .ok_or(Error::Contract("shared bookmark does not exist"))?;
+            write(doc, &block, BOOKMARK, Some(json!(self.to)), stamp)?;
+        }
         // Flow interval resolution reads committed contributions only.
         doc.commit();
+        let anchor = json!({"type":ANCHOR,"properties":{ANCHOR_NAME:self.to}});
+        for LinkRun { block, offset, length } in anchors {
+            SetFormat { block, offset, length, format: anchor.clone(), enabled: true }
+                .apply(doc, stamp, ordinal)?;
+            doc.commit();
+        }
         let format = json!({"type":LINK,"properties":{HREF:to.link_target(),NEW_WINDOW:false}});
         for run in link_runs(&basis, &from.link_target())? {
             let LinkRun { block, offset, length } = run;

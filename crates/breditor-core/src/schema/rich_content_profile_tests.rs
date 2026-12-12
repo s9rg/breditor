@@ -235,6 +235,7 @@ fn explicit_v5_is_exactly_v4_grammar_with_its_own_rule_revision_and_link_policy(
     assert!(!v5.supports_rich_text_direction());
     assert!(!v5.supports_rich_table_of_contents());
     assert!(!v5.supports_rich_html_comments());
+    assert!(!v5.supports_rich_inline_bookmarks());
     assert!(!v5.supports_rich_embeds());
     assert!(!v5.supports_text_splice_operations());
     assert!(!v5.supports_base_text_operations());
@@ -329,6 +330,11 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
     let v6_range = v6.definition().inline_formats.get(&range).ok_or("editable range")?.clone();
     assert_eq!(v6_range.revision.get(), 1);
     lookalike.inline_formats.insert(range, v6_range);
+    // Slice 8: the inline bookmark anchor (one required name).
+    let anchor = QualifiedName::try_new(crate::rich_content::RICH_BOOKMARK_ANCHOR_FORMAT)?;
+    let v6_anchor = v6.definition().inline_formats.get(&anchor).ok_or("bookmark anchor")?;
+    assert!(v6_anchor.revision.get() == 1 && v6_anchor.property_contract.is_some());
+    assert!(lookalike.inline_formats.insert(anchor, v6_anchor.clone()).is_none());
     assert_eq!(lookalike.inline_formats, v6.definition().inline_formats);
     lookalike.rich_content_contract = Some(6);
     assert_eq!(fingerprint(&lookalike), v6.fingerprint());

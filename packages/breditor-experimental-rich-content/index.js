@@ -15,7 +15,7 @@ import {isRichFootnoteDeclaration} from "./dist/browser/footnote.js";
 const footnoteOwners=new WeakSet();
 // Each local editor reports its profile's typed inline catalog (read once; a compiled profile never changes).
 const catalogOwners=new WeakMap();
-import {encodeSetBookmarkIntent,encodeRenameBookmarkIntent} from "./dist/browser/bookmark.js";
+import {encodeSetBookmarkIntent,encodeRenameBookmarkIntent,encodeBookmarkAnchorIntent} from "./dist/browser/bookmark.js";
 import {parseCustomBlockManifest} from "./dist/browser/custom_block.js";
 import {parseRichSearchMetadata} from "./dist/browser/search_metadata.js";
 import {parseRichWritingTools} from "./dist/browser/writing_tools_metadata.js";
@@ -104,7 +104,7 @@ export {createRichToolbarV4,createRichToolbarV5,createRichToolbarV6,listNumberin
 export {imageLinkControls,imageLinkOf,canonicalImageLinkHref,richImageHrefProperty,richImageLinkNewWindowProperty} from "./dist/browser/index.js";
 export {detailsToolbarControls,detailsOpen,selectedDetails,detailsInterval,richDetailsKind,richDetailsSummaryKind,richDetailsOpenProperty} from "./dist/browser/index.js";
 export {tableCaptionToolbarControls,tableCaptionOf,isTableCaption,selectedTableCaption,richTableCaptionKind} from "./dist/browser/index.js";
-export {bookmarkToolbarControls,bookmarkOf,bookmarkNames,bookmarkTarget,checkBookmarkName,isBookmarkName,internalLinkName,internalLinkOf,internalLinkFormat,bookmarkAttributes,internalLinkAttributes,bookmarkElementId,encodeSetBookmarkIntent,encodeRenameBookmarkIntent,richBookmarkProperty,richBookmarkNameMaxLength,richBookmarkIdPrefix,richBookmarkStyles} from "./dist/browser/index.js";
+export {bookmarkToolbarControls,bookmarkOf,bookmarkNames,bookmarkTarget,checkBookmarkName,isBookmarkName,internalLinkName,internalLinkOf,internalLinkFormat,bookmarkAttributes,internalLinkAttributes,bookmarkElementId,encodeSetBookmarkIntent,encodeRenameBookmarkIntent,encodeBookmarkAnchorIntent,anchorOf,richBookmarkAnchorFormat,richBookmarkAnchorNameProperty,richBookmarkProperty,richBookmarkNameMaxLength,richBookmarkIdPrefix,richBookmarkStyles} from "./dist/browser/index.js";
 export {pageBreakToolbarControls,pageBreakPosition,rootBlockOfSelection,isPageBreak,richPageBreakKind,richPageBreakClass,richPageBreakStyle,richPageBreakStyles,pageBreakAttributes} from "./dist/browser/index.js";
 export {richInlineMathFormat,richInlineMathSourceProperty,groupInlineMathRuns,inlineMathControlDefinition,selectedInlineMath,richInlineMathSourceBytes,embedToolbarControls,embedControlDefinitions,selectedEmbed,requireRichEmbedHost,embedFields,embedFieldsAdmitted,embedFieldsFromUrl,embedFieldsFromPastedText,recognizeProviderUrl,providerUrl,providerPlayerUrl,providerIdAdmitted,iframeUrlAdmitted,sanitizeEmbedHtml,serializeEmbedHtml,htmlSnippetAttributeAdmitted,richEmbedHtmlPolicy,createEmbedElement,isEmbed,richEmbedKind,richEmbedKinds,richEmbedClass,richEmbedLimits,richEmbedStyles,richEmbedSandbox,richEmbedHtmlElements,defaultRichEmbedLabels} from "./dist/browser/embed.js";
 export {richCustomBlockKind,richCustomBlockClass,richCustomBlockLimits,richCustomBlockStyles,customKindAdmitted,customFallbackAdmitted,canonicalCustomAttributes,customAttributesAdmitted,isCustomBlock,customBlockValue,parseCustomBlockManifest,allowedCustomEnumValues,requireCustomBlockRenderers,createCustomBlockElement,defaultRichCustomBlockLabels,selectedCustomBlock,customBlockControlDefinitions,richCustomBlockControlAttributes,customBlockToolbarControls} from "./dist/browser/custom_block.js";
@@ -187,6 +187,7 @@ function compiledProfile(result,language=1) {
     // Rich V6 owners report each V6 slice; V1–V5 descriptors never carry one.
     if(language===6?descriptor.listMarkerVersion!==1:descriptor.listMarkerVersion!==undefined)throw new RichCommandError("breditor_rich.list_marker_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.mentionKindVersion!==1:descriptor.mentionKindVersion!==undefined)throw new RichCommandError("breditor_rich.mention_kind_runtime","Use the matching explicitly selected rich V6 profile");
+    if(language===6?descriptor.inlineBookmarkVersion!==1:descriptor.inlineBookmarkVersion!==undefined)throw new RichCommandError("breditor_rich.inline_bookmark_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.editableRangeVersion!==1:descriptor.editableRangeVersion!==undefined)throw new RichCommandError("breditor_rich.editable_range_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.skipItemVersion!==1:descriptor.skipItemVersion!==undefined)throw new RichCommandError("breditor_rich.skip_item_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.documentTitleVersion!==1:descriptor.documentTitleVersion!==undefined)throw new RichCommandError("breditor_rich.document_title_runtime","Use the matching explicitly selected rich V6 profile");
@@ -233,7 +234,7 @@ export function diagnoseRichProfileExtensions(wasm,bootstrapJson){
  if(typeof bootstrapJson!=="string")throw new TypeError("Expected bootstrap JSON text");
  const result=JSON.parse(wasm.diagnoseProfileBootstrapJson(bootstrapJson));
  if(result?.format!=="breditor/profile-extension-diagnosis"||result.formatVersion!==1||typeof result.ok!=="boolean")throw new RichCommandError("breditor_rich.boundary","Unexpected extension diagnosis");
- return result.ok?Object.freeze({ok:true,extensions:Object.freeze(result.extensions.map(entry=>Object.freeze({id:entry.id,dependencies:Object.freeze([...entry.dependencies]),conflicts:Object.freeze([...entry.conflicts]),inlineFormats:Object.freeze([...entry.inlineFormats])})))})
+ return result.ok?Object.freeze({ok:true,extensions:Object.freeze(result.extensions.map(entry=>Object.freeze({id:entry.id,dependencies:Object.freeze([...entry.dependencies]),conflicts:Object.freeze([...entry.conflicts]),inlineFormats:Object.freeze([...entry.inlineFormats]),options:Object.freeze({...(entry.options??{})}),authoringFormats:Object.freeze([...(entry.authoringFormats??entry.inlineFormats)])})))})
   :Object.freeze({ok:false,code:result.code,message:result.message,declaration:result.declaration??null});
 }
 export function compileStandardRichProfileV4(wasm,bootstrapJson){
@@ -405,7 +406,7 @@ class RichCoreEditor {
     if (expectedRevision !== undefined && expectedRevision !== this.#observation.revision) {
       throw new RichCommandError("breditor_rich.stale_observation", "The command was prepared from an older rich view");
     }
-    const input = typeof command === "string" ? command : JSON.stringify(command?.kind==="changeSelectionLayout"?{...command,data:JSON.parse(encodeBlockLayoutPatch(command.data))}:command?.kind==="setListNumbering"?{...command,data:encodeListNumberingPatch(command.data)}:command?.kind==="setTextLanguage"?{...command,data:encodeTextLanguageIntent(command.data)}:command?.kind==="setTextDirection"?{...command,data:encodeTextDirectionIntent(command.data)}:command?.kind==="setImageLink"?{...command,data:encodeImageLinkIntent(command.data)}:command?.kind==="insertMention"?{...command,data:encodeMentionIntent(command.data)}:command?.kind==="setBookmark"?{...command,data:encodeSetBookmarkIntent(command.data)}:command?.kind==="renameBookmark"?{...command,data:encodeRenameBookmarkIntent(command.data)}:command);
+    const input = typeof command === "string" ? command : JSON.stringify(command?.kind==="changeSelectionLayout"?{...command,data:JSON.parse(encodeBlockLayoutPatch(command.data))}:command?.kind==="setListNumbering"?{...command,data:encodeListNumberingPatch(command.data)}:command?.kind==="setTextLanguage"?{...command,data:encodeTextLanguageIntent(command.data)}:command?.kind==="setTextDirection"?{...command,data:encodeTextDirectionIntent(command.data)}:command?.kind==="setImageLink"?{...command,data:encodeImageLinkIntent(command.data)}:command?.kind==="insertMention"?{...command,data:encodeMentionIntent(command.data)}:command?.kind==="setBookmark"?{...command,data:encodeSetBookmarkIntent(command.data)}:command?.kind==="renameBookmark"?{...command,data:encodeRenameBookmarkIntent(command.data)}:command?.kind==="setBookmarkAnchor"?{...command,data:encodeBookmarkAnchorIntent(command.data)}:command);
     return this.#publish(raw.execute(this.#observation,input));
   }
   #publish(result){
@@ -490,6 +491,8 @@ class RichCoreEditor {
   supportsMentions(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.mentionVersion==="function"&&raw.mentionVersion()==="1";}
   supportsMentionKinds(){const raw=this.#live();return this.#language===6&&typeof raw.mentionKindVersion==="function"&&raw.mentionKindVersion()==="1";}
   /** Rich V6 inline editable exceptions: the `breditor/editable-range` format and policy `ranges`. */
+  /** Rich V6 inline bookmarks: the `breditor/bookmark-anchor` format and `setBookmarkAnchor`. */
+  supportsInlineBookmarks(){const raw=this.#live();return this.#language===6&&typeof raw.inlineBookmarkVersion==="function"&&raw.inlineBookmarkVersion()==="1";}
   supportsEditableRanges(){const raw=this.#live();return this.#language===6&&typeof raw.editableRangeVersion==="function"&&raw.editableRangeVersion()==="1";}
   /** Rich V6 skip-level list items: `indentListItems` with `skipItem`. */
   supportsSkipItems(){const raw=this.#live();return this.#language===6&&typeof raw.skipItemVersion==="function"&&raw.skipItemVersion()==="1";}

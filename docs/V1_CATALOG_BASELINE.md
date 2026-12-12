@@ -25,9 +25,9 @@ All 253 pinned entries have versioned acceptance cases under the confirmed V1
 scope. The release plan and the case definitions preserve the three recorded
 differences as parity work:
 
-- Block-level bookmark anchors cover one anchor per block. V1 still needs
-  distinct inline targets within one paragraph under
-  `inline-bookmark-position@1`.
+- Block-level bookmark anchors cover one anchor per block in V4. Rich
+  language V6 adds distinct inline targets within one paragraph (slice 8,
+  `breditor/bookmark-anchor`) under `inline-bookmark-position@1`.
 - The trailing table caption has fixed presentation today. V1 still needs
   supported host configuration for placement above or below in editing and
   published views under `table-caption-edit-and-placement@2`.

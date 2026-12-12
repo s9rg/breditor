@@ -17,7 +17,12 @@ use serde::{
     Deserialize, Deserializer,
     de::{IgnoredAny, SeqAccess, Visitor},
 };
-use std::fmt;
+use std::{collections::BTreeMap, fmt};
+
+use super::extension_options::{
+    self, DeclaredOptions, ExtensionOptionRecord, MAX_OPTION_OVERRIDES, MAX_OPTIONS_PER_EXTENSION,
+    OPTIONS_BOOTSTRAP_VERSION, OptionError, OptionOverrideRecord,
+};
 
 use crate::{
     BreditorError,
@@ -43,6 +48,18 @@ struct ProfileBootstrapRecord {
     format_version: u32,
     schema: SchemaRecord,
     extensions: Vec<ExtensionManifestRecord>,
+    /// Bootstrap V11 only: per-extension option overrides.
+    #[serde(default, deserialize_with = "present")]
+    extension_options: Option<Vec<OptionOverrideRecord>>,
+}
+
+/// An optional field that, when present, must be an array (an explicit `null` is refused).
+fn present<'de, D, T>(deserializer: D) -> Result<Option<Vec<T>>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Vec::<T>::deserialize(deserializer).map(Some)
 }
 
 #[derive(Deserialize)]
@@ -62,6 +79,9 @@ struct ExtensionManifestRecord {
     inline_format_property_contracts: Vec<InlineFormatPropertyContractRecord>,
     inline_format_toggles: Vec<InlineFormatBehaviorRecord>,
     inline_format_sets: Vec<InlineFormatBehaviorRecord>,
+    /// Bootstrap V11 only: typed options with defaults.
+    #[serde(default, deserialize_with = "present")]
+    options: Option<Vec<ExtensionOptionRecord>>,
 }
 
 #[derive(Deserialize)]
@@ -76,6 +96,10 @@ struct ExtensionIdRecord {
 struct InlineFormatRecord {
     kind: String,
     revision: u32,
+    /// Bootstrap V11 only: the boolean option that must resolve to `true` for the profile to
+    /// advertise this format for authoring. The format stays in the grammar either way.
+    #[serde(default, rename = "enabledBy", deserialize_with = "present_string")]
+    enabled_by: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -133,6 +157,74 @@ struct InlineFormatBehaviorRecord {
     intent_id: String,
     binding_id: String,
     action_state_id: String,
+}
+
+fn present_string<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    String::deserialize(deserializer).map(Some)
+}
+
+/// One declaration's effective configuration: option values (name order) and the inline formats
+/// the profile advertises for authoring under them.
+#[cfg_attr(not(feature = "experimental-rich-content"), allow(dead_code))]
+struct EffectiveOptions {
+    values: BTreeMap<String, serde_json::Value>,
+    authoring: Vec<String>,
+}
+
+/// Validate option declarations, overrides and format gates (bootstrap V11 only) and resolve
+/// each declaration's effective configuration. Nothing here changes the compiled grammar.
+fn apply_options(
+    record: &ProfileBootstrapRecord,
+    version: u32,
+) -> Result<Vec<EffectiveOptions>, OptionError> {
+    let used = record.extension_options.is_some()
+        || record.extensions.iter().any(|extension| {
+            extension.options.is_some()
+                || extension.inline_formats.iter().any(|format| format.enabled_by.is_some())
+        });
+    if used && version != OPTIONS_BOOTSTRAP_VERSION {
+        return Err(OptionError {
+            message: format!(
+                "extension options, extensionOptions and enabledBy need bootstrap formatVersion {OPTIONS_BOOTSTRAP_VERSION}"
+            ),
+            declaration: None,
+        });
+    }
+    let declared: Vec<DeclaredOptions<'_>> = record
+        .extensions
+        .iter()
+        .map(|extension| DeclaredOptions {
+            id: format!("{}@{}", extension.id.name, extension.id.version),
+            options: extension.options.as_deref().unwrap_or_default(),
+            gates: extension
+                .inline_formats
+                .iter()
+                .map(|format| format.enabled_by.as_deref())
+                .collect(),
+        })
+        .collect();
+    let resolved = extension_options::resolve(
+        &declared,
+        record.extension_options.as_deref().unwrap_or_default(),
+    )?;
+    Ok(record
+        .extensions
+        .iter()
+        .zip(resolved)
+        .map(|(extension, options)| EffectiveOptions {
+            authoring: extension
+                .inline_formats
+                .iter()
+                .zip(options.retained)
+                .filter(|(_, advertised)| *advertised)
+                .map(|(format, _)| format.kind.clone())
+                .collect(),
+            values: options.values,
+        })
+        .collect())
 }
 
 /// Strictly decodes and compiles one complete typed ABI-local profile request.
@@ -193,6 +285,12 @@ fn decode_configuration_with_extension(
     if record.format != PROFILE_BOOTSTRAP_FORMAT || record.format_version != version {
         return Err(invalid_bootstrap());
     }
+    apply_options(&record, version).map_err(|_| {
+        BreditorError::new(
+            INVALID_PROFILE_BOOTSTRAP_CODE,
+            "the profile bootstrap extension options are invalid",
+        )
+    })?;
 
     let schema = SchemaId::new(
         qualified_name(record.schema.name)?,
@@ -316,6 +414,8 @@ struct ProfilePreflight {
     format_version: IgnoredAny,
     schema: IgnoredAny,
     extensions: ExtensionSequencePreflight,
+    #[serde(default)]
+    extension_options: Option<SequenceCount>,
 }
 
 #[derive(Default)]
@@ -328,6 +428,7 @@ struct ExtensionSequencePreflight {
     maximum_properties: usize,
     maximum_toggles: usize,
     maximum_sets: usize,
+    maximum_options: usize,
     total_dependencies: usize,
     total_conflicts: usize,
     total_formats: usize,
@@ -380,6 +481,8 @@ impl ExtensionSequencePreflight {
             .max(manifest.inline_format_property_contracts.maximum_properties);
         self.maximum_toggles = self.maximum_toggles.max(manifest.inline_format_toggles.0);
         self.maximum_sets = self.maximum_sets.max(manifest.inline_format_sets.0);
+        self.maximum_options =
+            self.maximum_options.max(manifest.options.as_ref().map_or(0, |options| options.0));
         self.total_dependencies = self.total_dependencies.saturating_add(manifest.dependencies.0);
         self.total_conflicts = self.total_conflicts.saturating_add(manifest.conflicts.0);
         self.total_formats = self.total_formats.saturating_add(manifest.inline_formats.0);
@@ -405,6 +508,8 @@ struct ManifestPreflight {
     inline_format_property_contracts: PropertyContractSequencePreflight,
     inline_format_toggles: SequenceCount,
     inline_format_sets: SequenceCount,
+    #[serde(default)]
+    options: Option<SequenceCount>,
 }
 
 #[derive(Default)]
@@ -520,7 +625,10 @@ fn preflight_profile(json: &str) -> Result<(), BreditorError> {
         || counts.total_properties > maximum_profile_formats.saturating_mul(maximum_properties)
         || counts.total_toggles
             > breditor_core::profile::MAX_PROFILE_INLINE_FORMAT_TOGGLES as usize
-        || counts.total_sets > breditor_core::profile::MAX_PROFILE_INLINE_FORMAT_SETS as usize;
+        || counts.total_sets > breditor_core::profile::MAX_PROFILE_INLINE_FORMAT_SETS as usize
+        || counts.maximum_options > MAX_OPTIONS_PER_EXTENSION
+        || preflight.extension_options.as_ref().map_or(0, |entries| entries.0)
+            > MAX_OPTION_OVERRIDES;
     if too_large {
         return Err(BreditorError::new(
             PROFILE_BOOTSTRAP_LIMIT_CODE,
@@ -684,6 +792,18 @@ pub(crate) fn diagnose_bootstrap_extensions(json: &str) -> String {
     if record.format != PROFILE_BOOTSTRAP_FORMAT {
         return failure(INVALID_PROFILE_BOOTSTRAP_CODE, "not a profile bootstrap".into(), None);
     }
+    let effective = match apply_options(&record, record.format_version) {
+        Ok(effective) => effective,
+        Err(error) => {
+            return failure(INVALID_PROFILE_BOOTSTRAP_CODE, error.message, error.declaration);
+        }
+    };
+    let mut options: BTreeMap<String, EffectiveOptions> = record
+        .extensions
+        .iter()
+        .map(|extension| format!("{}@{}", extension.id.name, extension.id.version))
+        .zip(effective)
+        .collect();
     let mut manifests = Vec::with_capacity(record.extensions.len());
     for (index, extension) in record.extensions.into_iter().enumerate() {
         match extension_manifest(extension) {
@@ -704,6 +824,7 @@ pub(crate) fn diagnose_bootstrap_extensions(json: &str) -> String {
             let extensions: Vec<serde_json::Value> = set
                 .resolved_manifests()
                 .map(|manifest| {
+                    let effective = options.remove(&manifest.id().to_string());
                     let ids = |list: &[ExtensionId]| {
                         list.iter().map(ToString::to_string).collect::<Vec<_>>()
                     };
@@ -713,6 +834,10 @@ pub(crate) fn diagnose_bootstrap_extensions(json: &str) -> String {
                         "conflicts": ids(manifest.conflicts()),
                         "inlineFormats": manifest.inline_formats().iter()
                             .map(|format| format.kind().to_string()).collect::<Vec<_>>(),
+                        // Effective configuration (defaults with overrides) and the inline formats
+                        // the profile advertises for authoring under it.
+                        "options": effective.as_ref().map(|e| &e.values),
+                        "authoringFormats": effective.as_ref().map(|e| &e.authoring),
                     })
                 })
                 .collect();
