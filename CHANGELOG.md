@@ -6,6 +6,11 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- OS input on a selected image, table, rule or page break: the emoji panel,
+  dictation, mobile soft keyboards and IME composition now replace the atom in
+  Firefox and WebKit too, not only in Chromium. A selected atom carries a
+  native selection range around it, with the native highlight hidden. A
+  cancelled composition keeps the atom.
 - More keyboard and clipboard behaviour around atoms:
   - In a block that mixes left-to-right and right-to-left text, Left/Right next
     to an image, rule, page break or table now let the browser's visual move run

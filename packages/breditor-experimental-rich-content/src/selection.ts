@@ -62,6 +62,12 @@ function outsideMention(block:HTMLElement,node:Node,offset:number):[Node,number]
 }
 export function restoreNative(surface:HTMLElement,selection:RichSelection|null):void {
  const native=surface.ownerDocument.getSelection();if(!native)return;
+ // A selected atom gets a native range around its element: Firefox and WebKit send no beforeinput or composition
+ // for OS input (emoji panel, dictation, a soft keyboard, an IME) without one. The controllers own every such input.
+ if(selection?.kind==="node"){
+  const element=[...surface.querySelectorAll<HTMLElement>("[data-rich-block]")].find(candidate=>candidate.dataset["richBlock"]===selection.block);
+  if(element?.parentNode){const range=surface.ownerDocument.createRange();range.selectNode(element);native.removeAllRanges();native.addRange(range);return;}
+ }
  if(selection?.kind!=="text"){native.removeAllRanges();return;}
  const anchor=endpoint(surface,selection.anchor),focus=endpoint(surface,selection.focus);
  if(anchor&&focus)native.setBaseAndExtent(anchor[0],anchor[1],focus[0],focus[1]);
