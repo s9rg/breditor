@@ -35,9 +35,16 @@ Chromium moved it to offset one before a rule.
   Left/Right follow the computed direction of the text block, so in a
   right-to-left block (block layout "Right to left" or an inherited `dir`)
   ArrowLeft moves after and ArrowRight moves before. A selected atom uses its
-  own computed direction, which comes from the host. Mixed bidirectional text
-  inside one block is judged by the block's direction, not by the visual order
-  of the characters at the caret.
+  own computed direction, which comes from the host.
+- **A block mixing both directions.** When a text block holds strong
+  left-to-right and right-to-left characters (`isMixedDirection`), its logical
+  edge is not its visual edge, so a horizontal key is never decided from the
+  offset. Like a vertical key it is deferred: the native visual move runs from
+  any offset, and the plan (move to the logical edge, then `navigateFlow`) is
+  applied only if the caret did not move or left the block. Walking such a block
+  with one arrow key always reaches the adjacent atom before the text beyond it
+  (`experiments/rich-browser/atom-mixed-direction.spec.mjs`, an LTR host with a
+  Hebrew run and an RTL host with a Latin run).
 - **A selected atom.** The backward key runs `navigateFlow` before and the
   forward key runs it after. The result is the adjacent text edge or atom. At a
   document, cell or caption edge Rust reports a boundary, the atom stays
@@ -111,7 +118,13 @@ landed inside the atom (an image caption). In that case the focus moves to the
 near edge of the text block beyond the atoms: its start going down, its end
 going up. When the native focus did reach that text, it is kept, with its
 column (`atomShiftVerticalPlan`; browser spec
-`experiments/rich-browser/atom-shift-vertical.spec.mjs`). Shift extension next
+`experiments/rich-browser/atom-shift-vertical.spec.mjs`). On a selected image, rule or
+page break, any Shift+arrow turns the node selection into a text range holding
+it (and adjacent such atoms): anchored at the near edge of the text on one side
+and focused at the near edge of the text on the key's side (Right/Down forward,
+Left/Up backward; Left/Right follow the atom's direction). With no text block on
+either side the node selection is kept. A plain Left/Right on such a range
+collapses it to its start or end text, never onto the atom. Shift extension next
 to a table (tables are entered cell by cell) and Home/End inside text stay
 native. Native
 contracts are in `rich_atom_caret_reachability.rs`; planner unit tests are in
@@ -188,7 +201,18 @@ immediately before or after the selected atom in its actual flow parent. The
 atom, its immutable contents and surrounding sibling order remain intact; the
 new plain paragraph receives the caret at zero with no pending style override.
 This also supplies reachable text around documents containing only one supported
-visible atom. Recovery of a flow containing only hidden tables remains separate.
+visible atom.
+
+A document holding only hidden tables (a table whose last row or column was
+deleted renders as a "Hidden table" placeholder) has no such atom: Rust refuses
+to select a hidden table, and no navigation command reaches text. The stock
+controllers recover it (`hiddenOnlyDocument`): a click on a placeholder, Enter,
+or a typed character inserts a plain paragraph at the end of the document
+(`insertBlocks` locally, `insert_blocks` shared, one Undo step) holding that
+character, with the caret at its end. A quote or other container holding only
+hidden tables inside a document that still has text is not recovered this way;
+its outer text stays reachable. Browser spec:
+`experiments/rich-browser/atom-hidden-only.spec.mjs`.
 
 One original `InsertBlocks` recipe owns the insertion. Code/prose typing before
 navigation, paragraph creation and later typing have separate natural history
@@ -262,9 +286,11 @@ Native deletion and plain/first-key replacement of whole selected images,
 visible tables and rules now have a [separate editing contract](RICH_ATOM_EDIT.md),
 including explicit floors for sole children and hidden-only parent remainders.
 Plain arrow keys around atoms are now routed (see "Arrow keys and atoms").
-Bidirectional arrows, extended/general selections, an explicit gap/drop
-position and recovery from an already hidden-only document remain separate
-unfinished contracts. Bounded layout
+Arrows in blocks that mix both directions and general ranges around atoms are
+now routed too (see "Arrow keys and atoms"), and a document holding only hidden
+tables is recovered (see "Explicit paragraph creation"). An explicit gap/drop
+position (awaiting the owner's choice between drop handling and a gap cursor)
+remains a separate unfinished contract. Bounded layout
 properties and foreign interchange also remain in the first-two-workstream
 goal. The older browser/replay observations and serious shared input latency
 are still open; this is not V1 release qualification.

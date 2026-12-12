@@ -65,6 +65,14 @@ export function positionAfter(context:IntentContext):FlowPosition {
  else if(parent?.type==="breditor/html-block")target={kind:"htmlBlock",block:id(parent)};
  return {parent:target,before:next?.kind==="element"?id(next):null};
 }
+/**
+ * Recovery of a document holding only hidden tables: one empty (or `text`) plain paragraph at the document's end, one
+ * Undo step, then the caret at its end. Rust validates the position and the fresh paragraph identity.
+ */
+export function hiddenOnlyParagraph(context:IntentContext,value=""):RichCommand[]{
+ const block=context.allocate("p"),caret={block,offset:String(value.length),affinity:"before" as const};
+ return [{kind:"insertBlocks",data:{position:{parent:{kind:"document"},before:null},blocks:[{kind:"paragraph",block,text:value,formatsJson:"[]"}]}},{kind:"setSelection",selection:{kind:"text",anchor:caret,focus:caret}}];
+}
 export function selectedCell(context:IntentContext):RichCell|undefined {
  const selection=context.model.view.selection;
  return selection?.kind==="grid"?selection.focus:selection?.kind==="text"?sourceCell(context.model,selection.focus.block):undefined;

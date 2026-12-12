@@ -119,8 +119,10 @@ delivery gap from Rust's edit planning.
 
 Synthetic composition guards do not qualify physical IME replacement of an atom.
 Clipboard-event fixtures exercise the editor boundary, not the operating-system
-clipboard. Visual/bidirectional arrows, general cross-container ranges, gap/drop
-positions, recovery from an already hidden-only document, block properties and
-foreign interchange remain separate work. Historical WebKit startup/replay
+clipboard. Arrows in mixed-direction blocks, general ranges around atoms and
+recovery of a hidden-only document are now routed by the controllers
+([flow navigation](RICH_FLOW_NAVIGATION.md)), and an OS image pasted over a
+selected image replaces it ([image insertion](IMAGE_URL_INSERTION.md)). Gap/drop
+positions, block properties and foreign interchange remain separate work. Historical WebKit startup/replay
 observations and shared-input latency remain open. This is a functional editing
 checkpoint, not V1 release qualification.

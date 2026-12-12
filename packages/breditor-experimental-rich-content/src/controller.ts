@@ -3,8 +3,8 @@ import {isStructuralRichLanguage} from "./rich_language.js";
 // One DOM coordinator around the exclusive Rust owner. Rendering and callbacks cannot publish reentrantly.
 import {richMentionScopedDisplayStyles} from "./mention_presentation.js";
 import type {FlowPosition,RichCommand,RichCommandOutcome,RichCoreEditor,RichSelection,RichDocumentSelection,RichSelectionPolicy,RichEditorView,RichDocumentCoreEditor,RichRestrictedPolicy} from "./core.js";
-import {bold,boundaryDelete,defaultToolbarFor,deleteSelection,enter,listTab,positionAfter,type ActionContext,type ToolbarControl} from "./actions.js";
-import {id,presentationModel,sourceCell,text,type RichModel} from "./model.js";
+import {bold,boundaryDelete,defaultToolbarFor,deleteSelection,enter,hiddenOnlyParagraph,listTab,positionAfter,type ActionContext,type ToolbarControl} from "./actions.js";
+import {id,presentationModel,property,selectedImage,sourceCell,text,type RichModel} from "./model.js";
 import {paintSelection,render,requireRenderOptions,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,type RenderOptions} from "./render.js";
 import {PlainTextRender} from "./plain_text_render.js";
 import {richPageBreakStyles} from "./page_break.js";
@@ -32,7 +32,7 @@ import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js
 import {taskTab} from "./task_actions_v2.js";
 import {captionArrowCommands} from "./table_caption_navigation.js";
 import {atomArrowPlan,atomKeyCommands,atomShiftVerticalPlan,shouldApplyDeferred,atomEditEntry,atomEditExit,caretProbe,selectedAtomAnnouncement,type AtomArrowPlan} from "./atom_arrow_navigation.js";
-import {flowEdgeEligible,selectedFlowAtom} from "./flow_controls.js";
+import {flowEdgeEligible,selectedFlowAtom,hiddenOnlyDocument,isHiddenTable} from "./flow_controls.js";
 import {standardSelectionInlineControls,selectionFormatChanges} from "./standard_inline_controls.js";
 import {blockLayoutShortcut} from "./block_layout_controls.js";
 import {isRichMultiBlockTextDrop,mountRichTextDragPort} from "./text_drag.js";
@@ -99,6 +99,12 @@ export interface RichEditorOptions<P extends RichSelectionPolicy="original"> ext
  toolbarContainer?:HTMLElement;
  /** A document-aware asset host must retain this guard and submit one whole-document rich paste. */
  onDocumentFiles?:(files:readonly File[],revision:string)=>void|Promise<void>;
+ /**
+  * One OS image (a pasted or dropped file, including a bare image/png clipboard item) while a whole image is selected:
+  * the host admits it through its asset policy and replaces that image's asset (`replaceImageFile`), keeping its alt
+  * text, size and caption. Absent, such a file is inserted after the image through `onFiles`, as before.
+  */
+ onImageFile?:(file:File,image:string,revision:string)=>void|Promise<void>;
  /**
   * Opt-in font/size/color policy (docs/FONT_AND_COLOR_POLICY.md), validated strictly at mount.
   * - `execute`: every standard value a command **introduces** (not already present in the document or at the
@@ -568,10 +574,17 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  focus():void {this.#live();this.surface.focus();restoreDocumentNative(this.surface,this.#model.view.selection);}
  /** Re-read native state and refresh controls only (no re-render), e.g. after a multi-root set changed shared history. */
  refreshControls():void {this.#live();if(this.#busy||this.#composition)return;this.#model=this.#read();this.#logicalSelection=this.#logical();this.#refreshControls();}
+ /** A document of hidden tables only, while writable and not composing: see `hiddenOnlyDocument`. */
+ #hiddenOnly():boolean{return !this.#composition&&this.#model.view.readOnly!==true&&this.#model.view.selection?.kind!=="document"&&hiddenOnlyDocument(this.#model);}
+ /** Insert the recovery paragraph (holding `value`) and put the caret in it. */
+ #recoverHiddenOnly(value=""):void{this.#attempt(()=>{this.#sync();if(!hiddenOnlyDocument(this.#model))return;for(const command of hiddenOnlyParagraph(this.#context(),value))this.execute(command);this.focus();});}
  #pick(event:MouseEvent):void {
   this.#boundary();
   const target=event.target as Element,button=target.closest<HTMLElement>("[data-select-cell]"),figure=target.closest<HTMLElement>("[data-rich-image]"),node=target.closest<HTMLElement>("[data-select-node]");
   if(button){event.preventDefault();const cell=JSON.parse(button.dataset["selectCell"]!) as Extract<RichSelection,{kind:"grid"}>["focus"],prior=this.#model.view.selection;const anchor=event.shiftKey&&prior?.kind==="grid"&&prior.anchor.table===cell.table?prior.anchor:cell;this.#attempt(()=>this.execute({kind:"setSelection",selection:{kind:"grid",anchor,focus:cell}}));}
+  else if(node&&this.#hiddenOnly()){event.preventDefault();this.#recoverHiddenOnly();}
+  // Rust never selects a hidden table; its placeholder is inert while other text remains reachable.
+  else if(node&&isHiddenTable(this.#model,node.dataset["selectNode"]??"")){event.preventDefault();}
   else if(node||(figure&&!target.closest("[data-rich-text]"))){event.preventDefault();const block=node?.dataset["selectNode"]??figure?.dataset["richBlock"];if(block)this.#attempt(()=>this.execute({kind:"setSelection",selection:{kind:"node",block}}));}
   else this.#logicalSelection=false;
  }
@@ -693,8 +706,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   // an image/rule/page break (or entering/leaving a table) is routed instead of the native caret,
   // which skips non-editable atoms and has no range to move from a node selection.
   // Home/End/PageUp/PageDown on a selected atom and Shift+Left/Right across one (atomKeyCommands).
-  if(!mod&&!event.altKey&&(event.shiftKey?event.key==="ArrowLeft"||event.key==="ArrowRight":["Home","End","PageUp","PageDown"].includes(event.key))&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
-   this.#attempt(()=>{this.#sync();const commands=atomKeyCommands(this.surface,this.#model,event.key,event.shiftKey);if(!commands)return;event.preventDefault();this.#applyArrowPlan({commands});});
+  if(!mod&&!event.altKey&&(event.shiftKey?["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(event.key):["Home","End","PageUp","PageDown"].includes(event.key))&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
+   this.#attempt(()=>{this.#sync();const commands=atomKeyCommands(this.surface,this.#model,event.key,event.shiftKey,this.#general);if(!commands)return;event.preventDefault();this.#applyArrowPlan({commands});});
    if(event.defaultPrevented)return;
   }
   // F2 enters a selected image's caption or table's cells; Escape there selects the image or table again.
@@ -707,7 +720,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   }
   // Shift+Up/Down across an adjacent image/rule/page break in a general-range editor (atomShiftVerticalPlan).
   if(!mod&&!event.altKey&&event.shiftKey&&(event.key==="ArrowUp"||event.key==="ArrowDown")&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
-   this.#attempt(()=>{this.#sync();const plan=atomShiftVerticalPlan(this.surface,this.#model,event.key);if(plan)this.#deferVertical(plan);});
+   this.#attempt(()=>{this.#sync();const plan=atomShiftVerticalPlan(this.surface,this.#model,event.key,this.#general);if(plan)this.#deferVertical(plan);});
   }
   if(!mod&&!event.altKey&&!event.shiftKey&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
    let deferred=false;
@@ -733,6 +746,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
     // otherwise native PageDown can collapse/move a range after Rust refuses it.
     event.preventDefault();this.#attempt(()=>{this.#sync();const movement=event.key==="PageUp"?"before":"after";if(flowEdgeEligible(this.#model,movement))this.execute({kind:"navigateFlow",data:{movement}});});return;
    }
+   if(!mod&&!event.altKey&&(event.key==="Enter"||[...event.key].length===1)&&this.#hiddenOnly()){event.preventDefault();this.#recoverHiddenOnly(event.key==="Enter"?"":event.key);return;}
    if(event.key==="Enter"&&!mod&&!event.altKey){this.#attempt(()=>{this.#sync();if(selectedFlowAtom(this.#model)){event.preventDefault();this.execute({kind:"insertParagraphAdjacent",data:{paragraph:this.#context().allocate("p"),side:event.shiftKey?"before":"after"}});}});if(event.defaultPrevented)return;}
   }
   // Native code exit also works with an empty/custom toolbar. A range is not
@@ -856,7 +870,10 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  #pasteTransfer(data:DataTransfer,mode:ClipboardPlainTextMode="default"):void {
   const foreign=mode!=="literal"&&this.#interchange&&data.types.some(t=>["application/x-breditor-rich+json","text/html","text/markdown"].includes(t)),files=[...data.files];
   // The literal escape pastes text whenever text/plain exists; only a text-free clipboard may carry files.
-  if(files.length&&!foreign&&!(mode==="literal"&&data.types.includes("text/plain"))){this.#files(files);return;}
+  // A single OS image over a selected image replaces it even when the clipboard also carries HTML (a browser's
+  // "Copy image" writes both); the HTML would only describe the same picture by URL.
+  if(files.length===1&&files[0]!.type.startsWith("image/")&&mode!=="literal"&&this.#options.onImageFile&&this.#imageSelected()){this.#files(files,true);return;}
+  if(files.length&&!foreign&&!(mode==="literal"&&data.types.includes("text/plain"))){this.#files(files,true);return;}
   this.#pasteInput(grid=>readClipboardInput(data,this.#interchange,grid,mode));
  }
  #pasteInput(read:(grid:boolean)=>ClipboardInput):void {
@@ -906,7 +923,10 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   if(this.#interchange&&(formats.length||destination)){const report=clipboardInterchangeReport(operation,revision,formats,destination),message=clipboardInterchangeStatus(report,this.#ui);if(display&&message)this.status.textContent=this.#footnoteNotice?`${message} ${this.#footnoteNotice}`:message;try{this.#options.onInterchange?.(report);}catch(error){this.#report(error);}}
   if(destination){if(display&&!this.#interchange)this.#pasteLoss(destination);else try{this.#options.onPasteLoss?.(destination);}catch(error){this.#report(error);}}
  }
- #files(files:readonly File[]):void {if(this.#options.core.view().readOnly===true)return;this.#boundary();this.#attempt(()=>{this.#sync();if(this.#model.view.selection?.kind==="document"){if(!this.#options.onDocumentFiles)throw Error("Whole-document image replacement requires a document-aware asset host");void Promise.resolve(this.#options.onDocumentFiles(files,this.#model.view.revision)).catch(error=>this.#report(error));return;}if(!this.#options.onFiles)throw Error("Image file insertion requires an asset host");void Promise.resolve(this.#options.onFiles(files,positionAfter(this.#context()))).catch(error=>this.#report(error));});}
+ #imageSelected():boolean{return this.#model.view.selection?.kind==="node"&&selectedImage(this.#model)!==undefined;}
+ #files(files:readonly File[],paste=false):void {if(this.#options.core.view().readOnly===true)return;this.#boundary();this.#attempt(()=>{this.#sync();if(this.#model.view.selection?.kind==="document"){if(!this.#options.onDocumentFiles)throw Error("Whole-document image replacement requires a document-aware asset host");void Promise.resolve(this.#options.onDocumentFiles(files,this.#model.view.revision)).catch(error=>this.#report(error));return;}const image=paste&&files.length===1&&files[0]!.type.startsWith("image/")&&this.#model.view.selection?.kind==="node"?selectedImage(this.#model):undefined;
+  if(image&&this.#options.onImageFile){void Promise.resolve(this.#options.onImageFile(files[0]!,String(property(image,"image-id")),this.#model.view.revision)).catch(error=>this.#report(error));return;}
+  if(!this.#options.onFiles)throw Error("Image file insertion requires an asset host");void Promise.resolve(this.#options.onFiles(files,positionAfter(this.#context()))).catch(error=>this.#report(error));});}
  #replaceDocumentInput(text:string,typing:boolean):RichCommandOutcome|"queued" {const paragraph=this.#allocate("p");return this.#executeIntent(typing&&this.#model.view.historyGrouping==="typing-v1"?{kind:"replaceDocumentTypingText",paragraph,text,clockMs:this.#clock()}:{kind:"replaceDocumentPlainText",paragraph,text});}
  #pasteLoss(report:RichClipboardTextProjection):void{this.status.textContent=this.#ui.text("pasteLoss",clipboardProjectionText(report,this.#ui));try{this.#options.onPasteLoss?.(report);}catch(error){this.#report(error);}}
  #startComposition():void {if(this.#composition||this.#model.view.readOnly===true)return;this.#boundary();this.#attempt(()=>{if(this.#model.view.readOnly===true)return;this.#sync();const selection=this.#model.view.selection;if(selection?.kind==="document"&&this.#document){this.#composition={document:true,revision:this.#model.view.revision,finishing:false};return;}if(selection?.kind!=="text")return;const cross=selection.anchor.block!==selection.focus.block;if(cross&&!this.#general)return;const node=this.#model.nodes.get(selection.focus.block);if(node)this.#composition={block:id(node),original:text(node),revision:this.#model.view.revision,finishing:false,...(cross?{target:structuredClone(selection)}:{})};});this.#notifySearch();}
