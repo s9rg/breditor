@@ -1185,8 +1185,17 @@ impl<'a> HtmlWriter<'a> {
         }
         let style =
             style_attribute(&presentation_declarations(node, &RichPresentationField::TABLE));
+        // V6 slice 5: a layout table is presentational for assistive technology.
+        let role =
+            if node.property(crate::rich_content::RICH_TABLE_ROLE_PROPERTY).and_then(Value::as_i64)
+                == Some(2)
+            {
+                " role=\"presentation\""
+            } else {
+                ""
+            };
         Ok(format!(
-            "<table{style}>{caption}<colgroup>{colgroup}</colgroup><tbody>{body}</tbody></table>"
+            "<table{role}{style}>{caption}<colgroup>{colgroup}</colgroup><tbody>{body}</tbody></table>"
         ))
     }
 }

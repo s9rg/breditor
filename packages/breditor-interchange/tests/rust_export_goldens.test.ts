@@ -315,6 +315,12 @@ function tablePresentation():Case[] {
     {name:"v6-table-presentation-stored-overlap",profile:"v6",root:doc(table([[cell("Token",{"cell-vertical-align":3,"html-attributes":'style="vertical-align: top; border-top: 1px solid"'}),"B"]],{look:{"table-border":2,"html-attributes":'style="border: 3px dashed #888888; margin-left: 8px"'}}))}];
 }
 
+/** V6 layout and nested tables (slice 5), appended last: a layout table and a table inside a cell. */
+function layoutTables():Case[] {
+  return [{name:"v6-layout-table",profile:"v6",root:doc(table([["Logo","Address"]],{look:{"table-role":2,"table-border":1}}))},
+    {name:"v6-nested-table",profile:"v6",root:doc(table([[{blocks:[p("Outer"),table([["In","Side"]])]},"B"]],{headerRow:true}))}];
+}
+
 /** V6 HTML comment cases (slice 16), after every earlier case so no earlier block id renumbers. */
 function htmlComments():Case[] {
   const c=(name:string,root:Element):Case=>({name,profile:"v6",root});
@@ -361,7 +367,7 @@ type Outcome={ok:true;value:string;losses:unknown[]}|{ok:false;error:string;loss
 const outcome=(result:InterchangeResult<string>):Outcome=>result.ok?{ok:true,value:result.value,losses:[...result.losses]}:{ok:false,error:result.error,losses:[...result.losses]};
 function goldens():string {
   ids=0;
-  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...generalHtml(),...inlineBookmarks(),...tablePresentation()];
+  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...generalHtml(),...inlineBookmarks(),...tablePresentation(),...layoutTables()];
   const lines=cases.map(c=>{
     const owner=stagingOwner(c.profile!=="v3",c.profile==="v5"||c.profile==="v6"?2:1),exporter=createRichInterchange(owner),source=JSON.stringify({document:{root:c.root}});
     // Documents with images are also exported under the golden image URL policy (`imagedHtml`/`imagedMarkdown`).

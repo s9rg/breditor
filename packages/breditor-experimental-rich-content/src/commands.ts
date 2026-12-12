@@ -176,6 +176,7 @@ export type RichCommand =
  |{kind:"setBookmarkAnchor";data:import("./bookmark.js").RichBookmarkAnchorIntent}
  |{kind:"setTableCellPresentation";data:import("./table_presentation.js").RichCellPresentationIntent}
  |{kind:"setTablePresentation";data:import("./table_presentation.js").RichTablePresentationIntent}
+ |{kind:"setTableRole";data:import("./layout_table.js").RichTableRoleIntent}
  /** Rich V4 only: replace one text range inside a paragraph or heading (normally the typed
   * `@query` trigger) by one mention plus a plain space, in one history group (one Undo step). */
  |{kind:"insertMention";data:{selection:Extract<RichSelection,{kind:"text"}>;mention:import("./mention.js").RichMention}}

@@ -16,6 +16,7 @@ import {footnoteNoteId,footnoteRefId,footnoteUnits,hasFootnotes,type Footnote} f
 import {anchorUnits,bookmarkIdPrefix,hasBookmarkAnchor,internalLinkOf,isBookmarkName} from "./bookmark.js";
 import {emailStyle,emailTableAttributes} from "./html_email.js";
 import {captionAbove,presentationDeclarations} from "./table_presentation.js";
+import {isLayoutTable} from "./layout_table.js";
 import {embedAlignments,embedHtmlAdmitted,embedMaxStart,embedProviderUrl,embedStyleTokenAdmitted} from "./embed.js";
 import {carrierTag,hasHtmlInline,htmlBlockKind,htmlInlineFormat,htmlStackClose,isHtmlBlockName,isValidHtmlAttributes,mergeStartTag,obsoleteGeneralHtmlElements,stackAt} from "./general_html.js";
 export const subscriptFormat="breditor-inline/subscript",superscriptFormat="breditor-inline/superscript";
@@ -412,8 +413,9 @@ export class HtmlExport {
       for(const source of sources)if(source!==cell&&property(source,"html-attributes")!==undefined)this.b.loss("html-feature");
       return this.#generalAttributes(markup,tag,"td",cell);
     }).join("")}</tr>`).join("");
-    const legacy=this.email?emailTableAttributes.map(([name,value])=>` ${name}="${value}"`).join(""):"";
-    return `<table${legacy}${this.#style("table",presentationDeclarations(node,false))}>${caption}<colgroup>${columns.map(c=>{if(!Number.isInteger(c.width)||c.width<32||c.width>4096)fail("native-admission");return `<col width="${c.width}">`;}).join("")}</colgroup><tbody>${body}</tbody></table>`;
+    // V6 slice 5: an email layout table draws no grid.
+    const layout=isLayoutTable(node),legacy=this.email?emailTableAttributes.map(([name,value])=>` ${name}="${layout&&name==="border"?"0":value}"`).join(""):"";
+    return `<table${layout?' role="presentation"':""}${legacy}${this.#style("table",presentationDeclarations(node,false))}>${caption}<colgroup>${columns.map(c=>{if(!Number.isInteger(c.width)||c.width<32||c.width>4096)fail("native-admission");return `<col width="${c.width}">`;}).join("")}</colgroup><tbody>${body}</tbody></table>`;
   }
 }
 const cellAlignments:Readonly<Record<number,string>>={2:"center",4:"justify",5:"left",6:"right"};
