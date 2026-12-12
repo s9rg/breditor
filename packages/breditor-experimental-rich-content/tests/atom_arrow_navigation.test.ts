@@ -1,3 +1,5 @@
+import {hiddenOnlyDocument} from "../src/flow_controls.js";
+import {hiddenOnlyParagraph} from "../src/actions.js";
 // @vitest-environment jsdom
 import {describe,expect,it} from "vitest";
 import {isMixedDirection,adjacentFlowStop,atomArrowPlan,atomEditEntry,atomEditExit,atomKeyCommands,atomShiftVerticalPlan,crossedBlock,shouldApplyDeferred,probeVerticalMove,selectedAtomAnnouncement} from "../src/atom_arrow_navigation.js";
@@ -276,5 +278,23 @@ describe("Shift+arrow on a selected atom in a general-range editor",()=>{
   expect(atomKeyCommands(dom(),doc({kind:"node",block:"x"}),"ArrowRight",true)).toBeNull();
   const edge=general(model([element("horizontal-rule","x"),p("b","After")],{kind:"node",block:"x"}));
   expect(atomKeyCommands(surface('<hr data-rich-block="x"><p data-rich-text="b">After</p>'),edge,"ArrowRight",true)).toBeNull();
+ });
+});
+
+describe("documents holding only hidden tables",()=>{
+ const table=(block:string,tableId:string)=>element("table",block,[],{"breditor/table-id":tableId});
+ const withTables=(value:RichPresentationModel,tables:{id:string;hidden:boolean}[])=>({...value,view:{...value.view,tables}}) as RichPresentationModel;
+ it("are only those whose every root child is a hidden (or unmeasured) table",()=>{
+  expect(hiddenOnlyDocument(withTables(model([table("t","tt"),table("u","ut")]),[{id:"tt",hidden:true}]))).toBe(true);
+  expect(hiddenOnlyDocument(withTables(model([table("t","tt")]),[{id:"tt",hidden:false}]))).toBe(false);
+  expect(hiddenOnlyDocument(withTables(model([table("t","tt"),p("a","x")]),[{id:"tt",hidden:true}]))).toBe(false);
+  expect(hiddenOnlyDocument(withTables(model([]),[]))).toBe(false);
+ });
+ it("recover with one paragraph at the document end and the caret after its text",()=>{
+  const context={model:model([]),allocate:()=>"fresh"} as unknown as Parameters<typeof hiddenOnlyParagraph>[0];
+  const caret={block:"fresh",offset:"1",affinity:"before"};
+  expect(hiddenOnlyParagraph(context,"H")).toEqual([
+   {kind:"insertBlocks",data:{position:{parent:{kind:"document"},before:null},blocks:[{kind:"paragraph",block:"fresh",text:"H",formatsJson:"[]"}]}},
+   {kind:"setSelection",selection:{kind:"text",anchor:caret,focus:caret}}]);
  });
 });

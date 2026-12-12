@@ -7,6 +7,19 @@ export function selectedFlowAtom(value:RichPresentationModel):boolean{
  const s=value.view.selection,n=s?.kind==="node"?value.nodes.get(s.block):undefined;
  return !!n&&["breditor/image","breditor/table","breditor/horizontal-rule","breditor/page-break","breditor/table-of-contents","breditor/html-comment","breditor/embed","breditor/custom-block"].includes(n.type);
 }
+/**
+ * Whether the document holds only hidden tables (tables with no visible row or column, rendered as placeholders). Rust
+ * refuses to select a hidden table and every flow-navigation command needs a visible stop, so such a document has no
+ * caret, selection or arrow route back to text; the controllers recover it by inserting a paragraph at its end.
+ */
+export function hiddenOnlyDocument(value:RichPresentationModel):boolean{
+ const children=value.root.children;
+ return children.length>0&&children.every(child=>{
+  if(child.kind!=="element"||child.type!=="breditor/table")return false;
+  const table=String(child.properties["breditor/table-id"]),geometry=value.view.tables.find(candidate=>candidate.id===table);
+  return !geometry||geometry.hidden;
+ });
+}
 /** A ranged/grid/interior selection belongs to another command; never silently collapse it. */
 export function flowEdgeEligible(value:RichPresentationModel,movement:"before"|"after"):boolean{
  const s=value.view.selection;if(s?.kind==="node")return true;

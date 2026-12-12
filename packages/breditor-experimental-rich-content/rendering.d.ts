@@ -16,7 +16,7 @@ export * from "./dist/browser/standard_inline_controls.js";
 export type {RichInlinePresentation} from "./dist/browser/inline_presentation.js";
 export {taskContext} from "./dist/browser/task_actions_v2.js";
 export * from "./dist/browser/structural_context_v2.js";
-export {flowEdgeEligible,selectedFlowAtom} from "./dist/browser/flow_controls.js";
+export {flowEdgeEligible,selectedFlowAtom,hiddenOnlyDocument} from "./dist/browser/flow_controls.js";
 export {atomArrowPlan,atomKeyCommands,atomShiftVerticalPlan,shouldApplyDeferred,atomEditEntry,atomEditExit,crossedBlock,caretProbe,selectedAtomAnnouncement,type AtomArrowPlan,type VerticalProbe} from "./dist/browser/atom_arrow_navigation.js";
 export {captionArrowCommands} from "./dist/browser/table_caption_navigation.js";
 export {isMultiBlockKindRange,rangeBlockKindTargets} from "./dist/browser/range_block_kind.js";

@@ -1625,6 +1625,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - registerSharedReviewObserver
 - registerSharedReviewWriter
 - registerSharedSuggestionObserver
+- replaceSharedImageFile
 - requireSharedSlashItems
 - resolveSharedBlockMove
 - resolveSharedBlockRangeMove
@@ -11497,6 +11498,7 @@ interface SharedDomOptions<P extends SharedSelectionPolicy = "original"> extends
         parent: string | null;
         before: string | null;
     }, revision: string) => void | Promise<void>;
+    onImageFile?: (file: File, block: string, revision: string) => void | Promise<void>;
     onDocumentFiles?: (files: readonly File[], revision: string) => void | Promise<void>;
     valuePolicy?: StandardInlineValuePolicyV1;
     onValuePolicy?: (notices: readonly StandardInlineValueNotice[]) => void;
@@ -21090,6 +21092,12 @@ function renderStaticDocumentTrustedContents(document: unknown, options?: Omit<S
 function renderStaticDocumentWithReport(document: unknown, options?: StaticRenderOptions): StaticRenderResult;
 ```
 
+### replaceSharedImageFile
+
+```ts
+function replaceSharedImageFile(core: SharedRichEditor, store: SharedAssetStore, file: File, block: string, revision?: string): Promise<void>;
+```
+
 ### requireSharedSlashItems
 
 ```ts
@@ -25776,6 +25784,7 @@ interface RichEditorOptions<P extends RichSelectionPolicy = "original"> extends 
     onFiles?: (files: readonly File[], position: FlowPosition) => void | Promise<void>;
     toolbarContainer?: HTMLElement;
     onDocumentFiles?: (files: readonly File[], revision: string) => void | Promise<void>;
+    onImageFile?: (file: File, image: string, revision: string) => void | Promise<void>;
     valuePolicy?: StandardInlineValuePolicyV1;
     generalHtml?: RichGeneralHtmlPolicy;
     onValuePolicy?: (notices: readonly StandardInlineValueNotice[]) => void;
