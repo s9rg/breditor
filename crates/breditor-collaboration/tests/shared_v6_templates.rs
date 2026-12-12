@@ -8,7 +8,9 @@ use breditor_collaboration::{
     anchor::Affinity,
     rich_replica::{
         Command, RichReplica, SharedRichProfile,
-        actions::{InsertText, MergeFieldEdit, SetTemplateSlot, UnwrapTemplateSlot, WrapTemplateSlot},
+        actions::{
+            InsertText, MergeFieldEdit, SetTemplateSlot, UnwrapTemplateSlot, WrapTemplateSlot,
+        },
         selection::TextPoint,
     },
 };

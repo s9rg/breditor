@@ -338,8 +338,7 @@ pub(super) fn repair_slots(nodes: &mut Vec<Value>) {
             if slot && let Some(name) = name {
                 seen.insert(name);
             }
-            if let Some(children) = nodes[index].get_mut("children").and_then(Value::as_array_mut)
-            {
+            if let Some(children) = nodes[index].get_mut("children").and_then(Value::as_array_mut) {
                 visit(children, inside || slot, seen);
             }
             index += 1;
@@ -413,14 +412,20 @@ mod tests {
         let original = runs.clone();
         let ((), count) = counted(|| repair_mentions(&mut runs));
         assert_eq!((runs, count), (original, 0));
-        let mut runs = vec![run("Na", &json!([field])), run("!", &json!([])), run("me", &json!([field]))];
+        let mut runs =
+            vec![run("Na", &json!([field])), run("!", &json!([])), run("me", &json!([field]))];
         let ((), count) = counted(|| repair_mentions(&mut runs));
         assert_eq!((runs, count), (vec![run("Na!me", &json!([]))], 2));
-        let slot = |id: &str, name: &str, children: Vec<Value>| {
-            json!({"kind":"element","type":TEMPLATE_SLOT,"properties":{"breditor/block-id":id,"breditor/slot-name":name,"breditor/slot-label":"L"},"children":children})
-        };
+        let slot = |id: &str, name: &str, children: Vec<Value>| json!({"kind":"element","type":TEMPLATE_SLOT,"properties":{"breditor/block-id":id,"breditor/slot-name":name,"breditor/slot-label":"L"},"children":children});
         let mut nodes = vec![
-            slot("a", "x", vec![block("p", "breditor/paragraph"), slot("b", "y", vec![block("q", "breditor/paragraph")])]),
+            slot(
+                "a",
+                "x",
+                vec![
+                    block("p", "breditor/paragraph"),
+                    slot("b", "y", vec![block("q", "breditor/paragraph")]),
+                ],
+            ),
             slot("c", "x", vec![block("r", "breditor/paragraph")]),
         ];
         let ((), count) = counted(|| repair_slots(&mut nodes));

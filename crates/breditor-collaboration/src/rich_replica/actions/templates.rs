@@ -317,7 +317,13 @@ impl SetTemplateSlot {
         };
         use super::super::model::{Patch, write_patch};
         write_patch(doc, &self.slot, NAME_FIELD, &Patch::set(SLOT_NAME, json!(self.name)), stamp)?;
-        write_patch(doc, &self.slot, LABEL_FIELD, &Patch::set(SLOT_LABEL, json!(self.label)), stamp)?;
+        write_patch(
+            doc,
+            &self.slot,
+            LABEL_FIELD,
+            &Patch::set(SLOT_LABEL, json!(self.label)),
+            stamp,
+        )?;
         let required = if self.required {
             Patch::set(SLOT_REQUIRED, json!(true))
         } else {

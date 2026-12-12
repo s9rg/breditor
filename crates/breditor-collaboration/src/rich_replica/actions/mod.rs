@@ -79,9 +79,9 @@ mod html_comment;
 // Shared rich language V6 slice 17 (General HTML Support).
 mod general_html;
 mod notes;
-mod templates;
 mod set_embed;
 mod table_caption_v4;
+mod templates;
 mod unwrap_details;
 mod wrap_details;
 
@@ -123,7 +123,6 @@ pub use merge_cells::MergeCells;
 pub use move_block::{MoveBlock, MoveBlockError};
 pub use move_column::MoveColumn;
 pub use notes::{ConvertNote, InsertNote, RemoveNote};
-pub use templates::{MergeFieldEdit, SetTemplateSlot, UnwrapTemplateSlot, WrapTemplateSlot};
 pub use outdent_list_items::OutdentListItems;
 pub use outdent_task_items::OutdentTaskItems;
 pub use paste_blocks::PasteBlocks;
@@ -161,6 +160,7 @@ pub use split_text_block::SplitTextBlock;
 pub use table_caption_v4::{AddTableCaption, RemoveTableCaption};
 pub use table_presentation::SetTablePresentation;
 pub use table_role::SetTableRole;
+pub use templates::{MergeFieldEdit, SetTemplateSlot, UnwrapTemplateSlot, WrapTemplateSlot};
 pub use unwrap_blockquote::UnwrapBlockquote;
 pub use unwrap_details::UnwrapDetails;
 pub use unwrap_list::UnwrapList;
