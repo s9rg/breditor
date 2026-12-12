@@ -2,7 +2,8 @@
 // Rich V6 embeds (docs/RICH_LANGUAGE_V6.md slice 12): provider URL recognition, the canonical HTML snippet
 // sanitizer, the field value law mirrored from Rust and inert-by-default presentation.
 import {describe,expect,it} from "vitest";
-import {createEmbedElement,groupInlineMathRuns,requireRichEmbedHost,richEmbedSandbox,embedFieldsAdmitted,embedFieldsFromPastedText,embedFieldsFromUrl,providerPlayerUrl,providerUrl,recognizeProviderUrl,sanitizeEmbedHtml,richEmbedHtmlPolicy,richEmbedHtmlElements,richEmbedStyles,type RichHtmlPolicy} from "../src/embed.js";
+import {createEmbedElement,groupInlineMathRuns,requireRichEmbedHost,richEmbedSandbox,embedFieldsAdmitted,embedFieldsFromPastedText,embedFieldsFromUrl,providerPlayerUrl,providerUrl,recognizeProviderUrl,sanitizeEmbedHtml,richEmbedHtmlPolicy,richEmbedHtmlElements,richEmbedStyles,embedStyleProperties,type RichHtmlPolicy} from "../src/embed.js";
+import {readFileSync} from "node:fs";
 import type {ElementNode} from "../src/model.js";
 
 const node=(fields:Record<string,unknown>):ElementNode=>({kind:"element",type:"breditor/embed",entityId:null,properties:{"breditor/block-id":"e",...Object.fromEntries(Object.entries(fields).map(([k,v])=>[`breditor/${k}`,v]))},children:[]} as unknown as ElementNode);
@@ -147,6 +148,13 @@ describe("rich V6 embeds",()=>{
    // Sanitizing parses into an inert template: no element with a loadable source is ever created in the document.
    expect(document.querySelectorAll("img,script,iframe").length).toBe(0);
   });
+ });
+ it("lists exactly the Rust properties and elements",()=>{
+  const rust=readFileSync(`${process.cwd()}/../../crates/breditor-core/src/rich_content/html_policy.rs`,"utf8");
+  const list=(name:string)=>[...new RegExp(`pub const ${name}: &\\[&str\\] = &\\[([^\\]]*)\\]`).exec(rust)![1]!.matchAll(/"([^"]+)"/g)].map(m=>m[1]);
+  expect([...embedStyleProperties].sort()).toEqual(list("EMBED_STYLE_PROPERTIES").sort());
+  const elements=[.../elements: &\[([^\]]*)\]/.exec(rust)![1]!.matchAll(/"([^"]+)"/g)].map(m=>m[1]);
+  expect([...richEmbedHtmlElements].sort()).toEqual(elements.sort());
  });
  it("layout extension: sanitizes buttons and styles, renders them inert and clipped",()=>{
   const out=sanitizeEmbedHtml(document,'<div STYLE="Display:Flex; position:fixed; gap:4px; background-color:url(x)"><button type="button" onclick="x()" formaction="https://e.example/">Go</button><button type="submit">Send</button></div>');

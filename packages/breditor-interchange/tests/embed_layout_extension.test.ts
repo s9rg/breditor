@@ -2,7 +2,8 @@
 // `<button type="button">` and canonical `style` declarations. Every banned construct has its own negative case, and
 // HTML export re-checks a stored snippet before writing it.
 import {describe,expect,it} from "vitest";
-import {canonicalEmbedStyle,embedHtmlAdmitted,embedStyleAdmitted,embedStyleLimits,serializeEmbedHtml,type EmbedHtmlAdapter} from "../src/embed.js";
+import {canonicalEmbedStyle,embedHtmlAdmitted,embedHtmlElements,embedStyleAdmitted,embedStyleLimits,embedStyleProperties,serializeEmbedHtml,type EmbedHtmlAdapter} from "../src/embed.js";
+import {readFileSync} from "node:fs";
 import {createRichInterchange,type InterchangeOwner} from "../src/index.js";
 
 type N={tag?:string;text?:string;attributes?:Record<string,string>;children?:N[]};
@@ -12,6 +13,14 @@ const t=(text:string):N=>({text});
 const html=(...nodes:N[])=>serializeEmbedHtml(nodes,adapter);
 
 describe("embed layout extension",()=>{
+ it("lists exactly the Rust properties and elements",()=>{
+  const rust=readFileSync(new URL("../../../crates/breditor-core/src/rich_content/html_policy.rs",import.meta.url),"utf8");
+  const list=(name:string)=>[...new RegExp(`pub const ${name}: &\\[&str\\] = &\\[([^\\]]*)\\]`).exec(rust)![1]!.matchAll(/"([^"]+)"/g)].map(m=>m[1]);
+  expect([...embedStyleProperties].sort()).toEqual(list("EMBED_STYLE_PROPERTIES").sort());
+  const elements=[.../elements: &\[([^\]]*)\]/.exec(rust)![1]!.matchAll(/"([^"]+)"/g)].map(m=>m[1]);
+  expect([...embedHtmlElements].sort()).toEqual(elements.sort());
+ });
+
  it("keeps an inert type=button button and drops every other button attribute",()=>{
   expect(html(el("button",{type:"button",title:"Go",onclick:"x()",form:"f",formaction:"https://evil.example/",name:"n",value:"v",autofocus:""},t("Go")))).toEqual({html:'<button title="Go" type="button">Go</button>',removed:6});
   expect(html(el("BUTTON",{TYPE:"button"},t("Go"))).html).toBe('<button type="button">Go</button>');

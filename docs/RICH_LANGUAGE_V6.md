@@ -437,6 +437,25 @@ Implemented (12a, the block):
     `colspan`/`rowspan` (cells, 1–1000) and `start` (`ol`, 1–9999) sorted by
     name, fixed escaping and depth 64. Nothing in the subset can run script,
     load a resource or style the page.
+  - Layout extension (owner decision 2026-12-11): the subset also admits an
+    inert `<button type="button">` (the `type` is required and is its only own
+    attribute: no `form`, `formaction`, `name`, `value` or event handler; any
+    other button is unwrapped to its text) and a `style` attribute on every
+    element whose canonical form is `name:value` declarations joined by `;`
+    (at most 32 declarations and 1024 bytes, values at most 256 bytes,
+    lowercase, single inner spaces). Only the layout and presentation
+    properties in `EMBED_STYLE_PROPERTIES` are admitted; values use
+    `[a-z0-9#%.,()+-/ ]` and only the functions `calc`, `clamp`, `min`, `max`,
+    `minmax`, `repeat`, `rgb(a)` and `hsl(a)`, so `url()`, `image-set()`,
+    `var()`, `env()`, `attr()`, `expression()`, `behavior`, `-moz-binding`,
+    `!important`, comments, escapes, quotes and at-rules cannot be written.
+    `position` is only `static` or `relative` (never `fixed`, `sticky` or
+    `absolute`), and `z-index`, `transform`, `pointer-events` and `cursor` are
+    not admitted. Renderers clip a snippet to its own box
+    (`contain: paint`), keep its buttons out of the tab order, and HTML export
+    re-checks the snippet (Rust and TypeScript) before writing it. The
+    extension is part of the embed policy only; another policy (General HTML
+    Support) lists its own elements and attributes.
 - Local `insert_embed(position, block, fields)`, `set_embed(block, fields)`
   (replaces the whole field set) and `delete_embed(block, paragraph)`, one
   history group each; the embed is a node-selectable flow atom like a rule.

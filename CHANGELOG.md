@@ -6,6 +6,14 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich V6 HTML snippet embeds can carry an inert `<button type="button">` and
+  layout styles (`style` limited to an allowlist of layout and presentation
+  properties: no `url()` or other resource functions, no `fixed`, `sticky` or
+  `absolute` positioning, no `z-index` or `transform`, bounded length). The
+  rule is identical in Rust and both TypeScript sanitizers, rendered snippets
+  are clipped to their box, and HTML export re-checks the stored snippet.
+  Styled snippets need `style-src-attr 'unsafe-inline'` to show their layout.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md)
 - Rich V6 custom block kinds: a host registers namespaced block kinds with a
   validated attribute schema and typed options
   (`setCustomBlockRegistry`, with per-kind option overrides that narrow what
