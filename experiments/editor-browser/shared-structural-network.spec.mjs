@@ -31,6 +31,7 @@ async function typeHistoryUnits(page,text,delay=0){
  expect(gap).toBeGreaterThanOrEqual(0n);
  return gap<=750n?1:2;
 }
+const coldPeerStartupMs=30_000,closeBudgetMs=25_000;
 test.beforeEach(async({page},testInfo)=>{
  await page.goto("/shared-structural.html");await expect(page.locator("#ready")).toHaveText("Ready");
  const input=await page.evaluate(()=>({configuration:JSON.stringify(window.sharedV2.configuration),input:window.sharedV2.documentJson,origin:location.origin,richLanguage:2,standardInline:true}));
@@ -302,8 +303,16 @@ async function qualifyFourPeerRecovery(page,peerBrowsers,browserName,request,tes
   };
 
   const started=performance.now();
+  // Two of these browsers were launched for this test and load the Wasm runtime cold. On a
+  // contended runner a cold Firefox took up to 17 s to finish navigation, beyond the default
+  // 5 s expectation, while it reached Ready in 1.3-2.3 s on an idle one. Give the first load
+  // an explicit startup budget and record each peer's time to Ready.
+  const loads=[];
   await Promise.all(pages.map(async(client,index)=>{
+   const loadStarted=performance.now();
    await client.goto(clientUrls[index]);
+   await expect(client.locator("#ready")).toHaveText("Ready",{timeout:coldPeerStartupMs});
+   loads[index]={peer:fourPeerAccounts[index],engine:peerBrowsers[index].browserType().name(),readyMs:Math.round(performance.now()-loadStarted)};
    await ready(client);
   }));
   const seed=await readDocument(page);
@@ -419,14 +428,27 @@ async function qualifyFourPeerRecovery(page,peerBrowsers,browserName,request,tes
   await assertRaster(pages);
   const errors=await Promise.all(pages.map(client=>client.evaluate(()=>window.sharedV2Network.errors.filter(error=>!["connection_lost","connection_timeout"].includes(error)))));
   expect(errors.flat()).toEqual([]);
-  await Promise.all(pages.map(client=>client.evaluate(()=>window.sharedV2Network.close())));
+  // Close peer by peer with stage marks, so a stalled close names its page and step.
+  const closing=Promise.all(pages.map(client=>client.evaluate(async()=>{
+   const stages=window.closeStages=[],started=performance.now(),mark=stage=>stages.push(`${stage} ${Math.round(performance.now()-started)}ms`);
+   for(const [key,peer] of Object.entries(window.sharedV2Network.peers)){
+    mark(`${key} sync.flush`);await peer.sync.flush();mark(`${key} session.flush`);await peer.session.flush();mark(`${key} session.close`);await peer.session.close();mark(`${key} closed`);
+   }
+  })));
+  let closeTimer;
+  const closeOutcome=await Promise.race([closing,new Promise(resolve=>{closeTimer=setTimeout(resolve,closeBudgetMs,"stalled");})]).finally(()=>clearTimeout(closeTimer));
+  if(closeOutcome==="stalled"){
+   const stalled=await Promise.all(pages.map((client,index)=>client.evaluate(()=>({stages:window.closeStages,errors:window.sharedV2Network.errors,sync:Object.values(window.sharedV2Network.peers).map(peer=>peer.sync.state().status)})).then(state=>({peer:fourPeerAccounts[index],...state}),error=>({peer:fourPeerAccounts[index],error:String(error)}))));
+   closing.catch(()=>{});
+   throw Error(`Four-peer close stalled: ${JSON.stringify(stalled)}`);
+  }
 
   const sample={
    format:fourPeerRelayMeasurement.format,formatVersion:fourPeerRelayMeasurement.formatVersion,browser:browserName,browserVersion:peerBrowsers[0].version(),
    platform:process.platform,arch:process.arch,round:testInfo.repeatEachIndex+1,peers:pages.length,
    host:{cpu:cpus()[0]?.model??"unknown",logicalCpus:cpus().length,memoryBytes:totalmem(),osRelease:release()},
    raster:imageMetadata,checkpointBytes:Buffer.byteLength(offline.checkpoint),
-   offlineRasterCommitMs:offline.rasterCommitMs,initialConvergenceMs,offlineReopenMs,offlineReplayMs,relayRestartMs,
+   offlineRasterCommitMs:offline.rasterCommitMs,initialConvergenceMs,peerReadyMs:loads,offlineReopenMs,offlineReplayMs,relayRestartMs,
    exactOfflineReopen:true,exactRenderedRaster:true,exactRelayRasterAfterRestart:true,selectiveUndoRedo:true,
   };
   if(testInfo.title===mixedFourPeerTest)sample.peerEngines=peerBrowsers.map((clientBrowser,index)=>({
