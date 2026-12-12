@@ -399,6 +399,8 @@ const strings:UiStrings={
  documentTitlePlaceholder:"Titre",tableOfContentsLabel:"Table des matières",tableOfContentsEmpty:"Aucun titre pour le moment",htmlCommentLabel:"Commentaire HTML",htmlBlockLabel:"Élément HTML {name}",embedGeneric:"Intégration",embedVideo:"Vidéo",embedAudio:"Contenu audio",embedIframe:"Page intégrée",embedMath:"Équation",embedMermaid:"Diagramme",embedHtml:"Extrait HTML",embedUnavailable:"Média indisponible",customBlockGeneric:"Bloc personnalisé",customBlockUnavailable:"Aucun aperçu disponible",documentTitleRole:"Titre du document",
  printPreviewLabel:"Aperçu avant impression : les limites de page sont approximatives",
  pagedViewLabel:"Vue page",pagedZoomOut:"Zoom arrière",pagedZoomIn:"Zoom avant",pagedZoomReset:"Rétablir le zoom à 100 %",pagedZoomValue:"{percent} %",pagedPreviousPage:"Page précédente",pagedNextPage:"Page suivante",pagedPageNumber:"Numéro de page",pagedPageOf:"sur {count}",pagedPageStatus:"Page {page} sur {count}",
+ // Rich V6 footnotes and endnotes (slice 18).
+ notesLabel:"Notes",notesFootnotes:"Notes de bas de page",notesEndnotes:"Notes de fin",notesUnreferenced:"Notes sans appel",noteFootnoteLabel:"Note de bas de page {number}",noteEndnoteLabel:"Note de fin {number}",noteMissingLabel:"Note manquante",noteBackLabel:"Retour à l’appel de note {number}",noteSelected:"Note {number} sélectionnée. Appuyez à nouveau pour supprimer son appel.",noteUnreferenced:"La note {number} n’a plus d’appel ; elle est conservée sous « Notes sans appel ».",notesUnreferencedCount:"{count} notes n’ont plus d’appel ; elles sont conservées sous « Notes sans appel ».",
  footnotesLabel:"Notes de bas de page",footnoteReferenceLabel:"Note {number}",footnoteBackLabel:"Retour à l’appel de note {number}",atomSelectedImage:"Image sélectionnée",atomSelectedImageAlt:"Image sélectionnée : {alt}",atomSelectedRule:"Ligne horizontale sélectionnée",atomSelectedPageBreak:"Saut de page sélectionné",atomSelectedTableOfContents:"Table des matières sélectionnée",atomSelectedHtmlComment:"Commentaire HTML sélectionné",htmlCommentDeleted:"Commentaire HTML supprimé",htmlCommentsDeleted:"{count} commentaires HTML supprimés",atomSelectedEmbed:"Intégration sélectionnée",atomSelectedCustomBlock:"Bloc personnalisé sélectionné",atomSelectedTable:"Tableau sélectionné",footnoteSelected:"Note {number} sélectionnée ; appuyez de nouveau pour la supprimer",footnoteDeleted:"Note {number} supprimée",footnotesDeleted:"Notes de bas de page supprimées : {count}",
  tableScrollRegion:"Tableau {number}",
  tableScrollLeft:"Faire défiler le tableau {number} vers la gauche",
@@ -724,6 +726,10 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-ruby":{label:"Supprimer le ruby"},
  "footnote":{label:"Note de bas de page",fields:{text:{label:"Texte de la note"}}},
  "remove-footnote":{label:"Supprimer la note de bas de page"},
+ "insert-footnote":{label:"Note de bas de page",fields:{text:{label:"Texte de la note"}}},
+ "insert-endnote":{label:"Note de fin",fields:{text:{label:"Texte de la note"}}},
+ "convert-note":{label:"Convertir la note"},
+ "remove-note":{label:"Supprimer la note"},
  "image-url":{label:"Image depuis une URL",fields:{url:{label:"Adresse de l’image"},presentation:{label:"Description de l’image",options:{description:"Décrire l’image",decorative:"Décorative (sans description)"}},alt:{label:"Texte alternatif"}}},
 };
 

@@ -399,6 +399,8 @@ const strings:UiStrings={
  documentTitlePlaceholder:"Назва",tableOfContentsLabel:"Зміст",tableOfContentsEmpty:"Заголовків ще немає",htmlCommentLabel:"HTML-коментар",htmlBlockLabel:"Елемент HTML {name}",embedGeneric:"Вбудований вміст",embedVideo:"Відео",embedAudio:"Аудіо",embedIframe:"Вбудована сторінка",embedMath:"Формула",embedMermaid:"Діаграма",embedHtml:"HTML-фрагмент",embedUnavailable:"Медіа недоступне",customBlockGeneric:"Користувацький блок",customBlockUnavailable:"Попередній перегляд недоступний",documentTitleRole:"Назва документа",
  printPreviewLabel:"Попередній перегляд друку: межі сторінок приблизні",
  pagedViewLabel:"Посторінковий перегляд",pagedZoomOut:"Зменшити",pagedZoomIn:"Збільшити",pagedZoomReset:"Скинути масштаб до 100%",pagedZoomValue:"{percent}%",pagedPreviousPage:"Попередня сторінка",pagedNextPage:"Наступна сторінка",pagedPageNumber:"Номер сторінки",pagedPageOf:"з {count}",pagedPageStatus:"Сторінка {page} з {count}",
+ // Rich V6 footnotes and endnotes (slice 18).
+ notesLabel:"Примітки",notesFootnotes:"Виноски",notesEndnotes:"Кінцеві примітки",notesUnreferenced:"Примітки без посилань",noteFootnoteLabel:"Виноска {number}",noteEndnoteLabel:"Кінцева примітка {number}",noteMissingLabel:"Примітку не знайдено",noteBackLabel:"Повернутися до посилання {number}",noteSelected:"Вибрано примітку {number}. Натисніть ще раз, щоб видалити посилання на неї.",noteUnreferenced:"На примітку {number} більше немає посилань; її збережено в розділі «Примітки без посилань».",notesUnreferencedCount:"Приміток, на які більше немає посилань: {count}. Їх збережено в розділі «Примітки без посилань».",
  footnotesLabel:"Виноски",footnoteReferenceLabel:"Виноска {number}",footnoteBackLabel:"Повернутися до посилання {number}",atomSelectedImage:"Зображення вибрано",atomSelectedImageAlt:"Зображення вибрано: {alt}",atomSelectedRule:"Горизонтальну лінію вибрано",atomSelectedPageBreak:"Розрив сторінки вибрано",atomSelectedTableOfContents:"Зміст вибрано",atomSelectedHtmlComment:"Вибрано HTML-коментар",htmlCommentDeleted:"HTML-коментар видалено",htmlCommentsDeleted:"Видалено HTML-коментарів: {count}",atomSelectedEmbed:"Вбудований вміст вибрано",atomSelectedCustomBlock:"Користувацький блок вибрано",atomSelectedTable:"Таблицю вибрано",footnoteSelected:"Виноску {number} виділено; натисніть ще раз, щоб видалити її",footnoteDeleted:"Виноску {number} видалено",footnotesDeleted:"Видалено виносок: {count}",
  tableScrollRegion:"Таблиця {number}",
  tableScrollLeft:"Прокрутити таблицю {number} ліворуч",
@@ -724,6 +726,10 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-ruby":{label:"Вилучити рубі"},
  "footnote":{label:"Виноска",fields:{text:{label:"Текст виноски"}}},
  "remove-footnote":{label:"Вилучити виноску"},
+ "insert-footnote":{label:"Виноска",fields:{text:{label:"Текст примітки"}}},
+ "insert-endnote":{label:"Кінцева примітка",fields:{text:{label:"Текст примітки"}}},
+ "convert-note":{label:"Перетворити примітку"},
+ "remove-note":{label:"Вилучити примітку"},
  "image-url":{label:"Зображення за URL",fields:{url:{label:"Адреса зображення"},presentation:{label:"Опис зображення",options:{description:"Описати зображення",decorative:"Декоративне (без опису)"}},alt:{label:"Альтернативний текст"}}},
 };
 

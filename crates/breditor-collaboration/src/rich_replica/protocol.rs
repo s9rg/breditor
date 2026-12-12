@@ -102,6 +102,11 @@ impl Protocol {
             && self.text(kind)
             && !matches!(kind, "breditor/details-summary" | "breditor/document-title")
     }
+    /// Rich V6 slice 18: footnotes and endnotes (model 16). Notes are stored as root-placed
+    /// `breditor/note` blocks; the projection gathers them into the trailing container.
+    pub const fn notes(self) -> bool {
+        matches!(self, Self::LanguageV6)
+    }
     /// Rich V6 slice 17: General HTML Support (model 16).
     pub const fn general_html(self) -> bool {
         matches!(self, Self::LanguageV6)
@@ -250,6 +255,8 @@ impl Protocol {
             descriptor["htmlCommentVersion"] = serde_json::json!(1);
             // Slice 17: General HTML Support (`set_html_attributes`, `wrap_html_block`, ...).
             descriptor["generalHtmlVersion"] = serde_json::json!(1);
+            // Slice 18: rich footnotes and endnotes (`insert_note`, `remove_note`, ...).
+            descriptor["noteVersion"] = serde_json::json!(1);
             // Slice 12: embeds (`insert_embed`, `set_embed`, `delete_embed`).
             descriptor["embedVersion"] = serde_json::json!(1);
             // Slice 15: custom blocks (`insert_custom_block`, `set_custom_block`,

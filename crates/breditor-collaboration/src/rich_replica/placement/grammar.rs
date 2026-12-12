@@ -166,6 +166,16 @@ fn allows(protocol: super::super::protocol::Protocol, parent: Option<&str>, kind
     if kind == "breditor/document-title" {
         return protocol.document_title() && parent.is_none();
     }
+    // V6 slice 18: a note is placed at the root (the projection gathers the notes into the
+    // trailing container); its body is a quote's flow without tables.
+    if protocol.notes() {
+        if kind == "breditor/note" {
+            return parent.is_none();
+        }
+        if parent == Some("breditor/note") {
+            return kind != "breditor/table" && protocol.flow(kind);
+        }
+    }
     if protocol.v4() {
         match parent {
             Some("breditor/details") => {
@@ -179,7 +189,12 @@ fn allows(protocol: super::super::protocol::Protocol, parent: Option<&str>, kind
     }
     if protocol.structural() {
         match parent {
-            Some("breditor/blockquote" | "breditor/task-item" | "breditor/html-block") => {
+            Some(
+                "breditor/blockquote"
+                | "breditor/task-item"
+                | "breditor/html-block"
+                | "breditor/note",
+            ) => {
                 return protocol.flow(kind);
             }
             Some("breditor/task-list") => return kind == "breditor/task-item",

@@ -400,6 +400,8 @@ const strings:UiStrings={
  documentTitlePlaceholder:"العنوان",tableOfContentsLabel:"المحتويات",tableOfContentsEmpty:"لا توجد عناوين بعد",htmlCommentLabel:"تعليق HTML",htmlBlockLabel:"عنصر HTML {name}",embedGeneric:"تضمين",embedVideo:"فيديو",embedAudio:"صوت",embedIframe:"صفحة مضمّنة",embedMath:"معادلة",embedMermaid:"مخطط",embedHtml:"مقتطف HTML",embedUnavailable:"الوسائط غير متاحة",customBlockGeneric:"كتلة مخصّصة",customBlockUnavailable:"لا تتوفر معاينة",documentTitleRole:"عنوان المستند",
  printPreviewLabel:"معاينة الطباعة: حدود الصفحات تقريبية",
  pagedViewLabel:"عرض الصفحات",pagedZoomOut:"تصغير",pagedZoomIn:"تكبير",pagedZoomReset:"إعادة التكبير إلى 100٪",pagedZoomValue:"{percent}٪",pagedPreviousPage:"الصفحة السابقة",pagedNextPage:"الصفحة التالية",pagedPageNumber:"رقم الصفحة",pagedPageOf:"من {count}",pagedPageStatus:"الصفحة {page} من {count}",
+ // Rich V6 footnotes and endnotes (slice 18).
+ notesLabel:"الملاحظات",notesFootnotes:"الحواشي",notesEndnotes:"التعليقات الختامية",notesUnreferenced:"ملاحظات بلا إحالة",noteFootnoteLabel:"حاشية {number}",noteEndnoteLabel:"تعليق ختامي {number}",noteMissingLabel:"ملاحظة مفقودة",noteBackLabel:"العودة إلى الإحالة {number}",noteSelected:"تم تحديد الملاحظة {number}. اضغط مرة أخرى لحذف إحالتها.",noteUnreferenced:"لم تعد هناك إحالة إلى الملاحظة {number}؛ وهي محفوظة ضمن «ملاحظات بلا إحالة».",notesUnreferencedCount:"عدد الملاحظات التي لم تعد لها إحالة: {count}؛ وهي محفوظة ضمن «ملاحظات بلا إحالة».",
  footnotesLabel:"الحواشي",footnoteReferenceLabel:"حاشية {number}",footnoteBackLabel:"العودة إلى الإحالة {number}",atomSelectedImage:"تم تحديد الصورة",atomSelectedImageAlt:"تم تحديد الصورة: {alt}",atomSelectedRule:"تم تحديد الخط الأفقي",atomSelectedPageBreak:"تم تحديد فاصل الصفحة",atomSelectedTableOfContents:"تم تحديد المحتويات",atomSelectedHtmlComment:"تم تحديد تعليق HTML",htmlCommentDeleted:"تم حذف تعليق HTML",htmlCommentsDeleted:"عدد تعليقات HTML المحذوفة: {count}",atomSelectedEmbed:"تم تحديد العنصر المضمّن",atomSelectedCustomBlock:"تم تحديد الكتلة المخصّصة",atomSelectedTable:"تم تحديد الجدول",footnoteSelected:"تم تحديد الحاشية {number}؛ اضغط مرة أخرى لحذفها",footnoteDeleted:"تم حذف الحاشية {number}",footnotesDeleted:"عدد الحواشي المحذوفة: {count}",
  tableScrollRegion:"الجدول {number}",
  tableScrollLeft:"تمرير الجدول {number} إلى اليسار",
@@ -725,6 +727,10 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-ruby":{label:"إزالة روبي"},
  "footnote":{label:"حاشية سفلية",fields:{text:{label:"نص الحاشية"}}},
  "remove-footnote":{label:"إزالة الحاشية"},
+ "insert-footnote":{label:"حاشية",fields:{text:{label:"نص الملاحظة"}}},
+ "insert-endnote":{label:"تعليق ختامي",fields:{text:{label:"نص الملاحظة"}}},
+ "convert-note":{label:"تحويل الملاحظة"},
+ "remove-note":{label:"إزالة الملاحظة"},
  "image-url":{label:"صورة من عنوان URL",fields:{url:{label:"عنوان الصورة"},presentation:{label:"وصف الصورة",options:{description:"صِف الصورة",decorative:"زخرفية (بلا وصف)"}},alt:{label:"النص البديل"}}},
 };
 

@@ -399,6 +399,8 @@ const strings:UiStrings={
  documentTitlePlaceholder:"Titel",tableOfContentsLabel:"Inhaltsverzeichnis",tableOfContentsEmpty:"Noch keine Überschriften",htmlCommentLabel:"HTML-Kommentar",htmlBlockLabel:"HTML-Element {name}",embedGeneric:"Einbettung",embedVideo:"Video",embedAudio:"Audio",embedIframe:"Eingebettete Seite",embedMath:"Formel",embedMermaid:"Diagramm",embedHtml:"HTML-Ausschnitt",embedUnavailable:"Medien nicht verfügbar",customBlockGeneric:"Benutzerdefinierter Block",customBlockUnavailable:"Keine Vorschau verfügbar",documentTitleRole:"Dokumenttitel",
  printPreviewLabel:"Druckvorschau: Seitengrenzen sind ungefähr",
  pagedViewLabel:"Seitenansicht",pagedZoomOut:"Verkleinern",pagedZoomIn:"Vergrößern",pagedZoomReset:"Zoom auf 100 % zurücksetzen",pagedZoomValue:"{percent} %",pagedPreviousPage:"Vorherige Seite",pagedNextPage:"Nächste Seite",pagedPageNumber:"Seitenzahl",pagedPageOf:"von {count}",pagedPageStatus:"Seite {page} von {count}",
+ // Rich V6 footnotes and endnotes (slice 18).
+ notesLabel:"Anmerkungen",notesFootnotes:"Fußnoten",notesEndnotes:"Endnoten",notesUnreferenced:"Nicht referenzierte Anmerkungen",noteFootnoteLabel:"Fußnote {number}",noteEndnoteLabel:"Endnote {number}",noteMissingLabel:"Fehlende Anmerkung",noteBackLabel:"Zurück zum Verweis {number}",noteSelected:"Anmerkung {number} ausgewählt. Erneut drücken, um ihren Verweis zu löschen.",noteUnreferenced:"Anmerkung {number} wird nicht mehr referenziert; sie bleibt unter „Nicht referenzierte Anmerkungen“ erhalten.",notesUnreferencedCount:"{count} Anmerkungen werden nicht mehr referenziert; sie bleiben unter „Nicht referenzierte Anmerkungen“ erhalten.",
  footnotesLabel:"Fußnoten",footnoteReferenceLabel:"Fußnote {number}",footnoteBackLabel:"Zurück zum Verweis {number}",atomSelectedImage:"Bild ausgewählt",atomSelectedImageAlt:"Bild ausgewählt: {alt}",atomSelectedRule:"Horizontale Linie ausgewählt",atomSelectedPageBreak:"Seitenumbruch ausgewählt",atomSelectedTableOfContents:"Inhaltsverzeichnis ausgewählt",atomSelectedHtmlComment:"HTML-Kommentar ausgewählt",htmlCommentDeleted:"HTML-Kommentar gelöscht",htmlCommentsDeleted:"{count} HTML-Kommentare gelöscht",atomSelectedEmbed:"Einbettung ausgewählt",atomSelectedCustomBlock:"Benutzerdefinierter Block ausgewählt",atomSelectedTable:"Tabelle ausgewählt",footnoteSelected:"Fußnote {number} ausgewählt; erneut drücken, um sie zu löschen",footnoteDeleted:"Fußnote {number} gelöscht",footnotesDeleted:"Fußnoten gelöscht: {count}",
  tableScrollRegion:"Tabelle {number}",
  tableScrollLeft:"Tabelle {number} nach links scrollen",
@@ -724,6 +726,10 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-ruby":{label:"Ruby entfernen"},
  "footnote":{label:"Fußnote",fields:{text:{label:"Fußnotentext"}}},
  "remove-footnote":{label:"Fußnote entfernen"},
+ "insert-footnote":{label:"Fußnote",fields:{text:{label:"Anmerkungstext"}}},
+ "insert-endnote":{label:"Endnote",fields:{text:{label:"Anmerkungstext"}}},
+ "convert-note":{label:"Anmerkung umwandeln"},
+ "remove-note":{label:"Anmerkung entfernen"},
  "image-url":{label:"Bild von URL",fields:{url:{label:"Bildadresse"},presentation:{label:"Bildbeschreibung",options:{description:"Bild beschreiben",decorative:"Dekorativ (ohne Beschreibung)"}},alt:{label:"Alternativtext"}}},
 };
 

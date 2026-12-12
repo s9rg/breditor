@@ -128,6 +128,12 @@ impl TargetKinds {
             Command::InsertHtmlComment(value) => {
                 self.insert(&value.block, "breditor/html-comment")?;
             }
+            Command::InsertNote(value) => {
+                self.insert(&value.note, "breditor/note")?;
+                for node in &value.body {
+                    self.node(node)?;
+                }
+            }
             Command::DeleteHtmlComment(value) => {
                 if let Some(paragraph) = &value.paragraph {
                     self.insert(paragraph, "breditor/paragraph")?;

@@ -55,7 +55,10 @@ fn base(doc: &LoroDoc, parent: Option<&str>) -> Result<String, Error> {
         let structural = super::super::protocol::Protocol::read(doc)?.structural()
             && matches!(
                 kind.as_str(),
-                "breditor/task-item" | "breditor/blockquote" | "breditor/html-block"
+                "breditor/task-item"
+                    | "breditor/blockquote"
+                    | "breditor/html-block"
+                    | "breditor/note"
             );
         if !original && !structural {
             return Err(Error::Contract("retained normalization parent kind"));

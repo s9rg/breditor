@@ -22,6 +22,8 @@ pub(super) fn envelope(doc: &LoroDoc) -> Result<Value, Error> {
             children.push(node);
         }
     }
+    // V6 slice 18: root-placed notes form the derived trailing container.
+    let notes = super::v4_projection::take_notes(&mut children);
     let block = virtual_id("root", &[&document]);
     let (fallback, explicit) = fallback(doc, &flows, &placements, &block)?;
     // V6: a leading title is not flow, so a root holding only titles still needs the
@@ -39,12 +41,21 @@ pub(super) fn envelope(doc: &LoroDoc) -> Result<Value, Error> {
     if super::protocol::Protocol::read(doc)?.v4() {
         super::v4_projection::dedupe_bookmarks(&mut children);
     }
+    if !notes.is_empty() {
+        children.push(json!({"kind":"element","type":"breditor/notes","entityId":null,
+            "properties":{"breditor/block-id":notes_container_id(&document)},"children":notes}));
+    }
     value
         .get_mut("root")
         .and_then(Value::as_object_mut)
         .ok_or(Error::Contract("shared root header"))?
         .insert("children".into(), Value::Array(children));
     Ok(value)
+}
+
+/// The derived identity of a shared document's notes container.
+pub(super) fn notes_container_id(document: &str) -> String {
+    virtual_id("notes", &[document])
 }
 
 #[allow(clippy::too_many_lines)] // One projection pass per node keeps the repair order auditable.
@@ -181,7 +192,13 @@ fn normalize_body(
     if kind == "breditor/table-cell"
         || kind == "breditor/list-item"
         || (structural
-            && matches!(kind, "breditor/task-item" | "breditor/blockquote" | "breditor/html-block"))
+            && matches!(
+                kind,
+                "breditor/task-item"
+                    | "breditor/blockquote"
+                    | "breditor/html-block"
+                    | "breditor/note"
+            ))
     {
         let leading_text = children
             .first()

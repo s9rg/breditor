@@ -570,6 +570,63 @@ to that HTML with `markdown-feature`; DOCX writes `w:bookmarkStart`/`w:bookmarkE
 `<a name>` → `unsupported-attribute`, `href="#…"` → `unsafe-link`). See
 [RICH_LANGUAGE_V4.md](RICH_LANGUAGE_V4.md#slice-8-bookmarks-and-internal-links-audit-gap-document-utilities).
 
+### Rich notes (V6 slice 18)
+
+Rich footnotes and endnotes ([RICH_LANGUAGE_V6.md](RICH_LANGUAGE_V6.md),
+slice 18) are a `breditor/note-reference` format on one anchor grapheme and
+note bodies in the trailing `breditor/notes` container. Numbers are derived on
+export: each kind counts its referenced notes in first-reference order.
+
+- **HTML export** (byte-identical with Rust, `v6-notes` goldens). After the
+  anchor, `<sup id="fnref-note-N"><a href="#fn-note-N"
+  role="doc-noteref">N</a></sup>` (`endnote` for endnotes; the k-th reference
+  to one note gets `fnref-note-N-k`). After the content come `<section
+  role="doc-footnotes">` and `<section role="doc-endnotes">`. Each holds one
+  `<li id="fn-note-N">` per note with its rich body and a paragraph of
+  `role="doc-backlink"` links, one per reference. Email writes the same
+  markup as styled `<div role="doc-footnotes">`/`<div role="doc-endnotes">`.
+- **Markdown export.** Footnotes are GFM `[^note-N]` markers and
+  `[^note-N]: …` definitions when every referenced footnote body is one
+  paragraph Markdown can hold exactly. Otherwise footnotes, and always
+  endnotes and dangling references, keep the HTML marker and the HTML
+  sections with `markdown-feature`.
+- **DOCX export.** The first reference to a note is a `w:footnoteReference` or
+  `w:endnoteReference`. The body goes to `word/footnotes.xml` or
+  `word/endnotes.xml`, written by the ordinary block writer, with its own
+  relationships part for links and images. Word notes have exactly one
+  reference and cannot nest. So a repeated reference, or one inside a note
+  body, is its number as superscript text (`style-approximation`). A note
+  only referenced from inside note bodies is dropped (`removed-content`).
+  Endnotes number in decimal (`w:endnotePr`).
+- **ODT export.** The first reference is a `text:note` with
+  `text:note-class="footnote"|"endnote"`, its `text:note-citation` and the
+  body blocks in `text:note-body`. A repeated reference is a `text:note-ref`
+  to that note.
+- **EPUB export.** Markers are `<a epub:type="noteref">`. A footnote is an
+  `<aside epub:type="footnote">` at the end of the content document of its
+  first reference. Endnotes are `<aside epub:type="endnote">` in a `<section
+  epub:type="endnotes">` at the end of the last content document.
+- **Losses.** A dangling reference (no stored note) is written as "?" with
+  `note-dangling`, once per reference. A stored note with no reference is
+  dropped with `note-unreferenced`.
+- **Import** (owners reporting `supportsNotes()`; other owners keep the
+  plain-text footnote extension or drop the notes, as before). HTML import
+  reads:
+  - `<sup><a href="#id">` and `<a role="doc-noteref">` markers;
+  - `<section role="doc-footnotes">` and `<section role="doc-endnotes">`
+    lists, and the plain extension's `class="footnotes"` list as footnotes;
+  - Word HTML (`mso-element:footnote-list`/`endnote-list`, `_ftnN`/`_ednN`);
+  - Google Docs (`#ftntN` with its trailing `<div>`).
+
+  Back-links are dropped, and so is a paragraph they leave empty. A
+  Breditor "?" marker stays a dangling reference. Markdown footnotes import
+  the same way. DOCX import reads `word/footnotes.xml` and
+  `word/endnotes.xml` (other owners report `note`). The reference format goes
+  on the last grapheme before the marker, or the first one after it when
+  nothing precedes. A marker in a block with no text, and a note no marker
+  names, are dropped with `removed-content`. Imported notes get fresh ids `n1`,
+  `n2`, … in first-reference order.
+
 Remaining gaps: real captured clipboard dumps per producer/platform/version,
 Word for the web non-decimal formats (reported, rendered as decimal),
 Excel/Sheets hidden rows and columns (still rejected), cell

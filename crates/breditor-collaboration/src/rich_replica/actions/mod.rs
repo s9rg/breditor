@@ -76,6 +76,7 @@ mod set_custom_block;
 mod html_comment;
 // Shared rich language V6 slice 17 (General HTML Support).
 mod general_html;
+mod notes;
 mod set_embed;
 mod table_caption_v4;
 mod unwrap_details;
@@ -118,6 +119,7 @@ use loro::LoroDoc;
 pub use merge_cells::MergeCells;
 pub use move_block::{MoveBlock, MoveBlockError};
 pub use move_column::MoveColumn;
+pub use notes::{ConvertNote, InsertNote, RemoveNote};
 pub use outdent_list_items::OutdentListItems;
 pub use outdent_task_items::OutdentTaskItems;
 pub use paste_blocks::PasteBlocks;
@@ -359,6 +361,12 @@ pub enum Command {
     UnwrapHtmlBlock(UnwrapHtmlBlock),
     /// Rich V6 slice 17: replace or remove a carrier's attribute list.
     SetHtmlAttributes(SetHtmlAttributes),
+    /// Rich V6 slice 18: create one note and its reference.
+    InsertNote(InsertNote),
+    /// Rich V6 slice 18: remove one note and its references.
+    RemoveNote(RemoveNote),
+    /// Rich V6 slice 18: switch one note between footnote and endnote.
+    ConvertNote(ConvertNote),
     /// Rich V6 slice 16: delete one block HTML comment.
     DeleteHtmlComment(DeleteHtmlComment),
     /// Rich V6 slice 12: insert one embed at a flow position.
@@ -545,6 +553,9 @@ impl Command {
             Self::WrapHtmlBlock(value) => value.prepare(doc)?,
             Self::UnwrapHtmlBlock(value) => value.prepare(doc, lowering)?,
             Self::SetHtmlAttributes(value) => value.prepare(doc)?,
+            Self::InsertNote(value) => value.prepare(doc)?,
+            Self::RemoveNote(value) => value.prepare(doc, codec, document)?,
+            Self::ConvertNote(value) => value.prepare(doc, codec, document)?,
             Self::DeleteHtmlComment(value) => value.prepare(doc)?,
             Self::InsertEmbed(value) => value.prepare(doc)?,
             Self::SetEmbed(value) => value.prepare(doc)?,
@@ -662,6 +673,9 @@ impl Command {
             Self::WrapHtmlBlock(value) => value.apply(doc, codec, document, stamp),
             Self::UnwrapHtmlBlock(value) => value.apply(doc, codec, document, stamp, lowering),
             Self::SetHtmlAttributes(value) => value.apply(doc, codec, document, stamp),
+            Self::InsertNote(value) => value.apply(doc, codec, document, stamp, ordinal),
+            Self::RemoveNote(value) => value.apply(doc, codec, document, stamp, ordinal),
+            Self::ConvertNote(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::DeleteHtmlComment(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::InsertEmbed(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::SetEmbed(value) => value.apply(doc, codec, document, stamp),

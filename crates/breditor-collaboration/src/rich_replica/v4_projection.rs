@@ -154,6 +154,26 @@ pub(super) fn order_details(block: &str, children: &mut Vec<Value>) {
 
 pub(super) const TITLE: &str = "breditor/document-title";
 
+/// V6 slice 18: remove the root-placed notes in placement order; a later note repeating an
+/// earlier note identity is dropped (a repair).
+pub(super) fn take_notes(children: &mut Vec<Value>) -> Vec<Value> {
+    let mut notes = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    children.retain(|child| {
+        if child["type"] != "breditor/note" {
+            return true;
+        }
+        let id = child["properties"]["breditor/note-id"].as_str().unwrap_or_default().to_owned();
+        if seen.insert(id) {
+            notes.push(child.clone());
+        } else {
+            repaired();
+        }
+        false
+    });
+    notes
+}
+
 /// A title out of its place is an ordinary level-1 heading (kind and rank only).
 pub(super) fn title_as_heading(node: &mut Value) {
     if node["type"] == TITLE {

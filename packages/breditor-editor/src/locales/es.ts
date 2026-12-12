@@ -399,6 +399,8 @@ const strings:UiStrings={
  documentTitlePlaceholder:"Título",tableOfContentsLabel:"Índice",tableOfContentsEmpty:"Todavía no hay encabezados",htmlCommentLabel:"Comentario HTML",htmlBlockLabel:"Elemento HTML {name}",embedGeneric:"Inserción",embedVideo:"Vídeo",embedAudio:"Audio",embedIframe:"Página insertada",embedMath:"Ecuación",embedMermaid:"Diagrama",embedHtml:"Fragmento HTML",embedUnavailable:"Contenido multimedia no disponible",customBlockGeneric:"Bloque personalizado",customBlockUnavailable:"No hay vista previa disponible",documentTitleRole:"Título del documento",
  printPreviewLabel:"Vista previa de impresión: los límites de página son aproximados",
  pagedViewLabel:"Vista de página",pagedZoomOut:"Alejar",pagedZoomIn:"Acercar",pagedZoomReset:"Restablecer el zoom al 100 %",pagedZoomValue:"{percent} %",pagedPreviousPage:"Página anterior",pagedNextPage:"Página siguiente",pagedPageNumber:"Número de página",pagedPageOf:"de {count}",pagedPageStatus:"Página {page} de {count}",
+ // Rich V6 footnotes and endnotes (slice 18).
+ notesLabel:"Notas",notesFootnotes:"Notas al pie",notesEndnotes:"Notas finales",notesUnreferenced:"Notas sin referencia",noteFootnoteLabel:"Nota al pie {number}",noteEndnoteLabel:"Nota final {number}",noteMissingLabel:"Nota no encontrada",noteBackLabel:"Volver a la referencia {number}",noteSelected:"Nota {number} seleccionada. Pulsa de nuevo para eliminar su referencia.",noteUnreferenced:"La nota {number} ya no tiene referencias; se conserva en «Notas sin referencia».",notesUnreferencedCount:"{count} notas ya no tienen referencias; se conservan en «Notas sin referencia».",
  footnotesLabel:"Notas al pie",footnoteReferenceLabel:"Nota al pie {number}",footnoteBackLabel:"Volver a la referencia {number}",atomSelectedImage:"Imagen seleccionada",atomSelectedImageAlt:"Imagen seleccionada: {alt}",atomSelectedRule:"Línea horizontal seleccionada",atomSelectedPageBreak:"Salto de página seleccionado",atomSelectedTableOfContents:"Índice seleccionado",atomSelectedHtmlComment:"Comentario HTML seleccionado",htmlCommentDeleted:"Comentario HTML eliminado",htmlCommentsDeleted:"{count} comentarios HTML eliminados",atomSelectedEmbed:"Inserción seleccionada",atomSelectedCustomBlock:"Bloque personalizado seleccionado",atomSelectedTable:"Tabla seleccionada",footnoteSelected:"Nota al pie {number} seleccionada; pulse de nuevo para eliminarla",footnoteDeleted:"Nota al pie {number} eliminada",footnotesDeleted:"Notas al pie eliminadas: {count}",
  tableScrollRegion:"Tabla {number}",
  tableScrollLeft:"Desplazar la tabla {number} a la izquierda",
@@ -724,6 +726,10 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-ruby":{label:"Quitar ruby"},
  "footnote":{label:"Nota al pie",fields:{text:{label:"Texto de la nota"}}},
  "remove-footnote":{label:"Quitar nota al pie"},
+ "insert-footnote":{label:"Nota al pie",fields:{text:{label:"Texto de la nota"}}},
+ "insert-endnote":{label:"Nota final",fields:{text:{label:"Texto de la nota"}}},
+ "convert-note":{label:"Convertir nota"},
+ "remove-note":{label:"Quitar nota"},
  "image-url":{label:"Imagen desde URL",fields:{url:{label:"Dirección de la imagen"},presentation:{label:"Descripción de la imagen",options:{description:"Describir la imagen",decorative:"Decorativa (sin descripción)"}},alt:{label:"Texto alternativo"}}},
 };
 
