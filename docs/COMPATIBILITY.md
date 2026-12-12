@@ -278,8 +278,9 @@ transaction.
   in, and the writer transport is chosen separately.
 
 The [installed regression](../experiments/editor-browser/general-range.spec.mjs)
-("aborting the general range upgrade") runs this sequence for languages 1 to 6
-in Chromium, Firefox and WebKit. It aborts the first general write, then checks
+("aborting the general range upgrade") runs this sequence with explicit history
+for languages 1 to 6 in Chromium, Firefox and WebKit; the natural-history
+combinations are covered by `packages/breditor-editor/tests/general_session_contract.test.ts`. It aborts the first general write, then checks
 the retained original record, the retry with exact Undo/Redo and the peer's
 edit, the refusal of an original opening, and the exact rollback.
 
