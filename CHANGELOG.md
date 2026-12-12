@@ -110,8 +110,8 @@ its durable formats and Wasm transport.
 - The intermittent WebKit pilot failure ("Open editor" stays disabled) is
   classified as a WebKit engine fault, not a product defect.
 - Rich V6 inline bookmarks: a bookmark can now mark a stretch of text inside a
-  paragraph (`breditor/bookmark-anchor`; local `setBookmarkAnchor`, shared and
-  local `renameBookmark` rewrite every stretch and its `#name` links in one
+  paragraph (`breditor/bookmark-anchor`; local and shared `setBookmarkAnchor`, and
+  `renameBookmark` rewrites every stretch and its `#name` links in one
   step). Internal links jump to it, copies drop it, HTML exports
   `<span id="bm-name">` and DOCX `w:bookmarkStart`/`w:bookmarkEnd` inside the
   paragraph, and V6 importers read both back.

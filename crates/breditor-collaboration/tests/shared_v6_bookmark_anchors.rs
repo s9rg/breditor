@@ -1,9 +1,13 @@
 //! Shared rich V6 inline bookmarks: a `breditor/bookmark-anchor` replicates as inline
 //! data, a rename rewrites every stretch and every `#name` link in one group, and a block
 //! bookmark can never take an inline anchor's name.
-use breditor_collaboration::rich_replica::{
-    Command, SharedRichProfile,
-    actions::{RenameBookmark, SetBookmark},
+use breditor_collaboration::{
+    anchor::Affinity,
+    rich_replica::{
+        Command, SharedRichProfile,
+        actions::{RenameBookmark, SetBookmark},
+        selection::{Selection, TextPoint},
+    },
 };
 use serde_json::{Value, json};
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -54,5 +58,26 @@ fn a_shared_rename_rewrites_the_anchor_and_its_links_and_replicates() -> Result 
         );
         assert!(!document.contains("terms"), "{document}");
     }
+    Ok(())
+}
+
+#[test]
+fn set_bookmark_anchor_marks_the_selection_lists_it_inline_and_refuses_a_block_name() -> Result {
+    let p = profile()?;
+    let mut a = p.create(&source(&p), "101".into())?;
+    let point = |offset| TextPoint { block: "q".into(), offset, affinity: Affinity::After };
+    a.set_selection(Some(&Selection::TextRange { anchor: point(0), focus: point(4) }))?;
+    a.apply(vec![Command::SetBookmark(SetBookmark {
+        block: "p".into(),
+        name: Some("intro".into()),
+    })])?;
+    let refused = a.set_bookmark_anchor_json_guarded(&a.observe()?, r#"{"name":"intro"}"#);
+    assert!(refused.is_err());
+    assert!(a.set_bookmark_anchor_json_guarded(&a.observe()?, r#"{"name":"read"}"#)?);
+    let index: Value = serde_json::from_str(&a.bookmark_index_json(&a.observe()?)?)?;
+    assert_eq!(index["inline"], json!(["terms", "read"]));
+    assert!(a.document_json().contains(r#""breditor/name":"read""#));
+    assert!(a.set_bookmark_anchor_json_guarded(&a.observe()?, r#"{"name":null}"#)?);
+    assert!(!a.document_json().contains(r#""breditor/name":"read""#));
     Ok(())
 }
