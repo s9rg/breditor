@@ -4,7 +4,7 @@ import {declarations,initialStyle,styleFor,tableStructure,type StyleState} from 
 import {append,element,nodeText,rootJson,type Element,type Literal,type Node,type Text} from "./wire.js";
 import type {ImportedAsset,InterchangeOptions,MediaSource} from "./types.js";
 import {customBlockAdmitted} from "./custom_block.js";
-import {embedFieldsAdmitted,embedIframeUrlAdmitted,recognizeEmbedProviderUrl,serializeEmbedHtml,type EmbedFields,type EmbedHtmlAdapter} from "./embed.js";
+import {embedAlignments,embedFieldsAdmitted,embedIframeUrlAdmitted,embedStyleTokenAdmitted,recognizeEmbedProviderUrl,serializeEmbedHtml,type EmbedFields,type EmbedHtmlAdapter} from "./embed.js";
 import {importTable,pixels} from "./html_table.js";
 import {Stylesheets,type CascadedStyle} from "./html_stylesheet.js";
 import {approximatedInlineElements,blockElements,containerElements,normalizeAliases,restoreConvertedSpaces,paragraphElements,quietInlineElements,removedElements} from "./html_element_policy.js";
@@ -766,6 +766,12 @@ export class HtmlConversion {
     // Otherwise: an unrecognized iframe is embedded content the element policy removes; a marked element whose
     // fields the law refuses converts as its ordinary markup (its link or code text).
     if(fields===undefined)return undefined;
+    // Placement: a built-in alignment and a lawful host style token are kept (the receiver's renderer shows only
+    // the styles its host declares); any other value is dropped and reported.
+    for(const [name,admitted] of [["align",(value:string)=>embedAlignments.includes(value)],["style",embedStyleTokenAdmitted]] as const){
+      const value=attribute(node,`data-breditor-embed-${name}`);if(value===undefined)continue;
+      if(admitted(value))fields={...fields,[name]:value};else this.b.loss("unsupported-attribute");
+    }
     // The snippet was just serialized into the canonical subset.
     if(!embedFieldsAdmitted(fields,()=>true))return tag==="video"||tag==="audio"?(this.b.loss("media-reference"),null):undefined;
     return element(this.b,"embed",[],Object.fromEntries(Object.entries(fields).map(([name,value])=>[`breditor/${name}`,value])));

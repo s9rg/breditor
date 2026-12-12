@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich V6 embeds can be aligned (start, center, end, full width) and carry a
+  host style token validated against the host's declared list
+  (`RichEmbedHost.styles`; static `embedStyles`). Only declared styles reach
+  the live or published view; another host's token falls back and is
+  reported. A new **Placement** control applies both in one Undo step, HTML
+  interchange carries them, and the native law refuses anything else.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md)
 - Typed extension options: a bootstrap V11 extension declares boolean,
   integer or enum options with defaults, the profile overrides them in
   `extensionOptions`, and `enabledBy` on an inline format controls whether it

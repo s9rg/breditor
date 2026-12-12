@@ -701,6 +701,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "inline-math":{label:"Inline-Formel",fields:{source:{label:"LaTeX"}}},
  "diagram":{label:"Diagramm",fields:{source:{label:"Mermaid-Quelltext"},title:{label:"Titel"}}},
  "html-embed":{label:"HTML-Ausschnitt",fields:{source:{label:"HTML"},title:{label:"Titel"}}},
+ "embed-placement":{label:"Platzierung",fields:{align:{label:"Ausrichtung",options:{"":"Standard",start:"Anfang",center:"Mitte",end:"Ende",full:"Volle Breite"}},style:{label:"Stil",options:{"":"Keiner"}}}},
  "bookmark":{label:"Lesezeichen",mixedHint:"Beim Umbenennen eines Lesezeichens werden alle Links darauf aktualisiert.",fields:{name:{label:"Name des Lesezeichens",placeholder:"abschnittsname"}}},
  "remove-bookmark":{label:"Lesezeichen entfernen"},
  "link-bookmark":{label:"Link zu Lesezeichen",mixedHint:"Verlinkt den ausgewählten Text mit einem Lesezeichen in diesem Dokument.",fields:{target:{label:"Lesezeichen"}}},

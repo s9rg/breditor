@@ -701,6 +701,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "inline-math":{label:"Формула в рядку",fields:{source:{label:"LaTeX"}}},
  "diagram":{label:"Діаграма",fields:{source:{label:"Код Mermaid"},title:{label:"Назва"}}},
  "html-embed":{label:"HTML-фрагмент",fields:{source:{label:"HTML"},title:{label:"Назва"}}},
+ "embed-placement":{label:"Розміщення",fields:{align:{label:"Вирівнювання",options:{"":"Типово",start:"Початок",center:"Центр",end:"Кінець",full:"На всю ширину"}},style:{label:"Стиль",options:{"":"Немає"}}}},
  "bookmark":{label:"Закладка",mixedHint:"Перейменування закладки оновлює всі посилання на неї.",fields:{name:{label:"Назва закладки",placeholder:"назва-розділу"}}},
  "remove-bookmark":{label:"Видалити закладку"},
  "link-bookmark":{label:"Посилання на закладку",mixedHint:"Пов'язує виділений текст із закладкою в цьому документі.",fields:{target:{label:"Закладка"}}},

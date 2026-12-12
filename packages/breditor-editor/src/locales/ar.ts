@@ -702,6 +702,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "inline-math":{label:"معادلة ضمن السطر",fields:{source:{label:"LaTeX"}}},
  "diagram":{label:"مخطط",fields:{source:{label:"مصدر Mermaid"},title:{label:"العنوان"}}},
  "html-embed":{label:"مقتطف HTML",fields:{source:{label:"HTML"},title:{label:"العنوان"}}},
+ "embed-placement":{label:"الموضع",fields:{align:{label:"المحاذاة",options:{"":"افتراضي",start:"البداية",center:"الوسط",end:"النهاية",full:"العرض الكامل"}},style:{label:"النمط",options:{"":"بلا"}}}},
  "bookmark":{label:"إشارة مرجعية",mixedHint:"تؤدي إعادة تسمية الإشارة المرجعية إلى تحديث كل الروابط إليها.",fields:{name:{label:"اسم الإشارة المرجعية",placeholder:"اسم-القسم"}}},
  "remove-bookmark":{label:"إزالة الإشارة المرجعية"},
  "link-bookmark":{label:"ربط بإشارة مرجعية",mixedHint:"يربط النص المحدد بإشارة مرجعية في هذا المستند.",fields:{target:{label:"الإشارة المرجعية"}}},
