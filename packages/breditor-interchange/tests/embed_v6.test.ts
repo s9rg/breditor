@@ -125,3 +125,13 @@ describe("rich V6 embeds: equation numbering through HTML",()=>{
   expect(()=>createRichInterchange(owner(true),{equationNumbers:"yes" as never})).toThrow(TypeError);
  });
 });
+
+describe("rich V6 embeds: Markdown never numbers equations",()=>{
+ it("ignores equationNumbers for titled (HTML-written) equations",()=>{
+  const titled=JSON.stringify({kind:"flow",document:{root:doc([embed("m",{"embed-kind":"math",source:"x",title:"Area"})])}});
+  const md=createRichInterchange(owner(true),{equationNumbers:true}).exportMarkdown(titled);
+  if(!md.ok)throw Error(md.error);
+  expect(md.value).toContain('data-breditor-embed="math"');
+  expect(md.value).not.toContain("data-equation-number");
+ });
+});
