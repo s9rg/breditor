@@ -115,6 +115,27 @@ binaries and declarations are still missing, and no original upload was
 identified. The combined qualification needs all four files for each reader.
 [Pinned shared reader recovery audit](archive/qualification/2026-12-05-pinned-shared-reader-recovery-audit.json)
 
+### Default distributed profile
+
+The default opening (no `richLanguage`) is rich language 1 with the standard
+profile and toolbar. That profile already includes every standard inline mark,
+Subscript and Superscript, Highlight, text and background color, text size and
+font family. On 2026-12-11 the owner made it the default distributed profile
+without changing it. Nothing migrates: stored language 1 checkpoints and
+journals, and the `@breditor/browser` bootstrap binding, keep their bytes and
+open unchanged.
+
+The default `richLanguage` stays 1. Task lists need `richLanguage` 2 or higher,
+an exception the owner approved, because a language 1 store cannot be opened
+under another language.
+
+The [installed regression](../experiments/editor-browser/editor.spec.mjs)
+("installed default opening is rich language 1") checks:
+
+- the default toolbar has those controls and no task control;
+- a default checkpoint is refused under languages 2 and 3;
+- the same checkpoint reopens exactly under the default.
+
 ### Opt-in rich and shared recovery
 
 Local checkpoints use V1 whenever the exact history fits the
