@@ -29,8 +29,16 @@ needs a build slot):
   a flow clipboard is pasted at the gap's position, plain text becomes one
   paragraph per line (local `insertBlocks`, shared `insert_lines_at_gap`), and
   OS image paste and file drops go to `onFiles` at the gap. A drag over a gap
-  paints the gap bar as its drop indicator; a drag from inside the same editor
-  is still refused there (moving a range into a gap is not part of 1.0).
+  paints the gap bar as its drop indicator.
+
+Known gap: a drag from inside the same editor is refused at a gap. Moving the
+range into a new paragraph there in one Undo step cannot be built from the
+existing TypeScript primitives without losing formats: `insertBlocks` drafts
+carry one format set per paragraph, `dropText`/`dropGeneralText` target only a
+text point, and `commandGroup` cannot hold a drop or a paste. It needs a native
+drop-at-gap command (local and shared) that captures the source fragment,
+inserts it as a fresh paragraph at the gap and removes the source in one
+history group.
 
 Not yet compiled or run: the Rust (slices 1–3 and the additions above) and the
 browser specs (slice 5), which wait for a build slot. The owner decided on
