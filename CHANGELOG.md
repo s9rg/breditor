@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- General selections pass a supported-environment reliability run: 690 of 690
+  repeated Select All, cross-parent list, general range and selection formatting
+  runs in Chromium, Firefox and WebKit, after fixing a Chromium test race and giving
+  cold page startups an explicit budget. [Select All](docs/SELECT_ALL.md)
 - Rich V6 embeds can be aligned (start, center, end, full width) and carry a
   host style token validated against the host's declared list
   (`RichEmbedHost.styles`; static `embedStyles`). Only declared styles reach

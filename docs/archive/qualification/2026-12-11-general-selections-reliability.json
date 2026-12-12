@@ -1,0 +1,28 @@
+{
+ "format": "breditor/general-selections-reliability",
+ "formatVersion": 1,
+ "date": "2026-12-11",
+ "source": {"commit": "1b2f7adf1", "note": "Rich runtime and installed editor package built from main at this commit; spec changes in this record are harness-only."},
+ "host": {"cpu": "Apple M1 Pro", "logicalCpus": 10, "os": "macOS 26.6.2", "playwright": "1.62.1", "browsers": ["chromium-1234", "firefox-1538", "webkit-2336"], "loadAverage": "12-91 during the runs (shared runner)"},
+ "specs": {
+  "richBrowser": ["experiments/rich-browser/select-all.spec.mjs", "experiments/rich-browser/cross-parent-lists.spec.mjs"],
+  "installed": ["experiments/editor-browser/general-range.spec.mjs", "experiments/editor-browser/selection-formatting.spec.mjs"]
+ },
+ "firstPass": {
+  "repeatEach": 10,
+  "richBrowser": {"total": 330, "failed": 8},
+  "installed": {"total": 1050, "failed": 2},
+  "failures": [
+   {"count": 7, "engine": "chromium", "case": "select-all: a full keyboard range then a real clipboard paste replaces the same content forward and backward", "cause": "Test race. Chromium reports the keyboard selection to the editor asynchronously; the case read its 'before' selection immediately after Shift+Ctrl+End/Home and captured the stale caret or no selection. The paste used the full range (both directions produced identical documents) and Undo restored that full range, which differed from the stale snapshot. The sibling Backspace case already waited for the range to settle.", "fix": "Wait until the editor's selection spans start..end (or end..start) before taking the snapshot.", "verification": "60 of 60 (20 per engine project that runs it)."},
+   {"count": 1, "engine": "webkit", "case": "select-all: Select All then Bold formats every text run and keeps every atom", "cause": "Startup: '#status' stayed 'Loading…' past the default 5 s during a load spike (load average ~40 on 10 cores). The next 180 WebKit runs of the spec passed.", "fix": "Explicit 30 s startup budget in the spec's mount helper."},
+   {"count": 2, "engine": "firefox", "case": "general-range: shared explicit/natural backward cross-cell typing deletion and plain paste recover exactly", "cause": "Startup: '#ready' stayed 'Starting' past the default 5 s; no assertion about editing was reached.", "fix": "Explicit 30 s startup budget for every load and reload in general-range and selection-formatting."}
+  ]
+ },
+ "confirmation": {
+  "repeatEach": 5,
+  "richBrowser": {"total": 165, "passed": 165, "byProject": {"chromium": 55, "firefox": 55, "webkit-16": 45, "webkit-18": 10}},
+  "installed": {"total": 525, "passed": 525, "byProject": {"chromium": 175, "firefox": 175, "webkit": 175}},
+  "loadAverage": "17-32"
+ },
+ "result": "General selections (Select All, full keyboard ranges, cross-parent lists, general partial-structure ranges and selection formatting, local and shared) pass 690 of 690 repeated runs in Chromium, Firefox and WebKit after one test-race fix and explicit startup budgets. No editing defect was found."
+}

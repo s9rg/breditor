@@ -1,12 +1,15 @@
 import {test,expect} from "@playwright/test";
-const ready=async(page,mode,extra="")=>{await page.goto(`/selection-formatting.html?mode=${mode}${extra}`);await expect(page.locator("#ready")).toHaveText("Ready");};
+// Every load and reload starts the Wasm runtime in a fresh page. The same startup path in
+// general-range.spec.mjs stayed "Starting" past the default 5 s on a loaded runner.
+const startupMs=30_000;
+const ready=async(page,mode,extra="")=>{await page.goto(`/selection-formatting.html?mode=${mode}${extra}`);await expect(page.locator("#ready")).toHaveText("Ready",{timeout:startupMs});};
 const document=page=>page.evaluate(()=>window.coverage.a.view().documentJson);
 const select=async(page,kind)=>page.evaluate(kind=>{const t=window.coverage;t.select(kind==="grid"?t.grid():kind==="range"?t.range("z-intro",1,"q2",2):kind==="backward"?t.range("q2",2,"z-intro",1):{kind:"node",block:kind});},kind);
 const bold=page=>page.locator('#a [role="toolbar"]').getByRole("button",{name:"Bold",exact:true}).click();
 const history=(page,redo=false)=>page.evaluate(redo=>window.coverage.history(redo),redo);
 const coverage=page=>page.evaluate(()=>window.coverage.core.selectionCoverage());
 const clean=async page=>expect(await page.evaluate(()=>window.coverage.errors)).toEqual([]);
-async function reload(page){const checkpoint=await page.evaluate(()=>window.coverage.save());await page.reload();await expect(page.locator("#ready")).toHaveText("Ready");expect(await page.evaluate(()=>window.coverage.a.checkpointJson())).toBe(checkpoint);}
+async function reload(page){const checkpoint=await page.evaluate(()=>window.coverage.save());await page.reload();await expect(page.locator("#ready")).toHaveText("Ready",{timeout:startupMs});expect(await page.evaluate(()=>window.coverage.a.checkpointJson())).toBe(checkpoint);}
 // Check every character, including untouched base cells/captions and surrogate halves.
 async function exactStrongCoverage(page,spans){
  expect(await page.evaluate(spans=>{
@@ -54,11 +57,11 @@ test("shared native selection formatting preserves offline peer text and styles 
  const after=await document(page);await reload(page);await history(page);expect(await page.evaluate(()=>JSON.stringify(window.coverage.node("p-0-0")))).toContain("Peer");expect(await page.evaluate(()=>JSON.stringify(window.coverage.node("p-1-1")))).toContain("breditor-inline/italic");await history(page,true);expect(await document(page)).toBe(after);await clean(page);
 });
 for(const mode of ["local","shared"])test(`installed ${mode} React whole-node formatting retains owner and exact history after reload`,async({page})=>{
- const shared=mode==="shared";await page.goto(shared?"/shared-structural-react.html":"/structural-react.html");await expect(page.locator("#ready")).toHaveText("Ready");
+ const shared=mode==="shared";await page.goto(shared?"/shared-structural-react.html":"/structural-react.html");await expect(page.locator("#ready")).toHaveText("Ready",{timeout:startupMs});
  const before=await page.evaluate(shared=>{const t=shared?window.sharedV2React:window.v2React,e=t.ref.current.getEditor();t.original=e;if(shared)e.select({kind:"node",block:"tasks"});else e.execute({kind:"setSelection",selection:{kind:"node",block:"tasks"}});e.focus();return e.view().documentJson;},shared);
  await page.getByRole("toolbar").getByRole("button",{name:"Bold",exact:true}).click();const saved=await page.evaluate(async shared=>{const t=shared?window.sharedV2React:window.v2React,e=t.ref.current.getEditor();if(shared)await e.flush();else t.save();return {document:e.view().documentJson,checkpoint:e.checkpointJson()};},shared);expect(saved.document).not.toBe(before);
  await page.locator("#rerender").click();await expect(page.locator("#count")).toHaveText("1");expect(await page.evaluate(shared=>{const t=shared?window.sharedV2React:window.v2React;return t.original===t.ref.current.getEditor();},shared)).toBe(true);
- await page.reload();await expect(page.locator("#ready")).toHaveText("Ready");expect(await page.evaluate(shared=>(shared?window.sharedV2React:window.v2React).ref.current.checkpointJson(),shared)).toBe(saved.checkpoint);
+ await page.reload();await expect(page.locator("#ready")).toHaveText("Ready",{timeout:startupMs});expect(await page.evaluate(shared=>(shared?window.sharedV2React:window.v2React).ref.current.checkpointJson(),shared)).toBe(saved.checkpoint);
  await page.evaluate(shared=>{const e=(shared?window.sharedV2React:window.v2React).ref.current.getEditor();if(shared)e.core.undo();else e.execute({kind:"undo"});},shared);expect(await page.evaluate(shared=>(shared?window.sharedV2React:window.v2React).ref.current.getEditor().view().documentJson,shared)).toBe(before);
  await page.evaluate(shared=>{const e=(shared?window.sharedV2React:window.v2React).ref.current.getEditor();if(shared)e.core.redo();else e.execute({kind:"redo"});},shared);expect(await page.evaluate(shared=>(shared?window.sharedV2React:window.v2React).ref.current.getEditor().view().documentJson,shared)).toBe(saved.document);expect(await page.evaluate(shared=>(shared?window.sharedV2React:window.v2React).errors,shared)).toEqual([]);
 });

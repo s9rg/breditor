@@ -7,8 +7,11 @@ const mac=process.platform==="darwin";
 const docStart=mac?"Meta+ArrowUp":"Control+Home",docEnd=mac?"Meta+ArrowDown":"Control+End";
 const extendStart=mac?"Shift+Meta+ArrowUp":"Control+Shift+Home",extendEnd=mac?"Shift+Meta+ArrowDown":"Control+Shift+End";
 
+// Each test loads the Wasm runtime into a fresh page. On a loaded runner (load average ~40 on
+// 10 cores) one WebKit startup stayed "Loading…" past the default 5 s; 180 later runs passed.
+const startupMs=30_000;
 async function mount(page,{code=false}={}){
- await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
+ await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready",{timeout:startupMs});
  await page.evaluate(async code=>{
   const api=await import("/rich.js");
   const bootstrap=api.withRichFootnoteBootstrapV1(JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:9,schema:{name:"example/select-all",version:1},extensions:[]}));
@@ -116,6 +119,8 @@ test("a full keyboard range then a real clipboard paste replaces the same conten
  for(const [from,extend] of [[docStart,extendEnd],[docEnd,extendStart]]){
   await mount(page);await copyToClipboard(page,"Clip");
   await page.locator('[data-rich-text="start"]').click();await page.keyboard.press(from);await page.keyboard.press(extend);
+  // Chromium reports the keyboard selection asynchronously: snapshot it only once it spans the document.
+  await expect.poll(async()=>{const s=(await state(page)).selection;return s?.kind==="text"&&s.anchor.block!==s.focus.block?[s.anchor.block,s.focus.block]:null;}).toEqual(from===docStart?["start","end"]:["end","start"]);
   const before=await state(page);
   await page.keyboard.press("ControlOrMeta+v");
   await expect.poll(async()=>(await state(page)).outline).not.toBe(before.outline);
