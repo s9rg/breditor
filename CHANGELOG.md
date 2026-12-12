@@ -6,6 +6,9 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- The new inline-formatting cases (Highlight, Clear formatting, native formatRemove,
+  Ctrl/Cmd+\\) pass in shared editors in Firefox and WebKit, not only Chromium.
+  [Clear inline formatting](docs/CLEAR_INLINE_FORMATTING.md)
 - General selections pass a supported-environment reliability run: 690 of 690
   repeated Select All, cross-parent list, general range and selection formatting
   runs in Chromium, Firefox and WebKit, after fixing a Chromium test race and giving
