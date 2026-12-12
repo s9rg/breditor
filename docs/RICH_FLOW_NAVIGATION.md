@@ -146,8 +146,12 @@ entering its caption or cells, so F2 provides the keyboard route inside:
   F2 and Esc under navigation (`shortcutEditInside`, `shortcutLeaveInside`).
 
 Both editors use the same planner (`atomEditEntry`, `atomEditExit` in
-`atom_arrow_navigation.ts`). Browser spec:
-`experiments/rich-browser/atom-edit-inside.spec.mjs`.
+`atom_arrow_navigation.ts`). Browser specs:
+`experiments/rich-browser/atom-edit-inside.spec.mjs` (local) and
+`experiments/shared-browser/atom-edit-inside-shared.spec.mjs` (two shared
+writers). Shift+Up/Down is also run through the installed SDK, local and
+shared, in `experiments/editor-browser/atom-shift-vertical.spec.mjs`
+(`general-range.html?seed=atoms`).
 ## Native movement contract
 
 `navigate_flow` checks a selection against its exact immutable document. A

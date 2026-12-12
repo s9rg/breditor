@@ -1,7 +1,7 @@
 import {openLocalEditor,createLayoutLocalProfileV3} from "@breditor/editor";
-import {coverageSeed,range} from "./coverage-seed.mjs";
+import {atomSeed,coverageSeed,range} from "./coverage-seed.mjs";
 const query=new URLSearchParams(location.search),shared=query.get("mode")==="shared",natural=query.get("history")==="typing",react=query.get("react")==="1",history=natural?"typing-v1":"explicit",blockKinds=query.get("block-kinds")==="1",key=`general-installed-${shared}-${natural}-${react}${blockKinds?"-block-kinds":""}`;
-const profile=await createLayoutLocalProfileV3(),documentJson=coverageSeed(profile.descriptor());profile.dispose();
+const profile=await createLayoutLocalProfileV3(),documentJson=(new URLSearchParams(location.search).get("seed")==="atoms"?atomSeed:coverageSeed)(profile.descriptor());profile.dispose();
 const saved=sessionStorage.getItem(key),errors=[],closeErrors=[],options={richLanguage:3,rangeEditing:"general-v1",history,toolbar:(core,standard)=>{t.nativeCore=core;return blockKinds?standard.filter(control=>["heading","h2","paragraph"].includes(control.id)):[];},initial:!shared&&saved?{kind:natural?"typingCheckpoint":"checkpoint",checkpointJson:saved}:{kind:"document",documentJson},...(shared?{database:key,room:"room",writer:"303"}:{})};
 const t=window.generalRange={a:undefined,errors,closeErrors,options,shared,natural,react,range,ready:0,
  select:selection=>{if(shared)t.a.select(selection);else t.a.execute({kind:"setSelection",selection});t.a.focus();},
