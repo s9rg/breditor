@@ -1,0 +1,144 @@
+{
+ "format": "breditor/link-interchange-qualification",
+ "formatVersion": 1,
+ "date": "2026-12-12",
+ "source": {
+  "branch": "claude/links-browser-cases",
+  "note": "Interchange built from this branch. The rich runtime in packages/breditor-experimental-rich-content/dist was built earlier from a main-based branch; the link policy code it contains is unchanged on main since (no Rust link changes)."
+ },
+ "browser": {
+  "spec": "experiments/rich-browser/link-cases.spec.mjs",
+  "engines": [
+   "chromium",
+   "firefox",
+   "webkit"
+  ],
+  "tables": {
+   "v1": {
+    "rows": 111,
+    "owner": "rich V4 (safeLinkV1)"
+   },
+   "v2": {
+    "rows": 136,
+    "owner": "rich V5 (safeLinkV2)"
+   }
+  },
+  "paths": [
+   "stored admission and rendered <a>",
+   "real Link control (Ctrl+K, typed, Enter)",
+   "foreign HTML paste via importHtml and native paste admission",
+   "real Breditor copy/paste between two mounted editors"
+  ],
+  "untypeableInLinkControl": {
+   "v1": [
+    "newline inside the scheme",
+    "carriage return inside the scheme"
+   ],
+   "v2": [
+    "trailing newline"
+   ]
+  },
+  "result": {
+   "passed": 24,
+   "total": 24
+  }
+ },
+ "producers": {
+  "format": "breditor/link-producer-check",
+  "formatVersion": 1,
+  "date": "2026-12-12",
+  "tools": {
+   "libreoffice": "LibreOffice 26.8.3.1 082986e0cae7a351ff1aec9515dba3c453aec5c0",
+   "textutil": "/usr/bin/textutil (macOS 26.6.2)"
+  },
+  "fixture": {
+   "links": 37,
+   "web": 11,
+   "contact": 26,
+   "newWindow": 4,
+   "source": [
+    "crates/breditor-core/src/rich_content/safe_link_href_v1_cases.json",
+    "crates/breditor-core/src/rich_content/safe_link_href_v2_cases.json"
+   ],
+   "importPolicy": "safeLinkV2"
+  },
+  "trips": {
+   "breditor-self-docx": {
+    "counts": {
+     "exact": 74
+    },
+    "differences": []
+   },
+   "breditor-self-html": {
+    "counts": {
+     "exact": 74
+    },
+    "differences": []
+   },
+   "markdown": {
+    "counts": {
+     "exact": 74
+    },
+    "differences": []
+   },
+   "libreoffice-docx-to-docx": {
+    "counts": {
+     "exact": 74
+    },
+    "differences": []
+   },
+   "libreoffice-odt-to-docx": {
+    "counts": {
+     "exact": 74
+    },
+    "differences": []
+   },
+   "libreoffice-html-to-html": {
+    "counts": {
+     "exact": 74
+    },
+    "differences": []
+   },
+   "cocoa-html-rtf-html": {
+    "counts": {
+     "exact": 70,
+     "documented": 4
+    },
+    "differences": [
+     {
+      "label": "Link 001",
+      "property": "newWindow",
+      "expected": true,
+      "actual": false,
+      "verdict": "documented",
+      "reason": "RTF hyperlink fields carry no target frame, so Cocoa's HTML writer drops target=\"_blank\"."
+     },
+     {
+      "label": "Link 004",
+      "property": "newWindow",
+      "expected": true,
+      "actual": false,
+      "verdict": "documented",
+      "reason": "RTF hyperlink fields carry no target frame, so Cocoa's HTML writer drops target=\"_blank\"."
+     },
+     {
+      "label": "Link 007",
+      "property": "newWindow",
+      "expected": true,
+      "actual": false,
+      "verdict": "documented",
+      "reason": "RTF hyperlink fields carry no target frame, so Cocoa's HTML writer drops target=\"_blank\"."
+     },
+     {
+      "label": "Link 010",
+      "property": "newWindow",
+      "expected": true,
+      "actual": false,
+      "verdict": "documented",
+      "reason": "RTF hyperlink fields carry no target frame, so Cocoa's HTML writer drops target=\"_blank\"."
+     }
+    ]
+   }
+  }
+ }
+}

@@ -6,7 +6,7 @@
 import {Budget,fail} from "../budget.js";
 import {bookmarkIdPrefix,isBookmarkName} from "../bookmark.js";
 import {HtmlExport} from "../html_export.js";
-import {escapeText} from "../safe_url.js";
+import {escapeText,FILE_LINK_POLICY,type ResolvedInterchangeOptions} from "../safe_url.js";
 import type {ImportedAsset} from "../types.js";
 import {nodeText,property,type Node} from "../wire.js";
 import {anchorIds,htmlToXhtml,resolveInternalLinks} from "./xhtml.js";
@@ -45,7 +45,7 @@ export function renderFlow(chapters:readonly Node[][],budget:Budget,bookmarks:bo
   let generatedIds=0;
   chapters.forEach((nodes,index)=>{
     // One writer per content document: the per-writer node bound applies to each document.
-    const file=fileName(index),writer=new HtmlExport(budget,{},bookmarks,imageHref);writer.dropComments=true;writer.generalHtml="epub";
+    const file=fileName(index),writer=new HtmlExport(budget,{linkPolicyVersion:FILE_LINK_POLICY} as ResolvedInterchangeOptions,bookmarks,imageHref);writer.dropComments=true;writer.generalHtml="epub";
     const parts=nodes.map(node=>{
       let html=writer.blocks([node]);
       if(node.kind==="element"&&node.type==="breditor/heading"){
