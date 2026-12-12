@@ -18,6 +18,7 @@ export {taskContext} from "./dist/browser/task_actions_v2.js";
 export * from "./dist/browser/structural_context_v2.js";
 export {flowEdgeEligible,selectedFlowAtom,hiddenOnlyDocument,isHiddenTable} from "./dist/browser/flow_controls.js";
 export {mountRichTypeAround,richFlowAtomTypes,richTypeAroundStyles,type RichTypeAround,type RichTypeAroundPort} from "./dist/browser/type_around.js";
+export {gapAnnouncement,gapNeighbours,gapParentNode,gapParentOf,isGapCandidate,isGapSelection,mountRichGapCursor,proposeGapAt,richGapCursorStyles,type RichGapCursorPainter,type RichGapParent,type RichGapSelection,type RichGapSide} from "./dist/browser/gap_cursor.js";
 export {atomArrowPlan,atomKeyCommands,atomShiftVerticalPlan,shouldApplyDeferred,atomEditEntry,atomEditExit,crossedBlock,caretProbe,selectedAtomAnnouncement,type AtomArrowPlan,type VerticalProbe} from "./dist/browser/atom_arrow_navigation.js";
 export {captionArrowCommands} from "./dist/browser/table_caption_navigation.js";
 export {isMultiBlockKindRange,rangeBlockKindTargets} from "./dist/browser/range_block_kind.js";
