@@ -1,5 +1,6 @@
 /** UI eligibility only. Rust derives every destination, scope, insertion and history recipe. */
-import type {RichCoreEditor,RichSelectionPolicy} from "./core.js";
+import type {RichCommand,RichCoreEditor,RichSelectionPolicy} from "./core.js";
+import {atomEditEntry} from "./atom_arrow_navigation.js";
 import {text,type RichPresentationModel} from "./model.js";
 import type {ToolbarControl} from "./actions.js";
 export function selectedFlowAtom(value:RichPresentationModel):boolean{
@@ -21,5 +22,8 @@ export function createFlowNavigationControls<P extends RichSelectionPolicy="orig
   controls.push({id:`paragraph-${movement}`,label:`Paragraph ${movement}`,owner:core,
    enabled:c=>core.supportsFlowNavigation?.()===true&&selectedFlowAtom(c.model),command:c=>({kind:"insertParagraphAdjacent",data:{paragraph:c.allocate("p"),side:movement}})});
  }
+ // F2's pointer and menu route (Mac laptops need Fn for F2): enter the selected image's caption or table's cells.
+ controls.push({id:"edit-inside",label:"Edit caption or cells",owner:core,readOnlySafe:true,
+  enabled:c=>core.supportsFlowNavigation?.()===true&&atomEditEntry(c.model)!==null,command:c=>(atomEditEntry(c.model)?.commands[0] as RichCommand|undefined)??null});
  return Object.freeze(controls);
 }

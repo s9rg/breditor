@@ -84,6 +84,8 @@ export function richCoordinatorShortcuts(facts:RichCoordinatorShortcutFacts):rea
  if(facts.structural&&facts.flowNavigation){
   add("flow-before","navigation",ui.text("shortcutFlowBefore"),[chord("PageUp",{alt:true})]);
   add("flow-after","navigation",ui.text("shortcutFlowAfter"),[chord("PageDown",{alt:true})]);
+  add("edit-inside","navigation",ui.text("shortcutEditInside"),[chord("F2")]);
+  add("leave-inside","navigation",ui.text("shortcutLeaveInside"),[chord("Escape")]);
  }
  return Object.freeze(entries);
 }

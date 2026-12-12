@@ -312,6 +312,10 @@ paths:
 - **Breditor copy and paste.** Every canonical target survives a real copy
   and paste between two mounted editors.
 
+Release qualification (2026-12-12) reran this spec, 24/24, on a freshly built
+rich runtime whose Wasm is byte-identical to the installed consumer's:
+`docs/archive/qualification/2026-12-12-link-release.json`.
+
 ## Producer interchange
 
 `scripts/check-link-producers.mjs` takes every canonical target of both tables
