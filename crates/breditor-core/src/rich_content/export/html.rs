@@ -11,6 +11,7 @@ use super::{
         opens_new_window, ruby_units, safe_url,
     },
 };
+use crate::rich_content::RichPresentationField;
 use serde_json::Value;
 use std::{collections::HashMap, fmt::Write as _};
 
@@ -1053,7 +1054,14 @@ impl<'a> HtmlWriter<'a> {
                 let content = self.compactly(|writer| {
                     writer.blocks(&[Node::Element(caption.clone())], depth + 1)
                 })?;
-                format!("<caption style=\"caption-side:bottom\">{content}</caption>")
+                // V6 slice 4: a stored `caption-side` top shows the caption above.
+                let side = if presentation_code(node, RichPresentationField::CaptionSide) == Some(1)
+                {
+                    "top"
+                } else {
+                    "bottom"
+                };
+                format!("<caption style=\"caption-side:{side}\">{content}</caption>")
             }
             None => String::new(),
         };
@@ -1144,9 +1152,12 @@ impl<'a> HtmlWriter<'a> {
                 let spans = merge
                     .map(|merge| format!(" rowspan=\"{}\" colspan=\"{}\"", merge.rs, merge.cs))
                     .unwrap_or_default();
-                let align = cell_alignment(&sources)
-                    .map(|align| format!(" style=\"text-align:{align}\""))
-                    .unwrap_or_default();
+                let mut declarations: Vec<String> = cell_alignment(&sources)
+                    .map(|align| format!("text-align:{align}"))
+                    .into_iter()
+                    .collect();
+                declarations.extend(presentation_declarations(cell, &RichPresentationField::CELL));
+                let align = style_attribute(&declarations);
                 let markup = format!("<{tag}{spans}{align}>{content}</{tag}>");
                 // V6 slice 17: the anchor cell's stored attributes; a covered source's are lost.
                 for source in
@@ -1168,7 +1179,36 @@ impl<'a> HtmlWriter<'a> {
             };
             let _ = write!(colgroup, "<col width=\"{width}\">");
         }
-        Ok(format!("<table>{caption}<colgroup>{colgroup}</colgroup><tbody>{body}</tbody></table>"))
+        let style =
+            style_attribute(&presentation_declarations(node, &RichPresentationField::TABLE));
+        Ok(format!(
+            "<table{style}>{caption}<colgroup>{colgroup}</colgroup><tbody>{body}</tbody></table>"
+        ))
+    }
+}
+
+/// The stored code of one V6 presentation field (slice 4), when in range.
+fn presentation_code(node: &Element, field: RichPresentationField) -> Option<i64> {
+    let code = node.property(field.local_name()).and_then(Value::as_i64)?;
+    field.token(code).map(|_| code)
+}
+
+/// `presentationDeclarations`: the exported CSS of each stored non-default token.
+fn presentation_declarations(node: &Element, fields: &[RichPresentationField]) -> Vec<String> {
+    fields
+        .iter()
+        .filter_map(|field| {
+            presentation_code(node, *field)
+                .and_then(|code| crate::rich_content::presentation_css(*field, code))
+        })
+        .collect()
+}
+
+fn style_attribute(declarations: &[String]) -> String {
+    if declarations.is_empty() {
+        String::new()
+    } else {
+        format!(" style=\"{}\"", declarations.join(";"))
     }
 }
 
@@ -1340,11 +1380,33 @@ pub(crate) fn merge_start_tag(markup: &str, tag: &str, stored: &str) -> (String,
             extra.push((name, value));
         }
     }
+    // Native meaning wins: a stored declaration of a property the native style already
+    // sets (a V6 table presentation token, say) is dropped and reported.
+    let native_names: Vec<&str> = native
+        .iter()
+        .filter(|(name, _)| *name == "style")
+        .filter_map(|(_, value)| *value)
+        .flat_map(|value| value.split(';'))
+        .filter_map(|declaration| declaration.split_once(':'))
+        .map(|(property, _)| property.trim())
+        .collect();
+    let kept_style = style.map(|stored| {
+        let mut kept = Vec::new();
+        for declaration in stored.split(';').map(str::trim).filter(|d| !d.is_empty()) {
+            let property = declaration.split_once(':').map_or(declaration, |(p, _)| p.trim());
+            if native_names.contains(&property) {
+                skipped += 1;
+            } else {
+                kept.push(declaration);
+            }
+        }
+        kept.join("; ")
+    });
     let mut out = String::with_capacity(markup.len() + stored.len() + 2);
     out += &markup[..head_start];
     for (name, value) in &native {
-        match (*name, value, style) {
-            ("style", Some(value), Some(stored)) => {
+        match (*name, value, kept_style.as_deref()) {
+            ("style", Some(value), Some(stored)) if !stored.is_empty() => {
                 let _ = write!(out, " style=\"{value};{stored}\"");
             }
             (_, Some(value), _) => {

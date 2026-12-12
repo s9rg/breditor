@@ -23,6 +23,7 @@ pub(super) const fn handles(command: &Command) -> bool {
         command,
         Command::SetListNumbering(_)
             | Command::SetBulletStyle(_)
+            | Command::SetTablePresentation(_)
             | Command::SetListItemValue(_)
             | Command::SetBookmark(_)
             | Command::RenameBookmark(_)
@@ -47,6 +48,12 @@ pub(super) fn validate(
         }
         Command::SetListItemValue(value) if protocol.list_markers() => {
             (&value.item, &["breditor/list-item"])
+        }
+        Command::SetTablePresentation(value) if protocol.list_markers() => {
+            (&value.block, &["breditor/table", "breditor/table-cell"])
+        }
+        Command::SetTablePresentation(_) => {
+            return Err(Error::Contract("shared table presentation requires model 16"));
         }
         Command::SetBulletStyle(_) | Command::SetListItemValue(_) => {
             return Err(Error::Contract("shared list marker requires model 16"));

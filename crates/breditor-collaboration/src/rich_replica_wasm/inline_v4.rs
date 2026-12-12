@@ -26,6 +26,32 @@ impl RichReplicaProbe {
     ) -> Result<bool, JsValue> {
         self.inner.set_text_direction_json_guarded(&observation.inner, input).map_err(error)
     }
+    /// `{verticalAlign?, fill?, padding?}`: rich V6 presentation of the covered cells (one
+    /// Undo step).
+    pub fn set_table_cell_presentation(
+        &mut self,
+        observation: &RichSharedObservation,
+        input: &str,
+    ) -> Result<bool, JsValue> {
+        self.inner
+            .set_table_cell_presentation_json_guarded(&observation.inner, input)
+            .map_err(error)
+    }
+    /// Rich V6 presentation state under the current selection (tokens, `null` or `"mixed"`).
+    pub fn table_presentation_state_json(
+        &self,
+        observation: &RichSharedObservation,
+    ) -> Result<String, JsValue> {
+        self.inner.table_presentation_state_json(&observation.inner).map_err(error)
+    }
+    /// `{captionSide?, border?, background?, width?}`: rich V6 presentation of the covered table.
+    pub fn set_table_presentation(
+        &mut self,
+        observation: &RichSharedObservation,
+        input: &str,
+    ) -> Result<bool, JsValue> {
+        self.inner.set_table_presentation_json_guarded(&observation.inner, input).map_err(error)
+    }
     /// `{"name": "<bookmark name>" | null}`: mark or unmark the selection as a rich V6 inline
     /// bookmark (one Undo step); a block bookmark's name is refused.
     pub fn set_bookmark_anchor(

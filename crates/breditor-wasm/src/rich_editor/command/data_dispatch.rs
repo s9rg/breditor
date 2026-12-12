@@ -139,6 +139,12 @@ fn candidate_v4(
         CommandTag::SetBookmarkAnchor => {
             super::set_bookmark_anchor::execute(owner, observation, input)
         }
+        CommandTag::SetTableCellPresentation => {
+            super::table_presentation::cells(owner, observation, input)
+        }
+        CommandTag::SetTablePresentation => {
+            super::table_presentation::table(owner, observation, input)
+        }
         CommandTag::SetImageLink => super::set_image_link::execute(owner, observation, input),
         CommandTag::WrapDetails => super::details::wrap(owner, observation, input),
         CommandTag::UnwrapDetails => super::details::unwrap(owner, observation, input),
