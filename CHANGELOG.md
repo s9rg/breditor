@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- The font, size and color value policy now has browser tests against the real
+  Wasm core in Chromium, Firefox and WebKit, for local editors, native paste,
+  toolbars and installed shared editors.
+  [Font and color policy](docs/FONT_AND_COLOR_POLICY.md#browser-tests-against-the-real-core)
 - The default opening (no `richLanguage`) is now documented as the default
   distributed profile: rich language 1 with the standard profile and toolbar,
   including inline marks, Subscript/Superscript, Highlight, colors, text size and
