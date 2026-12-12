@@ -99,11 +99,45 @@ diagnostic state beyond its declared API.
 - Browsers: `experiments/rich-browser/extension-sdk.spec.mjs` over the real Rust/Wasm owner in Chromium, Firefox
   and WebKit.
 
+## HTML converters for extension marks
+
+`createRichInterchange(owner, {extensionMarks})` declares how each extension inline format looks in HTML. A
+converter names the format, a class token and one `data-*` attribute per property of the format's typed contract:
+
+```ts
+const interchange = createRichInterchange(editor, {extensionMarks: [{
+  format: "example/level", className: "x-level",
+  attributes: {"example/level": "data-level", "example/note": "data-note"},
+}]});
+// exportHtml: <span class="x-level" data-level="2" data-note="…">text</span>
+```
+
+The owner must report its inline catalog (`inlineCatalogJson()`; local and shared rich editors do). The adapter
+checks every converter against that catalog when it is created and throws `TypeError` naming the converter when:
+
+- the list has more than 64 converters, or a converter has an unknown key;
+- the format is not in the owner's catalog, or is a first-party `breditor…` format (those have their own conversion);
+- two converters name the same format or the same class;
+- the class is not `[a-z][a-z0-9-]{0,63}` or starts with `breditor`;
+- an attribute is not `data-[a-z][a-z0-9-]{0,58}`, is `data-breditor-…`, is used twice, or the map leaves out a
+  declared property or names one the format does not declare.
+
+HTML export writes the span for a mark whose properties fit the contract. Booleans are `true`/`false`, integers are
+decimal, strings are escaped, and an absent optional property has no attribute. A mark without a converter keeps the
+`unsupported-style` loss.
+
+HTML import turns a `<span>` carrying a converter's class into the mark only when every value fits the declared
+type and bounds: `true`/`false`, a canonical decimal integer within its range, a string within its UTF-8 byte
+bounds, and every required property present. Otherwise the text is kept without the mark and an
+`unsupported-attribute` loss is reported. The values are checked again by the owner's native clipboard admission
+before anything reaches the editor or its history, so an invalid value never changes editor state. Converters only
+read attributes; no URL in a value is fetched or turned into a link.
+
 ## Not covered
 
 - Custom block kinds and extension options are covered by rich V6, not by this SDK's inline declarations: one
   generic `breditor/custom-block` node carries every registered kind, a host registry outside the grammar checks
   authoring and resolves option overrides, and editors without the extension keep the block byte for byte (see
   [RICH_LANGUAGE_V6.md §15](RICH_LANGUAGE_V6.md)). Rich V1–V5 grammars stay sealed.
-- Generic HTML converters for extension marks: interchange support is per first-party extension (ruby, footnotes,
-  mentions); other extension marks degrade to the documented `unsupported-style` loss.
+- Markdown converters for extension marks: Markdown export keeps the documented `unsupported-style` loss for an
+  extension mark (only the HTML converters below carry it).
