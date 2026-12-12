@@ -14,6 +14,57 @@ its durable formats and Wasm transport.
   static renderer and DOCX (`w:tbl` inside `w:tc`) carry nested tables, and
   HTML carries the layout role. Older languages keep refusing nested tables.
   [Rich language V6](docs/RICH_LANGUAGE_V6.md#5-layout-and-nested-tables)
+- Keyboard navigation around atoms:
+  - In a general-range editor, Shift+Up/Down now extends a selection across an
+    adjacent image, horizontal rule or page break instead of stopping in a
+    caption or on the atom.
+  - F2 on a selected image moves the caret into its caption, and on a selected
+    table into its first cell. Esc there selects the image or table again.
+  - The move is announced, listed in the shortcut help, and also available as
+    the new "Edit caption or cells" (`edit-inside`) control in the toolbar,
+    Edit menu and context menu.
+  - New catalog keys: `atomEditCaption`, `atomEditCell`, `shortcutEditInside`,
+    `shortcutLeaveInside` and the `edit-inside` control label, translated in
+    all bundled locales.
+- DOCX, ODT and EPUB export of a rich V5 document now keep canonical `mailto:`,
+  `tel:` and `sms:` links (written to open in the same window) instead of
+  dropping them with `unsafe-link`, and `importDocx` keeps them for a V5 owner.
+  V1–V4 output is unchanged. DOCX import re-escapes the decoded UTF-8 query that
+  LibreOffice writes for a contact link, so these links survive a LibreOffice
+  round trip. The shared link case tables now also run in Chromium, Firefox and
+  WebKit, and `scripts/check-link-producers.mjs` checks every canonical target
+  through LibreOffice (DOCX, ODT, HTML) and Cocoa (RTF) round trips.
+- Subscript and superscript, strike, highlight, colour, size and font family now
+  have a captured Microsoft Word (desktop, macOS) clipboard sample. Its import
+  matches the source document exactly. This replaces the planned Word for the web
+  sample.
+- HTML import reads Google Docs smart chips and keeps the nearest representation:
+  - a date chip keeps its displayed date;
+  - a dropdown chip keeps its selected value;
+  - a file chip keeps its title, linked to the file;
+  - a person chip keeps its name, as a `mailto:` link when the link policy allows.
+  Each chip reports a new `smart-chip` notice (minor API change: a new
+  `InterchangeLossCode` member and `richUiNoticeCodes` entry, labelled in the
+  editor's notice catalog and its five locales). Before, chips kept their text
+  but reported only a generic `unsupported-attribute`.
+  [Rich interchange](docs/RICH_INTERCHANGE.md)
+- HTML export (TypeScript and Rust, including email, Markdown fallback and EPUB)
+  now writes a highlight as `<mark>` around a `<span style="background-color">`
+  instead of a styled `<mark>`. LibreOffice and other producers that ignore
+  `<mark>` styles now keep the highlight colour. Import reads both forms back
+  as one exact highlight. Hosts that match exported HTML byte for byte will
+  see the new form.
+  [Clear inline formatting](docs/CLEAR_INLINE_FORMATTING.md)
+- HTML import reads the legacy `<font color face size>` element written by
+  LibreOffice and mail clients such as Gmail, and recognizes the same producer
+  font names as DOCX import (Helvetica Neue, Segoe UI, Aptos, Roboto, Liberation,
+  DejaVu, Menlo, Consolas and more). Imports that used these fonts now keep their
+  family instead of reporting `unsupported-style`. A new producer round-trip
+  check covers LibreOffice and Cocoa.
+  [Font and color policy](docs/FONT_AND_COLOR_POLICY.md#producer-interchange)
+- Task lists passed a reliability qualification: 930 of 930 browser runs of the
+  task specs across Chromium, Firefox and WebKit, with no failures or flakes.
+  [Record](docs/archive/qualification/2026-12-12-task-list-reliability.json)
 - Rich V6 tables and cells can be styled with closed tokens: cell vertical
   alignment, fill (eight palette colours with light and dark values) and
   padding, and table caption position (above or below), border, background

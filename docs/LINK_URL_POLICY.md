@@ -79,6 +79,7 @@ Each of these paths runs the table:
 | Foreign HTML paste/import, Markdown import | `importHtml`, `importMarkdown` (`html_style.ts` `safeUrl`) | `packages/breditor-interchange/tests/safe_link_href.test.ts` |
 | HTML, Markdown and DOCX export (and re-import) | `exportHtml`, `exportMarkdown`, `exportDocx` / `importDocx` | same, plus `image_link.test.ts` for stored-only image links |
 | Markdown autolink literals | `autolinkCandidate` (mirror of the Rust rule) | same |
+| Browser: stored admission and the rendered `<a>`, the real Link control, foreign HTML paste through native paste admission, and a Breditor copy/paste round trip between two editors (V1 rows through a rich V4 owner) | real Wasm owner in Chromium, Firefox and WebKit | `experiments/rich-browser/link-cases.spec.mjs` |
 
 ## Policy
 
@@ -284,8 +285,66 @@ percent escapes (`%2f`, `%41`) and raw spaces (write `%20`). A `+` in a
 | Static rendering | `renderStaticDocument(..., {linkPolicyVersion: 2})` | `static_document.test.ts` |
 | Browser | real Link control, render and reload; V4 refusal | `experiments/rich-browser/link-policy-v5.spec.mjs`, `experiments/shared-browser/v5-link-policy.spec.mjs` |
 | Foreign HTML/Markdown paste and import, HTML/Markdown export | `createRichInterchange` with an owner whose `linkPolicyVersion()` is `2` (`safeUrl(value, 2)`) | `packages/breditor-interchange/tests/safe_link_href_v2.test.ts` |
+| DOCX, ODT and EPUB export; DOCX import | the file exporters write `safeLinkV2` (`FILE_LINK_POLICY`); DOCX import uses the owner's policy | `packages/breditor-interchange/tests/link_files_v5.test.ts` |
+| Browser: the same four paths as V1, for every V2 row through a rich V5 owner | real Wasm owner in Chromium, Firefox and WebKit | `experiments/rich-browser/link-cases.spec.mjs` |
 | Native Rust export (and the relay export endpoint) | `RichExportOptions::link_policy` | `crates/breditor-core/tests/rich_export_goldens.rs` (`v5-contact-links`) |
 | Shared replicas, journals and relay rooms | shared V5 materialization under the V5 schema | `crates/breditor-collaboration/tests/shared_v5_contracts.rs`, `experiments/relay/tests/language_v5_room.rs` |
+
+## Browser run of the shared tables
+
+`experiments/rich-browser/link-cases.spec.mjs` runs every row of both tables in
+Chromium, Firefox and WebKit over the real Wasm owner: V1 rows through a rich
+V4 owner and V2 rows through a rich V5 owner. Each row goes through four
+paths:
+
+- **Stored admission and rendering.** A document holding the raw value is
+  admitted exactly when the value is canonical, stored-only (`stored`), or a
+  `#name` bookmark target, which has its own typed path. A canonical target
+  renders as that exact `href`; a stored-only value renders inert.
+- **The real Link control.** Ctrl+K, the URL typed into the field, then Enter.
+  The stored target is the row's `admitted` value, or nothing. A text field
+  strips line breaks, so the few rows holding one can't be typed; the other
+  paths cover them.
+- **Foreign HTML paste.** `<a href>` goes through `importHtml`, then native
+  paste admission, and the result is the row's `admitted` value. A `#name`
+  becomes an internal bookmark link. A source holding NUL or a lone surrogate
+  is refused whole (`invalid-source`) before any link policy runs.
+- **Breditor copy and paste.** Every canonical target survives a real copy
+  and paste between two mounted editors.
+
+Release qualification (2026-12-12) reran this spec, 24/24, on a freshly built
+rich runtime whose Wasm is byte-identical to the installed consumer's:
+`docs/archive/qualification/2026-12-12-link-release.json`.
+
+## Producer interchange
+
+`scripts/check-link-producers.mjs` takes every canonical target of both tables
+(web links from V1, and contact links from V2) and has real producers open and
+re-save them:
+
+- Breditor's own DOCX, HTML and Markdown;
+- LibreOffice Writer: DOCX to DOCX, ODT to DOCX, and HTML to HTML;
+- Cocoa (`textutil`): HTML to RTF to HTML.
+
+Each target must come back exact, and so must each new-window flag, except
+where a documented producer reason applies. The only accepted difference is
+that RTF hyperlinks have no target frame, so Cocoa drops `target="_blank"`.
+
+The last run is recorded in
+`docs/archive/qualification/2026-12-12-link-interchange.json`. The check led to
+two changes:
+
+- **Contact links in files.** DOCX, ODT and EPUB export now write canonical
+  `safeLinkV2` targets. These exporters take a stored document, and native
+  admission already keeps V1–V4 documents to `safeLinkV1`, so their output is
+  unchanged. A contact link is written without a new-window target, as in HTML
+  export. DOCX import follows the owner's policy, so a V5 owner keeps the
+  contact links and a V4 owner drops them with `unsafe-link`.
+- **IRI targets.** LibreOffice writes a contact link's escaped UTF-8 query back
+  decoded, as an IRI (`mailto:…?subject=✓`). DOCX import re-escapes non-ASCII
+  characters of a `mailto:` or `sms:` query as UTF-8 (RFC 3987, section 3.1)
+  before the policy decides. The address part is left alone, so a raw Unicode
+  address is still refused.
 
 ## Adding a case
 
