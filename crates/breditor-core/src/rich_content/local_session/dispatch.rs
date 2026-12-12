@@ -48,6 +48,17 @@ impl RichLocalSession {
             self.require_writable()?;
         }
         let explicit_pending = matches!(pending_update, RichPendingFormatsUpdate::Set(_));
+        // V6 clipboard: notes a paste carried join the container after the pasted content,
+        // in the same history unit.
+        let mut actions = std::borrow::Cow::Borrowed(actions);
+        if let Some(notes) = self.carried_notes.take() {
+            let pasted = apply_batch(&self.context, &self.state.document, &actions)?;
+            let base = pasted.as_ref().map_or(&self.state.document, |edit| edit.document());
+            if let Some(action) = crate::rich_content::actions::InsertNote::carried(base, &notes)? {
+                actions.to_mut().push(RichAction::InsertNote(action));
+            }
+        }
+        let actions = actions.as_ref();
         let edit = apply_batch(&self.context, &self.state.document, actions)?;
         let document = edit
             .as_ref()

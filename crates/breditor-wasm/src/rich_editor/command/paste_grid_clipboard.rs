@@ -7,7 +7,7 @@ use crate::BreditorError;
 use breditor_core::{
     codec::RichClipboardJsonCodec,
     rich_content::{
-        RichLocalOutcome, RichLocalSession, RichLocalSnapshot,
+        RichClipboardFragment, RichLocalOutcome, RichLocalSession, RichLocalSnapshot,
         actions::{PasteTableCells, RichAction},
     },
 };
@@ -27,6 +27,17 @@ pub(super) fn execute(
     let fragment = admitted(
         RichClipboardJsonCodec::new(owner.context().clone()).decode(&record.clipboard_json),
     )?;
+    // V6 slice 18: the notes the clipboard carried join in the same history unit.
+    admitted(owner.paste_carrying_notes(&fragment, |owner, fragment| {
+        paste(owner, observation, record, fragment)
+    }))?
+}
+fn paste(
+    owner: &mut RichLocalSession,
+    observation: &RichLocalSnapshot,
+    record: Record,
+    fragment: &RichClipboardFragment,
+) -> Result<RichLocalOutcome, BreditorError> {
     let draft =
         admitted(fragment.table_paste_draft(owner.context(), &mut record.allocation.allocator()?))?;
     let action = admitted(PasteTableCells::capture(

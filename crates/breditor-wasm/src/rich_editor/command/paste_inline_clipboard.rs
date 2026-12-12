@@ -20,6 +20,9 @@ pub(super) fn execute(
     let fragment = super::support::admitted(
         RichClipboardJsonCodec::new(owner.context().clone()).decode(&record.clipboard_json),
     )?;
-    let text = super::support::admitted(fragment.text_fragment(owner.context()))?;
-    owner.replace_selection_text(observation, &text).map_err(|value| error::session(&value))
+    // V6 slice 18: the notes the clipboard carried join in the same history unit.
+    super::support::admitted(owner.paste_carrying_notes(&fragment, |owner, fragment| {
+        let text = super::support::admitted(fragment.text_fragment(owner.context()))?;
+        owner.replace_selection_text(observation, &text).map_err(|value| error::session(&value))
+    }))?
 }

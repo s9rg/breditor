@@ -22,6 +22,20 @@ impl RichLocalSession {
         right: &BlockId,
         allocator: &mut dyn RichClipboardIdAllocator,
     ) -> Result<RichLocalOutcome, RichLocalSessionError> {
+        // V6 slice 18: the notes the clipboard carried join in the same history unit.
+        self.paste_carrying_notes(clipboard, |session, clipboard| {
+            session.paste_general_flow_content(snapshot, target, clipboard, empty, right, allocator)
+        })?
+    }
+    fn paste_general_flow_content(
+        &mut self,
+        snapshot: &RichLocalSnapshot,
+        target: &RichSelectionKind,
+        clipboard: &RichClipboardFragment,
+        empty: &[BlockId],
+        right: &BlockId,
+        allocator: &mut dyn RichClipboardIdAllocator,
+    ) -> Result<RichLocalOutcome, RichLocalSessionError> {
         self.check(snapshot)?;
         self.require_writable()?;
         self.require_general_html_admits(clipboard.document().document().root())?;

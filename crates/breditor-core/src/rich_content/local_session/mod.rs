@@ -43,6 +43,7 @@ pub(crate) mod local_rewrite;
 mod navigate_flow;
 mod notes;
 mod page_break;
+mod paste_carried_notes;
 mod paste_document_clipboard;
 mod paste_general_flow_clipboard;
 mod paste_general_inline_clipboard;
@@ -160,6 +161,9 @@ pub struct RichLocalSession {
     // Host custom block registry (V6 slice 15); never document, history or checkpoint data.
     custom_blocks: Option<Arc<crate::rich_content::RichCustomBlockRegistry>>,
     typing_history: Option<typing_history::TypingHistory>,
+    // Notes the paste in progress carried (V6 clipboard); dispatch adds them in the same
+    // history unit. Never document, history or checkpoint data.
+    carried_notes: Option<Vec<crate::document::NodeRef>>,
     // Process-local monotonic history event counters; never persisted or compared.
     probe: history_probe::RichHistoryProbe,
 }
@@ -201,6 +205,7 @@ impl RichLocalSession {
             general_html: crate::rich_content::RichGeneralHtmlPolicy::default(),
             custom_blocks: None,
             typing_history: None,
+            carried_notes: None,
             probe: history_probe::RichHistoryProbe::default(),
         })
     }

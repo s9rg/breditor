@@ -329,3 +329,102 @@ fn html_and_markdown_write_markers_and_note_sections() -> Result {
     println!("{}\n{:?}", markdown.value, markdown.losses);
     Ok(())
 }
+
+#[test]
+fn copy_carries_referenced_notes_and_paste_reidentifies_colliding_ids() -> Result {
+    use breditor_core::rich_content::{RichClipboardFragment, RichSelection};
+    let c = context(6)?;
+    let start = root(vec![
+        anchored("p", "One ", "x", vec![reference("f", 1)]),
+        fixture::paragraph("q", "Plain"),
+        notes(vec![
+            note("f", 1, vec![anchored("fp", "Body ", "y", vec![reference("g", 2)])]),
+            note("g", 2, vec![fixture::paragraph("gp", "Nested")]),
+            note("h", 1, vec![fixture::paragraph("hp", "Other")]),
+        ]),
+    ]);
+    let document = admit(&c, &start)?;
+    let range = |block: &str, from: u64, to: u64| -> Result<RichSelectionKind> {
+        let point = |offset| {
+            Ok::<_, Box<dyn std::error::Error>>(RichTextPoint::new(
+                BlockId::try_new(block)?,
+                TextOffset::try_new(offset)?,
+                Affinity::After,
+            ))
+        };
+        Ok(RichSelectionKind::TextRange { anchor: point(from)?, focus: point(to)? })
+    };
+    // Copy "e x": the reference names f, whose body names g; h is not carried.
+    let copied = RichClipboardFragment::copy_selection(
+        &c,
+        &document,
+        &RichSelection::try_new(&document, range("p", 2, 5)?)?,
+    )?
+    .ok_or("payload")?;
+    let fragment = encode(&c, copied.document())?;
+    let carried = &fragment["children"][1];
+    assert_eq!(carried["type"], "breditor/notes");
+    let ids: Vec<&Value> = carried["children"]
+        .as_array()
+        .ok_or("notes")?
+        .iter()
+        .map(|n| &n["properties"]["breditor/note-id"])
+        .collect();
+    assert_eq!(ids, [&json!("f"), &json!("g")]);
+    // A copy without references carries nothing.
+    let plain = RichClipboardFragment::copy_selection(
+        &c,
+        &document,
+        &RichSelection::try_new(&document, range("q", 0, 5)?)?,
+    )?
+    .ok_or("payload")?;
+    assert_eq!(encode(&c, plain.document())?["children"].as_array().ok_or("children")?.len(), 1);
+
+    // Paste into the same document: both ids collide, so the copies become f-2 and g-2 and
+    // the pasted references (also the one inside f-2's body) follow; one Undo removes all.
+    let mut session = RichLocalSession::try_new(
+        c.clone(),
+        document,
+        Some(caret("q", 5)?),
+        HistoryCapacity::default(),
+    )?;
+    let before = encode(&c, session.state().document())?;
+    let outcome = session.paste_general_inline_clipboard(
+        &session.snapshot(),
+        &caret("q", 5)?,
+        &copied,
+        &[],
+    )?;
+    assert_eq!(outcome, RichLocalOutcome::ContentCommitted);
+    let after = encode(&c, session.state().document())?;
+    let pasted = &after["children"][1]["children"];
+    assert_eq!(pasted[0]["text"], "Plaine ");
+    assert_eq!(pasted[1]["formats"][0], reference("f-2", 1));
+    let container = after["children"][2]["children"].as_array().ok_or("notes")?;
+    assert_eq!(container.len(), 5);
+    assert_eq!(container[3]["properties"]["breditor/note-id"], "f-2");
+    assert_eq!(container[4]["properties"]["breditor/note-id"], "g-2");
+    assert_eq!(container[3]["children"][0]["children"][1]["formats"][0], reference("g-2", 2));
+    // Carried bodies get fresh identities.
+    assert_ne!(container[3]["properties"]["breditor/block-id"], "note-f");
+    assert_ne!(container[3]["children"][0]["properties"]["breditor/block-id"], "fp");
+    session.undo(&session.snapshot())?;
+    assert_eq!(encode(&c, session.state().document())?, before);
+
+    // Into a document without those notes, ids are kept and the container is created.
+    let other = admit(&c, &root(vec![fixture::paragraph("z", "Target")]))?;
+    let mut session = RichLocalSession::try_new(
+        c.clone(),
+        other,
+        Some(caret("z", 6)?),
+        HistoryCapacity::default(),
+    )?;
+    session.paste_general_inline_clipboard(&session.snapshot(), &caret("z", 6)?, &copied, &[])?;
+    let after = encode(&c, session.state().document())?;
+    assert_eq!(after["children"][0]["children"][1]["formats"][0], reference("f", 1));
+    let container = &after["children"][1];
+    assert_eq!(container["type"], "breditor/notes");
+    assert_eq!(container["children"][0]["properties"]["breditor/note-id"], "f");
+    assert_eq!(container["children"][1]["properties"]["breditor/note-id"], "g");
+    Ok(())
+}

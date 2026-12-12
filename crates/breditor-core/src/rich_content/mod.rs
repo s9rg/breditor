@@ -106,7 +106,7 @@ pub use case_change::{
 };
 pub use clipboard::{
     RichClipboardError, RichClipboardFragment, RichClipboardIdAllocator, RichClipboardIdentityKind,
-    RichClipboardKind, RichClipboardNamespace, RichClipboardTextProjection,
+    RichClipboardKind, RichClipboardNamespace, RichClipboardNotes, RichClipboardTextProjection,
     RichDocumentClipboardPlan,
 };
 pub use code_language::{CodeLanguage, CodeLanguageError};

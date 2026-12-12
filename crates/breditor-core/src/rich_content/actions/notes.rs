@@ -86,6 +86,29 @@ impl InsertNote {
             patch: FlowPatch::replace_root(document, notes::with_note(&root, note, container)?),
         })
     }
+    /// Add notes a paste carried (V6 clipboard): their references arrive with the pasted
+    /// content, so only the bodies join the container, creating it on the first note.
+    /// `None` when nothing is carried.
+    /// # Errors
+    /// A carried identity the document already uses, or a malformed note.
+    pub fn carried(
+        document: &RichDocument,
+        carried: &[crate::document::NodeRef],
+    ) -> Result<Option<Self>, RichActionError> {
+        if carried.is_empty() {
+            return Ok(None);
+        }
+        let mut root = document.document().root().clone();
+        for note in carried {
+            let (id, _) =
+                note.as_element().and_then(notes::note_of).ok_or(RichNoteError::Target)?;
+            if notes::notes(&root).iter().any(|(stored, _, _)| *stored == id) {
+                return Err(RichNoteError::Duplicate.into());
+            }
+            root = notes::with_note(&root, note.clone(), crate::rich_content::RICH_NOTES_BLOCK_ID)?;
+        }
+        Ok(Some(Self { patch: FlowPatch::replace_root(document, root) }))
+    }
     /// Publish the reference and the note.
     /// # Errors
     /// Stale sources, duplicate identities, grammar or host-limit failures.
