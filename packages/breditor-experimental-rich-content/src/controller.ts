@@ -690,8 +690,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   // an image/rule/page break (or entering/leaving a table) is routed instead of the native caret,
   // which skips non-editable atoms and has no range to move from a node selection.
   // Home/End/PageUp/PageDown on a selected atom and Shift+Left/Right across one (atomKeyCommands).
-  if(!mod&&!event.altKey&&(event.shiftKey?event.key==="ArrowLeft"||event.key==="ArrowRight":["Home","End","PageUp","PageDown"].includes(event.key))&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
-   this.#attempt(()=>{this.#sync();const commands=atomKeyCommands(this.surface,this.#model,event.key,event.shiftKey);if(!commands)return;event.preventDefault();this.#applyArrowPlan({commands});});
+  if(!mod&&!event.altKey&&(event.shiftKey?["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(event.key):["Home","End","PageUp","PageDown"].includes(event.key))&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
+   this.#attempt(()=>{this.#sync();const commands=atomKeyCommands(this.surface,this.#model,event.key,event.shiftKey,this.#general);if(!commands)return;event.preventDefault();this.#applyArrowPlan({commands});});
    if(event.defaultPrevented)return;
   }
   // F2 enters a selected image's caption or table's cells; Escape there selects the image or table again.
@@ -704,7 +704,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   }
   // Shift+Up/Down across an adjacent image/rule/page break in a general-range editor (atomShiftVerticalPlan).
   if(!mod&&!event.altKey&&event.shiftKey&&(event.key==="ArrowUp"||event.key==="ArrowDown")&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
-   this.#attempt(()=>{this.#sync();const plan=atomShiftVerticalPlan(this.surface,this.#model,event.key);if(plan)this.#deferVertical(plan);});
+   this.#attempt(()=>{this.#sync();const plan=atomShiftVerticalPlan(this.surface,this.#model,event.key,this.#general);if(plan)this.#deferVertical(plan);});
   }
   if(!mod&&!event.altKey&&!event.shiftKey&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
    let deferred=false;

@@ -258,3 +258,23 @@ describe("horizontal keys in a block mixing both directions",()=>{
   expect(atomArrowPlan(dom("Hello"),doc(caretAt("a",5),"Hello"),"ArrowRight")!.probe).toBeNull();
  });
 });
+
+describe("Shift+arrow on a selected atom in a general-range editor",()=>{
+ const general=(value:RichPresentationModel)=>({...value,view:{...value.view,rangeEditing:"general-v1"}}) as RichPresentationModel;
+ const doc=(selection:unknown)=>model([p("a","Before"),element("horizontal-rule","x"),element("page-break","pb"),p("b","After")],selection);
+ const dom=()=>surface('<p data-rich-text="a">Before</p><hr data-rich-block="x"><div data-rich-block="pb"></div><p data-rich-text="b">After</p>');
+ const range=(anchor:[string,string,string],focus:[string,string,string])=>[{kind:"setSelection",selection:{kind:"text",anchor:{block:anchor[0],offset:anchor[1],affinity:anchor[2]},focus:{block:focus[0],offset:focus[1],affinity:focus[2]}}}];
+ it("forward keys anchor at the text before and focus at the text after, covering every adjacent atom",()=>{
+  for(const key of ["ArrowRight","ArrowDown"])
+   expect(atomKeyCommands(dom(),general(doc({kind:"node",block:"x"})),key,true)).toEqual(range(["a","6","before"],["b","0","after"]));
+ });
+ it("backward keys anchor at the text after and focus at the text before",()=>{
+  for(const key of ["ArrowLeft","ArrowUp"])
+   expect(atomKeyCommands(dom(),general(doc({kind:"node",block:"pb"})),key,true)).toEqual(range(["b","0","after"],["a","6","before"]));
+ });
+ it("keeps the node selection without general ranges, or with no text on one side",()=>{
+  expect(atomKeyCommands(dom(),doc({kind:"node",block:"x"}),"ArrowRight",true)).toBeNull();
+  const edge=general(model([element("horizontal-rule","x"),p("b","After")],{kind:"node",block:"x"}));
+  expect(atomKeyCommands(surface('<hr data-rich-block="x"><p data-rich-text="b">After</p>'),edge,"ArrowRight",true)).toBeNull();
+ });
+});
