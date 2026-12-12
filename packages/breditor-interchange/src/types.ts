@@ -45,6 +45,8 @@ export interface InterchangeOwner {
   supportsDocumentTitle?():boolean;
   /** Rich V6 skip-level list items: an `<li>` holding only a nested list imports as a skip item. */
   supportsSkipItems?():boolean;
+  /** Rich V6 inline bookmarks: `<span id="bm-name">` inside a block imports as a `breditor/bookmark-anchor`. */
+  supportsInlineBookmarks?():boolean;
   /** Rich V4 owners admit one trailing table caption paragraph. Absent or false keeps the
    * original conversion: `<caption>` content becomes ordinary flow before the table (`block-structure`). */
   supportsTableCaptions?():boolean;

@@ -13,7 +13,7 @@ import {mentionUnits} from "./mention.js";
 import {rubyFormat,rubyUnits} from "./ruby.js";
 import {hasHtmlCommentAnchors,htmlCommentKind,htmlCommentMarkup,htmlCommentUnits,isHtmlCommentText} from "./html_comment.js";
 import {footnoteNoteId,footnoteRefId,footnoteUnits,hasFootnotes,type Footnote} from "./footnote.js";
-import {bookmarkIdPrefix,internalLinkOf,isBookmarkName} from "./bookmark.js";
+import {anchorUnits,bookmarkIdPrefix,hasBookmarkAnchor,internalLinkOf,isBookmarkName} from "./bookmark.js";
 import {emailStyle,emailTableAttributes} from "./html_email.js";
 import {embedHtmlAdmitted,embedMaxStart,embedProviderUrl} from "./embed.js";
 export const subscriptFormat="breditor-inline/subscript",superscriptFormat="breditor-inline/superscript";
@@ -65,7 +65,19 @@ export class HtmlExport {
   #visit():void{if(++this.#visited>limits.outputNodes)failLimit("outputNodes");}
   /** Opt-in footnotes: note texts in output order; each marker's number is its position + 1. */
   readonly notes:string[]=[];
+  /** V6 inline anchor names already written: only a name's first stretch gets its `id`. */
+  readonly #anchors=new Set<string>();
   inline(nodes:readonly Node[]):string{
+    // V6 inline anchors: consecutive runs carrying one name are one `<span id="bm-…">`, for its first stretch only.
+    if(!hasBookmarkAnchor(nodes))return this.#commented(nodes);
+    return anchorUnits(nodes).map(unit=>{
+      if(unit.kind==="nodes")return this.#commented(unit.nodes);
+      const inner=this.#commented(unit.runs);
+      if(!this.bookmarks||!isBookmarkName(unit.name)||this.#anchors.has(unit.name))return inner;
+      this.#anchors.add(unit.name);return `<span id="${bookmarkIdPrefix}${a(unit.name)}">${inner}</span>`;
+    }).join("");
+  }
+  #commented(nodes:readonly Node[]):string{
     // Rich V6 inline HTML comments: each comment's anchor run, with the comment before or after it.
     if(hasHtmlCommentAnchors(nodes))return htmlCommentUnits(nodes,()=>this.b.loss("removed-content")).map(unit=>{
       if(unit.kind==="nodes")return this.#notes(unit.nodes);

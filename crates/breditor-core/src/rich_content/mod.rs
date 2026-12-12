@@ -92,8 +92,9 @@ pub use block_layout::{
 pub use block_layout_patch::{RichBlockLayoutPatch, RichLayoutChange};
 pub use block_layout_state::{RichBlockLayoutState, RichLayoutFieldState, inspect_block_layout};
 pub use bookmark::{
-    RICH_BOOKMARK_NAME_MAX_BYTES, RICH_INTERNAL_LINK_PREFIX, RichBookmarkEntry, RichBookmarkError,
-    RichBookmarkIndex, RichBookmarkName, RichInternalLink, internal_link_name,
+    RICH_BOOKMARK_ANCHOR_FORMAT, RICH_BOOKMARK_ANCHOR_NAME_PROPERTY, RICH_BOOKMARK_NAME_MAX_BYTES,
+    RICH_INTERNAL_LINK_PREFIX, RichBookmarkEntry, RichBookmarkError, RichBookmarkIndex,
+    RichBookmarkName, RichInternalLink, internal_link_name,
     is_valid_name as is_valid_bookmark_name,
 };
 pub use case_change::{

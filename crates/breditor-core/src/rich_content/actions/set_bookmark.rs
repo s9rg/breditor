@@ -44,8 +44,8 @@ impl SetBookmark {
         }
         if let Some(name) = name
             && bookmark::RichBookmarkIndex::scan(document)
-                .block_of(name.as_str())
-                .is_some_and(|holder| holder != block)
+                .entry(name.as_str())
+                .is_some_and(|entry| entry.is_inline() || entry.block() != block)
         {
             return Err(RichBookmarkError::Duplicate.into());
         }
@@ -57,6 +57,7 @@ impl SetBookmark {
     }
 
     /// Rename bookmark `from` to `to` and retarget every internal link `#from` to `#to`.
+    /// A V6 inline anchor `from` is renamed on every stretch it marks.
     ///
     /// The anchor keeps its block; links in every text block (paragraphs, headings,
     /// section summaries, captions, cells) follow in the same edit. `from == to` is an
@@ -70,7 +71,8 @@ impl SetBookmark {
         to: &RichBookmarkName,
     ) -> Result<Self, RichActionError> {
         let index = bookmark::RichBookmarkIndex::scan(document);
-        let holder = index.block_of(from.as_str()).ok_or(RichBookmarkError::Missing)?.clone();
+        let entry = index.entry(from.as_str()).ok_or(RichBookmarkError::Missing)?;
+        let holder = entry.block().clone();
         if from == to {
             return Ok(Self { patches: vec![] });
         }
@@ -78,12 +80,13 @@ impl SetBookmark {
             return Err(RichBookmarkError::Duplicate.into());
         }
         let mut patches = Vec::new();
-        let mut holder_done = false;
+        // A V6 inline anchor is renamed in place (every stretch, by `retarget_block`).
+        let mut holder_done = entry.is_inline();
         for block in bookmark::referencing_blocks(document, from.as_str()) {
             let node = block_node(document, &block)?;
             let mut replacement = bookmark::retarget_block(node, from.as_str(), to)
                 .ok_or(RichActionError::Rewrite)?;
-            if block == holder {
+            if block == holder && !entry.is_inline() {
                 replacement = with_properties(
                     &replacement,
                     [(BOOKMARK, Some(PropertyValue::from_string(to.as_str())))],

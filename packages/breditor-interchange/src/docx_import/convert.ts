@@ -11,7 +11,7 @@ import {bulletMarker,bulletMarkerOfGlyph,bulletMarkers,isListContainer} from "..
 import {safeUrl} from "../safe_url.js";
 import {canonicalLanguageTagV1,languageTagDirectionV1} from "../language_tag.js";
 import {imageHrefProperty,imageLinkNewWindowProperty,isImageLinkHrefV1} from "../image_link_href.js";
-import {bookmarkProperty,isBookmarkName} from "../bookmark.js";
+import {bookmarkAnchorFormat,bookmarkAnchorLiteral,bookmarkAnchorNameProperty,bookmarkProperty,isBookmarkName} from "../bookmark.js";
 import {isRubyAnnotation,rubyLiteral} from "../ruby.js";
 import {NS,type Relationship} from "./package.js";
 import {attr,child,children,elements,isEl,textOf,type XmlElement} from "./xml.js";
@@ -38,7 +38,7 @@ export class ImportLosses {
   has(code:DocxImportLossCode):boolean{return this.#map.has(code);}
   list():readonly DocxImportLoss[]{return Object.freeze([...this.#map].sort(([a],[b])=>a<b?-1:1).map(([code,count])=>Object.freeze({code,count,effect:"loss" as const})));}
 }
-export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean}
+export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`): a partial in-paragraph range imports as an anchor. */readonly inlineBookmarks?:boolean}
 export type TrackedChangePolicy="accept"|"reject"|"refuse";
 export interface ResolvedImage {readonly asset:string;readonly generation:string}
 export interface ConvertOptions {
@@ -117,7 +117,10 @@ export class DocxConverter {
   #fields:FieldFrame[]=[];#suppressed=false;#produced=false;
   #pendingBookmarks:string[]=[];
   /** Bookmark candidates per native text block, internal link literals by raw anchor. */
-  #bookmarkBlocks:{block:Element;names:string[]}[]=[];#internalLinks:{literal:Literal;raw:string}[]=[];
+  #bookmarkBlocks:{block:Element;names:string[]}[]=[];
+  /** V6 inline bookmarks: ranges open in the current paragraph (by `w:id`), closed ranges, and adopted anchors. */
+  #openMarks=new Map<string,{name:string;start:number}>();#closedMarks:{name:string;start:number;end:number}[]=[];
+  #inlineAnchors:{literal:Literal;raw:string}[]=[];#internalLinks:{literal:Literal;raw:string}[]=[];
   #comments=new Set<string>();#counters=new Map<string,(number|undefined)[]>();#restarted=new Set<string>();#nesting=0;
   /** Cell lists are built before their table is placed in the enclosing flow. */
   #cellBulletGlyphs=new WeakMap<Element,string>();
@@ -264,6 +267,7 @@ export class DocxConverter {
     const pieces:Piece[]=[];
     this.#inline(elements(p).filter(c=>!isEl(c,W,"pPr")),{link:undefined,paragraphRPr,hyperlink:false},pieces);
     const bookmarks=this.#pendingBookmarks;this.#pendingBookmarks=[];
+    this.#inlineMarks(pieces,bookmarks);
     if((wasSuppressed||this.#suppressed)&&!this.#produced){this.#pendingBookmarks=bookmarks.filter(n=>!n.startsWith("_Toc"));return[];}
     const layout=this.#layout(props,list,semanticRole==="quote");
     const isCode=semanticRole==="code"||semanticRole==="breditor-code";
@@ -355,9 +359,15 @@ export class DocxConverter {
           const frame:FieldFrame={instr:wAttr(node,"instr")??"",phase:"result",kind:"other",link:undefined};this.#classify(frame);
           this.#fields.push(frame);this.#updateSuppressed();this.#inline(elements(node),state,out);this.#fields.pop();this.#endField(frame);this.#updateSuppressed();continue;
         }
-        case "bookmarkStart":{const name=wAttr(node,"name");if(name!==undefined&&!this.#suppressed)this.#pendingBookmarks.push(name);continue;}
+        case "bookmarkStart":{
+          const name=wAttr(node,"name"),id=wAttr(node,"id");if(name===undefined||this.#suppressed)continue;
+          // V6: a visible bookmark inside a paragraph may become an inline anchor (decided when the paragraph ends).
+          if(this.options.capabilities.inlineBookmarks&&id!==undefined&&!name.startsWith("_")){this.#openMarks.set(id,{name,start:this.#boundary(out)});continue;}
+          this.#pendingBookmarks.push(name);continue;
+        }
+        case "bookmarkEnd":{const id=wAttr(node,"id"),open=id===undefined?undefined:this.#openMarks.get(id);if(open&&id!==undefined){this.#openMarks.delete(id);this.#closedMarks.push({...open,end:this.#boundary(out)});}continue;}
         case "commentRangeStart":{const id=wAttr(node,"id");if(id!==undefined)this.#comments.add(id);continue;}
-        case "bookmarkEnd":case "proofErr":case "permStart":case "permEnd":case "commentRangeEnd":case "moveFromRangeStart":case "moveFromRangeEnd":case "moveToRangeStart":case "moveToRangeEnd":
+        case "proofErr":case "permStart":case "permEnd":case "commentRangeEnd":case "moveFromRangeStart":case "moveFromRangeEnd":case "moveToRangeStart":case "moveToRangeEnd":
         case "customXmlInsRangeStart":case "customXmlInsRangeEnd":case "customXmlDelRangeStart":case "customXmlDelRangeEnd":case "customXmlPr":case "smartTagPr":case "sdtPr":case "sdtEndPr":continue;
       }
       if(isEl(node,NS.m)){
@@ -889,6 +899,26 @@ export class DocxConverter {
   }
 
   // ---- bookmarks -----------------------------------------------------------------------
+  /**
+   * V6 inline bookmarks of one paragraph: a closed range covering only part of its text becomes an
+   * anchor over those pieces. A range covering all of it, an empty one, or one still open at the
+   * paragraph's end stays a block bookmark candidate (the V4 behaviour).
+   */
+  /** An empty text piece that later text may extend but never merge across: an inline bookmark edge. */
+  #boundary(out:Piece[]):number{out.push({kind:"text",text:"",formats:[]});return out.length-1;}
+  #inlineMarks(pieces:Piece[],bookmarks:string[]):void {
+    const text=(i:number)=>pieces[i]?.kind==="text"&&(pieces[i] as {text:string}).text!=="";
+    const first=pieces.findIndex((_,i)=>text(i));let last=pieces.length-1;while(last>=0&&!text(last))last--;
+    for(const {name,start,end} of this.#closedMarks){
+      let covered=false;for(let i=start;i<end;i++)if(text(i))covered=true;
+      const whole=first<0||(start<=first&&end>last);
+      if(!covered||whole){bookmarks.push(name);continue;}
+      const literal=bookmarkAnchorLiteral(name);this.#inlineAnchors.push({literal,raw:name});
+      for(let i=start;i<end;i++){const piece=pieces[i];if(piece?.kind==="text")piece.formats=[...piece.formats.filter(f=>f.type!==bookmarkAnchorFormat),literal];}
+    }
+    for(const {name} of this.#openMarks.values())bookmarks.push(name);
+    this.#openMarks.clear();this.#closedMarks=[];
+  }
   #finishBookmarks():void {
     const referenced=new Set(this.#internalLinks.map(l=>l.raw)),capable=this.options.capabilities.bookmarks;
     const mapping=new Map<string,string>(),used=new Set<string>();
@@ -907,6 +937,14 @@ export class DocxConverter {
         if(n===chosen||referenced.has(n)&&!mapping.has(n))mapping.set(n,name);
         else if(visible(n))this.losses.add("unsupported-attribute");
       }
+    }
+    // V6 inline anchors: sanitized and made unique like block bookmarks; links to them retarget.
+    for(const {literal,raw} of this.#inlineAnchors){
+      let name=isBookmarkName(raw)?raw:sanitizeBookmark(raw);
+      if(name!==raw)this.losses.add("style-approximation");
+      if(used.has(name)){const stem=name.slice(0,60);let n=2;while(used.has(`${stem}-${n}`))n++;name=`${stem}-${n}`;}
+      used.add(name);literal.properties[bookmarkAnchorNameProperty]=name;
+      if(!mapping.has(raw))mapping.set(raw,name);
     }
     for(const {literal,raw} of this.#internalLinks){
       const target=capable?mapping.get(raw):undefined;

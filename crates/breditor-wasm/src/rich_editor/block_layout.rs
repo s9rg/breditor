@@ -32,6 +32,14 @@ impl BreditorRichEditor {
     pub fn editable_range_version(&self) -> String {
         if self.inner.context().schema().supports_rich_editable_ranges() { "1" } else { "0" }.into()
     }
+    /// String1 selects rich V6 inline bookmarks (the `breditor/bookmark-anchor` format);
+    /// String0 means unsupported.
+    #[must_use]
+    #[wasm_bindgen(js_name=inlineBookmarkVersion)]
+    pub fn inline_bookmark_version(&self) -> String {
+        if self.inner.context().schema().supports_rich_inline_bookmarks() { "1" } else { "0" }
+            .into()
+    }
     /// String1 selects rich V6 skip-level list items (`indentListItems` with `skipItem`);
     /// String0 means unsupported.
     #[must_use]

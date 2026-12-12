@@ -73,7 +73,7 @@ commands and report its interchange values as losses, as they do today.
 | 5 | Layout and nested tables | advanced-tables / `layout-table-presentation` | |
 | 6 | Image layout and hotlinked images | advanced-images / `image-inline-break-and-wrap-layouts`, reference images | |
 | 7 | Per-run text direction | localization-and-bidi / `text-part-language-and-direction` | |
-| 8 | Inline bookmarks | document-utilities / `inline-bookmark-position` | |
+| 8 | Inline bookmarks | document-utilities / `inline-bookmark-position` | implemented (local, shared, interchange) |
 | 9 | Inline editable exceptions | restricted-editing / `restricted-inline-exceptions` | implemented (local, shared, interchange) |
 | 10 | Running header, footer and page fields | pagination / `page-headers-footers-and-number-fields` | |
 | 11 | Contents block | table-of-contents / `movable-persisted-table-of-contents` | |
@@ -274,14 +274,42 @@ Implemented:
 
 ### 8. Inline bookmarks
 
-- A new inline format, `breditor/bookmark-anchor`, with a required `name` in
-  the V4 bookmark grammar. It covers at least one grapheme, and names stay
-  unique across block bookmarks and inline anchors. Internal `#name` links can
-  target either kind.
-- Splitting or editing the text keeps the anchor on its characters, and rename
-  retargets links exactly as block bookmarks do.
-- Interchange: `<span id="bm-name">` (and `<a name>` on import). DOCX uses
-  `w:bookmarkStart` / `w:bookmarkEnd` inside the paragraph.
+- A native inline format, `breditor/bookmark-anchor`, with one required
+  `breditor/name` in the V4 bookmark grammar (`[A-Za-z][A-Za-z0-9_-]{0,63}`).
+  With text direction, HTML comment anchors, inline math and editable ranges
+  it is one of five native V6 inline formats, so V6's extension share of the
+  inline-format ceiling is five lower than V4's.
+- An anchor is each maximal stretch of runs carrying one name; other formats
+  may split it into several runs. A name may mark several stretches, so
+  splitting text (Enter, paste) never makes a document invalid; the **first**
+  stretch in document order is the link target. A name is either a block
+  bookmark or an inline anchor, never both (admission refuses either order; a
+  shared projection drops the block bookmark when concurrent edits collide).
+- Internal `#name` links target either kind. `RichBookmarkIndex` lists an
+  anchor once (`RichBookmarkEntry::is_inline()`), and `bookmarkIndexJson` adds
+  `"inline": [names]` only when a document has any, so V4 output stays
+  byte-exact.
+- `setBookmarkAnchor {name}` marks the selection (one selection-format change,
+  one Undo step); `{name: null}` unmarks it. Marking with a block bookmark's
+  name is refused. `renameBookmark` renames an anchor on every stretch and
+  retargets every `#from` link in the same group, locally and in shared rooms;
+  the block-scoped `setBookmark` refuses an inline name.
+- Copies (every clipboard capture) drop the anchor, as they drop block
+  bookmarks, so a paste never duplicates a target.
+- Live and static rendering wrap anchored runs in
+  `<span data-rich-bookmark-anchor="name">`; the first one also carries
+  `id="bm-name" data-rich-bookmark="name"`, so read-only internal links scroll
+  to it.
+- Interchange: HTML writes `<span id="bm-name">` around the first stretch only
+  (Rust and TypeScript byte-identical: `v6-inline-bookmark` goldens); Markdown
+  keeps a block with an anchor as HTML; a V6 importer turns `<span id>` inside
+  a block into an anchor (a name already taken stays text). DOCX writes
+  `w:bookmarkStart` / `w:bookmarkEnd` around the first stretch, and a V6
+  importer turns a range covering only part of a paragraph into an anchor
+  (a whole-paragraph range stays a block bookmark, as before).
+- Capability: `supports_rich_inline_bookmarks()`, descriptor
+  `inlineBookmarkVersion: 1` (local and shared), JavaScript
+  `supportsInlineBookmarks()`, interchange owners' `supportsInlineBookmarks()`.
 
 ### 9. Inline editable exceptions
 
@@ -1197,6 +1225,8 @@ shared commands and fields of slices 1 and 2.
 | Slice 7 | Rust `RichTextDirection`, `supports_rich_text_direction()`, `RichLocalSession::set_text_direction`, codec `decode_rich_text_direction_command`; Wasm `textDirectionVersion()`, descriptor `textDirectionVersion: 1`, `setTextDirection`; shared `set_text_direction`, `text_direction_version()`; JavaScript `supportsTextDirection()`, `richTextDirectionRecipeV6`, `textDirectionControl`; browser policy `safeTextDirectionV1`; interchange `dir` (HTML) and `w:rtl` (DOCX) |
 | Slice 7 tests | Rust `crates/breditor-core/tests/rich_text_direction_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_text_direction.rs` (and its research mirror); vitest `text_direction_v6.test.ts` (rich-content, interchange); the `v6-text-direction` export golden; Playwright `experiments/rich-browser/text-direction-v6.spec.mjs` and `experiments/shared-browser/v6-text-direction.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 9 tests | Rust `crates/breditor-core/tests/rich_editable_ranges_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_editable_ranges.rs` (and its research mirror); vitest `editable_range_v6.test.ts` (interchange); the `v6-editable-range` and `v6-editable-range-merged` export goldens; vitest `static_editable_range.test.ts`; Playwright `experiments/rich-browser/editable-ranges-v6.spec.mjs` (Chromium, Firefox, WebKit) |
+| Slice 8 | Rust `RICH_BOOKMARK_ANCHOR_FORMAT`, `RICH_BOOKMARK_ANCHOR_NAME_PROPERTY`, `supports_rich_inline_bookmarks()`, `RichBookmarkEntry::is_inline`, `RichBookmarkIndex::entry`, `RichLocalSession::set_bookmark_anchor`, codec `decode_rich_bookmark_anchor_command`; Wasm `inlineBookmarkVersion()`, descriptor `inlineBookmarkVersion: 1`, `setBookmarkAnchor`; shared `inline_bookmark_version()`, `rename_bookmark` over anchors; JavaScript `supportsInlineBookmarks()`, `encodeBookmarkAnchorIntent`, `anchorOf`, `richBookmarkAnchorFormat` |
+| Slice 8 tests | Rust `crates/breditor-core/tests/rich_bookmark_anchors_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_bookmark_anchors.rs` (and its research mirror); vitest `inline_bookmark_v6.test.ts` (interchange), `static_inline_bookmark.test.ts` (editor); the `v6-inline-bookmark` export goldens; Playwright `experiments/rich-browser/inline-bookmarks-v6.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 3 tests | Rust `crates/breditor-core/tests/rich_skip_items_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_skip_items.rs` (and its research mirror); vitest `skip_items_v6.test.ts` (interchange); the `v6-skip-items` export golden; Playwright `experiments/rich-browser/skip-items-v6.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 11 | Rust `RICH_TABLE_OF_CONTENTS_KIND`, `table_of_contents_entries`, `supports_rich_table_of_contents()`, `RichLocalSession::insert_table_of_contents` / `delete_table_of_contents`; Wasm `insertTableOfContents`, `deleteTableOfContents`, `tableOfContentsVersion()`; shared `insert_table_of_contents`, `delete_table_of_contents`, `table_of_contents_version()`; JavaScript `supportsTableOfContents()`, `tableOfContentsToolbarControls`, `tableOfContentsEntries`, `createTableOfContentsElement`; interchange `nav` (HTML), `TOC` field (DOCX) |
 | Slice 11 tests | Rust `crates/breditor-core/tests/rich_table_of_contents_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_table_of_contents.rs` (and its research mirror); vitest `table_of_contents_v6.test.ts` (interchange); the `v6-table-of-contents` export goldens; Playwright `experiments/rich-browser/table-of-contents-v6.spec.mjs` and `experiments/shared-browser/v6-table-of-contents.spec.mjs` (Chromium, Firefox, WebKit) |

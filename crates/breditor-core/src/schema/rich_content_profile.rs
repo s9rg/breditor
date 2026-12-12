@@ -176,10 +176,11 @@ pub(in crate::schema) fn compile_rich_content_profile_v6(
     schema_id: SchemaId,
     extensions: &ExtensionSet,
 ) -> Result<CompiledSchema, SchemaCompilationError> {
-    // V6 adds two native inline formats to V4's (text direction, editable range).
+    // V6 adds five native inline formats to V4's (text direction, HTML comment anchor,
+    // inline math, editable range, bookmark anchor).
     let maximum = super::MAX_BASE_TEXT_EXTENSION_INLINE_FORMATS
         - super::rich_content_profile_v4::NATIVE_INLINE_FORMATS
-        - 2;
+        - 5;
     let actual = extensions.manifests().fold(0_u32, |total, manifest| {
         total.saturating_add(u32::try_from(manifest.inline_formats().len()).unwrap_or(u32::MAX))
     });

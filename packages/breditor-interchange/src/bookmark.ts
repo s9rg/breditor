@@ -33,3 +33,31 @@ export function internalLinkFormat(name:string):Literal{return {type:linkKind,pr
 export function hasInternalLink(nodes:readonly Node[]):boolean{
  return nodes.some(node=>node.kind==="text"?node.formats.some(format=>internalLinkOf(format)!==undefined):hasInternalLink(node.children));
 }
+
+/** Rich V6 inline bookmark anchor (Rust `bookmark.rs`, slice 8): `<span id="bm-name">` around its first stretch. */
+export const bookmarkAnchorFormat="breditor/bookmark-anchor";
+export const bookmarkAnchorNameProperty="breditor/name";
+export function bookmarkAnchorLiteral(name:string):Literal{return {type:bookmarkAnchorFormat,properties:{[bookmarkAnchorNameProperty]:name}};}
+/** Whether any text run below these nodes carries an inline bookmark anchor. */
+export function hasBookmarkAnchor(nodes:readonly Node[]):boolean{
+ return nodes.some(node=>node.kind==="text"?node.formats.some(format=>format.type===bookmarkAnchorFormat):hasBookmarkAnchor(node.children));
+}
+export type AnchorUnit={kind:"nodes";nodes:Node[]}|{kind:"anchor";name:string;runs:Node[]};
+/** Consecutive runs carrying one anchor name are one unit (the anchor literal removed); Rust `anchor_units`. */
+export function anchorUnits(nodes:readonly Node[]):AnchorUnit[]{
+ const units:AnchorUnit[]=[];
+ for(const node of nodes){
+  const literal=node.kind==="text"?node.formats.find(format=>format.type===bookmarkAnchorFormat):undefined;
+  const last=units.at(-1);
+  if(literal&&node.kind==="text"){
+   const name=String(literal.properties[bookmarkAnchorNameProperty]??""),run:Node={...node,formats:node.formats.filter(format=>format!==literal)};
+   if(last?.kind==="anchor"&&last.name===name)last.runs.push(run);else units.push({kind:"anchor",name,runs:[run]});
+  }else if(last?.kind==="nodes")last.nodes.push(node);else units.push({kind:"nodes",nodes:[node]});
+ }
+ return units;
+}
+/** The admitted inline anchor name a run's formats carry, if any. */
+export function anchorNameOf(formats:readonly Literal[]):string|undefined{
+ const name=formats.find(format=>format.type===bookmarkAnchorFormat)?.properties[bookmarkAnchorNameProperty];
+ return isBookmarkName(name)?name:undefined;
+}

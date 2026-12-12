@@ -67,6 +67,7 @@ impl ValidationState<'_> {
         }
         self.validate_rich_details(element, path);
         self.validate_rich_bookmark(element, path);
+        self.validate_rich_bookmark_anchors(element, path);
         self.validate_rich_html_comment(element, path);
         self.validate_rich_atoms(element, path);
         if kind != "breditor/document"
@@ -207,7 +208,60 @@ impl ValidationState<'_> {
         if let Err(reason) = bookmark::validate(element) {
             self.rich_issue(ValidationCode::RichContentContract, path, reason);
         } else if let Some(name) = bookmark::name_of(element) {
+            if self.content_ids.contains_key(&("bookmark-anchor", Arc::from(name))) {
+                self.rich_issue(
+                    ValidationCode::DuplicateContentId,
+                    path,
+                    "a bookmark name is already an inline anchor",
+                );
+            }
             self.retain_rich_identity("bookmark", name, path);
+        }
+    }
+
+    /// V6 inline bookmark anchors: a name may mark several stretches, but is never also a
+    /// block bookmark name.
+    fn validate_rich_bookmark_anchors(&mut self, element: &ElementNode, path: &NodePathCursor) {
+        use crate::rich_content::bookmark;
+        if !self.schema.supports_rich_inline_bookmarks() {
+            return;
+        }
+        for name in bookmark::block_anchors(element) {
+            if self.content_ids.contains_key(&("bookmark", Arc::from(name))) {
+                self.rich_issue(
+                    ValidationCode::DuplicateContentId,
+                    path,
+                    "an inline anchor name is already a block bookmark",
+                );
+            }
+            self.content_ids
+                .entry(("bookmark-anchor", Arc::from(name)))
+                .or_insert_with(|| path.snapshot());
+        }
+    }
+
+    /// V6: an inline anchor name follows the bookmark-name grammar.
+    pub(super) fn validate_rich_bookmark_anchor(
+        &mut self,
+        format: &Format,
+        path: &NodePathCursor,
+        index: usize,
+    ) {
+        use crate::rich_content::bookmark;
+        if !self.schema.supports_rich_inline_bookmarks() {
+            return;
+        }
+        if let Err(reason) = bookmark::validate_anchor(format) {
+            let name =
+                QualifiedName::from_known_static(bookmark::RICH_BOOKMARK_ANCHOR_NAME_PROPERTY);
+            self.format_property_issue(
+                ValidationCode::RichContentContract,
+                path,
+                index,
+                &name,
+                ValidationDetail::None,
+                reason.to_owned(),
+            );
         }
     }
 

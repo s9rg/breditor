@@ -489,6 +489,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  /** Whether the native owner is rich V6 with mention kinds and stored prefixes (mention feeds are then prefixed). */
  supportsMentionKinds():boolean{this.#live();return this.#options.core.supportsMentionKinds?.()===true;}
  /** Rich V6 inline editable exceptions (`breditor/editable-range`, policy `ranges`). */
+ /** Rich V6 inline bookmarks (`breditor/bookmark-anchor`, `setBookmarkAnchor`). */
+ supportsInlineBookmarks():boolean{this.#live();return this.#options.core.supportsInlineBookmarks?.()===true;}
  supportsEditableRanges():boolean{this.#live();return this.#options.core.supportsEditableRanges?.()===true;}
  /** Rich V6 skip-level list items (`indentListItems` with `skipItem`). */
  supportsSkipItems():boolean{this.#live();return this.#options.core.supportsSkipItems?.()===true;}
