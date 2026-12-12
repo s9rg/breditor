@@ -266,6 +266,8 @@ test(mixedFourPeerTest, async ({page,browser,browserName,request},testInfo) => {
 });
 
 async function qualifyFourPeerRecovery(page,peerBrowsers,browserName,request,testInfo) {
+ // The cold-start budget below must fit inside the test, not consume its later phases.
+ testInfo.setTimeout(testInfo.timeout+coldPeerStartupMs);
  const contexts=[];
  const {bytes:image,metadata:imageMetadata}=relayRasterWorkload();
  expect(imageMetadata.encodedBytes).toBeGreaterThan(9*1024*1024);
@@ -438,8 +440,8 @@ async function qualifyFourPeerRecovery(page,peerBrowsers,browserName,request,tes
   let closeTimer;
   const closeOutcome=await Promise.race([closing,new Promise(resolve=>{closeTimer=setTimeout(resolve,closeBudgetMs,"stalled");})]).finally(()=>clearTimeout(closeTimer));
   if(closeOutcome==="stalled"){
-   const stalled=await Promise.all(pages.map((client,index)=>client.evaluate(()=>({stages:window.closeStages,errors:window.sharedV2Network.errors,sync:Object.values(window.sharedV2Network.peers).map(peer=>peer.sync.state().status)})).then(state=>({peer:fourPeerAccounts[index],...state}),error=>({peer:fourPeerAccounts[index],error:String(error)}))));
    closing.catch(()=>{});
+   const stalled=await Promise.all(pages.map((client,index)=>client.evaluate(()=>({stages:window.closeStages,errors:window.sharedV2Network.errors,sync:Object.values(window.sharedV2Network.peers).map(peer=>peer.sync.state().status)})).then(state=>({peer:fourPeerAccounts[index],...state}),error=>({peer:fourPeerAccounts[index],error:String(error)}))));
    throw Error(`Four-peer close stalled: ${JSON.stringify(stalled)}`);
   }
 
