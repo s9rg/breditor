@@ -2,8 +2,8 @@ import {describe,it,expect} from "vitest";
 import {readFileSync} from "node:fs";
 import {createRichInterchange,type InterchangeOwner} from "../src/index.js";
 import {rootOf} from "./docx_import_support.js";
-import {exportDocx} from "../src/docx.js";
-import {exportOdt} from "../src/odt.js";
+import {exportDocx,exportDocxWithImages} from "../src/docx.js";
+import {exportOdt,exportOdtWithImages} from "../src/odt.js";
 import {exportEpub} from "../src/epub.js";
 import {unzip} from "./docx_support.js";
 
@@ -116,5 +116,32 @@ describe("rich V6 whiteboards: DOCX, ODT and EPUB",()=>{
   const chapter=part(epub.value,"EPUB/chapter-1.xhtml");
   expect(chapter).toContain('<figure data-breditor-whiteboard="" data-board-height="480"><svg xmlns="http://www.w3.org/2000/svg"');
   expect(chapter).toContain("<figcaption>Plan &amp; &lt;goals&gt;</figcaption>");
+ });
+ it("places the host's raster of the board SVG above the list through exportWhiteboardImage",async ()=>{
+  // A 1×1 GIF: the writers sniff PNG, JPEG and GIF.
+  const gif=new Uint8Array([0x47,0x49,0x46,0x38,0x39,0x61,1,0,1,0,0,0,0,0x2c,0,0,0,0,1,0,1,0,0,2,2,0x44,1,0,0x3b]);
+  const seen:string[]=[];
+  const word=exportDocx(source,{exportWhiteboardImage:svg=>{seen.push(svg);return gif;}});if(!word.ok)throw Error(word.error);
+  expect(seen).toHaveLength(1);expect(seen[0]!.startsWith('<svg xmlns="http://www.w3.org/2000/svg"')).toBe(true);
+  const files=unzip(word.value).map(f=>f.name);
+  expect(files).toContain("word/media/image1.gif");
+  const xml=part(word.value,"word/document.xml");
+  expect(xml.indexOf("<w:drawing>")).toBeGreaterThan(-1);
+  expect(xml.indexOf("<w:drawing>")).toBeLessThan(xml.indexOf("Sticky note"));
+  expect(xml).toContain('descr="Plan &amp; &lt;goals&gt;"');
+  expect(word.losses.map(l=>l.code)).not.toContain("image-reference");
+  const odf=exportOdt(source,{exportWhiteboardImage:()=>gif});if(!odf.ok)throw Error(odf.error);
+  expect(unzip(odf.value).some(f=>f.name.startsWith("Pictures/"))).toBe(true);
+  // Text only when the host declines; a throwing host fails with asset-policy.
+  const declined=exportDocx(source,{exportWhiteboardImage:()=>undefined});
+  expect(declined.ok&&unzip(declined.value).some(f=>f.name.startsWith("word/media/"))).toBe(false);
+  expect(declined.ok&&declined.losses.map(l=>l.code)).not.toContain("image-reference");
+  const thrown=exportOdt(source,{exportWhiteboardImage:()=>{throw Error("no");}});
+  expect(!thrown.ok&&thrown.error).toBe("asset-policy");
+  // The asynchronous paths resolve the loader once per board before writing.
+  const later=await exportDocxWithImages(source,{exportWhiteboardImage:async()=>gif.buffer.slice(0)});
+  expect(later.ok&&unzip(later.value).map(f=>f.name)).toContain("word/media/image1.gif");
+  const laterOdt=await exportOdtWithImages(source,{exportWhiteboardImage:async()=>gif});
+  expect(laterOdt.ok&&unzip(laterOdt.value).some(f=>f.name.startsWith("Pictures/"))).toBe(true);
  });
 });

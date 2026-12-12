@@ -37,6 +37,8 @@ interface Ctx {readonly quote:number;readonly level:number;readonly bulletOffset
 const rootCtx:Ctx={quote:0,level:-1,bulletOffset:0};
 export interface OdtConvertOptions {
   readonly image:((binding:DocxImageBinding)=>Uint8Array|undefined)|undefined;
+  /** V6 slice 21: the host rasterizer for a board's SVG (`exportWhiteboardImage`). */
+  readonly whiteboardImage?:((svg:string)=>Uint8Array|undefined)|undefined;
   /** Usable text width in inches (page width minus margins); wider images are scaled down. */
   readonly contentWidthInches:number;
 }
@@ -224,6 +226,9 @@ export class OdtWriter {
         return this.#paragraph(node,"Standard",this.#text(typeof fallback==="string"?fallback:"",{space:false}),ctx,{breakBefore});}
       // V6 slice 21: ODF gets no drawing: the title as a caption, then the object texts as a list.
       case "breditor/whiteboard":{this.losses.add("whiteboard-drawing");const fallback=whiteboardFallback(node);
+        const hook=this.options.whiteboardImage;let bytes:Uint8Array|undefined;
+        if(hook){try{bytes=hook(fallback.svg);}catch{fail("asset-policy");}}
+        if(bytes!==undefined)return first(this.#image(fallback.picture as JsonElement,ctx,depth,()=>bytes))+this.#paragraph(fallback.caption as JsonElement,"Caption",this.inline(fallback.caption.children as JsonNode[]),ctx)+(fallback.list?this.blocks([fallback.list as JsonElement],ctx,depth+1):"");
         return this.#paragraph(fallback.caption as JsonElement,"Caption",this.inline(fallback.caption.children as JsonNode[]),ctx,{breakBefore})+(fallback.list?this.blocks([fallback.list as JsonElement],ctx,depth+1):"");}
       case "breditor/bullet-list":case "breditor/ordered-list":case "breditor/task-list":return first(this.#list(node,ctx,depth));
       case "breditor/image":return first(this.#image(node,ctx,depth));
@@ -286,9 +291,9 @@ export class OdtWriter {
     }
     return this.#emit(`<text:list${style?` text:style-name="${style}"`:""}>${out}</text:list>`);
   }
-  #picture(binding:DocxImageBinding):Picture|null {
+  #picture(binding:DocxImageBinding,load:()=>unknown=()=>this.options.image?.(Object.freeze({...binding}))):Picture|null {
     const key=`${binding.asset}\u0000${binding.generation}`,known=this.#images.get(key);if(known!==undefined){if(!known)this.losses.add("image-reference");return known;}
-    let bytes:unknown;try{bytes=this.options.image?.(Object.freeze({...binding}));}catch{fail("asset-policy");}
+    let bytes:unknown;try{bytes=load();}catch{fail("asset-policy");}
     if(bytes===undefined){this.#images.set(key,null);this.losses.add("image-reference");return null;}
     if(!(bytes instanceof Uint8Array))fail("asset-policy");
     if(bytes.length>odtLimits.imageBytes||(this.#imageBytes+=bytes.length)>odtLimits.totalImageBytes||this.pictures.length>=odtLimits.images)fail("resource-limit");
@@ -297,14 +302,14 @@ export class OdtWriter {
     const picture={name:`Pictures/image${this.pictures.length+1}.${image.extension}`,data:new Uint8Array(bytes),image};
     this.pictures.push(picture);this.#images.set(key,picture);return picture;
   }
-  #image(node:JsonElement,ctx:Ctx,depth:number):string {
+  #image(node:JsonElement,ctx:Ctx,depth:number,load?:()=>unknown):string {
     const asset=prop(node,"asset-id"),generation=prop(node,"asset-generation"),alt=prop(node,"alt-text")??"",decorative=prop(node,"decorative")===true;
     if(typeof asset!=="string"||typeof generation!=="string"||typeof alt!=="string")fail("invalid-source");
     const href=prop(node,"image-href");let link:string|null=null;
     if(href!==undefined){if(isEmittableImageLinkHrefV1(href))link=href;else this.losses.add("unsafe-link");}
     const newWindow=prop(node,"image-link-new-window")===true;
     const anchor=(xml:string)=>link?`<draw:a xlink:type="simple" xlink:href="${escAttr(link)}"${newWindow?' office:target-frame-name="_blank" xlink:show="new"':""}>${xml}</draw:a>`:xml;
-    const picture=this.#picture({asset,generation});
+    const picture=this.#picture({asset,generation},load);
     let content:string;
     if(picture){
       let width=prop(node,"width"),height=prop(node,"height");

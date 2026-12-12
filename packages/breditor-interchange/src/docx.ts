@@ -4,6 +4,7 @@
  * network or storage access, and never loads unless a host imports it. See docs/DOCUMENT_CONVERSION.md.
  */
 import {ConversionFailure} from "./budget.js";
+import {loadWhiteboardImages,type WhiteboardImageHook,type WhiteboardImageLoader} from "./whiteboard_fallback.js";
 import {isCanonicalLanguageTagV1} from "./language_tag.js";
 import {collectImageBindings,documentRoot,docxLimits,DocxWriter,esc,LossLedger,type DocxImageBinding,type DocxLoss,type JsonElement} from "./docx/convert.js";
 import {rootIdPattern,rootSetInterchangeLimits} from "./root_set_limits.js";
@@ -13,6 +14,7 @@ import {zipStore,type ZipEntry} from "./docx/zip.js";
 import {ContentsCollector,docxContentsLimits,resolveContents,type DocxContentsOptions,type ResolvedContents} from "./docx/contents.js";
 export type {DocxImageBinding,DocxLoss,DocxLossCode} from "./docx/convert.js";
 export type {DocxContentsOptions} from "./docx/contents.js";
+export type {WhiteboardImageHook,WhiteboardImageLoader} from "./whiteboard_fallback.js";
 export {docxLimits,docxContentType,docxContentsLimits};
 /** Contract revision of the DOCX writer's fidelity map (independent of interchange HTML/Markdown). */
 export const docxContractV1=Object.freeze({version:1,format:"ecma-376-transitional-wordprocessingml",zip:"store-only-fixed-timestamp-v1"} as const);
@@ -23,6 +25,10 @@ export interface DocxExportOptions {
    * reports `image-reference` and keeps the alt text; PNG, JPEG and GIF are embedded, any other
    * signature reports `image-format`. The library never fetches. Throwing fails with `asset-policy`. */
   readonly image?:(binding:DocxImageBinding)=>Uint8Array|undefined;
+  /** Rich V6 slice 21: rasterize a board's SVG to PNG, JPEG or GIF bytes, placed as a picture above its text list
+   * (Office SVG needs a raster fallback and Breditor ships no rasterizer). `undefined` keeps the text only;
+   * throwing fails with `asset-policy`. */
+  readonly exportWhiteboardImage?:WhiteboardImageHook;
   /** Optional `dc:title` (at most 1,024 characters). */
   readonly title?:string;
   /** Canonical BCP 47 tag for the document default language (`w:lang` in docDefaults). */
@@ -34,7 +40,9 @@ export interface DocxExportOptions {
    * fails with `invalid-source`. Omitted or `false` keeps the original output byte for byte. */
   readonly contents?:boolean|DocxContentsOptions;
 }
-export interface DocxAsyncExportOptions extends Omit<DocxExportOptions,"image"> {
+export interface DocxAsyncExportOptions extends Omit<DocxExportOptions,"image"|"exportWhiteboardImage"> {
+  /** {@link DocxExportOptions.exportWhiteboardImage}, which may also be asynchronous; called once per distinct board. */
+  readonly exportWhiteboardImage?:WhiteboardImageLoader;
   /** Called once per distinct binding, in document order. Returned bytes are copied before the next lookup. */
   readonly loadImage?:(binding:DocxImageBinding)=>Promise<Uint8Array|ArrayBuffer|Blob|undefined>|Uint8Array|ArrayBuffer|Blob|undefined;
 }
@@ -102,13 +110,14 @@ function writePackage(options:DocxExportOptions,read:()=>{roots:readonly JsonEle
   try{
     const title=options.title,language=options.language,pageSize=options.pageSize??"letter";
     const resolved=validatePageOptions(title,pageSize,options.contents),contents=resolved&&new ContentsCollector(resolved);
-    const image=options.image;
-    if(image!==undefined&&typeof image!=="function")return failure(new ConversionFailure("asset-policy"),ledger.list());
+    const image=options.image,board=options.exportWhiteboardImage;
+    if(image!==undefined&&typeof image!=="function"||board!==undefined&&typeof board!=="function")return failure(new ConversionFailure("asset-policy"),ledger.list());
     const source=read(),page=pageSizes[pageSize];
     // Rich V6 contents blocks list the headings through the same collector (the opt-in one when present).
     const blockContents=source.roots.some(root=>hasContentsBlock(root,0))?contents??new ContentsCollector({title:"",minLevel:1,maxLevel:6,updateFields:false}):undefined;
     const writer=new DocxWriter({
       image:image===undefined?undefined:binding=>Reflect.apply(image,options,[binding]),
+      whiteboardImage:board===undefined?undefined:svg=>Reflect.apply(board,options,[svg]),
       contentWidthTwips:page.width-2*pageMargin,
       listQuoteStyleId:level=>listQuoteStyle(level).id,
       contents,
@@ -145,7 +154,9 @@ export async function exportDocxWithImages(documentJson:string,options:DocxAsync
   try{validatePageOptions(rest.title,rest.pageSize??"letter",rest.contents);}catch(error){return failure(error,Object.freeze([]));}
   const bindings=docxImageBindings(documentJson);if(!bindings.ok)return bindings;
   const loaded=await loadImages(bindings.value,loadImage,options);if(!(loaded instanceof Map))return loaded;
-  return exportDocx(documentJson,{...rest,image:binding=>loaded.get(`${binding.asset}\u0000${binding.generation}`)});
+  const {exportWhiteboardImage:boards,...plain}=rest;let board:WhiteboardImageHook|undefined;
+  if(boards!==undefined){try{board=await loadWhiteboardImages(documentRoot(documentJson),boards,options,docxLimits);}catch(error){return failure(error,Object.freeze([]));}}
+  return exportDocx(documentJson,{...plain,...(board?{exportWhiteboardImage:board}:{}),image:binding=>loaded.get(`${binding.asset}\u0000${binding.generation}`)});
 }
 /** {@link exportRootSetDocx} with an asynchronous image loader, called once per distinct binding across the set. */
 export async function exportRootSetDocxWithImages(roots:readonly DocxRootSetRoot[],options:Omit<DocxRootSetOptions,"image">&Pick<DocxAsyncExportOptions,"loadImage">={}):Promise<DocxResult<Uint8Array>> {
@@ -160,7 +171,13 @@ export async function exportRootSetDocxWithImages(roots:readonly DocxRootSetRoot
     for(const binding of bindings.value){const key=`${binding.asset}\u0000${binding.generation}`;if(!seen.has(key)){seen.add(key);all.push(binding);}}
   }
   const loaded=await loadImages(all,loadImage,options);if(!(loaded instanceof Map))return loaded;
-  return exportRootSetDocx(roots,{...rest,image:binding=>loaded.get(`${binding.asset}\u0000${binding.generation}`)});
+  const {exportWhiteboardImage:boards,...plain}=rest as typeof rest&{exportWhiteboardImage?:WhiteboardImageLoader};let board:WhiteboardImageHook|undefined;
+  if(boards!==undefined){
+    const hooks:WhiteboardImageHook[]=[];
+    try{for(const root of roots)hooks.push(await loadWhiteboardImages(documentRoot(root.documentJson),boards,options,docxLimits));}catch(error){return failure(error,Object.freeze([]));}
+    board=svg=>{for(const hook of hooks){const bytes=hook(svg);if(bytes!==undefined)return bytes;}return undefined;};
+  }
+  return exportRootSetDocx(roots,{...plain,...(board?{exportWhiteboardImage:board}:{}),image:binding=>loaded.get(`${binding.asset}\u0000${binding.generation}`)});
 }
 async function loadImages(bindings:readonly DocxImageBinding[],loadImage:DocxAsyncExportOptions["loadImage"],options:unknown):Promise<Map<string,Uint8Array|undefined>|DocxResult<never>> {
   const loaded=new Map<string,Uint8Array|undefined>();

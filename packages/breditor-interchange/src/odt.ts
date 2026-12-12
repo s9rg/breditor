@@ -4,6 +4,7 @@
  * and never loads unless a host imports it. See docs/DOCUMENT_CONVERSION.md#odt-export.
  */
 import {ConversionFailure} from "./budget.js";
+import {loadWhiteboardImages,type WhiteboardImageHook,type WhiteboardImageLoader} from "./whiteboard_fallback.js";
 import {isCanonicalLanguageTagV1} from "./language_tag.js";
 import {collectImageBindings,documentRoot,esc,type DocxImageBinding,type DocxLoss,type DocxLossCode} from "./docx/convert.js";
 import {zipStore,type ZipEntry} from "./docx/zip.js";
@@ -22,6 +23,8 @@ export interface OdtExportOptions {
    * `image-reference` and keeps the alt text; PNG, JPEG and GIF are embedded under `Pictures/`, any other
    * signature reports `image-format`. The library never fetches. Throwing fails with `asset-policy`. */
   readonly image?:(binding:OdtImageBinding)=>Uint8Array|undefined;
+  /** Rich V6 slice 21: rasterize a board's SVG (see `DocxExportOptions.exportWhiteboardImage`). */
+  readonly exportWhiteboardImage?:WhiteboardImageHook;
   /** Optional `dc:title` (at most 1,024 characters). */
   readonly title?:string;
   /** Canonical BCP 47 tag for the document default language. */
@@ -29,7 +32,9 @@ export interface OdtExportOptions {
   /** Page geometry with 1-inch margins; default `letter`. */
   readonly pageSize?:"letter"|"a4";
 }
-export interface OdtAsyncExportOptions extends Omit<OdtExportOptions,"image"> {
+export interface OdtAsyncExportOptions extends Omit<OdtExportOptions,"image"|"exportWhiteboardImage"> {
+  /** {@link OdtExportOptions.exportWhiteboardImage}, which may also be asynchronous; called once per distinct board. */
+  readonly exportWhiteboardImage?:WhiteboardImageLoader;
   /** Called once per distinct binding, in document order. Returned bytes are copied before the next lookup. */
   readonly loadImage?:(binding:OdtImageBinding)=>Promise<Uint8Array|ArrayBuffer|Blob|undefined>|Uint8Array|ArrayBuffer|Blob|undefined;
 }
@@ -59,10 +64,10 @@ export function exportOdt(documentJson:string,options:OdtExportOptions={}):OdtRe
   try{
     const title=options.title,language=options.language,pageSize=options.pageSize??"letter";
     validate(title,pageSize);
-    const image=options.image;
-    if(image!==undefined&&typeof image!=="function")return failure(new ConversionFailure("asset-policy"),[]);
+    const image=options.image,board=options.exportWhiteboardImage;
+    if(image!==undefined&&typeof image!=="function"||board!==undefined&&typeof board!=="function")return failure(new ConversionFailure("asset-policy"),[]);
     const root=documentRoot(documentJson),page=pageSizes[pageSize];
-    writer=new OdtWriter({image:image===undefined?undefined:binding=>Reflect.apply(image,options,[binding]),contentWidthInches:page.width-2*pageMarginInches});
+    writer=new OdtWriter({image:image===undefined?undefined:binding=>Reflect.apply(image,options,[binding]),whiteboardImage:board===undefined?undefined:svg=>Reflect.apply(board,options,[svg]),contentWidthInches:page.width-2*pageMarginInches});
     let lang:string|undefined;
     if(language!==undefined){if(isCanonicalLanguageTagV1(language))lang=language;else writer.losses.add("unsupported-attribute");}
     const body=writer.body(root);
@@ -103,5 +108,7 @@ export async function exportOdtWithImages(documentJson:string,options:OdtAsyncEx
       }catch{return failure(new ConversionFailure("asset-policy"),[]);}
     }
   }
-  return exportOdt(documentJson,{...rest,image:binding=>loaded.get(`${binding.asset}\u0000${binding.generation}`)});
+  const {exportWhiteboardImage:boards,...plain}=rest;let board:WhiteboardImageHook|undefined;
+  if(boards!==undefined){try{board=await loadWhiteboardImages(documentRoot(documentJson),boards,options,odtLimits);}catch(error){return failure(error,[]);}}
+  return exportOdt(documentJson,{...plain,...(board?{exportWhiteboardImage:board}:{}),image:binding=>loaded.get(`${binding.asset}\u0000${binding.generation}`)});
 }

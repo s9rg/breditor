@@ -1462,7 +1462,8 @@ Built by the ui-sdk session; this section comes first, as its own PR.
   - EPUB: the inline SVG, with no loss.
   - DOCX and ODT: the title as a caption, then the object texts as a list
     in reading order, with `whiteboard-drawing`. A host can pass an
-    `exportWhiteboardImage(svg)` hook that returns a PNG, which is then
+    `exportWhiteboardImage(svg)` hook that returns PNG, JPEG or GIF bytes
+    (or, in the `…WithImages` exports, a promise of them), which is then
     placed as a picture above the list (Office SVG needs a PNG fallback,
     and Breditor ships no rasterizer).
   - The board never imports from DOCX or ODT.

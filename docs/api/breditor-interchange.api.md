@@ -74,6 +74,8 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - DocxResult
 - DocxRootSetOptions
 - DocxRootSetRoot
+- WhiteboardImageHook
+- WhiteboardImageLoader
 - docxContentType
 - docxContentsLimits
 - docxContractV1
@@ -170,7 +172,8 @@ interface ClipboardTransfer {
 ### DocxAsyncExportOptions
 
 ```ts
-interface DocxAsyncExportOptions extends Omit<DocxExportOptions, "image"> {
+interface DocxAsyncExportOptions extends Omit<DocxExportOptions, "image" | "exportWhiteboardImage"> {
+    readonly exportWhiteboardImage?: WhiteboardImageLoader;
     readonly loadImage?: (binding: DocxImageBinding) => Promise<Uint8Array | ArrayBuffer | Blob | undefined> | Uint8Array | ArrayBuffer | Blob | undefined;
 }
 ```
@@ -198,6 +201,7 @@ type DocxErrorCode = "invalid-source" | "resource-limit" | "asset-policy";
 ```ts
 interface DocxExportOptions {
     readonly image?: (binding: DocxImageBinding) => Uint8Array | undefined;
+    readonly exportWhiteboardImage?: WhiteboardImageHook;
     readonly title?: string;
     readonly language?: string;
     readonly pageSize?: "letter" | "a4";
@@ -720,7 +724,8 @@ interface MediaSource {
 ### OdtAsyncExportOptions
 
 ```ts
-interface OdtAsyncExportOptions extends Omit<OdtExportOptions, "image"> {
+interface OdtAsyncExportOptions extends Omit<OdtExportOptions, "image" | "exportWhiteboardImage"> {
+    readonly exportWhiteboardImage?: WhiteboardImageLoader;
     readonly loadImage?: (binding: OdtImageBinding) => Promise<Uint8Array | ArrayBuffer | Blob | undefined> | Uint8Array | ArrayBuffer | Blob | undefined;
 }
 ```
@@ -736,6 +741,7 @@ type OdtErrorCode = "invalid-source" | "resource-limit" | "asset-policy";
 ```ts
 interface OdtExportOptions {
     readonly image?: (binding: OdtImageBinding) => Uint8Array | undefined;
+    readonly exportWhiteboardImage?: WhiteboardImageHook;
     readonly title?: string;
     readonly language?: string;
     readonly pageSize?: "letter" | "a4";
@@ -876,6 +882,18 @@ type TrackedChangePolicy = "accept" | "reject" | "refuse";
 
 ```ts
 type TruncatingLimitLossCode = "resource-limit-attributes" | "resource-limit-attribute-bytes" | "resource-limit-style-attributes" | "resource-limit-style-attribute-bytes" | "resource-limit-style-elements" | "resource-limit-stylesheet-bytes" | "resource-limit-css-rules" | "resource-limit-css-declarations" | "resource-limit-url-bytes";
+```
+
+### WhiteboardImageHook
+
+```ts
+type WhiteboardImageHook = (svg: string) => Uint8Array | undefined;
+```
+
+### WhiteboardImageLoader
+
+```ts
+type WhiteboardImageLoader = (svg: string) => Promise<Uint8Array | ArrayBuffer | Blob | undefined> | Uint8Array | ArrayBuffer | Blob | undefined;
 ```
 
 ### XmlDocumentSource
