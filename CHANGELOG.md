@@ -13,6 +13,9 @@ its durable formats and Wasm transport.
   family instead of reporting `unsupported-style`. A new producer round-trip
   check covers LibreOffice and Cocoa.
   [Font and color policy](docs/FONT_AND_COLOR_POLICY.md#producer-interchange)
+- Task lists passed a reliability qualification: 930 of 930 browser runs of the
+  task specs across Chromium, Firefox and WebKit, with no failures or flakes.
+  [Record](docs/archive/qualification/2026-12-12-task-list-reliability.json)
 - Rich V6 tables and cells can be styled with closed tokens: cell vertical
   alignment, fill (eight palette colours with light and dark values) and
   padding, and table caption position (above or below), border, background
