@@ -300,7 +300,9 @@ storage records, not a JSON shape guess. Reopening requires the same range
 option, selected `richLanguage`, and `history: 'typing-v1'` for naturally grouped
 saves. Explicit opt-in can transactionally upgrade a legacy stored journal,
 preserving its old history and Redo branch. Failed writes retain the previous
-durable value. A live original session cannot silently switch its save family.
+durable value. A live original session cannot silently switch its save family. See
+[upgrading and rolling back](../../docs/COMPATIBILITY.md#original-to-general-range-editing)
+for the exact sequence and error codes.
 
 For a first-opening general shared save, use
 `initial: {kind: 'generalCheckpoint', checkpointJson}` or

@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Upgrading an original-range shared store to `rangeEditing: "general-v1"` is
+  documented with its error codes and an exact rollback, and an installed
+  regression covers an aborted first write in rich languages 1 to 6 and all three
+  browsers. [Compatibility](docs/COMPATIBILITY.md#original-to-general-range-editing)
+- The new inline-formatting cases (Highlight, Clear formatting, native formatRemove,
+  Ctrl/Cmd+\\) pass in shared editors in Firefox and WebKit, not only Chromium.
+  [Clear inline formatting](docs/CLEAR_INLINE_FORMATTING.md)
 - General selections pass a supported-environment reliability run: 690 of 690
   repeated Select All, cross-parent list, general range and selection formatting
   runs in Chromium, Firefox and WebKit, after fixing a Chromium test race and giving
