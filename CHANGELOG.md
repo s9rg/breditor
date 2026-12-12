@@ -6,6 +6,42 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- General selections pass a supported-environment reliability run: 690 of 690
+  repeated Select All, cross-parent list, general range and selection formatting
+  runs in Chromium, Firefox and WebKit, after fixing a Chromium test race and giving
+  cold page startups an explicit budget. [Select All](docs/SELECT_ALL.md)
+- Rich V6 embeds can be aligned (start, center, end, full width) and carry a
+  host style token validated against the host's declared list
+  (`RichEmbedHost.styles`; static `embedStyles`). Only declared styles reach
+  the live or published view; another host's token falls back and is
+  reported. A new **Placement** control applies both in one Undo step, HTML
+  interchange carries them, and the native law refuses anything else.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md)
+- Typed extension options: a bootstrap V11 extension declares boolean,
+  integer or enum options with defaults, the profile overrides them in
+  `extensionOptions`, and `enabledBy` on an inline format controls whether it
+  is advertised for authoring. The `diagnoseRichProfileExtensions` manifest
+  now reports each extension's effective `options` and `authoringFormats`;
+  an invalid declaration or override is refused before any profile exists.
+  The schema fingerprint is the same for every configuration.
+  [Extension SDK](docs/EXTENSION_SDK.md#extension-options)
+- Rich V6 HTML snippet embeds can carry an inert `<button type="button">` and
+  layout styles (`style` limited to an allowlist of layout and presentation
+  properties: no `url()` or other resource functions, no `fixed`, `sticky` or
+  `absolute` positioning, no `z-index` or `transform`, bounded length). The
+  rule is identical in Rust and both TypeScript sanitizers, rendered snippets
+  are clipped to their box, and HTML export re-checks the stored snippet.
+  Styled snippets need `style-src-attr 'unsafe-inline'` to show their layout.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md)
+- HTML converters for extension marks: `createRichInterchange(owner,
+  {extensionMarks})` maps an extension inline format to `<span class>` with
+  one `data-*` attribute per typed property. Export writes the span instead of
+  the `unsupported-style` loss, and import restores the mark only when every
+  value fits the format's contract (otherwise the text stays plain with an
+  `unsupported-attribute` loss). Converters are checked against the owner's
+  inline catalog when the adapter is created; rich editors now report it
+  through `inlineCatalogJson()`.
+  [Extension SDK](docs/EXTENSION_SDK.md#html-converters-for-extension-marks)
 - History is implemented. The four-peer relay-restart flake was the harness giving
   cold-launched peer browsers 5 s to start on a loaded runner; it now has an explicit
   startup budget, records each peer's time to Ready and names a stalled close (30 of
@@ -73,6 +109,13 @@ its durable formats and Wasm transport.
   [Rich typing history](docs/RICH_TYPING_HISTORY.md#shared-replay-projection-reuse)
 - The intermittent WebKit pilot failure ("Open editor" stays disabled) is
   classified as a WebKit engine fault, not a product defect.
+- Rich V6 inline bookmarks: a bookmark can now mark a stretch of text inside a
+  paragraph (`breditor/bookmark-anchor`; local `setBookmarkAnchor`, shared and
+  local `renameBookmark` rewrite every stretch and its `#name` links in one
+  step). Internal links jump to it, copies drop it, HTML exports
+  `<span id="bm-name">` and DOCX `w:bookmarkStart`/`w:bookmarkEnd` inside the
+  paragraph, and V6 importers read both back.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md#8-inline-bookmarks)
 - Rich V6 inline math can be authored and rendered: the Inline math control
   inserts or edits a LaTeX formula inside text (local `insertInlineMath`,
   shared `insert_inline_math`, one Undo step), the host's renderer draws each

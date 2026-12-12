@@ -49,22 +49,21 @@ pub(crate) fn is_editable_range(format: &Format) -> bool {
     format.kind().as_str() == RICH_EDITABLE_RANGE_FORMAT
 }
 
-/// `nodes` with every editable-range format removed (copied fragments carry no permission).
+/// `nodes` with every editable-range format and inline bookmark anchor removed: copied
+/// fragments carry no permission and no document-unique anchor (like pasted block bookmarks).
 pub(crate) fn strip(nodes: &[NodeRef]) -> Vec<NodeRef> {
     nodes.iter().map(strip_node).collect()
 }
 
 fn strip_node(node: &NodeRef) -> NodeRef {
     if let Some(text) = node.as_text() {
-        if range_of(text.formats()).is_none() {
+        let stripped =
+            |format: &Format| is_editable_range(format) || super::bookmark::is_anchor(format);
+        if !text.formats().iter().any(stripped) {
             return node.clone();
         }
-        let formats = text
-            .formats()
-            .iter()
-            .filter(|format| !is_editable_range(format))
-            .cloned()
-            .collect::<Vec<_>>();
+        let formats =
+            text.formats().iter().filter(|format| !stripped(format)).cloned().collect::<Vec<_>>();
         return FormatSet::try_from_formats(formats)
             .ok()
             .and_then(|formats| TextNode::try_new(text.text().to_owned(), formats).ok())

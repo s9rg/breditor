@@ -1,10 +1,18 @@
 import {test,expect} from "@playwright/test";
+import {fileURLToPath} from "node:url";
+import {rolldown} from "rolldown";
 // Rich extension SDK conformance over the real Rust/Wasm V4 owner (docs/EXTENSION_SDK.md): the resolved extension
 // manifest and diagnostics, keymap admission before mount, isolated presentation decorations and the read-only
 // developer inspector. None of them publishes or changes stored content.
 const bootstrap=extensions=>JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:9,schema:{name:"example/sdk",version:4},extensions});
 const extension=(name,dependencies=[],format=`${name}-mark`)=>({id:{name,version:1},dependencies:dependencies.map(n=>({name:n,version:1})),conflicts:[],inlineFormats:[{kind:format,revision:1}],inlineFormatPropertyContracts:[],inlineFormatToggles:[],inlineFormatSets:[]});
+let interchange="";
+test.beforeAll(async()=>{
+ const value=await rolldown({input:fileURLToPath(new URL("../../packages/breditor-interchange/src/index.ts",import.meta.url)),platform:"browser",logLevel:"silent"});
+ interchange=(await value.generate({format:"esm"})).output[0].code;await value.close();
+});
 test.beforeEach(async({page})=>{
+ await page.route("**/interchange.js",route=>route.fulfill({status:200,contentType:"text/javascript; charset=utf-8",body:interchange}));
  await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
  await page.evaluate(async()=>{
   const api=await import("/rich.js");
@@ -24,9 +32,31 @@ test.beforeEach(async({page})=>{
 test("the extension manifest resolves dependencies and diagnostics name the rejected declaration",async({page})=>{
  const result=await page.evaluate(({ok,missing})=>{const {api}=window.sdk;return {ok:api.diagnoseRichProfileExtensions(window.rich.wasm,ok),missing:api.diagnoseRichProfileExtensions(window.rich.wasm,missing)};},
   {ok:bootstrap([extension("example/child",["example/base"]),extension("example/base")]),missing:bootstrap([extension("example/child",["example/base"])])});
- expect(result.ok).toEqual({ok:true,extensions:[{id:"example/base@1",dependencies:[],conflicts:[],inlineFormats:["example/base-mark"]},{id:"example/child@1",dependencies:["example/base@1"],conflicts:[],inlineFormats:["example/child-mark"]}]});
+ expect(result.ok).toEqual({ok:true,extensions:[{id:"example/base@1",dependencies:[],conflicts:[],inlineFormats:["example/base-mark"],options:{},authoringFormats:["example/base-mark"]},{id:"example/child@1",dependencies:["example/base@1"],conflicts:[],inlineFormats:["example/child-mark"],options:{},authoringFormats:["example/child-mark"]}]});
  expect(result.missing).toMatchObject({ok:false,code:"breditor_wasm.profile_compilation",declaration:0});
  expect(result.missing.message).toContain("example/child@1");expect(result.missing.message).toContain("example/base@1");
+});
+
+test("an option override changes only the advertised configuration and an invalid one fails before any profile",async({page})=>{
+ const result=await page.evaluate(()=>{const {api}=window.sdk;
+  const levels={id:{name:"example/levels",version:1},dependencies:[{name:"example/base",version:1}],conflicts:[],
+   inlineFormats:[{kind:"example/level-mark",revision:1,enabledBy:"example/editable"},{kind:"example/flag-mark",revision:1}],
+   inlineFormatPropertyContracts:[],inlineFormatToggles:[],inlineFormatSets:[],
+   options:[{name:"example/editable",valueType:{kind:"boolean"},default:true},{name:"example/style",valueType:{kind:"enum",values:["plain","badge"]},default:"plain"}]};
+  const base={id:{name:"example/base",version:1},dependencies:[],conflicts:[],inlineFormats:[{kind:"example/base-mark",revision:1}],inlineFormatPropertyContracts:[],inlineFormatToggles:[],inlineFormatSets:[]};
+  const v11=extensionOptions=>JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:11,schema:{name:"example/options",version:1},extensions:[levels,base],...(extensionOptions?{extensionOptions}:{})});
+  const override=v11([{extension:{name:"example/levels",version:1},values:[{name:"example/editable",value:false},{name:"example/style",value:"badge"}]}]);
+  const invalid=v11([{extension:{name:"example/levels",version:1},values:[{name:"example/style",value:"loud"}]}]);
+  const entry=json=>api.diagnoseRichProfileExtensions(window.rich.wasm,json).extensions.find(extension=>extension.id==="example/levels@1");
+  const fingerprint=json=>{const profile=api.compileStandardRichProfileV6(window.rich.wasm,json);const value=profile.descriptor().schemaFingerprint;profile.dispose();return value;};
+  let compiled=true;try{api.compileStandardRichProfileV6(window.rich.wasm,invalid).dispose();}catch{compiled=false;}
+  return {defaults:entry(v11()),override:entry(override),sameGrammar:fingerprint(v11())===fingerprint(override),invalid:api.diagnoseRichProfileExtensions(window.rich.wasm,invalid),compiled};
+ });
+ expect(result.defaults).toMatchObject({dependencies:["example/base@1"],options:{"example/editable":true,"example/style":"plain"},authoringFormats:["example/level-mark","example/flag-mark"]});
+ expect(result.override).toMatchObject({options:{"example/editable":false,"example/style":"badge"},authoringFormats:["example/flag-mark"]});
+ expect(result.sameGrammar).toBe(true);
+ expect(result.invalid).toMatchObject({ok:false,declaration:0});expect(result.invalid.message).toContain("example/style");
+ expect(result.compiled).toBe(false);
 });
 
 test("duplicate control chords are refused before the editor mounts anything",async({page})=>{
@@ -73,4 +103,38 @@ test("the inspector projects revision, selection, rendered text and command stat
  expect(await page.evaluate(()=>window.updates.length)).toBe(count);
  expect(await page.evaluate(r=>window.sdk.core.view().revision!==r,revision)).toBe(true);
  expect(await page.evaluate(()=>window.errors)).toEqual([]);
+});
+
+test("a declared HTML converter carries a typed extension mark through export and native import",async({page})=>{
+ const result=await page.evaluate(async()=>{
+  const {api}=window.sdk,{createRichInterchange}=await import("/interchange.js");
+  const level={id:{name:"example/levels",version:1},dependencies:[],conflicts:[],inlineFormats:[{kind:"example/level",revision:1}],
+   inlineFormatPropertyContracts:[{formatKind:"example/level",properties:[
+    {name:"example/level",presence:"required",valueType:{kind:"integer",minimum:1,maximum:3}},
+    {name:"example/note",presence:"optional",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:16}}]}],
+   inlineFormatToggles:[],inlineFormatSets:[]};
+  const profile=api.compileStandardRichProfileV4(window.rich.wasm,JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:9,schema:{name:"example/sdk-marks",version:4},extensions:[level]}));
+  const binding=profile.descriptor(),mark={type:"example/level",properties:{"example/level":2,"example/note":"<b>&"}};
+  const root={kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children:[{kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":"p"},children:[{kind:"text",text:"Plain ",formats:[]},{kind:"text",text:"levelled",formats:[mark]}]}]};
+  const canonical=value=>Array.isArray(value)?value.map(canonical):value!==null&&typeof value==="object"?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
+  const core=profile.createEditor(JSON.stringify({format:"breditor/document",formatVersion:2,schema:binding.schema,schemaFingerprint:binding.schemaFingerprint,root:canonical(root)}));
+  const converters=[{format:"example/level",className:"x-level",attributes:{"example/level":"data-level","example/note":"data-note"}}];
+  const interchange=createRichInterchange(core,{extensionMarks:converters}),plain=createRichInterchange(core);
+  const source=core.admitClipboardRoot("flow",JSON.stringify(canonical({...root,properties:{"breditor/document-id":"breditor-clipboard"}}))).structuredJson;
+  const html=interchange.exportHtml(source),without=plain.exportHtml(source);
+  // Import goes through the owner's native clipboard admission: a converted run must be admitted.
+  const back=interchange.importHtml(html.ok?html.value:""),runs=back.ok?JSON.parse(back.value.structuredJson).document.root.children[0].children:null;
+  const outside=interchange.importHtml('<p><span class="x-level" data-level="9">high</span></p>');
+  let refused="";try{createRichInterchange(core,{extensionMarks:[{format:"example/missing",className:"x"}]});}catch(error){refused=String(error.message);}
+  const out={html:html.ok?html.value:html.error,htmlLosses:html.losses,without:without.ok?without.losses:without.error,runs,backLosses:back.losses,
+   outside:outside.ok?[JSON.parse(outside.value.structuredJson).document.root.children[0].children,outside.losses]:outside.error,refused};
+  core.dispose();profile.dispose();return out;
+ });
+ expect(result.html).toContain('<span class="x-level" data-level="2" data-note="&lt;b&gt;&amp;">levelled</span>');
+ expect(result.htmlLosses).toEqual([]);
+ expect(result.without).toEqual([{code:"unsupported-style",count:1,effect:"loss"}]);
+ expect(result.runs).toEqual([{kind:"text",text:"Plain ",formats:[]},{kind:"text",text:"levelled",formats:[{type:"example/level",properties:{"example/level":2,"example/note":"<b>&"}}]}]);
+ expect(result.backLosses).toEqual([]);
+ expect(result.outside).toEqual([[{kind:"text",text:"high",formats:[]}],[{code:"unsupported-attribute",count:1,effect:"loss"}]]);
+ expect(result.refused).toContain("not in the owner's inline catalog");
 });

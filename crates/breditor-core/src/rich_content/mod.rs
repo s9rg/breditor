@@ -93,8 +93,9 @@ pub use block_layout::{
 pub use block_layout_patch::{RichBlockLayoutPatch, RichLayoutChange};
 pub use block_layout_state::{RichBlockLayoutState, RichLayoutFieldState, inspect_block_layout};
 pub use bookmark::{
-    RICH_BOOKMARK_NAME_MAX_BYTES, RICH_INTERNAL_LINK_PREFIX, RichBookmarkEntry, RichBookmarkError,
-    RichBookmarkIndex, RichBookmarkName, RichInternalLink, internal_link_name,
+    RICH_BOOKMARK_ANCHOR_FORMAT, RICH_BOOKMARK_ANCHOR_NAME_PROPERTY, RICH_BOOKMARK_NAME_MAX_BYTES,
+    RICH_INTERNAL_LINK_PREFIX, RichBookmarkEntry, RichBookmarkError, RichBookmarkIndex,
+    RichBookmarkName, RichInternalLink, internal_link_name,
     is_valid_name as is_valid_bookmark_name,
 };
 pub use case_change::{
@@ -130,11 +131,13 @@ pub use editable_range::{
     RICH_EDITABLE_RANGE_FORMAT, RICH_EDITABLE_RANGE_ID_MAX_BYTES, RICH_EDITABLE_RANGE_ID_PROPERTY,
 };
 pub use embed::{
-    RICH_EMBED_KIND, RICH_EMBED_MATH_BYTES, RICH_EMBED_MAX_START, RICH_EMBED_SOURCE_BYTES,
-    RICH_EMBED_TITLE_BYTES, RICH_EMBED_URL_BYTES, RichEmbedError, RichEmbedFields, RichEmbedKind,
+    RICH_EMBED_ALIGNMENTS, RICH_EMBED_KIND, RICH_EMBED_MATH_BYTES, RICH_EMBED_MAX_START,
+    RICH_EMBED_SOURCE_BYTES, RICH_EMBED_STYLE_TOKEN_BYTES, RICH_EMBED_TITLE_BYTES,
+    RICH_EMBED_URL_BYTES, RichEmbedError, RichEmbedFields, RichEmbedKind,
     html_snippet as rich_embed_html_snippet, iframe_url_admitted as rich_embed_iframe_url_admitted,
     provider_id_admitted as rich_embed_provider_id_admitted,
     provider_url as rich_embed_provider_url,
+    style_token_admitted as rich_embed_style_token_admitted,
 };
 pub use export::{
     ImageUrls as RichExportImageUrls, RICH_EXPORT_HTML_CONTRACT, RICH_EXPORT_MARKDOWN_CONTRACT,
@@ -168,8 +171,11 @@ pub use html_comment_anchor::{
     RichHtmlCommentPlacement,
 };
 pub use html_policy::{
-    RICH_EMBED_HTML_POLICY, RichHtmlPolicy, admitted as rich_html_admitted,
-    embed_attribute_admitted as rich_embed_html_attribute_admitted,
+    EMBED_STYLE_MAX_BYTES as RICH_EMBED_STYLE_MAX_BYTES,
+    EMBED_STYLE_MAX_DECLARATIONS as RICH_EMBED_STYLE_MAX_DECLARATIONS,
+    EMBED_STYLE_PROPERTIES as RICH_EMBED_STYLE_PROPERTIES, RICH_EMBED_HTML_POLICY, RichHtmlPolicy,
+    admitted as rich_html_admitted, embed_attribute_admitted as rich_embed_html_attribute_admitted,
+    embed_style_admitted as rich_embed_style_admitted,
 };
 pub use image_draft::ImageDraft;
 pub use image_link::{

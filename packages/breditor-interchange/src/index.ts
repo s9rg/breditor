@@ -20,6 +20,7 @@ import {exportMarkdownRoot,markdownHtml} from "./markdown.js";
 import {resolveMarkdownExport} from "./markdown_contents.js";
 import type {Node} from "./wire.js";
 import {checkValuePolicy} from "./value_policy.js";
+import {resolveExtensionMarks} from "./extension_marks.js";
 import type {ResolvedInterchangeOptions} from "./safe_url.js";
 import type {MarkdownExportOptions,ClipboardTransfer,InterchangeImportOptions,InterchangeOptions,InterchangeOwner,InterchangeResult,InterchangeLoss,RichInterchange} from "./types.js";
 function nativeInterchange(owner:InterchangeOwner){
@@ -29,14 +30,14 @@ function nativeInterchange(owner:InterchangeOwner){
 }
 function ownerCapabilities(owner:InterchangeOwner){
   // Read once: an owner's compiled language never changes. Native admission still decides validity.
-  return Object.freeze({listNumbering:owner.supportsListNumbering?.()===true,listMarkers:owner.supportsListMarkers?.()===true,textLanguage:owner.supportsTextLanguage?.()===true,textDirection:owner.supportsTextDirection?.()===true,tableOfContents:owner.supportsTableOfContents?.()===true,htmlComments:owner.supportsHtmlComments?.()===true,generalHtml:():GeneralHtmlImportPolicy|null=>owner.supportsGeneralHtml?.()===true?owner.generalHtmlPolicy?.()??null:null,embeds:owner.supportsEmbeds?.()===true,customBlocks:owner.supportsCustomBlocks?.()===true,imageLinks:owner.supportsImageLinks?.()===true,details:owner.supportsDetails?.()===true,mentions:owner.supportsMentions?.()===true,mentionKinds:owner.supportsMentionKinds?.()===true,documentTitle:owner.supportsDocumentTitle?.()===true,skipItems:owner.supportsSkipItems?.()===true,tableCaptions:owner.supportsTableCaptions?.()===true,pageBreaks:owner.supportsPageBreaks?.()===true,bookmarks:owner.supportsBookmarks?.()===true,ruby:owner.supportsRubyAnnotations?.()===true,footnotes:owner.supportsFootnotes?.()===true});
+  return Object.freeze({listNumbering:owner.supportsListNumbering?.()===true,listMarkers:owner.supportsListMarkers?.()===true,textLanguage:owner.supportsTextLanguage?.()===true,textDirection:owner.supportsTextDirection?.()===true,tableOfContents:owner.supportsTableOfContents?.()===true,htmlComments:owner.supportsHtmlComments?.()===true,embeds:owner.supportsEmbeds?.()===true,customBlocks:owner.supportsCustomBlocks?.()===true,imageLinks:owner.supportsImageLinks?.()===true,details:owner.supportsDetails?.()===true,mentions:owner.supportsMentions?.()===true,mentionKinds:owner.supportsMentionKinds?.()===true,documentTitle:owner.supportsDocumentTitle?.()===true,skipItems:owner.supportsSkipItems?.()===true,generalHtml:():GeneralHtmlImportPolicy|null=>owner.supportsGeneralHtml?.()===true?owner.generalHtmlPolicy?.()??null:null,inlineBookmarks:owner.supportsInlineBookmarks?.()===true,tableCaptions:owner.supportsTableCaptions?.()===true,pageBreaks:owner.supportsPageBreaks?.()===true,bookmarks:owner.supportsBookmarks?.()===true,ruby:owner.supportsRubyAnnotations?.()===true,footnotes:owner.supportsFootnotes?.()===true});
 }
 /** Separate explicit dependency: importing/mounting the editor never enables foreign clipboard admission. */
 export function createRichInterchange(owner:InterchangeOwner,options:InterchangeOptions={}):RichInterchange {
   checkValuePolicy(options.valuePolicy);
   // The owner (never host options) selects the link policy: safeLinkV2 for an explicit rich V5 owner.
   const linkPolicyVersion=owner.linkPolicyVersion?.()===2?2 as const:1 as const;
-  const {admit,validate}=nativeInterchange(owner),policy:ResolvedInterchangeOptions=Object.freeze({...options,linkPolicyVersion}),capabilities=ownerCapabilities(owner);
+  const {admit,validate}=nativeInterchange(owner),policy:ResolvedInterchangeOptions=Object.freeze({...options,linkPolicyVersion,resolvedExtensionMarks:resolveExtensionMarks(options.extensionMarks,typeof owner.inlineCatalogJson==="function"?()=>owner.inlineCatalogJson!():undefined)}),capabilities=ownerCapabilities(owner);
   const htmlLimits=resolveHtmlImportLimits(options?.htmlImportLimits);
   const run=<T>(work:(b:Budget)=>T,importing=false):InterchangeResult<T>=>{
     const b=new Budget(htmlLimits);try{return Object.freeze({ok:true,value:work(b),losses:b.losses()});}catch(error){return failureResult(error,b.losses(),importing);}

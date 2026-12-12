@@ -26,6 +26,7 @@ const diagnosis = diagnoseRichProfileExtensions(wasm, bootstrapJson);
 if (diagnosis.ok) {
   // The public manifest, in resolution order:
   // [{id: "example/base@1", dependencies: [], conflicts: [], inlineFormats: ["example/base-mark"]}, …]
+  // Each entry also has `options` and `authoringFormats` (see "Extension options").
   console.table(diagnosis.extensions);
 } else {
   // {code, message, declaration}: the message names the rejected declaration and `declaration` is its
@@ -38,6 +39,40 @@ Refused configurations include a missing exact dependency, a duplicate identity,
 dependency on a version that is not installed, an explicit conflict with an installed extension, a dependency
 cycle, a malformed declaration and the count limits. The ordinary profile factories refuse exactly the same
 inputs. A diagnosis never creates a profile, a document or a publication.
+
+## Extension options
+
+Bootstrap V11 (rich V6) lets an extension declare typed options with defaults and lets the profile override them.
+Older bootstrap versions refuse every option field.
+
+```jsonc
+{"format": "breditor/profile-bootstrap", "formatVersion": 11, "schema": {…},
+ "extensions": [{
+   "id": {"name": "example/levels", "version": 1}, …,
+   "inlineFormats": [{"kind": "example/level-mark", "revision": 1, "enabledBy": "example/editable"}],
+   "options": [
+     {"name": "example/editable", "valueType": {"kind": "boolean"}, "default": true},
+     {"name": "example/depth", "valueType": {"kind": "integer", "minimum": 1, "maximum": 3}, "default": 2},
+     {"name": "example/style", "valueType": {"kind": "enum", "values": ["plain", "badge"]}, "default": "plain"}]}],
+ "extensionOptions": [{"extension": {"name": "example/levels", "version": 1},
+                       "values": [{"name": "example/editable", "value": false}]}]}
+```
+
+- An option is `boolean`, `integer` (both bounds required, within the JavaScript safe range) or `enum` (1–16
+  distinct values of 1–64 bytes without control characters). Names are qualified and unique per extension; the
+  default must fit the type. An extension declares at most 16 options and a bootstrap has at most 64 override
+  entries.
+- `extensionOptions` overrides values per exact extension identity. Naming an extension that is not declared,
+  overriding one twice, setting an undeclared option or a value outside its type refuses the whole bootstrap.
+- `enabledBy` on an inline format names a boolean option of the same extension. When it resolves to `false` the
+  format is not advertised for authoring. It stays in the grammar, so the schema fingerprint is the same for every
+  configuration and stored marks keep validating, round-tripping and merging.
+
+The manifest from `diagnoseRichProfileExtensions` carries the effective configuration of each extension:
+`options` (defaults with overrides, by name) and `authoringFormats` (its inline formats advertised under them). An
+invalid configuration is a diagnosis naming the extension declaration (`declaration`, or `null` for an override of
+an undeclared extension), and the profile factories refuse the same input before any profile exists. Options are
+read by host code (presentation, converters, toolbar controls); they never reach stored content.
 
 ## Commands and keyboard bindings
 
@@ -99,11 +134,48 @@ diagnostic state beyond its declared API.
 - Browsers: `experiments/rich-browser/extension-sdk.spec.mjs` over the real Rust/Wasm owner in Chromium, Firefox
   and WebKit.
 
+## HTML converters for extension marks
+
+`createRichInterchange(owner, {extensionMarks})` declares how each extension inline format looks in HTML. A
+converter names the format, a class token and one `data-*` attribute per property of the format's typed contract:
+
+```ts
+const interchange = createRichInterchange(editor, {extensionMarks: [{
+  format: "example/level", className: "x-level",
+  attributes: {"example/level": "data-level", "example/note": "data-note"},
+}]});
+// exportHtml: <span class="x-level" data-level="2" data-note="…">text</span>
+```
+
+The owner must report its inline catalog (`inlineCatalogJson()`; local and shared rich editors do). The adapter
+checks every converter against that catalog when it is created and throws `TypeError` naming the converter when:
+
+- the list has more than 64 converters, or a converter has an unknown key;
+- the format is not in the owner's catalog, or is a first-party `breditor…` format (those have their own conversion);
+- two converters name the same format or the same class;
+- the class is not `[a-z][a-z0-9-]{0,63}` or starts with `breditor`;
+- an attribute is not `data-[a-z][a-z0-9-]{0,58}`, is `data-breditor-…`, is used twice, or the map leaves out a
+  declared property or names one the format does not declare.
+
+HTML export writes the span for a mark whose properties fit the contract. Booleans are `true`/`false`, integers are
+decimal, strings are escaped, and an absent optional property has no attribute. A mark without a converter keeps the
+`unsupported-style` loss.
+
+HTML import turns a `<span>` carrying a converter's class into the mark only when every value fits the declared
+type and bounds: `true`/`false`, a canonical decimal integer within its range, a string within its UTF-8 byte
+bounds, and every required property present. Otherwise the text is kept without the mark and an
+`unsupported-attribute` loss is reported. The values are checked again by the owner's native clipboard admission
+before anything reaches the editor or its history, so an invalid value never changes editor state. Converters only
+read attributes; no URL in a value is fetched or turned into a link.
+
 ## Not covered
 
-- Custom block kinds and extension options are covered by rich V6, not by this SDK's inline declarations: one
-  generic `breditor/custom-block` node carries every registered kind, a host registry outside the grammar checks
-  authoring and resolves option overrides, and editors without the extension keep the block byte for byte (see
+- Custom block kinds are covered by rich V6, not by this SDK's inline declarations: one generic
+  `breditor/custom-block` node carries every registered kind, a host registry outside the grammar checks authoring
+  and resolves its own option overrides, and editors without the extension keep the block byte for byte (see
   [RICH_LANGUAGE_V6.md §15](RICH_LANGUAGE_V6.md)). Rich V1–V5 grammars stay sealed.
-- Generic HTML converters for extension marks: interchange support is per first-party extension (ruby, footnotes,
-  mentions); other extension marks degrade to the documented `unsupported-style` loss.
+- Native enforcement of `enabledBy`: a format that is not advertised for authoring is still admitted by the generic
+  format commands, paste and shared replay (it is part of the grammar). Hosts build controls from
+  `authoringFormats`.
+- Markdown converters for extension marks: Markdown export keeps the documented `unsupported-style` loss for an
+  extension mark (only the HTML converters in "HTML converters for extension marks" carry it).

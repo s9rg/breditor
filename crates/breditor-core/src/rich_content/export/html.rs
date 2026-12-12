@@ -3,11 +3,12 @@ use super::{
     Budget, ImageUrls, Outcome, RichExportErrorCode, bounded, fail, limits,
     model::{Element, Literal, Node, Run, integer_in, js_string},
     policy::{
-        BOOKMARK_ID_PREFIX, FootnoteUnit, HREF, HtmlCommentUnit, LINK_FORMAT, MentionUnit,
-        NEW_WINDOW, RUBY_FORMAT, RubyUnit, escape_attribute as a, escape_text as t,
-        explicit_bullet_marker, footnote_units, has_footnotes, has_html_comment_anchors, has_ruby,
-        html_comment_units, internal_link, is_bookmark_name, is_emittable_href, is_list_container,
-        is_stored_href, language_direction, mention_units, opens_new_window, ruby_units, safe_url,
+        AnchorUnit, BOOKMARK_ID_PREFIX, FootnoteUnit, HREF, HtmlCommentUnit, LINK_FORMAT,
+        MentionUnit, NEW_WINDOW, RUBY_FORMAT, RubyUnit, anchor_units, escape_attribute as a,
+        escape_text as t, explicit_bullet_marker, footnote_units, has_anchor, has_footnotes,
+        has_html_comment_anchors, has_ruby, html_comment_units, internal_link, is_bookmark_name,
+        is_emittable_href, is_list_container, is_stored_href, language_direction, mention_units,
+        opens_new_window, ruby_units, safe_url,
     },
 };
 use serde_json::Value;
@@ -51,6 +52,8 @@ pub(crate) struct HtmlWriter<'a> {
     /// V6 contents blocks: every heading of the exported tree, collected only when it holds a
     /// contents block (headings then carry a navigation `id`).
     contents: Option<Vec<ContentsHeading>>,
+    /// V6 inline anchor names already written: only a name's first stretch gets its `id`.
+    anchors: Vec<String>,
     /// Markdown HTML-block fallback: a blank line would end the block, and character
     /// references are not decoded inside comments, so a comment holding one is dropped with
     /// `html-comment` instead of being rewritten (`markdownBlock`).
@@ -127,6 +130,7 @@ impl<'a> HtmlWriter<'a> {
             compact: 0,
             notes: Vec::new(),
             contents: None,
+            anchors: Vec::new(),
             markdown_block: false,
         }
     }
@@ -154,9 +158,39 @@ impl<'a> HtmlWriter<'a> {
     }
 
     pub(crate) fn inline(&mut self, nodes: &[Node]) -> Outcome<String> {
-        // V6 General HTML: equal adjacent inline stacks are one element around their runs.
+        if !has_anchor(nodes) {
+            return self.stacked(nodes);
+        }
+        // V6 inline anchors: consecutive runs carrying one name are one `<span id="bm-…">`,
+        // written for the name's first stretch only (ids stay unique).
+        let mut out = String::new();
+        for unit in anchor_units(nodes) {
+            match unit {
+                AnchorUnit::Nodes(nodes) => out += &self.stacked(&nodes)?,
+                AnchorUnit::Anchor { name, runs } => {
+                    let inner = self.stacked(&runs)?;
+                    if self.bookmarks
+                        && is_bookmark_name(Some(&Value::String(name.clone())))
+                        && !self.anchors.contains(&name)
+                    {
+                        let _ = write!(
+                            out,
+                            "<span id=\"{BOOKMARK_ID_PREFIX}{}\">{inner}</span>",
+                            a(&name)?
+                        );
+                        self.anchors.push(name);
+                    } else {
+                        out += &inner;
+                    }
+                }
+            }
+        }
+        Ok(out)
+    }
+    /// V6 General HTML: equal adjacent inline stacks are one element around their runs.
+    fn stacked(&mut self, nodes: &[Node]) -> Outcome<String> {
         if !nodes.iter().any(|node| node.as_run().is_some_and(|run| run.has(HTML_INLINE))) {
-            return self.comments(nodes);
+            return self.commented(nodes);
         }
         let mut out = String::new();
         let mut index = 0;
@@ -177,7 +211,7 @@ impl<'a> HtmlWriter<'a> {
                 });
                 index += 1;
             }
-            let inner = self.comments(&group)?;
+            let inner = self.commented(&group)?;
             match stack {
                 Some(stack) => {
                     out += &stack;
@@ -201,8 +235,8 @@ impl<'a> HtmlWriter<'a> {
             .filter(|stack| crate::rich_content::is_valid_html_stack(stack))
             .map(str::to_owned)
     }
-    fn comments(&mut self, nodes: &[Node]) -> Outcome<String> {
-        // V6 inline HTML comments: each anchor run with its comment before or after it.
+    /// V6 inline HTML comments: each anchor run with its comment before or after it.
+    fn commented(&mut self, nodes: &[Node]) -> Outcome<String> {
         if !has_html_comment_anchors(nodes) {
             return self.notes(nodes);
         }
@@ -806,6 +840,19 @@ impl<'a> HtmlWriter<'a> {
         let mut attributes = format!(" data-breditor-embed=\"{}\"", a(kind)?);
         if let Some(title) = title {
             let _ = write!(attributes, " title=\"{}\"", a(title)?);
+        }
+        // Placement: the built-in alignment and the host style token, re-checked here.
+        if let Some(align) = string("align") {
+            if !crate::rich_content::RICH_EMBED_ALIGNMENTS.contains(&align) {
+                return fail(RichExportErrorCode::NativeAdmission);
+            }
+            let _ = write!(attributes, " data-breditor-embed-align=\"{align}\"");
+        }
+        if let Some(token) = string("style") {
+            if !crate::rich_content::rich_embed_style_token_admitted(token) {
+                return fail(RichExportErrorCode::NativeAdmission);
+            }
+            let _ = write!(attributes, " data-breditor-embed-style=\"{token}\"");
         }
         let size = match (
             integer_in(node.property("width"), 1, 4096),

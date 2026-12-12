@@ -95,7 +95,7 @@ export function createSharedStructureControlsV4<P extends SharedSelectionPolicy=
   // Rich V6 slice 12: Media embed, Equation, Diagram and HTML snippet (insert after the selection in its flow, or
   // edit a selected embed of the control's kind), each one writer-local Undo step.
   ...((core as {supportsEmbeds?():boolean}).supportsEmbeds?.()===true?embedControlDefinitions(options.embeds?{embeds:options.embeds}:{}).map((definition):SharedToolbarControl<P>=>({id:definition.id,label:definition.label,fields:definition.fields,preview:definition.preview,attach:definition.attach,
-   enabled:c=>{const s=c.model.view.selection;return s!==null&&s?.kind!=="document";},
+   enabled:c=>{const s=c.model.view.selection;return definition.enabled?definition.enabled(c.model):s!==null&&s?.kind!=="document";},
    read:c=>definition.read(c.model),
    run:(c,_value,values={})=>{const result=definition.apply(c.model,values);
     publish(c,[result.edit!==undefined?{kind:"set_embed",data:{block:result.edit,fields:result.fields}}:{kind:"insert_embed",data:{...positionAfter(c),block:c.allocate("embed"),fields:result.fields}}]);}})):[]),

@@ -15,7 +15,7 @@ async function install(page){
   const a=new shared.SharedRichEditor(profile.create(JSON.stringify({format:"breditor/document",formatVersion:2,schema:descriptor.schema,schemaFingerprint:descriptor.schemaFingerprint,root:canonical(root)}),"101"));
   const b=new shared.SharedRichEditor(profile.join_frame("room","202",a.updateFrame())),errors=[];
   const presentation=createStandardRichInlinePresentationV1(profile.inline_catalog_json(),undefined,a.linkPolicyVersion());
-  const embeds={html:true,inlineMath:(source,target)=>{const mi=document.createElement("mi");mi.textContent=source;target.append(mi);return true;}};
+  const embeds={html:true,styles:[{token:"callout",label:"Callout"}],inlineMath:(source,target)=>{const mi=document.createElement("mi");mi.textContent=source;target.append(mi);return true;}};
   const mount=(core,name)=>shared.mountSharedEditor(document.querySelector(`#${name}`),{core,inlinePresentation:presentation,toolbar:shared.createRichSharedToolbarV6(core,presentation,{embeds}),label:`Writer ${name}`,embeds,onError:error=>errors.push(String(error))});
   const da=mount(a,"a"),db=mount(b,"b");
   const synchronize=async()=>{const x=a.updateFrame(),y=b.updateFrame();await Promise.all([a.receiveFrame(y),b.receiveFrame(x)]);if(a.documentJson()!==b.documentJson())throw Error("replicas differ");};
@@ -86,5 +86,27 @@ test("the shared Inline math control publishes one formula both panes render; a 
  // Writer B selects inside the formula: the range widens to the whole unit, so the replacement is whole.
  await page.evaluate(async()=>{const t=window.v6;t.b.insertInlineMath({kind:"text",anchor:{block:"tail",offset:"2",affinity:"after"},focus:{block:"tail",offset:"3",affinity:"after"}},"\\beta");await t.synchronize();});
  expect(await runs("a")).toEqual([["T",[]],["\\beta",["\\beta"]],["l",[]]]);
+ expect(await page.evaluate(()=>window.v6.errors)).toEqual([]);
+});
+
+test("the shared Placement control publishes one alignment and declared style both panes show",async({page})=>{
+ await page.evaluate(async()=>{const t=window.v6;const point={block:"tail",offset:"0",affinity:"after"};t.a.select({kind:"text",anchor:point,focus:point});});
+ await page.locator('#a [data-shared-control="math"] summary').click();
+ await page.locator('#a [data-shared-field="math-source"]').fill("x");
+ await page.locator('#a [data-shared-action="math"]').click();
+ const id=await page.evaluate(async()=>{const t=window.v6;await t.synchronize();const id=t.children(t.a).find(n=>n.type==="breditor/embed").properties["breditor/block-id"];t.a.select({kind:"node",block:id});return id;});
+ await page.locator('#a [data-shared-control="embed-placement"] summary').click();
+ await page.locator('#a [data-shared-field="embed-placement-align"]').selectOption("end");
+ await page.locator('#a [data-shared-field="embed-placement-style"]').selectOption("callout");
+ await page.locator('#a [data-shared-action="embed-placement"]').click();
+ await page.evaluate(()=>window.v6.synchronize());
+ const stored=await page.evaluate(id=>window.v6.children(window.v6.b).find(n=>n.properties["breditor/block-id"]===id).properties,id);
+ expect([stored["breditor/align"],stored["breditor/style"],stored["breditor/source"]]).toEqual(["end","callout","x"]);
+ for(const pane of ["#a","#b"]){
+  await expect(page.locator(`${pane} .breditor-embed`)).toHaveAttribute("data-breditor-embed-align","end");
+  await expect(page.locator(`${pane} .breditor-embed`)).toHaveAttribute("data-breditor-embed-style","callout");
+ }
+ // The shared owner refuses an unlawful token from a peer.
+ expect(await page.evaluate(id=>{try{window.v6.b.setEmbed(id,{"embed-kind":"math",source:"x",style:"url(x)"});return false;}catch{return true;}},id)).toBe(true);
  expect(await page.evaluate(()=>window.v6.errors)).toEqual([]);
 });
