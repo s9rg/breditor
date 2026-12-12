@@ -1380,11 +1380,33 @@ pub(crate) fn merge_start_tag(markup: &str, tag: &str, stored: &str) -> (String,
             extra.push((name, value));
         }
     }
+    // Native meaning wins: a stored declaration of a property the native style already
+    // sets (a V6 table presentation token, say) is dropped and reported.
+    let native_names: Vec<&str> = native
+        .iter()
+        .filter(|(name, _)| *name == "style")
+        .filter_map(|(_, value)| *value)
+        .flat_map(|value| value.split(';'))
+        .filter_map(|declaration| declaration.split_once(':'))
+        .map(|(property, _)| property.trim())
+        .collect();
+    let kept_style = style.map(|stored| {
+        let mut kept = Vec::new();
+        for declaration in stored.split(';').map(str::trim).filter(|d| !d.is_empty()) {
+            let property = declaration.split_once(':').map_or(declaration, |(p, _)| p.trim());
+            if native_names.contains(&property) {
+                skipped += 1;
+            } else {
+                kept.push(declaration);
+            }
+        }
+        kept.join("; ")
+    });
     let mut out = String::with_capacity(markup.len() + stored.len() + 2);
     out += &markup[..head_start];
     for (name, value) in &native {
-        match (*name, value, style) {
-            ("style", Some(value), Some(stored)) => {
+        match (*name, value, kept_style.as_deref()) {
+            ("style", Some(value), Some(stored)) if !stored.is_empty() => {
                 let _ = write!(out, " style=\"{value};{stored}\"");
             }
             (_, Some(value), _) => {

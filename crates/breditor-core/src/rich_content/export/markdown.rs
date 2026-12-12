@@ -719,9 +719,15 @@ fn inline_round_trips(nodes: &[Node], markdown: &str) -> bool {
 
 /// Whether a table or any of its cells stores a V6 presentation token (slice 4).
 fn has_presentation(table: &Element) -> bool {
-    use crate::rich_content::RichPresentationField;
+    use crate::rich_content::{RichPresentationField, presentation_css};
+    // Default tokens export nothing, so they never force the HTML fallback; a caption above does.
     let stores = |node: &Element, fields: &[RichPresentationField]| {
-        fields.iter().any(|field| node.property(field.local_name()).is_some())
+        fields.iter().any(|field| {
+            node.property(field.local_name()).and_then(Value::as_i64).is_some_and(|code| {
+                presentation_css(*field, code).is_some()
+                    || (*field == RichPresentationField::CaptionSide && code == 1)
+            })
+        })
     };
     stores(table, &RichPresentationField::TABLE)
         || table.children.iter().filter_map(Node::as_element).any(|row| {

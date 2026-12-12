@@ -16,7 +16,7 @@ import {mentionFormat,mentionFromSpan,inlineMathFormat,inlineMathFromSpan,inline
 import {isRubyAnnotation,rubyFormat,rubyLiteral} from "./ruby.js";
 import {footnoteFormat,footnoteLiteral,isFootnoteText,lastGraphemeLength} from "./footnote.js";
 import {firstGraphemeLength,htmlCommentAnchorFormat,htmlCommentAnchorLiteral,htmlCommentAnchorOf,htmlCommentJoin,isHtmlCommentText} from "./html_comment.js";
-import {presentationAttributeNames,presentationCssNames} from "./html_table_presentation.js";
+import {presentationAttributeNames,presentationCssNames,presentationOwnsCss} from "./html_table_presentation.js";
 import {anchorName,bookmarkAnchorFormat,bookmarkAnchorLiteral,bookmarkProperty,internalLinkFormat} from "./bookmark.js";
 import {escapeAttributeValue,generalAttributeAdmitted,htmlAttributesProperty,htmlInlineFormat,htmlStackProperty,isCanonicalStyle,isHtmlBlockName,isHtmlInlineName,isValidHtmlAttributes,isValidHtmlStack,generalHtmlLimits} from "./general_html.js";
 import {originalTagName} from "./html_element_policy.js";
@@ -263,7 +263,7 @@ export class HtmlConversion {
         for(const declaration of attr.value.split(";")){
           const colon=declaration.indexOf(":");if(colon<0)continue;
           const property=declaration.slice(0,colon).trim().toLowerCase(),value=declaration.slice(colon+1).trim().replace(/[\t\n\f\r ]+/gu," ");
-          if(nativeStyle(element,property)||this.capabilities.tablePresentation===true&&presentationCssNames(element).includes(property)||!isCanonicalStyle(`${property}: ${value}`))continue;
+          if(nativeStyle(element,property)||this.capabilities.tablePresentation===true&&presentationOwnsCss(element,property,value)||!isCanonicalStyle(`${property}: ${value}`))continue;
           kept.delete(property);kept.set(property,value);
         }
         const style=[...kept].map(([property,value])=>`${property}: ${value}`).join("; ");
@@ -281,6 +281,8 @@ export class HtmlConversion {
     if(pairs.length>generalHtmlLimits.attributes||!isValidHtmlAttributes(element,list))return undefined;
     return {attributes:list,kept:new Set(pairs.map(([name])=>name)),css,stored:false};
   }
+  /** The CSS properties General HTML keeps for `node` (table presentation leaves them alone). */
+  generalKeptCss(node:HtmlElement):ReadonlySet<string>{return this.#ghs(node)?.css??new Set();}
   /** The canonical attributes a carrier stores for `node` (marked kept), or `undefined`. */
   generalAttributes(node:HtmlElement):string|undefined{const info=this.#ghs(node);if(!info)return undefined;info.stored=true;return info.attributes;}
   #storeGeneralAttributes(node:HtmlElement,target:Element|undefined):void{

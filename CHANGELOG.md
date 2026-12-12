@@ -10,8 +10,10 @@ its durable formats and Wasm transport.
   alignment, fill (eight palette colours with light and dark values) and
   padding, and table caption position (above or below), border, background
   and width. New **Cell** and **Table** toolbar controls set them over the
-  selected cells or table in one Undo step, locally and in shared V6 rooms;
-  inserted rows and columns copy their neighbour (locally). Rendering uses
+  selected cells or table in one Undo step; shared V6 rooms have the same
+  commands (`SharedRichEditor.setTableCellPresentation` / `setTablePresentation`)
+  and render the same styles. Inserted rows and columns copy their neighbour
+  (locally). Rendering uses
   data attributes and one stylesheet, so it works under a strict CSP. HTML,
   email HTML and DOCX carry the values, import maps colours to the nearest
   palette entry, and Markdown keeps such tables as HTML.

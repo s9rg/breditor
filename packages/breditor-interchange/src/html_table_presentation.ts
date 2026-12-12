@@ -8,6 +8,16 @@ import {code,field,paletteToken} from "./table_presentation.js";
 export function presentationCssNames(tag:string):readonly string[]{
   return tag==="td"||tag==="th"?["vertical-align","background-color","padding"]:tag==="table"?["background-color","border","caption-side"]:tag==="caption"?["caption-side"]:[];
 }
+/**
+ * Whether a declaration on a General HTML carrier (`td` or `table`) is table presentation's: a value presentation maps
+ * exactly. Anything it would only approximate stays General HTML's, so an owner with both keeps it exactly.
+ */
+export function presentationOwnsCss(element:string,property:string,value:string):boolean{
+  const v=value.trim().toLowerCase().replace(/\s+/gu," ");
+  if(element==="td")return property==="vertical-align"?["top","middle","bottom","center","initial","inherit"].includes(v):property==="padding"?v==="2px 4px"||v==="8px 12px":property==="background-color";
+  if(element==="table")return property==="border"?["none","0","0px","1px solid #c8ccd0","2px solid #24292f"].includes(v):property==="background-color"||property==="caption-side";
+  return false;
+}
 export const presentationAttributeNames=(tag:string):readonly string[]=>tag==="td"||tag==="th"?["valign","bgcolor"]:tag==="table"?["bgcolor"]:[];
 const lengths=(value:string)=>{const parts=value.split(/\s+/);const px=parts.map(p=>/^(\d+(?:\.\d+)?)(px|pt)?$/.exec(p)).map(m=>m?Number(m[1])*(m[2]==="pt"?4/3:1):NaN);return parts.length>=1&&parts.length<=4&&px.every(Number.isFinite)?px:null;};
 function color(raw:string|undefined,b:Budget):string|undefined{

@@ -310,7 +310,9 @@ function tablePresentation():Case[] {
     // Default tokens export nothing; a captioned bottom table keeps its caption below.
     {name:"v6-table-presentation-defaults",profile:"v6",root:doc(table([[cell("A",{"cell-vertical-align":1,"cell-padding":2}),"B"]],{caption:p("Below"),look:{"caption-side":2,"table-border":3,"table-width":1}}))},
     // With slice 17: presentation declarations come first, then the stored General HTML attributes.
-    {name:"v6-table-presentation-general-html",profile:"v6",root:doc(table([[cell("Both",{"cell-vertical-align":3,"cell-padding":3,"html-attributes":'class="k" style="border-top: 1px solid"'}),"B"]],{look:{"table-border":2,"html-attributes":'style="margin-left: 8px"'}}))}];
+    {name:"v6-table-presentation-general-html",profile:"v6",root:doc(table([[cell("Both",{"cell-vertical-align":3,"cell-padding":3,"html-attributes":'class="k" style="border-top: 1px solid"'}),"B"]],{look:{"table-border":2,"html-attributes":'style="margin-left: 8px"'}}))},
+    // Native meaning wins: a stored declaration of a property the token sets is dropped (and reported).
+    {name:"v6-table-presentation-stored-overlap",profile:"v6",root:doc(table([[cell("Token",{"cell-vertical-align":3,"html-attributes":'style="vertical-align: top; border-top: 1px solid"'}),"B"]],{look:{"table-border":2,"html-attributes":'style="border: 3px dashed #888888; margin-left: 8px"'}}))}];
 }
 
 /** V6 HTML comment cases (slice 16), after every earlier case so no earlier block id renumbers. */

@@ -42,8 +42,8 @@ export function presentationDeclarations(node:Element,cell:boolean):string[]{
 }
 /** Whether a table or any of its cells stores a presentation token (Markdown then keeps exact HTML). */
 export function hasTablePresentation(table:Element):boolean{
-  const stores=(node:Element,fields:readonly PresentationField[])=>fields.some(f=>property(node,f.property)!==undefined);
-  return stores(table,tablePresentationFields)||table.children.some(row=>row.kind==="element"&&row.children.some(cell=>cell.kind==="element"&&stores(cell,cellPresentationFields)));
+  // Default tokens export nothing, so they never force the HTML fallback.
+  return captionAbove(table)||presentationDeclarations(table,false).length>0||table.children.some(row=>row.kind==="element"&&row.children.some(cell=>cell.kind==="element"&&presentationDeclarations(cell,true).length>0));
 }
 export const captionAbove=(table:Element)=>presentationToken(table,field("captionSide"))==="top";
 

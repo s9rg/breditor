@@ -223,12 +223,16 @@ Implemented:
   `table-cell-style`; other paddings and borders are approximated
   (`style-approximation`). DOCX does not carry the caption side: the caption
   paragraph stays above the table, as before.
-- With General HTML (slice 17): when the owner has table presentation, the
-  presentation CSS of a cell (`vertical-align`, `padding`) or table
-  (`border`, `caption-side`) has native meaning, so it becomes a token and is
-  never also kept in `html-attributes`. Export writes the presentation
-  declarations first and the stored attributes after them, in one `style`
-  (golden `v6-table-presentation-general-html`).
+- With General HTML (slice 17): when the owner has table presentation, a
+  cell's or table's presentation CSS that maps exactly to a token
+  (`vertical-align`, an exported `padding` or `border`, `background-color`,
+  `caption-side`) becomes the token and is not also kept in
+  `html-attributes`; any other value (`padding:5px`, a dashed border) stays
+  General HTML's, exactly, and presentation leaves it alone. Export writes the
+  presentation declarations first and the stored attributes after them in one
+  `style`; a stored declaration of a property the native style already sets
+  is dropped and reported (`html-feature`), so the token always shows (goldens
+  `v6-table-presentation-general-html`, `v6-table-presentation-stored-overlap`).
 - Known gap: shared row and column insertion do not copy the neighbour's
   presentation yet (local insertion does), so a row inserted in a shared room
   starts with default presentation.

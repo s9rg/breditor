@@ -162,6 +162,9 @@ export function mergeStartTag(markup:string,tag:string,stored:string):[string,nu
   else if(native.some(([other])=>other===name))skipped++;
   else extra.push([name,value]);
  }
+ // Native meaning wins: a stored declaration of a property the native style already sets is dropped (reported).
+ const nativeNames=new Set(native.filter(([name,value])=>name==="style"&&value!==undefined).flatMap(([,value])=>value!.split(";")).map(d=>d.split(":")[0]!.trim()).filter(Boolean));
+ if(style!==undefined){const kept=style.split(";").map(d=>d.trim()).filter(Boolean).filter(d=>{const drop=nativeNames.has(d.split(":")[0]!.trim());if(drop)skipped++;return !drop;});style=kept.length?kept.join("; "):undefined;}
  let out=markup.slice(0,headStart);
  for(const [name,value] of native){
   if(name==="style"&&value!==undefined&&style!==undefined)out+=` style="${value};${style}"`;

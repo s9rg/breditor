@@ -4,6 +4,10 @@ import type {HtmlConversion} from "./html_import.js";
 import type {StyleState} from "./html_style.js";
 import {element,type Element} from "./wire.js";
 import {importCellPresentation,importTablePresentation} from "./html_table_presentation.js";
+/** A carrier's CSS without the declarations General HTML keeps exactly (slice 17 owns those). */
+function withoutKept(c:HtmlConversion,node:HtmlElement):ReadonlyMap<string,string>{
+  const kept=c.generalKeptCss(node),css=c.css(node);return kept.size?new Map([...css].filter(([name])=>!kept.has(name))):css;
+}
 export function pixels(value:string|undefined):number|null {
   if(value===undefined)return null;const m=/^(\d+(?:\.\d+)?)(px|pt)?$/i.exec(value.trim());return m?Number(m[1])*(m[2]?.toLowerCase()==="pt"?4/3:1):null;
 }
@@ -19,7 +23,7 @@ export function importTable(c:HtmlConversion,node:HtmlElement,state:StyleState,
     captionSource??=source;
     const blocks=c.flow(source.childNodes,c.style(source,parent),true);
     if(c.capabilities.tableCaptions===true&&!captioned){captioned=true;const kept=tableCaption(c,blocks);caption=kept.caption;captions.push(...kept.before);}
-    else{c.b.loss("block-structure");captions.push(...blocks);}
+    else{c.b.loss("block-structure");captions.push(...blocks);if(presentation&&c.css(source).has("caption-side"))c.b.loss("unsupported-style");}
   };
   let group=0;
   const widthHint=(node:HtmlElement,fallback?:number|null)=>{
@@ -62,7 +66,7 @@ export function importTable(c:HtmlConversion,node:HtmlElement,state:StyleState,
       const cs=span(attribute(cell,"colspan"),limits.columns),rawRowspan=attribute(cell,"rowspan"),requested=rawRowspan==="0"?row.remaining:span(rawRowspan,65534),rs=Math.min(requested,row.remaining);
       if(rs!==requested)c.b.loss("table-geometry");ensureColumn(column+cs-1);
       for(let y=r;y<r+rs;y++)for(let x=column;x<column+cs;x++)if(grid[y]![x])fail("malformed-table");
-      const look=presentation?importCellPresentation(c.css(cell),cell,c.b):{};
+      const look=presentation?importCellPresentation(withoutKept(c,cell),cell,c.b):{};
       const cellStyle=c.style(cell,rowStyle),parts=cell.childNodes.filter(isElement),partitioned=parts.some(n=>attribute(n,"data-breditor-cell-partition")!==undefined||attribute(n,"data-breditor-cell-row")!==undefined||attribute(n,"data-breditor-cell-column")!==undefined);
       if(partitioned){
         if(parts.length!==rs*cs||cell.childNodes.some(n=>!isElement(n)&&plainText(n).trim()))fail("malformed-table");
@@ -90,7 +94,7 @@ export function importTable(c:HtmlConversion,node:HtmlElement,state:StyleState,
   }),{"breditor/row-id":rowIds[r]}));
   const rawTableWidth=c.css(node).get("width")??attribute(node,"width"),full=presentation&&rawTableWidth?.trim()==="100%",tableWidth=full?null:pixels(rawTableWidth);
   if(rawTableWidth!==undefined&&tableWidth===null&&!full)c.b.loss("table-width");
-  const tableLook=presentation?importTablePresentation(c.css(node),node,c.b,captionSource&&caption?c.css(captionSource):undefined,full):{};
+  const tableLook=presentation?importTablePresentation(withoutKept(c,node),node,c.b,captionSource&&caption?c.css(captionSource):undefined,full):{};
   const nativeColumns=columns.map((id,i)=>{const source=colWidths[i]??(tableWidth===null?120:tableWidth/columns.length),width=Math.min(4096,Math.max(32,Math.round(source)));if(source!==width)c.b.loss("table-width");return{id,width};});
   const records=merges.map((m,i)=>({id:c.b.id(),lamport:"1",writer:"1",counter:String(i+1),rows:rowIds,columns,"first-row":rowIds[m.r],"last-row":rowIds[m.r+m.rs-1],"first-column":columns[m.c],"last-column":columns[m.c+m.cs-1]})).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
   return[...captions,element(c.b,"table",caption?[...nativeRows,caption]:nativeRows,{"breditor/table-id":tableId,"breditor/columns":nativeColumns,"breditor/merges":records,"breditor/retracted-merges":[],...tableLook})];
