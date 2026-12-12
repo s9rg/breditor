@@ -68,6 +68,11 @@ pub struct RichExportOptions {
     /// `mailto:`, `tel:` and `sms:` links (always same-window); the default `safeLinkV1` keeps the
     /// original output, where they report `unsafe-link`.
     pub link_policy: crate::rich_content::RichLinkPolicy,
+    /// Number block equations (`embed-kind` math) (1), (2), … in document order
+    /// (`InterchangeOptions.equationNumbers`, default off): HTML writes `data-equation-number` and a
+    /// visible `<span class="breditor-equation-number">(n)</span>` after the source. Markdown has no
+    /// equation numbers in its dialect, so it reports one `equation-number` loss per block equation.
+    pub equation_numbers: bool,
 }
 
 impl RichExportOptions {
@@ -79,6 +84,7 @@ impl RichExportOptions {
             link_policy: schema
                 .rich_link_policy()
                 .unwrap_or(crate::rich_content::RichLinkPolicy::SafeLinkV1),
+            equation_numbers: false,
         }
     }
 }
@@ -256,7 +262,8 @@ pub fn export_rich_markdown(
     run(document_json, options, None, markdown::export_root)
 }
 
-type Export = fn(&[model::Node], &mut Budget, bool, Option<&ImageUrls<'_>>) -> Outcome<String>;
+type Export =
+    fn(&[model::Node], &mut Budget, RichExportOptions, Option<&ImageUrls<'_>>) -> Outcome<String>;
 
 fn run(
     document_json: &str,
@@ -266,8 +273,7 @@ fn run(
 ) -> Result<RichExportOutput, RichExportFailure> {
     let mut budget = Budget::default();
     let result = policy::with_link_policy(options.link_policy, || {
-        source_nodes(document_json)
-            .and_then(|nodes| export(&nodes, &mut budget, options.bookmarks, images))
+        source_nodes(document_json).and_then(|nodes| export(&nodes, &mut budget, options, images))
     });
     match result {
         Ok(value) => Ok(RichExportOutput { value, losses: budget.losses() }),

@@ -441,8 +441,9 @@ function gfmFootnotes(root:readonly Node[],notes:RichNotes|undefined):boolean {
 function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,bookmarks:boolean,contents?:ResolvedMarkdownContents):string {
   // V6 slice 19: Markdown has no fields or slots: each field keeps its label as text and each slot its content.
   nodes=withoutTemplates(nodes,()=>b.loss("markdown-feature"));
-  // Equation numbers are an HTML export option; Markdown fences some equations, so it never numbers any.
-  const html=new HtmlExport(b,{...options,equationNumbers:false},bookmarks);html.markdownBlock=true;
+  // The dialect has no equation numbers: with `equationNumbers` each block equation, fenced or in an HTML
+  // fallback block, reports `equation-number` (Rust `markdown.rs`).
+  const html=new HtmlExport(b,options,bookmarks);html.markdownBlock=true;
   // Opt-in footnotes share one numbering with markers in HTML fallback blocks.
   // GitHub renders a Markdown reference with its own number, counted over Markdown references only in
   // order of first use (HTML fallback markers are plain HTML to it); `githubNotes` tracks that count.
@@ -499,6 +500,7 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
     // notice); every other embed is HTML (Rust `markdown.rs`).
     if(n.type==="breditor/embed"&&property(n,"title")===undefined&&(property(n,"embed-kind")==="math"||property(n,"embed-kind")==="mermaid")){
       b.loss("markdown-feature");
+      if(options.equationNumbers===true&&property(n,"embed-kind")==="math")b.loss("equation-number");
       const raw=String(property(n,"source")??""),content=raw.endsWith("\n")?raw:`${raw}\n`;
       const fence="`".repeat(Math.max(3,...[...content.matchAll(/`+/g)].map(m=>m[0].length+1)));
       return `${fence}${property(n,"embed-kind")==="math"?"math":"mermaid"}\n${content}${fence}`;

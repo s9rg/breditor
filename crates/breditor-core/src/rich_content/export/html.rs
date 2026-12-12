@@ -1,6 +1,6 @@
 //! `bounded-semantic-html-v1`: the port of `html_export.ts` (`HtmlExport`, non-email output).
 use super::{
-    Budget, ImageUrls, Outcome, RichExportErrorCode, bounded, fail, limits,
+    Budget, ImageUrls, Outcome, RichExportErrorCode, RichExportOptions, bounded, fail, limits,
     model::{Element, Literal, Node, Run, integer_in, js_string},
     policy::{
         AnchorUnit, BOOKMARK_ID_PREFIX, FootnoteUnit, HREF, HtmlCommentUnit, LINK_FORMAT,
@@ -25,10 +25,11 @@ const FAMILIES: [&str; 5] = ["", "system-ui", "sans-serif", "serif", "monospace"
 pub(crate) fn export_root(
     nodes: &[Node],
     budget: &mut Budget,
-    bookmarks: bool,
+    options: RichExportOptions,
     images: Option<&ImageUrls<'_>>,
 ) -> Outcome<String> {
-    let mut writer = HtmlWriter::new(std::mem::take(budget), bookmarks, images);
+    let mut writer = HtmlWriter::new(std::mem::take(budget), options.bookmarks, images);
+    writer.equations = options.equation_numbers.then_some(0);
     writer.contents = contents_headings(nodes);
     writer.rich_notes = super::notes::RichNotes::of(nodes);
     let result = writer.blocks(nodes, 0).and_then(|blocks| {
@@ -65,6 +66,9 @@ pub(crate) struct HtmlWriter<'a> {
     pub(crate) markdown_block: bool,
     /// V6 slice 18: derived numbering of rich notes (`None` without references or notes).
     pub(crate) rich_notes: Option<super::notes::RichNotes>,
+    /// Equation numbering (`equationNumbers`): the block equations written so far, or `None` when
+    /// off. In a Markdown fallback block each equation reports `equation-number` instead.
+    pub(crate) equations: Option<usize>,
 }
 
 /// One heading a V6 contents block lists: level, bookmark name, block identity and plain text.
@@ -140,6 +144,7 @@ impl<'a> HtmlWriter<'a> {
             anchors: Vec::new(),
             markdown_block: false,
             rich_notes: None,
+            equations: None,
         }
     }
     fn visit(&mut self) -> Outcome<()> {
@@ -1103,6 +1108,19 @@ impl<'a> HtmlWriter<'a> {
                 let Some(text) = source()? else {
                     return fail(RichExportErrorCode::NativeAdmission);
                 };
+                if kind == "math"
+                    && let Some(count) = self.equations.as_mut()
+                {
+                    if self.markdown_block {
+                        self.budget.loss("equation-number");
+                    } else {
+                        *count += 1;
+                        let n = *count;
+                        return Ok(format!(
+                            "<pre{attributes} data-equation-number=\"{n}\"><code class=\"language-latex\">{text}</code><span class=\"breditor-equation-number\">({n})</span></pre>"
+                        ));
+                    }
+                }
                 let language = if kind == "math" { "latex" } else { "mermaid" };
                 format!("<pre{attributes}><code class=\"language-{language}\">{text}</code></pre>")
             }
