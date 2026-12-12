@@ -30,7 +30,7 @@ import {arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles,type Rich
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {taskTab} from "./task_actions_v2.js";
 import {captionArrowCommands} from "./table_caption_navigation.js";
-import {atomArrowPlan,atomKeyCommands,crossedBlock,caretProbe,selectedAtomAnnouncement,type AtomArrowPlan} from "./atom_arrow_navigation.js";
+import {atomArrowPlan,atomKeyCommands,atomShiftVerticalPlan,shouldApplyDeferred,atomEditEntry,atomEditExit,caretProbe,selectedAtomAnnouncement,type AtomArrowPlan} from "./atom_arrow_navigation.js";
 import {flowEdgeEligible,selectedFlowAtom} from "./flow_controls.js";
 import {standardSelectionInlineControls,selectionFormatChanges} from "./standard_inline_controls.js";
 import {blockLayoutShortcut} from "./block_layout_controls.js";
@@ -639,7 +639,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.surface.ownerDocument.defaultView?.clearTimeout(pending.timer);
   if(this.#disposed||this.#busy||this.#composition)return;
   this.#attempt(()=>{
-   if(pending.revision===this.#model.view.revision&&crossedBlock(pending.plan.probe!))this.#applyArrowPlan(pending.plan);
+   if(pending.revision===this.#model.view.revision&&shouldApplyDeferred(pending.plan))this.#applyArrowPlan(pending.plan);
    else this.#sync();
   });
  }
@@ -693,6 +693,18 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   if(!mod&&!event.altKey&&(event.shiftKey?event.key==="ArrowLeft"||event.key==="ArrowRight":["Home","End","PageUp","PageDown"].includes(event.key))&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
    this.#attempt(()=>{this.#sync();const commands=atomKeyCommands(this.surface,this.#model,event.key,event.shiftKey);if(!commands)return;event.preventDefault();this.#applyArrowPlan({commands});});
    if(event.defaultPrevented)return;
+  }
+  // F2 enters a selected image's caption or table's cells; Escape there selects the image or table again.
+  if(!mod&&!event.altKey&&!event.shiftKey&&(event.key==="F2"||event.key==="Escape")&&!event.defaultPrevented&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
+   this.#attempt(()=>{this.#sync();
+    const entry=event.key==="F2"?atomEditEntry(this.#model):null,commands=entry?entry.commands:event.key==="Escape"?atomEditExit(this.#model):null;if(!commands)return;
+    event.preventDefault();this.#applyArrowPlan({commands});
+    if(entry)this.status.textContent=this.#ui.text(entry.kind==="caption"?"atomEditCaption":"atomEditCell");});
+   if(event.defaultPrevented)return;
+  }
+  // Shift+Up/Down across an adjacent image/rule/page break in a general-range editor (atomShiftVerticalPlan).
+  if(!mod&&!event.altKey&&event.shiftKey&&(event.key==="ArrowUp"||event.key==="ArrowDown")&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
+   this.#attempt(()=>{this.#sync();const plan=atomShiftVerticalPlan(this.surface,this.#model,event.key);if(plan)this.#deferVertical(plan);});
   }
   if(!mod&&!event.altKey&&!event.shiftKey&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
    let deferred=false;

@@ -1,0 +1,27 @@
+{
+ "format": "breditor/link-release-qualification",
+ "formatVersion": 1,
+ "date": "2026-12-12",
+ "source": {
+  "branch": "claude/block-navigation-ts",
+  "commit": "550e914da7ce0dbbdb3c6518ce30a8196ec4e494",
+  "note": "origin/main (with #730) merged; runtime rebuilt in this checkout by scripts/check-editor-package.mjs"
+ },
+ "runtime": {
+  "richWasmSha256": "4488a18841abbad84c6aab5f2d85779c2d5a3efd6efcb6443cb728e12139ec71",
+  "installedConsumerWasmSha256": "4488a18841abbad84c6aab5f2d85779c2d5a3efd6efcb6443cb728e12139ec71"
+ },
+ "browser": {
+  "spec": "experiments/rich-browser/link-cases.spec.mjs",
+  "engines": [
+   "chromium",
+   "firefox",
+   "webkit"
+  ],
+  "result": {
+   "passed": 24,
+   "total": 24
+  }
+ },
+ "producers": "docs/archive/qualification/2026-12-12-link-interchange.json"
+}

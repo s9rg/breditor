@@ -167,7 +167,9 @@ one is open switches menus, pointer-down outside closes.
    Ctrl+Shift+Z), Bold, Italic/Underline/Strikethrough (structural languages with
    selection formatting and an inline presentation), Select all, Shift+Enter
    line break, Ctrl+Enter code exit (structural), block alignment
-   Ctrl+Shift+L/E/R/J (block layout) and Alt+PageUp/PageDown (flow navigation).
+   Ctrl+Shift+L/E/R/J (block layout), Alt+PageUp/PageDown (flow navigation), and
+   F2 / Esc to enter a selected image's caption or table's cells and to leave
+   them again (flow navigation).
    A built-in whose chord a control already claims is omitted.
 2. Opt-in presentations register the chords they install while mounted: the
    selection toolbar (Alt+F10), context menu (Shift+F10, Menu key), menu bar
