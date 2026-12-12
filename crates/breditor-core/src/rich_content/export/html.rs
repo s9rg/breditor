@@ -971,17 +971,17 @@ impl<'a> HtmlWriter<'a> {
                 let Some(text) = source()? else {
                     return fail(RichExportErrorCode::NativeAdmission);
                 };
-                if kind == "math" {
-                    if let Some(count) = self.equations.as_mut() {
-                        if self.markdown_block {
-                            self.budget.loss("equation-number");
-                        } else {
-                            *count += 1;
-                            let n = *count;
-                            return Ok(format!(
-                                "<pre{attributes} data-equation-number=\"{n}\"><code class=\"language-latex\">{text}</code><span class=\"breditor-equation-number\">({n})</span></pre>"
-                            ));
-                        }
+                if kind == "math"
+                    && let Some(count) = self.equations.as_mut()
+                {
+                    if self.markdown_block {
+                        self.budget.loss("equation-number");
+                    } else {
+                        *count += 1;
+                        let n = *count;
+                        return Ok(format!(
+                            "<pre{attributes} data-equation-number=\"{n}\"><code class=\"language-latex\">{text}</code><span class=\"breditor-equation-number\">({n})</span></pre>"
+                        ));
                     }
                 }
                 let language = if kind == "math" { "latex" } else { "mermaid" };

@@ -53,6 +53,17 @@ struct MarkdownWriter<'a> {
 }
 
 impl MarkdownWriter<'_> {
+    /// A fenced embed reports `markdown-feature`; the dialect has no equation numbers, so a
+    /// numbered math block also reports `equation-number`.
+    fn fenced_embed_losses(&mut self, n: &Element) {
+        self.html.budget.loss("markdown-feature");
+        if self.html.equations.is_some()
+            && n.property("embed-kind").and_then(Value::as_str) == Some("math")
+        {
+            self.html.budget.loss("equation-number");
+        }
+    }
+
     fn export(&mut self, nodes: &[Node]) -> Outcome<String> {
         let content = self.sequence(nodes, 0)?;
         let mut lines = Vec::new();
@@ -160,12 +171,7 @@ impl MarkdownWriter<'_> {
                         Some("math" | "mermaid")
                     ) =>
             {
-                self.html.budget.loss("markdown-feature");
-                if self.html.equations.is_some()
-                    && n.property("embed-kind").and_then(Value::as_str) == Some("math")
-                {
-                    self.html.budget.loss("equation-number");
-                }
+                self.fenced_embed_losses(n);
                 let content = n.property("source").and_then(Value::as_str).unwrap_or_default();
                 let content = if content.ends_with('\n') {
                     content.to_owned()
