@@ -163,16 +163,17 @@ test("installed default opening is rich language 1 with every standard inline co
  const toolbar=page.locator('#editor [role="toolbar"]').first();
  const names=await toolbar.evaluate(root=>[...root.querySelectorAll("button,input,select,[role=group],[aria-label]")]
   .map(element=>element.getAttribute("aria-label")??element.textContent.trim()).filter(Boolean));
- const expected=["Bold","Italic","Underline","Strike","Inline code","Subscript","Superscript","Highlight","Text color",
-  "Background color","Text size","Font family","Link","Clear standard formatting","Undo","Redo"];
- expect(expected.filter(name=>!names.some(found=>found===name||found.startsWith(`${name} `)))).toEqual([]);
+ const expected=["Bold","Italic","Underline","Strike","Inline code","Subscript","Superscript","Highlight","Apply Text color",
+  "Reset text color","Apply Background color","Reset background color","Apply Text size","Reset text size",
+  "Apply Font family","Reset font family","Apply Link","Unlink","Clear standard formatting","Undo","Redo"];
+ expect(expected.filter(name=>!names.includes(name))).toEqual([]);
  expect(names.filter(name=>/task|checklist|check list/i.test(name))).toEqual([]);
  const result=await page.evaluate(async()=>{
   const t=window.sdk,checkpoint=t.editor.checkpointJson(),host=document.createElement("main");document.body.append(host);
   const refusals={};
   for(const richLanguage of [2,3]){
    try{const other=await t.openLocalEditor({host,richLanguage,initial:{kind:"checkpoint",checkpointJson:checkpoint}});other.dispose();refusals[richLanguage]="opened";}
-   catch{refusals[richLanguage]=host.childNodes.length===0?"refused":"refused-dirty";}
+   catch(error){refusals[richLanguage]=error instanceof TypeError?`type-error: ${error.message}`:host.childNodes.length===0?"refused":"refused-dirty";}
   }
   const reopened=await t.openLocalEditor({host,initial:{kind:"checkpoint",checkpointJson:checkpoint}});
   const exact=reopened.checkpointJson()===checkpoint;reopened.dispose();host.remove();
