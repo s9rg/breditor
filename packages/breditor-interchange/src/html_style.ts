@@ -111,13 +111,14 @@ function legacyFontHints(node:HtmlElement):string {
   }
   return hints.join(";");
 }
-/** A mark whose whole content is one `<span>` declaring a non-transparent background colour. */
+/** A mark whose whole content is one `<span>` declaring a parseable, non-transparent background colour. */
 function carriesHighlight(mark:HtmlElement):boolean {
   if(mark.childNodes.length!==1)return false;
   const child=mark.childNodes[0]!;
   if(!("tagName" in child)||child.tagName!=="span")return false;
   const match=/(?:^|;)\s*background-color\s*:\s*([^;]*)/i.exec(attribute(child,"style")??"");
-  return match!==null&&match[1]!.trim()!==""&&match[1]!.trim().toLowerCase()!=="transparent";
+  // Only a colour import can read: otherwise the span sets nothing and the mark keeps its default highlight.
+  return match!==null&&match[1]!.trim().toLowerCase()!=="transparent"&&rgb(match[1]!.replace(/!important\s*$/i,"").trim())!==null;
 }
 /** Parse CSS as inert data. Only individually recognized bounded values enter native literals. */
 export function declarations(node:HtmlElement,b:Budget,important?:Set<string>):Map<string,string> {

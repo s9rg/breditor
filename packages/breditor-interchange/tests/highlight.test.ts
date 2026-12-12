@@ -46,9 +46,9 @@ describe("inline-highlight-mark@1 HTML interchange",()=>{
     expect(summary(runs(result))).toEqual([["a",["highlight=#bbf7d0"]],["b",["highlight=#fed7e2","text-color"]]]);
     // Each run carries exactly one background-color format.
     for(const run of runs(result))expect(run.formats.filter(f=>f.type==="breditor-inline/background-color")).toHaveLength(1);
-    // A mark whose span has no background, a transparent one, or more than one child keeps the mark default.
-    const other=adapter().importHtml('<p><mark><span style="color:#000080">c</span></mark><mark><span style="background-color:transparent">d</span></mark><mark><span style="background-color:#bbf7d0">e</span>f</mark></p>');
-    expect(summary(runs(other))).toEqual([["c",["highlight=#ffff00","text-color"]],["d",["highlight=#ffff00"]],["e",["highlight=#bbf7d0"]],["f",["highlight=#ffff00"]]]);
+    // A mark whose span has no background, a transparent or unreadable one, or more than one child keeps the mark default.
+    const other=adapter().importHtml('<p><mark><span style="color:#000080">c</span></mark><mark><span style="background-color:transparent">d</span></mark><mark><span style="background-color:#bbf7d0">e</span>f</mark><mark><span style="background-color:bogus">g</span></mark></p>');
+    expect(summary(runs(other))).toEqual([["c",["highlight=#ffff00","text-color"]],["d",["highlight=#ffff00"]],["e",["highlight=#bbf7d0"]],["fg",["highlight=#ffff00"]]]);
   });
   it("accepts color:inherit on a mark without loss and keeps an inner explicit text colour",()=>{
     const result=adapter().importHtml('<p><mark style="background-color:#fed7e2;color:inherit">a</mark><mark style="color:inherit"><span style="color:#000080">b</span></mark></p>');
