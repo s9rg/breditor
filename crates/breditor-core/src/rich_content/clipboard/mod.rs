@@ -10,6 +10,7 @@ mod capture_list;
 mod document_paste;
 mod error;
 mod namespace;
+mod notes;
 mod plain_text;
 mod prepare;
 mod rekey;
@@ -19,6 +20,7 @@ mod text_projection;
 pub use document_paste::RichDocumentClipboardPlan;
 pub use error::RichClipboardError;
 pub use namespace::RichClipboardNamespace;
+pub use notes::RichClipboardNotes;
 pub use rekey::{RichClipboardIdAllocator, RichClipboardIdentityKind};
 pub use text_projection::RichClipboardTextProjection;
 
@@ -87,10 +89,13 @@ impl RichClipboardFragment {
             return Err(RichClipboardError::Kind);
         }
         let root = document.document().root().as_element().ok_or(RichClipboardError::Invariant)?;
+        // V6 slice 18: a text or grid record may carry the notes its references name in one
+        // trailing container (the grammar keeps it last); the payload is everything before it.
+        let payload = root.children().iter().filter(|node| !notes::is_container(node)).count();
         match kind {
             RichClipboardKind::Text => {
                 let node = root.children().get(0).ok_or(RichClipboardError::Kind)?;
-                if root.children().len() != 1
+                if payload != 1
                     || node
                         .as_element()
                         .is_none_or(|node| node.kind().as_str() != "breditor/paragraph")
@@ -101,7 +106,7 @@ impl RichClipboardFragment {
             }
             RichClipboardKind::Grid => {
                 let node = root.children().get(0).ok_or(RichClipboardError::Kind)?;
-                if root.children().len() != 1
+                if payload != 1
                     || node.as_element().is_none_or(|node| node.kind().as_str() != "breditor/table")
                     // A grid record is a cell rectangle; it never carries a table caption.
                     || node

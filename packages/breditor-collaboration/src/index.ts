@@ -152,7 +152,7 @@ export {createSharedStructureControlsV4,sharedStructureRequestV4,sharedStructure
 export {isSharedRichLanguage,sharedModelVersion,sharedJournalVersion,sharedV4SliceVersions,type SharedRichLanguage,type SharedV4SliceVersion} from "./protocol.js";
 export {createSharedFlowNavigationControls} from "./flow_controls.js";
 export {paragraph,imageNode,caret,type SharedToolbarControl,type ActionContext} from "./actions.js";
-export {insertSharedImageFiles,type SharedAssetStore} from "./insert_image_files.js";
+export {insertSharedImageFiles,replaceSharedImageFile,type SharedAssetStore} from "./insert_image_files.js";
 export {SharedPersistentSession,type SharedSessionOptions,type SharedDocumentSessionOptions,type SharedSearchSessionOptions,type SharedSaveState} from "./persistence/shared_session.js";
 export {encodeSharedSessionBackup,decodeSharedSessionBackup,MAX_SHARED_SESSION_BACKUP_BYTES} from "./backups/session.js";
 export type {SharedBackupIdentity,SharedSessionBackup,SharedBackupRecovery} from "./backups/types.js";

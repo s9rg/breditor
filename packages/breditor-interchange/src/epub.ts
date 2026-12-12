@@ -32,7 +32,7 @@ export const epubLimits=Object.freeze({
   titleChars:1024,authorChars:1024,identifierChars:256,
 });
 /** Reused interchange codes plus `image-format` (host bytes are not PNG, JPEG or GIF). */
-export type EpubLossCode=Exclude<InterchangeLossCode,"html-repaired"|"markdown-feature">|"image-format";
+export type EpubLossCode=Exclude<InterchangeLossCode,"html-repaired"|"markdown-feature"|"equation-number">|"image-format";
 export interface EpubLoss {readonly code:EpubLossCode;readonly count:number;readonly effect:"loss"}
 export interface EpubImageBinding {readonly asset:string;readonly generation:string}
 export type EpubErrorCode="invalid-source"|"resource-limit"|"asset-policy";
@@ -187,7 +187,7 @@ function build(documentJson:string,meta:Validated,loaded:ReadonlyMap<string,Uint
     if(flow.danglingLinks)extra.set("unsafe-link",flow.danglingLinks);
     const title=esc(meta.title),language=meta.language;
     const nav=flow.nav.length?flow.nav:[{level:1,href:flow.chapters[0]!.file,label:title}];
-    const documents=[...flow.chapters.map(chapter=>({name:chapter.file,text:xhtmlDocument(title,language,chapter.body)})),
+    const documents=[...flow.chapters.map(chapter=>({name:chapter.file,text:xhtmlDocument(title,language,chapter.body,chapter.body.includes(" epub:type="))})),
       {name:"nav.xhtml",text:xhtmlDocument(title,language,navBody(title,nav),true)}];
     let chars=0;for(const d of documents)if((chars+=d.text.length)>epubLimits.xhtmlChars)fail("resource-limit");
     for(const d of documents)if(new RegExp(invalidXmlCharacters.source).test(d.text))fail("invalid-source");

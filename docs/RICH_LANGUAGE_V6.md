@@ -683,11 +683,15 @@ Implemented (12a, the block):
     included) are numbered (1), (2), … in document order when enabled: live
     with `RichEmbedHost.equationNumbers` (CSS counters; the label is
     presentational), in the static renderer with `equationNumbers`, and in
-    TypeScript HTML export with `InterchangeOptions.equationNumbers`. The last
-    two write `data-equation-number` and a visible
-    `<span class="breditor-equation-number">(n)</span>` after the source. The
-    Rust HTML export writes no numbers. HTML import reads the source from the
-    `code` child only, so a number label never enters the formula.
+    HTML export with `InterchangeOptions.equationNumbers` (TypeScript) or
+    `RichExportOptions::equation_numbers` (Rust; byte-identical, checked by
+    the export goldens). The last two write `data-equation-number` and a
+    visible `<span class="breditor-equation-number">(n)</span>` after the
+    source. Markdown (CommonMark/GFM) has no equation numbers, so Markdown
+    export with the option reports one `equation-number` loss per block
+    equation, fenced or in an HTML fallback block. HTML import reads the
+    source from the `code` child only, so a number label never enters the
+    formula.
 - Placement (owner decision 2026-12-11, additive: no version change). Every
   kind may also store `align`, a built-in alignment `start`, `center`, `end`
   or `full` (absent is the default flow placement), and `style`, a host style
@@ -1367,6 +1371,23 @@ footnote extension stays as it is for V4/V5 profiles.
   - EPUB: `epub:type="footnote"` / `"endnote"` asides.
   - Markdown: GFM `[^N]` for footnotes. An endnote or a body that GFM cannot
     hold falls back to HTML with `markdown-feature`.
+- **Implementation decisions.**
+  - Shared owners store notes at the root and project them into the one
+    trailing container, so two writers' concurrent first notes converge on
+    one container. A note's block identity is free: clipboard re-keying
+    assigns fresh ones.
+  - Copy appends the referenced notes (and the notes their bodies reference)
+    in a trailing container of the clipboard record. Local paste renames a
+    carried id the target already uses to `<id>-<n>` (the first free `n` from
+    2) in the note and every pasted reference, gives the bodies fresh
+    identities, and adds them in the paste's own Undo step. Shared paste does
+    not carry notes yet; its references to absent notes are dangling.
+  - The static renderer writes the export's anchors (`fn-note-N`,
+    `fn-endnote-N`, `fnref-…-N[-k]`) and lists unreferenced notes apart, as
+    the live editor does; its chrome is relabelled with `noteLabels`.
+  - Print keeps endnotes at the document end and moves each footnote to the
+    end of the printed page that holds its first reference
+    (`placeRichPrintFootnotes`, run before printing).
 
 ### 19. Merge fields and template slots
 

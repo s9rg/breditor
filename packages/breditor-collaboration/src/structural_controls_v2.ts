@@ -2,6 +2,8 @@
 import {id,isProse,property,selectedText,nearestStructuralV2 as nearest,replaceableFlowV2,structuralIntervalV2,taskContext,type ElementNode,type RichInlinePresentation} from "@breditor/experimental-rich-content/rendering";
 import {publish,positionAfter,type ActionContext,type SharedIntentContext,type SharedToolbarControl} from "./actions.js";
 import {isRichHtmlCommentText,htmlCommentText,canonicalHtmlAttributes,htmlAttributesOf,htmlAttributeTarget,htmlInlineStackAt,richGeneralHtmlBlockElements,richGeneralHtmlInlineElements} from "@breditor/experimental-rich-content/rendering";
+import {noteAnchorTarget,selectedNote,richNoteNumbering,isRichNoteId} from "@breditor/experimental-rich-content/rendering";
+import {paragraph} from "./actions.js";
 import {createStandardSharedToolbarV1} from "./standard_toolbar.js";
 import {createSelectionSharedToolbarV1} from "./selection_toolbar.js";
 import {indentSharedTasks,outdentSharedTasks} from "./task_actions_v2.js";
@@ -37,6 +39,8 @@ export function structuralSharedControlsForOwner<P extends SharedSelectionPolicy
   ...((core as {supportsHtmlComments?():boolean}).supportsHtmlComments?.()===true?htmlCommentControls<P>():[]),
   // Rich V6 slice 17: General HTML, offering only what this writer's host allowlist admits.
   ...((core as {supportsGeneralHtml?():boolean}).supportsGeneralHtml?.()===true?generalHtmlControls<P>(core as unknown as GeneralHtmlPolicyOwner):[]),
+  // Rich V6 slice 18: footnotes and endnotes.
+  ...((core as {supportsNotes?():boolean}).supportsNotes?.()===true?noteControls<P>():[]),
  ];
  const standard=(core.supportsSelectionFormatting()?createSelectionSharedToolbarV1(core,presentation):createStandardSharedToolbarV1(core,presentation)).map(control=>{
   if(control.id==="bullet"||control.id==="numbered")return {...control,enabled:(c:ActionContext<P>)=>ordinaryListAllowed(c)&&control.enabled(c)};
@@ -46,6 +50,23 @@ export function structuralSharedControlsForOwner<P extends SharedSelectionPolicy
   return {...control,owner:core,enabled:(c:ActionContext<P>)=>{const t=taskContext(c.model);return t?(backward||t.first>0):control.enabled(c);},run:(c:ActionContext<P>,value?:string,fields?:Readonly<Record<string,string>>)=>{if(!taskContext(c.model)){control.run(c,value,fields);return;}const command=backward?outdentSharedTasks(c):indentSharedTasks(c);if(command)publish(c,[command]);}};
  });
  return Object.freeze([...standard,...controls.map(control=>({...control,owner:core})),...createSharedFlowNavigationControls(core)]);
+}
+
+/** Shared notes: insert (anchored on the grapheme before the caret), convert and remove; each is one Undo step. */
+function noteControls<P extends SharedSelectionPolicy>():SharedToolbarControl<P>[]{
+ const field={id:"text",label:"Note text",type:"text" as const,maxLength:4096};
+ const insert=(kind:1|2)=>(c:ActionContext<P>,_value?:string,fields:Readonly<Record<string,string>>={}):void=>{
+  const target=noteAnchorTarget(c.model as never);if(!target)throw new TypeError("Place the caret after the text the note refers to");
+  const note=`n-${crypto.randomUUID().slice(0,8)}`;if(!isRichNoteId(note))throw new TypeError("Invalid note id");
+  publish(c,[{kind:"insert_note",data:{block:target.block,offset:target.start,length:target.end-target.start,kind,id:note,note:c.allocate("note"),body:[paragraph(c.allocate("p"),(fields["text"]??"").trim())]}}]);
+ };
+ return [
+  {id:"insert-footnote",label:"Footnote",fields:Object.freeze([field]),enabled:c=>noteAnchorTarget(c.model as never)!==undefined,run:insert(1)},
+  {id:"insert-endnote",label:"Endnote",fields:Object.freeze([field]),enabled:c=>noteAnchorTarget(c.model as never)!==undefined,run:insert(2)},
+  {id:"convert-note",label:"Convert note",enabled:c=>{const n=selectedNote(c.model as never);return n!==undefined&&richNoteNumbering(c.model.root).notes.has(n.id);},
+   run:c=>{const n=selectedNote(c.model as never);if(n)publish(c,[{kind:"convert_note",data:{id:n.id,kind:n.kind===1?2:1}}]);}},
+  {id:"remove-note",label:"Remove note",enabled:c=>selectedNote(c.model as never)!==undefined,run:c=>{const n=selectedNote(c.model as never);if(n)publish(c,[{kind:"remove_note",data:{id:n.id}}]);}},
+ ];
 }
 
 type GeneralHtmlPolicyOwner={generalHtmlPolicy():{readonly elements:readonly string[];readonly attributes:readonly string[]}|null};

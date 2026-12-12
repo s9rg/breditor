@@ -29,6 +29,9 @@ export interface InterchangeOwner {
   supportsGeneralHtml?():boolean;
   /** The current host General HTML allowlist; `null` (the default) admits nothing. */
   generalHtmlPolicy?():{readonly elements:readonly string[];readonly attributes:readonly string[]}|null;
+  /** Rich V6 slice 18: rich footnotes and endnotes (`breditor/note-reference` and the `breditor/notes` container).
+   * HTML and DOCX import then keep notes as rich bodies instead of the plain-text footnote extension. */
+  supportsNotes?():boolean;
   /** Rich V6 embeds (`breditor/embed`). */
   supportsEmbeds?():boolean;
   /** Rich V6 custom blocks (`breditor/custom-block`, slice 15): the exported `div.breditor-custom-block` imports
@@ -87,7 +90,7 @@ export interface InterchangeOwner {
    * `InterchangeOptions.extensionMarks`, which are checked against it when the adapter is created. */
   inlineCatalogJson?():string;
 }
-export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"media-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"table-cell-style"|"list-numbering"|"markdown-feature"|"html-comment"|"html-feature"|"smart-chip"|TruncatingLimitLossCode;
+export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"media-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"table-cell-style"|"list-numbering"|"markdown-feature"|"html-comment"|"html-feature"|"note-dangling"|"note-unreferenced"|"smart-chip"|"equation-number"|TruncatingLimitLossCode;
 /**
  * HTML import limits a host may set through `InterchangeOptions.htmlImportLimits` (defaults and
  * maxima: `htmlImportLimitBounds`). Byte counts are UTF-8.
@@ -153,8 +156,9 @@ export interface InterchangeOptions {
    * when every value fits the declared contract. An invalid list throws `TypeError` when the adapter is created. */
   readonly extensionMarks?:readonly RichExtensionMarkConverter[];
   /** Number block equations (V6 math embeds) on HTML export: `data-equation-number` plus a visible
-   * `<span class="breditor-equation-number">(n)</span>` after the source, in document order. TypeScript export only
-   * (the Rust export writes no numbers); import ignores the label. */
+   * `<span class="breditor-equation-number">(n)</span>` after the source, in document order, byte-identical to the
+   * Rust export (`RichExportOptions::equation_numbers`); import ignores the label. Markdown has no equation numbers:
+   * each block equation reports one `equation-number` loss instead. */
   readonly equationNumbers?:boolean;
 }
 /** Explicit host target policy; native kind/shape admission still decides whether it is valid. */

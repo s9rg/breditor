@@ -142,6 +142,7 @@ impl RichLocalSession {
             general_html: crate::rich_content::RichGeneralHtmlPolicy::default(),
             custom_blocks: None,
             typing_history: None,
+            carried_notes: None,
             probe: super::history_probe::RichHistoryProbe::default(),
         })
     }

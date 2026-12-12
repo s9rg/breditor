@@ -241,6 +241,7 @@ function imageReferences():Case[] {
 
 /** The golden host image URL policy (`exportImage`); the Rust test passes the same function. */
 const imageUrl=({asset,generation}:{asset:string;generation:string}):string|undefined=>asset==="missing"?undefined:`https://assets.example/${asset}/${generation}?size=full&v=1`;
+const hasEquation=(n:Node):boolean=>n.kind==="element"&&(n.type==="breditor/embed"&&n.properties["breditor/embed-kind"]==="math"||n.children.some(hasEquation));
 const hasImage=(n:Node):boolean=>n.kind==="element"&&(n.type==="breditor/image"||n.type==="breditor/embed"&&n.properties["breditor/asset-id"]!==undefined||n.children.some(hasImage));
 
 /** V6 document title cases, after every earlier case so no earlier block id renumbers. */
@@ -378,18 +379,65 @@ function generalHtml():Case[] {
   ];
 }
 
+/** V6 rich footnotes and endnotes cases (slice 18), after every earlier case so no earlier block id renumbers. */
+function richNotes():Case[] {
+  const c=(name:string,root:Element):Case=>({name,profile:"v6",root});
+  const ref=(id:string,kind:1|2)=>f("breditor/note-reference",{"breditor/note-id":id,"breditor/note-kind":kind});
+  const container=(...notes:Element[])=>{const value=el("notes",{},notes);value.properties["breditor/block-id"]="breditor-notes";return value;};
+  const note=(id:string,kind:1|2,...body:Element[])=>el("note",{"note-id":id,"note-kind":kind},body);
+  return [
+    // A footnote referenced twice, an endnote, a dangling reference, an unreferenced note, references inside a list
+    // item, a table cell and a note body; every footnote body is one simple paragraph, so Markdown writes GFM footnotes.
+    c("v6-notes",doc(
+      p([t("Claim"),t(".",ref("a",1)),t(" again"),t("!",ref("a",1))]),
+      p([t("Later"),t("?",ref("b",2)),t(" gone"),t(";",ref("x",1))]),
+      ul(li(p([t("Item"),t("s",ref("c",1))]))),
+      table([[{blocks:[p([t("Cel"),t("l",ref("d",2))])]},"B"],["C","D"]],{headerRow:true}),
+      container(
+        note("a",1,p([t("Source "),t("A",strong)])),
+        note("b",2,p("End B"),p([t("Nested"),t("x",ref("c",1))])),
+        note("c",1,p("Item note")),
+        note("d",2,ul(li(p("Cell note")))),
+        note("u",1,p("Unused")),
+      ),
+    )),
+    // A footnote whose body has two blocks: Markdown keeps every footnote as HTML (`markdown-feature`).
+    c("v6-notes-html-fallback",doc(
+      p([t("One"),t("1",ref("m",1)),t(" two"),t("2",ref("s",1))]),
+      container(note("m",1,h(3,"Heading"),pre("code\n")),note("s",1,p("Simple"))),
+    )),
+    // An empty container and a dangling endnote reference only.
+    c("v6-notes-empty",doc(p([t("Dangle"),t("s",ref("zz",2))]),container())),
+  ];
+}
+
+/** V6 equation numbering, after every earlier case so no earlier block id renumbers. */
+function equationNumbering():Case[] {
+  const c=(name:string,root:Element):Case=>({name,profile:"v6",root});
+  const e=(fields:Json)=>el("embed",fields,[]);
+  return [
+    // Equation numbering (`numberedHtml`/`numberedMarkdown`): math in document order, inside a quote, titled and
+    // placed; Mermaid is never numbered; Markdown reports one `equation-number` loss per equation.
+    c("v6-embed-numbered",doc(e({"embed-kind":"math",source:"E=mc^2"}),e({"embed-kind":"mermaid",source:"graph TD"}),
+      el("blockquote",{},[e({"embed-kind":"math",source:"\\ce{H2O}",title:"Water"})]),e({"embed-kind":"math",source:"a<b",align:"center"}),p("After"))),
+  ];
+}
+
 // ---- export and compare -------------------------------------------------------------------------
 type Outcome={ok:true;value:string;losses:unknown[]}|{ok:false;error:string;losses:unknown[]};
 const outcome=(result:InterchangeResult<string>):Outcome=>result.ok?{ok:true,value:result.value,losses:[...result.losses]}:{ok:false,error:result.error,losses:[...result.losses]};
 function goldens():string {
   ids=0;
-  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...generalHtml(),...inlineBookmarks(),...tablePresentation(),...imageLayouts(),...layoutTables(),...imageReferences()];
+  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...generalHtml(),...inlineBookmarks(),...richNotes(),...tablePresentation(),...imageLayouts(),...layoutTables(),...imageReferences(),...equationNumbering()];
   const lines=cases.map(c=>{
     const owner=stagingOwner(c.profile!=="v3",c.profile==="v5"||c.profile==="v6"?2:1),exporter=createRichInterchange(owner),source=JSON.stringify({document:{root:c.root}});
     // Documents with images are also exported under the golden image URL policy (`imagedHtml`/`imagedMarkdown`).
     const imaged=hasImage(c.root)?createRichInterchange(owner,{exportImage:imageUrl}):undefined;
+    // Documents with block equations are also exported with `equationNumbers` (`numberedHtml`/`numberedMarkdown`).
+    const numbered=hasEquation(c.root)?createRichInterchange(owner,{equationNumbers:true}):undefined;
     return JSON.stringify({name:c.name,profile:c.profile,root:c.root,html:outcome(exporter.exportHtml(source)),markdown:outcome(exporter.exportMarkdown(source)),
-      ...(imaged?{imagedHtml:outcome(imaged.exportHtml(source)),imagedMarkdown:outcome(imaged.exportMarkdown(source))}:{})});
+      ...(imaged?{imagedHtml:outcome(imaged.exportHtml(source)),imagedMarkdown:outcome(imaged.exportMarkdown(source))}:{}),
+      ...(numbered?{numberedHtml:outcome(numbered.exportHtml(source)),numberedMarkdown:outcome(numbered.exportMarkdown(source))}:{})});
   });
   const header=JSON.stringify({format:"breditor/rich-export-goldens",formatVersion:1,html:interchangeContractV1.html,markdown:interchangeContractV1.markdown,generator:"packages/breditor-interchange/tests/rust_export_goldens.test.ts"});
   return `{"header":${header},\n"cases":[\n${lines.join(",\n")}\n]}\n`;

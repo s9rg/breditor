@@ -122,17 +122,21 @@ function writePackage(options:DocxExportOptions,read:()=>{roots:readonly JsonEle
     // A V6 document title fills an absent host `title` (`dc:title`).
     const coreTitle=title??writer.documentTitle;
     const titleXml=coreTitle!==undefined?esc(coreTitle.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g,"")):undefined;
-    const footnotes=writer.footnotes.length>0;
+    const footnotes=writer.footnotes.length>0,endnotes=writer.endnotes.length>0,rich=writer.footnotes.some(entry=>"note" in entry);
     const entries:ZipEntry[]=[
-      xml("[Content_Types].xml",contentTypes([...extensions].sort(([a],[b])=>a<b?-1:1).map(([extension,contentType])=>({extension,contentType})),footnotes)),
+      xml("[Content_Types].xml",contentTypes([...extensions].sort(([a],[b])=>a<b?-1:1).map(([extension,contentType])=>({extension,contentType})),footnotes,endnotes)),
       xml("_rels/.rels",packageRels),
       xml("docProps/core.xml",coreXml(titleXml,lang)),
       xml("docProps/app.xml",appXml),
       xml("word/document.xml",documentXml(body,page)),
       xml("word/styles.xml",stylesXml(lang,contents!==undefined||writer.blockContents!==undefined,listQuoteStylesXml(writer.listQuoteLevels),writer.documentTitle!==undefined,writer.tableSeparator)),
       xml("word/numbering.xml",numberingXml(writer.abstracts,writer.nums)),
-      xml("word/settings.xml",settingsXml(resolved?.updateFields===true,footnotes)),
-      ...(footnotes?[xml("word/footnotes.xml",footnotesXml(writer.footnoteBodies()))]:[]),
+      xml("word/settings.xml",settingsXml(resolved?.updateFields===true,footnotes,endnotes)),
+      ...(footnotes?[xml("word/footnotes.xml",footnotesXml(writer.footnoteBodies(),"footnote",rich))]:[]),
+      // Rich V6 notes: endnotes, and the relationships of links and images inside note bodies.
+      ...(endnotes?[xml("word/endnotes.xml",footnotesXml(writer.endnoteBodies(),"endnote",true))]:[]),
+      ...(writer.noteRels.footnotes.length?[xml("word/_rels/footnotes.xml.rels",documentRels(writer.noteRels.footnotes))]:[]),
+      ...(writer.noteRels.endnotes.length?[xml("word/_rels/endnotes.xml.rels",documentRels(writer.noteRels.endnotes))]:[]),
       xml("word/_rels/document.xml.rels",documentRels(writer.rels)),
       ...writer.media.map(m=>({name:`word/media/${m.name}`,data:m.data})),
     ];

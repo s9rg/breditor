@@ -34,7 +34,9 @@ pub(super) fn footnote_anchors(
         if run.formats().iter().any(|format| {
             matches!(
                 format.kind().as_str(),
-                RICH_FOOTNOTE_FORMAT_V1 | crate::rich_content::RICH_HTML_COMMENT_ANCHOR_FORMAT
+                RICH_FOOTNOTE_FORMAT_V1
+                    | crate::rich_content::RICH_HTML_COMMENT_ANCHOR_FORMAT
+                    | crate::rich_content::RICH_NOTE_REFERENCE_FORMAT
             )
         }) {
             match result.last_mut() {
@@ -67,6 +69,7 @@ fn is_entity(kind: &str) -> bool {
     kind == RICH_MENTION_FORMAT
         || kind == RICH_FOOTNOTE_FORMAT_V1
         || kind == crate::rich_content::RICH_HTML_COMMENT_ANCHOR_FORMAT
+        || kind == crate::rich_content::RICH_NOTE_REFERENCE_FORMAT
         || kind == crate::rich_content::RICH_INLINE_MATH_FORMAT
 }
 

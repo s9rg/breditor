@@ -3,14 +3,15 @@ import {isStructuralRichLanguage} from "./rich_language.js";
 // One DOM coordinator around the exclusive Rust owner. Rendering and callbacks cannot publish reentrantly.
 import {richMentionScopedDisplayStyles} from "./mention_presentation.js";
 import type {FlowPosition,RichCommand,RichCommandOutcome,RichCoreEditor,RichSelection,RichDocumentSelection,RichSelectionPolicy,RichEditorView,RichDocumentCoreEditor,RichRestrictedPolicy} from "./core.js";
-import {bold,boundaryDelete,defaultToolbarFor,deleteSelection,enter,listTab,positionAfter,type ActionContext,type ToolbarControl} from "./actions.js";
-import {id,presentationModel,sourceCell,text,type RichModel} from "./model.js";
+import {bold,boundaryDelete,defaultToolbarFor,deleteSelection,enter,hiddenOnlyParagraph,listTab,positionAfter,type ActionContext,type ToolbarControl} from "./actions.js";
+import {id,presentationModel,property,selectedImage,sourceCell,text,type RichModel} from "./model.js";
 import {paintSelection,render,requireRenderOptions,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,type RenderOptions} from "./render.js";
 import {PlainTextRender} from "./plain_text_render.js";
 import {richPageBreakStyles} from "./page_break.js";
 import {contentsKey,contentsTarget,richTableOfContentsStyles} from "./table_of_contents.js";
 import {htmlCommentRemovalMessage,richHtmlCommentStyles} from "./html_comment.js";
 import {richGeneralHtmlStyles,type RichGeneralHtmlPolicy} from "./general_html.js";
+import {noteDeletionGuard,noteUnreferencedMessage,richNoteStyles} from "./notes.js";
 import {richEmbedStyles} from "./embed.js";
 import {richCustomBlockStyles} from "./custom_block.js";
 import {richBookmarkStyles} from "./bookmark.js";
@@ -34,7 +35,7 @@ import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js
 import {taskTab} from "./task_actions_v2.js";
 import {captionArrowCommands} from "./table_caption_navigation.js";
 import {atomArrowPlan,atomKeyCommands,atomShiftVerticalPlan,shouldApplyDeferred,atomEditEntry,atomEditExit,caretProbe,selectedAtomAnnouncement,type AtomArrowPlan} from "./atom_arrow_navigation.js";
-import {flowEdgeEligible,selectedFlowAtom} from "./flow_controls.js";
+import {flowEdgeEligible,selectedFlowAtom,hiddenOnlyDocument,isHiddenTable} from "./flow_controls.js";
 import {standardSelectionInlineControls,selectionFormatChanges} from "./standard_inline_controls.js";
 import {blockLayoutShortcut} from "./block_layout_controls.js";
 import {isRichMultiBlockTextDrop,mountRichTextDragPort} from "./text_drag.js";
@@ -104,6 +105,12 @@ export interface RichEditorOptions<P extends RichSelectionPolicy="original"> ext
  /** A document-aware asset host must retain this guard and submit one whole-document rich paste. */
  onDocumentFiles?:(files:readonly File[],revision:string)=>void|Promise<void>;
  /**
+  * One OS image (a pasted or dropped file, including a bare image/png clipboard item) while a whole image is selected:
+  * the host admits it through its asset policy and replaces that image's asset (`replaceImageFile`), keeping its alt
+  * text, size and caption. Absent, such a file is inserted after the image through `onFiles`, as before.
+  */
+ onImageFile?:(file:File,image:string,revision:string)=>void|Promise<void>;
+ /**
   * Opt-in font/size/color policy (docs/FONT_AND_COLOR_POLICY.md), validated strictly at mount.
   * - `execute`: every standard value a command **introduces** (not already present in the document or at the
   *   caret) is admitted before queueing. An adjusted value (clamped, snapped, nearest palette colour, default
@@ -143,7 +150,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  readonly status:HTMLParagraphElement;
  #root:HTMLElement;#options:RichEditorOptions<P>;#bookmarks=false;#ui:RichUiLocale;#model:RichModel<P>;#abort=new AbortController();#queue:Work[]=[];#busy=false;#disposed=false;#composition:Composition|undefined;
  readonly #plainText:PlainTextRender;
- #namespace:string;#footnotes=false;#htmlComments=false;#footnoteNotice:string|undefined;#counter=0n;#logicalSelection=false;#vertical:{plan:AtomArrowPlan;revision:string;timer:number}|undefined;#controls:LocalControl<P>[]=[];
+ #namespace:string;#footnotes=false;#htmlComments=false;#notes=false;#footnoteNotice:string|undefined;#counter=0n;#logicalSelection=false;#vertical:{plan:AtomArrowPlan;revision:string;timer:number}|undefined;#controls:LocalControl<P>[]=[];
  readonly #borrowed=new Set<LocalControl<P>>();
  readonly #selectionPolicy:P;readonly #document:RichDocumentCoreEditor|undefined;
  #general=false;
@@ -173,7 +180,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   if(this.#document&&options.rangeEditing==="original")throw Error("Document selection requires native general-range browser routing");
   this.#general=!!this.#document||options.rangeEditing==="general-v1";
   if(this.#general&&options.core.supportsGeneralRanges?.()!==true)throw Error("Use a matching native general-range owner");
-  this.#root=root;this.#options=options;if(options.generalHtml!==undefined){if(options.core.supportsGeneralHtml?.()!==true||!options.core.setGeneralHtmlPolicy)throw Error("generalHtml requires a matching rich V6 owner with General HTML Support");options.core.setGeneralHtmlPolicy(options.generalHtml);}this.#model=this.#read();this.#namespace=`br:${crypto.randomUUID()}`;this.#footnotes=options.inlinePresentation!==undefined&&richInlinePresentationHasFootnotes(options.inlinePresentation);this.#htmlComments=(options.core as {supportsHtmlComments?():boolean}).supportsHtmlComments?.()===true;this.#logicalSelection=this.#logical();
+  this.#root=root;this.#options=options;if(options.generalHtml!==undefined){if(options.core.supportsGeneralHtml?.()!==true||!options.core.setGeneralHtmlPolicy)throw Error("generalHtml requires a matching rich V6 owner with General HTML Support");options.core.setGeneralHtmlPolicy(options.generalHtml);}this.#model=this.#read();this.#namespace=`br:${crypto.randomUUID()}`;this.#footnotes=options.inlinePresentation!==undefined&&richInlinePresentationHasFootnotes(options.inlinePresentation);this.#htmlComments=(options.core as {supportsHtmlComments?():boolean}).supportsHtmlComments?.()===true;this.#notes=options.core.supportsNotes?.()===true;this.#logicalSelection=this.#logical();
   requireRenderOptions(this.#model,options);
   if(this.#model.view.historyGrouping==="typing-v1"&&(options.core.supportsTypingHistory?.()!==true||!options.core.closeTypingGroup))throw Error("Use matching native natural typing history");
   for(const control of options.toolbar??defaultToolbarFor<P>())if(control.owner!==undefined&&control.owner!==options.core)throw Error("Toolbar control belongs to a different Rust owner");
@@ -191,7 +198,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.status=document.createElement("p");this.status.className="breditor-rich-status";this.status.setAttribute("role","status");ui.applyChrome(this.status);
   this.#markdownPaste=new MarkdownPasteSession(markdownPaste,{ui,anchor:this.status,notice:options.markdownPasteNotice===true,onEvent:event=>this.#options.onMarkdownPaste?.(event),report:error=>this.#report(error),signal:this.#abort.signal});
   this.#placeholder=placeholder?new RichPlaceholderPresentation(this.surface,placeholder.label):undefined;
-  const style=createRichStyleElement(document,styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richTableOfContentsStyles+richHtmlCommentStyles+richGeneralHtmlStyles+richEmbedStyles+richCustomBlockStyles+richBookmarkStyles+richLegalListStyles+richTablePresentationStyles+richImageLayoutStylesFor(options.imageLayoutBreakpoint)+richImageReferenceStyles+richLayoutTableStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();
+  const style=createRichStyleElement(document,styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richTableOfContentsStyles+richHtmlCommentStyles+richGeneralHtmlStyles+richNoteStyles+richEmbedStyles+richCustomBlockStyles+richBookmarkStyles+richLegalListStyles+richTablePresentationStyles+richImageLayoutStylesFor(options.imageLayoutBreakpoint)+richImageReferenceStyles+richLayoutTableStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();
   if(layout){
    const byId=new Map(admitted.map(control=>[control.id,control] as const));
    this.#layout=arrangeRichToolbar({toolbar:this.toolbar,plan:layout,ui,signal:this.#abort.signal,focusEditor:()=>this.focus(),mount:(container,id,hook)=>{const control=byId.get(id)!,view=this.#mountControl(container,control,this.#abort.signal,hook);this.#controls.push({control,view});return view;}});
@@ -465,6 +472,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
     if(this.#footnotes&&outcome==="content"){const message=footnoteRemovalMessage(before.root,this.#model.root,this.#ui);this.#footnoteNotice=message;if(message)this.status.textContent=message;}
     // Rich V6 inline HTML comments: deleting an anchor deletes its comment, which is said too.
     if(this.#htmlComments&&outcome==="content"){const message=htmlCommentRemovalMessage(before.root,this.#model.root,this.#ui);if(message)this.status.textContent=this.#footnoteNotice?`${this.#footnoteNotice} ${message}`:message;}
+    // Rich V6 notes: deleting a reference's anchor keeps its note, unreferenced; that is said.
+    if(this.#notes&&outcome==="content"){const message=noteUnreferencedMessage(before.root,this.#model.root,this.#ui);if(message)this.status.textContent=message;}
     if(outcome!=="unchanged")this.#options.onChange?.(this.#options.core.view(),outcome);
    }catch(error){display=false;if(!published)work.completion?.reject(error);if(first===undefined)throw error;this.#report(error);}
    finally{if(published){work.completion?.resolve();work.accepted?.(display);if(inputRuleOutcome==="refused")this.#inputRuleRefused();}}
@@ -576,10 +585,17 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  focus():void {this.#live();this.surface.focus();restoreDocumentNative(this.surface,this.#model.view.selection);}
  /** Re-read native state and refresh controls only (no re-render), e.g. after a multi-root set changed shared history. */
  refreshControls():void {this.#live();if(this.#busy||this.#composition)return;this.#model=this.#read();this.#logicalSelection=this.#logical();this.#refreshControls();}
+ /** A document of hidden tables only, while writable and not composing: see `hiddenOnlyDocument`. */
+ #hiddenOnly():boolean{return !this.#composition&&this.#model.view.readOnly!==true&&this.#model.view.selection?.kind!=="document"&&hiddenOnlyDocument(this.#model);}
+ /** Insert the recovery paragraph (holding `value`) and put the caret in it. */
+ #recoverHiddenOnly(value=""):void{this.#attempt(()=>{this.#sync();if(!hiddenOnlyDocument(this.#model))return;for(const command of hiddenOnlyParagraph(this.#context(),value))this.execute(command);this.focus();});}
  #pick(event:MouseEvent):void {
   this.#boundary();
   const target=event.target as Element,button=target.closest<HTMLElement>("[data-select-cell]"),figure=target.closest<HTMLElement>("[data-rich-image]"),node=target.closest<HTMLElement>("[data-select-node]");
   if(button){event.preventDefault();const cell=JSON.parse(button.dataset["selectCell"]!) as Extract<RichSelection,{kind:"grid"}>["focus"],prior=this.#model.view.selection;const anchor=event.shiftKey&&prior?.kind==="grid"&&prior.anchor.table===cell.table?prior.anchor:cell;this.#attempt(()=>this.execute({kind:"setSelection",selection:{kind:"grid",anchor,focus:cell}}));}
+  else if(node&&this.#hiddenOnly()){event.preventDefault();this.#recoverHiddenOnly();}
+  // Rust never selects a hidden table; its placeholder is inert while other text remains reachable.
+  else if(node&&isHiddenTable(this.#model,node.dataset["selectNode"]??"")){event.preventDefault();}
   else if(node||(figure&&!target.closest("[data-rich-text]"))){event.preventDefault();const block=node?.dataset["selectNode"]??figure?.dataset["richBlock"];if(block)this.#attempt(()=>this.execute({kind:"setSelection",selection:{kind:"node",block}}));}
   else this.#logicalSelection=false;
  }
@@ -634,6 +650,14 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.#attempt(()=>{this.execute({kind:"setSelection",selection:guard.selection});this.status.textContent=this.#ui.text("footnoteSelected",{number:String(guard.reference.number)});});
   return true;
  }
+ /** Rich V6 notes: the same guarded deletion as the plain-text footnote extension. */
+ #noteKey(event:KeyboardEvent):boolean {
+  if(!this.#notes||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey||this.#model.view.readOnly===true)return false;
+  const guard=noteDeletionGuard(this.#model,event.key);if(!guard)return false;
+  event.preventDefault();
+  this.#attempt(()=>{this.execute({kind:"setSelection",selection:guard.selection});this.status.textContent=this.#ui.text("noteSelected",{number:guard.number===undefined?"?":String(guard.number)});});
+  return true;
+ }
  /** Run a routed arrow plan now and announce a newly selected atom. */
  #applyArrowPlan(plan:Pick<AtomArrowPlan,"commands">):void{
   for(const command of plan.commands)this.execute(command);
@@ -657,7 +681,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  #key(event:KeyboardEvent):void {
   // A later key first settles a vertical move that is still waiting for its native default.
   this.#settleVertical();
-  if(!this.#composition&&!event.isComposing&&this.#footnoteKey(event))return;
+  if(!this.#composition&&!event.isComposing&&(this.#footnoteKey(event)||this.#noteKey(event)))return;
   // A toolbar control that claims Shift+V keeps it; otherwise the chord arms the one-shot plain-text escape.
   if(![...this.#controls,...this.#borrowed].some(item=>item.control.shortcut==="shift+v")){const revision=this.#model.view.revision;this.#markdownPaste.keydown(event,text=>{if(!this.#disposed&&this.#model.view.revision===revision)this.pasteText(text,"literal");});}
   if(this.#composition||event.isComposing){
@@ -676,7 +700,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    if(["Backspace","Delete"].includes(event.key)&&widget.matches("button,input[type=checkbox],input[type=radio]"))event.preventDefault();
    return;
   }
-  if(this.#model.view.readOnly===true&&event.key==="Enter"&&event.target instanceof Element&&event.target.matches("sup[data-rich-footnote-ref]>a[href]"))return;
+  if(this.#model.view.readOnly===true&&event.key==="Enter"&&event.target instanceof Element&&event.target.matches("sup[data-rich-footnote-ref]>a[href],sup[data-rich-note-ref]>a[href],section[data-rich-notes] a[role=doc-backlink]"))return;
   if(this.#model.view.readOnly===true&&(["Backspace","Delete","Enter"].includes(event.key)||!mod&&!event.altKey&&[...event.key].length===1||mod&&!event.altKey&&["z","y","b","i","u","k"].includes(event.key.toLowerCase()))){event.preventDefault();return;}
   if(this.#model.view.selection?.kind==="document"&&this.#document){
    const side=({ArrowLeft:"before",ArrowUp:"before",Home:"before",PageUp:"before",ArrowRight:"after",ArrowDown:"after",End:"after",PageDown:"after",Escape:"before"} as const)[event.key as "ArrowLeft"];
@@ -701,8 +725,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   // an image/rule/page break (or entering/leaving a table) is routed instead of the native caret,
   // which skips non-editable atoms and has no range to move from a node selection.
   // Home/End/PageUp/PageDown on a selected atom and Shift+Left/Right across one (atomKeyCommands).
-  if(!mod&&!event.altKey&&(event.shiftKey?event.key==="ArrowLeft"||event.key==="ArrowRight":["Home","End","PageUp","PageDown"].includes(event.key))&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
-   this.#attempt(()=>{this.#sync();const commands=atomKeyCommands(this.surface,this.#model,event.key,event.shiftKey);if(!commands)return;event.preventDefault();this.#applyArrowPlan({commands});});
+  if(!mod&&!event.altKey&&(event.shiftKey?["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(event.key):["Home","End","PageUp","PageDown"].includes(event.key))&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
+   this.#attempt(()=>{this.#sync();const commands=atomKeyCommands(this.surface,this.#model,event.key,event.shiftKey,this.#general);if(!commands)return;event.preventDefault();this.#applyArrowPlan({commands});});
    if(event.defaultPrevented)return;
   }
   // F2 enters a selected image's caption or table's cells; Escape there selects the image or table again.
@@ -715,7 +739,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   }
   // Shift+Up/Down across an adjacent image/rule/page break in a general-range editor (atomShiftVerticalPlan).
   if(!mod&&!event.altKey&&event.shiftKey&&(event.key==="ArrowUp"||event.key==="ArrowDown")&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
-   this.#attempt(()=>{this.#sync();const plan=atomShiftVerticalPlan(this.surface,this.#model,event.key);if(plan)this.#deferVertical(plan);});
+   this.#attempt(()=>{this.#sync();const plan=atomShiftVerticalPlan(this.surface,this.#model,event.key,this.#general);if(plan)this.#deferVertical(plan);});
   }
   if(!mod&&!event.altKey&&!event.shiftKey&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
    let deferred=false;
@@ -741,6 +765,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
     // otherwise native PageDown can collapse/move a range after Rust refuses it.
     event.preventDefault();this.#attempt(()=>{this.#sync();const movement=event.key==="PageUp"?"before":"after";if(flowEdgeEligible(this.#model,movement))this.execute({kind:"navigateFlow",data:{movement}});});return;
    }
+   if(!mod&&!event.altKey&&(event.key==="Enter"||[...event.key].length===1)&&this.#hiddenOnly()){event.preventDefault();this.#recoverHiddenOnly(event.key==="Enter"?"":event.key);return;}
    if(event.key==="Enter"&&!mod&&!event.altKey){this.#attempt(()=>{this.#sync();if(selectedFlowAtom(this.#model)){event.preventDefault();this.execute({kind:"insertParagraphAdjacent",data:{paragraph:this.#context().allocate("p"),side:event.shiftKey?"before":"after"}});}});if(event.defaultPrevented)return;}
   }
   // Native code exit also works with an empty/custom toolbar. A range is not
@@ -864,7 +889,10 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  #pasteTransfer(data:DataTransfer,mode:ClipboardPlainTextMode="default"):void {
   const foreign=mode!=="literal"&&this.#interchange&&data.types.some(t=>["application/x-breditor-rich+json","text/html","text/markdown"].includes(t)),files=[...data.files];
   // The literal escape pastes text whenever text/plain exists; only a text-free clipboard may carry files.
-  if(files.length&&!foreign&&!(mode==="literal"&&data.types.includes("text/plain"))){this.#files(files);return;}
+  // A single OS image over a selected image replaces it even when the clipboard also carries HTML (a browser's
+  // "Copy image" writes both); the HTML would only describe the same picture by URL.
+  if(files.length===1&&files[0]!.type.startsWith("image/")&&mode!=="literal"&&this.#options.onImageFile&&this.#imageSelected()){this.#files(files,true);return;}
+  if(files.length&&!foreign&&!(mode==="literal"&&data.types.includes("text/plain"))){this.#files(files,true);return;}
   this.#pasteInput(grid=>readClipboardInput(data,this.#interchange,grid,mode));
  }
  #pasteInput(read:(grid:boolean)=>ClipboardInput):void {
@@ -914,7 +942,10 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   if(this.#interchange&&(formats.length||destination)){const report=clipboardInterchangeReport(operation,revision,formats,destination),message=clipboardInterchangeStatus(report,this.#ui);if(display&&message)this.status.textContent=this.#footnoteNotice?`${message} ${this.#footnoteNotice}`:message;try{this.#options.onInterchange?.(report);}catch(error){this.#report(error);}}
   if(destination){if(display&&!this.#interchange)this.#pasteLoss(destination);else try{this.#options.onPasteLoss?.(destination);}catch(error){this.#report(error);}}
  }
- #files(files:readonly File[]):void {if(this.#options.core.view().readOnly===true)return;this.#boundary();this.#attempt(()=>{this.#sync();if(this.#model.view.selection?.kind==="document"){if(!this.#options.onDocumentFiles)throw Error("Whole-document image replacement requires a document-aware asset host");void Promise.resolve(this.#options.onDocumentFiles(files,this.#model.view.revision)).catch(error=>this.#report(error));return;}if(!this.#options.onFiles)throw Error("Image file insertion requires an asset host");void Promise.resolve(this.#options.onFiles(files,positionAfter(this.#context()))).catch(error=>this.#report(error));});}
+ #imageSelected():boolean{return this.#model.view.selection?.kind==="node"&&selectedImage(this.#model)!==undefined;}
+ #files(files:readonly File[],paste=false):void {if(this.#options.core.view().readOnly===true)return;this.#boundary();this.#attempt(()=>{this.#sync();if(this.#model.view.selection?.kind==="document"){if(!this.#options.onDocumentFiles)throw Error("Whole-document image replacement requires a document-aware asset host");void Promise.resolve(this.#options.onDocumentFiles(files,this.#model.view.revision)).catch(error=>this.#report(error));return;}const image=paste&&files.length===1&&files[0]!.type.startsWith("image/")&&this.#model.view.selection?.kind==="node"?selectedImage(this.#model):undefined;
+  if(image&&this.#options.onImageFile){void Promise.resolve(this.#options.onImageFile(files[0]!,String(property(image,"image-id")),this.#model.view.revision)).catch(error=>this.#report(error));return;}
+  if(!this.#options.onFiles)throw Error("Image file insertion requires an asset host");void Promise.resolve(this.#options.onFiles(files,positionAfter(this.#context()))).catch(error=>this.#report(error));});}
  #replaceDocumentInput(text:string,typing:boolean):RichCommandOutcome|"queued" {const paragraph=this.#allocate("p");return this.#executeIntent(typing&&this.#model.view.historyGrouping==="typing-v1"?{kind:"replaceDocumentTypingText",paragraph,text,clockMs:this.#clock()}:{kind:"replaceDocumentPlainText",paragraph,text});}
  #pasteLoss(report:RichClipboardTextProjection):void{this.status.textContent=this.#ui.text("pasteLoss",clipboardProjectionText(report,this.#ui));try{this.#options.onPasteLoss?.(report);}catch(error){this.#report(error);}}
  #startComposition():void {if(this.#composition||this.#model.view.readOnly===true)return;this.#boundary();this.#attempt(()=>{if(this.#model.view.readOnly===true)return;this.#sync();const selection=this.#model.view.selection;if(selection?.kind==="document"&&this.#document){this.#composition={document:true,revision:this.#model.view.revision,finishing:false};return;}if(selection?.kind!=="text")return;const cross=selection.anchor.block!==selection.focus.block;if(cross&&!this.#general)return;const node=this.#model.nodes.get(selection.focus.block);if(node)this.#composition={block:id(node),original:text(node),revision:this.#model.view.revision,finishing:false,...(cross?{target:structuredClone(selection)}:{})};});this.#notifySearch();}

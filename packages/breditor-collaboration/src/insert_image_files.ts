@@ -15,3 +15,11 @@ export async function insertSharedImageFiles(core:SharedRichEditor,store:SharedA
   core.dispatch({commands:[{kind:"insert_blocks",data:{...target,nodes}}]},revision);
  }finally{release();}
 }
+/** Replace a selected image's asset with one admitted OS image file; alt, size and caption are kept (one Undo step). */
+export async function replaceSharedImageFile(core:SharedRichEditor,store:SharedAssetStore,file:File,block:string,revision=core.view().revision):Promise<void>{
+ if(core.view().revision!==revision)throw new SharedEditorError("stale_observation","The image replacement was prepared from an older shared publication");
+ if(core.view().readOnly===true)throw new SharedEditorError("read_only","The shared editor is read-only");
+ const release=core.holdRemotes();
+ try{const asset=await store.ingest(file);core.dispatch({commands:[{kind:"replace_image",data:{block,asset:asset.asset,generation:`file:${crypto.randomUUID()}:g`}}]},revision);}
+ finally{release();}
+}

@@ -1,5 +1,9 @@
 /** Shared DOM widgets only. Commands and authoritative state stay with their owner. */
 import {defaultRichUi,type RichUiLocale} from "./ui_locale.js";
+// Field kinds by tag name, not by realm globals: the view mounts in any window and in DOM shims without them.
+const isTextArea=(node:unknown):node is HTMLTextAreaElement=>(node as Element|null)?.tagName==="TEXTAREA";
+const isInput=(node:unknown):node is HTMLInputElement=>(node as Element|null)?.tagName==="INPUT";
+const isSelect=(node:unknown):node is HTMLSelectElement=>(node as Element|null)?.tagName==="SELECT";
 export interface RichToolbarField {
  readonly id:string;readonly label:string;
  /** `textarea` is a multi-line text field (for example a diagram or formula source). */
@@ -96,8 +100,8 @@ export function mountToolbarControlWithSnapshot<C>(toolbar:HTMLElement,source:Ri
   if(fields.has(field.id))throw Error("Duplicate toolbar field");
   const label=d.createElement("label");label.textContent=field.label;
   const input=field.type==="select"?d.createElement("select"):field.type==="textarea"?d.createElement("textarea"):d.createElement("input");
-  if(input instanceof HTMLTextAreaElement){input.rows=4;input.placeholder=field.placeholder??"";if(field.maxLength!==undefined)input.maxLength=field.maxLength;}
-  else if(input instanceof HTMLInputElement){input.type=field.type;input.placeholder=field.placeholder??"";if(field.min!==undefined)input.min=String(field.min);if(field.max!==undefined)input.max=String(field.max);if(field.maxLength!==undefined)input.maxLength=field.maxLength;}
+  if(isTextArea(input)){input.rows=4;input.placeholder=field.placeholder??"";if(field.maxLength!==undefined)input.maxLength=field.maxLength;}
+  else if(isInput(input)){input.type=field.type;input.placeholder=field.placeholder??"";if(field.min!==undefined)input.min=String(field.min);if(field.max!==undefined)input.max=String(field.max);if(field.maxLength!==undefined)input.maxLength=field.maxLength;}
   else{const blank=d.createElement("option");blank.value="";blank.textContent=ui.text("fieldChoose");input.append(blank);for(const option of field.options??[]){const node=d.createElement("option");node.value=option.value;node.textContent=option.label;input.append(node);}}
   input.dataset[`${hooks.prefix}Field`]=control.fields?`${control.id}-${field.id}`:control.id;input.setAttribute("aria-label",field.label);label.append(input);container.append(label);fields.set(field.id,input);
  }
@@ -137,7 +141,7 @@ export function mountToolbarControlWithSnapshot<C>(toolbar:HTMLElement,source:Ri
 
  const syncOptions=()=>{
   for(const [id,input]of fields){
-   const options=lastReading?.options?.[id];if(!(input instanceof HTMLSelectElement)||!options)continue;
+   const options=lastReading?.options?.[id];if(!(isSelect(input))||!options)continue;
    const current=[...input.options].slice(1).map(option=>`${option.value}\u0000${option.textContent??""}`).join("\u0001"),next=options.map(option=>`${option.value}\u0000${option.label}`).join("\u0001");
    if(current===next)continue;
    while(input.options.length>1)input.remove(1);
@@ -151,7 +155,7 @@ export function mountToolbarControlWithSnapshot<C>(toolbar:HTMLElement,source:Ri
   // attribute and is not allowed on menu items.
   const state=button.dataset["breditorStateAttribute"]==="aria-checked"?"aria-checked":"aria-pressed";button.removeAttribute(state==="aria-checked"?"aria-pressed":"aria-checked");
   if(lastReading?.pressed!==undefined)button.setAttribute(state,String(lastReading.pressed));else button.removeAttribute(state);
-  for(const [id,input]of fields){if(draft===undefined){input.value=enabled?(lastReading?.values?.[id]??(id==="value"?control.value?.(lastContext)??"":"")):"";if(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)input.placeholder=lastReading?.kind==="mixed"?ui.text("fieldMixed"):definitions.find(field=>field.id===id)?.placeholder??"";else if(input.options[0])input.options[0].textContent=lastReading?.kind==="mixed"?ui.text("fieldMixedChoose"):ui.text("fieldChoose");}}
+  for(const [id,input]of fields){if(draft===undefined){input.value=enabled?(lastReading?.values?.[id]??(id==="value"?control.value?.(lastContext)??"":"")):"";if(isInput(input)||isTextArea(input))input.placeholder=lastReading?.kind==="mixed"?ui.text("fieldMixed"):definitions.find(field=>field.id===id)?.placeholder??"";else if(input.options[0])input.options[0].textContent=lastReading?.kind==="mixed"?ui.text("fieldMixedChoose"):ui.text("fieldChoose");}}
   for(const [id,input]of fields){const dependency=definitions.find(field=>field.id===id)?.enabledWhen;input.disabled=!enabled||dependency!==undefined&&fields.get(dependency.field)?.value!==dependency.value;}
   button.disabled=!enabled;if(summary){summary.setAttribute("aria-disabled",String(!enabled));if(!hooks.layout)summary.tabIndex=enabled?0:-1;}
   container.toggleAttribute("data-stale",draft!==undefined&&!sameToolbarStamp(draft,lastStamp));
@@ -175,7 +179,7 @@ export function mountToolbarControlWithSnapshot<C>(toolbar:HTMLElement,source:Ri
   if(event.isComposing)return;
   if(event.key==="Escape"){event.preventDefault();draft=undefined;write();if(panel)panel.open=false;hooks.focus();}
   // In a multi-line field Enter adds a line; Ctrl/Cmd+Enter applies.
-  else if(event.key==="Enter"&&fields.size&&event.target!==summary&&event.target!==button&&!(event.target instanceof HTMLTextAreaElement&&!event.ctrlKey&&!event.metaKey)){event.preventDefault();submit();}
+  else if(event.key==="Enter"&&fields.size&&event.target!==summary&&event.target!==button&&!(isTextArea(event.target)&&!event.ctrlKey&&!event.metaKey)){event.preventDefault();submit();}
  },{signal:hooks.signal});
  const view:LocalRichControlView<C>={control:source,button,refresh(context,nextEnabled,stamp){lastContext=context;lastStamp=stamp;enabled=nextEnabled;lastReading=control.read?.(context);write();},activate(){if(!enabled)return;if(panel){hooks.layout?.reveal();panel.open=true;(body?.querySelector<HTMLElement>("input,button,[tabindex='0']")??fields.values().next().value)?.focus();}else submit();},state:()=>Object.freeze({enabled,pressed:lastReading?.pressed})};
  if(control.attach&&hooks.surface)control.attach({surface:hooks.surface,button,signal:hooks.signal,ui,activate:()=>hooks.attempt(()=>{hooks.sync();view.activate();}),run:values=>hooks.attempt(()=>{hooks.sync();hooks.run(undefined,Object.freeze({...values}));})});
