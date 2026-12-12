@@ -10,6 +10,8 @@
  */
 import type {RichPresentationModel} from "./model.js";
 import {createRichStyleElement} from "./style_element.js";
+/** A block id as a quoted attribute-selector value (CSS.escape where the DOM has it). */
+const blockSelector=(block:string):string=>globalThis.CSS?.escape?.(block)??block.replace(/["\\]/g,"\\$&");
 import type {RichUiLocale} from "./ui_locale.js";
 
 /** Rendered node types that are flow atoms: blocks with no caret of their own. */
@@ -36,9 +38,8 @@ export const richTypeAroundStyles=`[data-breditor-type-around]{position:relative
 
 /** Whether `element` lies strictly inside one of the editable region roots (not the root itself). */
 function insideEditable(surface:HTMLElement,element:HTMLElement,editable:readonly string[]):boolean {
- for(const region of surface.querySelectorAll<HTMLElement>("[data-rich-block]")){
-  if(region!==element&&editable.includes(region.dataset["richBlock"]??"")&&region.contains(element))return true;
- }
+ for(let at=element.parentElement?.closest<HTMLElement>("[data-rich-block]");at&&surface.contains(at);at=at.parentElement?.closest<HTMLElement>("[data-rich-block]"))
+  if(editable.includes(at.dataset["richBlock"]??""))return true;
  return false;
 }
 
@@ -66,7 +67,7 @@ export function mountRichTypeAround(port:RichTypeAroundPort):RichTypeAround {
  let hovered:string|undefined,disposed=false;
  const atomElement=(model:RichPresentationModel,block:string|undefined):HTMLElement|undefined=>{
   if(!block)return undefined;const node=model.nodes.get(block);if(!node||!richFlowAtomTypes.includes(node.type))return undefined;
-  return [...surface.querySelectorAll<HTMLElement>("[data-rich-block]")].find(element=>element.dataset["richBlock"]===block);
+  return surface.querySelector<HTMLElement>(`[data-rich-block="${blockSelector(block)}"]`)??undefined;
  };
  const hide=()=>{for(const element of [before,after]){element.hidden=true;element.tabIndex=-1;delete element.dataset["block"];}};
  function refresh():void {

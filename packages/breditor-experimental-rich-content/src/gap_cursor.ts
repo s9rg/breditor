@@ -8,6 +8,8 @@ import type {FlowPosition} from "./commands.js";
 import {isHiddenTable} from "./flow_controls.js";
 import {id,property,type ElementNode,type RichPresentationModel} from "./model.js";
 import {createRichStyleElement} from "./style_element.js";
+/** A block id as a quoted attribute-selector value (CSS.escape where the DOM has it). */
+const blockSelector=(block:string):string=>globalThis.CSS?.escape?.(block)??block.replace(/["\\]/g,"\\$&");
 import {richFlowAtomTypes} from "./type_around.js";
 
 export type RichGapParent=FlowPosition["parent"];
@@ -98,7 +100,7 @@ export function gapAnnouncement(model:RichPresentationModel,gap:Pick<RichGapSele
 }
 
 function rendered(surface:HTMLElement,block:string):HTMLElement|undefined {
- return [...surface.querySelectorAll<HTMLElement>("[data-rich-block]")].find(element=>element.dataset["richBlock"]===block);
+ return surface.querySelector<HTMLElement>(`[data-rich-block="${blockSelector(block)}"]`)??undefined;
 }
 /** The rendered box a gap sits in: its neighbours' boxes, or the parent's when it has none. */
 function gapGeometry(surface:HTMLElement,model:RichPresentationModel,gap:RichGapSelection):{top:number;left:number;right:number}|null {
