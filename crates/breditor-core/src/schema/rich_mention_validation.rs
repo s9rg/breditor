@@ -122,6 +122,32 @@ impl ValidationState<'_> {
         }
     }
 
+    /// V6 slice 19: a merge field has a name token, a plain label and an optional plain default.
+    pub(super) fn validate_rich_merge_field(
+        &mut self,
+        format: &Format,
+        path: &NodePathCursor,
+        index: usize,
+    ) {
+        if !self.schema.supports_rich_templates()
+            || !crate::rich_content::templates::is_merge_field(format)
+        {
+            return;
+        }
+        if let Err(reason) = crate::rich_content::templates::validate_format(format) {
+            let name =
+                QualifiedName::from_known_static(crate::rich_content::RICH_MERGE_FIELD_FORMAT);
+            self.format_property_issue(
+                ValidationCode::RichContentContract,
+                path,
+                index,
+                &name,
+                ValidationDetail::None,
+                reason.to_owned(),
+            );
+        }
+    }
+
     /// V6 slice 17: an inline element stack is 1-4 canonical sealed inline open tags.
     pub(super) fn validate_rich_html_inline(
         &mut self,

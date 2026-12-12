@@ -202,6 +202,7 @@ function compiledProfile(result,language=1) {
     if(language===6?descriptor.htmlCommentVersion!==1:descriptor.htmlCommentVersion!==undefined)throw new RichCommandError("breditor_rich.html_comment_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.generalHtmlVersion!==1:descriptor.generalHtmlVersion!==undefined)throw new RichCommandError("breditor_rich.general_html_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.noteVersion!==1:descriptor.noteVersion!==undefined)throw new RichCommandError("breditor_rich.note_runtime","Use the matching explicitly selected rich V6 profile");
+    if(language===6?descriptor.templateVersion!==1:descriptor.templateVersion!==undefined)throw new RichCommandError("breditor_rich.template_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.embedVersion!==1:descriptor.embedVersion!==undefined)throw new RichCommandError("breditor_rich.embed_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.customBlockVersion!==1:descriptor.customBlockVersion!==undefined)throw new RichCommandError("breditor_rich.custom_block_profile","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.textDirectionVersion!==1:descriptor.textDirectionVersion!==undefined)throw new RichCommandError("breditor_rich.text_direction_runtime","Use the matching explicitly selected rich V6 profile");
@@ -546,6 +547,7 @@ class RichCoreEditor {
     return changed==="true";
   }
   supportsNotes(){const raw=this.#live();return this.#language===6&&typeof raw.noteVersion==="function"&&raw.noteVersion()==="1";}
+  supportsTemplates(){const raw=this.#live();return this.#language===6&&typeof raw.templateVersion==="function"&&raw.templateVersion()==="1";}
   supportsHtmlComments(){const raw=this.#live();return this.#language===6&&typeof raw.htmlCommentVersion==="function"&&raw.htmlCommentVersion()==="1";}
   supportsPageBreaks(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.pageBreakVersion==="function"&&raw.pageBreakVersion()==="1";}
   blockLayoutState(){this.#live();if(!this.supportsBlockLayout())throw new RichCommandError("breditor_rich.layout_unavailable","Use an explicitly selected matching native layout V3 owner");return JSON.parse(read(this.#observation.blockLayoutStateJson()));}

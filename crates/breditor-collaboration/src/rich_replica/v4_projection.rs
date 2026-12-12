@@ -63,8 +63,15 @@ pub(super) const SUMMARY: &str = "breditor/details-summary";
 const MENTION: &str = "breditor/mention";
 const BOOKMARK: &str = "breditor/bookmark";
 
+const MERGE_FIELD: &str = "breditor/merge-field";
+const TEMPLATE_SLOT: &str = "breditor/template-slot";
+
+/// The run's atomic unit literal: a mention or a V6 merge field (never both).
 fn mention_of(run: &Value) -> Option<&Value> {
-    run["formats"].as_array()?.iter().find(|format| format["type"] == MENTION)
+    run["formats"]
+        .as_array()?
+        .iter()
+        .find(|format| format["type"] == MENTION || format["type"] == MERGE_FIELD)
 }
 
 /// Strip the mention format from every stretch that is not whole `{prefix}label` units.
@@ -81,11 +88,17 @@ pub(super) fn repair_mentions(runs: &mut Vec<Value>) {
         }
         let text: String =
             runs[start..end].iter().filter_map(|run| run["text"].as_str()).collect::<String>();
-        // V6 stores the trigger prefix; V4/V5 mentions are always `@`.
-        let prefix = value["properties"]["breditor/mention-prefix"].as_str().unwrap_or("@");
-        let unit = value["properties"]["breditor/mention-label"]
-            .as_str()
-            .map(|label| format!("{prefix}{label}"));
+        // V6 stores the trigger prefix; V4/V5 mentions are always `@`. A merge field's unit
+        // is exactly its label.
+        let kind = value["type"].clone();
+        let unit = if kind == MERGE_FIELD {
+            value["properties"]["breditor/field-label"].as_str().map(str::to_owned)
+        } else {
+            let prefix = value["properties"]["breditor/mention-prefix"].as_str().unwrap_or("@");
+            value["properties"]["breditor/mention-label"]
+                .as_str()
+                .map(|label| format!("{prefix}{label}"))
+        };
         let whole = unit.is_some_and(|unit| {
             !text.is_empty()
                 && text.len().is_multiple_of(unit.len())
@@ -95,7 +108,7 @@ pub(super) fn repair_mentions(runs: &mut Vec<Value>) {
             repaired();
             for run in &mut runs[start..end] {
                 if let Some(formats) = run["formats"].as_array_mut() {
-                    formats.retain(|format| format["type"] != MENTION);
+                    formats.retain(|format| format["type"] != kind);
                 }
             }
         }
@@ -303,6 +316,38 @@ pub(super) fn project_list_numbering(kind: &str, properties: &mut serde_json::Ma
     }
 }
 
+/// V6 slice 19: template slots never nest and their names are unique. A slot inside another
+/// slot, or whose name an earlier slot (in document pre-order) already uses, projects as its
+/// content in place; the causal slot stays, so Undo or a rename can show it again.
+pub(super) fn repair_slots(nodes: &mut Vec<Value>) {
+    fn visit(nodes: &mut Vec<Value>, inside: bool, seen: &mut BTreeSet<String>) {
+        let mut index = 0;
+        while index < nodes.len() {
+            if nodes[index]["kind"] != "element" {
+                index += 1;
+                continue;
+            }
+            let slot = nodes[index]["type"] == TEMPLATE_SLOT;
+            let name = nodes[index]["properties"]["breditor/slot-name"].as_str().map(str::to_owned);
+            if slot && (inside || name.as_ref().is_some_and(|name| seen.contains(name))) {
+                repaired();
+                let children = nodes[index]["children"].as_array().cloned().unwrap_or_default();
+                nodes.splice(index..=index, children);
+                continue;
+            }
+            if slot && let Some(name) = name {
+                seen.insert(name);
+            }
+            if let Some(children) = nodes[index].get_mut("children").and_then(Value::as_array_mut)
+            {
+                visit(children, inside || slot, seen);
+            }
+            index += 1;
+        }
+    }
+    visit(nodes, false, &mut BTreeSet::new());
+}
+
 /// Document-order uniqueness of bookmark names over the projected tree. A block bookmark
 /// whose name a V6 inline anchor also carries (concurrent edits) is dropped too: a name is
 /// a block bookmark or an inline anchor, never both.
@@ -360,6 +405,29 @@ mod tests {
     }
     fn block(id: &str, kind: &str) -> Value {
         json!({"kind":"element","type":kind,"properties":{"breditor/block-id":id},"children":[]})
+    }
+    #[test]
+    fn split_merge_fields_become_plain_text_and_conflicting_slots_show_their_content() {
+        let field = json!({"type":MERGE_FIELD,"properties":{"breditor/field-label":"Name","breditor/field-name":"n"}});
+        let mut runs = vec![run("NameName", &json!([field])), run("!", &json!([]))];
+        let original = runs.clone();
+        let ((), count) = counted(|| repair_mentions(&mut runs));
+        assert_eq!((runs, count), (original, 0));
+        let mut runs = vec![run("Na", &json!([field])), run("!", &json!([])), run("me", &json!([field]))];
+        let ((), count) = counted(|| repair_mentions(&mut runs));
+        assert_eq!((runs, count), (vec![run("Na!me", &json!([]))], 2));
+        let slot = |id: &str, name: &str, children: Vec<Value>| {
+            json!({"kind":"element","type":TEMPLATE_SLOT,"properties":{"breditor/block-id":id,"breditor/slot-name":name,"breditor/slot-label":"L"},"children":children})
+        };
+        let mut nodes = vec![
+            slot("a", "x", vec![block("p", "breditor/paragraph"), slot("b", "y", vec![block("q", "breditor/paragraph")])]),
+            slot("c", "x", vec![block("r", "breditor/paragraph")]),
+        ];
+        let ((), count) = counted(|| repair_slots(&mut nodes));
+        assert_eq!(count, 2);
+        assert_eq!(nodes.len(), 2);
+        assert_eq!(nodes[0]["children"][1]["properties"]["breditor/block-id"], "q");
+        assert_eq!(nodes[1]["properties"]["breditor/block-id"], "r");
     }
     #[test]
     fn whole_mention_units_survive_and_partial_stretches_become_plain_text() {

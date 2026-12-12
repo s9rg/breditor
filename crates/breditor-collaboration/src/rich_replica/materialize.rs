@@ -41,6 +41,9 @@ pub(super) fn envelope(doc: &LoroDoc) -> Result<Value, Error> {
     if super::protocol::Protocol::read(doc)?.v4() {
         super::v4_projection::dedupe_bookmarks(&mut children);
     }
+    if super::protocol::Protocol::read(doc)?.templates() {
+        super::v4_projection::repair_slots(&mut children);
+    }
     if !notes.is_empty() {
         children.push(json!({"kind":"element","type":"breditor/notes","entityId":null,
             "properties":{"breditor/block-id":notes_container_id(&document)},"children":notes}));
@@ -197,6 +200,7 @@ fn normalize_body(
                 "breditor/task-item"
                     | "breditor/blockquote"
                     | "breditor/html-block"
+                    | "breditor/template-slot"
                     | "breditor/note"
             ))
     {

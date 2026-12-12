@@ -3460,7 +3460,7 @@ interface FlowPosition {
         kind: "cell";
         cell: RichCell;
     } | {
-        kind: "listItem" | "blockquote" | "taskItem" | "details" | "htmlBlock";
+        kind: "listItem" | "blockquote" | "taskItem" | "details" | "htmlBlock" | "templateSlot";
         block: string;
     };
     before: string | null;
@@ -6072,6 +6072,50 @@ type RichCommand = {
     };
 }
  | {
+    kind: "insertMergeField";
+    data: {
+        selection: Extract<RichSelection, {
+            kind: "text";
+        }>;
+        name: string;
+        label: string;
+        default: string | null;
+    };
+} | {
+    kind: "setMergeField";
+    data: {
+        selection: Extract<RichSelection, {
+            kind: "text";
+        }>;
+        name: string;
+        label: string;
+        default: string | null;
+    };
+} | {
+    kind: "wrapTemplateSlot";
+    data: {
+        first: string;
+        last: string;
+        wrapper: string;
+        name: string;
+        label: string;
+        required: boolean;
+    };
+} | {
+    kind: "setTemplateSlot";
+    data: {
+        slot: string;
+        name: string;
+        label: string;
+        required: boolean;
+    };
+} | {
+    kind: "unwrapTemplateSlot";
+    data: {
+        slot: string;
+    };
+}
+ | {
     kind: "insertEmbed";
     data: {
         position: FlowPosition;
@@ -6753,6 +6797,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     generalHtmlPolicy?(): import("<package>").RichGeneralHtmlPolicy | null;
     setGeneralHtmlPolicy?(policy: import("<package>").RichGeneralHtmlPolicy | null): boolean;
     supportsNotes?(): boolean;
+    supportsTemplates?(): boolean;
     supportsEmbeds?(): boolean;
     supportsInlineMath?(): boolean;
     supportsCustomBlocks?(): boolean;
@@ -10625,6 +10670,32 @@ type SharedCommand = Op<"paste_flow_at_text", {
 }> | Op<"convert_note", {
     id: string;
     kind: 1 | 2;
+}> | Op<"insert_merge_field", {
+    anchor: RichPoint;
+    focus: RichPoint;
+    name: string;
+    label: string;
+    default: string | null;
+}> | Op<"set_merge_field", {
+    anchor: RichPoint;
+    focus: RichPoint;
+    name: string;
+    label: string;
+    default: string | null;
+}> | Op<"wrap_template_slot", {
+    first: string;
+    last: string;
+    wrapper: string;
+    name: string;
+    label: string;
+    required: boolean;
+}> | Op<"set_template_slot", {
+    slot: string;
+    name: string;
+    label: string;
+    required: boolean;
+}> | Op<"unwrap_template_slot", {
+    slot: string;
 }> | Op<"set_html_comment_text", {
     block: string;
     text: string;
@@ -16001,6 +16072,16 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     insertNote(block: string, offset: number, length: number, kind: 1 | 2, id: string, note: string, body: readonly unknown[], revision?: string): boolean;
     removeNote(id: string, revision?: string): boolean;
     convertNote(id: string, kind: 1 | 2, revision?: string): boolean;
+    supportsTemplates(): boolean;
+    insertMergeField(selection: Extract<RichSelection, {
+        kind: "text";
+    }>, name: string, label: string, fallback: string | null, revision?: string): boolean;
+    setMergeField(selection: Extract<RichSelection, {
+        kind: "text";
+    }>, name: string, label: string, fallback: string | null, revision?: string): boolean;
+    wrapTemplateSlot(first: string, last: string, wrapper: string, name: string, label: string, required: boolean, revision?: string): boolean;
+    setTemplateSlot(slot: string, name: string, label: string, required: boolean, revision?: string): boolean;
+    unwrapTemplateSlot(slot: string, revision?: string): boolean;
     supportsEmbeds(): boolean;
     supportsInlineMath(): boolean;
     insertInlineMath(selection: Extract<RichSelection, {
@@ -17232,6 +17313,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     html_comment_version?(): string;
     general_html_version?(): string;
     note_version?(): string;
+    template_version?(): string;
     embed_version?(): string;
     custom_block_version?(): string;
     set_custom_block_registry?(registryJson: string | undefined): string;

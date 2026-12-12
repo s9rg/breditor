@@ -79,6 +79,7 @@ mod table_geometry;
 pub(crate) mod table_of_contents;
 mod table_paste_draft;
 pub(crate) mod table_presentation;
+pub(crate) mod templates;
 pub(crate) mod text_direction;
 pub(crate) mod text_language;
 mod writing_tools;
@@ -299,6 +300,14 @@ pub use table_presentation::{
     RICH_PRESENTATION_PALETTE, RICH_PRESENTATION_PALETTE_LIGHT, RichPresentationField,
     RichPresentationPatch, RichPresentationValue, RichTablePresentationError,
     RichTablePresentationState, presentation_css, table_presentation_state,
+};
+pub use templates::{
+    RICH_FIELD_DEFAULT_MAX_BYTES, RICH_FIELD_DEFAULT_PROPERTY, RICH_FIELD_LABEL_MAX_BYTES,
+    RICH_FIELD_LABEL_PROPERTY, RICH_FIELD_NAME_MAX_BYTES, RICH_FIELD_NAME_PROPERTY,
+    RICH_MERGE_FIELD_FORMAT, RICH_TEMPLATE_SLOT_KIND, RichMergeField, RichTemplateError,
+    RichTemplateSlot, is_valid_field_label as rich_field_label_admitted,
+    is_valid_field_name as rich_field_name_admitted,
+    is_valid_field_value as rich_field_value_admitted,
 };
 pub use text_direction::{
     RICH_TEXT_DIRECTION_FORMAT, RICH_TEXT_DIRECTION_PROPERTY, RichTextDirection,

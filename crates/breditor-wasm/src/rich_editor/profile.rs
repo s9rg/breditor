@@ -174,6 +174,10 @@ impl BreditorRichProfile {
         if self.schema.supports_rich_notes() {
             value["noteVersion"] = serde_json::json!(1);
         }
+        // Rich V6 slice 19: merge fields and template slots.
+        if self.schema.supports_rich_templates() {
+            value["templateVersion"] = serde_json::json!(1);
+        }
         // Rich V6 slice 17: General HTML Support.
         if self.schema.supports_rich_general_html() {
             value["generalHtmlVersion"] = serde_json::json!(1);

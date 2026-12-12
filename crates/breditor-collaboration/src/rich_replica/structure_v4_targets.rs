@@ -117,6 +117,19 @@ pub(super) fn validate(
         Command::RemoveNote(_) | Command::ConvertNote(_) => {
             gate(protocol.notes(), "shared notes require model 16")?;
         }
+        Command::WrapTemplateSlot(value) => {
+            gate(protocol.templates(), "shared template slots require model 16")?;
+            kind(&value.first)?;
+            kind(&value.last)?;
+        }
+        Command::UnwrapTemplateSlot(value) => {
+            gate(protocol.templates(), "shared template slots require model 16")?;
+            require(&value.slot, "breditor/template-slot")?;
+        }
+        Command::SetTemplateSlot(value) => {
+            gate(protocol.templates(), "shared template slots require model 16")?;
+            require(&value.slot, "breditor/template-slot")?;
+        }
         Command::AddTableCaption(value) => {
             v4()?;
             require(&value.block, "breditor/table")?;

@@ -103,6 +103,9 @@ impl TargetKinds {
             }
             Command::InsertPageBreak(value) => self.insert(&value.block, "breditor/page-break")?,
             Command::WrapHtmlBlock(value) => self.insert(&value.wrapper, "breditor/html-block")?,
+            Command::WrapTemplateSlot(value) => {
+                self.insert(&value.wrapper, "breditor/template-slot")?;
+            }
             Command::InsertEmbed(value) => self.insert(&value.block, "breditor/embed")?,
             Command::InsertCustomBlock(value) => {
                 self.insert(&value.block, "breditor/custom-block")?;

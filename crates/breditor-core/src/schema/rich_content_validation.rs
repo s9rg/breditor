@@ -83,6 +83,7 @@ impl ValidationState<'_> {
         self.validate_rich_bookmark_anchors(element, path);
         self.validate_rich_html_comment(element, path);
         self.validate_rich_general_html(element, path);
+        self.validate_rich_template_slot(element, path);
         self.validate_rich_atoms(element, path);
         if kind != "breditor/document"
             && let Ok(id) = ast_properties::string(element, "block-id")
@@ -149,6 +150,8 @@ impl ValidationState<'_> {
                 && crate::rich_content::table_presentation::allows_property(kind, name))
             || (schema.supports_rich_layout_tables()
                 && crate::rich_content::layout_table::allows_property(kind, name))
+            || (schema.supports_rich_templates()
+                && crate::rich_content::templates::allows_property(kind, name))
     }
 
     /// Rich V6 atomic blocks: the contents block (slice 11) and the embed field value law
@@ -197,6 +200,26 @@ impl ValidationState<'_> {
             && let Err(reason) = crate::rich_content::notes::validate(element)
         {
             self.rich_issue(ValidationCode::RichContentContract, path, reason);
+        }
+    }
+
+    /// V6 slice 19: a template slot's value law, a unique name and no slot ancestor.
+    fn validate_rich_template_slot(&mut self, element: &ElementNode, path: &NodePathCursor) {
+        use crate::rich_content::templates;
+        if !self.schema.supports_rich_templates()
+            || !templates::supports_kind(element.kind().as_str())
+        {
+            return;
+        }
+        if let Err(reason) = templates::validate(element) {
+            self.rich_issue(ValidationCode::RichContentContract, path, reason);
+        }
+        // The slot itself is not yet in scope: its children are entered after this check.
+        if self.rich_slot_depth > 0 {
+            self.rich_issue(ValidationCode::RichContentContract, path, "template slots never nest");
+        }
+        if let Some(slot) = templates::slot_of(element) {
+            self.retain_rich_identity("template-slot", &slot.name, path);
         }
     }
 
@@ -379,19 +402,22 @@ impl ValidationState<'_> {
     }
 
     /// Enter one element's children: count table and section ancestors for their laws.
-    pub(super) fn enter_rich_scope(&mut self, element: &ElementNode) -> (bool, bool) {
+    pub(super) fn enter_rich_scope(&mut self, element: &ElementNode) -> (bool, bool, bool) {
         let rich = self.schema.is_rich_content_profile();
         let table = rich && element.kind().as_str() == "breditor/table";
         let details = rich && element.kind().as_str() == "breditor/details";
+        let slot = rich && crate::rich_content::templates::supports_kind(element.kind().as_str());
         self.rich_table_depth += usize::from(table);
         self.rich_details_depth += usize::from(details);
-        (table, details)
+        self.rich_slot_depth += usize::from(slot);
+        (table, details, slot)
     }
 
     /// Leave the scope entered by [`Self::enter_rich_scope`].
-    pub(super) fn leave_rich_scope(&mut self, (table, details): (bool, bool)) {
+    pub(super) fn leave_rich_scope(&mut self, (table, details, slot): (bool, bool, bool)) {
         self.rich_table_depth -= usize::from(table);
         self.rich_details_depth -= usize::from(details);
+        self.rich_slot_depth -= usize::from(slot);
     }
 
     /// V6: a range identity follows the content-identity grammar.

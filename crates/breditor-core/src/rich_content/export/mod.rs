@@ -32,6 +32,7 @@ mod model;
 mod notes;
 mod policy;
 mod punctuation;
+mod templates;
 
 use serde_json::Value;
 use std::collections::BTreeMap;

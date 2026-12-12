@@ -517,6 +517,13 @@ impl<'a> ReadSet<'a> {
             Command::WrapHtmlBlock(value) => self.siblings(&value.first, &value.last)?,
             Command::UnwrapHtmlBlock(value) => self.placed(&value.wrapper)?,
             Command::SetHtmlAttributes(value) => self.placed(&value.block)?,
+            Command::WrapTemplateSlot(value) => self.siblings(&value.first, &value.last)?,
+            Command::UnwrapTemplateSlot(value) => self.placed(&value.slot)?,
+            // A rename reads every slot name of the document: names are unique per document.
+            Command::SetTemplateSlot(_) => self.add(SuggestionConflictTarget::Document)?,
+            Command::InsertMergeField(value) | Command::SetMergeField(value) => {
+                self.range(&value.anchor, &value.focus)?;
+            }
             Command::InsertNote(value) => {
                 self.block(&value.block)?;
                 self.children(None)?;

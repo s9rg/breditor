@@ -108,6 +108,7 @@ mod table_caption;
 mod table_of_contents;
 mod table_presentation;
 mod table_role;
+mod templates;
 mod undo;
 mod unwrap_blockquote;
 mod unwrap_list;
@@ -227,6 +228,11 @@ enum CommandTag {
     InsertNote,
     RemoveNote,
     ConvertNote,
+    InsertMergeField,
+    SetMergeField,
+    WrapTemplateSlot,
+    SetTemplateSlot,
+    UnwrapTemplateSlot,
     InsertEmbed,
     SetEmbed,
     DeleteEmbed,

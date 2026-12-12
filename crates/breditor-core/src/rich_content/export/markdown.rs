@@ -35,6 +35,11 @@ pub(crate) fn export_root(
     bookmarks: bool,
     images: Option<&ImageUrls<'_>>,
 ) -> Outcome<String> {
+    // V6 slice 19: Markdown has no fields or slots: each field keeps its label as text and each
+    // slot its content.
+    let stripped =
+        super::templates::without_templates(nodes, &mut || budget.loss("markdown-feature"));
+    let nodes = stripped.as_slice();
     let mut html = HtmlWriter::new(std::mem::take(budget), bookmarks, images);
     html.markdown_block = true;
     html.rich_notes = super::notes::RichNotes::of(nodes);

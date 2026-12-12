@@ -1381,9 +1381,22 @@ Implementation decisions (in progress on `claude/v6-templates`):
   reporting `supportsTemplates()`; an inner slot `div` converts as ordinary markup, since slots never nest. Older
   owners import the label and content as ordinary text. Markdown writes each label and each slot's content as
   ordinary text with one `markdown-feature` notice.
-- **Still to build (needs a Rust slot).** The native format and container grammar, the five commands, the shared
-  registers, `supports_rich_templates()` and the `templateVersion` descriptor field, the Rust HTML exporter and the
-  `v6-templates` goldens, and DOCX `MERGEFIELD`/`w:sdt` and ODT both ways.
+- **Rust (written, not yet built).** `rich_content/templates.rs` holds the laws (`RichMergeField`, the name, label
+  and value laws, the slot value law). The field joins the atomic units of `mention.rs` (snapping, no inheritance,
+  whole-unit deletion, the complete-tree whole-copy law, search protection). The profile admits the slot wherever a
+  quote is (so a note body too); validation checks the slot value law, unique names (domain `template-slot`) and no
+  slot ancestor. Commands: `insert_merge_field` and `set_merge_field` replace a snapped range (set needs the range to
+  cover only field text), `wrap_template_slot` refuses a used name, a range inside a slot or holding one,
+  `set_template_slot` keeps the slot's own name, `unwrap_template_slot`; each is one history group.
+  `supports_rich_templates()`, the descriptor `templateVersion: 1`, Wasm `templateVersion()`, the flow parent
+  `templateSlot`, and JavaScript `supportsTemplates()` (local and shared). The Rust HTML exporter writes the span and
+  `div`; Rust Markdown strips them with one notice per field run and slot (`v6-templates` goldens).
+- **Shared.** The five commands are snake-case batch commands. Fields are planned by the local owner and lowered to
+  `ReplaceTextRange`, as inline math is. A slot is born around retained placements and unwrapped one layer at a time;
+  its name, label and required flag are three owned registers. The projection repairs concurrency: a field stretch
+  that is not whole copies shows as plain text (with mentions), and a slot inside another slot or reusing an earlier
+  slot's name (document pre-order) shows as its content.
+- **Still to build.** DOCX `MERGEFIELD`/`w:sdt` and ODT both ways (TypeScript), and authoring controls.
 
 ### 20. Cross-references
 

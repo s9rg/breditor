@@ -71,6 +71,7 @@ fn is_entity(kind: &str) -> bool {
         || kind == crate::rich_content::RICH_HTML_COMMENT_ANCHOR_FORMAT
         || kind == crate::rich_content::RICH_NOTE_REFERENCE_FORMAT
         || kind == crate::rich_content::RICH_INLINE_MATH_FORMAT
+        || kind == crate::rich_content::RICH_MERGE_FIELD_FORMAT
 }
 
 #[cfg(test)]

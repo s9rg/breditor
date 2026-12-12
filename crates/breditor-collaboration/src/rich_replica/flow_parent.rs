@@ -15,6 +15,7 @@ pub(super) fn position(
             "breditor/blockquote" => RichFlowParent::Blockquote(block),
             "breditor/html-block" => RichFlowParent::HtmlBlock(block),
             "breditor/note" => RichFlowParent::Note(block),
+            "breditor/template-slot" => RichFlowParent::TemplateSlot(block),
             "breditor/task-item" => RichFlowParent::TaskItem(block),
             _ => return Err(Error::Contract("shared rich flow parent kind")),
         }

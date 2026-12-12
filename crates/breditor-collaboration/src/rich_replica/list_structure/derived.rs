@@ -58,6 +58,7 @@ fn base(doc: &LoroDoc, parent: Option<&str>) -> Result<String, Error> {
                 "breditor/task-item"
                     | "breditor/blockquote"
                     | "breditor/html-block"
+                    | "breditor/template-slot"
                     | "breditor/note"
             );
         if !original && !structural {

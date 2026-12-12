@@ -433,7 +433,34 @@ impl<'a> HtmlWriter<'a> {
         }
         Ok(out)
     }
+    /// V6 slice 19: each whole merge field is one span naming the field around its styled
+    /// label pieces.
     fn plain(&mut self, nodes: &[Node]) -> Outcome<String> {
+        use super::templates::{FieldUnit, field_units, has_merge_field};
+        if !has_merge_field(nodes) {
+            return self.atoms(nodes);
+        }
+        let mut out = String::new();
+        for unit in field_units(nodes) {
+            match unit {
+                FieldUnit::Nodes(nodes) => out += &self.atoms(&nodes)?,
+                FieldUnit::Field { field, pieces } => {
+                    let default = match &field.default {
+                        Some(value) => format!(" data-default=\"{}\"", a(value)?),
+                        None => String::new(),
+                    };
+                    let inner = self.atoms(&pieces)?;
+                    let _ = write!(
+                        out,
+                        "<span data-merge-field=\"{}\"{default}>{inner}</span>",
+                        a(&field.name)?
+                    );
+                }
+            }
+        }
+        Ok(out)
+    }
+    fn atoms(&mut self, nodes: &[Node]) -> Outcome<String> {
         let mut out = String::new();
         for unit in mention_units(nodes) {
             match unit {
@@ -753,6 +780,18 @@ impl<'a> HtmlWriter<'a> {
                 let name = name.to_owned();
                 let body = self.body(node, depth)?;
                 format!("<{name}>{body}</{name}>")
+            }
+            // V6 slice 19: a template slot is a marked `div` around its flow.
+            "breditor/template-slot" => {
+                let Some(slot) = super::templates::slot_of(node) else {
+                    return fail(RichExportErrorCode::NativeAdmission);
+                };
+                let required = if slot.required { " data-required" } else { "" };
+                let (name, label) = (a(&slot.name)?, a(&slot.label)?);
+                let body = self.body(node, depth)?;
+                format!(
+                    "<div data-template-slot=\"{name}\" data-label=\"{label}\"{required}>{body}</div>"
+                )
             }
             "breditor/details" => {
                 let open = node.property("details-open");

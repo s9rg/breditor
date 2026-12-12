@@ -541,6 +541,8 @@ struct ValidationState<'a> {
     pub(super) rich_table_depth: usize,
     #[cfg(feature = "experimental-rich-content")]
     pub(super) rich_details_depth: usize,
+    #[cfg(feature = "experimental-rich-content")]
+    pub(super) rich_slot_depth: usize,
 }
 
 impl<'a> ValidationState<'a> {
@@ -563,6 +565,8 @@ impl<'a> ValidationState<'a> {
             rich_table_depth: 0,
             #[cfg(feature = "experimental-rich-content")]
             rich_details_depth: 0,
+            #[cfg(feature = "experimental-rich-content")]
+            rich_slot_depth: 0,
         }
     }
 
@@ -1092,6 +1096,8 @@ impl<'a> ValidationState<'a> {
         self.validate_rich_html_comment_anchor(format, path, index);
         #[cfg(feature = "experimental-rich-content")]
         self.validate_rich_note_reference(format, path, index);
+        #[cfg(feature = "experimental-rich-content")]
+        self.validate_rich_merge_field(format, path, index);
         #[cfg(feature = "experimental-rich-content")]
         self.validate_rich_html_inline(format, path, index);
         #[cfg(feature = "experimental-rich-content")]
