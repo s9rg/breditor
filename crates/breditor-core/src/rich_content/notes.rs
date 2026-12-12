@@ -184,16 +184,7 @@ pub fn note_of(element: &ElementNode) -> Option<(&str, RichNoteKind)> {
 pub(crate) fn validate(element: &ElementNode) -> Result<(), &'static str> {
     match element.kind().as_str() {
         RICH_NOTE_KIND => {
-            let (id, _) =
-                note_of(element).ok_or("note needs an admitted note id and kind 1 or 2")?;
-            let block = element
-                .properties()
-                .get(&name("breditor/block-id"))
-                .and_then(PropertyValue::as_string);
-            if block != Some(format!("note-{id}").as_str()) {
-                return Err("a note's block id is note- followed by its note id");
-            }
-            Ok(())
+            note_of(element).map(|_| ()).ok_or("note needs an admitted note id and kind 1 or 2")
         }
         RICH_NOTES_KIND => {
             let id = element

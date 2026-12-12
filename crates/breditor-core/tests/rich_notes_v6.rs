@@ -111,18 +111,10 @@ fn v6_admits_references_and_notes_and_v5_refuses_them() -> Result {
     )?;
     admit(&c, &root(vec![fixture::paragraph("p", "x"), notes(vec![])]))?;
     let refused = [
-        // Identity grammar, kind code, container identity, note block identity, uniqueness.
+        // Identity grammar, kind code, container identity, uniqueness.
         root(vec![anchored("p", "x", "y", vec![reference("Bad", 1)])]),
         root(vec![anchored("p", "x", "y", vec![reference("a", 3)])]),
         root(vec![fixture::paragraph("p", "x"), fixture::element("notes", "other", vec![])]),
-        root(vec![
-            fixture::paragraph("p", "x"),
-            notes(vec![{
-                let mut n = note("a", 1, vec![fixture::paragraph("ap", "")]);
-                n["properties"]["breditor/block-id"] = json!("elsewhere");
-                n
-            }]),
-        ]),
         root(vec![
             fixture::paragraph("p", "x"),
             notes(vec![
