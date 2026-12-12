@@ -44,6 +44,7 @@ pub fn selected_flow_atom(
             | "breditor/html-comment"
             | "breditor/embed"
             | "breditor/custom-block"
+            | "breditor/whiteboard"
     ) || document.flow_position_before(id).is_none()
     {
         return Err(RichSelectionError::TargetKind);

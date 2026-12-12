@@ -149,6 +149,8 @@ impl ValidationState<'_> {
                 && crate::rich_content::table_presentation::allows_property(kind, name))
             || (schema.supports_rich_layout_tables()
                 && crate::rich_content::layout_table::allows_property(kind, name))
+            || (schema.supports_rich_whiteboards()
+                && crate::rich_content::whiteboard::allows_property(kind, name))
     }
 
     /// Rich V6 atomic blocks: the contents block (slice 11) and the embed field value law
@@ -172,6 +174,22 @@ impl ValidationState<'_> {
             && let Err(reason) = crate::rich_content::custom_block::validate(element)
         {
             self.rich_issue(ValidationCode::RichContentContract, path, reason);
+        }
+        // Slice 21: the whole board under its value law, and at most 64 boards per document.
+        if self.schema.supports_rich_whiteboards()
+            && kind == crate::rich_content::RICH_WHITEBOARD_KIND
+        {
+            if let Err(reason) = crate::rich_content::whiteboard::validate(element) {
+                self.rich_issue(ValidationCode::RichContentContract, path, reason);
+            }
+            self.rich_whiteboards += 1;
+            if self.rich_whiteboards > crate::rich_content::RICH_WHITEBOARDS_PER_DOCUMENT {
+                self.rich_issue(
+                    ValidationCode::RichContentContract,
+                    path,
+                    "the document holds more than 64 whiteboards",
+                );
+            }
         }
         // Slice 4: table and cell presentation tokens.
         if self.schema.supports_rich_table_presentation()

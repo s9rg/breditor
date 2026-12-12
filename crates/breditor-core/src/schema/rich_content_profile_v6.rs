@@ -58,6 +58,11 @@
 //! children are a quote's container flow without tables; the identity, kind, container
 //! identity and uniqueness laws are sealed V6 rich rules checked by validation.
 //!
+//! Slice 21 (whiteboards): the root, quote, section and HTML block flows admit a
+//! `breditor/whiteboard` (persisted type revision 1) holding only `breditor/whiteboard-object`
+//! children (revision 1, plain text children); the board value law, its bounds and the
+//! 64-board document limit are checked by validation.
+//!
 //! Slice 5 (layout and nested tables): `breditor/table` admits `table-role` (1 data, 2 layout;
 //! a layout table has no header cells) and `breditor/table-cell` admits a table in its flow,
 //! two tables deep (both within type revision 2, which V6 introduced in slice 4).
@@ -180,11 +185,58 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
     admit_html_block(&mut spec);
     spec.inline_formats.push(html_inline_format());
     admit_notes(&mut spec);
+    admit_whiteboards(&mut spec);
     spec.inline_formats.push(note_reference_format());
     spec.inline_formats.push(inline_math_format());
     spec.inline_formats.push(editable_range_format());
     spec.inline_formats.push(bookmark_anchor_format());
     spec
+}
+
+/// Slice 21: a board in the root flow and in quote, section and HTML block flows (never in a
+/// table cell, list item, note body or another board). Its children are only board objects, and
+/// an object's children are its plain text (the value law checks kinds, fields and bounds).
+fn admit_whiteboards(spec: &mut SchemaSpec) {
+    let name = super::rich_content_profile::name;
+    let board = name("whiteboard");
+    let paragraph = ChildKind::Element(name("paragraph"));
+    for element in &mut spec.elements {
+        if matches!(
+            element.kind.as_str(),
+            "breditor/document"
+                | "breditor/blockquote"
+                | "breditor/details"
+                | "breditor/html-block"
+        ) {
+            for group in &mut element.children.groups {
+                if group.kinds.contains(&paragraph) {
+                    group.kinds.push(ChildKind::Element(board.clone()));
+                }
+            }
+        }
+    }
+    for (local, children) in [
+        (
+            "whiteboard",
+            ChildConstraint::repeated(
+                ChildKind::Element(name("whiteboard-object")),
+                0,
+                // `RICH_WHITEBOARD_OBJECTS`.
+                Some(2000),
+            ),
+        ),
+        ("whiteboard-object", ChildConstraint::repeated(ChildKind::Text, 0, None)),
+    ] {
+        spec.elements.push(ElementSpec {
+            kind: name(local),
+            owner: DeclarationOwner::Breditor,
+            revision: PersistedTypeRevision::one(),
+            allows_properties: true,
+            property_contract: None,
+            allows_entity_id: false,
+            children,
+        });
+    }
 }
 
 /// Slice 18: the trailing notes container and its note bodies (a quote's flow without

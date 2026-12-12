@@ -81,6 +81,7 @@ mod table_paste_draft;
 pub(crate) mod table_presentation;
 pub(crate) mod text_direction;
 pub(crate) mod text_language;
+pub(crate) mod whiteboard;
 mod writing_tools;
 
 pub use asset_references::{
@@ -307,6 +308,11 @@ pub use text_direction::{
 pub use text_language::{
     RICH_LANGUAGE_TAG_MAX_BYTES, RICH_LANGUAGE_TAG_MIN_BYTES, RICH_TEXT_LANGUAGE_FORMAT,
     RICH_TEXT_LANGUAGE_TAG_PROPERTY, RichLanguageTag, RichTextLanguageError,
+};
+pub use whiteboard::{
+    RICH_WHITEBOARD_KIND, RICH_WHITEBOARD_OBJECT_KIND, RICH_WHITEBOARD_OBJECTS,
+    RICH_WHITEBOARDS_PER_DOCUMENT, RichWhiteboard, RichWhiteboardEndpoint, RichWhiteboardError,
+    RichWhiteboardObject, RichWhiteboardObjectKind, RichWhiteboardShape,
 };
 pub use writing_tools::{
     RICH_WRITING_MAX_TEXT_BLOCKS, RICH_WRITING_MAX_TEXT_BYTES, RICH_WRITING_MAX_VISITED_NODES,

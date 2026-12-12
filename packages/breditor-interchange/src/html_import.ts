@@ -967,8 +967,8 @@ export class HtmlConversion {
       }
       const label=g.childNodes.filter(isElement).find(c=>c.tagName==="text");
       const lines=label?label.childNodes.filter(isElement).filter(c=>c.tagName==="tspan").map(plainText).join("\n"):"";
-      this.b.node();
-      objects.push({kind:"element",type:"breditor/whiteboard-object",entityId:null,properties,children:lines?[textNode(this.b,lines)]:[]});
+      // Each object gets a fresh block identity, as every imported block does.
+      objects.push(element(this.b,"whiteboard-object",lines?[textNode(this.b,lines)]:[],properties));
     }
     const board=element(this.b,"whiteboard",objects,{"breditor/title":plainText(caption),"breditor/board-height":Number(rawHeight)});
     try{readWhiteboard(board);}catch{return undefined;}

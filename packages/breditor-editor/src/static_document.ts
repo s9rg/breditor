@@ -393,7 +393,7 @@ const grammar:Readonly<Record<string,Grammar>>={
  // Rich V6 slice 21: a board at the root and in quotes, sections and General HTML blocks; its objects follow the
  // shared whiteboard law (checked whole when the board renders).
  [richWhiteboardKind]:{children:[richWhiteboardObjectKind],minimum:0,maximum:2000,required:["block-id","title","board-height"]},
- [richWhiteboardObjectKind]:{children:"text",minimum:0,required:["object-id","object-kind","z"],optional:["color","geometry","shape","arrow-start","arrow-end","arrow-head","line","path","stroke-width","label"]},
+ [richWhiteboardObjectKind]:{children:"text",minimum:0,required:["block-id","object-id","object-kind","z"],optional:["color","geometry","shape","arrow-start","arrow-end","arrow-head","line","path","stroke-width","label"]},
  /** Rich V6: at most one plain-text title, only as the root's first child (Rust `document_title.rs`). */
  "breditor/document-title":{children:"text",minimum:0,required:["block-id"]},
  // Rich V6 slice 17: every carrier admits an optional canonical General HTML attribute list (`html-attributes`).
@@ -810,9 +810,9 @@ class Renderer {
   const integer=(name:string,min:number,max:number)=>{const item=result[name];if(typeof item!=="number"||!Number.isSafeInteger(item)||item<min||item>max)this.#fail("property","Integer outside the rich contract",at(name));return item;};
   const boolean=(name:string)=>{if(typeof result[name]!=="boolean")this.#fail("property","Required boolean property",at(name));};
   if(type==="breditor/document"){id("document-id");return Object.freeze(result);}
-  // Board objects carry an object id, not a block id; the board checks them whole under the whiteboard law.
-  if(type===richWhiteboardObjectKind)return Object.freeze(result);
   id("block-id");
+  // Board objects: the board checks them whole under the whiteboard law.
+  if(type===richWhiteboardObjectKind)return Object.freeze(result);
   switch(type){
    case "breditor/heading":integer("level",1,6);break;
    case "breditor/ordered-list":integer("start",1,MAX_ORDINAL);if(Object.hasOwn(result,"list-style"))integer("list-style",1,6);if(Object.hasOwn(result,"list-reversed")&&result["list-reversed"]!==true)this.#fail("property","List reversal is only canonical as true",at("list-reversed"));if(Object.hasOwn(result,"list-legal")&&result["list-legal"]!==true)this.#fail("property","Legal numbering is only canonical as true",at("list-legal"));break;

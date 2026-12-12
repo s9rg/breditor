@@ -18,7 +18,7 @@ function owner(whiteboards:boolean):InterchangeOwner{
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type J=any;
 const object=(properties:Record<string,unknown>,text?:string)=>({kind:"element",type:"breditor/whiteboard-object",entityId:null,
- properties:Object.fromEntries(Object.entries(properties).map(([k,v])=>[`breditor/${k}`,v])),children:text?[{kind:"text",text,formats:[]}]:[]});
+ properties:{"breditor/block-id":`o-${String(properties["object-id"])}`,...Object.fromEntries(Object.entries(properties).map(([k,v])=>[`breditor/${k}`,v]))},children:text?[{kind:"text",text,formats:[]}]:[]});
 const board=(objects:J[],title="Plan & <goals>")=>({kind:"element",type:"breditor/whiteboard",entityId:null,properties:{"breditor/block-id":"b","breditor/board-height":480,"breditor/title":title},children:objects});
 const paragraph=(id:string,text:string)=>({kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":id},children:[{kind:"text",text,formats:[]}]});
 const doc=(children:J[])=>({kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"d"},children});
@@ -31,8 +31,10 @@ const objects=[
 ];
 const clipboard=(children:J[])=>JSON.stringify({kind:"flow",document:{root:doc(children)}});
 // Child order carries no meaning (export draws in stacking order, so import restores that order): compare by id.
-const stripped=(root:J)=>root.children.filter((n:J)=>n.type==="breditor/whiteboard").map((n:J)=>({...n,properties:Object.fromEntries(Object.entries(n.properties).filter(([k])=>k!=="breditor/block-id")),
- children:[...n.children].sort((p:J,q:J)=>p.properties["breditor/object-id"]<q.properties["breditor/object-id"]?-1:1)}));
+// Block identities are fresh on import (boards and objects alike), so they are left out too.
+const anonymous=(n:J)=>({...n,properties:Object.fromEntries(Object.entries(n.properties).filter(([k])=>k!=="breditor/block-id"))});
+const stripped=(root:J)=>root.children.filter((n:J)=>n.type==="breditor/whiteboard").map((n:J)=>({...anonymous(n),
+ children:[...n.children].sort((p:J,q:J)=>p.properties["breditor/object-id"]<q.properties["breditor/object-id"]?-1:1).map(anonymous)}));
 const codes=(r:{losses:readonly {code:string;count:number}[]})=>Object.fromEntries(r.losses.map(l=>[l.code,l.count]));
 
 describe("rich V6 whiteboards: shared value law",()=>{

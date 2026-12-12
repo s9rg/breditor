@@ -5,7 +5,8 @@ import {el,envelope,p,text,type Json} from "./static_document_fixture.js";
 
 // Rich V6 whiteboards (docs/RICH_LANGUAGE_V6.md slice 21) in the static renderer: the same figure and SVG as HTML
 // export, with the board admitted whole under the shared law.
-const object=(fields:Json,words?:string):Json=>el("whiteboard-object",fields,words?[text(words)]:[]);
+// Objects carry a block identity like every native block (`o-<object id>`).
+const object=(fields:Json,words?:string):Json=>el("whiteboard-object",{"block-id":`o-${String(fields["object-id"]).toLowerCase()}`,...fields},words?[text(words)]:[]);
 const board=(objects:Json[],fields:Json={}):Json=>el("whiteboard",{"block-id":"wb",title:"Plan <1>","board-height":480,...fields},objects);
 const html=(children:Json[],options={})=>renderStaticDocument(envelope(children),{fragment:true,...options});
 const code=(run:()=>unknown):string=>{try{run();}catch(error){expect(error).toBeInstanceOf(StaticDocumentError);return (error as StaticDocumentError).code;}throw new Error("expected a StaticDocumentError");};

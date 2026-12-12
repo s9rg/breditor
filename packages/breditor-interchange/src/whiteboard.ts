@@ -56,11 +56,13 @@ const encoder=new TextEncoder(),bytes=(value:string):number=>encoder.encode(valu
 const idPattern=/^[a-z0-9][a-z0-9-]{0,31}$/,zPattern=/^[0-9a-z]{1,32}$/;
 const isInt=(value:unknown,min:number,max:number):value is number=>typeof value==="number"&&Number.isInteger(value)&&value>=min&&value<=max;
 const plain=(value:unknown,max:number):value is string=>typeof value==="string"&&value.length>0&&bytes(value)<=max&&!/[\u0000\r]/.test(value);
+// Every object may also store its block identity (`block-id`, required by the native owner for history and the
+// shared replica); `object-id` is the board-local name arrows attach to.
 const objectProperties:Readonly<Record<RichWhiteboardObjectKindName,ReadonlySet<string>>>={
- sticky:new Set(["object-id","object-kind","z","color","geometry"]),text:new Set(["object-id","object-kind","z","color","geometry"]),
- shape:new Set(["object-id","object-kind","z","color","geometry","shape"]),
- arrow:new Set(["object-id","object-kind","z","color","arrow-start","arrow-end","arrow-head","line"]),
- stroke:new Set(["object-id","object-kind","z","color","geometry","path","stroke-width","label"]),
+ sticky:new Set(["block-id","object-id","object-kind","z","color","geometry"]),text:new Set(["block-id","object-id","object-kind","z","color","geometry"]),
+ shape:new Set(["block-id","object-id","object-kind","z","color","geometry","shape"]),
+ arrow:new Set(["block-id","object-id","object-kind","z","color","arrow-start","arrow-end","arrow-head","line"]),
+ stroke:new Set(["block-id","object-id","object-kind","z","color","geometry","path","stroke-width","label"]),
 };
 class Refused extends Error {constructor(readonly code:RichWhiteboardError){super(code);}}
 const refuse=(code:RichWhiteboardError):never=>{throw new Refused(code);};

@@ -206,6 +206,7 @@ function compiledProfile(result,language=1) {
     if(language===6?descriptor.textDirectionVersion!==1:descriptor.textDirectionVersion!==undefined)throw new RichCommandError("breditor_rich.text_direction_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.tablePresentationVersion!==1:descriptor.tablePresentationVersion!==undefined)throw new RichCommandError("breditor_rich.table_presentation_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.layoutTablesVersion!==1:descriptor.layoutTablesVersion!==undefined)throw new RichCommandError("breditor_rich.layout_tables_runtime","Use the matching explicitly selected rich V6 profile");
+    if(language===6?descriptor.whiteboardVersion!==1:descriptor.whiteboardVersion!==undefined)throw new RichCommandError("breditor_rich.whiteboard_runtime","Use the matching explicitly selected rich V6 profile");
     // Rich V5 and V6 owners report the safeLinkV2 link URL policy; V1–V4 descriptors never carry it.
     if(language===5||language===6?descriptor.linkPolicyVersion!==2:descriptor.linkPolicyVersion!==undefined)throw new RichCommandError("breditor_rich.link_policy_runtime","Use the matching explicitly selected rich V5 profile");
     return new RichCoreProfile(raw, descriptor);

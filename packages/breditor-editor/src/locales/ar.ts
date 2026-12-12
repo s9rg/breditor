@@ -992,6 +992,7 @@ const refusals:Readonly<Record<string,string>>={
  "breditor_rich.table_presentation_unavailable":refusalText.unavailable,
  "breditor_rich.table_role_intent":refusalText.value,
  "breditor_rich.layout_tables_runtime":refusalText.setup,
+ "breditor_rich.whiteboard_runtime":refusalText.setup,
  "breditor_rich.layout_tables_unavailable":refusalText.unavailable,
  "breditor_rich.clipboard_interchange_unavailable":refusalText.unavailable,
  "breditor_rich.clipboard_text_policy_unavailable":refusalText.unavailable,
