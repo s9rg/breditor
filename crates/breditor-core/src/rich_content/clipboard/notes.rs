@@ -72,6 +72,25 @@ impl RichClipboardFragment {
         if carried.is_empty() {
             return Ok(self);
         }
+        self.with_carried_notes(context, carried)
+    }
+
+    /// Attach note bodies to a clipboard payload in its one trailing notes container.
+    /// # Errors
+    /// Rejects an existing container or an inadmissible result.
+    pub fn with_carried_notes(
+        &self,
+        context: &EditorContext,
+        carried: Vec<NodeRef>,
+    ) -> Result<Self, RichClipboardError> {
+        if carried.is_empty() {
+            return Ok(self.clone());
+        }
+        let root =
+            self.document.document().root().as_element().ok_or(RichClipboardError::Invariant)?;
+        if root.children().iter().any(is_container) {
+            return Err(RichClipboardError::Invariant);
+        }
         let mut children = root.children().to_vec();
         children.push(
             super::super::drafts::element(
@@ -99,56 +118,26 @@ impl RichClipboardFragment {
         target: &RichDocument,
         merge_stamp: Option<CausalStamp>,
     ) -> Result<RichClipboardNotes, RichClipboardError> {
-        let root =
-            self.document.document().root().as_element().ok_or(RichClipboardError::Invariant)?;
-        let Some(container) = root.children().iter().find(|node| is_container(node)) else {
-            return Ok(RichClipboardNotes { content: self.clone(), notes: Vec::new() });
-        };
-        let carried =
-            container.as_element().ok_or(RichClipboardError::Invariant)?.children().to_vec();
-        let target_ids: BTreeSet<String> = notes::notes(target.document().root())
-            .iter()
-            .map(|(id, _, _)| (*id).to_owned())
-            .collect();
-        let ids: Vec<String> = carried
-            .iter()
-            .map(|note| {
-                note.as_element()
-                    .and_then(notes::note_of)
-                    .map(|(id, _)| id.to_owned())
-                    .ok_or(RichClipboardError::Invariant)
-            })
-            .collect::<Result<_, _>>()?;
-        // A fresh id avoids the target's notes and every carried id.
-        let mut taken: BTreeSet<String> = target_ids.iter().chain(&ids).cloned().collect();
-        let mut renames = BTreeMap::new();
-        for id in &ids {
-            if target_ids.contains(id) {
+        let split = self.split_note_payload(context, |ids| {
+            let target_ids: BTreeSet<String> = notes::notes(target.document().root())
+                .iter()
+                .map(|(id, _, _)| (*id).to_owned())
+                .collect();
+            let mut taken: BTreeSet<String> = target_ids.iter().chain(ids).cloned().collect();
+            let mut renames = BTreeMap::new();
+            for id in ids.iter().filter(|id| target_ids.contains(*id)) {
                 let fresh = free_id(id, &taken).ok_or(RichClipboardError::Allocation)?;
                 taken.insert(fresh.clone());
                 renames.insert(id.clone(), fresh);
             }
-        }
-        let payload = root
-            .children()
-            .iter()
-            .filter(|node| !is_container(node))
-            .map(|node| renamed(node, &renames))
-            .collect::<Result<Vec<_>, _>>()?;
-        let mut moved = Vec::with_capacity(carried.len());
-        for (note, id) in carried.iter().zip(&ids) {
-            let note = renamed(note, &renames)?;
-            moved.push(match renames.get(id) {
-                Some(fresh) => with_properties(
-                    &note,
-                    [("note-id", Some(PropertyValue::from_string(fresh.as_str())))],
-                )?,
-                None => note,
-            });
+            Ok(renames)
+        })?;
+        if split.notes.is_empty() {
+            return Ok(split);
         }
         let mut allocator = DerivedIds::new(self, target, merge_stamp)?;
-        let mut notes = Vec::with_capacity(moved.len());
-        for note in &moved {
+        let mut notes = Vec::with_capacity(split.notes.len());
+        for note in &split.notes {
             match rekey::rekey_nodes(self, target, std::slice::from_ref(note), &mut allocator) {
                 Ok(mut rekeyed) => notes.append(&mut rekeyed),
                 Err(RichClipboardError::Allocation) if allocator.needed_merge_stamp => {
@@ -157,6 +146,93 @@ impl RichClipboardFragment {
                 Err(error) => return Err(error),
             }
         }
+        Ok(RichClipboardNotes { content: split.content, notes })
+    }
+
+    /// Split and allocate every carried note and its body for an independently authored paste.
+    /// The caller provides a namespace that cannot be reused by another writer or paste.
+    /// # Errors
+    /// Rejects invalid or reused allocations, malformed notes and inadmissible payloads.
+    pub fn split_notes_with_fresh_ids(
+        &self,
+        context: &EditorContext,
+        target: &RichDocument,
+        allocator: &mut dyn RichClipboardIdAllocator,
+        mut next_note_id: impl FnMut() -> Result<String, RichClipboardError>,
+    ) -> Result<RichClipboardNotes, RichClipboardError> {
+        let split = self.split_note_payload(context, |ids| {
+            let mut taken = referenced(&[
+                target.document().root().clone(),
+                self.document.document().root().clone(),
+            ]);
+            taken.extend(
+                notes::notes(target.document().root()).into_iter().map(|(id, _, _)| id.to_owned()),
+            );
+            taken.extend(ids.iter().cloned());
+            ids.iter()
+                .map(|id| {
+                    for _ in 0..=taken.len() {
+                        let fresh = next_note_id()?;
+                        if !notes::is_valid_note_id(&fresh) {
+                            return Err(RichClipboardError::Allocation);
+                        }
+                        if taken.insert(fresh.clone()) {
+                            return Ok((id.clone(), fresh));
+                        }
+                    }
+                    Err(RichClipboardError::Allocation)
+                })
+                .collect()
+        })?;
+        if split.notes.is_empty() {
+            return Ok(split);
+        }
+        let notes = rekey::rekey_nodes(self, target, &split.notes, allocator)?;
+        Ok(RichClipboardNotes { content: split.content, notes })
+    }
+
+    fn split_note_payload(
+        &self,
+        context: &EditorContext,
+        rename: impl FnOnce(&[String]) -> Result<BTreeMap<String, String>, RichClipboardError>,
+    ) -> Result<RichClipboardNotes, RichClipboardError> {
+        let root =
+            self.document.document().root().as_element().ok_or(RichClipboardError::Invariant)?;
+        let Some(container) = root.children().iter().find(|node| is_container(node)) else {
+            return Ok(RichClipboardNotes { content: self.clone(), notes: Vec::new() });
+        };
+        let carried = container.as_element().ok_or(RichClipboardError::Invariant)?.children();
+        let ids = carried
+            .iter()
+            .map(|note| {
+                note.as_element()
+                    .and_then(notes::note_of)
+                    .map(|(id, _)| id.to_owned())
+                    .ok_or(RichClipboardError::Invariant)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let renames = rename(&ids)?;
+        let payload = root
+            .children()
+            .iter()
+            .filter(|node| !is_container(node))
+            .map(|node| renamed(node, &renames))
+            .collect::<Result<Vec<_>, _>>()?;
+        let notes = carried
+            .iter()
+            .zip(ids)
+            .map(|(note, id)| {
+                let note = renamed(note, &renames)?;
+                if let Some(fresh) = renames.get(&id) {
+                    Ok(with_properties(
+                        &note,
+                        [("note-id", Some(PropertyValue::from_string(fresh.as_str())))],
+                    )?)
+                } else {
+                    Ok(note)
+                }
+            })
+            .collect::<Result<Vec<_>, RichClipboardError>>()?;
         Ok(RichClipboardNotes { content: Self::from_nodes(context, self.kind, payload)?, notes })
     }
 }

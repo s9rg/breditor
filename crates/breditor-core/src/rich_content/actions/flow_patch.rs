@@ -27,6 +27,20 @@ fn node_at_parent<'a>(
     document.document().node_at(&path).map_err(|_| RichActionError::MissingTarget)
 }
 
+pub(super) fn append_index(parent: &RichFlowParent, children: &[NodeRef]) -> usize {
+    if matches!(parent, RichFlowParent::Document) {
+        return children
+            .iter()
+            .position(|child| {
+                child
+                    .as_element()
+                    .is_some_and(|node| node.kind().as_str() == super::super::RICH_NOTES_KIND)
+            })
+            .unwrap_or(children.len());
+    }
+    children.len()
+}
+
 impl FlowPatch {
     pub(super) fn rewrite_children(
         document: &RichDocument,
@@ -79,18 +93,7 @@ impl FlowPatch {
         let element = expected.as_element().ok_or(RichActionError::Rewrite)?;
         let mut children = element.children().to_vec();
         // V6 slice 18: an append to the root lands before the trailing notes container.
-        let end = if matches!(position.parent(), RichFlowParent::Document) {
-            children
-                .iter()
-                .position(|child| {
-                    child
-                        .as_element()
-                        .is_some_and(|e| e.kind().as_str() == super::super::RICH_NOTES_KIND)
-                })
-                .unwrap_or(children.len())
-        } else {
-            children.len()
-        };
+        let end = append_index(position.parent(), &children);
         let index = position.before().map_or(Ok(end), |id| {
             children
                 .iter()

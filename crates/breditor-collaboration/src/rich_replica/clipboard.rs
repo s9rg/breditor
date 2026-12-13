@@ -1,7 +1,8 @@
 //! Guarded semantic clipboard reads and paste planning through the original Rust clipboard codec.
 use super::{
     Command, PendingFormatsUpdate, RichReplica, SelectionUpdate, SharedObservation,
-    actions::{PasteBlocks, RangeTextRun, ReplaceTextRange},
+    actions::{PasteBlocks, PasteCarriedNotes, RangeTextRun, ReplaceTextRange},
+    carried_notes::paste_commands,
     selection::{Selection, TextPoint},
 };
 use crate::{Error, anchor::Affinity};
@@ -92,6 +93,7 @@ impl RichReplica {
         let fragment = RichClipboardJsonCodec::new(context.clone())
             .decode(input)
             .map_err(|_| Error::Contract("shared clipboard decoding"))?;
+        let (fragment, carried) = self.split_clipboard_notes(&fragment, allocator)?;
         match target {
             PasteTarget::Gap { paragraph } => {
                 fragment
@@ -106,7 +108,7 @@ impl RichReplica {
                 let runs = raw["root"]["children"][0]["children"]
                     .as_array()
                     .ok_or(Error::Contract("clipboard inline runs"))?;
-                self.paste_runs_at_gap(&paragraph, runs)
+                self.paste_runs_at_gap(&paragraph, runs, carried)
             }
             PasteTarget::Text => {
                 fragment
@@ -135,12 +137,15 @@ impl RichReplica {
                         })
                     })
                     .collect::<Result<Vec<_>, Error>>()?;
-                self.paste_inline(runs)
+                self.paste_inline(runs, carried)
             }
             PasteTarget::Flow { parent, before } => {
                 let nodes = self.fresh_clipboard_nodes(&fragment, allocator)?;
                 self.apply_with_state(
-                    vec![Command::PasteBlocks(PasteBlocks { parent, before, nodes })],
+                    paste_commands(
+                        Command::PasteBlocks(PasteBlocks { parent, before, nodes }),
+                        carried,
+                    ),
                     SelectionUpdate::Map,
                     PendingFormatsUpdate::Set(None),
                 )
@@ -153,16 +158,23 @@ impl RichReplica {
                 let nodes = self.fresh_clipboard_nodes(&fragment, allocator)?;
                 let table = nodes.first().ok_or(Error::Contract("shared clipboard table"))?;
                 self.apply_with_state(
-                    vec![Command::PasteTableCells(super::clipboard_grid::draft(
-                        table, anchor, focus,
-                    )?)],
+                    paste_commands(
+                        Command::PasteTableCells(super::clipboard_grid::draft(
+                            table, anchor, focus,
+                        )?),
+                        carried,
+                    ),
                     SelectionUpdate::Map,
                     PendingFormatsUpdate::Set(None),
                 )
             }
         }
     }
-    fn paste_inline(&mut self, runs: Vec<RangeTextRun>) -> Result<bool, Error> {
+    fn paste_inline(
+        &mut self,
+        runs: Vec<RangeTextRun>,
+        notes: Option<PasteCarriedNotes>,
+    ) -> Result<bool, Error> {
         let Some(Selection::TextRange { anchor, focus }) = self.selection()? else {
             return Err(Error::Contract("inline paste requires text selection"));
         };
@@ -187,7 +199,10 @@ impl RichReplica {
             affinity: Affinity::After,
         };
         self.apply_with_state(
-            vec![Command::ReplaceTextRange(ReplaceTextRange { anchor, focus, runs })],
+            paste_commands(
+                Command::ReplaceTextRange(ReplaceTextRange { anchor, focus, runs }),
+                notes,
+            ),
             SelectionUpdate::Set(Some(Selection::TextRange { anchor: next.clone(), focus: next })),
             PendingFormatsUpdate::Set(None),
         )

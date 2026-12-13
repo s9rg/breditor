@@ -66,6 +66,8 @@ pub(super) enum Entry {
     },
     GeneralRangeV1 {
         action: super::actions::ReplaceGeneralTextRangeV1,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        notes: Option<super::actions::PasteCarriedNotes>,
         selection_update: SelectionUpdate,
         pending_update: PendingFormatsUpdate,
         before_ui: UiState,
@@ -748,7 +750,11 @@ impl RichReplica {
             lowering,
         )?;
         candidate.refresh_document()?;
-        if expected.is_some_and(|expected| candidate.document.document() != expected.document()) {
+        if expected.is_some_and(|expected| {
+            candidate.document.document() != expected.document()
+                && !(matches!(commands.last(), Some(Command::PasteCarriedNotes(_)))
+                    && super::carried_notes::matches_document_body(&candidate.document, expected))
+        }) {
             return Err(Error::Contract("selection formatting lowering differs from core"));
         }
         let images = candidate.document.image_ids().len();
@@ -1002,6 +1008,7 @@ impl RichReplica {
             }
             Entry::GeneralRangeV1 {
                 action,
+                notes,
                 selection_update,
                 pending_update,
                 before_ui,
@@ -1018,8 +1025,10 @@ impl RichReplica {
                 if join
                     || self.execute_general_range(
                         action,
+                        notes.as_ref(),
                         selection_update,
                         pending_update,
+                        None,
                         keep_open,
                     )? != *history_key
                     || self.journal.ui != *after_ui
