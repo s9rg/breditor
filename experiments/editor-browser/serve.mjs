@@ -32,6 +32,13 @@ export function readEditorBrowserResources(consumer,outDir="dist"){
  return resources;
 }
 
+export function editorBrowserBundleSha256(resources){
+ const files=[...resources].map(([path,[,bytes]])=>({
+  path,sha256:createHash("sha256").update(bytes).digest("hex"),
+ }));
+ return createHash("sha256").update(JSON.stringify(files)).digest("hex");
+}
+
 export function createEditorBrowserServer(consumer,{resources=readEditorBrowserResources(consumer),handle}={}){
  // Bind browser requests to the exact bytes served without relying on the browser inspector cache.
  const runtimeTags=new Map();

@@ -1,12 +1,14 @@
-// Opt-in replay of the exact archived SDK from the integrated native Safari qualification.
+// Native Safari rehearsal for a pinned installed candidate or the archived trial.
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync} from "node:fs";
+import {existsSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,realpathSync} from "node:fs";
 import {arch,platform} from "node:os";
-import {join,resolve} from "node:path";
+import {basename,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
-import {createEditorBrowserServer,readEditorBrowserResources} from "../experiments/editor-browser/serve.mjs";
+import {parseArgs} from "node:util";
+import {createEditorBrowserServer,editorBrowserBundleSha256,readEditorBrowserResources} from "../experiments/editor-browser/serve.mjs";
+import {installedEditorArchivePaths,verifyInstalledEditorArchives} from "./candidate-release/installed-editor-archives.mjs";
 import {saveEvidence} from "./candidate-release/evidence.mjs";
 
 const workspace=fileURLToPath(new URL("../",import.meta.url));
@@ -20,6 +22,40 @@ const routes=new Map([
  ...["run","clipboard","autosave"].map(name=>[`/native-safari/${name}.mjs`,[`${name}.mjs`,"text/javascript; charset=utf-8"]]),
 ]);
 const limit=4096;
+function verifiedBundle(consumer,wasmSha256,bundleSha256){
+ const resources=readEditorBrowserResources(consumer);
+ assert.match(bundleSha256,digest,"Expected the installed production bundle SHA-256");
+ assert.equal(editorBrowserBundleSha256(resources),bundleSha256,"Installed production bundle changed");
+ const wasm=[...resources].filter(([path,[,bytes]])=>
+  /\/breditor_wasm_bg[^/]*\.wasm$/u.test(path)&&sha(bytes)===wasmSha256);
+ assert.equal(wasm.length,1,"Expected the exact installed local Wasm");
+ return {consumer,resources,wasmPath:wasm[0][0],wasmSha256};
+}
+
+export function verifyCandidateInstallation(receiptPath,{commit,receiptSha256}){
+ assert.match(commit,/^[a-f0-9]{40}$/u,"Expected a full candidate commit SHA");
+ assert.match(receiptSha256,digest,"Expected the retained installed receipt SHA-256");
+ const receiptBytes=readFileSync(receiptPath);
+ assert.equal(sha(receiptBytes),receiptSha256,"Installed SDK receipt changed");
+ const installed=JSON.parse(receiptBytes);
+ const source=installed.candidateSource;
+ assert.ok(source?.commit===commit&&source.dirty===false,"Expected a clean build of the selected commit");
+ assert.match(source.sha256,digest,"Expected the installed candidate source digest");
+ assert.equal(installed.archives?.length,installedEditorArchivePaths.length,"Expected four installed SDK archive paths");
+ let index=0;
+ verifyInstalledEditorArchives(installed,()=>{
+  const path=installed.archives[index];
+  assert.equal(basename(path),installed.archiveEvidence[index].filename,"Installed SDK archive filename changed");
+  const stat=lstatSync(path);
+  assert.ok(stat.isFile()&&stat.size<=32*1024*1024,"Expected a bounded regular installed SDK archive");
+  index++;
+  return readFileSync(path);
+ });
+ const {consumer,localWasmSha256,productionBundleSha256}=installed;
+ return {...verifiedBundle(consumer,localWasmSha256,productionBundleSha256),
+  provenance:{source,archives:installed.archiveEvidence,
+   installedReceiptSha256:receiptSha256,bundleSha256:productionBundleSha256}};
+}
 
 export function verifyInstallation(receiptPath){
  const receiptBytes=readFileSync(receiptPath);
@@ -38,12 +74,7 @@ export function verifyInstallation(receiptPath){
   assert.equal(sha(readFileSync(path)),reference.archives[index].sha256,`Archive changed: ${reference.archives[index].filename}`);
  }
  assert.equal(installed.localWasmSha256,reference.localWasmSha256);
- const resources=readEditorBrowserResources(installed.consumer);
- const files=[...resources].map(([path,[,bytes]])=>({path,sha256:sha(bytes)}));
- assert.equal(sha(JSON.stringify(files)),installedSdk.localBundleSha256,"Installed production bundle changed");
- const wasm=files.filter(({path,sha256})=>/\/breditor_wasm_bg[^/]*\.wasm$/u.test(path)&&sha256===reference.localWasmSha256);
- assert.equal(wasm.length,1,"Expected the exact installed local Wasm");
- return {consumer:installed.consumer,resources,wasmPath:wasm[0].path,wasmSha256:wasm[0].sha256,
+ return {...verifiedBundle(installed.consumer,reference.localWasmSha256,installedSdk.localBundleSha256),
   provenance:{source:reference.source,archives:reference.archives,integratedEditorRunId:reference.integratedEditorRunId,
    integratedEditorManifestSha256:reference.integratedEditorManifestSha256,installedReceiptSha256:sha(receiptBytes),
    referenceSha256:sha(referenceBytes),bundleReferenceSha256:sha(bundleBytes),bundleSha256:installedSdk.localBundleSha256}};
@@ -120,10 +151,15 @@ export function createTrialServer(installation,kind,retain){
 }
 
 async function main(args){
- assert.ok(args.length===1||args.length===2,"Usage: node scripts/qualify-native-safari.mjs <installed-receipt.json> [output-parent]");
+ const {positionals:[receipt,output,...extra],values:{candidate,"receipt-sha256":receiptSha256}}=parseArgs({
+  args,allowPositionals:true,options:{candidate:{type:"string"},"receipt-sha256":{type:"string"}},
+ });
+ assert.ok(receipt&&!extra.length,"Usage: node scripts/qualify-native-safari.mjs <installed-receipt.json> [output-parent] [--candidate <commit> --receipt-sha256 <sha256>]");
+ assert.equal(candidate===undefined,receiptSha256===undefined,"Use --candidate and --receipt-sha256 together");
  assert.equal(platform(),"darwin","Run native Safari qualification on macOS");
- const installation=verifyInstallation(resolve(args[0]));
- const parent=resolve(args[1]??join(workspace,"target/native-safari-qualification"));
+ const installation=candidate===undefined?verifyInstallation(resolve(receipt)):
+  verifyCandidateInstallation(resolve(receipt),{commit:candidate,receiptSha256});
+ const parent=resolve(output??join(workspace,"target/native-safari-qualification"));
  mkdirSync(parent,{recursive:true});
  const out=mkdtempSync(join(parent,"run-"));
  const os=(flag)=>execFileSync("/usr/bin/sw_vers",[flag],{encoding:"utf8"}).trim();
