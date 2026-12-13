@@ -2,12 +2,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { fixtureArgs, testName } from "./candidate-release/storage-filesystem-rehearsal.mjs";
-import { checkTargetStorageRehearsal } from "./check-target-storage-rehearsal.mjs";
+import { checkTargetStorageRehearsal, verifyTargetStorageRehearsal } from "./check-target-storage-rehearsal.mjs";
 
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
@@ -102,4 +103,83 @@ test("retains the fixture log without a passing receipt when a scratch parent ch
   const result = JSON.parse(readFileSync(join(directory, "result.json")));
   assert.equal(result.status, "failed");
   assert.equal(result.run.log.sha256, sha(f.log));
+});
+
+function retainedResult(directory) {
+  return sha(readFileSync(join(directory, "result.json")));
+}
+
+test("verifies a transferred rehearsal on a machine without the original source, scratch paths or executables", async t => {
+  const f = fixture(t);
+  const { directory, result } = await checkTargetStorageRehearsal(f.root, f.settings, f.evidence);
+  const resultSha256 = retainedResult(directory);
+  const transferred = join(f.evidence, "transferred");
+  mkdirSync(transferred);
+  for (const file of readdirSync(directory)) copyFileSync(join(directory, file), join(transferred, file));
+  for (const path of [f.root, f.expected.scratch.data.path, f.expected.scratch.backup.path]) {
+    rmSync(path, { recursive: true });
+  }
+  for (const path of [f.expected.relay.path, f.expected.fixture.path]) rmSync(path);
+  assert.deepEqual(verifyTargetStorageRehearsal(f.settings, transferred, resultSha256), result);
+  const script = fileURLToPath(new URL("./check-target-storage-rehearsal.mjs", import.meta.url));
+  const output = execFileSync(process.execPath, [script, "--verify", f.settings, transferred, resultSha256],
+    { cwd: transferred, encoding: "utf8" });
+  assert.equal(output.trim(), `Verified target filesystem rehearsal for ${f.expected.sourceCommit}`);
+});
+
+test("refuses a different result, independently retained settings, or modified log or receipt", async t => {
+  const f = fixture(t);
+  const { directory } = await checkTargetStorageRehearsal(f.root, f.settings, f.evidence);
+  const resultSha256 = retainedResult(directory);
+  const verify = () => verifyTargetStorageRehearsal(f.settings, directory, resultSha256);
+  assert.throws(() => verifyTargetStorageRehearsal(f.settings, directory, "a".repeat(64)), /result differs/);
+  f.save({ ...f.expected, sourceCommit: "b".repeat(40) });
+  assert.throws(verify, /expectations differ/);
+  f.save(f.expected);
+
+  for (const [name, pattern] of [["fixture.log", /fixture log differs/], ["receipt.json", /receipt differs/]]) {
+    const path = join(directory, name);
+    const original = readFileSync(path);
+    writeFileSync(path, Buffer.concat([original, Buffer.from("extra")]));
+    assert.throws(verify, pattern);
+    writeFileSync(path, original);
+  }
+  const logPath = join(directory, "fixture.log");
+  rmSync(logPath);
+  symlinkSync(f.settings, logPath);
+  assert.throws(verify, { code: "ELOOP" });
+});
+
+test("checks that a pinned result records the selected candidate and installed relay", async t => {
+  const f = fixture(t);
+  const { directory, result } = await checkTargetStorageRehearsal(f.root, f.settings, f.evidence);
+  const path = join(directory, "result.json");
+  const changed = structuredClone(result);
+  const verify = () => verifyTargetStorageRehearsal(f.settings, directory, retainedResult(directory));
+  changed.observed.source.dirty = true;
+  writeFileSync(path, JSON.stringify(changed));
+  assert.throws(verify, /clean selected candidate/);
+  changed.observed.source.dirty = false;
+  changed.observed.relay.sha256 = "a".repeat(64);
+  writeFileSync(path, JSON.stringify(changed));
+  assert.throws(verify, /selected executables/);
+});
+
+test("refuses a receipt that disagrees with the native fixture transcript even when pinned separately", async t => {
+  const f = fixture(t);
+  const { directory, result } = await checkTargetStorageRehearsal(f.root, f.settings, f.evidence);
+  const receipt = JSON.parse(f.receipt);
+  receipt.archiveBytes++;
+  const altered = JSON.stringify(receipt) + "\n";
+  writeFileSync(join(directory, "receipt.json"), altered);
+  result.receipt = { ...result.receipt, bytes: Buffer.byteLength(altered), sha256: sha(altered) };
+  writeFileSync(join(directory, "result.json"), JSON.stringify(result));
+  assert.throws(() => verifyTargetStorageRehearsal(f.settings, directory, retainedResult(directory)), /differs from the fixture transcript/);
+});
+
+test("refuses to verify a failed rehearsal even when its result digest matches", async t => {
+  const f = fixture(t, "process.exit(2);");
+  await assert.rejects(checkTargetStorageRehearsal(f.root, f.settings, f.evidence), /selected native fixture failed/);
+  const [directory] = readdirSync(f.evidence).map(name => join(f.evidence, name));
+  assert.throws(() => verifyTargetStorageRehearsal(f.settings, directory, retainedResult(directory)), /Expected a passing/);
 });
