@@ -783,6 +783,7 @@
         "createStandardRichToolbarV1",
         "createStructuralLocalProfileV2",
         "createStructuralRichToolbarV2",
+        "createUploadcareAssetUploader",
         "defaultAssetLimits",
         "emojiShortcodeRuleId",
         "emojiSkinTones",
@@ -1118,7 +1119,9 @@
         "UiPanelStrings",
         "UiSlashItemStrings",
         "UiStringKey",
-        "UiStrings"
+        "UiStrings",
+        "UploadcareAssetUploadOnce",
+        "UploadcareAssetUploadRequest"
       ]
     },
     "./autosave": {
