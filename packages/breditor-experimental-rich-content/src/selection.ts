@@ -1,7 +1,8 @@
 // Stable logical selections bridge native ranges; DOM coordinates never become durable identity.
-import type {RichPoint,RichSelection,RichDocumentSelection} from "./core.js";
-import {id,sourceCell,type ElementNode,type RichPresentationModel} from "./model.js";
+import type {RichCommand,RichPoint,RichSelection,RichDocumentSelection} from "./core.js";
+import {id,sourceCell,type ElementNode,type RichPresentationModel,type TextNode} from "./model.js";
 import {gapNeighbours} from "./gap_cursor.js";
+import {groupMergeFieldRuns} from "./templates.js";
 const blockSelector="[data-rich-text]";
 function containing(node:Node):HTMLElement|null {
  return (node.nodeType===1?node as Element:node.parentElement)?.closest<HTMLElement>(blockSelector)??null;
@@ -52,16 +53,36 @@ function endpoint(surface:HTMLElement,value:RichPoint):[Node,number]|null {
  const block=[...surface.querySelectorAll<HTMLElement>(blockSelector)].find(node=>node.dataset["richText"]===value.block);
  if(!block)return null;
  let remaining=Number(value.offset);const walker=surface.ownerDocument.createTreeWalker(block,4);let node=walker.nextNode();
- while(node){const length=node.textContent?.length??0;if(remaining<=length)return outsideMention(block,node,remaining);remaining-=length;node=walker.nextNode();}
+ while(node){const length=node.textContent?.length??0;if(remaining<=length)return outsideInlineIsland(block,node,remaining);remaining-=length;node=walker.nextNode();}
  return remaining===0?[block,0]:null;
 }
-/** A V4 mention chip or a rendered V6 inline formula is a non-editable island: carets rest beside it, never inside. */
-function outsideMention(block:HTMLElement,node:Node,offset:number):[Node,number]{
- const chip=node.parentElement?.closest<HTMLElement>("[data-mention-id],[data-inline-math-rendered]");
+/** A mention, merge field, or rendered formula is a non-editable island: carets rest beside it, never inside. */
+function outsideInlineIsland(block:HTMLElement,node:Node,offset:number):[Node,number]{
+ const chip=node.parentElement?.closest<HTMLElement>("[data-mention-id],[data-rich-merge-field],[data-inline-math-rendered]");
  if(!chip||!block.contains(chip)||!chip.parentNode)return [node,offset];
  const before=node.ownerDocument!.createRange();before.setStart(chip,0);before.setEnd(node,offset);
  const index=Array.prototype.indexOf.call(chip.parentNode.childNodes,chip) as number;
  return [chip.parentNode,before.toString().length===0?index:index+1];
+}
+/** Extending from a field boundary includes exactly that field before native navigation can skip it. */
+export function mergeFieldShiftCommand(surface:HTMLElement,value:RichPresentationModel,key:string):Extract<RichCommand,{kind:"setSelection"}>|null {
+ const selection=value.view.selection;
+ if((key!=="ArrowLeft"&&key!=="ArrowRight")||selection?.kind!=="text")return null;
+ const {focus}=selection,block=value.nodes.get(focus.block);
+ const native=surface.ownerDocument.getSelection()?.focusNode;
+ const text=native&&containing(native);
+ if(!block||text?.dataset["richText"]!==focus.block)return null;
+ const rtl=surface.ownerDocument.defaultView?.getComputedStyle(text).direction==="rtl";
+ const forward=key===(rtl?"ArrowLeft":"ArrowRight"),position=Number(focus.offset);
+ let offset=0;
+ for(const unit of groupMergeFieldRuns(block.children.filter((node):node is TextNode=>node.kind==="text"))){
+  const end=offset+(unit.kind==="run"?unit.run.text.length:unit.field.label.length);
+  if(unit.kind==="field"&&position===(forward?offset:end)){
+   return {kind:"setSelection",selection:{...selection,focus:{...focus,offset:String(forward?end:offset),affinity:forward?"before":"after"}}};
+  }
+  offset=end;
+ }
+ return null;
 }
 export function restoreNative(surface:HTMLElement,selection:RichSelection|null,model?:RichPresentationModel):void {
  const native=surface.ownerDocument.getSelection();if(!native)return;
