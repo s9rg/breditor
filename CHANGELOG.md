@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich V6 whiteboards, first part (slice 21A): a `breditor/whiteboard` block of
+  sticky notes, shapes, text, arrows and pen strokes is admitted in local V6
+  editors under one value law (V5 refuses it), shown read-only as a selectable
+  figure, and exported as a deterministic SVG figure in HTML, the same in
+  TypeScript and Rust. Creating and editing boards, HTML import into native
+  editors and shared editing come with slice 21B.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md)
 - Gap cursor (see `docs/RICH_GAP_CURSOR.md`): a new
   `gap` selection between an atom and a neighbouring atom or the edge of its
   flow (document, cell, quote, list item, section body, note body), where no caret

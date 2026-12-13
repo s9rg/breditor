@@ -225,7 +225,8 @@ pub(super) fn edge_stop(
             | "breditor/table-of-contents"
             | "breditor/html-comment"
             | "breditor/embed"
-            | "breditor/custom-block" => Some(RichSelectionKind::Node(identity(node)?)),
+            | "breditor/custom-block"
+            | "breditor/whiteboard" => Some(RichSelectionKind::Node(identity(node)?)),
             "breditor/bullet-list"
             | "breditor/ordered-list"
             | "breditor/list-item"

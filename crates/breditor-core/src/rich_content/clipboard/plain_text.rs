@@ -55,6 +55,15 @@ fn text(node: &NodeRef) -> Result<String, RichClipboardError> {
             .and_then(crate::document::PropertyValue::as_string)
             .unwrap_or_default()
             .to_owned()),
+        // V6 slice 21: a board reads as its title, then its objects in reading order.
+        "breditor/whiteboard" => {
+            use super::super::whiteboard;
+            let board = whiteboard::read(&whiteboard::StoredElement::from_node(node))
+                .map_err(|_| RichClipboardError::Invariant)?;
+            let mut lines = vec![board.title.clone()];
+            lines.extend(whiteboard::reading_descriptions(&board));
+            Ok(lines.join("\n"))
+        }
         _ => Ok(values.join("\n")),
     }
 }

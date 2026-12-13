@@ -22,6 +22,8 @@ import {createNoteMarker,createNotesElement,noteReferenceOf,richNoteNumbering,ri
 import {applyLiveHtmlAttributes,createHtmlBlockElement,htmlAttributesOf,htmlBlockName,htmlInlineStack,richHtmlBlockKind,wrapHtmlInline} from "./general_html.js";
 import {createEmbedElement,groupInlineMathRuns,renderInlineMathIsland,embedFields,requireRichEmbedHost,richEmbedClass,richEmbedKind,type RichEmbedHost} from "./embed.js";
 import {createCustomBlockElement,richCustomBlockClass,richCustomBlockKind} from "./custom_block.js";
+import {richWhiteboardKind} from "./whiteboard.js";
+import {createWhiteboardFigure} from "./whiteboard_svg.js";
 import {anchorOf,bookmarkAttributes,bookmarkNames,bookmarkOf,internalLinkAttributes,internalLinkOf,richBookmarkAnchorFormat} from "./bookmark.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {richTaskCheckLabel} from "./task_check_label.js";
@@ -322,6 +324,8 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
    if(prior){priorEmbeds.delete(signature);return prior;}
    const element=createCustomBlockElement(document,node,options.embeds?.customBlocks,labels);embedSignatures.set(element,signature);return element;
   }
+  // V6 whiteboard (slice 21): a non-editable, node-selectable figure with the board's drawing and title.
+  if(node.type===richWhiteboardKind)return createWhiteboardFigure(document,node);
   if(node.type==="breditor/horizontal-rule"){
    const rule=document.createElement("hr");rule.contentEditable="false";rule.dataset["richBlock"]=id(node);rule.dataset["selectNode"]=id(node);return rule;
   }
