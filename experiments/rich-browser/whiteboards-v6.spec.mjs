@@ -1,4 +1,5 @@
 import {test,expect} from "@playwright/test";
+import {chromiumCdpTag} from "../../scripts/browser-spec-scope.mjs";
 import AxeBuilder from "@axe-core/playwright";
 // Rich V6 slice 21 whiteboards (docs/RICH_LANGUAGE_V6.md): the live board view in real engines over the TypeScript
 // command semantics (`whiteboard_commands.ts`) with host history. The catalog scenario: create sticky notes, a shape,
@@ -118,8 +119,7 @@ test("the keyboard-only path places, connects, moves, restacks, edits and delete
  expect(await page.evaluate(()=>window.wb.board().objects.find(o=>o.kind==="arrow").end.object)).toBeUndefined();
 });
 
-test("touch: one finger draws with the pen, two fingers pinch-zoom without changing the board",async({page,browserName})=>{
- test.skip(browserName!=="chromium","CDP touch emulation");
+test("touch: one finger draws with the pen, two fingers pinch-zoom without changing the board",{tag:chromiumCdpTag},async({page})=>{
  const session=await page.context().newCDPSession(page);
  await page.evaluate(()=>window.wb.view.setTool("pen"));
  const p=await at(page,100,100),q=await at(page,200,140);

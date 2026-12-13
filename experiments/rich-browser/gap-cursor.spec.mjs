@@ -1,4 +1,5 @@
 import {test,expect} from "@playwright/test";
+import {chromiumCdpTag} from "../../scripts/browser-spec-scope.mjs";
 import {mountAtoms,at,blocks,errors,node,press,settle} from "./atom-caret-support.mjs";
 // Gap cursor (docs/RICH_GAP_CURSOR.md, slice 5): a selection between an atom and a neighbouring atom or the edge of
 // its flow. Real keyboard and pointer input on a V4 Rust/Wasm owner with typing-v1 history.
@@ -108,8 +109,7 @@ test("a composition at a gap inserts only its committed text; a cancelled one le
  expect(await errors(page)).toEqual([]);
 });
 
-test("Chromium IME through the DevTools protocol composes at a gap in the provisional input",async({page,browserName})=>{
- test.skip(browserName!=="chromium","CDP input is Chromium-only");
+test("Chromium IME through the DevTools protocol composes at a gap in the provisional input",{tag:chromiumCdpTag},async({page})=>{
  await mountAt(page,["rule:x","break:y"],gap("y"));
  await expect(page.locator("[data-breditor-gap-input]")).toHaveCount(1);
  const cdp=await page.context().newCDPSession(page);
