@@ -116,12 +116,15 @@ describe("opt-in print presentation",()=>{
   const css=richPrintStyles({size:"Letter",orientation:"landscape",margin:"wide"});
   expect(css).toBe(richPrintStyles({size:"Letter",orientation:"landscape",margin:"wide"}));
   expect(css.startsWith("@page{size:Letter landscape;margin:38.1mm}@media print{")).toBe(true);
+  const scope=":is([data-breditor-rich],[data-breditor-shared])";
   for(const fragment of [
-   "[data-breditor-rich] .breditor-page-break{display:block!important;height:0!important;margin:0!important;padding:0!important;border:0!important;break-after:page;page-break-after:always}",
-   "[data-breditor-rich] tr,[data-breditor-rich] table>caption,[data-breditor-rich] figure{break-inside:avoid;page-break-inside:avoid}",
-   "[data-breditor-rich] thead{display:table-header-group}",
-   "[data-breditor-rich] h1,[data-breditor-rich] h2,[data-breditor-rich] h3,[data-breditor-rich] h4,[data-breditor-rich] h5,[data-breditor-rich] h6{break-after:avoid;page-break-after:avoid;break-inside:avoid;page-break-inside:avoid}",
-   "[data-breditor-rich] .breditor-rich-toolbar,",
+   `${scope} .breditor-page-break{display:block!important;height:0!important;margin:0!important;padding:0!important;border:0!important;break-after:page;page-break-after:always}`,
+   `${scope} tr,${scope} table>caption,${scope} figure{break-inside:avoid;page-break-inside:avoid}`,
+   `${scope} thead{display:table-header-group}`,
+   `${scope} h1,${scope} h2,${scope} h3,${scope} h4,${scope} h5,${scope} h6{break-after:avoid;page-break-after:avoid;break-inside:avoid;page-break-inside:avoid}`,
+   `${scope} .breditor-rich-toolbar,${scope} .breditor-shared-toolbar,`,
+   "[data-breditor-paged-view]{display:none!important}",
+   "[data-breditor-print-preview]{zoom:1!important}",
   ])expect(css).toContain(fragment);
   expect(richPrintStyles()).toContain("@page{size:A4 portrait;margin:25.4mm}");
   expect(richPrintPreviewStyles()).toContain("width:159.2mm!important");

@@ -52,7 +52,7 @@ export function resolveRichPrintLayout(options:RichPrintOptions|RichPrintLayout=
   ...(runningHeader?{runningHeader}:{}),...(pageNumbers?{pageNumbers}:{})});
 }
 
-const scope="[data-breditor-rich]";
+const scope=":is([data-breditor-rich],[data-breditor-shared])";
 const rule=(selectors:readonly string[],body:string):string=>`${selectors.map(selector=>`${scope} ${selector}`).join(",")}{${body}}`;
 function pageRule(layout:RichPrintLayout):string {
  // Escape the CSS string and the surrounding HTML style element used by static export.
@@ -63,7 +63,7 @@ function pageRule(layout:RichPrintLayout):string {
  return `@page{size:${layout.size} ${layout.orientation};margin:${layout.marginMm}mm${boxes?`;${boxes}`:""}}`;
 }
 /**
- * Print stylesheet for a live editor root or static output (`[data-breditor-rich]`). Deterministic: the
+ * Print stylesheet for a local or shared editor root or static output. Deterministic: the
  * same options always produce the same string. It sets `@page` size and margins and, under `@media print`:
  * forces a page after each page-break block (and hides its on-screen marker), keeps table rows, captions,
  * figures (image plus caption) and headings whole, keeps a heading with the block that follows it, repeats
@@ -76,8 +76,10 @@ export function richPrintStyles(options:RichPrintOptions|RichPrintLayout={}):str
 
 const avoidInside="break-inside:avoid;page-break-inside:avoid";
 const printRules=`@media print{${[
-  rule([".breditor-rich-toolbar",".breditor-rich-status","button[data-select-node]","button[data-select-cell]","[data-breditor-block-drag]"],"display:none!important"),
-  rule([".breditor-rich-surface"],"border:0!important;padding:0!important;margin:0!important;box-shadow:none!important;min-height:0!important;max-width:none!important;width:auto!important;background:none!important"),
+  rule([".breditor-rich-toolbar",".breditor-shared-toolbar",".breditor-rich-status",".breditor-shared-status","button[data-select-node]","button[data-select-cell]","[data-breditor-block-drag]"],"display:none!important"),
+  "[data-breditor-paged-view]{display:none!important}",
+  "[data-breditor-print-preview]{zoom:1!important}",
+  rule([".breditor-rich-surface",".breditor-shared-surface"],"border:0!important;padding:0!important;margin:0!important;box-shadow:none!important;min-height:0!important;max-width:none!important;width:auto!important;background:none!important;caret-color:transparent!important"),
   rule(["[data-node-selected]","[data-selected]"],"outline:none!important;box-shadow:none!important"),
   rule([`.${richPageBreakClass}`],"display:block!important;height:0!important;margin:0!important;padding:0!important;border:0!important;break-after:page;page-break-after:always"),
   rule([`.${richPageBreakClass}::before`,`.${richPageBreakClass}::after`],"content:none!important;display:none!important"),
