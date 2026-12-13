@@ -57,3 +57,32 @@ test("Escape first closes a visible selection toolbar in a cell; the next Escape
  expect(await press(page,["Escape"])).toEqual(["node:t"]);
  expect(await errors(page)).toEqual([]);
 });
+test("Escape keeps the toolbar dismissed while the same native selection finishes publishing",async({page})=>{
+ await mountAtoms(page,["p:a:Before","table:t","p:b:After"]);
+ await page.evaluate(async()=>{
+  const api=await import("/rich.js");
+  window.atoms.toolbar=api.mountRichSelectionToolbar(window.atoms.editor);
+ });
+ await focusAt(page,caret("t-r1a-p",0));
+ await page.keyboard.press("Shift+ArrowRight");
+ await page.keyboard.press("Shift+ArrowRight");
+ const hidden=()=>page.evaluate(()=>window.atoms.toolbar.element.hidden);
+ await expect.poll(()=>at(page)).toBe("t-r1a-p:0-t-r1a-p:2");
+ await expect.poll(hidden).toBe(false);
+ await page.evaluate(()=>{
+  const {editor}=window.atoms;
+  const selection=document.getSelection();
+  selection.extend(selection.focusNode,selection.focusOffset+1);
+  editor.surface.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
+  document.dispatchEvent(new Event("selectionchange"));
+ });
+ await expect.poll(()=>at(page)).toBe("t-r1a-p:0-t-r1a-p:3");
+ expect(await hidden()).toBe(true);
+ await page.keyboard.press("Shift+ArrowLeft");
+ await expect.poll(()=>at(page)).toBe("t-r1a-p:0-t-r1a-p:2");
+ await expect.poll(hidden).toBe(false);
+ await page.keyboard.press("Escape");
+ await expect.poll(hidden).toBe(true);
+ expect(await press(page,["Escape"])).toEqual(["node:t"]);
+ expect(await errors(page)).toEqual([]);
+});

@@ -86,15 +86,22 @@ export function owned(surface:HTMLElement,element:HTMLElement,node:unknown):bool
 export function mountRichSelectionToolbar(host:RichContextUiHost,options:RichSelectionToolbarOptions={}):RichSelectionToolbar{
  const {ui,d,element,views,ids,abort,release,report}=prepare(host,"selection-toolbar",options,richSelectionToolbarDefaults),surface=host.surface,realm=d.defaultView!,signal=abort.signal;
  element.setAttribute("role","toolbar");element.setAttribute("aria-label",options.label??ui.text("selectionToolbarLabel"));element.setAttribute("aria-orientation","horizontal");
- let disposed=false,visible=false,dragging=false,composing=false,dismissed:string|null=null,range:Range|null=null,unsubscribe=()=>{};
+ let disposed=false,visible=false,dragging=false,composing=false,range:Range|null=null,unsubscribe=()=>{};
+ let dismissed:{revision:string;range:Range|null}|null=null;
  const hide=(restore:boolean)=>{const inside=element.contains(d.activeElement);element.hidden=true;visible=false;if(restore&&inside&&!host.contextUiState().closed)host.focus();};
  const update=()=>{
   if(disposed)return;
   try{
    const state=host.contextUiState();if(state.closed){dispose();return;}
    const active=d.activeElement,inSurface=!!active&&(active===surface||surface.contains(active)),inside=!!active&&element.contains(active);
-   if(dismissed!==null&&dismissed!==state.revision)dismissed=null;
    if(inSurface)range=liveRange(surface);
+   if(dismissed!==null&&dismissed.revision!==state.revision){
+    // A selection change can reach the browser before it reaches the editor's published view.
+    const previous=dismissed.range;
+    const sameRange=previous&&range&&previous.startContainer===range.startContainer&&previous.startOffset===range.startOffset
+     &&previous.endContainer===range.endContainer&&previous.endOffset===range.endOffset;
+    if(state.selection!=="text"||!sameRange)dismissed=null;
+   }
    const show=views.length>0&&!state.composing&&!composing&&!state.readOnly&&state.selection==="text"&&(inSurface||inside)&&!dragging&&dismissed===null;
    const rect=show?anchorRect(surface,range):null;
    if(!rect||offscreen(rect,surface,realm.innerHeight)){hide(true);return;}
@@ -102,7 +109,12 @@ export function mountRichSelectionToolbar(host:RichContextUiHost,options:RichSel
   }catch(error){report(error);}
  };
  const first=()=>views.find(view=>enabledView(view));
- const dismiss=()=>{if(disposed)return;dismissed=host.contextUiState().revision;hide(true);};
+ const dismiss=(selection:Range|null=null)=>{
+  if(disposed)return;
+  dismissed={revision:host.contextUiState().revision,range:selection};
+  hide(true);
+ };
+ const dismissFromEscape=()=>dismiss(liveRange(surface)??range);
  const later=()=>realm.setTimeout(update,0);
  const shortcuts=[registerRichPresentationShortcut(surface,{id:"ui:selection-toolbar",group:"interface",label:ui.text("shortcutFocusToolbar"),keys:[{key:"F10",alt:true}]}),registerRichPresentationShortcut(surface,{id:"ui:escape",group:"interface",label:ui.text("shortcutLeaveUi"),keys:[{key:"Escape"}]})];
  function dispose():void{if(disposed)return;disposed=true;unsubscribe();abort.abort();element.remove();release();for(const free of shortcuts)free();}
@@ -126,9 +138,9 @@ export function mountRichSelectionToolbar(host:RichContextUiHost,options:RichSel
   // image caption or table cell) waits for the next press.
   surface.addEventListener("keydown",event=>{
    if(event.key!=="Escape"||event.isComposing||composing||!visible||event.defaultPrevented)return;
-   event.preventDefault();dismiss();
+   event.preventDefault();dismissFromEscape();
   },{signal,capture:true});
-  element.addEventListener("keydown",event=>{if(event.isComposing)return;if(event.key==="Escape"){event.preventDefault();dismiss();return;}if(richChromeIsRtl(element))rove(event,views,"ArrowLeft","ArrowRight");else rove(event,views,"ArrowRight","ArrowLeft");},{signal});
+  element.addEventListener("keydown",event=>{if(event.isComposing)return;if(event.key==="Escape"){event.preventDefault();dismissFromEscape();return;}if(richChromeIsRtl(element))rove(event,views,"ArrowLeft","ArrowRight");else rove(event,views,"ArrowRight","ArrowLeft");},{signal});
   // Background clicks must not blur the editor; control widgets own their own pointer policy.
   element.addEventListener("pointerdown",event=>{if(event.target===element)event.preventDefault();},{signal});
   update();
@@ -136,7 +148,7 @@ export function mountRichSelectionToolbar(host:RichContextUiHost,options:RichSel
  return {element,
   state:()=>Object.freeze({visible:visible&&!disposed,disposed,controls:ids}),
   focus(){if(disposed)return false;update();const item=visible?first():undefined;if(!item)return false;itemOf(item).focus({preventScroll:true});return true;},
-  dismiss,refresh:update,dispose};
+  dismiss:()=>dismiss(),refresh:update,dispose};
 }
 
 /** Right click, Shift+F10 or the ContextMenu key in the editor; arrow keys rove between controls. */
