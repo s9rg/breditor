@@ -27,6 +27,8 @@ pub(super) fn layout(root: &Value, block: &str) -> Result<(Option<String>, Optio
                     .map(str::to_owned);
                 let before = children
                     .get(index + 1)
+                    // The shared notes container is a projection. It has no placement slot.
+                    .filter(|node| node["type"] != "breditor/notes")
                     .and_then(|node| node.pointer("/properties/breditor~1block-id"))
                     .and_then(Value::as_str)
                     .map(str::to_owned);

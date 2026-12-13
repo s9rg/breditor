@@ -174,6 +174,15 @@ frames containing inherited presentation, preserve the other writer's text
 through Undo and Redo, and each reopen their own journal exactly. Keep the
 pre-upgrade journal if the same writer needs to return to the older runtime.
 
+Shared V6 clipboard paste with carried notes records the note births in the
+same local history group as the pasted text or blocks. Earlier readers refuse
+the new carried-note command or entry field. Existing entries without carried
+notes retain their original representation. The previous and current Wasm
+builds exchanged note paste frames, preserved the other writer's edits through
+Undo and Redo, and each reopened its own journal byte-for-byte. Save the
+writer's checkpoint from before the upgrade if that writer may need to reopen
+in the earlier runtime.
+
 [Shared journal upgrade and rollback](../crates/breditor-collaboration/tests/shared_journal_upgrade_rollback.rs)
 pins behavior across the V3 to V4 boundary. It is the native counterpart of the
 installed historical layout reader:

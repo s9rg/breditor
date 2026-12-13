@@ -59,3 +59,32 @@ test("remove_note removes the reference and the body in one writer step",async({
  expect(await page.evaluate(()=>[window.v6.notes(window.v6.a),window.v6.b.view().undoDepth])).toEqual([[],depth+1]);
  expect(await page.evaluate(()=>window.v6.errors)).toEqual([]);
 });
+
+test("rich clipboard paste gives the peer a fresh note and one undo step",async({page})=>{
+ const before=await page.evaluate(async()=>{
+  const t=window.v6;
+  t.a.insertNote("lead",0,1,1,"source","source-note",[{kind:"element",type:"breditor/paragraph",entityId:null,
+   properties:{"breditor/block-id":"source-body"},children:[{kind:"text",text:"Formatted body",formats:[{type:"breditor/strong",properties:{}}]}]}]);
+  await t.synchronize();
+  const point=(block,offset)=>({block,offset,affinity:"after"});
+  const select=(editor,block,anchor,focus)=>{editor.focus();editor.select({kind:"text",anchor:point(block,anchor),focus:point(block,focus)});};
+  const send=(editor,kind,data)=>{const event=new ClipboardEvent(kind,{clipboardData:data,bubbles:true,cancelable:true});
+   if(event.clipboardData!==data)for(const flavor of data.types)event.clipboardData.setData(flavor,data.getData(flavor));
+   editor.surface.dispatchEvent(event);return event.clipboardData;};
+  select(t.da,"lead","0","1");
+  const copied=send(t.da,"copy",new DataTransfer());
+  select(t.db,"tail","0","0");
+  const depth=t.b.view().undoDepth;
+  send(t.db,"paste",copied);
+  await t.synchronize();
+  return depth;
+ });
+ for(const pane of ["#a","#b"]){
+  await expect(page.locator(`${pane} sup.breditor-note-ref`)).toHaveCount(2);
+  await expect(page.locator(`${pane} [data-rich-notes-group="footnotes"] strong`)).toHaveText(["Formatted body","Formatted body"]);
+ }
+ expect(await page.evaluate(()=>{const t=window.v6;return [new Set(t.notes(t.a).map(([id])=>id)).size,t.b.view().undoDepth];})).toEqual([2,before+1]);
+ await page.evaluate(async()=>{const t=window.v6;t.b.undo();await t.synchronize();});
+ for(const pane of ["#a","#b"])await expect(page.locator(`${pane} sup.breditor-note-ref`)).toHaveCount(1);
+ expect(await page.evaluate(()=>window.v6.errors)).toEqual([]);
+});

@@ -17,7 +17,7 @@ pub(super) fn prepare(doc: &LoroDoc, parent: Option<&str>) -> Result<(), Error> 
     let raw = materialize::envelope(doc)?;
     for node in flow(&raw["root"], parent)? {
         let id = creation::block(node)?;
-        if id.starts_with(model::VIRTUAL_PREFIX) {
+        if id.starts_with(model::VIRTUAL_PREFIX) && node["type"] != "breditor/notes" {
             super::list_structure::retain_text(doc, id)?;
             model::metadata(doc, id)?.ensure_mergeable_map("placements")?;
         }
@@ -41,7 +41,7 @@ pub(super) fn retain(
     )?;
     for (index, node) in flow(&old["root"], parent)?.iter().enumerate().rev() {
         let id = creation::block(node)?;
-        if !id.starts_with(model::VIRTUAL_PREFIX) {
+        if !id.starts_with(model::VIRTUAL_PREFIX) || node["type"] == "breditor/notes" {
             continue;
         }
         // An explicitly typed or previously relocated head already renders normally.

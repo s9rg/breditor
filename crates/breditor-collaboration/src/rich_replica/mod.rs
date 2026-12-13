@@ -12,6 +12,7 @@ mod axis_presentation;
 mod block_layout_state;
 mod captions;
 mod caret_formats;
+mod carried_notes;
 mod case_change;
 mod cell_bodies;
 mod change_document_formats;

@@ -1,5 +1,8 @@
 //! Schema-bound inline clipboard paste uses native general planning and exact selective history.
-use super::{RichReplica, SharedObservation, selection::Selection};
+use super::{
+    ClipboardNamespace, RichReplica, SharedObservation, actions::PasteCarriedNotes,
+    replace_general_selection_text::GeneralInput, selection::Selection,
+};
 use crate::Error;
 use breditor_core::{
     codec::RichClipboardJsonCodec,
@@ -31,6 +34,8 @@ impl RichReplica {
         let clipboard = RichClipboardJsonCodec::new(context.clone())
             .decode(&r.clipboard_json)
             .map_err(|_| Error::Contract("general inline clipboard admission"))?;
+        let (clipboard, notes) =
+            self.split_clipboard_notes(&clipboard, &mut ClipboardNamespace::try_new(&r.prefix)?)?;
         let inserted = clipboard
             .text_fragment(&context)
             .map_err(|_| Error::Contract("general inline clipboard kind"))?;
@@ -45,7 +50,7 @@ impl RichReplica {
             plan.empty_blocks().len(),
         )
         .map_err(|_| Error::Contract("general inline clipboard namespace"))?;
-        self.paste_general_inline_clipboard_guarded(observation, &r.selection, &clipboard, &empty)
+        self.paste_admitted_general_inline(observation, &r.selection, &clipboard, &empty, notes)
     }
     /// Paste an admitted inline fragment at a proved general target, preserving actual before-UI.
     /// # Errors
@@ -58,6 +63,19 @@ impl RichReplica {
         empty: &[BlockId],
     ) -> Result<bool, Error> {
         super::general_range_input_json::authorize(self, observation)?;
+        let mut allocator = self.internal_note_namespace()?;
+        let (clipboard, notes) = self.split_clipboard_notes(clipboard, &mut allocator)?;
+        self.paste_admitted_general_inline(observation, target, &clipboard, empty, notes)
+    }
+
+    fn paste_admitted_general_inline(
+        &mut self,
+        observation: &SharedObservation,
+        target: &Selection,
+        clipboard: &RichClipboardFragment,
+        empty: &[BlockId],
+        notes: Option<PasteCarriedNotes>,
+    ) -> Result<bool, Error> {
         let inserted = clipboard
             .text_fragment(&super::paragraphs::context(&self.codec))
             .map_err(|_| Error::Contract("general inline clipboard kind/schema"))?;
@@ -77,6 +95,11 @@ impl RichReplica {
             }
             _ => inserted,
         };
-        self.replace_general_range_text_guarded(observation, target, &inserted, empty)
+        self.replace_general_range_input(
+            observation,
+            &inserted,
+            empty,
+            GeneralInput { target, typing: None, pending: None, notes },
+        )
     }
 }

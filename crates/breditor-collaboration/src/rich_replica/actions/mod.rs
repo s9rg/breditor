@@ -28,6 +28,7 @@ mod move_column;
 mod outdent_list_items;
 mod outdent_task_items;
 mod paste_blocks;
+mod paste_carried_notes;
 mod paste_document_clipboard_v1;
 mod paste_flow_at_text;
 mod paste_general_flow_at_text_v1;
@@ -127,6 +128,7 @@ pub use notes::{ConvertNote, InsertNote, RemoveNote};
 pub use outdent_list_items::OutdentListItems;
 pub use outdent_task_items::OutdentTaskItems;
 pub use paste_blocks::PasteBlocks;
+pub use paste_carried_notes::PasteCarriedNotes;
 pub use paste_document_clipboard_v1::PasteDocumentClipboardV1;
 pub use paste_flow_at_text::PasteFlowAtText;
 pub use paste_general_flow_at_text_v1::PasteGeneralFlowAtTextV1;
@@ -286,6 +288,8 @@ pub enum Command {
     PasteFlowAtText(PasteFlowAtText),
     /// Paste freshly allocated flow, authoring new merge clocks rather than importing history.
     PasteBlocks(PasteBlocks),
+    /// Add the fresh note bodies referenced by the preceding paste in this group.
+    PasteCarriedNotes(PasteCarriedNotes),
     /// Paste an exact rich rectangle with independent owned source-cell bodies.
     PasteTableCells(PasteTableCells),
     /// Clear/cut a merge-closed rectangle without deleting axes or merge geometry.
@@ -495,6 +499,7 @@ impl Command {
             Self::SetTaskChecked(value) => value.prepare(doc)?,
             Self::PasteFlowAtText(value) => value.prepare(doc)?,
             Self::PasteBlocks(value) => value.prepare(doc)?,
+            Self::PasteCarriedNotes(value) => value.prepare(doc)?,
             Self::PasteTableCells(value) => value.prepare(doc)?,
             Self::ClearTableCells(value) => value.prepare(doc)?,
             Self::WrapList(value) => value.prepare(doc)?,
@@ -663,6 +668,7 @@ impl Command {
             Self::SetTaskChecked(value) => value.apply(doc, codec, document, stamp),
             Self::PasteFlowAtText(value) => value.apply(doc, codec, document, stamp),
             Self::PasteBlocks(value) => value.apply(doc, codec, document, stamp, ordinal),
+            Self::PasteCarriedNotes(value) => value.apply(doc, codec, document, stamp),
             Self::PasteTableCells(value) => value.apply(doc, codec, document, stamp),
             Self::ClearTableCells(value) => value.apply(doc, codec, document, stamp),
             Self::WrapList(value) => value.apply(doc, codec, document, stamp),
