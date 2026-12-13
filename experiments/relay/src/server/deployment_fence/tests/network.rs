@@ -1,10 +1,15 @@
 //! Bounded real loopback HTTP/WebSocket clients, with no browser or OS UI state.
 use super::fixture::{ORIGIN, TestResult};
+use axum::serve::Listener;
 use serde_json::{Value, json};
 use std::{
     io::{self, Read, Write},
     net::{Shutdown, SocketAddr, TcpStream},
     time::Duration,
+};
+use tokio::{
+    net::{TcpListener, TcpStream as TokioTcpStream},
+    sync::oneshot,
 };
 fn invalid(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
@@ -52,19 +57,39 @@ fn http_response(mut stream: TcpStream) -> io::Result<(u16, Vec<u8>)> {
     stream.read_exact(&mut bytes)?;
     Ok((status, bytes))
 }
+struct TrackedListener {
+    socket: TcpListener,
+    // Fields drop in order. Closing this channel proves the original socket was dropped.
+    _socket_lifetime: oneshot::Sender<()>,
+}
+impl Listener for TrackedListener {
+    type Io = TokioTcpStream;
+    type Addr = SocketAddr;
+
+    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
+        Listener::accept(&mut self.socket).await
+    }
+
+    fn local_addr(&self) -> io::Result<Self::Addr> {
+        self.socket.local_addr()
+    }
+}
 pub(in crate::server) struct Network {
     pub address: SocketAddr,
-    stop: Option<tokio::sync::oneshot::Sender<()>>,
+    stop: Option<oneshot::Sender<()>>,
     task: Option<tokio::task::JoinHandle<io::Result<()>>>,
+    socket_closed: oneshot::Receiver<()>,
 }
 impl Network {
     pub async fn start(router: axum::Router) -> TestResult<Self> {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
-        let address = listener.local_addr()?;
+        let socket = TcpListener::bind("127.0.0.1:0").await?;
+        let address = socket.local_addr()?;
+        let (socket_lifetime, socket_closed) = oneshot::channel();
+        let listener = TrackedListener { socket, _socket_lifetime: socket_lifetime };
         io::stderr()
             .lock()
             .write_all(format!("BREDITOR_FENCE_LISTENER_OPEN {address}\n").as_bytes())?;
-        let (stop, stopped) = tokio::sync::oneshot::channel();
+        let (stop, stopped) = oneshot::channel();
         let task = tokio::spawn(async move {
             axum::serve(listener, router)
                 .with_graceful_shutdown(async {
@@ -72,7 +97,7 @@ impl Network {
                 })
                 .await
         });
-        Ok(Self { address, stop: Some(stop), task: Some(task) })
+        Ok(Self { address, stop: Some(stop), task: Some(task), socket_closed })
     }
     pub async fn http(
         &self,
@@ -130,7 +155,12 @@ impl Network {
             self.task.take().ok_or("listener task missing")?,
         )
         .await???;
-        assert!(TcpStream::connect_timeout(&self.address, Duration::from_secs(1)).is_err());
+        // A connect to the old port can reach a different socket after the port is released.
+        assert!(
+            matches!(self.socket_closed.try_recv(), Err(oneshot::error::TryRecvError::Closed)),
+            "original listener {} survived graceful shutdown",
+            self.address,
+        );
         io::stderr()
             .lock()
             .write_all(format!("BREDITOR_FENCE_LISTENER_CLOSED {}\n", self.address).as_bytes())?;
