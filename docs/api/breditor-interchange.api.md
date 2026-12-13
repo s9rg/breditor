@@ -19,6 +19,8 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - HtmlImportLimitOptions
 - HtmlImportLimits
 - HtmlPageMetadata
+- ImageRendition
+- ImageRenditionPolicy
 - ImageSource
 - ImportedAsset
 - ImportedHtmlPage
@@ -504,6 +506,27 @@ interface HtmlPageMetadata {
 }
 ```
 
+### ImageRendition
+
+```ts
+interface ImageRendition {
+    readonly url: string;
+    readonly width: number;
+}
+```
+
+### ImageRenditionPolicy
+
+```ts
+interface ImageRenditionPolicy {
+    readonly resolve: (binding: ImportedAsset) => Readonly<{
+        candidates: readonly ImageRendition[];
+        displayWidth?: number;
+    }> | undefined;
+    readonly allowUrl: (url: string, binding: ImportedAsset) => boolean;
+}
+```
+
 ### ImageSource
 
 ```ts
@@ -600,6 +623,7 @@ interface InterchangeOptions {
     };
     readonly resolveMedia?: (source: MediaSource) => ImportedAsset | undefined;
     readonly exportImage?: (asset: ImportedAsset) => string | undefined;
+    readonly imageRenditions?: ImageRenditionPolicy;
     readonly valuePolicy?: InterchangeValuePolicy;
     readonly htmlImportLimits?: HtmlImportLimitOptions;
     readonly extensionMarks?: readonly RichExtensionMarkConverter[];
@@ -1121,7 +1145,7 @@ function exportEpubWithImages(documentJson: string, options: EpubAsyncExportOpti
 ### exportHtmlPage
 
 ```ts
-function exportHtmlPage(owner: InterchangeOwner, clipboardJson: string, metadata: HtmlPageMetadata, options?: Pick<InterchangeOptions, "exportImage">): InterchangeResult<string>;
+function exportHtmlPage(owner: InterchangeOwner, clipboardJson: string, metadata: HtmlPageMetadata, options?: Pick<InterchangeOptions, "exportImage" | "imageRenditions">): InterchangeResult<string>;
 ```
 
 ### exportOdt
@@ -1157,7 +1181,7 @@ function exportRootSetDocxWithImages(roots: readonly DocxRootSetRoot[], options?
 ### exportRootSetHtml
 
 ```ts
-function exportRootSetHtml(owner: InterchangeOwner, roots: readonly RootSetExportRoot[], options?: Pick<InterchangeOptions, "exportImage">): InterchangeResult<string>;
+function exportRootSetHtml(owner: InterchangeOwner, roots: readonly RootSetExportRoot[], options?: Pick<InterchangeOptions, "exportImage" | "imageRenditions">): InterchangeResult<string>;
 ```
 
 ### exportRootSetMarkdown

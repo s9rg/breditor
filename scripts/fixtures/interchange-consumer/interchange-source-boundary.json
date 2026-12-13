@@ -38,6 +38,8 @@
         "HtmlImportLimitOptions",
         "HtmlImportLimits",
         "HtmlPageMetadata",
+        "ImageRendition",
+        "ImageRenditionPolicy",
         "ImageSource",
         "ImportedAsset",
         "ImportedHtmlPage",
