@@ -4,6 +4,8 @@
  * English run is pinned byte for byte (ui_locale_panels_baseline.test.ts); the Arabic run checks the catalog.
  */
 import {vi} from "vitest";
+import type {RichSearchMetadata,RichSearchResults} from "../../breditor-experimental-rich-content/src/core.js";
+import type {RichSearchHost} from "../../breditor-experimental-rich-content/src/search_host.js";
 import {mountRichSearchPanel} from "../../breditor-experimental-rich-content/src/search_panel.js";
 import {mountRichWritingTools} from "../../breditor-experimental-rich-content/src/writing_tools_panel.js";
 import {createRichFullscreen} from "../../breditor-experimental-rich-content/src/fullscreen_controller.js";
@@ -26,14 +28,23 @@ const nth=(root:ParentNode,index:number)=>[...root.querySelectorAll<HTMLButtonEl
 export async function searchScenario(ui?:RichUiLocale):Promise<string[]> {
  const surface=document.createElement("div"),root=document.createElement("div");document.body.append(surface,root);
  const state={revision:"1",closed:false,busy:false,composing:false,available:true,readOnly:false,canReplace:true},listeners=new Set<()=>void>();
- const results=(count:string)=>({metadata:()=>({count}),navigate:(active:string|null,direction:string)=>{const n=Number(count);if(!n)return null;const a=active===null?-1:Number(active);return String(direction==="previous"?(a<=0?n-1:a-1):(a+1)%n);},dispose:vi.fn()});
+ const results=(count:number):RichSearchResults=>{
+  const metadata:RichSearchMetadata={format:"breditor/rich-search-results",formatVersion:1,
+   schema:{name:"fixture",version:1,fingerprint:`sha256:${"0".repeat(64)}`},document:"search-fixture",count:String(count),captureCount:"0",
+   matches:Array.from({length:count},(_,index)=>({block:"fixture",start:String(index),end:String(index+1)}))};
+  return {metadata:()=>metadata,navigate(active,direction){
+   if(!count)return null;
+   const index=active===null?-1:Number(active);
+   return String(direction==="previous"?(index<=0?count-1:index-1):(index+1)%count);
+  },dispose:vi.fn()};
+ };
  let select=deferred();
- const host={surface,searchState:()=>({...state}),subscribeSearch:(listener:()=>void)=>{listeners.add(listener);return()=>listeners.delete(listener);},
-  findText:(query:{pattern:string})=>{if(query.pattern==="(")throw refusal("breditor_rich.search_query");return results(String(query.pattern.length));},
+ const host:RichSearchHost={surface,searchState:()=>({...state}),subscribeSearch:listener=>{listeners.add(listener);return()=>listeners.delete(listener);},
+  findText:query=>{if(query.pattern==="(")throw refusal("breditor_rich.search_query");return results(query.pattern.length);},
   checkSearchResults:()=>{},selectSearchMatch:vi.fn(()=>select.promise),replaceSearchOne:vi.fn(async()=>{}),replaceSearchAll:vi.fn(async()=>{}),focus:()=>{},
   ...(ui?{uiLocale:()=>ui}:{})};
  const out:string[]=[],capture=()=>out.push(root.innerHTML);
- const panel=mountRichSearchPanel(root,host as never,{initialQuery:{pattern:"abc",mode:"literal",caseSensitive:false,wholeWords:false},decorations:false,debounceMs:0});
+ const panel=mountRichSearchPanel(root,host,{initialQuery:{pattern:"abc",mode:"literal",caseSensitive:false,wholeWords:false},decorations:false,debounceMs:0});
  capture();
  const moving=panel.next();capture();select.resolve();await moving;capture();
  state.readOnly=true;state.canReplace=false;panel.refresh();capture();
