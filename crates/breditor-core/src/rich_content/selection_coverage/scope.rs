@@ -40,6 +40,8 @@ impl<'a> Scope<'a> {
                 };
                 Self::Subtrees(vec![path])
             }
+            // A gap covers no content.
+            Some(RichSelectionKind::Gap(_)) => Self::Subtrees(Vec::new()),
             Some(kind @ RichSelectionKind::Grid { .. }) => {
                 let proof = RichSelection::try_new(document, kind.clone())?;
                 let ResolvedRichSelection::Grid(grid) = proof.resolve(document)? else {

@@ -39,6 +39,7 @@ impl RichReplica {
                 anchor: TextPoint::from_core(anchor)?,
                 focus: TextPoint::from_core(focus)?,
             },
+            RichSelectionKind::Gap(gap) => Selection::from_gap(gap),
             RichSelectionKind::Grid { .. } => {
                 return Err(Error::Contract("shared flow destination"));
             }

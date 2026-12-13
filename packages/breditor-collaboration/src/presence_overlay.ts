@@ -79,6 +79,8 @@ function rectangles(surface:HTMLElement,selection:SharedDocumentSelection,view:P
  if(selection.kind==="document")return[{rect:surface.getBoundingClientRect(),clipFrom:clippingParent(surface)}];
  if(selection.kind==="text")return textRects(surface,selection);
  if(selection.kind==="grid")return gridRects(surface,selection,view);
+ // Peers publish a gap as its nearest atom's node selection, so a gap is never drawn.
+ if(selection.kind==="gap")return [];
  const node=[...surface.querySelectorAll<HTMLElement>("[data-rich-block]")].find(n=>n.dataset["richBlock"]===selection.block);
  return node?[{rect:node.getBoundingClientRect(),clipFrom:clippingParent(node)}]:[];
 }

@@ -478,6 +478,7 @@ class RichCoreEditor {
   supportsCodeExit(){const raw=this.#live();return typeof raw.codeExitVersion==="function"&&raw.codeExitVersion()==="1";}
   supportsCodeExitFromBlankLine(){const raw=this.#live();return this.supportsCodeExit()&&typeof raw.codeExitBlankLineVersion==="function"&&raw.codeExitBlankLineVersion()==="1";}
   supportsFlowNavigation(){const raw=this.#live();return typeof raw.flowNavigationVersion==="function"&&raw.flowNavigationVersion()==="1";}
+  supportsGapCursor(){const raw=this.#live();return this.supportsFlowNavigation()&&typeof raw.gapCursorVersion==="function"&&raw.gapCursorVersion()==="1";}
   supportsAtomEditing(){const raw=this.#live();return typeof raw.atomEditVersion==="function"&&raw.atomEditVersion()==="1";}
   supportsGeneralRanges(){const raw=this.#live();return typeof raw.generalRangeVersion==="function"&&raw.generalRangeVersion()==="1";}
   supportsGeneralInlinePaste(){const raw=this.#live();return this.supportsGeneralRanges()&&typeof raw.generalInlinePasteVersion==="function"&&raw.generalInlinePasteVersion()==="1";}

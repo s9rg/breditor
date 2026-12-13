@@ -28,6 +28,7 @@ pub(crate) mod embed;
 mod export;
 mod flow_position;
 mod footnote_v1;
+mod gap;
 pub(crate) mod general_html;
 mod general_range_ids;
 mod grid_destination;
@@ -157,6 +158,7 @@ pub use footnote_v1::{
     RICH_FOOTNOTE_ID_V1, RICH_FOOTNOTE_TEXT_MAX_BYTES, RICH_FOOTNOTE_TEXT_V1, RichFootnote,
     RichFootnoteError, footnote_extension_v1,
 };
+pub use gap::{RichGap, gap_neighbour_atom, navigate_flow_with_gaps};
 pub use general_html::{
     RICH_GENERAL_HTML_ATTRIBUTES, RICH_GENERAL_HTML_BLOCK_ELEMENTS,
     RICH_GENERAL_HTML_INLINE_ELEMENTS, RICH_GENERAL_HTML_POLICY, RICH_HTML_ATTRIBUTES_MAX_BYTES,
@@ -221,10 +223,10 @@ pub use list_numbering::{
 };
 pub use local_session::{
     RICH_COMMAND_GROUP_MAX_STEPS, RICH_TYPING_GROUP_MAX_STEPS, RICH_TYPING_GROUP_WINDOW_MS,
-    RichCommandGroupError, RichGeneralPlainRangePlan, RichGeneralTextDropPlan, RichHistoryProbe,
-    RichLocalOutcome, RichLocalSession, RichLocalSessionError, RichLocalSnapshot, RichLocalState,
-    RichPendingFormatsUpdate, RichSelectionUpdate, RichTextDropEffect, RichTextDropError,
-    RichTriggerStepError, RichTypingDeleteDirection,
+    RichCommandGroupError, RichGapTextDropPlan, RichGeneralPlainRangePlan, RichGeneralTextDropPlan,
+    RichHistoryProbe, RichLocalOutcome, RichLocalSession, RichLocalSessionError, RichLocalSnapshot,
+    RichLocalState, RichPendingFormatsUpdate, RichSelectionUpdate, RichTextDropEffect,
+    RichTextDropError, RichTriggerStepError, RichTypingDeleteDirection,
 };
 pub use mention::{
     RICH_MENTION_FORMAT, RICH_MENTION_ID_MAX_BYTES, RICH_MENTION_ID_PROPERTY,

@@ -22,7 +22,7 @@ export type FlowDraft = ({kind:"paragraph"}&TextDraft)|({kind:"heading";level:nu
  |{kind:"taskList";block:string;items:readonly {block:string;checked:boolean;body:readonly FlowDraft[]}[]}
  |{kind:"list";block:string;start:number|null;items:readonly {block:string;body:readonly FlowDraft[]}[]}
  |({kind:"image"}&ImageDraft)|({kind:"table"}&TableDraft);
-export interface FlowPosition {parent:{kind:"document"}|{kind:"cell";cell:RichCell}|{kind:"listItem"|"blockquote"|"taskItem"|"details"|"htmlBlock"|"templateSlot";block:string};before:string|null}
+export interface FlowPosition {parent:{kind:"document"}|{kind:"cell";cell:RichCell}|{kind:"listItem"|"blockquote"|"taskItem"|"details"|"htmlBlock"|"note"|"templateSlot";block:string};before:string|null}
 /** Use a unique prefix for every authored paste, including failed/undone ones. */
 export interface ClipboardAllocation {prefix:string;replica:string;counter:string;lamport:string}
 /** Full admitted literals are retained for removals; Rust chooses all selected targets. */
@@ -55,6 +55,17 @@ export type RichCommand =
  /** One existing insertion recipe; native Rust derives the same-flow position from the caret. */
  |{kind:"exitCodeBlock";data:{paragraph:string;fromBlankLine?:boolean}}
  |{kind:"navigateFlow";data:{movement:"before"|"after"}}
+ /** Gap cursor (docs/RICH_GAP_CURSOR.md; `gapCursorVersion()==="1"`): flow movement with gap stops. */
+ |{kind:"navigateFlowWithGaps";data:{movement:"before"|"after"}}
+ /** One fresh plain paragraph holding one line of `text` at the selected gap, caret at its end; one Undo step. */
+ |{kind:"insertTextAtGap";data:{paragraph:string;text:string}}
+ /** Typing at a gap under typing-v1 history: as `insertTextAtGap`, and later caret typing joins the same Undo step. */
+ |{kind:"insertTypingTextAtGap";data:{paragraph:string;text:string;clockMs:string}}
+ /** An inline (`text`) clipboard at the selected gap: one fresh paragraph keeping its formats; one Undo step. A
+  * flow clipboard at a gap is `pasteFlowClipboard` at the gap's position. */
+ |{kind:"pasteTextClipboardAtGap";data:{paragraph:string;clipboardJson:string}}
+ /** Backspace (`before`) / Delete (`after`) at a gap: select that side's atom; nothing is deleted. */
+ |{kind:"selectGapNeighbour";data:{movement:"before"|"after"}}
  |{kind:"insertParagraphAdjacent";data:{paragraph:string;side:"before"|"after"}}
  |{kind:"setTaskChecked";data:{item:string;checked:boolean}}
  |{kind:"wrapBlockquote";data:{first:string;last:string;wrapper:string}}
@@ -146,6 +157,9 @@ export type RichCommand =
  /** Inline drag-and-drop: move (or copy) one nonempty single-block text range to a caret as one
   * native history group. The dropped runs keep their formats and mentions; the result is selected. */
  |{kind:"dropText";data:{source:Extract<RichSelection,{kind:"text"}>;target:RichPoint;effect:"move"|"copy"}}
+ /** A text range dragged onto a gap: moved (or copied) into fresh blocks at `position`, one Undo step. A one-block
+  * range becomes one paragraph keeping its formats; a multi-block range keeps its blocks. */
+ |{kind:"dropTextAtGap";data:{source:Extract<RichSelection,{kind:"text"}>;position:FlowPosition;effect:"move"|"copy";allocation:ClipboardAllocation}}
  |{kind:"dropGeneralText";data:{source:Extract<RichSelection,{kind:"text"}>;target:RichPoint;effect:"move"|"copy";allocation:ClipboardAllocation;right:string}}
  |{kind:"moveTableColumn";data:{table:string;column:string;before:string|null}}
  |{kind:"resizeTableColumn";data:{table:string;column:string;width:number}}

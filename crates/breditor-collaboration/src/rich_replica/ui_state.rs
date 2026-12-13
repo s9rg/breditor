@@ -42,6 +42,7 @@ struct PendingContext {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct UiState {
+    #[serde(serialize_with = "selection::serialize_recorded")]
     pub selection: Option<AnchoredSelection>,
     pub pending: Option<Vec<Value>>,
     context: Option<PendingContext>,

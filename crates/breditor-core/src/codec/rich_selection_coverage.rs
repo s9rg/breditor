@@ -105,6 +105,8 @@ pub fn encode_rich_selection_coverage(
             Some(RichSelectionKind::TextRange { .. }) => "text",
             Some(RichSelectionKind::Node(_)) => "node",
             Some(RichSelectionKind::Grid { .. }) => "grid",
+            // A gap covers nothing; the closed scope vocabulary is unchanged.
+            Some(RichSelectionKind::Gap(_)) => "none",
         }),
         backward: coverage.and_then(RichSelectionCoverage::is_backward),
         selected_utf16: coverage.map_or(0, RichSelectionCoverage::selected_utf16).to_string(),

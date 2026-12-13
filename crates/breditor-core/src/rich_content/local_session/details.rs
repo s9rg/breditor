@@ -146,6 +146,11 @@ impl RichLocalSession {
             }
             RichSelectionKind::Node(id) => hidden(document.block_path(id)),
             RichSelectionKind::Grid { anchor, .. } => hidden(document.table_path(anchor.table())),
+            // A gap in the section's own body (its parent is the section) or deeper in it.
+            RichSelectionKind::Gap(gap) => {
+                let parent = gap.position().parent().path(document);
+                parent.as_ref() == Some(root) || hidden(parent.as_ref())
+            }
             RichSelectionKind::Document => false,
         })
     }

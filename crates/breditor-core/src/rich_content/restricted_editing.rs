@@ -335,6 +335,12 @@ impl RichRestrictedPolicy {
                 anchor
             }
             Some(RichSelectionKind::Node(block)) => self.region_of(document, block),
+            // Inserting at a gap edits its flow parent.
+            Some(RichSelectionKind::Gap(gap)) => gap
+                .position()
+                .parent()
+                .path(document)
+                .and_then(|path| self.region_at(document, &path)),
             Some(RichSelectionKind::Grid { anchor, focus }) => {
                 let anchor = self.region_of_cell(document, anchor);
                 if anchor != self.region_of_cell(document, focus) {
@@ -357,6 +363,10 @@ impl RichRestrictedPolicy {
             }
             RichSelectionKind::Node(block) => document.block_path(block).cloned(),
             RichSelectionKind::Grid { focus, .. } => document.cell_path(focus).cloned(),
+            RichSelectionKind::Gap(gap) => match gap.position().before() {
+                Some(block) => document.block_path(block).cloned(),
+                None => gap.position().parent().path(document),
+            },
         }
     }
 

@@ -45,6 +45,7 @@ pub(super) fn selection(kind: &RichSelectionKind) -> Result<Selection, Error> {
             Ok(Selection::TextRange { anchor: point(anchor)?, focus: point(focus)? })
         }
         RichSelectionKind::Grid { .. } => Err(Error::Contract("atom recovery cannot be grid")),
+        RichSelectionKind::Gap(_) => Err(Error::Contract("atom recovery cannot be a gap")),
     }
 }
 pub(super) fn caret(id: &str, offset: u32) -> Selection {

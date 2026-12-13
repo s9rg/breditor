@@ -92,7 +92,9 @@ pub fn plan_atom_deletion(
                 let id = match destination.kind() {
                     RichSelectionKind::Node(id) => id,
                     RichSelectionKind::TextRange { focus, .. } => focus.block(),
-                    RichSelectionKind::Grid { .. } | RichSelectionKind::Document => {
+                    RichSelectionKind::Grid { .. }
+                    | RichSelectionKind::Document
+                    | RichSelectionKind::Gap(_) => {
                         return Err(RichSelectionError::Invariant);
                     }
                 };

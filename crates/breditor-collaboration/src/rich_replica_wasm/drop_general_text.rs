@@ -18,4 +18,12 @@ impl RichReplicaProbe {
     ) -> Result<bool, JsValue> {
         self.inner.drop_general_text_json_guarded(&observation.inner, input).map_err(error)
     }
+    /// A text range dropped onto a gap: `{source, parent, before, effect, prefix}`, one Undo step.
+    pub fn drop_text_at_gap(
+        &mut self,
+        observation: &RichSharedObservation,
+        input: &str,
+    ) -> Result<bool, JsValue> {
+        self.inner.drop_text_at_gap_json_guarded(&observation.inner, input).map_err(error)
+    }
 }

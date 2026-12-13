@@ -37,6 +37,8 @@ export const caret=(block:string,offset=0):Extract<RichSelection,{kind:"text"}>=
 export function positionAfter(ctx:SharedIntentContext):{parent:string|null;before:string|null}{
  if(ctx.model.view.selection?.kind==="document")throw Error("Whole-document insertion requires an explicit replacement intent");
  const s=ctx.model.view.selection;if(s?.kind==="grid")return {parent:cellBlock(ctx.model,s.focus),before:null};
+ // A gap is itself the insertion point (docs/RICH_GAP_CURSOR.md).
+ if(s?.kind==="gap")return {parent:s.parent.kind==="document"?null:s.parent.kind==="cell"?cellBlock(ctx.model,s.parent.cell):s.parent.block,before:s.before};
  let node=s?.kind==="node"?ctx.model.nodes.get(s.block):s?.kind==="text"?ctx.model.nodes.get(s.focus.block):undefined;
  if(!node)return {parent:null,before:null};let parent=ctx.model.parents.get(id(node));if(parent?.type==="breditor/image"){node=parent;parent=ctx.model.parents.get(id(node));}
  const index=parent?.children.indexOf(node)??-1,next=parent?.children[index+1];return {parent:parent&&parent!==ctx.model.root?id(parent):null,before:next?.kind==="element"?id(next):null};
