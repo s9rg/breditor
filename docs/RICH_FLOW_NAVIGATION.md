@@ -93,11 +93,12 @@ Chromium moved it to offset one before a rule.
   the same direction rules. With no stop beyond the table, the whole table is
   selected. Captioned tables keep their [caption boundaries](RICH_TABLES.md).
   Other movement inside a table stays native.
-- **No gap cursor.** No caret position exists between two atoms, or before or
-  after an atom at the document edge. That place is reached by selecting the
-  atom: Enter adds an empty paragraph after it and Shift+Enter adds one before
-  it (`insertParagraphAdjacent`), each one Undo step. Shift+Enter in text next
-  to an atom stays an ordinary soft break inside that text block. Typing on a
+- **Between atoms and at document edges.** When the
+  [gap cursor](RICH_GAP_CURSOR.md) is enabled, arrows reach valid gaps and
+  typing at a gap inserts a paragraph there. A selected atom also supports
+  Enter to add an empty paragraph after it and Shift+Enter to add one before
+  it (`insertParagraphAdjacent`). Each insertion is one Undo step. Shift+Enter
+  in text next to an atom inserts a soft break in that block. Typing on a
   selected atom replaces it ([atom editing](RICH_ATOM_EDIT.md)).
 - **Empty documents.** Deleting the last atom installs an empty floor paragraph
   with a caret. Select All followed by Delete leaves one empty paragraph with a
