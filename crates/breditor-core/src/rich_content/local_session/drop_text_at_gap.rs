@@ -145,26 +145,23 @@ impl RichGapTextDropPlan {
             deletion = Some((anchor.clone(), focus.clone()));
             deletion_plan = Some(plan);
         }
-        let first = nodes.first().filter(|node| is_text_block(node));
-        let last = nodes.last().filter(|node| is_text_block(node));
         let point = |id: &BlockId, offset: u64| -> Result<RichTextPoint, RichLocalSessionError> {
             let offset = TextOffset::try_new(offset).map_err(|_| RichActionError::TextRange)?;
             Ok(RichTextPoint::new(id.clone(), offset, Affinity::After))
         };
-        let selection = match (first, last) {
-            (_, Some(node)) => {
-                let end = point(
-                    inserted.last().ok_or(RichActionError::FlowParent)?,
-                    text_patch::fragment(node)?.utf16_len().get(),
-                )?;
-                let start = if first.is_some() {
-                    point(inserted.first().ok_or(RichActionError::FlowParent)?, 0)?
-                } else {
-                    end.clone()
+        // The last inserted text block ends the selection; it starts at the first inserted block
+        // when that is text too, else it is a caret there.
+        let last = nodes.iter().zip(&inserted).rev().find(|(node, _)| is_text_block(node));
+        let selection = match last {
+            Some((node, id)) => {
+                let end = point(id, text_patch::fragment(node)?.utf16_len().get())?;
+                let start = match (nodes.first(), inserted.first()) {
+                    (Some(node), Some(first)) if is_text_block(node) => point(first, 0)?,
+                    _ => end.clone(),
                 };
                 Some((start, end))
             }
-            _ => None,
+            None => None,
         };
         Ok(Self { actions, document: staged, inserted, deletion, deletion_plan, floors, selection })
     }

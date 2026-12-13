@@ -17,8 +17,10 @@ its durable formats and Wasm transport.
   text as one paragraph keeping its formats, rich blocks at the gap, plain
   text as one paragraph per line, images and files through `onFiles`; a drag
   over a gap shows the gap bar. Dragging selected text onto a gap in the same
-  editor moves it into a new paragraph there (formats kept, one Undo step). Backspace and Delete select the atom on that
-  side and never delete. Screen readers hear "Between image and table",
+  editor moves it (or, with the copy modifier, copies it) into new blocks
+  there: one paragraph for a range in one block, its blocks otherwise, formats
+  kept, one Undo step. Backspace and Delete select the atom on that side and
+  never delete. Screen readers hear "Between image and table",
   "After table" and similar. Checkpoints and shared presence record a gap as
   its nearest atom's selection, so no saved format changes; after a reload,
   Undo restores that atom selection instead of the gap. New commands
