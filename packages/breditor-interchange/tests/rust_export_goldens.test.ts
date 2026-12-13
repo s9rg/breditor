@@ -338,6 +338,37 @@ function layoutTables():Case[] {
     {name:"v6-nested-table",profile:"v6",root:doc(table([[{blocks:[p("Outer"),table([["In","Side"]])]},"B"]],{headerRow:true}))}];
 }
 
+/** V6 whiteboard cases (slice 21), after every earlier case so no earlier block id renumbers. */
+function whiteboards():Case[] {
+  const c=(name:string,root:Element):Case=>({name,profile:"v6",root});
+  const o=(fields:Json,text?:string)=>el("whiteboard-object",fields,text?[t(text)]:[]);
+  const board=(title:string,height:number,objects:Element[])=>el("whiteboard",{title,"board-height":height},objects);
+  return [
+    // Every kind and shape; rotated boxes; arrows attached to a box, a rotated shape and a stroke, a free arrow,
+    // both/none heads and a dashed line; equal stacking keys (drawn in object-id order); escaped text and titles.
+    c("v6-whiteboard",doc(board("Plan & <\"review\">",480,[
+      o({"object-id":"idea","object-kind":"sticky",z:"h",color:"pink",geometry:[0,0,160,120,0]},"Idea\n<first> & \"best\""),
+      o({"object-id":"plan","object-kind":"shape",z:"i",shape:"diamond",geometry:[320,40,120,80,15]},"Plan"),
+      o({"object-id":"tri","object-kind":"shape",z:"i",shape:"triangle",color:"orange",geometry:[-200,-150,90,70,90]}),
+      o({"object-id":"pill","object-kind":"shape",z:"i",shape:"rounded",color:"purple",geometry:[600,0,100,50,0]},"Rounded"),
+      o({"object-id":"box","object-kind":"shape",z:"g",shape:"rectangle",color:"gray",geometry:[600,100,100,50,359]}),
+      o({"object-id":"oval","object-kind":"shape",z:"j",shape:"ellipse",color:"teal",geometry:[500,300,81,41,0]}),
+      o({"object-id":"note","object-kind":"text",z:"k",geometry:[-40,200,200,40,0]},"A note  with   spaces"),
+      o({"object-id":"pen","object-kind":"stroke",z:"m",geometry:[10,400],path:[0,0,20,5,40,-3,55,12],"stroke-width":5,label:"Signature"}),
+      o({"object-id":"ink","object-kind":"stroke",z:"m",color:"red",geometry:[300,300],path:[0,0,-10,-10]}),
+      o({"object-id":"link","object-kind":"arrow",z:"n","arrow-start":{x:160,y:60,object:"idea",anchor:"right"},"arrow-end":{x:320,y:80,object:"plan",anchor:"left"},"arrow-head":"both",line:"dashed"},"then"),
+      o({"object-id":"down","object-kind":"arrow",z:"o",color:"blue","arrow-start":{x:0,y:0,object:"plan",anchor:"bottom"},"arrow-end":{x:0,y:0,object:"pen",anchor:"center"}}),
+      o({"object-id":"free","object-kind":"arrow",z:"p","arrow-start":{x:0,y:300},"arrow-end":{x:100,y:250},"arrow-head":"none"},"two\nlines"),
+      o({"object-id":"top","object-kind":"arrow",z:"q","arrow-start":{x:5,y:5,object:"tri",anchor:"top"},"arrow-end":{x:9,y:9}}),
+    ]),p("After"))),
+    // Clipped text (`whiteboard-text-wrap`), a board in a quote and an empty board.
+    c("v6-whiteboard-clipped",doc(el("blockquote",{},[board("Long",120,[
+      o({"object-id":"s","object-kind":"sticky",z:"h",geometry:[0,0,160,40,0]},"word ".repeat(30).trim()),
+      o({"object-id":"t","object-kind":"text",z:"i",geometry:[0,100,40,20,0]},"a\nb\nc"),
+    ])]),board("Empty",120,[]))),
+  ];
+}
+
 /** V6 HTML comment cases (slice 16), after every earlier case so no earlier block id renumbers. */
 function htmlComments():Case[] {
   const c=(name:string,root:Element):Case=>({name,profile:"v6",root});
@@ -428,7 +459,7 @@ type Outcome={ok:true;value:string;losses:unknown[]}|{ok:false;error:string;loss
 const outcome=(result:InterchangeResult<string>):Outcome=>result.ok?{ok:true,value:result.value,losses:[...result.losses]}:{ok:false,error:result.error,losses:[...result.losses]};
 function goldens():string {
   ids=0;
-  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...generalHtml(),...inlineBookmarks(),...richNotes(),...tablePresentation(),...imageLayouts(),...layoutTables(),...imageReferences(),...equationNumbering()];
+  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...generalHtml(),...inlineBookmarks(),...richNotes(),...tablePresentation(),...imageLayouts(),...layoutTables(),...imageReferences(),...equationNumbering(),...whiteboards()];
   const lines=cases.map(c=>{
     const owner=stagingOwner(c.profile!=="v3",c.profile==="v5"||c.profile==="v6"?2:1),exporter=createRichInterchange(owner),source=JSON.stringify({document:{root:c.root}});
     // Documents with images are also exported under the golden image URL policy (`imagedHtml`/`imagedMarkdown`).

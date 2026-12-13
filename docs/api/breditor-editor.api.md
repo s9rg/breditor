@@ -6129,6 +6129,54 @@ type RichCommand = {
         block: string;
         paragraph: string;
     };
+}
+ | {
+    kind: "insertWhiteboard";
+    data: {
+        position: FlowPosition;
+        block: string;
+        title: string;
+        height: number;
+    };
+} | {
+    kind: "setWhiteboard";
+    data: {
+        block: string;
+        title?: string;
+        height?: number;
+    };
+} | {
+    kind: "deleteWhiteboard";
+    data: {
+        block: string;
+        paragraph: string;
+    };
+} | {
+    kind: "addWhiteboardObjects";
+    data: {
+        block: string;
+        objects: readonly {
+            readonly id: string;
+            readonly kind: string;
+            readonly fields: Readonly<Record<string, unknown>>;
+            readonly text?: string;
+        }[];
+    };
+} | {
+    kind: "updateWhiteboardObjects";
+    data: {
+        block: string;
+        patches: readonly {
+            readonly object: string;
+            readonly fields: Readonly<Record<string, unknown>>;
+        }[];
+    };
+} | {
+    kind: "deleteWhiteboardObjects";
+    data: {
+        block: string;
+        ids: readonly string[];
+    };
 } | {
     kind: "insertCustomBlock";
     data: {
@@ -6809,6 +6857,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     generalHtmlPolicy?(): import("<package>").RichGeneralHtmlPolicy | null;
     setGeneralHtmlPolicy?(policy: import("<package>").RichGeneralHtmlPolicy | null): boolean;
     supportsNotes?(): boolean;
+    supportsWhiteboards?(): boolean;
     supportsEmbeds?(): boolean;
     supportsInlineMath?(): boolean;
     supportsCustomBlocks?(): boolean;
@@ -21512,7 +21561,7 @@ const richSpecialCharacterCategories: readonly RichSpecialCharacterCategory[];
 ### richUiNoticeCodes
 
 ```ts
-const richUiNoticeCodes: readonly ["html-repaired", "removed-content", "unsupported-element", "unsupported-attribute", "unsupported-style", "style-approximation", "unsafe-link", "image-reference", "media-reference", "image-alt", "image-size", "block-structure", "table-geometry", "table-width", "table-cell-style", "list-numbering", "markdown-feature", "html-feature", "note-dangling", "note-unreferenced", "smart-chip", "equation-number", "inline-formatting", "block-properties", "embedded-content", "resource-limit-attributes", "resource-limit-attribute-bytes", "resource-limit-style-attributes", "resource-limit-style-attribute-bytes", "resource-limit-style-elements", "resource-limit-stylesheet-bytes", "resource-limit-css-rules", "resource-limit-css-declarations", "resource-limit-url-bytes"];
+const richUiNoticeCodes: readonly ["html-repaired", "removed-content", "unsupported-element", "unsupported-attribute", "unsupported-style", "style-approximation", "unsafe-link", "image-reference", "media-reference", "image-alt", "image-size", "block-structure", "table-geometry", "table-width", "table-cell-style", "list-numbering", "markdown-feature", "html-feature", "note-dangling", "note-unreferenced", "smart-chip", "equation-number", "whiteboard-text-wrap", "whiteboard-drawing", "inline-formatting", "block-properties", "embedded-content", "resource-limit-attributes", "resource-limit-attribute-bytes", "resource-limit-style-attributes", "resource-limit-style-attribute-bytes", "resource-limit-style-elements", "resource-limit-stylesheet-bytes", "resource-limit-css-rules", "resource-limit-css-declarations", "resource-limit-url-bytes"];
 ```
 
 ### richUiStringsEn

@@ -541,6 +541,8 @@ struct ValidationState<'a> {
     pub(super) rich_table_depth: usize,
     #[cfg(feature = "experimental-rich-content")]
     pub(super) rich_details_depth: usize,
+    #[cfg(feature = "experimental-rich-content")]
+    pub(super) rich_whiteboards: usize,
 }
 
 impl<'a> ValidationState<'a> {
@@ -563,6 +565,8 @@ impl<'a> ValidationState<'a> {
             rich_table_depth: 0,
             #[cfg(feature = "experimental-rich-content")]
             rich_details_depth: 0,
+            #[cfg(feature = "experimental-rich-content")]
+            rich_whiteboards: 0,
         }
     }
 

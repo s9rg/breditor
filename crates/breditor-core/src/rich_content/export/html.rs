@@ -812,6 +812,8 @@ impl<'a> HtmlWriter<'a> {
             "breditor/embed" => self.embed(node)?,
             // V6 slice 15: the opaque custom block value, with its fallback as visible text.
             "breditor/custom-block" => Self::custom_block(node)?,
+            // V6 slice 21: the board's deterministic SVG in a marked figure with its title.
+            "breditor/whiteboard" => self.whiteboard(node)?,
             "breditor/bullet-list" => {
                 // A stored V6 marker always wins; otherwise the derived depth cycle.
                 let stored = node.property("bullet-style");
@@ -918,6 +920,25 @@ impl<'a> HtmlWriter<'a> {
         images(asset, generation)
             .filter(|url| crate::rich_content::RichLinkPolicy::SafeLinkV1.admits_new(url))
     }
+    /// `#whiteboard`: the board's SVG export (with round-trip object data) and its title as the
+    /// caption; clipped text reports `whiteboard-text-wrap`.
+    fn whiteboard(&mut self, node: &Element) -> Outcome<String> {
+        use crate::rich_content::whiteboard;
+        let stored = stored_element(node);
+        let Ok(board) = whiteboard::read(&stored) else {
+            return fail(RichExportErrorCode::NativeAdmission);
+        };
+        if whiteboard::text_clipped(&board) {
+            self.budget.loss("whiteboard-text-wrap");
+        }
+        let svg = whiteboard::export_svg(&board, &whiteboard::stored_objects(&stored));
+        Ok(format!(
+            "<figure data-breditor-whiteboard=\"\" data-board-height=\"{}\">{svg}<figcaption>{}</figcaption></figure>",
+            board.height,
+            t(&board.title)?
+        ))
+    }
+
     /// One custom block (V6 slice 15): kind, revision and canonical attributes as data
     /// attributes, the fallback as pre-wrapped text, byte-identical to TypeScript.
     fn custom_block(node: &Element) -> Outcome<String> {
@@ -1573,4 +1594,23 @@ pub(crate) fn merge_start_tag(markup: &str, tag: &str, stored: &str) -> (String,
     }
     out += &markup[end..];
     (out, skipped)
+}
+
+/// A Document JSON element in the neutral form the whiteboard law reads.
+fn stored_element(node: &Element) -> crate::rich_content::whiteboard::StoredElement {
+    use crate::rich_content::whiteboard::{StoredChild, StoredElement};
+    StoredElement {
+        kind: node.kind.clone(),
+        properties: node.properties.clone(),
+        children: node
+            .children
+            .iter()
+            .map(|child| match child {
+                Node::Text(run) => {
+                    StoredChild::Text { text: run.text.clone(), formatted: !run.formats.is_empty() }
+                }
+                Node::Element(element) => StoredChild::Element(stored_element(element)),
+            })
+            .collect(),
+    }
 }

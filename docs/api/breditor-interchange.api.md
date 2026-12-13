@@ -74,6 +74,8 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - DocxResult
 - DocxRootSetOptions
 - DocxRootSetRoot
+- WhiteboardImageHook
+- WhiteboardImageLoader
 - docxContentType
 - docxContentsLimits
 - docxContractV1
@@ -170,7 +172,8 @@ interface ClipboardTransfer {
 ### DocxAsyncExportOptions
 
 ```ts
-interface DocxAsyncExportOptions extends Omit<DocxExportOptions, "image"> {
+interface DocxAsyncExportOptions extends Omit<DocxExportOptions, "image" | "exportWhiteboardImage"> {
+    readonly exportWhiteboardImage?: WhiteboardImageLoader;
     readonly loadImage?: (binding: DocxImageBinding) => Promise<Uint8Array | ArrayBuffer | Blob | undefined> | Uint8Array | ArrayBuffer | Blob | undefined;
 }
 ```
@@ -198,6 +201,7 @@ type DocxErrorCode = "invalid-source" | "resource-limit" | "asset-policy";
 ```ts
 interface DocxExportOptions {
     readonly image?: (binding: DocxImageBinding) => Uint8Array | undefined;
+    readonly exportWhiteboardImage?: WhiteboardImageHook;
     readonly title?: string;
     readonly language?: string;
     readonly pageSize?: "letter" | "a4";
@@ -284,7 +288,7 @@ interface DocxLoss {
 ### DocxLossCode
 
 ```ts
-type DocxLossCode = "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "image-format" | "block-structure" | "table-geometry" | "list-numbering" | "mention-entity" | "removed-content" | "contents-entry" | "html-comment" | "html-feature" | "note-dangling" | "note-unreferenced";
+type DocxLossCode = "unsupported-element" | "whiteboard-drawing" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "image-format" | "block-structure" | "table-geometry" | "list-numbering" | "mention-entity" | "removed-content" | "contents-entry" | "html-comment" | "html-feature" | "note-dangling" | "note-unreferenced";
 ```
 
 ### DocxResult
@@ -440,7 +444,7 @@ interface EpubLoss {
 ### EpubLossCode
 
 ```ts
-type EpubLossCode = Exclude<InterchangeLossCode, "html-repaired" | "markdown-feature" | "equation-number"> | "image-format";
+type EpubLossCode = Exclude<InterchangeLossCode, "html-repaired" | "markdown-feature" | "equation-number" | "whiteboard-drawing"> | "image-format";
 ```
 
 ### EpubMetadata
@@ -587,7 +591,7 @@ interface InterchangeLoss {
 ### InterchangeLossCode
 
 ```ts
-type InterchangeLossCode = "html-repaired" | "removed-content" | "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "media-reference" | "image-alt" | "image-size" | "block-structure" | "table-geometry" | "table-width" | "table-cell-style" | "list-numbering" | "markdown-feature" | "html-comment" | "html-feature" | "note-dangling" | "note-unreferenced" | "smart-chip" | "equation-number" | TruncatingLimitLossCode;
+type InterchangeLossCode = "html-repaired" | "removed-content" | "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "media-reference" | "image-alt" | "image-size" | "block-structure" | "table-geometry" | "table-width" | "table-cell-style" | "list-numbering" | "markdown-feature" | "html-comment" | "html-feature" | "note-dangling" | "note-unreferenced" | "smart-chip" | "equation-number" | "whiteboard-text-wrap" | "whiteboard-drawing" | TruncatingLimitLossCode;
 ```
 
 ### InterchangeOptions
@@ -626,6 +630,7 @@ interface InterchangeOwner {
         readonly attributes: readonly string[];
     } | null;
     supportsNotes?(): boolean;
+    supportsWhiteboards?(): boolean;
     supportsEmbeds?(): boolean;
     supportsCustomBlocks?(): boolean;
     supportsImageLinks?(): boolean;
@@ -727,7 +732,8 @@ interface MediaSource {
 ### OdtAsyncExportOptions
 
 ```ts
-interface OdtAsyncExportOptions extends Omit<OdtExportOptions, "image"> {
+interface OdtAsyncExportOptions extends Omit<OdtExportOptions, "image" | "exportWhiteboardImage"> {
+    readonly exportWhiteboardImage?: WhiteboardImageLoader;
     readonly loadImage?: (binding: OdtImageBinding) => Promise<Uint8Array | ArrayBuffer | Blob | undefined> | Uint8Array | ArrayBuffer | Blob | undefined;
 }
 ```
@@ -743,6 +749,7 @@ type OdtErrorCode = "invalid-source" | "resource-limit" | "asset-policy";
 ```ts
 interface OdtExportOptions {
     readonly image?: (binding: OdtImageBinding) => Uint8Array | undefined;
+    readonly exportWhiteboardImage?: WhiteboardImageHook;
     readonly title?: string;
     readonly language?: string;
     readonly pageSize?: "letter" | "a4";
@@ -883,6 +890,18 @@ type TrackedChangePolicy = "accept" | "reject" | "refuse";
 
 ```ts
 type TruncatingLimitLossCode = "resource-limit-attributes" | "resource-limit-attribute-bytes" | "resource-limit-style-attributes" | "resource-limit-style-attribute-bytes" | "resource-limit-style-elements" | "resource-limit-stylesheet-bytes" | "resource-limit-css-rules" | "resource-limit-css-declarations" | "resource-limit-url-bytes";
+```
+
+### WhiteboardImageHook
+
+```ts
+type WhiteboardImageHook = (svg: string) => Uint8Array | undefined;
+```
+
+### WhiteboardImageLoader
+
+```ts
+type WhiteboardImageLoader = (svg: string) => Promise<Uint8Array | ArrayBuffer | Blob | undefined> | Uint8Array | ArrayBuffer | Blob | undefined;
 ```
 
 ### XmlDocumentSource

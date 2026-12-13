@@ -273,6 +273,8 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   setGeneralHtmlPolicy?(policy:import("./general_html.js").RichGeneralHtmlPolicy|null):boolean;
   /** Rich V6 slice 18: footnotes and endnotes (`insertNote`, `removeNote`, `convertNote`). */
   supportsNotes?():boolean;
+  /** Rich V6 slice 21: whiteboards (`insertWhiteboard`, `setWhiteboard`, `deleteWhiteboard` and the object commands). */
+  supportsWhiteboards?():boolean;
   /** Rich V6 slice 12: embeds (`insertEmbed`, `setEmbed`, `deleteEmbed`). */
   supportsEmbeds?():boolean;
   /** Rich V6 slice 12c: inline math authoring (`insertInlineMath`). */

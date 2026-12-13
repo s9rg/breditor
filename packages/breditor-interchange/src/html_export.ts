@@ -3,6 +3,8 @@ import {isSkipItem} from "./skip_item.js";
 import {bulletMarkers,explicitBulletMarker,isListContainer} from "./bullet_markers.js";
 import {Budget,bytes,fail,failLimit,limits} from "./budget.js";
 import {customBlockAdmitted} from "./custom_block.js";
+import {readWhiteboard,whiteboardStoredProperties} from "./whiteboard.js";
+import {exportWhiteboardSvg,whiteboardTextClipped} from "./whiteboard_svg.js";
 import {escapeAttribute as a,escapeText as t,linkPolicyOf,safeUrl,type LinkPolicyVersion} from "./safe_url.js";
 import {extensionMarkAttributes,extensionMarksOf} from "./extension_marks.js";
 import {isContactHrefV2} from "./safe_link_href.js";
@@ -321,6 +323,8 @@ export class HtmlExport {
         case "breditor/embed":return this.#embed(node);
         // V6 slice 15: the opaque custom block form, any kind (Rust `custom_block`).
         case "breditor/custom-block":return this.#customBlock(node);
+        // V6 slice 21: the board's deterministic SVG in a marked figure with its title (Rust `whiteboard`).
+        case "breditor/whiteboard":return this.#whiteboard(node);
         // The default bullet cycle (disc, circle, square) as CSS where browsers stop cycling (depth 3+).
         // A rich V6 stored marker always wins over the cycle.
         case "breditor/bullet-list":{
@@ -384,6 +388,12 @@ export class HtmlExport {
   }
   /** One custom block: its kind, revision and canonical attributes as data attributes and its fallback as
    * pre-wrapped text, byte-identical to Rust. */
+  #whiteboard(node:Element):string {
+    let board;try{board=readWhiteboard(node);}catch{return fail("native-admission");}
+    if(whiteboardTextClipped(board))this.b.loss("whiteboard-text-wrap");
+    const svg=exportWhiteboardSvg(board,{stored:whiteboardStoredProperties(node)});
+    return `<figure data-breditor-whiteboard="" data-board-height="${board.height}">${svg}<figcaption>${t(board.title)}</figcaption></figure>`;
+  }
   #customBlock(node:Element):string {
     if(!customBlockAdmitted(node.properties))fail("native-admission");
     const kind=property(node,"custom-kind") as string,revision=property(node,"custom-revision") as number,attributes=property(node,"custom-attributes") as string,fallback=property(node,"custom-fallback");

@@ -154,6 +154,7 @@ impl RichBlockDraft {
                     | "breditor/html-comment"
                     | "breditor/embed"
                     | "breditor/custom-block"
+                    | "breditor/whiteboard"
                     | "breditor/task-list"
                     | "breditor/details"
             )

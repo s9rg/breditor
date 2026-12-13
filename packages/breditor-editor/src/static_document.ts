@@ -34,6 +34,7 @@ import {isRichHtmlCommentText,richHtmlCommentAnchorClass,richHtmlCommentAnchorFo
 import {embedFieldsAdmitted,embedStyleTokenAdmitted,providerUrl} from "@breditor/experimental-rich-content/rendering";
 import {isRichGeneralHtmlAttributes,isRichHtmlStack,mergeHtmlStartTag,htmlStackEntries,richGeneralHtmlBlockElements,richHtmlBlockKind,richHtmlInlineFormat,richHtmlStackProperty} from "@breditor/experimental-rich-content/rendering";
 import {customKindAdmitted,customAttributesAdmitted,customFallbackAdmitted} from "@breditor/experimental-rich-content/rendering";
+import {exportWhiteboardSvg,readWhiteboard,richWhiteboardKind,richWhiteboardObjectKind,whiteboardStoredProperties} from "@breditor/experimental-rich-content/rendering";
 import {CodeSyntaxBudget,codeSyntaxPalette} from "@breditor/experimental-rich-content/rendering";
 
 /** Immutable image binding handed to the host resolver; mirrors the live `AssetBinding`. */
@@ -402,7 +403,11 @@ const flowWithTables=[...flowKinds,"breditor/table"];
 interface Grammar {readonly children:readonly string[]|"text"|"none";readonly minimum:number;readonly maximum?:number;readonly required:readonly string[];readonly optional?:readonly string[];readonly firstTextBlock?:boolean}
 const layout=["block-align","block-direction","block-indent","line-height-percent"];
 const grammar:Readonly<Record<string,Grammar>>={
- "breditor/document":{children:["breditor/document-title",...flowWithTables,"breditor/page-break","breditor/table-of-contents",richNotesKind],minimum:1,required:["document-id"]},
+ "breditor/document":{children:["breditor/document-title",...flowWithTables,"breditor/page-break","breditor/table-of-contents",richNotesKind,richWhiteboardKind],minimum:1,required:["document-id"]},
+ // Rich V6 slice 21: a board at the root and in quotes, sections and General HTML blocks; its objects follow the
+ // shared whiteboard law (checked whole when the board renders).
+ [richWhiteboardKind]:{children:[richWhiteboardObjectKind],minimum:0,maximum:2000,required:["block-id","title","board-height"]},
+ [richWhiteboardObjectKind]:{children:"text",minimum:0,required:["block-id","object-id","object-kind","z"],optional:["color","geometry","shape","arrow-start","arrow-end","arrow-head","line","path","stroke-width","label"]},
  /** Rich V6: at most one plain-text title, only as the root's first child (Rust `document_title.rs`). */
  "breditor/document-title":{children:"text",minimum:0,required:["block-id"]},
  // Rich V6 slice 17: every carrier admits an optional canonical General HTML attribute list (`html-attributes`).
@@ -414,8 +419,8 @@ const grammar:Readonly<Record<string,Grammar>>={
  "breditor/list-item":{children:flowWithTables,minimum:1,required:["block-id"],optional:["list-item-value","html-attributes"],firstTextBlock:true},
  "breditor/task-list":{children:["breditor/task-item"],minimum:1,required:["block-id"],optional:["html-attributes"]},
  "breditor/task-item":{children:flowWithTables,minimum:1,required:["block-id","checked"],optional:["html-attributes"],firstTextBlock:true},
- "breditor/blockquote":{children:flowWithTables,minimum:1,required:["block-id"]},
- "breditor/html-block":{children:flowWithTables,minimum:1,required:["block-id","html-name"],optional:["html-attributes"]},
+ "breditor/blockquote":{children:[...flowWithTables,richWhiteboardKind],minimum:1,required:["block-id"]},
+ "breditor/html-block":{children:[...flowWithTables,richWhiteboardKind],minimum:1,required:["block-id","html-name"],optional:["html-attributes"]},
  "breditor/horizontal-rule":{children:"none",minimum:0,maximum:0,required:["block-id"]},
  "breditor/page-break":{children:"none",minimum:0,maximum:0,required:["block-id"]},
  "breditor/html-comment":{children:"none",minimum:0,maximum:0,required:["block-id","comment-text"]},
@@ -428,7 +433,7 @@ const grammar:Readonly<Record<string,Grammar>>={
  "breditor/custom-block":{children:"none",minimum:0,maximum:0,required:["block-id","custom-kind","custom-revision","custom-attributes"],optional:["custom-fallback"]},
  // Rich V6 slice 11: a root-only atomic contents block with an optional `max-level` 1–6.
  "breditor/table-of-contents":{children:"none",minimum:0,maximum:0,required:["block-id"],optional:["max-level"]},
- "breditor/details":{children:["breditor/details-summary",...flowWithTables],minimum:2,required:["block-id"],optional:["details-open"]},
+ "breditor/details":{children:["breditor/details-summary",...flowWithTables,richWhiteboardKind],minimum:2,required:["block-id"],optional:["details-open"]},
  "breditor/details-summary":{children:"text",minimum:0,required:["block-id"]},
  "breditor/image":{children:["breditor/paragraph"],minimum:0,maximum:1,required:["block-id","image-id","alt-text","decorative"],optional:["asset-id","asset-generation","image-src","width","height","image-href","image-link-new-window","image-layout","html-attributes"]},
  "breditor/table":{children:["breditor/table-row","breditor/paragraph"],minimum:0,maximum:257,required:["block-id","table-id","columns","merges","retracted-merges"],optional:["caption-side","table-border","table-background","table-width","table-role","html-attributes"]},
@@ -825,6 +830,8 @@ class Renderer {
   const boolean=(name:string)=>{if(typeof result[name]!=="boolean")this.#fail("property","Required boolean property",at(name));};
   if(type==="breditor/document"){id("document-id");return Object.freeze(result);}
   id("block-id");
+  // Board objects: the board checks them whole under the whiteboard law.
+  if(type===richWhiteboardObjectKind)return Object.freeze(result);
   switch(type){
    case "breditor/heading":integer("level",1,6);break;
    case "breditor/ordered-list":integer("start",1,MAX_ORDINAL);if(Object.hasOwn(result,"list-style"))integer("list-style",1,6);if(Object.hasOwn(result,"list-reversed")&&result["list-reversed"]!==true)this.#fail("property","List reversal is only canonical as true",at("list-reversed"));if(Object.hasOwn(result,"list-legal")&&result["list-legal"]!==true)this.#fail("property","Legal numbering is only canonical as true",at("list-legal"));break;
@@ -1168,6 +1175,8 @@ class Renderer {
    case richNotesKind:return this.#notesSection(node);
    case "breditor/html-comment":return `<!--${String(p["comment-text"])}-->`;
    case "breditor/embed":return this.#embed(node);
+   // V6 slice 21: the board's deterministic SVG in its figure, as HTML export writes it.
+   case richWhiteboardKind:return this.#whiteboard(node);
    // V6 slice 15: the opaque custom block form with its fallback text; host renderers never run here.
    case "breditor/custom-block":{const block=this.#ids?` data-rich-block="${escapeHtmlAttribute(String(p["block-id"]))}"`:"",fallback=p["custom-fallback"];
     return `<div class="breditor-custom-block"${block} data-custom-kind="${escapeHtmlAttribute(String(p["custom-kind"]))}" data-custom-revision="${String(p["custom-revision"])}" data-custom-attributes="${escapeHtmlAttribute(String(p["custom-attributes"]))}" style="white-space:pre-wrap">${typeof fallback==="string"?escapeHtmlText(fallback):""}</div>`;}
@@ -1191,6 +1200,14 @@ class Renderer {
   * as `<video>`/`<audio controls>`, math and Mermaid keep their source as code, and HTML snippets are not
   * written (a static page has no host renderer opt-in): their title or an empty marker stands in.
   */
+ #whiteboard(node:Element):string {
+  const prefixed=(e:Element):Parameters<typeof readWhiteboard>[0]=>({kind:"element",type:e.type,properties:Object.fromEntries(Object.entries(e.properties).map(([k,v])=>[`breditor/${k}`,v])),
+   children:e.children.map(c=>c.kind==="element"?prefixed(c):c) as never});
+  const stored=prefixed(node);let board;
+  try{board=readWhiteboard(stored);}catch{return this.#fail("property","Whiteboard outside the rich contract",node.path);}
+  const block=this.#ids?` data-rich-block="${escapeHtmlAttribute(board.id)}"`:"";
+  return `<figure data-breditor-whiteboard=""${block} data-board-height="${board.height}">${exportWhiteboardSvg(board,{stored:whiteboardStoredProperties(stored)})}<figcaption>${escapeHtmlText(board.title)}</figcaption></figure>`;
+ }
  #embed(node:Element):string {
   const p=node.properties,kind=String(p["embed-kind"]),title=typeof p["title"]==="string"?p["title"]:undefined;
   const block=this.#ids?` data-rich-block="${escapeHtmlAttribute(String(p["block-id"]))}"`:"";

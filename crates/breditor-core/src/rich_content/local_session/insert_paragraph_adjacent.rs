@@ -44,6 +44,7 @@ impl RichLocalSession {
                 | "breditor/html-comment"
                 | "breditor/embed"
                 | "breditor/custom-block"
+                | "breditor/whiteboard"
         ) {
             return Err(RichSelectionError::TargetKind.into());
         }

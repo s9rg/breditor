@@ -210,7 +210,12 @@ impl RichSelectionCoverage {
             {
                 result.record(document, &path, node, extent, &scope)?;
             }
-            if included.is_some() && !is_text(node) && !node.children().is_empty() {
+            // A V6 whiteboard is one atom: its objects are covered by the board, never visited.
+            if included.is_some()
+                && !is_text(node)
+                && node.kind().as_str() != super::RICH_WHITEBOARD_KIND
+                && !node.children().is_empty()
+            {
                 path = child(&path, 0)?;
                 continue;
             }
