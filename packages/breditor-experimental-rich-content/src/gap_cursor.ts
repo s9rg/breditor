@@ -23,7 +23,7 @@ export function isGapSelection(value:unknown):value is RichGapSelection {
  return v?.kind==="gap"&&typeof v.parent==="object"&&v.parent!==null&&(v.before===null||typeof v.before==="string");
 }
 
-const flowParentTypes:Readonly<Record<string,Exclude<RichGapParent["kind"],"document"|"cell">>>={"breditor/list-item":"listItem","breditor/blockquote":"blockquote","breditor/task-item":"taskItem","breditor/details":"details","breditor/html-block":"htmlBlock","breditor/note":"note"};
+const flowParentTypes:Readonly<Record<string,Exclude<RichGapParent["kind"],"document"|"cell">>>={"breditor/list-item":"listItem","breditor/blockquote":"blockquote","breditor/task-item":"taskItem","breditor/details":"details","breditor/html-block":"htmlBlock","breditor/note":"note","breditor/template-slot":"templateSlot"};
 
 /** The flow parent holding `node`, or null when it is not a flow child (a caption, a table row, a list). */
 export function gapParentOf(model:RichPresentationModel,node:ElementNode):RichGapParent|null {
