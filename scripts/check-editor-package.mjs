@@ -2,16 +2,19 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
-import {cpSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync} from "node:fs";
+import {cpSync,existsSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync} from "node:fs";
 import {resolve,dirname,join} from "node:path";
 import {tmpdir} from "node:os";
 import {fileURLToPath} from "node:url";
-import {saveEvidence} from "./candidate-release/evidence.mjs";
+import {saveEvidence,sourceEvidence} from "./candidate-release/evidence.mjs";
+import {editorBrowserBundleSha256,readEditorBrowserResources} from "../experiments/editor-browser/serve.mjs";
 import {checkInstalledStaticBundle} from "./check-installed-static-bundle.mjs";
 import {installedArchiveDigests} from "./installed-archive-digests.mjs";
 import {installedConsumerLock,verifySearchConsumerRegistry} from "./search-consumer-lock.mjs";
 const root=resolve(dirname(fileURLToPath(import.meta.url)),".."),temporary=mkdtempSync(join(tmpdir(),"breditor-editor-consumer-")),archives=resolve(temporary,"archives"),minimal=resolve(temporary,"minimal"),sharedOnly=resolve(temporary,"shared-only"),consumer=resolve(temporary,"consumer");
 const localReact=resolve(temporary,"local-react");
+const sourceIdentity=()=>existsSync(resolve(root,".git"))?sourceEvidence(root):undefined;
+const candidateSource=sourceIdentity();
 const run=(cmd,args,cwd=root)=>execFileSync(cmd,args,{cwd,stdio:"inherit"});
 run(process.execPath,["scripts/build-rich-runtime.mjs"]);run(process.execPath,["scripts/build-collaboration-runtime.mjs"]);
 // Run in a child process so clock injection cannot affect packing/builds or other consumers.
@@ -69,5 +72,7 @@ run(resolve(root,"node_modules/.bin/tsc"),[...types,"--lib","ES2022,DOM,ESNext.D
 run(resolve(root,"node_modules/.bin/vite"),["build","--config","vite.config.mjs"],consumer);
 assert.deepEqual(installedArchiveDigests(archives,packs,names),archiveEvidence,"Installed archives changed during qualification");
 const localWasmSha256=createHash("sha256").update(readFileSync(resolve(consumer,"node_modules/@breditor/experimental-rich-content/dist/breditor_wasm_bg.wasm"))).digest("hex");
-saveEvidence(resolve(root,"target/editor-installed-consumer.json"),{consumer,minimal,sharedOnly,localReact,archives:paths,archiveEvidence,localWasmSha256,staticBundle,sourceBoundary,historicalSharedLayout,registryArtifactsPinnedToProducer:{localReact:localReactRegistryArtifacts,installed:installedRegistryArtifacts},collaborationBoundary:{...collaborationBoundary,strictProfileTypes:true,...localReactBoundary}});
+assert.deepEqual(sourceIdentity(),candidateSource,"Source identity changed during the installed SDK build");
+const productionBundleSha256=editorBrowserBundleSha256(readEditorBrowserResources(consumer));
+saveEvidence(resolve(root,"target/editor-installed-consumer.json"),{consumer,minimal,sharedOnly,localReact,archives:paths,archiveEvidence,localWasmSha256,productionBundleSha256,candidateSource,staticBundle,sourceBoundary,historicalSharedLayout,registryArtifactsPinnedToProducer:{localReact:localReactRegistryArtifacts,installed:installedRegistryArtifacts},collaborationBoundary:{...collaborationBoundary,strictProfileTypes:true,...localReactBoundary}});
 console.log(`Retained installed SDK proof: ${temporary}`);

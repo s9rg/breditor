@@ -34,6 +34,30 @@ Safari versions, and the fixture code hashes. A rerun uses fresh origins
 and a fresh report directory. These observations apply to the measured
 installed editor workflows. [December 4 native Safari evidence](qualification/2026-12-04-integrated-native-safari.json)
 
+## Qualify a new release candidate in Safari
+
+Build a clean checkout of the intended commit using the installed editor
+package check. Retain its receipt and SHA-256 with the clean installed
+consumer and the four npm archives. Use the receipt digest from the build
+record when starting the Safari host.
+
+```sh
+npm ci
+npm run build
+node scripts/check-editor-package.mjs
+shasum -a 256 target/editor-installed-consumer.json
+
+node scripts/qualify-native-safari.mjs target/editor-installed-consumer.json \
+  --candidate "$candidate_commit" --receipt-sha256 "$retained_receipt_sha256"
+```
+
+Keep the receipt's paths available so the host can re-read every archive
+and the built consumer. The host checks the full commit, clean source,
+exact receipt and archive bytes, the entire served production bundle and
+the installed local Wasm before opening a port. Run the same three Safari
+clipboard trials and two-tab autosave trial described above. Retain their
+reports with the candidate evidence.
+
 ## Start a disposable run
 
 ```sh
