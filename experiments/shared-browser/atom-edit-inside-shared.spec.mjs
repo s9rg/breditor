@@ -63,3 +63,26 @@ test("shared: F2 enters a selected table's first cell, and Esc from any cell sel
  const result=await outcome(page);
  expect(result.errors).toEqual([]);expect(result.same).toBe(true);
 });
+
+for(const input of ["placeholder","Enter","typing"]){
+ test(`shared: ${input} recovers text after another writer hides the last table`,async({page})=>{
+  await mount(page,["table:t"]);
+  const state=await page.evaluate(async()=>{const t=window.atoms;
+   t.b.dispatch({commands:["r1","r2"].map(row=>({kind:"delete_block",data:{block:`t-${row}`}}))});
+   await t.synchronize();t.da.focus();
+   return {document:t.a.documentJson(),undo:t.a.view().undoDepth};});
+  const placeholder=page.locator('#a [data-select-node="t"]');
+  await expect(placeholder).toBeVisible();
+  if(input==="placeholder")await placeholder.click();
+  else if(input==="Enter")await page.keyboard.press("Enter");
+  else await page.keyboard.type("X");
+  const paragraph=page.locator("#a [data-rich-text]");
+  await expect(paragraph).toHaveCount(1);
+  await expect(paragraph).toHaveText(input==="typing"?"X":"");
+  await expect.poll(async()=> (await at(page)).endsWith(input==="typing"?":1":":0")).toBe(true);
+  expect(await outcome(page)).toEqual({errors:[],same:true,undo:state.undo+1});
+  await page.evaluate(async()=>{const t=window.atoms;t.a.undo();await t.synchronize();});
+  const restored=await page.evaluate(()=>({document:window.atoms.b.documentJson(),undo:window.atoms.a.view().undoDepth}));
+  expect(restored).toEqual(state);
+ });
+}
