@@ -410,7 +410,9 @@ export class DocxConverter {
     const out:Record<string,unknown>={};
     const align=props.align!==undefined&&props.align!==this.#basePPr.align?props.align:undefined;
     if(align!==undefined){const code=alignCodes.get(align);if(code===undefined)this.losses.add("unsupported-attribute");else{out["breditor/block-align"]=code;if(align==="distribute")this.losses.add("style-approximation");}}
-    if(props.bidi&&!this.#basePPr.bidi)out["breditor/block-direction"]=2;
+    // The native document has no paragraph-direction default. Keep direction from Word's
+    // resolved paragraph properties so an inherited RTL default survives import too.
+    if(props.bidi!==undefined)out["breditor/block-direction"]=props.bidi?2:1;
     if(props.left!==undefined){
       let extra=props.left-((list?list.resolved.level.indent??720*(list.ilvl+1):0)+(quote?720:0));
       if(!list&&!quote&&props.left===this.#basePPr.left)extra=0;

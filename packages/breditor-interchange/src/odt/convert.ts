@@ -211,7 +211,10 @@ export class OdtWriter {
     if(node){
       const align=prop(node,"block-align"),dir=prop(node,"block-direction"),indent=prop(node,"block-indent"),height=prop(node,"line-height-percent");
       if(align!==undefined){if(intIn(align,1,6))props+=` fo:text-align="${alignValue[align]}"`;else this.losses.add("unsupported-attribute");}
-      if(dir!==undefined){if(!intIn(dir,1,3))this.losses.add("unsupported-attribute");else if(dir===2)props+=' style:writing-mode="rl-tb"';else if(dir===3){props+=' style:writing-mode="page"';this.losses.add("style-approximation");}}
+      if(dir===1)props+=' style:writing-mode="lr-tb"';
+      else if(dir===2)props+=' style:writing-mode="rl-tb"';
+      else if(dir===3){props+=' style:writing-mode="page"';this.losses.add("style-approximation");}
+      else if(dir!==undefined)this.losses.add("unsupported-attribute");
       const level=indent===undefined?0:intIn(indent,0,12)?indent:(this.losses.add("unsupported-attribute"),0);
       if(level||ctx.quote)props+=` fo:margin-left="${inches(0.5*(level+ctx.quote))}"`;
       if(height!==undefined){if(intIn(height,100,300))props+=` fo:line-height="${height}%"`;else this.losses.add("unsupported-attribute");}
