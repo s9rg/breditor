@@ -173,10 +173,10 @@ test("ordinary editor: read-only view refuses apply and a change after opening i
 });
 
 test("ordinary V6 source Apply uses the current General HTML policy",async({page})=>{
- const generalHtml={elements:["section"],attributes:["class"]};
+ const generalHtml={elements:["aside"],attributes:["class"]};
  await mountOriginal(page,{generalHtml});
  const panel=source(page),text=panel.locator("textarea[data-source-text]");
- const draft='<section class="note"><p>Approved draft</p></section>';
+ const draft='<aside class="note"><p>Approved draft</p></aside>';
  const before=await state(page);
  await panel.getByRole("button",{name:"Edit HTML source"}).click();
  await text.fill(draft);
@@ -194,7 +194,7 @@ test("ordinary V6 source Apply uses the current General HTML policy",async({page
  await panel.getByRole("button",{name:"Review changes"}).click();
  await expect(panel.locator("[data-source-loss=none]")).toBeVisible();
  await panel.getByRole("button",{name:"Apply"}).click();
- await expect(page.locator(".breditor-rich-surface section")).toHaveText("Approved draft");
+ await expect(page.locator(".breditor-rich-surface aside")).toHaveText("Approved draft");
  expect((await state(page)).undo).toBe(before.undo+1);
  await page.evaluate(()=>window.sourceTest.editor.execute({kind:"undo"}));
  expect((await state(page)).documentJson).toBe(before.documentJson);
