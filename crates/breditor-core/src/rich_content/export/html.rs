@@ -1101,7 +1101,17 @@ impl<'a> HtmlWriter<'a> {
     /// `imageUrl` without its loss: the host policy's URL for the image's asset binding, kept only
     /// when it is already its own canonical `safeLinkV1` form (TypeScript `safeUrl` would canonicalize
     /// a non-canonical URL; this port treats it as no URL). No policy reads no property at all.
+    /// A V6 reference image (`image-src`) is written with its stored URL unchanged, with or
+    /// without a policy.
     pub(crate) fn resolve_image(&self, node: &Element) -> Outcome<Option<String>> {
+        if let Some(src) =
+            node.property(crate::rich_content::RICH_IMAGE_SRC_PROPERTY).and_then(Value::as_str)
+        {
+            // The same check as TypeScript `isImageReferenceUrl`.
+            return Ok(crate::rich_content::RichImageReference::try_new(src)
+                .ok()
+                .map(|reference| reference.as_str().to_owned()));
+        }
         let Some(images) = self.images else { return Ok(None) };
         let asset = node.string_property("asset-id")?;
         let generation = node.string_property("asset-generation")?;
@@ -1148,7 +1158,19 @@ impl<'a> HtmlWriter<'a> {
         } else {
             format!("<figcaption>{caption}</figcaption>")
         };
-        Ok(format!("<figure>{image}{caption}</figure>"))
+        // V6 slice 6: a wrapped image floats to the start or end edge (direction-aware); an
+        // inline image is an inline block.
+        let layout = match integer_in(
+            node.property(crate::rich_content::RICH_IMAGE_LAYOUT_PROPERTY),
+            1,
+            4,
+        ) {
+            Some(2) => " style=\"float:inline-start;margin-inline-end:16px\"",
+            Some(3) => " style=\"float:inline-end;margin-inline-start:16px\"",
+            Some(4) => " style=\"display:inline-block\"",
+            _ => "",
+        };
+        Ok(format!("<figure{layout}>{image}{caption}</figure>"))
     }
 
     #[allow(clippy::too_many_lines)] // Kept in `#table` evaluation order (losses and refusals).

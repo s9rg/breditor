@@ -1,3 +1,4 @@
+import {imageReferenceOf} from "./image_reference.js";
 import {isSkipItem} from "./skip_item.js";
 import {bulletMarkers,explicitBulletMarker,isListContainer} from "./bullet_markers.js";
 import {Budget,bytes,fail,failLimit,limits} from "./budget.js";
@@ -16,6 +17,7 @@ import {footnoteNoteId,footnoteRefId,footnoteUnits,hasFootnotes,type Footnote} f
 import {anchorUnits,bookmarkIdPrefix,hasBookmarkAnchor,internalLinkOf,isBookmarkName} from "./bookmark.js";
 import {emailStyle,emailTableAttributes} from "./html_email.js";
 import {captionAbove,presentationDeclarations} from "./table_presentation.js";
+import {imageLayoutDeclarations} from "./image_layout.js";
 import {isLayoutTable} from "./layout_table.js";
 import {embedAlignments,embedHtmlAdmitted,embedMaxStart,embedProviderUrl,embedStyleTokenAdmitted} from "./embed.js";
 import {hasNoteReference,noteAnchor,referenceAnchor,referenceAt,sameReference,storedNotes,withoutReference,RichNotes,notesKind} from "./notes.js";
@@ -366,6 +368,8 @@ export class HtmlExport {
     return merged;
   }
   imageUrl(node:Element):string|undefined {
+    // V6 slice 6b: a reference image writes its stored URL unchanged (the Rust exporter matches).
+    const reference=imageReferenceOf(node.properties);if(reference!==undefined)return reference;
     const prepared=this.preparedImage?.(imageBinding(node));if(prepared!==undefined)return prepared;
     let raw;try{raw=this.options.exportImage?.(imageBinding(node));}catch{fail("asset-policy");}
     if(typeof raw!=="string"){this.b.loss("image-reference");return undefined;}
@@ -440,7 +444,7 @@ export class HtmlExport {
     if(!src)return `<p${this.#style("p",["white-space:pre-wrap"],this.#compact?1:0)}>${link?`${link.open}${t(alt)}</a>`:t(alt)}</p>${caption}`;
     const width=property(node,"width"),height=property(node,"height"),size=typeof width==="number"&&typeof height==="number"&&Number.isInteger(width)&&Number.isInteger(height)&&width>=1&&height>=1&&width<=4096&&height<=4096?` width="${width}" height="${height}"`:"";
     const image=`<img src="${a(src)}" alt="${a(alt)}"${size}${this.#style("img")}>`;
-    return `<figure${this.#style("figure")}>${link?`${link.open}${image}</a>`:image}${caption?`<figcaption${this.#style("figcaption")}>${caption}</figcaption>`:""}</figure>`;
+    return `<figure${this.#style("figure",imageLayoutDeclarations(node,this.email?this.emailDirection==="rtl"?"rtl":"ltr":undefined))}>${link?`${link.open}${image}</a>`:image}${caption?`<figcaption${this.#style("figcaption")}>${caption}</figcaption>`:""}</figure>`;
   }
   #table(node:Element,depth:number):string {
     const elements=node.children.filter((n):n is Element=>n.kind==="element"),last=elements.at(-1);

@@ -37,7 +37,9 @@ pub(crate) mod html_policy;
 mod identity;
 mod image_binding;
 mod image_draft;
+pub(crate) mod image_layout;
 pub(crate) mod image_link;
+pub(crate) mod image_reference;
 mod inline_format_state;
 pub(crate) mod inline_math;
 mod input_rules;
@@ -181,9 +183,11 @@ pub use html_policy::{
     embed_style_admitted as rich_embed_style_admitted,
 };
 pub use image_draft::ImageDraft;
+pub use image_layout::{RICH_IMAGE_LAYOUT_PROPERTY, RichImageLayout, RichImageLayoutError};
 pub use image_link::{
     RICH_IMAGE_LINK_HREF_MAX_BYTES, RichImageHref, RichImageLink, RichImageLinkError,
 };
+pub use image_reference::{RICH_IMAGE_SRC_PROPERTY, RichImageReference, RichImageReferenceError};
 pub use inline_format_state::{
     RichInlineFormatState, RichInlineFormatStateError, inspect_inline_format,
 };
@@ -319,7 +323,8 @@ pub use identity::{
     RangeId, ReplicaId, RichIdentityError, RowId, TableId,
 };
 pub use image_binding::{
-    ImageAlt, ImageBinding, ImageBindingError, ImageSize, UploadCompletionMatch, UploadToken,
+    ImageAlt, ImageBinding, ImageBindingError, ImageSize, ImageSource, UploadCompletionMatch,
+    UploadToken,
 };
 pub use table_geometry::{
     CausalStamp, CellBounds, MergeConflict, MergeConflictReason, MergeRegion, ResolvedCell,

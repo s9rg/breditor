@@ -292,6 +292,22 @@ impl CompiledSchema {
         matches!(self.rich_content_revision(), Some(6))
     }
 
+    /// Whether this exact language admits image layout (rich V6 slice 6): the closed
+    /// `image-layout` token (block, wrap-start, wrap-end, inline) on images.
+    #[cfg(feature = "experimental-rich-content")]
+    #[must_use]
+    pub const fn supports_rich_image_layout(&self) -> bool {
+        matches!(self.rich_content_revision(), Some(6))
+    }
+
+    /// Whether this exact language admits reference images (rich V6 slice 6b): an image
+    /// with a canonical public `https:` `image-src` in place of its asset binding.
+    #[cfg(feature = "experimental-rich-content")]
+    #[must_use]
+    pub const fn supports_rich_image_references(&self) -> bool {
+        matches!(self.rich_content_revision(), Some(6))
+    }
+
     /// Whether this exact language admits layout and nested tables (rich V6 slice 5): the
     /// `table-role` property (data or layout) and tables inside table cells, two deep.
     #[cfg(feature = "experimental-rich-content")]

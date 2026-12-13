@@ -17,8 +17,9 @@ const STRONG: &str = "breditor/strong";
 const ITALIC: &str = "breditor-inline/italic";
 const STRIKE: &str = "breditor-inline/strike";
 const CODE: &str = "breditor-inline/code";
-/// The properties of an image Markdown can spell (`imageKeys`).
-const IMAGE_KEYS: [&str; 7] = [
+/// The properties of an image Markdown can spell (`imageKeys`; a V6 reference image's
+/// `image-src` is its destination).
+const IMAGE_KEYS: [&str; 8] = [
     "breditor/block-id",
     "breditor/image-id",
     "breditor/asset-id",
@@ -26,6 +27,7 @@ const IMAGE_KEYS: [&str; 7] = [
     "breditor/decorative",
     "breditor/alt-text",
     "breditor/image-href",
+    "breditor/image-src",
 ];
 
 /// `exportMarkdownRoot` with default options.

@@ -4,7 +4,9 @@ export type FormatLiteral = Readonly<{type:string;properties:Readonly<Record<str
 export type ImageAlt = {kind:"decorative"}|{kind:"description";text:string};
 export interface ImageSize {width:number;height:number}
 export interface TextDraft {block:string;text:string;formatsJson:string}
-export interface ImageDraft {block:string;image:string;asset:string;generation:string;alt:ImageAlt;size:ImageSize|null;caption:TextDraft|null}
+/** An image insertion: a host asset binding, or (rich V6 reference image) a canonical public `https:` `src`. */
+export type ImageDraft = {block:string;image:string;alt:ImageAlt;size:ImageSize|null;caption:TextDraft|null}
+ &({asset:string;generation:string;src?:never}|{src:string;asset?:never;generation?:never});
 export interface TableColumnDraft {id:string;width:number}
 export interface TableCellDraft {block:string;column:string;header:boolean;body:readonly FlowDraft[]}
 export interface TableRowDraft {block:string;id:string;cells:readonly TableCellDraft[]}
@@ -180,6 +182,7 @@ export type RichCommand =
  |{kind:"setBookmarkAnchor";data:import("./bookmark.js").RichBookmarkAnchorIntent}
  |{kind:"setTableCellPresentation";data:import("./table_presentation.js").RichCellPresentationIntent}
  |{kind:"setTablePresentation";data:import("./table_presentation.js").RichTablePresentationIntent}
+ |{kind:"setImageLayout";data:import("./image_layout.js").RichImageLayoutIntent}
  |{kind:"setTableRole";data:import("./layout_table.js").RichTableRoleIntent}
  /** Rich V4 only: replace one text range inside a paragraph or heading (normally the typed
   * `@query` trigger) by one mention plus a plain space, in one history group (one Undo step). */

@@ -595,6 +595,9 @@ type InterchangeLossCode = "html-repaired" | "removed-content" | "unsupported-el
 ```ts
 interface InterchangeOptions {
     readonly resolveImage?: (source: ImageSource) => ImportedAsset | undefined;
+    readonly imageReferencePolicy?: {
+        readonly origins: readonly string[];
+    };
     readonly resolveMedia?: (source: MediaSource) => ImportedAsset | undefined;
     readonly exportImage?: (asset: ImportedAsset) => string | undefined;
     readonly valuePolicy?: InterchangeValuePolicy;
@@ -633,6 +636,8 @@ interface InterchangeOwner {
     supportsSkipItems?(): boolean;
     supportsInlineBookmarks?(): boolean;
     supportsTablePresentation?(): boolean;
+    supportsImageLayout?(): boolean;
+    supportsImageReferences?(): boolean;
     supportsLayoutTables?(): boolean;
     supportsTableCaptions?(): boolean;
     supportsPageBreaks?(): boolean;
