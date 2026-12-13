@@ -11,8 +11,8 @@ use breditor_core::{
     extension::{ExtensionLimits, ExtensionSet},
     identity::QualifiedName,
     rich_content::{
-        RichDocument, RichExportOptions, export_rich_html, export_rich_markdown,
-        standard_inline_extension_v1,
+        RichDocument, RichExportOptions, RichSelectionCoverage, export_rich_html,
+        export_rich_markdown, standard_inline_extension_v1,
     },
     schema::{CompiledSchema, DocumentLimits, SchemaId, SchemaVersion},
     state::EditorContext,
@@ -365,5 +365,19 @@ fn html_export_writes_the_svg_figure_and_markdown_keeps_it_as_html() -> Result {
     );
     let clipped = export_rich_html(&long, RichExportOptions::default())?;
     assert!(clipped.losses.iter().any(|loss| loss.code == "whiteboard-text-wrap"));
+    Ok(())
+}
+
+#[test]
+fn whole_document_coverage_treats_the_board_as_one_atom() -> Result {
+    let c = context(6)?;
+    let document = admit(
+        &c,
+        &root(vec![fixture::paragraph("p", "Lead"), board("wb", "Plan", 480, sample())]),
+    )?;
+    let coverage = RichSelectionCoverage::document(&document)?;
+    let kinds: Vec<&str> = coverage.nodes().iter().map(|node| node.kind().as_str()).collect();
+    assert_eq!(kinds, ["breditor/paragraph", "breditor/whiteboard"]);
+    assert_eq!(coverage.selected_utf16(), 4);
     Ok(())
 }
