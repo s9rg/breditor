@@ -39,8 +39,9 @@ its durable formats and Wasm transport.
     unchanged.
 - Rich V6 reference images (slice 6b): an image can point at a public
   `https:` URL instead of an uploaded asset.
-  - `insertImageReference` adds one in one Undo step; replacing it with an
-    upload drops the URL, and Undo restores it.
+  - `insertImageReference` (local) and `insertSharedImageReference` /
+    `SharedEditorSession.insertImageReference` (shared V6 rooms) add one in one
+    Undo step; replacing it with an upload drops the URL, and Undo restores it.
   - The editors and the static renderer load it only from origins the host
     lists in `imageReferencePolicy`, without a referrer and lazily; any other
     origin shows a placeholder.

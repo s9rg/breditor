@@ -19,8 +19,8 @@ import {validateMarkdownInputPolicy} from "@breditor/experimental-rich-content/r
 import type {RuntimeInput} from "./runtime_loader.js";
 import {SharedEditorOpenError,type SharedEditorRecovery} from "./shared_open_error.js";
 import {checkImageUrlOptions,type ImageUrlOptions} from "./image_url_options.js";
-import {insertSharedImageFromUrl,sharedImageUrlControl} from "@breditor/collaboration";
-import {RichImageUrlError,type RichImageUrlRequest,type RichCheckedImageUrlPolicy,type RichImageUrlAssetStore} from "@breditor/experimental-rich-content";
+import {insertSharedImageFromUrl,insertSharedImageReference,sharedImageUrlControl} from "@breditor/collaboration";
+import {RichImageUrlError,type RichImageReferenceRequest,type RichImageUrlRequest,type RichCheckedImageUrlPolicy,type RichImageUrlAssetStore} from "@breditor/experimental-rich-content";
 export {SharedEditorOpenError,type SharedEditorRecovery} from "./shared_open_error.js";
 import {SharedCrashSupervisor,checkSharedCrashRecoveryOptions,checkWatchdogRelayOptions,type SharedCrashRecoveryOptions} from "./shared_crash_recovery.js";
 import {SharedRelaySync,type SharedRelayOptions} from "@breditor/collaboration";
@@ -117,6 +117,13 @@ export interface SharedEditorSession extends SharedEditorRecovery {
   * as `stale` when `position`'s anchor blocks were deleted or moved out before the image was ready.
   */
  insertImageFromUrl(request:RichImageUrlRequest,position:{parent:string|null;before:string|null},revision?:string):Promise<{readonly asset:string;readonly width:number;readonly height:number;readonly url:string}>;
+ /**
+  * Rich V6 reference image (docs/RICH_LANGUAGE_V6.md slice 6b): insert one image that stores a canonical public
+  * `https:` URL instead of a host asset, as one guarded batch (one Undo step). Nothing is fetched; editors load it
+  * only from origins in their `imageReferencePolicy`. Throws TypeError on a non-V6 owner, a URL that is not a
+  * public `https:` URL, or blank alternative text. Returns the stored URL.
+  */
+ insertImageReference(request:RichImageReferenceRequest,position:{parent:string|null;before:string|null},revision?:string):string;
  /** Open the "Image from URL" form (for example from a slash-command item); a no-op when it is not configured. */
  openImageUrlForm():void;
  view():ReturnType<SharedRichEditor["view"]>;checkpointJson():string;state():SharedSaveState;
@@ -169,6 +176,9 @@ class SharedEditorSessionOwner implements SharedEditorSession {
   this.#active();const configured=this.#imageUrl;
   if(!configured)throw new RichImageUrlError("policy","No image URL policy is configured");
   return insertSharedImageFromUrl(this.core,configured.store,configured.policy,request,position,revision);
+ }
+ insertImageReference(request:RichImageReferenceRequest,position:{parent:string|null;before:string|null},revision?:string):string{
+  this.#active();return insertSharedImageReference(this.core,request,position,revision);
  }
  openImageUrlForm():void{this.#active();this.#imageUrl?.open();}
  searchHistoryPolicy():"search-v1"|null{return this.core.searchHistoryPolicy();}

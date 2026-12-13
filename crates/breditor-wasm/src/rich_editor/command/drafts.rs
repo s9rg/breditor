@@ -288,7 +288,10 @@ impl ImageRecord {
                     .map_err(|_| error::rejected("breditor_rich.image_reference_intent"))?;
                 ImageBinding::reference(image, reference, alt, size)
             }
-            _ => return Err(error::rejected("breditor_rich.image_reference_intent")),
+            // A `src` the owner cannot take (or beside an asset) is a reference refusal; any
+            // other shape is an ordinary malformed asset draft.
+            (_, _, Some(_)) => return Err(error::rejected("breditor_rich.image_reference_intent")),
+            _ => return Err(error::rejected("breditor_rich.command_rejected")),
         };
         checked(ImageDraft::try_new(
             &checked(BlockId::try_new(self.block))?,

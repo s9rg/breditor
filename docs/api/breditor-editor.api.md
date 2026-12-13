@@ -1535,6 +1535,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - initializeSharedRuntime
 - insertSharedImageFiles
 - insertSharedImageFromUrl
+- insertSharedImageReference
 - inspectSharedRecoveredBranchReviewIntent
 - invisibleGlyphs (= richInvisibleGlyphs)
 - invisibleKinds (= richInvisibleKinds)
@@ -11702,6 +11703,10 @@ interface SharedEditorSession extends SharedEditorRecovery {
         readonly height: number;
         readonly url: string;
     }>;
+    insertImageReference(request: RichImageReferenceRequest, position: {
+        parent: string | null;
+        before: string | null;
+    }, revision?: string): string;
     openImageUrlForm(): void;
     view(): ReturnType<SharedRichEditor["view"]>;
     checkpointJson(): string;
@@ -20522,6 +20527,15 @@ function insertSharedImageFromUrl<P extends SharedSelectionPolicy>(core: SharedR
 }>;
 ```
 
+### insertSharedImageReference
+
+```ts
+function insertSharedImageReference<P extends SharedSelectionPolicy>(core: SharedRichEditor<P>, request: RichImageReferenceRequest, position: {
+    parent: string | null;
+    before: string | null;
+}, revision?: string): string;
+```
+
 ### inspectRichRaster
 
 ```ts
@@ -26059,6 +26073,19 @@ type RichImageLinkIntent = {
 ```ts
 interface RichImageReferencePolicy {
     readonly origins: readonly string[];
+}
+```
+
+### RichImageReferenceRequest
+
+```ts
+interface RichImageReferenceRequest {
+    readonly url: string;
+    readonly alt: ImageAlt;
+    readonly size?: {
+        readonly width: number;
+        readonly height: number;
+    };
 }
 ```
 

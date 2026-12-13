@@ -369,7 +369,10 @@ Implemented (6b, reference images):
   for it. `ImageBinding::source()` is `Asset` or `Reference`.
 - `insertImageReference(editor, {url, alt, size?}, position)` inserts one image
   draft carrying `src` (`insertBlocks`, one Undo step); the native draft decoder
-  refuses anything but exactly one source with `breditor_rich.image_reference_intent`.
+  refuses a `src` it cannot take with `breditor_rich.image_reference_intent`.
+  Shared V6 editors use `insertSharedImageReference(core, request, position)` (or
+  `SharedEditorSession.insertImageReference`): one guarded `insert_blocks` batch.
+- Portable HTML keeps a reference image's URL and loads no raster for it.
   Replacing the image with an uploaded asset (`replaceImage`) drops the URL in
   the same step, and Undo restores it.
 - Rendering: `imageReferencePolicy: {origins}` (at most 64 canonical https

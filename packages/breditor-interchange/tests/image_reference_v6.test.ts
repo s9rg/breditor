@@ -2,6 +2,7 @@ import {describe,it,expect} from "vitest";
 import {createRichInterchange,type InterchangeOwner} from "../src/index.js";
 import {exportDocx} from "../src/docx.js";
 import {exportOdt} from "../src/odt.js";
+import {exportPortableHtml} from "../src/portable_html.js";
 import {unzip} from "./docx_support.js";
 import {PNG} from "./docx_import_png.js";
 
@@ -40,6 +41,16 @@ describe("rich V6 reference images: HTML and Markdown",()=>{
   expect(sources(imported(adapter(true).importHtml(source)))).toEqual(["registered","registered","registered"]);
   expect(sources(imported(adapter(false,["https://images.example.com"]).importHtml(source)))).toEqual(["registered","registered","registered"]);
   expect(()=>adapter(true,["http://images.example.com"])).toThrow(TypeError);
+ });
+});
+
+describe("rich V6 reference images: portable HTML",()=>{
+ it("keeps the stored URL and loads no raster for it",async()=>{
+  const loaded:unknown[]=[];
+  const out=await exportPortableHtml(owner(true),clipboard(reference("a","https://images.example.com/a.png")),{loadImage:binding=>{loaded.push(binding);return undefined;}});
+  if(!out.ok)throw Error(out.error);
+  expect(out.value).toContain('<img src="https://images.example.com/a.png" alt="a">');
+  expect(loaded).toEqual([]);
  });
 });
 

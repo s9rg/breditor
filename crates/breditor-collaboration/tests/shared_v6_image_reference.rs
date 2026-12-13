@@ -3,7 +3,7 @@
 //! atomic source change (the URL is gone, undo restores it); shared V5 refuses a reference.
 use breditor_collaboration::rich_replica::{
     RichReplica, SharedRichProfile,
-    actions::{Command, ReplaceImage},
+    actions::{Command, InsertBlocks, ReplaceImage},
 };
 use serde_json::{Value, json};
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -71,6 +71,56 @@ fn replacing_a_reference_with_an_asset_is_atomic_and_undoable() -> Result {
     sync(&mut a, &mut b)?;
     assert_eq!(image(&b)?["breditor/image-src"], URL);
     assert_eq!(image(&b)?.get("breditor/asset-id"), None);
+    // Retained history still reads after the undo (the upload stays retained), on both replicas.
+    for replica in [&a, &b] {
+        let retained = replica.retained_asset_references_guarded(&replica.observe()?)?;
+        assert_eq!(
+            retained.iter().map(|r| r.asset().as_str().to_owned()).collect::<Vec<_>>(),
+            ["uploaded"]
+        );
+    }
+    assert!(a.redo()?);
+    sync(&mut a, &mut b)?;
+    assert_eq!(image(&b)?["breditor/asset-id"], "uploaded");
+    Ok(())
+}
+
+#[test]
+fn a_guarded_insert_blocks_batch_inserts_a_reference_image() -> Result {
+    let p = profile(6)?;
+    let mut a = p.create(&source(&p), "101".into())?;
+    let mut b = p.join_frame("room".into(), "202".into(), &a.update_frame()?)?;
+    let node = json!({"kind":"element","type":"breditor/image","entityId":null,"properties":{"breditor/block-id":"fig2","breditor/image-id":"img2","breditor/image-src":"https://images.example.com/b.png","breditor/decorative":true,"breditor/alt-text":""},"children":[]});
+    assert!(a.apply(vec![Command::InsertBlocks(InsertBlocks {
+        parent: None,
+        before: None,
+        nodes: vec![node],
+    })])?);
+    sync(&mut a, &mut b)?;
+    let root = serde_json::from_str::<Value>(b.document_json())?["root"].clone();
+    assert_eq!(
+        root["children"][2]["properties"]["breditor/image-src"],
+        "https://images.example.com/b.png"
+    );
+    // A private host is refused by admission and publishes nothing.
+    let private = json!({"kind":"element","type":"breditor/image","entityId":null,"properties":{"breditor/block-id":"fig3","breditor/image-id":"img3","breditor/image-src":"https://localhost/c.png","breditor/decorative":true,"breditor/alt-text":""},"children":[]});
+    let before = a.document_json().to_owned();
+    assert!(
+        a.apply(vec![Command::InsertBlocks(InsertBlocks {
+            parent: None,
+            before: None,
+            nodes: vec![private],
+        })])
+        .is_err()
+    );
+    assert_eq!(a.document_json(), before);
+    assert!(a.undo()?);
+    assert_eq!(
+        serde_json::from_str::<Value>(a.document_json())?["root"]["children"]
+            .as_array()
+            .map(Vec::len),
+        Some(2)
+    );
     Ok(())
 }
 
