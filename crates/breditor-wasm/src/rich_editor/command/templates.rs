@@ -6,7 +6,7 @@
 //! range; `setTemplateSlot {slot, name, label, required}` changes one;
 //! `unwrapTemplateSlot {slot}` removes one. Every record rejects unknown and missing fields;
 //! non-V6 owners refuse natively.
-use super::support::{checked, decode};
+use super::support::{checked, nullable};
 use crate::{
     BreditorError,
     rich_editor::{error, selection::SelectionRecord},
@@ -14,12 +14,21 @@ use crate::{
 use breditor_core::rich_content::{BlockId, RichLocalOutcome, RichLocalSession, RichLocalSnapshot};
 use serde::Deserialize;
 
+/// A record is a JSON object: serde would also take a struct as an array of its fields.
+fn decode<'a, T: serde::Deserialize<'a>>(input: &'a str) -> Result<T, BreditorError> {
+    if input.trim_start().starts_with('[') {
+        return Err(error::rejected("breditor_rich.command_json"));
+    }
+    super::support::decode(input)
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FieldRecord {
     selection: SelectionRecord,
     name: String,
     label: String,
+    #[serde(deserialize_with = "nullable")]
     default: Option<String>,
 }
 #[derive(Deserialize)]
@@ -122,4 +131,22 @@ pub(super) fn unwrap(
     let record: UnwrapRecord = decode(input)?;
     let slot = checked(BlockId::try_new(record.slot))?;
     owner.unwrap_template_slot(observation, &slot).map_err(|value| error::session(&value))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FieldRecord, UnwrapRecord, decode};
+
+    #[test]
+    fn records_are_objects_with_every_field() {
+        assert!(decode::<UnwrapRecord>(r#"{"slot":"s"}"#).is_ok());
+        assert!(decode::<UnwrapRecord>(r#" ["s"]"#).is_err());
+        let selection = r#"{"kind":"node","block":"p"}"#;
+        let record = |default: &str| {
+            format!(r#"{{"selection":{selection},"name":"n","label":"N"{default}}}"#)
+        };
+        assert!(decode::<FieldRecord>(&record(r#","default":null"#)).is_ok());
+        assert!(decode::<FieldRecord>(&record(r#","default":"x""#)).is_ok());
+        assert!(decode::<FieldRecord>(&record("")).is_err());
+    }
 }

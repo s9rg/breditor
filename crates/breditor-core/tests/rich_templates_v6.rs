@@ -12,8 +12,11 @@ use breditor_core::{
     identity::QualifiedName,
     position::{Affinity, TextOffset},
     rich_content::{
-        BlockId, RichDocument, RichLocalOutcome, RichLocalSession, RichLocalSessionError,
-        RichSelectionKind, RichTemplateError, RichTextPoint, actions::RichActionError,
+        BlockId, CausalStamp, ChangeId, ReplicaId, RichClipboardError, RichClipboardFragment,
+        RichClipboardIdAllocator, RichClipboardIdentityKind, RichDocument, RichFlowParent,
+        RichFlowPosition, RichLocalOutcome, RichLocalSession, RichLocalSessionError, RichSelection,
+        RichSelectionKind, RichSelectionUpdate, RichTemplateError, RichTextPoint,
+        actions::{InsertBlocks, RichAction, RichActionError},
         standard_inline_extension_v1,
     },
     schema::{CompiledSchema, DocumentLimits, SchemaId, SchemaVersion},
@@ -283,5 +286,77 @@ fn slot_commands_wrap_set_and_unwrap_with_exact_undo() -> Result {
     assert_eq!(encode(&c, a.state().document())?, wrapped);
     a.undo(&a.snapshot())?;
     assert_eq!(encode(&c, a.state().document())?, before);
+    Ok(())
+}
+
+#[derive(Default)]
+struct Ids(u64);
+impl RichClipboardIdAllocator for Ids {
+    fn next(
+        &mut self,
+        kind: RichClipboardIdentityKind,
+    ) -> std::result::Result<String, RichClipboardError> {
+        self.0 += 1;
+        Ok(format!("paste-{kind:?}-{}", self.0))
+    }
+    fn merge_stamp(&mut self) -> std::result::Result<CausalStamp, RichClipboardError> {
+        Ok(CausalStamp::new(
+            1,
+            ChangeId::new(ReplicaId::try_new(7).map_err(|_| RichClipboardError::Allocation)?, 1),
+        ))
+    }
+}
+
+/// Slot names are document-unique: a slot pasted where its name is taken keeps only its content,
+/// and a slot whose name is free stays a slot.
+#[test]
+fn a_slot_pasted_beside_itself_keeps_only_its_content() -> Result {
+    let c = context(6)?;
+    let raw = root(vec![
+        slot("s", "intro", "Intro", None, vec![fixture::paragraph("a", "inside")]),
+        fixture::paragraph("b", "after"),
+    ]);
+    let d = admit(&c, &raw)?;
+    let all = RichSelection::try_new(&d, RichSelectionKind::Document)?;
+    let fragment = RichClipboardFragment::copy_selection(&c, &d, &all)?.ok_or("fragment")?;
+    let end = RichFlowPosition::new(RichFlowParent::Document, None);
+    // Without the target the copy keeps its slot, which this document refuses.
+    let blind = fragment.flow_drafts(&c, &mut Ids::default())?;
+    let mut a = RichLocalSession::try_new(c.clone(), d.clone(), None, HistoryCapacity::default())?;
+    let insert = InsertBlocks::capture(a.state().document(), &end, blind);
+    assert!(
+        insert.is_err()
+            || a.dispatch(
+                &a.snapshot(),
+                &[RichAction::InsertBlocks(insert?)],
+                RichSelectionUpdate::Map
+            )
+            .is_err()
+    );
+    let drafts = fragment.flow_drafts_for(&c, a.state().document(), &mut Ids::default())?;
+    let insert = InsertBlocks::capture(a.state().document(), &end, drafts)?;
+    a.dispatch(&a.snapshot(), &[RichAction::InsertBlocks(insert)], RichSelectionUpdate::Map)?;
+    let kinds: Vec<Value> = encode(&c, a.state().document())?["children"]
+        .as_array()
+        .ok_or("children")?
+        .iter()
+        .map(|node| node["type"].clone())
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "breditor/template-slot",
+            "breditor/paragraph",
+            "breditor/paragraph",
+            "breditor/paragraph"
+        ]
+    );
+    // Into a document without the name, the slot survives.
+    let other = admit(&c, &root(vec![fixture::paragraph("z", "")]))?;
+    let drafts = fragment.flow_drafts_for(&c, &other, &mut Ids::default())?;
+    let mut b = RichLocalSession::try_new(c.clone(), other, None, HistoryCapacity::default())?;
+    let insert = InsertBlocks::capture(b.state().document(), &end, drafts)?;
+    b.dispatch(&b.snapshot(), &[RichAction::InsertBlocks(insert)], RichSelectionUpdate::Map)?;
+    assert_eq!(encode(&c, b.state().document())?["children"][1]["type"], "breditor/template-slot");
     Ok(())
 }

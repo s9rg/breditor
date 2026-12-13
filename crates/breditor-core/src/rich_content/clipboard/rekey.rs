@@ -60,6 +60,20 @@ struct Rekeyer<'a> {
     allocator: &'a mut dyn RichClipboardIdAllocator,
     source: BTreeMap<RichClipboardIdentityKind, BTreeSet<String>>,
     used: BTreeMap<RichClipboardIdentityKind, BTreeSet<String>>,
+    /// V6 template slot names the target and the slots pasted so far hold.
+    slot_names: BTreeSet<String>,
+}
+
+/// Every admitted template slot name in `node`'s subtree.
+fn slot_names(node: &NodeRef, out: &mut BTreeSet<String>) {
+    if let Some(element) = node.as_element() {
+        if let Some(slot) = crate::rich_content::templates::slot_of(element) {
+            out.insert(slot.name);
+        }
+        for child in element.children() {
+            slot_names(child, out);
+        }
+    }
 }
 
 pub(super) fn prepare(
@@ -79,20 +93,16 @@ pub(super) fn prepare_avoiding(
     RichClipboardFragment::try_admit(context, fragment.kind, fragment.document.document().clone())?;
     let mut source = BTreeMap::new();
     inventory(fragment.document.document().root(), &mut source)?;
+    let mut names = BTreeSet::new();
     if let Some(target) = target {
         inventory(target.document().root(), &mut source)?;
+        slot_names(target.document().root(), &mut names);
     }
-    let mut rekeyer = Rekeyer { fragment, allocator, source, used: BTreeMap::new() };
-    let nodes = fragment
-        .document
-        .document()
-        .root()
-        .as_element()
-        .ok_or(RichClipboardError::Invariant)?
-        .children()
-        .iter()
-        .map(|node| rekeyer.node(node, None))
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut rekeyer =
+        Rekeyer { fragment, allocator, source, used: BTreeMap::new(), slot_names: names };
+    let root =
+        fragment.document.document().root().as_element().ok_or(RichClipboardError::Invariant)?;
+    let nodes = rekeyer.nodes(root.children().iter(), None)?;
     RichClipboardFragment::from_nodes(context, fragment.kind, nodes)
 }
 
@@ -107,8 +117,11 @@ pub(super) fn rekey_nodes(
     let mut source = BTreeMap::new();
     inventory(fragment.document.document().root(), &mut source)?;
     inventory(target.document().root(), &mut source)?;
-    let mut rekeyer = Rekeyer { fragment, allocator, source, used: BTreeMap::new() };
-    nodes.iter().map(|node| rekeyer.node(node, None)).collect()
+    let mut names = BTreeSet::new();
+    slot_names(target.document().root(), &mut names);
+    let mut rekeyer =
+        Rekeyer { fragment, allocator, source, used: BTreeMap::new(), slot_names: names };
+    rekeyer.nodes(nodes.iter(), None)
 }
 
 fn string<'a>(node: &'a ElementNode, local: &str) -> Result<&'a str, RichClipboardError> {
@@ -197,6 +210,26 @@ impl Rekeyer<'_> {
         }
         Ok(value)
     }
+    /// Rekey sibling nodes. A V6 template slot whose name the target or an earlier pasted slot
+    /// already holds pastes as its content: slot names are document-unique, like bookmarks.
+    fn nodes<'n>(
+        &mut self,
+        nodes: impl Iterator<Item = &'n NodeRef>,
+        scope: Option<&Scope>,
+    ) -> Result<Vec<NodeRef>, RichClipboardError> {
+        let mut out = Vec::new();
+        for node in nodes {
+            if let Some(element) = node.as_element()
+                && let Some(slot) = crate::rich_content::templates::slot_of(element)
+                && !self.slot_names.insert(slot.name)
+            {
+                out.extend(self.nodes(element.children().iter(), scope)?);
+                continue;
+            }
+            out.push(self.node(node, scope)?);
+        }
+        Ok(out)
+    }
     fn node(
         &mut self,
         node: &NodeRef,
@@ -242,11 +275,7 @@ impl Rekeyer<'_> {
             }
             _ => {}
         }
-        let children = element
-            .children()
-            .iter()
-            .map(|child| self.node(child, scope))
-            .collect::<Result<Vec<_>, _>>()?;
+        let children = self.nodes(element.children().iter(), scope)?;
         let node = NodeRef::element(
             element.try_with_children(children).map_err(|_| RichClipboardError::Invariant)?,
         );
@@ -335,11 +364,7 @@ impl Rekeyer<'_> {
                 .property()
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let children = element
-            .children()
-            .iter()
-            .map(|child| self.node(child, Some(&scope)))
-            .collect::<Result<Vec<_>, _>>()?;
+        let children = self.nodes(element.children().iter(), Some(&scope))?;
         let node = NodeRef::element(
             element.try_with_children(children).map_err(|_| RichClipboardError::Invariant)?,
         );

@@ -180,7 +180,13 @@ impl RichGeneralTextDropPlan {
         let copied = RichClipboardFragment::copy_general_selection(context, document, source)?
             .filter(|fragment| fragment.kind() == RichClipboardKind::Flow)
             .ok_or(RichTextDropError::Source)?;
-        let fresh = copied.rekeyed(context, allocator)?;
+        // A copy lands beside its source, so a copied slot whose name stays taken keeps only
+        // its content; a move frees the name with the source.
+        let fresh = if remove {
+            copied.rekeyed(context, allocator)?
+        } else {
+            copied.rekeyed_for(context, document, allocator)?
+        };
         // Structural floors (an emptied cell, body or item head) get fresh identities from the
         // same allocator, after the capture's, so local and shared owners draw the same IDs.
         let floors = match &deletion {

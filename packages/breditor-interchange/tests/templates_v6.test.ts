@@ -61,6 +61,9 @@ describe("rich V6 merge fields and template slots",()=>{
   expect(fieldFromSpan("span",n=>({"data-merge-field":"ok"} as Record<string,string>)[n],"two  spaces")).toBeUndefined();
   const nested=rootOf(createRichInterchange(owner(true)).importHtml('<div data-template-slot="a" data-label="A"><div data-template-slot="b" data-label="B"><p>x</p></div></div>'));
   expect(JSON.stringify(nested).match(/template-slot/g)?.length).toBe(1);
+  const twice=createRichInterchange(owner(true)).importHtml('<div data-template-slot="a" data-label="A"><p>x</p></div><div data-template-slot="a" data-label="A"><p>y</p></div>');
+  expect(JSON.stringify(rootOf(twice)).match(/template-slot/g)?.length).toBe(1);
+  expect(twice.ok&&twice.losses.map((loss:J)=>loss.code)).toContain("block-structure");
  });
  it("writes labels and slot content as Markdown text with a markdown-feature notice",()=>{
   const md=createRichInterchange(owner(true)).exportMarkdown(clipboard);if(!md.ok)throw Error(md.error);
@@ -99,6 +102,16 @@ describe("rich V6 merge fields and template slots",()=>{
   expect(root.children.map((n:J)=>n.type)).toEqual(["breditor/paragraph","breditor/template-slot","breditor/paragraph","breditor/paragraph"]);
   expect(root.children[1].children.map((n:J)=>n.children[0].text)).toEqual(["one","inner"]);
   expect(result.ok&&Object.fromEntries(result.losses.map((loss:J)=>[loss.code,loss.count]))).toEqual({field:1,"block-structure":1});
+ });
+ it("keeps a MERGEFIELD result that runs past its paragraph, or never ends, as plain text",async()=>{
+  const begin='<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> MERGEFIELD city </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>';
+  const end='<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+  for(const body of [para(begin+wrun("Ci"))+para(wrun("ty")+end),para(begin+wrun("City"))]){
+   const result=await importDocx(owner(true),docx({body}));
+   const text=JSON.stringify(rootOf(result));
+   expect(text).not.toContain("merge-field");expect(text).toContain('"Ci');
+   expect(result.ok&&result.losses.map((loss:J)=>loss.code)).toContain("field");
+  }
  });
  it("writes ODT database fields and named sections with losses",()=>{
   const out=exportOdt(clipboard);if(!out.ok)throw Error(out.error);

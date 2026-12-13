@@ -45,8 +45,11 @@ fn paste(
     fragment: &RichClipboardFragment,
 ) -> Result<RichLocalOutcome, BreditorError> {
     let right = checked(BlockId::try_new(record.right))?;
-    let blocks =
-        admitted(fragment.flow_drafts(owner.context(), &mut record.allocation.allocator()?))?;
+    let blocks = admitted(fragment.flow_drafts_for(
+        owner.context(),
+        owner.state().document(),
+        &mut record.allocation.allocator()?,
+    ))?;
     let selection = owner.state().selection().ok_or(super::invalid())?;
     let replace = checked(ReplaceTextRange::capture(
         owner.state().document(),

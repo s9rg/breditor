@@ -164,7 +164,7 @@ export class HtmlConversion {
   #checklistLayout=new WeakSet<HtmlElement>();
   /** Ancestor lists of the list being converted; a bullet marker survives only as its depth's default. */
   #listDepth=0;
-  #preservedEnd=new WeakSet<Text>();#detailsDepth=0;/** Open template slots: slots never nest, so an inner slot `div` converts as ordinary markup. */#slotDepth=0;
+  #preservedEnd=new WeakSet<Text>();#detailsDepth=0;/** Open template slots: slots never nest, so an inner slot `div` converts as ordinary markup. */#slotDepth=0;/** Template slot names already used. */#slotNames=new Set<string>();
   /** V4: nodes whose forced-break declarations were consumed, and page breaks derived from block properties. */
   #breakConsumed=new WeakSet<HtmlElement>();#carrier=new WeakSet<HtmlElement>();#soft=new WeakSet<Element>();
   /** V4: Word for the web items whose own `list-style-type` became their list's native style. */
@@ -810,7 +810,9 @@ export class HtmlConversion {
       // V6 slice 19: our exported template slot `div`, around its imported flow.
       if(this.capabilities.templates===true&&!this.#hidden(node)&&this.#slotDepth===0){
         const slot=slotFromDiv(node.tagName,name=>attribute(node,name));
-        if(slot){flush();this.#slotDepth++;const body=this.flow(node.childNodes,this.style(node,state,slotAttributes),insideTable);this.#slotDepth--;output.push(element(this.b,"template-slot",body.length?body:[element(this.b,"paragraph")],slotProperties(slot)));continue;}
+        // Slot names are document-unique: a repeated name converts as ordinary markup (`block-structure`).
+        if(slot&&this.#slotNames.has(slot.name))this.b.loss("block-structure");
+        else if(slot){this.#slotNames.add(slot.name);flush();this.#slotDepth++;const body=this.flow(node.childNodes,this.style(node,state,slotAttributes),insideTable);this.#slotDepth--;output.push(element(this.b,"template-slot",body.length?body:[element(this.b,"paragraph")],slotProperties(slot)));continue;}
       }
       if(this.capabilities.customBlocks===true&&!this.#hidden(node)){const custom=this.#customBlock(node);if(custom){flush();output.push(custom);continue;}}
       // V6 slice 21: our exported board figure reads back into a board; any other SVG stays foreign markup.

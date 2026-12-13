@@ -77,7 +77,7 @@ impl RichReplica {
         )
         .map_err(|_| Error::Contract("version restore semantic copy"))?
         .ok_or(Error::Contract("version restore empty scope"))?;
-        let nodes = self.fresh_clipboard_nodes(&clip, &mut ClipboardNamespace::try_new(prefix)?)?;
+        let nodes = self.fresh_replacement_nodes(&clip, &mut ClipboardNamespace::try_new(prefix)?)?;
         let roots = old["root"]["children"]
             .as_array()
             .ok_or(Error::Contract("version restore root children"))?

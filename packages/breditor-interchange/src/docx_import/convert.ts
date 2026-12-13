@@ -339,6 +339,13 @@ export class DocxConverter {
     const wasSuppressed=this.#suppressed;this.#produced=false;
     const pieces:Piece[]=[];
     this.#inline(elements(p).filter(c=>!isEl(c,W,"pPr")),{link:undefined,paragraphRPr,hyperlink:false},pieces);
+    // V6 slice 19: a `MERGEFIELD` still open here (its result runs past the paragraph, or it never ends) is no
+    // whole field: its result stays plain text (`field`).
+    for(const frame of this.#fields){
+      const marker=frame.merge;if(!marker)continue;
+      delete frame.merge;this.losses.add("field");
+      for(const piece of pieces)if(piece.kind==="text")piece.formats=piece.formats.filter(format=>format!==marker);
+    }
     // A rich note reference in a paragraph without text keeps no anchor; its note is dropped.
     if(this.#pendingNote){this.#pendingNote=undefined;this.losses.add("removed-content");}
     const bookmarks=this.#pendingBookmarks;this.#pendingBookmarks=[];

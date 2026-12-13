@@ -192,6 +192,8 @@ impl RichReplica {
             PendingFormatsUpdate::Set(None),
         )
     }
+    /// Fresh nodes for content pasted into this document: a V6 template slot whose name the
+    /// document already holds keeps only its content (the local `flow_drafts_for` rule).
     pub(super) fn fresh_clipboard_nodes(
         &self,
         fragment: &RichClipboardFragment,
@@ -201,17 +203,40 @@ impl RichReplica {
         self.clipboard_flow_nodes(&fresh)
     }
 
+    /// Fresh nodes for content that replaces this whole document (a version restore): every
+    /// slot keeps its name.
+    pub(super) fn fresh_replacement_nodes(
+        &self,
+        fragment: &RichClipboardFragment,
+        allocator: &mut dyn RichClipboardIdAllocator,
+    ) -> Result<Vec<Value>, Error> {
+        let fresh = self.rekey_clipboard(fragment, None, allocator)?;
+        self.clipboard_flow_nodes(&fresh)
+    }
+
     pub(super) fn rekey_clipboard_flow(
         &self,
         fragment: &RichClipboardFragment,
         allocator: &mut dyn RichClipboardIdAllocator,
     ) -> Result<RichClipboardFragment, Error> {
+        self.rekey_clipboard(fragment, Some(&self.document), allocator)
+    }
+
+    fn rekey_clipboard(
+        &self,
+        fragment: &RichClipboardFragment,
+        target: Option<&breditor_core::rich_content::RichDocument>,
+        allocator: &mut dyn RichClipboardIdAllocator,
+    ) -> Result<RichClipboardFragment, Error> {
         if fragment.kind() == RichClipboardKind::Text {
             return Err(Error::Contract("shared flow clipboard kind"));
         }
-        fragment
-            .rekeyed(&super::paragraphs::context(&self.codec), allocator)
-            .map_err(|_| Error::Contract("shared clipboard allocation"))
+        let context = super::paragraphs::context(&self.codec);
+        match target {
+            Some(target) => fragment.rekeyed_for(&context, target, allocator),
+            None => fragment.rekeyed(&context, allocator),
+        }
+        .map_err(|_| Error::Contract("shared clipboard allocation"))
     }
 
     pub(super) fn clipboard_flow_nodes(

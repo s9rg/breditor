@@ -318,9 +318,25 @@ pub(super) fn project_list_numbering(kind: &str, properties: &mut serde_json::Ma
 
 /// V6 slice 19: template slots never nest and their names are unique. A slot inside another
 /// slot, or whose name an earlier slot (in document pre-order) already uses, projects as its
-/// content in place; the causal slot stays, so Undo or a rename can show it again.
+/// content in place; the causal slot stays, so Undo or a rename can show it again. A slot holds
+/// a quote's flow, so where its parent admits less (a whiteboard outside the document, quote,
+/// section, HTML block or slot; a table in a note body) that child is not projected either.
 pub(super) fn repair_slots(nodes: &mut Vec<Value>) {
-    fn visit(nodes: &mut Vec<Value>, inside: bool, seen: &mut BTreeSet<String>) {
+    fn admits(parent: &str, child: &Value) -> bool {
+        match child["type"].as_str() {
+            Some("breditor/whiteboard") => matches!(
+                parent,
+                "breditor/document"
+                    | "breditor/blockquote"
+                    | "breditor/details"
+                    | "breditor/html-block"
+                    | TEMPLATE_SLOT
+            ),
+            Some("breditor/table") => parent != "breditor/note",
+            _ => true,
+        }
+    }
+    fn visit(parent: &str, nodes: &mut Vec<Value>, inside: bool, seen: &mut BTreeSet<String>) {
         let mut index = 0;
         while index < nodes.len() {
             if nodes[index]["kind"] != "element" {
@@ -331,20 +347,27 @@ pub(super) fn repair_slots(nodes: &mut Vec<Value>) {
             let name = nodes[index]["properties"]["breditor/slot-name"].as_str().map(str::to_owned);
             if slot && (inside || name.as_ref().is_some_and(|name| seen.contains(name))) {
                 repaired();
-                let children = nodes[index]["children"].as_array().cloned().unwrap_or_default();
+                let children: Vec<Value> = nodes[index]["children"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|child| admits(parent, child))
+                    .cloned()
+                    .collect();
                 nodes.splice(index..=index, children);
                 continue;
             }
             if slot && let Some(name) = name {
                 seen.insert(name);
             }
+            let kind = nodes[index]["type"].as_str().unwrap_or_default().to_owned();
             if let Some(children) = nodes[index].get_mut("children").and_then(Value::as_array_mut) {
-                visit(children, inside || slot, seen);
+                visit(&kind, children, inside || slot, seen);
             }
             index += 1;
         }
     }
-    visit(nodes, false, &mut BTreeSet::new());
+    visit("breditor/document", nodes, false, &mut BTreeSet::new());
 }
 
 /// Document-order uniqueness of bookmark names over the projected tree. A block bookmark
@@ -433,6 +456,23 @@ mod tests {
         assert_eq!(nodes.len(), 2);
         assert_eq!(nodes[0]["children"][1]["properties"]["breditor/block-id"], "q");
         assert_eq!(nodes[1]["properties"]["breditor/block-id"], "r");
+        // A dissolved slot keeps only what its parent admits.
+        let cell = |children: Vec<Value>| {
+            let mut cell = block("cell", "breditor/table-cell");
+            cell["children"] = Value::Array(children);
+            cell
+        };
+        let mut nodes = vec![
+            slot("a", "x", vec![block("p", "breditor/paragraph")]),
+            cell(vec![slot(
+                "b",
+                "x",
+                vec![block("q", "breditor/paragraph"), block("w", "breditor/whiteboard")],
+            )]),
+        ];
+        let ((), count) = counted(|| repair_slots(&mut nodes));
+        assert_eq!(count, 1);
+        assert_eq!(nodes[1]["children"], json!([block("q", "breditor/paragraph")]));
     }
     #[test]
     fn whole_mention_units_survive_and_partial_stretches_become_plain_text() {

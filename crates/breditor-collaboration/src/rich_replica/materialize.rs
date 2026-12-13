@@ -41,12 +41,13 @@ pub(super) fn envelope(doc: &LoroDoc) -> Result<Value, Error> {
     if super::protocol::Protocol::read(doc)?.v4() {
         super::v4_projection::dedupe_bookmarks(&mut children);
     }
-    if super::protocol::Protocol::read(doc)?.templates() {
-        super::v4_projection::repair_slots(&mut children);
-    }
     if !notes.is_empty() {
         children.push(json!({"kind":"element","type":"breditor/notes","entityId":null,
             "properties":{"breditor/block-id":notes_container_id(&document)},"children":notes}));
+    }
+    // After the notes join the tree: slot names are unique across note bodies too.
+    if super::protocol::Protocol::read(doc)?.templates() {
+        super::v4_projection::repair_slots(&mut children);
     }
     value
         .get_mut("root")

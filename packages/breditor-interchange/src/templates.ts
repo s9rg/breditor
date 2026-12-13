@@ -78,7 +78,7 @@ export function fieldUnits(nodes:readonly Node[]):FieldUnit[]{
  return out;
 }
 /** Markdown and other targets without fields or slots: each field keeps its label as plain text and each slot its
- * content, reporting `loss` once per field unit and slot. */
+ * content, reporting `loss` once per field run and slot. */
 export function withoutTemplates(nodes:readonly Node[],loss:()=>void):Node[]{
  return nodes.flatMap((node):Node[]=>{
   if(node.kind==="text"){if(!node.formats.some(format=>format.type===mergeFieldFormat))return [node];loss();return [{...node,formats:node.formats.filter(format=>format.type!==mergeFieldFormat)}];}

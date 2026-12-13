@@ -350,7 +350,8 @@ impl<'a> ReadSet<'a> {
             | Command::ReplaceDocumentPlainTextV1(_)
             // A rename reads every bookmark and every internal link of the document.
             | Command::RenameBookmark(_)
-            // A slot change reads every slot name: names are unique per document.
+            // A slot wrap or change reads every slot name: names are unique per document.
+            | Command::WrapTemplateSlot(_)
             | Command::SetTemplateSlot(_) => {
                 self.add(SuggestionConflictTarget::Document)?;
             }
@@ -524,7 +525,6 @@ impl<'a> ReadSet<'a> {
             Command::WrapHtmlBlock(value) => self.siblings(&value.first, &value.last)?,
             Command::UnwrapHtmlBlock(value) => self.placed(&value.wrapper)?,
             Command::SetHtmlAttributes(value) => self.placed(&value.block)?,
-            Command::WrapTemplateSlot(value) => self.siblings(&value.first, &value.last)?,
             Command::UnwrapTemplateSlot(value) => self.placed(&value.slot)?,
             Command::InsertMergeField(value) | Command::SetMergeField(value) => {
                 self.range(&value.anchor, &value.focus)?;

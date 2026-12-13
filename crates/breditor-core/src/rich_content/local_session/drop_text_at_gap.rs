@@ -94,8 +94,12 @@ impl RichGapTextDropPlan {
                 RichBlockDraft::paragraph(&id, &copied.text_fragment(context)?)
                     .map_err(RichActionError::from)?,
             ]
-        } else {
+        } else if effect == RichTextDropEffect::Move {
             copied.flow_drafts(context, allocator)?
+        } else {
+            // A copy lands beside its source: a copied slot whose name stays taken keeps only
+            // its content.
+            copied.flow_drafts_for(context, document, allocator)?
         };
         let count = drafts.len();
         let insert = InsertBlocks::capture(document, position, drafts)?;
