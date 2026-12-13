@@ -1396,9 +1396,7 @@ footnote extension stays as it is for V4/V5 profiles.
 
 Owner-approved under the 2026-12-07 V6 decision. It covers the
 document-utilities gap for templates, merge fields and template slots and
-variables. Inserting predefined content (CKEditor templates) needs no grammar:
-it is a host snippet list through the existing paste path, delivered with this
-slice.
+variables. Hosts can supply predefined content through the existing paste path.
 
 - **Merge fields.** A new inline format, `breditor/merge-field`, on an
   immutable unit whose text is exactly the field's display label, as mentions
@@ -1442,7 +1440,7 @@ slice.
   - ODT: `text:database-display` / sections with a loss.
   - Markdown: the label with `markdown-feature`.
 
-Implementation decisions (in progress on `claude/v6-templates`):
+Implementation decisions:
 
 - **TypeScript first.** `@breditor/experimental-rich-content` `templates.ts` mirrors the field and slot laws (name
   token, label as the mention label law, plain value of at most 1024 bytes), groups whole field units (consecutive
@@ -1457,7 +1455,7 @@ Implementation decisions (in progress on `claude/v6-templates`):
   reporting `supportsTemplates()`; an inner slot `div` converts as ordinary markup, since slots never nest. Older
   owners import the label and content as ordinary text. Markdown writes each label and each slot's content as
   ordinary text with one `markdown-feature` notice.
-- **Rust (written, not yet built).** `rich_content/templates.rs` holds the laws (`RichMergeField`, the name, label
+- **Rust.** `rich_content/templates.rs` holds the laws (`RichMergeField`, the name, label
   and value laws, the slot value law). The field joins the atomic units of `mention.rs` (snapping, no inheritance,
   whole-unit deletion, the complete-tree whole-copy law, search protection). The profile admits the slot wherever a
   quote is (so a note body too); validation checks the slot value law, unique names (domain `template-slot`) and no
@@ -1480,7 +1478,17 @@ Implementation decisions (in progress on `claude/v6-templates`):
   displays its escaped label with the original inline styling. A template slot renders its body in a labelled
   group and exposes its required flag as a data attribute. The preview omits stored default values. Use the HTML
   interchange exporter when the exported content needs to retain the template metadata.
-- **Still to build.** Authoring controls.
+- **Stock authoring.** Local and shared V6 toolbars offer Merge field, Template
+  slot and Remove template slot with the shipped locale catalogs. Use Merge
+  field at a caret or over a text range to insert a field. Select one field
+  chip to edit its name, label and missing-value behavior. Shift and the arrow
+  toward a field select it from either side. A field can explicitly use an
+  empty default. Use Template slot over sibling blocks
+  to wrap them, or inside a slot to change its name, label or required flag.
+  Remove template slot unwraps it and retains its content. The native owner
+  applies each operation as one history step. Shared edits and Undo are
+  visible to the other writer. Chromium, Firefox and WebKit cover both stock
+  toolbar paths.
 
 ### 20. Cross-references
 
