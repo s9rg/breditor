@@ -132,7 +132,10 @@ diagnostic state beyond its declared API.
   `packages/breditor-editor/tests/developer_tools.test.ts` (decoration state, isolation, validation, disposal;
   inspector projections, model/render differences, detaching).
 - Browsers: `experiments/rich-browser/extension-sdk.spec.mjs` over the real Rust/Wasm owner in Chromium, Firefox
-  and WebKit.
+  and WebKit. The V6 workflow hides an inline format from authoring, reopens its exact checkpoint,
+  verifies Undo and Redo, and carries the stored mark through the HTML converter.
+- Installed shared SDK: `experiments/shared-browser/v6-custom-blocks.spec.mjs` connects two writers. A peer can
+  retain the opaque block without a registry, add the registry to edit it, and selectively undo a deletion.
 
 ## HTML converters for extension marks
 
