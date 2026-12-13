@@ -15,7 +15,7 @@ export interface RichUiPanelStrings {
  readonly searchReplaceUnavailable:string;readonly searchPaintLimit:string;readonly searchProtected:string;
  readonly searchErrorClosed:string;readonly searchErrorBusy:string;readonly searchErrorReplace:string;readonly searchStartFailed:string;
  // Writing tools (counts and outline).
- readonly writingLabel:string;readonly writingOutlineLabel:string;
+ readonly writingLabel:string;readonly writingOutlineLabel:string;readonly writingSelectionLabel?:string;
  readonly writingCountWords:string;readonly writingCountGraphemes:string;readonly writingCountScalars:string;readonly writingCountUtf16:string;readonly writingCountUtf8:string;readonly writingCountBlocks:string;readonly writingCountParagraphs:string;
  readonly writingHeading:string;readonly writingHeadingTruncated:string;readonly writingHeadingOverBudget:string;readonly writingHeadingEmpty:string;
  readonly writingPages:string;readonly writingNoHeadings:string;readonly writingPrevious:string;readonly writingNext:string;readonly writingRefresh:string;
@@ -80,7 +80,7 @@ export interface RichUiPanelStrings {
  readonly clipboardFormatHtml:string;readonly clipboardFormatMarkdown:string;readonly clipboardNoticeCount:string;readonly clipboardDestination:string;
  readonly pasteTargetCaption:string;readonly pasteTargetCode:string;
 }
-export const richUiPanelStringsEn:Readonly<RichUiPanelStrings>=Object.freeze({
+export const richUiPanelStringsEn:Readonly<Required<RichUiPanelStrings>>=Object.freeze({
  panelEditorClosed:"Editor closed",panelReadOnly:"Read-only",panelStatusPart:"{status} · {part}",panelSentences:"{first} {second}",panelListSeparator:", ",panelGroupSeparator:"; ",
  searchLabel:"Find and replace",searchFind:"Find",searchRegex:"Regular expression",searchMatchCase:"Match case",searchWholeWords:"Whole words",searchWrap:"Wrap",searchCanonical:"Match equivalent characters",
  searchReplaceWith:"Replace with",searchExpandCaptures:"Expand captures",searchPrevious:"Previous",searchNext:"Next",searchReplace:"Replace",searchReplaceAll:"Replace all",searchClose:"Close",
@@ -89,7 +89,7 @@ export const richUiPanelStringsEn:Readonly<RichUiPanelStrings>=Object.freeze({
  searchReplaceUnavailable:"Replacement requires search-enabled recovery",searchPaintLimit:"Decoration paint limit reached; every result remains navigable",searchProtected:"Protected matches: {count}; Replace All unavailable",
  searchErrorClosed:"Search controls are closed",searchErrorBusy:"Search actions wait for the current editor operation or composition",searchErrorReplace:"Replacement requires an editable search-enabled owner",
  searchStartFailed:"Search controls could not start: {error}",
- writingLabel:"Writing tools",writingOutlineLabel:"Heading outline",
+ writingLabel:"Writing tools",writingOutlineLabel:"Heading outline",writingSelectionLabel:"Selection",
  writingCountWords:"Word segments",writingCountGraphemes:"Characters (graphemes)",writingCountScalars:"Unicode scalars",writingCountUtf16:"UTF-16 units",writingCountUtf8:"UTF-8 bytes",writingCountBlocks:"Text blocks",writingCountParagraphs:"Paragraphs",
  writingHeading:"H{level} {label}",writingHeadingTruncated:"H{level} {label} …",writingHeadingOverBudget:"H{level} (label exceeds display budget) …",writingHeadingEmpty:"H{level} (empty heading)",
  writingPages:"Headings {start}–{end} of {total}",writingNoHeadings:"No headings",writingPrevious:"Previous headings",writingNext:"Next headings",writingRefresh:"Refresh",

@@ -13,7 +13,7 @@ export const arabicPanelStrings:RichUiPanelStrings={
  searchReplaceUnavailable:"الاستبدال يتطلب استعادة تدعم البحث",searchPaintLimit:"بلغ التمييز حده؛ كل النتائج ما زالت قابلة للتنقل",searchProtected:"نتائج محمية: {count}؛ «استبدال الكل» غير متاح",
  searchErrorClosed:"أدوات البحث مغلقة",searchErrorBusy:"إجراءات البحث تنتظر انتهاء عملية المحرر الحالية أو الكتابة",searchErrorReplace:"الاستبدال يتطلب محررًا قابلًا للتحرير يدعم البحث",
  searchStartFailed:"تعذّر تشغيل أدوات البحث: {error}",
- writingLabel:"أدوات الكتابة",writingOutlineLabel:"مخطط العناوين",
+ writingLabel:"أدوات الكتابة",writingOutlineLabel:"مخطط العناوين",writingSelectionLabel:"التحديد",
  writingCountWords:"مقاطع الكلمات",writingCountGraphemes:"الأحرف (وحدات الكتابة)",writingCountScalars:"قيم يونيكود",writingCountUtf16:"وحدات UTF-16",writingCountUtf8:"بايتات UTF-8",writingCountBlocks:"كتل النص",writingCountParagraphs:"الفقرات",
  writingHeading:"ع{level} {label}",writingHeadingTruncated:"ع{level} {label} …",writingHeadingOverBudget:"ع{level} (العنوان أطول من حد العرض) …",writingHeadingEmpty:"ع{level} (عنوان فارغ)",
  writingPages:"العناوين {start}–{end} من {total}",writingNoHeadings:"لا توجد عناوين",writingPrevious:"العناوين السابقة",writingNext:"العناوين التالية",writingRefresh:"تحديث",

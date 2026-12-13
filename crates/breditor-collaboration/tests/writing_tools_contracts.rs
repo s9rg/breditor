@@ -158,3 +158,42 @@ fn foreign_and_stale_reads_refuse_while_remote_publications_recompute_counts_wit
     assert_eq!(retained.outline()[0].label(), "Hello");
     Ok(())
 }
+
+#[test]
+fn guarded_selection_counts_are_read_only_and_follow_current_scope() -> Result {
+    use breditor_collaboration::{
+        anchor::Affinity,
+        rich_replica::selection::{Selection, TextPoint},
+    };
+
+    let (_, mut owner) = setup(3)?;
+    let old = observed(&owner)?;
+    assert_eq!(owner.writing_selection_counts_json_guarded(&old)?, "null");
+    let point = |offset| TextPoint { block: "body".into(), offset, affinity: Affinity::After };
+    owner.set_selection_guarded(
+        &old,
+        Some(&Selection::TextRange { anchor: point(4), focus: point(1) }),
+    )?;
+    assert!(owner.writing_selection_counts_json_guarded(&old).is_err());
+    owner.enable_document_selection_guarded(&observed(&owner)?)?;
+    owner.set_read_only_guarded(&observed(&owner)?, true)?;
+    let before = saved(&owner)?;
+    let selected = serde_json::from_str::<serde_json::Value>(
+        &owner.writing_selection_counts_json_guarded(&observed(&owner)?)?,
+    )?;
+    assert_eq!(
+        selected,
+        json!({"words":"1","graphemes":"3","unicodeScalars":"3",
+        "utf16Units":"3","utf8Bytes":"3","textBlocks":"1","paragraphs":"0"})
+    );
+    assert_eq!(saved(&owner)?, before);
+    owner.select_document_guarded(&observed(&owner)?)?;
+    let read = observed(&owner)?;
+    let selected = serde_json::from_str::<serde_json::Value>(
+        &owner.writing_selection_counts_json_guarded(&read)?,
+    )?;
+    let document =
+        serde_json::from_str::<serde_json::Value>(&owner.writing_tools_json_guarded(&read)?)?;
+    assert_eq!(selected, document["counts"]);
+    Ok(())
+}

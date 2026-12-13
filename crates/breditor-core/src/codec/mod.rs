@@ -90,7 +90,8 @@ pub use rich_asset_references::{
 #[cfg(feature = "experimental-rich-content")]
 pub use rich_writing_tools::{
     RICH_WRITING_TOOLS_FORMAT, RICH_WRITING_TOOLS_MAX_JSON_BYTES, RICH_WRITING_TOOLS_VERSION,
-    RichWritingCodecError, encode_rich_writing_tools, encode_rich_writing_tools_indexed,
+    RichWritingCodecError, encode_rich_writing_selection, encode_rich_writing_tools,
+    encode_rich_writing_tools_indexed,
 };
 #[cfg(feature = "experimental-rich-content")]
 mod rich_selection_coverage;

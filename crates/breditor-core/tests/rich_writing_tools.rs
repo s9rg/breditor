@@ -8,10 +8,10 @@ use breditor_core::{
     identity::QualifiedName,
     position::{Affinity, TextOffset},
     rich_content::{
-        BlockId, RICH_WRITING_MAX_TEXT_BLOCKS, RICH_WRITING_MAX_TEXT_BYTES,
-        RICH_WRITING_OUTLINE_LABEL_BYTES, RichDocument, RichLocalSession, RichSelectionKind,
-        RichTextPoint, RichWritingError, RichWritingIndex, inspect_rich_writing_tools,
-        standard_inline_extension_v1,
+        BlockId, CellId, ColumnId, RICH_WRITING_MAX_TEXT_BLOCKS, RICH_WRITING_MAX_TEXT_BYTES,
+        RICH_WRITING_OUTLINE_LABEL_BYTES, RichDocument, RichLocalSession, RichSelection,
+        RichSelectionKind, RichTextPoint, RichWritingError, RichWritingIndex, RowId, TableId,
+        inspect_rich_writing_tools, standard_inline_extension_v1,
     },
     schema::{CompiledSchema, DocumentLimits, SchemaId, SchemaVersion},
     session::HistoryCapacity,
@@ -566,4 +566,69 @@ proptest! {
             );
         }
     }
+}
+
+#[test]
+fn backward_selection_counts_partial_runs_and_hard_breaks_without_block_separators() -> Result {
+    let mut first = fixture::paragraph("first", "");
+    first["children"] = json!([
+        {"kind":"text","text":"Qe","formats":[]},
+        {"kind":"text","text":"\u{0301}", "formats":[{"type":"breditor/strong","properties":{}}]},
+        {"kind":"text","text":"\n日","formats":[]}
+    ]);
+    let (_, document) =
+        setup(3, root(vec![first, heading("second", 2, "文🙂R")]), DocumentLimits::default())?;
+    let point = |block: &str, offset: u64| -> Result<RichTextPoint> {
+        Ok(RichTextPoint::new(
+            BlockId::try_new(block)?,
+            TextOffset::try_new(offset)?,
+            Affinity::After,
+        ))
+    };
+    let selection = RichSelection::try_new(
+        &document,
+        RichSelectionKind::TextRange { anchor: point("second", 3)?, focus: point("first", 1)? },
+    )?;
+    let json = breditor_core::codec::encode_rich_writing_selection(&document, Some(&selection))?;
+    assert_eq!(
+        serde_json::from_str::<Value>(&json)?,
+        json!({
+            "words":"3","graphemes":"5","unicodeScalars":"6","utf16Units":"7","utf8Bytes":"14",
+            "textBlocks":"2","paragraphs":"1"
+        })
+    );
+    let caret = point("first", 1)?;
+    let collapsed = RichSelection::try_new(
+        &document,
+        RichSelectionKind::TextRange { anchor: caret.clone(), focus: caret },
+    )?;
+    assert_eq!(
+        breditor_core::codec::encode_rich_writing_selection(&document, Some(&collapsed))?,
+        "null"
+    );
+    let (_, foreign) =
+        setup(3, root(vec![fixture::paragraph("first", "elsewhere")]), DocumentLimits::default())?;
+    assert!(
+        breditor_core::codec::encode_rich_writing_selection(&foreign, Some(&selection)).is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn selected_merged_grid_counts_each_base_cell_once() -> Result {
+    let (_, document) = setup(3, fixture::root(), DocumentLimits::default())?;
+    let cell = CellId::new(TableId::try_new("t")?, RowId::try_new("r1")?, ColumnId::try_new("c1")?);
+    let selection = RichSelection::try_new(
+        &document,
+        RichSelectionKind::Grid { anchor: cell.clone(), focus: cell },
+    )?;
+    let encoded = breditor_core::codec::encode_rich_writing_selection(&document, Some(&selection))?;
+    assert_eq!(
+        serde_json::from_str::<Value>(&encoded)?,
+        json!({
+            "words":"8","graphemes":"12","unicodeScalars":"12","utf16Units":"16","utf8Bytes":"24",
+            "textBlocks":"4","paragraphs":"4"
+        })
+    );
+    Ok(())
 }

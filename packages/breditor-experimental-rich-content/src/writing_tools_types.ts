@@ -10,5 +10,7 @@ export interface RichWritingToolsRead {
  readonly format:"breditor/rich-writing-tools";readonly formatVersion:1|2;
  readonly schema:Readonly<{name:string;version:number;fingerprint:string}>;
  readonly document:string;readonly revision:string;readonly counts:RichWritingCounts;
+ /** Counts of selected visible text, when supplied by the paired owner. */
+ readonly selectionCounts?:RichWritingCounts;
  readonly outline:readonly RichWritingHeading[];
 }

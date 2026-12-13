@@ -109,6 +109,7 @@ const strings:UiStrings={
  searchStartFailed:"Не вдалося запустити елементи керування пошуком: {error}",
  writingLabel:"Інструменти письма",
  writingOutlineLabel:"Структура заголовків",
+ writingSelectionLabel:"Виділення",
  writingCountWords:"Сегменти слів",
  writingCountGraphemes:"Символи (графеми)",
  writingCountScalars:"Скалярні значення Unicode",

@@ -14,4 +14,11 @@ impl RichReplicaProbe {
     pub fn writing_tools_json(&self, observed: &RichSharedObservation) -> Result<String, JsValue> {
         self.inner.writing_tools_json_guarded(&observed.inner).map_err(error)
     }
+    /// Read selected text metrics without changing causal state, UI or retained history.
+    pub fn writing_selection_counts_json(
+        &self,
+        observed: &RichSharedObservation,
+    ) -> Result<String, JsValue> {
+        self.inner.writing_selection_counts_json_guarded(&observed.inner).map_err(error)
+    }
 }

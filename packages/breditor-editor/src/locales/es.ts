@@ -109,6 +109,7 @@ const strings:UiStrings={
  searchStartFailed:"No se pudieron iniciar los controles de búsqueda: {error}",
  writingLabel:"Herramientas de escritura",
  writingOutlineLabel:"Esquema de títulos",
+ writingSelectionLabel:"Selección",
  writingCountWords:"Segmentos de palabras",
  writingCountGraphemes:"Caracteres (grafemas)",
  writingCountScalars:"Escalares Unicode",

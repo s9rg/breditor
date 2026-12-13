@@ -6,6 +6,7 @@ mod inspect;
 mod outline;
 mod placeholder_empty;
 mod result;
+mod selection;
 
 pub use counts::RichWritingCounts;
 pub use error::RichWritingError;
@@ -14,6 +15,7 @@ pub use inspect::inspect_rich_writing_tools;
 pub use outline::RichHeadingOutlineEntry;
 pub use placeholder_empty::is_rich_placeholder_empty;
 pub use result::RichWritingTools;
+pub use selection::inspect_rich_writing_selection;
 
 /// Aggregate accepted UTF-8 body limit, shared with native Find's reading policy.
 pub const RICH_WRITING_MAX_TEXT_BYTES: usize = super::RICH_SEARCH_MAX_TEXT_BYTES;

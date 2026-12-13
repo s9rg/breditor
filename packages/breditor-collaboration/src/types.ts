@@ -155,7 +155,7 @@ export interface SharedWriterGroupsV2 extends Omit<SharedWriterGroups,"formatVer
 /** Exclusive generated Rust owner. Ownership transfers to SharedRichEditor; never reuse it elsewhere. */
 export interface SharedRustOwner extends SharedReviewRustCapability,SharedReviewGenerationRustCapability,SharedContinuedReviewHistoryRustCapability,SharedReadOnlyReviewHistoryRustCapability,SharedVersionsRustCapability,SharedSuggestionsRustCapability,SharedReviewedHistoryRustCapability,SharedSegmentedRustCapability,SharedReadOnlyHistoryRustCapability {
  /** Additive opaque search reads; mutations require explicitly selected search history. */
- writing_tools_version?():string;writing_tools_json?(observation:unknown):string;
+ writing_tools_version?():string;writing_tools_json?(observation:unknown):string;writing_selection_counts_json?(observation:unknown):string;
  retained_asset_references_version?():string;retained_asset_references_json?(observation:unknown):string;
  packet_asset_references_version?():string;
  document_version_asset_references_json?(observation:unknown,packet:string):string;

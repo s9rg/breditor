@@ -1,7 +1,9 @@
 //! Optional guarded writing reads; original views and command unions stay closed.
 use super::{BreditorRichEditor, BreditorRichObservation, error};
 use crate::BreditorStringResult;
-use breditor_core::codec::{encode_rich_writing_tools, encode_rich_writing_tools_indexed};
+use breditor_core::codec::{
+    encode_rich_writing_selection, encode_rich_writing_tools, encode_rich_writing_tools_indexed,
+};
 use wasm_bindgen::prelude::wasm_bindgen;
 
 #[wasm_bindgen]
@@ -27,6 +29,25 @@ impl BreditorRichEditor {
                 Err(_) => encode_rich_writing_tools(document, revision),
             }
             .map_err(|_| error::rejected("breditor_rich.writing_tools_read"))
+        })();
+        match value {
+            Ok(value) => BreditorStringResult::from_value(value),
+            Err(error) => BreditorStringResult::from_error(error),
+        }
+    }
+
+    /// Read the selected text metrics from the same exact observed publication.
+    #[must_use]
+    #[wasm_bindgen(js_name=writingSelectionCountsJson)]
+    pub fn writing_selection_counts_json(
+        &self,
+        observed: &BreditorRichObservation,
+    ) -> BreditorStringResult {
+        let value = (|| {
+            self.inner.check_observation(&observed.inner).map_err(|e| error::session(&e))?;
+            let state = self.inner.state();
+            encode_rich_writing_selection(state.document(), state.selection())
+                .map_err(|_| error::rejected("breditor_rich.writing_tools_read"))
         })();
         match value {
             Ok(value) => BreditorStringResult::from_value(value),

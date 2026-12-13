@@ -1,7 +1,8 @@
 //! Optional bounded writing read; no command, checkpoint or editable source proof.
 use super::json_size::JsonByteCounter;
 use crate::rich_content::{
-    RichDocument, RichWritingError, RichWritingIndex, RichWritingTools, inspect_rich_writing_tools,
+    RichDocument, RichSelection, RichWritingCounts, RichWritingError, RichWritingIndex,
+    RichWritingTools, inspect_rich_writing_selection, inspect_rich_writing_tools,
 };
 use serde::Serialize;
 
@@ -43,6 +44,20 @@ struct Counts {
     text_blocks: String,
     paragraphs: String,
 }
+impl From<&RichWritingCounts> for Counts {
+    fn from(counts: &RichWritingCounts) -> Self {
+        Self {
+            words: counts.words().to_string(),
+            graphemes: counts.graphemes().to_string(),
+            unicode_scalars: counts.unicode_scalars().to_string(),
+            utf16_units: counts.utf16_units().to_string(),
+            utf8_bytes: counts.utf8_bytes().to_string(),
+            text_blocks: counts.text_blocks().to_string(),
+            paragraphs: counts.paragraphs().to_string(),
+        }
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Heading<'a> {
@@ -110,15 +125,7 @@ fn encode(
         },
         document: document.id().as_str(),
         revision: revision.to_string(),
-        counts: Counts {
-            words: counts.words().to_string(),
-            graphemes: counts.graphemes().to_string(),
-            unicode_scalars: counts.unicode_scalars().to_string(),
-            utf16_units: counts.utf16_units().to_string(),
-            utf8_bytes: counts.utf8_bytes().to_string(),
-            text_blocks: counts.text_blocks().to_string(),
-            paragraphs: counts.paragraphs().to_string(),
-        },
+        counts: Counts::from(counts),
         outline: tools
             .outline()
             .iter()
@@ -137,4 +144,19 @@ fn encode(
     }
     encoded.map_err(|_| RichWritingCodecError::Encoding)?;
     serde_json::to_string(&value).map_err(|_| RichWritingCodecError::Encoding)
+}
+
+/// Encode selected text metrics beside the original writing read. No text selection encodes null.
+/// # Errors
+/// Rejects a selection from another snapshot, bounded-read failures, or a serialization invariant.
+pub fn encode_rich_writing_selection(
+    document: &RichDocument,
+    selection: Option<&RichSelection>,
+) -> Result<String, RichWritingCodecError> {
+    let counts = match selection {
+        Some(selection) => inspect_rich_writing_selection(document, selection)?,
+        None => None,
+    };
+    serde_json::to_string(&counts.as_ref().map(Counts::from))
+        .map_err(|_| RichWritingCodecError::Encoding)
 }

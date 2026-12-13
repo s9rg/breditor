@@ -6,6 +6,11 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Writing tools show native counts for the current selection alongside document
+  totals in local and shared editors. Hosts can read the optional
+  `selectionCounts` from `writingTools()`. Earlier runtimes still provide
+  document counts and the heading outline.
+
 - Rich V6 whiteboards, first part (slice 21A): a `breditor/whiteboard` block of
   sticky notes, shapes, text, arrows and pen strokes is admitted in local V6
   editors under one value law (V5 refuses it), shown read-only as a selectable

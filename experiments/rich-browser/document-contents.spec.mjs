@@ -55,3 +55,46 @@ test("contents follows a local document and navigates without adding an Undo gro
  await expect(nav.getByRole("button", {name: "Hidden section"})).toBeEnabled();
  expect(await page.evaluate(() => window.contentsTest.errors)).toEqual([]);
 });
+
+test("writing tools show selected Unicode text separately and clear on a caret",async({page})=>{
+ await page.goto("/");
+ await expect(page.locator("#status")).toHaveText("Ready");
+ const saved=await page.evaluate(async()=>{
+  const api=await import("/rich.js");
+  const profile=api.compileRichProfileV4(window.rich.wasm,JSON.stringify({
+   format:"breditor/profile-bootstrap",formatVersion:9,schema:{name:"example/writing-selection",version:4},extensions:[],
+  }));
+  const binding=profile.descriptor();
+  const block=(id,text)=>({kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":id},children:[{kind:"text",text,formats:[]}]});
+  const core=profile.createEditor(JSON.stringify({
+   format:"breditor/document",formatVersion:2,schema:binding.schema,schemaFingerprint:binding.schemaFingerprint,
+   root:{kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"writing"},children:[
+    block("start","Le\u0301\n日"),block("end","文🙂R"),
+   ]},
+  }));
+  const host=document.createElement("main"),panel=document.createElement("aside");
+  document.body.prepend(host,panel);
+  const editor=api.mountRichEditor(host,{core});
+  api.mountRichWritingTools(panel,editor,{debounceMs:0});
+  const point=(block,offset)=>({block,offset,affinity:"after"});
+  const select=(anchor,focus)=>editor.execute({kind:"setSelection",selection:{kind:"text",anchor,focus}});
+  window.writingSelection={editor,select,point};
+  const original={document:editor.view().documentJson,undoDepth:editor.view().undoDepth};
+  select(point("end","3"),point("start","1"));
+  return original;
+ });
+ const selection=page.getByRole("region",{name:"Selection"});
+ await expect(selection.locator('[data-writing-count="graphemes"]')).toHaveText("5");
+ await expect(selection.locator('[data-writing-count="words"]')).toHaveText("3");
+ await expect(selection.locator('[data-writing-count="utf16Units"]')).toHaveText("7");
+ await expect(page.locator('[data-writing-counts] [data-writing-count="graphemes"]')).toHaveText("7");
+ await page.evaluate(()=>{
+  const {point,select}=window.writingSelection;
+  select(point("start","1"),point("start","1"));
+ });
+ await expect(selection).toHaveCount(0);
+ expect(await page.evaluate(()=>{
+  const {editor}=window.writingSelection;
+  return {document:editor.view().documentJson,undoDepth:editor.view().undoDepth};
+ })).toEqual(saved);
+});

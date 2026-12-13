@@ -28,17 +28,11 @@ pub(super) fn read(
     document: &RichDocument,
     measure: &mut dyn FnMut(&BlockId, &str) -> Result<DomainCounts, RichWritingError>,
 ) -> Result<RichWritingTools, RichWritingError> {
-    fn mapped(error: RichSearchError) -> RichWritingError {
-        match error {
-            RichSearchError::DocumentLimit => RichWritingError::DocumentLimit,
-            _ => RichWritingError::Invariant,
-        }
-    }
     let mut result = RichWritingTools { counts: RichWritingCounts::default(), outline: Vec::new() };
     let mut bytes = 0;
-    for block in domains::domains(document).map_err(mapped)? {
-        let text =
-            domains::text(document, &block, RICH_WRITING_MAX_TEXT_BYTES - bytes).map_err(mapped)?;
+    for block in domains::domains(document).map_err(map_search_error)? {
+        let text = domains::text(document, &block, RICH_WRITING_MAX_TEXT_BYTES - bytes)
+            .map_err(map_search_error)?;
         bytes += text.len();
         let node = document
             .block_path(&block)
@@ -57,4 +51,11 @@ pub(super) fn read(
         }
     }
     Ok(result)
+}
+
+pub(super) const fn map_search_error(error: RichSearchError) -> RichWritingError {
+    match error {
+        RichSearchError::DocumentLimit => RichWritingError::DocumentLimit,
+        _ => RichWritingError::Invariant,
+    }
 }
