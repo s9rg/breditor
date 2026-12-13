@@ -419,14 +419,14 @@ export class DocxWriter {
       effectiveStyle=level===undefined?"Quote":this.options.listQuoteStyleId(level);
       if(level!==undefined)this.#listQuoteLevels.add(level);
     }
-    const listLeft=720*(Math.min(ctx.listLevel,maxWordListLevel)+1),left=listLeft+720*ctx.quote+720*indent;
+    const listStart=720*(Math.min(ctx.listLevel,maxWordListLevel)+1),start=listStart+720*ctx.quote+720*indent;
     const explicitInd=ctx.quote>0||indent>0||(ctx.listLevel>=0&&!num);
     let p="";
     if(effectiveStyle)p+=`<w:pStyle w:val="${effectiveStyle}"/>`;
     if(num)p+=`<w:numPr><w:ilvl w:val="${num.level}"/><w:numId w:val="${num.numId}"/></w:numPr>`;
     if(bidi!==undefined)p+=bidi?"<w:bidi/>":'<w:bidi w:val="0"/>';
     p+=spacing;
-    if(explicitInd&&left>0)p+=`<w:ind w:left="${left}"${num?' w:hanging="360"':""}/>`;
+    if(explicitInd&&start>0)p+=`<w:ind w:${bidi?"right":"left"}="${start}"${num?' w:hanging="360"':""}/>`;
     if(jc)p+=`<w:jc w:val="${jc}"/>`;
     // V4 bookmark: `w:bookmarkStart`/`w:bookmarkEnd` around the whole paragraph content. Word's
     // own UI limits names to 40 letters, digits and underscores; other admitted names are kept verbatim.

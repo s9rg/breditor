@@ -62,7 +62,7 @@ describe("ODT export",()=>{
       return kids(style,"style:paragraph-properties")[0]!.attributes;
     })).toEqual([
       {"style:writing-mode":"lr-tb","fo:margin-left":"1in"},
-      {"style:writing-mode":"rl-tb","fo:margin-left":"1in"},
+      {"style:writing-mode":"rl-tb","fo:margin-right":"1in"},
     ]);
   });
   it("writes a valid ODF package: mimetype first and stored, manifest, well-formed parts and one shared picture",()=>{

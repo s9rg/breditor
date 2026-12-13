@@ -156,7 +156,7 @@ export class DocxConverter {
     const s=options.styles,normal=s.defaultParagraph;
     let base=layer({},s.docRPr);for(const r of s.paragraphRPr(normal))base=layer(base,r);this.#baseline=base;
     this.#docLang=base.lang;
-    let pp=paragraphLayer(emptyParagraph(),s.docPPr);for(const p of s.paragraphPPr(normal))pp=paragraphLayer(pp,p);this.#basePPr=pp;
+    let pp=paragraphLayer(emptyParagraph(),s.docPPr);for(const p of s.paragraphPPr(normal))pp=paragraphLayer(pp,p);this.#basePPr=paragraphIndent(pp);
   }
 
   // ---- body ----------------------------------------------------------------------------
@@ -332,8 +332,8 @@ export class DocxConverter {
     // indentation comes from its numbering level unless set directly.
     let props=paragraphLayer(emptyParagraph(),s.docPPr);
     if(!semanticStyle)for(const layerPPr of s.paragraphPPr(styleId))props=paragraphLayer(props,layerPPr);
-    props=paragraphLayer(props,pPr);
-    if(list)props={...props,left:paragraphLayer(emptyParagraph(),pPr).left};
+    props=paragraphIndent(paragraphLayer(props,pPr));
+    if(list)props={...props,left:paragraphIndent(paragraphLayer(emptyParagraph(),pPr),props.bidi).left};
     if(props.unsupported)this.losses.add("unsupported-style");
     // Inline content.
     const wasSuppressed=this.#suppressed;this.#produced=false;
@@ -1110,7 +1110,7 @@ export class DocxConverter {
 }
 
 // --- Paragraph properties -------------------------------------------------------------------
-interface ParagraphProps {align?:string|undefined;bidi?:boolean|undefined;left?:number|undefined;right?:number|undefined;firstLine?:number|undefined;hanging?:number|undefined;line?:number|undefined;lineRule?:string|undefined;pageBreakBefore?:boolean|undefined;border:boolean;bottomBorderOnly:boolean;unsupported:boolean}
+interface ParagraphProps {align?:string|undefined;bidi?:boolean|undefined;left?:number|undefined;right?:number|undefined;start?:number|undefined;end?:number|undefined;firstLine?:number|undefined;hanging?:number|undefined;line?:number|undefined;lineRule?:string|undefined;pageBreakBefore?:boolean|undefined;border:boolean;bottomBorderOnly:boolean;unsupported:boolean}
 const emptyParagraph=():ParagraphProps=>({border:false,bottomBorderOnly:false,unsupported:false});
 const silentParagraph=new Set(["pStyle","numPr","outlineLvl","rPr","pPrChange","sectPr","keepNext","keepLines","widowControl","spacing","contextualSpacing","tabs","suppressAutoHyphens","snapToGrid","textAlignment","adjustRightInd","autoSpaceDE","autoSpaceDN","cnfStyle","divId","mirrorIndents","overflowPunct","kinsoku","wordWrap","topLinePunct","suppressLineNumbers","suppressOverlap","textboxTightWrap"]);
 function paragraphLayer(base:ParagraphProps,pPr:XmlElement|undefined):ParagraphProps {
@@ -1121,8 +1121,10 @@ function paragraphLayer(base:ParagraphProps,pPr:XmlElement|undefined):ParagraphP
       case "jc":p.align=wAttr(c,"val");break;
       case "bidi":p.bidi=onOff(c);break;
       case "ind":{
-        const left=intAttr(c,"left")??intAttr(c,"start");if(left!==undefined)p.left=left;
-        const right=intAttr(c,"right")??intAttr(c,"end");if(right!==undefined)p.right=right||undefined;
+        const left=intAttr(c,"left");if(left!==undefined)p.left=left;
+        const right=intAttr(c,"right");if(right!==undefined)p.right=right;
+        const start=intAttr(c,"start");if(start!==undefined)p.start=start;
+        const end=intAttr(c,"end");if(end!==undefined)p.end=end;
         const first=intAttr(c,"firstLine");if(first!==undefined)p.firstLine=first||undefined;
         const hanging=intAttr(c,"hanging");if(hanging!==undefined)p.hanging=hanging||undefined;
         break;
@@ -1135,6 +1137,16 @@ function paragraphLayer(base:ParagraphProps,pPr:XmlElement|undefined):ParagraphP
     }
   }
   return p;
+}
+/**
+ * Normalize Word's paragraph insets to leading and trailing values for block
+ * layout and list/quote geometry. Older Breditor exports wrote only w:left,
+ * even for RTL paragraphs. Keep that inset when no RTL start is supplied.
+ */
+function paragraphIndent(props:ParagraphProps,bidi=props.bidi):ParagraphProps {
+  if(!bidi)return {...props,left:props.start??props.left,right:props.end??props.right};
+  const start=props.start??props.right;
+  return {...props,left:start??props.left,right:props.end??(start===undefined?undefined:props.left)};
 }
 const alignCodes:ReadonlyMap<string,number>=new Map([["left",1],["start",1],["center",2],["right",3],["end",3],["both",4],["distribute",4]]);
 const listStyles:ReadonlyMap<string,number>=new Map([["decimal",1],["lowerLetter",2],["upperLetter",3],["lowerRoman",4],["upperRoman",5]]);

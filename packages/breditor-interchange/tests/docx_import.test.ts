@@ -84,8 +84,9 @@ describe("DOCX import round trip",()=>{
       p(t("Inherit direction")),
     );
     const part=unzip(exportBytes(source)).find(file=>file.name==="word/document.xml")!;
-    const directions=all(parseXml(new TextDecoder().decode(part.data)),"w:bidi");
-    expect(directions.map(node=>node.attributes["w:val"])).toEqual(["0",undefined]);
+    const xml=parseXml(new TextDecoder().decode(part.data));
+    expect(all(xml,"w:bidi").map(node=>node.attributes["w:val"])).toEqual(["0",undefined]);
+    expect(all(xml,"w:ind").map(node=>node.attributes)).toEqual([{"w:left":"720"},{"w:right":"1440"}]);
     const result=await importDocx(stagingOwner().owner,exportBytes(source));
     expect(semantic(rootOf(result)).children).toEqual(semantic(nativeRoot(source)).children);
     expect(result.losses).toEqual([]);
@@ -105,6 +106,20 @@ describe("DOCX import round trip",()=>{
     );
     expect(semantic(rootOf(result)).children).toEqual(semantic(nativeRoot(expected)).children);
     expect(result.losses).toEqual([]);
+  });
+  it("reads logical Word RTL indentation and the legacy Breditor left-only inset",async()=>{
+    const body=[
+      para(run("Logical start"),'<w:bidi/><w:ind w:start="1440"/>'),
+      para(run("Physical start"),'<w:bidi/><w:ind w:right="1440"/>'),
+      para(run("Legacy inset"),'<w:bidi/><w:ind w:left="1440"/>'),
+      para(run("With trailing inset"),'<w:bidi/><w:ind w:right="1440" w:left="720"/>'),
+      para(run("Explicit zero start"),'<w:bidi/><w:ind w:right="0" w:left="720"/>'),
+    ].join("");
+    const result=await importDocx(stagingOwner().owner,docx({body}));
+    const rtl=(text:string,withIndent=true)=>el("paragraph",{"block-direction":2,...(withIndent?{"block-indent":2}:{})},[t(text)]);
+    const expected=doc(rtl("Logical start"),rtl("Physical start"),rtl("Legacy inset"),rtl("With trailing inset"),rtl("Explicit zero start",false));
+    expect(semantic(rootOf(result)).children).toEqual(semantic(nativeRoot(expected)).children);
+    expect(result.losses).toEqual([{code:"unsupported-style",count:2,effect:"loss"}]);
   });
   it("reports an out-of-range line height without dropping text or valid layout",async()=>{
     const result=await importDocx(stagingOwner().owner,docx({

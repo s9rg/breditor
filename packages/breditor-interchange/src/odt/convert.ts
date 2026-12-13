@@ -216,7 +216,7 @@ export class OdtWriter {
       else if(dir===3){props+=' style:writing-mode="page"';this.losses.add("style-approximation");}
       else if(dir!==undefined)this.losses.add("unsupported-attribute");
       const level=indent===undefined?0:intIn(indent,0,12)?indent:(this.losses.add("unsupported-attribute"),0);
-      if(level||ctx.quote)props+=` fo:margin-left="${inches(0.5*(level+ctx.quote))}"`;
+      if(level||ctx.quote)props+=` fo:margin-${dir===2?"right":"left"}="${inches(0.5*(level+ctx.quote))}"`;
       if(height!==undefined){if(intIn(height,100,300))props+=` fo:line-height="${height}%"`;else this.losses.add("unsupported-attribute");}
     }else if(ctx.quote)props+=` fo:margin-left="${inches(0.5*ctx.quote)}"`;
     if(options.breakBefore)props+=' fo:break-before="page"';
