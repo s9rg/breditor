@@ -47,6 +47,8 @@ impl AnchoredSelection {
 }
 
 /// Serialize an optional anchored selection in its recorded (downgraded) form.
+/// `serialize_with` passes the field by reference, so the `&Option` shape is fixed.
+#[allow(clippy::ref_option)]
 pub(in crate::rich_replica) fn serialize_recorded<S: Serializer>(
     value: &Option<AnchoredSelection>,
     serializer: S,

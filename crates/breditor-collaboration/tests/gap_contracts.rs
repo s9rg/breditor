@@ -154,7 +154,7 @@ fn span(from: (&str, u32), to: (&str, u32)) -> Value {
     let p = |(block, offset): (&str, u32)| json!({"block":block,"offset":offset.to_string(),"affinity":"after"});
     json!({"kind":"text","anchor":p(from),"focus":p(to)})
 }
-fn drop_at_end(owner: &mut RichReplica, source: Value, effect: &str, n: u32) -> Result<bool> {
+fn drop_at_end(owner: &mut RichReplica, source: &Value, effect: &str, n: u32) -> Result<bool> {
     let input = json!({"source":source,"parent":{"kind":"document"},"before":null,"effect":effect,"prefix":format!("drag-{n}")}).to_string();
     Ok(owner.drop_text_at_gap_json_guarded(&owner.observe()?, &input)?)
 }
@@ -163,7 +163,7 @@ fn drop_at_end(owner: &mut RichReplica, source: Value, effect: &str, n: u32) -> 
 fn a_range_dropped_onto_a_gap_keeps_its_formats_in_one_undo_step() -> Result {
     let (mut a, mut b) = drop_room()?;
     let original = a.document_json().to_owned();
-    assert!(drop_at_end(&mut a, span(("a", 1), ("a", 3)), "move", 1)?);
+    assert!(drop_at_end(&mut a, &span(("a", 1), ("a", 3)), "move", 1)?);
     let after = children(&a)?;
     assert_eq!(after.len(), 4);
     assert_eq!(after[0]["children"], json!([{"kind":"text","text":"a","formats":[]}]));
@@ -190,7 +190,7 @@ fn a_multi_block_drop_onto_a_gap_and_a_concurrent_peer_edit_converge() -> Result
     // Writer B types at the end of `b` while writer A moves `bc` / `de` onto the gap.
     b.set_selection(Some(&caret("b", 3)))?;
     b.insert_plain_text_guarded(&b.observe()?, "!")?;
-    assert!(drop_at_end(&mut a, span(("a", 1), ("b", 2)), "move", 2)?);
+    assert!(drop_at_end(&mut a, &span(("a", 1), ("b", 2)), "move", 2)?);
     let x = a.update_frame()?;
     let y = b.update_frame()?;
     a.receive_frame(&y)?;
@@ -215,7 +215,7 @@ fn a_drop_onto_a_non_gap_or_from_a_collapsed_range_publishes_nothing() -> Result
     let original = a.document_json().to_owned();
     let before_b = json!({"source":span(("a", 0), ("a", 1)),"parent":{"kind":"document"},"before":"b","effect":"move","prefix":"drag-3"}).to_string();
     assert!(a.drop_text_at_gap_json_guarded(&a.observe()?, &before_b).is_err());
-    assert!(drop_at_end(&mut a, span(("a", 1), ("a", 1)), "move", 4).is_err());
+    assert!(drop_at_end(&mut a, &span(("a", 1), ("a", 1)), "move", 4).is_err());
     assert_eq!(a.document_json(), original);
     assert_eq!(a.undo_count(), 0);
     Ok(())

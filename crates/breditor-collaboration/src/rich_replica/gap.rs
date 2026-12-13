@@ -94,7 +94,7 @@ impl RichReplica {
     pub(super) fn paste_runs_at_gap(
         &mut self,
         paragraph: &str,
-        runs: Vec<serde_json::Value>,
+        runs: &[serde_json::Value],
     ) -> Result<bool, Error> {
         let units = runs
             .iter()

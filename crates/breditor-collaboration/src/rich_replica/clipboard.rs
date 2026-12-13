@@ -105,7 +105,6 @@ impl RichReplica {
                 )?;
                 let runs = raw["root"]["children"][0]["children"]
                     .as_array()
-                    .cloned()
                     .ok_or(Error::Contract("clipboard inline runs"))?;
                 self.paste_runs_at_gap(&paragraph, runs)
             }
