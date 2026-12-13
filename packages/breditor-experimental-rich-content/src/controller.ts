@@ -64,6 +64,7 @@ import type {RichDocumentSourceHost} from "./source_view_types.js";
 import type {FormatLiteral} from "./commands.js";
 import {admitStandardInlineClipboard,applyStandardInlineValuePolicyToCommand,standardInlineCarriedValues,standardInlineValueCommandMaxDepth,type StandardInlineValueCarried,type StandardInlineValueSelection,createStandardInlineValuePolicyV1,standardInlineValueKey,type StandardInlineValueNotice,type StandardInlineValuePolicyV1} from "./standard_inline_value_policy.js";
 import {revealCaretAfterInput} from "./fullscreen_scroll.js";
+import {inWhiteboardEditor,LocalWhiteboardEditors,whiteboardEditorStyles} from "./whiteboard_editors.js";
 
 export interface RichEditorOptions<P extends RichSelectionPolicy="original"> extends RenderOptions {
  core:RichCoreEditor<P>;
@@ -165,6 +166,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  readonly status:HTMLParagraphElement;
  #root:HTMLElement;#options:RichEditorOptions<P>;#bookmarks=false;#ui:RichUiLocale;#model:RichModel<P>;#abort=new AbortController();#queue:Work[]=[];#busy=false;#disposed=false;#composition:Composition|undefined;
  readonly #plainText:PlainTextRender;
+ readonly #whiteboards:LocalWhiteboardEditors|undefined;
  #namespace:string;#footnotes=false;#htmlComments=false;#notes=false;#footnoteNotice:string|undefined;#counter=0n;#logicalSelection=false;#vertical:{plan:AtomArrowPlan;revision:string;timer:number}|undefined;#controls:LocalControl<P>[]=[];
  readonly #borrowed=new Set<LocalControl<P>>();
  readonly #selectionPolicy:P;readonly #document:RichDocumentCoreEditor|undefined;
@@ -210,13 +212,16 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   if(options.toolbarContainer!==undefined)checkRichToolbarContainer(options.toolbarContainer,root);
   const document=root.ownerDocument;this.surface=document.createElement("div");this.surface.className="breditor-rich-surface";this.surface.contentEditable="true";this.surface.setAttribute("role","textbox");this.surface.setAttribute("aria-multiline","true");this.surface.setAttribute("aria-label",options.label??ui.text("richEditorLabel"));
   this.#plainText=new PlainTextRender(this.surface);
+  this.#whiteboards=options.core.supportsWhiteboards?.()===true?
+   new LocalWhiteboardEditors(document,crypto.randomUUID().slice(0,8),()=>this.#allocate("whiteboard-object"),
+    command=>{this.execute(command,false);},error=>this.#report(error)):undefined;
   this.toolbar=document.createElement("div");this.toolbar.className="breditor-rich-toolbar";this.toolbar.setAttribute("role","toolbar");this.toolbar.setAttribute("aria-label",ui.text("richToolbarLabel"));ui.applyChrome(this.toolbar);
   // A host that supplies no controls gets no toolbar: an empty labelled toolbar is announced but has nothing to reach.
   if(admitted.length===0){this.toolbar.removeAttribute("role");this.toolbar.removeAttribute("aria-label");this.toolbar.hidden=true;}
   this.status=document.createElement("p");this.status.className="breditor-rich-status";this.status.setAttribute("role","status");ui.applyChrome(this.status);
   this.#markdownPaste=new MarkdownPasteSession(markdownPaste,{ui,anchor:this.status,notice:options.markdownPasteNotice===true,onEvent:event=>this.#options.onMarkdownPaste?.(event),report:error=>this.#report(error),signal:this.#abort.signal});
   this.#placeholder=placeholder?new RichPlaceholderPresentation(this.surface,placeholder.label):undefined;
-  const style=createRichStyleElement(document,styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richTableOfContentsStyles+richHtmlCommentStyles+richGeneralHtmlStyles+richNoteStyles+richEmbedStyles+richCustomBlockStyles+richBookmarkStyles+richLegalListStyles+richTablePresentationStyles+richImageLayoutStylesFor(options.imageLayoutBreakpoint)+richImageReferenceStyles+richLayoutTableStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();
+  const style=createRichStyleElement(document,styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richTableOfContentsStyles+richHtmlCommentStyles+richGeneralHtmlStyles+richNoteStyles+richEmbedStyles+richCustomBlockStyles+(this.#whiteboards?whiteboardEditorStyles:"")+richBookmarkStyles+richLegalListStyles+richTablePresentationStyles+richImageLayoutStylesFor(options.imageLayoutBreakpoint)+richImageReferenceStyles+richLayoutTableStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();
   if(options.typeAround===true&&isStructuralRichLanguage(options.core.richLanguageVersion?.())&&options.core.supportsFlowNavigation?.()===true)this.#typeAround=mountRichTypeAround({surface:this.surface,ui,model:()=>this.#disposed?null:this.#model,writable:()=>!this.#disposed&&!this.#busy&&!this.#composition&&this.#model.view.readOnly!==true,insert:(block,side)=>this.#insertAround(block,side)});this.#markdownPaste.mount();
   if(options.gapCursor===true&&isStructuralRichLanguage(options.core.richLanguageVersion?.())&&options.core.supportsGapCursor?.()===true){
    this.#gap=mountRichGapCursor(this.surface);
@@ -367,7 +372,12 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  #render(previous?:RichModel<P>):void {
   if(previous&&this.#plainText.update(previous,this.#model))return;
   const options=this.#renderOptions();
-  render(this.surface,this.#model,options);
+  if(this.#whiteboards&&this.#model.view.readOnly!==true){
+   this.#whiteboards.render(board=>render(this.surface,this.#model,options,board));
+  }else{
+   this.#whiteboards?.clear();
+   render(this.surface,this.#model,options);
+  }
   this.#plainText.observe(this.#model,options);
  }
  #reconcile():void {if(this.#disposed||this.#composition)return;this.#model=this.#read();this.#logicalSelection=this.#logical();this.#render();restoreDocumentNative(this.surface,this.#model.view.selection,this.#model);this.#refreshControls();}
@@ -376,7 +386,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   // Rendering while a host control owns focus can leave a collapsed browser
   // range in this surface. It is not an intentional editor selection change.
   const active=this.surface.ownerDocument.activeElement;
-  if(active!==this.surface&&(!active||!this.surface.contains(active)))return;
+  if(inWhiteboardEditor(active)||active!==this.surface&&(!active||!this.surface.contains(active)))return;
   if(this.#document&&nativeSelectsDocument(this.surface)){this.#executeIntent({kind:"selectDocument"},false);return;}
   const selection=readNative(this.surface,this.#model,this.#general?"general-v1":"original");
   if(selection&&!sameSelection(selection,this.#model.view.selection))this.execute({kind:"setSelection",selection},false);
@@ -506,7 +516,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    const work=this.#queue.shift()!;
    let published=false,display=true,inputRuleOutcome:RichInputRuleOutcome|undefined;
    try {
-    const active=this.surface.ownerDocument.activeElement,ownedFocus=active===this.surface||!!active&&this.surface.contains(active);
+    const active=this.surface.ownerDocument.activeElement;
+    const ownedFocus=active===this.surface||!!active&&this.surface.contains(active)&&!inWhiteboardEditor(active);
     let outcome:RichCommandOutcome;const before=this.#model;
     if(work.inputRule){inputRuleOutcome=publishMarkdownInput(this.#options.core,work.inputRule,work.revision);outcome=inputRuleOutcome==="unchanged"?"unchanged":"content";}
     else if(work.paragraph){inputRuleOutcome=this.#options.core.insertParagraphWithAutolink!(work.paragraph,work.revision);outcome=inputRuleOutcome==="unchanged"?"unchanged":"content";}
@@ -1079,7 +1090,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   });
  }
  /** Unmount the surface and release its transferred exclusive core owner. */
- dispose():void {if(this.#disposed)return;this.#disposed=true;this.#typeAround?.dispose();this.#gap?.dispose();if(this.#vertical)this.surface.ownerDocument.defaultView?.clearTimeout(this.#vertical.timer);this.#vertical=undefined;this.#placeholder?.dispose();this.#abort.abort();this.#cancelQueue(Error("The rich DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();this.#plainText.reset();releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorRich"];this.#options.core.dispose();}
+ dispose():void {if(this.#disposed)return;this.#disposed=true;this.#typeAround?.dispose();this.#gap?.dispose();this.#whiteboards?.clear();if(this.#vertical)this.surface.ownerDocument.defaultView?.clearTimeout(this.#vertical.timer);this.#vertical=undefined;this.#placeholder?.dispose();this.#abort.abort();this.#cancelQueue(Error("The rich DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();this.#plainText.reset();releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorRich"];this.#options.core.dispose();}
 }
 export function mountRichEditor(root:HTMLElement,options:RichEditorOptions):RichDomEditor{return new RichDomEditor(root,options);}
 /** Opt-in extended coordinator; ordinary mounts and original execute/selection DTOs stay closed. */

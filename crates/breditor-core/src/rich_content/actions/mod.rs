@@ -103,6 +103,7 @@ mod unwrap_details;
 mod unwrap_html_block;
 mod unwrap_list;
 mod unwrap_task_list;
+mod whiteboard;
 mod wrap_blockquote;
 mod wrap_details;
 mod wrap_html_block;
@@ -187,6 +188,10 @@ pub use unwrap_details::UnwrapDetails;
 pub use unwrap_html_block::UnwrapHtmlBlock;
 pub use unwrap_list::UnwrapList;
 pub use unwrap_task_list::UnwrapTaskList;
+pub(crate) use whiteboard::empty_whiteboard;
+pub use whiteboard::{
+    EditWhiteboard, RichWhiteboardChange, RichWhiteboardNewObject, RichWhiteboardObjectPatch,
+};
 pub use wrap_blockquote::WrapBlockquote;
 pub use wrap_details::WrapDetails;
 pub use wrap_html_block::WrapHtmlBlock;
@@ -241,6 +246,8 @@ pub enum RichAction {
     SetTemplateSlot(SetTemplateSlot),
     /// Replace an existing V6 embed's stored fields.
     SetEmbed(SetEmbed),
+    /// Edit one whiteboard without changing the board or existing objects' identities.
+    EditWhiteboard(EditWhiteboard),
     /// Replace one custom block's value (V6 slice 15).
     SetCustomBlock(SetCustomBlock),
     /// Set explicit task completion without changing its retained rich body.
@@ -427,6 +434,7 @@ impl RichAction {
             Self::UnwrapTemplateSlot(action) => action.apply(context, document),
             Self::SetTemplateSlot(action) => action.apply(context, document),
             Self::SetEmbed(action) => action.apply(context, document),
+            Self::EditWhiteboard(action) => action.apply(context, document),
             Self::SetCustomBlock(action) => action.apply(context, document),
             Self::SetTaskChecked(action) => action.apply(context, document),
             Self::WrapBlockquote(action) => action.apply(context, document),
@@ -598,6 +606,9 @@ pub enum RichActionError {
     /// V6 embed failure.
     #[error(transparent)]
     Embed(#[from] super::RichEmbedError),
+    /// V6 whiteboard refusal.
+    #[error(transparent)]
+    Whiteboard(#[from] super::RichWhiteboardError),
     /// Typed V4 mention profile, target or value admission failed.
     #[error(transparent)]
     Mention(#[from] super::RichMentionError),

@@ -8,13 +8,9 @@ use super::{
     RichLocalOutcome, RichLocalSession, RichLocalSessionError, RichLocalSnapshot,
     RichSelectionUpdate,
 };
-use crate::{
-    document::TextFragment,
-    rich_content::{
-        BlockId, FlowMove, RichBlockDraft, RichEmbedError, RichEmbedFields, RichFlowPosition,
-        RichSelectionKind,
-        actions::{InsertBlocks, ReplaceBlocks, RichAction, RichActionError, SetEmbed},
-    },
+use crate::rich_content::{
+    BlockId, RichBlockDraft, RichEmbedError, RichEmbedFields, RichFlowPosition,
+    actions::{InsertBlocks, RichAction, RichActionError, SetEmbed},
 };
 
 impl RichLocalSession {
@@ -78,47 +74,7 @@ impl RichLocalSession {
         if !document.is_embed(block) {
             return Err(RichActionError::from(RichEmbedError::Target).into());
         }
-        if matches!(
-            self.state.selection.as_ref().map(crate::rich_content::RichSelection::kind),
-            Some(RichSelectionKind::Node(selected)) if selected == block
-        ) {
-            return self.delete_atom(snapshot, paragraph, FlowMove::After);
-        }
-        let path =
-            document.block_path(block).ok_or(RichActionError::from(RichEmbedError::Target))?;
-        let sole = path
-            .parent()
-            .and_then(|parent| document.document().node_at(&parent).ok())
-            .and_then(|parent| {
-                // The V6 document title is not a flow block: a block beside only the title is
-                // still the sole body block and needs the floor paragraph.
-                parent.as_element().map(|parent| {
-                    parent
-                        .children()
-                        .iter()
-                        .filter(|child| {
-                            child.as_element().is_none_or(|child| {
-                                child.kind().as_str() != "breditor/document-title"
-                            })
-                        })
-                        .count()
-                        == 1
-                })
-            })
-            .unwrap_or(false);
-        let replacement = if sole {
-            if document.block_path(paragraph).is_some() {
-                return Err(RichLocalSessionError::AtomIdentityReuse);
-            }
-            vec![
-                RichBlockDraft::paragraph(paragraph, &TextFragment::empty())
-                    .map_err(RichActionError::from)?,
-            ]
-        } else {
-            vec![]
-        };
-        let action = ReplaceBlocks::capture(document, block, block, replacement)?;
-        self.dispatch(snapshot, &[RichAction::ReplaceBlocks(action)], RichSelectionUpdate::Map)
+        self.delete_flow_atom(snapshot, block, paragraph)
     }
 
     fn require_embeds(&self) -> Result<(), RichLocalSessionError> {

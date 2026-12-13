@@ -1524,21 +1524,23 @@ Approved by the coordinator on 2026-12-11 under the owner's V6 decision (no
 scope cutting). It covers widgets-and-embeds / `whiteboards`: a board with
 sticky notes, shapes, text, arrows and pen strokes that are moved and
 edited, panned and zoomed, undone and redone, reopened, and exported.
-Built by the ui-sdk session in two PRs after this design:
+Implementation:
 
 - **21A** — the value law in Rust and TypeScript, local V6 grammar
   admission, the capability, the SVG/HTML/Markdown
   exporters with `v6-whiteboard` goldens, static rendering, and a read-only
-  board figure in the live editor (node-selectable, deletable as a block).
-  There is no way to create or edit a board yet: the Whiteboard control
-  stays empty because no native owner reports `supportsWhiteboards()`.
-- **21B** — HTML import into native editors (`supportsWhiteboards()`),
-  shared rooms admitting boards, the native commands (Rust actions, local
-  session, Wasm), the
-  editing view and toolbar control, paste and duplicate with identity
-  refresh, the shared registers with convergence tests, DOCX/ODT/EPUB
-  through the native owner, and the local and shared Playwright catalog
-  scenario with axe.
+  board figure (node-selectable, deletable as a block).
+- **21B local** — the V6 Wasm owner reports `supportsWhiteboards()` when
+  native editing is available. The Whiteboard toolbar control and drawing
+  surface dispatch guarded Rust commands. Pan, zoom and object selection
+  stay in the browser. Native HTML import and clipboard paste refresh block
+  and object identities and remap arrow attachments. Browser cases cover
+  creating and editing boards, exact Undo/Redo and reopen, read-only
+  rendering, attachment repair, paste and the drawing surface's accessible
+  controls.
+- **21B remaining** — shared room authoring, object registers and
+  convergence, shared browser qualification, and installed native
+  DOCX/ODT/EPUB qualification.
 
 - **Stored form.** A new block, `breditor/whiteboard`, at root and in
   container flows (not in table cells, list items or other boards). Its
@@ -1619,8 +1621,9 @@ Built by the ui-sdk session in two PRs after this design:
   - `deleteWhiteboardObjects(block, ids)`: arrows attached to a deleted
     object stay. Their endpoint keeps its cached point and drops `object`
     and `anchor` in the same command, so Undo restores the attachment.
-  - Object text uses the ordinary text commands inside the object, as a
-    caption does.
+  - The local board's text editor commits `setWhiteboardObjectText` as one
+    plain-text edit. Shared object text uses the same per-character
+    convergence as captions.
   - Stacking: `bringForward`, `sendBackward`, `bringToFront` and
     `sendToBack` are `updateWhiteboardObjects` with new `z` keys chosen
     between neighbours. When the key needed would pass 32 characters, the

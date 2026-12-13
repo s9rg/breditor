@@ -534,6 +534,7 @@ class RichCoreEditor {
   supportsBookmarks(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.bookmarkVersion==="function"&&raw.bookmarkVersion()==="1";}
   bookmarkIndex(){this.#live();if(!this.supportsBookmarks()||typeof this.#observation.bookmarkIndexJson!=="function")throw new RichCommandError("breditor_rich.bookmark_unavailable","Use an explicitly selected matching rich V4 owner");return JSON.parse(read(this.#observation.bookmarkIndexJson()));}
   supportsEmbeds(){const raw=this.#live();return this.#language===6&&typeof raw.embedVersion==="function"&&raw.embedVersion()==="1";}
+  supportsWhiteboards(){const raw=this.#live();return this.#language===6&&raw.whiteboardVersion?.()==="1";}
   supportsCustomBlocks(){const raw=this.#live();return this.#language===6&&typeof raw.customBlockVersion==="function"&&raw.customBlockVersion()==="1";}
   setCustomBlockRegistry(registryJson){this.#live();if(!this.supportsCustomBlocks())throw new RichCommandError("breditor_rich.custom_block_profile","Use an explicitly selected rich V6 owner");
    if(registryJson!==null&&typeof registryJson!=="string")throw new TypeError("registryJson must be a string or null");

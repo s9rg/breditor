@@ -187,7 +187,7 @@ function refreshTableScroll(viewport:HTMLElement,controls:HTMLElement):void {
   button.setAttribute("aria-disabled",String(Math.abs(viewport.scrollLeft-edge)<1));
  }
 }
-export function render(surface:HTMLElement,value:RichPresentationModel,options:RenderOptions):void {
+export function render(surface:HTMLElement,value:RichPresentationModel,options:RenderOptions,whiteboard?:(node:ElementNode)=>HTMLElement):void {
  requireRenderOptions(value,options);
  const document=surface.ownerDocument;
  const tableScroll=new Map<string,{offset:number;focus:string|undefined}>();
@@ -324,8 +324,7 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
    if(prior){priorEmbeds.delete(signature);return prior;}
    const element=createCustomBlockElement(document,node,options.embeds?.customBlocks,labels);embedSignatures.set(element,signature);return element;
   }
-  // V6 whiteboard (slice 21): a non-editable, node-selectable figure with the board's drawing and title.
-  if(node.type===richWhiteboardKind)return createWhiteboardFigure(document,node);
+  if(node.type===richWhiteboardKind)return whiteboard?.(node)??createWhiteboardFigure(document,node);
   if(node.type==="breditor/horizontal-rule"){
    const rule=document.createElement("hr");rule.contentEditable="false";rule.dataset["richBlock"]=id(node);rule.dataset["selectNode"]=id(node);return rule;
   }

@@ -2,7 +2,7 @@
 
 use super::{RichClipboardError, RichClipboardFragment};
 use crate::{
-    document::{ElementNode, NodeRef, PropertyValue},
+    document::{ElementNode, NodeRef, PropertyObject, PropertyValue},
     rich_content::{
         AssetGeneration, BlockId, CausalStamp, CellBounds, CellId, ColumnId, MergeId,
         RichTableLimits, RowId, TableId, TableShape, actions::rewrite_properties::with_properties,
@@ -10,6 +10,7 @@ use crate::{
     },
     state::EditorContext,
 };
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Identity domain requested during a clipboard paste; assets themselves are not copied IDs.
@@ -241,6 +242,9 @@ impl Rekeyer<'_> {
         if element.kind().as_str() == "breditor/table" {
             return self.table(node, block);
         }
+        if element.kind().as_str() == "breditor/whiteboard" {
+            return self.whiteboard(element, &block);
+        }
         // A pasted block never carries a bookmark: names are document-unique anchors,
         // like identities, so copied content gets none (cut content loses its anchor).
         let mut changes = vec![
@@ -281,6 +285,68 @@ impl Rekeyer<'_> {
         );
         Ok(with_properties(&node, changes)?)
     }
+    fn whiteboard(
+        &mut self,
+        board: &ElementNode,
+        block: &str,
+    ) -> Result<NodeRef, RichClipboardError> {
+        let children = board
+            .children()
+            .iter()
+            .map(|child| {
+                let object = child.as_element().ok_or(RichClipboardError::Invariant)?;
+                Ok((child, object, string(object, "object-id")?))
+            })
+            .collect::<Result<Vec<_>, RichClipboardError>>()?;
+        let mut reserved: BTreeSet<_> =
+            children.iter().map(|(_, _, id)| (*id).to_owned()).collect();
+        let mut identities = BTreeMap::new();
+        for (_, _, source) in &children {
+            let block = self.fresh(RichClipboardIdentityKind::Block)?;
+            // Block IDs may contain punctuation and exceed the board-local token limit.
+            let digest = Sha256::digest(block.as_bytes());
+            let prefix = digest[..16].try_into().map_err(|_| RichClipboardError::Invariant)?;
+            let id = format!("{:032x}", u128::from_be_bytes(prefix));
+            if !reserved.insert(id.clone()) {
+                return Err(RichClipboardError::Allocation);
+            }
+            identities.insert(*source, (block, id));
+        }
+        let mut objects = Vec::with_capacity(children.len());
+        for (child, object, source) in children {
+            let (block, id) = &identities[source];
+            let mut changes = vec![
+                ("block-id", Some(PropertyValue::from_string(block))),
+                ("object-id", Some(PropertyValue::from_string(id))),
+            ];
+            for field in ["arrow-start", "arrow-end"] {
+                let Some(endpoint) =
+                    ast_properties::property(object, field).and_then(PropertyValue::as_object)
+                else {
+                    continue;
+                };
+                let Some(target) = endpoint.get("object").and_then(PropertyValue::as_string) else {
+                    continue;
+                };
+                let (_, replacement) =
+                    identities.get(target).ok_or(RichClipboardError::Invariant)?;
+                let mut properties: BTreeMap<_, _> = endpoint
+                    .iter()
+                    .map(|(field, value)| (field.to_owned(), value.clone()))
+                    .collect();
+                properties.insert("object".to_owned(), PropertyValue::from_string(replacement));
+                let value = PropertyObject::try_from_map(properties)
+                    .map_err(|_| RichClipboardError::Invariant)?;
+                changes.push((field, Some(PropertyValue::object(value))));
+            }
+            objects.push(with_properties(child, changes)?);
+        }
+        let node = NodeRef::element(
+            board.try_with_children(objects).map_err(|_| RichClipboardError::Invariant)?,
+        );
+        Ok(with_properties(&node, [("block-id", Some(PropertyValue::from_string(block)))])?)
+    }
+
     fn table(&mut self, node: &NodeRef, block: String) -> Result<NodeRef, RichClipboardError> {
         use RichClipboardIdentityKind as K;
         let element = node.as_element().ok_or(RichClipboardError::Invariant)?;

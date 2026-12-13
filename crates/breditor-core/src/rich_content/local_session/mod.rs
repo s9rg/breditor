@@ -85,6 +85,7 @@ pub(crate) mod typing_history;
 pub(crate) mod typing_state;
 mod undo;
 mod validate_observation;
+mod whiteboard;
 
 pub use command_group::{RICH_COMMAND_GROUP_MAX_STEPS, RichCommandGroupError};
 pub use drop_general_text::RichGeneralTextDropPlan;

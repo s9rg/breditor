@@ -6222,6 +6222,13 @@ type RichCommand = {
         ids: readonly string[];
     };
 } | {
+    kind: "setWhiteboardObjectText";
+    data: {
+        block: string;
+        object: string;
+        text: string;
+    };
+} | {
     kind: "insertCustomBlock";
     data: {
         position: FlowPosition;

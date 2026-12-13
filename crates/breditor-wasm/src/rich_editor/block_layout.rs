@@ -136,6 +136,12 @@ impl BreditorRichEditor {
     pub fn embed_version(&self) -> String {
         if self.inner.context().schema().supports_rich_embeds() { "1" } else { "0" }.into()
     }
+    /// String1 enables native V6 whiteboard authoring; String0 means unsupported.
+    #[must_use]
+    #[wasm_bindgen(js_name=whiteboardVersion)]
+    pub fn whiteboard_version(&self) -> String {
+        if self.inner.context().schema().supports_rich_whiteboards() { "1" } else { "0" }.into()
+    }
     /// String1 selects the rich V6 custom blocks (`insertCustomBlock`, `setCustomBlock`,
     /// `deleteCustomBlock`, `setCustomBlockRegistry`; slice 15); String0 means unsupported.
     #[must_use]

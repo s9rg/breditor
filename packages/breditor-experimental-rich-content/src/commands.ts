@@ -134,6 +134,7 @@ export type RichCommand =
  |{kind:"addWhiteboardObjects";data:{block:string;objects:readonly {readonly id:string;readonly kind:string;readonly fields:Readonly<Record<string,unknown>>;readonly text?:string}[]}}
  |{kind:"updateWhiteboardObjects";data:{block:string;patches:readonly {readonly object:string;readonly fields:Readonly<Record<string,unknown>>}[]}}
  |{kind:"deleteWhiteboardObjects";data:{block:string;ids:readonly string[]}}
+ |{kind:"setWhiteboardObjectText";data:{block:string;object:string;text:string}}
  |{kind:"insertCustomBlock";data:{position:FlowPosition;block:string;kind:string;attributes:Readonly<Record<string,unknown>>;fallback?:string}}
  |{kind:"setCustomBlock";data:{block:string;attributes:Readonly<Record<string,unknown>>;fallback?:string}}
  |{kind:"deleteCustomBlock";data:{block:string;paragraph:string}}

@@ -179,6 +179,15 @@ fn candidate_v4(
         CommandTag::InsertEmbed => super::embed::insert(owner, observation, input),
         CommandTag::SetEmbed => super::embed::set(owner, observation, input),
         CommandTag::DeleteEmbed => super::embed::delete(owner, observation, input),
+        CommandTag::InsertWhiteboard => super::whiteboard::insert(owner, observation, input),
+        CommandTag::DeleteWhiteboard => super::whiteboard::delete(owner, observation, input),
+        CommandTag::SetWhiteboard
+        | CommandTag::AddWhiteboardObjects
+        | CommandTag::UpdateWhiteboardObjects
+        | CommandTag::DeleteWhiteboardObjects
+        | CommandTag::SetWhiteboardObjectText => {
+            super::whiteboard::edit(tag, owner, observation, input)
+        }
         CommandTag::InsertCustomBlock => super::custom_block::insert(owner, observation, input),
         CommandTag::SetCustomBlock => super::custom_block::set(owner, observation, input),
         CommandTag::DeleteCustomBlock => super::custom_block::delete(owner, observation, input),

@@ -116,6 +116,7 @@ mod undo;
 mod unwrap_blockquote;
 mod unwrap_list;
 mod unwrap_task_list;
+mod whiteboard;
 mod wrap_blockquote;
 mod wrap_list;
 mod wrap_task_list;
@@ -246,6 +247,13 @@ enum CommandTag {
     InsertEmbed,
     SetEmbed,
     DeleteEmbed,
+    InsertWhiteboard,
+    SetWhiteboard,
+    DeleteWhiteboard,
+    AddWhiteboardObjects,
+    UpdateWhiteboardObjects,
+    DeleteWhiteboardObjects,
+    SetWhiteboardObjectText,
     InsertCustomBlock,
     SetCustomBlock,
     DeleteCustomBlock,

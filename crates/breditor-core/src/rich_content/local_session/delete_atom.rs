@@ -13,6 +13,53 @@ use crate::{
     },
 };
 impl RichLocalSession {
+    /// Delete an already checked flow atom by identity, even when it is not selected.
+    pub(super) fn delete_flow_atom(
+        &mut self,
+        snapshot: &RichLocalSnapshot,
+        block: &BlockId,
+        paragraph: &BlockId,
+    ) -> Result<RichLocalOutcome, RichLocalSessionError> {
+        if matches!(
+            self.state.selection.as_ref().map(crate::rich_content::RichSelection::kind),
+            Some(RichSelectionKind::Node(selected)) if selected == block
+        ) {
+            return self.delete_atom(snapshot, paragraph, FlowMove::After);
+        }
+        let document = &self.state.document;
+        let path = document.block_path(block).ok_or(RichActionError::MissingTarget)?;
+        let sole = path
+            .parent()
+            .and_then(|parent| document.document().node_at(&parent).ok())
+            .and_then(crate::document::NodeRef::as_element)
+            .is_some_and(|parent| {
+                // A document title never replaces the required editable flow.
+                parent
+                    .children()
+                    .iter()
+                    .filter(|child| {
+                        child
+                            .as_element()
+                            .is_none_or(|child| child.kind().as_str() != "breditor/document-title")
+                    })
+                    .count()
+                    == 1
+            });
+        let replacement = if sole {
+            if document.block_path(paragraph).is_some() {
+                return Err(RichLocalSessionError::AtomIdentityReuse);
+            }
+            vec![
+                RichBlockDraft::paragraph(paragraph, &TextFragment::empty())
+                    .map_err(RichActionError::from)?,
+            ]
+        } else {
+            vec![]
+        };
+        let action = ReplaceBlocks::capture(document, block, block, replacement)?;
+        self.dispatch(snapshot, &[RichAction::ReplaceBlocks(action)], RichSelectionUpdate::Map)
+    }
+
     /// Remove a selected whole image/table/rule and recover to an adjacent native stop.
     ///
     /// If its flow would be empty or has no visible stop, `paragraph` supplies a

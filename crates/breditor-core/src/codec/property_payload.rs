@@ -61,7 +61,7 @@ pub(crate) fn encode_property_map_record(properties: &PropertyMap) -> PropertyMa
     )
 }
 
-fn decode_property_value_record(
+pub(crate) fn decode_property_value_record(
     record: PropertyValueRecord,
 ) -> Result<PropertyValue, PropertyPayloadError> {
     match record {
