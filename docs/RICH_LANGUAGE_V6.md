@@ -1490,13 +1490,15 @@ sticky notes, shapes, text, arrows and pen strokes that are moved and
 edited, panned and zoomed, undone and redone, reopened, and exported.
 Built by the ui-sdk session in two PRs after this design:
 
-- **21A** — the value law in Rust and TypeScript, V6 grammar admission
-  (local, shared and import), the capability, the SVG/HTML/Markdown
+- **21A** — the value law in Rust and TypeScript, local V6 grammar
+  admission, the capability, the SVG/HTML/Markdown
   exporters with `v6-whiteboard` goldens, static rendering, and a read-only
   board figure in the live editor (node-selectable, deletable as a block).
   There is no way to create or edit a board yet: the Whiteboard control
   stays empty because no native owner reports `supportsWhiteboards()`.
-- **21B** — the native commands (Rust actions, local session, Wasm), the
+- **21B** — HTML import into native editors (`supportsWhiteboards()`),
+  shared rooms admitting boards, the native commands (Rust actions, local
+  session, Wasm), the
   editing view and toolbar control, paste and duplicate with identity
   refresh, the shared registers with convergence tests, DOCX/ODT/EPUB
   through the native owner, and the local and shared Playwright catalog

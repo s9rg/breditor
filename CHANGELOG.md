@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich V6 whiteboards, first part (slice 21A): a `breditor/whiteboard` block of
+  sticky notes, shapes, text, arrows and pen strokes is admitted in local V6
+  editors under one value law (V5 refuses it), shown read-only as a selectable
+  figure, and exported as a deterministic SVG figure in HTML, the same in
+  TypeScript and Rust. Creating and editing boards, HTML import into native
+  editors and shared editing come with slice 21B.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md)
 - More keyboard and clipboard behaviour around atoms:
   - In a block that mixes left-to-right and right-to-left text, Left/Right next
     to an image, rule, page break or table now let the browser's visual move run

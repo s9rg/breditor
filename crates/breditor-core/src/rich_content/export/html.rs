@@ -920,8 +920,6 @@ impl<'a> HtmlWriter<'a> {
         images(asset, generation)
             .filter(|url| crate::rich_content::RichLinkPolicy::SafeLinkV1.admits_new(url))
     }
-    /// One custom block (V6 slice 15): kind, revision and canonical attributes as data
-    /// attributes, the fallback as pre-wrapped text, byte-identical to TypeScript.
     /// `#whiteboard`: the board's SVG export (with round-trip object data) and its title as the
     /// caption; clipped text reports `whiteboard-text-wrap`.
     fn whiteboard(&mut self, node: &Element) -> Outcome<String> {
@@ -941,6 +939,8 @@ impl<'a> HtmlWriter<'a> {
         ))
     }
 
+    /// One custom block (V6 slice 15): kind, revision and canonical attributes as data
+    /// attributes, the fallback as pre-wrapped text, byte-identical to TypeScript.
     fn custom_block(node: &Element) -> Outcome<String> {
         let string = |name: &str| node.property(name).and_then(Value::as_str);
         let (Some(kind), Some(revision), Some(attributes)) = (
