@@ -1,4 +1,5 @@
 import {test,expect} from "@playwright/test";
+import {chromiumCdpTag} from "../../scripts/browser-spec-scope.mjs";
 import {mountAtoms,errors} from "./atom-caret-support.mjs";
 // Simulated OS input on a selected atom (owner decision 2026-12-12: simulated input in Chromium, Firefox and WebKit
 // on macOS qualifies; real dictation, mobile keyboards and Windows IME are a release-candidate check in
@@ -54,8 +55,7 @@ for(const atom of ["rule","image"]){
   await undoTo(page,before);expect(await errors(page)).toEqual([]);
  });
 }
-test("Chromium IME through the DevTools protocol replaces a selected rule",async({page,browserName})=>{
- test.skip(browserName!=="chromium","CDP input is Chromium-only");
+test("Chromium IME through the DevTools protocol replaces a selected rule",{tag:chromiumCdpTag},async({page})=>{
  const before=await mount(page,"rule");
  const cdp=await page.context().newCDPSession(page);
  await cdp.send("Input.imeSetComposition",{text:"に",selectionStart:1,selectionEnd:1});
