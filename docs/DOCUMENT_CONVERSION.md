@@ -185,7 +185,7 @@ and pagination are Word's.
 | Text language (V4) | `w:lang w:val` | non-canonical tag → `unsupported-attribute` |
 | Link | `w:hyperlink` + external relationship (deduplicated per URL); new window → `w:tgtFrame="_blank"`; runs use the `Hyperlink` style | unsafe/non-HTTP(S) URL → `unsafe-link`, text kept |
 | Hard break / tab | CR, LF, and CRLF each become one `w:br`. Tabs become `w:tab`. | XML-invalid controls → `removed-content` |
-| Block align / direction / indent / line height | `w:jc` (start→left, end→right, justify→both), `w:bidi`, `w:ind` (0.5 in per level), `w:spacing w:line` | `auto` direction or physical left/right on RTL → `style-approximation` |
+| Block align / direction / indent / line height | `w:jc` (start→left, end→right, justify→both), explicit `w:bidi` on for RTL and off for LTR, `w:ind` (0.5 in per level), `w:spacing w:line` | `auto` direction or physical left/right on RTL → `style-approximation` |
 | Bullet list | numbering definition (•, ◦, ▪ by level), one `w:num` per list | — |
 | Ordered list | numbering definition per marker style (decimal, lower/upper letter, lower/upper roman — V4 list styles), `w:startOverride` = start (restarts each list). Reversed decimal lists with a supported start and nonnegative ordinals use one restart per item to preserve their displayed numbers. | Reversed numbering, > 9 levels, or start > 2³¹−1 → `list-numbering` |
 | Task list | ☐ / ☒ bullet markers per item state | `style-approximation` per item (static marker, not a content control) |
@@ -657,7 +657,7 @@ and image bytes give identical bytes.
 | Native | ODT |
 | --- | --- |
 | Heading 1–6, bookmark | `text:h` with `text:outline-level` and `Heading_20_N`; `text:bookmark` |
-| Paragraph alignment, direction, indent, line height | automatic paragraph style (`fo:text-align`, `style:writing-mode`, `fo:margin-left`, `fo:line-height`) |
+| Paragraph alignment, direction, indent, line height | automatic paragraph style (`fo:text-align`, explicit `style:writing-mode` for LTR and RTL, `fo:margin-left`, `fo:line-height`) |
 | Bold, italic, underline, strike, code, sub/superscript, color, highlight, size, family, language | automatic text style (`fo:*`, `style:text-position`, `fo:language`/`fo:country` and the Asian and complex variants) |
 | Link, new-window link, internal `#bookmark` link | `text:a` (`office:target-frame-name="_blank"`); refused targets keep their text and report `unsafe-link` |
 | Footnote | `text:note` (footnote class) with its text |

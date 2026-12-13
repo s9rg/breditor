@@ -391,10 +391,14 @@ export class DocxWriter {
   /** Paragraph properties in CT_PPr order: pStyle, numPr, bidi, spacing, ind, jc. */
   #paragraph(node:JsonElement|undefined,style:string|undefined,content:string,ctx:Ctx,contentsBookmark?:string):string {
     const num=ctx.item?.num??null;if(ctx.item)ctx.item.num=null;
-    let indent=0,bidi=false,spacing="",jc="";
+    let bidi:boolean|undefined;
+    let indent=0,spacing="",jc="";
     if(node){
       const align=prop(node,"block-align"),dir=prop(node,"block-direction"),level=prop(node,"block-indent"),height=prop(node,"line-height-percent");
-      if(dir!==undefined){if(!intIn(dir,1,3))this.losses.add("unsupported-attribute");else if(dir===2)bidi=true;else if(dir===3)this.losses.add("style-approximation");}
+      if(dir===1)bidi=false;
+      else if(dir===2)bidi=true;
+      else if(dir===3)this.losses.add("style-approximation");
+      else if(dir!==undefined)this.losses.add("unsupported-attribute");
       if(align!==undefined){if(!intIn(align,1,6))this.losses.add("unsupported-attribute");else{jc=alignValue[align]!;if(bidi&&(align===5||align===6))this.losses.add("style-approximation");}}
       if(level!==undefined){if(!intIn(level,0,12))this.losses.add("unsupported-attribute");else indent=level;}
       if(height!==undefined){if(!intIn(height,100,300))this.losses.add("unsupported-attribute");else spacing=`<w:spacing w:line="${Math.round(240*height/100)}" w:lineRule="auto"/>`;}
@@ -410,7 +414,7 @@ export class DocxWriter {
     let p="";
     if(effectiveStyle)p+=`<w:pStyle w:val="${effectiveStyle}"/>`;
     if(num)p+=`<w:numPr><w:ilvl w:val="${num.level}"/><w:numId w:val="${num.numId}"/></w:numPr>`;
-    if(bidi)p+="<w:bidi/>";
+    if(bidi!==undefined)p+=bidi?"<w:bidi/>":'<w:bidi w:val="0"/>';
     p+=spacing;
     if(explicitInd&&left>0)p+=`<w:ind w:left="${left}"${num?' w:hanging="360"':""}/>`;
     if(jc)p+=`<w:jc w:val="${jc}"/>`;
