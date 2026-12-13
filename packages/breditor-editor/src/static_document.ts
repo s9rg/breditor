@@ -20,6 +20,7 @@ import {
  type BrowserProfileFormatDescriptor,type InlineFormatRenderRecipe,type InlineFormatRenderAttribute,
 } from "@breditor/experimental-rich-content/rendering";
 import {isRichImageReferenceUrl,resolveRichImageReferencePolicy,richImageReferenceAdmitted,type RichCheckedImageReferencePolicy,type RichImageReferencePolicy} from "@breditor/experimental-rich-content/rendering";
+import {groupMergeFieldRuns,isRichFieldLabel,isRichFieldName,mergeFieldFormat,mergeFieldOf,richMergeFieldClass,richMergeFieldFormat,richTemplateSlotClass,richTemplateSlotKind,richTemplateStyles} from "@breditor/experimental-rich-content/rendering";
 import {groupMentionRuns,mentionOf,richMentionFormat,richMentionIdProperty,richMentionKindProperty,richMentionLabelProperty,richMentionPrefixProperty} from "@breditor/experimental-rich-content/rendering";
 import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionScopedDisplayStyles,richMentionTextAttribute,type RichMentionRenderer} from "@breditor/experimental-rich-content/rendering";
 import {bookmarkAttributes,internalLinkAttributes,internalLinkOf,isBookmarkName} from "@breditor/experimental-rich-content/rendering";
@@ -254,6 +255,7 @@ function renderContents(document:unknown,options:StaticRenderOptions,includeStyl
   options.legalListNumbering===true||renderer.hasLegalMarkers?`<style data-breditor-legal-lists=""${nonce}>${richLegalListStyles}</style>`:"",
   renderer.hasCodeColors?`<style data-breditor-code-highlighting=""${nonce}>${staticCodeHighlightingStyles}</style>`:"",
   renderer.hasMentionDisplay?`<style data-breditor-mentions=""${nonce}>${staticMentionDisplayStyles}</style>`:"",
+  renderer.hasTemplates?`<style data-breditor-templates=""${nonce}>${richTemplateStyles}</style>`:"",
   renderer.hasEmbedAlign?`<style data-breditor-embeds=""${nonce}>${staticEmbedAlignStyles}</style>`:"",
   renderer.hasTablePresentation?`<style data-breditor-table-presentation=""${nonce}>${richTablePresentationStyles}</style>`:"",
   renderer.hasImageLayout?`<style data-breditor-image-layout=""${nonce}>${renderer.imageLayoutStyles}</style>`:"",
@@ -394,7 +396,7 @@ const bulletTypes=["disc","circle","square"] as const;
  * page breaks (`breditor/page-break`, document root only, Rust `page_break.rs`). */
 // Rich V6 slice 16: a block HTML comment is admitted wherever a horizontal rule is.
 // Rich V6 slice 17: a General HTML block is admitted wherever a quote is.
-const flowKinds=["paragraph","heading","bullet-list","ordered-list","image","blockquote","html-block","code-block","horizontal-rule","html-comment","task-list","details","embed","custom-block"].map(local=>`breditor/${local}`);
+const flowKinds=["template-slot","paragraph","heading","bullet-list","ordered-list","image","blockquote","html-block","code-block","horizontal-rule","html-comment","task-list","details","embed","custom-block"].map(local=>`breditor/${local}`);
 /** Rich V6 slice 12 embed fields (Rust `embed.rs`); values are checked by the shared embed law. */
 const embedProperties=["embed-kind","title","provider","provider-media","provider-id","start","privacy","asset-id","asset-generation","poster-asset-id","poster-asset-generation","captions-asset-id","captions-asset-generation","captions-language","url","width","height","source","align","style"];
 /** V4: at most this many sections on any root-to-leaf path (Rust `RICH_DETAILS_MAX_DEPTH`). */
@@ -420,6 +422,7 @@ const grammar:Readonly<Record<string,Grammar>>={
  "breditor/task-list":{children:["breditor/task-item"],minimum:1,required:["block-id"],optional:["html-attributes"]},
  "breditor/task-item":{children:flowWithTables,minimum:1,required:["block-id","checked"],optional:["html-attributes"],firstTextBlock:true},
  "breditor/blockquote":{children:[...flowWithTables,richWhiteboardKind],minimum:1,required:["block-id"]},
+ [richTemplateSlotKind]:{children:[...flowWithTables,richWhiteboardKind],minimum:1,required:["block-id","slot-name","slot-label"],optional:["slot-required"]},
  "breditor/html-block":{children:[...flowWithTables,richWhiteboardKind],minimum:1,required:["block-id","html-name"],optional:["html-attributes"]},
  "breditor/horizontal-rule":{children:"none",minimum:0,maximum:0,required:["block-id"]},
  "breditor/page-break":{children:"none",minimum:0,maximum:0,required:["block-id"]},
@@ -608,6 +611,10 @@ class Renderer {
  readonly #bookmarks=new Set<string>();
  /** V6 inline anchor names seen during admission, and those whose first stretch was rendered. */
  readonly #anchors=new Set<string>();
+ readonly #slotNames=new Set<string>();
+ #insideSlot=false;
+ #hasTemplates=false;
+ get hasTemplates():boolean{return this.#hasTemplates;}
  readonly #anchored=new Set<string>();
  readonly #linkPolicy:1|2;readonly #legal:boolean;#markers:ReadonlyMap<Element,string>=new Map();
  readonly #contentsOptions:Readonly<StaticTableOfContentsOptions>|undefined;
@@ -718,6 +725,13 @@ class Renderer {
   // The 257th table child can only be a V4 caption: the row ceiling stays 256.
   if(type==="breditor/table"&&raw.length>256&&!(isRecord(raw[256])&&own(raw[256],"type")==="breditor/paragraph"))this.#fail("grammar","Child count is outside the rich grammar",path);
   const admitted:Node[]=[],section=type==="breditor/details";
+  const slot=type===richTemplateSlotKind;
+  if(slot){
+   const name=String(props["slot-name"]);
+   if(this.#insideSlot||this.#slotNames.has(name))this.#fail("grammar","Template slots have unique names and cannot nest",path);
+   this.#slotNames.add(name);
+   this.#insideSlot=true;
+  }
   if(section&&++this.#detailsDepth>MAX_DETAILS_DEPTH)this.#fail("grammar","Collapsible sections exceed the nesting bound",path);
   // Rich V6 slice 5 (Rust `layout_table.rs`): a table may sit inside one table's cell, no deeper.
   const tabular=type==="breditor/table";
@@ -736,6 +750,7 @@ class Renderer {
    admitted.push(child);
   }
   if(section)this.#detailsDepth--;
+  if(slot)this.#insideSlot=false;
   // Rich V6 notes: the container is the root's last child and its note ids are unique.
   if(type===richNotesKind){
    const ids=admitted.map(child=>child.kind==="element"?String(child.properties["note-id"]):"");
@@ -793,6 +808,12 @@ class Renderer {
     this.#anchors.add(name);admitted.push({type,properties:Object.freeze({"breditor/name":name})});
     continue;
    }
+   if(type===richMergeFieldFormat){
+    const field=mergeFieldOf({type,properties});
+    if(!field)this.#fail("format","Invalid merge field literal",formatPath);
+    admitted.push(mergeFieldFormat(field));
+    continue;
+   }
    // A mention literal with a stored prefix is the V6 revision; the union grammar admits both.
    const declaration=type===richMentionFormat&&Object.hasOwn(properties,richMentionPrefixProperty)?staticMentionFormatV6:catalogByKind.get(type);
    if(!declaration){
@@ -838,6 +859,11 @@ class Renderer {
    case "breditor/bullet-list":if(Object.hasOwn(result,"bullet-style"))integer("bullet-style",1,3);break;
    case "breditor/list-item":if(Object.hasOwn(result,"list-item-value"))integer("list-item-value",1,MAX_ORDINAL);break;
    case "breditor/table-of-contents":if(Object.hasOwn(result,"max-level"))integer("max-level",1,6);break;
+   case richTemplateSlotKind:
+    if(!isRichFieldName(result["slot-name"])||!isRichFieldLabel(result["slot-label"])||
+       (Object.hasOwn(result,"slot-required")&&result["slot-required"]!==true))
+     this.#fail("property","Invalid template slot properties",path);
+    break;
    case richNoteKind:if(!isRichNoteId(result["note-id"]))this.#fail("property","Invalid note id",at("note-id"));integer("note-kind",1,2);break;
    case "breditor/html-comment":if(!isRichHtmlCommentText(result["comment-text"]))this.#fail("property","Comment data outside the HTML comment law",at("comment-text"));break;
    case "breditor/task-item":boolean("checked");break;
@@ -1062,10 +1088,28 @@ class Renderer {
  /** V4 mentions: whole `@label` units (V6: prefix + label) become chips around their styled pieces. */
  #inlineChildren(node:Element):string {
   const runs=node.children.filter((child):child is Text=>child.kind==="text");
+  const hasMergeField=(run:Text)=>run.formats.some(format=>format.type===richMergeFieldFormat);
+  if(!runs.some(hasMergeField))return this.#inlineRuns(runs,node.path);
+  this.#hasTemplates=true;
+  let output="";
+  let ordinary:Text[]=[];
+  for(const unit of groupMergeFieldRuns(runs)){
+   if(unit.kind==="run"){
+    if(hasMergeField(unit.run))this.#fail("grammar","Merge field text must be whole copies of its label",node.path);
+    ordinary.push(unit.run);
+    continue;
+   }
+   output+=this.#inlineRuns(ordinary,node.path);
+   ordinary=[];
+   output+=`<span class="${richMergeFieldClass}" data-rich-merge-field="${escapeHtmlAttribute(unit.field.name)}">${this.#inlineRuns(unit.pieces,node.path)}</span>`;
+  }
+  return output+this.#inlineRuns(ordinary,node.path);
+ }
+ #inlineRuns(runs:readonly Text[],path:string):string {
   const rebuild=(run:Text,text:string,formats:readonly Text["formats"][number][])=>Object.freeze({kind:"text" as const,text,formats});
   let items;
   try{items=groupMentionRuns(runs,rebuild,true);}
-  catch{return this.#fail("grammar","Mention text must be whole copies of @ plus its label",node.path);}
+  catch{return this.#fail("grammar","Mention text must be whole copies of @ plus its label",path);}
   // V6 inline math (no recipe): each stretch of one source is one `span.breditor-inline-math`, as live.
   const mathSource=(run:Text):string|undefined=>{const value=run.formats.find(format=>format.type===INLINE_MATH)?.properties[INLINE_MATH_SOURCE];return typeof value==="string"?value:undefined;};
   // One span per unit: a stretch of equal literals is whole copies of the source, split at every copy's end.
@@ -1166,6 +1210,11 @@ class Renderer {
     const value=this.#ids?escapeHtmlAttribute(String(p["block-id"])):"",id=this.#ids?` data-rich-task="${value}"`:"";
     const lead=node.children[0],label=richTaskCheckLabel(lead?.kind==="element"?lead.children.map(child=>child.kind==="text"?child.text:"").join(""):"",this.#taskFallback);
     return `<li${this.#blockAttributes(node,false)}${id}><input type="checkbox" data-task-check="${value}" aria-label="${escapeHtmlAttribute(label)}" disabled=""${p["checked"]===true?' checked=""':""}><div data-task-body="">${inner()}</div></li>`;
+   }
+   case richTemplateSlotKind:{
+    this.#hasTemplates=true;
+    const name=escapeHtmlAttribute(String(p["slot-name"])),label=escapeHtmlAttribute(String(p["slot-label"]));
+    return `<div class="${richTemplateSlotClass}"${this.#blockAttributes(node,false)} data-rich-template-slot="${name}" data-label="${label}"${p["slot-required"]===true?' data-required=""':""} role="group" aria-label="${label}">${inner()}</div>`;
    }
    case "breditor/blockquote":return `<blockquote${this.#blockAttributes(node,false)}>${inner()}</blockquote>`;
    // V6 slice 17: a General HTML block is its sealed element around its flow.
