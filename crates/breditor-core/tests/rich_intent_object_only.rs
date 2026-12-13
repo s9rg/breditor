@@ -6,10 +6,11 @@
 use breditor_core::{
     codec::{
         RichBlockLayoutCodecError, RichBookmarkAnchorCodecError, RichBookmarkCodecError,
-        RichFormatsCodecError, RichImageLinkCodecError, RichListNumberingCodecError,
-        RichMentionCodecError, RichTextDirectionCodecError, RichTextLanguageCodecError,
-        decode_rich_block_layout_patch, decode_rich_bookmark_anchor_command,
-        decode_rich_bullet_style_command, decode_rich_image_link_command,
+        RichFormatsCodecError, RichImageLayoutCodecError, RichImageLinkCodecError,
+        RichListNumberingCodecError, RichMentionCodecError, RichTextDirectionCodecError,
+        RichTextLanguageCodecError, decode_rich_block_layout_patch,
+        decode_rich_bookmark_anchor_command, decode_rich_bullet_style_command,
+        decode_rich_image_layout_command, decode_rich_image_link_command,
         decode_rich_list_item_value_command, decode_rich_list_numbering_command,
         decode_rich_mention, decode_rich_rename_bookmark_command,
         decode_rich_selection_format_changes, decode_rich_set_bookmark_command,
@@ -160,6 +161,22 @@ fn case_change_refuses_an_array() -> Result {
     RichCaseRequest::from_json(r#"{"change":"upper"}"#)?;
     for array in [r#"["upper"]"#, r#"["title",null,["a"]]"#] {
         assert_eq!(RichCaseRequest::from_json(array).err(), Some(RichCaseChangeError::Request));
+    }
+    Ok(())
+}
+
+#[test]
+fn image_layout_refuses_an_array_and_a_duplicate_key() -> Result {
+    let c = v6()?;
+    decode_rich_image_layout_command(&c, r#"{"image":"img","layout":"wrap-end"}"#)?;
+    for bad in [
+        r#"["img","wrap-end"]"#,
+        // Decoding through a map first let the last duplicate win silently.
+        r#"{"image":"other","image":"img","layout":"wrap-end"}"#,
+        r#"{"image":"img","layout":"block","layout":"wrap-end"}"#,
+    ] {
+        let result = decode_rich_image_layout_command(&c, bad);
+        assert!(matches!(result, Err(RichImageLayoutCodecError::Json(_))), "{bad}");
     }
     Ok(())
 }

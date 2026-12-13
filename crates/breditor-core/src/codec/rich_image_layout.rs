@@ -45,10 +45,9 @@ pub fn decode_rich_image_layout_command(
     if input.len() > 1024 {
         return Err(RichImageLayoutCodecError::Limit);
     }
-    // A map first: serde would otherwise also fill the struct from a JSON array.
-    let map: serde_json::Map<String, serde_json::Value> =
-        serde_json::from_str(input).map_err(|e| JsonFailure::from_serde(&e))?;
-    let r: Request = serde_json::from_value(serde_json::Value::Object(map))
+    // Object only: serde would otherwise also fill the struct from a JSON array. Unlike a map
+    // first, this keeps serde's duplicate-key error.
+    let r: Request = crate::codec::json_object::from_object_str(input)
         .map_err(|e| JsonFailure::from_serde(&e))?;
     let image = ImageId::try_new(r.image).map_err(|_| RichImageLayoutError::Target)?;
     let layout = RichImageLayout::from_token(&r.layout).ok_or(RichImageLayoutError::Token)?;
