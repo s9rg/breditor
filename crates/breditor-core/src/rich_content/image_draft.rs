@@ -1,6 +1,9 @@
-//! Typed immutable image draft: asset binding and optional paragraph caption, no I/O.
+//! Typed immutable image draft: asset binding (or V6 reference URL) and optional paragraph
+//! caption, no I/O.
 
-use super::{BlockId, ImageBinding, ImageId, RichBlockDraft, RichDraftError, drafts::element};
+use super::{
+    BlockId, ImageBinding, ImageId, ImageSource, RichBlockDraft, RichDraftError, drafts::element,
+};
 use crate::document::{NodeRef, PropertyInteger, PropertyValue};
 
 /// Explicit image insertion draft; complete schema and global uniqueness are deferred.
@@ -33,11 +36,21 @@ impl ImageDraft {
         let mut properties = vec![
             ("block-id", PropertyValue::from_string(block.as_str())),
             ("image-id", PropertyValue::from_string(binding.image().as_str())),
-            ("asset-id", PropertyValue::from_string(binding.asset().as_str())),
-            ("asset-generation", PropertyValue::from_string(binding.generation().as_str())),
             ("alt-text", PropertyValue::from_string(binding.alt().text())),
             ("decorative", PropertyValue::boolean(binding.alt().is_decorative())),
         ];
+        match binding.source() {
+            ImageSource::Asset { asset, generation } => {
+                properties.push(("asset-id", PropertyValue::from_string(asset.as_str())));
+                properties
+                    .push(("asset-generation", PropertyValue::from_string(generation.as_str())));
+            }
+            // A V6 reference image; profile admission happens with the whole document.
+            ImageSource::Reference(reference) => properties.push((
+                super::RICH_IMAGE_SRC_PROPERTY,
+                PropertyValue::from_string(reference.as_str()),
+            )),
+        }
         if let Some(size) = binding.size() {
             for (name, value) in [("width", size.width()), ("height", size.height())] {
                 properties.push((

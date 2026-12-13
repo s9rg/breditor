@@ -24,6 +24,7 @@ pub(super) const fn handles(command: &Command) -> bool {
         Command::SetListNumbering(_)
             | Command::SetBulletStyle(_)
             | Command::SetTablePresentation(_)
+            | Command::SetImageLayout(_)
             | Command::SetTableRole(_)
             | Command::SetListItemValue(_)
             | Command::SetBookmark(_)
@@ -55,6 +56,12 @@ pub(super) fn validate(
         }
         Command::SetTablePresentation(_) => {
             return Err(Error::Contract("shared table presentation requires model 16"));
+        }
+        Command::SetImageLayout(value) if protocol.list_markers() => {
+            (&value.block, &["breditor/image"])
+        }
+        Command::SetImageLayout(_) => {
+            return Err(Error::Contract("shared image layout requires model 16"));
         }
         Command::SetTableRole(value) if protocol.list_markers() => {
             (&value.block, &["breditor/table"])

@@ -1,6 +1,6 @@
 //! Semantic image binding and asynchronous completion matching, without I/O.
 
-use super::{AssetGeneration, AssetId, ImageId};
+use super::{AssetGeneration, AssetId, ImageId, RichImageReference};
 use thiserror::Error;
 
 /// Why semantic image metadata is inadmissible.
@@ -79,12 +79,25 @@ impl ImageAlt {
     }
 }
 
-/// Immutable asset reference and semantic metadata for one stable image node.
+/// Where an image's bytes come from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImageSource {
+    /// An immutable host asset and its binding generation.
+    Asset {
+        /// Immutable asset identity.
+        asset: AssetId,
+        /// Guard generation of the binding.
+        generation: AssetGeneration,
+    },
+    /// A rich V6 reference ("hotlinked") image URL.
+    Reference(RichImageReference),
+}
+
+/// Image source and semantic metadata for one stable image node.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageBinding {
     image: ImageId,
-    asset: AssetId,
-    generation: AssetGeneration,
+    source: ImageSource,
     alt: ImageAlt,
     size: Option<ImageSize>,
 }
@@ -99,22 +112,51 @@ impl ImageBinding {
         alt: ImageAlt,
         size: Option<ImageSize>,
     ) -> Self {
-        Self { image, asset, generation, alt, size }
+        Self { image, source: ImageSource::Asset { asset, generation }, alt, size }
+    }
+    /// A rich V6 reference image (no host asset).
+    #[must_use]
+    pub const fn reference(
+        image: ImageId,
+        reference: RichImageReference,
+        alt: ImageAlt,
+        size: Option<ImageSize>,
+    ) -> Self {
+        Self { image, source: ImageSource::Reference(reference), alt, size }
     }
     /// Stable image identity, retained across binary replacement.
     #[must_use]
     pub const fn image(&self) -> &ImageId {
         &self.image
     }
-    /// Immutable asset identity, independent of the image node.
+    /// Where the image's bytes come from.
     #[must_use]
-    pub const fn asset(&self) -> &AssetId {
-        &self.asset
+    pub const fn source(&self) -> &ImageSource {
+        &self.source
     }
-    /// Guard generation of the current image asset binding.
+    /// Immutable asset identity, independent of the image node (`None` for a reference image).
     #[must_use]
-    pub const fn generation(&self) -> &AssetGeneration {
-        &self.generation
+    pub const fn asset(&self) -> Option<&AssetId> {
+        match &self.source {
+            ImageSource::Asset { asset, .. } => Some(asset),
+            ImageSource::Reference(_) => None,
+        }
+    }
+    /// Guard generation of the current asset binding (`None` for a reference image).
+    #[must_use]
+    pub const fn generation(&self) -> Option<&AssetGeneration> {
+        match &self.source {
+            ImageSource::Asset { generation, .. } => Some(generation),
+            ImageSource::Reference(_) => None,
+        }
+    }
+    /// The reference URL of a rich V6 reference image.
+    #[must_use]
+    pub const fn reference_url(&self) -> Option<&RichImageReference> {
+        match &self.source {
+            ImageSource::Reference(reference) => Some(reference),
+            ImageSource::Asset { .. } => None,
+        }
     }
     /// Exact semantic alt description/decorative intent.
     #[must_use]
@@ -126,7 +168,8 @@ impl ImageBinding {
     pub const fn size(&self) -> Option<ImageSize> {
         self.size
     }
-    /// Replace a binary reference without changing node, alt or size identity.
+    /// Replace the image's bytes with a host asset without changing node, alt or size identity
+    /// (a reference image becomes an asset image).
     ///
     /// # Errors
     /// A different asset must carry a distinct binding generation.
@@ -135,19 +178,24 @@ impl ImageBinding {
         asset: AssetId,
         generation: AssetGeneration,
     ) -> Result<Self, ImageBindingError> {
-        if asset != self.asset && generation == self.generation {
+        if let ImageSource::Asset { asset: old, generation: reused } = &self.source
+            && asset != *old
+            && generation == *reused
+        {
             return Err(ImageBindingError::GenerationReuse);
         }
         Ok(Self::new(self.image.clone(), asset, generation, self.alt.clone(), self.size))
     }
-    /// Bind an upload attempt to the exact node, asset and binding generation.
+    /// Bind an upload attempt to the exact node, asset and binding generation (`None` for a
+    /// reference image, which has nothing to upload).
     #[must_use]
-    pub fn upload_token(&self) -> UploadToken {
-        UploadToken {
+    pub fn upload_token(&self) -> Option<UploadToken> {
+        let ImageSource::Asset { asset, generation } = &self.source else { return None };
+        Some(UploadToken {
             image: self.image.clone(),
-            asset: self.asset.clone(),
-            generation: self.generation.clone(),
-        }
+            asset: asset.clone(),
+            generation: generation.clone(),
+        })
     }
 }
 
@@ -174,8 +222,8 @@ impl UploadToken {
     pub fn classify(&self, current: Option<&ImageBinding>) -> UploadCompletionMatch {
         if current.is_some_and(|image| {
             image.image == self.image
-                && image.asset == self.asset
-                && image.generation == self.generation
+                && image.asset() == Some(&self.asset)
+                && image.generation() == Some(&self.generation)
         }) {
             UploadCompletionMatch::CurrentBinding
         } else {

@@ -200,7 +200,8 @@ pub fn classify_upload(input: &str) -> Result<String, Error> {
     let fixture: UploadFixture = serde_json::from_str(input)?;
     let original = fixture.original.checked()?;
     let current = fixture.current.map(Binding::checked).transpose()?;
-    Ok(match original.upload_token().classify(current.as_ref()) {
+    let token = original.upload_token().ok_or(Error::Contract("asset image upload token"))?;
+    Ok(match token.classify(current.as_ref()) {
         UploadCompletionMatch::CurrentBinding => "current_binding",
         UploadCompletionMatch::StaleOrDeleted => "stale_or_deleted",
     }

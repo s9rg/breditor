@@ -224,8 +224,14 @@ fn structured_grid_paste_rekeys_bodies_and_merge_priority_with_exact_reload_hist
     let image = doc.image_ids().next().ok_or("image")?;
     assert_ne!(image, &ImageId::try_new("covered-image")?);
     let binding = doc.image(image)?.ok_or("binding")?;
-    assert_eq!(binding.asset().as_str(), "immutable-asset");
-    assert_ne!(binding.generation().as_str(), "generation-one");
+    assert_eq!(
+        binding.asset().map(breditor_core::rich_content::AssetId::as_str),
+        Some("immutable-asset")
+    );
+    assert_ne!(
+        binding.generation().map(breditor_core::rich_content::AssetGeneration::as_str),
+        Some("generation-one")
+    );
     let value: Value = serde_json::from_str(&bytes(&context, doc)?)?;
     let records =
         value["root"]["children"][1]["properties"]["breditor/merges"].as_array().ok_or("merges")?;
@@ -260,10 +266,16 @@ fn copying_an_image_preserves_asset_alt_size_caption_but_creates_new_binding_ide
         .find(|id| id.as_str() != "covered-image")
         .ok_or("new image")?;
     let binding = owner.state().document().image(new)?.ok_or("binding")?;
-    assert_eq!(binding.asset().as_str(), "immutable-asset");
+    assert_eq!(
+        binding.asset().map(breditor_core::rich_content::AssetId::as_str),
+        Some("immutable-asset")
+    );
     assert_eq!(binding.size(), Some(breditor_core::rich_content::ImageSize::try_new(640, 480)?));
     assert_eq!(binding.alt().text(), "Covered cell landscape");
-    assert_ne!(binding.generation().as_str(), "generation-one");
+    assert_ne!(
+        binding.generation().map(breditor_core::rich_content::AssetGeneration::as_str),
+        Some("generation-one")
+    );
     let fragment = copied(
         &context,
         owner.state().document(),

@@ -32,6 +32,7 @@ mod exit_task_item;
 mod flow_direction;
 mod general_html;
 mod html_comment;
+mod image_layout;
 mod indent_list_items;
 mod indent_task_items;
 mod input_plan;
@@ -201,6 +202,7 @@ enum CommandTag {
     SetBookmarkAnchor,
     SetTableCellPresentation,
     SetTablePresentation,
+    SetImageLayout,
     SetTableRole,
     SetImageLink,
     WrapDetails,

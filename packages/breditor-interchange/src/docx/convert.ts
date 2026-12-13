@@ -90,7 +90,8 @@ export function collectImageBindings(root:JsonElement):DocxImageBinding[] {
     for(const raw of node.children){
       if(++visited>docxLimits.nodes)fail("resource-limit");
       const child=checkNode(raw);if(child.kind!=="element")continue;
-      if(child.type==="breditor/image"){
+      // A V6 reference image has no host bytes to package.
+      if(child.type==="breditor/image"&&prop(child,"image-src")===undefined){
         const asset=prop(child,"asset-id"),generation=prop(child,"asset-generation");
         if(typeof asset!=="string"||typeof generation!=="string")fail("invalid-source");
         const key=`${asset}\u0000${generation}`;if(!seen.has(key)){seen.add(key);out.push(Object.freeze({asset,generation}));}
@@ -585,11 +586,13 @@ export class DocxWriter {
   }
   #image(node:JsonElement,ctx:Ctx,depth:number):string {
     const asset=prop(node,"asset-id"),generation=prop(node,"asset-generation"),alt=prop(node,"alt-text")??"",decorative=prop(node,"decorative")===true;
-    if(typeof asset!=="string"||typeof generation!=="string"||typeof alt!=="string")fail("invalid-source");
+    // V6 slice 6b: a reference image has no packaged bytes; it keeps its alternative text.
+    const reference=typeof prop(node,"image-src")==="string";if(reference)this.losses.add("image-reference");
+    if(!reference&&(typeof asset!=="string"||typeof generation!=="string")||typeof alt!=="string")fail("invalid-source");
     const href=prop(node,"image-href"),newWindow=prop(node,"image-link-new-window")===true&&typeof href==="string"&&/^https?:/i.test(href);
     let link:string|null=null;
     if(href!==undefined){if(isEmittableImageLinkHrefFor(href,FILE_LINK_POLICY))link=href;else this.losses.add("unsafe-link");}
-    const media=this.#media({asset,generation});
+    const media=reference?undefined:this.#media({asset:asset as string,generation:generation as string});
     let content:string;
     if(media){
       let width=prop(node,"width"),height=prop(node,"height");
@@ -598,7 +601,10 @@ export class DocxWriter {
       if(w>max){h=Math.max(1,Math.round(h*max/w));w=max;}
       const cx=w*emuPerPixel,cy=h*emuPerPixel,id=++this.#drawings,descr=decorative?"":this.#attr(alt);
       const ext=decorative?'<a:extLst><a:ext uri="{C183D7F6-B498-43B3-948B-1728B52AA6E4}"><adec:decorative xmlns:adec="http://schemas.microsoft.com/office/drawing/2017/decorative" val="1"/></a:ext></a:extLst>':"";
-      const drawing=`<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="${id}" name="Picture ${id}" descr="${descr}">${ext}</wp:docPr><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="${media.name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${media.relId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+      // V6 slice 6: a wrapped image floats at the left (start) or right (end) margin of its column with square wrapping.
+      const layout=prop(node,"image-layout"),side=layout===2?"left":layout===3?"right":undefined;
+      const open=side?`<wp:anchor distT="0" distB="0" distL="114300" distR="114300" simplePos="0" relativeHeight="${id}" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:align>${side}</wp:align></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapSquare wrapText="bothSides"/>`:`<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>`;
+      const drawing=`<w:r><w:drawing>${open}<wp:docPr id="${id}" name="Picture ${id}" descr="${descr}">${ext}</wp:docPr><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="${media.name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${media.relId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>${side?"</wp:anchor>":"</wp:inline>"}</w:drawing></w:r>`;
       content=link?`<w:hyperlink r:id="${this.#linkRel(link)}"${newWindow?' w:tgtFrame="_blank"':""} w:history="1">${drawing}</w:hyperlink>`:drawing;
     }else{
       // Missing or unsupported bytes: keep the alternative text (as the link text when linked).

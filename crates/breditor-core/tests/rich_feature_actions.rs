@@ -443,7 +443,8 @@ fn image_creation_replacement_caption_removal_and_deletion_preserve_stable_ident
         inserted.document(),
         RichSelectionKind::Node(BlockId::try_new("image-block")?),
     )?;
-    let old_token = inserted.document().image(&image)?.ok_or("binding")?.upload_token();
+    let old_token =
+        inserted.document().image(&image)?.ok_or("binding")?.upload_token().ok_or("token")?;
     let replaced = ReplaceImage::capture(
         inserted.document(),
         &image,

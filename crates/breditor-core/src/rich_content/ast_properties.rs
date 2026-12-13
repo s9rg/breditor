@@ -77,6 +77,9 @@ pub(crate) fn required_properties(kind: &str) -> &'static [&'static str] {
     }
 }
 
+/// The asset binding pair a V6 reference image (`image-src`) stands in for.
+pub(crate) const IMAGE_ASSET_PROPERTIES: [&str; 2] = ["asset-id", "asset-generation"];
+
 pub(crate) fn allows_property(kind: &str, name: &QualifiedName) -> bool {
     name.namespace() == "breditor"
         && (required_properties(kind).contains(&name.local_name())
@@ -167,10 +170,25 @@ pub(crate) fn validate_values(node: &ElementNode, skip_items: bool) -> PropertyR
 pub(crate) fn image_binding(node: &ElementNode) -> PropertyResult<ImageBinding> {
     let image =
         ImageId::try_new(string(node, "image-id")?).map_err(|_| "invalid image identity")?;
-    let asset =
-        AssetId::try_new(string(node, "asset-id")?).map_err(|_| "invalid asset identity")?;
-    let generation = AssetGeneration::try_new(string(node, "asset-generation")?)
-        .map_err(|_| "invalid asset generation")?;
+    // Exactly one source: the asset pair, or (V6, admitted by profile) a reference URL.
+    let reference = match property(node, super::RICH_IMAGE_SRC_PROPERTY) {
+        None => None,
+        Some(value) => {
+            if IMAGE_ASSET_PROPERTIES.iter().any(|name| property(node, name).is_some()) {
+                return Err("an image has either an asset binding or a reference URL");
+            }
+            let url = value.as_string().ok_or("invalid image reference")?;
+            Some(super::RichImageReference::try_new(url).map_err(|_| "invalid image reference")?)
+        }
+    };
+    let asset = match &reference {
+        Some(_) => None,
+        None => Some((
+            AssetId::try_new(string(node, "asset-id")?).map_err(|_| "invalid asset identity")?,
+            AssetGeneration::try_new(string(node, "asset-generation")?)
+                .map_err(|_| "invalid asset generation")?,
+        )),
+    };
     let description = string(node, "alt-text")?;
     let alt = if boolean(node, "decorative")? {
         if !description.is_empty() {
@@ -195,7 +213,11 @@ pub(crate) fn image_binding(node: &ElementNode) -> PropertyResult<ImageBinding> 
         }
         _ => return Err("image display dimensions must be supplied as a pair"),
     };
-    Ok(ImageBinding::new(image, asset, generation, alt, size))
+    Ok(match (asset, reference) {
+        (Some((asset, generation)), _) => ImageBinding::new(image, asset, generation, alt, size),
+        (None, Some(reference)) => ImageBinding::reference(image, reference, alt, size),
+        (None, None) => return Err("image source is missing"),
+    })
 }
 
 /// Checked ordered column metadata; width is logical pixels, not DOM state.

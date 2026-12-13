@@ -1,4 +1,5 @@
 // Render only the admitted Rust AST and its derived non-destructive table geometry.
+import {applyImageReference,checkedImageReferencePolicy,imageReferenceOf,type RichImageReferencePolicy} from "./image_reference.js";
 import {richEditableRangeFormat,richEditableRangeIdProperty} from "./editable_range.js";
 import type {FormatLiteral,RichCell,RichView} from "./core.js";
 import {cellKey,id,property,sourceCell,text,type AstNode,type ElementNode,type RichPresentationModel,type TextNode,isSkipItem} from "./model.js";
@@ -11,6 +12,7 @@ import {captionAbove,presentationAttributes} from "./table_presentation.js";
 import {richLayoutTableRoleCode} from "./layout_table.js";
 import {legalListAttribute,legalListMarkerAttribute,legalListMarkers} from "./list_structure.js";
 import {wrapImageLink} from "./image_link.js";
+import {applyImageLayout} from "./image_layout.js";
 import {createMentionChip,groupMentionRuns} from "./mention.js";
 import {requireRichMentionRenderer,richMentionChipPresentation,type RichMentionRenderer} from "./mention_presentation.js";
 import {createPageBreakElement,richPageBreakKind} from "./page_break.js";
@@ -46,6 +48,9 @@ export const richTableScrollStyles=`[data-rich-table-scroll]{max-inline-size:100
 export interface AssetBinding {image:string;asset:string;generation:string}
 export interface RenderOptions {
  resolveAsset?:(binding:AssetBinding)=>string|undefined|Promise<string|undefined>;
+ /** Rich V6 reference images: the origins the editor may load `image-src` URLs from. Without it (or for
+  * another origin) a reference image renders as a placeholder; `resolveAsset` is never asked. */
+ imageReferencePolicy?:RichImageReferencePolicy;
  inlineTag?:(format:FormatLiteral)=>"span"|"strong"|"em"|"code";
  inlinePresentation?:RichInlinePresentation;
  /** Chrome catalog; only the V4 page-break marker label (`pageBreakLabel`) reads it. */
@@ -98,6 +103,7 @@ export function requireRenderOptions(value:RichPresentationModel,options:RenderO
  if(options.legalListNumbering!==undefined&&typeof options.legalListNumbering!=="boolean")throw new TypeError("legalListNumbering must be a boolean");
  if(options.scrollableTables!==undefined&&typeof options.scrollableTables!=="boolean")throw new TypeError("scrollableTables must be a boolean");
  requireRichMentionRenderer(options.mentionPresentation);
+ checkedImageReferencePolicy(options.imageReferencePolicy);
  requireRichEmbedHost(options.embeds);
  if(options.inlinePresentation){if(options.inlineTag)throw new TypeError("Use either inlinePresentation or inlineTag, not both");requireRichInlinePresentation(options.inlinePresentation,value.schema);}
 }
@@ -378,10 +384,17 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
  };
  const image=(node:ElementNode):HTMLElement=>{
   const figure=document.createElement("figure");figure.contentEditable="false";figure.dataset["richBlock"]=id(node);figure.dataset["richImage"]=String(property(node,"image-id"));
+  // V6 slice 6: wrapped and inline layouts, styled by `richImageLayoutStylesFor`.
+  applyImageLayout(figure,node);
   const bitmap=document.createElement("img");bitmap.alt=String(property(node,"alt-text"));bitmap.draggable=false;
   const width=property(node,"width"),height=property(node,"height");if(typeof width==="number"&&typeof height==="number"){bitmap.width=width;bitmap.height=height;}
-  const binding={image:String(property(node,"image-id")),asset:String(property(node,"asset-id")),generation:String(property(node,"asset-generation"))};
-  assetBindings.set(figure,{bitmap,binding,attempt:0});resolveImage(figure,options);
+  // V6 slice 6b: a reference image loads its own URL under the host origin policy, never through resolveAsset.
+  const reference=imageReferenceOf(node);
+  if(reference!==undefined)applyImageReference(figure,bitmap,reference,checkedImageReferencePolicy(options.imageReferencePolicy));
+  else{
+   const binding={image:String(property(node,"image-id")),asset:String(property(node,"asset-id")),generation:String(property(node,"asset-generation"))};
+   assetBindings.set(figure,{bitmap,binding,attempt:0});resolveImage(figure,options);
+  }
   figure.append(wrapImageLink(bitmap,node,richLinkPolicyVersionOfPresentation(options.inlinePresentation)));
   const pick=document.createElement("button");pick.type="button";pick.dataset["selectNode"]=id(node);pick.textContent="Select image";figure.append(pick);
   if(node.children.length){const caption=document.createElement("figcaption");caption.contentEditable="true";for(const child of node.children)caption.append(flow(child));figure.append(caption);}

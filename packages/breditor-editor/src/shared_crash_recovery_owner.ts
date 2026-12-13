@@ -62,6 +62,7 @@ export class RecoverableSharedSessionOwner extends RecoverableShared<SharedEdito
  select(...args:Parameters<SharedEditorSession["select"]>):void{this.supervisor.call(owner=>owner.select(...args));}
  toolbarControls():ReturnType<SharedEditorSession["toolbarControls"]>{return this.supervisor.last.toolbarControls();}
  rangePolicy():ReturnType<SharedEditorSession["rangePolicy"]>{return this.supervisor.call(owner=>owner.rangePolicy());}
+ insertImageReference(...args:Parameters<SharedEditorSession["insertImageReference"]>):string{return this.supervisor.call(owner=>owner.insertImageReference(...args));}
  insertImageFromUrl(...args:Parameters<SharedEditorSession["insertImageFromUrl"]>):ReturnType<SharedEditorSession["insertImageFromUrl"]>{return this.supervisor.callAsync(owner=>owner.insertImageFromUrl(...args));}
  openImageUrlForm():void{this.supervisor.call(owner=>owner.openImageUrlForm());}
  view():ReturnType<SharedEditorSession["view"]>{return this.supervisor.call(owner=>owner.view());}

@@ -136,6 +136,7 @@ pub mod text_flow;
 mod typing_checkpoint;
 mod typing_history;
 pub use history_probe::SharedHistoryProbe;
+mod image_layout;
 mod table_presentation;
 mod table_role;
 mod ui_state;

@@ -52,6 +52,10 @@
 //! `breditor/html-stack`; the optional `breditor/html-attributes` on carriers and the
 //! sealed element, attribute and style laws are V6 rich rules checked by validation.
 //!
+//! Slice 6 (image layout): `breditor/image` moves to persisted type revision 3 and admits
+//! the closed `image-layout` token (1 block, 2 wrap-start, 3 wrap-end, 4 inline) checked by
+//! validation.
+//!
 //! Slice 18 (rich footnotes and endnotes): a new inline format `breditor/note-reference`
 //! (required note identity and kind) and a trailing optional root group of at most one
 //! `breditor/notes` container (persisted type revision 1) of `breditor/note` blocks whose
@@ -95,6 +99,10 @@ const SKIP_ITEM_REVISION: u32 = 3;
 /// they gain the closed presentation properties.
 const TABLE_PRESENTATION_REVISION: u32 = 2;
 
+/// Persisted type revision of `breditor/image` in V6 from slice 6: it gains the closed
+/// `image-layout` property (V4 introduced revision 2 with image links).
+const IMAGE_LAYOUT_REVISION: u32 = 3;
+
 pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
     let mut spec = super::rich_content_profile_v5::specification(spec);
     spec.rich_content_contract = Some(6);
@@ -118,6 +126,13 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
         if matches!(element.kind.as_str(), "breditor/table" | "breditor/table-cell") {
             element.revision = PersistedTypeRevision::try_new(TABLE_PRESENTATION_REVISION)
                 .unwrap_or_else(|_| unreachable!("trusted nonzero table revision"));
+        }
+    }
+    // Slice 6: images gain the layout property.
+    for element in &mut spec.elements {
+        if element.kind.as_str() == "breditor/image" {
+            element.revision = PersistedTypeRevision::try_new(IMAGE_LAYOUT_REVISION)
+                .unwrap_or_else(|_| unreachable!("trusted nonzero image revision"));
         }
     }
     // Slice 5: a table cell admits a table (nesting depth is a validation law).

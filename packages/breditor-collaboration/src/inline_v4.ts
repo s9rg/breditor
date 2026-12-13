@@ -8,9 +8,10 @@
  * `setImageLink` (href and new window as ONE paired replicated field). Rust admits every value again;
  * JavaScript only snapshots primitive intent.
  */
-import {textLanguageControls,textDirectionControl,imageLinkControls,RichMentionMenus,requireRichMentionFeeds,mentionText,
+import {textLanguageControls,textDirectionControl,imageLinkControls,imageLayoutOf,readImageLayout,encodeImageLayoutIntent,richImageLayoutField,RichMentionMenus,requireRichMentionFeeds,mentionText,
  type RichEditorView,type RichSelectionPolicy,type RichMention,type RichMentionFeed,type RichMentionOption,type RichMentionProvider,type RichMentionState,type RichMentionCancelReason,
  type RichSuggestionOptions,type RichSuggestionRun} from "@breditor/experimental-rich-content";
+import {selectedImage} from "@breditor/experimental-rich-content/rendering";
 import type {SharedRichEditor} from "./core.js";
 import type {ActionContext,SharedToolbarControl} from "./actions.js";
 import type {SharedSlashCommandHost} from "./slash_commands.js";
@@ -39,8 +40,15 @@ export function sharedInlineControlsV4<P extends SharedSelectionPolicy>(core:Sha
   read:()=>spec.read(),
   enabled:(context:ActionContext<P>)=>Boolean(context.model.view.selection)&&spec.read().kind!=="unavailable",
   run(context:ActionContext<P>,_value?:string,fields:Readonly<Record<string,string>>={}){bound(context,"Run direction");const intent=spec.direction(fields);if(intent)core.setTextDirection(intent.direction,context.revision);}} satisfies SharedToolbarControl<P>)):[];
- return Object.freeze([...language,...direction,...links]);
+ // Rich V6 slice 6: Image layout, one native `set_image_layout` publication.
+ const imageLayout=(core as {supportsImageLayout?():boolean}).supportsImageLayout?.()===true?[{id:"image-layout",label:"Image layout",owner:core,fields:Object.freeze([richImageLayoutField]),mixedHint:"Wrapped images let the following text flow beside them; on narrow screens every image shows on its own line.",
+  read:(context:ActionContext<P>)=>readImageLayout(context.model as never),
+  enabled:(context:ActionContext<P>)=>selectedSharedImage(context)!==undefined,
+  run(context:ActionContext<P>,_value?:string,fields:Readonly<Record<string,string>>={}){bound(context,"Image layout");const node=selectedSharedImage(context),layout=fields["layout"];if(!node||!layout||layout===imageLayoutOf(node))return;const intent=encodeImageLayoutIntent({image:String(node.properties["breditor/image-id"]),layout});core.setImageLayout(intent,context.revision);}} satisfies SharedToolbarControl<P>]:[];
+ return Object.freeze([...language,...direction,...links,...imageLayout]);
 }
+
+function selectedSharedImage<P extends SharedSelectionPolicy>(context:ActionContext<P>){return selectedImage(context.model as never);}
 
 /** One guarded publication: the exact `insert_mention` batch at the checked revision. */
 export interface SharedMentionExecution {readonly mention:RichMention;readonly request:SharedDispatch;readonly revision:string}

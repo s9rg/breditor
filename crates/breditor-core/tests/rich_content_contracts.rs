@@ -235,7 +235,7 @@ fn image_replacement_preserves_node_metadata_and_rejects_stale_upload_results() 
         ImageAlt::try_description("A coastline".into())?,
         Some(ImageSize::try_new(640, 480)?),
     );
-    let token = old.upload_token();
+    let token = old.upload_token().ok_or("asset image token")?;
     assert_eq!(token.classify(Some(&old)), UploadCompletionMatch::CurrentBinding);
     assert_eq!(token.classify(None), UploadCompletionMatch::StaleOrDeleted);
     let replaced =

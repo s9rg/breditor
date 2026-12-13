@@ -81,7 +81,7 @@ const commonToolbar:readonly SharedCommonToolbarControl[]=[
  {id:"remove-caption",label:"Remove caption",enabled:c=>(image(c)?.children.length??0)>0,run:c=>{const block=id(image(c)!);publish(c,[{kind:"set_image_caption",data:{block,caption:null}}],{kind:"node",block});}},
  {id:"alt",label:"Image alt text",type:"text",enabled:c=>!!image(c),value:c=>String(property(image(c)!,"alt-text")),run:(c,v)=>publish(c,[{kind:"set_image_alt",data:{block:id(image(c)!),text:v??"",decorative:false}}])},
  {id:"decorative",label:"Decorative image",enabled:c=>!!image(c),run:c=>publish(c,[{kind:"set_image_alt",data:{block:id(image(c)!),text:"",decorative:true}}])},
- {id:"asset",label:"Image asset",type:"text",enabled:c=>!!image(c),value:c=>String(property(image(c)!,"asset-id")),run:(c,v)=>publish(c,[{kind:"replace_image",data:{block:id(image(c)!),asset:v??"",generation:c.allocate("generation")}}])},
+ {id:"asset",label:"Image asset",type:"text",enabled:c=>!!image(c),value:c=>String(property(image(c)!,"asset-id")??""),run:(c,v)=>publish(c,[{kind:"replace_image",data:{block:id(image(c)!),asset:v??"",generation:c.allocate("generation")}}])},
  {id:"image-width",label:"Image width",type:"number",enabled:c=>!!image(c),value:c=>String(property(image(c)!,"width")??160),run:(c,v)=>publish(c,[{kind:"resize_image",data:{block:id(image(c)!),size:[Number(v),Number(property(image(c)!,"height")??Number(v))]}}])},
  {id:"remove-node",label:"Remove node",enabled:c=>c.model.view.selection?.kind==="node",run:c=>removeSelection(c)},
 ];
