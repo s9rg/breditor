@@ -67,7 +67,9 @@ fn wrap(first: &str, last: &str, wrapper: &str, name: &str) -> Command {
 
 #[test]
 fn wire_shape_is_a_closed_snake_case_command() -> Result {
-    let anchor = json!({"block":"p","offset":0,"affinity":"after"});
+    // `TextPoint.offset` is a canonical decimal string on the wire.
+    let anchor = json!({"block":"p","offset":"0","affinity":"after"});
+    assert_eq!(serde_json::to_value(point("p", 0))?, anchor);
     let parsed: Vec<Command> = serde_json::from_value(json!([
         {"kind":"insert_merge_field","data":{"anchor":anchor,"focus":anchor,"name":"n","label":"N","default":null}},
         {"kind":"set_merge_field","data":{"anchor":anchor,"focus":anchor,"name":"n","label":"N","default":"d"}},
