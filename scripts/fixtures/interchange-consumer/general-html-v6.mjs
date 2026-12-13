@@ -43,7 +43,8 @@ try{
  const revoked=source.previewDocumentSource(content,read);
  assert.equal(revoked.applicable,true);
  assert.equal(native.setGeneralHtmlPolicy(null),true);
- assert.throws(()=>source.applyDocumentSource(revoked),{code:"breditor_rich.general_html_policy"});
+ // Clipboard replacement reports native admission failures using the public generic command code.
+ assert.throws(()=>source.applyDocumentSource(revoked),{code:"breditor_rich.command_rejected"});
  assert.equal(active.checkpointJson(),before);
  assert.equal(native.setGeneralHtmlPolicy(policy),true);
  const preview=source.previewDocumentSource(content,read);
