@@ -596,6 +596,15 @@ Implemented:
   `tableOfContentsEmptyLabel` options localize its name and empty state).
   Microsoft Word for Mac opens the DOCX with one table of contents whose cached
   and updated entries match (`scripts/capture-word-contents-check.mjs`).
+  LibreOffice Writer 26.8.3.1 opens the same fixture with one table of contents.
+  Renaming the second-level source heading keeps the cached entry until Writer
+  updates the index. The update uses the new heading, adds page numbers and
+  continues to exclude the third-level heading. Run
+  `node scripts/capture-libreoffice-contents-check.mjs` after building
+  interchange. The headless check uses a fresh Writer profile and Java 17
+  or newer. Set `BREDITOR_JAVA`, `BREDITOR_SOFFICE` or
+  `BREDITOR_LIBREOFFICE_UNO_JAR` to select tool locations. The local receipt is
+  `target/libreoffice-contents.json`.
 
 ### 12. Embeds, media, math and diagrams
 

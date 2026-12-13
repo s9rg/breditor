@@ -609,8 +609,25 @@ entity as `data-mention-*` attributes, and collapsible sections stay native
 - [EPUBCheck](https://github.com/w3c/epubcheck) 5.4.0 (the W3C conformance
   checker) reports no fatal error, error or warning for the EPUB export of the
   conversion fixture ([Conformance checks](#conformance-checks)).
-- **Not run:** no reading system (Apple Books, Thorium, Calibre, Kobo, Kindle
-  conversion) has opened the output yet.
+- `scripts/check-epub-reading-system.mjs` opens a three-chapter export with
+  EPUB.js 0.3.93 in Chromium, Firefox and WebKit. At 900 and 360 pixels, it
+  verifies a cross-chapter destination, follows the contents to a level-six
+  heading, checks text reflow, and decodes the embedded chart. Chromium and
+  Firefox activate the cross-chapter link by clicking it. In WebKit, the
+  sandboxed EPUB.js frame does not deliver that click to the reader, so the
+  check opens the link's destination through the reader navigation API. EPUBCheck 5.4.0 also validates this export with zero errors and
+  warnings. The reader test serves the fixture and reader scripts from memory
+  and aborts requests to other origins.
+
+To repeat the reader test, build interchange and install the reader in a
+separate audit directory. The reports and EPUB go under `target/`.
+
+```sh
+reader_dir="$(mktemp -d)"
+npm install --prefix "$reader_dir" --ignore-scripts --save-exact epubjs@0.3.93 jszip@3.10.1
+BREDITOR_EPUB_READER_DIR="$reader_dir" node scripts/check-epub-reading-system.mjs
+"$BREDITOR_JAVA" -jar "$BREDITOR_EPUBCHECK" target/epub-reading-system.epub
+```
 
 ### Non-goals (this slice)
 

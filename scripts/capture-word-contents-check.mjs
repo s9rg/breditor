@@ -17,6 +17,7 @@ import {tmpdir} from "node:os";
 import {dirname,join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {exportDocx} from "../packages/breditor-interchange/dist/docx.js";
+import {contentsEntries,contentsExportDocument} from "./fixtures/contents-export-document.mjs";
 
 const output=join(dirname(fileURLToPath(import.meta.url)),"../packages/breditor-interchange/tests/fixtures/captured/word-contents-open-macos.json");
 const osascript=(script,seconds=60)=>execFileSync("osascript",["-e",script],{encoding:"utf8",timeout:seconds*1000}).trim();
@@ -24,15 +25,8 @@ const version=execFileSync("mdls",["-raw","-name","kMDItemVersion","/Application
 const macos=execFileSync("sw_vers",["-productVersion"],{encoding:"utf8"}).trim();
 const running=()=>osascript(`tell application "System Events" to return (exists process "Microsoft Word")`)==="true";
 
-const el=(type,id,children=[],extra={})=>({kind:"element",type:`breditor/${type}`,entityId:null,properties:{"breditor/block-id":id,...extra},children});
-const run=text=>({kind:"text",text,formats:[]});
-const heading=(id,level,text)=>el("heading",id,[run(text)],{"breditor/level":level});
-const root={kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"word-contents"},children:[
- el("paragraph","lead",[run("Report")]),el("table-of-contents","toc",[],{"breditor/max-level":2}),
- heading("h1",1,"Introduction"),el("paragraph","p1",[run("Body text.")]),heading("h2",2,"Method"),heading("h3",3,"Deep detail"),heading("h4",1,"Results"),
-]};
-const expected=["Introduction","Method","Results"];
-const result=exportDocx(JSON.stringify({format:"breditor/document",formatVersion:2,root}));
+const expected=contentsEntries;
+const result=exportDocx(contentsExportDocument());
 if(!result.ok)throw new Error(`export failed: ${result.error}`);
 const scratch=mkdtempSync(join(tmpdir(),"breditor-word-contents-")),name="BreditorWordContents.docx",path=join(scratch,name);
 writeFileSync(path,result.value);
