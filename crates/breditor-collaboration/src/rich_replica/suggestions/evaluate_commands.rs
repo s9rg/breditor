@@ -36,7 +36,16 @@ pub(super) fn evaluate_as_writer(
     draft: &DocumentSuggestionDraft,
     writer: u64,
 ) -> Result<NativeEvaluation, Error> {
-    evaluate_lowered(owner, doc, document, canonical, draft, writer, Lowering::CURRENT)
+    evaluate_lowered(owner, doc, document, canonical, draft, writer, lowering(document, draft))
+}
+
+pub(super) fn lowering(document: &RichDocument, draft: &DocumentSuggestionDraft) -> Lowering {
+    match &draft.edit {
+        DocumentSuggestionEdit::Commands(commands) => {
+            Lowering::for_commands(document, commands, true)
+        }
+        DocumentSuggestionEdit::GeneralText(_) => Lowering::CURRENT,
+    }
 }
 
 /// The same evaluation under an explicit lowering revision. An effect accepted by a runtime

@@ -159,7 +159,11 @@ impl RichReplica {
             super::packet::DocumentSuggestionEdit::Commands(commands)
                 if commands.iter().any(crate::rich_replica::Command::unwraps)
         );
-        let mut lowerings = vec![Lowering::CURRENT];
+        let current = evaluate_commands::lowering(&document, &packet.data.draft);
+        let mut lowerings = vec![current];
+        if current.inherits_axis_presentation() {
+            lowerings.push(Lowering::CURRENT);
+        }
         if unwraps {
             lowerings.push(Lowering::Original);
         }

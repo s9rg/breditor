@@ -55,6 +55,9 @@ impl SetTablePresentation {
     }
     pub(super) fn prepare(&self, doc: &LoroDoc) -> Result<(), Error> {
         require_v6(doc)?;
+        if self.block.starts_with(super::super::model::VIRTUAL_PREFIX) {
+            super::super::creation::activate_cell(doc, &self.block)?;
+        }
         for (field, _) in self.fields()? {
             super::prepare_field(
                 doc,

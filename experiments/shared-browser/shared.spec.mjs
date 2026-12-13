@@ -39,6 +39,47 @@ test("toolbar creates and reorders stable table axes then merges splits headers 
  const r=JSON.parse(await page.evaluate(()=>{const t=window.sharedTools,v=t.a.view().tables.find(v=>v.id===t.table);return JSON.stringify({rows:v.rows.length,columns:v.columns.length,sources:v.cells.filter(c=>c.rowSpan>1||c.columnSpan>1).length,headers:document.querySelectorAll('#a th').length,errors:t.errors});}));expect(r).toMatchObject({rows:3,columns:3,sources:0,headers:4,errors:[]});
 });
 
+test("the shared V6 table toolbar inherits presentation on new rows and columns",async({page})=>{
+ await page.evaluate(async()=>{
+  const t=window.sharedTools;
+  const shared=await import("/shared.js"),rich=await import("/rich.js");
+  const config={format:"breditor/shared-rich-profile",formatVersion:6,schema:{name:"example/shared-axis-presentation",version:1},extensions:[]};
+  const profile=shared.compileStandardRichSharedProfileV6(t.wasm,config);
+  const {schema,schemaFingerprint}=JSON.parse(profile.descriptor_json());
+  const original=JSON.parse(t.vector.rich_local_input);
+  const table=original.root.children.find(node=>node.type==="breditor/table");
+  const props=table.children[0].children[0].properties;
+  props["breditor/cell-fill"]=6;
+  props["breditor/cell-padding"]=3;
+  table.children[0].children[0].properties=Object.fromEntries(Object.entries(props).sort(([a],[b])=>a<b?-1:a>b?1:0));
+  const a=new shared.SharedRichEditor(profile.create(JSON.stringify({...original,schema,schemaFingerprint}),"101"));
+  const b=new shared.SharedRichEditor(profile.join_frame("room","202",a.updateFrame()));
+  const mount=(core,id)=>{
+   const presentation=rich.createStandardRichInlinePresentationV1(profile.inline_catalog_json(),undefined,core.linkPolicyVersion());
+   return shared.mountSharedEditor(document.querySelector(id),{core,inlinePresentation:presentation,toolbar:shared.createRichSharedToolbarV6(core,presentation),label:id,onError:error=>t.errors.push(String(error))});
+  };
+  t.a=a;t.b=b;t.da=mount(a,"#a");t.db=mount(b,"#b");
+  const view=a.view().tables[0],cell={table:view.id,row:view.rows[0],column:view.columns[0].id};
+  t.da.select({kind:"grid",anchor:cell,focus:cell});
+ });
+ await page.locator('#a [data-shared-action="add-row"]').click();
+ await page.locator('#a [data-shared-action="add-column"]').click();
+ const synchronize=()=>page.evaluate(async()=>{
+  const t=window.sharedTools;
+  await t.sync(t.a,t.b);
+  return t.errors;
+ });
+ expect(await synchronize()).toEqual([]);
+ const styled=page.locator('#b td[data-rich-cell-fill="blue"][data-rich-cell-padding="relaxed"]');
+ await expect(styled).toHaveCount(4);
+ await page.locator('#a [data-shared-action="undo"]').click();
+ expect(await synchronize()).toEqual([]);
+ await expect(styled).toHaveCount(2);
+ await page.locator('#a [data-shared-action="redo"]').click();
+ expect(await synchronize()).toEqual([]);
+ await expect(styled).toHaveCount(4);
+});
+
 test("list toolbar and native Enter preserve rich tails while indent outdent and heading history remain usable",async({page})=>{
  await page.evaluate(()=>{const t=window.sharedTools,{a,b}=t.peers();b.dispose();t.a=a;t.da=t.mount(a,"a");t.da.select(t.caret("p",4));});await page.keyboard.press("Enter");await page.keyboard.type("Second");
  await page.evaluate(()=>{const t=window.sharedTools,second=t.a.view().selection.focus.block;t.second=second;t.da.select({kind:"text",anchor:t.caret("p",0).anchor,focus:t.caret(second,6).focus});});

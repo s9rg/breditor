@@ -183,6 +183,8 @@ pub(super) enum Lowering {
     Original,
     /// The unwrap marker lifts concurrently created children into the parent.
     UnwrapMarker,
+    /// A new table axis snapshots the neighbouring cells' presentation at the group basis.
+    AxisPresentation,
 }
 impl Lowering {
     pub(super) const CURRENT: Self = Self::UnwrapMarker;
@@ -190,12 +192,14 @@ impl Lowering {
         match self {
             Self::Original => 0,
             Self::UnwrapMarker => 1,
+            Self::AxisPresentation => 2,
         }
     }
     pub(super) const fn from_revision(revision: u32) -> Result<Self, Error> {
         match revision {
             0 => Ok(Self::Original),
             1 => Ok(Self::UnwrapMarker),
+            2 => Ok(Self::AxisPresentation),
             _ => Err(Error::Contract("shared lowering revision")),
         }
     }
@@ -209,7 +213,24 @@ impl Lowering {
         }
     }
     pub(super) const fn marks_unwraps(self) -> bool {
-        matches!(self, Self::UnwrapMarker)
+        !matches!(self, Self::Original)
+    }
+    pub(super) const fn inherits_axis_presentation(self) -> bool {
+        matches!(self, Self::AxisPresentation)
+    }
+    pub(super) fn for_commands(
+        document: &breditor_core::rich_content::RichDocument,
+        commands: &[Command],
+        lifting: bool,
+    ) -> Self {
+        if commands
+            .iter()
+            .any(|command| super::axis_presentation::has_inheritance(document, command))
+        {
+            Self::AxisPresentation
+        } else {
+            Self::of(commands, lifting)
+        }
     }
 }
 
@@ -491,8 +512,14 @@ impl Command {
             Self::MergeCells(value) => value.prepare(doc)?,
             Self::SplitCell(value) => value.prepare(doc)?,
             Self::InsertBlocks(value) => value.prepare(doc)?,
-            Self::InsertRow(value) => value.prepare(doc)?,
-            Self::InsertColumn(value) => value.prepare(doc)?,
+            Self::InsertRow(value) => {
+                value.prepare(doc)?;
+                super::axis_presentation::prepare(doc, document, self, lowering)?;
+            }
+            Self::InsertColumn(value) => {
+                value.prepare(doc)?;
+                super::axis_presentation::prepare(doc, document, self, lowering)?;
+            }
             Self::SetHeader(value) => value.prepare(doc)?,
             Self::InsertText(value) => {
                 super::text_flow::prepare_root(doc, &value.block)?;

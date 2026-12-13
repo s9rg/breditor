@@ -67,13 +67,23 @@ test("Insert table nests a table inside a cell, no deeper, and HTML keeps it ins
  await expect(insert).toBeEnabled();
  await insert.click();
  await expect.poll(()=>page.evaluate(()=>window.t.tables(JSON.parse(window.t.core.documentJson()).root).length)).toBe(2);
- const inner=await page.evaluate(()=>{const t=window.t,all=t.tables(JSON.parse(t.core.documentJson()).root),nested=all[1];
+ const inner=await page.evaluate(()=>{const t=window.t,all=t.tables(JSON.parse(t.core.documentJson()).root),nested=all[1],id=nested.properties["breditor/table-id"];
   const cellText=nested.children[0].children[0].children[0].properties["breditor/block-id"];
-  return {cellText,outerCell:t.host.querySelector(`table[data-rich-table="${nested.properties["breditor/table-id"]}"]`)?.parentElement?.closest("td")?.closest("table")?.dataset.richTable};});
+  return {id,cellText,nextColumn:nested.properties["breditor/columns"][1].id,outerCell:t.host.querySelector(`table[data-rich-table="${id}"]`)?.parentElement?.closest("td")?.closest("table")?.dataset.richTable};});
  expect(inner.outerCell).toBe("t");
+ const grid=page.locator(`table[data-rich-table="${inner.id}"]`);
+ await grid.locator("[data-select-cell]").first().click();
+ await page.keyboard.press("Tab");
+ await expect.poll(()=>page.evaluate(()=>window.t.core.view().selection?.focus)).toMatchObject({table:inner.id,column:inner.nextColumn});
  // Typing in the nested table edits it; Insert table is disabled there (a third level is refused).
  await page.evaluate(id=>{const t=window.t;t.editor.execute(t.caret(id));t.editor.execute({kind:"insertPlainText",text:"Deep"});},inner.cellText);
  await expect(insert).toBeDisabled();
+ const history=await page.evaluate(()=>{const t=window.t,edited=t.core.documentJson();
+  t.editor.execute({kind:"undo"});const undone=t.core.documentJson();t.editor.execute({kind:"redo"});
+  const restored=t.profile.restoreEditor(t.core.checkpointJson());
+  try{return {retainedTable:t.tables(JSON.parse(undone).root).length,removedEdit:!undone.includes("Deep"),redone:t.core.documentJson()===edited,restored:restored.documentJson()===edited};}
+  finally{restored.dispose();}});
+ expect(history).toEqual({retainedTable:2,removedEdit:true,redone:true,restored:true});
  const html=await page.evaluate(()=>{const t=window.t,adapter=t.createRichInterchange(t.core),whole=t.profile.createDocumentEditor(t.core.documentJson());whole.selectDocument();
   const exported=adapter.exportHtml(whole.copyDocument().structuredJson);whole.dispose();
   const back=exported.ok?adapter.importHtml(exported.value):null;

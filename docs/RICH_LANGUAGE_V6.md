@@ -70,8 +70,8 @@ commands and report its interchange values as losses, as they do today.
 | 1 | List markers | list-properties / `bullet-marker-styles`, `advanced-numbering-and-item-overrides` | implemented (local, shared, interchange) |
 | 2 | Stored legal numbering | list-structure-advanced / `stored-legal-multilevel-numbering` (and list-properties) | implemented (local, shared, interchange) |
 | 3 | Skip-level list items | list-structure-advanced / `skip-level-list-items` | implemented (local, shared, interchange) |
-| 4 | Table and cell presentation | advanced-tables / `table-and-cell-style-controls`, `table-caption-edit-and-placement` | implemented (local, shared, interchange, static rendering); shared row/column insertion does not copy presentation yet |
-| 5 | Layout and nested tables | advanced-tables / `layout-table-presentation` | implemented (local, shared, interchange, static rendering); DOCX does not carry the role |
+| 4 | Table and cell presentation | advanced-tables / `table-and-cell-style-controls`, `table-caption-edit-and-placement` | implemented (local, shared, interchange, static rendering) |
+| 5 | Layout and nested tables | advanced-tables / `layout-table-presentation` | implemented (local, shared, interchange, static rendering) |
 | 6 | Image layout and hotlinked images | advanced-images / `image-inline-break-and-wrap-layouts`, reference images | Implemented: 6a image layout and 6b reference images (local, shared, interchange, static rendering) |
 | 7 | Per-run text direction | localization-and-bidi / `text-part-language-and-direction` | |
 | 8 | Inline bookmarks | document-utilities / `inline-bookmark-position` | implemented (local, shared, interchange) |
@@ -220,9 +220,9 @@ Implemented:
 - Import keeps exact exported values silently and maps other fills to the
   nearest token (CIEDE2000 against the light values; white, or a colour
   nearer white than every token, is no fill). Anything else reports
-  `table-cell-style`; other paddings and borders are approximated
-  (`style-approximation`). DOCX does not carry the caption side: the caption
-  paragraph stays above the table, as before.
+  `table-cell-style`, and other paddings and borders are approximated
+  (`style-approximation`). DOCX preserves an explicit caption side in the
+  caption's named Word paragraph style and places the caption on that side.
 - With General HTML (slice 17): when the owner has table presentation, a
   cell's or table's presentation CSS that maps exactly to a token
   (`vertical-align`, an exported `padding` or `border`, `background-color`,
@@ -233,9 +233,12 @@ Implemented:
   `style`; a stored declaration of a property the native style already sets
   is dropped and reported (`html-feature`), so the token always shows (goldens
   `v6-table-presentation-general-html`, `v6-table-presentation-stored-overlap`).
-- Known gap: shared row and column insertion do not copy the neighbour's
-  presentation yet (local insertion does), so a row inserted in a shared room
-  starts with default presentation.
+- Local and shared row or column insertion copy vertical alignment, fill and
+  padding from the preceding row or column, or from the following one when
+  inserting at the start. Shared writers use the base cells they observed
+  before the command group. Intersections between two concurrent insertions
+  start with default presentation. The journal preserves original defaults for
+  insertions saved before inheritance was introduced.
 - Capability: `supports_rich_table_presentation()`, descriptor
   `tablePresentationVersion: 1` (local and shared), JavaScript
   `supportsTablePresentation()`, interchange owners'
@@ -289,8 +292,7 @@ Implemented (local, shared, interchange, static rendering):
   byte-identical, goldens `v6-layout-table`, `v6-nested-table`), and a nested
   table inside its cell. Markdown keeps layout tables (they have no header
   row) and tables with a nested table as HTML. DOCX writes the nested `w:tbl`
-  inside its `w:tc`; it has no layout role, so a layout table exports as a
-  table without header rows.
+  inside its `w:tc` and preserves the layout role with a named Word table style.
 - Import: `role="presentation"`, `role="none"` or
   `data-breditor-table-role="layout"` makes a layout table; with header cells
   the table stays a data table and reports `unsupported-attribute`. Nested
