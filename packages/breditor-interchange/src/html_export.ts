@@ -10,6 +10,7 @@ import {extensionMarkAttributes,extensionMarksOf} from "./extension_marks.js";
 import {isContactHrefV2} from "./safe_link_href.js";
 import {nodeText,property,stringProperty,type Element,type Literal,type Node} from "./wire.js";
 import type {ImportedAsset,InterchangeOptions} from "./types.js";
+import type {ResponsiveImageSourceSet} from "./responsive_images.js";
 import {languageTagDirectionV1} from "./language_tag.js";
 import {isEmittableImageLinkHrefFor,isImageLinkHrefFor} from "./image_link_href.js";
 import {mentionUnits} from "./mention.js";
@@ -45,7 +46,8 @@ export class HtmlExport {
   #equations=0;
   constructor(readonly b:Budget,readonly options:InterchangeOptions,readonly bookmarks=false,
     readonly preparedImage?:(binding:ImportedAsset)=>string|undefined,readonly email=false,
-    readonly emailDirection:"ltr"|"rtl"|"auto"="ltr"){}
+    readonly emailDirection:"ltr"|"rtl"|"auto"="ltr",
+    private readonly imageSourceSet?:(binding:ImportedAsset,width:unknown)=>ResponsiveImageSourceSet|undefined){}
   #visited=0;
   /** XHTML (EPUB) output: comments are dropped with `html-comment` (XML comments forbid `--`). */
   dropComments=false;
@@ -463,7 +465,10 @@ export class HtmlExport {
     const link=imageLink(node,this.b,linkPolicyOf(this.options));
     if(!src)return `<p${this.#style("p",["white-space:pre-wrap"],this.#compact?1:0)}>${link?`${link.open}${t(alt)}</a>`:t(alt)}</p>${caption}`;
     const width=property(node,"width"),height=property(node,"height"),size=typeof width==="number"&&typeof height==="number"&&Number.isInteger(width)&&Number.isInteger(height)&&width>=1&&height>=1&&width<=4096&&height<=4096?` width="${width}" height="${height}"`:"";
-    const image=`<img src="${a(src)}" alt="${a(alt)}"${size}${this.#style("img")}>`;
+    const sources=this.imageSourceSet&&imageReferenceOf(node.properties)===undefined
+      ?this.imageSourceSet(imageBinding(node),width):undefined;
+    const responsive=sources?` srcset="${a(sources.srcset)}" sizes="${a(sources.sizes)}"`:"";
+    const image=`<img src="${a(src)}" alt="${a(alt)}"${size}${responsive}${this.#style("img")}>`;
     return `<figure${this.#style("figure",imageLayoutDeclarations(node,this.email?this.emailDirection==="rtl"?"rtl":"ltr":undefined))}>${link?`${link.open}${image}</a>`:image}${caption?`<figcaption${this.#style("figcaption")}>${caption}</figcaption>`:""}</figure>`;
   }
   #table(node:Element,depth:number):string {
@@ -536,8 +541,8 @@ export function exportEmailRoot(nodes:Node[],b:Budget,options:InterchangeOptions
   if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
 }
 export function exportHtmlRoot(nodes:Node[],b:Budget,options:InterchangeOptions,kind:"text"|"flow"|"grid",bookmarks=false,
-  preparedImage?:(binding:ImportedAsset)=>string|undefined):string {
-  const writer=new HtmlExport(b,options,bookmarks,preparedImage),wrapper=nodes[0];writer.contents=contentsHeadings(nodes);writer.richNotes=RichNotes.of(nodes);
+  preparedImage?:(binding:ImportedAsset)=>string|undefined,imageSourceSet?:(binding:ImportedAsset,width:unknown)=>ResponsiveImageSourceSet|undefined):string {
+  const writer=new HtmlExport(b,options,bookmarks,preparedImage,false,"ltr",imageSourceSet),wrapper=nodes[0];writer.contents=contentsHeadings(nodes);writer.richNotes=RichNotes.of(nodes);
   if(kind==="text"&&(nodes.length!==1||wrapper?.kind!=="element"||wrapper.type!=="breditor/paragraph"))fail("native-admission");
   if(kind==="text"&&wrapper?.kind==="element"&&Object.keys(wrapper.properties).some(k=>k!=="breditor/block-id"))b.loss("block-structure");
   const result=kind==="text"&&wrapper?.kind==="element"?`<span style="white-space:pre-wrap">${writer.inline(wrapper.children)}</span>${writer.richNoteSections(nodes)}${writer.notesSection()}`:writer.blocks(nodes)+writer.richNoteSections(nodes)+writer.notesSection();if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;

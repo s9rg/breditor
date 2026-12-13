@@ -37,6 +37,7 @@ import {isRichGeneralHtmlAttributes,isRichHtmlStack,mergeHtmlStartTag,htmlStackE
 import {customKindAdmitted,customAttributesAdmitted,customFallbackAdmitted} from "@breditor/experimental-rich-content/rendering";
 import {exportWhiteboardSvg,readWhiteboard,richWhiteboardKind,richWhiteboardObjectKind,whiteboardStoredProperties} from "@breditor/experimental-rich-content/rendering";
 import {CodeSyntaxBudget,codeSyntaxPalette} from "@breditor/experimental-rich-content/rendering";
+import {responsiveImageSourceSet,type ImageRenditionPolicy} from "./responsive_images.js";
 
 /** Immutable image binding handed to the host resolver; mirrors the live `AssetBinding`. */
 export interface StaticAssetBinding {readonly image:string;readonly asset:string;readonly generation:string}
@@ -67,6 +68,8 @@ export interface StaticRenderOptions {
   * captions) resolve through it too, with `image` set to the embed's block id.
   */
  resolveAsset?:(binding:StaticAssetBinding)=>string|undefined|null;
+ /** Opt-in browser source selection for published host-owned images with a valid fallback. */
+ imageRenditions?:ImageRenditionPolicy<StaticAssetBinding>;
  /**
   * Rich V6 embed styles the host declares (style tokens, at most 32). Only an embed whose stored `style` token is
   * listed is written with `data-breditor-embed-style`, for the host's own stylesheet; any other stored token is
@@ -597,6 +600,7 @@ class Renderer {
  readonly hiddenTables:string[]=[];
  readonly inactiveMerges:{table:string;merge:string;reason:StaticMergeConflictReason}[]=[];
  readonly #skip:boolean;readonly #ids:boolean;readonly #resolve:StaticRenderOptions["resolveAsset"];
+ readonly #renditions:StaticRenderOptions["imageRenditions"];
  readonly #references:RichCheckedImageReferencePolicy|undefined;
  readonly #maxBytes:number;readonly #maxDepth:number;readonly #maxNodes:number;readonly #pageBreak:string;readonly #tableOfContents:{readonly label:string;readonly empty:string};readonly #taskFallback:string;
  /** Opt-in footnotes: labels and the notes collected in output (document) order. */
@@ -635,6 +639,7 @@ class Renderer {
   if(options.unknown!==undefined&&options.unknown!=="error"&&options.unknown!=="skip")throw new TypeError("unknown must be \"error\" or \"skip\"");
   if(options.resolveAsset!==undefined&&typeof options.resolveAsset!=="function")throw new TypeError("resolveAsset must be a function");
   this.#skip=options.unknown==="skip";this.#ids=options.blockIds!==false;this.#resolve=options.resolveAsset;
+  this.#renditions=options.imageRenditions;
   const breakpoint=options.imageLayoutBreakpoint;
   if(breakpoint!==undefined&&(typeof breakpoint!=="number"||!Number.isInteger(breakpoint)||breakpoint<0||breakpoint>10000))throw new TypeError("imageLayoutBreakpoint must be an integer from 0 to 10000 CSS pixels");
   this.imageLayoutStyles=richImageLayoutStylesFor(breakpoint);
@@ -1302,7 +1307,9 @@ class Renderer {
   const size=typeof p["width"]==="number"?` width="${String(p["width"])}" height="${String(p["height"])}"`:"";
   const caption=node.children.length?`<figcaption>${node.children.map(child=>this.#flow(child)).join("")}</figcaption>`:"";
   const block=this.#ids?` data-rich-block="${escapeHtmlAttribute(String(p["block-id"]))}"`:"";
-  const image=`<img alt="${escapeHtmlAttribute(String(p["alt-text"]))}"${size}${src?` src="${escapeHtmlAttribute(src)}"`:""}${reference}>`;
+  const sources=src&&typeof url!=="string"?responsiveImageSourceSet(this.#renditions,binding,p["width"],staticImageUrl):undefined;
+  const responsive=sources?` srcset="${escapeHtmlAttribute(sources.srcset)}" sizes="${escapeHtmlAttribute(sources.sizes)}"`:"";
+  const image=`<img alt="${escapeHtmlAttribute(String(p["alt-text"]))}"${size}${src?` src="${escapeHtmlAttribute(src)}"`:""}${responsive}${reference}>`;
   // V6 slice 6: a wrapped or inline image (block, the default, writes nothing).
   const code=p["image-layout"],layout=typeof code==="number"&&code>1?richImageLayouts[code-1]:undefined;
   if(layout)this.hasImageLayout=true;
