@@ -319,6 +319,16 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
     );
     let v6_notes = v6.definition().elements.get(&notes).ok_or("notes container")?.clone();
     assert!(lookalike.elements.insert(notes, v6_notes).is_none());
+    // Slice 21: the board and its object (every flow that admits a board also admits an embed,
+    // so the loop above took those flows).
+    for kind in [
+        crate::rich_content::RICH_WHITEBOARD_KIND,
+        crate::rich_content::RICH_WHITEBOARD_OBJECT_KIND,
+    ] {
+        let name = QualifiedName::try_new(kind)?;
+        let definition = v6.definition().elements.get(&name).ok_or("whiteboard")?.clone();
+        assert!(lookalike.elements.insert(name, definition).is_none());
+    }
     // Slice 17: the HTML block (a quote's flow, admitted wherever a quote is) was taken by the
     // flow loop above, since its flow admits embeds.
     assert!(lookalike.elements.contains_key(&QualifiedName::try_new("breditor/html-block")?));

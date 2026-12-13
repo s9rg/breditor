@@ -90,7 +90,9 @@
         "DocxLossCode",
         "DocxResult",
         "DocxRootSetOptions",
-        "DocxRootSetRoot"
+        "DocxRootSetRoot",
+        "WhiteboardImageHook",
+        "WhiteboardImageLoader"
       ]
     },
     "./docx-import": {

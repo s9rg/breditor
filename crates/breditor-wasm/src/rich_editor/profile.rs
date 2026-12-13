@@ -186,6 +186,10 @@ impl BreditorRichProfile {
         if self.schema.supports_rich_general_html() {
             value["generalHtmlVersion"] = serde_json::json!(1);
         }
+        // Rich V6 slice 21: whiteboards.
+        if self.schema.supports_rich_whiteboards() {
+            value["whiteboardVersion"] = serde_json::json!(1);
+        }
         // Rich V6 slice 12: embeds.
         if self.schema.supports_rich_embeds() {
             value["embedVersion"] = serde_json::json!(1);

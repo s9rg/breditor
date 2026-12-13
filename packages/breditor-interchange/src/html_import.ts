@@ -4,10 +4,11 @@ import {checkImageReferencePolicy,importedImageReference} from "./image_referenc
 import {asciiLowercase,attribute,htmlTree,isElement,plainText,type HtmlElement,type HtmlNode} from "./html_tree.js";
 import {smartChipAttribute,smartChipOf} from "./smart_chips.js";
 import {declarations,initialStyle,styleFor,tableStructure,type StyleState} from "./html_style.js";
-import {append,element,nodeText,rootJson,type Element,type Literal,type Node,type Text} from "./wire.js";
+import {append,element,nodeText,rootJson,text as textNode,type Element,type Literal,type Node,type Text} from "./wire.js";
 import type {ImportedAsset,InterchangeOptions,MediaSource} from "./types.js";
 import {customBlockAdmitted} from "./custom_block.js";
 import {fieldFromSpan,mergeFieldFormat,slotFromDiv,slotProperties} from "./templates.js";
+import {readWhiteboard} from "./whiteboard.js";
 import {embedAlignments,embedFieldsAdmitted,embedIframeUrlAdmitted,embedStyleTokenAdmitted,recognizeEmbedProviderUrl,serializeEmbedHtml,type EmbedFields,type EmbedHtmlAdapter} from "./embed.js";
 import {importTable,pixels} from "./html_table.js";
 import {Stylesheets,type CascadedStyle} from "./html_stylesheet.js";
@@ -84,7 +85,7 @@ const htmlNodeAdapter:EmbedHtmlAdapter<HtmlNode>={
 /** Target-owner capabilities read once by the adapter; they select conversion, never admission. */
 export interface ImportCapabilities {readonly listNumbering:boolean;
   /** Rich V6 list markers: `decimal-leading-zero`, a stored bullet marker and explicit item ordinals. */
-  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 reference images (`supportsImageReferences`). */readonly imageReferences?:boolean;/** Rich V6 image layout (`supportsImageLayout`). */readonly imageLayout?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;/** Rich V6 custom blocks (`supportsCustomBlocks`). */readonly customBlocks?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 General HTML: the owner's current host allowlist (`generalHtmlPolicy`), read once per import; absent or `null` imports no General HTML. */readonly generalHtml?:()=>GeneralHtmlImportPolicy|null;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`). */readonly inlineBookmarks?:boolean;/** Rich V6 slice 19 merge fields and template slots (`supportsTemplates`). */readonly templates?:boolean;/** Rich V6 table and cell presentation (`supportsTablePresentation`). */readonly tablePresentation?:boolean;/** Rich V6 slice 18 footnotes and endnotes (`supportsNotes`): notes import with rich bodies instead of the plain-text footnote extension. */readonly notes?:boolean;/** Rich V6 layout and nested tables (`supportsLayoutTables`). */readonly layoutTables?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
+  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 whiteboards (`supportsWhiteboards`). */readonly whiteboards?:boolean;/** Rich V6 reference images (`supportsImageReferences`). */readonly imageReferences?:boolean;/** Rich V6 image layout (`supportsImageLayout`). */readonly imageLayout?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;/** Rich V6 custom blocks (`supportsCustomBlocks`). */readonly customBlocks?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 General HTML: the owner's current host allowlist (`generalHtmlPolicy`), read once per import; absent or `null` imports no General HTML. */readonly generalHtml?:()=>GeneralHtmlImportPolicy|null;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`). */readonly inlineBookmarks?:boolean;/** Rich V6 slice 19 merge fields and template slots (`supportsTemplates`). */readonly templates?:boolean;/** Rich V6 table and cell presentation (`supportsTablePresentation`). */readonly tablePresentation?:boolean;/** Rich V6 slice 18 footnotes and endnotes (`supportsNotes`): notes import with rich bodies instead of the plain-text footnote extension. */readonly notes?:boolean;/** Rich V6 layout and nested tables (`supportsLayoutTables`). */readonly layoutTables?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
 /** Rich V4 native text-language format (Rust `text_language.rs`). */
 export const textLanguageFormat="breditor/text-language",textLanguageTag="breditor/language-tag";
 /** Rich V6 explicit run direction (Rust `text_direction.rs`): 1 ltr, 2 rtl. */
@@ -812,6 +813,8 @@ export class HtmlConversion {
         if(slot){flush();this.#slotDepth++;const body=this.flow(node.childNodes,this.style(node,state,slotAttributes),insideTable);this.#slotDepth--;output.push(element(this.b,"template-slot",body.length?body:[element(this.b,"paragraph")],slotProperties(slot)));continue;}
       }
       if(this.capabilities.customBlocks===true&&!this.#hidden(node)){const custom=this.#customBlock(node);if(custom){flush();output.push(custom);continue;}}
+      // V6 slice 21: our exported board figure reads back into a board; any other SVG stays foreign markup.
+      if(this.capabilities.whiteboards===true&&!this.#hidden(node)){const board=this.#whiteboard(node);if(board){flush();output.push(board);continue;}}
       if(this.capabilities.embeds===true&&!this.#hidden(node)){const embed=this.#embed(node);if(embed!==undefined){flush();if(embed)output.push(embed);continue;}}
       // V4: Google Docs' hidden `<hr style="page-break-before:always;display:none">` and our own
       // `<div style="break-after:page"></div>` are page-break carriers: each is exactly one page break.
@@ -973,6 +976,31 @@ export class HtmlConversion {
   }
   /** The custom block a `div.breditor-custom-block` carries, or undefined (ordinary conversion continues) when it is
    * not exactly the exported form or its value breaks the opaque law. The text content is the fallback. */
+  /** Our `<figure data-breditor-whiteboard>`: each `g[data-breditor-object]` carries its stored properties and its
+   * `text` lines; the board is admitted under the slice 21 law or not imported as a board at all. */
+  #whiteboard(node:HtmlElement):Element|undefined {
+    if(node.tagName!=="figure"||attribute(node,"data-breditor-whiteboard")===undefined)return undefined;
+    const children=node.childNodes.filter(isElement),svg=children.find(c=>c.tagName==="svg"),caption=children.find(c=>c.tagName==="figcaption");
+    const rawHeight=attribute(node,"data-board-height");
+    if(!svg||!caption||rawHeight===undefined||!/^[1-9][0-9]{0,3}$/.test(rawHeight))return undefined;
+    const objects:Element[]=[];
+    for(const g of svg.childNodes.filter(isElement)){
+      const id=attribute(g,"data-breditor-object");if(g.tagName!=="g"||id===undefined)continue;
+      const properties:Record<string,unknown>={"breditor/object-id":id,"breditor/object-kind":attribute(g,"data-object-kind"),"breditor/z":attribute(g,"data-z")};
+      for(const name of ["color","shape","arrow-head","line","label"]){const value=attribute(g,`data-${name}`);if(value!==undefined)properties[`breditor/${name}`]=value;}
+      for(const name of ["geometry","arrow-start","arrow-end","path","stroke-width"]){
+        const value=attribute(g,`data-${name}`);if(value===undefined)continue;
+        try{properties[`breditor/${name}`]=JSON.parse(value);}catch{return undefined;}
+      }
+      const label=g.childNodes.filter(isElement).find(c=>c.tagName==="text");
+      const lines=label?label.childNodes.filter(isElement).filter(c=>c.tagName==="tspan").map(plainText).join("\n"):"";
+      // Each object gets a fresh block identity, as every imported block does.
+      objects.push(element(this.b,"whiteboard-object",lines?[textNode(this.b,lines)]:[],properties));
+    }
+    const board=element(this.b,"whiteboard",objects,{"breditor/title":plainText(caption),"breditor/board-height":Number(rawHeight)});
+    try{readWhiteboard(board);}catch{return undefined;}
+    return board;
+  }
   #customBlock(node:HtmlElement):Element|undefined {
     if(node.tagName!=="div"||!(attribute(node,"class")??"").split(/[\t\n\f\r ]+/).includes("breditor-custom-block"))return undefined;
     const kind=attribute(node,"data-custom-kind"),revision=attribute(node,"data-custom-revision"),attributes=attribute(node,"data-custom-attributes");

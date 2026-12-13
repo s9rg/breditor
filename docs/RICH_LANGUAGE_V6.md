@@ -87,7 +87,7 @@ commands and report its interchange values as losses, as they do today.
 | 18 | Rich footnotes and endnotes | document-utilities / rich notes, endnotes | |
 | 19 | Merge fields and template slots | document-utilities / templates, merge fields, slots | |
 | 20 | Cross-references | document-utilities / cross-reference fields | |
-| 21 | Whiteboards | widgets-and-embeds / `whiteboards` | design (this section); build by the ui-sdk session |
+| 21 | Whiteboards | widgets-and-embeds / `whiteboards` | 21A: value law, admission, export, static and read-only live rendering; 21B: commands, editing view, shared |
 
 ### 1. List markers
 
@@ -1524,7 +1524,21 @@ Approved by the coordinator on 2026-12-11 under the owner's V6 decision (no
 scope cutting). It covers widgets-and-embeds / `whiteboards`: a board with
 sticky notes, shapes, text, arrows and pen strokes that are moved and
 edited, panned and zoomed, undone and redone, reopened, and exported.
-Built by the ui-sdk session; this section comes first, as its own PR.
+Built by the ui-sdk session in two PRs after this design:
+
+- **21A** — the value law in Rust and TypeScript, local V6 grammar
+  admission, the capability, the SVG/HTML/Markdown
+  exporters with `v6-whiteboard` goldens, static rendering, and a read-only
+  board figure in the live editor (node-selectable, deletable as a block).
+  There is no way to create or edit a board yet: the Whiteboard control
+  stays empty because no native owner reports `supportsWhiteboards()`.
+- **21B** — HTML import into native editors (`supportsWhiteboards()`),
+  shared rooms admitting boards, the native commands (Rust actions, local
+  session, Wasm), the
+  editing view and toolbar control, paste and duplicate with identity
+  refresh, the shared registers with convergence tests, DOCX/ODT/EPUB
+  through the native owner, and the local and shared Playwright catalog
+  scenario with axe.
 
 - **Stored form.** A new block, `breditor/whiteboard`, at root and in
   container flows (not in table cells, list items or other boards). Its
@@ -1535,9 +1549,12 @@ Built by the ui-sdk session; this section comes first, as its own PR.
     `breditor/board-height` (required, 120–4096), the height in CSS pixels of
     its frame in the flow. Width follows the flow.
   - Object properties shared by every kind:
+    - `breditor/block-id` (required): the object's block identity, as for
+      every other block. History, selective Undo and the shared replica key
+      objects by it. Import gives each object a fresh one;
     - `breditor/object-id` (required): `[a-z0-9][a-z0-9-]{0,31}`, unique in
       the board (the UI writes a per-writer prefix and counter, so peers
-      never collide);
+      never collide). It is the board-local name that arrows attach to;
     - `breditor/object-kind` (required): `sticky`, `shape`, `text`, `arrow`
       or `stroke`;
     - `breditor/z` (required): a fractional stacking key,
@@ -1583,8 +1600,16 @@ Built by the ui-sdk session; this section comes first, as its own PR.
   makes one Undo step, so Undo and Redo rebuild the exact earlier board.
   - `insertWhiteboard(position, title, height)`, `setWhiteboard(block,
     {title?, height?})`, `deleteWhiteboard(block)`.
+  - The **Whiteboard** toolbar control inserts a board after the selected
+    block (title, height defaulting to 480) or, on a node-selected board,
+    edits its title and height; drawing happens on the board itself.
   - `addWhiteboardObjects(block, objects)`: one or more new objects, ids
     chosen by the caller; a duplicate id is refused.
+  - Paste and duplicate refresh both identities of every copied object (a
+    new `block-id` and a new `object-id`). Arrow endpoints attached to an
+    object in the copied set are remapped to its new `object-id`; endpoints
+    attached outside the set keep their target if it is in the destination
+    board, and otherwise become free at their cached point.
   - `updateWhiteboardObjects(block, patches)`: a list of
     `{object, geometry?, z?, color?, shape?, arrowStart?, arrowEnd?,
     arrowHead?, line?, strokeWidth?, label?}`. One drag of a multi-object
@@ -1627,26 +1652,32 @@ Built by the ui-sdk session; this section comes first, as its own PR.
   - The board is an SVG built with `createElementNS`. Only a fixed set of
     elements and attributes is written; text goes in through
     `textContent`; colors come from tokens through CSS variables. There is
-    no `href`, `url()`, `foreignObject`, script or event attribute. The
-    static renderer writes the same SVG.
+    no `href`, no `url()` except a same-SVG `#` clip path, and no
+    `foreignObject`, script or event attribute. The static renderer writes
+    the same SVG.
   - Tools: select, sticky, shape, text, arrow, pen and eraser. Pointer, pen
     and touch use pointer events with `touch-action: none` inside the board
     frame only; pinch zoom and two-finger pan are view-only. Zoom is
     10%–400%. Snap to an 8-unit grid is optional; Alt suspends it.
 - **Accessibility.**
-  - The board frame is a `figure` with the title as its caption and
-    `role="group"`, `aria-roledescription="whiteboard"`.
+  - The board is a `figure` with the title as its caption. Its drawing
+    area is the focusable `role="group"` with
+    `aria-roledescription="whiteboard"`, labelled by the caption, and
+    points at the selected object with `aria-activedescendant`.
   - Every object is reachable without a pointer. Tab enters the board and
-    leaves it, and arrow keys move between objects in reading order (top to
-    bottom, then left to right).
+    leaves it. With nothing selected, an arrow key selects the first object
+    in reading order (top to bottom, then left to right); N and Shift+N (or
+    Page Down and Page Up) move the selection through that order.
   - Each object is announced by kind, text or label, color, position and
     attachments ("Arrow from Idea to Plan").
   - Keyboard commands are one Undo step each:
     - an arrow key moves the selection 8 units, Shift+arrow 64 units;
     - Alt+arrow resizes;
-    - Enter edits text, Escape leaves text or the board;
+    - Enter edits text (Ctrl+Enter or leaving the field commits it, Escape
+      cancels it), Escape clears the selection;
     - Delete deletes;
-    - `[` and `]` change stacking;
+    - `[` and `]` move one step back or forward, Shift+`[` and Shift+`]` to
+      the back or front;
     - `+`, `-` and `0` zoom and reset;
     - the tools have toolbar buttons that place a new object at the view
       center.
@@ -1676,13 +1707,15 @@ Built by the ui-sdk session; this section comes first, as its own PR.
 - **Interchange.**
   - HTML: `<figure data-breditor-whiteboard data-board-height="…">` holding
     the inline SVG and a `figcaption` with the title, both ways; import
-    reads only this form back into a board. Any other SVG stays foreign
+    reads only this form back into a board, with its objects in stacking
+    order (child order carries no meaning). Any other SVG stays foreign
     markup under today's rules.
   - Markdown: the same HTML block with `markdown-feature`.
   - EPUB: the inline SVG, with no loss.
   - DOCX and ODT: the title as a caption, then the object texts as a list
     in reading order, with `whiteboard-drawing`. A host can pass an
-    `exportWhiteboardImage(svg)` hook that returns a PNG, which is then
+    `exportWhiteboardImage(svg)` hook that returns PNG, JPEG or GIF bytes
+    (or, in the `…WithImages` exports, a promise of them), which is then
     placed as a picture above the list (Office SVG needs a PNG fallback,
     and Breditor ships no rasterizer).
   - The board never imports from DOCX or ODT.

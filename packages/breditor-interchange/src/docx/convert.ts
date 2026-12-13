@@ -20,13 +20,14 @@ import {anchorNameOf,bookmarkAnchorFormat,bookmarkProperty,internalLinkOf,isBook
 import {sniffImage,type SniffedImage} from "./image.js";
 import {embedFallbackText} from "../embed.js";
 import {fieldUnits,hasMergeField,slotOf,templateSlotKind} from "../templates.js";
+import {whiteboardFallback} from "../whiteboard_fallback.js";
 import {relType,type AbstractKind,type NumAbstract,type NumInstance} from "./parts.js";
 import {docxCellPresentation,docxTablePresentation} from "../table_presentation.js";
 import type {ContentsCollector} from "./contents.js";
 
 /** Reused interchange codes plus DOCX-specific ones (`image-format`, `mention-entity`, and
  * `contents-entry` when an opt-in contents list's cached entry differs from what Word regenerates). */
-export type DocxLossCode="unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-format"|"block-structure"|"table-geometry"|"list-numbering"|"mention-entity"|"removed-content"|"contents-entry"|"html-comment"|"html-feature"|"note-dangling"|"note-unreferenced";
+export type DocxLossCode="unsupported-element"|"whiteboard-drawing"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-format"|"block-structure"|"table-geometry"|"list-numbering"|"mention-entity"|"removed-content"|"contents-entry"|"html-comment"|"html-feature"|"note-dangling"|"note-unreferenced";
 export interface DocxLoss {readonly code:DocxLossCode;readonly count:number;readonly effect:"loss"}
 export interface DocxImageBinding {readonly asset:string;readonly generation:string}
 export const docxLimits=Object.freeze({
@@ -126,6 +127,8 @@ const alignValue=["","left","center","right","both","left","right"] as const;
 
 export interface ConvertOptions {
   readonly image:((binding:DocxImageBinding)=>Uint8Array|undefined)|undefined;
+  /** V6 slice 21: the host rasterizer for a board's SVG (`exportWhiteboardImage`). */
+  readonly whiteboardImage?:((svg:string)=>Uint8Array|undefined)|undefined;
   readonly contentWidthTwips:number;
   readonly listQuoteStyleId:(level:number)=>string;
   /** Opt-in table of contents: headings it lists get a `_Toc` bookmark. */
@@ -501,6 +504,11 @@ export class DocxWriter {
       // V6 slice 15: Word has no custom block: its fallback text as a paragraph.
       case "breditor/custom-block":{this.losses.add("unsupported-element");const fallback=prop(node,"custom-fallback");
         return this.#paragraph(node,undefined,typeof fallback==="string"&&fallback?`<w:r>${this.#runContent(fallback)}</w:r>`:"",ctx);}
+      // V6 slice 21: Word gets no drawing: the title as a caption, then the object texts as a list.
+      case "breditor/whiteboard":{this.losses.add("whiteboard-drawing");const fallback=whiteboardFallback(node);
+        const hook=this.options.whiteboardImage;let bytes:Uint8Array|undefined;
+        if(hook){try{bytes=hook(fallback.svg);}catch{fail("asset-policy");}}
+        return (bytes!==undefined?this.#image(fallback.picture as JsonElement,ctx,depth,()=>bytes):"")+this.#paragraph(fallback.caption as JsonElement,"Caption",this.inline(fallback.caption.children as JsonNode[]),ctx)+(fallback.list?this.blocks([fallback.list as JsonElement],ctx,depth+1):"");}
       case "breditor/page-break":return this.#flushMarker(ctx)+this.#emit('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
       // V6 contents block: a `TOC` field at its position, resolved after every heading is collected.
       case "breditor/table-of-contents":{const max=prop(node,"max-level");return this.#flushMarker(ctx)+this.#emit(`\u0001TOC${intIn(max,1,6)?max:6}\u0001`);}
@@ -584,7 +592,7 @@ export class DocxWriter {
     }
     return out;
   }
-  #image(node:JsonElement,ctx:Ctx,depth:number):string {
+  #image(node:JsonElement,ctx:Ctx,depth:number,load?:()=>unknown):string {
     const asset=prop(node,"asset-id"),generation=prop(node,"asset-generation"),alt=prop(node,"alt-text")??"",decorative=prop(node,"decorative")===true;
     // V6 slice 6b: a reference image has no packaged bytes; it keeps its alternative text.
     const reference=typeof prop(node,"image-src")==="string";if(reference)this.losses.add("image-reference");
@@ -592,7 +600,7 @@ export class DocxWriter {
     const href=prop(node,"image-href"),newWindow=prop(node,"image-link-new-window")===true&&typeof href==="string"&&/^https?:/i.test(href);
     let link:string|null=null;
     if(href!==undefined){if(isEmittableImageLinkHrefFor(href,FILE_LINK_POLICY))link=href;else this.losses.add("unsafe-link");}
-    const media=reference?undefined:this.#media({asset:asset as string,generation:generation as string});
+    const media=reference?undefined:this.#media({asset:asset as string,generation:generation as string},load);
     let content:string;
     if(media){
       let width=prop(node,"width"),height=prop(node,"height");
@@ -620,9 +628,9 @@ export class DocxWriter {
     }
     return out;
   }
-  #media(binding:DocxImageBinding):Media|null {
+  #media(binding:DocxImageBinding,load:()=>unknown=()=>this.options.image?.(Object.freeze({...binding}))):Media|null {
     const key=`${binding.asset}\u0000${binding.generation}`,known=this.#images.get(key);if(known!==undefined){if(!known)this.losses.add("image-reference");return known&&{...known,relId:this.#mediaRel(known.name)};}
-    let bytes:unknown;try{bytes=this.options.image?.(Object.freeze({...binding}));}catch{fail("asset-policy");}
+    let bytes:unknown;try{bytes=load();}catch{fail("asset-policy");}
     if(bytes===undefined){this.#images.set(key,null);this.losses.add("image-reference");return null;}
     if(!(bytes instanceof Uint8Array))fail("asset-policy");
     if(bytes.length>docxLimits.imageBytes||(this.#imageBytes+=bytes.length)>docxLimits.totalImageBytes||this.media.length>=docxLimits.images)fail("resource-limit");

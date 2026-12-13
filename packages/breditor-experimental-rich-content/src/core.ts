@@ -276,6 +276,8 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   /** Rich V6 slice 19: merge fields and template slots (`insertMergeField`, `setMergeField`, `wrapTemplateSlot`,
    * `setTemplateSlot`, `unwrapTemplateSlot`). */
   supportsTemplates?():boolean;
+  /** Rich V6 slice 21: whiteboards (`insertWhiteboard`, `setWhiteboard`, `deleteWhiteboard` and the object commands). */
+  supportsWhiteboards?():boolean;
   /** Rich V6 slice 12: embeds (`insertEmbed`, `setEmbed`, `deleteEmbed`). */
   supportsEmbeds?():boolean;
   /** Rich V6 slice 12c: inline math authoring (`insertInlineMath`). */
