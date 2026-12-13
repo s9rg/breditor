@@ -35,6 +35,10 @@ test("arrows stop at the gap between two atoms; typing there is one paragraph th
  expect(await roots(page)).toEqual(["p:Before","horizontal-rule","p:Hi","page-break","p:After"]);
  expect(await outcome(page)).toEqual({errors:[],same:true});
  expect(await roots(page,"b")).toEqual(["p:Before","horizontal-rule","p:Hi","page-break","p:After"]);
+ // This harness keeps per-input history (no typing-v1 grouping): the paragraph with "H" is one step, "i" the next.
+ // gap_contracts.rs covers typing-v1, where one Undo removes both.
+ await page.evaluate(()=>window.atoms.a.undo());await settle(page);
+ expect(await roots(page)).toEqual(["p:Before","horizontal-rule","p:H","page-break","p:After"]);
  await page.evaluate(()=>window.atoms.a.undo());await settle(page);
  expect(await page.evaluate(()=>window.atoms.a.documentJson())).toBe(before);
 });

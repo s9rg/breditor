@@ -3461,7 +3461,7 @@ interface FlowPosition {
         kind: "cell";
         cell: RichCell;
     } | {
-        kind: "listItem" | "blockquote" | "taskItem" | "details" | "htmlBlock";
+        kind: "listItem" | "blockquote" | "taskItem" | "details" | "htmlBlock" | "note";
         block: string;
     };
     before: string | null;

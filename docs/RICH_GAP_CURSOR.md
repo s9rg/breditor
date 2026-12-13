@@ -1,7 +1,10 @@
 # Gap cursor: contract and design
 
-Status: design approved on 2026-12-12. Written, not yet compiled (the Rust
-needs a build slot):
+Status: design approved on 2026-12-12. Built and tested on 2026-12-13 (Rust
+core, shared and relay suites; `gap-cursor.spec.mjs` and
+`gap-cursor-shared.spec.mjs` in Chromium, Firefox and WebKit). Gaps also stand
+inside footnote and endnote bodies (`{kind: "note", block}` parents). The
+pieces:
 
 - the type-around buttons (`src/type_around.ts`, local and shared controllers);
 - the read-only gap helpers in `src/gap_cursor.ts` and the key/input routing in

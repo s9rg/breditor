@@ -6,9 +6,9 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
-- Gap cursor (not yet compiled; see `docs/RICH_GAP_CURSOR.md`): a new
+- Gap cursor (see `docs/RICH_GAP_CURSOR.md`): a new
   `gap` selection between an atom and a neighbouring atom or the edge of its
-  flow (document, cell, quote, list item, section body), where no caret
+  flow (document, cell, quote, list item, section body, note body), where no caret
   exists. Arrow keys on a selected atom stop there, a click in that band
   selects it, and a thin blinking bar marks it. Typing or Enter there creates
   a paragraph (one Undo step; under typing-v1 history the typing that follows
@@ -29,7 +29,8 @@ its durable formats and Wasm transport.
   capability `supportsGapCursor()`. **Defaults:** on in `@breditor/editor` (opt out with
   `gapCursor: false`); opt-in (`gapCursor: true`) for the lower-level mounts.
 - Breaking (owner-approved before 1.0 under docs/API_CHANGE_POLICY.md): the
-  closed output union `RichSelection` gains `{kind: "gap", parent, before}`.
+  closed output union `RichSelection` gains `{kind: "gap", parent, before}`,
+  and flow-position parents (input and output) gain `{kind: "note", block}`.
   A host that switches exhaustively on `selection.kind` needs a `gap` case
   (treat it like "no text selection"). The lower-level `mountRichEditor`,
   `mountDocumentRichEditor`, `mountSharedEditor` and
