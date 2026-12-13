@@ -612,8 +612,12 @@ entity as `data-mention-*` attributes, and collapsible sections stay native
 - [EPUBCheck](https://github.com/w3c/epubcheck) 5.4.0 (the W3C conformance
   checker) reports no fatal error, error or warning for the EPUB export of the
   conversion fixture ([Conformance checks](#conformance-checks)).
-- **Not run:** no reading system (Apple Books, Thorium, Calibre, Kobo, Kindle
-  conversion) has opened the output yet.
+- EPUB.js 0.3.93 opened the conversion fixture in Chromium, Firefox and WebKit.
+  Each engine loaded all seven contents entries, resolved the level-six heading
+  and decoded the embedded PNG. Run the check with
+  `node scripts/check-epub-reading-system.mjs` after setting
+  `BREDITOR_EPUB_READER_MODULES` to an installation of EPUB.js 0.3.93 and
+  JSZip 3.10.1. [Reading-system record](archive/qualification/2026-12-13-epub-reading-system.json)
 
 ### Non-goals (this slice)
 

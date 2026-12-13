@@ -1,0 +1,53 @@
+{
+  "format": "breditor/epub-reading-system-check",
+  "formatVersion": 1,
+  "capturedAt": "2026-12-13",
+  "sourceCommit": "879add58a8409f9ca289855378074e606b890d98",
+  "fixture": "scripts/conversion-fixture-document.mjs",
+  "platform": "macOS 26.6.2",
+  "reader": "EPUB.js 0.3.93",
+  "bytes": 11547,
+  "sha256": "6e00968093d855a1e4728be735a01bb6e3ffa463bf9e7c9dc747ace316df990a",
+  "results": [
+    {
+      "engine": "chromium",
+      "version": "151.0.7922.34",
+      "title": "Breditor conversion fixture",
+      "navigationEntries": 7,
+      "anchor": "Six",
+      "linked": "example",
+      "image": [
+        4,
+        2
+      ],
+      "spineSections": 1
+    },
+    {
+      "engine": "firefox",
+      "version": "153.0",
+      "title": "Breditor conversion fixture",
+      "navigationEntries": 7,
+      "anchor": "Six",
+      "linked": "example",
+      "image": [
+        4,
+        2
+      ],
+      "spineSections": 1
+    },
+    {
+      "engine": "webkit",
+      "version": "26.5",
+      "title": "Breditor conversion fixture",
+      "navigationEntries": 7,
+      "anchor": "Six",
+      "linked": "example",
+      "image": [
+        4,
+        2
+      ],
+      "spineSections": 1
+    }
+  ],
+  "passed": true
+}

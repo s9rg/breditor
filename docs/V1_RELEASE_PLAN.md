@@ -15,9 +15,9 @@ npm run check:v1   # fails until every feature row and gate passes
 
 Release `0.3.0-alpha.22` is an alpha. The target is feature parity with
 Tiptap 3.35 and CKEditor 5 v49.1 (see [catalog baseline](V1_CATALOG_BASELINE.md)).
-The current readiness audit records the following:
+The December 13 audit records the current feature counts and gates.
 
-- **Features:** 57 capability groups. 42 are implemented, 15 are partial and
+- **Features:** 57 capability groups. 43 are implemented, 14 are partial and
   none are missing. The groups are unequal in size, so this is not a
   completion percentage. 241 catalog acceptance cases are defined, and every
   Tiptap (93) and CKEditor 5 (160) catalog entry maps to at least one case.
@@ -27,8 +27,8 @@ The current readiness audit records the following:
   `release-ci` passed on 2026-12-08: all 855 engineering stages have passing
   runs on candidate `f715175`. The [December 12 nightly](https://github.com/s9rg/breditor/actions/runs/49030935932)
   failed on `892e2f60` in native fixture preparation, native lint, workspace
-  typechecking, and the shared Firefox block-drag browser test. That run does
-  not qualify the current source.
+  typechecking, and the shared Firefox block-drag browser test. The current
+  source requires its own qualifying run.
 - **Gates open (7 of 12):**
   - `compatibility`: the V1 source API surface was approved on 2026-12-07.
     The pinned shared input-rule reader and the shared upgrade and rollback
