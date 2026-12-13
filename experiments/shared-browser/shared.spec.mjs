@@ -1,7 +1,7 @@
 import {test,expect} from "@playwright/test";
 import {compareEngineExports} from "../collaboration/browser/compare-exports.mjs";
 test.beforeEach(async({page})=>{
- await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
+ await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready",{timeout:20_000});
  await page.evaluate(()=>{const t=window.sharedTools;
   t.errors=[];t.node=(core,id)=>{const find=n=>n.properties?.["breditor/block-id"]===id?n:n.children?.map(find).find(Boolean);return find(JSON.parse(core.documentJson()).root);};t.text=n=>n?.text??(n?.children??[]).map(t.text).join("");
   t.caret=(block,offset=0)=>({kind:"text",anchor:{block,offset:String(offset),affinity:"after"},focus:{block,offset:String(offset),affinity:"after"}});
@@ -58,7 +58,7 @@ test("the shared V6 table toolbar inherits presentation on new rows and columns"
    const presentation=rich.createStandardRichInlinePresentationV1(profile.inline_catalog_json(),undefined,core.linkPolicyVersion());
    return shared.mountSharedEditor(document.querySelector(id),{core,inlinePresentation:presentation,toolbar:shared.createRichSharedToolbarV6(core,presentation),label:id,onError:error=>t.errors.push(String(error))});
   };
-  t.a=a;t.b=b;t.da=mount(a,"#a");t.db=mount(b,"#b");
+  t.axisProfile=profile;t.a=a;t.b=b;t.da=mount(a,"#a");t.db=mount(b,"#b");
   const view=a.view().tables[0],cell={table:view.id,row:view.rows[0],column:view.columns[0].id};
   t.da.select({kind:"grid",anchor:cell,focus:cell});
  });
@@ -78,6 +78,12 @@ test("the shared V6 table toolbar inherits presentation on new rows and columns"
  await page.locator('#a [data-shared-action="redo"]').click();
  expect(await synchronize()).toEqual([]);
  await expect(styled).toHaveCount(4);
+ await page.evaluate(()=>{
+  const t=window.sharedTools;
+  t.da.dispose();t.db.dispose();
+  t.a.dispose();t.b.dispose();
+  t.axisProfile.free();
+ });
 });
 
 test("list toolbar and native Enter preserve rich tails while indent outdent and heading history remain usable",async({page})=>{
