@@ -37,8 +37,9 @@ impl RichLocalSession {
     /// selection family can represent every before and after state. One explicit history unit, no
     /// intermediate publication; pending formats are cleared and natural typing is isolated.
     /// # Errors
-    /// Stale/read-only guards precede allocation; reused IDs, clipboard/schema, resource or final
-    /// selection failures retain content, selection, pending formats and both history stacks.
+    /// Stale/read-only and General HTML policy guards precede allocation. Reused IDs,
+    /// clipboard/schema, resource or final selection failures retain content, selection,
+    /// pending formats and both history stacks.
     pub fn replace_document_clipboard(
         &mut self,
         snapshot: &RichLocalSnapshot,
@@ -47,6 +48,7 @@ impl RichLocalSession {
     ) -> Result<RichLocalOutcome, RichLocalSessionError> {
         self.check(snapshot)?;
         self.require_writable()?;
+        self.require_general_html_admits(clipboard.document().document().root())?;
         self.replace_whole_document(snapshot, clipboard, allocator)
     }
     fn replace_whole_document(
