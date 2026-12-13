@@ -109,6 +109,7 @@ const strings:UiStrings={
  searchStartFailed:"Suchsteuerelemente konnten nicht gestartet werden: {error}",
  writingLabel:"Schreibwerkzeuge",
  writingOutlineLabel:"Gliederung der Überschriften",
+ writingSelectionLabel:"Auswahl",
  writingCountWords:"Wortsegmente",
  writingCountGraphemes:"Zeichen (Grapheme)",
  writingCountScalars:"Unicode-Skalarwerte",

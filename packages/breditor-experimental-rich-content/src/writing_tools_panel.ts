@@ -1,6 +1,6 @@
 /** Borrowed counts/outline UI; editable DOM and native ownership remain elsewhere. */
 import {createRichStyleElement} from "./style_element.js";
-import type {RichWritingHeading,RichWritingToolsRead} from "./writing_tools_types.js";
+import type {RichWritingCounts,RichWritingHeading,RichWritingToolsRead} from "./writing_tools_types.js";
 import type {RichWritingToolsHost} from "./writing_tools_host.js";
 import {defaultRichUi,richUiError,type RichUiLocale} from "./ui_locale.js";
 import {setRichChromeText} from "./ui_chrome_text.js";
@@ -18,6 +18,25 @@ export interface RichWritingToolsPanel {refresh():void;selectHeading(index:numbe
 const hosts=new WeakSet<HTMLElement>();
 type IndexedHeading=RichWritingHeading&{readonly index:number};
 
+const metrics=[
+ ["words","writingCountWords"],["graphemes","writingCountGraphemes"],["unicodeScalars","writingCountScalars"],
+ ["utf16Units","writingCountUtf16"],["utf8Bytes","writingCountUtf8"],["textBlocks","writingCountBlocks"],
+ ["paragraphs","writingCountParagraphs"],
+] as const;
+
+function renderCounts(list:HTMLDListElement,counts:RichWritingCounts|undefined,ui:RichUiLocale):void{
+ list.replaceChildren();
+ if(!counts)return;
+ const document=list.ownerDocument;
+ for(const [key,label] of metrics){
+  const count=counts[key];
+  if(count===undefined)continue;
+  const term=document.createElement("dt"),value=document.createElement("dd");
+  term.textContent=ui.text(label);value.textContent=count;value.dataset["writingCount"]=key;
+  list.append(term,value);
+ }
+}
+
 function visibleHeadings(surface:HTMLElement):Map<string,HTMLElement>{
  const headings=new Map<string,HTMLElement>();
  for(const heading of surface.querySelectorAll<HTMLElement>(":is(h1,h2,h3,h4,h5,h6)[data-rich-text]")){
@@ -29,7 +48,7 @@ function visibleHeadings(surface:HTMLElement):Map<string,HTMLElement>{
 
 class WritingPanel implements RichWritingToolsPanel {
  readonly #root:HTMLElement;readonly #host:RichWritingToolsHost;readonly #options:RichWritingToolsPanelOptions;
- readonly #element:HTMLElement;readonly #counts:HTMLDListElement;readonly #list:HTMLOListElement;readonly #status:HTMLParagraphElement;readonly #pages:HTMLParagraphElement;readonly #previous:HTMLButtonElement;readonly #next:HTMLButtonElement;readonly #refresh:HTMLButtonElement;readonly #abort:AbortController;readonly #unsubscribe:()=>void;
+ readonly #element:HTMLElement;readonly #counts:HTMLDListElement;readonly #selection:HTMLElement;readonly #selectionCounts:HTMLDListElement;readonly #list:HTMLOListElement;readonly #status:HTMLParagraphElement;readonly #pages:HTMLParagraphElement;readonly #previous:HTMLButtonElement;readonly #next:HTMLButtonElement;readonly #refresh:HTMLButtonElement;readonly #abort:AbortController;readonly #unsubscribe:()=>void;
  readonly #pageSize:number;readonly #delay:number;readonly #ui:RichUiLocale;#page=0;#read:RichWritingToolsRead|undefined;#display:RichWritingToolsRead|undefined;#pending=false;#disposed=false;#error:string|null=null;#shown:string|null=null;#timer:ReturnType<typeof setTimeout>|undefined;
  readonly #contents:boolean;readonly #actions:HTMLDivElement;#visibleIndexes:readonly number[]|undefined;
  readonly #scrollContainer:HTMLElement|undefined;#headings:ReadonlyMap<string,HTMLElement>=new Map();
@@ -50,6 +69,12 @@ class WritingPanel implements RichWritingToolsPanel {
   this.#element=d.createElement(this.#contents?"nav":"section");this.#element.dataset["breditorWriting"]="";this.#element.toggleAttribute("data-breditor-contents",this.#contents);this.#element.setAttribute("aria-label",label);ui.applyChrome(this.#element);
   const style=createRichStyleElement(d,styles+(this.#contents?contentsStyles:""));const title=d.createElement("h2");title.textContent=label;
   this.#counts=d.createElement("dl");this.#counts.dataset["writingCounts"]="";this.#list=d.createElement("ol");this.#list.dataset["writingOutline"]="";this.#list.setAttribute("aria-label",ui.text("writingOutlineLabel"));
+  this.#selection=d.createElement("section");this.#selection.dataset["writingSelection"]="";
+  const selectionLabel=ui.strings.writingSelectionLabel??defaultRichUi.text("writingSelectionLabel");
+  this.#selection.setAttribute("aria-label",selectionLabel);
+  const selectionTitle=d.createElement("h3");selectionTitle.textContent=selectionLabel;
+  this.#selectionCounts=d.createElement("dl");this.#selectionCounts.dataset["writingSelectionCounts"]="";
+  this.#selection.append(selectionTitle,this.#selectionCounts);
   // Outline order is logical (document order), so Up/Down/Home/End are the same under LTR and RTL chrome.
   this.#list.addEventListener("keydown",event=>this.#rove(event),{signal:this.#abort.signal});
   this.#pages=d.createElement("p");this.#pages.dataset["writingPages"]="";this.#status=d.createElement("p");this.#status.dataset["writingStatus"]="";this.#status.setAttribute("role","status");
@@ -154,8 +179,17 @@ class WritingPanel implements RichWritingToolsPanel {
   if(this.#disposed)return;const state=this.#host.writingState(),blocked=state.closed||state.busy||state.composing||this.#pending||!this.#read;
   if(repaint){
    const d=this.#root.ownerDocument,active=d.activeElement,focused=active instanceof d.defaultView!.HTMLElement&&this.#list.contains(active)?active.dataset["writingBlock"]:undefined;
-   this.#counts.replaceChildren();const counts=this.#display?.counts;
-   if(counts&&!this.#contents)for(const [key,label]of [["words","writingCountWords"],["graphemes","writingCountGraphemes"],["unicodeScalars","writingCountScalars"],["utf16Units","writingCountUtf16"],["utf8Bytes","writingCountUtf8"],["textBlocks","writingCountBlocks"],["paragraphs","writingCountParagraphs"]] as const){const count=counts[key];if(count===undefined)continue;const term=d.createElement("dt"),value=d.createElement("dd");term.textContent=this.#ui.text(label);value.textContent=count;value.dataset["writingCount"]=key;this.#counts.append(term,value);}
+   if(!this.#contents){
+    renderCounts(this.#counts,this.#display?.counts,this.#ui);
+    const selection=this.#display?.selectionCounts;
+    if(selection){
+     renderCounts(this.#selectionCounts,selection,this.#ui);
+     if(!this.#selection.isConnected)this.#counts.after(this.#selection);
+    }else{
+     this.#selection.remove();
+     this.#selectionCounts.replaceChildren();
+    }
+   }
    this.#renderOutline();
    this.#scheduleCurrentHeading();
    if(focused){const replacement=[...this.#list.querySelectorAll<HTMLButtonElement>("button")].find(node=>node.dataset["writingBlock"]===focused);replacement?.focus({preventScroll:true});}

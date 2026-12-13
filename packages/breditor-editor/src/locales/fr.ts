@@ -109,6 +109,7 @@ const strings:UiStrings={
  searchStartFailed:"Impossible de démarrer les commandes de recherche : {error}",
  writingLabel:"Outils d’écriture",
  writingOutlineLabel:"Plan des titres",
+ writingSelectionLabel:"Sélection",
  writingCountWords:"Segments de mots",
  writingCountGraphemes:"Caractères (graphèmes)",
  writingCountScalars:"Scalaires Unicode",

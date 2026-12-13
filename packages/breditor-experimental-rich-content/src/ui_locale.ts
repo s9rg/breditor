@@ -78,7 +78,7 @@ export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, Rich
 }
 export type RichUiStringKey=keyof RichUiStrings;
 /** English defaults. Formatting these with no catalog reproduces the original output byte for byte. */
-export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
+export const richUiStringsEn:Readonly<Required<RichUiStrings>>=Object.freeze({
  richEditorLabel:"Rich text editor",richToolbarLabel:"Rich text formatting",
  richStatusReadOnly:"Read-only · revision {revision}",richStatusEditable:"Editable · revision {revision}",
  richStatusOutcome:"{outcome} · revision {revision}",richStatusReadOnlyOutcome:"Read-only · {outcome} · revision {revision}",

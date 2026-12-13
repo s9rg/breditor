@@ -104,6 +104,25 @@ The detached result can outlive later edits, but is display data, not a fresh
 selection command or mutation authority. Hosts must use current guarded editing
 APIs when acting on a heading identity.
 
+## Selection counts
+
+The writing tools panel shows a separate Selection section while the selection
+covers visible body text. It uses the same native Unicode segmentation as the
+document count. A backwards range counts the same text as a forward range.
+Styles inside a selected block do not split words or graphemes, and authored
+hard breaks count as characters. Structural boundaries add no separators.
+Grid selections include each selected base cell once, including the cells
+covered by an active merge. A caret, a gap or a selection with no visible text
+clears the section. Selecting text and reading its counts do not change the
+document or its Undo stack.
+
+`writingTools(revision?)` adds an optional `selectionCounts` property to the
+detached read when the paired runtime supplies selected text metrics. The
+native companion read checks the same current owner observation as the
+document read. The original writing JSON format, checkpoints and journals
+retain their existing versions. Earlier native runtimes still return the
+document counts and outline.
+
 ## Optional SDK reads
 
 Local and shared SDK owners expose `supportsWritingTools()` and

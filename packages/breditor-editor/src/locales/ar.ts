@@ -110,6 +110,7 @@ const strings:UiStrings={
  searchStartFailed:"تعذّر تشغيل أدوات البحث: {error}",
  writingLabel:"أدوات الكتابة",
  writingOutlineLabel:"مخطط العناوين",
+ writingSelectionLabel:"التحديد",
  writingCountWords:"مقاطع الكلمات",
  writingCountGraphemes:"الأحرف (وحدات الكتابة)",
  writingCountScalars:"قيم يونيكود القياسية",

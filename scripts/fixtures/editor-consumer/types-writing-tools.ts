@@ -4,7 +4,8 @@ import {BreditorWritingTools,type BreditorWritingToolsHandle} from "@breditor/ed
 import {BreditorWritingTools as SharedWritingTools} from "@breditor/editor/collaboration/react";
 declare const core:RichCoreEditor,shared:SharedRichEditor,host:HTMLElement,source:RichWritingToolsRead,port:RichWritingToolsHost;
 if(core.supportsWritingTools?.()&&core.writingTools){const read=core.writingTools("1");const words:string=read.counts.words;void words;}
-const sharedRead:RichWritingToolsRead=shared.writingTools("1");void sharedRead;
+const sharedRead:RichWritingToolsRead=shared.writingTools("1");
+const selectedWords:string|undefined=sharedRead.selectionCounts?.words;void selectedWords;
 const panel=mountWritingTools(host,port,{pageSize:20,debounceMs:0});panel.refresh();void panel.selectHeading(0,source.revision);panel.setPage(0);panel.dispose();
 void mountSharedWritingTools(host,port);void BreditorWritingTools;void SharedWritingTools;
 declare const handle:BreditorWritingToolsHandle;void handle.selectHeading(0,"1");

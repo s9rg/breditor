@@ -8904,6 +8904,7 @@ interface RichUiPanelStrings {
     readonly searchStartFailed: string;
     readonly writingLabel: string;
     readonly writingOutlineLabel: string;
+    readonly writingSelectionLabel?: string;
     readonly writingCountWords: string;
     readonly writingCountGraphemes: string;
     readonly writingCountScalars: string;
@@ -9515,6 +9516,7 @@ interface RichWritingToolsRead {
     readonly document: string;
     readonly revision: string;
     readonly counts: RichWritingCounts;
+    readonly selectionCounts?: RichWritingCounts;
     readonly outline: readonly RichWritingHeading[];
 }
 ```
@@ -17349,6 +17351,7 @@ interface SharedRustArchiveDigest {
 interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenerationRustCapability, SharedContinuedReviewHistoryRustCapability, SharedReadOnlyReviewHistoryRustCapability, SharedVersionsRustCapability, SharedSuggestionsRustCapability, SharedReviewedHistoryRustCapability, SharedSegmentedRustCapability, SharedReadOnlyHistoryRustCapability {
     writing_tools_version?(): string;
     writing_tools_json?(observation: unknown): string;
+    writing_selection_counts_json?(observation: unknown): string;
     retained_asset_references_version?(): string;
     retained_asset_references_json?(observation: unknown): string;
     packet_asset_references_version?(): string;
@@ -21690,7 +21693,7 @@ const richUiNoticeCodes: readonly ["html-repaired", "removed-content", "unsuppor
 ### richUiStringsEn
 
 ```ts
-const richUiStringsEn: Readonly<RichUiStrings>;
+const richUiStringsEn: Readonly<Required<RichUiStrings>>;
 ```
 
 ### rootSetManifest
