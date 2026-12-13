@@ -18,6 +18,11 @@ for(const mode of ["local","shared"]){
     await select(page,atom);await page.keyboard.press(key);
     expect(await selection(page),`${target} ${key}`).toEqual(expected);
    }
+   if(target==="root-next"){
+    expect(up).toEqual({kind:"gap",parent:{kind:"document"},before:target});
+    await select(page,up);await page.keyboard.press("PageDown");
+    expect(await selection(page)).toEqual(atom);
+   }
   }
   expect(await doc(page)).toBe(before);
   expect(await page.evaluate(()=>window.codeExit.errors)).toEqual([]);

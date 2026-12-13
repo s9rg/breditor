@@ -138,9 +138,10 @@ paragraph after the quote.
 
 The TS planner (`atom_arrow_navigation.ts`) keeps its jobs: key direction, RTL,
 and deferring vertical keys and keys in mixed-direction blocks. Rust still
-chooses every destination. Shift+arrow from a gap does nothing in V1, because a
-gap is never a range endpoint. In a general-range editor, Shift+arrow on an
-atom keeps the #733 behaviour.
+chooses every destination. On a selected atom or at a gap, Home and PageUp
+follow Up, and End and PageDown follow Down. Shift+arrow from a gap does
+nothing in V1 because a gap cannot be a range endpoint. In a general-range
+editor, Shift+arrow on an atom keeps the #733 behaviour.
 
 ## Editing at a gap
 
