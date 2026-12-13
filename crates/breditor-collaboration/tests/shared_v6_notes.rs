@@ -416,9 +416,14 @@ fn grid_paste_carries_the_source_cells_note() -> Result {
 #[test]
 fn note_paste_at_an_atom_gap_adds_the_reference_and_body_in_one_step() -> Result {
     let p = profile(6)?;
-    let atom = json!({"kind":"element","type":"breditor/horizontal-rule","entityId":null,
-        "properties":{"breditor/block-id":"rule"},"children":[]});
-    let mut a = p.create(&source(&p, vec![paragraph("p", "Source"), atom]), "101".into())?;
+    let rule = |id| {
+        json!({"kind":"element","type":"breditor/horizontal-rule","entityId":null,
+        "properties":{"breditor/block-id":id},"children":[]})
+    };
+    let mut a = p.create(
+        &source(&p, vec![paragraph("p", "Source"), rule("previous-rule"), rule("rule")]),
+        "101".into(),
+    )?;
     a.apply(vec![insert("p", 0, "original", 1, "original-note", "Body at a gap")])?;
     let clipboard = copy_noted_text(&mut a)?;
     let mut b = p.join_frame("room".into(), "202".into(), &a.update_frame()?)?;
@@ -436,8 +441,8 @@ fn note_paste_at_an_atom_gap_adds_the_reference_and_body_in_one_step() -> Result
     )?);
     sync(&mut a, &mut b)?;
     let after = root(&b)?;
-    assert_eq!(after["children"][1]["properties"]["breditor/block-id"], "noted-gap");
-    assert_ne!(note_reference(&after["children"][1])?, "original");
+    assert_eq!(after["children"][2]["properties"]["breditor/block-id"], "noted-gap");
+    assert_ne!(note_reference(&after["children"][2])?, "original");
     assert_eq!(note_bodies(&b)?.len(), 2);
     assert_eq!(a.undo_count(), depth + 1);
     assert!(a.undo()?);
