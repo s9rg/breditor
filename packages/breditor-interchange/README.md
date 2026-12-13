@@ -179,6 +179,41 @@ example, a paragraph inside 44 nested quotes exports with
 `exportHtml`, but the deepest that `exportEmailHtml` accepts is 43 quotes as a
 fragment and 35 with a preset.
 
+### Responsive images in published HTML
+
+`createRichInterchange(...).exportHtml`, `exportHtmlPage` and `exportRootSetHtml`
+accept an optional `imageRenditions` policy for images resolved by `exportImage`.
+The same policy works with `imageRenditions` and `resolveAsset` in the editor's
+static renderer, where the binding also includes the image id.
+
+```ts
+import type {ImageRenditionPolicy} from "@breditor/interchange";
+
+const imageRenditions: ImageRenditionPolicy = {
+  resolve: ({asset, generation}) => imageRegistry.renditions(asset, generation),
+  allowUrl: (url, {asset, generation}) =>
+    imageRegistry.canPublishRendition(asset, generation, url),
+};
+const interchange = createRichInterchange(core, {
+  exportImage: binding => imageRegistry.originalUrl(binding),
+  imageRenditions,
+});
+```
+
+Return up to 16 `{url, width}` candidates with intrinsic widths from 1 to
+16,384 pixels. The optional `displayWidth` sets the maximum slot width in CSS
+pixels within the same range. Otherwise the slot uses the saved image width
+when available, or the full viewport. Set the page's image styles to match
+that slot. Complete HTML pages include a device-width viewport when this
+option is enabled.
+
+The publisher checks each HTTP(S) candidate and asks the host to approve its
+canonical URL for that asset generation. It drops malformed, denied and
+duplicate candidates. The original `src`, saved dimensions and alternative
+text stay on the image. If no candidate qualifies, browsers request the
+original URL. The publisher works with existing resources and preserves the
+saved asset binding. Use this policy for host-owned images in ordinary HTML.
+
 ### Portable HTML with host-owned raster bytes
 
 In a browser, `@breditor/interchange/portable-html` can embed raster images

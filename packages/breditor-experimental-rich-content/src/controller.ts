@@ -23,7 +23,7 @@ import {richTablePresentationStyles} from "./table_presentation.js";
 import {richImageLayoutStylesFor} from "./image_layout.js";
 import {richImageReferenceStyles} from "./image_reference.js";
 import {richLayoutTableStyles} from "./layout_table.js";
-import {readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,isCurrentCaretTarget,gapInputAttribute} from "./selection.js";
+import {readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,isCurrentCaretTarget,gapInputAttribute,mergeFieldShiftCommand} from "./selection.js";
 import {documentSelectionStyles} from "./document_selection_presentation.js";
 import {requireDocumentBrowserCore} from "./document_core.js";
 import {isDocumentIntent,publishDocumentIntent,publishDocumentReplace,type DocumentIntent} from "./document_intent.js";
@@ -794,7 +794,10 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   // which skips non-editable atoms and has no range to move from a node selection.
   // Home/End/PageUp/PageDown on a selected atom and Shift+Left/Right across one (atomKeyCommands).
   if(!mod&&!event.altKey&&(event.shiftKey?["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(event.key):["Home","End","PageUp","PageDown"].includes(event.key))&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
-   this.#attempt(()=>{this.#sync();const commands=atomKeyCommands(this.surface,this.#model,event.key,event.shiftKey,this.#general);if(!commands)return;event.preventDefault();this.#applyArrowPlan({commands});});
+   this.#attempt(()=>{this.#sync();
+    const field=event.shiftKey&&this.#options.core.supportsTemplates?.()===true?mergeFieldShiftCommand(this.surface,this.#model,event.key):null;
+    const commands=field?[field]:atomKeyCommands(this.surface,this.#model,event.key,event.shiftKey,this.#general);
+    if(!commands)return;event.preventDefault();this.#applyArrowPlan({commands});});
    if(event.defaultPrevented)return;
   }
   // F2 enters a selected image's caption or table's cells; Escape there selects the image or table again.

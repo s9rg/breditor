@@ -6,6 +6,11 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Static rendering and semantic HTML publishing support host-approved image
+  renditions through the optional `imageRenditions` policy. Each rendition is
+  approved for the saved asset generation and the original image remains
+  available as the fallback. This is an additive minor API change.
+
 - Writing tools show native counts for the current selection alongside document
   totals in local and shared editors. Hosts can read the optional
   `selectionCounts` from `writingTools()`. Earlier runtimes still provide
@@ -102,7 +107,7 @@ its durable formats and Wasm transport.
   announced as a table region. Insert table now works inside a table cell, two
   tables deep, locally and in shared V6 rooms. HTML, Markdown (as HTML), the
   static renderer and DOCX (`w:tbl` inside `w:tc`) carry nested tables, and
-  HTML carries the layout role. Older languages keep refusing nested tables.
+  HTML and DOCX carry the layout role. Older languages refuse nested tables.
   [Rich language V6](docs/RICH_LANGUAGE_V6.md#5-layout-and-nested-tables)
 - Rich V6 image layout (slice 6a): an image can sit on its own line (the
   default), wrap with text at the start or end edge, or show inline.
@@ -183,10 +188,10 @@ its durable formats and Wasm transport.
   selected cells or table in one Undo step; shared V6 rooms have the same
   commands (`SharedRichEditor.setTableCellPresentation` / `setTablePresentation`)
   and render the same styles. Inserted rows and columns copy their neighbour
-  (locally). Rendering uses
+  in local and shared editors. Rendering uses
   data attributes and one stylesheet, so it works under a strict CSP. HTML,
-  email HTML and DOCX carry the values, import maps colours to the nearest
-  palette entry, and Markdown keeps such tables as HTML.
+  email HTML and DOCX carry the values, including caption placement. Import
+  maps colours to the nearest palette entry, and Markdown keeps such tables as HTML.
   [Rich language V6](docs/RICH_LANGUAGE_V6.md#4-table-and-cell-presentation)
 - The font, size and color value policy now has browser tests against the real
   Wasm core in Chromium, Firefox and WebKit, for local editors, native paste,

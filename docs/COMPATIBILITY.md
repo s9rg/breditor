@@ -165,6 +165,14 @@ journal entries that unwrap, or that were planned against lifted blocks, add a
 readers refuse such journals.
 See [concurrent unwrap compatibility](BLOCK_CONTRACTS.md#concurrent-unwrap-compatibility).
 
+Shared V6 row and column insertion records `lowering: 2` when a new axis
+inherits cell presentation. The
+[historical table axis journal](../crates/breditor-collaboration/tests/fixtures/shared-v6-axis-before-inheritance/README.md)
+reopens byte-for-byte and retains its original presentation through Undo and
+Redo. Earlier readers on the same V6 schema apply the existing presentation
+registers from remote frames. Provision an updated reader to reopen a local
+journal containing lowering revision 2.
+
 Shared V6 whiteboards add the optional `whiteboardVersion: 1` capability.
 The shared model and journal numbers stay at 16 and 17. For rooms containing
 boards, provision a reader with the whiteboard capability before enabling

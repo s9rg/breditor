@@ -61,7 +61,7 @@ function mergeLosses(lists:readonly (readonly InterchangeLoss[])[]):readonly Int
  * Export every root, in the given (set) order, as one HTML fragment. Each root uses the ordinary semantic HTML
  * export of `owner` (all roots share one compiled profile); losses are summed across roots.
  */
-export function exportRootSetHtml(owner:InterchangeOwner,roots:readonly RootSetExportRoot[],options:Pick<InterchangeOptions,"exportImage">={}):InterchangeResult<string> {
+export function exportRootSetHtml(owner:InterchangeOwner,roots:readonly RootSetExportRoot[],options:Pick<InterchangeOptions,"exportImage"|"imageRenditions">={}):InterchangeResult<string> {
   // An owner without native interchange is a programming error and throws, as createRichInterchange does.
   const interchange=createRichInterchange(owner,options),lists:(readonly InterchangeLoss[])[]=[];
   try{

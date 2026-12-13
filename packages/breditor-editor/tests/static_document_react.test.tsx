@@ -1,4 +1,4 @@
-import {describe,expect,it} from "vitest";
+import {describe,expect,it,vi} from "vitest";
 import {renderToString,renderToStaticMarkup} from "react-dom/server";
 import {BreditorStaticDocument} from "../src/static_document_react.js";
 import {renderStaticDocument,StaticDocumentError} from "../src/static_document.js";
@@ -11,6 +11,14 @@ describe("BreditorStaticDocument",()=>{
   const expected=renderStaticDocument(document,{resolveAsset});
   expect(renderToString(<BreditorStaticDocument document={document} options={{resolveAsset}}/>)).toBe(expected);
   expect(renderToStaticMarkup(<BreditorStaticDocument document={JSON.stringify(document)} options={{resolveAsset}}/>)).toBe(expected);
+ });
+ it("publishes approved renditions through SSR for the image with an original source",()=>{
+  const resolve=vi.fn(()=>({candidates:[{url:"https://cdn.example.com/small.png",width:320}],displayWidth:280}));
+  const html=renderToStaticMarkup(<BreditorStaticDocument document={fullDocument()} options={{
+   resolveAsset,imageRenditions:{resolve,allowUrl:()=>true},
+  }}/>);
+  expect(html).toContain('src="/assets/i1.png" srcset="https://cdn.example.com/small.png 320w" sizes="(max-width: 280px) 100vw, 280px"');
+  expect(resolve.mock.calls).toEqual([[{image:"i1",asset:"a1",generation:"g1"}]]);
  });
  it("includes the same code, list and print styles as the static string",()=>{
   const document=envelope([

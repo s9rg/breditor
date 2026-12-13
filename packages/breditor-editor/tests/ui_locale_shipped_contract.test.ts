@@ -18,6 +18,7 @@ import {createStandardRichToolbarV1} from "../../breditor-experimental-rich-cont
 import {createStructuralRichToolbarV2} from "../../breditor-experimental-rich-content/src/structural_controls_v2.js";
 import {createLayoutRichToolbarV3} from "../../breditor-experimental-rich-content/src/layout_toolbar_v3.js";
 import {createRichToolbarV4} from "../../breditor-experimental-rich-content/src/rich_toolbar_v4.js";
+import {templateControlDefinitions} from "../../breditor-experimental-rich-content/src/template_controls.js";
 import {createSelectionRichToolbarV1} from "../../breditor-experimental-rich-content/src/selection_toolbar.js";
 import {createFormattingProductivityToolbar} from "../../breditor-experimental-rich-content/src/formatting_productivity.js";
 import {rubyControls} from "../../breditor-experimental-rich-content/src/ruby.js";
@@ -118,6 +119,7 @@ const toolbars:readonly [string,readonly Presentation[]][]=[
  ["image-url",[richImageUrlControlSpec({check(){},insert:async()=>undefined,announce(){},report(){},ui:()=>defaultRichUi})]],
  // Opt-in emoji picker (docs/EMOJI.md).
  ["emoji",createRichEmojiToolbar({},{catalog:createRichEmojiCatalog({dataset:emojiDatasetEn})})],
+ ["templates",templateControlDefinitions()],
 ];
 
 describe("shipped UI translations",()=>{
@@ -137,7 +139,7 @@ describe("shipped UI translations",()=>{
  it("covers the toolbars this contract measures",()=>{
   for(const [name,list] of toolbars)expect(list.length,name).toBeGreaterThan(0);
   const ids=new Set(toolbars.flatMap(([,list])=>list.map(control=>control.id)));
-  for(const id of ["bold","link","block-alignment","list-numbering","bookmark","case-title","format-painter","ruby","footnote","remove-footnote","add-caption"])expect(ids.has(id),id).toBe(true);
+  for(const id of ["bold","link","block-alignment","list-numbering","bookmark","case-title","format-painter","ruby","footnote","remove-footnote","add-caption","merge-field","template-slot","remove-template-slot"])expect(ids.has(id),id).toBe(true);
  });
  for(const [lang,ui,direction] of shipped)describe(lang,()=>{
   it("names its chrome language and direction and validates",()=>{
