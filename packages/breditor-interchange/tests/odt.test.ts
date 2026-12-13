@@ -49,6 +49,22 @@ function sample():string {
   );
 }
 describe("ODT export",()=>{
+  it("preserves explicit writing directions with paragraph indentation",()=>{
+    const content=xml(value(exportOdt(doc(
+      el("paragraph",{"block-direction":1,"block-indent":2},[t("Left to right")]),
+      el("paragraph",{"block-direction":2,"block-indent":2},[t("שלום ABC")]),
+    ))),"content.xml");
+    const styles=all(content,"style:style");
+    const paragraphs=kids(all(content,"office:text")[0]!,"text:p");
+    expect(paragraphs.map(text)).toEqual(["Left to right","שלום ABC"]);
+    expect(paragraphs.map(paragraph=>{
+      const style=styles.find(node=>node.attributes["style:name"]===paragraph.attributes["text:style-name"])!;
+      return kids(style,"style:paragraph-properties")[0]!.attributes;
+    })).toEqual([
+      {"style:writing-mode":"lr-tb","fo:margin-left":"1in"},
+      {"style:writing-mode":"rl-tb","fo:margin-right":"1in"},
+    ]);
+  });
   it("writes a valid ODF package: mimetype first and stored, manifest, well-formed parts and one shared picture",()=>{
     const bytes=value(exportOdt(sample(),{image:()=>PNG,title:"Survey & notes",language:"en-US"}));
     const files=unzip(bytes);

@@ -35,7 +35,7 @@ function roundTripFixture():string {
     ]),
     p(t("See "),t("example",link("https://example.com/a?b=1")),t(" and "),t("popup",link("https://example.org/",true)),t(" or "),t("the top",link("#intro")),t(".")),
     p(t("line one\nline two\tafter tab")),
-    el("paragraph",{"block-direction":2,"block-align":3},[t("rtl end")]),
+    el("paragraph",{"block-direction":2,"block-align":3,"block-indent":2},[t("rtl end")]),
     el("bullet-list",{},[
       el("list-item",{},[p(t("bullet one")),el("ordered-list",{start:3,"list-style":4},[el("list-item",{},[p(t("roman three"))]),el("list-item",{},[p(t("roman four"))])])]),
       el("list-item",{},[p(t("bullet two")),p(t("continuation"))]),
@@ -76,6 +76,58 @@ describe("DOCX import round trip",()=>{
     expect(staging.calls).toBe(1);
     // One host call per distinct media part, with a private copy of the signature-typed bytes.
     expect(host.seen).toHaveLength(1);expect(host.seen[0]).toMatchObject({contentType:"image/png",width:8,height:4});expect(host.seen[0]!.bytes).toEqual(PNG);
+  });
+  it("round-trips explicit left-to-right and right-to-left paragraphs with indentation",async()=>{
+    const source=doc(
+      el("paragraph",{"block-direction":1,"block-indent":1},[t("ABC שלום")]),
+      el("paragraph",{"block-direction":2,"block-indent":2},[t("שלום ABC")]),
+      p(t("Inherit direction")),
+    );
+    const part=unzip(exportBytes(source)).find(file=>file.name==="word/document.xml")!;
+    const xml=parseXml(new TextDecoder().decode(part.data));
+    expect(all(xml,"w:bidi").map(node=>node.attributes["w:val"])).toEqual(["0",undefined]);
+    expect(all(xml,"w:ind").map(node=>node.attributes)).toEqual([{"w:left":"720"},{"w:right":"1440"}]);
+    const result=await importDocx(stagingOwner().owner,exportBytes(source));
+    expect(semantic(rootOf(result)).children).toEqual(semantic(nativeRoot(source)).children);
+    expect(result.losses).toEqual([]);
+  });
+  it("keeps inherited RTL direction and direct LTR overrides from Word",async()=>{
+    const body=[
+      para(run("שלום ABC")),
+      para(run("ABC שלום"),'<w:bidi w:val="0"/>'),
+      para(run("שלום XYZ"),'<w:bidi w:val="1"/>'),
+    ].join("");
+    const styles='<w:docDefaults><w:pPrDefault><w:pPr><w:bidi/></w:pPr></w:pPrDefault></w:docDefaults>';
+    const result=await importDocx(stagingOwner().owner,docx({body,styles}));
+    const expected=doc(
+      el("paragraph",{"block-direction":2},[t("שלום ABC")]),
+      el("paragraph",{"block-direction":1},[t("ABC שלום")]),
+      el("paragraph",{"block-direction":2},[t("שלום XYZ")]),
+    );
+    expect(semantic(rootOf(result)).children).toEqual(semantic(nativeRoot(expected)).children);
+    expect(result.losses).toEqual([]);
+  });
+  it("reads logical Word RTL indentation and the legacy Breditor left-only inset",async()=>{
+    const body=[
+      para(run("Logical start"),'<w:bidi/><w:ind w:start="1440"/>'),
+      para(run("Physical start"),'<w:bidi/><w:ind w:right="1440"/>'),
+      para(run("Legacy inset"),'<w:bidi/><w:ind w:left="1440"/>'),
+      para(run("With trailing inset"),'<w:bidi/><w:ind w:right="1440" w:left="720"/>'),
+      para(run("Explicit zero start"),'<w:bidi/><w:ind w:right="0" w:left="720"/>'),
+    ].join("");
+    const result=await importDocx(stagingOwner().owner,docx({body}));
+    const rtl=(text:string,withIndent=true)=>el("paragraph",{"block-direction":2,...(withIndent?{"block-indent":2}:{})},[t(text)]);
+    const expected=doc(rtl("Logical start"),rtl("Physical start"),rtl("Legacy inset"),rtl("With trailing inset"),rtl("Explicit zero start",false));
+    expect(semantic(rootOf(result)).children).toEqual(semantic(nativeRoot(expected)).children);
+    expect(result.losses).toEqual([{code:"unsupported-style",count:2,effect:"loss"}]);
+  });
+  it("reports an out-of-range line height without dropping text or valid layout",async()=>{
+    const result=await importDocx(stagingOwner().owner,docx({
+      body:para(run("Readable text"),'<w:bidi/><w:spacing w:line="960" w:lineRule="auto"/><w:jc w:val="center"/>'),
+    }));
+    const expected=doc(el("paragraph",{"block-direction":2,"block-align":2},[t("Readable text")]));
+    expect(semantic(rootOf(result)).children).toEqual(semantic(nativeRoot(expected)).children);
+    expect(result.losses).toEqual([{code:"unsupported-style",count:1,effect:"loss"}]);
   });
   it("is deterministic across runs, input buffer types and STORE/DEFLATE archives",async()=>{
     const bytes=exportBytes(roundTripFixture()),image=hostImages().image;

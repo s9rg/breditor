@@ -13,7 +13,115 @@ async function number(page,mode,id,value){const form=panel(page,mode,id);await f
 const history=(page,redo=false)=>page.evaluate(redo=>window.layoutVisual.history(redo),redo);
 const clean=async page=>expect(await page.evaluate(()=>window.layoutVisual.errors)).toEqual([]);
 async function reload(page,mode){const checkpoint=await page.evaluate(()=>window.layoutVisual.save());await reloadInstalledEditor(page,mode);expect(await page.evaluate(()=>window.layoutVisual.a.checkpointJson())).toBe(checkpoint);}
+
+function baselineDistance(block){
+ return block.evaluate(element=>{
+  const lineTops=new Set();
+  const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);
+  const range=document.createRange();
+  for(let node=walker.nextNode();node;node=walker.nextNode()){
+   for(let offset=0;offset<node.length;offset++){
+    if(!/\S/u.test(node.data[offset]))continue;
+    range.setStart(node,offset);
+    range.setEnd(node,offset+1);
+    const rect=range.getBoundingClientRect();
+    if(rect.width>0)lineTops.add(rect.top);
+   }
+  }
+  const tops=[...lineTops].sort((a,b)=>a-b);
+  if(tops.length!==2)throw Error(`Expected two text lines, found ${tops.length}`);
+  return tops[1]-tops[0];
+ });
+}
+
 for(const mode of ["local","shared"]){
+ test(`${mode} changes the start edge of a mixed-script indent and keeps the text range`,async({page})=>{
+  await ready(page,mode);
+  const block=page.locator('#a [data-rich-text="rtl"]');
+  const margins=()=>block.evaluate(element=>{
+   const style=getComputedStyle(element),em=parseFloat(style.fontSize);
+   return [parseFloat(style.marginLeft)/em,parseFloat(style.marginRight)/em];
+  });
+  await page.evaluate(()=>{
+   const editor=window.layoutVisual;
+   editor.select(editor.range("rtl",1,"rtl",5));
+  });
+  await page.locator(`#a [data-${prefix(mode)}-action="bold"]`).click();
+  await choose(page,mode,"block-direction","rtl");
+  await number(page,mode,"block-indent",2);
+  await expect(block).toHaveCSS("direction","rtl");
+  expect(await margins()).toEqual([0,4]);
+  const before=await page.evaluate(()=>{
+   const editor=window.layoutVisual;
+   return {content:editor.node("rtl").children,selection:editor.a.view().selection};
+  });
+  expect(before.selection).toMatchObject({kind:"text",anchor:{block:"rtl",offset:"1"},focus:{block:"rtl",offset:"5"}});
+  await expect(block.locator("strong")).toHaveCount(1);
+
+  await choose(page,mode,"block-direction","ltr");
+  await expect(block).toHaveCSS("direction","ltr");
+  expect(await margins()).toEqual([4,0]);
+  expect(await page.evaluate(()=>{
+   const editor=window.layoutVisual;
+   return {content:editor.node("rtl").children,selection:editor.a.view().selection};
+  })).toEqual(before);
+  await number(page,mode,"block-indent",1);
+  expect(await margins()).toEqual([2,0]);
+  await reload(page,mode);
+  await expect(block).toHaveCSS("direction","ltr");
+  expect(await margins()).toEqual([2,0]);
+  await expect(block).toHaveText("אבג ABC");
+  await clean(page);
+ });
+
+ test(`${mode} line-height changes measured spacing and resets to inheritance after exact reopen`,async({page})=>{
+  await ready(page,mode);
+  const fixTypography=()=>page.addStyleTag({
+   content:":is(#a,#b) :is(.breditor-rich-surface,.breditor-shared-surface){font:20px/1.4 Arial,sans-serif}",
+  });
+  await fixTypography();
+  const block=id=>page.locator(`#a [data-rich-text="${id}"]`);
+  for(const id of ["rtl","latin"]){
+   await page.evaluate(id=>{
+    const editor=window.layoutVisual;
+    const selection=editor.range(id,0,id,7);
+    const text="Alpha\nBravo";
+    if(editor.shared){
+     editor.core.dispatch({commands:[{kind:"replace_text_range",data:{
+      anchor:selection.anchor,focus:selection.focus,runs:[{text,formats:[]}],
+     }}]});
+    }else editor.a.execute({kind:"replaceTextRange",data:{selection,text}});
+   },id);
+   await expect(block(id)).toHaveText("Alpha\nBravo");
+  }
+
+  const inherited=await baselineDistance(block("rtl"));
+  expect(await baselineDistance(block("latin"))).toBeCloseTo(inherited);
+  await select(page,"rtl");
+  await number(page,mode,"block-line-height",150);
+  await select(page,"latin");
+  await number(page,mode,"block-line-height",225);
+  expect(await baselineDistance(block("rtl"))).toBeCloseTo(30);
+  expect(await baselineDistance(block("latin"))).toBeCloseTo(45);
+
+  if(mode==="shared"){
+   await page.evaluate(()=>window.layoutVisual.sync());
+   const peer=page.locator('#b [data-rich-text="latin"]');
+   await expect(peer).toHaveCSS("line-height","45px");
+  }
+
+  await reload(page,mode);
+  await fixTypography();
+  expect(await page.evaluate(()=>["rtl","latin"].map(id=>window.layoutVisual.node(id).properties["breditor/line-height-percent"]))).toEqual([150,225]);
+  expect(await baselineDistance(block("latin"))).toBeCloseTo(45);
+  await select(page,"latin");
+  await choose(page,mode,"block-line-height","inherit");
+  expect(await page.evaluate(()=>window.layoutVisual.node("latin").properties["breditor/line-height-percent"])).toBeUndefined();
+  expect(await baselineDistance(block("latin"))).toBeCloseTo(inherited);
+  expect(await baselineDistance(block("rtl"))).toBeCloseTo(30);
+  await clean(page);
+ });
+
  test(`${mode} V3 stock controls preserve independent layout intent, RTL presentation and exact history`,async({page})=>{
   await ready(page,mode);await select(page);const before=await doc(page);
   await choose(page,mode,"block-direction","rtl");await choose(page,mode,"block-alignment","start");await number(page,mode,"block-indent",2);await number(page,mode,"block-line-height",150);
@@ -30,6 +138,46 @@ for(const mode of ["local","shared"]){
   expect(await page.evaluate(()=>["p-0-0","p-0-1","p-1-0","p-1-1"].map(id=>window.layoutVisual.node(id).properties["breditor/block-direction"]??null))).toEqual([2,2,null,null]);expect(await page.evaluate(()=>window.layoutVisual.node("p-2-2").properties["breditor/block-align"]??null)).toBe(null);
   await page.evaluate(()=>{const t=window.layoutVisual;t.select({kind:"node",block:"image"});});await number(page,mode,"block-line-height",200);expect(await page.locator('#a figcaption [data-rich-text="caption"]').evaluate(element=>parseFloat(getComputedStyle(element).lineHeight)/parseFloat(getComputedStyle(element).fontSize))).toBe(2);
   await select(page,"code");await choose(page,mode,"block-alignment","end");await expect(page.locator('#a pre[data-rich-text="code"]')).toHaveCSS("text-align","end");await clean(page);
+ });
+ test(`${mode} mixed paragraph alignment restores exact Undo and Redo after reopen`,async({page})=>{
+  await ready(page,mode);
+  await page.evaluate(()=>{
+   const editor=window.layoutVisual;
+   const initial=[["rtl","left"],["latin","right"]];
+   if(editor.shared){
+    editor.core.dispatch({commands:initial.map(([block,alignment])=>({
+     kind:"set_block_layout",data:{block,patch_json:JSON.stringify({alignment})},
+    }))});
+   }else {
+    for(const [block,alignment] of initial){
+     editor.select(editor.range(block,0));
+     editor.change({alignment});
+    }
+   }
+   editor.select(editor.range("rtl",1,"latin",4));
+  });
+  await expect(panel(page,mode,"block-alignment")).toHaveAttribute("data-state","mixed");
+  const expectAlignment=async alignment=>{
+   for(const id of ["rtl","latin"])await expect(page.locator(`#a [data-rich-text="${id}"]`)).toHaveCSS("text-align",alignment);
+  };
+  const mixed=await doc(page);
+  await choose(page,mode,"block-alignment","center");
+  await expectAlignment("center");
+  const centered=await doc(page);
+  await choose(page,mode,"block-alignment","justify");
+  await expectAlignment("justify");
+  const justified=await doc(page);
+  await reload(page,mode);
+  await expectAlignment("justify");
+  await history(page);
+  expect(await doc(page)).toBe(centered);
+  await expectAlignment("center");
+  await history(page);
+  expect(await doc(page)).toBe(mixed);
+  await history(page,true);
+  await history(page,true);
+  expect(await doc(page)).toBe(justified);
+  await clean(page);
  });
  test(`${mode} V3 empty toolbar keeps alignment shortcuts while composition, widgets and read-only retain ownership`,async({page})=>{
   await ready(page,mode,"&toolbar=none&history=typing");await select(page,"empty");const before=await doc(page);
