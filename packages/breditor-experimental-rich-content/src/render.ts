@@ -13,6 +13,7 @@ import {richLayoutTableRoleCode} from "./layout_table.js";
 import {legalListAttribute,legalListMarkerAttribute,legalListMarkers} from "./list_structure.js";
 import {wrapImageLink} from "./image_link.js";
 import {applyImageLayout} from "./image_layout.js";
+import {groupMergeFieldRuns,richMergeFieldClass,richTemplateSlotClass,templateSlotOf} from "./templates.js";
 import {createMentionChip,groupMentionRuns} from "./mention.js";
 import {requireRichMentionRenderer,richMentionChipPresentation,type RichMentionRenderer} from "./mention_presentation.js";
 import {createPageBreakElement,richPageBreakKind} from "./page_break.js";
@@ -223,17 +224,34 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   const out:Node[]=[];let plain:TextNode[]=[];
   for(const item of groupInlineMathRuns(runs,(run,text,formats)=>({...run,text,formats}))){
    if(item.kind==="run"){plain.push(item.run);continue;}
-   out.push(...mentionInline(plain));plain=[];
+   out.push(...templateInline(plain));plain=[];
    const span=document.createElement("span");span.className="breditor-inline-math";span.dataset["inlineMath"]="";span.append(...mentionInline(item.pieces));
    // Slice 12c: with a host renderer the unit becomes a non-editable island (like a mention chip) showing the formula.
    if(options.embeds?.inlineMath)renderInlineMathIsland(document,span,item.source,options.embeds.inlineMath);
    out.push(span);
   }
-  out.push(...mentionInline(plain));return out;
+  out.push(...templateInline(plain));return out;
  };
  const mentionInline=(runs:readonly TextNode[]):Node[]=>groupMentionRuns(runs,(run,text,formats)=>({...run,text,formats})).map(item=>item.kind==="run"?flow(item.run):createMentionChip(document,item.mention,item.pieces.map(flow),options.mentionPresentation?richMentionChipPresentation(item.mention,options.mentionPresentation):undefined));
  // Opt-in ruby extension: each group of equal annotations is one `<ruby>` around its base pieces.
  const ruby=options.inlinePresentation!==undefined&&richInlinePresentationHasRuby(options.inlinePresentation);
+ const templateInline=(runs:readonly TextNode[]):Node[]=>{
+  const output:Node[]=[];
+  let plain:TextNode[]=[];
+  for(const unit of groupMergeFieldRuns(runs)){
+   if(unit.kind==="run"){plain.push(unit.run);continue;}
+   output.push(...mentionInline(plain));
+   plain=[];
+   const chip=document.createElement("span");
+   chip.className=richMergeFieldClass;
+   chip.dataset["richMergeField"]=unit.field.name;
+   chip.contentEditable="false";
+   chip.append(...unit.pieces.map(flow));
+   output.push(chip);
+  }
+  output.push(...mentionInline(plain));
+  return output;
+ };
  const rubyInline=(runs:readonly TextNode[]):Node[]=>!ruby?mathInline(runs):groupRubyRuns(runs,(run,formats)=>({...run,formats})).flatMap(segment=>segment.kind==="plain"?mathInline(segment.runs):[createRubyElement(document,segment.annotation,mathInline(segment.runs))]);
  // Opt-in footnote extension: a marker after each reference's anchor, numbered in render (document)
  // order, and the notes list as the surface's next sibling.
@@ -362,6 +380,15 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   }
   const tag=node.type==="breditor/paragraph"?"p":node.type==="breditor/heading"?`h${String(property(node,"level"))}`:node.type==="breditor/bullet-list"||node.type==="breditor/task-list"?"ul":node.type==="breditor/ordered-list"?"ol":node.type==="breditor/list-item"?"li":node.type==="breditor/blockquote"?"blockquote":"div";
   const element=document.createElement(tag);element.dataset["richBlock"]=id(node);applyLiveHtmlAttributes(element,htmlAttributesOf(node));
+  const slot=templateSlotOf(node);
+  if(slot){
+   element.classList.add(richTemplateSlotClass);
+   element.dataset["richTemplateSlot"]=slot.name;
+   element.dataset["label"]=slot.label;
+   if(slot.required)element.dataset["required"]="";
+   element.setAttribute("role","group");
+   element.setAttribute("aria-label",slot.label);
+  }
   if(node.type==="breditor/task-list"){element.dataset["taskList"]="";element.setAttribute("role","list");}
   if(node.type==="breditor/ordered-list")applyListNumbering(element,node);
   // Default bullet cycle (disc, circle, square), explicit only where the user agent stops cycling.
