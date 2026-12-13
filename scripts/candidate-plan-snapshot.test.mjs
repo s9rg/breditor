@@ -21,6 +21,17 @@ test("the candidate plan matches its committed snapshot",()=>{
   `The candidate plan differs from ${candidatePlanSnapshotPath}; run node scripts/check-candidate-plan-snapshot.mjs to see the change and --update to accept it`);
 });
 
+test("native metadata fixture executables use the native evidence budget",()=>{
+ const {checks}=candidateReleasePlan({profile:"full"});
+ for(const id of ["server-metadata-native-host","server-native-dependencies-host","server-packet-inspection-native-host"]){
+  const artifacts=checks.find(check=>check.id===id).artifacts;
+  const binaries=artifacts.filter(artifact=>artifact.path.includes("/release/examples/"));
+  assert.equal(binaries.length,2,id);
+  assert.ok(binaries.every(artifact=>artifact.nativeExecutable===true),id);
+  assert.ok(artifacts.filter(artifact=>artifact.path.endsWith(".json")).every(artifact=>!artifact.nativeExecutable),id);
+ }
+});
+
 test("every workspace script test runs exactly once outside its dedicated stages",()=>{
  const workspace=readdirSync(join(repository,"scripts")).filter(name=>name.endsWith(".test.mjs")).map(name=>"scripts/"+name).sort();
  const groupIds=new Set(candidateScriptContractGroups.map(group=>group.id));
