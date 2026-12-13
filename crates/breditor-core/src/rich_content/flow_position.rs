@@ -23,6 +23,8 @@ pub enum RichFlowParent {
     HtmlBlock(BlockId),
     /// One V6 note body's nonempty flow sequence (slice 18).
     Note(BlockId),
+    /// One V6 template slot's nonempty flow sequence (slice 19).
+    TemplateSlot(BlockId),
 }
 
 impl RichFlowParent {
@@ -45,7 +47,8 @@ impl RichFlowParent {
             | Self::TaskItem(id)
             | Self::Details(id)
             | Self::HtmlBlock(id)
-            | Self::Note(id) => document
+            | Self::Note(id)
+            | Self::TemplateSlot(id) => document
                 .block_path(id)
                 .filter(|path| {
                     let expected = match self {
@@ -53,6 +56,7 @@ impl RichFlowParent {
                         Self::TaskItem(_) => "breditor/task-item",
                         Self::HtmlBlock(_) => "breditor/html-block",
                         Self::Note(_) => "breditor/note",
+                        Self::TemplateSlot(_) => "breditor/template-slot",
                         _ => "breditor/details",
                     };
                     document
@@ -85,6 +89,9 @@ impl RichFlowParent {
                 BlockId::try_new(super::ast_properties::string(element, "block-id").ok()?).ok()?,
             )),
             "breditor/html-block" => Some(Self::HtmlBlock(
+                BlockId::try_new(super::ast_properties::string(element, "block-id").ok()?).ok()?,
+            )),
+            "breditor/template-slot" => Some(Self::TemplateSlot(
                 BlockId::try_new(super::ast_properties::string(element, "block-id").ok()?).ok()?,
             )),
             "breditor/note" => Some(Self::Note(

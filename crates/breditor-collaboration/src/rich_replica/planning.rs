@@ -267,6 +267,7 @@ fn insert_flow(
                     "breditor/blockquote"
                         | "breditor/task-item"
                         | "breditor/html-block"
+                        | "breditor/template-slot"
                         | "breditor/note"
                 )
             ))

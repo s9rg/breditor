@@ -41,8 +41,11 @@ fn paste(
     record: Record,
     fragment: &RichClipboardFragment,
 ) -> Result<RichLocalOutcome, BreditorError> {
-    let drafts =
-        admitted(fragment.flow_drafts(owner.context(), &mut record.allocation.allocator()?))?;
+    let drafts = admitted(fragment.flow_drafts_for(
+        owner.context(),
+        owner.state().document(),
+        &mut record.allocation.allocator()?,
+    ))?;
     let action = admitted(InsertBlocks::capture(
         owner.state().document(),
         &record.position.position()?,

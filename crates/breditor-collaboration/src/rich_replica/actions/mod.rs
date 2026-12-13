@@ -82,6 +82,7 @@ mod general_html;
 mod notes;
 mod set_embed;
 mod table_caption_v4;
+mod templates;
 mod unwrap_details;
 mod wrap_details;
 
@@ -161,6 +162,7 @@ pub use split_text_block::SplitTextBlock;
 pub use table_caption_v4::{AddTableCaption, RemoveTableCaption};
 pub use table_presentation::SetTablePresentation;
 pub use table_role::SetTableRole;
+pub use templates::{MergeFieldEdit, SetTemplateSlot, UnwrapTemplateSlot, WrapTemplateSlot};
 pub use unwrap_blockquote::UnwrapBlockquote;
 pub use unwrap_details::UnwrapDetails;
 pub use unwrap_list::UnwrapList;
@@ -379,6 +381,16 @@ pub enum Command {
     RemoveNote(RemoveNote),
     /// Rich V6 slice 18: switch one note between footnote and endnote.
     ConvertNote(ConvertNote),
+    /// Rich V6 slice 19: replace a text range by one merge field unit (local semantics).
+    InsertMergeField(MergeFieldEdit),
+    /// Rich V6 slice 19: replace the merge field unit(s) a range covers by one field.
+    SetMergeField(MergeFieldEdit),
+    /// Rich V6 slice 19: wrap a sibling range in one template slot.
+    WrapTemplateSlot(WrapTemplateSlot),
+    /// Rich V6 slice 19: remove one template slot layer.
+    UnwrapTemplateSlot(UnwrapTemplateSlot),
+    /// Rich V6 slice 19: replace one slot's name, label and required flag.
+    SetTemplateSlot(SetTemplateSlot),
     /// Rich V6 slice 16: delete one block HTML comment.
     DeleteHtmlComment(DeleteHtmlComment),
     /// Rich V6 slice 12: insert one embed at a flow position.
@@ -431,6 +443,7 @@ impl Command {
                 | Self::UnwrapTaskList(_)
                 | Self::UnwrapDetails(_)
                 | Self::UnwrapHtmlBlock(_)
+                | Self::UnwrapTemplateSlot(_)
         )
     }
     pub(super) fn prepare(
@@ -571,6 +584,10 @@ impl Command {
             Self::InsertNote(value) => value.prepare(doc)?,
             Self::RemoveNote(value) => value.prepare(doc, codec, document)?,
             Self::ConvertNote(value) => value.prepare(doc, codec, document)?,
+            Self::InsertMergeField(value) | Self::SetMergeField(value) => value.prepare(doc)?,
+            Self::WrapTemplateSlot(value) => value.prepare(doc)?,
+            Self::UnwrapTemplateSlot(value) => value.prepare(doc, lowering)?,
+            Self::SetTemplateSlot(value) => value.prepare(doc)?,
             Self::DeleteHtmlComment(value) => value.prepare(doc)?,
             Self::InsertEmbed(value) => value.prepare(doc)?,
             Self::SetEmbed(value) => value.prepare(doc)?,
@@ -694,6 +711,11 @@ impl Command {
             Self::InsertNote(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::RemoveNote(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::ConvertNote(value) => value.apply(doc, codec, document, stamp, ordinal),
+            Self::InsertMergeField(value) => value.apply(doc, codec, document, stamp, false),
+            Self::SetMergeField(value) => value.apply(doc, codec, document, stamp, true),
+            Self::WrapTemplateSlot(value) => value.apply(doc, codec, document, stamp),
+            Self::UnwrapTemplateSlot(value) => value.apply(doc, codec, document, stamp, lowering),
+            Self::SetTemplateSlot(value) => value.apply(doc, codec, document, stamp),
             Self::DeleteHtmlComment(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::InsertEmbed(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::SetEmbed(value) => value.apply(doc, codec, document, stamp),

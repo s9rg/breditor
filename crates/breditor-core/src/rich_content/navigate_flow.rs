@@ -232,6 +232,7 @@ pub(super) fn edge_stop(
             | "breditor/list-item"
             | "breditor/blockquote"
             | "breditor/html-block"
+            | "breditor/template-slot"
             | "breditor/notes"
             | "breditor/note"
             | "breditor/task-list"

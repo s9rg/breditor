@@ -13,6 +13,7 @@ import type {ImportedAsset,InterchangeOptions} from "./types.js";
 import {languageTagDirectionV1} from "./language_tag.js";
 import {isEmittableImageLinkHrefFor,isImageLinkHrefFor} from "./image_link_href.js";
 import {mentionUnits} from "./mention.js";
+import {fieldUnits,hasMergeField,slotOf,templateSlotKind} from "./templates.js";
 import {rubyFormat,rubyUnits} from "./ruby.js";
 import {hasHtmlCommentAnchors,htmlCommentKind,htmlCommentMarkup,htmlCommentUnits,isHtmlCommentText} from "./html_comment.js";
 import {footnoteNoteId,footnoteRefId,footnoteUnits,hasFootnotes,type Footnote} from "./footnote.js";
@@ -202,7 +203,13 @@ export class HtmlExport {
     if(!nodes.some(n=>n.kind==="text"&&n.formats.some(f=>f.type===rubyFormat)))return this.#plain(nodes);
     return rubyUnits(nodes).map(unit=>unit.kind==="nodes"?this.#plain(unit.nodes):`<ruby>${this.#plain(unit.runs)}<rp>(</rp><rt>${t(unit.annotation)}</rt><rp>)</rp></ruby>`).join("");
   }
-  #plain(nodes:readonly Node[]):string{return mentionUnits(nodes).map(unit=>{
+  #plain(nodes:readonly Node[]):string{
+    // V6 slice 19: each whole merge field is one span naming the field around its styled label pieces.
+    if(!hasMergeField(nodes))return this.#atoms(nodes);
+    return fieldUnits(nodes).map(unit=>unit.kind==="nodes"?this.#atoms(unit.nodes)
+      :`<span data-merge-field="${a(unit.field.name)}"${unit.field.default!==undefined?` data-default="${a(unit.field.default)}"`:""}>${this.#atoms(unit.pieces)}</span>`).join("");
+  }
+  #atoms(nodes:readonly Node[]):string{return mentionUnits(nodes).map(unit=>{
     // V4: each whole mention is one inert entity span around its styled pieces; V6 names its prefix.
     // V6 slice 12c: each whole inline formula is one span carrying its source, around its styled pieces.
     if(unit.kind==="math")return `<span class="math-inline" data-breditor-math="${a(unit.source)}">${this.inline(unit.pieces)}</span>`;
@@ -305,6 +312,9 @@ export class HtmlExport {
         case htmlBlockKind:{const name=property(node,"html-name");if(!isHtmlBlockName(name))fail("native-admission");
           if(!this.#keepsElement(name)){this.b.loss("html-feature");return body();}
           return `<${name}>${body()}</${name}>`;}
+        // V6 slice 19: a template slot is a marked `div` around its flow.
+        case templateSlotKind:{const slot=slotOf(node);if(!slot)fail("native-admission");
+          return `<div data-template-slot="${a(slot.name)}" data-label="${a(slot.label)}"${slot.required?" data-required":""}>${body()}</div>`;}
         // V4 section: native disclosure; `open` only from the admitted `true` flag.
         case "breditor/details":{const open=property(node,"details-open");if(open!==undefined&&open!==true||node.children[0]?.kind!=="element"||node.children[0].type!=="breditor/details-summary")fail("native-admission");return `<details${open===true?" open":""}${this.#style("details")}>${body()}</details>`;}
         case "breditor/details-summary":{

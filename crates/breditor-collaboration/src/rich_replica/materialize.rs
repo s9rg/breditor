@@ -45,6 +45,10 @@ pub(super) fn envelope(doc: &LoroDoc) -> Result<Value, Error> {
         children.push(json!({"kind":"element","type":"breditor/notes","entityId":null,
             "properties":{"breditor/block-id":notes_container_id(&document)},"children":notes}));
     }
+    // After the notes join the tree: slot names are unique across note bodies too.
+    if super::protocol::Protocol::read(doc)?.templates() {
+        super::v4_projection::repair_slots(&mut children);
+    }
     value
         .get_mut("root")
         .and_then(Value::as_object_mut)
@@ -197,6 +201,7 @@ fn normalize_body(
                 "breditor/task-item"
                     | "breditor/blockquote"
                     | "breditor/html-block"
+                    | "breditor/template-slot"
                     | "breditor/note"
             ))
     {

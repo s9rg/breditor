@@ -65,7 +65,8 @@ pub fn decode_rich_mention(
             JsonFailure::from_serde(&serde_json::Error::custom("expected an object")).into()
         );
     }
-    let r: Request = serde_json::from_str(input).map_err(|e| JsonFailure::from_serde(&e))?;
+    let r: Request = crate::codec::json_object::from_object_str(input)
+        .map_err(|e| JsonFailure::from_serde(&e))?;
     let id = RichMentionId::try_new(&r.id)?;
     let label = RichMentionLabel::try_new(&r.label)?;
     // V6 requires the prefix and admits open kinds; V4/V5 refuse a prefix entirely.

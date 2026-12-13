@@ -337,7 +337,8 @@ pub(super) fn parent(
         | RichFlowParent::Blockquote(id)
         | RichFlowParent::Details(id)
         | RichFlowParent::HtmlBlock(id)
-        | RichFlowParent::Note(id) => Some(id.as_str().into()),
+        | RichFlowParent::Note(id)
+        | RichFlowParent::TemplateSlot(id) => Some(id.as_str().into()),
         RichFlowParent::Cell(id) => {
             let node = document
                 .cell_path(id)

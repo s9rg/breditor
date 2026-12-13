@@ -388,6 +388,7 @@ impl Builder<'_> {
                     | "breditor/table-cell"
                     | "breditor/blockquote"
                     | "breditor/html-block"
+                    | "breditor/template-slot"
                     | "breditor/note"
                     | "breditor/list-item"
                     | "breditor/task-item"

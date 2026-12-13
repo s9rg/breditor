@@ -7,6 +7,7 @@ import {declarations,initialStyle,styleFor,tableStructure,type StyleState} from 
 import {append,element,nodeText,rootJson,text as textNode,type Element,type Literal,type Node,type Text} from "./wire.js";
 import type {ImportedAsset,InterchangeOptions,MediaSource} from "./types.js";
 import {customBlockAdmitted} from "./custom_block.js";
+import {fieldFromSpan,mergeFieldFormat,slotFromDiv,slotProperties} from "./templates.js";
 import {readWhiteboard} from "./whiteboard.js";
 import {embedAlignments,embedFieldsAdmitted,embedIframeUrlAdmitted,embedStyleTokenAdmitted,recognizeEmbedProviderUrl,serializeEmbedHtml,type EmbedFields,type EmbedHtmlAdapter} from "./embed.js";
 import {importTable,pixels} from "./html_table.js";
@@ -29,6 +30,9 @@ import {originalTagName} from "./html_element_policy.js";
 import {unwrapEmailPresentation} from "./html_email_import.js";
 import {bulletMarker,bulletMarkerKeyword,bulletMarkers} from "./bullet_markers.js";
 import {classTokens,githubLinkMetadata,notionClipboardSource,notionLeaf,notionTodoBlock,notionTodoParts,taskMarker,unstrikeChecked,type NotionTodoParts} from "./task_items.js";
+/** Attributes consumed by a recognized V6 merge field span and template slot `div`. */
+const fieldAttributes:ReadonlySet<string>=new Set(["data-merge-field","data-default"]);
+const slotAttributes:ReadonlySet<string>=new Set(["data-template-slot","data-label","data-required"]);
 /** Attributes consumed by a recognized V4 mention span. */
 const mentionAttributes:ReadonlySet<string>=new Set(["data-mention-kind","data-mention-id"]);
 const inlineMathAttributes:ReadonlySet<string>=new Set(["data-breditor-math"]);
@@ -81,7 +85,7 @@ const htmlNodeAdapter:EmbedHtmlAdapter<HtmlNode>={
 /** Target-owner capabilities read once by the adapter; they select conversion, never admission. */
 export interface ImportCapabilities {readonly listNumbering:boolean;
   /** Rich V6 list markers: `decimal-leading-zero`, a stored bullet marker and explicit item ordinals. */
-  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 whiteboards (`supportsWhiteboards`). */readonly whiteboards?:boolean;/** Rich V6 reference images (`supportsImageReferences`). */readonly imageReferences?:boolean;/** Rich V6 image layout (`supportsImageLayout`). */readonly imageLayout?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;/** Rich V6 custom blocks (`supportsCustomBlocks`). */readonly customBlocks?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 General HTML: the owner's current host allowlist (`generalHtmlPolicy`), read once per import; absent or `null` imports no General HTML. */readonly generalHtml?:()=>GeneralHtmlImportPolicy|null;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`). */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation (`supportsTablePresentation`). */readonly tablePresentation?:boolean;/** Rich V6 slice 18 footnotes and endnotes (`supportsNotes`): notes import with rich bodies instead of the plain-text footnote extension. */readonly notes?:boolean;/** Rich V6 layout and nested tables (`supportsLayoutTables`). */readonly layoutTables?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
+  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 whiteboards (`supportsWhiteboards`). */readonly whiteboards?:boolean;/** Rich V6 reference images (`supportsImageReferences`). */readonly imageReferences?:boolean;/** Rich V6 image layout (`supportsImageLayout`). */readonly imageLayout?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;/** Rich V6 custom blocks (`supportsCustomBlocks`). */readonly customBlocks?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 General HTML: the owner's current host allowlist (`generalHtmlPolicy`), read once per import; absent or `null` imports no General HTML. */readonly generalHtml?:()=>GeneralHtmlImportPolicy|null;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`). */readonly inlineBookmarks?:boolean;/** Rich V6 slice 19 merge fields and template slots (`supportsTemplates`). */readonly templates?:boolean;/** Rich V6 table and cell presentation (`supportsTablePresentation`). */readonly tablePresentation?:boolean;/** Rich V6 slice 18 footnotes and endnotes (`supportsNotes`): notes import with rich bodies instead of the plain-text footnote extension. */readonly notes?:boolean;/** Rich V6 layout and nested tables (`supportsLayoutTables`). */readonly layoutTables?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
 /** Rich V4 native text-language format (Rust `text_language.rs`). */
 export const textLanguageFormat="breditor/text-language",textLanguageTag="breditor/language-tag";
 /** Rich V6 explicit run direction (Rust `text_direction.rs`): 1 ltr, 2 rtl. */
@@ -160,7 +164,7 @@ export class HtmlConversion {
   #checklistLayout=new WeakSet<HtmlElement>();
   /** Ancestor lists of the list being converted; a bullet marker survives only as its depth's default. */
   #listDepth=0;
-  #preservedEnd=new WeakSet<Text>();#detailsDepth=0;
+  #preservedEnd=new WeakSet<Text>();#detailsDepth=0;/** Open template slots: slots never nest, so an inner slot `div` converts as ordinary markup. */#slotDepth=0;/** Template slot names already used. */#slotNames=new Set<string>();
   /** V4: nodes whose forced-break declarations were consumed, and page breaks derived from block properties. */
   #breakConsumed=new WeakSet<HtmlElement>();#carrier=new WeakSet<HtmlElement>();#soft=new WeakSet<Element>();
   /** V4: Word for the web items whose own `list-style-type` became their list's native style. */
@@ -669,6 +673,9 @@ export class HtmlConversion {
         }
         // V4: the exact exported mention span becomes a mention over its `@label` text.
         const mention=this.capabilities.mentions?mentionFromSpan(node.tagName,name=>attribute(node,name),plainText(node),this.capabilities.mentionKinds===true):undefined;
+        // V6 slice 19: the exact exported merge field span becomes a field over its label text.
+        const field=!mention&&this.capabilities.templates===true?fieldFromSpan(node.tagName,name=>attribute(node,name),plainText(node)):undefined;
+        if(field){const next=this.style(node,parent,fieldAttributes);next.formats.set(mergeFieldFormat,field);walk(node.childNodes,next);continue;}
         // A host converter's extension mark: `<span class>` whose data attributes fit the format's contract.
         const mark=mention?undefined:this.#extensionMark(node);
         const next=this.style(node,parent,mention?mentionAttributes:mark?.attributes);
@@ -800,6 +807,13 @@ export class HtmlConversion {
       }
       // V6 slice 12: our exported embeds, provider/https iframes and host-resolved video/audio.
       // V6 slice 15: our exported custom block form, any kind, under the opaque law.
+      // V6 slice 19: our exported template slot `div`, around its imported flow.
+      if(this.capabilities.templates===true&&!this.#hidden(node)&&this.#slotDepth===0){
+        const slot=slotFromDiv(node.tagName,name=>attribute(node,name));
+        // Slot names are document-unique: a repeated name converts as ordinary markup (`block-structure`).
+        if(slot&&this.#slotNames.has(slot.name))this.b.loss("block-structure");
+        else if(slot){this.#slotNames.add(slot.name);flush();this.#slotDepth++;const body=this.flow(node.childNodes,this.style(node,state,slotAttributes),insideTable);this.#slotDepth--;output.push(element(this.b,"template-slot",body.length?body:[element(this.b,"paragraph")],slotProperties(slot)));continue;}
+      }
       if(this.capabilities.customBlocks===true&&!this.#hidden(node)){const custom=this.#customBlock(node);if(custom){flush();output.push(custom);continue;}}
       // V6 slice 21: our exported board figure reads back into a board; any other SVG stays foreign markup.
       if(this.capabilities.whiteboards===true&&!this.#hidden(node)){const board=this.#whiteboard(node);if(board){flush();output.push(board);continue;}}

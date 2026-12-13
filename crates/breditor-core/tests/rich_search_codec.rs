@@ -166,3 +166,23 @@ fn native_navigation_is_closed_and_complete_maximum_results_are_not_truncated() 
     }
     Ok(())
 }
+#[test]
+fn query_replacement_and_navigation_refuse_arrays() -> Result {
+    // Serde fills a derived struct from an array by position; these intents take objects only.
+    let source = document("cat", "room")?;
+    let results = find_rich_text(&source, &decode_rich_search_query(&query("cat", "literal"))?)?;
+    decode_rich_search_replacement(r#"{"text":"dog","mode":"literal"}"#)?;
+    decode_rich_search_navigation(&results, r#"{"active":null,"direction":"next","wrap":true}"#)?;
+    for array in [r#"["cat","literal",false,false]"#, r#"["cat","literal",false,false,"exact"]"#] {
+        assert!(matches!(decode_rich_search_query(array), Err(RichSearchCodecError::Input)));
+    }
+    assert!(matches!(
+        decode_rich_search_replacement(r#"["dog","literal"]"#),
+        Err(RichSearchCodecError::Input)
+    ));
+    assert!(matches!(
+        decode_rich_search_navigation(&results, r#"[null,"next",true]"#),
+        Err(RichSearchCodecError::Input)
+    ));
+    Ok(())
+}

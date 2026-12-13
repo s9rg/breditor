@@ -80,6 +80,7 @@ mod snapshot;
 mod state;
 mod table_caption;
 mod table_of_contents;
+mod templates;
 pub(crate) mod typing_history;
 pub(crate) mod typing_state;
 mod undo;

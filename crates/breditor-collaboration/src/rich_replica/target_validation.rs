@@ -1,7 +1,7 @@
 //! Closed semantic target checks; actual sequential shape admission happens on the staged owner.
 use super::{
     Command, RichReplica,
-    actions::{InsertInlineMath, InsertMention},
+    actions::{InsertInlineMath, InsertMention, MergeFieldEdit},
     target_kinds::TargetKinds,
 };
 use crate::Error;
@@ -142,7 +142,9 @@ pub(super) fn validate_context(owner: &Context<'_>, commands: &[Command]) -> Res
                 }
                 Command::MoveBlock(_) | Command::DeleteBlock(_) => true,
                 Command::InsertMention(InsertMention { anchor, focus, .. })
-                | Command::InsertInlineMath(InsertInlineMath { anchor, focus, .. }) => {
+                | Command::InsertInlineMath(InsertInlineMath { anchor, focus, .. })
+                | Command::InsertMergeField(MergeFieldEdit { anchor, focus, .. })
+                | Command::SetMergeField(MergeFieldEdit { anchor, focus, .. }) => {
                     anchor.block == focus.block
                         && matches!(
                             kind.as_str(),
@@ -184,6 +186,7 @@ fn primary(command: &Command) -> Result<&str, Error> {
         Command::DeleteColumn(value) => &value.block,
         Command::InsertMention(value) => &value.anchor.block,
         Command::InsertInlineMath(value) => &value.anchor.block,
+        Command::InsertMergeField(value) | Command::SetMergeField(value) => &value.anchor.block,
         Command::SetImageLink(value) => &value.block,
         _ => return Err(Error::Contract("unhandled shared primary target")),
     })

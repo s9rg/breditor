@@ -109,6 +109,11 @@ pub enum FlowParentTarget {
         /// The note block.
         block: String,
     },
+    /// A template slot's flow (V6 slice 19).
+    TemplateSlot {
+        /// The slot block.
+        block: String,
+    },
 }
 
 impl FlowParentTarget {
@@ -125,6 +130,7 @@ impl FlowParentTarget {
             Self::Details { block } => RichFlowParent::Details(id(block)?),
             Self::HtmlBlock { block } => RichFlowParent::HtmlBlock(id(block)?),
             Self::Note { block } => RichFlowParent::Note(id(block)?),
+            Self::TemplateSlot { block } => RichFlowParent::TemplateSlot(id(block)?),
         })
     }
     pub(in crate::rich_replica) fn from_core(parent: &RichFlowParent) -> Self {
@@ -137,6 +143,7 @@ impl FlowParentTarget {
             RichFlowParent::Details(id) => Self::Details { block: id.as_str().into() },
             RichFlowParent::HtmlBlock(id) => Self::HtmlBlock { block: id.as_str().into() },
             RichFlowParent::Note(id) => Self::Note { block: id.as_str().into() },
+            RichFlowParent::TemplateSlot(id) => Self::TemplateSlot { block: id.as_str().into() },
         }
     }
     /// The parent's own block, if it is a block.
@@ -149,7 +156,8 @@ impl FlowParentTarget {
             | Self::TaskItem { block }
             | Self::Details { block }
             | Self::HtmlBlock { block }
-            | Self::Note { block } => Some(block),
+            | Self::Note { block }
+            | Self::TemplateSlot { block } => Some(block),
         }
     }
 }

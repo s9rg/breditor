@@ -29,6 +29,19 @@ impl RichClipboardFragment {
     ) -> Result<Self, RichClipboardError> {
         rekey::prepare(context, self, allocator)
     }
+    /// [`Self::rekeyed`] for content landing in `target`: a V6 template slot whose name
+    /// `target` already holds keeps only its content (slot names are document-unique).
+    ///
+    /// # Errors
+    /// As [`Self::rekeyed`].
+    pub fn rekeyed_for(
+        &self,
+        context: &EditorContext,
+        target: &crate::rich_content::RichDocument,
+        allocator: &mut dyn RichClipboardIdAllocator,
+    ) -> Result<Self, RichClipboardError> {
+        rekey::prepare_avoiding(context, self, Some(target), allocator)
+    }
     /// Read the canonical inline fragment without allocating irrelevant structural identities.
     ///
     /// # Errors
@@ -56,10 +69,31 @@ impl RichClipboardFragment {
         context: &EditorContext,
         allocator: &mut dyn RichClipboardIdAllocator,
     ) -> Result<Vec<RichBlockDraft>, RichClipboardError> {
+        self.flow_drafts_avoiding(context, None, allocator)
+    }
+    /// [`Self::flow_drafts`] for blocks landing in `target`: a V6 template slot whose name
+    /// `target` already holds keeps only its content (slot names are document-unique).
+    ///
+    /// # Errors
+    /// As [`Self::flow_drafts`].
+    pub fn flow_drafts_for(
+        &self,
+        context: &EditorContext,
+        target: &crate::rich_content::RichDocument,
+        allocator: &mut dyn RichClipboardIdAllocator,
+    ) -> Result<Vec<RichBlockDraft>, RichClipboardError> {
+        self.flow_drafts_avoiding(context, Some(target), allocator)
+    }
+    fn flow_drafts_avoiding(
+        &self,
+        context: &EditorContext,
+        target: Option<&crate::rich_content::RichDocument>,
+        allocator: &mut dyn RichClipboardIdAllocator,
+    ) -> Result<Vec<RichBlockDraft>, RichClipboardError> {
         if self.kind == RichClipboardKind::Text {
             return Err(RichClipboardError::Kind);
         }
-        let fresh = rekey::prepare(context, self, allocator)?;
+        let fresh = rekey::prepare_avoiding(context, self, target, allocator)?;
         Ok(fresh
             .document
             .document()

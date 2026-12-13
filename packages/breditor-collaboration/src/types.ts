@@ -112,6 +112,11 @@ export type SharedCommand=
  |Op<"insert_note",{block:string;offset:number;length:number;kind:1|2;id:string;note:string;body:readonly unknown[]}>
  |Op<"remove_note",{id:string}>
  |Op<"convert_note",{id:string;kind:1|2}>
+ |Op<"insert_merge_field",{anchor:RichPoint;focus:RichPoint;name:string;label:string;default:string|null}>
+ |Op<"set_merge_field",{anchor:RichPoint;focus:RichPoint;name:string;label:string;default:string|null}>
+ |Op<"wrap_template_slot",{first:string;last:string;wrapper:string;name:string;label:string;required:boolean}>
+ |Op<"set_template_slot",{slot:string;name:string;label:string;required:boolean}>
+ |Op<"unwrap_template_slot",{slot:string}>
  |Op<"set_html_comment_text",{block:string;text:string}>
  |Op<"delete_html_comment",{block:string;paragraph:string|null}>
  /** Rich V6 slice 12: embeds; `fields` are the stored local-name fields without `block-id`. */
@@ -272,7 +277,7 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  insert_mention?(observation:unknown,input:string):boolean;
  insert_inline_math?(observation:unknown,input:string):boolean;inline_math_version?():string;
  set_image_link?(observation:unknown,input:string):boolean;
- v4_block_fields_version?():string;list_marker_version?():string;mention_kind_version?():string;document_title_version?():string;table_of_contents_version?():string;html_comment_version?():string;general_html_version?():string;note_version?():string;embed_version?():string;custom_block_version?():string;set_custom_block_registry?(registryJson:string|undefined):string;skip_item_version?():string;editable_range_version?():string;inline_bookmark_version?():string;text_direction_version?():string;table_presentation_version?():string;image_layout_version?():string;set_image_layout?(observation:unknown,input:string):boolean;layout_tables_version?():string;set_table_role?(observation:unknown,input:string):boolean;table_role_state?(observation:unknown):string;set_table_cell_presentation?(observation:unknown,input:string):boolean;set_table_presentation?(observation:unknown,input:string):boolean;table_presentation_state_json?(observation:unknown):string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
+ v4_block_fields_version?():string;list_marker_version?():string;mention_kind_version?():string;document_title_version?():string;table_of_contents_version?():string;html_comment_version?():string;general_html_version?():string;note_version?():string;template_version?():string;embed_version?():string;custom_block_version?():string;set_custom_block_registry?(registryJson:string|undefined):string;skip_item_version?():string;editable_range_version?():string;inline_bookmark_version?():string;text_direction_version?():string;table_presentation_version?():string;image_layout_version?():string;set_image_layout?(observation:unknown,input:string):boolean;layout_tables_version?():string;set_table_role?(observation:unknown,input:string):boolean;table_role_state?(observation:unknown):string;set_table_cell_presentation?(observation:unknown,input:string):boolean;set_table_presentation?(observation:unknown,input:string):boolean;table_presentation_state_json?(observation:unknown):string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
  block_layout_state_json?(observation:unknown):string;
  change_selection_layout?(observation:unknown,input:string):boolean;
  typing_history_version?():string;

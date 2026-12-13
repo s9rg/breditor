@@ -53,6 +53,7 @@ pub fn decode_rich_bookmark_anchor_command(
             JsonFailure::from_serde(&serde_json::Error::custom("expected an object")).into()
         );
     }
-    let r: Request = serde_json::from_str(input).map_err(|e| JsonFailure::from_serde(&e))?;
+    let r: Request = crate::codec::json_object::from_object_str(input)
+        .map_err(|e| JsonFailure::from_serde(&e))?;
     Ok(r.name.map(RichBookmarkName::try_new).transpose()?)
 }

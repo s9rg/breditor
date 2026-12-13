@@ -44,6 +44,7 @@ pub(super) enum ParentRecord {
     Details { block: String },
     HtmlBlock { block: String },
     Note { block: String },
+    TemplateSlot { block: String },
 }
 fn nullable<'de, D: Deserializer<'de>>(decoder: D) -> Result<Option<String>, D::Error> {
     Option::<String>::deserialize(decoder)
@@ -62,6 +63,7 @@ impl ParentRecord {
             Self::Details { block } => RichFlowParent::Details(id(block)?),
             Self::HtmlBlock { block } => RichFlowParent::HtmlBlock(id(block)?),
             Self::Note { block } => RichFlowParent::Note(id(block)?),
+            Self::TemplateSlot { block } => RichFlowParent::TemplateSlot(id(block)?),
         })
     }
 }
@@ -181,6 +183,9 @@ fn parent(parent: &RichFlowParent) -> Value {
         RichFlowParent::Details(block) => json!({"kind":"details","block":block.as_str()}),
         RichFlowParent::HtmlBlock(block) => json!({"kind":"htmlBlock","block":block.as_str()}),
         RichFlowParent::Note(block) => json!({"kind":"note","block":block.as_str()}),
+        RichFlowParent::TemplateSlot(block) => {
+            json!({"kind":"templateSlot","block":block.as_str()})
+        }
     }
 }
 fn point(point: &RichTextPoint) -> Value {

@@ -1442,6 +1442,42 @@ slice.
   - ODT: `text:database-display` / sections with a loss.
   - Markdown: the label with `markdown-feature`.
 
+Implementation decisions (in progress on `claude/v6-templates`):
+
+- **TypeScript first.** `@breditor/experimental-rich-content` `templates.ts` mirrors the field and slot laws (name
+  token, label as the mention label law, plain value of at most 1024 bytes), groups whole field units (consecutive
+  runs of one literal that are whole copies of its label, as mentions), and carries `mergeRichTemplate`, the read
+  behind `mergeDocument`. Merging keeps a unit's first-piece styles on its value, reports each missing field once by
+  name and each empty required slot, unwraps every slot, and never changes its input. Host values are checked
+  against the value law and never parsed as markup.
+- **Interchange.** `@breditor/interchange` `templates.ts` is an identical copy of the laws (a parity test compares
+  them). HTML export writes `<span data-merge-field="name" data-default="…">` around the label's styled pieces and
+  `<div data-template-slot="name" data-label="…" data-required>` around the slot's flow. Import recognizes exactly
+  that span (its text must be a label that HTML white space processing cannot change) and that `div` for an owner
+  reporting `supportsTemplates()`; an inner slot `div` converts as ordinary markup, since slots never nest. Older
+  owners import the label and content as ordinary text. Markdown writes each label and each slot's content as
+  ordinary text with one `markdown-feature` notice.
+- **Rust (written, not yet built).** `rich_content/templates.rs` holds the laws (`RichMergeField`, the name, label
+  and value laws, the slot value law). The field joins the atomic units of `mention.rs` (snapping, no inheritance,
+  whole-unit deletion, the complete-tree whole-copy law, search protection). The profile admits the slot wherever a
+  quote is (so a note body too); validation checks the slot value law, unique names (domain `template-slot`) and no
+  slot ancestor. Commands: `insert_merge_field` and `set_merge_field` replace a snapped range (set needs the range to
+  cover only field text), `wrap_template_slot` refuses a used name, a range inside a slot or holding one,
+  `set_template_slot` keeps the slot's own name, `unwrap_template_slot`; each is one history group.
+  `supports_rich_templates()`, the descriptor `templateVersion: 1`, Wasm `templateVersion()`, the flow parent
+  `templateSlot`, and JavaScript `supportsTemplates()` (local and shared). The Rust HTML exporter writes the span and
+  `div`; Rust Markdown strips them with one notice per field run and slot (`v6-templates` goldens).
+- **Shared.** The five commands are snake-case batch commands. Fields are planned by the local owner and lowered to
+  `ReplaceTextRange`, as inline math is. A slot is born around retained placements and unwrapped one layer at a time;
+  its name, label and required flag are three owned registers. The projection repairs concurrency: a field stretch
+  that is not whole copies shows as plain text (with mentions), and a slot inside another slot or reusing an earlier
+  slot's name (document pre-order) shows as its content.
+- **DOCX and ODT.** DOCX writes a `MERGEFIELD name` complex field over the label (a default is lost) and a block
+  content control per slot (alias = label, tag = name with ` required` for a required slot), and imports both back
+  (Word's `w:fldSimple` too). ODT exports a `text:database-display` per field and a named `text:section` per slot
+  (label and required flag lost); ODT has no import. Details: [RICH_INTERCHANGE.md](RICH_INTERCHANGE.md).
+- **Still to build.** Authoring controls.
+
 ### 20. Cross-references
 
 Owner-approved under the 2026-12-07 V6 decision. It covers the

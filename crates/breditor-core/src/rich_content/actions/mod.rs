@@ -95,6 +95,7 @@ mod table_merges;
 mod table_patch;
 mod task_list_helpers;
 mod task_parts;
+mod templates;
 pub(crate) mod text_patch;
 mod text_range_list;
 mod unwrap_blockquote;
@@ -180,6 +181,7 @@ pub use split_list_item::SplitListItem;
 pub use split_table_cell::SplitTableCell;
 pub use split_task_item::SplitTaskItem;
 pub use split_text_block::SplitTextBlock;
+pub use templates::{SetTemplateSlot, UnwrapTemplateSlot, WrapTemplateSlot};
 pub use unwrap_blockquote::UnwrapBlockquote;
 pub use unwrap_details::UnwrapDetails;
 pub use unwrap_html_block::UnwrapHtmlBlock;
@@ -231,6 +233,12 @@ pub enum RichAction {
     RemoveNote(RemoveNote),
     /// Rich V6 slice 18: switch one note between footnote and endnote.
     ConvertNote(ConvertNote),
+    /// Rich V6 slice 19: wrap a sibling range in one template slot.
+    WrapTemplateSlot(WrapTemplateSlot),
+    /// Rich V6 slice 19: remove one template slot, keeping its flow.
+    UnwrapTemplateSlot(UnwrapTemplateSlot),
+    /// Rich V6 slice 19: change one template slot's name, label and required flag.
+    SetTemplateSlot(SetTemplateSlot),
     /// Replace an existing V6 embed's stored fields.
     SetEmbed(SetEmbed),
     /// Replace one custom block's value (V6 slice 15).
@@ -415,6 +423,9 @@ impl RichAction {
             Self::InsertNote(action) => action.apply(context, document),
             Self::RemoveNote(action) => action.apply(context, document),
             Self::ConvertNote(action) => action.apply(context, document),
+            Self::WrapTemplateSlot(action) => action.apply(context, document),
+            Self::UnwrapTemplateSlot(action) => action.apply(context, document),
+            Self::SetTemplateSlot(action) => action.apply(context, document),
             Self::SetEmbed(action) => action.apply(context, document),
             Self::SetCustomBlock(action) => action.apply(context, document),
             Self::SetTaskChecked(action) => action.apply(context, document),
@@ -578,6 +589,9 @@ pub enum RichActionError {
     /// Typed V6 note profile, identity, target or missing-note failure.
     #[error(transparent)]
     Note(#[from] super::RichNoteError),
+    /// Typed V6 merge field or template slot failure (slice 19).
+    #[error(transparent)]
+    Template(#[from] super::RichTemplateError),
     /// Typed V6 contents-block profile, target, placement or level admission failed.
     #[error(transparent)]
     TableOfContents(#[from] super::RichTableOfContentsError),

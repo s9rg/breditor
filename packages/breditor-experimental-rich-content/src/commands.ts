@@ -22,7 +22,7 @@ export type FlowDraft = ({kind:"paragraph"}&TextDraft)|({kind:"heading";level:nu
  |{kind:"taskList";block:string;items:readonly {block:string;checked:boolean;body:readonly FlowDraft[]}[]}
  |{kind:"list";block:string;start:number|null;items:readonly {block:string;body:readonly FlowDraft[]}[]}
  |({kind:"image"}&ImageDraft)|({kind:"table"}&TableDraft);
-export interface FlowPosition {parent:{kind:"document"}|{kind:"cell";cell:RichCell}|{kind:"listItem"|"blockquote"|"taskItem"|"details"|"htmlBlock"|"note";block:string};before:string|null}
+export interface FlowPosition {parent:{kind:"document"}|{kind:"cell";cell:RichCell}|{kind:"listItem"|"blockquote"|"taskItem"|"details"|"htmlBlock"|"note"|"templateSlot";block:string};before:string|null}
 /** Use a unique prefix for every authored paste, including failed/undone ones. */
 export interface ClipboardAllocation {prefix:string;replica:string;counter:string;lamport:string}
 /** Full admitted literals are retained for removals; Rust chooses all selected targets. */
@@ -116,6 +116,12 @@ export type RichCommand =
  |{kind:"insertNote";data:{block:string;start:number;end:number;kind:1|2;id:string;body:readonly FlowDraft[]}}
  |{kind:"removeNote";data:{id:string}}
  |{kind:"convertNote";data:{id:string;kind:1|2}}
+ /** Rich V6 slice 19: merge fields replace a text range by one unit whose text is the label; slots wrap sibling flow. */
+ |{kind:"insertMergeField";data:{selection:Extract<RichSelection,{kind:"text"}>;name:string;label:string;default:string|null}}
+ |{kind:"setMergeField";data:{selection:Extract<RichSelection,{kind:"text"}>;name:string;label:string;default:string|null}}
+ |{kind:"wrapTemplateSlot";data:{first:string;last:string;wrapper:string;name:string;label:string;required:boolean}}
+ |{kind:"setTemplateSlot";data:{slot:string;name:string;label:string;required:boolean}}
+ |{kind:"unwrapTemplateSlot";data:{slot:string}}
  /** Rich V6 slice 12: embeds. `fields` are the stored local-name fields without `block-id`. */
  |{kind:"insertEmbed";data:{position:FlowPosition;block:string;fields:Readonly<Record<string,string|number|boolean>>}}
  |{kind:"setEmbed";data:{block:string;fields:Readonly<Record<string,string|number|boolean>>}}

@@ -147,6 +147,7 @@ impl RichBlockDraft {
                     | "breditor/image"
                     | "breditor/blockquote"
                     | "breditor/html-block"
+                    | "breditor/template-slot"
                     | "breditor/code-block"
                     | "breditor/horizontal-rule"
                     | "breditor/page-break"

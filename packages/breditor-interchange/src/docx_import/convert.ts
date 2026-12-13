@@ -18,6 +18,7 @@ import {isRubyAnnotation,rubyLiteral} from "../ruby.js";
 import {noteReferenceFormat,noteReferenceLiteral,richNoteBody,richNotesContainer,type NoteKind} from "../notes.js";
 import {lastGraphemeLength} from "../footnote.js";
 import {firstGraphemeLength} from "../html_comment.js";
+import {fieldLiteral,isFieldLabel,isFieldName,mergeFieldFormat,slotProperties,type SlotValue} from "../templates.js";
 import {NS,type Relationship} from "./package.js";
 import {attr,child,children,elements,isEl,textOf,type XmlElement} from "./xml.js";
 import {docxImportCell,docxImportTable} from "../table_presentation.js";
@@ -44,7 +45,7 @@ export class ImportLosses {
   has(code:DocxImportLossCode):boolean{return this.#map.has(code);}
   list():readonly DocxImportLoss[]{return Object.freeze([...this.#map].sort(([a],[b])=>a<b?-1:1).map(([code,count])=>Object.freeze({code,count,effect:"loss" as const})));}
 }
-export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 image layout (`supportsImageLayout`). */readonly imageLayout?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`): a partial in-paragraph range imports as an anchor. */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation. */readonly tablePresentation?:boolean;/** Rich V6 footnotes and endnotes (`supportsNotes`). */readonly notes?:boolean;/** Rich V6 layout and nested tables (`supportsLayoutTables`). */readonly layoutTables?:boolean}
+export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 image layout (`supportsImageLayout`). */readonly imageLayout?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`): a partial in-paragraph range imports as an anchor. */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation. */readonly tablePresentation?:boolean;/** Rich V6 footnotes and endnotes (`supportsNotes`). */readonly notes?:boolean;/** Rich V6 layout and nested tables (`supportsLayoutTables`). */readonly layoutTables?:boolean;/** Rich V6 slice 19 merge fields and template slots (`supportsTemplates`). */readonly templates?:boolean}
 
 export type TrackedChangePolicy="accept"|"reject"|"refuse";
 export interface ResolvedImage {readonly asset:string;readonly generation:string}
@@ -118,7 +119,11 @@ const approximateFonts:ReadonlyMap<string,number|"code">=new Map<string,number|"
 const codeCharacterStyles=new Set(["html code","source text","verbatim char","html typewriter","html keyboard","html sample","code","inline code"]);
 const linkColors=new Set(["0563C1","0000FF","1155CC","0000EE","467886","954F72"]);
 
-interface FieldFrame {instr:string;phase:"instr"|"result";kind:"toc"|"hyperlink"|"other";link:Literal|null|undefined}
+interface FieldFrame {
+  instr:string;phase:"instr"|"result";kind:"toc"|"hyperlink"|"merge"|"other";link:Literal|null|undefined;
+  /** V6 slice 19: a `MERGEFIELD` result's runs carry this marker (by identity) until the field ends. */
+  merge?:Literal;
+}
 type Piece={kind:"text";text:string;formats:Literal[]}|{kind:"image";node:Element}|{kind:"page-break"}|{kind:"rule"};
 interface InlineState {readonly link:Literal|null|undefined;readonly paragraphRPr:readonly XmlElement[];readonly hyperlink:boolean}
 interface ListInfo {readonly numId:number;readonly ilvl:number;readonly resolved:NumberingLevel}
@@ -261,7 +266,7 @@ export class DocxConverter {
         case "p":items.push(...this.#paragraph(node,inTable));continue;
         // V6 slice 5: a layout-tables owner keeps a table inside a table cell, one level deep.
         case "tbl":if(!inTable||this.options.capabilities.layoutTables===true&&this.#tableDepth<tableNestingLimit)items.push(this.#table(node));else items.push(...this.#flattenTable(node));continue;
-        case "sdt":items.push(...this.#flow(elements(child(node,W,"sdtContent")),inTable));continue;
+        case "sdt":{const slot=this.#slot(node,inTable);if(slot)items.push(slot);else items.push(...this.#flow(elements(child(node,W,"sdtContent")),inTable));continue;}
         case "customXml":case "smartTag":items.push(...this.#flow(elements(node),inTable));continue;
         case "ins":case "moveTo":if(this.#tracked(true))items.push(...this.#flow(elements(node),inTable));continue;
         case "del":case "moveFrom":if(this.#tracked(false))items.push(...this.#flow(elements(node),inTable));continue;
@@ -334,6 +339,13 @@ export class DocxConverter {
     const wasSuppressed=this.#suppressed;this.#produced=false;
     const pieces:Piece[]=[];
     this.#inline(elements(p).filter(c=>!isEl(c,W,"pPr")),{link:undefined,paragraphRPr,hyperlink:false},pieces);
+    // V6 slice 19: a `MERGEFIELD` still open here (its result runs past the paragraph, or it never ends) is no
+    // whole field: its result stays plain text (`field`).
+    for(const frame of this.#fields){
+      const marker=frame.merge;if(!marker)continue;
+      delete frame.merge;this.losses.add("field");
+      for(const piece of pieces)if(piece.kind==="text")piece.formats=piece.formats.filter(format=>format!==marker);
+    }
     // A rich note reference in a paragraph without text keeps no anchor; its note is dropped.
     if(this.#pendingNote){this.#pendingNote=undefined;this.losses.add("removed-content");}
     const bookmarks=this.#pendingBookmarks;this.#pendingBookmarks=[];
@@ -419,6 +431,27 @@ export class DocxConverter {
     if(level>0)out["breditor/block-indent"]=level;
   }
 
+  /** Template slot names already used, and whether a slot is being converted (slots never nest). */
+  #slotNames=new Set<string>();#inSlot=false;
+  /**
+   * V6 slice 19: a block content control whose tag is a field name (` required` appended for a required slot) and
+   * whose alias is a label is a template slot, for an owner reporting `supportsTemplates()`. Any other content
+   * control, one inside a slot, or one reusing a name converts as its content.
+   */
+  #slot(sdt:XmlElement,inTable:boolean):Item|undefined {
+    if(this.options.capabilities.templates!==true||this.#inSlot)return undefined;
+    const pr=child(sdt,W,"sdtPr"),tag=wAttr(child(pr,W,"tag"),"val")?.split(" "),label=wAttr(child(pr,W,"alias"),"val");
+    const name=tag?.[0];
+    if(!tag||tag.length>2||tag.length===2&&tag[1]!=="required"||!isFieldName(name)||!isFieldLabel(label))return undefined;
+    if(this.#slotNames.has(name)){this.losses.add("block-structure");return undefined;}
+    this.#slotNames.add(name);this.#inSlot=true;
+    const value:SlotValue={name,label,required:tag.length===2};
+    let children:Element[];
+    try{children=this.#build(this.#flow(elements(child(sdt,W,"sdtContent")),inTable),false);}finally{this.#inSlot=false;}
+    if(!children.length)children=[element(this.b,"paragraph")];
+    return{block:element(this.b,"template-slot",children,slotProperties(value)),quote:false,left:0,caption:false,pageBreak:false,table:false,mergeCode:false};
+  }
+
   // ---- inline --------------------------------------------------------------------------
   #inline(nodes:readonly XmlElement[],state:InlineState,out:Piece[]):void {
     for(const node of nodes){
@@ -431,7 +464,7 @@ export class DocxConverter {
         case "sdt":this.#inline(elements(child(node,W,"sdtContent")),state,out);continue;
         case "fldSimple":{
           const frame:FieldFrame={instr:wAttr(node,"instr")??"",phase:"result",kind:"other",link:undefined};this.#classify(frame);
-          this.#fields.push(frame);this.#updateSuppressed();this.#inline(elements(node),state,out);this.#fields.pop();this.#endField(frame);this.#updateSuppressed();continue;
+          this.#fields.push(frame);this.#updateSuppressed();this.#inline(elements(node),state,out);this.#fields.pop();this.#endField(frame,out);this.#updateSuppressed();continue;
         }
         case "bookmarkStart":{
           const name=wAttr(node,"name"),id=wAttr(node,"id");if(name===undefined||this.#suppressed)continue;
@@ -459,6 +492,11 @@ export class DocxConverter {
   #classify(frame:FieldFrame):void {
     const instr=frame.instr.trim(),word=/^\S+/.exec(instr)?.[0]?.toUpperCase()??"";
     if(word==="TOC"){frame.kind="toc";return;}
+    // V6 slice 19: `MERGEFIELD name` (switches ignored) imports as a merge field whose label is the cached result.
+    if(word==="MERGEFIELD"&&this.options.capabilities.templates===true){
+      const name=/^MERGEFIELD\s+(?:"([^"]*)"|(\S+))/i.exec(instr);const value=name?.[1]??name?.[2];
+      if(isFieldName(value)){frame.kind="merge";frame.merge={type:mergeFieldFormat,properties:{"breditor/field-name":value}};return;}
+    }
     if(word!=="HYPERLINK"){frame.kind="other";return;}
     frame.kind="hyperlink";
     const target=/^HYPERLINK\s+(?:"([^"]*)"|(\S+))/i.exec(instr),anchor=/\\l\s+"([^"]*)"/.exec(instr),newWindow=/\\t\s+"_blank"/i.test(instr)||/\\n(?:\s|$)/.test(instr);
@@ -467,7 +505,17 @@ export class DocxConverter {
     else if(anchor)frame.link=this.#internal(anchor[1]!);
     else{this.losses.add("unsafe-link");frame.link=null;}
   }
-  #endField(frame:FieldFrame):void{if(frame.kind!=="hyperlink")this.losses.add("field");}
+  #endField(frame:FieldFrame,out:Piece[]):void{
+    const marker=frame.merge;
+    if(marker){
+      // The result is the label when it obeys the label law; otherwise it stays plain text (`field`).
+      const pieces=out.filter((piece):piece is Extract<Piece,{kind:"text"}>=>piece.kind==="text"&&piece.formats.includes(marker));
+      const label=pieces.map(piece=>piece.text).join(""),field=isFieldLabel(label)?fieldLiteral({name:String(marker.properties["breditor/field-name"]),label}):undefined;
+      for(const piece of pieces)piece.formats=piece.formats.flatMap(format=>format!==marker?[format]:field?[field]:[]);
+      if(field)return;
+    }
+    if(frame.kind!=="hyperlink")this.losses.add("field");
+  }
   #fieldLink():Literal|null|undefined{for(let i=this.#fields.length-1;i>=0;i--){const f=this.#fields[i]!;if(f.kind==="hyperlink"&&f.phase==="result")return f.link;}return undefined;}
   #hyperlink(node:XmlElement):Literal|null {
     const id=attr(node,NS.r,"id"),anchor=wAttr(node,"anchor"),newWindow=wAttr(node,"tgtFrame")==="_blank";
@@ -491,7 +539,7 @@ export class DocxConverter {
     if(change&&!this.#tracked(true))rPr=child(change,W,"rPr");
     for(const c of elements(r)){
       if(c.ns===W){
-        if(this.#fieldChar(c))continue;
+        if(this.#fieldChar(c,out))continue;
         switch(c.local){
           case "rPr":continue;
           case "t":case "delText":if(!this.#suppressed)this.#text(textOf(c),state,rPr,out);continue;
@@ -529,12 +577,12 @@ export class DocxConverter {
     }
   }
   /** Complex field characters (`w:fldChar`): instructions are read, results kept (TOC results dropped). */
-  #fieldChar(c:XmlElement):boolean {
+  #fieldChar(c:XmlElement,out:Piece[]):boolean {
     if(c.local!=="fldChar")return false;
     const type=wAttr(c,"fldCharType");
     if(type==="begin"){this.#fields.push({instr:"",phase:"instr",kind:"other",link:undefined});}
     else if(type==="separate"){const top=this.#fields.at(-1);if(top&&top.phase==="instr"){top.phase="result";this.#classify(top);}}
-    else if(type==="end"){const top=this.#fields.pop();if(top){if(top.phase==="instr")this.#classify(top);this.#endField(top);}}
+    else if(type==="end"){const top=this.#fields.pop();if(top){if(top.phase==="instr")this.#classify(top);this.#endField(top,out);}}
     this.#updateSuppressed();return true;
   }
   #formats(state:InlineState,rPr:XmlElement|undefined):{formats:Literal[];hidden:boolean} {
@@ -598,6 +646,7 @@ export class DocxConverter {
       if(languageTagDirectionV1(language)!==(p.rtl?"rtl":"ltr"))out.push({type:"breditor/text-direction",properties:{"breditor/direction":p.rtl?2:1}});
     }
     const link=this.#fieldLink()??state.link;if(link)out.push(link);
+    for(const field of this.#fields)if(field.merge&&field.phase==="result")out.push(field.merge);
     return{formats:out,hidden:p.vanish===true};
   }
   #text(text:string,state:InlineState,rPr:XmlElement|undefined,out:Piece[]):void {
@@ -1102,7 +1151,7 @@ function sanitizeBookmark(raw:string):string {
 /** Word ends every body and cell with a paragraph; one empty paragraph right after a table is that mark. */
 function dropTrailingEmpty(blocks:Element[]):void {
   const last=blocks.at(-1),prev=blocks.at(-2);
-  if(last&&prev?.type==="breditor/table"&&last.type==="breditor/paragraph"&&!last.children.length&&Object.keys(last.properties).every(k=>k==="breditor/block-id"))blocks.pop();
+  if(last&&(prev?.type==="breditor/table"||prev?.type==="breditor/template-slot")&&last.type==="breditor/paragraph"&&!last.children.length&&Object.keys(last.properties).every(k=>k==="breditor/block-id"))blocks.pop();
 }
 export type {ListLevel};
 

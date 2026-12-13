@@ -769,6 +769,38 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
   if(!this.supportsNotes())throw new SharedEditorError("notes_unavailable","Use an explicitly selected native shared V6 owner");
   return this.dispatch({commands:[{kind:"convert_note",data:{id,kind}}]},revision);
  }
+ /** Rich V6 slice 19: merge fields and template slots (`insert_merge_field`, `set_merge_field`, `wrap_template_slot`,
+  * `set_template_slot`, `unwrap_template_slot`). */
+ supportsTemplates():boolean{return this.richLanguageVersion()===6&&this.#live().template_version?.()==="1";}
+ /** Replace a text range by one merge field unit whose text is `label`: one writer-local Undo step. */
+ insertMergeField(selection:Extract<RichSelection,{kind:"text"}>,name:string,label:string,fallback:string|null,revision?:string):boolean{
+  return this.#mergeField("insert_merge_field",selection,name,label,fallback,revision);
+ }
+ /** Replace the merge field unit(s) a text range covers by one field: one writer-local Undo step. */
+ setMergeField(selection:Extract<RichSelection,{kind:"text"}>,name:string,label:string,fallback:string|null,revision?:string):boolean{
+  return this.#mergeField("set_merge_field",selection,name,label,fallback,revision);
+ }
+ #mergeField(kind:"insert_merge_field"|"set_merge_field",selection:Extract<RichSelection,{kind:"text"}>,name:string,label:string,fallback:string|null,revision?:string):boolean{
+  if(!this.supportsTemplates())throw new SharedEditorError("templates_unavailable","Use an explicitly selected native shared V6 owner");
+  if(selection?.kind!=="text"||typeof name!=="string"||typeof label!=="string"||fallback!==null&&typeof fallback!=="string")throw new TypeError("A merge field replaces a text range with a name, a label and an optional default");
+  const data={anchor:selection.anchor,focus:selection.focus,name,label,default:fallback};
+  return this.dispatch({commands:[kind==="insert_merge_field"?{kind,data}:{kind,data}]},revision);
+ }
+ /** Wrap the direct siblings `first..last` in fresh slot `wrapper`. */
+ wrapTemplateSlot(first:string,last:string,wrapper:string,name:string,label:string,required:boolean,revision?:string):boolean{
+  if(!this.supportsTemplates())throw new SharedEditorError("templates_unavailable","Use an explicitly selected native shared V6 owner");
+  return this.dispatch({commands:[{kind:"wrap_template_slot",data:{first,last,wrapper,name,label,required}}]},revision);
+ }
+ /** Change slot `slot`'s name, label and required flag. */
+ setTemplateSlot(slot:string,name:string,label:string,required:boolean,revision?:string):boolean{
+  if(!this.supportsTemplates())throw new SharedEditorError("templates_unavailable","Use an explicitly selected native shared V6 owner");
+  return this.dispatch({commands:[{kind:"set_template_slot",data:{slot,name,label,required}}]},revision);
+ }
+ /** Remove slot `slot`, keeping its flow. */
+ unwrapTemplateSlot(slot:string,revision?:string):boolean{
+  if(!this.supportsTemplates())throw new SharedEditorError("templates_unavailable","Use an explicitly selected native shared V6 owner");
+  return this.dispatch({commands:[{kind:"unwrap_template_slot",data:{slot}}]},revision);
+ }
  /** Rich V6 slice 12: embeds (`insert_embed` / `set_embed` / `delete_embed`). */
  supportsEmbeds():boolean{return this.richLanguageVersion()===6&&this.#live().embed_version?.()==="1";}
  /** Rich V6 slice 12c: inline math authoring (`insert_inline_math`). */

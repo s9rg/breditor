@@ -454,12 +454,29 @@ function equationNumbering():Case[] {
   ];
 }
 
+/** V6 merge fields and template slots (slice 19), after every earlier case so no earlier block id renumbers. */
+function templates():Case[] {
+  const c=(name:string,root:Element):Case=>({name,profile:"v6",root});
+  const field=(name:string,label:string,fallback?:string)=>f("breditor/merge-field",{"breditor/field-label":label,"breditor/field-name":name,...(fallback!==undefined?{"breditor/field-default":fallback}:{})});
+  const slot=(name:string,label:string,required:boolean,...body:Element[])=>el("template-slot",{"slot-name":name,"slot-label":label,...(required?{"slot-required":true}:{})},body);
+  return [
+    // Fields with and without defaults (escaped), a field split over styles, two adjacent copies of one field, and a
+    // required and an optional slot (one inside a quote); Markdown keeps labels and content with `markdown-feature`.
+    c("v6-templates",doc(
+      p([t("Dear "),t("First name",field("first_name","First name","friend & <co>")),t(", your order "),t("Order",strong,field("order.id","Order #")),t(" #",field("order.id","Order #")),t(".")]),
+      p([t("AA",field("x","A")),t("A",strong,field("x","A"))]),
+      slot("intro","Intro <text> & \"more\"",true,p("Write the introduction."),ul(li(p("Point")))),
+      el("blockquote",{},[slot("closing","Closing",false,p([t("Regards, "),t("Sender",field("sender","Sender"))]))]),
+    )),
+  ];
+}
+
 // ---- export and compare -------------------------------------------------------------------------
 type Outcome={ok:true;value:string;losses:unknown[]}|{ok:false;error:string;losses:unknown[]};
 const outcome=(result:InterchangeResult<string>):Outcome=>result.ok?{ok:true,value:result.value,losses:[...result.losses]}:{ok:false,error:result.error,losses:[...result.losses]};
 function goldens():string {
   ids=0;
-  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...generalHtml(),...inlineBookmarks(),...richNotes(),...tablePresentation(),...imageLayouts(),...layoutTables(),...imageReferences(),...equationNumbering(),...whiteboards()];
+  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...generalHtml(),...inlineBookmarks(),...richNotes(),...tablePresentation(),...imageLayouts(),...layoutTables(),...imageReferences(),...equationNumbering(),...whiteboards(),...templates()];
   const lines=cases.map(c=>{
     const owner=stagingOwner(c.profile!=="v3",c.profile==="v5"||c.profile==="v6"?2:1),exporter=createRichInterchange(owner),source=JSON.stringify({document:{root:c.root}});
     // Documents with images are also exported under the golden image URL policy (`imagedHtml`/`imagedMarkdown`).

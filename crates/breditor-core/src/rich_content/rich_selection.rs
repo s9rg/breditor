@@ -298,6 +298,7 @@ fn resolve_kind(
                     | "breditor/table"
                     | "breditor/blockquote"
                     | "breditor/html-block"
+                    | "breditor/template-slot"
                     | "breditor/code-block"
                     | "breditor/horizontal-rule"
                     | "breditor/page-break"

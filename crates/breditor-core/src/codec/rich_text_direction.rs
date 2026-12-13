@@ -53,6 +53,7 @@ pub fn decode_rich_text_direction_command(
             JsonFailure::from_serde(&serde_json::Error::custom("expected an object")).into()
         );
     }
-    let r: Request = serde_json::from_str(input).map_err(|e| JsonFailure::from_serde(&e))?;
+    let r: Request = crate::codec::json_object::from_object_str(input)
+        .map_err(|e| JsonFailure::from_serde(&e))?;
     Ok(r.direction.as_deref().map(RichTextDirection::try_from_token).transpose()?)
 }

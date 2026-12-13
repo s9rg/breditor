@@ -203,6 +203,7 @@ fn allows(protocol: super::super::protocol::Protocol, parent: Option<&str>, kind
                 "breditor/blockquote"
                 | "breditor/task-item"
                 | "breditor/html-block"
+                | "breditor/template-slot"
                 | "breditor/note",
             ) => {
                 return protocol.flow(kind);

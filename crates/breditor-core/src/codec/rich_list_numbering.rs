@@ -70,7 +70,8 @@ pub fn decode_rich_list_numbering_command(
     if input.len() > 64 * 1024 {
         return Err(RichListNumberingCodecError::Limit);
     }
-    let r: Request = serde_json::from_str(input).map_err(|e| JsonFailure::from_serde(&e))?;
+    let r: Request = crate::codec::json_object::from_object_str(input)
+        .map_err(|e| JsonFailure::from_serde(&e))?;
     let list = BlockId::try_new(r.list).map_err(|_| RichListNumberingError::Target)?;
     let style = match r.style {
         RichLayoutChange::Keep => RichLayoutChange::Keep,
@@ -130,8 +131,8 @@ pub fn decode_rich_bullet_style_command(
     input: &str,
 ) -> Result<(BlockId, Option<RichBulletStyle>), RichListNumberingCodecError> {
     markers_context(context, input)?;
-    let r: BulletStyleRequest =
-        serde_json::from_str(input).map_err(|e| JsonFailure::from_serde(&e))?;
+    let r: BulletStyleRequest = crate::codec::json_object::from_object_str(input)
+        .map_err(|e| JsonFailure::from_serde(&e))?;
     let list = BlockId::try_new(r.list).map_err(|_| RichListNumberingError::Target)?;
     let style = r
         .style
@@ -151,8 +152,8 @@ pub fn decode_rich_list_item_value_command(
     input: &str,
 ) -> Result<(BlockId, Option<u32>), RichListNumberingCodecError> {
     markers_context(context, input)?;
-    let r: ItemValueRequest =
-        serde_json::from_str(input).map_err(|e| JsonFailure::from_serde(&e))?;
+    let r: ItemValueRequest = crate::codec::json_object::from_object_str(input)
+        .map_err(|e| JsonFailure::from_serde(&e))?;
     let item = BlockId::try_new(r.item).map_err(|_| RichListNumberingError::Target)?;
     if r.value == Some(0) {
         return Err(RichListNumberingError::Value.into());

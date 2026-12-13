@@ -65,6 +65,7 @@ export function positionAfter(context:IntentContext):FlowPosition {
  else if(parent?.type==="breditor/task-item")target={kind:"taskItem",block:id(parent)};
  else if(parent?.type==="breditor/details")target={kind:"details",block:id(parent)};
  else if(parent?.type==="breditor/html-block")target={kind:"htmlBlock",block:id(parent)};
+ else if(parent?.type==="breditor/template-slot")target={kind:"templateSlot",block:id(parent)};
  return {parent:target,before:next?.kind==="element"?id(next):null};
 }
 /**

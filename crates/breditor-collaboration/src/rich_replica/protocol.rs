@@ -88,6 +88,7 @@ impl Protocol {
             || (self.v4() && kind == "breditor/details")
             || (self.html_comments() && kind == "breditor/html-comment")
             || (self.general_html() && kind == "breditor/html-block")
+            || (self.templates() && kind == "breditor/template-slot")
             || (self.document_title() && matches!(kind, "breditor/embed" | "breditor/custom-block"))
     }
     /// V4 root-only kinds: admitted directly below the document and nowhere else.
@@ -105,6 +106,10 @@ impl Protocol {
     /// Rich V6 slice 18: footnotes and endnotes (model 16). Notes are stored as root-placed
     /// `breditor/note` blocks; the projection gathers them into the trailing container.
     pub const fn notes(self) -> bool {
+        matches!(self, Self::LanguageV6)
+    }
+    /// Rich V6 slice 19: merge fields and template slots (model 16).
+    pub const fn templates(self) -> bool {
         matches!(self, Self::LanguageV6)
     }
     /// Rich V6 slice 17: General HTML Support (model 16).

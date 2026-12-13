@@ -321,7 +321,7 @@ fn forbidden(character: char) -> bool {
         || matches!(character, '\u{2028}' | '\u{2029}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
-fn is_valid_label(value: &str) -> bool {
+pub(crate) fn is_valid_label(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= RICH_MENTION_LABEL_MAX_BYTES as usize
         && !value.starts_with(char::is_whitespace)
@@ -337,13 +337,18 @@ pub(crate) fn is_mention(format: &Format) -> bool {
 /// Whether one format is an atomic unit format: a mention, or V6 inline math
 /// (`inline_math.rs`). Every law of this module applies to both.
 pub(crate) fn is_atomic_unit(format: &Format) -> bool {
-    is_mention(format) || super::inline_math::is_inline_math(format)
+    is_mention(format)
+        || super::inline_math::is_inline_math(format)
+        || super::templates::is_merge_field(format)
 }
 
 /// The exact text one whole unit of an atomic literal spans, if the literal is admitted.
 fn unit_text(format: &Format) -> Option<String> {
     if is_mention(format) {
         return RichMention::from_format(format).ok().map(|mention| mention.text());
+    }
+    if super::templates::is_merge_field(format) {
+        return super::templates::unit_text(format);
     }
     super::inline_math::source(format).map(str::to_owned)
 }
@@ -458,7 +463,7 @@ pub(crate) fn validate_segments(node: &ElementNode) -> Result<(), &'static str> 
     if valid {
         Ok(())
     } else {
-        Err("mention or inline math text must be whole copies of its unit text")
+        Err("mention, inline math or merge field text must be whole copies of its unit text")
     }
 }
 

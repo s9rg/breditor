@@ -19,6 +19,7 @@ import {bookmarkProperty,internalLinkOf,isBookmarkName} from "../bookmark.js";
 import {checkNode,docxLimits as odtLimits,esc,escAttr,LossLedger,textOf,type DocxImageBinding,type JsonElement,type JsonNode,type JsonText} from "../docx/convert.js";
 import {sniffImage,type SniffedImage} from "../docx/image.js";
 import {embedFallbackText} from "../embed.js";
+import {fieldUnits,hasMergeField,slotOf,templateSlotKind,type FieldValue} from "../templates.js";
 import {whiteboardFallback} from "../whiteboard_fallback.js";
 export {odtLimits};
 type Literal=JsonText["formats"][number];
@@ -136,13 +137,24 @@ export class OdtWriter {
   }
   /** Inline content: spans grouped into one `text:a` per contiguous identical link literal. */
   inline(nodes:readonly JsonNode[],state={space:true}):string {
-    const pieces:{text:string;formats:Literal[];pageBreak?:true}[]=[];
-    for(const unit of mentionUnits(nodes as never,{math:false})){
+    const pieces:{text:string;formats:Literal[];pageBreak?:true;field?:FieldValue}[]=[];
+    // V6 slice 19: a whole merge field unit is one `text:database-display` of the column `name` showing the label,
+    // styled as its first piece (other piece styles report `style-approximation`; a default `removed-content`).
+    const units=hasMergeField(nodes as never)?fieldUnits(nodes as never):[{kind:"nodes" as const,nodes:nodes as never}];
+    for(const field of units){
+      if(field.kind==="field"){
+        this.#visit();const first=field.pieces[0]!,formats=first.formats as Literal[];
+        if(field.pieces.some(run=>JSON.stringify(run.formats)!==JSON.stringify(first.formats)))this.losses.add("style-approximation");
+        if(field.field.default!==undefined)this.losses.add("removed-content");
+        pieces.push({text:field.field.label,formats,field:field.field});continue;
+      }
+    for(const unit of mentionUnits(field.nodes as never,{math:false})){
       if(unit.kind==="mention"){this.losses.add("mention-entity");for(const run of unit.pieces){this.#visit();pieces.push({text:run.text,formats:run.formats as Literal[]});}continue;}
       const n=checkNode(unit.node);this.#visit();
       if(n.kind==="text"){pieces.push({text:n.text,formats:n.formats});continue;}
       if(n.type==="breditor/page-break"){this.losses.add("block-structure");continue;}
       this.losses.add("block-structure");pieces.push({text:textOf(n),formats:[]});
+    }
     }
     let out="",group:{key:string;open:string;body:string}|null=null;
     const flush=()=>{if(!group)return;out+=group.open?`${group.open}${group.body}</text:a>`:group.body;group=null;};
@@ -169,6 +181,10 @@ export class OdtWriter {
         const annotation=rubyAnnotationOf(ruby);
         if(annotation===undefined){this.losses.add("removed-content");body=this.#span(piece.text,formats,state);}
         else body=`<text:ruby><text:ruby-base>${this.#span(piece.text,formats,state)}</text:ruby-base><text:ruby-text>${this.#text(annotation,{space:true})}</text:ruby-text></text:ruby>`;
+      }else if(piece.field){
+        const props=this.#textProperties(formats);state.space=false;
+        const display=`<text:database-display text:table-name="Breditor" text:table-type="table" text:database-name="Breditor" text:column-name="${escAttr(piece.field.name)}">${esc(piece.field.label)}</text:database-display>`;
+        body=props?`<text:span text:style-name="${this.#style("text","T",`<style:text-properties${props}/>`)}">${display}</text:span>`:display;
       }else body=this.#span(piece.text,formats,state);
       if(note){
         const value=footnoteOf(note);
@@ -228,6 +244,13 @@ export class OdtWriter {
       // Rich V6 notes: each body is written at its first reference.
       case notesKind:return "";
       case "breditor/html-block":this.losses.add("html-feature");return first(this.blocks(node.children,ctx,depth+1));
+      // V6 slice 19: a template slot is a `text:section` named by the slot (ODF keeps no label or required flag:
+      // `unsupported-attribute`); inside a list item, where ODF has no section, its flow (`block-structure`).
+      case templateSlotKind:{
+        const slot=slotOf(node as never);this.losses.add(slot&&ctx.level<0?"unsupported-attribute":"block-structure");
+        const body=this.blocks(node.children,ctx,depth+1);
+        return first(slot&&ctx.level<0?`<text:section text:name="${escAttr(slot.name)}">${body}</text:section>`:body);
+      }
       case "breditor/paragraph":return this.#paragraph(node,"Standard",this.inline(node.children),ctx,{breakBefore});
       case "breditor/heading":{
         const level=prop(node,"level");

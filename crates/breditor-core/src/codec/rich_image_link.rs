@@ -60,7 +60,8 @@ pub fn decode_rich_image_link_command(
     if input.len() > 8 * 1024 {
         return Err(RichImageLinkCodecError::Limit);
     }
-    let r: Request = serde_json::from_str(input).map_err(|e| JsonFailure::from_serde(&e))?;
+    let r: Request = crate::codec::json_object::from_object_str(input)
+        .map_err(|e| JsonFailure::from_serde(&e))?;
     let image = ImageId::try_new(r.image).map_err(|_| RichImageLinkError::Target)?;
     let link = match (r.href, r.new_window) {
         (None, None) => None,

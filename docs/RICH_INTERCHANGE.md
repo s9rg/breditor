@@ -662,6 +662,40 @@ Word for the web non-decimal formats (reported, rendered as decimal),
 Excel/Sheets hidden rows and columns (still rejected), cell
 vertical alignment, and Word VML-only images without an `<img>` fallback.
 
+### Merge fields and template slots (V6 slice 19)
+
+A merge field ([RICH_LANGUAGE_V6.md](RICH_LANGUAGE_V6.md), slice 19) is a
+`breditor/merge-field` format whose text is whole copies of its label. A
+template slot is a `breditor/template-slot` container with a unique name, a
+label and an optional required flag. Import recognizes both only for an owner
+reporting `supportsTemplates()`. Older owners import the label and content as
+ordinary text.
+
+- **HTML** (both ways, byte-identical with Rust, `v6-templates` goldens).
+  `<span data-merge-field="name" data-default="…">` around the label's styled
+  pieces, and `<div data-template-slot="name" data-label="…" data-required>`
+  around the slot's flow.
+- **Markdown export.** Each label and each slot's content is ordinary text,
+  with one `markdown-feature` notice per field run and slot.
+- **DOCX** (both ways). A field is a complex `MERGEFIELD name \* MERGEFORMAT`
+  field whose cached result is the label. Word has no default value, so a
+  default reports `removed-content`. A slot is a block content control: the
+  `w:alias` is the label, and the `w:tag` is the name, with ` required`
+  appended for a required slot.
+
+  On import, a `MERGEFIELD` (complex or `w:fldSimple`) whose name obeys the
+  name law becomes a field labelled by its cached result. A result outside
+  the label law stays plain text (`field`). A content control whose tag and
+  alias obey the slot law becomes a slot. A control inside a slot converts as
+  its content. So does a control that reuses an earlier slot's name
+  (`block-structure`).
+- **ODT export.** A field is a `text:database-display` of the column `name`
+  showing the label, styled as its first piece. Differing piece styles report
+  `style-approximation`, and a default reports `removed-content`. A slot is a
+  `text:section` named by the slot. ODF keeps no label or required flag, so a
+  slot reports `unsupported-attribute`. Inside a list item, where ODF has no
+  section, the slot writes its flow (`block-structure`).
+
 ### Email HTML export
 
 `exportEmailHtml` writes admitted content as email HTML. Every presentation is

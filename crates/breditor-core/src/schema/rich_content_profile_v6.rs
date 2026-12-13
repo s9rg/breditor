@@ -62,6 +62,11 @@
 //! children are a quote's container flow without tables; the identity, kind, container
 //! identity and uniqueness laws are sealed V6 rich rules checked by validation.
 //!
+//! Slice 19 (merge fields and template slots): a new inline format `breditor/merge-field`
+//! (required name and label, optional default) and a `breditor/template-slot` container
+//! (persisted type revision 1) with a quote's container flow, admitted wherever a quote is;
+//! the name, label and value laws, unique slot names, no nested slots and the whole-unit law
+//! are sealed V6 rich rules checked by validation.
 //! Slice 21 (whiteboards): the root, quote, section and HTML block flows admit a
 //! `breditor/whiteboard` (persisted type revision 1) holding only `breditor/whiteboard-object`
 //! children (revision 1, plain text children); the board value law, its bounds and the
@@ -202,6 +207,8 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
     admit_notes(&mut spec);
     admit_whiteboards(&mut spec);
     spec.inline_formats.push(note_reference_format());
+    admit_template_slot(&mut spec);
+    spec.inline_formats.push(merge_field_format());
     spec.inline_formats.push(inline_math_format());
     spec.inline_formats.push(editable_range_format());
     spec.inline_formats.push(bookmark_anchor_format());
@@ -318,6 +325,79 @@ fn note_reference_format() -> InlineFormatSpec {
                 notes::RICH_NOTE_KIND_PROPERTY,
                 InlineFormatPropertyTypeV1::try_integer(Some(bound(1)), Some(bound(2)))
                     .unwrap_or_else(|_| unreachable!("trusted note kind bounds")),
+            ),
+        ],
+    );
+    InlineFormatSpec {
+        kind,
+        owner: DeclarationOwner::Breditor,
+        revision: PersistedTypeRevision::one(),
+        property_contract: Some(contract),
+    }
+}
+
+/// Slice 19: a template slot has a quote's children and is admitted wherever a quote is
+/// (after the notes, so a note body admits it too); slots never nest, which validation checks.
+fn admit_template_slot(spec: &mut SchemaSpec) {
+    let quote = ChildKind::Element(super::rich_content_profile::name("blockquote"));
+    let kind = super::rich_content_profile::name("template-slot");
+    let children = spec
+        .elements
+        .iter()
+        .find(|element| element.kind.as_str() == "breditor/blockquote")
+        .map_or_else(|| unreachable!("V2+ declares the quote"), |element| element.children.clone());
+    spec.elements.push(ElementSpec {
+        kind: kind.clone(),
+        owner: DeclarationOwner::Breditor,
+        revision: PersistedTypeRevision::one(),
+        allows_properties: true,
+        property_contract: None,
+        allows_entity_id: false,
+        children,
+    });
+    for element in &mut spec.elements {
+        for group in &mut element.children.groups {
+            if group.kinds.contains(&quote) {
+                group.kinds.push(ChildKind::Element(kind.clone()));
+            }
+        }
+    }
+}
+
+/// Slice 19: a merge field, a required name and label and an optional default; the name
+/// token, the plain label and value laws and the whole-unit law are V6 rich rules checked by
+/// validation.
+fn merge_field_format() -> InlineFormatSpec {
+    use crate::rich_content::templates;
+    let kind = QualifiedName::from_known_static(templates::RICH_MERGE_FIELD_FORMAT);
+    let string = |minimum, maximum| {
+        InlineFormatPropertyTypeV1::try_string(minimum, maximum)
+            .unwrap_or_else(|_| unreachable!("trusted merge field bounds"))
+    };
+    let property = |name, presence, value_type| {
+        InlineFormatPropertySpecV1::new(
+            QualifiedName::from_known_static(name),
+            presence,
+            value_type,
+        )
+    };
+    let contract = InlineFormatPropertyContractV1::new_core(
+        kind.clone(),
+        vec![
+            property(
+                templates::RICH_FIELD_DEFAULT_PROPERTY,
+                PropertyPresenceV1::Optional,
+                string(0, templates::RICH_FIELD_DEFAULT_MAX_BYTES),
+            ),
+            property(
+                templates::RICH_FIELD_LABEL_PROPERTY,
+                PropertyPresenceV1::Required,
+                string(1, templates::RICH_FIELD_LABEL_MAX_BYTES),
+            ),
+            property(
+                templates::RICH_FIELD_NAME_PROPERTY,
+                PropertyPresenceV1::Required,
+                string(1, templates::RICH_FIELD_NAME_MAX_BYTES),
             ),
         ],
     );

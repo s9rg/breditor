@@ -641,6 +641,7 @@ interface InterchangeOwner {
     supportsSkipItems?(): boolean;
     supportsInlineBookmarks?(): boolean;
     supportsTablePresentation?(): boolean;
+    supportsTemplates?(): boolean;
     supportsImageLayout?(): boolean;
     supportsImageReferences?(): boolean;
     supportsLayoutTables?(): boolean;

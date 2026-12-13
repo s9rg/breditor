@@ -58,6 +58,8 @@ export interface InterchangeOwner {
   supportsInlineBookmarks?():boolean;
   /** Rich V6 table and cell presentation tokens (`breditor/cell-*`, `breditor/table-*`, `breditor/caption-side`). */
   supportsTablePresentation?():boolean;
+  /** Rich V6 slice 19: merge fields and template slots. */
+  supportsTemplates?():boolean;
   /** Rich V6 image layout (block, wrap-start, wrap-end, inline). */
   supportsImageLayout?():boolean;
   /** Rich V6 reference images (`image-src`). */

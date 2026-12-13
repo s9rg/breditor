@@ -18,6 +18,13 @@ impl RichReplicaProbe {
     pub fn link_policy_version(&self) -> String {
         if matches!(self.inner.rich_language_version(), 5 | 6) { "2" } else { "1" }.into()
     }
+    /// "1" only for an explicit shared V6 owner (model 16): merge fields and template slots
+    /// (`insert_merge_field`, `set_merge_field`, `wrap_template_slot`, `set_template_slot`,
+    /// `unwrap_template_slot` in the command batch).
+    #[must_use]
+    pub fn template_version(&self) -> String {
+        if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
+    }
     /// "1" only for an explicit shared V4, V5 or V6 owner (model 14, 15 or 16).
     #[must_use]
     pub fn list_numbering_version(&self) -> String {

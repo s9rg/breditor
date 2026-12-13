@@ -31,7 +31,7 @@ fn parse<'a, T: Deserialize<'a>>(
     if input.len() > maximum {
         return Err(RichSearchCodecError::InputLimit);
     }
-    serde_json::from_str(input).map_err(|_| RichSearchCodecError::Input)
+    crate::codec::json_object::from_object_str(input).map_err(|_| RichSearchCodecError::Input)
 }
 /// Decode explicit matching policy, admitting worst-case escaped JSON before native byte checks.
 /// # Errors
