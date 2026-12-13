@@ -701,6 +701,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "merge-field":{label:"Campo de combinación",fields:{name:{label:"Nombre"},label:{label:"Etiqueta"},fallback:{label:"Valor ausente",options:{report:"Avisar de que falta el valor",default:"Usar texto predeterminado"}},default:{label:"Texto predeterminado"}}},
  "template-slot":{label:"Zona de plantilla",fields:{name:{label:"Nombre"},label:{label:"Etiqueta"},required:{label:"Contenido",options:{optional:"Opcional",required:"Obligatorio"}}}},
  "remove-template-slot":{label:"Quitar zona de plantilla"},
+ "insert-template":{label:"Insertar plantilla",fields:{template:{label:"Plantilla"}}},
  "html-comment":{label:"Comentario HTML",fields:{text:{label:"Comentario"}}},
  "edit-html-comment":{label:"Editar comentario HTML",fields:{text:{label:"Comentario"}}},
  "media-embed":{label:"Insertar multimedia",fields:{url:{label:"Dirección"},title:{label:"Título"}}},

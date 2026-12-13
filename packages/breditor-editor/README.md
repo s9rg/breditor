@@ -336,6 +336,37 @@ after retained Copy or accepted Cut/Paste, including queued work. Visible status
 shows nonempty notices. The existing `onPasteLoss` callback remains supported.
 See [the clipboard conversion contract](../../docs/RICH_INTERCHANGE.md).
 
+## Starter templates
+
+Set `starterTemplates` on `openLocalEditor`, `openLocalDocumentEditor`,
+`openSharedEditor`, or `openSharedDocumentEditor` to add **Insert template**
+to the toolbar. React hosts can set the same catalog in `initialOptions`.
+The host supplies the IDs and labels and can position the control with
+`toolbarLayout` using the ID `insert-template`.
+
+Prepare each entry from `structuredJson` returned by a matching native owner's
+`admitClipboardRoot("flow", rootJson)`. The root uses the neutral document ID
+`breditor-clipboard` and contains the starter's blocks. The editor admits and
+snapshots the catalog at mount. An empty catalog leaves the control hidden.
+
+```ts
+import {openLocalEditor, type StarterTemplate} from "@breditor/editor";
+
+const starterTemplates: readonly StarterTemplate[] = [{
+  id: "project-outline",
+  label: "Project outline",
+  clipboardJson: projectClipboard.structuredJson,
+}];
+
+const editor = await openLocalEditor({host, richLanguage: 6, starterTemplates});
+```
+
+Choose a starter and apply it at the current selection. The editor uses the
+usual paste rules for that destination and creates fresh content identities in
+one Undo step. Read-only editors and whole-document or grid selections keep the
+control disabled. The inserted content can be edited, saved, reopened, and
+rendered independently of the catalog.
+
 ## Explicit document selection
 
 `openLocalDocumentEditor` from the root and `openSharedDocumentEditor` from

@@ -1500,6 +1500,12 @@ Implementation decisions:
   applies each operation as one history step. Shared edits and Undo are
   visible to the other writer. Chromium, Firefox and WebKit cover both stock
   toolbar paths.
+- **Starter templates.** Local and shared mounted editors accept an opt-in
+  `starterTemplates` catalog of labelled native flow clipboard records. The
+  Insert template form admits the receiving schema, then uses ordinary paste
+  at the current selection with fresh identities and one Undo step. The
+  durable document contains the copied content. The catalog stays host-owned.
+  See [Starter templates](../packages/breditor-editor/README.md#starter-templates).
 
 ### 20. Cross-references
 
