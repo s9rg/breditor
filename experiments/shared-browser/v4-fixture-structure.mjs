@@ -15,13 +15,13 @@ export function table(block,caption){
  const row=id=>element("table-row",`${block}-${id}`,[cell(id,"c1"),cell(id,"c2")],{"breditor/row-id":id});
  return element("table",block,[row("r1"),row("r2"),...(caption?[caption]:[])],{"breditor/table-id":`${block}-t`,"breditor/columns":[{id:"c1",width:160},{id:"c2",width:160}],"breditor/merges":[],"breditor/retracted-merges":[]});
 }
-export function structureFixtureV4(tools,{children}){
+export function structureFixtureV4(tools,{children,editor={}}){
  const configuration={format:"breditor/shared-rich-profile",formatVersion:4,schema:{name:"example/shared-v4-structure-browser",version:1},extensions:[]};
  const profile=compileStandardRichSharedProfileV4(tools.wasm,configuration),descriptor=JSON.parse(profile.descriptor_json());
  const presentation=createStandardRichInlinePresentationV1(profile.inline_catalog_json());
  const input={format:"breditor/document",formatVersion:2,schema:descriptor.schema,schemaFingerprint:descriptor.schemaFingerprint,root:{kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children}};
  const a=new SharedRichEditor(profile.create(JSON.stringify(input),"101")),b=new SharedRichEditor(profile.join_frame("room","202",a.updateFrame())),errors=[];
- const mount=(core,name)=>{const toolbar=createRichSharedToolbarV4(core,presentation);return {toolbar,editor:mountSharedEditor(document.querySelector(`#${name}`),{core,inlinePresentation:presentation,toolbar,label:`Writer ${name}`,onError:error=>errors.push(String(error))})};};
+ const mount=(core,name)=>{const toolbar=createRichSharedToolbarV4(core,presentation);return {toolbar,editor:mountSharedEditor(document.querySelector(`#${name}`),{core,inlinePresentation:presentation,toolbar,label:`Writer ${name}`,onError:error=>errors.push(String(error)),...editor})};};
  const ma=mount(a,"a"),mb=mount(b,"b");
  const caret=(block,offset=0)=>({kind:"text",anchor:{block,offset:String(offset),affinity:"after"},focus:{block,offset:String(offset),affinity:"after"}});
  const synchronize=async()=>{const x=a.updateFrame(),y=b.updateFrame();await Promise.all([a.receiveFrame(y),b.receiveFrame(x)]);if(a.documentJson()!==b.documentJson())throw Error("V4 replicas differ");};

@@ -1,5 +1,5 @@
 import type {RichCustomBlockManifest} from "./custom_block.js";
-import type {RichCommand} from "./commands.js";
+import type {RichCommand,FlowPosition} from "./commands.js";
 import type {RichWritingToolsRead} from "./writing_tools_types.js";
 export type {RichWritingToolsRead,RichWritingCounts,RichWritingHeading} from "./writing_tools_types.js";
 import type {RichRetainedAssetReferencesRead} from "./retained_asset_references_types.js";
@@ -12,7 +12,8 @@ export interface RichWasmModule {
 export type RichCommandOutcome = "content" | "selection" | "typing" | "undo" | "redo" | "unchanged";
 export interface RichPoint {block: string; offset: string; affinity: "before" | "after"}
 export interface RichCell {table: string; row: string; column: string}
-export type RichSelection = {kind: "text"; anchor: RichPoint; focus: RichPoint} | {kind: "node"; block: string} | {kind: "grid"; anchor: RichCell; focus: RichCell};
+/** `gap` (docs/RICH_GAP_CURSOR.md) appears only when the core reports `gapCursorVersion()==="1"` and the mount opts in. */
+export type RichSelection = {kind: "text"; anchor: RichPoint; focus: RichPoint} | {kind: "node"; block: string} | {kind: "grid"; anchor: RichCell; focus: RichCell} | {kind: "gap"; parent: FlowPosition["parent"]; before: string | null};
 export type RichSelectionPolicy="original"|"document-v1";
 export type RichHistoryPolicy="explicit"|"typing-v1";
 /** Refused means literal input committed; report separately and never retry it. */
@@ -182,6 +183,8 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
  supportsCodeExitFromBlankLine?():boolean;
   /** Native logical movement and explicit text recovery beside atoms; no JS planning fallback. */
   supportsFlowNavigation?():boolean;
+  /** Gap selections and the gap commands (docs/RICH_GAP_CURSOR.md). */
+  supportsGapCursor?():boolean;
   /** Separate native whole-atom deletion/plain/first-key replacement capability. */
   supportsAtomEditing?():boolean;
   /** Additive closed general-range commands; an older module must not be silently substituted. */

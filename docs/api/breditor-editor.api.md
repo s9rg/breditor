@@ -3461,7 +3461,7 @@ interface FlowPosition {
         kind: "cell";
         cell: RichCell;
     } | {
-        kind: "listItem" | "blockquote" | "taskItem" | "details" | "htmlBlock";
+        kind: "listItem" | "blockquote" | "taskItem" | "details" | "htmlBlock" | "note";
         block: string;
     };
     before: string | null;
@@ -4608,7 +4608,10 @@ type PasteTarget = {
     kind: "grid";
 } | ({
     kind: "flow";
-} & Position);
+} & Position) | {
+    kind: "gap";
+    paragraph: string;
+};
 ```
 
 ### PhysicalRoomRecordCutArchive
@@ -5870,6 +5873,40 @@ type RichCommand = {
     data: {
         movement: "before" | "after";
     };
+}
+ | {
+    kind: "navigateFlowWithGaps";
+    data: {
+        movement: "before" | "after";
+    };
+}
+ | {
+    kind: "insertTextAtGap";
+    data: {
+        paragraph: string;
+        text: string;
+    };
+}
+ | {
+    kind: "insertTypingTextAtGap";
+    data: {
+        paragraph: string;
+        text: string;
+        clockMs: string;
+    };
+}
+ | {
+    kind: "pasteTextClipboardAtGap";
+    data: {
+        paragraph: string;
+        clipboardJson: string;
+    };
+}
+ | {
+    kind: "selectGapNeighbour";
+    data: {
+        movement: "before" | "after";
+    };
 } | {
     kind: "insertParagraphAdjacent";
     data: {
@@ -6289,6 +6326,17 @@ type RichCommand = {
         }>;
         target: RichPoint;
         effect: "move" | "copy";
+    };
+}
+ | {
+    kind: "dropTextAtGap";
+    data: {
+        source: Extract<RichSelection, {
+            kind: "text";
+        }>;
+        position: FlowPosition;
+        effect: "move" | "copy";
+        allocation: ClipboardAllocation;
     };
 } | {
     kind: "dropGeneralText";
@@ -6760,6 +6808,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsCodeExit?(): boolean;
     supportsCodeExitFromBlankLine?(): boolean;
     supportsFlowNavigation?(): boolean;
+    supportsGapCursor?(): boolean;
     supportsAtomEditing?(): boolean;
     supportsGeneralRanges?(): boolean;
     supportsGeneralInlinePaste?(): boolean;
@@ -8241,6 +8290,10 @@ type RichSelection = {
     kind: "grid";
     anchor: RichCell;
     focus: RichCell;
+} | {
+    kind: "gap";
+    parent: FlowPosition["parent"];
+    before: string | null;
 };
 ```
 
@@ -9224,6 +9277,21 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly footnotesLabel: string;
     readonly footnoteReferenceLabel: string;
     readonly footnoteBackLabel: string;
+    readonly gapBetween: string;
+    readonly gapBefore: string;
+    readonly gapAfter: string;
+    readonly gapEmpty: string;
+    readonly gapNameImage: string;
+    readonly gapNameTable: string;
+    readonly gapNameRule: string;
+    readonly gapNamePageBreak: string;
+    readonly gapNameTableOfContents: string;
+    readonly gapNameHtmlComment: string;
+    readonly gapNameEmbed: string;
+    readonly gapNameCustomBlock: string;
+    readonly gapNameHiddenTable: string;
+    readonly typeAroundBefore: string;
+    readonly typeAroundAfter: string;
     readonly atomSelectedImage: string;
     readonly atomSelectedImageAlt: string;
     readonly atomSelectedRule: string;
@@ -11611,6 +11679,8 @@ interface SharedDomOptions<P extends SharedSelectionPolicy = "original"> extends
         before: string | null;
     }, revision: string) => void | Promise<void>;
     onImageFile?: (file: File, block: string, revision: string) => void | Promise<void>;
+    typeAround?: boolean;
+    gapCursor?: boolean;
     onDocumentFiles?: (files: readonly File[], revision: string) => void | Promise<void>;
     valuePolicy?: StandardInlineValuePolicyV1;
     onValuePolicy?: (notices: readonly StandardInlineValueNotice[]) => void;
@@ -16011,6 +16081,11 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     }>, clipboardJson: string, right: string, prefix: string, revision?: string): boolean;
     supportsGeneralTextDrop(): boolean;
     supportsCrossContainerTextMove(): boolean;
+    dropTextAtGap(source: Extract<RichSelection, {
+        kind: "text";
+    }>, gap: Extract<RichSelection, {
+        kind: "gap";
+    }>, effect: "move" | "copy", prefix: string, revision?: string): boolean;
     dropGeneralText(source: Extract<RichSelection, {
         kind: "text";
     }>, target: RichPoint, effect: "move" | "copy", prefix: string, right: string, revision?: string): boolean;
@@ -16129,6 +16204,12 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     }, revision?: string): boolean;
     setImageLink(intent: SharedImageLinkIntent, revision?: string): boolean;
     navigateFlow(movement: "before" | "after", revision?: string): boolean;
+    supportsGapCursor(): boolean;
+    navigateFlowWithGaps(movement: "before" | "after", revision?: string): boolean;
+    selectGapNeighbour(movement: "before" | "after", revision?: string): boolean;
+    insertTypingTextAtGap(paragraph: string, text: string, clockMs: string, revision?: string): boolean;
+    insertLinesAtGap(paragraphs: readonly string[], text: string, revision?: string): boolean;
+    insertTextAtGap(paragraph: string, text: string, revision?: string): boolean;
     insertParagraphAdjacent(paragraph: string, side: "before" | "after", revision?: string): boolean;
     supportsCodeExitFromBlankLine(): boolean;
     exitCodeBlockFromBlankLine(paragraph: string, revision?: string): boolean;
@@ -17203,6 +17284,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     paste_general_flow_clipboard?(observation: unknown, input: string): boolean;
     general_text_drop_version?(): string;
     drop_general_text?(observation: unknown, input: string): boolean;
+    drop_text_at_gap?(observation: unknown, input: string): boolean;
     general_copy_version?(): string;
     clipboard_text_policy_version?(): string;
     project_clipboard_text?(observation: unknown, input: string): string;
@@ -17257,6 +17339,12 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     flow_navigation_version?(): string;
     navigate_flow?(observation: unknown, movement: string): boolean;
     insert_paragraph_adjacent?(observation: unknown, paragraph: string, side: string): boolean;
+    gap_cursor_version?(): string;
+    navigate_flow_with_gaps?(observation: unknown, movement: string): boolean;
+    select_gap_neighbour?(observation: unknown, movement: string): boolean;
+    insert_text_at_gap?(observation: unknown, paragraph: string, text: string): boolean;
+    insert_typing_text_at_gap?(observation: unknown, paragraph: string, text: string, clockMs: string): boolean;
+    insert_lines_at_gap?(observation: unknown, paragraphsJson: string, text: string): boolean;
     atom_edit_version?(): string;
     delete_atom?(observation: unknown, paragraph: string, movement: string): boolean;
     replace_atom_plain_text?(observation: unknown, paragraph: string, text: string): boolean;
@@ -25951,6 +26039,8 @@ interface RichEditorOptions<P extends RichSelectionPolicy = "original"> extends 
     toolbarContainer?: HTMLElement;
     onDocumentFiles?: (files: readonly File[], revision: string) => void | Promise<void>;
     onImageFile?: (file: File, image: string, revision: string) => void | Promise<void>;
+    typeAround?: boolean;
+    gapCursor?: boolean;
     valuePolicy?: StandardInlineValuePolicyV1;
     generalHtml?: RichGeneralHtmlPolicy;
     onValuePolicy?: (notices: readonly StandardInlineValueNotice[]) => void;
