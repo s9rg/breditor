@@ -157,10 +157,19 @@ async function dragTo(page,from,to){
 }
 
 test("dragging selected text onto a gap moves it into a new paragraph there, keeping its formats, in one Undo step",async({page})=>{
+ await page.setViewportSize({width:1280,height:640});
  await mountAt(page,["p:a:Before","rule:x","break:y"],null);
  // "Bef" bold with the real shortcut, so the dragged range carries mixed formats.
  await selectText(page,"a",0,3);await page.keyboard.press("ControlOrMeta+b");await settle(page);
+ // The toolbar can push the drop band below the viewport on Linux. Scroll the adjacent blocks
+ // into view before measuring either end of the trusted drag.
+ await page.locator('[data-rich-block="x"]').evaluate(rule=>rule.scrollIntoView({block:"center"}));
  const original=await doc(page),from=await selectText(page,"a",1,5),to=await between(page,"x","y");
+ const {width,height}=page.viewportSize();
+ for(const {x,y} of [from,to]){
+  expect(x).toBeGreaterThan(0);expect(x).toBeLessThan(width);
+  expect(y).toBeGreaterThan(0);expect(y).toBeLessThan(height);
+ }
  await dragTo(page,from,to);
  await expect(bar(page)).toBeVisible();
  await page.mouse.up();await settle(page);
