@@ -361,8 +361,8 @@ transitions update paint. The layer follows a fullscreen editor ancestor and
 returns to the document body on exit.
 Only visible rectangles are painted, with a separate 8,192-rectangle cap and an
 explicit clipping notice. This presentation bound does not truncate native
-results or Replace All. Navigation keeps control focus; closing returns focus
-to the editor without authoring content.
+results or Replace All. Navigation scrolls to a rendered match while keeping
+control focus. Closing returns focus to the editor without authoring content.
 
 Local managed openings expose search without changing local save families.
 Shared replacement uses `openSharedSearchEditor` or

@@ -2,7 +2,7 @@
 import {createRichStyleElement} from "./style_element.js";
 import type {RichSearchQuery,RichSearchReplacement,RichSearchResults} from "./core.js";
 import type {RichSearchHost} from "./search_host.js";
-import {RichSearchOverlay} from "./search_overlay.js";
+import {RichSearchOverlay,revealSearchMatch} from "./search_overlay.js";
 import {defaultRichUi,richUiError,type RichUiLocale} from "./ui_locale.js";
 export interface RichSearchPanelOptions {
  initialQuery?:RichSearchQuery;initialReplacement?:RichSearchReplacement;wrap?:boolean;
@@ -79,7 +79,14 @@ class SearchPanel<R extends RichSearchResults> implements RichSearchPanel {
    if(!results||results.metadata().count==="0")return;if((kind==="one"||kind==="all")&&!state.canReplace)throw richUiError("searchErrorReplace");
    const index=kind==="next"||kind==="previous"?results.navigate(this.#active,kind,this.#wrap.checked):this.#active??"0";if(index===null)return;
    this.#pending=true;acquired=true;this.#error=this.#shown=null;this.#controls();
-   if(kind==="next"||kind==="previous"){await this.#host.selectSearchMatch(results,index,state.revision);if(this.#results===results&&this.#open)this.#active=index;}
+   if(kind==="next"||kind==="previous"){
+    await this.#host.selectSearchMatch(results,index,state.revision);
+    if(this.#results===results&&this.#open){
+     this.#active=index;
+     const match=results.metadata().matches[Number(index)];
+     if(match)revealSearchMatch(this.#host.surface,match);
+    }
+   }
    else if(kind==="one")await this.#host.replaceSearchOne(results,index,this.#replacementValue(),state.revision);
    else await this.#host.replaceSearchAll(results,this.#replacementValue(),state.revision);
   }catch(error){if(!this.#disposed)this.#report(error);throw error;}
