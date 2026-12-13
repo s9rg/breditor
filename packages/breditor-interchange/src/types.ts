@@ -125,6 +125,22 @@ export type InterchangeErrorCode="invalid-source"|"resource-limit"|"empty"|"unsu
 export type InterchangeResult<T>=Readonly<{ok:true;value:T;losses:readonly InterchangeLoss[]}>|Readonly<{ok:false;error:InterchangeErrorCode;limit?:InterchangeResourceLimit;losses:readonly InterchangeLoss[]}>;
 /** Resolving a source reference means the host already owns these immutable bytes. */
 export interface ImportedAsset {readonly asset:string;readonly generation:string}
+/** Rendered candidates describe existing resources. The host retains ownership of the bytes. */
+export interface ImageRendition {
+  readonly url:string;
+  /** Intrinsic width of the rendition in image pixels. */
+  readonly width:number;
+}
+export interface ImageRenditionPolicy {
+  /** Look up at most 16 renditions for this saved asset. */
+  readonly resolve:(binding:ImportedAsset)=>Readonly<{
+    candidates:readonly ImageRendition[];
+    /** Maximum rendered width in CSS pixels. Defaults to the image width when stored. */
+    displayWidth?:number;
+  }>|undefined;
+  /** Approve each canonical candidate for this exact asset generation. */
+  readonly allowUrl:(url:string,binding:ImportedAsset)=>boolean;
+}
 export interface ImageSource {readonly src:string;readonly alt:string|null}
 /** A rich V6 video/audio embed's media (`role`) source URL, offered to `resolveMedia`. */
 export interface MediaSource {readonly src:string;readonly role:"video"|"audio"|"poster"|"captions"}
@@ -143,6 +159,8 @@ export interface InterchangeOptions {
   readonly resolveMedia?:(source:MediaSource)=>ImportedAsset|undefined;
   /** Portable absolute HTTP(S) URL for host-owned bytes. Missing/unsafe references become reported text. */
   readonly exportImage?:(asset:ImportedAsset)=>string|undefined;
+  /** Responsive sources for semantic HTML publication of host-owned images with a valid fallback. */
+  readonly imageRenditions?:ImageRenditionPolicy;
   /**
    * Optional host font/size/color policy (`createStandardInlineValuePolicyV1` from
    * `@breditor/experimental-rich-content`; docs/FONT_AND_COLOR_POLICY.md). HTML and Markdown import then keep only

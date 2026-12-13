@@ -70,8 +70,8 @@ commands and report its interchange values as losses, as they do today.
 | 1 | List markers | list-properties / `bullet-marker-styles`, `advanced-numbering-and-item-overrides` | implemented (local, shared, interchange) |
 | 2 | Stored legal numbering | list-structure-advanced / `stored-legal-multilevel-numbering` (and list-properties) | implemented (local, shared, interchange) |
 | 3 | Skip-level list items | list-structure-advanced / `skip-level-list-items` | implemented (local, shared, interchange) |
-| 4 | Table and cell presentation | advanced-tables / `table-and-cell-style-controls`, `table-caption-edit-and-placement` | implemented (local, shared, interchange, static rendering); shared row/column insertion does not copy presentation yet |
-| 5 | Layout and nested tables | advanced-tables / `layout-table-presentation` | implemented (local, shared, interchange, static rendering); DOCX does not carry the role |
+| 4 | Table and cell presentation | advanced-tables / `table-and-cell-style-controls`, `table-caption-edit-and-placement` | implemented (local, shared, interchange, static rendering) |
+| 5 | Layout and nested tables | advanced-tables / `layout-table-presentation` | implemented (local, shared, interchange, static rendering) |
 | 6 | Image layout and hotlinked images | advanced-images / `image-inline-break-and-wrap-layouts`, reference images | Implemented: 6a image layout and 6b reference images (local, shared, interchange, static rendering) |
 | 7 | Per-run text direction | localization-and-bidi / `text-part-language-and-direction` | |
 | 8 | Inline bookmarks | document-utilities / `inline-bookmark-position` | implemented (local, shared, interchange) |
@@ -220,9 +220,9 @@ Implemented:
 - Import keeps exact exported values silently and maps other fills to the
   nearest token (CIEDE2000 against the light values; white, or a colour
   nearer white than every token, is no fill). Anything else reports
-  `table-cell-style`; other paddings and borders are approximated
-  (`style-approximation`). DOCX does not carry the caption side: the caption
-  paragraph stays above the table, as before.
+  `table-cell-style`, and other paddings and borders are approximated
+  (`style-approximation`). DOCX preserves an explicit caption side in the
+  caption's named Word paragraph style and places the caption on that side.
 - With General HTML (slice 17): when the owner has table presentation, a
   cell's or table's presentation CSS that maps exactly to a token
   (`vertical-align`, an exported `padding` or `border`, `background-color`,
@@ -233,9 +233,12 @@ Implemented:
   `style`; a stored declaration of a property the native style already sets
   is dropped and reported (`html-feature`), so the token always shows (goldens
   `v6-table-presentation-general-html`, `v6-table-presentation-stored-overlap`).
-- Known gap: shared row and column insertion do not copy the neighbour's
-  presentation yet (local insertion does), so a row inserted in a shared room
-  starts with default presentation.
+- Local and shared row or column insertion copy vertical alignment, fill and
+  padding from the preceding row or column, or from the following one when
+  inserting at the start. Shared writers use the base cells they observed
+  before the command group. Intersections between two concurrent insertions
+  start with default presentation. The journal preserves original defaults for
+  insertions saved before inheritance was introduced.
 - Capability: `supports_rich_table_presentation()`, descriptor
   `tablePresentationVersion: 1` (local and shared), JavaScript
   `supportsTablePresentation()`, interchange owners'
@@ -289,8 +292,7 @@ Implemented (local, shared, interchange, static rendering):
   byte-identical, goldens `v6-layout-table`, `v6-nested-table`), and a nested
   table inside its cell. Markdown keeps layout tables (they have no header
   row) and tables with a nested table as HTML. DOCX writes the nested `w:tbl`
-  inside its `w:tc`; it has no layout role, so a layout table exports as a
-  table without header rows.
+  inside its `w:tc` and preserves the layout role with a named Word table style.
 - Import: `role="presentation"`, `role="none"` or
   `data-breditor-table-role="layout"` makes a layout table; with header cells
   the table stays a data table and reports `unsupported-attribute`. Nested
@@ -596,6 +598,15 @@ Implemented:
   `tableOfContentsEmptyLabel` options localize its name and empty state).
   Microsoft Word for Mac opens the DOCX with one table of contents whose cached
   and updated entries match (`scripts/capture-word-contents-check.mjs`).
+  LibreOffice Writer 26.8.3.1 opens the same fixture with one table of contents.
+  Renaming the second-level source heading keeps the cached entry until Writer
+  updates the index. The update uses the new heading, adds page numbers and
+  continues to exclude the third-level heading. Run
+  `node scripts/capture-libreoffice-contents-check.mjs` after building
+  interchange. The headless check uses a fresh Writer profile and Java 17
+  or newer. Set `BREDITOR_JAVA`, `BREDITOR_SOFFICE` or
+  `BREDITOR_LIBREOFFICE_UNO_JAR` to select tool locations. The local receipt is
+  `target/libreoffice-contents.json`.
 
 ### 12. Embeds, media, math and diagrams
 
@@ -1396,9 +1407,7 @@ footnote extension stays as it is for V4/V5 profiles.
 
 Owner-approved under the 2026-12-07 V6 decision. It covers the
 document-utilities gap for templates, merge fields and template slots and
-variables. Inserting predefined content (CKEditor templates) needs no grammar:
-it is a host snippet list through the existing paste path, delivered with this
-slice.
+variables. Hosts can supply predefined content through the existing paste path.
 
 - **Merge fields.** A new inline format, `breditor/merge-field`, on an
   immutable unit whose text is exactly the field's display label, as mentions
@@ -1442,7 +1451,7 @@ slice.
   - ODT: `text:database-display` / sections with a loss.
   - Markdown: the label with `markdown-feature`.
 
-Implementation decisions (in progress on `claude/v6-templates`):
+Implementation decisions:
 
 - **TypeScript first.** `@breditor/experimental-rich-content` `templates.ts` mirrors the field and slot laws (name
   token, label as the mention label law, plain value of at most 1024 bytes), groups whole field units (consecutive
@@ -1457,7 +1466,7 @@ Implementation decisions (in progress on `claude/v6-templates`):
   reporting `supportsTemplates()`; an inner slot `div` converts as ordinary markup, since slots never nest. Older
   owners import the label and content as ordinary text. Markdown writes each label and each slot's content as
   ordinary text with one `markdown-feature` notice.
-- **Rust (written, not yet built).** `rich_content/templates.rs` holds the laws (`RichMergeField`, the name, label
+- **Rust.** `rich_content/templates.rs` holds the laws (`RichMergeField`, the name, label
   and value laws, the slot value law). The field joins the atomic units of `mention.rs` (snapping, no inheritance,
   whole-unit deletion, the complete-tree whole-copy law, search protection). The profile admits the slot wherever a
   quote is (so a note body too); validation checks the slot value law, unique names (domain `template-slot`) and no
@@ -1480,7 +1489,17 @@ Implementation decisions (in progress on `claude/v6-templates`):
   displays its escaped label with the original inline styling. A template slot renders its body in a labelled
   group and exposes its required flag as a data attribute. The preview omits stored default values. Use the HTML
   interchange exporter when the exported content needs to retain the template metadata.
-- **Still to build.** Authoring controls.
+- **Stock authoring.** Local and shared V6 toolbars offer Merge field, Template
+  slot and Remove template slot with the shipped locale catalogs. Use Merge
+  field at a caret or over a text range to insert a field. Select one field
+  chip to edit its name, label and missing-value behavior. Shift and the arrow
+  toward a field select it from either side. A field can explicitly use an
+  empty default. Use Template slot over sibling blocks
+  to wrap them, or inside a slot to change its name, label or required flag.
+  Remove template slot unwraps it and retains its content. The native owner
+  applies each operation as one history step. Shared edits and Undo are
+  visible to the other writer. Chromium, Firefox and WebKit cover both stock
+  toolbar paths.
 
 ### 20. Cross-references
 

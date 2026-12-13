@@ -1,3 +1,4 @@
+import {fileURLToPath} from "node:url";
 import {describe,it,expect} from "vitest";
 import {createRichInterchange,type InterchangeOwner} from "../src/index.js";
 import {exportDocx} from "../src/docx.js";
@@ -6,7 +7,7 @@ import {isFootnoteId,isFootnoteText} from "../src/footnote.js";
 import {all,kids,parseXml,textContent,unzip} from "./docx_support.js";
 // Runtime import keeps the rich-content source tree out of this package's typecheck program.
 interface RichFootnotePredicates {isRichFootnoteText(value:unknown):boolean;isRichFootnoteId(value:unknown):boolean}
-const richFootnoteModule:string=new URL("../../breditor-experimental-rich-content/src/footnote.ts",import.meta.url).pathname;
+const richFootnoteModule=fileURLToPath(new URL("../../breditor-experimental-rich-content/src/footnote.ts",import.meta.url));
 const rich=await import(/* @vite-ignore */ richFootnoteModule) as RichFootnotePredicates;
 /** Parser-unit staging owner. Real native admission is covered by the Rust and rich-browser tests. */
 function staging(footnotes:boolean){

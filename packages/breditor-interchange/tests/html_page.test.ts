@@ -1,4 +1,4 @@
-import {describe,expect,it} from "vitest";
+import {describe,expect,it,vi} from "vitest";
 import {createRichInterchange,exportHtmlPage,importHtmlPage,type InterchangeOwner} from "../src/index.js";
 
 function fixture(){
@@ -32,6 +32,40 @@ describe("complete HTML page export",()=>{
     expect(exportHtmlPage(t.owner,source,{title:"A\ud800"})).toEqual({ok:false,error:"invalid-source",losses:[]});
     expect(exportHtmlPage(t.owner,source,{title:"Title",description:"B\udc00"})).toEqual({ok:false,error:"invalid-source",losses:[]});
     expect(t.validates).toBe(0);
+  });
+  it("needs a usable fallback and refuses rendition lists larger than the publisher limit",()=>{
+    const {owner}=fixture();
+    const importer=createRichInterchange(owner,{resolveImage:()=>({asset:"owned",generation:"g1"})});
+    const admitted=importer.importHtml('<img src="a.png" alt="Figure">');
+    if(!admitted.ok)throw Error(admitted.error);
+    const source=admitted.value.structuredJson;
+    const resolve=vi.fn(()=>({candidates:Array.from({length:17},(_,i)=>({url:`https://example.com/${i}.png`,width:100+i}))}));
+    const allowUrl=vi.fn(()=>true), imageRenditions={resolve,allowUrl};
+    const absent=exportHtmlPage(owner,source,{title:"Title"},{imageRenditions});
+    expect(absent.ok&&absent.value).not.toContain("<img");
+    expect(resolve).not.toHaveBeenCalled();
+    const original=exportHtmlPage(owner,source,{title:"Title"},{exportImage:()=>"https://example.com/original.png",imageRenditions});
+    expect(original.ok&&original.value).toContain('<img src="https://example.com/original.png" alt="Figure">');
+    expect(resolve.mock.calls).toEqual([[{asset:"owned",generation:"g1"}]]);
+    expect(allowUrl).not.toHaveBeenCalled();
+  });
+  it("uses the admitted width and bounds candidates when the host updates its registry during approval",()=>{
+    const {owner}=fixture();
+    const importer=createRichInterchange(owner,{resolveImage:()=>({asset:"owned",generation:"g1"})});
+    const admitted=importer.importHtml('<img src="a.png" alt="Figure">');
+    if(!admitted.ok)throw Error(admitted.error);
+    let reads=0;
+    const candidates=[{url:"https://example.com/small.png",get width(){return ++reads===1?320:NaN;}}];
+    const allowUrl=vi.fn(()=>{
+      candidates.push({url:"https://example.com/new.png",width:640});
+      return true;
+    });
+    const result=exportHtmlPage(owner,admitted.value.structuredJson,{title:"Title"},{
+      exportImage:()=>"https://example.com/original.png",imageRenditions:{resolve:()=>({candidates}),allowUrl}
+    });
+    expect(result.ok&&result.value).toContain('srcset="https://example.com/small.png 320w" sizes="100vw"');
+    expect(allowUrl).toHaveBeenCalledTimes(1);
+    expect(reads).toBe(1);
   });
   it("checks the full output size and keeps normal image publication policy and notices",()=>{
     const t=fixture(),fragment=t.transfer("<p>"+("&amp;").repeat(209200)+"</p>");

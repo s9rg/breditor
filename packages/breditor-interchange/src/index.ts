@@ -13,6 +13,8 @@ import {Budget,bytes,ConversionFailure,fail,failureResult,limits,resolveHtmlImpo
 import {importHtmlContent,importHtmlTree} from "./html_import.js";
 import {htmlTree,withinImportDepth} from "./html_tree.js";
 import {exportEmailRoot,exportHtmlRoot} from "./html_export.js";
+import {responsiveImageSourceSet} from "./responsive_images.js";
+import type {ResolvedInterchangeOptions} from "./safe_url.js";
 import type {GeneralHtmlImportPolicy} from "./html_import.js";
 import {emailBodyStyle,emailContent,emailLayout,emailViewport,resolveEmailPreset,type EmailHtmlOptions} from "./html_email.js";
 import {unwrapEmailPresentation} from "./html_email_import.js";
@@ -22,8 +24,7 @@ import {resolveMarkdownExport} from "./markdown_contents.js";
 import type {Node} from "./wire.js";
 import {checkValuePolicy} from "./value_policy.js";
 import {resolveExtensionMarks} from "./extension_marks.js";
-import type {ResolvedInterchangeOptions} from "./safe_url.js";
-import type {MarkdownExportOptions,ClipboardTransfer,InterchangeImportOptions,InterchangeOptions,InterchangeOwner,InterchangeResult,InterchangeLoss,RichInterchange} from "./types.js";
+import type {MarkdownExportOptions,ClipboardTransfer,ImportedAsset,InterchangeImportOptions,InterchangeOptions,InterchangeOwner,InterchangeResult,InterchangeLoss,RichInterchange} from "./types.js";
 function nativeInterchange(owner:InterchangeOwner){
   const admit=owner.admitClipboardRoot,validate=owner.validateClipboard;
   if(owner.supportsClipboardInterchange?.()!==true||typeof admit!=="function"||typeof validate!=="function")throw new TypeError("Matching native clipboard interchange version 1 is required");
@@ -41,6 +42,8 @@ export function createRichInterchange(owner:InterchangeOwner,options:Interchange
   const {admit,validate}=nativeInterchange(owner),policy:ResolvedInterchangeOptions=Object.freeze({...options,linkPolicyVersion,resolvedExtensionMarks:resolveExtensionMarks(options.extensionMarks,typeof owner.inlineCatalogJson==="function"?()=>owner.inlineCatalogJson!():undefined)}),capabilities=ownerCapabilities(owner);
   if(options.equationNumbers!==undefined&&typeof options.equationNumbers!=="boolean")throw new TypeError("equationNumbers must be a boolean");
   checkImageReferencePolicy(options.imageReferencePolicy);
+  const {imageRenditions}=policy;
+  const imageSourceSet=imageRenditions?(binding:ImportedAsset,width:unknown)=>responsiveImageSourceSet(imageRenditions,binding,width):undefined;
   const htmlLimits=resolveHtmlImportLimits(options?.htmlImportLimits);
   const run=<T>(work:(b:Budget)=>T,importing=false):InterchangeResult<T>=>{
     const b=new Budget(htmlLimits);try{return Object.freeze({ok:true,value:work(b),losses:b.losses()});}catch(error){return failureResult(error,b.losses(),importing);}
@@ -56,7 +59,7 @@ export function createRichInterchange(owner:InterchangeOwner,options:Interchange
       if(autolinks!==undefined&&typeof autolinks!=="boolean"||gfm!==undefined&&typeof gfm!=="boolean")fail("unsupported-content");
       return importSource(markdownHtml(source,b,autolinks===true,capabilities.footnotes||capabilities.notes,gfm===true,capabilities.listMarkers,capabilities.htmlComments),b,target);
     },true),
-    exportHtml:(source:string)=>run(b=>{const sourceContent=exportSource(source);return exportHtmlRoot(sourceContent.nodes,b,policy,sourceContent.kind,capabilities.bookmarks);}),
+    exportHtml:(source:string)=>run(b=>{const sourceContent=exportSource(source);return exportHtmlRoot(sourceContent.nodes,b,policy,sourceContent.kind,capabilities.bookmarks,undefined,imageSourceSet);}),
     exportMarkdown:(source:string,target?:MarkdownExportOptions)=>run(b=>{
       const contents=resolveMarkdownExport(target);
       const content=exportSource(source);if(content.kind==="text")b.loss("block-structure");return exportMarkdownRoot(content.nodes,b,policy,capabilities.bookmarks,contents);
@@ -69,10 +72,11 @@ export function createRichInterchange(owner:InterchangeOwner,options:Interchange
  * V6 owner an empty host `title` takes the document title (`breditor/document-title`), if any.
  */
 export function exportHtmlPage(owner:InterchangeOwner,clipboardJson:string,metadata:HtmlPageMetadata,
-  options:Pick<InterchangeOptions,"exportImage">={}):InterchangeResult<string> {
+  options:Pick<InterchangeOptions,"exportImage"|"imageRenditions">={}):InterchangeResult<string> {
   let losses:readonly InterchangeLoss[]=Object.freeze([]);
   try{
-    const opening=htmlPageOpening(metadata?.title===""&&owner.supportsDocumentTitle?.()===true?{...metadata,title:documentTitleOf(owner,clipboardJson)}:metadata);
+    const page=metadata?.title===""&&owner.supportsDocumentTitle?.()===true?{...metadata,title:documentTitleOf(owner,clipboardJson)}:metadata;
+    const opening=htmlPageOpening(page,options.imageRenditions?{head:'<meta name="viewport" content="width=device-width, initial-scale=1">'}:{});
     const fragment=createRichInterchange(owner,options).exportHtml(clipboardJson);
     if(!fragment.ok)return fragment;
     losses=fragment.losses;

@@ -4,9 +4,12 @@
 //! merge) and shared V5 refuses the commands.
 use breditor_collaboration::anchor::Affinity;
 use breditor_collaboration::rich_replica::{
-    RichReplica, SharedRichProfile,
+    Command, DocumentSuggestionDraft, DocumentSuggestionEdit, DocumentSuggestionEffectVerification,
+    DocumentSuggestionPreparation, DocumentSuggestionScope, RichReplica, SharedRichProfile,
+    actions::{InsertColumn, InsertRow},
     selection::{CellTarget, Selection, TextPoint},
 };
+use breditor_core::rich_content::review::ReviewPrincipalId;
 use serde_json::{Value, json};
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -61,6 +64,44 @@ fn sync(a: &mut RichReplica, b: &mut RichReplica) -> Result {
 fn cells(a: &mut RichReplica, selection: &Selection, input: &str) -> Result<bool> {
     a.set_selection(Some(selection))?;
     Ok(a.set_table_cell_presentation_json_guarded(&a.observe()?, input)?)
+}
+
+#[test]
+fn suggested_axis_inherits_presentation_in_preview_and_verified_effect() -> Result {
+    let p = profile(6)?;
+    let mut a = p.create(&source(&p, &json!({"breditor/cell-fill":2})), "101".into())?;
+    let mut b = p.join_frame("room".into(), "202".into(), &a.update_frame()?)?;
+    let packet = a.capture_document_suggestion_guarded(
+        &a.observe()?,
+        "Add a formatted row",
+        ReviewPrincipalId::try_new("alice")?,
+        "1792200000000",
+        DocumentSuggestionDraft {
+            scope: DocumentSuggestionScope::Commands,
+            edit: DocumentSuggestionEdit::Commands(vec![Command::InsertRow(InsertRow {
+                block: "table".into(),
+                row_block: "row-proposed".into(),
+                row: "proposed".into(),
+                before: None,
+            })]),
+        },
+    )?;
+    let DocumentSuggestionPreparation::Ready(preview) =
+        a.prepare_document_suggestion_guarded(&a.observe()?, &packet)?
+    else {
+        return Err("expected ready proposal".into());
+    };
+    let prepared = a.prepare_document_suggestion_effect(&preview)?;
+    assert_eq!(prepared.document_json(), preview.document_json());
+    let effect = a.commit_document_suggestion_effect(prepared)?;
+    b.receive_frame(&a.update_frame()?)?;
+    assert_eq!(a.document_json(), b.document_json());
+    assert_eq!(cell_props(&table(&b)?, 2, 0)["breditor/cell-fill"], 2);
+    assert!(matches!(
+        b.verify_document_suggestion_effect_guarded(&b.observe()?, &packet, &effect)?,
+        DocumentSuggestionEffectVerification::Verified(_)
+    ));
+    Ok(())
 }
 
 #[test]
@@ -146,5 +187,114 @@ fn shared_v5_refuses_and_bad_intent_is_atomic() -> Result {
         assert!(cells(&mut a, &grid(("r1", "c1"), ("r1", "c1")), bad).is_err(), "{bad}");
     }
     assert_eq!(a.document_json(), before);
+    Ok(())
+}
+
+#[test]
+fn new_axes_copy_base_cell_presentation_with_one_undo_step_each() -> Result {
+    let p = profile(6)?;
+    let mut a = p.create(&source(&p, &json!({"breditor/cell-fill":2})), "101".into())?;
+    assert!(cells(&mut a, &caret("p-r1-c2"), r#"{"padding":"compact"}"#)?);
+    assert!(cells(&mut a, &caret("p-r2-c1"), r#"{"fill":"purple"}"#)?);
+    let before = a.document_json().to_owned();
+    assert!(a.apply(vec![Command::InsertRow(InsertRow {
+        block: "table".into(),
+        row_block: "row-first".into(),
+        row: "first".into(),
+        before: Some("row-r1".into()),
+    })])?);
+    let after_row = a.document_json().to_owned();
+    let t = table(&a)?;
+    assert_eq!(cell_props(&t, 0, 0)["breditor/cell-fill"], 2);
+    assert_eq!(cell_props(&t, 0, 1)["breditor/cell-padding"], 1);
+    assert_eq!(t["children"][0]["children"][0]["children"][0]["children"], json!([]));
+    assert!(a.apply(vec![Command::InsertColumn(InsertColumn {
+        block: "table".into(),
+        column: "left".into(),
+        width: 160,
+        before: Some("c1".into()),
+    })])?);
+    let after_column = a.document_json().to_owned();
+    let t = table(&a)?;
+    assert_eq!(cell_props(&t, 0, 0)["breditor/cell-fill"], 2);
+    assert_eq!(cell_props(&t, 2, 0)["breditor/cell-fill"], 7);
+    assert!(cell_props(&t, 0, 0).get("breditor/cell-padding").is_none());
+
+    let journal = a.checkpoint()?;
+    let journal_json: Value = serde_json::from_str(&journal)?;
+    assert_eq!(
+        journal_json["entries"]
+            .as_array()
+            .ok_or("entries")?
+            .iter()
+            .filter(|entry| entry["lowering"] == 2)
+            .count(),
+        2
+    );
+    let mut reopened = p.restore("room", &journal)?;
+    assert_eq!(reopened.checkpoint()?, journal);
+    assert!(reopened.undo()?);
+    assert_eq!(reopened.document_json(), after_row);
+    assert!(reopened.undo()?);
+    assert_eq!(reopened.document_json(), before);
+    assert!(reopened.redo()?);
+    assert!(reopened.redo()?);
+    assert_eq!(reopened.document_json(), after_column);
+    Ok(())
+}
+
+#[test]
+fn concurrent_axes_and_source_writes_keep_the_birth_snapshot() -> Result {
+    let p = profile(6)?;
+    let mut a = p.create(&source(&p, &json!({"breditor/cell-fill":2})), "101".into())?;
+    let mut b = p.join_frame("room".into(), "202".into(), &a.update_frame()?)?;
+    assert!(a.apply(vec![Command::InsertRow(InsertRow {
+        block: "table".into(),
+        row_block: "row-last".into(),
+        row: "last".into(),
+        before: None,
+    })])?);
+    assert!(cells(&mut b, &caret("p-r2-c1"), r#"{"fill":"blue"}"#)?);
+    assert!(b.apply(vec![Command::InsertColumn(InsertColumn {
+        block: "table".into(),
+        column: "middle".into(),
+        width: 152,
+        before: Some("c2".into()),
+    })])?);
+    sync(&mut a, &mut b)?;
+    assert_eq!(a.document_json(), b.document_json());
+    let t = table(&a)?;
+    assert_eq!(cell_props(&t, 1, 0)["breditor/cell-fill"], 6);
+    assert_eq!(cell_props(&t, 1, 1)["breditor/cell-fill"], 6);
+    assert_eq!(cell_props(&t, 2, 0)["breditor/cell-fill"], 2);
+    assert!(cell_props(&t, 2, 1).get("breditor/cell-fill").is_none());
+    assert!(a.undo()?);
+    sync(&mut a, &mut b)?;
+    assert_eq!(table(&a)?["children"].as_array().ok_or("rows")?.len(), 2);
+    assert_eq!(cell_props(&table(&a)?, 1, 1)["breditor/cell-fill"], 6);
+    assert!(a.redo()?);
+    assert!(cells(
+        &mut a,
+        &grid(("last", "middle"), ("last", "middle")),
+        r#"{"padding":"relaxed"}"#
+    )?);
+    sync(&mut a, &mut b)?;
+    assert_eq!(a.document_json(), b.document_json());
+    assert_eq!(cell_props(&table(&b)?, 2, 1)["breditor/cell-padding"], 3);
+    Ok(())
+}
+
+#[test]
+fn a_journal_written_before_inheritance_retains_default_presentation() -> Result {
+    let p = profile(6)?;
+    let journal = include_str!("fixtures/shared-v6-axis-before-inheritance/journal.json");
+    let mut reopened = p.restore("room", journal)?;
+    assert_eq!(reopened.checkpoint()?, journal);
+    assert_eq!(cell_props(&table(&reopened)?, 1, 0)["breditor/cell-fill"], 2);
+    assert!(cell_props(&table(&reopened)?, 2, 0).get("breditor/cell-fill").is_none());
+    assert!(reopened.undo()?);
+    assert_eq!(table(&reopened)?["children"].as_array().ok_or("rows")?.len(), 2);
+    assert!(reopened.redo()?);
+    assert!(cell_props(&table(&reopened)?, 2, 0).get("breditor/cell-fill").is_none());
     Ok(())
 }

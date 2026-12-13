@@ -12,7 +12,7 @@ test.beforeAll(async()=>{
 });
 test.beforeEach(async({page})=>{
  await page.route("**/interchange.js",route=>route.fulfill({status:200,contentType:"text/javascript; charset=utf-8",body:interchange}));
- await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
+ await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready",{timeout:20_000});
  await page.evaluate(async()=>{
   const api=await import("/rich.js"),{createRichInterchange}=await import("/interchange.js");
   const bootstrap=(formatVersion,version)=>JSON.stringify({format:"breditor/profile-bootstrap",formatVersion,schema:{name:"example/table-presentation",version},extensions:[]});

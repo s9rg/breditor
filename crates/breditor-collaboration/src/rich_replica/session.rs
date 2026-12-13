@@ -733,7 +733,8 @@ impl RichReplica {
         let before = candidate.doc.oplog_vv();
         let before_ui = candidate.journal.ui.clone();
         let history = (candidate.undo_count(), candidate.redo_count());
-        let lowering = super::actions::Lowering::of(
+        let lowering = super::actions::Lowering::for_commands(
+            &candidate.document,
             &commands,
             super::placement::lifting_active(&candidate.doc)?,
         );

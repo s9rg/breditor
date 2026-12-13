@@ -16,7 +16,7 @@ import {sharedTaskTab} from "./task_actions_v2.js";
 import {flowEdgeEligible,selectedFlowAtom,hiddenOnlyDocument,isHiddenTable,mountRichTypeAround,type RichTypeAround} from "@breditor/experimental-rich-content/rendering";
 import {gapAnnouncement,gapInputIntent,gapKeyPlan,isGapSelection,mountRichGapCursor,proposeGapAt,type RichGapCursorPainter,type RichGapIntent,type RichGapSelection} from "@breditor/experimental-rich-content/rendering";
 import {atomArrowPlan,atomKeyCommands,atomShiftVerticalPlan,shouldApplyDeferred,atomEditEntry,atomEditExit,caretProbe,captionArrowCommands,selectedAtomAnnouncement,type AtomArrowPlan} from "@breditor/experimental-rich-content/rendering";
-import {mountToolbarControl,toolbarControlStyles,isCurrentCaretTarget,revealCaretAfterInput,type RichControlView} from "@breditor/experimental-rich-content/rendering";
+import {mountToolbarControl,toolbarControlStyles,isCurrentCaretTarget,mergeFieldShiftCommand,revealCaretAfterInput,type RichControlView} from "@breditor/experimental-rich-content/rendering";
 import {planRichToolbarLayout,arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles,type RichToolbarLayout,type RichToolbarLayoutState,type RichToolbarLayoutView} from "@breditor/experimental-rich-content/rendering";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "@breditor/experimental-rich-content/rendering";
 import {standardSelectionInlineControls,selectionFormatChanges} from "@breditor/experimental-rich-content/rendering";
@@ -608,7 +608,10 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   // Atom blocks: the same routing as the local coordinator; Rust plans every destination.
   // Home/End/PageUp/PageDown on a selected atom and Shift+Left/Right across one (atomKeyCommands).
   if(!mod&&!event.altKey&&(event.shiftKey?["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(event.key):["Home","End","PageUp","PageDown"].includes(event.key))&&isStructuralRichLanguage(this.#options.core.richLanguageVersion())&&this.#options.core.supportsFlowNavigation()){
-   this.#attempt(()=>{this.#sync();const commands=atomKeyCommands(this.surface,this.#model as never,event.key,event.shiftKey);if(!commands)return;event.preventDefault();this.#applyArrowPlan({commands});});
+   this.#attempt(()=>{this.#sync();
+    const field=event.shiftKey&&this.#options.core.supportsTemplates()?mergeFieldShiftCommand(this.surface,this.#model,event.key):null;
+    const commands=field?[field]:atomKeyCommands(this.surface,this.#model as never,event.key,event.shiftKey);
+    if(!commands)return;event.preventDefault();this.#applyArrowPlan({commands});});
    if(event.defaultPrevented)return;
   }
   // F2 enters a selected image's caption or table's cells; Escape there selects the image or table again.

@@ -659,6 +659,11 @@ editor.execute({kind: 'setImageLink', data: {image: 'img-1', href: 'https://exam
 editor.execute({kind: 'setImageLink', data: {image: 'img-1', href: null}}); // remove
 ```
 
+When publishing host-owned images, pass `resolveAsset` for the original
+source and `imageRenditions` for approved responsive sources in
+`renderStaticDocument` or `BreditorStaticDocument`. See the
+[responsive image policy](../breditor-interchange/README.md#responsive-images-in-published-html).
+
 V4 adds collapsible sections: a summary line followed by a body of ordinary
 blocks, rendered as native `<details>`/`<summary>`. Open state is part of the
 document (Undo, checkpoints, clipboard). While editing, clicking a summary only

@@ -1,5 +1,6 @@
 /** Fixed OOXML package parts (ECMA-376 transitional WordprocessingML). Everything here is library-owned text. */
 import {bulletMarker,type BulletMarker} from "../bullet_markers.js";
+import {docxLayoutTableStyle,docxTableCaptionStyles} from "../table_presentation.js";
 
 export const ns={
   w:"http://schemas.openxmlformats.org/wordprocessingml/2006/main",
@@ -48,7 +49,7 @@ export function coreXml(title:string|undefined,language:string|undefined):string
 /** Rich V6 endnotes number in decimal, as Breditor shows them (Word's default is lower Roman). */
 export const settingsXml=(updateFields=false,footnotes=false,endnotes=false)=>`${xmlDeclaration}<w:settings xmlns:w="${ns.w}"><w:defaultTabStop w:val="720"/><w:characterSpacingControl w:val="doNotCompress"/>${updateFields?'<w:updateFields w:val="true"/>':""}${footnotes?'<w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/></w:footnotePr>':""}${endnotes?'<w:endnotePr><w:numFmt w:val="decimal"/><w:endnote w:id="-1"/><w:endnote w:id="0"/></w:endnotePr>':""}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`;
 /** Paragraph/character styles referenced by document.xml. Built-in names map to Word's own styles. */
-export function stylesXml(language:string|undefined,contents=false,listQuoteStyles="",title=false,tableSeparator=false):string {
+export function stylesXml(language:string|undefined,contents=false,listQuoteStyles="",title=false,tableSeparator=false,explicitTableCaption=false,layoutTable=false):string {
   const heading=(n:number,size:number)=>`<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="240" w:after="80"/><w:outlineLvl w:val="${n-1}"/></w:pPr><w:rPr><w:b/><w:bCs/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/></w:rPr></w:style>`;
   const mono='<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/>';
   return `${xmlDeclaration}<w:styles xmlns:w="${ns.w}">`
@@ -56,6 +57,7 @@ export function stylesXml(language:string|undefined,contents=false,listQuoteStyl
     +`<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>`
     +`<w:style w:type="character" w:default="1" w:styleId="DefaultParagraphFont"><w:name w:val="Default Paragraph Font"/><w:uiPriority w:val="1"/><w:semiHidden/><w:unhideWhenUsed/></w:style>`
     +`<w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>`
+    +(layoutTable?`<w:style w:type="table" w:customStyle="1" w:styleId="${docxLayoutTableStyle}"><w:name w:val="Breditor Layout Table"/><w:basedOn w:val="TableNormal"/></w:style>`:"")
     +`<w:style w:type="numbering" w:default="1" w:styleId="NoList"><w:name w:val="No List"/><w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/></w:style>`
     +[[1,32],[2,28],[3,26],[4,24],[5,22],[6,22]].map(([n,s])=>heading(n!,s!)).join("")
     // V6 document title: Word's built-in "Title" style, only when a title is written (other output stays byte-identical).
@@ -63,6 +65,7 @@ export function stylesXml(language:string|undefined,contents=false,listQuoteStyl
     +`<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="29"/><w:qFormat/><w:pPr><w:pBdr><w:left w:val="single" w:sz="18" w:space="8" w:color="A6A6A6"/></w:pBdr></w:pPr><w:rPr><w:color w:val="404040"/></w:rPr></w:style>`
     +listQuoteStyles
     +`<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="35"/><w:unhideWhenUsed/><w:qFormat/><w:pPr><w:spacing w:after="200" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:i/><w:iCs/><w:color w:val="44546A"/><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr></w:style>`
+    +(explicitTableCaption?([1,2] as const).map(side=>`<w:style w:type="paragraph" w:customStyle="1" w:styleId="${docxTableCaptionStyles[side]}"><w:name w:val="Breditor Table Caption ${side===1?"Above":"Below"}"/><w:basedOn w:val="Caption"/><w:next w:val="Normal"/></w:style>`).join(""):"")
     +`<w:style w:type="paragraph" w:customStyle="1" w:styleId="BreditorCodeBlock"><w:name w:val="Breditor Code Block"/><w:basedOn w:val="Normal"/><w:pPr><w:shd w:val="clear" w:color="auto" w:fill="F3F3F3"/><w:spacing w:after="160" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr>${mono}<w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:style>`
     +`<w:style w:type="paragraph" w:customStyle="1" w:styleId="BreditorHorizontalRule"><w:name w:val="Breditor Horizontal Rule"/><w:basedOn w:val="Normal"/><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/></w:pBdr></w:pPr></w:style>`
     +(tableSeparator?`<w:style w:type="paragraph" w:customStyle="1" w:styleId="BreditorTableSeparator"><w:name w:val="Breditor Table Separator"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:style>`:"")

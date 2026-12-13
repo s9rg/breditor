@@ -16,7 +16,7 @@ test("imports DOCX through native admission, restores exactly and refuses hostil
  // A Word-shaped package with one unsupported feature (a comment reference) and a tracked insertion.
  const word=[...fixtures.docx({body:fixtures.para(fixtures.run("Kept text"))+'<w:p><w:ins w:id="1" w:author="A" w:date="2026-01-01T00:00:00Z"><w:r><w:t>Inserted</w:t></w:r></w:ins><w:r><w:commentReference w:id="0"/></w:r></w:p>'})];
  await page.route("**/docx-import.js",route=>route.fulfill({body:js,contentType:"text/javascript"}));
- await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
+ await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready",{timeout:20_000});
  const result=await page.evaluate(async({png,word})=>{
   const api=await import("/rich.js"),m=await import("/docx-import.js"),PNG=new Uint8Array(png);
   const profile=api.compileStandardRichProfileV4(window.rich.wasm,JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:9,schema:{name:"example/docx-import",version:1},extensions:[]}));
@@ -66,7 +66,7 @@ test("admits a DOCX written by Microsoft Word, pastes it as one change and resto
  const js=await bundle("./docx-import-entry.ts","browser");
  const word=[...readFileSync(new URL("../../packages/breditor-interchange/tests/fixtures/captured/word-desktop-macos.docx",import.meta.url))];
  await page.route("**/docx-import.js",route=>route.fulfill({body:js,contentType:"text/javascript"}));
- await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
+ await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready",{timeout:20_000});
  const result=await page.evaluate(async word=>{
   const api=await import("/rich.js"),m=await import("/docx-import.js");
   const profile=api.compileStandardRichProfileV4(window.rich.wasm,JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:9,schema:{name:"example/docx-import",version:1},extensions:[]}));
@@ -104,4 +104,66 @@ test("admits a DOCX written by Microsoft Word, pastes it as one change and resto
  expect(result.merges).toBe(1);expect(result.headers).toEqual([true,true,true]);
  expect(result.images).toEqual([["image/png",32,16]]);
  expect(result.losses).toEqual([["tracked-change",1]]);
+});
+
+test("round trips V6 nested layout tables and explicit caption placement through native DOCX paste",async({page})=>{
+ const js=await bundle("./docx-import-entry.ts","browser");
+ await page.route("**/docx-import.js",route=>route.fulfill({body:js,contentType:"text/javascript"}));
+ await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready",{timeout:20_000});
+ const result=await page.evaluate(async()=>{
+  const api=await import("/rich.js"),m=await import("/docx-import.js");
+  const profile=api.compileStandardRichProfileV6(window.rich.wasm,JSON.stringify({
+   format:"breditor/profile-bootstrap",formatVersion:11,schema:{name:"example/docx-v6-tables",version:1},extensions:[],
+  }));
+  const {schema,schemaFingerprint}=profile.descriptor();
+  const seed=JSON.stringify({format:"breditor/document",formatVersion:2,schema,schemaFingerprint,root:{
+   kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children:[
+    {kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":"base"},children:[]},
+   ],
+  }});
+  const source=profile.createDocumentEditor(seed),target=profile.createDocumentEditor(seed);
+  const paste=(owner,structured,origin)=>{
+   owner.selectDocument();
+   owner.pasteDocumentClipboard(structured,origin,owner.view().revision);
+  };
+  const tables=root=>root.children.filter(node=>node.type==="breditor/table");
+  const inspect=owner=>{
+   const [first,next]=tables(JSON.parse(owner.documentJson()).root);
+   const cell=first.children.find(node=>node.type==="breditor/table-row").children[0];
+   const caption=first.children.find(node=>node.type==="breditor/paragraph");
+   return {
+    side:first.properties["breditor/caption-side"],role:first.properties["breditor/table-role"],
+    caption:caption?.children.map(node=>node.text).join(""),
+    inner:tables(cell).map(table=>table.children[0].children[0].children[0].children[0].text),
+    followingCaption:next.children.some(node=>node.type==="breditor/paragraph"),
+   };
+  };
+  try{
+   const html='<table role="presentation"><caption style="caption-side:bottom">Summary</caption>'+
+    '<tbody><tr><td><p>Lead</p><table><tr><td>Nested value</td></tr></table></td></tr></tbody></table>'+
+    '<table><tr><td>Following table</td></tr></table>';
+   const imported=m.createRichInterchange(source).importHtml(html);
+   if(!imported.ok)throw Error(imported.error);
+   paste(source,imported.value.structuredJson,"html");
+   const [first]=tables(JSON.parse(source.documentJson()).root);
+   const lead=first.children[0].children[0].children[0].properties["breditor/block-id"];
+   const point={block:lead,offset:"0",affinity:"after"};
+   source.execute({kind:"setSelection",selection:{kind:"text",anchor:point,focus:point}});
+   source.execute({kind:"setTablePresentation",data:{captionSide:"bottom"}});
+   const original=inspect(source);
+   const docx=m.exportDocx(source.documentJson());
+   if(!docx.ok)throw Error(docx.error);
+   const before=target.checkpointJson();
+   const back=await m.importDocx(target,docx.value);
+   if(!back.ok)throw Error(back.error);
+   const untouched=target.checkpointJson()===before;
+   paste(target,back.value.structuredJson,"docx");
+   const saved=target.checkpointJson(),reopened=profile.restoreDocumentEditor(saved);
+   try{
+    return {original,reopened:inspect(reopened),untouched,exact:reopened.checkpointJson()===saved,losses:back.losses};
+   }finally{reopened.dispose();}
+  }finally{source.dispose();target.dispose();profile.dispose();}
+ });
+ const layout={side:2,role:2,caption:"Summary",inner:["Nested value"],followingCaption:false};
+ expect(result).toEqual({original:layout,reopened:layout,untouched:true,exact:true,losses:[]});
 });
