@@ -32,7 +32,9 @@ the workflow file lists no shard or profile names.
   `script-contracts-NN` groups, and the `default-matrix` (which contains the
   strict CSP checks), `editor-browser-matrix`, `rich-browser-matrix` and
   `shared-browser-matrix` profiles.
-- **release-candidate** is manual only. It runs all 144 shards of the full
+- **release-candidate** is manual only. The `plan` job runs
+  `check-v1-readiness.mjs --require-pre-rc` before any build or qualification
+  job starts. This tier runs all 144 shards of the full
   profile, including the installed variants, the isolated joint and cold
   script-contract groups and the native cold-restart and reconciled-packet
   cases. It also

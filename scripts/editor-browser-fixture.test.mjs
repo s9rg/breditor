@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {once} from "node:events";
+import {createHash} from "node:crypto";
+import {EventEmitter,once} from "node:events";
 import {mkdtemp,mkdir,rm,symlink,writeFile} from "node:fs/promises";
 import {request} from "node:http";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {test} from "node:test";
 import {fileURLToPath} from "node:url";
-import {createEditorBrowserServer} from "../experiments/editor-browser/serve.mjs";
+import {createEditorBrowserServer,startInstalledBrowserFixture} from "../experiments/editor-browser/serve.mjs";
 import {strictContentSecurityPolicy} from "../tests/csp/policy.mjs";
 
 async function startFixture(t,files){
@@ -60,6 +61,30 @@ test("the installed browser fixture serves unchanged bytes with an exact length"
   assert.equal(refusal.status,404);
   assert.equal(refusal.body.toString(),"Not found");
  }
+});
+
+test("installed features observe successful same-origin Wasm hashes without reading browser response bodies",async t=>{
+ const consumer=await mkdtemp(join(tmpdir(),"breditor-feature-fixture-"));
+ t.after(()=>rm(consumer,{recursive:true,force:true}));
+ const directory=join(consumer,"dist-feature");
+ await mkdir(directory);
+ const wasm=Buffer.from([0,97,115,109,1,0,0,0]);
+ await writeFile(join(directory,"editor.wasm"),wasm);
+ const {server,origin,trackWasm}=await startInstalledBrowserFixture(consumer,"dist-feature");
+ t.after(()=>new Promise(resolve=>server.close(resolve)));
+ const page=new EventEmitter();
+ const hashes=trackWasm(page);
+ const url=origin+"/editor.wasm";
+ const served=await fetch(url);
+ assert.deepEqual(Buffer.from(await served.arrayBuffer()),wasm);
+ const headers=Object.fromEntries(served.headers);
+ const observe=(url,ok,headers)=>page.emit("response",{url:()=>url,ok:()=>ok,headers:()=>headers});
+ observe("https://example.test/editor.wasm",true,headers);
+ observe(url,false,headers);
+ observe(url,true,{etag:'"mtime-based"'});
+ assert.equal(hashes.size,0);
+ observe(url,true,headers);
+ assert.deepEqual([...hashes],[createHash("sha256").update(wasm).digest("hex")]);
 });
 
 test("the installed browser fixture counts CSP page bytes after nonce expansion",async t=>{
