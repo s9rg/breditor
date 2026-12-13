@@ -111,6 +111,11 @@
             "CANDIDATE_ARCHITECTURE": "${{ inputs.architecture }}"
           },
           "run": "node --input-type=module -e '\n  import {candidateDispatchMatrix} from \"./scripts/candidate-release/tiers.mjs\";\n  const {env} = process;\n  let matrix;\n  try {\n    matrix = candidateDispatchMatrix({event:env.GITHUB_EVENT_NAME,tier:env.CANDIDATE_TIER,profile:env.CANDIDATE_PROFILE,shard:env.CANDIDATE_SHARD,architecture:env.CANDIDATE_ARCHITECTURE});\n  } catch (error) {\n    console.error(error.message);\n    process.exit(2);\n  }\n  console.log(\"tier=\"+matrix.tier);\n  console.log(\"direct=\"+JSON.stringify(matrix.direct));\n  console.log(\"prebuilt=\"+JSON.stringify(matrix.prebuilt));\n  console.log(\"prerequisites=\"+matrix.prerequisites);\n  console.error(`${matrix.direct.length} direct and ${matrix.prebuilt.length} prepared qualification jobs`);\n' >> \"$GITHUB_OUTPUT\""
+        },
+        {
+          "name": "Check readiness for full release-candidate qualification",
+          "if": "${{ steps.matrix.outputs.tier == 'release-candidate' }}",
+          "run": "node scripts/check-v1-readiness.mjs --require-pre-rc"
         }
       ]
     },

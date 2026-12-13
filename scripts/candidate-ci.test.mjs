@@ -93,6 +93,17 @@ test("the plan job emits the dispatch matrices from the tier module",()=>{
  }finally{rmSync(directory,{recursive:true,force:true});}
 });
 
+test("the hosted release-candidate tier checks V1 readiness before starting qualification jobs",()=>{
+ const {steps:planSteps}=workflow.jobs.plan;
+ const matrix=planSteps.findIndex(step=>step.id==="matrix");
+ const preflight=planSteps.findIndex(step=>step.run==="node scripts/check-v1-readiness.mjs --require-pre-rc");
+ assert.ok(matrix>=0 && preflight>matrix);
+ assert.equal(planSteps[preflight].if,"${{ steps.matrix.outputs.tier == 'release-candidate' }}");
+ assert.equal(workflow.jobs.prepare.needs,"plan");
+ assert.equal(workflow.jobs.qualify.needs,"plan");
+ assert.ok(workflow.jobs["qualify-prebuilt"].needs.includes("plan"));
+});
+
 test("the prepare job builds a tier's shard prerequisites once and hands them to the shard jobs by digest",()=>{
  const prepare=workflow.jobs.prepare,step=name=>prepare.steps.find(row=>row.name===name);
  assert.deepEqual(prepare.outputs,{prebuilt_sha256:"${{ steps.pack.outputs.prebuilt_sha256 }}"});
