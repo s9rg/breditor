@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {execFileSync,spawnSync} from "node:child_process";
-import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync,existsSync,rmSync,symlinkSync,utimesSync,statSync} from "node:fs";
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync,existsSync,rmSync,symlinkSync,utimesSync,statSync,truncateSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {dirname,join,sep} from "node:path";
 import {candidateCheckProfiles,candidateReleasePlan,candidateScriptContractGroups,dedicatedScriptTests,repository} from "./candidate-release/plan.mjs";
@@ -44,7 +44,8 @@ test("candidate coverage requires one clean source, complete selected stages and
    for(const artifact of check.artifacts){
     const output=join(root,artifact.path);
     mkdirSync(dirname(output),{recursive:true});
-    writeFileSync(output,artifact.path);
+    writeFileSync(output,artifact.path,{mode:artifact.nativeExecutable?0o755:0o644});
+    if(/\/relay_segment_functional(?:\.exe)?$/u.test(artifact.path))truncateSync(output,32*1024*1024+1);
     // Permit coarse filesystem timestamp granularity in this synthetic fixture.
     const now=Date.now()/1000;
     utimesSync(output,now+2,now+2);
@@ -63,6 +64,8 @@ test("candidate coverage requires one clean source, complete selected stages and
    return {status:"passed",exitCode:0,signal:null};
   }});
   assert.equal(run.exitCode,0,run.result.error);
+  const fixture=run.result.stages.find(stage=>stage.id==="functional-native-fixtures").artifacts.find(artifact=>/\/relay_segment_functional(?:\.exe)?$/u.test(artifact.path));
+  assert.equal(fixture.bytes,32*1024*1024+1);
   const report=candidateCoverage(root,[run.manifest,run.manifest]);
   assert.equal(report.coveredStages,selected.checks.length);
   assert.equal(report.complete,false);
