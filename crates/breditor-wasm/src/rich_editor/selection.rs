@@ -181,6 +181,9 @@ fn parent(parent: &RichFlowParent) -> Value {
         RichFlowParent::Details(block) => json!({"kind":"details","block":block.as_str()}),
         RichFlowParent::HtmlBlock(block) => json!({"kind":"htmlBlock","block":block.as_str()}),
         RichFlowParent::Note(block) => json!({"kind":"note","block":block.as_str()}),
+        RichFlowParent::TemplateSlot(block) => {
+            json!({"kind":"templateSlot","block":block.as_str()})
+        }
     }
 }
 fn point(point: &RichTextPoint) -> Value {
