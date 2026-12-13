@@ -147,10 +147,22 @@ pub(super) fn activate_cell(doc: &LoroDoc, block: &str) -> Result<(), Error> {
     }
     let (parent, _) = super::paragraphs::layout(&source["root"], block)?;
     let parent = parent.ok_or(Error::Contract("derived cell row parent"))?;
+    define_derived_cell(doc, cell, parent.as_str())
+}
+
+pub(super) fn define_derived_cell(
+    doc: &LoroDoc,
+    cell: &Value,
+    row_block: &str,
+) -> Result<(), Error> {
+    let block = block(cell)?;
+    if model::optional_metadata(doc, block).is_some() {
+        return Err(Error::Contract("fresh derived cell identity"));
+    }
     definition(doc, cell, "derived")?;
     // Axis-derived cells have no authored occurrence, but remain descendants of
     // their real row for cycle detection. This is immutable infrastructure.
-    model::metadata(doc, block)?.insert("virtual-parent", parent)?;
+    model::metadata(doc, block)?.insert("virtual-parent", row_block)?;
     placement::prepare(doc, Some(block))?;
     Ok(())
 }

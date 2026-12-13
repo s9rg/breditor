@@ -1,3 +1,4 @@
+import {fileURLToPath} from "node:url";
 import {describe,it,expect} from "vitest";
 import {createRichInterchange,type InterchangeOwner} from "../src/index.js";
 import {exportDocx} from "../src/docx.js";
@@ -5,7 +6,7 @@ import {isRubyAnnotation} from "../src/ruby.js";
 import {all,kids,parseXml,textContent,unzip} from "./docx_support.js";
 // Runtime import keeps the rich-content source tree out of this package's typecheck program.
 interface RichRubyPredicates {isRichRubyAnnotation(value:unknown):boolean}
-const richRubyModule:string=new URL("../../breditor-experimental-rich-content/src/ruby.ts",import.meta.url).pathname;
+const richRubyModule=fileURLToPath(new URL("../../breditor-experimental-rich-content/src/ruby.ts",import.meta.url));
 const rich=await import(/* @vite-ignore */ richRubyModule) as RichRubyPredicates;
 /** Parser-unit staging owner. Real native admission is covered by the rich-browser Playwright spec. */
 function staging(ruby:boolean){
