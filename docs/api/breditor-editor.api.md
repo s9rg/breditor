@@ -19826,6 +19826,7 @@ interface StaticRenderLimits {
 ```ts
 interface StaticRenderOptions {
     resolveAsset?: (binding: StaticAssetBinding) => string | undefined | null;
+    imageRenditions?: ImageRenditionPolicy<StaticAssetBinding>;
     embedStyles?: readonly string[];
     equationNumbers?: boolean;
     unknown?: "error" | "skip";
@@ -23033,6 +23034,27 @@ type ImageDraft = {
     asset?: never;
     generation?: never;
 });
+```
+
+### ImageRendition
+
+```ts
+interface ImageRendition {
+    readonly url: string;
+    readonly width: number;
+}
+```
+
+### ImageRenditionPolicy
+
+```ts
+interface ImageRenditionPolicy<Binding> {
+    readonly resolve: (binding: Binding) => Readonly<{
+        candidates: readonly ImageRendition[];
+        displayWidth?: number;
+    }> | undefined;
+    readonly allowUrl: (url: string, binding: Binding) => boolean;
+}
 ```
 
 ### ImageSize

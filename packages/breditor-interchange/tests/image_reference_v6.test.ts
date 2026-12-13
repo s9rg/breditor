@@ -1,4 +1,4 @@
-import {describe,it,expect} from "vitest";
+import {describe,it,expect,vi} from "vitest";
 import {createRichInterchange,type InterchangeOwner} from "../src/index.js";
 import {exportDocx} from "../src/docx.js";
 import {exportOdt} from "../src/odt.js";
@@ -31,6 +31,14 @@ describe("rich V6 reference images: HTML and Markdown",()=>{
   expect(plain.ok&&plain.losses).toEqual([]);
   const markdown=adapter(true).exportMarkdown(clipboard(reference("a","https://images.example.com/a.png")));
   expect(markdown.ok&&markdown.value).toBe("![a](<https://images.example.com/a.png>)");
+ });
+ it("keeps reference images outside the host-owned rendition policy",()=>{
+  const resolve=vi.fn(),allowUrl=vi.fn();
+  const adapter=createRichInterchange(owner(true),{imageRenditions:{resolve,allowUrl}});
+  const published=adapter.exportHtml(clipboard(reference("a","https://images.example.com/a.png")));
+  expect(published.ok&&published.value).toBe('<figure><img src="https://images.example.com/a.png" alt="a"></figure>');
+  expect(resolve).not.toHaveBeenCalled();
+  expect(allowUrl).not.toHaveBeenCalled();
  });
  it("imports an admitted origin as a reference image without asking resolveImage",()=>{
   asked.length=0;
