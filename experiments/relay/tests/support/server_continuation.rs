@@ -18,7 +18,7 @@ use std::{fs, io::Write};
 #[tokio::test]
 async fn checksummed_original_header_cannot_claim_another_native_profile_or_owner() -> Result {
     use sha2::{Digest, Sha256};
-    let f = Fixture::new().await?;
+    let f = Box::pin(Fixture::new()).await?;
     let before = f.snapshot()?;
     let magic = b"BREDITOR-SERVER1\n";
     let prefix = magic.len() + 4 + 32;
@@ -73,7 +73,7 @@ async fn checksummed_original_header_cannot_claim_another_native_profile_or_owne
 #[tokio::test]
 async fn original_history_rasters_and_all_current_native_registrations_verify_without_mutation()
 -> Result {
-    let f = Fixture::new().await?;
+    let f = Box::pin(Fixture::new()).await?;
     let before = f.snapshot()?;
     assert_ne!(f.expected.origin, f.expected.current.server);
     assert_eq!(f.expected.origin.assets.assets, 3);
@@ -108,7 +108,7 @@ async fn original_history_rasters_and_all_current_native_registrations_verify_wi
 
 #[tokio::test]
 async fn missing_revoked_observer_and_later_credentials_remain_pending() -> Result {
-    let f = Fixture::new().await?;
+    let f = Box::pin(Fixture::new()).await?;
     let before = f.snapshot()?;
     for only_originals in [false, true] {
         let mut supplied = if only_originals {
@@ -147,7 +147,7 @@ async fn missing_revoked_observer_and_later_credentials_remain_pending() -> Resu
 #[tokio::test]
 async fn wrong_duplicate_or_foreign_original_and_later_credentials_refuse_instead_of_pending()
 -> Result {
-    let f = Fixture::new().await?;
+    let f = Box::pin(Fixture::new()).await?;
     let before = f.snapshot()?;
     for variant in 0..7 {
         let mut supplied = copy_credentials(&f.credentials);
@@ -184,7 +184,7 @@ async fn wrong_duplicate_or_foreign_original_and_later_credentials_refuse_instea
 #[tokio::test]
 async fn every_check_requires_current_authenticated_owner_and_exact_independent_selections()
 -> Result {
-    let f = Fixture::new().await?;
+    let f = Box::pin(Fixture::new()).await?;
     let proof = f.proof().await?;
     let before = f.snapshot()?;
     for (principal, token) in [
@@ -240,7 +240,7 @@ async fn every_check_requires_current_authenticated_owner_and_exact_independent_
 
 #[tokio::test]
 async fn valid_native_fork_with_the_same_original_seed_is_not_a_continuation() -> Result {
-    let f = Fixture::new().await?;
+    let f = Box::pin(Fixture::new()).await?;
     let original = f.original()?;
     let (mut room, mut assets) = ServerRoomRecovery::begin(
         &f.directory.0.join("fork"),
@@ -276,7 +276,7 @@ async fn valid_native_fork_with_the_same_original_seed_is_not_a_continuation() -
 
 #[tokio::test]
 async fn current_valid_store_missing_an_original_unreferenced_raster_is_not_complete() -> Result {
-    let mut f = Fixture::new().await?;
+    let mut f = Box::pin(Fixture::new()).await?;
     f.stop();
     let root = f.directory.0.join("restored");
     let old = asset_id(&raster(ImageFormat::Jpeg)?);
@@ -311,7 +311,7 @@ async fn current_valid_store_missing_an_original_unreferenced_raster_is_not_comp
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn real_http_mutation_invalidates_the_old_proof_and_fresh_selection_verifies_again() -> Result
 {
-    let mut f = Fixture::new().await?;
+    let mut f = Box::pin(Fixture::new()).await?;
     let proof = f.proof().await?;
     let router = f.router.take().ok_or("fixture router")?;
     let (address, stop, task) = start(router).await?;
@@ -336,7 +336,7 @@ async fn real_http_mutation_invalidates_the_old_proof_and_fresh_selection_verifi
 
 #[tokio::test]
 async fn proofs_do_not_hold_stopped_owners_or_authorize_an_identical_restarted_host() -> Result {
-    let mut f = Fixture::new().await?;
+    let mut f = Box::pin(Fixture::new()).await?;
     let proof = f.proof().await?;
     let before = f.snapshot()?;
     f.stop();
@@ -358,7 +358,7 @@ async fn proofs_do_not_hold_stopped_owners_or_authorize_an_identical_restarted_h
 #[tokio::test]
 async fn a_second_live_native_host_cannot_reuse_the_first_hosts_continuation_proof() -> Result {
     use breditor_collab_relay::server::router_with_server_backups;
-    let f = Fixture::new().await?;
+    let f = Box::pin(Fixture::new()).await?;
     let proof = f.proof().await?;
     let current = f.handle().capture().await?;
     let (room, assets) = ServerRoomRecovery::begin(
@@ -393,7 +393,7 @@ async fn a_second_live_native_host_cannot_reuse_the_first_hosts_continuation_pro
 
 #[tokio::test]
 async fn externally_appended_log_bytes_refuse_without_trimming_or_acknowledging_them() -> Result {
-    let f = Fixture::new().await?;
+    let f = Box::pin(Fixture::new()).await?;
     let proof = f.proof().await?;
     let mut file =
         fs::OpenOptions::new().append(true).open(f.directory.0.join("restored/room.log"))?;
