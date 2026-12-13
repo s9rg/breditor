@@ -66,8 +66,9 @@ so toolbar styles apply), `label`, `onError`; the menu also takes `hideDisabled`
   `selectionchange`, any scroll (captured) and `resize`. Hidden when the
   selection is scrolled out of the surface or viewport.
 - Keyboard: **Alt+F10** in the editor moves focus to the first enabled control;
-  Left/Right/Home/End rove; **Escape** dismisses until the next publication and
-  returns focus to the editor (also from the editor itself while visible).
+  Left/Right/Home/End rove. **Escape** dismisses the toolbar for the current
+  range and returns focus to the editor. The toolbar can reappear once the
+  editor publishes a different selection.
 - Running a control returns focus to the editor exactly as the standard toolbar
   does; the toolbar stays visible while the range remains selected. Field
   controls (for example Link) keep the existing stale-draft rejection: a draft
