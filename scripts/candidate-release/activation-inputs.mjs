@@ -6,7 +6,7 @@ import {
 } from "node:fs";
 import {createHash} from "node:crypto";
 import {dirname, join} from "node:path";
-import {fileEvidence, saveEvidence, sourceEvidence} from "./evidence.mjs";
+import {fileEvidence, nativeExecutableEvidence, saveEvidence, sourceEvidence} from "./evidence.mjs";
 import {sharedRuntimeBuildReport, verifySharedRuntimeBuild} from "./shared-runtime-evidence.mjs";
 import {nativeSuggestionBuildReport, nativeSuggestionExecutable, verifyNativeSuggestionBuild} from "./native-suggestion-build-evidence.mjs";
 
@@ -53,7 +53,7 @@ function listFiles(root, path, files) {
  }
 }
 
-function activationInputs(root) {
+function activationInputs(root, {transferred = false} = {}) {
  const paths = [];
  for (const path of runtimeDirectories) {
   assert.ok(lstatSync(join(root, path)).isDirectory(), "Missing runtime directory " + path);
@@ -65,7 +65,9 @@ function activationInputs(root) {
   assert.ok(lstatSync(join(root, path)).isFile(), "Missing activation input " + path);
   listFiles(root, path, paths);
  }
- const files = paths.map(path => sameBytes(fileEvidence(root, path)));
+ const files = paths.map(path => sameBytes(nativeExecutables.includes(path)
+  ? nativeExecutableEvidence(root, path, {transferred})
+  : fileEvidence(root, path)));
  assert.ok(files.reduce((total, file) => total + file.bytes, 0) <= maxInputBytes,
   "Activation inputs exceed their size budget");
  return files;
@@ -158,7 +160,7 @@ export function checkActivationBundle(root, directory, expectedSha256) {
  assert.equal(manifest.version, 1);
  assert.deepEqual(manifest.environment, environment(), "Activation worker uses a different host or Node baseline");
  assertSource(root, manifest.source);
- const files = activationInputs(directory);
+ const files = activationInputs(directory, {transferred:true});
  assert.deepEqual(files, manifest.files, "Activation bundle differs from its manifest");
  validateBuild(directory, files, manifest.source, {transferred:true});
  return {sha256, source:manifest.source, files};

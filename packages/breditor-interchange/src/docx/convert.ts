@@ -20,7 +20,8 @@ import {anchorNameOf,bookmarkAnchorFormat,bookmarkProperty,internalLinkOf,isBook
 import {sniffImage,type SniffedImage} from "./image.js";
 import {embedFallbackText} from "../embed.js";
 import {relType,type AbstractKind,type NumAbstract,type NumInstance} from "./parts.js";
-import {docxCellPresentation,docxTablePresentation} from "../table_presentation.js";
+import {layoutTableRole} from "../layout_table.js";
+import {docxCellPresentation,docxLayoutTableStyle,docxTableCaptionStyles,docxTablePresentation} from "../table_presentation.js";
 import type {ContentsCollector} from "./contents.js";
 
 /** Reused interchange codes plus DOCX-specific ones (`image-format`, `mention-entity`, and
@@ -426,6 +427,8 @@ export class DocxWriter {
 
   /** Set once a separator paragraph was written, so styles.xml defines `BreditorTableSeparator`. */
   tableSeparator=false;
+  explicitTableCaption=false;
+  layoutTable=false;
   blocks(nodes:readonly JsonNode[],ctx:Ctx,depth:number):string {
     if(depth>docxLimits.depth)fail("resource-limit");
     let out="",afterTable=false;
@@ -627,8 +630,13 @@ export class DocxWriter {
       return{id:c["id"],width:width as number};
     });
     if(rows.length>docxLimits.rows||columns.length>docxLimits.columns||rows.length*columns.length>docxLimits.cells)fail("resource-limit");
-    const captionXml=caption?this.#paragraph(caption,"Caption",this.inline(caption.children),{...rootCtx,quote:ctx.quote,listLevel:ctx.listLevel}):"";
-    if(!rows.length||!columns.length){this.losses.add("table-geometry");return captionXml;}
+    const visible=rows.length>0&&columns.length>0;
+    const storedSide=prop(node,"caption-side"),side=storedSide===1||storedSide===2?storedSide:undefined;
+    const explicitSide=visible&&caption?side:undefined;
+    this.explicitTableCaption ||= explicitSide!==undefined;
+    if(storedSide!==undefined&&explicitSide===undefined)this.losses.add("unsupported-attribute");
+    const captionXml=caption?this.#paragraph(caption,explicitSide===undefined?"Caption":docxTableCaptionStyles[explicitSide],this.inline(caption.children),{...rootCtx,quote:ctx.quote,listLevel:ctx.listLevel}):"";
+    if(!visible){this.losses.add("table-geometry");return captionXml;}
     if(rows.some(r=>r.type!=="breditor/table-row"))fail("invalid-source");
     const rowIds=rows.map(r=>{const id=prop(r,"row-id");if(typeof id!=="string")fail("invalid-source");return id;}),columnIds=columns.map(c=>c.id);
     const cells=rows.map(row=>columnIds.map(column=>{
@@ -644,7 +652,9 @@ export class DocxWriter {
       const bounds={r,c,rs:er-r+1,cs:ec-c+1};
       for(let y=r;y<=er;y++)for(let x=c;x<=ec;x++){if(occupied.has(`${y}:${x}`))fail("invalid-source");occupied.set(`${y}:${x}`,bounds);}
     }
-    const header=(cell:JsonElement)=>prop(cell,"header")===true;
+    const layout=prop(node,"table-role")===layoutTableRole;
+    this.layoutTable ||= layout;
+    const header=(cell:JsonElement)=>!layout&&prop(cell,"header")===true;
     let headerRows=0;while(headerRows<rows.length&&cells[headerRows]!.every(header))headerRows++;
     // Cell numbering starts at Word level zero. Its bullets continue the containing list's cycle.
     const cellCtx:Ctx={...rootCtx,bulletOffset:(ctx.bulletOffset+ctx.listLevel+1)%bulletMarkers.length};
@@ -677,9 +687,11 @@ export class DocxWriter {
     const indent=720*(Math.min(ctx.listLevel,maxWordListLevel)+1)+720*ctx.quote,width=columns.reduce((s,c)=>s+c.width*twipsPerPixel,0);
     const look=docxTablePresentation(node as unknown as import("../wire.js").Element);
     const border=look.border??((side:string)=>`<w:${side} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`);
-    const tblPr=`<w:tblPr>${look.full?'<w:tblW w:w="5000" w:type="pct"/>':`<w:tblW w:w="${width}" w:type="dxa"/>`}${indent?`<w:tblInd w:w="${indent}" w:type="dxa"/>`:""}<w:tblBorders>${["top","left","bottom","right","insideH","insideV"].map(border).join("")}</w:tblBorders>${look.shd??""}<w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>`;
+    const tableStyle=layout?`<w:tblStyle w:val="${docxLayoutTableStyle}"/>`:"";
+    const tblPr=`<w:tblPr>${tableStyle}${look.full?'<w:tblW w:w="5000" w:type="pct"/>':`<w:tblW w:w="${width}" w:type="dxa"/>`}${indent?`<w:tblInd w:w="${indent}" w:type="dxa"/>`:""}<w:tblBorders>${["top","left","bottom","right","insideH","insideV"].map(border).join("")}</w:tblBorders>${look.shd??""}<w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>`;
     const grid=`<w:tblGrid>${columns.map(c=>`<w:gridCol w:w="${c.width*twipsPerPixel}"/>`).join("")}</w:tblGrid>`;
-    return captionXml+this.#emit(`<w:tbl>${tblPr}${grid}${body}</w:tbl>`);
+    const tableXml=this.#emit(`<w:tbl>${tblPr}${grid}${body}</w:tbl>`);
+    return explicitSide===2?tableXml+captionXml:captionXml+tableXml;
   }
   /** Body XML; a trailing table gets the empty paragraph Word itself would add. */
   /** Rich V6: the collector a contents block lists, when the document has one (shares an opt-in one). */

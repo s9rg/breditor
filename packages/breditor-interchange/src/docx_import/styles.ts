@@ -6,6 +6,7 @@
 import {NS} from "./package.js";
 import {attr,child,children,type XmlElement} from "./xml.js";
 import {listQuoteLevelOf,listQuoteStyle} from "../docx/quote_style.js";
+import {docxTableCaptionStyles} from "../table_presentation.js";
 
 const W=NS.w;
 const maxChain=32;
@@ -18,7 +19,7 @@ export function intAttr(el:XmlElement|undefined,local:string):number|undefined {
   const v=wAttr(el,local);if(v===undefined||!/^-?\d{1,10}$/.test(v.trim()))return undefined;const n=Number(v.trim());return Number.isSafeInteger(n)?n:undefined;
 }
 
-export type SemanticStyle="heading"|"title"|"quote"|"caption"|"code"|"breditor-code"|"rule"|"toc"|"list"|"table-separator";
+export type SemanticStyle="heading"|"title"|"quote"|"caption"|"table-caption-above"|"table-caption-below"|"code"|"breditor-code"|"rule"|"toc"|"list"|"table-separator";
 interface StyleDef {readonly id:string;readonly type:string;readonly name:string;readonly basedOn:string|undefined;readonly pPr:XmlElement|undefined;readonly rPr:XmlElement|undefined;readonly isDefault:boolean}
 
 export class Styles {
@@ -92,6 +93,8 @@ function semanticName(name:string,id:string):{role:SemanticStyle;level?:number}|
   }
   if(id==="BreditorCodeBlock")return{role:"breditor-code"};
   if(id==="BreditorTableSeparator")return{role:"table-separator"};
+  if(id===docxTableCaptionStyles[1]||name==="breditor table caption above")return{role:"table-caption-above"};
+  if(id===docxTableCaptionStyles[2]||name==="breditor table caption below")return{role:"table-caption-below"};
   return undefined;
 }
 

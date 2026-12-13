@@ -21,7 +21,7 @@ const cell=(id:string,column:string,text:string,look:Record<string,number>={})=>
 const table=(look:Record<string,number>,cells:Record<string,number>,caption=true)=>({kind:"element",type:"breditor/table",entityId:null,properties:{"breditor/block-id":"t","breditor/table-id":"tt","breditor/columns":[{id:"a",width:120},{id:"b",width:120}],"breditor/merges":[],"breditor/retracted-merges":[],...look},children:[
  {kind:"element",type:"breditor/table-row",entityId:null,properties:{"breditor/block-id":"r","breditor/row-id":"rr"},children:[cell("c1","a","One",cells),cell("c2","b","Two")]},
  ...(caption?[para("cap","Totals")]:[])]});
-const doc=(node:unknown)=>({kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"d"},children:[node]});
+const doc=(...nodes:unknown[])=>({kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"d"},children:nodes});
 const clipboard=(node:unknown)=>JSON.stringify({kind:"flow",document:{root:doc(node)}});
 const looks={table:{"breditor/caption-side":1,"breditor/table-border":4,"breditor/table-background":6,"breditor/table-width":2},cell:{"breditor/cell-vertical-align":2,"breditor/cell-fill":5,"breditor/cell-padding":3}};
 const stored=(node:J)=>Object.fromEntries(Object.entries(node.properties).filter(([key])=>/^breditor\/(cell-|table-(border|background|width)|caption-side)/.test(key)));
@@ -85,8 +85,39 @@ describe("rich V6 table presentation: Markdown",()=>{
 });
 
 describe("rich V6 table presentation: DOCX",()=>{
+ it.each([1,2])("retains caption side %i when another table follows",async side=>{
+  const first=table({"breditor/caption-side":side,"breditor/table-role":2},{});
+  const next=table({},{},false);
+  next.properties["breditor/block-id"]="next";
+  next.properties["breditor/table-id"]="tt-next";
+  const word=exportDocx(JSON.stringify({format:"breditor/document",formatVersion:2,root:doc(first,next)}));
+  if(!word.ok)throw Error(word.error);
+  const parts=unzip(word.value);
+  const xml=(name:string)=>new TextDecoder().decode(parts.find(file=>file.name===name)!.data);
+  const document=xml("word/document.xml"),styles=xml("word/styles.xml");
+  const captionStyle=`BreditorTableCaption${side===1?"Above":"Below"}`;
+  expect(styles).toContain(`w:styleId="${captionStyle}"`);
+  expect(document.indexOf(`<w:pStyle w:val="${captionStyle}"`)<document.indexOf("<w:tbl>")).toBe(side===1);
+  expect(document).toContain('<w:tblStyle w:val="BreditorLayoutTable"/>');
+
+  const staged=stagingOwner();
+  Object.assign(staged.owner,{supportsTablePresentation:()=>true,supportsLayoutTables:()=>true});
+  const imported=await importDocx(staged.owner,word.value);
+  const [tableOne,tableTwo]=rootOf(imported).children.filter((node:J)=>node.type==="breditor/table");
+  expect(tableOne.properties).toMatchObject({"breditor/caption-side":side,"breditor/table-role":2});
+  expect(tableOne.children.at(-1).children.map((node:J)=>node.text)).toEqual(["Totals"]);
+  expect(tableTwo.children.map((node:J)=>node.type)).toEqual(["breditor/table-row"]);
+  expect(imported.losses).toEqual([]);
+
+  const older=await importDocx(stagingOwner().owner,word.value);
+  expect(rootOf(older).children[0].properties).not.toHaveProperty("breditor/caption-side");
+  expect(rootOf(older).children[0].properties).not.toHaveProperty("breditor/table-role");
+  expect(older.losses).toContainEqual({code:"style-approximation",count:2,effect:"loss"});
+ });
+
  it("writes vAlign, shd, tcMar, borders, table shade and a 100% width, and imports them back",async()=>{
-  const word=exportDocx(JSON.stringify({format:"breditor/document",formatVersion:2,root:doc(table({...looks.table,"breditor/caption-side":undefined},looks.cell,false))}));
+  const {"breditor/caption-side":_captionSide,...tableLook}=looks.table;
+  const word=exportDocx(JSON.stringify({format:"breditor/document",formatVersion:2,root:doc(table(tableLook,looks.cell,false))}));
   if(!word.ok)throw Error(word.error);
   const xml=new TextDecoder().decode(unzip(word.value).find(file=>file.name==="word/document.xml")!.data);
   expect(xml).toContain('<w:tblW w:w="5000" w:type="pct"/>');

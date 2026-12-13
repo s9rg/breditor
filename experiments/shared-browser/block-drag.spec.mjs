@@ -21,13 +21,15 @@ test("dragging the handle is one move_block publication: retained IDs, the peer 
  const depth=await page.evaluate(()=>window.dragTest.depth(window.dragTest.a));
  const three=page.locator('#a [data-rich-block="three"]'),one=page.locator('#a [data-rich-block="one"]');
  // Keep the drag away from the viewport edges, where the handle's edge auto-scroll would move the target.
- await page.evaluate(()=>document.querySelector("#a").scrollIntoView({block:"start"}));
+ await three.evaluate(element=>element.scrollIntoView({block:"center",behavior:"instant"}));
  await three.hover();const handle=page.locator(".breditor-block-drag-handle");await expect(handle).toBeVisible();
  expect(await page.evaluate(()=>window.dragTest.drag.activeBlock())).toBe("three");
  const from=await handle.boundingBox(),to=await one.boundingBox();
  await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();
- await page.mouse.move(to.x+to.width/2,to.y+4,{steps:8});
- await expect(page.locator(".breditor-block-drop-indicator")).toHaveAttribute("data-state","valid");
+ await page.mouse.move(to.x+to.width/2,to.y+to.height/4,{steps:8});
+ const indicator=page.locator(".breditor-block-drop-indicator");
+ await expect(indicator).toHaveAttribute("data-state","valid");
+ await expect.poll(async()=>Math.abs((await indicator.boundingBox()).y-(await one.boundingBox()).y)).toBeLessThan(2);
  await page.mouse.up();
  await expect.poll(()=>page.evaluate(()=>window.dragTest.order(window.dragTest.a))).toEqual(["three","one","two"]);
  const after=await page.evaluate(async()=>{const t=window.dragTest;await t.synchronize();

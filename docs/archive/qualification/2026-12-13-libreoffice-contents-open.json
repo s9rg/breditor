@@ -1,0 +1,39 @@
+{
+  "format": "breditor/libreoffice-contents-open-check",
+  "formatVersion": 1,
+  "capturedAt": "2026-12-13",
+  "sourceCommit": "5ba8415a5fb0f885a047256287211e6c567b3302",
+  "application": "LibreOffice Writer 26.8.3.1",
+  "platform": "macOS 26.6.2",
+  "fixture": "scripts/capture-word-contents-check.mjs",
+  "method": "Headless DOCX open and ODT save with a temporary profile. Inspect the native text:table-of-content entries and heading levels in the saved content.xml.",
+  "docx": {
+    "bytes": 13350,
+    "sha256": "291af3e5a73b627404fc0a980e08659f97105420d8e7fa2dc2480c1a1ffe50fb"
+  },
+  "tablesOfContents": 1,
+  "entries": [
+    "Introduction",
+    "Method",
+    "Results"
+  ],
+  "headings": [
+    {
+      "level": 1,
+      "text": "Introduction"
+    },
+    {
+      "level": 2,
+      "text": "Method"
+    },
+    {
+      "level": 3,
+      "text": "Deep detail"
+    },
+    {
+      "level": 1,
+      "text": "Results"
+    }
+  ],
+  "passed": true
+}

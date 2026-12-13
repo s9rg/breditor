@@ -1,4 +1,4 @@
-import {tableNestingLimit} from "../layout_table.js";
+import {layoutTableRole,tableNestingLimit} from "../layout_table.js";
 import {fontNamePresets} from "../font_names.js";
 import {admitValue,matchFont,type InterchangeValueKind,type InterchangeValuePolicy} from "../value_policy.js";
 /**
@@ -20,7 +20,7 @@ import {lastGraphemeLength} from "../footnote.js";
 import {firstGraphemeLength} from "../html_comment.js";
 import {NS,type Relationship} from "./package.js";
 import {attr,child,children,elements,isEl,textOf,type XmlElement} from "./xml.js";
-import {docxImportCell,docxImportTable} from "../table_presentation.js";
+import {docxImportCell,docxImportTable,docxLayoutTableStyle} from "../table_presentation.js";
 import {intAttr,onOff,wAttr,type ListLevel,type NumberingLevel,type Numbering,type Styles} from "./styles.js";
 
 const W=NS.w;
@@ -124,7 +124,7 @@ interface InlineState {readonly link:Literal|null|undefined;readonly paragraphRP
 interface ListInfo {readonly numId:number;readonly ilvl:number;readonly resolved:NumberingLevel}
 interface Continuation {block:Element;left:number}
 interface Item extends Continuation {
-  list?:ListInfo|undefined;quote:boolean;caption:boolean;pageBreak:boolean;table:boolean;
+  list?:ListInfo|undefined;quote:boolean;caption:boolean;captionSide?:1|2;pageBreak:boolean;table:boolean;
   /** The Word list level this quote explicitly continues. */
   listQuoteLevel?:number|undefined;
   /** Paragraph-style code (HTML Preformatted and friends): adjacent ones merge into one code block. */
@@ -347,7 +347,8 @@ export class DocxConverter {
     const isCode=semanticRole==="code"||semanticRole==="breditor-code";
     const quote=semanticRole==="quote";
     const listQuoteLevel=quote?s.listQuoteLevel(paragraphStyle):undefined;
-    const base:Omit<Item,"block">={quote,listQuoteLevel,left:props.left??0,caption:semanticRole==="caption",pageBreak:false,table:false,mergeCode:semanticRole==="code"};
+    const captionSide=semanticRole==="table-caption-above"?1:semanticRole==="table-caption-below"?2:undefined;
+    const base:Omit<Item,"block">={quote,listQuoteLevel,left:props.left??0,caption:semanticRole==="caption",...(captionSide===undefined?{}:{captionSide}),pageBreak:false,table:false,mergeCode:semanticRole==="code"};
     // Split at images, page breaks and rules: native images and page breaks are blocks.
     const segments:Piece[][]=[[]];
     for(const piece of pieces){if(piece.kind==="text")segments.at(-1)!.push(piece);else segments.push([piece],[]);}
@@ -726,6 +727,10 @@ export class DocxConverter {
     const tblPr=child(tbl,W,"tblPr");
     if(child(tblPr,W,"tblPrChange"))this.#tracked(true);
     if(child(tblPr,W,"tblCaption"))this.losses.add("unsupported-attribute");
+    const style=wAttr(child(tblPr,W,"tblStyle"),"val");
+    const declaredLayout=style===docxLayoutTableStyle||(style!==undefined&&this.options.styles.byId.get(style)?.name==="breditor layout table");
+    const layout=declaredLayout&&this.options.capabilities.layoutTables===true;
+    if(declaredLayout&&!layout)this.losses.add("style-approximation");
     const indent=intAttr(child(tblPr,W,"tblInd"),"w")??0;
     const gridCols=children(child(tbl,W,"tblGrid"),W,"gridCol").map(g=>intAttr(g,"w"));
     const rows=this.#rows(tbl);
@@ -736,7 +741,7 @@ export class DocxConverter {
     const grid:(Origin|undefined)[][]=rows.map(()=>[]);const origins:Origin[]=[];
     let headerRows=0,headerOpen=true,width=gridCols.length;
     rows.forEach((row,r)=>{
-      const trPr=child(row,W,"trPr"),header=onOff(child(trPr,W,"tblHeader"))===true;
+      const trPr=child(row,W,"trPr"),header=!layout&&onOff(child(trPr,W,"tblHeader"))===true;
       if(header&&headerOpen)headerRows++;else headerOpen=false;
       if(header&&!headerOpen)this.losses.add("style-approximation");
       const before=intAttr(child(trPr,W,"gridBefore"),"val")??0;
@@ -804,13 +809,29 @@ export class DocxConverter {
       const top=child(child(tblPr,W,"tblBorders"),W,"top"),tblW=child(tblPr,W,"tblW"),fill=wAttr(child(tblPr,W,"shd"),"fill")?.toUpperCase();
       tableLook=docxImportTable(top?{val:wAttr(top,"val"),size:intAttr(top,"sz"),color:wAttr(top,"color")}:undefined,fill==="AUTO"?undefined:fill,wAttr(tblW,"type")==="pct"&&intAttr(tblW,"w")===5000,report);
     }
-    const block=element(this.b,"table",nativeRows,{"breditor/table-id":tableId,"breditor/columns":columns,"breditor/merges":merges,"breditor/retracted-merges":[],...tableLook});
+    const block=element(this.b,"table",nativeRows,{"breditor/table-id":tableId,"breditor/columns":columns,"breditor/merges":merges,"breditor/retracted-merges":[],...(layout?{"breditor/table-role":layoutTableRole}:{}),...tableLook});
     return{block,quote:false,left:indent,caption:false,pageBreak:false,table:true,mergeCode:false};
   }
 
   // ---- structure -----------------------------------------------------------------------
   /** Captions, quotes, code-paragraph runs and lists, in that order, over one container's items. */
   #build(items:Item[],root:boolean):Element[] {
+    const hasCaption=(table:Item|undefined)=>{
+      const last=table?.block.children.at(-1);
+      return last?.kind==="element"&&last.type==="breditor/paragraph";
+    };
+    // A declared side resolves a caption between two tables before the generic Word Caption heuristic.
+    const attached=new Set<Item>();
+    for(const [i,item] of items.entries()){
+      const side=item.captionSide;if(side===undefined||item.block.type!=="breditor/paragraph")continue;
+      const table=items[i+(side===1?1:-1)];
+      if(!this.options.capabilities.tableCaptions||!table?.table||item.list||hasCaption(table)){
+        this.losses.add("style-approximation");continue;
+      }
+      table.block.children.push(item.block);attached.add(item);
+      if(this.options.capabilities.tablePresentation)table.block.properties["breditor/caption-side"]=side;
+      else this.losses.add("style-approximation");
+    }
     // Captions: after an image; (rich V4) before a table (Word's default "above"), otherwise right
     // after a table that has none yet ("below"). "Below" is taken only when nothing after the caption
     // could be what it labels: the caption ends the container or is followed by a paragraph with text.
@@ -818,12 +839,12 @@ export class DocxConverter {
     const kept:Item[]=[];
     for(let i=0;i<items.length;i++){
       const item=items[i]!,prev=kept.at(-1),next=items[i+1];
+      if(attached.has(item))continue;
       if(item.caption&&item.block.type==="breditor/paragraph"){
         if(prev&&prev.block.type==="breditor/image"&&!prev.block.children.length&&!prev.list){prev.block.children.push(item.block);continue;}
-        if(next?.table&&this.options.capabilities.tableCaptions){next.block.children.push(item.block);continue;}
-        const last=prev?.block.children.at(-1);
+        if(next?.table&&this.options.capabilities.tableCaptions&&!hasCaption(next)){next.block.children.push(item.block);continue;}
         const closes=next===undefined||next.block.type==="breditor/paragraph"&&!next.pageBreak&&next.block.children.some(n=>n.kind!=="text"||n.text.trim()!=="");
-        if(closes&&prev?.table&&!prev.list&&this.options.capabilities.tableCaptions&&!(last?.kind==="element"&&last.type==="breditor/paragraph")){prev.block.children.push(item.block);continue;}
+        if(closes&&prev?.table&&!prev.list&&this.options.capabilities.tableCaptions&&!hasCaption(prev)){prev.block.children.push(item.block);continue;}
       }
       // Paragraph-style code: consecutive paragraphs are one code block's lines.
       if(item.mergeCode&&prev?.mergeCode&&!item.list&&!prev.list&&prev.block.type==="breditor/code-block"&&item.block.type==="breditor/code-block"&&item.quote===prev.quote){

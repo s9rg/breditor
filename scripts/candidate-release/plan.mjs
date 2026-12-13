@@ -522,7 +522,7 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   stage('native-owned-suggestion-private-types',node,['node_modules/typescript/bin/tsc','--noEmit','--strict','--exactOptionalPropertyTypes','--noUncheckedIndexedAccess','--target','ES2022','--module','NodeNext','--lib','ES2022,DOM','scripts/fixtures/editor-consumer/types-native-owned-suggestion.ts']),
   withSharedRuntime(stage('native-owned-suggestion-functional',node,['--test','scripts/native-owned-suggestion-history.test.mjs','scripts/native-owned-suggestion-input.test.mjs','scripts/native-owned-suggestion-membership.test.mjs','scripts/metadata-admitted-work.test.mjs'],{},[],180000)),
   withSharedRuntime(script('installed-native-owned-suggestion','check-native-owned-suggestion-installed.mjs',[],[{path:'target/native-owned-suggestion-installed-consumer.json',fresh:true}],600000)),
-  script('native-suggestion-room-host','build-native-suggestion-room-host.mjs',[nativeSuggestionExample],[nativeSuggestionExecutable,{path:nativeSuggestionBuildReport,fresh:true}]),
+  script('native-suggestion-room-host','build-native-suggestion-room-host.mjs',[nativeSuggestionExample],[{path:nativeSuggestionExecutable,nativeExecutable:true},{path:nativeSuggestionBuildReport,fresh:true}]),
   stage('metadata-handover-contracts',node,['--test','scripts/metadata-handover-contracts.test.mjs']),
   stage('metadata-handover-types',node,['node_modules/typescript/bin/tsc','--noEmit','--strict','--exactOptionalPropertyTypes','--noUncheckedIndexedAccess','--target','ES2022','--module','NodeNext','--lib','ES2022,DOM','scripts/fixtures/editor-consumer/types-metadata-handover.ts']),
   stage('metadata-handover-native',node,['--test','scripts/native-metadata-handover.test.mjs'],{},[],7800000),

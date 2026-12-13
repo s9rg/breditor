@@ -69,7 +69,7 @@ const details=(summary:Text[]|string,body:Element[],open=false)=>el("details",op
 function image(properties:Json,caption:Element[]=[]):Element {
   return el("image",{"image-id":`img${++ids}`,"asset-id":"asset","asset-generation":"gen","alt-text":"","decorative":true,...properties},caption);
 }
-interface CellSpec {blocks:Element[];header?:boolean;look?:Json}
+interface CellSpec {blocks:Element[];header?:boolean;look?:Json;attributes?:string}
 /** A table from rows of cells (`string` cells are one paragraph); merges are `[firstRow,firstColumn,lastRow,lastColumn]`. */
 function table(rows:(string|CellSpec)[][],options:{widths?:number[];merges?:[number,number,number,number][];caption?:Element;headerRow?:boolean;look?:Json}={}):Element {
   const tableId=`t${++ids}`,columns=rows[0]!.map((_,i)=>({id:`${tableId}c${i}`,width:options.widths?.[i]??120})),rowIds=rows.map((_,i)=>`${tableId}r${i}`);
