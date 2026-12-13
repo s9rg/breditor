@@ -347,7 +347,11 @@ impl<'a> ReadSet<'a> {
             | Command::ChangeDocumentLayoutV1(_)
             | Command::PasteDocumentClipboardV1(_)
             | Command::ReplaceMaskedGeneralTextRangeV1(_)
-            | Command::ReplaceDocumentPlainTextV1(_) => {
+            | Command::ReplaceDocumentPlainTextV1(_)
+            // A rename reads every bookmark and every internal link of the document.
+            | Command::RenameBookmark(_)
+            // A slot change reads every slot name: names are unique per document.
+            | Command::SetTemplateSlot(_) => {
                 self.add(SuggestionConflictTarget::Document)?;
             }
             Command::InsertText(value) => self.block(&value.block)?,
@@ -502,8 +506,6 @@ impl<'a> ReadSet<'a> {
                 self.property(&value.item, "breditor/list-item-value")?;
             }
             Command::SetBookmark(value) => self.property(&value.block, "breditor/bookmark")?,
-            // A rename reads every bookmark and every internal link of the document.
-            Command::RenameBookmark(_) => self.add(SuggestionConflictTarget::Document)?,
             Command::SetDetailsOpen(value) => {
                 self.property(&value.block, "breditor/details-open")?;
             }
@@ -524,8 +526,6 @@ impl<'a> ReadSet<'a> {
             Command::SetHtmlAttributes(value) => self.placed(&value.block)?,
             Command::WrapTemplateSlot(value) => self.siblings(&value.first, &value.last)?,
             Command::UnwrapTemplateSlot(value) => self.placed(&value.slot)?,
-            // A rename reads every slot name of the document: names are unique per document.
-            Command::SetTemplateSlot(_) => self.add(SuggestionConflictTarget::Document)?,
             Command::InsertMergeField(value) | Command::SetMergeField(value) => {
                 self.range(&value.anchor, &value.focus)?;
             }

@@ -10,13 +10,14 @@
 //! time (`unwrap_template_slot`), and each of its three properties is one writer-owned
 //! register (`set_template_slot`). Concurrent edits that give two slots one name, or nest
 //! slots, are repaired by the projection (the later or inner slot shows as its content).
+use super::super::model::{Patch, write_patch};
 use super::super::selection::{Selection, TextPoint};
 use super::{Lowering, RangeTextRun, ReplaceTextRange};
 use crate::{Error, anchor::Affinity, register::Stamp};
 use breditor_core::{
     codec::{DocumentJsonCodecV2, RichFormatsJsonCodec},
     rich_content::{
-        RichDocument, RichLocalSession, RichSelection, RichSelectionKind, RichTextPoint,
+        RichDocument, RichLocalSession, RichSelectionKind, RichTextPoint,
         actions::{
             SetTemplateSlot as CoreSet, UnwrapTemplateSlot as CoreUnwrap,
             WrapTemplateSlot as CoreWrap,
@@ -54,26 +55,19 @@ pub struct MergeFieldEdit {
     pub default: Option<String>,
 }
 
-/// The exact local plan: the lowered edit, the caret after the unit and the pending formats.
-pub(in crate::rich_replica) struct MergeFieldPlan {
-    pub replace: ReplaceTextRange,
-    pub document: RichDocument,
-    pub caret: TextPoint,
-    pub pending: Vec<Value>,
-}
-
 impl MergeFieldEdit {
     pub(super) fn prepare(&self, doc: &LoroDoc) -> Result<(), Error> {
         ReplaceTextRange { anchor: self.anchor.clone(), focus: self.focus.clone(), runs: vec![] }
             .prepare(doc)
     }
-    /// Plan with the local owner's exact semantics; `existing` selects `set_merge_field`.
+    /// Plan with the local owner's exact semantics (`existing` selects `set_merge_field`): the
+    /// lowered edit. Shared batches map the selection themselves, so no caret is planned.
     pub(in crate::rich_replica) fn plan(
         &self,
         codec: &DocumentJsonCodecV2,
         document: &RichDocument,
         existing: bool,
-    ) -> Result<MergeFieldPlan, Error> {
+    ) -> Result<ReplaceTextRange, Error> {
         let context = super::super::paragraphs::context(codec);
         if !context.schema().supports_rich_templates() {
             return Err(Error::Contract("shared merge fields require rich language V6"));
@@ -115,9 +109,6 @@ impl MergeFieldEdit {
         let state = preview.state();
         let formats = RichFormatsJsonCodec::new(context);
         let base = state.pending_formats().ok_or(Error::Contract("merge field pending formats"))?;
-        let pending: Vec<Value> = serde_json::from_str(
-            &formats.encode(base).map_err(|_| Error::Contract("merge field formats"))?,
-        )?;
         let field = breditor_core::rich_content::RichMergeField::try_new(
             &self.name,
             &self.label,
@@ -135,21 +126,12 @@ impl MergeFieldEdit {
                 )
                 .map_err(|_| Error::Contract("merge field format"))?,
         )?;
-        let caret = match state.selection().map(RichSelection::kind) {
-            Some(RichSelectionKind::TextRange { focus, .. }) => point(focus)?,
-            _ => return Err(Error::Contract("merge field caret")),
-        };
         let (start, end) = super::super::range_plan::ordered(document, &anchor, &focus)?;
         let (start, end) = (start.clone(), end.clone());
-        Ok(MergeFieldPlan {
-            replace: ReplaceTextRange {
-                anchor: start,
-                focus: end,
-                runs: vec![RangeTextRun { text: self.label.clone(), formats: marked }],
-            },
-            document: state.document().clone(),
-            caret,
-            pending,
+        Ok(ReplaceTextRange {
+            anchor: start,
+            focus: end,
+            runs: vec![RangeTextRun { text: self.label.clone(), formats: marked }],
         })
     }
     pub(super) fn apply(
@@ -160,7 +142,7 @@ impl MergeFieldEdit {
         stamp: Stamp,
         existing: bool,
     ) -> Result<(), Error> {
-        self.plan(codec, document, existing)?.replace.apply(doc, codec, document, stamp)
+        self.plan(codec, document, existing)?.apply(doc, codec, document, stamp)
     }
 }
 
@@ -315,7 +297,6 @@ impl SetTemplateSlot {
         else {
             return Ok(());
         };
-        use super::super::model::{Patch, write_patch};
         write_patch(doc, &self.slot, NAME_FIELD, &Patch::set(SLOT_NAME, json!(self.name)), stamp)?;
         write_patch(
             doc,

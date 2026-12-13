@@ -54,6 +54,7 @@ impl TargetKinds {
         }
         Ok(())
     }
+    #[allow(clippy::too_many_lines)] // One closed kind arm per structure command.
     fn record_structure(&mut self, command: &Command) -> Result<bool, Error> {
         match command {
             Command::InsertHorizontalRule(value) => {
