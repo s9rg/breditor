@@ -21,6 +21,18 @@ test("the candidate plan matches its committed snapshot",()=>{
   `The candidate plan differs from ${candidatePlanSnapshotPath}; run node scripts/check-candidate-plan-snapshot.mjs to see the change and --update to accept it`);
 });
 
+test("candidate native fixtures use the executable budget without reclassifying reports",()=>{
+ const {checks}=candidateReleasePlan({profile:"full"});
+ const functional=checks.find(check=>check.id==="functional-native-fixtures").artifacts;
+ assert.equal(functional.length,5);
+ assert.ok(functional.some(artifact=>/\/relay_segment_functional(?:\.exe)?$/u.test(artifact.path)));
+ for(const {id,artifacts} of checks){
+  for(const artifact of artifacts){
+   assert.equal(artifact.nativeExecutable===true,artifact.path.includes("/release/examples/"),`${id}: ${artifact.path}`);
+  }
+ }
+});
+
 test("every workspace script test runs exactly once outside its dedicated stages",()=>{
  const workspace=readdirSync(join(repository,"scripts")).filter(name=>name.endsWith(".test.mjs")).map(name=>"scripts/"+name).sort();
  const groupIds=new Set(candidateScriptContractGroups.map(group=>group.id));
