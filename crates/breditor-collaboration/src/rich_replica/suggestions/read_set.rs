@@ -362,7 +362,9 @@ impl<'a> ReadSet<'a> {
             Command::InsertGeneralParagraphV1(value) => match &value.selection {
                 Selection::TextRange { anchor, focus } => self.range(anchor, focus)?,
                 Selection::Node { block } => self.placed(block)?,
-                Selection::Grid { .. } => self.add(SuggestionConflictTarget::Document)?,
+                Selection::Grid { .. } | Selection::Gap { .. } => {
+                    self.add(SuggestionConflictTarget::Document)?;
+                }
             },
             Command::SetHeading(value) => {
                 self.property(&value.block, "breditor/level")?;

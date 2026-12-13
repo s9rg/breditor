@@ -56,9 +56,10 @@ struct MetadataEncoding<'a>(&'a Metadata, bool);
 impl Serialize for MetadataEncoding<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut record = serializer.serialize_struct("RichStateMetadataV1", 3)?;
+        let selection = self.0.selection.as_ref().and_then(SelectionRecord::downgrade);
         record.serialize_field(
             "selection",
-            &self.0.selection.as_ref().map(|s| SelectionEncoding(s, self.1)),
+            &selection.as_deref().map(|s| SelectionEncoding(s, self.1)),
         )?;
         record
             .serialize_field("pendingFormats", &self.0.pending.as_ref().map(FormatSetEncoding))?;

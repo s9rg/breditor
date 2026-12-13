@@ -87,7 +87,7 @@ impl SetTablePresentation {
                 })
             }
             ResolvedRichSelection::Node { path, .. } => enclosing_table(document, &path),
-            ResolvedRichSelection::Document => None,
+            ResolvedRichSelection::Document | ResolvedRichSelection::Gap { .. } => None,
         };
         table.ok_or_else(|| RichTablePresentationError::Coverage.into())
     }

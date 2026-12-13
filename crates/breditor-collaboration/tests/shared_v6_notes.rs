@@ -9,7 +9,7 @@ use breditor_collaboration::{
     rich_replica::{
         ClipboardNamespace, Command, PasteTarget, RichReplica, SharedRichProfile,
         actions::{ConvertNote, InsertNote, InsertText, RemoveNote},
-        selection::{CellTarget, Selection, TextPoint},
+        selection::{CellTarget, FlowParentTarget, Selection, TextPoint},
     },
 };
 use serde_json::{Value, json};
@@ -410,5 +410,38 @@ fn grid_paste_carries_the_source_cells_note() -> Result {
     );
     assert!(a.undo()?);
     assert_eq!(a.document_json(), before);
+    Ok(())
+}
+
+#[test]
+fn note_paste_at_an_atom_gap_adds_the_reference_and_body_in_one_step() -> Result {
+    let p = profile(6)?;
+    let atom = json!({"kind":"element","type":"breditor/horizontal-rule","entityId":null,
+        "properties":{"breditor/block-id":"rule"},"children":[]});
+    let mut a = p.create(&source(&p, vec![paragraph("p", "Source"), atom]), "101".into())?;
+    a.apply(vec![insert("p", 0, "original", 1, "original-note", "Body at a gap")])?;
+    let clipboard = copy_noted_text(&mut a)?;
+    let mut b = p.join_frame("room".into(), "202".into(), &a.update_frame()?)?;
+    let before = a.document_json().to_owned();
+    let depth = a.undo_count();
+    a.set_selection(Some(&Selection::Gap {
+        parent: FlowParentTarget::Document,
+        before: Some("rule".into()),
+    }))?;
+    assert!(a.paste_clipboard_guarded(
+        &a.observe()?,
+        &clipboard,
+        PasteTarget::Gap { paragraph: "noted-gap".into() },
+        &mut ClipboardNamespace::try_new("gap-with-note")?,
+    )?);
+    sync(&mut a, &mut b)?;
+    let after = root(&b)?;
+    assert_eq!(after["children"][1]["properties"]["breditor/block-id"], "noted-gap");
+    assert_ne!(note_reference(&after["children"][1])?, "original");
+    assert_eq!(note_bodies(&b)?.len(), 2);
+    assert_eq!(a.undo_count(), depth + 1);
+    assert!(a.undo()?);
+    sync(&mut a, &mut b)?;
+    assert_eq!(b.document_json(), before);
     Ok(())
 }

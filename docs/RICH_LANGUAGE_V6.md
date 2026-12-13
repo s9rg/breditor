@@ -1388,7 +1388,7 @@ footnote extension stays as it is for V4/V5 profiles.
     identities, and adds them in the paste's own Undo step. Shared paste gives
     each carried note a fresh writer-specific identity and updates its copied
     references. Concurrent pastes of the same clipboard keep separate bodies.
-    Inline, grid, flow and whole-document paste publish the referenced bodies
+    Inline, grid, flow, gap and whole-document paste publish the referenced bodies
     in the same Undo step as the content. Whole-document replacement keeps the
     destination's existing notes. Restricted editing protects note bodies, so
     pasted references whose bodies cannot be added stay dangling.

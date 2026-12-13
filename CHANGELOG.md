@@ -6,6 +6,54 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Gap cursor (see `docs/RICH_GAP_CURSOR.md`): a new
+  `gap` selection between an atom and a neighbouring atom or the edge of its
+  flow (document, cell, quote, list item, section body, note body), where no caret
+  exists. Arrow keys on a selected atom stop there, a click in that band
+  selects it, and a thin blinking bar marks it. Typing or Enter there creates
+  a paragraph (one Undo step; under typing-v1 history the typing that follows
+  joins it). An IME composes in a provisional input at the gap, so a cancelled
+  composition leaves nothing. Paste and drops there insert at the gap: inline
+  text as one paragraph keeping its formats, rich blocks at the gap, plain
+  text as one paragraph per line, images and files through `onFiles`; a drag
+  over a gap shows the gap bar. Dragging selected text onto a gap in the same
+  editor moves it (or, with the copy modifier, copies it) into new blocks
+  there: one paragraph for a range in one block, its blocks otherwise, formats
+  kept, one Undo step. Backspace and Delete select the atom on that side and
+  never delete. Screen readers hear "Between image and table",
+  "After table" and similar. Checkpoints and shared presence record a gap as
+  its nearest atom's selection, so no saved format changes; after a reload,
+  Undo restores that atom selection instead of the gap. New commands
+  `navigateFlowWithGaps`, `insertTextAtGap`, `insertTypingTextAtGap`,
+  `pasteTextClipboardAtGap`, `dropTextAtGap` and `selectGapNeighbour` (shared:
+  `insertTypingTextAtGap`, `insertLinesAtGap`, `dropTextAtGap`, paste target
+  `{kind: "gap"}`), the
+  capability `supportsGapCursor()`. **Defaults:** on in `@breditor/editor` (opt out with
+  `gapCursor: false`); opt-in (`gapCursor: true`) for the lower-level mounts.
+- Breaking (owner-approved before 1.0 under docs/API_CHANGE_POLICY.md): the
+  closed output union `RichSelection` gains `{kind: "gap", parent, before}`,
+  and flow-position parents (input and output) gain `{kind: "note", block}`.
+  A host that switches exhaustively on `selection.kind` needs a `gap` case
+  (treat it like "no text selection"). The lower-level `mountRichEditor`,
+  `mountDocumentRichEditor`, `mountSharedEditor` and
+  `mountSharedDocumentEditor` never produce a gap unless the host passes
+  `gapCursor: true`; `@breditor/editor` does by default.
+- Insert-paragraph buttons on atoms (type-around): a selected or hovered image,
+  table, rule, page break, table of contents, HTML comment, embed or custom
+  block shows "Insert paragraph before" and "Insert paragraph after" buttons at
+  its top and bottom edges. Tab reaches them while the atom is selected and
+  Escape returns to the editor. Each inserts an empty paragraph with the caret
+  in it, as one Undo step. They are hidden while read-only and, under
+  restricted editing, for atoms outside an editable region. Labelled in all
+  shipped locales. **Defaults:** on in `@breditor/editor` (opt out with
+  `typeAround: false`); opt-in (`typeAround: true`) for the lower-level
+  `mountRichEditor`, `mountDocumentRichEditor`, `mountSharedEditor` and
+  `mountSharedDocumentEditor`.
+- OS input on a selected image, table, rule or page break: the emoji panel,
+  dictation, mobile soft keyboards and IME composition now replace the atom in
+  Firefox and WebKit too, not only in Chromium. A selected atom carries a
+  native selection range around it, with the native highlight hidden. A
+  cancelled composition keeps the atom.
 - More keyboard and clipboard behaviour around atoms:
   - In a block that mixes left-to-right and right-to-left text, Left/Right next
     to an image, rule, page break or table now let the browser's visual move run

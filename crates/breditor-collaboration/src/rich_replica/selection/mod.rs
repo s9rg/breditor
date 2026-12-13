@@ -4,10 +4,12 @@ mod context;
 mod point;
 mod resolve;
 
-pub use candidate::{CellTarget, Selection, SelectionLoss, SelectionOutcome, TextPoint};
+pub use candidate::{
+    CellTarget, FlowParentTarget, Selection, SelectionLoss, SelectionOutcome, TextPoint,
+};
 pub(super) use context::CellContext;
 pub(super) use point::AnchoredPoint;
-pub(super) use resolve::{AnchoredSelection, capture, resolve};
+pub(super) use resolve::{AnchoredSelection, capture, resolve, serialize_recorded};
 
 use crate::{Error, anchor::Affinity};
 use breditor_core::rich_content::{BlockId, RichDocument};

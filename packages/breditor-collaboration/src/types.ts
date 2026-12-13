@@ -124,7 +124,7 @@ export type SharedCommand=
  |Op<"add_table_caption",{block:string;caption:string}>
  |Op<"remove_table_caption",{block:string}>;
 export interface SharedDispatch {commands:readonly SharedCommand[];selectionUpdate?:{kind:"map"}|{kind:"set";value:RichSelection|null};pendingFormatsUpdate?:{kind:"map"}|{kind:"set";value:readonly FormatLiteral[]|null}}
-export type PasteTarget={kind:"text"}|{kind:"grid"}|({kind:"flow"}&Position);
+export type PasteTarget={kind:"text"}|{kind:"grid"}|({kind:"flow"}&Position)|{kind:"gap";paragraph:string};
 export type Navigation="next"|"previous"|"left"|"right"|"up"|"down"|"rowStart"|"rowEnd"|"tableStart"|"tableEnd";
 export type NavigationResult={kind:"moved"|"unchanged"}|{kind:"boundary";boundary:string};
 export interface ClipboardContent {richJson:string;plainText:string}
@@ -177,6 +177,7 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  paste_general_flow_clipboard?(observation:unknown,input:string):boolean;
  general_text_drop_version?():string;
  drop_general_text?(observation:unknown,input:string):boolean;
+ drop_text_at_gap?(observation:unknown,input:string):boolean;
  general_copy_version?():string;
  clipboard_text_policy_version?():string;project_clipboard_text?(observation:unknown,input:string):string;
  copy_general_clipboard?(observation:unknown):string;
@@ -232,6 +233,12 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  flow_navigation_version?():string;
  navigate_flow?(observation:unknown,movement:string):boolean;
  insert_paragraph_adjacent?(observation:unknown,paragraph:string,side:string):boolean;
+ gap_cursor_version?():string;
+ navigate_flow_with_gaps?(observation:unknown,movement:string):boolean;
+ select_gap_neighbour?(observation:unknown,movement:string):boolean;
+ insert_text_at_gap?(observation:unknown,paragraph:string,text:string):boolean;
+ insert_typing_text_at_gap?(observation:unknown,paragraph:string,text:string,clockMs:string):boolean;
+ insert_lines_at_gap?(observation:unknown,paragraphsJson:string,text:string):boolean;
  atom_edit_version?():string;
  delete_atom?(observation:unknown,paragraph:string,movement:string):boolean;
  replace_atom_plain_text?(observation:unknown,paragraph:string,text:string):boolean;

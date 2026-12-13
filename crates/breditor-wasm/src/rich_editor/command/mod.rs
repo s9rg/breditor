@@ -26,10 +26,12 @@ mod document_title;
 mod drafts;
 mod drop_general_text;
 mod drop_text;
+mod drop_text_at_gap;
 mod embed;
 mod exit_code_block;
 mod exit_task_item;
 mod flow_direction;
+mod gap;
 mod general_html;
 mod html_comment;
 mod image_layout;
@@ -138,6 +140,11 @@ enum CommandTag {
     ReplaceAtomPlainText,
     ReplaceAtomTypingText,
     NavigateFlow,
+    NavigateFlowWithGaps,
+    InsertTextAtGap,
+    InsertTypingTextAtGap,
+    PasteTextClipboardAtGap,
+    SelectGapNeighbour,
     InsertParagraphAdjacent,
     InsertTypingText,
     DeleteTypingRange,
@@ -176,6 +183,7 @@ enum CommandTag {
     MoveBlock,
     DropText,
     DropGeneralText,
+    DropTextAtGap,
     MoveTableRow,
     MoveTableColumn,
     ResizeTableColumn,
@@ -307,6 +315,17 @@ impl Command<'_> {
         Ok(())
     }
 }
+/// Commands a read-only editor still accepts: selection and navigation.
+const fn reads_only(tag: CommandTag) -> bool {
+    matches!(
+        tag,
+        CommandTag::SetSelection
+            | CommandTag::NavigateGrid
+            | CommandTag::NavigateFlow
+            | CommandTag::NavigateFlowWithGaps
+            | CommandTag::SelectGapNeighbour
+    )
+}
 pub(super) fn execute(
     owner: &mut RichLocalSession,
     observation: &RichLocalSnapshot,
@@ -318,12 +337,7 @@ pub(super) fn execute(
     }
     let command: Command<'_> = serde_json::from_str(input).map_err(|_| invalid())?;
     command.validate_fields()?;
-    if owner.is_read_only()
-        && !matches!(
-            command.kind,
-            CommandTag::SetSelection | CommandTag::NavigateGrid | CommandTag::NavigateFlow
-        )
-    {
+    if owner.is_read_only() && !reads_only(command.kind) {
         return Err(error::rejected("breditor_rich.read_only"));
     }
     match command.kind {

@@ -5,6 +5,7 @@
 
 use super::{
     BlockId, CellId, DocumentId, RichDocument,
+    gap::RichGap,
     rich_grid_selection::{ResolvedRichGrid, resolve_grid},
 };
 use crate::{
@@ -66,6 +67,9 @@ pub enum RichSelectionKind {
         /// Logical focus base cell, even when covered by a merge.
         focus: CellId,
     },
+    /// A gap cursor: a place beside an atom (or in a flow with no visible stop)
+    /// where a paragraph fits but no caret exists. Never a range endpoint.
+    Gap(RichGap),
 }
 
 /// Validated rich selection bound to the exact immutable source tree.
@@ -92,9 +96,14 @@ impl RichSelection {
         document: &RichDocument,
         kind: RichSelectionKind,
     ) -> Result<Self, RichSelectionError> {
-        resolve_kind(document, &kind)?;
-        // V4: text endpoints never rest inside an atomic mention.
-        let kind = super::mention::snap_selection(document, kind);
+        let kind = if let RichSelectionKind::Gap(gap) = &kind {
+            // Admission fills the derived nearest atom used by record downgrades.
+            RichSelectionKind::Gap(super::gap::admit(document, gap)?)
+        } else {
+            resolve_kind(document, &kind)?;
+            // V4: text endpoints never rest inside an atomic mention.
+            super::mention::snap_selection(document, kind)
+        };
         Ok(Self {
             document: document.id().clone(),
             fingerprint: document.document().schema_fingerprint(),
@@ -149,6 +158,13 @@ pub enum ResolvedRichSelection {
     },
     /// Rectangular selection closed over every touched merged presentation cell.
     Grid(ResolvedRichGrid),
+    /// A gap between direct flow children.
+    Gap {
+        /// Flow parent path in this snapshot only.
+        parent: NodePath,
+        /// Child index the gap precedes (the child count at the parent's end).
+        index: usize,
+    },
 }
 
 /// Payload-free rich selection admission/mapping failure.
@@ -178,6 +194,9 @@ pub enum RichSelectionError {
     /// Structural-only mapping cannot safely relocate concurrent text changes.
     #[error("text changed; a text-operation or causal-anchor mapping is required")]
     TextChanged,
+    /// A gap was proposed where a caret already exists or no paragraph fits.
+    #[error("not a gap: a caret exists here or no paragraph fits")]
+    NotAGap,
     /// A typed immutable AST read contradicted its existing proof.
     #[error("rich selection invariant failed")]
     Invariant,
@@ -314,6 +333,10 @@ fn resolve_kind(
         }
         RichSelectionKind::Grid { anchor, focus } => {
             Ok(ResolvedRichSelection::Grid(resolve_grid(document, anchor, focus)?))
+        }
+        RichSelectionKind::Gap(gap) => {
+            let resolved = super::gap::resolve_gap(document, gap.position())?;
+            Ok(ResolvedRichSelection::Gap { parent: resolved.parent, index: resolved.index })
         }
     }
 }

@@ -52,6 +52,7 @@ pub(super) fn validate_context(owner: &Context<'_>, commands: &[Command]) -> Res
         commands,
         [
             Command::ReplaceTextRange(_)
+                | Command::InsertBlocks(_)
                 | Command::PasteBlocks(_)
                 | Command::PasteTableCells(_)
                 | Command::PasteFlowAtText(_)

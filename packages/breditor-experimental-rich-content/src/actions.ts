@@ -48,6 +48,8 @@ export function positionAfter(context:IntentContext):FlowPosition {
  if(context.model.view.selection?.kind==="document")throw Error("Whole-document insertion requires an explicit replacement intent");
  const value=context.model,selection=value.view.selection;
  if(selection?.kind==="grid")return {parent:{kind:"cell",cell:selection.focus},before:null};
+ // A gap is itself the insertion point (docs/RICH_GAP_CURSOR.md).
+ if(selection?.kind==="gap")return {parent:selection.parent,before:selection.before};
  let node=selection?.kind==="node"?value.nodes.get(selection.block):selectedText(value);
  if(!node)return {parent:{kind:"document"},before:null};
  let parent=value.parents.get(id(node));
