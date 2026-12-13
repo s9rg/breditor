@@ -2,7 +2,7 @@
  * Gap cursor input routing (docs/RICH_GAP_CURSOR.md), shared by the local and collaborative controllers. These
  * functions only choose commands; Rust validates the gap and performs every edit.
  *
- * - Arrow keys on a selected atom or at a gap move through gap stops (`navigateFlowWithGaps`).
+ * - Arrow and paging keys on a selected atom or at a gap move through gap stops (`navigateFlowWithGaps`).
  * - At a gap, Enter (with or without Shift) creates an empty paragraph; a printable key creates a paragraph holding it
  *   (one Undo step); Backspace selects the atom before and Delete the atom after; nothing is ever deleted.
  * - An IME, dictation or dead key at a gap is left to the browser: it composes in a provisional input at the gap
@@ -25,6 +25,7 @@ export interface RichGapKeyPlan {readonly intent:RichGapIntent;readonly keepDefa
 type Key=Pick<KeyboardEvent,"key"|"shiftKey"|"altKey"|"ctrlKey"|"metaKey"|"keyCode">;
 
 const arrows=["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"];
+const pageArrows=new Map([["Home","ArrowUp"],["PageUp","ArrowUp"],["End","ArrowDown"],["PageDown","ArrowDown"]]);
 /** Whether the selection is a gap. */
 export const atGap=(model:RichPresentationModel):boolean=>isGapSelection(model.view.selection);
 
@@ -32,9 +33,10 @@ export const atGap=(model:RichPresentationModel):boolean=>isGapSelection(model.v
 export function gapKeyPlan(surface:HTMLElement,model:RichPresentationModel,event:Key):RichGapKeyPlan|null {
  const mod=event.ctrlKey||event.metaKey,gap=atGap(model);
  if(!gap&&!selectedFlowAtom(model))return null;
- if(!mod&&!event.altKey&&!event.shiftKey&&arrows.includes(event.key)){
-  const vertical=event.key==="ArrowUp"||event.key==="ArrowDown";
-  const forward=vertical?event.key==="ArrowDown":(event.key==="ArrowRight")!==isRightToLeft(surface);
+ const arrow=pageArrows.get(event.key)??event.key;
+ if(!mod&&!event.altKey&&!event.shiftKey&&arrows.includes(arrow)){
+  const vertical=arrow==="ArrowUp"||arrow==="ArrowDown";
+  const forward=vertical?arrow==="ArrowDown":(arrow==="ArrowRight")!==isRightToLeft(surface);
   return {intent:{kind:"navigate",movement:forward?"after":"before"},keepDefault:false};
  }
  if(!gap||mod)return null;

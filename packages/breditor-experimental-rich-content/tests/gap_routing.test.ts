@@ -30,6 +30,15 @@ describe("gap key routing",()=>{
   expect(gapKeyPlan(surface,onAtom,key("x"))).toBeNull();
   expect(gapKeyPlan(surface,onAtom,key("Enter"))).toBeNull();
  });
+ it("uses the vertical arrow route for paging keys on atoms and gaps",()=>{
+  for(const selection of [onAtom,atGap]){
+   for(const [page,arrow] of [["Home","ArrowUp"],["PageUp","ArrowUp"],["End","ArrowDown"],["PageDown","ArrowDown"]] as const){
+    expect(gapKeyPlan(surface,selection,key(page))).toEqual(gapKeyPlan(surface,selection,key(arrow)));
+   }
+  }
+  expect(gapKeyPlan(surface,inText,key("Home"))).toBeNull();
+  expect(gapKeyPlan(surface,onAtom,key("PageUp",{altKey:true}))).toBeNull();
+ });
  it("creates a paragraph for Enter and printable keys, and selects neighbours for Backspace and Delete",()=>{
   expect(gapKeyPlan(surface,atGap,key("Enter",{shiftKey:true}))).toEqual({intent:{kind:"insert",text:""},keepDefault:false});
   expect(gapKeyPlan(surface,atGap,key("é"))).toEqual({intent:{kind:"insert",text:"é"},keepDefault:false});
