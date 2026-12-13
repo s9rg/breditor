@@ -25,16 +25,17 @@ impl Stamp {
         let counter = u32::try_from(counter).map_err(|_| Error::Contract("writer counter"))?;
         let mut lamport = 0_u64;
         for frontier in doc.oplog_frontiers().iter() {
-            let change =
-                doc.get_change(frontier).ok_or(Error::Contract("missing frontier change"))?;
-            let offset = u64::try_from(frontier.counter - change.id.counter)
-                .map_err(|_| Error::Contract("frontier counter"))?;
-            lamport = lamport.max(
-                u64::from(change.lamport)
-                    .checked_add(offset)
-                    .and_then(|value| value.checked_add(1))
-                    .ok_or(Error::Limit("causal clock"))?,
-            );
+            let time = if let Some(change) = doc.get_change(frontier) {
+                let offset = u64::try_from(frontier.counter - change.id.counter)
+                    .map_err(|_| Error::Contract("frontier counter"))?;
+                u64::from(change.lamport).checked_add(offset).ok_or(Error::Limit("causal clock"))?
+            } else {
+                // The DAG can retain a frontier whose change is unavailable in this fork.
+                doc.with_oplog(|log| log.dag().get_lamport(&frontier))
+                    .map(u64::from)
+                    .ok_or(Error::Contract("missing frontier change"))?
+            };
+            lamport = lamport.max(time.checked_add(1).ok_or(Error::Limit("causal clock"))?);
         }
         Ok(Self { lamport, writer, counter })
     }

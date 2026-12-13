@@ -46,7 +46,14 @@ pub(super) fn verify(
     expected: &RichDocument,
 ) -> Result<(), Error> {
     doc.commit();
-    let actual = super::materialize::envelope(doc)?;
+    verify_envelope(codec, &super::materialize::envelope(doc)?, expected)
+}
+
+pub(super) fn verify_envelope(
+    codec: &DocumentJsonCodecV2,
+    actual: &Value,
+    expected: &RichDocument,
+) -> Result<(), Error> {
     let admitted = codec
         .decode(&actual.to_string())
         .map_err(|_| Error::Contract("shared paragraph schema admission"))?;

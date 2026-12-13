@@ -177,7 +177,7 @@ fn invalid_groups_and_legacy_profiles_refuse_atomically() -> Result {
 }
 
 #[test]
-fn a_concurrent_board_limit_hides_only_the_extra_board_and_undo_reveals_it() -> Result {
+fn a_concurrent_board_limit_hides_only_the_extra_board_until_space_is_available() -> Result {
     let p = profile(6)?;
     let mut nodes = vec![paragraph()];
     for index in 0..63 {
@@ -203,6 +203,13 @@ fn a_concurrent_board_limit_hides_only_the_extra_board_and_undo_reveals_it() -> 
             .into())
     };
     let shown = last(&a)?;
+    let hidden = if shown == "concurrent-left" { "concurrent-right" } else { "concurrent-left" };
+    apply(&mut a, json!({"kind":"delete_whiteboard","data":{"block":shown,"paragraph":null}}))?;
+    sync(&mut a, &mut b)?;
+    assert_eq!(last(&b)?, hidden);
+    assert!(a.undo()?);
+    sync(&mut a, &mut b)?;
+    assert_eq!(last(&b)?, shown);
     if shown == "concurrent-left" {
         assert!(a.undo()?);
         sync(&mut a, &mut b)?;
@@ -213,6 +220,47 @@ fn a_concurrent_board_limit_hides_only_the_extra_board_and_undo_reveals_it() -> 
         sync(&mut a, &mut b)?;
         assert_eq!(last(&b)?, "concurrent-left");
     }
+    Ok(())
+}
+
+#[test]
+fn removing_a_visible_duplicate_reveals_the_hidden_object_and_undo_restores_the_winner() -> Result {
+    let (_, mut a, mut b) = peers()?;
+    apply(&mut a, add(&[sticky("left", "duplicate")]))?;
+    apply(&mut b, add(&[sticky("right", "duplicate")]))?;
+    sync(&mut a, &mut b)?;
+    let identity = |writer: &RichReplica| -> Result<Value> {
+        Ok(object(writer, "duplicate")?["properties"]["breditor/block-id"].clone())
+    };
+    let visible = identity(&a)?;
+    apply(
+        &mut a,
+        json!({"kind":"delete_whiteboard_objects","data":{"block":"board","ids":["duplicate"]}}),
+    )?;
+    sync(&mut a, &mut b)?;
+    assert_ne!(identity(&b)?, visible);
+    assert!(a.undo()?);
+    sync(&mut a, &mut b)?;
+    assert_eq!(identity(&b)?, visible);
+    Ok(())
+}
+
+#[test]
+fn an_explicit_replacement_can_shorten_text_after_concurrent_edits_exceed_the_limit() -> Result {
+    const LIMIT: usize = breditor_core::rich_content::RICH_WHITEBOARD_TEXT_BYTES;
+    let (_, mut a, mut b) = peers()?;
+    apply(&mut a, text(&format!("{}Plan", "a".repeat(LIMIT - 8))))
+        .map_err(|error| format!("long edit: {error}"))?;
+    apply(&mut b, text("Plan🚀🚀🚀")).map_err(|error| format!("short edit: {error}"))?;
+    sync(&mut a, &mut b).map_err(|error| format!("merge: {error}"))?;
+    let visible = object(&a, STICKY)?["children"][0]["text"].clone();
+    assert_eq!(visible.as_str().ok_or("visible text")?.len(), LIMIT);
+    apply(&mut a, text("Release")).map_err(|error| format!("shorten: {error}"))?;
+    sync(&mut a, &mut b).map_err(|error| format!("publish shorter text: {error}"))?;
+    assert_eq!(object(&b, STICKY)?["children"][0]["text"], "Release");
+    assert!(a.undo()?);
+    sync(&mut a, &mut b)?;
+    assert_eq!(object(&b, STICKY)?["children"][0]["text"], visible);
     Ok(())
 }
 

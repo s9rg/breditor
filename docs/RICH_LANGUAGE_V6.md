@@ -1652,7 +1652,9 @@ Implementation:
     same in every replica. When concurrent edits exceed the board, object or
     stroke-point limits, the projection retains admissible placements in
     replica order. It also resolves duplicate object names in that order.
-    Hidden entries remain in history and may return after Undo.
+    Hidden entries remain in history. Deleting a visible entry or undoing an
+    edit can make space for them to return. An explicit text replacement edits
+    the full known character sequence, including any hidden suffix.
     Merged text that exceeds the byte limit projects through the last full
     Unicode scalar within that limit.
   - The commands mirror the local ones as `insert_whiteboard`,

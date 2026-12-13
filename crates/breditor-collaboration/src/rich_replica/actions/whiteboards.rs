@@ -1,6 +1,7 @@
 //! Lower admitted board edits into individual property registers, text and object births.
 use super::super::{
-    clipboard_flow, clipboard_plan, creation, flow_parent, model, paragraphs, placement, text_flow,
+    clipboard_flow, clipboard_plan, creation, flow_parent, materialize, model, paragraphs,
+    placement, planning, text_flow, whiteboards,
 };
 use crate::{Error, anchor::Affinity, register::Stamp};
 use breditor_core::{
@@ -16,7 +17,7 @@ use breditor_core::{
 use loro::LoroDoc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Insert an empty whiteboard at an explicit flow position.
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
@@ -208,7 +209,13 @@ impl DeleteWhiteboard {
             )?;
         }
         super::DeleteBlock { block: self.block.clone() }.apply(doc, stamp)?;
-        paragraphs::verify(doc, codec, edit.document())
+        doc.commit();
+        let mut actual = materialize::envelope(doc)?;
+        let expected = encoded(codec, edit.document())?;
+        let mut visible = BTreeSet::new();
+        board_ids(&expected["root"], &mut visible)?;
+        omit_revealed_boards(&mut actual["root"], &visible);
+        paragraphs::verify_envelope(codec, &actual, edit.document())
     }
 }
 
@@ -252,6 +259,31 @@ fn objects(board: &Value) -> Result<BTreeMap<&str, &Value>, Error> {
         .iter()
         .map(|node| Ok((creation::block(node)?, node)))
         .collect()
+}
+
+fn board_ids<'a>(node: &'a Value, ids: &mut BTreeSet<&'a str>) -> Result<(), Error> {
+    if node["type"] == "breditor/whiteboard" {
+        ids.insert(creation::block(node)?);
+    } else if let Some(children) = node["children"].as_array() {
+        for child in children {
+            board_ids(child, ids)?;
+        }
+    }
+    Ok(())
+}
+
+// The local preview sees only the active boards. Compare the shared lowering against
+// that same view while allowing the next hidden board to occupy the newly free slot.
+fn omit_revealed_boards(node: &mut Value, visible: &BTreeSet<&str>) {
+    if let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) {
+        children.retain(|child| {
+            child["type"] != "breditor/whiteboard"
+                || creation::block(child).is_ok_and(|id| visible.contains(id))
+        });
+        for child in children {
+            omit_revealed_boards(child, visible);
+        }
+    }
 }
 
 fn reserve_delete(doc: &LoroDoc, block: &str) -> Result<(), Error> {
@@ -382,7 +414,7 @@ pub(super) fn apply_edit(
                 fields(doc, id, prior, node, OBJECT_FIELDS, stamp)?;
             }
             if prior["children"] != node["children"] {
-                splice_text(doc, id, &plain(prior)?, &plain(node)?)?;
+                splice_text(doc, id, &text_flow::view(doc, id)?.text(), &plain(node)?)?;
             }
         } else {
             creation::publish(doc, node, stamp, ordinal)?;
@@ -390,6 +422,18 @@ pub(super) fn apply_edit(
     }
     for id in previous.keys().filter(|id| !current.contains_key(*id)) {
         super::DeleteBlock { block: (*id).to_owned() }.apply(doc, stamp)?;
+    }
+    if matches!(change, RichWhiteboardChange::Delete(_)) {
+        doc.commit();
+        let mut actual = materialize::envelope(doc)?;
+        let actual_board = planning::find_mut(&mut actual["root"], block)
+            .ok_or(Error::Contract("shared whiteboard target"))?;
+        let children = actual_board["children"]
+            .as_array_mut()
+            .ok_or(Error::Contract("shared whiteboard children"))?;
+        children.retain(|child| creation::block(child).is_ok_and(|id| current.contains_key(id)));
+        whiteboards::project_objects(children)?;
+        return paragraphs::verify_envelope(codec, &actual, edit.document());
     }
     paragraphs::verify(doc, codec, edit.document())
 }

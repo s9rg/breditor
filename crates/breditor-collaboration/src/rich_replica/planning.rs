@@ -321,7 +321,7 @@ fn insert_children(
     Ok(())
 }
 
-fn find_mut<'a>(node: &'a mut Value, block: &str) -> Option<&'a mut Value> {
+pub(super) fn find_mut<'a>(node: &'a mut Value, block: &str) -> Option<&'a mut Value> {
     if node.pointer("/properties/breditor~1block-id").and_then(Value::as_str) == Some(block) {
         return Some(node);
     }
