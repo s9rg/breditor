@@ -15,12 +15,10 @@ npm run check:v1   # fails until every feature row and gate passes
 
 Release `0.3.0-alpha.22` is an alpha. The target is feature parity with
 Tiptap 3.35 and CKEditor 5 v49.1 (see [catalog baseline](V1_CATALOG_BASELINE.md)).
-As of the ledger review on 2026-12-01 (`c7f5e4c`):
-
-- **Features:** 57 capability groups. 16 are implemented, 41 are partial and
-  none are missing. The groups are unequal in size, so this is not a
-  completion percentage. 241 catalog acceptance cases are defined, and every
-  Tiptap (93) and CKEditor 5 (160) catalog entry maps to at least one case.
+The [readiness ledger](v1-readiness.json) tracks 57 capability groups and 241
+catalog acceptance cases. `npm run audit:v1` reports the current feature counts
+and qualification gates. Every Tiptap (93) and CKEditor 5 (160) catalog entry
+maps to at least one case.
 - **Gates passed (5 of 12):** `catalog-coverage`, `distribution`,
   `dependency-and-license-review`, `integration-docs-and-support`,
   `release-ci`. The RC rechecks each of them against the final archives.
