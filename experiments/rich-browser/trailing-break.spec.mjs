@@ -1,4 +1,6 @@
 import {test,expect} from "@playwright/test";
+import {fileURLToPath} from "node:url";
+import {rolldown} from "rolldown";
 // A line break typed at the very end of a text block, then more typing, over the real Rust/Wasm owner.
 // A lone trailing LF in a `white-space:pre-wrap` block is not a native caret position (no line box
 // follows it), so the renderer adds a non-text caret anchor after it (docs/DOM_PROJECTION.md).
@@ -43,7 +45,7 @@ const selection=page=>page.evaluate(()=>{const s=window.core.view().selection;re
 const nativeOffset=page=>page.evaluate(()=>{const native=document.getSelection(),block=native.focusNode&&(native.focusNode.nodeType===1?native.focusNode:native.focusNode.parentElement).closest("[data-rich-text]");if(!block)return null;const range=document.createRange();range.setStart(block,0);range.setEnd(native.focusNode,native.focusOffset);return {block:block.dataset.richText,offset:range.toString().length};});
 const errors=page=>page.evaluate(()=>window.errors);
 
-test("Shift+Enter at the end of a paragraph then typing lands after the break",async({page})=>{
+test("typing after a terminal hard break and then pressing Enter preserves one break and starts a new paragraph",async({page})=>{
  await mountLocal(page);await caret(page,"intro",3);
  await page.keyboard.press("Shift+Enter");
  expect(await blockText(page,"intro")).toBe("abc\n");expect(await selection(page)).toEqual({block:"intro",anchor:"4",focus:"4"});
@@ -53,6 +55,31 @@ test("Shift+Enter at the end of a paragraph then typing lands after the break",a
  await expect(page.locator('[data-rich-text="intro"]')).toHaveText("abc\nx");
  // The anchor is presentation only: it is gone once text follows the break.
  await expect(page.locator('[data-rich-text="intro"] [data-rich-trailing-break]')).toHaveCount(0);
+ await page.keyboard.press("Enter");await page.keyboard.type("y");
+ expect(await blockText(page,"intro")).toBe("abc\nx");
+ const next=await selection(page);
+ expect(next.block).not.toBe("intro");
+ expect(await blockText(page,next.block)).toBe("y");
+ const saved=await page.evaluate(block=>{
+  const nodes=JSON.parse(window.core.documentJson()).root.children,index=nodes.findIndex(node=>node.properties["breditor/block-id"]==="intro");
+  const following=nodes[index+1];
+  return following.type==="breditor/paragraph"&&following.properties["breditor/block-id"]===block;
+ },next.block);
+ expect(saved).toBe(true);
+
+ const module=await rolldown({input:fileURLToPath(new URL("../../packages/breditor-interchange/src/index.ts",import.meta.url)),platform:"browser",logLevel:"silent"});
+ let script;
+ try{script=(await module.generate({format:"esm"})).output[0].code;}finally{await module.close();}
+ await page.route("**/hard-break-interchange.js",route=>route.fulfill({body:script,contentType:"text/javascript"}));
+ const exported=await page.evaluate(async()=>{
+  const {createRichInterchange}=await import("/hard-break-interchange.js");
+  const anchor={block:"intro",offset:"0",affinity:"after"},focus={...anchor,offset:"5"};
+  window.editor.execute({kind:"setSelection",selection:{kind:"text",anchor,focus}});
+  const clipboard=window.core.clipboard(),html=createRichInterchange(window.core).exportHtml(clipboard.structuredJson);
+  if(!html.ok)throw Error(html.error);
+  return {plain:clipboard.plainText,text:new DOMParser().parseFromString(html.value,"text/html").body.textContent};
+ });
+ expect(exported).toEqual({plain:"abc\nx",text:"abc\nx"});
  expect(await errors(page)).toEqual([]);
 });
 
