@@ -134,9 +134,31 @@ for(const mode of ["local","shared"]){
  test(`${mode} V3 mixed controls cover merged base cells, code and image captions without changing other fields`,async({page})=>{
   await ready(page,mode);await page.evaluate(()=>{const t=window.layoutVisual;t.select(t.range("p-0-0",0));t.change({alignment:"left",direction:"rtl"});t.select(t.range("p-0-1",0));t.change({alignment:"right",direction:"rtl"});t.select(t.grid());});
   await expect(panel(page,mode,"block-alignment")).toHaveAttribute("data-state","mixed");await expect(panel(page,mode,"block-direction")).toHaveAttribute("data-state","mixed");
-  const blocks=["p-0-0","p-0-1","p-1-0","p-1-1"];
+  await choose(page,mode,"block-alignment","center");for(const id of ["p-0-0","p-0-1","p-1-0","p-1-1"])await expect(page.locator(`#a [data-rich-text="${id}"]`)).toHaveCSS("text-align","center");
+  expect(await page.evaluate(()=>["p-0-0","p-0-1","p-1-0","p-1-1"].map(id=>window.layoutVisual.node(id).properties["breditor/block-direction"]??null))).toEqual([2,2,null,null]);expect(await page.evaluate(()=>window.layoutVisual.node("p-2-2").properties["breditor/block-align"]??null)).toBe(null);
+  await page.evaluate(()=>{const t=window.layoutVisual;t.select({kind:"node",block:"image"});});await number(page,mode,"block-line-height",200);expect(await page.locator('#a figcaption [data-rich-text="caption"]').evaluate(element=>parseFloat(getComputedStyle(element).lineHeight)/parseFloat(getComputedStyle(element).fontSize))).toBe(2);
+  await select(page,"code");await choose(page,mode,"block-alignment","end");await expect(page.locator('#a pre[data-rich-text="code"]')).toHaveCSS("text-align","end");await clean(page);
+ });
+ test(`${mode} mixed paragraph alignment restores exact Undo and Redo after reopen`,async({page})=>{
+  await ready(page,mode);
+  await page.evaluate(()=>{
+   const editor=window.layoutVisual;
+   const initial=[["rtl","left"],["latin","right"]];
+   if(editor.shared){
+    editor.core.dispatch({commands:initial.map(([block,alignment])=>({
+     kind:"set_block_layout",data:{block,patch_json:JSON.stringify({alignment})},
+    }))});
+   }else {
+    for(const [block,alignment] of initial){
+     editor.select(editor.range(block,0));
+     editor.change({alignment});
+    }
+   }
+   editor.select(editor.range("rtl",1,"latin",4));
+  });
+  await expect(panel(page,mode,"block-alignment")).toHaveAttribute("data-state","mixed");
   const expectAlignment=async alignment=>{
-   for(const id of blocks)await expect(page.locator(`#a [data-rich-text="${id}"]`)).toHaveCSS("text-align",alignment);
+   for(const id of ["rtl","latin"])await expect(page.locator(`#a [data-rich-text="${id}"]`)).toHaveCSS("text-align",alignment);
   };
   const mixed=await doc(page);
   await choose(page,mode,"block-alignment","center");
@@ -155,10 +177,7 @@ for(const mode of ["local","shared"]){
   await history(page,true);
   await history(page,true);
   expect(await doc(page)).toBe(justified);
-  expect(await page.evaluate(ids=>ids.map(id=>window.layoutVisual.node(id).properties["breditor/block-direction"]??null),blocks)).toEqual([2,2,null,null]);
-  expect(await page.evaluate(()=>window.layoutVisual.node("p-2-2").properties["breditor/block-align"]??null)).toBe(null);
-  await page.evaluate(()=>{const t=window.layoutVisual;t.select({kind:"node",block:"image"});});await number(page,mode,"block-line-height",200);expect(await page.locator('#a figcaption [data-rich-text="caption"]').evaluate(element=>parseFloat(getComputedStyle(element).lineHeight)/parseFloat(getComputedStyle(element).fontSize))).toBe(2);
-  await select(page,"code");await choose(page,mode,"block-alignment","end");await expect(page.locator('#a pre[data-rich-text="code"]')).toHaveCSS("text-align","end");await clean(page);
+  await clean(page);
  });
  test(`${mode} V3 empty toolbar keeps alignment shortcuts while composition, widgets and read-only retain ownership`,async({page})=>{
   await ready(page,mode,"&toolbar=none&history=typing");await select(page,"empty");const before=await doc(page);
