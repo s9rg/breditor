@@ -98,6 +98,8 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
  const recordCutSnapshotDirectory="target/candidate-record-cut-snapshot-fixture";
  const sharedBrowserNativeEnv={CARGO_TARGET_DIR:resolve(repository,"target/collaboration-native"),CARGO_PROFILE_DEV_DEBUG:"0",CARGO_INCREMENTAL:"0"};
  const executablePath=name=>`target/owned-history-relay-native/release/examples/${name}${process.platform==="win32"?".exe":""}`,executable=name=>resolve(repository,executablePath(name)),stage=(id,command,args,env={},artifacts=[],timeoutMs=1800000)=>Object.freeze({id,command,args:Object.freeze(args),env:Object.freeze({...tools,...env}),artifacts:Object.freeze(artifacts.map(value=>Object.freeze(typeof value==="string"?{path:value}:value))),timeoutMs});
+ const nativeArtifact=path=>({path,nativeExecutable:true});
+ const relayExecutableArtifact=name=>nativeArtifact(executablePath(name));
  const script=(id,file,args=[],artifacts=[],timeout)=>stage(id,node,[`scripts/${file}`,...args],{},artifacts,timeout);
  // Standalone browser receipts supplement the aggregate default matrix.
  if(profile===strictCspProfile||profile===defaultEditorProfile){
@@ -368,13 +370,13 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   stage('native-history-read-contracts',node,['--test','scripts/native-history-read.test.mjs']),
   stage('native-history-read-type-fence',node,['node_modules/typescript/bin/tsc','--noEmit','--strict','--exactOptionalPropertyTypes','--target','ES2022','--module','NodeNext','--lib','ES2022,DOM,ESNext.Disposable','scripts/fixtures/editor-consumer/types-native-history-read.ts','scripts/fixtures/native-history-read/type-contract.ts']),
   script('native-history-read','check-native-history-read-sdk.mjs',[],[{path:'target/native-history-read-sdk.json',fresh:true}]),
-  relayCargo("segmented-relay-native-host",["build","--features","server","--locked","--offline","--release","--example","segmented_relay_functional","--example","review_functional"],[executablePath("segmented_relay_functional"),executablePath("review_functional")]),
+  relayCargo("segmented-relay-native-host",["build","--features","server","--locked","--offline","--release","--example","segmented_relay_functional","--example","review_functional"],["segmented_relay_functional","review_functional"].map(relayExecutableArtifact)),
   stage("segmented-relay-storage-contracts",node,["--test","scripts/segmented-relay-storage.test.mjs"]),
   stage("segmented-relay-type-fence",node,["node_modules/typescript/bin/tsc","--noEmit","--strict","--exactOptionalPropertyTypes","--target","ES2022","--module","NodeNext","--lib","ES2022,DOM","scripts/fixtures/editor-consumer/types-segmented-relay.ts"]),
   script("segmented-relay-live","probe-segmented-relay.mjs",["target/promoted-shared-web",executable("segmented_relay_functional")]),
   script("segmented-relay-v2-negative","probe-segmented-relay.mjs",["target/promoted-shared-web",executable("segmented_relay_functional"),"--smoke"]),
   script("legacy-review-relay-live","probe-review-relay-sdk.mjs",["target/promoted-shared-web",executable("review_functional")]),
-  relayCargo("segmented-retained-native-host",["build","--features","server","--locked","--offline","--release","--example","suggestion_revisions_functional"],[executablePath("suggestion_revisions_functional")]),
+  relayCargo("segmented-retained-native-host",["build","--features","server","--locked","--offline","--release","--example","suggestion_revisions_functional"],[relayExecutableArtifact("suggestion_revisions_functional")]),
   stage("segmented-retained-storage-contracts",node,["--test","scripts/segmented-retained-storage.test.mjs"]),
   stage("segmented-retained-type-fence",node,["node_modules/typescript/bin/tsc","--noEmit","--strict","--exactOptionalPropertyTypes","--target","ES2022","--module","NodeNext","--lib","ES2022,DOM","scripts/fixtures/editor-consumer/types-segmented-retained.ts"]),
   script("segmented-retained-live","probe-segmented-retained.mjs",["target/promoted-shared-web",executable("suggestion_revisions_functional")]),
@@ -491,11 +493,11 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   stage('delivery-control-sdk-contracts',node,['--test','scripts/generation-delivery-control.test.mjs']),
   stage('delivery-control-public-types',node,['node_modules/typescript/bin/tsc','--noEmit','--strict','--exactOptionalPropertyTypes','--noUncheckedIndexedAccess','--target','ES2022','--module','NodeNext','--lib','ES2022,DOM','scripts/fixtures/editor-consumer/types-generation-delivery-recovery-control.ts']),
   relayCargo(selectedDeliveryHostStage,['build','--example','selected_delivery_functional','--features','server','--locked','--offline','--release'],[
-   {path:executablePath('selected_delivery_functional'),nativeExecutable:true},
+   relayExecutableArtifact('selected_delivery_functional'),
    {path:selectedDeliveryHostReceipt,fresh:true,retain:true},
   ]),
   relayCargo('metadata-reconciliation-root-host',['build','--features','server','--locked','--offline','--release','--example','generation_complete_control_functional'],[
-   {path:executablePath('generation_complete_control_functional'),nativeExecutable:true},
+   relayExecutableArtifact('generation_complete_control_functional'),
   ]),
   stage('selected-delivery-sdk',node,['--test','scripts/selected-delivery-native-host.test.mjs'],{},[],1800000),
   script('installed-selected-delivery','check-selected-delivery-installed.mjs',[],[{path:'target/selected-delivery-installed-consumer.json',fresh:true}],3600000),
@@ -518,11 +520,11 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   stage('local-review-restore-storage-contracts',node,['--test','scripts/local-review-restore-contracts.test.mjs','scripts/local-review-restore-storage.test.mjs']),
   stage('local-review-restore-cold-native',node,['--test','scripts/local-review-restore-native.test.mjs'],{},[],4200000),
   withSharedRuntime(script('installed-local-review-restore','check-local-review-restore-installed.mjs',[],[{path:'target/local-review-restore-installed-consumer.json',fresh:true}],4200000)),
-  relayCargo('metadata-native-hosts',['build','--features','server','--locked','--offline','--release','--example','review_functional','--example','suggestions_functional','--example','suggestion_revisions_functional'],['review_functional','suggestions_functional','suggestion_revisions_functional'].map(executablePath)),
+  relayCargo('metadata-native-hosts',['build','--features','server','--locked','--offline','--release','--example','review_functional','--example','suggestions_functional','--example','suggestion_revisions_functional'],['review_functional','suggestions_functional','suggestion_revisions_functional'].map(relayExecutableArtifact)),
   stage('native-owned-suggestion-private-types',node,['node_modules/typescript/bin/tsc','--noEmit','--strict','--exactOptionalPropertyTypes','--noUncheckedIndexedAccess','--target','ES2022','--module','NodeNext','--lib','ES2022,DOM','scripts/fixtures/editor-consumer/types-native-owned-suggestion.ts']),
   withSharedRuntime(stage('native-owned-suggestion-functional',node,['--test','scripts/native-owned-suggestion-history.test.mjs','scripts/native-owned-suggestion-input.test.mjs','scripts/native-owned-suggestion-membership.test.mjs','scripts/metadata-admitted-work.test.mjs'],{},[],180000)),
   withSharedRuntime(script('installed-native-owned-suggestion','check-native-owned-suggestion-installed.mjs',[],[{path:'target/native-owned-suggestion-installed-consumer.json',fresh:true}],600000)),
-  script('native-suggestion-room-host','build-native-suggestion-room-host.mjs',[nativeSuggestionExample],[{path:nativeSuggestionExecutable,nativeExecutable:true},{path:nativeSuggestionBuildReport,fresh:true}]),
+  script('native-suggestion-room-host','build-native-suggestion-room-host.mjs',[nativeSuggestionExample],[nativeArtifact(nativeSuggestionExecutable),{path:nativeSuggestionBuildReport,fresh:true}]),
   stage('metadata-handover-contracts',node,['--test','scripts/metadata-handover-contracts.test.mjs']),
   stage('metadata-handover-types',node,['node_modules/typescript/bin/tsc','--noEmit','--strict','--exactOptionalPropertyTypes','--noUncheckedIndexedAccess','--target','ES2022','--module','NodeNext','--lib','ES2022,DOM','scripts/fixtures/editor-consumer/types-metadata-handover.ts']),
   stage('metadata-handover-native',node,['--test','scripts/native-metadata-handover.test.mjs'],{},[],7800000),
@@ -545,7 +547,7 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
    {path:'target/handover-native-activation-installed.log',fresh:true,retain:true},
   ],8400000),
   stage('joint-handover-types',node,['node_modules/typescript/bin/tsc','--noEmit','--strict','--exactOptionalPropertyTypes','--noUncheckedIndexedAccess','--target','ES2022','--module','NodeNext','--lib','ES2022,DOM,DOM.Iterable','scripts/fixtures/native-joint-activation/types.mts']),
-  relayCargo('joint-handover-cohort-host',['build','--features','server','--locked','--offline','--release','--example','complete_cohort_control_functional'],[executablePath('complete_cohort_control_functional')]),
+  relayCargo('joint-handover-cohort-host',['build','--features','server','--locked','--offline','--release','--example','complete_cohort_control_functional'],[relayExecutableArtifact('complete_cohort_control_functional')]),
   stage('joint-handover-native',npm,['run','test:collaboration:joint-handover'],{},[],15000000),
   script('installed-joint-handover','check-metadata-continuation-installed.mjs',['--joint-handover'],[{path:'target/joint-handover-activation-installed-result.json',fresh:true}],15000000),
   stage('cold-joint-handover-native',npm,['run','test:collaboration:cold-joint-handover'],{},[],15000000),
@@ -587,18 +589,18 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   stage('metadata-server-bytes-native',node,['--test','scripts/metadata-recovery-bytes-same-server-native.test.mjs','scripts/metadata-recovery-bytes-advanced-server-native.test.mjs'],{},[],3600000),
   script('installed-metadata-server-bytes','check-metadata-server-bytes-installed.mjs',[],[{path:metadataRecoveryArtifacts.serverBytes,fresh:true}],7800000),
   withSharedRuntime(script('continued-room-provider','check-continued-room-provider.mjs',[executable('generation_complete_control_functional'),'both'],[{path:'target/qualified-continued-room-provider-both.json',fresh:true}])),
-  script('server-metadata-native-host','build-server-metadata-native.mjs',[],[{path:'target/server-metadata-native-build.json',fresh:true},{path:'target/server-metadata-native/release/examples/selected_suggestion_delivery_functional',nativeExecutable:true},{path:'target/server-metadata-native/release/examples/complete_cohort_control_functional',nativeExecutable:true}],1800000),
+  script('server-metadata-native-host','build-server-metadata-native.mjs',[],[{path:'target/server-metadata-native-build.json',fresh:true},nativeArtifact('target/server-metadata-native/release/examples/selected_suggestion_delivery_functional'),nativeArtifact('target/server-metadata-native/release/examples/complete_cohort_control_functional')],1800000),
   stage('server-metadata-sdk-plan-contracts',node,['--test','scripts/build-artifact-bytes.test.mjs']),
   withSharedRuntime(stage('server-metadata-sdk-contracts',node,['--test','--test-concurrency=1','scripts/server-metadata-page-contracts.test.mjs','scripts/server-metadata-packet-contracts.test.mjs','scripts/server-metadata-generation-native.test.mjs','scripts/server-metadata-version-native.test.mjs','scripts/server-metadata-physical-native.test.mjs','scripts/server-metadata-collection-native.test.mjs','scripts/server-metadata-packets-native.test.mjs'],{},[],600000)),
   withSharedRuntime(script('installed-server-metadata','check-server-metadata-installed.mjs',[],[{path:'target/server-metadata-installed-consumer.json',fresh:true}],900000)),
-  script('server-native-dependencies-host','build-server-native-dependencies-native.mjs',[],[{path:'target/server-native-dependencies-native-build.json',fresh:true},{path:'target/server-native-dependencies-native/release/examples/selected_suggestion_delivery_functional',nativeExecutable:true},{path:'target/server-native-dependencies-native/release/examples/complete_cohort_control_functional',nativeExecutable:true}],1800000),
+  script('server-native-dependencies-host','build-server-native-dependencies-native.mjs',[],[{path:'target/server-native-dependencies-native-build.json',fresh:true},nativeArtifact('target/server-native-dependencies-native/release/examples/selected_suggestion_delivery_functional'),nativeArtifact('target/server-native-dependencies-native/release/examples/complete_cohort_control_functional')],1800000),
   withSharedRuntime(stage('server-native-dependencies-native',node,['--test','--test-concurrency=1','scripts/server-native-dependencies-contracts.test.mjs','scripts/server-native-dependencies-unseen-native.test.mjs','scripts/server-native-dependencies-physical-native.test.mjs'],{},[],600000)),
   withSharedRuntime(script('installed-server-native-dependencies','check-server-native-dependencies-installed.mjs',[],[{path:'target/server-native-dependencies-installed-consumer.json',fresh:true}],900000)),
   withSharedRuntime(stage('local-metadata-receipt-containment-native',node,['--test','--test-concurrency=1','scripts/metadata-receipt-comparison-native.test.mjs','scripts/local-metadata-receipt-containment-native.test.mjs'],{},[],3600000)),
   withSharedRuntime(script('installed-local-metadata-receipt-containment','check-local-metadata-receipt-containment-installed.mjs',[],[{path:'target/local-metadata-receipt-containment-installed-consumer.json',fresh:true}],7800000)),
   withSharedRuntime(stage('local-metadata-packet-recovery-native',node,['--test','--test-concurrency=1','scripts/metadata-packet-archive-native.test.mjs','scripts/local-metadata-packet-recovery-native.test.mjs'],{},[],7200000)),
   withSharedRuntime(script('installed-local-metadata-packet-recovery','check-local-metadata-packet-recovery-installed.mjs',[],[{path:'target/local-metadata-packet-recovery-installed-consumer.json',fresh:true}],7800000)),
-  script('server-packet-inspection-native-host','build-server-packet-inspection-native.mjs',[],[{path:'target/server-packet-inspection-native-build.json',fresh:true},{path:'target/server-packet-inspection-native/release/examples/selected_suggestion_delivery_functional',nativeExecutable:true},{path:'target/server-packet-inspection-native/release/examples/complete_cohort_control_functional',nativeExecutable:true}],1800000),
+  script('server-packet-inspection-native-host','build-server-packet-inspection-native.mjs',[],[{path:'target/server-packet-inspection-native-build.json',fresh:true},nativeArtifact('target/server-packet-inspection-native/release/examples/selected_suggestion_delivery_functional'),nativeArtifact('target/server-packet-inspection-native/release/examples/complete_cohort_control_functional')],1800000),
   withSharedRuntime(stage('server-packet-recovery-native',node,['--test','--test-concurrency=1','scripts/server-packet-closure-contracts.test.mjs','scripts/server-packet-source-native.test.mjs','scripts/server-packet-inspection-native.test.mjs','scripts/server-packet-inspection-cohort-native.test.mjs','scripts/saved-packet-native-replay.test.mjs','scripts/server-packet-inspection-disabled-native.test.mjs','scripts/pending-source-resolution-contracts.test.mjs','scripts/pending-source-resolution-native-read.test.mjs','scripts/pending-source-resolution-cohort-native.test.mjs'],{},[],7200000)),
   withSharedRuntime(script('installed-server-packet-recovery','check-pending-source-resolution-installed.mjs',[],[{path:'target/pending-source-resolution-installed-consumer.json',fresh:true}],7800000)),
   withSharedRuntime(script('current-server-packet-reconciliation-native','check-current-server-reconciliation-source.mjs',[],[{path:'target/current-server-packet-reconciliation-source-qualification.json',fresh:true}],7200000)),
@@ -828,7 +830,7 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   script("installed-room-operational-recovery-v2","check-room-operational-recovery-v2-installed.mjs",[],[{path:"target/room-operational-recovery-v2-installed-consumer.json",fresh:true}]),
   script("installed-asset-backups","check-asset-backups-installed.mjs",[],[{path:"target/asset-backups-installed-consumer.json",fresh:true,retain:true}]),
   script("installed-rich-interchange","check-interchange-package.mjs",[],[{path:"target/interchange-installed-consumer.json",fresh:true,retain:true}]),
-  relayCargo("functional-native-fixtures",["build","--features","server","--locked","--offline","--release","--example","transport_v2_functional","--example","suggestions_functional","--example","suggestion_revisions_functional","--example","review_assets_functional","--example","relay_segment_functional"],["transport_v2_functional","suggestions_functional","suggestion_revisions_functional","review_assets_functional","relay_segment_functional"].map(executablePath)),
+  relayCargo("functional-native-fixtures",["build","--features","server","--locked","--offline","--release","--example","transport_v2_functional","--example","suggestions_functional","--example","suggestion_revisions_functional","--example","review_assets_functional","--example","relay_segment_functional"],["transport_v2_functional","suggestions_functional","suggestion_revisions_functional","review_assets_functional","relay_segment_functional"].map(relayExecutableArtifact)),
   withSharedRuntime(stage("portable-relay-relocation",node,[
    "scripts/check-writable-relay-segment.mjs",executable("relay_segment_functional"),"--participant-portable-seal",
   ],{BREDITOR_EXPECT_DISCUSSION_TRANSCRIPT:"native",BREDITOR_NPM:npm},[{path:"target/qualified-portable-relocation.json",fresh:true,retain:true}])),
