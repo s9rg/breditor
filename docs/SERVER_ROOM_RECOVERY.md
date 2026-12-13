@@ -256,10 +256,24 @@ Use these JSON keys for the independently retained selections.
 The driver checks the source, both executable files, calling account and both
 scratch directories before and after the test. It creates a fresh private
 directory for the fixture log, exact V3 receipt and result with their digests.
-Retain the expected settings separately. The result records the installed
-executable's file identity and the fixture's execution. The coordinated
-rehearsal still needs the actual running relay's identity, effective quotas,
-source fence and current routing and provider checks.
+Retain the expected settings and the printed result SHA-256 separately from the
+evidence directory. The result records the installed executable's file identity
+and the fixture's execution.
+
+A reviewer can verify a transferred copy without mounting the target filesystems
+or running either executable. Use the separately retained settings and result
+digest from the original run.
+
+```sh
+node scripts/check-target-storage-rehearsal.mjs --verify EXPECTATIONS_JSON EVIDENCE_DIRECTORY RESULT_SHA256
+```
+
+Verification checks the selected candidate, account, scratch roots and executable
+digests against the result. It checks the retained log and receipt digests and
+requires the receipt to match the native test's successful transcript byte for
+byte. This evidence covers the filesystem fixture with the selected settings.
+The coordinated rehearsal still needs the running relay's identity, effective
+quotas, source fence and current routing and provider checks.
 [Accepted handover barrier](SERVER_HANDOVER_BARRIER.md) and
 [current recovery checks](CONTINUED_SERVER_RECOVERY_STATE.md)
 

@@ -1476,6 +1476,10 @@ Implementation decisions (in progress on `claude/v6-templates`):
   content control per slot (alias = label, tag = name with ` required` for a required slot), and imports both back
   (Word's `w:fldSimple` too). ODT exports a `text:database-display` per field and a named `text:section` per slot
   (label and required flag lost); ODT has no import. Details: [RICH_INTERCHANGE.md](RICH_INTERCHANGE.md).
+- **Static rendering.** `renderStaticDocument` and `BreditorStaticDocument` accept V6 templates. Each merge field
+  displays its escaped label with the original inline styling. A template slot renders its body in a labelled
+  group and exposes its required flag as a data attribute. The preview omits stored default values. Use the HTML
+  interchange exporter when the exported content needs to retain the template metadata.
 - **Still to build.** Authoring controls.
 
 ### 20. Cross-references

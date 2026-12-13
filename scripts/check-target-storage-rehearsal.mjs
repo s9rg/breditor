@@ -1,7 +1,10 @@
 /** Run the disposable joined restore with the operator's independently retained target selections. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, realpathSync, statfsSync, statSync, writeFileSync } from "node:fs";
+import {
+  closeSync, constants, fstatSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync,
+  realpathSync, statfsSync, statSync, writeFileSync,
+} from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nativeExecutableEvidence, saveEvidence, sourceEvidence } from "./candidate-release/evidence.mjs";
@@ -10,6 +13,12 @@ import { fixtureArgs, parseNativeReceipt } from "./candidate-release/storage-fil
 
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 const roles = ["data", "backup"];
+const evidenceFiles = ["fixture.log", "receipt.json", "result.json"];
+const fileLimit = 16 * 1024;
+const evidenceFormat = "breditor/target-storage-rehearsal";
+const evidenceScope = "Disposable joined storage fixture on operator-selected scratch filesystems";
+const sha256 = /^[a-f0-9]{64}$/u;
+const artifact = (path, bytes) => ({ path, bytes: bytes.length, sha256: sha(bytes) });
 const integer = value => Number.isSafeInteger(value) && value >= 0;
 
 function fields(value, expected, label) {
@@ -23,7 +32,7 @@ function absolute(path, label) {
 
 function readExpected(path) {
   const stat = statSync(path);
-  assert.ok(stat.isFile() && stat.size > 0 && stat.size <= 16 * 1024, "Select a small target expectations JSON file");
+  assert.ok(stat.isFile() && stat.size > 0 && stat.size <= fileLimit, "Select a small target expectations JSON file");
   const bytes = readFileSync(path);
   assert.equal(bytes.length, stat.size, "Target expectations changed while reading");
   const value = JSON.parse(bytes);
@@ -42,7 +51,7 @@ function readExpected(path) {
     const executable = value[role];
     fields(executable, ["path", "sha256"], `${role} executable`);
     absolute(executable.path, `${role} executable`);
-    assert.match(executable.sha256, /^[a-f0-9]{64}$/u, `Invalid ${role} executable SHA-256`);
+    assert.match(executable.sha256, sha256, `Invalid ${role} executable SHA-256`);
   }
   return { value, sha256: sha(bytes), bytes: bytes.length };
 }
@@ -99,8 +108,7 @@ export async function checkTargetStorageRehearsal(root, expectationsPath, eviden
   const observed = observe(root, expected);
   const directory = mkdtempSync(join(realpathSync(evidenceParent), "breditor-target-storage-"));
   const result = {
-    format: "breditor/target-storage-rehearsal", formatVersion: 1,
-    scope: "Disposable joined storage fixture on operator-selected scratch filesystems",
+    format: evidenceFormat, formatVersion: 1, scope: evidenceScope,
     aggregateStageCredit: 0, status: "failed", expectations, observed,
   };
   const logPath = join(directory, "fixture.log");
@@ -111,18 +119,19 @@ export async function checkTargetStorageRehearsal(root, expectationsPath, eviden
         BREDITOR_REHEARSAL_DATA_PARENT: observed.scratch.data.path,
         BREDITOR_REHEARSAL_BACKUP_PARENT: observed.scratch.backup.path,
       },
-    }, { root, logPath, signal, logLimit: 16 * 1024 });
+    }, { root, logPath, signal, logLimit: fileLimit });
     const log = readFileSync(logPath);
     result.run = { args: fixtureArgs, status, exitCode, signal: exitSignal, startedAt, finishedAt,
-      log: { path: "fixture.log", bytes: log.length, sha256: sha(log) } };
+      log: artifact("fixture.log", log) };
     assert.equal(status, "passed", "The selected native fixture failed");
     assert.deepEqual(readExpected(expectationsPath), { value: expected, ...expectations }, "Target expectations changed during the rehearsal");
     assert.deepEqual(observe(root, expected), observed, "Observed target identities changed during the rehearsal");
     assert.ok(!signal?.aborted, "The target rehearsal was interrupted");
     const devices = Object.fromEntries(roles.map(role => [role, observed.scratch[role].device]));
     const receipt = parseNativeReceipt(log.toString("utf8"), devices, { requireRasterPrefix: true, requireDistinctDevices: false });
-    writeFileSync(join(directory, "receipt.json"), receipt, { flag: "wx", mode: 0o600 });
-    result.receipt = { path: "receipt.json", bytes: Buffer.byteLength(receipt), sha256: sha(receipt) };
+    const receiptBytes = Buffer.from(receipt);
+    writeFileSync(join(directory, "receipt.json"), receiptBytes, { flag: "wx", mode: 0o600 });
+    result.receipt = artifact("receipt.json", receiptBytes);
     result.status = "passed";
     return { directory, result };
   } catch (error) {
@@ -133,18 +142,89 @@ export async function checkTargetStorageRehearsal(root, expectationsPath, eviden
   }
 }
 
+function readRetainedFile(directory, name) {
+  const file = openSync(join(directory, name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const stat = fstatSync(file);
+    assert.ok(stat.isFile() && stat.size > 0 && stat.size <= fileLimit, `Invalid retained file: ${name}`);
+    const bytes = Buffer.alloc(fileLimit + 1);
+    let length = 0;
+    while (length < bytes.length) {
+      const count = readSync(file, bytes, length, bytes.length - length, null);
+      if (count === 0) break;
+      length += count;
+    }
+    assert.equal(length, stat.size, `Retained file changed while reading: ${name}`);
+    return bytes.subarray(0, length);
+  } finally {
+    closeSync(file);
+  }
+}
+
+export function verifyTargetStorageRehearsal(expectationsPath, evidenceDirectory, resultSha256) {
+  assert.match(resultSha256, sha256, "Select the independently retained result SHA-256");
+  const { value: expected, ...expectations } = readExpected(expectationsPath);
+  const resultBytes = readRetainedFile(evidenceDirectory, "result.json");
+  assert.equal(sha(resultBytes), resultSha256, "Target rehearsal result differs from the retained digest");
+  const result = JSON.parse(resultBytes);
+
+  assert.deepEqual(
+    [result.format, result.formatVersion, result.scope, result.aggregateStageCredit, result.status],
+    [evidenceFormat, 1, evidenceScope, 0, "passed"],
+    "Expected a passing target filesystem rehearsal result",
+  );
+  assert.deepEqual(readdirSync(evidenceDirectory).sort(), evidenceFiles, "Unexpected target evidence files");
+  assert.deepEqual(result.expectations, expectations, "Target expectations differ from the retained result");
+  const { source, account, scratch, relay, fixture } = result.observed;
+  assert.deepEqual([source.commit, source.dirty], [expected.sourceCommit, false],
+    "Target result must use the clean selected candidate");
+  assert.deepEqual(account, expected.account, "Target result differs from the selected service account");
+  for (const role of roles) {
+    const { path, device, filesystemType } = scratch[role];
+    assert.deepEqual({ path, device, filesystemType }, expected.scratch[role],
+      `Target result differs from the selected ${role} scratch root`);
+  }
+  assert.deepEqual([relay.sha256, fixture.sha256], [expected.relay.sha256, expected.fixture.sha256],
+    "Target result differs from the selected executables");
+
+  assert.deepEqual([result.run.args, result.run.status, result.run.exitCode, result.run.signal],
+    [fixtureArgs, "passed", 0, null], "Expected the selected native fixture to pass");
+  const log = readRetainedFile(evidenceDirectory, "fixture.log");
+  const receipt = readRetainedFile(evidenceDirectory, "receipt.json");
+  assert.deepEqual(result.run.log, artifact("fixture.log", log), "Retained fixture log differs from the target result");
+  assert.deepEqual(result.receipt, artifact("receipt.json", receipt), "Retained native receipt differs from the target result");
+  const devices = Object.fromEntries(roles.map(role => [role, scratch[role].device]));
+  const nativeReceipt = parseNativeReceipt(log.toString("utf8"), devices, { requireRasterPrefix: true, requireDistinctDevices: false });
+  assert.deepEqual(receipt, Buffer.from(nativeReceipt), "Retained native receipt differs from the fixture transcript");
+  return result;
+}
+
 const script = fileURLToPath(import.meta.url);
 if (process.argv[1] && realpathSync(process.argv[1]) === script) {
-  assert.equal(process.argv.length, 4, "Usage: node scripts/check-target-storage-rehearsal.mjs EXPECTATIONS_JSON EVIDENCE_PARENT");
+  const [command, ...args] = process.argv.slice(2);
+  if (command === "--verify") {
+    assert.equal(args.length, 3,
+      "Usage: node scripts/check-target-storage-rehearsal.mjs --verify EXPECTATIONS_JSON EVIDENCE_DIRECTORY RESULT_SHA256");
+    const result = verifyTargetStorageRehearsal(...args);
+    console.log(`Verified target filesystem rehearsal for ${result.observed.source.commit}`);
+  } else {
+    assert.equal(process.argv.length, 4,
+      "Usage: node scripts/check-target-storage-rehearsal.mjs EXPECTATIONS_JSON EVIDENCE_PARENT");
+    await runTargetStorageRehearsal(command, args[0]);
+  }
+}
+
+async function runTargetStorageRehearsal(expectationsPath, evidenceParent) {
   const controller = new AbortController();
   const abort = () => controller.abort();
   process.once("SIGINT", abort);
   process.once("SIGTERM", abort);
   try {
-    const { directory } = await checkTargetStorageRehearsal(dirname(dirname(script)), process.argv[2], process.argv[3], {
+    const { directory } = await checkTargetStorageRehearsal(dirname(dirname(script)), expectationsPath, evidenceParent, {
       signal: controller.signal,
     });
     console.log(`Target storage fixture evidence saved in ${directory}`);
+    console.log(`Retain this result SHA-256 independently: ${sha(readRetainedFile(directory, "result.json"))}`);
   } finally {
     process.removeListener("SIGINT", abort);
     process.removeListener("SIGTERM", abort);
