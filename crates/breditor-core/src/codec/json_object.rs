@@ -34,8 +34,8 @@ mod tests {
     #[test]
     fn arrays_are_refused_and_objects_still_decode_strictly() {
         for array in [r#"["x",1]"#, r#" ["x"]"#, "\n\t[]", "[]"] {
-            let error = from_object_str::<Pair>(array).expect_err(array);
-            assert_eq!(error.classify(), serde_json::error::Category::Data, "{array}");
+            let category = from_object_str::<Pair>(array).map_err(|e| e.classify()).err();
+            assert_eq!(category, Some(serde_json::error::Category::Data), "{array}");
         }
         assert_eq!(
             from_object_str::<Pair>(r#" {"a":"x","b":1}"#).ok(),

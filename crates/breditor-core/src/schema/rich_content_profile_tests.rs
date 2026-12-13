@@ -368,6 +368,12 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
     let note = QualifiedName::try_new(crate::rich_content::RICH_NOTE_REFERENCE_FORMAT)?;
     let v6_note = v6.definition().inline_formats.get(&note).ok_or("note reference")?;
     assert!(lookalike.inline_formats.insert(note, v6_note.clone()).is_none());
+    // Slice 19: the merge field (a required name and label, an optional default). The template
+    // slot flow admits embeds, so the element loop above took it.
+    let field = QualifiedName::try_new(crate::rich_content::RICH_MERGE_FIELD_FORMAT)?;
+    let v6_field = v6.definition().inline_formats.get(&field).ok_or("merge field")?;
+    assert!(v6_field.revision.get() == 1 && v6_field.property_contract.is_some());
+    assert!(lookalike.inline_formats.insert(field, v6_field.clone()).is_none());
     assert_eq!(lookalike.inline_formats, v6.definition().inline_formats);
     lookalike.rich_content_contract = Some(6);
     assert_eq!(fingerprint(&lookalike), v6.fingerprint());

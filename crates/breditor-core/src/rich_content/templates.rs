@@ -287,7 +287,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn field_and_slot_laws() {
+    fn field_and_slot_laws() -> Result<(), RichTemplateError> {
         for good in ["a", "_x", "first_name", "customer.address-1", &"a".repeat(64)] {
             assert!(is_valid_field_name(good), "{good}");
         }
@@ -300,13 +300,13 @@ mod tests {
         assert!(is_valid_field_value(""));
         assert!(!is_valid_field_value("a\nb"));
         assert!(!is_valid_field_value(&"a".repeat(1025)));
-        let field = RichMergeField::try_new("first_name", "First name", Some("friend"))
-            .unwrap_or_else(|error| panic!("{error}"));
+        let field = RichMergeField::try_new("first_name", "First name", Some("friend"))?;
         assert_eq!(RichMergeField::from_format(&field.format()), Ok(field.clone()));
         assert_eq!(unit_text(&field.format()).as_deref(), Some("First name"));
         assert_eq!(
             RichMergeField::try_new("x", "X", Some("a\u{2028}")),
             Err(RichTemplateError::Default)
         );
+        Ok(())
     }
 }

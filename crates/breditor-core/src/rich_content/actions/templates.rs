@@ -87,13 +87,13 @@ impl WrapTemplateSlot {
             return Err(RichTemplateError::Duplicate.into());
         }
         let siblings = FlowSiblings::capture(document, first, last)?;
-        let wrapped = &siblings.children[siblings.first..=siblings.last];
-        if inside_slot(document, first) || wrapped.iter().any(holds_slot) {
+        let content = &siblings.children[siblings.first..=siblings.last];
+        if inside_slot(document, first) || content.iter().any(holds_slot) {
             return Err(RichTemplateError::Target.into());
         }
         let mut values = vec![("block-id", PropertyValue::from_string(wrapper.as_str()))];
         values.extend(properties.into_iter().filter_map(|(local, value)| Some((local, value?))));
-        let node = element("template-slot", values, wrapped.to_vec())?;
+        let node = element("template-slot", values, content.to_vec())?;
         Ok(Self { patch: siblings.splice(document, vec![node])? })
     }
     pub(super) fn from_inverse(patch: FlowPatch) -> Self {

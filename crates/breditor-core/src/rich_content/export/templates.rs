@@ -84,7 +84,9 @@ pub(crate) fn field_units(nodes: &[Node]) -> Vec<FieldUnit> {
             out.push(FieldUnit::Nodes(vec![node]));
         }
     }
-    let literal = |node: &Node| node.as_run().and_then(|run| run.literal(MERGE_FIELD_FORMAT));
+    fn literal(node: &Node) -> Option<&Literal> {
+        node.as_run().and_then(|run| run.literal(MERGE_FIELD_FORMAT))
+    }
     let mut out = Vec::new();
     let mut index = 0;
     while let Some(node) = nodes.get(index) {
