@@ -1,5 +1,5 @@
 // Exact immutable production files from the retained clean installed consumer, not workspace modules.
-import {randomBytes} from "node:crypto";
+import {createHash,randomBytes} from "node:crypto";
 import {createServer} from "node:http";
 import {existsSync,readFileSync,readdirSync,realpathSync} from "node:fs";
 import {resolve} from "node:path";
@@ -31,6 +31,12 @@ export function readEditorBrowserResources(consumer){
 }
 
 export function createEditorBrowserServer(consumer,{resources=readEditorBrowserResources(consumer),handle}={}){
+ // Generation memory tests bind the browser request to the installed runtime without retaining a
+ // second full Wasm copy in the browser inspector cache.
+ const runtimeTags=new Map();
+ for(const [path,[type,bytes]] of resources){
+  if(type===mime.wasm)runtimeTags.set(path,`"sha256-${createHash("sha256").update(bytes).digest("hex")}"`);
+ }
  return createServer((request,response)=>{
   if(handle?.(request,response))return;
   const path=request.url?.split("?")[0];
@@ -42,6 +48,8 @@ export function createEditorBrowserServer(consumer,{resources=readEditorBrowserR
   }
   const [type,bytes]=resource;
   const headers={"Content-Type":type,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
+  const tag=runtimeTags.get(path);
+  if(tag)headers.ETag=tag;
   let body=bytes;
   if(strictPages.has(path)){
    const nonce=randomBytes(18).toString("base64");

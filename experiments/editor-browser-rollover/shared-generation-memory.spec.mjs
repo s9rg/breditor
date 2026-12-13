@@ -61,7 +61,8 @@ test("measure installed shared editor memory across repeated native journal gene
     expect(navigation?.ok(),"Installed rollover fixture must be available").toBe(true);
    }),
   ]);
-  expect(hash(await response.body())).toBe(sharedWasm);
+  // The loopback fixture hashes the immutable bytes it sends. DevTools can evict large response bodies.
+  expect(await response.headerValue("etag")).toBe(`"sha256-${sharedWasm}"`);
   const terminal=page.locator("#result");
   await expect(terminal).toContainText('"passed"',{timeout:testInfo.timeout-30_000});
   result=JSON.parse(await terminal.textContent());

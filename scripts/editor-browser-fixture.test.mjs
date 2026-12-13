@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
+import {createHash} from "node:crypto";
 import {once} from "node:events";
 import {mkdtemp,mkdir,rm,symlink,writeFile} from "node:fs/promises";
 import {request} from "node:http";
@@ -54,6 +55,7 @@ test("the installed browser fixture serves unchanged bytes with an exact length"
  assertFixedLength(await get("/?history=typing"),index,"text/html; charset=utf-8");
  const runtime=await get("/assets/editor.wasm");
  assertFixedLength(runtime,wasm,"application/wasm");
+ assert.equal(runtime.headers.etag,`"sha256-${createHash("sha256").update(runtime.body).digest("hex")}"`);
  assert.equal(runtime.headers["content-security-policy"],undefined);
  for(const [path,method] of [["/missing.js","GET"],["/ignored.txt","GET"],["/assets/editor.wasm","POST"]]){
   const refusal=await get(path,method);
