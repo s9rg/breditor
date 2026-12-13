@@ -33,6 +33,7 @@ app.open=async(key,{principal,create=true,mount,persist,connectNow=true,onState,
  let session,inlineCatalog;
  try{
   session=await SharedPersistentSession.open({database:"relay-app-causal-journals",room:identity.room,writer:identity.writer,
+   richLanguage:app.standardV6Configuration?6:1,
    create:()=>{
     if(!registration)throw Error("Missing exact journal; refusing a fresh history");
     return p.join_frame(identity.room,identity.writer,registration.frame);
