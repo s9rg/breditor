@@ -12,6 +12,7 @@ pub(super) struct GeneralInput<'a> {
     pub target: &'a super::selection::Selection,
     pub typing: Option<super::typing_history::Request>,
     pub pending: Option<FormatSet>,
+    pub notes: Option<super::actions::PasteCarriedNotes>,
 }
 impl RichReplica {
     /// Read native general text replacement requirements under the exact current observation.
@@ -61,7 +62,7 @@ impl RichReplica {
             observation,
             inserted,
             empty,
-            GeneralInput { target: &target, typing, pending: None },
+            GeneralInput { target: &target, typing, pending: None, notes: None },
         )
     }
     pub(super) fn replace_general_range_input(
@@ -126,6 +127,7 @@ impl RichReplica {
                     range: request,
                     empty: empty.iter().map(|id| id.as_str().into()).collect(),
                 },
+                input.notes,
                 selection,
                 pending,
                 preview.state().document(),

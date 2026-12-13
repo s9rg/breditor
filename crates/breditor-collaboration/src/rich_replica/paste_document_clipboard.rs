@@ -1,9 +1,10 @@
 //! One guarded structured document paste retains actual before-UI and native selective history.
 use super::{
     Command, PendingFormatsUpdate, RichReplica, SelectionUpdate, SharedObservation,
-    actions::PasteDocumentClipboardV1,
+    actions::PasteDocumentClipboardV1, carried_notes::paste_commands,
 };
 use crate::{Error, register::Stamp};
+use breditor_core::codec::RichClipboardJsonCodec;
 use serde::Deserialize;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -32,8 +33,23 @@ impl RichReplica {
             return Err(Error::Limit("document clipboard request bytes"));
         }
         let r: Record = serde_json::from_str(input)?;
-        let action =
-            PasteDocumentClipboardV1 { clipboard_json: r.clipboard_json, prefix: r.prefix };
+        let mut clipboard_json = r.clipboard_json;
+        let mut notes = None;
+        if self.protocol.notes() {
+            let codec = RichClipboardJsonCodec::new(super::paragraphs::context(&self.codec));
+            let clipboard = codec
+                .decode(&clipboard_json)
+                .map_err(|_| Error::Contract("document clipboard admission"))?;
+            let (body, carried) =
+                self.split_clipboard_notes(&clipboard, &mut self.internal_note_namespace()?)?;
+            if body.document().document() != clipboard.document().document() {
+                clipboard_json = codec
+                    .encode(&body)
+                    .map_err(|_| Error::Contract("document clipboard note payload"))?;
+            }
+            notes = carried;
+        }
+        let action = PasteDocumentClipboardV1 { clipboard_json, prefix: r.prefix };
         let plan = action.plan(&self.codec, &self.document, Stamp::next(&self.doc)?)?;
         let point = super::atom_edit::selection(
             &breditor_core::rich_content::RichSelectionKind::TextRange {
@@ -42,7 +58,7 @@ impl RichReplica {
             },
         )?;
         self.apply_with_state_inner(
-            vec![Command::PasteDocumentClipboardV1(action)],
+            paste_commands(Command::PasteDocumentClipboardV1(action), notes),
             SelectionUpdate::Set(Some(point)),
             PendingFormatsUpdate::Set(None),
             None,

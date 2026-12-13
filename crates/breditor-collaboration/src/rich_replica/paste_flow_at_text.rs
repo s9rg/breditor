@@ -2,6 +2,7 @@
 use super::{
     Command, PendingFormatsUpdate, RichReplica, SelectionUpdate, SharedObservation,
     actions::PasteFlowAtText,
+    carried_notes::paste_commands,
     selection::{Selection, TextPoint},
 };
 use crate::{Error, anchor::Affinity};
@@ -26,15 +27,19 @@ impl RichReplica {
         let fragment = RichClipboardJsonCodec::new(super::paragraphs::context(&self.codec))
             .decode(input)
             .map_err(|_| Error::Contract("shared clipboard decoding"))?;
+        let (fragment, carried) = self.split_clipboard_notes(&fragment, allocator)?;
         let nodes = self.fresh_clipboard_nodes(&fragment, allocator)?;
         let next = TextPoint { block: right.into(), offset: 0, affinity: Affinity::After };
         self.apply_with_state(
-            vec![Command::PasteFlowAtText(PasteFlowAtText {
-                anchor,
-                focus,
-                right: right.into(),
-                nodes,
-            })],
+            paste_commands(
+                Command::PasteFlowAtText(PasteFlowAtText {
+                    anchor,
+                    focus,
+                    right: right.into(),
+                    nodes,
+                }),
+                carried,
+            ),
             SelectionUpdate::Set(Some(Selection::TextRange { anchor: next.clone(), focus: next })),
             PendingFormatsUpdate::Set(None),
         )

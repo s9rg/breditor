@@ -2,7 +2,7 @@
 //! a gap lowers to one original paragraph insertion.
 use super::{
     Command, PendingFormatsUpdate, RichReplica, SelectionUpdate, SharedObservation,
-    actions::InsertBlocks,
+    actions::{InsertBlocks, PasteCarriedNotes},
     selection::{Selection, TextPoint},
     typing_history::{Kind, Request, separator},
 };
@@ -95,6 +95,7 @@ impl RichReplica {
         &mut self,
         paragraph: &str,
         runs: &[serde_json::Value],
+        notes: Option<PasteCarriedNotes>,
     ) -> Result<bool, Error> {
         let units = runs
             .iter()
@@ -102,7 +103,8 @@ impl RichReplica {
             .sum::<usize>();
         let node = serde_json::json!({"kind":"element","type":"breditor/paragraph","entityId":null,
             "properties":{"breditor/block-id":paragraph},"children":runs});
-        let (commands, selection, _) = self.plan_gap_nodes(&[paragraph], vec![node], units)?;
+        let (mut commands, selection, _) = self.plan_gap_nodes(&[paragraph], vec![node], units)?;
+        commands.extend(notes.map(Command::PasteCarriedNotes));
         self.apply_with_state(commands, selection, PendingFormatsUpdate::Set(None))
     }
 

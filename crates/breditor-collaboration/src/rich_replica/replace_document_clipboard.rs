@@ -1,5 +1,5 @@
-//! Whole-document clipboard replacement for every selection family, lowered only to the original
-//! flow paste and block deletion commands so no journal, checkpoint or command family is widened.
+//! Whole-document clipboard replacement for every selection family. Flow and deletion use the
+//! original commands. A V6 paste can append a carried-note command to the same history group.
 use super::{
     Command, PendingFormatsUpdate, RichReplica, SelectionUpdate, SharedObservation,
     actions::{DeleteBlock, PasteBlocks},
@@ -61,10 +61,12 @@ impl RichReplica {
         );
         let mut ids = RichClipboardNamespace::with_stamp(&r.prefix, clock)
             .map_err(|_| Error::Contract("document replacement namespace"))?;
+        let (clipboard, carried) = self.split_clipboard_notes(&clipboard, &mut ids)?;
         let plan =
             RichDocumentClipboardPlan::capture(&context, &self.document, &clipboard, &mut ids)
                 .map_err(|_| Error::Contract("document clipboard native plan"))?;
-        let nodes = root_children(&self.codec.encode(plan.document().document()))?;
+        let mut nodes = root_children(&self.codec.encode(plan.document().document()))?;
+        nodes.retain(|node| node["type"] != "breditor/notes");
         let old = root_children(&self.codec.encode(self.document.document()))?;
         let removed = old
             .iter()
@@ -76,7 +78,7 @@ impl RichReplica {
             })
             .collect::<Result<Vec<_>, Error>>()?;
         let chunks = nodes.chunks(MAX_PASTED_BLOCKS);
-        if chunks.len() + removed.len() > MAX_STEPS {
+        if chunks.len() + removed.len() + usize::from(carried.is_some()) > MAX_STEPS {
             return Err(Error::Limit("document replacement steps"));
         }
         let before = removed.first().cloned();
@@ -91,6 +93,7 @@ impl RichReplica {
             .collect();
         commands
             .extend(removed.into_iter().map(|block| Command::DeleteBlock(DeleteBlock { block })));
+        commands.extend(carried.map(Command::PasteCarriedNotes));
         let point = super::atom_edit::selection(
             &breditor_core::rich_content::RichSelectionKind::TextRange {
                 anchor: plan.insertion_end().clone(),

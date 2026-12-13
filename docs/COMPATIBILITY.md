@@ -179,6 +179,15 @@ boards, provision a reader with the whiteboard capability before enabling
 board authoring. Keep the earlier checkpoint if an older runtime must reopen
 the room.
 
+Shared V6 clipboard paste with carried notes records the note births in the
+same local history group as the pasted text or blocks. Earlier readers refuse
+the new carried-note command or entry field. Existing entries without carried
+notes retain their original representation. In the mixed-runtime check with
+`a4d5a4213`, both V6 writers exchanged frames, retained selective Undo and Redo,
+and reopened their own journals byte-for-byte. Save the writer's checkpoint
+from before the upgrade if that writer may need to reopen in the earlier
+runtime.
+
 [Shared journal upgrade and rollback](../crates/breditor-collaboration/tests/shared_journal_upgrade_rollback.rs)
 pins behavior across the V3 to V4 boundary. It is the native counterpart of the
 installed historical layout reader:

@@ -1,7 +1,7 @@
 //! Dedicated semantic-entry publication and replay; original command execution is unchanged.
 use super::{
     PendingFormatsUpdate, RichReplica, SelectionUpdate,
-    actions::ReplaceGeneralTextRangeV1,
+    actions::{PasteCarriedNotes, ReplaceGeneralTextRangeV1},
     history_metadata::Recipe,
     session::{Entry, effects},
 };
@@ -12,6 +12,7 @@ impl RichReplica {
     pub(super) fn apply_general_range_with_state(
         &mut self,
         action: ReplaceGeneralTextRangeV1,
+        notes: Option<PasteCarriedNotes>,
         selection_update: SelectionUpdate,
         pending_update: PendingFormatsUpdate,
         expected: &RichDocument,
@@ -28,15 +29,19 @@ impl RichReplica {
             super::actions::Lowering::of(&[], super::placement::lifting_active(&candidate.doc)?);
         let before = candidate.doc.oplog_vv();
         let before_ui = candidate.journal.ui.clone();
-        let history_key =
-            candidate.execute_general_range(&action, &selection_update, &pending_update, false)?;
-        if candidate.document.document() != expected.document() {
-            return Err(Error::Contract("general semantic lowering differs from native preview"));
-        }
+        let history_key = candidate.execute_general_range(
+            &action,
+            notes.as_ref(),
+            &selection_update,
+            &pending_update,
+            Some(expected),
+            false,
+        )?;
         let expected = effects(&candidate.doc, &before)?;
         let after_ui = candidate.journal.ui.clone();
         candidate.journal.record(Entry::GeneralRangeV1 {
             action,
+            notes,
             selection_update,
             pending_update,
             before_ui,
@@ -54,8 +59,10 @@ impl RichReplica {
     pub(super) fn execute_general_range(
         &mut self,
         action: &ReplaceGeneralTextRangeV1,
+        notes: Option<&PasteCarriedNotes>,
         selection: &SelectionUpdate,
         pending: &PendingFormatsUpdate,
+        expected: Option<&RichDocument>,
         keep_open: bool,
     ) -> Result<String, Error> {
         if !self.general_ranges_enabled() {
@@ -70,6 +77,9 @@ impl RichReplica {
         let before_preparation = self.doc.state_frontiers();
         self.undo.pause();
         action.prepare(&self.doc, &plan)?;
+        if let Some(notes) = notes {
+            notes.prepare(&self.doc)?;
+        }
         self.doc.commit();
         self.undo.resume();
         if self.reviewed_history.is_some() {
@@ -92,6 +102,14 @@ impl RichReplica {
         action.apply(&self.doc, &self.codec, &self.document, stamp, &plan)?;
         self.doc.commit();
         self.refresh_document()?;
+        if expected.is_some_and(|expected| self.document.document() != expected.document()) {
+            return Err(Error::Contract("general semantic lowering differs from native preview"));
+        }
+        if let Some(notes) = notes {
+            notes.apply(&self.doc, &self.codec, &self.document, Stamp::next(&self.doc)?)?;
+            self.doc.commit();
+            self.refresh_document()?;
+        }
         if !keep_open {
             self.undo.group_end();
         }
