@@ -165,6 +165,15 @@ journal entries that unwrap, or that were planned against lifted blocks, add a
 readers refuse such journals.
 See [concurrent unwrap compatibility](BLOCK_CONTRACTS.md#concurrent-unwrap-compatibility).
 
+The [shared V6 table journal before inheritance](../crates/breditor-collaboration/tests/fixtures/shared-v6-axis-before-inheritance/README.md)
+reopens byte-for-byte with its original cell values and Undo and Redo history.
+An insertion with inherited presentation records lowering revision 2 in the
+writer's local journal. Older runtimes explicitly refuse journals that contain
+that revision. The previous and current Wasm builds exchange ordinary room
+frames containing inherited presentation, preserve the other writer's text
+through Undo and Redo, and each reopen their own journal exactly. Keep the
+pre-upgrade journal if the same writer needs to return to the older runtime.
+
 [Shared journal upgrade and rollback](../crates/breditor-collaboration/tests/shared_journal_upgrade_rollback.rs)
 pins behavior across the V3 to V4 boundary. It is the native counterpart of the
 installed historical layout reader:

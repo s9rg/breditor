@@ -212,7 +212,10 @@ or a typed character inserts a plain paragraph at the end of the document
 character, with the caret at its end. A quote or other container holding only
 hidden tables inside a document that still has text is not recovered this way;
 its outer text stays reachable. Browser spec:
-`experiments/rich-browser/atom-hidden-only.spec.mjs`.
+`experiments/rich-browser/atom-hidden-only.spec.mjs`. The shared browser spec
+`experiments/shared-browser/atom-edit-inside-shared.spec.mjs` hides the final
+table through another writer and checks all three recovery inputs, caret
+placement, convergence and the recovering writer's single Undo step.
 
 One original `InsertBlocks` recipe owns the insertion. Code/prose typing before
 navigation, paragraph creation and later typing have separate natural history

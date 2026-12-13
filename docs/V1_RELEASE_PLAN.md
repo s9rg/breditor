@@ -17,7 +17,7 @@ Release `0.3.0-alpha.22` is an alpha. The target is feature parity with
 Tiptap 3.35 and CKEditor 5 v49.1 (see [catalog baseline](V1_CATALOG_BASELINE.md)).
 The December 13 audit records the current feature counts and gates.
 
-- **Features:** 57 capability groups. 44 are implemented, 13 are partial and
+- **Features:** 57 capability groups. 45 are implemented, 12 are partial and
   none are missing. The groups are unequal in size, so this is not a
   completion percentage. 241 catalog acceptance cases are defined, and every
   Tiptap (93) and CKEditor 5 (160) catalog entry maps to at least one case.
