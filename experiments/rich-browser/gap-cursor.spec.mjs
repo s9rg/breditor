@@ -123,7 +123,7 @@ test("Chromium IME through the DevTools protocol composes at a gap in the provis
 
 test("read-only: arrows still stop at gaps but typing, Enter and paste change nothing",async({page})=>{
  await mountAt(page,["rule:x","break:y"],node("x"));
- await page.evaluate(()=>window.atoms.editor.setReadOnly(true));await settle(page);
+ await page.evaluate(()=>{window.atoms.editor.setReadOnly(true);window.atoms.editor.focus();});await settle(page);
  const original=await doc(page);
  expect(await press(page,["ArrowDown"])).toEqual(["gap:y"]);
  await page.keyboard.type("x");await page.keyboard.press("Enter");await settle(page);
