@@ -3,6 +3,7 @@ use super::{
     ClipboardNamespace, Command, PendingFormatsUpdate, RichReplica, SelectionUpdate,
     SharedObservation,
     actions::{PasteGeneralFlowAtTextV1, ReplaceGeneralTextRangeV1},
+    carried_notes::paste_commands,
     selection::{Selection, TextPoint},
 };
 use crate::{Error, anchor::Affinity};
@@ -39,15 +40,19 @@ impl RichReplica {
             .decode(&r.clipboard_json)
             .map_err(|_| Error::Contract("general flow clipboard admission"))?;
         let deletion = self.plan_clipboard_flow_deletion(&r.selection, &r.prefix)?;
-        let nodes =
-            self.fresh_clipboard_nodes(&clip, &mut ClipboardNamespace::try_new(&r.prefix)?)?;
+        let mut allocator = ClipboardNamespace::try_new(&r.prefix)?;
+        let (clip, carried) = self.split_clipboard_notes(&clip, &mut allocator)?;
+        let nodes = self.fresh_clipboard_nodes(&clip, &mut allocator)?;
         let point = TextPoint { block: r.right.clone(), offset: 0, affinity: Affinity::After };
         self.apply_with_state(
-            vec![Command::PasteGeneralFlowAtTextV1(PasteGeneralFlowAtTextV1 {
-                deletion,
-                right: r.right,
-                nodes,
-            })],
+            paste_commands(
+                Command::PasteGeneralFlowAtTextV1(PasteGeneralFlowAtTextV1 {
+                    deletion,
+                    right: r.right,
+                    nodes,
+                }),
+                carried,
+            ),
             SelectionUpdate::Set(Some(Selection::TextRange {
                 anchor: point.clone(),
                 focus: point,

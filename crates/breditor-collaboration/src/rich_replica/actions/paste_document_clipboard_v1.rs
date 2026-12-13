@@ -53,7 +53,11 @@ impl PasteDocumentClipboardV1 {
                 .encode(plan.document().document())
                 .map_err(|_| Error::Contract("document paste export"))?,
         )?;
-        raw["root"]["children"].as_array().cloned().ok_or(Error::Contract("document paste root"))
+        let children =
+            raw["root"]["children"].as_array().ok_or(Error::Contract("document paste root"))?;
+        // Replacing root flow retains the document's trailing notes. Their existing native
+        // births are already visible and must not be prepared as fresh pasted blocks.
+        Ok(children.iter().filter(|node| node["type"] != "breditor/notes").cloned().collect())
     }
     fn removed(codec: &DocumentJsonCodecV2, document: &RichDocument) -> Result<Vec<String>, Error> {
         let raw: Value = serde_json::from_str(

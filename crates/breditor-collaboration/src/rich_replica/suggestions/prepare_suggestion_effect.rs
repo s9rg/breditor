@@ -124,6 +124,7 @@ impl RichReplica {
                 .map_err(|_| Error::Contract("suggestion effect document admission"))?;
                 candidate.apply_general_range_with_state(
                     action.clone(),
+                    None,
                     selection,
                     pending,
                     &expected,

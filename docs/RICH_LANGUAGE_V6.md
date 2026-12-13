@@ -1383,8 +1383,15 @@ footnote extension stays as it is for V4/V5 profiles.
     in a trailing container of the clipboard record. Local paste renames a
     carried id the target already uses to `<id>-<n>` (the first free `n` from
     2) in the note and every pasted reference, gives the bodies fresh
-    identities, and adds them in the paste's own Undo step. Shared paste does
-    not carry notes yet; its references to absent notes are dangling.
+    identities, and adds them in the paste's own Undo step. Shared paste gives
+    each carried note a fresh writer-specific identity and updates its copied
+    references. Concurrent pastes of the same clipboard keep separate bodies.
+    Inline, grid, flow, gap and whole-document paste publish the referenced
+    bodies in the same Undo step as the content. Whole-document replacement
+    keeps the destination's existing notes. Restricted editing protects note
+    bodies, so pasted references whose bodies cannot be added stay dangling.
+    Earlier profiles reject the V6 structured payload without changing the
+    destination.
   - The static renderer writes the export's anchors (`fn-note-N`,
     `fn-endnote-N`, `fnref-…-N[-k]`) and lists unreferenced notes apart, as
     the live editor does; its chrome is relabelled with `noteLabels`.
