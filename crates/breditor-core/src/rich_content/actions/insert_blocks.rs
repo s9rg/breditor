@@ -30,16 +30,19 @@ impl InsertBlocks {
             .as_element()
             .ok_or(RichActionError::FlowParent)?;
         let mut children = parent.children().to_vec();
-        let insertion = position.before().map_or(Ok(children.len()), |id| {
-            children
-                .iter()
-                .position(|node| {
-                    node.as_element().and_then(|node| {
-                        crate::rich_content::ast_properties::string(node, "block-id").ok()
-                    }) == Some(id.as_str())
-                })
-                .ok_or(RichActionError::MissingTarget)
-        })?;
+        let insertion = position.before().map_or_else(
+            || Ok(super::flow_patch::append_index(position.parent(), &children)),
+            |id| {
+                children
+                    .iter()
+                    .position(|node| {
+                        node.as_element().and_then(|node| {
+                            crate::rich_content::ast_properties::string(node, "block-id").ok()
+                        }) == Some(id.as_str())
+                    })
+                    .ok_or(RichActionError::MissingTarget)
+            },
+        )?;
         children.splice(insertion..insertion, blocks.into_iter().map(RichBlockDraft::into_node));
         Ok(Self { patch: FlowPatch::rewrite_children(document, position.parent(), children)? })
     }

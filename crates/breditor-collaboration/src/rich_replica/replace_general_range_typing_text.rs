@@ -82,6 +82,7 @@ impl RichReplica {
                     isolated: separator(text),
                 }),
                 pending: Some(plan.formats().clone()),
+                notes: None,
             },
         )
     }

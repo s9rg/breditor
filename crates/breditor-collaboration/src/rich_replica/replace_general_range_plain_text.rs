@@ -46,7 +46,12 @@ impl RichReplica {
             observation,
             plan.inserted(),
             empty,
-            GeneralInput { target, typing: None, pending: Some(plan.formats().clone()) },
+            GeneralInput {
+                target,
+                typing: None,
+                pending: Some(plan.formats().clone()),
+                notes: None,
+            },
         )
     }
 }

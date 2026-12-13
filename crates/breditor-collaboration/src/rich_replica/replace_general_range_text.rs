@@ -50,7 +50,7 @@ impl RichReplica {
             observation,
             inserted,
             empty,
-            GeneralInput { target, typing: None, pending: None },
+            GeneralInput { target, typing: None, pending: None, notes: None },
         )
     }
 }

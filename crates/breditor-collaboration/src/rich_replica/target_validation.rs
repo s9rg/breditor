@@ -48,6 +48,25 @@ pub(super) fn validate(owner: &RichReplica, commands: &[Command]) -> Result<(), 
 }
 #[allow(clippy::too_many_lines)] // One arm per command kind keeps target validation auditable.
 pub(super) fn validate_context(owner: &Context<'_>, commands: &[Command]) -> Result<(), Error> {
+    // Gap paste proves the selected position before lowering to the recorded insertion.
+    let paste_with_notes = matches!(
+        commands,
+        [
+            Command::ReplaceTextRange(_)
+                | Command::InsertBlocks(_)
+                | Command::PasteBlocks(_)
+                | Command::PasteTableCells(_)
+                | Command::PasteFlowAtText(_)
+                | Command::PasteGeneralFlowAtTextV1(_)
+                | Command::PasteDocumentClipboardV1(_),
+            Command::PasteCarriedNotes(_)
+        ]
+    );
+    let replacement_with_notes =
+        matches!(commands, [Command::PasteBlocks(_), .., Command::PasteCarriedNotes(_)])
+            && commands[..commands.len() - 1].iter().all(|command| {
+                matches!(command, Command::PasteBlocks(_) | Command::DeleteBlock(_))
+            });
     let formats = RichFormatsJsonCodec::new(EditorContext::new(
         owner.codec.schema().clone(),
         owner.codec.limits().clone(),
@@ -62,7 +81,7 @@ pub(super) fn validate_context(owner: &Context<'_>, commands: &[Command]) -> Res
                 | Command::ChangeDocumentLayoutV1(_)
         ) && (!owner.document_selection_enabled()
             || !owner.document_selected()
-            || commands.len() != 1)
+            || (commands.len() != 1 && !paste_with_notes))
         {
             return Err(Error::Contract(
                 "document replacement requires explicit scope/family and sole command",
@@ -73,7 +92,7 @@ pub(super) fn validate_context(owner: &Context<'_>, commands: &[Command]) -> Res
             Command::PasteGeneralFlowAtTextV1(_)
                 | Command::InsertGeneralParagraphV1(_)
                 | Command::ReplaceMaskedGeneralTextRangeV1(_)
-        ) && (!owner.general_ranges_enabled() || commands.len() != 1)
+        ) && (!owner.general_ranges_enabled() || (commands.len() != 1 && !paste_with_notes))
         {
             return Err(Error::Contract(
                 "general compound requires its explicit history family and sole command",
@@ -99,6 +118,12 @@ pub(super) fn validate_context(owner: &Context<'_>, commands: &[Command]) -> Res
         }
         if command.requires_structural_v2() && !owner.protocol.structural() {
             return Err(Error::Contract("shared structural V2 command requires model 12"));
+        }
+        if matches!(command, Command::PasteCarriedNotes(_)) {
+            if !(paste_with_notes || replacement_with_notes) || !owner.protocol.notes() {
+                return Err(Error::Contract("carried notes require a shared V6 paste group"));
+            }
+            continue;
         }
         if super::planning::handles(command) {
             super::planning::validate(

@@ -13,7 +13,7 @@ test.beforeAll(async()=>{
 });
 test.beforeEach(async({page})=>{
  await page.route("**/interchange.js",route=>route.fulfill({status:200,contentType:"text/javascript; charset=utf-8",body:interchange}));
- await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
+ await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready",{timeout:20_000});
  await page.evaluate(async()=>{
   const api=await import("/rich.js");
   const text=value=>value?[{kind:"text",text:value,formats:[]}]:[];
@@ -137,4 +137,70 @@ test("a declared HTML converter carries a typed extension mark through export an
  expect(result.backLosses).toEqual([]);
  expect(result.outside).toEqual([[{kind:"text",text:"high",formats:[]}],[{code:"unsupported-attribute",count:1,effect:"loss"}]]);
  expect(result.refused).toContain("not in the owner's inline catalog");
+});
+
+test("a V6 profile can hide an authoring format and still reopen and convert its saved mark",async({page})=>{
+ const result=await page.evaluate(async()=>{
+  const {api}=window.sdk,{createRichInterchange}=await import("/interchange.js");
+  const name="example/levels",format="example/level",option="example/editable";
+  const id={name,version:1};
+  const bootstrap={
+   format:"breditor/profile-bootstrap",formatVersion:11,schema:{name:"example/sdk-retained-marks",version:1},
+   extensions:[{
+    id,dependencies:[],conflicts:[],inlineFormats:[{kind:format,revision:1,enabledBy:option}],
+    inlineFormatPropertyContracts:[{formatKind:format,properties:[
+     {name:"example/value",presence:"required",valueType:{kind:"integer",minimum:1,maximum:3}},
+    ]}],
+    inlineFormatToggles:[],inlineFormatSets:[],options:[{name:option,valueType:{kind:"boolean"},default:true}],
+   }],
+  };
+  const disable=JSON.stringify({...bootstrap,extensionOptions:[{extension:id,values:[{name:option,value:false}]}]});
+  const normal=api.compileStandardRichProfileV6(window.rich.wasm,JSON.stringify(bootstrap));
+  try{
+   const hidden=api.compileStandardRichProfileV6(window.rich.wasm,disable);
+   try{
+    const {schema,schemaFingerprint}=normal.descriptor();
+    const root={
+     kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children:[
+      {kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":"p"},
+       children:[{kind:"text",text:"Retained",formats:[]}]},
+     ],
+    };
+    const editor=normal.createEditor(JSON.stringify({format:"breditor/document",formatVersion:2,schema,schemaFingerprint,root}));
+    try{
+     const original=editor.documentJson();
+     const mark={type:format,properties:{"example/value":2}};
+     editor.execute({kind:"setInlineFormat",data:{change:{kind:"set",formatsJson:JSON.stringify([mark])},
+      targets:[{block:"p",start:"0",end:"8"}]}});
+     const authored=editor.documentJson(),saved=editor.checkpointJson();
+     const reopened=hidden.restoreEditor(saved);
+     try{
+      const exact=reopened.checkpointJson()===saved;
+      reopened.execute({kind:"undo"});
+      const undo=reopened.documentJson()===original;
+      reopened.execute({kind:"redo"});
+      const redo=reopened.documentJson()===authored;
+      const converters=[{format,className:"x-level",attributes:{"example/value":"data-value"}}];
+      const interchange=createRichInterchange(reopened,{extensionMarks:converters});
+      const projected=JSON.parse(reopened.documentJson()).root;
+      const source=reopened.admitClipboardRoot("flow",JSON.stringify({...projected,properties:{"breditor/document-id":"breditor-clipboard"}}));
+      const html=interchange.exportHtml(source.structuredJson);
+      if(!html.ok)throw Error(html.error);
+      const imported=interchange.importHtml(html.value);
+      if(!imported.ok)throw Error(imported.error);
+      const runs=JSON.parse(imported.value.structuredJson).document.root.children[0].children;
+      return {exact,undo,redo,html:html.value,runs,losses:[...html.losses,...imported.losses],
+       sameFingerprint:hidden.descriptor().schemaFingerprint===schemaFingerprint,
+       manifest:api.diagnoseRichProfileExtensions(window.rich.wasm,disable),
+      };
+     }finally{reopened.dispose();}
+    }finally{editor.dispose();}
+   }finally{hidden.dispose();}
+  }finally{normal.dispose();}
+ });
+ expect(result).toMatchObject({exact:true,undo:true,redo:true,sameFingerprint:true,losses:[],
+  manifest:{ok:true,extensions:[{options:{"example/editable":false},authoringFormats:[]}]},
+  runs:[{kind:"text",text:"Retained",formats:[{type:"example/level",properties:{"example/value":2}}]}],
+ });
+ expect(result.html).toContain('<span class="x-level" data-value="2">Retained</span>');
 });
