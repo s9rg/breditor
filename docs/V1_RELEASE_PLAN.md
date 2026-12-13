@@ -115,6 +115,20 @@ Owner decisions 2026-12-08:
   Native-speaker review is planned after V1; wording problems are fixed as
   ordinary string edits.
 
+Owner decision 2026-12-12:
+
+- **Real-device OS input check (release checklist item).** OS input on a
+  selected atom or at a gap is qualified in CI with simulated input in
+  Chromium, Firefox and WebKit on macOS: synthetic composition events,
+  `insertText` and `insertReplacementText`. Before tagging a release
+  candidate, a person repeats three things on physical setups and records the
+  result in the `final-rc` row:
+  - macOS dictation replacing a selected image and typing at a gap;
+  - a mobile soft keyboard (one iOS and one Android device) doing the same;
+  - Windows IME composition (Japanese or Chinese) doing the same.
+
+  A failure is triaged like any other release-candidate finding.
+
 ## How evidence is recorded
 
 During the alpha, a CI result is cited in the ledger as a GitHub Actions run

@@ -131,7 +131,7 @@ pub(crate) fn selection_json(
     selection: &RichSelection,
 ) -> Result<Value, Error> {
     let kind = match selection.kind() {
-        RichSelectionKind::Document => {
+        RichSelectionKind::Document | RichSelectionKind::Gap(_) => {
             return Err(Error::Contract("document scope is not an original selection fixture"));
         }
         RichSelectionKind::Node(block) => json!({"kind":"node","block":block.as_str()}),
@@ -143,7 +143,7 @@ pub(crate) fn selection_json(
         }
     };
     let resolved = match selection.resolve(document).map_err(contract)? {
-        ResolvedRichSelection::Document => {
+        ResolvedRichSelection::Document | ResolvedRichSelection::Gap { .. } => {
             return Err(Error::Contract("document scope is not an original selection fixture"));
         }
         ResolvedRichSelection::Node { path, .. } => json!({"path":path.to_vec()}),

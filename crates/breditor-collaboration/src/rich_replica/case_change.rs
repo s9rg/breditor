@@ -130,6 +130,7 @@ fn shared_selection(selection: &RichSelection) -> Result<Selection, Error> {
             anchor: CellTarget::from_core(anchor),
             focus: CellTarget::from_core(focus),
         },
+        RichSelectionKind::Gap(gap) => Selection::from_gap(gap),
         RichSelectionKind::Document => {
             return Err(Error::Contract("use explicit document selection family"));
         }

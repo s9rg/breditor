@@ -36,6 +36,13 @@ pub enum PasteTarget {
         /// Existing direct child, or append.
         before: Option<String>,
     },
+    /// Put an inline (text) clipboard at the selected gap as one fresh paragraph
+    /// keeping its formats, caret at its end (`docs/RICH_GAP_CURSOR.md`). A flow
+    /// clipboard at a gap uses `Flow` with the gap's position.
+    Gap {
+        /// Fresh paragraph block ID.
+        paragraph: String,
+    },
 }
 impl RichReplica {
     /// Copy the exact selected semantic content without changing content, UI, redo or observation.
@@ -86,6 +93,21 @@ impl RichReplica {
             .decode(input)
             .map_err(|_| Error::Contract("shared clipboard decoding"))?;
         match target {
+            PasteTarget::Gap { paragraph } => {
+                fragment
+                    .text_fragment(&context)
+                    .map_err(|_| Error::Contract("shared inline clipboard kind"))?;
+                let raw: Value = serde_json::from_str(
+                    &self
+                        .codec
+                        .encode(fragment.document().document())
+                        .map_err(|_| Error::Contract("clipboard text encoding"))?,
+                )?;
+                let runs = raw["root"]["children"][0]["children"]
+                    .as_array()
+                    .ok_or(Error::Contract("clipboard inline runs"))?;
+                self.paste_runs_at_gap(&paragraph, runs)
+            }
             PasteTarget::Text => {
                 fragment
                     .text_fragment(&context)

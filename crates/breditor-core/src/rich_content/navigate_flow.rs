@@ -64,7 +64,10 @@ pub fn navigate_flow(
             }
             focus.block()
         }
-        RichSelectionKind::Grid { .. } | RichSelectionKind::Document => {
+        // A gap moves through `navigate_flow_with_gaps`.
+        RichSelectionKind::Grid { .. }
+        | RichSelectionKind::Document
+        | RichSelectionKind::Gap(_) => {
             return Ok(FlowNavigationOutcome::NotApplicable);
         }
     };
@@ -81,7 +84,17 @@ pub fn navigate_flow(
         path = table;
     }
     let domain = domain(document, &path)?;
-    while path != domain {
+    ascend(document, path, &domain, movement)
+}
+
+/// Leave `path` sibling by sibling and ancestor by ancestor up to `domain`.
+fn ascend(
+    document: &RichDocument,
+    mut path: NodePath,
+    domain: &NodePath,
+    movement: FlowMove,
+) -> Result<FlowNavigationOutcome, RichSelectionError> {
+    while &path != domain {
         let parent = path.parent().ok_or(RichSelectionError::Invariant)?;
         let count = visible_children(element(document, &parent)?);
         let mut index = usize::try_from(path.last_index().ok_or(RichSelectionError::Invariant)?)
@@ -96,6 +109,34 @@ pub fn navigate_flow(
         path = parent;
     }
     Ok(FlowNavigationOutcome::Boundary(movement))
+}
+
+/// Continue the flow walk from a gap at child `index` of `parent`: the
+/// parent's own children on the side of travel first, then out of the parent.
+/// A cell gap never leaves its cell, as a cell caret never does.
+pub(super) fn walk_from_gap(
+    document: &RichDocument,
+    parent: &NodePath,
+    index: usize,
+    movement: FlowMove,
+) -> Result<FlowNavigationOutcome, RichSelectionError> {
+    let count = visible_children(element(document, parent)?);
+    let mut next = match movement {
+        FlowMove::Before => index.checked_sub(1),
+        FlowMove::After => (index < count).then_some(index),
+    };
+    while let Some(candidate) = next {
+        if let Some(selection) = edge_stop(document, &child(parent, candidate)?, movement)? {
+            return Ok(FlowNavigationOutcome::Moved(selection));
+        }
+        next = adjacent(candidate, count, movement);
+    }
+    let domain = if element(document, parent)?.kind().as_str() == "breditor/table-cell" {
+        parent.clone()
+    } else {
+        domain(document, parent)?
+    };
+    ascend(document, parent.clone(), &domain, movement)
 }
 
 fn domain(document: &RichDocument, path: &NodePath) -> Result<NodePath, RichSelectionError> {

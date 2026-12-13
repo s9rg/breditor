@@ -11,6 +11,13 @@ pub(super) fn execute(
 ) -> Result<RichLocalOutcome, BreditorError> {
     match tag {
         CommandTag::NavigateFlow => super::navigate_flow::execute(owner, observation, input),
+        CommandTag::NavigateFlowWithGaps => super::gap::navigate(owner, observation, input),
+        CommandTag::InsertTextAtGap => super::gap::insert_text(owner, observation, input),
+        CommandTag::PasteTextClipboardAtGap => super::gap::paste_text(owner, observation, input),
+        CommandTag::InsertTypingTextAtGap => {
+            super::gap::insert_typing_text(owner, observation, input)
+        }
+        CommandTag::SelectGapNeighbour => super::gap::select_neighbour(owner, observation, input),
         CommandTag::InsertParagraphAdjacent => {
             super::insert_paragraph_adjacent::execute(owner, observation, input)
         }
@@ -71,6 +78,7 @@ pub(super) fn execute(
         CommandTag::MoveBlock => super::move_block::execute(owner, observation, input),
         CommandTag::DropText => super::drop_text::execute(owner, observation, input),
         CommandTag::DropGeneralText => super::drop_general_text::execute(owner, observation, input),
+        CommandTag::DropTextAtGap => super::drop_text_at_gap::execute(owner, observation, input),
         CommandTag::MoveTableRow => super::move_table_row::execute(owner, observation, input),
         CommandTag::MoveTableColumn => super::move_table_column::execute(owner, observation, input),
         CommandTag::ResizeTableColumn => {

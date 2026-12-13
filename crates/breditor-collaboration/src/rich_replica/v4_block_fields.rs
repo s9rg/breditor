@@ -149,6 +149,11 @@ impl RichReplica {
                 }
                 Some(Selection::Node { block }) => blocks.contains(&block),
                 Some(Selection::Grid { anchor, .. }) => tables.contains(&anchor.table),
+                // A gap in the body itself or anywhere below it.
+                Some(Selection::Gap { parent, before }) => {
+                    parent.block().is_some_and(|b| b == block || blocks.contains(b))
+                        || before.as_ref().is_some_and(|b| blocks.contains(b))
+                }
                 None => false,
             };
             let summary = &section["children"][0];

@@ -1,3 +1,6 @@
+import {mountRichTypeAround,type RichTypeAround} from "./type_around.js";
+import {gapAnnouncement,isGapSelection,mountRichGapCursor,proposeGapAt,type RichGapCursorPainter} from "./gap_cursor.js";
+import {gapInputIntent,gapKeyPlan,gapPlainTextBlocks,type RichGapIntent} from "./gap_routing.js";
 import {createRichStyleElement} from "./style_element.js";
 import {isStructuralRichLanguage} from "./rich_language.js";
 // One DOM coordinator around the exclusive Rust owner. Rendering and callbacks cannot publish reentrantly.
@@ -20,7 +23,7 @@ import {richTablePresentationStyles} from "./table_presentation.js";
 import {richImageLayoutStylesFor} from "./image_layout.js";
 import {richImageReferenceStyles} from "./image_reference.js";
 import {richLayoutTableStyles} from "./layout_table.js";
-import {readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,isCurrentCaretTarget} from "./selection.js";
+import {readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,isCurrentCaretTarget,gapInputAttribute} from "./selection.js";
 import {documentSelectionStyles} from "./document_selection_presentation.js";
 import {requireDocumentBrowserCore} from "./document_core.js";
 import {isDocumentIntent,publishDocumentIntent,publishDocumentReplace,type DocumentIntent} from "./document_intent.js";
@@ -111,6 +114,18 @@ export interface RichEditorOptions<P extends RichSelectionPolicy="original"> ext
   */
  onImageFile?:(file:File,image:string,revision:string)=>void|Promise<void>;
  /**
+  * "Insert paragraph before/after" buttons on the selected or hovered atom (image, table, rule, page break, table of
+  * contents, HTML comment, embed, custom block), reachable by Tab while the atom is selected. Each runs
+  * `insertParagraphAdjacent`. Off by default here; `@breditor/editor` turns it on for structural rich languages.
+  */
+ typeAround?:boolean;
+ /**
+  * A gap cursor beside atoms (docs/RICH_GAP_CURSOR.md): arrows on an atom stop between it and a neighbouring atom or
+  * the flow's edge, a click there selects the gap, and typing or Enter there creates a paragraph. Off by default
+  * here; `@breditor/editor` turns it on. Needs a structural rich language and `supportsGapCursor()`.
+  */
+ gapCursor?:boolean;
+ /**
   * Opt-in font/size/color policy (docs/FONT_AND_COLOR_POLICY.md), validated strictly at mount.
   * - `execute`: every standard value a command **introduces** (not already present in the document or at the
   *   caret) is admitted before queueing. An adjusted value (clamped, snapped, nearest palette colour, default
@@ -142,7 +157,7 @@ function sameSelection(a:RichDocumentSelection|null,b:RichDocumentSelection|null
 type Work={revision:string;focus:boolean;accepted?:((display:boolean)=>void)|undefined;completion?:RichSearchCompletion}&({command:RichCommand|DocumentIntent;search?:never;inputRule?:never;paragraph?:never;region?:never}|{command?:never;search:RichSearchIntent;inputRule?:never;paragraph?:never;region?:never}|{command?:never;search?:never;inputRule:MarkdownInputIntent;paragraph?:never;region?:never}|{command?:never;search?:never;inputRule?:never;paragraph:{right:string;newItem:string|null};region?:never}|{command?:never;search?:never;inputRule?:never;paragraph?:never;region:"next"|"previous"});
 /** A paragraph with no text and no inline atoms: where the empty-line block menu may appear. */
 const emptyParagraph=(node:{type:string;children:readonly {kind:string;text?:string}[]}|undefined):boolean=>node?.type==="breditor/paragraph"&&node.children.every(child=>child.kind==="text"&&!child.text);
-type Composition=({block:string;original:string;revision:string;finishing:boolean;target?:Extract<RichSelection,{kind:"text"}>}|{document:true;revision:string;finishing:boolean})&{lastComposingKeyWasEscape?:boolean};
+type Composition=({block:string;original:string;revision:string;finishing:boolean;target?:Extract<RichSelection,{kind:"text"}>}|{document:true;revision:string;finishing:boolean}|{atom:true;revision:string;finishing:boolean}|{gap:true;revision:string;finishing:boolean})&{lastComposingKeyWasEscape?:boolean};
 type LocalControl<P extends RichSelectionPolicy>=BorrowedControl<ToolbarControl<P>,LocalRichControlView<ActionContext<P>>>;
 export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  readonly surface:HTMLDivElement;
@@ -161,6 +176,9 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  /** One native read per publication, shared by every writing consumer (panels, status bars, contents). */
  #writingMemo:RichWritingToolsRead|undefined;
  readonly #placeholder:RichPlaceholderPresentation|undefined;
+ #typeAround:RichTypeAround|undefined;
+ #gap:RichGapCursorPainter|undefined;
+ #gapAnnounced="";
  #layout:RichToolbarLayoutView|undefined;
  #flatToolbar:ReturnType<typeof wireFlatRichToolbar>|undefined;
  #external:RichExternalToolbar|undefined;
@@ -199,6 +217,16 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.#markdownPaste=new MarkdownPasteSession(markdownPaste,{ui,anchor:this.status,notice:options.markdownPasteNotice===true,onEvent:event=>this.#options.onMarkdownPaste?.(event),report:error=>this.#report(error),signal:this.#abort.signal});
   this.#placeholder=placeholder?new RichPlaceholderPresentation(this.surface,placeholder.label):undefined;
   const style=createRichStyleElement(document,styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richTableOfContentsStyles+richHtmlCommentStyles+richGeneralHtmlStyles+richNoteStyles+richEmbedStyles+richCustomBlockStyles+richBookmarkStyles+richLegalListStyles+richTablePresentationStyles+richImageLayoutStylesFor(options.imageLayoutBreakpoint)+richImageReferenceStyles+richLayoutTableStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();
+  if(options.typeAround===true&&isStructuralRichLanguage(options.core.richLanguageVersion?.())&&options.core.supportsFlowNavigation?.()===true)this.#typeAround=mountRichTypeAround({surface:this.surface,ui,model:()=>this.#disposed?null:this.#model,writable:()=>!this.#disposed&&!this.#busy&&!this.#composition&&this.#model.view.readOnly!==true,insert:(block,side)=>this.#insertAround(block,side)});this.#markdownPaste.mount();
+  if(options.gapCursor===true&&isStructuralRichLanguage(options.core.richLanguageVersion?.())&&options.core.supportsGapCursor?.()===true){
+   this.#gap=mountRichGapCursor(this.surface);
+   // A primary click in the band between an atom and its neighbour (or the flow's edge) selects that gap.
+   this.surface.addEventListener("mousedown",event=>{
+    if(this.#disposed||event.button!==0||event.shiftKey||event.detail>1||this.#composition)return;
+    const gap=proposeGapAt(this.surface,this.#model,event.clientX,event.clientY);if(!gap)return;
+    event.preventDefault();this.surface.focus({preventScroll:true});this.#attempt(()=>{this.execute({kind:"setSelection",selection:gap},false);});
+   },{signal:this.#abort.signal});
+  }
   if(layout){
    const byId=new Map(admitted.map(control=>[control.id,control] as const));
    this.#layout=arrangeRichToolbar({toolbar:this.toolbar,plan:layout,ui,signal:this.#abort.signal,focusEditor:()=>this.focus(),mount:(container,id,hook)=>{const control=byId.get(id)!,view=this.#mountControl(container,control,this.#abort.signal,hook);this.#controls.push({control,view});return view;}});
@@ -248,7 +276,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    drop:(drop,revision)=>this.#attempt(()=>{this.execute(isRichMultiBlockTextDrop(drop)
     ?{kind:"dropGeneralText",data:{source:drop.source,target:drop.target,effect:drop.effect,allocation:{prefix:this.#allocate("drag"),replica:"1",counter:String(this.#counter++),lamport:revision},right:this.#allocate("p")}}
     :{kind:"dropText",data:{source:drop.source,target:drop.target,effect:drop.effect}},true,revision);}),
-   paste:(data,target)=>{this.#boundary();let changed=false;this.#attempt(()=>{this.execute({kind:"setSelection",selection:{kind:"text",anchor:target,focus:target}});const before=this.#options.core.view().documentJson;this.#pasteTransfer(data);changed=this.#options.core.view().documentJson!==before;});return changed;},
+   paste:(data,target)=>{this.#boundary();let changed=false;this.#attempt(()=>{this.execute({kind:"setSelection",selection:"kind" in target?target:{kind:"text",anchor:target,focus:target}});const before=this.#options.core.view().documentJson;this.#pasteTransfer(data);changed=this.#options.core.view().documentJson!==before;});return changed;},
    removeDragSource:(source,documentJson)=>{let removed=false;this.#boundary();this.#attempt(()=>{
     // Another editor on the page accepted this drag as a move. Remove exactly the dragged range, and only when
     // nothing has changed this document since the drag began (otherwise the drop stays a copy).
@@ -259,7 +287,10 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
     const command:RichCommand|DocumentIntent|null=this.#general&&multi?{kind:"replaceGeneralRangePlainText",data:{selection:source,text:"",prefix:this.#allocate("range")}}:deleteSelection(context);
     if(!command)return;
     this.#executeIntent(command,false,model.view.revision);removed=this.#options.core.view().documentJson!==documentJson;});return removed;},
-   files:files=>this.#files(files)});
+   gapAt:(x,y)=>this.#gap?proposeGapAt(this.surface,this.#model,x,y):null,
+   showGap:gap=>this.#gap?.preview(this.#model,gap),
+   dropAtGap:(source,gap,effect,revision)=>this.#attempt(()=>{this.execute({kind:"dropTextAtGap",data:{source,position:{parent:gap.parent,before:gap.before},effect,allocation:{prefix:this.#allocate("drag"),replica:"1",counter:String(this.#counter++),lamport:revision}}},true,revision);}),
+   files:(files,gap)=>{if(gap){let selected=false;this.#attempt(()=>{this.execute({kind:"setSelection",selection:gap},false);selected=this.#model.view.selection?.kind==="gap";});if(!selected)return;}this.#files(files);}});
   this.surface.addEventListener("compositionstart",()=>this.#startComposition(),{signal:this.#abort.signal});
   this.surface.addEventListener("compositionend",event=>this.#endComposition(event.data),{signal:this.#abort.signal});
   document.addEventListener("selectionchange",()=>{if(!this.#busy&&!this.#composition)this.#attempt(()=>this.#sync());},{signal:this.#abort.signal});
@@ -308,7 +339,28 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  #refreshControls(only?:LocalControl<P>):void {
   // Bind drafts to the admitted view that populated the controls.
   const context=this.#context(),stamp=snapshotToolbarView(context.model.view);for(const {control,view} of only?[only]:[...this.#controls,...this.#borrowed])view.refresh(context,control.enabled(context)&&(this.#model.view.readOnly!==true&&this.#model.view.restricted?.selectionEditable!==false||control.readOnlySafe===true),stamp);
-  this.#layout?.update();this.#flatToolbar?.update();
+  this.#layout?.update();this.#flatToolbar?.update();this.#typeAround?.refresh();
+  if(this.#gap){
+   this.#gap.paint(this.#model);const s=this.#model.view.selection,key=isGapSelection(s)?JSON.stringify(s):"";
+   if(key&&key!==this.#gapAnnounced&&isGapSelection(s))this.status.textContent=gapAnnouncement(this.#model,s,this.#ui);
+   this.#gapAnnounced=key;
+  }
+ }
+ /** Run a gap intent (gap_routing.ts) as its native command. */
+ #runGap(intent:RichGapIntent):void {
+  if(intent.kind==="navigate")this.execute({kind:"navigateFlowWithGaps",data:{movement:intent.movement}});
+  else if(intent.kind==="select")this.execute({kind:"selectGapNeighbour",data:{movement:intent.movement}});
+  else{const paragraph=this.#allocate("p");
+   // Typing-v1: the paragraph and the typed run are one Undo step with the typing that follows (as ordinary typing).
+   this.execute(intent.text&&this.#model.view.historyGrouping==="typing-v1"?{kind:"insertTypingTextAtGap",data:{paragraph,text:intent.text,clockMs:this.#clock()}}:{kind:"insertTextAtGap",data:{paragraph,text:intent.text}});}
+ }
+ /** A type-around button: select its atom if needed, then insert the paragraph beside it with the caret in it. */
+ #insertAround(block:string,side:"before"|"after"):void {
+  this.#attempt(()=>{
+   this.#sync();const s=this.#model.view.selection;
+   if(s?.kind!=="node"||s.block!==block)this.execute({kind:"setSelection",selection:{kind:"node",block}},true);
+   if(selectedFlowAtom(this.#model))this.execute({kind:"insertParagraphAdjacent",data:{paragraph:this.#context().allocate("p"),side}},true);
+  });
  }
  /** Opt-in toolbar layout presentation state (open popup, overflowed items, aggregated group state); null without `toolbarLayout`. */
  toolbarLayoutState():RichToolbarLayoutState|null{return this.#layout?.state()??null;}
@@ -318,7 +370,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   render(this.surface,this.#model,options);
   this.#plainText.observe(this.#model,options);
  }
- #reconcile():void {if(this.#disposed||this.#composition)return;this.#model=this.#read();this.#logicalSelection=this.#logical();this.#render();restoreDocumentNative(this.surface,this.#model.view.selection);this.#refreshControls();}
+ #reconcile():void {if(this.#disposed||this.#composition)return;this.#model=this.#read();this.#logicalSelection=this.#logical();this.#render();restoreDocumentNative(this.surface,this.#model.view.selection,this.#model);this.#refreshControls();}
  #sync():void {
   if(this.#composition||this.#busy||this.#logicalSelection||this.#vertical)return;
   // Rendering while a host control owns focus can leave a collapsed browser
@@ -466,7 +518,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
     if(outcome==="content"||outcome==="undo"||outcome==="redo")this.#render(before);else paintSelection(this.surface,this.#model);
     // An asynchronous focus:false edit must retain an already-owned caret after
     // replacing children, but must not steal focus from an outside host control.
-    if(work.focus||ownedFocus){this.surface.focus({preventScroll:true});restoreDocumentNative(this.surface,this.#model.view.selection);}
+    if(work.focus||ownedFocus){this.surface.focus({preventScroll:true});restoreDocumentNative(this.surface,this.#model.view.selection,this.#model);}
     this.#refreshControls();this.status.textContent=this.#ui.text(this.#model.view.readOnly===true?"richStatusReadOnlyOutcome":"richStatusOutcome",{outcome,revision:this.#model.view.revision});
     // Opt-in footnotes: a local edit that removed references says so (never blocks the edit).
     if(this.#footnotes&&outcome==="content"){const message=footnoteRemovalMessage(before.root,this.#model.root,this.#ui);this.#footnoteNotice=message;if(message)this.status.textContent=message;}
@@ -492,7 +544,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  get fullscreenRoot():HTMLElement{return this.#root;}
  fullscreenState():import("./fullscreen_types.js").RichFullscreenHostState{return Object.freeze({revision:this.#model.view.revision,closed:this.#disposed,busy:this.#busy,composing:!!this.#composition});}
  subscribeFullscreen(listener:()=>void):()=>void{this.#live();return this.#writingEvents.subscribe(listener);}
- focusFullscreen(revision:string):void{this.#live();const state=this.fullscreenState();if(state.busy||state.composing||state.revision!==revision||this.#searchEvents.notifying||this.#writingEvents.notifying)throw Error("Fullscreen focus requires the exact idle publication outside composition or notifications");this.surface.focus({preventScroll:true});restoreDocumentNative(this.surface,this.#model.view.selection);}
+ focusFullscreen(revision:string):void{this.#live();const state=this.fullscreenState();if(state.busy||state.composing||state.revision!==revision||this.#searchEvents.notifying||this.#writingEvents.notifying)throw Error("Fullscreen focus requires the exact idle publication outside composition or notifications");this.surface.focus({preventScroll:true});restoreDocumentNative(this.surface,this.#model.view.selection,this.#model);}
  readWritingTools(revision=this.#model.view.revision):RichWritingToolsRead{this.#live();const state=this.writingState();if(state.busy||state.composing)throw Error("Writing reads wait for the current operation or composition");if(!state.available)throw Error("Use complete matching native writing reads");const memo=this.#writingMemo;if(memo&&memo.revision===revision&&revision===this.#model.view.revision)return memo;const read=this.#writingReads.retain(this.#options.core.writingTools!(revision),revision);if(revision===this.#model.view.revision)this.#writingMemo=read;return read;}
  selectWritingHeading(read:RichWritingToolsRead,index:number,revision=read.revision):Promise<void>{return new Promise((resolve,reject)=>{try{this.#live();const state=this.writingState();if(state.busy||state.composing||this.#searchEvents.notifying||this.#writingEvents.notifying)throw Error("Writing navigation waits for the current operation, composition or read notification");const entry=this.#writingReads.heading(read,index,revision),point={block:entry.block,offset:"0",affinity:"after" as const};if(this.#queue.length>=128)throw Error("Rich editor command queue is full");this.#queue.push({command:{kind:"setSelection",selection:{kind:"text",anchor:point,focus:point}},revision,focus:true,completion:{resolve,reject}});this.#drain();}catch(error){reject(error);}});}
  #cancelQueue(error:unknown):void{const pending=this.#queue;this.#queue=[];for(const work of pending)work.completion?.reject(error);}
@@ -582,7 +634,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   const core=this.#options.core;if(!core.setReadOnly||core.supportsReadOnly?.()!==true)throw Error("Use a matching native owner with read-only enforcement");
   const changed=core.setReadOnly(value,revision);if(changed){this.#composition=undefined;this.#cancelQueue(Error("Editing policy cancelled queued search work"));this.#reconcile();this.status.textContent=this.#ui.text(value?"richStatusReadOnly":"richStatusEditable",{revision:this.#model.view.revision});this.#notifySearch();}return changed;
  }
- focus():void {this.#live();this.surface.focus();restoreDocumentNative(this.surface,this.#model.view.selection);}
+ focus():void {this.#live();this.surface.focus();restoreDocumentNative(this.surface,this.#model.view.selection,this.#model);}
  /** Re-read native state and refresh controls only (no re-render), e.g. after a multi-root set changed shared history. */
  refreshControls():void {this.#live();if(this.#busy||this.#composition)return;this.#model=this.#read();this.#logicalSelection=this.#logical();this.#refreshControls();}
  /** A document of hidden tables only, while writable and not composing: see `hiddenOnlyDocument`. */
@@ -711,6 +763,11 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    if(!mod&&!event.altKey&&[...event.key].length===1){event.preventDefault();this.#attempt(()=>this.#replaceDocumentInput(event.key,true));return;}
    if(side&&event.shiftKey)this.#logicalSelection=false;
   }
+  // Gap cursor: arrows on a selected atom or at a gap, and Enter, Backspace, Delete and typing at a gap.
+  if(this.#gap){
+   const plan=gapKeyPlan(this.surface,this.#model,event);
+   if(plan){if(!plan.keepDefault)event.preventDefault();this.#attempt(()=>{this.#sync();this.#runGap(plan.intent);});return;}
+  }
   // V4 table captions: <caption> is first in the DOM but laid out after the rows, so the
   // editor owns the arrow keys at the four caption boundaries (see table_caption_navigation.ts).
   if(!mod&&!event.altKey&&!event.shiftKey&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)&&this.#options.core.supportsTableCaptions?.()===true){
@@ -811,6 +868,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  }
  #input(event:InputEvent):void {
   if(this.#model.view.readOnly===true){event.preventDefault();return;}
+  // Chromium can commit a composition on a selected atom or a gap as a plain insertText with no compositionend.
+  if(this.#composition&&("atom" in this.#composition||"gap" in this.#composition)&&!this.#composition.finishing&&!event.isComposing&&event.inputType==="insertText"){this.#composition=undefined;const pending=this.#queue;this.#queue=[];queueMicrotask(()=>{for(const work of pending){try{this.#repeatWork(work);}catch(error){this.#report(error);}}this.#reconcile();});}
   if(this.#composition||event.isComposing)return;
   event.preventDefault();this.#attempt(()=>{
    const markdown=this.#captureMarkdownInput(event);this.#sync();
@@ -827,6 +886,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
     if((type==="insertText"||type==="insertReplacementText")&&event.data)this.#replaceDocumentInput(event.data,type==="insertText");
     return;
    }
+   const gapIntent=this.#gap?gapInputIntent(this.#model,type,event.data):null;
+   if(gapIntent){this.#runGap(gapIntent);return;}
    if((type==="insertParagraph"||type==="insertLineBreak")&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true&&selectedFlowAtom(this.#model)){this.execute({kind:"insertParagraphAdjacent",data:{paragraph:this.#context().allocate("p"),side:type==="insertLineBreak"?"before":"after"}});return;}
    if(type==="insertParagraph"){const range=event.getTargetRanges?.()[0],target=this.#general&&range?readTarget(this.surface,range):null;const command=enter(this.#context(),this.#general,target&&target.anchor.block!==target.focus.block?target:undefined);if(command&&!this.#autolinkParagraph(command,target)&&!this.#codeEnter(command,target))this.execute(command);return;}
    const selection=this.#model.view.selection;
@@ -904,7 +965,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   // An automatic conversion never flattens into code or a caption: there the literal text is what was copied.
   if(input.markdownPaste&&selection?.kind==="text"&&(model.nodes.get(selection.focus.block)?.type==="breditor/code-block"||(JSON.parse(input.fragment) as {kind:string}).kind==="flow"&&this.#options.core.supportsClipboardTextPolicy?.()===true&&this.#options.core.projectClipboardText!(selection,input.fragment,revision)!==null))input={fragment:"",plain:input.markdownPaste.plain,formats:[]};
   const clipboard=input.fragment;
-  let projection:RichClipboardTextProjection|undefined,command:RichCommand|DocumentIntent;
+  let projection:RichClipboardTextProjection|undefined,command:RichCommand|DocumentIntent,caretAfter:RichCommand|undefined;
   // V6 document title: plain text only; the first line stays in the title and each further
   // line becomes a paragraph at the body start (one history step).
   const title=selection?.kind==="text"&&selection.anchor.block===selection.focus.block?model.nodes.get(selection.anchor.block):undefined;
@@ -918,6 +979,14 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    const kept=cutUtf8(first,Math.max(budget,0));
    command={kind:"pasteDocumentTitle",data:{text:[kept,...rest].join("\n"),paragraphs:rest.map(()=>this.#allocate("p"))}};
   }
+  else if(selection?.kind==="gap"){
+   // Paste at a gap inserts at the gap (docs/RICH_GAP_CURSOR.md): inline content as one fresh paragraph keeping its
+   // formats, flow content at the gap's position, plain text as one paragraph per line. One Undo step each.
+   const kind=clipboard?(JSON.parse(clipboard) as {kind:string}).kind:null;
+   if(kind==="text")command={kind:"pasteTextClipboardAtGap",data:{paragraph:this.#allocate("p"),clipboardJson:clipboard}};
+   else if(kind)command={kind:"pasteFlowClipboard",data:{clipboardJson:clipboard,allocation:{prefix:this.#allocate("paste"),replica:"1",counter:String(this.#counter++),lamport:revision},position:{parent:selection.parent,before:selection.before}}};
+   else{const plain=input.plain;if(!plain)return;const planned=gapPlainTextBlocks(selection,plain,()=>this.#allocate("p"));command=planned.insert;caretAfter=planned.caret;}
+  }
   else if(selection?.kind==="document"&&this.#document){if(clipboard)command={kind:"pasteDocumentClipboard",clipboardJson:clipboard,prefix:this.#allocate("paste")};else{if(!input.plain)return;command={kind:"replaceDocumentPlainText",paragraph:this.#allocate("p"),text:input.plain};}}
   else if(clipboard){const kind=(JSON.parse(clipboard) as {kind:string}).kind,allocation={prefix:this.#allocate("paste"),replica:"1",counter:String(this.#counter++),lamport:revision};
    if(kind==="text"){if(this.#general&&selection?.kind==="text"){if(this.#options.core.supportsGeneralInlinePaste?.()!==true)throw Error("Use matching native general inline clipboard paste");command={kind:"pasteGeneralInlineClipboard",data:{selection,clipboardJson:clipboard,prefix:allocation.prefix}};}else command={kind:"pasteInlineClipboard",data:{clipboardJson:clipboard}};}
@@ -929,7 +998,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    }else command={kind:"pasteFlowClipboard",data:{clipboardJson:clipboard,allocation,position:positionAfter(context)}};
   }else {const plain=input.plain;if(!plain)return;command=this.#general&&selection?.kind==="text"?{kind:"replaceGeneralRangePlainText",data:{selection,text:plain,prefix:this.#allocate("range")}}:isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsAtomEditing?.()===true&&selectedFlowAtom(model)?{kind:"replaceAtomPlainText",data:{paragraph:this.#allocate("p"),text:plain}}:{kind:"insertPlainText",text:plain};}
   const detected=input;
-  this.#executeIntent(command,true,revision,display=>{this.#valuePolicyNotices(policyNotices);this.#clipboardComplete("paste",revision,detected.formats,projection,display);this.#markdownPaste.accepted(detected,revision,this.#model.view.revision,display,(after,plain)=>this.#undoMarkdownPaste(after,plain));});
+  this.#executeIntent(command,true,revision,display=>{if(caretAfter)this.execute(caretAfter,false);this.#valuePolicyNotices(policyNotices);this.#clipboardComplete("paste",revision,detected.formats,projection,display);this.#markdownPaste.accepted(detected,revision,this.#model.view.revision,display,(after,plain)=>this.#undoMarkdownPaste(after,plain));});
  }
  /** One native Undo of the accepted conversion, then one literal paste at the restored selection. */
  #undoMarkdownPaste(revision:string,plain:string):boolean {
@@ -948,11 +1017,35 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   if(!this.#options.onFiles)throw Error("Image file insertion requires an asset host");void Promise.resolve(this.#options.onFiles(files,positionAfter(this.#context()))).catch(error=>this.#report(error));});}
  #replaceDocumentInput(text:string,typing:boolean):RichCommandOutcome|"queued" {const paragraph=this.#allocate("p");return this.#executeIntent(typing&&this.#model.view.historyGrouping==="typing-v1"?{kind:"replaceDocumentTypingText",paragraph,text,clockMs:this.#clock()}:{kind:"replaceDocumentPlainText",paragraph,text});}
  #pasteLoss(report:RichClipboardTextProjection):void{this.status.textContent=this.#ui.text("pasteLoss",clipboardProjectionText(report,this.#ui));try{this.#options.onPasteLoss?.(report);}catch(error){this.#report(error);}}
- #startComposition():void {if(this.#composition||this.#model.view.readOnly===true)return;this.#boundary();this.#attempt(()=>{if(this.#model.view.readOnly===true)return;this.#sync();const selection=this.#model.view.selection;if(selection?.kind==="document"&&this.#document){this.#composition={document:true,revision:this.#model.view.revision,finishing:false};return;}if(selection?.kind!=="text")return;const cross=selection.anchor.block!==selection.focus.block;if(cross&&!this.#general)return;const node=this.#model.nodes.get(selection.focus.block);if(node)this.#composition={block:id(node),original:text(node),revision:this.#model.view.revision,finishing:false,...(cross?{target:structuredClone(selection)}:{})};});this.#notifySearch();}
+ /** A selected flow atom in a structural language whose owner supports atom editing. */
+ #atomEditing():boolean{return isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsAtomEditing?.()===true&&selectedFlowAtom(this.#model);}
+ /** Replace the selected atom with a paragraph holding `value` (typing-v1 groups it as typing). */
+ #replaceAtomText(value:string):void{const paragraph=this.#allocate("p");this.execute(this.#model.view.historyGrouping==="typing-v1"?{kind:"replaceAtomTypingText",data:{paragraph,text:value,clockMs:this.#clock()}}:{kind:"replaceAtomPlainText",data:{paragraph,text:value}});}
+ #startComposition():void {if(this.#composition||this.#model.view.readOnly===true)return;this.#boundary();this.#attempt(()=>{if(this.#model.view.readOnly===true)return;this.#sync();const selection=this.#model.view.selection;if(selection?.kind==="document"&&this.#document){this.#composition={document:true,revision:this.#model.view.revision,finishing:false};return;}
+   // An IME, dictation or soft-keyboard composition on a selected atom: its committed text replaces the atom (as a first key does).
+   if(selection?.kind==="node"&&this.#atomEditing()){this.#composition={atom:true,revision:this.#model.view.revision,finishing:false};return;}
+   // At a gap the IME composes in the provisional input (selection.ts); only the committed text is inserted.
+   if(selection?.kind==="gap"){this.surface.querySelector<HTMLElement>(`[${gapInputAttribute}]`)?.setAttribute("data-composing","");this.#composition={gap:true,revision:this.#model.view.revision,finishing:false};return;}
+   if(selection?.kind!=="text")return;const cross=selection.anchor.block!==selection.focus.block;if(cross&&!this.#general)return;const node=this.#model.nodes.get(selection.focus.block);if(node)this.#composition={block:id(node),original:text(node),revision:this.#model.view.revision,finishing:false,...(cross?{target:structuredClone(selection)}:{})};});this.#notifySearch();}
  #endComposition(committedText:string):void {
   const composition=this.#composition;if(!composition)return;composition.finishing=true;
   this.surface.ownerDocument.defaultView?.requestAnimationFrame(()=>{
    if(this.#disposed||this.#composition!==composition)return;
+   if("atom" in composition){
+    this.#composition=undefined;const pending=this.#queue;this.#queue=[];
+    try{if(committedText&&this.#model.view.revision===composition.revision&&this.#atomEditing())this.#replaceAtomText(committedText);}
+    catch(error){this.#report(error);}
+    finally{for(const work of pending){try{this.#repeatWork(work);}catch(error){this.#report(error);}}this.#reconcile();this.#notifySearch();}
+    return;
+   }
+   if("gap" in composition){
+    // A cancelled composition commits "": nothing is inserted and reconcile drops the provisional input.
+    this.#composition=undefined;const pending=this.#queue;this.#queue=[];
+    try{if(committedText&&this.#model.view.revision===composition.revision&&this.#model.view.selection?.kind==="gap")this.#runGap({kind:"insert",text:committedText.replace(/\r\n|[\r\n]/gu," ")});}
+    catch(error){this.#report(error);}
+    finally{for(const work of pending){try{this.#repeatWork(work);}catch(error){this.#report(error);}}this.#reconcile();this.#notifySearch();}
+    return;
+   }
    if("document" in composition){
     this.#composition=undefined;const pending=this.#queue;this.#queue=[];
     try{if(committedText)this.#executeIntent({kind:"replaceDocumentPlainText",paragraph:this.#allocate("p"),text:committedText},true,composition.revision);}
@@ -986,12 +1079,12 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   });
  }
  /** Unmount the surface and release its transferred exclusive core owner. */
- dispose():void {if(this.#disposed)return;this.#disposed=true;if(this.#vertical)this.surface.ownerDocument.defaultView?.clearTimeout(this.#vertical.timer);this.#vertical=undefined;this.#placeholder?.dispose();this.#abort.abort();this.#cancelQueue(Error("The rich DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();this.#plainText.reset();releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorRich"];this.#options.core.dispose();}
+ dispose():void {if(this.#disposed)return;this.#disposed=true;this.#typeAround?.dispose();this.#gap?.dispose();if(this.#vertical)this.surface.ownerDocument.defaultView?.clearTimeout(this.#vertical.timer);this.#vertical=undefined;this.#placeholder?.dispose();this.#abort.abort();this.#cancelQueue(Error("The rich DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();this.#plainText.reset();releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorRich"];this.#options.core.dispose();}
 }
 export function mountRichEditor(root:HTMLElement,options:RichEditorOptions):RichDomEditor{return new RichDomEditor(root,options);}
 /** Opt-in extended coordinator; ordinary mounts and original execute/selection DTOs stay closed. */
 export function mountDocumentRichEditor(root:HTMLElement,options:RichDocumentEditorOptions):RichDomEditor<"document-v1"> {return new RichDomEditor<"document-v1">(root,options);}
-const styles=`[data-breditor-rich]{color:#173d37;font:16px system-ui,sans-serif;max-width:1100px;margin:auto}[data-breditor-rich] .breditor-rich-toolbar[hidden]{display:none}[data-breditor-rich] .breditor-rich-toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:6px;padding:12px;background:#eef3ef;border:1px solid #bdcdc5;border-radius:10px 10px 0 0}[data-breditor-rich] button{padding:6px 9px;border:1px solid #aabbb3;border-radius:5px;background:white;color:inherit;cursor:pointer}[data-breditor-rich] button:disabled{opacity:.45;cursor:default}[data-breditor-rich] label{display:grid;font-size:12px;gap:3px}[data-breditor-rich] input{width:110px;padding:6px}[data-breditor-rich] .breditor-rich-surface{padding:20px;border:1px solid #bdcdc5;min-height:280px;outline:none;background:white}[data-breditor-rich] .breditor-rich-surface:focus{box-shadow:inset 0 0 0 2px #398a79}[data-breditor-rich] p,[data-breditor-rich] h1,[data-breditor-rich] h2,[data-breditor-rich] h3{white-space:pre-wrap}[data-breditor-rich] table{border-collapse:collapse;table-layout:fixed;margin:16px 0;max-width:100%}[data-breditor-rich] td,[data-breditor-rich] th{border:1px solid #91aaa0;padding:8px;vertical-align:top;min-width:80px}[data-breditor-rich] th{background:#eaf1ee}[data-breditor-rich] [data-select-cell]{font-size:10px;color:#527269;padding:2px 5px}[data-breditor-rich] [data-source-cell]+[data-source-cell]{border-top:1px dashed #b6c8c0}[data-breditor-rich] [data-selected]{box-shadow:inset 0 0 0 3px #398a79;background:#edf8f3}[data-breditor-rich] [data-node-selected]{outline:3px solid #398a79}[data-breditor-rich] figure{padding:12px;background:#f5f8f6;border:1px solid #d8e3dc;margin:16px 0}[data-breditor-rich] img{max-width:100%;object-fit:contain;display:block;min-width:40px;min-height:30px}[data-breditor-rich] figcaption{margin-top:8px;color:#527269}[data-breditor-rich] caption[data-rich-table-caption]{padding-top:8px;color:#527269;text-align:start}[data-breditor-rich] .breditor-rich-status{font-size:12px;color:#527269}`;
+const styles=`[data-breditor-rich]{color:#173d37;font:16px system-ui,sans-serif;max-width:1100px;margin:auto}[data-breditor-rich] .breditor-rich-toolbar[hidden]{display:none}[data-breditor-rich] .breditor-rich-toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:6px;padding:12px;background:#eef3ef;border:1px solid #bdcdc5;border-radius:10px 10px 0 0}[data-breditor-rich] button{padding:6px 9px;border:1px solid #aabbb3;border-radius:5px;background:white;color:inherit;cursor:pointer}[data-breditor-rich] button:disabled{opacity:.45;cursor:default}[data-breditor-rich] label{display:grid;font-size:12px;gap:3px}[data-breditor-rich] input{width:110px;padding:6px}[data-breditor-rich] .breditor-rich-surface{padding:20px;border:1px solid #bdcdc5;min-height:280px;outline:none;background:white}[data-breditor-rich] .breditor-rich-surface:focus{box-shadow:inset 0 0 0 2px #398a79}[data-breditor-rich] p,[data-breditor-rich] h1,[data-breditor-rich] h2,[data-breditor-rich] h3{white-space:pre-wrap}[data-breditor-rich] table{border-collapse:collapse;table-layout:fixed;margin:16px 0;max-width:100%}[data-breditor-rich] td,[data-breditor-rich] th{border:1px solid #91aaa0;padding:8px;vertical-align:top;min-width:80px}[data-breditor-rich] th{background:#eaf1ee}[data-breditor-rich] [data-select-cell]{font-size:10px;color:#527269;padding:2px 5px}[data-breditor-rich] [data-source-cell]+[data-source-cell]{border-top:1px dashed #b6c8c0}[data-breditor-rich] [data-selected]{box-shadow:inset 0 0 0 3px #398a79;background:#edf8f3}[data-breditor-rich] [data-node-selected]{outline:3px solid #398a79}[data-breditor-rich] [data-node-selected]::selection,[data-breditor-rich] [data-node-selected] *::selection{background:transparent}[data-breditor-rich] figure{padding:12px;background:#f5f8f6;border:1px solid #d8e3dc;margin:16px 0}[data-breditor-rich] img{max-width:100%;object-fit:contain;display:block;min-width:40px;min-height:30px}[data-breditor-rich] figcaption{margin-top:8px;color:#527269}[data-breditor-rich] caption[data-rich-table-caption]{padding-top:8px;color:#527269;text-align:start}[data-breditor-rich] .breditor-rich-status{font-size:12px;color:#527269}`;
 
 const utf8Length=(value:string):number=>new TextEncoder().encode(value).length;
 /** The longest prefix of `value` (whole code points) that fits in `bytes` UTF-8 bytes. */

@@ -5,7 +5,7 @@ import {expect} from "@playwright/test";
 /**
  * Build `[kinds...]` where each entry is "p:<id>:<text>", "r:<id>:<text>" (a paragraph with block
  * layout direction right to left) or "<atom>:<id>", and mount it. `options.rtl` makes the whole host
- * right to left; `options.width` narrows it so long paragraphs wrap.
+ * right to left; `options.width` narrows it so long paragraphs wrap; `options.editor` adds mount options.
  */
 export async function mountAtoms(page,blocks,selection,options={}){
  await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
@@ -33,16 +33,16 @@ export async function mountAtoms(page,blocks,selection,options={}){
   const presentation=api.createStandardRichInlinePresentationV1(profile.inlineCatalogJson());
   const host=document.createElement("main"),errors=[];document.body.append(host);
   if(options.rtl)host.dir="rtl";if(options.width)host.style.width=`${options.width}px`;
-  const editor=api.mountDocumentRichEditor(host,{core,selectionEditing:"document-v1",inlinePresentation:presentation,toolbar:api.createRichToolbarV4(core,presentation),onError:error=>errors.push(String(error))});
+  const editor=api.mountDocumentRichEditor(host,{core,selectionEditing:"document-v1",inlinePresentation:presentation,toolbar:api.createRichToolbarV4(core,presentation),onError:error=>errors.push(String(error)),...(options.editor??{})});
   profile.dispose();
   if(selection)editor.execute({kind:"setSelection",selection},true);
   window.atoms={editor,core,errors};
  },{blocks,selection:selection??null,options});
 }
 
-/** The Rust selection, compact: "node:<id>", "<block>:<offset>" for a caret, "document", or a range. */
+/** The Rust selection, compact: "node:<id>", "gap:<before id or end>", "<block>:<offset>" for a caret, "document", or a range. */
 export const at=page=>page.evaluate(()=>{const s=window.atoms.editor.view().selection;
- if(!s)return "none";if(s.kind==="node")return `node:${s.block}`;if(s.kind==="document")return "document";
+ if(!s)return "none";if(s.kind==="node")return `node:${s.block}`;if(s.kind==="gap")return `gap:${s.before??"end"}`;if(s.kind==="document")return "document";
  if(s.kind==="grid")return `grid:${s.focus.table}`;
  return s.anchor.block===s.focus.block&&s.anchor.offset===s.focus.offset?`${s.focus.block}:${s.focus.offset}`:`${s.anchor.block}:${s.anchor.offset}-${s.focus.block}:${s.focus.offset}`;});
 

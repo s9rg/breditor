@@ -4,7 +4,10 @@ use super::error;
 use crate::BreditorError;
 use breditor_core::{
     position::{Affinity, TextOffset},
-    rich_content::{BlockId, CellId, ColumnId, RichSelectionKind, RichTextPoint, RowId, TableId},
+    rich_content::{
+        BlockId, CellId, ColumnId, RichFlowParent, RichFlowPosition, RichGap, RichSelectionKind,
+        RichTextPoint, RowId, TableId,
+    },
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
@@ -12,9 +15,55 @@ use serde_json::{Value, json};
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub(super) enum SelectionRecord {
-    Text { anchor: PointRecord, focus: PointRecord },
-    Node { block: String },
-    Grid { anchor: CellRecord, focus: CellRecord },
+    Text {
+        anchor: PointRecord,
+        focus: PointRecord,
+    },
+    Node {
+        block: String,
+    },
+    Grid {
+        anchor: CellRecord,
+        focus: CellRecord,
+    },
+    Gap {
+        parent: ParentRecord,
+        #[serde(deserialize_with = "nullable")]
+        before: Option<String>,
+    },
+}
+/// The flow parent of a gap; the same shape as a command's `FlowPosition` parent.
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub(super) enum ParentRecord {
+    Document,
+    Cell { cell: CellRecord },
+    ListItem { block: String },
+    Blockquote { block: String },
+    TaskItem { block: String },
+    Details { block: String },
+    HtmlBlock { block: String },
+    Note { block: String },
+}
+fn nullable<'de, D: Deserializer<'de>>(decoder: D) -> Result<Option<String>, D::Error> {
+    Option::<String>::deserialize(decoder)
+}
+fn id(value: String) -> Result<BlockId, BreditorError> {
+    BlockId::try_new(value).map_err(|_| invalid())
+}
+impl ParentRecord {
+    fn into_parent(self) -> Result<RichFlowParent, BreditorError> {
+        Ok(match self {
+            Self::Document => RichFlowParent::Document,
+            Self::Cell { cell } => RichFlowParent::Cell(cell.into_cell()?),
+            Self::ListItem { block } => RichFlowParent::ListItem(id(block)?),
+            Self::Blockquote { block } => RichFlowParent::Blockquote(id(block)?),
+            Self::TaskItem { block } => RichFlowParent::TaskItem(id(block)?),
+            Self::Details { block } => RichFlowParent::Details(id(block)?),
+            Self::HtmlBlock { block } => RichFlowParent::HtmlBlock(id(block)?),
+            Self::Note { block } => RichFlowParent::Note(id(block)?),
+        })
+    }
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -75,6 +124,9 @@ impl SelectionRecord {
             Self::Grid { anchor, focus } => {
                 RichSelectionKind::Grid { anchor: anchor.into_cell()?, focus: focus.into_cell()? }
             }
+            Self::Gap { parent, before } => RichSelectionKind::Gap(RichGap::new(
+                RichFlowPosition::new(parent.into_parent()?, before.map(id).transpose()?),
+            )),
         })
     }
 }
@@ -112,6 +164,23 @@ pub(super) fn encode(kind: &RichSelectionKind) -> Value {
         RichSelectionKind::Grid { anchor, focus } => {
             json!({"kind":"grid","anchor":CellAddress::from(anchor),"focus":CellAddress::from(focus)})
         }
+        RichSelectionKind::Gap(gap) => json!({
+            "kind":"gap",
+            "parent":parent(gap.position().parent()),
+            "before":gap.position().before().map(BlockId::as_str),
+        }),
+    }
+}
+fn parent(parent: &RichFlowParent) -> Value {
+    match parent {
+        RichFlowParent::Document => json!({"kind":"document"}),
+        RichFlowParent::Cell(cell) => json!({"kind":"cell","cell":CellAddress::from(cell)}),
+        RichFlowParent::ListItem(block) => json!({"kind":"listItem","block":block.as_str()}),
+        RichFlowParent::Blockquote(block) => json!({"kind":"blockquote","block":block.as_str()}),
+        RichFlowParent::TaskItem(block) => json!({"kind":"taskItem","block":block.as_str()}),
+        RichFlowParent::Details(block) => json!({"kind":"details","block":block.as_str()}),
+        RichFlowParent::HtmlBlock(block) => json!({"kind":"htmlBlock","block":block.as_str()}),
+        RichFlowParent::Note(block) => json!({"kind":"note","block":block.as_str()}),
     }
 }
 fn point(point: &RichTextPoint) -> Value {
