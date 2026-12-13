@@ -298,6 +298,47 @@ fn paste_of_markup_the_host_does_not_admit_is_refused() -> Result {
 }
 
 #[test]
+fn whole_document_replacement_checks_the_current_host_policy() -> Result {
+    use breditor_core::rich_content::{
+        RichClipboardFragment, RichClipboardNamespace, RichSelection,
+    };
+    let c = context(6)?;
+    let source = admit(
+        &c,
+        &root(vec![html_block(
+            "s",
+            "section",
+            Some(r#"class="kept""#),
+            vec![fixture::paragraph("content", "Imported text")],
+        )]),
+    )?;
+    let selection =
+        RichSelection::try_new(&source, RichSelectionKind::Node(BlockId::try_new("s")?))?;
+    let copy = RichClipboardFragment::copy_selection(&c, &source, &selection)?.ok_or("payload")?;
+    let mut editor = owner(&c, &root(vec![fixture::paragraph("p", "Original")]))?;
+    editor.insert_plain_text(&editor.snapshot(), "First edit. ")?;
+    editor.undo(&editor.snapshot())?;
+    let codec = RichSessionJsonCodec::new(c);
+    let checkpoint = codec.encode(&editor)?;
+    let snapshot = editor.snapshot();
+    editor.set_general_html_policy(RichGeneralHtmlPolicy::default());
+    let mut ids = RichClipboardNamespace::try_new("replacement")?;
+    let error =
+        editor.replace_document_clipboard(&snapshot, &copy, &mut ids).err().ok_or("refused")?;
+    assert!(policy_error(&error), "{error:?}");
+    assert_eq!(codec.encode(&editor)?, checkpoint);
+    assert_eq!((editor.undo_depth(), editor.redo_depth()), (0, 1));
+
+    editor.set_general_html_policy(policy(&["section"], &["class"])?);
+    assert_eq!(
+        editor.replace_document_clipboard(&snapshot, &copy, &mut ids)?,
+        RichLocalOutcome::ContentCommitted
+    );
+    assert_eq!((editor.undo_depth(), editor.redo_depth()), (1, 0));
+    Ok(())
+}
+
+#[test]
 fn html_export_writes_stored_markup_and_markdown_falls_back() -> Result {
     let c = context(6)?;
     let mut text =

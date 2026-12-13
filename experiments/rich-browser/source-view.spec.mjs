@@ -29,12 +29,13 @@ async function mount(page,{readOnly=false}={}){
 }
 // Ordinary (original selection family) owner: the export never selects the document, and Apply is one native
 // whole-document replacement whose Undo restores the previous text and caret.
-async function mountOriginal(page,{readOnly=false}={}){
+async function mountOriginal(page,{readOnly=false,generalHtml}={}){
  await page.route("**/interchange.js",route=>route.fulfill({status:200,contentType:"text/javascript; charset=utf-8",body:interchange}));
  await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
- await page.evaluate(async readOnly=>{
+ await page.evaluate(async({readOnly,generalHtml})=>{
   const rich=await import("/rich.js"),{createRichInterchange}=await import("/interchange.js");
-  const profile=rich.compileStandardLayoutRichProfileV3(window.rich.wasm,JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:8,schema:{name:"example/source-view",version:1},extensions:[]}));
+  const compile=generalHtml?rich.compileStandardRichProfileV6:rich.compileStandardLayoutRichProfileV3;
+  const profile=compile(window.rich.wasm,JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:generalHtml?11:8,schema:{name:"example/source-view",version:1},extensions:[]}));
   const binding=profile.descriptor(),canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
   const element=(type,id,children=[])=>({kind:"element",type:`breditor/${type}`,entityId:null,properties:{"breditor/block-id":id},children});
   const paragraph=(id,text)=>element("paragraph",id,[{kind:"text",text,formats:[]}]);
@@ -43,10 +44,10 @@ async function mountOriginal(page,{readOnly=false}={}){
   const core=profile.createEditor(JSON.stringify({format:"breditor/document",formatVersion:2,schema:binding.schema,schemaFingerprint:binding.schemaFingerprint,root:canonical(root)}));
   profile.dispose();if(readOnly)core.setReadOnly(true);
   document.body.insertAdjacentHTML("beforeend",'<main id="editor"></main><aside id="source"></aside>');
-  const editor=rich.mountRichEditor(document.getElementById("editor"),{core,clipboardInterchange:createRichInterchange(core)});
+  const editor=rich.mountRichEditor(document.getElementById("editor"),{core,generalHtml,clipboardInterchange:createRichInterchange(core)});
   const view=rich.mountRichSourceView(document.getElementById("source"),editor.documentSource());
   window.sourceTest={editor,view,core,max:rich.RICH_DOCUMENT_SOURCE_MAX_BYTES};
- },readOnly);
+ },{readOnly,generalHtml});
 }
 const state=page=>page.evaluate(()=>{const v=window.sourceTest.editor.view();return{revision:v.revision,undo:v.undoDepth,documentJson:v.documentJson};});
 const source=page=>page.locator("[data-breditor-source]");
@@ -169,4 +170,32 @@ test("ordinary editor: read-only view refuses apply and a change after opening i
  await expect(panel.locator("[data-source-status]")).toContainText("The document changed after the source view opened");
  await expect(panel.getByRole("button",{name:"Apply"})).toBeDisabled();
  await expect(page.locator(".breditor-rich-surface")).toContainText("X");await expect(page.locator(".breditor-rich-surface")).not.toContainText("Mine");
+});
+
+test("ordinary V6 source Apply uses the current General HTML policy",async({page})=>{
+ const generalHtml={elements:["section"],attributes:["class"]};
+ await mountOriginal(page,{generalHtml});
+ const panel=source(page),text=panel.locator("textarea[data-source-text]");
+ const draft='<section class="note"><p>Approved draft</p></section>';
+ const before=await state(page);
+ await panel.getByRole("button",{name:"Edit HTML source"}).click();
+ await text.fill(draft);
+ await panel.getByRole("button",{name:"Review changes"}).click();
+ await expect(panel.locator("[data-source-loss=none]")).toBeVisible();
+ await page.evaluate(()=>window.sourceTest.editor.setGeneralHtmlPolicy(null));
+ await panel.getByRole("button",{name:"Apply"}).click();
+ await expect(text).toHaveValue(draft);
+ await expect(panel.getByRole("button",{name:"Apply"})).toBeDisabled();
+ expect(await state(page)).toEqual(before);
+ await panel.getByRole("button",{name:"Review changes"}).click();
+ await expect(panel.locator("[data-source-loss=unsupported-element]")).toBeVisible();
+
+ await page.evaluate(policy=>window.sourceTest.editor.setGeneralHtmlPolicy(policy),generalHtml);
+ await panel.getByRole("button",{name:"Review changes"}).click();
+ await expect(panel.locator("[data-source-loss=none]")).toBeVisible();
+ await panel.getByRole("button",{name:"Apply"}).click();
+ await expect(page.locator(".breditor-rich-surface section")).toHaveText("Approved draft");
+ expect((await state(page)).undo).toBe(before.undo+1);
+ await page.evaluate(()=>window.sourceTest.editor.execute({kind:"undo"}));
+ expect((await state(page)).documentJson).toBe(before.documentJson);
 });
