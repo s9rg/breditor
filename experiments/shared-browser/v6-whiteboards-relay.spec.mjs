@@ -134,12 +134,14 @@ test("production V6 room creation and leased whiteboard edits recover through at
    await boot(peer);
    await configure(peer,relay,configuration,false);
    const reopened=await peer.evaluate(async()=>{
-    const writer=await window.relayAppFixture.open("writer",{create:false,mount:"#a"});
+    const writer=await window.relayAppFixture.open("writer",{create:false,mount:"#a",connectNow:false});
     return {recovered:writer.session.recovered,checkpoint:writer.core.checkpointJson()};
    });
    expect(reopened).toEqual({recovered:true,checkpoint:checkpoints[index]});
+   await expect(controls(peer)).toBeVisible();
    await expect(objects(peer).first()).not.toHaveAttribute("data-selected","");
   }
+  for(const peer of [page,bob])await peer.evaluate(()=>window.relayAppFixture.peers.writer.sync.connect());
   await bob.evaluate(()=>window.relayAppFixture.peers.writer.core.setReadOnly(true));
   await expect(controls(bob)).toHaveCount(0);
   await controls(page).press("Control+z");
@@ -153,7 +155,6 @@ test("production V6 room creation and leased whiteboard edits recover through at
   await expect(objects(bob)).toHaveCount(1);
   for(const peer of [page,bob])expect(await peer.evaluate(()=>window.relayAppFixture.errors)).toEqual([]);
  }finally{
-  await otherContext?.close();
-  await relay.dispose();
+  try{await otherContext?.close();}finally{await relay.dispose();}
  }
 });
