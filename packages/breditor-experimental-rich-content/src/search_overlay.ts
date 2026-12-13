@@ -1,5 +1,5 @@
 /** Read-only paint outside the canonical editing DOM. Missing layout never changes search semantics. */
-import type {RichSearchResults} from "./core.js";
+import type {RichSearchMetadata,RichSearchResults} from "./core.js";
 import type {RichSearchHost} from "./search_host.js";
 const paintLimit=8192;
 /** @internal Join the editor's fullscreen layer while keeping markers outside editable content. */
@@ -27,6 +27,24 @@ export function endpoint(block:HTMLElement,offset:string):[Node,number]|null{
  const walker=block.ownerDocument.createTreeWalker(block,4);let node=walker.nextNode();
  while(node){const size=node.textContent?.length??0;if(left<=size)return[node,left];left-=size;node=walker.nextNode();}
  return left===0?[block,0]:null;
+}
+/** @internal Reveal the selected hit without changing focus, the DOM selection, or collapsed content. */
+export function revealSearchMatch(surface:HTMLElement,match:RichSearchMetadata["matches"][number]):void{
+ const block=[...surface.querySelectorAll<HTMLElement>("[data-rich-text]")]
+  .find(element=>element.dataset["richText"]===match.block);
+ const view=surface.ownerDocument.defaultView;
+ if(!block||!view||!block.getClientRects().length)return;
+ const point=endpoint(block,match.start);
+ if(!point)return;
+ const caret=surface.ownerDocument.createRange();
+ caret.setStart(...point);
+ caret.collapse(true);
+ block.scrollIntoView?.({block:"nearest",inline:"nearest"});
+ // The start of a hit can be below the viewport in a paragraph already taller than the screen.
+ const rect=caret.getClientRects?.()[0];
+ if(!rect)return;
+ if(rect.bottom>view.innerHeight)view.scrollBy(0,rect.bottom-view.innerHeight+12);
+ else if(rect.top<0)view.scrollBy(0,rect.top-12);
 }
 /** Decorations are a bounded viewport paint, not a truncated result set or an editing planner. */
 export class RichSearchOverlay<R extends RichSearchResults=RichSearchResults> {
