@@ -441,7 +441,7 @@ fn id_admitted(value: &str) -> bool {
 
 /// Whether a stacking key is admitted (`[0-9a-z]{1,32}`).
 #[must_use]
-pub fn z_admitted(value: &str) -> bool {
+pub(crate) fn z_admitted(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= RICH_WHITEBOARD_Z_BYTES
         && value.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
@@ -685,11 +685,6 @@ pub(crate) fn read(node: &StoredElement) -> Law<RichWhiteboard> {
     Ok(RichWhiteboard { id: id.to_owned(), title: title.to_owned(), height, objects })
 }
 
-/// Whether `kind` is a board or board object.
-pub(crate) fn supports_kind(kind: &str) -> bool {
-    kind == RICH_WHITEBOARD_KIND || kind == RICH_WHITEBOARD_OBJECT_KIND
-}
-
 /// The V6 language declares the board and object properties.
 pub(crate) fn allows_property(kind: &str, name: &QualifiedName) -> bool {
     name.namespace() == "breditor"
@@ -752,6 +747,7 @@ fn box_geometry(object: &RichWhiteboardObject) -> Option<BoxGeometry> {
     }
 }
 
+#[allow(clippy::many_single_char_names)]
 fn anchor_point(b: &BoxGeometry, anchor: &str) -> (i64, i64) {
     let (x, y, w, h) = (f(b.x), f(b.y), f(b.width), f(b.height));
     let (px, py) = match anchor {
@@ -783,7 +779,7 @@ fn endpoint_point(board: &RichWhiteboard, end: &RichWhiteboardEndpoint) -> (i64,
 
 /// Axis-aligned integer bounds.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct RichWhiteboardBounds {
+pub(crate) struct RichWhiteboardBounds {
     /// Left.
     pub x: i64,
     /// Top.
@@ -803,13 +799,14 @@ fn bounds_of(points: &[(i64, i64)]) -> RichWhiteboardBounds {
 }
 
 /// Bounds of an object as drawn (rotated corners for boxes).
+#[allow(clippy::many_single_char_names)]
 fn object_bounds(board: &RichWhiteboard, object: &RichWhiteboardObject) -> RichWhiteboardBounds {
     match &object.shape {
         RichWhiteboardShape::Arrow { start, end, .. } => {
             bounds_of(&[endpoint_point(board, start), endpoint_point(board, end)])
         }
         RichWhiteboardShape::Stroke { x, y, path, .. } => bounds_of(
-            &path.chunks_exact(2).map(|pair| (x + pair[0], y + pair[1])).collect::<Vec<_>>(),
+            &path.as_chunks::<2>().0.iter().map(|[dx, dy]| (x + dx, y + dy)).collect::<Vec<_>>(),
         ),
         RichWhiteboardShape::Box { x, y, width, height, rotation, .. } => {
             let b =
@@ -1091,6 +1088,7 @@ impl Svg {
             None,
         );
     }
+    #[allow(clippy::many_single_char_names)]
     fn box_shape(
         &mut self,
         kind: RichWhiteboardObjectKind,
@@ -1226,6 +1224,58 @@ fn export_bounds(board: &RichWhiteboard) -> RichWhiteboardBounds {
     })
 }
 
+/// One boxed object (sticky note, shape or text box): its frame, rotation and clipped text.
+fn export_box(
+    svg: &mut Svg,
+    prefix: &str,
+    object: &RichWhiteboardObject,
+    data: Vec<(&'static str, String)>,
+    stroke: &str,
+    text_color: &str,
+) {
+    let RichWhiteboardShape::Box { kind, x, y, width, height, rotation, shape, text } =
+        &object.shape
+    else {
+        return;
+    };
+    let g = BoxGeometry { x: *x, y: *y, width: *width, height: *height, rotation: *rotation };
+    let clip = format!("{prefix}{}", object.id);
+    let lines: Vec<&str> = text.split('\n').collect();
+    let mut attributes = data;
+    if *rotation != 0 {
+        attributes.push((
+            "transform",
+            format!(
+                "rotate({rotation} {} {})",
+                n(f(*x) + f(*width) / 2.0),
+                n(f(*y) + f(*height) / 2.0)
+            ),
+        ));
+    }
+    svg.open("g", &attributes);
+    svg.box_shape(*kind, shape.as_deref(), &g, &object.color);
+    if !text.is_empty() {
+        svg.open("clipPath", &[("id", clip.clone())]);
+        svg.leaf(
+            "rect",
+            &[("x", ni(*x)), ("y", ni(*y)), ("width", ni(*width)), ("height", ni(*height))],
+            None,
+        );
+        svg.close("clipPath");
+        let middle = *kind == RichWhiteboardObjectKind::Shape;
+        let count = i64::try_from(lines.len()).unwrap_or(0);
+        let top = if middle {
+            round(f(*y) + f(*height) / 2.0 - f(count * LINE_HEIGHT) / 2.0 + f(FONT_SIZE) - 2.0)
+        } else {
+            y + PADDING + FONT_SIZE - 2
+        };
+        let left = if middle { round(f(*x) + f(*width) / 2.0) } else { x + PADDING };
+        let fill = if *kind == RichWhiteboardObjectKind::Text { stroke } else { text_color };
+        svg.text(&lines, left, top, if middle { "middle" } else { "start" }, fill, Some(&clip));
+    }
+    svg.close("g");
+}
+
 /// `exportWhiteboardSvg`: the standalone, deterministic SVG 1.1 document of one board. `stored`
 /// holds each object's stored properties (by object id, without the `breditor/` prefix) for the
 /// round-trip `data-*` attributes.
@@ -1279,16 +1329,20 @@ pub(crate) fn export_svg(
                 }
                 if !text.is_empty() {
                     let lines: Vec<&str> = text.split('\n').collect();
-                    let x = round((f(from.0) + f(to.0)) / 2.0);
-                    let y = round((f(from.1) + f(to.1)) / 2.0) - 6;
+                    let x = round(f64::midpoint(f(from.0), f(to.0)));
+                    let y = round(f64::midpoint(f(from.1), f(to.1))) - 6;
                     svg.text(&lines, x, y, "middle", text_color, None);
                 }
                 svg.close("g");
             }
             RichWhiteboardShape::Stroke { x, y, path, width, .. } => {
                 svg.open("g", &data);
-                let points: Vec<String> =
-                    path.chunks_exact(2).map(|p| format!("{},{}", x + p[0], y + p[1])).collect();
+                let points: Vec<String> = path
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|[dx, dy]| format!("{},{}", x + dx, y + dy))
+                    .collect();
                 svg.leaf(
                     "polyline",
                     &[
@@ -1303,65 +1357,8 @@ pub(crate) fn export_svg(
                 );
                 svg.close("g");
             }
-            RichWhiteboardShape::Box { kind, x, y, width, height, rotation, shape, text } => {
-                let g = BoxGeometry {
-                    x: *x,
-                    y: *y,
-                    width: *width,
-                    height: *height,
-                    rotation: *rotation,
-                };
-                let clip = format!("{prefix}{}", object.id);
-                let lines: Vec<&str> = text.split('\n').collect();
-                let mut attributes = data;
-                if *rotation != 0 {
-                    attributes.push((
-                        "transform",
-                        format!(
-                            "rotate({rotation} {} {})",
-                            n(f(*x) + f(*width) / 2.0),
-                            n(f(*y) + f(*height) / 2.0)
-                        ),
-                    ));
-                }
-                svg.open("g", &attributes);
-                svg.box_shape(*kind, shape.as_deref(), &g, &object.color);
-                if !text.is_empty() {
-                    svg.open("clipPath", &[("id", clip.clone())]);
-                    svg.leaf(
-                        "rect",
-                        &[
-                            ("x", ni(*x)),
-                            ("y", ni(*y)),
-                            ("width", ni(*width)),
-                            ("height", ni(*height)),
-                        ],
-                        None,
-                    );
-                    svg.close("clipPath");
-                    let middle = *kind == RichWhiteboardObjectKind::Shape;
-                    let count = i64::try_from(lines.len()).unwrap_or(0);
-                    let top = if middle {
-                        round(
-                            f(*y) + f(*height) / 2.0 - f(count * LINE_HEIGHT) / 2.0 + f(FONT_SIZE)
-                                - 2.0,
-                        )
-                    } else {
-                        y + PADDING + FONT_SIZE - 2
-                    };
-                    let left = if middle { round(f(*x) + f(*width) / 2.0) } else { x + PADDING };
-                    let fill =
-                        if *kind == RichWhiteboardObjectKind::Text { stroke } else { text_color };
-                    svg.text(
-                        &lines,
-                        left,
-                        top,
-                        if middle { "middle" } else { "start" },
-                        fill,
-                        Some(&clip),
-                    );
-                }
-                svg.close("g");
+            RichWhiteboardShape::Box { .. } => {
+                export_box(&mut svg, &prefix, object, data, stroke, text_color);
             }
         }
     }

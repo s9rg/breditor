@@ -43,6 +43,20 @@ fn admit(c: &EditorContext, root: &Value) -> Result<RichDocument> {
         c.limits(),
     )?)
 }
+/// Admission under raised document limits, so the board's own bounds are what is tested.
+fn admit_large(c: &EditorContext, root: &Value) -> Result<RichDocument> {
+    let limits = DocumentLimits::default()
+        .with_max_property_values(2_000_000)
+        .with_max_json_bytes(64 * 1024 * 1024)
+        .with_max_nodes(1_000_000);
+    Ok(RichDocument::try_admit(
+        c.schema(),
+        DocumentJsonCodecV2::new(c.schema().clone())
+            .with_limits(limits.clone())
+            .decode(&input(c, root))?,
+        &limits,
+    )?)
+}
 fn root(children: Vec<Value>) -> Value {
     let mut root = fixture::element("document", "unused", children);
     root["properties"] = json!({"breditor/document-id":"room"});
@@ -193,6 +207,16 @@ fn every_bound_and_refusal_of_the_value_law_is_enforced() -> Result {
     assert!(!refused(vec![with(box_fields.clone(), vec![text(&"x".repeat(4096))])])?);
     let bold = json!({"kind":"text","text":"x","formats":[{"type":"breditor-inline/strong","properties":{}}]});
     assert!(refused(vec![with(box_fields, vec![bold])])?);
+    Ok(())
+}
+
+#[test]
+fn arrow_and_stroke_bounds_and_identities_are_enforced() -> Result {
+    let c = context(6)?;
+    let refused = |objects: Vec<Value>| -> Result<bool> {
+        Ok(admit(&c, &root(vec![board("wb", "Plan", 480, objects)])).is_err())
+    };
+    let with = |fields: Value, children: Vec<Value>| object("o-x", fields, children);
     // Arrows: endpoints, attachment targets, tokens and label bound.
     let arrow = |start: Value, end: Value| {
         with(
@@ -260,11 +284,25 @@ fn every_bound_and_refusal_of_the_value_law_is_enforced() -> Result {
 #[test]
 fn board_object_and_point_limits_are_checked_at_admission() -> Result {
     let c = context(6)?;
+    // Default document limits (10 000 property values) refuse a full board before the board law
+    // does: hosts that allow large boards raise them.
+    assert!(
+        admit(
+            &c,
+            &root(vec![board(
+                "wb",
+                "Full",
+                480,
+                (0..2000).map(|i| sticky(&format!("s{i}"), "h", "")).collect()
+            )])
+        )
+        .is_err()
+    );
     let many = |count: usize| -> Vec<Value> {
         (0..count).map(|i| sticky(&format!("s{i}"), "h", "")).collect()
     };
-    admit(&c, &root(vec![board("wb", "Full", 480, many(2000))]))?;
-    assert!(admit(&c, &root(vec![board("wb", "Over", 480, many(2001))])).is_err());
+    admit_large(&c, &root(vec![board("wb", "Full", 480, many(2000))]))?;
+    assert!(admit_large(&c, &root(vec![board("wb", "Over", 480, many(2001))])).is_err());
     // 100 000 points in all: 25 strokes of 4096 points pass the per-stroke bound but not the board's.
     let path: Vec<i64> = (0..8192).map(|i| i % 7).collect();
     let strokes = |count: usize| -> Vec<Value> {
@@ -278,14 +316,14 @@ fn board_object_and_point_limits_are_checked_at_admission() -> Result {
             })
             .collect()
     };
-    admit(&c, &root(vec![board("wb", "Ink", 480, strokes(24))]))?;
-    assert!(admit(&c, &root(vec![board("wb", "Ink", 480, strokes(25))])).is_err());
+    admit_large(&c, &root(vec![board("wb", "Ink", 480, strokes(24))]))?;
+    assert!(admit_large(&c, &root(vec![board("wb", "Ink", 480, strokes(25))])).is_err());
     // At most 64 boards in a document.
     let boards = |count: usize| -> Vec<Value> {
         (0..count).map(|i| board(&format!("wb{i}"), "Board", 120, vec![])).collect()
     };
-    admit(&c, &root(boards(64)))?;
-    assert!(admit(&c, &root(boards(65))).is_err());
+    admit_large(&c, &root(boards(64)))?;
+    assert!(admit_large(&c, &root(boards(65))).is_err());
     Ok(())
 }
 
@@ -296,17 +334,17 @@ fn html_export_writes_the_svg_figure_and_markdown_keeps_it_as_html() -> Result {
     let html = export_rich_html(&raw, RichExportOptions::default())?;
     let value = &html.value;
     assert!(value.starts_with(
-        r##"<figure data-breditor-whiteboard="" data-board-height="480"><svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox=""##
+        r#"<figure data-breditor-whiteboard="" data-board-height="480"><svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox=""#
     ));
     assert!(value.ends_with("</svg><figcaption>Plan &amp; &lt;review&gt;</figcaption></figure>"));
     for expected in [
-        r##"<title id="wb-wb-title">Plan &amp; &lt;review&gt;</title>"##,
+        r#"<title id="wb-wb-title">Plan &amp; &lt;review&gt;</title>"#,
         r##"<g data-breditor-object="idea" data-object-kind="sticky" data-z="h" data-color="pink" data-geometry="[0,0,160,120,0]"><rect x="0" y="0" width="160" height="120" rx="4" fill="#ffd1ec" stroke="#a3226f" stroke-width="2">"##,
-        r##"data-arrow-start="{&quot;anchor&quot;:&quot;right&quot;,&quot;object&quot;:&quot;idea&quot;,&quot;x&quot;:160,&quot;y&quot;:60}""##,
-        r##"stroke-dasharray="8 6""##,
+        r#"data-arrow-start="{&quot;anchor&quot;:&quot;right&quot;,&quot;object&quot;:&quot;idea&quot;,&quot;x&quot;:160,&quot;y&quot;:60}""#,
+        r#"stroke-dasharray="8 6""#,
         r##"<polyline points="10,400 30,405 50,397" fill="none" stroke="#1f1f1f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">"##,
         r##"<ellipse cx="540.5" cy="320.5" rx="40.5" ry="20.5" fill="#c4f0ec" stroke="#0f766e" stroke-width="2">"##,
-        r##"<tspan x="12" y="26">Idea</tspan><tspan x="12" y="46">first</tspan>"##,
+        r#"<tspan x="12" y="26">Idea</tspan><tspan x="12" y="46">first</tspan>"#,
         "Arrow from Idea first to Plan: then",
         "Drawing: Signature",
         "Shape (diamond), blue: Plan",
@@ -317,9 +355,7 @@ fn html_export_writes_the_svg_figure_and_markdown_keeps_it_as_html() -> Result {
     assert!(html.losses.iter().all(|loss| loss.code != "whiteboard-text-wrap"));
     let markdown = export_rich_markdown(&raw, RichExportOptions::default())?;
     assert!(
-        markdown
-            .value
-            .contains(r##"<figure data-breditor-whiteboard="" data-board-height="480">"##)
+        markdown.value.contains(r#"<figure data-breditor-whiteboard="" data-board-height="480">"#)
     );
     assert!(markdown.losses.iter().any(|loss| loss.code == "markdown-feature"));
     // Clipped text reports `whiteboard-text-wrap` once per export.
