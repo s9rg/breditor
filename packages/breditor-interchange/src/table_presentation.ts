@@ -48,6 +48,8 @@ export function hasTablePresentation(table:Element):boolean{
 export const captionAbove=(table:Element)=>presentationToken(table,field("captionSide"))==="top";
 
 // DOCX (twips; 1px = 15 twips; border sizes in eighths of a point).
+export const docxTableCaptionStyles={1:"BreditorTableCaptionAbove",2:"BreditorTableCaptionBelow"} as const;
+export const docxLayoutTableStyle="BreditorLayoutTable";
 const docxPadding:Readonly<Record<string,readonly [number,number]>>={compact:[30,60],relaxed:[120,180]};
 const docxBorders:Readonly<Record<string,string>>={none:"nil",light:"single:4:C8CCD0",strong:"single:12:24292F"};
 /** `<w:tcPr>` children for a stored cell, in schema order: `shd`, `tcMar`, `vAlign` (shade overrides `headerShade`). */

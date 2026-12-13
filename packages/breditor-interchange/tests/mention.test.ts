@@ -1,10 +1,11 @@
+import {fileURLToPath} from "node:url";
 import {describe,it,expect} from "vitest";
 import {createRichInterchange,type InterchangeOwner} from "../src/index.js";
 import {isMentionId,isMentionKind,isMentionLabel,isMentionOpenKind,isMentionPrefix} from "../src/mention.js";
 // Loaded at runtime through a non-literal specifier so this package's test typecheck (rootDir ".") does not
 // pull the rich-content source tree into its program; the parity assertions below still run against it.
 interface RichMentionPredicates {isRichMentionKind(value:unknown):boolean;isRichMentionId(value:unknown):boolean;isRichMentionLabel(value:unknown):boolean}
-const richMentionModule:string=new URL("../../breditor-experimental-rich-content/src/mention.ts",import.meta.url).pathname;
+const richMentionModule=fileURLToPath(new URL("../../breditor-experimental-rich-content/src/mention.ts",import.meta.url));
 const rich=await import(/* @vite-ignore */ richMentionModule) as RichMentionPredicates;
 /** Parser-unit staging owner. Real native V4 admission is covered by the rich-browser Playwright spec. */
 function staging(mentions:boolean){

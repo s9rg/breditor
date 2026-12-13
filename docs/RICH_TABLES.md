@@ -241,11 +241,12 @@ data by fingerprint.
   `{kind:"setTableCellPresentation",data:{verticalAlign?,fill?}}` and the shared
   equivalent take their targets from native grid/caret coverage (a caret means its
   cell), refuse when nothing is covered, are atomic and make one Undo step. Each
-  field is independently owned per cell in shared V5 (fields `cell-vertical-align`
+  field is independently owned per cell in shared V6 (fields `cell-vertical-align`
   and `cell-fill`), with the layout fields' register ordering, so disjoint
   concurrent edits merge and selective Undo removes only the author's value. Row
-  and column insertion copies the neighbouring cell's values, like Word. Cell
-  clipboard copy carries them.
+  and column insertion copy the neighbouring cell's presentation. Shared writers
+  use the base cells visible at the start of the command group. Cell clipboard
+  copy carries the presentation.
 - **Rendering.** `data-cell-valign` and `data-cell-fill="green"` attributes on
   the rendered cell. The editor's constructed stylesheet maps them to
   `vertical-align` and
