@@ -1,0 +1,44 @@
+{
+  "format": "breditor/native-chrome-fullscreen-escape",
+  "formatVersion": 1,
+  "passed": true,
+  "source": {
+    "commit": "3bd1352033b07ea54577072b2f22b8c3be42e31b",
+    "dirty": false,
+    "sha256": "15ca858b135080313eb4be211014c89cb1234b4c2601fa05defc7765a1dc0b3b",
+    "files": 10832,
+    "bytes": 100880290
+  },
+  "archives": {
+    "breditor-browser-0.3.0-alpha.22.tgz": "4b9a020fc4cd36c136cabde7ce088350413229cfefc770e61702959153b4ccac",
+    "breditor-collaboration-0.3.0-alpha.22.tgz": "049710091e2bb07771d25e2f4faeae2aedb22bc639fd15a84380fd3fb24d8e76",
+    "breditor-editor-0.3.0-alpha.22.tgz": "73fb4d2ec6a22f2dfa7e5b2568ee268d394d29667f831ec8527637c66e8672de",
+    "breditor-experimental-rich-content-0.3.0-alpha.22.tgz": "76b5843d6393f5bab32a652cc69a9c66943cbe50c6f23a1b3e8a50ce76fcfa95"
+  },
+  "qualificationDriver": "macOS application-level input",
+  "browser": "Google Chrome 159.0.8154.58",
+  "os": "macOS 26.6.2 (25G83)",
+  "cases": [
+    {
+      "kind": "local",
+      "passed": true,
+      "fullscreenTransitions": 2,
+      "exactCheckpoint": true,
+      "exactSelection": true,
+      "exactReopen": true,
+      "focused": true,
+      "nativeExit": true
+    },
+    {
+      "kind": "shared",
+      "passed": true,
+      "fullscreenTransitions": 2,
+      "exactCheckpoint": true,
+      "exactSelection": true,
+      "exactReopen": true,
+      "focused": true,
+      "nativeExit": true
+    }
+  ],
+  "scope": "Actual Chrome Fullscreen API entry and native Escape in local document selection and shared general range typing sessions. Focus, logical selection and checkpoints were exact after exit and reopen."
+}
