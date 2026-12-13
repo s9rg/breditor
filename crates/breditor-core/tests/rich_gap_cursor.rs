@@ -1,18 +1,19 @@
-//! Gap cursor (docs/RICH_GAP_CURSOR.md): admission, movement, text at a gap,
+//! Gap cursor (`docs/RICH_GAP_CURSOR.md`): admission, movement, text at a gap,
 //! Backspace/Delete neighbour selection and the checkpoint downgrade.
 #![cfg(feature = "experimental-rich-content")]
 use breditor_core::{
-    document::{FormatSet, TextFragment, TextRun},
     codec::{DocumentJsonCodecV2, RichSessionJsonCodec},
+    document::{FormatSet, TextFragment, TextRun},
     extension::{ExtensionLimits, ExtensionSet},
     identity::QualifiedName,
     position::{Affinity, TextOffset},
     rich_content::{
-        CausalStamp, ChangeId, ReplicaId, RichClipboardError, RichClipboardIdAllocator,
-        RichClipboardIdentityKind, RichLocalSessionError, RichTextDropEffect, RichTextDropError,
-        BlockId, FlowMove, FlowNavigationOutcome, RichDocument, RichFlowParent, RichFlowPosition,
-        RichGap, RichLocalOutcome, RichLocalSession, RichSelection, RichSelectionError,
-        RichSelectionKind, RichTextPoint, navigate_flow, navigate_flow_with_gaps,
+        BlockId, CausalStamp, ChangeId, FlowMove, FlowNavigationOutcome, ReplicaId,
+        RichClipboardError, RichClipboardIdAllocator, RichClipboardIdentityKind, RichDocument,
+        RichFlowParent, RichFlowPosition, RichGap, RichLocalOutcome, RichLocalSession,
+        RichLocalSessionError, RichSelection, RichSelectionError, RichSelectionKind,
+        RichTextDropEffect, RichTextDropError, RichTextPoint, navigate_flow,
+        navigate_flow_with_gaps,
     },
     schema::{CompiledSchema, DocumentLimits, SchemaId, SchemaVersion},
     session::HistoryCapacity,
@@ -37,16 +38,18 @@ fn prose(s: &str, value: &str) -> Value {
     json!({"kind":"element","type":"breditor/paragraph","entityId":null,"properties":{"breditor/block-id":s},"children":[{"kind":"text","text":value,"formats":[]}]})
 }
 fn context() -> Result<EditorContext> {
-    let schema_id = SchemaId::new(
-        QualifiedName::try_new("example/gap-cursor")?,
-        SchemaVersion::try_new(1)?,
-    );
+    let schema_id =
+        SchemaId::new(QualifiedName::try_new("example/gap-cursor")?, SchemaVersion::try_new(1)?);
     let extensions = ExtensionSet::try_new(vec![], ExtensionLimits::default())?;
     let schema = CompiledSchema::try_compile_rich_content_profile(schema_id, &extensions)?;
     Ok(EditorContext::new(schema, DocumentLimits::default()))
 }
 /// The fixture's table, alone or between two paragraphs.
-fn session(c: &EditorContext, with_text: bool, selection: RichSelectionKind) -> Result<RichLocalSession> {
+fn session(
+    c: &EditorContext,
+    with_text: bool,
+    selection: RichSelectionKind,
+) -> Result<RichLocalSession> {
     let mut root: Value = serde_json::from_str(include_str!("fixtures/rich-local-root.json"))?;
     if with_text {
         let children = root["children"].as_array_mut().ok_or("root")?;
@@ -56,15 +59,22 @@ fn session(c: &EditorContext, with_text: bool, selection: RichSelectionKind) -> 
     let input=json!({"format":"breditor/document","formatVersion":2,"schema":{"name":"example/gap-cursor","version":1},"schemaFingerprint":c.schema().fingerprint().to_string(),"root":root}).to_string();
     let doc = RichDocument::try_admit(
         c.schema(),
-        DocumentJsonCodecV2::new(c.schema().clone()).with_limits(c.limits().clone()).decode(&input)?,
+        DocumentJsonCodecV2::new(c.schema().clone())
+            .with_limits(c.limits().clone())
+            .decode(&input)?,
         c.limits(),
     )?;
     Ok(RichLocalSession::try_new(c.clone(), doc, Some(selection), HistoryCapacity::default())?)
 }
-fn moved(a: &RichLocalSession, source: RichSelectionKind, movement: FlowMove) -> Result<RichSelectionKind> {
+fn moved(
+    a: &RichLocalSession,
+    source: RichSelectionKind,
+    movement: FlowMove,
+) -> Result<RichSelectionKind> {
     let doc = a.state().document();
     let proof = RichSelection::try_new(doc, source)?;
-    let FlowNavigationOutcome::Moved(result) = navigate_flow_with_gaps(doc, &proof, movement)? else {
+    let FlowNavigationOutcome::Moved(result) = navigate_flow_with_gaps(doc, &proof, movement)?
+    else {
         return Err("expected move".into());
     };
     Ok(result.kind().clone())
@@ -126,7 +136,7 @@ fn text_at_a_gap_is_one_paragraph_and_one_undo_step() -> Result {
         a.insert_text_at_gap(&a.snapshot(), &id("fresh")?, text)?;
         let doc = a.state().document();
         let path = doc.block_path(&id("fresh")?).ok_or("fresh paragraph")?;
-        assert_eq!(path.to_vec(), vec![if before.is_some() { 0 } else { 1 }]);
+        assert_eq!(path.to_vec(), vec![u32::from(before.is_none())]);
         let RichSelectionKind::TextRange { anchor, focus } =
             a.state().selection().ok_or("selection")?.kind()
         else {
@@ -162,7 +172,10 @@ fn text_at_a_gap_rejects_line_breaks_reused_ids_and_non_gaps_atomically() -> Res
 fn backspace_and_delete_at_a_gap_select_the_neighbour_atom_and_delete_nothing() -> Result {
     let c = context()?;
     let mut a = session(&c, false, gap(None)?)?;
-    assert_eq!(a.select_gap_neighbour(&a.snapshot(), FlowMove::After)?, RichLocalOutcome::Unchanged);
+    assert_eq!(
+        a.select_gap_neighbour(&a.snapshot(), FlowMove::After)?,
+        RichLocalOutcome::Unchanged
+    );
     a.select_gap_neighbour(&a.snapshot(), FlowMove::Before)?;
     assert_eq!(a.state().selection().ok_or("selection")?.kind(), &node("table-block")?);
     let mut b = session(&c, false, gap(Some("table-block"))?)?;
@@ -239,7 +252,10 @@ fn an_inline_paste_at_a_gap_is_one_fresh_paragraph_and_one_undo_step() -> Result
 #[derive(Default)]
 struct DropIds(u64);
 impl RichClipboardIdAllocator for DropIds {
-    fn next(&mut self, kind: RichClipboardIdentityKind) -> std::result::Result<String, RichClipboardError> {
+    fn next(
+        &mut self,
+        kind: RichClipboardIdentityKind,
+    ) -> std::result::Result<String, RichClipboardError> {
         self.0 += 1;
         Ok(format!("drop-{kind:?}-{}", self.0))
     }
@@ -265,7 +281,9 @@ fn drop_session(c: &EditorContext, extra: Vec<Value>) -> Result<RichLocalSession
     let input=json!({"format":"breditor/document","formatVersion":2,"schema":{"name":"example/gap-cursor","version":1},"schemaFingerprint":c.schema().fingerprint().to_string(),"root":root}).to_string();
     let doc = RichDocument::try_admit(
         c.schema(),
-        DocumentJsonCodecV2::new(c.schema().clone()).with_limits(c.limits().clone()).decode(&input)?,
+        DocumentJsonCodecV2::new(c.schema().clone())
+            .with_limits(c.limits().clone())
+            .decode(&input)?,
         c.limits(),
     )?;
     Ok(RichLocalSession::try_new(c.clone(), doc, None, HistoryCapacity::default())?)
@@ -335,12 +353,19 @@ fn a_multi_block_drop_onto_a_gap_moves_whole_blocks_and_a_copy_keeps_the_source(
     let children = root_children(&c, &a)?;
     let texts: Vec<String> = children
         .iter()
-        .map(|n| n["children"].as_array().map_or_else(String::new, |r| r.iter().filter_map(|t| t["text"].as_str()).collect()))
+        .map(|n| {
+            n["children"]
+                .as_array()
+                .map_or_else(String::new, |r| r.iter().filter_map(|t| t["text"].as_str()).collect())
+        })
         .collect();
     // The joined deletion leaves "a" + "f"; the moved blocks follow the table.
     assert_eq!(texts.first().map(String::as_str), Some("af"));
     assert_eq!(texts[texts.len() - 2..], ["bc".to_owned(), "de".to_owned()]);
-    assert_eq!(children[children.len() - 2]["children"][1]["formats"], json!([{"type":"breditor/strong","properties":{}}]));
+    assert_eq!(
+        children[children.len() - 2]["children"][1]["formats"],
+        json!([{"type":"breditor/strong","properties":{}}])
+    );
     a.undo(&a.snapshot())?;
     assert_eq!(a.state().document().document(), &original);
     let mut b = drop_session(&c, vec![])?;
@@ -360,27 +385,54 @@ fn a_multi_block_drop_onto_a_gap_moves_whole_blocks_and_a_copy_keeps_the_source(
 #[test]
 fn a_drop_onto_a_gap_inside_its_source_or_onto_a_non_gap_publishes_nothing() -> Result {
     let c = context()?;
-    let rule = json!({"kind":"element","type":"breditor/horizontal-rule","entityId":null,"properties":{"breditor/block-id":"r"},"children":[]});
+    let rule = json!({"kind":"element","type":"breditor/image","entityId":null,"properties":{"breditor/block-id":"r","breditor/image-id":"image-r","breditor/asset-id":"asset","breditor/asset-generation":"generation","breditor/decorative":true,"breditor/alt-text":""},"children":[
+        {"kind":"element","type":"breditor/paragraph","entityId":null,"properties":{"breditor/block-id":"r-caption"},"children":[]}]});
     let mut a = drop_session(&c, vec![rule, prose("z", "xyz")])?;
     let original = a.state().document().document().clone();
-    // The gap between the table and the rule lies inside a range from `a` to `z`.
+    // The gap between the table and the image lies inside a range from `a` to `z`.
     let inside = RichFlowPosition::new(RichFlowParent::Document, Some(id("r")?));
     assert!(matches!(
-        a.drop_text_at_gap(&a.snapshot(), range(("a", 1), ("z", 1))?, &inside, RichTextDropEffect::Move, &mut DropIds::default()),
+        a.drop_text_at_gap(
+            &a.snapshot(),
+            range(("a", 1), ("z", 1))?,
+            &inside,
+            RichTextDropEffect::Move,
+            &mut DropIds::default()
+        ),
         Err(RichLocalSessionError::TextDrop(RichTextDropError::InsideSource))
     ));
     // Before `b` is beside text, so it is not a gap.
     let text_side = RichFlowPosition::new(RichFlowParent::Document, Some(id("b")?));
-    assert!(a
-        .drop_text_at_gap(&a.snapshot(), range(("a", 0), ("a", 1))?, &text_side, RichTextDropEffect::Move, &mut DropIds::default())
-        .is_err());
+    assert!(
+        a.drop_text_at_gap(
+            &a.snapshot(),
+            range(("a", 0), ("a", 1))?,
+            &text_side,
+            RichTextDropEffect::Move,
+            &mut DropIds::default()
+        )
+        .is_err()
+    );
     // A collapsed source is refused.
-    assert!(a
-        .drop_text_at_gap(&a.snapshot(), range(("a", 1), ("a", 1))?, &inside, RichTextDropEffect::Move, &mut DropIds::default())
-        .is_err());
+    assert!(
+        a.drop_text_at_gap(
+            &a.snapshot(),
+            range(("a", 1), ("a", 1))?,
+            &inside,
+            RichTextDropEffect::Move,
+            &mut DropIds::default()
+        )
+        .is_err()
+    );
     assert_eq!(a.state().document().document(), &original);
     // The same gap accepts a source outside it, and one Undo restores the document.
-    a.drop_text_at_gap(&a.snapshot(), range(("z", 0), ("z", 1))?, &inside, RichTextDropEffect::Move, &mut DropIds::default())?;
+    a.drop_text_at_gap(
+        &a.snapshot(),
+        range(("z", 0), ("z", 1))?,
+        &inside,
+        RichTextDropEffect::Move,
+        &mut DropIds::default(),
+    )?;
     assert_ne!(a.state().document().document(), &original);
     a.undo(&a.snapshot())?;
     assert_eq!(a.state().document().document(), &original);

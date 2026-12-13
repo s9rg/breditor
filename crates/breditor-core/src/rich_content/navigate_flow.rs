@@ -65,7 +65,9 @@ pub fn navigate_flow(
             focus.block()
         }
         // A gap moves through `navigate_flow_with_gaps`.
-        RichSelectionKind::Grid { .. } | RichSelectionKind::Document | RichSelectionKind::Gap(_) => {
+        RichSelectionKind::Grid { .. }
+        | RichSelectionKind::Document
+        | RichSelectionKind::Gap(_) => {
             return Ok(FlowNavigationOutcome::NotApplicable);
         }
     };

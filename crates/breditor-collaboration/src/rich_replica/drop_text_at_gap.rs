@@ -1,5 +1,5 @@
 //! Inline drag-and-drop of a text range onto a gap: one guarded batch of existing commands, one
-//! writer-local Undo step (docs/RICH_GAP_CURSOR.md, "Drops").
+//! writer-local Undo step (`docs/RICH_GAP_CURSOR.md`, "Drops").
 //!
 //! The native core plan ([`RichGapTextDropPlan`]) decides everything: the fresh blocks (one
 //! paragraph keeping the runs' formats for a one-block range, else the re-keyed flow blocks), and

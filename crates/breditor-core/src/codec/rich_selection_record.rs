@@ -52,7 +52,9 @@ impl SelectionRecord {
     }
     /// The recorded form of a live selection: a gap becomes its nearest atom's
     /// node selection, or no selection in a flow with no visible stop.
-    pub(super) fn downgrade(kind: &RichSelectionKind) -> Option<std::borrow::Cow<'_, RichSelectionKind>> {
+    pub(super) fn downgrade(
+        kind: &RichSelectionKind,
+    ) -> Option<std::borrow::Cow<'_, RichSelectionKind>> {
         match kind {
             RichSelectionKind::Gap(gap) => gap
                 .nearest_atom()

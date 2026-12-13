@@ -1,4 +1,4 @@
-//! Shared gap cursor (docs/RICH_GAP_CURSOR.md): insertion at a gap is one writer-local
+//! Shared gap cursor (`docs/RICH_GAP_CURSOR.md`): insertion at a gap is one writer-local
 //! history step, typing there joins typing-v1, and concurrent insertions converge.
 use breditor_collaboration::{
     anchor::Affinity,
@@ -93,8 +93,12 @@ fn plain_lines_at_a_gap_are_one_paragraph_each_in_one_undo_step() -> Result {
     let three = ["l1".to_owned(), "l2".to_owned(), "l3".to_owned()];
     assert!(a.insert_lines_at_gap_guarded(&a.observe()?, &three[..2], "x\ny\r\nz").is_err());
     assert!(
-        a.insert_lines_at_gap_guarded(&a.observe()?, &["l1".into(), "l1".into(), "l3".into()], "x\ny\nz")
-            .is_err()
+        a.insert_lines_at_gap_guarded(
+            &a.observe()?,
+            &["l1".into(), "l1".into(), "l3".into()],
+            "x\ny\nz"
+        )
+        .is_err()
     );
     assert_eq!(a.document_json(), original);
     a.insert_lines_at_gap_guarded(&a.observe()?, &three, "x\ny\r\nz")?;
@@ -194,7 +198,11 @@ fn a_multi_block_drop_onto_a_gap_and_a_concurrent_peer_edit_converge() -> Result
     assert_eq!(a.document_json(), b.document_json());
     let texts: Vec<String> = children(&a)?
         .iter()
-        .map(|n| n["children"].as_array().map_or_else(String::new, |r| r.iter().filter_map(|t| t["text"].as_str()).collect()))
+        .map(|n| {
+            n["children"]
+                .as_array()
+                .map_or_else(String::new, |r| r.iter().filter_map(|t| t["text"].as_str()).collect())
+        })
         .collect();
     // The moved text appears once at the gap; B's "!" stays with the source's remaining "f".
     assert_eq!(texts, ["af!", "", "bc", "de"]);

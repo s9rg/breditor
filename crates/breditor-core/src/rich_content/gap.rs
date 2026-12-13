@@ -1,4 +1,4 @@
-//! Gap cursor positions (docs/RICH_GAP_CURSOR.md): a place between two direct
+//! Gap cursor positions (`docs/RICH_GAP_CURSOR.md`): a place between two direct
 //! children of a flow parent where a paragraph fits but no caret exists.
 //!
 //! A gap is selection state only. It never changes document content, the
@@ -162,7 +162,7 @@ fn leading(parent: &ElementNode) -> usize {
         "breditor/document" => usize::from(
             parent
                 .children()
-                .first()
+                .get(0)
                 .and_then(NodeRef::as_element)
                 .is_some_and(|node| node.kind().as_str() == "breditor/document-title"),
         ),
@@ -211,12 +211,13 @@ pub(crate) fn resolve_gap(
             return Err(RichSelectionError::NotAGap);
         }
     }
-    let atom = |node: Option<&NodeRef>, side: Side| -> Result<Option<BlockId>, RichSelectionError> {
-        match (node.and_then(NodeRef::as_element), side) {
-            (Some(element), Side::Atom) => block_id(element).map(Some),
-            _ => Ok(None),
-        }
-    };
+    let atom =
+        |node: Option<&NodeRef>, side: Side| -> Result<Option<BlockId>, RichSelectionError> {
+            match (node.and_then(NodeRef::as_element), side) {
+                (Some(element), Side::Atom) => block_id(element).map(Some),
+                _ => Ok(None),
+            }
+        };
     let nearest_atom = match atom(next, after)? {
         Some(id) => Some(id),
         None => atom(previous, before)?,
@@ -251,8 +252,10 @@ pub fn navigate_flow_with_gaps(
                 FlowMove::After => document.flow_position_after(id),
             };
             if let Some(position) = position {
-                match RichSelection::try_new(document, RichSelectionKind::Gap(RichGap::new(position)))
-                {
+                match RichSelection::try_new(
+                    document,
+                    RichSelectionKind::Gap(RichGap::new(position)),
+                ) {
                     Ok(gap) => return Ok(FlowNavigationOutcome::Moved(gap)),
                     Err(RichSelectionError::NotAGap) => {}
                     Err(error) => return Err(error),

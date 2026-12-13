@@ -43,7 +43,7 @@ impl RichReplicaProbe {
             .insert_paragraph_adjacent_guarded(&observation.inner, paragraph, direction(side)?)
             .map_err(error)
     }
-    /// String1 supports gap selections and the gap commands (docs/RICH_GAP_CURSOR.md).
+    /// String1 supports gap selections and the gap commands (`docs/RICH_GAP_CURSOR.md`).
     #[allow(clippy::unused_self)]
     #[must_use]
     pub fn gap_cursor_version(&self) -> String {
@@ -96,11 +96,9 @@ impl RichReplicaProbe {
         if self.inner.is_read_only() {
             return Err(error(Error::ReadOnly));
         }
-        let paragraphs: Vec<String> =
-            serde_json::from_str(paragraphs_json).map_err(|_| error(Error::Contract("paragraph IDs")))?;
-        self.inner
-            .insert_lines_at_gap_guarded(&observation.inner, &paragraphs, text)
-            .map_err(error)
+        let paragraphs: Vec<String> = serde_json::from_str(paragraphs_json)
+            .map_err(|_| error(Error::Contract("paragraph IDs")))?;
+        self.inner.insert_lines_at_gap_guarded(&observation.inner, &paragraphs, text).map_err(error)
     }
     /// Typing at a gap: one typing-v1 group with the typing that follows.
     pub fn insert_typing_text_at_gap(
@@ -114,7 +112,8 @@ impl RichReplicaProbe {
         if self.inner.is_read_only() {
             return Err(error(Error::ReadOnly));
         }
-        let clock = clock_ms.parse::<u64>().map_err(|_| error(Error::Contract("gap typing clock")))?;
+        let clock =
+            clock_ms.parse::<u64>().map_err(|_| error(Error::Contract("gap typing clock")))?;
         if clock.to_string() != clock_ms {
             return Err(error(Error::Contract("gap typing clock")));
         }

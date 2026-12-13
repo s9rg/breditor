@@ -319,7 +319,7 @@ fn child_id(node: &NodeRef) -> Option<BlockId> {
     BlockId::try_new(super::ast_properties::string(node.as_element()?, "block-id").ok()?).ok()
 }
 
-/// Map a gap through a structural edit (docs/RICH_GAP_CURSOR.md, "Mapping across edits").
+/// Map a gap through a structural edit (`docs/RICH_GAP_CURSOR.md`, "Mapping across edits").
 ///
 /// The same position when it is still a gap; else the next surviving sibling's
 /// gap when the anchor was deleted; else a caret at the near edge of adjacent
@@ -340,7 +340,8 @@ fn map_gap(
         .and_then(NodeRef::as_element)
         .ok_or(RichSelectionError::Invariant)?
         .children();
-    let index_of = |id: &BlockId| children.iter().position(|child| child_id(child).as_ref() == Some(id));
+    let index_of =
+        |id: &BlockId| children.iter().position(|child| child_id(child).as_ref() == Some(id));
     // The anchor if it is still a direct child, else the next surviving old sibling.
     let anchor = match position.before() {
         None => None,
@@ -358,7 +359,7 @@ fn map_gap(
                 .iter()
                 .position(|child| child_id(child).as_ref() == Some(id))
                 .ok_or(RichSelectionError::Invariant)?;
-            old[start + 1..].iter().filter_map(child_id).find(|id| index_of(id).is_some())
+            old.iter().skip(start + 1).filter_map(child_id).find(|id| index_of(id).is_some())
         }
     };
     let candidate = super::RichFlowPosition::new(position.parent().clone(), anchor.clone());

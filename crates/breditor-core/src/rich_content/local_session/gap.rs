@@ -1,4 +1,4 @@
-//! Gap cursor editing and movement (docs/RICH_GAP_CURSOR.md).
+//! Gap cursor editing and movement (`docs/RICH_GAP_CURSOR.md`).
 use super::{
     RichLocalOutcome, RichLocalSession, RichLocalSessionError, RichLocalSnapshot,
     RichPendingFormatsUpdate, RichSelectionUpdate,
@@ -41,7 +41,7 @@ impl RichLocalSession {
                 .map_err(|_| RichActionError::TextPrimitive)?
                 .into()
         };
-        self.insert_fragment_at_gap(snapshot, paragraph, fragment, Some(formats))
+        self.insert_fragment_at_gap(snapshot, paragraph, &fragment, Some(formats))
     }
 
     /// Paste an inline (text) clipboard at the selected gap: one fresh paragraph
@@ -55,14 +55,14 @@ impl RichLocalSession {
         paragraph: &BlockId,
         fragment: &TextFragment,
     ) -> Result<RichLocalOutcome, RichLocalSessionError> {
-        self.insert_fragment_at_gap(snapshot, paragraph, fragment.clone(), None)
+        self.insert_fragment_at_gap(snapshot, paragraph, fragment, None)
     }
 
     fn insert_fragment_at_gap(
         &mut self,
         snapshot: &RichLocalSnapshot,
         paragraph: &BlockId,
-        fragment: TextFragment,
+        fragment: &TextFragment,
         pending: Option<FormatSet>,
     ) -> Result<RichLocalOutcome, RichLocalSessionError> {
         self.check(snapshot)?;
@@ -77,7 +77,7 @@ impl RichLocalSession {
             return Err(RichLocalSessionError::AtomIdentityReuse);
         }
         let draft =
-            RichBlockDraft::paragraph(paragraph, &fragment).map_err(RichActionError::from)?;
+            RichBlockDraft::paragraph(paragraph, fragment).map_err(RichActionError::from)?;
         let position = gap.position().clone();
         let action = InsertBlocks::capture(&self.state.document, &position, vec![draft])?;
         let point = RichTextPoint::new(paragraph.clone(), fragment.utf16_len(), Affinity::After);

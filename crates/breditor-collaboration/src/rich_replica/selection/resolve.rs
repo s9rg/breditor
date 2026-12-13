@@ -8,10 +8,20 @@ use serde::{Deserialize, Serialize, Serializer};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(in crate::rich_replica) enum AnchoredSelection {
-    Document { version: u32 },
-    Text { anchor: Box<AnchoredPoint>, focus: Box<AnchoredPoint> },
-    Node { block: String },
-    Grid { anchor: Box<CellContext>, focus: Box<CellContext> },
+    Document {
+        version: u32,
+    },
+    Text {
+        anchor: Box<AnchoredPoint>,
+        focus: Box<AnchoredPoint>,
+    },
+    Node {
+        block: String,
+    },
+    Grid {
+        anchor: Box<CellContext>,
+        focus: Box<CellContext>,
+    },
     /// Never written: journals and presence record a gap as `downgrade` gives it.
     #[serde(skip_deserializing)]
     Gap {
@@ -206,9 +216,8 @@ fn relocate_gap(
         return Some(same);
     }
     if let Some(previous) = previous
-        && let Some(position) = BlockId::try_new(previous)
-            .ok()
-            .and_then(|id| document.flow_position_after(&id))
+        && let Some(position) =
+            BlockId::try_new(previous).ok().and_then(|id| document.flow_position_after(&id))
     {
         let gap = Selection::Gap {
             parent: parent.clone(),

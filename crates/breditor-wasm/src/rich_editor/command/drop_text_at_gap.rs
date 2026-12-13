@@ -1,10 +1,6 @@
 //! Move or copy a text range into fresh blocks at a gap as one undo group
 //! (inline drag-and-drop onto the gap cursor; contract in core `local_session/drop_text_at_gap.rs`).
-use super::{
-    clipboard_ids::Allocation,
-    drafts::PositionRecord,
-    support::decode,
-};
+use super::{clipboard_ids::Allocation, drafts::PositionRecord, support::decode};
 use crate::{
     BreditorError,
     rich_editor::{error, selection::SelectionRecord},

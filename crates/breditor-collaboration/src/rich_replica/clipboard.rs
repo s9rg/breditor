@@ -37,7 +37,7 @@ pub enum PasteTarget {
         before: Option<String>,
     },
     /// Put an inline (text) clipboard at the selected gap as one fresh paragraph
-    /// keeping its formats, caret at its end (docs/RICH_GAP_CURSOR.md). A flow
+    /// keeping its formats, caret at its end (`docs/RICH_GAP_CURSOR.md`). A flow
     /// clipboard at a gap uses `Flow` with the gap's position.
     Gap {
         /// Fresh paragraph block ID.

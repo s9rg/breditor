@@ -1,4 +1,4 @@
-//! Gap cursor commands (docs/RICH_GAP_CURSOR.md). Movement is local UI; text at
+//! Gap cursor commands (`docs/RICH_GAP_CURSOR.md`). Movement is local UI; text at
 //! a gap lowers to one original paragraph insertion.
 use super::{
     Command, PendingFormatsUpdate, RichReplica, SelectionUpdate, SharedObservation,
@@ -8,8 +8,7 @@ use super::{
 };
 use crate::{Error, anchor::Affinity};
 use breditor_core::rich_content::{
-    FlowMove, FlowNavigationOutcome, RichSelectionKind, gap_neighbour_atom,
-    navigate_flow_with_gaps,
+    FlowMove, FlowNavigationOutcome, RichSelectionKind, gap_neighbour_atom, navigate_flow_with_gaps,
 };
 
 impl RichReplica {
@@ -66,7 +65,9 @@ impl RichReplica {
         match gap_neighbour_atom(&self.document, gap, movement)
             .map_err(|_| Error::Contract("shared gap neighbour"))?
         {
-            Some(atom) => self.set_selection(Some(&Selection::Node { block: atom.as_str().into() })),
+            Some(atom) => {
+                self.set_selection(Some(&Selection::Node { block: atom.as_str().into() }))
+            }
             None => Ok(false),
         }
     }
@@ -118,7 +119,8 @@ impl RichReplica {
     ) -> Result<bool, Error> {
         self.check(observation)?;
         self.require_writable()?;
-        let lines: Vec<&str> = text.split("\r\n").flat_map(|part| part.split(['\n', '\r'])).collect();
+        let lines: Vec<&str> =
+            text.split("\r\n").flat_map(|part| part.split(['\n', '\r'])).collect();
         if lines.len() != paragraphs.len() || lines.len() > 4096 {
             return Err(Error::Contract("one fresh paragraph per pasted line"));
         }
@@ -195,18 +197,15 @@ impl RichReplica {
                 return Err(Error::Contract("text at a gap requires a fresh paragraph"));
             }
         }
-        let paragraph = *paragraphs.last().ok_or(Error::Contract("text at a gap requires a paragraph"))?;
+        let paragraph =
+            *paragraphs.last().ok_or(Error::Contract("text at a gap requires a paragraph"))?;
         let parent =
             super::apply_markdown_input_rule::parent(&self.document, gap.position().parent())?;
         let before = gap.position().before().map(|id| id.as_str().to_owned());
         let offset = u32::try_from(units).map_err(|_| Error::Offset)?;
         let next = TextPoint { block: paragraph.into(), offset, affinity: Affinity::After };
         Ok((
-            vec![Command::InsertBlocks(InsertBlocks {
-                parent,
-                before,
-                nodes,
-            })],
+            vec![Command::InsertBlocks(InsertBlocks { parent, before, nodes })],
             SelectionUpdate::Set(Some(Selection::TextRange { anchor: next.clone(), focus: next })),
             PendingFormatsUpdate::Set(Some(vec![])),
         ))

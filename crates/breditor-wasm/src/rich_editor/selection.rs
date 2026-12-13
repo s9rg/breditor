@@ -15,9 +15,17 @@ use serde_json::{Value, json};
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub(super) enum SelectionRecord {
-    Text { anchor: PointRecord, focus: PointRecord },
-    Node { block: String },
-    Grid { anchor: CellRecord, focus: CellRecord },
+    Text {
+        anchor: PointRecord,
+        focus: PointRecord,
+    },
+    Node {
+        block: String,
+    },
+    Grid {
+        anchor: CellRecord,
+        focus: CellRecord,
+    },
     Gap {
         parent: ParentRecord,
         #[serde(deserialize_with = "nullable")]
@@ -35,6 +43,7 @@ pub(super) enum ParentRecord {
     TaskItem { block: String },
     Details { block: String },
     HtmlBlock { block: String },
+    Note { block: String },
 }
 fn nullable<'de, D: Deserializer<'de>>(decoder: D) -> Result<Option<String>, D::Error> {
     Option::<String>::deserialize(decoder)
@@ -52,6 +61,7 @@ impl ParentRecord {
             Self::TaskItem { block } => RichFlowParent::TaskItem(id(block)?),
             Self::Details { block } => RichFlowParent::Details(id(block)?),
             Self::HtmlBlock { block } => RichFlowParent::HtmlBlock(id(block)?),
+            Self::Note { block } => RichFlowParent::Note(id(block)?),
         })
     }
 }
@@ -170,6 +180,7 @@ fn parent(parent: &RichFlowParent) -> Value {
         RichFlowParent::TaskItem(block) => json!({"kind":"taskItem","block":block.as_str()}),
         RichFlowParent::Details(block) => json!({"kind":"details","block":block.as_str()}),
         RichFlowParent::HtmlBlock(block) => json!({"kind":"htmlBlock","block":block.as_str()}),
+        RichFlowParent::Note(block) => json!({"kind":"note","block":block.as_str()}),
     }
 }
 fn point(point: &RichTextPoint) -> Value {

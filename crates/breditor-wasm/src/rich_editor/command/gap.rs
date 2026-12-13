@@ -1,4 +1,4 @@
-//! Gap cursor commands (docs/RICH_GAP_CURSOR.md): movement with gap stops,
+//! Gap cursor commands (`docs/RICH_GAP_CURSOR.md`): movement with gap stops,
 //! paragraph creation at a gap and Backspace/Delete neighbour selection.
 use super::{
     flow_direction::Direction,
@@ -38,9 +38,7 @@ pub(super) fn insert_text(
 ) -> Result<RichLocalOutcome, BreditorError> {
     let record: Insert = decode(input)?;
     let id = checked(BlockId::try_new(record.paragraph))?;
-    owner
-        .insert_text_at_gap(observation, &id, &record.text)
-        .map_err(|value| error::session(&value))
+    owner.insert_text_at_gap(observation, &id, &record.text).map_err(|value| error::session(&value))
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]

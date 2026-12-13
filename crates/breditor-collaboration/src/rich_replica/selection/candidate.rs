@@ -58,7 +58,7 @@ pub enum Selection {
         /// Moving base cell.
         focus: CellTarget,
     },
-    /// A gap cursor beside an atom (docs/RICH_GAP_CURSOR.md). Presence publishes
+    /// A gap cursor beside an atom (`docs/RICH_GAP_CURSOR.md`). Presence publishes
     /// it as its nearest atom's node selection, so peers never see this kind.
     Gap {
         /// The flow parent.
@@ -104,6 +104,11 @@ pub enum FlowParentTarget {
         /// The HTML block.
         block: String,
     },
+    /// A footnote or endnote body.
+    Note {
+        /// The note block.
+        block: String,
+    },
 }
 
 impl FlowParentTarget {
@@ -119,6 +124,7 @@ impl FlowParentTarget {
             Self::TaskItem { block } => RichFlowParent::TaskItem(id(block)?),
             Self::Details { block } => RichFlowParent::Details(id(block)?),
             Self::HtmlBlock { block } => RichFlowParent::HtmlBlock(id(block)?),
+            Self::Note { block } => RichFlowParent::Note(id(block)?),
         })
     }
     pub(in crate::rich_replica) fn from_core(parent: &RichFlowParent) -> Self {
@@ -130,6 +136,7 @@ impl FlowParentTarget {
             RichFlowParent::TaskItem(id) => Self::TaskItem { block: id.as_str().into() },
             RichFlowParent::Details(id) => Self::Details { block: id.as_str().into() },
             RichFlowParent::HtmlBlock(id) => Self::HtmlBlock { block: id.as_str().into() },
+            RichFlowParent::Note(id) => Self::Note { block: id.as_str().into() },
         }
     }
     /// The parent's own block, if it is a block.
@@ -141,7 +148,8 @@ impl FlowParentTarget {
             | Self::Blockquote { block }
             | Self::TaskItem { block }
             | Self::Details { block }
-            | Self::HtmlBlock { block } => Some(block),
+            | Self::HtmlBlock { block }
+            | Self::Note { block } => Some(block),
         }
     }
 }
@@ -226,16 +234,16 @@ impl Selection {
             Self::Grid { anchor, focus } => {
                 RichSelectionKind::Grid { anchor: anchor.core()?, focus: focus.core()? }
             }
-            Self::Gap { parent, before } => RichSelectionKind::Gap(RichGap::new(
-                RichFlowPosition::new(
+            Self::Gap { parent, before } => {
+                RichSelectionKind::Gap(RichGap::new(RichFlowPosition::new(
                     parent.core()?,
                     before
                         .as_deref()
                         .map(BlockId::try_new)
                         .transpose()
                         .map_err(|_| Error::Contract("shared gap anchor"))?,
-                ),
-            )),
+                )))
+            }
         };
         RichSelection::try_new(document, kind)
             .map_err(|_| Error::Contract("shared selection admission"))

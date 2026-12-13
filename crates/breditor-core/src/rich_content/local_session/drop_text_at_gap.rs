@@ -1,4 +1,4 @@
-//! Inline drag-and-drop of a text range onto a gap (docs/RICH_GAP_CURSOR.md, "Drops"):
+//! Inline drag-and-drop of a text range onto a gap (`docs/RICH_GAP_CURSOR.md`, "Drops"):
 //! move (or copy) the range into fresh blocks at the gap as ONE history unit.
 //!
 //! 1. **ID.** Wasm command `dropTextAtGap`:
