@@ -223,6 +223,8 @@ mod flat_list_wire;
 mod heading_edit_v5_tests;
 #[cfg(all(test, feature = "experimental-structural-properties"))]
 mod heading_session_v5_tests;
+#[cfg(feature = "experimental-rich-content")]
+pub(crate) mod json_object;
 mod json_size;
 mod local_log_checkpoint_encoding_v2;
 mod local_log_checkpoint_encoding_v3;

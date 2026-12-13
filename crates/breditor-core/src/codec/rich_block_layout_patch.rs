@@ -88,7 +88,8 @@ pub fn decode_rich_block_layout_patch(
     if input.len() > 64 * 1024 {
         return Err(RichBlockLayoutCodecError::Limit);
     }
-    let r: Request = serde_json::from_str(input).map_err(|e| JsonFailure::from_serde(&e))?;
+    let r: Request = crate::codec::json_object::from_object_str(input)
+        .map_err(|e| JsonFailure::from_serde(&e))?;
     Ok(RichBlockLayoutPatch::try_new(
         convert(r.alignment, |v| {
             Ok(match v {

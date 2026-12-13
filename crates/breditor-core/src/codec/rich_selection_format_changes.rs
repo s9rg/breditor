@@ -10,7 +10,9 @@ use std::collections::BTreeSet;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Request {
-    changes: Vec<Change>,
+    /// Raw so each change is also held to object form: serde reads an internally tagged
+    /// enum from `["set", "…"]` too, taking the first element as its tag.
+    changes: Vec<Box<serde_json::value::RawValue>>,
 }
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
@@ -47,14 +49,20 @@ pub fn decode_rich_selection_format_changes(
     if input.len() > 64 * 1024 {
         return Err(RichFormatsCodecError::Limit);
     }
-    let request: Request = serde_json::from_str(input).map_err(|e| JsonFailure::from_serde(&e))?;
+    let request: Request = crate::codec::json_object::from_object_str(input)
+        .map_err(|e| JsonFailure::from_serde(&e))?;
     if request.changes.is_empty() {
         return Err(RichFormatsCodecError::Invariant);
     }
+    let changes = request
+        .changes
+        .iter()
+        .map(|raw| crate::codec::json_object::from_object_str::<Change>(raw.get()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| JsonFailure::from_serde(&e))?;
     let codec = RichFormatsJsonCodec::new(context.clone());
     let mut seen = BTreeSet::new();
-    request
-        .changes
+    changes
         .into_iter()
         .map(|change| {
             let text = match &change {

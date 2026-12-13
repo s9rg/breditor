@@ -151,7 +151,8 @@ impl RichCaseRequest {
         if input.len() > MAX_REQUEST_BYTES {
             return Err(RichCaseChangeError::Request);
         }
-        let wire: Wire = serde_json::from_str(input).map_err(|_| RichCaseChangeError::Request)?;
+        let wire: Wire = crate::codec::json_object::from_object_str(input)
+            .map_err(|_| RichCaseChangeError::Request)?;
         let change = match wire.change.as_str() {
             "upper" => RichCaseChange::Upper,
             "lower" => RichCaseChange::Lower,

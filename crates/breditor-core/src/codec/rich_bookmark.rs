@@ -61,7 +61,8 @@ pub fn decode_rich_set_bookmark_command(
     input: &str,
 ) -> Result<(BlockId, Option<RichBookmarkName>), RichBookmarkCodecError> {
     admit(context, input)?;
-    let r: SetRequest = serde_json::from_str(input).map_err(|e| JsonFailure::from_serde(&e))?;
+    let r: SetRequest = crate::codec::json_object::from_object_str(input)
+        .map_err(|e| JsonFailure::from_serde(&e))?;
     let block = BlockId::try_new(r.block).map_err(|_| RichBookmarkError::Target)?;
     Ok((block, r.name.map(RichBookmarkName::try_new).transpose()?))
 }
@@ -75,6 +76,7 @@ pub fn decode_rich_rename_bookmark_command(
     input: &str,
 ) -> Result<(RichBookmarkName, RichBookmarkName), RichBookmarkCodecError> {
     admit(context, input)?;
-    let r: RenameRequest = serde_json::from_str(input).map_err(|e| JsonFailure::from_serde(&e))?;
+    let r: RenameRequest = crate::codec::json_object::from_object_str(input)
+        .map_err(|e| JsonFailure::from_serde(&e))?;
     Ok((RichBookmarkName::try_new(r.from)?, RichBookmarkName::try_new(r.to)?))
 }
