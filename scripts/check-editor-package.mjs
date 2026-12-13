@@ -2,13 +2,14 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
-import {cpSync,mkdirSync,mkdtempSync,readFileSync} from "node:fs";
+import {cpSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync} from "node:fs";
 import {resolve,dirname,join} from "node:path";
 import {tmpdir} from "node:os";
 import {fileURLToPath} from "node:url";
 import {saveEvidence} from "./candidate-release/evidence.mjs";
 import {checkInstalledStaticBundle} from "./check-installed-static-bundle.mjs";
 import {installedArchiveDigests} from "./installed-archive-digests.mjs";
+import {installedConsumerLock,verifySearchConsumerRegistry} from "./search-consumer-lock.mjs";
 const root=resolve(dirname(fileURLToPath(import.meta.url)),".."),temporary=mkdtempSync(join(tmpdir(),"breditor-editor-consumer-")),archives=resolve(temporary,"archives"),minimal=resolve(temporary,"minimal"),sharedOnly=resolve(temporary,"shared-only"),consumer=resolve(temporary,"consumer");
 const localReact=resolve(temporary,"local-react");
 const run=(cmd,args,cwd=root)=>execFileSync(cmd,args,{cwd,stdio:"inherit"});
@@ -24,6 +25,16 @@ const names=["@breditor/browser","@breditor/experimental-rich-content","@bredito
 const archiveEvidence=installedArchiveDigests(archives,packs,names);
 const paths=archiveEvidence.map(archive=>resolve(archives,archive.filename));
 const install=["install","--offline","--ignore-scripts","--no-audit","--no-fund","--package-lock=false"];
+const producerLock=JSON.parse(readFileSync(resolve(root,"package-lock.json"),"utf8"));
+const reactDependencies={react:"19.2.8","react-dom":"19.2.8"};
+function installReactConsumer(directory,archives,external){
+ const {manifest,lock}=installedConsumerLock(producerLock,archives,{name:"breditor-editor-installed-proof",external});
+ writeFileSync(resolve(directory,"package.json"),JSON.stringify(manifest,null,2)+"\n");
+ writeFileSync(resolve(directory,"package-lock.json"),JSON.stringify(lock,null,2)+"\n");
+ run("npm",["install","--offline","--ignore-scripts","--no-audit","--no-fund"],directory);
+ return verifySearchConsumerRegistry(producerLock,JSON.parse(readFileSync(resolve(directory,"package-lock.json"),"utf8")));
+}
+const candidateArchives=archiveEvidence.map(({name},index)=>({name,path:paths[index]}));
 run("npm",[...install,...paths.filter((_p,i)=>i!==2)],minimal);run(process.execPath,["minimal.mjs"],minimal);
 const staticBundle=await checkInstalledStaticBundle(minimal);
 console.log(`Verified the installed static publishing bundle with ${staticBundle.modules} modules and no Wasm assets`);
@@ -37,9 +48,9 @@ const historicalSharedLayout=JSON.parse(execFileSync(process.execPath,["historic
 assert.equal(historicalSharedLayout.passed,true);
 assert.equal(historicalSharedLayout.wasmSha256,collaborationBoundary.sharedWasmSha256);
 run(resolve(root,"node_modules/.bin/tsc"),[...types,"--exactOptionalPropertyTypes","--lib","ES2022,DOM,ESNext.Disposable","types-collaboration-boundary.mts"],sharedOnly);
-run("npm",[...install,...paths.filter((_p,i)=>i!==2),"react@19.2.8","react-dom@19.2.8"],localReact);
+const localReactRegistryArtifacts=installReactConsumer(localReact,candidateArchives.filter(({name})=>name!=="@breditor/collaboration"),reactDependencies);
 const localReactBoundary=JSON.parse(execFileSync(process.execPath,["local-react-only.mjs"],{cwd:localReact,encoding:"utf8"}));
-run("npm",[...install,...paths,"react@19.2.8","react-dom@19.2.8","@types/react@19.2.18"],consumer);
+const installedRegistryArtifacts=installReactConsumer(consumer,candidateArchives,{...reactDependencies,"@types/react":"19.2.18"});
 const licenseExpression=JSON.parse(readFileSync(resolve(root,"package.json"),"utf8")).license;
 const canonicalLicenses=licenses.map(filename=>[filename,readFileSync(resolve(root,filename))]);
 for(const name of names){
@@ -58,5 +69,5 @@ run(resolve(root,"node_modules/.bin/tsc"),[...types,"--lib","ES2022,DOM,ESNext.D
 run(resolve(root,"node_modules/.bin/vite"),["build","--config","vite.config.mjs"],consumer);
 assert.deepEqual(installedArchiveDigests(archives,packs,names),archiveEvidence,"Installed archives changed during qualification");
 const localWasmSha256=createHash("sha256").update(readFileSync(resolve(consumer,"node_modules/@breditor/experimental-rich-content/dist/breditor_wasm_bg.wasm"))).digest("hex");
-saveEvidence(resolve(root,"target/editor-installed-consumer.json"),{consumer,minimal,sharedOnly,localReact,archives:paths,archiveEvidence,localWasmSha256,staticBundle,sourceBoundary,historicalSharedLayout,collaborationBoundary:{...collaborationBoundary,strictProfileTypes:true,...localReactBoundary}});
+saveEvidence(resolve(root,"target/editor-installed-consumer.json"),{consumer,minimal,sharedOnly,localReact,archives:paths,archiveEvidence,localWasmSha256,staticBundle,sourceBoundary,historicalSharedLayout,registryArtifactsPinnedToProducer:{localReact:localReactRegistryArtifacts,installed:installedRegistryArtifacts},collaborationBoundary:{...collaborationBoundary,strictProfileTypes:true,...localReactBoundary}});
 console.log(`Retained installed SDK proof: ${temporary}`);
