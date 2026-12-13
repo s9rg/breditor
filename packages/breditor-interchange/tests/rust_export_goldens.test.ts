@@ -223,8 +223,25 @@ function imagePolicy():Case[] {
     c("image-url-policy-v5",doc(image({"alt-text":"Phone","decorative":false,"image-href":"tel:+15555550100","image-link-new-window":true}),image({"alt-text":"Mail","decorative":false,"image-href":"mailto:jane@example.com"})),"v5"),
   ];
 }
+/** V6 image layout (slice 6), appended last: wrapped at the start and end, inline, and a captioned block (no attribute). */
+function imageLayouts():Case[] {
+  const shown=(alt:string,layout?:number,caption:Element[]=[])=>image({"alt-text":alt,"decorative":false,...(layout?{"image-layout":layout}:{})},caption);
+  return [{name:"v6-image-layout",profile:"v6",root:doc(shown("Start",2),p("Wraps beside the image."),shown("End",3,[p("Floated right")]),shown("Inline",4),shown("Block",undefined,[p("Default")]))}];
+}
+
+/** V6 slice 6b reference images: the stored URL is written unchanged, with or without an image policy. */
+function imageReferences():Case[] {
+  const reference=(alt:string,src:string,extra:Json={},caption:Element[]=[])=>{
+    const node=image({"alt-text":alt,"decorative":alt==="","image-src":src,...extra},caption);
+    delete node.properties["breditor/asset-id"];delete node.properties["breditor/asset-generation"];return node;
+  };
+  return [{name:"v6-image-reference",profile:"v6",root:doc(reference("Chart","https://images.example.com/chart.png?w=640&h=480"),
+    reference("","https://cdn.example.org/a%20b.svg#x",{"image-layout":3},[p("Captioned")]),reference("Linked","https://images.example.com/l.png",{"image-href":"https://example.com/"}))}];
+}
+
 /** The golden host image URL policy (`exportImage`); the Rust test passes the same function. */
 const imageUrl=({asset,generation}:{asset:string;generation:string}):string|undefined=>asset==="missing"?undefined:`https://assets.example/${asset}/${generation}?size=full&v=1`;
+const hasEquation=(n:Node):boolean=>n.kind==="element"&&(n.type==="breditor/embed"&&n.properties["breditor/embed-kind"]==="math"||n.children.some(hasEquation));
 const hasImage=(n:Node):boolean=>n.kind==="element"&&(n.type==="breditor/image"||n.type==="breditor/embed"&&n.properties["breditor/asset-id"]!==undefined||n.children.some(hasImage));
 
 /** V6 document title cases, after every earlier case so no earlier block id renumbers. */
@@ -425,18 +442,33 @@ function richNotes():Case[] {
   ];
 }
 
+/** V6 equation numbering, after every earlier case so no earlier block id renumbers. */
+function equationNumbering():Case[] {
+  const c=(name:string,root:Element):Case=>({name,profile:"v6",root});
+  const e=(fields:Json)=>el("embed",fields,[]);
+  return [
+    // Equation numbering (`numberedHtml`/`numberedMarkdown`): math in document order, inside a quote, titled and
+    // placed; Mermaid is never numbered; Markdown reports one `equation-number` loss per equation.
+    c("v6-embed-numbered",doc(e({"embed-kind":"math",source:"E=mc^2"}),e({"embed-kind":"mermaid",source:"graph TD"}),
+      el("blockquote",{},[e({"embed-kind":"math",source:"\\ce{H2O}",title:"Water"})]),e({"embed-kind":"math",source:"a<b",align:"center"}),p("After"))),
+  ];
+}
+
 // ---- export and compare -------------------------------------------------------------------------
 type Outcome={ok:true;value:string;losses:unknown[]}|{ok:false;error:string;losses:unknown[]};
 const outcome=(result:InterchangeResult<string>):Outcome=>result.ok?{ok:true,value:result.value,losses:[...result.losses]}:{ok:false,error:result.error,losses:[...result.losses]};
 function goldens():string {
   ids=0;
-  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...generalHtml(),...inlineBookmarks(),...richNotes(),...tablePresentation(),...layoutTables(),...whiteboards()];
+  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...generalHtml(),...inlineBookmarks(),...richNotes(),...tablePresentation(),...imageLayouts(),...layoutTables(),...imageReferences(),...equationNumbering(),...whiteboards()];
   const lines=cases.map(c=>{
     const owner=stagingOwner(c.profile!=="v3",c.profile==="v5"||c.profile==="v6"?2:1),exporter=createRichInterchange(owner),source=JSON.stringify({document:{root:c.root}});
     // Documents with images are also exported under the golden image URL policy (`imagedHtml`/`imagedMarkdown`).
     const imaged=hasImage(c.root)?createRichInterchange(owner,{exportImage:imageUrl}):undefined;
+    // Documents with block equations are also exported with `equationNumbers` (`numberedHtml`/`numberedMarkdown`).
+    const numbered=hasEquation(c.root)?createRichInterchange(owner,{equationNumbers:true}):undefined;
     return JSON.stringify({name:c.name,profile:c.profile,root:c.root,html:outcome(exporter.exportHtml(source)),markdown:outcome(exporter.exportMarkdown(source)),
-      ...(imaged?{imagedHtml:outcome(imaged.exportHtml(source)),imagedMarkdown:outcome(imaged.exportMarkdown(source))}:{})});
+      ...(imaged?{imagedHtml:outcome(imaged.exportHtml(source)),imagedMarkdown:outcome(imaged.exportMarkdown(source))}:{}),
+      ...(numbered?{numberedHtml:outcome(numbered.exportHtml(source)),numberedMarkdown:outcome(numbered.exportMarkdown(source))}:{})});
   });
   const header=JSON.stringify({format:"breditor/rich-export-goldens",formatVersion:1,html:interchangeContractV1.html,markdown:interchangeContractV1.markdown,generator:"packages/breditor-interchange/tests/rust_export_goldens.test.ts"});
   return `{"header":${header},\n"cases":[\n${lines.join(",\n")}\n]}\n`;

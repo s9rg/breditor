@@ -331,7 +331,7 @@ function imageRoundTrips(markdown:string,src:string,alt:string,href?:string):boo
   return tokens.length===1&&image?.type==="image"&&image.attrGet("src")===src&&label.every(t=>t.type==="text")&&label.map(t=>t.content).join("")===alt;
 }
 // A same-window V4 image link is expressible as `[![alt](src)](href)`; a new-window one is not.
-const imageKeys=new Set(["breditor/block-id","breditor/image-id","breditor/asset-id","breditor/asset-generation","breditor/decorative","breditor/alt-text","breditor/image-href"]);
+const imageKeys=new Set(["breditor/block-id","breditor/image-id","breditor/asset-id","breditor/asset-generation","breditor/decorative","breditor/alt-text","breditor/image-href","breditor/image-src"]);
 const alignMarkers:Readonly<Record<string,string>>={none:"---",5:":---",2:":---:",6:"---:"};
 const destination=(url:string)=>`<${url.replace(/</g,"%3C").replace(/>/g,"%3E")}>`;
 /** An HTML block ends at a blank line, so blank lines inside fallback HTML become character references. */
@@ -438,8 +438,9 @@ function gfmFootnotes(root:readonly Node[],notes:RichNotes|undefined):boolean {
   });
 }
 function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,bookmarks:boolean,contents?:ResolvedMarkdownContents):string {
-  // Equation numbers are an HTML export option; Markdown fences some equations, so it never numbers any.
-  const html=new HtmlExport(b,{...options,equationNumbers:false},bookmarks);html.markdownBlock=true;
+  // The dialect has no equation numbers: with `equationNumbers` each block equation, fenced or in an HTML
+  // fallback block, reports `equation-number` (Rust `markdown.rs`).
+  const html=new HtmlExport(b,options,bookmarks);html.markdownBlock=true;
   // Opt-in footnotes share one numbering with markers in HTML fallback blocks.
   // GitHub renders a Markdown reference with its own number, counted over Markdown references only in
   // order of first use (HTML fallback markers are plain HTML to it); `githubNotes` tracks that count.
@@ -496,6 +497,7 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
     // notice); every other embed is HTML (Rust `markdown.rs`).
     if(n.type==="breditor/embed"&&property(n,"title")===undefined&&(property(n,"embed-kind")==="math"||property(n,"embed-kind")==="mermaid")){
       b.loss("markdown-feature");
+      if(options.equationNumbers===true&&property(n,"embed-kind")==="math")b.loss("equation-number");
       const raw=String(property(n,"source")??""),content=raw.endsWith("\n")?raw:`${raw}\n`;
       const fence="`".repeat(Math.max(3,...[...content.matchAll(/`+/g)].map(m=>m[0].length+1)));
       return `${fence}${property(n,"embed-kind")==="math"?"math":"mermaid"}\n${content}${fence}`;

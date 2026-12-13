@@ -32,7 +32,7 @@ export const epubLimits=Object.freeze({
   titleChars:1024,authorChars:1024,identifierChars:256,
 });
 /** Reused interchange codes plus `image-format` (host bytes are not PNG, JPEG or GIF). */
-export type EpubLossCode=Exclude<InterchangeLossCode,"html-repaired"|"markdown-feature"|"whiteboard-drawing">|"image-format";
+export type EpubLossCode=Exclude<InterchangeLossCode,"html-repaired"|"markdown-feature"|"equation-number"|"whiteboard-drawing">|"image-format";
 export interface EpubLoss {readonly code:EpubLossCode;readonly count:number;readonly effect:"loss"}
 export interface EpubImageBinding {readonly asset:string;readonly generation:string}
 export type EpubErrorCode="invalid-source"|"resource-limit"|"asset-policy";

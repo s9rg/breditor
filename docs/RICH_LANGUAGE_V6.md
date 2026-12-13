@@ -72,7 +72,7 @@ commands and report its interchange values as losses, as they do today.
 | 3 | Skip-level list items | list-structure-advanced / `skip-level-list-items` | implemented (local, shared, interchange) |
 | 4 | Table and cell presentation | advanced-tables / `table-and-cell-style-controls`, `table-caption-edit-and-placement` | implemented (local, shared, interchange, static rendering); shared row/column insertion does not copy presentation yet |
 | 5 | Layout and nested tables | advanced-tables / `layout-table-presentation` | implemented (local, shared, interchange, static rendering); DOCX does not carry the role |
-| 6 | Image layout and hotlinked images | advanced-images / `image-inline-break-and-wrap-layouts`, reference images | |
+| 6 | Image layout and hotlinked images | advanced-images / `image-inline-break-and-wrap-layouts`, reference images | Implemented: 6a image layout and 6b reference images (local, shared, interchange, static rendering) |
 | 7 | Per-run text direction | localization-and-bidi / `text-part-language-and-direction` | |
 | 8 | Inline bookmarks | document-utilities / `inline-bookmark-position` | implemented (local, shared, interchange) |
 | 9 | Inline editable exceptions | restricted-editing / `restricted-inline-exceptions` | implemented (local, shared, interchange) |
@@ -317,6 +317,78 @@ Implemented (local, shared, interchange, static rendering):
   without it the editor shows a placeholder. Export writes `<img src>`
   unchanged, and import keeps remote `src` for V6 owners whose policy admits
   the origin instead of requiring `resolveImage`.
+
+Implemented (6a, image layout):
+
+- Stored code `breditor/image-layout` 2–4 (block, code 1, is stored as absence; a
+  stored 1 is admitted and means block). V6 moves `breditor/image` to rule
+  revision 3. Only presentation changes: the image stays a block in the flow, so
+  selection, navigation, captions and history are unchanged.
+- Intent `{kind:"setImageLayout",data:{image,layout}}` with `layout` one of
+  `block`, `wrap-start`, `wrap-end`, `inline`, one Undo step; the identical
+  layout is an exact no-op. Unknown keys and tokens are refused before Rust and
+  again by the native decoder (1 KiB cap); V1–V5 refuse it with
+  `breditor_rich.image_layout_intent`.
+- Shared rooms publish the layout as the image block's owned field
+  `property:breditor/image-layout` (`set_image_layout`), independent from alt
+  text, size, link and caption.
+- Rendering marks the figure `data-rich-image-layout`; `richImageLayoutStylesFor(breakpoint)`
+  floats by logical edge and falls back to block below `imageLayoutBreakpoint`
+  (CSS px, default 480, 0 never) in the live editor, the shared editor and the
+  static renderer (`<style data-breditor-image-layout>`, only when a laid-out
+  image is present).
+- The **Image layout** toolbar control (`createRichToolbarV6`, shared
+  `sharedInlineControlsV4` on a V6 owner) acts on the selected image or a caret
+  in its caption.
+- Interchange: HTML writes the figure style `float:inline-start;margin-inline-end:16px`,
+  `float:inline-end;margin-inline-start:16px` or `display:inline-block` (the
+  native Rust exporter matches, `v6-image-layout` golden); email HTML uses
+  physical `float:left`/`right` by the page direction; Markdown keeps a laid-out
+  image as HTML. HTML import reads a float (`inline-start`/`inline-end`, or
+  physical `left`/`right`, swapped inside `dir="rtl"`) on the image or its
+  figure, or `display:inline-block` in its own `style` attribute (a stylesheet
+  `display` is ignored). DOCX writes a wrapped image as a square-wrapped
+  `wp:anchor` aligned left (start) or right (end), as for left-to-right text,
+  and import maps a square, tight or through wrapped anchor back (aligned right
+  or outside is wrap-end; an offset position also reports
+  `style-approximation`); inline stays `wp:inline`. Owners
+  without the capability import a block image as before.
+
+Implemented (6b, reference images):
+
+- `breditor/image-src` on an image replaces the asset pair: an image has exactly
+  one source (both, or neither, is refused). `supports_rich_image_references()`
+  (revision 6) admits it; V1–V5 refuse it. The URL law is the same in Rust and
+  TypeScript (`RichImageReference::try_new`, `isRichImageReferenceUrl`): at most
+  2048 bytes, canonical `https:`, no credentials or IP literals, and a public
+  host (no single-label host, numeric top label, or `localhost`, `local`,
+  `internal`, `intranet`, `lan`, `home`, `corp`, `test`, `invalid`, `example`,
+  `onion` or `arpa` top label).
+- A reference binds no host asset: asset-reference inventories, retained asset
+  references and paste relocation skip it, and `resolveAsset` is never asked
+  for it. `ImageBinding::source()` is `Asset` or `Reference`.
+- `insertImageReference(editor, {url, alt, size?}, position)` inserts one image
+  draft carrying `src` (`insertBlocks`, one Undo step); the native draft decoder
+  refuses a `src` it cannot take with `breditor_rich.image_reference_intent`.
+  Shared V6 editors use `insertSharedImageReference(core, request, position)` (or
+  `SharedEditorSession.insertImageReference`): one guarded `insert_blocks` batch.
+- Portable HTML keeps a reference image's URL and loads no raster for it.
+  Replacing the image with an uploaded asset (`replaceImage`) drops the URL in
+  the same step, and Undo restores it.
+- Rendering: `imageReferencePolicy: {origins}` (at most 64 canonical https
+  origins) on the live editor, the shared editor and the static renderer. An
+  admitted origin loads with `referrerpolicy="no-referrer"`, `loading="lazy"`
+  and no `crossorigin` (`data-rich-image-reference="loaded"`); any other origin,
+  or no policy, is an unloaded placeholder (`blocked`).
+- Shared rooms store `breditor/image-src` in the image's atomic `image-asset`
+  register with the asset pair, so a replacement is one source change.
+- Interchange: HTML and Markdown export write the stored URL (the native Rust
+  exporter matches, `v6-image-reference` golden); DOCX and ODT keep the
+  alternative text and report `image-reference` (no bytes are fetched). HTML
+  import keeps a remote `src` as a reference image when the owner supports
+  reference images and `imageReferencePolicy` admits its origin, and otherwise
+  asks `resolveImage` as before. The slice 6 descriptor `imageLayoutVersion: 1`
+  covers both 6a and 6b.
 
 ### 7. Per-run text direction
 
@@ -614,11 +686,15 @@ Implemented (12a, the block):
     included) are numbered (1), (2), … in document order when enabled: live
     with `RichEmbedHost.equationNumbers` (CSS counters; the label is
     presentational), in the static renderer with `equationNumbers`, and in
-    TypeScript HTML export with `InterchangeOptions.equationNumbers`. The last
-    two write `data-equation-number` and a visible
-    `<span class="breditor-equation-number">(n)</span>` after the source. The
-    Rust HTML export writes no numbers. HTML import reads the source from the
-    `code` child only, so a number label never enters the formula.
+    HTML export with `InterchangeOptions.equationNumbers` (TypeScript) or
+    `RichExportOptions::equation_numbers` (Rust; byte-identical, checked by
+    the export goldens). The last two write `data-equation-number` and a
+    visible `<span class="breditor-equation-number">(n)</span>` after the
+    source. Markdown (CommonMark/GFM) has no equation numbers, so Markdown
+    export with the option reports one `equation-number` loss per block
+    equation, fenced or in an HTML fallback block. HTML import reads the
+    source from the `code` child only, so a number label never enters the
+    formula.
 - Placement (owner decision 2026-12-11, additive: no version change). Every
   kind may also store `align`, a built-in alignment `start`, `center`, `end`
   or `full` (absent is the default flow placement), and `style`, a host style
@@ -1655,6 +1731,8 @@ shared commands and fields of slices 1 and 2.
 | Slice 7 tests | Rust `crates/breditor-core/tests/rich_text_direction_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_text_direction.rs` (and its research mirror); vitest `text_direction_v6.test.ts` (rich-content, interchange); the `v6-text-direction` export golden; Playwright `experiments/rich-browser/text-direction-v6.spec.mjs` and `experiments/shared-browser/v6-text-direction.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 9 tests | Rust `crates/breditor-core/tests/rich_editable_ranges_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_editable_ranges.rs` (and its research mirror); vitest `editable_range_v6.test.ts` (interchange); the `v6-editable-range` and `v6-editable-range-merged` export goldens; vitest `static_editable_range.test.ts`; Playwright `experiments/rich-browser/editable-ranges-v6.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 4 | Rust `RichPresentationField`, `RichPresentationPatch`, `table_presentation_state`, `presentation_css`, `supports_rich_table_presentation()`, action `SetTablePresentation` (`covered_cells`, `covered_table`, `capture_cells`, `capture_table`), codec `decode_rich_table_presentation_command`; Wasm `tablePresentationVersion()`, descriptor `tablePresentationVersion: 1`, `setTableCellPresentation`, `setTablePresentation`, `tablePresentationStateJson`; shared `set_table_cell_presentation`, `set_table_presentation`, `table_presentation_state_json`, `table_presentation_version()`; JavaScript `supportsTablePresentation()`, `tablePresentationState()`, `tablePresentationToolbarControls` (**Cell**, **Table** in `createRichToolbarV6`), `richTablePresentationStyles`; static `<style data-breditor-table-presentation>` |
+| Slice 6a | Rust `RichImageLayout`, `RICH_IMAGE_LAYOUT_PROPERTY`, `supports_rich_image_layout()`, action `SetImageLayout`, codec `decode_rich_image_layout_command`; Wasm `imageLayoutVersion()`, descriptor `imageLayoutVersion: 1`, `setImageLayout`; shared `set_image_layout`, `image_layout_version()`; JavaScript `supportsImageLayout()`, `imageLayoutToolbarControls`, `richImageLayoutStylesFor`, `imageLayoutBreakpoint`; static `<style data-breditor-image-layout>` |
+| Slice 6a tests | Rust `crates/breditor-core/tests/rich_image_layout_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_image_layout.rs` (and its research mirror); vitest `image_layout_v6.test.ts` (rich-content, interchange), `static_image_layout.test.ts`, `shared_image_layout_toolbar.test.ts` (editor); the `v6-image-layout` export golden; Playwright `experiments/rich-browser/image-layout-v6.spec.mjs` |
 | Slice 4 tests | Rust `crates/breditor-core/tests/rich_table_presentation_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_table_presentation.rs` (and its research mirror); vitest `table_presentation_v6.test.ts` (rich-content, interchange), `static_table_presentation.test.ts` (editor); the `v6-table-presentation` export goldens; Playwright `experiments/rich-browser/table-presentation-v6.spec.mjs` |
 | Slice 8 | Rust `RICH_BOOKMARK_ANCHOR_FORMAT`, `RICH_BOOKMARK_ANCHOR_NAME_PROPERTY`, `supports_rich_inline_bookmarks()`, `RichBookmarkEntry::is_inline`, `RichBookmarkIndex::entry`, `RichLocalSession::set_bookmark_anchor`, codec `decode_rich_bookmark_anchor_command`; Wasm `inlineBookmarkVersion()`, descriptor `inlineBookmarkVersion: 1`, `setBookmarkAnchor`; shared `inline_bookmark_version()`, `rename_bookmark` over anchors; JavaScript `supportsInlineBookmarks()`, `encodeBookmarkAnchorIntent`, `anchorOf`, `richBookmarkAnchorFormat` |
 | Slice 8 | Rust `RICH_BOOKMARK_ANCHOR_FORMAT`, `RICH_BOOKMARK_ANCHOR_NAME_PROPERTY`, `supports_rich_inline_bookmarks()`, `RichBookmarkEntry::is_inline`, `RichBookmarkIndex::entry`, `RichLocalSession::set_bookmark_anchor`, codec `decode_rich_bookmark_anchor_command`; Wasm `inlineBookmarkVersion()`, descriptor `inlineBookmarkVersion: 1`, `setBookmarkAnchor`; shared `inline_bookmark_version()`, `set_bookmark_anchor`, `rename_bookmark` over anchors, `inline` in `bookmark_index_json`; JavaScript `supportsInlineBookmarks()`, `encodeBookmarkAnchorIntent`, `anchorOf`, `richBookmarkAnchorFormat` |

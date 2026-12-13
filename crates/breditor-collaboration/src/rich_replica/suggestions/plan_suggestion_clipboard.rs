@@ -61,7 +61,20 @@ fn collect_relocations(
     if source.kind() != target.kind() || source.children().len() != target.children().len() {
         return Err(mismatch());
     }
-    if source.kind().as_str() == "breditor/image" {
+    let reference = |node: &ElementNode| {
+        node.properties()
+            .iter()
+            .find(|(key, _)| key.as_str() == "breditor/image-src")
+            .map(|(_, value)| value.clone())
+    };
+    if source.kind().as_str() == "breditor/image"
+        && let Some(url) = reference(source)
+    {
+        // A V6 reference image binds no asset: its URL is copied unchanged.
+        if reference(target) != Some(url) {
+            return Err(Error::Contract("suggestion clipboard rekeyed image reference"));
+        }
+    } else if source.kind().as_str() == "breditor/image" {
         let source = binding(source)?;
         let target = binding(target)?;
         if source.asset != target.asset || source.generation == target.generation {

@@ -444,7 +444,7 @@ interface EpubLoss {
 ### EpubLossCode
 
 ```ts
-type EpubLossCode = Exclude<InterchangeLossCode, "html-repaired" | "markdown-feature" | "whiteboard-drawing"> | "image-format";
+type EpubLossCode = Exclude<InterchangeLossCode, "html-repaired" | "markdown-feature" | "equation-number" | "whiteboard-drawing"> | "image-format";
 ```
 
 ### EpubMetadata
@@ -591,7 +591,7 @@ interface InterchangeLoss {
 ### InterchangeLossCode
 
 ```ts
-type InterchangeLossCode = "html-repaired" | "removed-content" | "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "media-reference" | "image-alt" | "image-size" | "block-structure" | "table-geometry" | "table-width" | "table-cell-style" | "list-numbering" | "markdown-feature" | "html-comment" | "html-feature" | "note-dangling" | "note-unreferenced" | "smart-chip" | "whiteboard-text-wrap" | "whiteboard-drawing" | TruncatingLimitLossCode;
+type InterchangeLossCode = "html-repaired" | "removed-content" | "unsupported-element" | "unsupported-attribute" | "unsupported-style" | "style-approximation" | "unsafe-link" | "image-reference" | "media-reference" | "image-alt" | "image-size" | "block-structure" | "table-geometry" | "table-width" | "table-cell-style" | "list-numbering" | "markdown-feature" | "html-comment" | "html-feature" | "note-dangling" | "note-unreferenced" | "smart-chip" | "equation-number" | "whiteboard-text-wrap" | "whiteboard-drawing" | TruncatingLimitLossCode;
 ```
 
 ### InterchangeOptions
@@ -599,6 +599,9 @@ type InterchangeLossCode = "html-repaired" | "removed-content" | "unsupported-el
 ```ts
 interface InterchangeOptions {
     readonly resolveImage?: (source: ImageSource) => ImportedAsset | undefined;
+    readonly imageReferencePolicy?: {
+        readonly origins: readonly string[];
+    };
     readonly resolveMedia?: (source: MediaSource) => ImportedAsset | undefined;
     readonly exportImage?: (asset: ImportedAsset) => string | undefined;
     readonly valuePolicy?: InterchangeValuePolicy;
@@ -638,6 +641,8 @@ interface InterchangeOwner {
     supportsSkipItems?(): boolean;
     supportsInlineBookmarks?(): boolean;
     supportsTablePresentation?(): boolean;
+    supportsImageLayout?(): boolean;
+    supportsImageReferences?(): boolean;
     supportsLayoutTables?(): boolean;
     supportsTableCaptions?(): boolean;
     supportsPageBreaks?(): boolean;

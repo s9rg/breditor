@@ -1,4 +1,5 @@
 /** Explicit browser exporter for host-owned raster bytes in a native clipboard snapshot. */
+import {imageReferenceOf} from "./image_reference.js";
 import {inspectRichRaster} from "@breditor/experimental-rich-content";
 import {Budget,ConversionFailure,fail,limits,sourceWithinBudget} from "./budget.js";
 import {exportHtmlRoot,imageBinding} from "./html_export.js";
@@ -20,7 +21,8 @@ function collectBindings(nodes:readonly Node[]):Map<string,ImportedAsset> {
     const node=pending.pop()!;
     if(++visited>limits.outputNodes)fail("resource-limit");
     if(node.kind!=="element")continue;
-    if(node.type==="breditor/image"){
+    // A V6 reference image keeps its stored URL (`imageUrl`); it has no host raster to embed.
+    if(node.type==="breditor/image"&&imageReferenceOf(node.properties)===undefined){
       const binding=imageBinding(node),key=bindingKey(binding);
       if(!bindings.has(key))bindings.set(key,binding);
       if(bindings.size>portableHtmlRasterLimits.images)fail("resource-limit");

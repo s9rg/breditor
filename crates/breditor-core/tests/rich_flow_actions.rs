@@ -629,8 +629,13 @@ fn rich_multicell_paste_preserves_base_cell_ids_widths_headers_and_source_merge_
     assert_eq!(location(paste.map_selection(&text)?.selection().ok_or("map")?)?, ("copy-00", 0));
     assert!(paste.document().image(&ImageId::try_new("image")?)?.is_none());
     assert_eq!(
-        paste.document().image(&ImageId::try_new("copy-image")?)?.ok_or("image")?.asset().as_str(),
-        "copied-asset"
+        paste
+            .document()
+            .image(&ImageId::try_new("copy-image")?)?
+            .ok_or("image")?
+            .asset()
+            .map(breditor_core::rich_content::AssetId::as_str),
+        Some("copied-asset")
     );
     let root = value(&context, paste.document())?;
     let table = &root["children"][0];

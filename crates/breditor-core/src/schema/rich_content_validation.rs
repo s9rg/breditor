@@ -25,11 +25,25 @@ impl ValidationState<'_> {
         }
     }
 
+    /// Slice 6b: a V6 reference image stands in `image-src` for the asset pair.
+    fn is_reference_image(&self, element: &ElementNode) -> bool {
+        element.kind().as_str() == "breditor/image"
+            && self.schema.supports_rich_image_references()
+            && element
+                .properties()
+                .get(&QualifiedName::from_known_static("breditor/image-src"))
+                .is_some()
+    }
+
     pub(super) fn validate_rich_content(&mut self, element: &ElementNode, path: &NodePathCursor) {
         let kind = element.kind().as_str();
+        let reference = self.is_reference_image(element);
         for local in ast_properties::required_properties(kind) {
             if self.report_is_saturated() {
                 return;
+            }
+            if reference && ast_properties::IMAGE_ASSET_PROPERTIES.contains(local) {
+                continue;
             }
             let Ok(name) = QualifiedName::try_new(format!("breditor/{local}")) else { continue };
             if element.properties().get(&name).is_none() {
@@ -147,6 +161,10 @@ impl ValidationState<'_> {
                 && crate::rich_content::custom_block::allows_property(kind, name))
             || (schema.supports_rich_table_presentation()
                 && crate::rich_content::table_presentation::allows_property(kind, name))
+            || (schema.supports_rich_image_layout()
+                && crate::rich_content::image_layout::allows_property(kind, name))
+            || (schema.supports_rich_image_references()
+                && crate::rich_content::image_reference::allows_property(kind, name))
             || (schema.supports_rich_layout_tables()
                 && crate::rich_content::layout_table::allows_property(kind, name))
             || (schema.supports_rich_whiteboards()
@@ -195,6 +213,13 @@ impl ValidationState<'_> {
         if self.schema.supports_rich_table_presentation()
             && crate::rich_content::table_presentation::supports_kind(kind)
             && let Err(reason) = crate::rich_content::table_presentation::validate(element)
+        {
+            self.rich_issue(ValidationCode::RichContentContract, path, reason);
+        }
+        // Slice 6: the closed image layout token.
+        if self.schema.supports_rich_image_layout()
+            && crate::rich_content::image_layout::supports_kind(kind)
+            && let Err(reason) = crate::rich_content::image_layout::validate(element)
         {
             self.rich_issue(ValidationCode::RichContentContract, path, reason);
         }

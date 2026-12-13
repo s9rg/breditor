@@ -27,6 +27,7 @@ import {encodeBlockLayoutPatch} from "@breditor/experimental-rich-content/render
 import {isRichHtmlCommentText,isRichNoteId} from "@breditor/experimental-rich-content/rendering";
 import {isRichRubyDeclaration,isRichFootnoteDeclaration} from "@breditor/experimental-rich-content/rendering";
 import {encodeCaseChangeIntent} from "@breditor/experimental-rich-content/rendering";
+import {encodeImageLayoutIntent,type RichImageLayoutIntent} from "@breditor/experimental-rich-content/rendering";
 import {encodeTableRoleIntent,parseTableRoleState,type RichTableRole,type RichTableRoleIntent} from "@breditor/experimental-rich-content/rendering";
 import {encodeCellPresentationIntent,encodeTablePresentationIntent,parseTablePresentationState,type RichCellPresentationIntent,type RichTablePresentationIntent,type RichTablePresentationState} from "@breditor/experimental-rich-content/rendering";
 import {sharedStructureRequestV4} from "./structure_v4.js";
@@ -848,6 +849,12 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  /** Rich V6 inline editable exceptions (`breditor/editable-range`, restricted policy `ranges`). */
  /** Rich V6 inline bookmarks (`breditor/bookmark-anchor`; rename rewrites every stretch). */
  supportsInlineBookmarks():boolean{return this.richLanguageVersion()===6&&this.#live().inline_bookmark_version?.()==="1";}
+ /** Rich V6 slice 6: image layout (`setImageLayout`). */
+ supportsImageLayout():boolean{const raw=this.#live();return this.richLanguageVersion()===6&&raw.image_layout_version?.()==="1"&&typeof raw.set_image_layout==="function";}
+ /** Rich V6 reference images (`image-src` instead of an asset binding): admitted by every shared V6 owner. */
+ supportsImageReferences():boolean{const raw=this.#live();return this.richLanguageVersion()===6&&raw.image_layout_version?.()==="1";}
+ /** Set one image's layout (block, wrap-start, wrap-end, inline) in one Undo step. */
+ setImageLayout(data:RichImageLayoutIntent,revision?:string):boolean{const input=JSON.stringify(encodeImageLayoutIntent(data));return this.#run("local",(raw,o)=>{if(!this.supportsImageLayout())throw new SharedEditorError("image_layout_unavailable","Use an explicitly selected native shared V6 owner");return raw.set_image_layout!(o,input);},revision);}
  /** Rich V6 slice 4: table and cell presentation (`setTableCellPresentation`, `setTablePresentation`). */
  supportsTablePresentation():boolean{const raw=this.#live();return this.richLanguageVersion()===6&&raw.table_presentation_version?.()==="1"&&typeof raw.set_table_cell_presentation==="function"&&typeof raw.set_table_presentation==="function"&&typeof raw.table_presentation_state_json==="function";}
  /** Native presentation state under the selection: each value a token, `null` or `"mixed"`; a `null` group is not covered. */

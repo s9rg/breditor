@@ -58,6 +58,10 @@ export interface InterchangeOwner {
   supportsInlineBookmarks?():boolean;
   /** Rich V6 table and cell presentation tokens (`breditor/cell-*`, `breditor/table-*`, `breditor/caption-side`). */
   supportsTablePresentation?():boolean;
+  /** Rich V6 image layout (block, wrap-start, wrap-end, inline). */
+  supportsImageLayout?():boolean;
+  /** Rich V6 reference images (`image-src`). */
+  supportsImageReferences?():boolean;
   /** Rich V6 layout and nested tables: `breditor/table-role` and a table inside a table cell (two deep). Absent or
    * false refuses nested HTML tables and flattens nested DOCX tables (`nested-table`). */
   supportsLayoutTables?():boolean;
@@ -88,7 +92,7 @@ export interface InterchangeOwner {
    * `InterchangeOptions.extensionMarks`, which are checked against it when the adapter is created. */
   inlineCatalogJson?():string;
 }
-export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"media-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"table-cell-style"|"list-numbering"|"markdown-feature"|"html-comment"|"html-feature"|"note-dangling"|"note-unreferenced"|"smart-chip"|"whiteboard-text-wrap"|"whiteboard-drawing"|TruncatingLimitLossCode;
+export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"media-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"table-cell-style"|"list-numbering"|"markdown-feature"|"html-comment"|"html-feature"|"note-dangling"|"note-unreferenced"|"smart-chip"|"equation-number"|"whiteboard-text-wrap"|"whiteboard-drawing"|TruncatingLimitLossCode;
 /**
  * HTML import limits a host may set through `InterchangeOptions.htmlImportLimits` (defaults and
  * maxima: `htmlImportLimitBounds`). Byte counts are UTF-8.
@@ -125,6 +129,12 @@ export interface MediaSource {readonly src:string;readonly role:"video"|"audio"|
 export interface InterchangeOptions {
   /** Synchronous host registry lookup only. The library never fetches or decodes source URLs. */
   readonly resolveImage?:(source:ImageSource)=>ImportedAsset|undefined;
+  /**
+   * Rich V6 reference images: for an owner with `supportsImageReferences`, an image `src` on one of these
+   * origins (`https://host[:port]`) imports as a reference image (its canonical URL, never fetched) instead of
+   * asking `resolveImage`. Export always writes a reference image's URL unchanged.
+   */
+  readonly imageReferencePolicy?:{readonly origins:readonly string[]};
   /** Rich V6 embeds: synchronous host registry lookup for video, audio, poster and caption sources (never fetched).
    * Without it, or when it returns undefined, the media embed is dropped with `media-reference`. Export resolves
    * embed media through `exportImage`. */
@@ -148,8 +158,9 @@ export interface InterchangeOptions {
    * when every value fits the declared contract. An invalid list throws `TypeError` when the adapter is created. */
   readonly extensionMarks?:readonly RichExtensionMarkConverter[];
   /** Number block equations (V6 math embeds) on HTML export: `data-equation-number` plus a visible
-   * `<span class="breditor-equation-number">(n)</span>` after the source, in document order. TypeScript export only
-   * (the Rust export writes no numbers); import ignores the label. */
+   * `<span class="breditor-equation-number">(n)</span>` after the source, in document order, byte-identical to the
+   * Rust export (`RichExportOptions::equation_numbers`); import ignores the label. Markdown has no equation numbers:
+   * each block equation reports one `equation-number` loss instead. */
   readonly equationNumbers?:boolean;
 }
 /** Explicit host target policy; native kind/shape admission still decides whether it is valid. */

@@ -1,4 +1,6 @@
 import {Budget,fail,limits} from "./budget.js";
+import {imageLayoutCode,imageLayoutCssNames,importedImageLayout} from "./image_layout.js";
+import {checkImageReferencePolicy,importedImageReference} from "./image_reference.js";
 import {asciiLowercase,attribute,htmlTree,isElement,plainText,type HtmlElement,type HtmlNode} from "./html_tree.js";
 import {smartChipAttribute,smartChipOf} from "./smart_chips.js";
 import {declarations,initialStyle,styleFor,tableStructure,type StyleState} from "./html_style.js";
@@ -79,7 +81,7 @@ const htmlNodeAdapter:EmbedHtmlAdapter<HtmlNode>={
 /** Target-owner capabilities read once by the adapter; they select conversion, never admission. */
 export interface ImportCapabilities {readonly listNumbering:boolean;
   /** Rich V6 list markers: `decimal-leading-zero`, a stored bullet marker and explicit item ordinals. */
-  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;/** Rich V6 custom blocks (`supportsCustomBlocks`). */readonly customBlocks?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 General HTML: the owner's current host allowlist (`generalHtmlPolicy`), read once per import; absent or `null` imports no General HTML. */readonly generalHtml?:()=>GeneralHtmlImportPolicy|null;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`). */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation (`supportsTablePresentation`). */readonly tablePresentation?:boolean;/** Rich V6 slice 18 footnotes and endnotes (`supportsNotes`): notes import with rich bodies instead of the plain-text footnote extension. */readonly notes?:boolean;/** Rich V6 whiteboards (`supportsWhiteboards`). */readonly whiteboards?:boolean;/** Rich V6 layout and nested tables (`supportsLayoutTables`). */readonly layoutTables?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
+  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 whiteboards (`supportsWhiteboards`). */readonly whiteboards?:boolean;/** Rich V6 reference images (`supportsImageReferences`). */readonly imageReferences?:boolean;/** Rich V6 image layout (`supportsImageLayout`). */readonly imageLayout?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;/** Rich V6 custom blocks (`supportsCustomBlocks`). */readonly customBlocks?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 General HTML: the owner's current host allowlist (`generalHtmlPolicy`), read once per import; absent or `null` imports no General HTML. */readonly generalHtml?:()=>GeneralHtmlImportPolicy|null;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`). */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation (`supportsTablePresentation`). */readonly tablePresentation?:boolean;/** Rich V6 slice 18 footnotes and endnotes (`supportsNotes`): notes import with rich bodies instead of the plain-text footnote extension. */readonly notes?:boolean;/** Rich V6 layout and nested tables (`supportsLayoutTables`). */readonly layoutTables?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
 /** Rich V4 native text-language format (Rust `text_language.rs`). */
 export const textLanguageFormat="breditor/text-language",textLanguageTag="breditor/language-tag";
 /** Rich V6 explicit run direction (Rust `text_direction.rs`): 1 ltr, 2 rtl. */
@@ -445,6 +447,17 @@ export class HtmlConversion {
     }
     return this.#css.get(node)!;
   }
+  /** V6 slice 6: an image's or figure's layout; physical floats follow the nearest `dir`. */
+  #importedLayout(node:HtmlElement,css:ReadonlyMap<string,string>){
+    let dir:string|undefined;
+    for(let at:unknown=node;at&&typeof at==="object"&&"tagName" in at&&dir===undefined;at=(at as HtmlElement).parentNode)dir=attribute(at as HtmlElement,"dir")?.trim().toLowerCase();
+    return importedImageLayout(css,dir==="rtl",attribute(node,"style"));
+  }
+  /** V6 slice 6: the layout declarations an image or figure interprets (none when it declares no layout). */
+  #imageLayoutCss(node:HtmlElement,css:ReadonlyMap<string,string>):readonly string[]{
+    if(this.capabilities.imageLayout!==true||(node.tagName!=="img"&&node.tagName!=="figure")||this.#importedLayout(node,css)===undefined)return [];
+    return imageLayoutCssNames;
+  }
   /** `interpreted` names attributes that structural conversion already consumed for this node. */
   style(node:HtmlElement,parent:StyleState,interpreted?:ReadonlySet<string>):StyleState {
     if(interpreted===undefined&&node.tagName==="ol"&&this.capabilities.listNumbering)interpreted=this.capabilities.listMarkers===true?markerNumberingAttributes:numberingAttributes;
@@ -458,7 +471,9 @@ export class HtmlConversion {
     if(chip){interpreted=new Set([...(interpreted??[]),smartChipAttribute]);this.b.loss("smart-chip");}
     for(const attr of node.attrs)if(attr.namespace!==undefined||attr.prefix!==undefined||!this.#knownAttribute(node,attr.name,attr.value,interpreted))this.b.loss("unsupported-attribute");
     const css=this.css(node),broken=this.#breakConsumed.has(node)?this.#carrier.has(node)?carrierProperties:new Set<string>(breakProperties):undefined;
-    const consumed=presentation.length?new Set([...(broken??[]),...presentation]):broken;
+    // V6 slice 6: a floated or inline-block image or figure interprets its layout declarations.
+    const layout=this.#imageLayoutCss(node,css);
+    const consumed=presentation.length||layout.length?new Set([...(broken??[]),...presentation,...layout]):broken;
     const listStyle=this.#listStyleConsumed.has(node),checklist=this.#checklistLayout.has(node);
     // V4: `href="#name"` (or `#bm-name`) is an internal link; the external link policy never sees it.
     const internal=this.#internalHref(node),linkless=internal===undefined?node:{...node,attrs:node.attrs.filter(attr=>attr.name!=="href")};
@@ -1054,14 +1069,19 @@ export class HtmlConversion {
     // Office/LibreOffice temporary `file:` companions are producer-local paths, never host-owned
     // assets: report them without offering the path to the host registry.
     if(/^[\t\n\f\r ]*file:/i.test(src)){this.b.loss("image-reference");return undefined;}
-    try{binding=this.options.resolveImage?.(Object.freeze({src,alt:rawAlt??null}));}catch{fail("asset-policy");}
-    if(!binding){this.b.loss("image-reference");return undefined;}
-    if(typeof binding.asset!=="string"||typeof binding.generation!=="string")fail("asset-policy");
+    // V6 slice 6b: an admitted origin keeps the remote URL as a reference image, without the host registry.
+    const reference=this.capabilities.imageReferences===true?importedImageReference(src,checkImageReferencePolicy(this.options.imageReferencePolicy)):undefined;
+    if(reference===undefined){
+      try{binding=this.options.resolveImage?.(Object.freeze({src,alt:rawAlt??null}));}catch{fail("asset-policy");}
+      if(!binding){this.b.loss("image-reference");return undefined;}
+      if(typeof binding.asset!=="string"||typeof binding.generation!=="string")fail("asset-policy");
+    }
     const missing=rawAlt===undefined||rawAlt!==""&&!rawAlt.trim(),alt=missing?"Image":rawAlt!;if(missing)this.b.loss("image-alt");
-    const props:Record<string,unknown>={"breditor/image-id":this.b.id(),"breditor/asset-id":binding.asset,"breditor/asset-generation":binding.generation,"breditor/decorative":alt==="","breditor/alt-text":alt};
+    const props:Record<string,unknown>={"breditor/image-id":this.b.id(),...(reference!==undefined?{"breditor/image-src":reference}:{"breditor/asset-id":binding!.asset,"breditor/asset-generation":binding!.generation}),"breditor/decorative":alt==="","breditor/alt-text":alt};
     const css=this.css(node),rawWidth=css.get("width")??attribute(node,"width"),rawHeight=css.get("height")??attribute(node,"height"),width=pixels(rawWidth),height=pixels(rawHeight);
     if(rawWidth!==undefined||rawHeight!==undefined){if(width!==null&&height!==null&&width>=1&&width<=4096&&height>=1&&height<=4096){props["breditor/width"]=Math.round(width);props["breditor/height"]=Math.round(height);if(!Number.isInteger(width)||!Number.isInteger(height))this.b.loss("image-size");}else this.b.loss("image-size");}
     if(this.capabilities.imageLinks)this.#imageLink(props,state);
+    if(this.capabilities.imageLayout===true){const code=imageLayoutCode(this.#importedLayout(node,css)??"block");if(code!==undefined)props["breditor/image-layout"]=code;}
     const image=element(this.b,"image",[],props);this.#storeGeneralAttributes(node,image);return image;
   }
   /**
@@ -1108,6 +1128,9 @@ export class HtmlConversion {
     if(caption&&this.#hidden(caption))this.b.loss("removed-content");
     if(this.#hidden(imageNode)){this.b.loss("removed-content");return body;}
     const image=this.image(imageNode,this.style(imageNode,anchor?this.style(anchor,state):state));
+    // V6 slice 6: a figure's own float or inline-block is the image's layout (the image's own declaration wins).
+    const figureLayout=this.capabilities.imageLayout===true?this.#importedLayout(node,this.css(node)):undefined;
+    if(image&&figureLayout&&image.properties["breditor/image-layout"]===undefined){const code=imageLayoutCode(figureLayout);if(code!==undefined)image.properties["breditor/image-layout"]=code;}
     if(!image){const runs:Node[]=[];append(this.b,runs,attribute(imageNode,"alt")??"",[]);return [...(runs.length?[element(this.b,"paragraph",runs)]:[]),...body];}
     if(body.length){const runs:Node[]=[];for(const [i,n]of body.entries()){if(i)append(this.b,runs,"\n",[]);if(n.type==="breditor/paragraph"||n.type==="breditor/heading"){for(const run of n.children){if(run.kind==="text")append(this.b,runs,run.text,run.formats);}}else{append(this.b,runs,nodeText(n),[]);this.b.loss("block-structure");}}if(body.length!==1||body[0]!.type!=="breditor/paragraph")this.b.loss("block-structure");image.children=[element(this.b,"paragraph",runs)];}
     return[image];

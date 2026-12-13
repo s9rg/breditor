@@ -81,3 +81,5 @@ export {chemistryToLatex,chemistryBody,expandChemistry,richChemistryMaxLength} f
 export {checkedMathCandidates,createHttpHandwritingRecognizer,createHandwritingTestStub,inkJson,mountInkCapture,richInkLimits,defaultRichInkCaptureLabels} from "./dist/browser/handwriting.js";
 export {exportWhiteboardSvg,whiteboardSvgTree,serializeSvg} from "./dist/browser/whiteboard_svg.js";
 export {readWhiteboard,whiteboardRefusal,whiteboardStoredProperties,richWhiteboardKind,richWhiteboardObjectKind,richWhiteboardLimits} from "./dist/browser/whiteboard.js";
+export {richImageLayouts,richImageLayoutProperty,richImageLayoutField,richImageLayoutDefaultBreakpoint,imageLayoutOf,encodeImageLayoutIntent,applyImageLayout,richImageLayoutStylesFor,richImageLayoutStyles,readImageLayout,imageLayoutToolbarControls} from "./dist/browser/image_layout.js";
+export {richImageSrcProperty,isRichImageReferenceUrl,canonicalRichImageReferenceUrl,richImageReferenceOrigin,resolveRichImageReferencePolicy,imageReferenceOf,richImageReferenceAdmitted,applyImageReference,richImageReferenceStyles,insertImageReference} from "./dist/browser/image_reference.js";

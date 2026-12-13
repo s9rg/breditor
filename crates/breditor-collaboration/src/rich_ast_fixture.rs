@@ -75,7 +75,8 @@ pub fn admit(input: &str) -> Result<String, Error> {
     let images: Vec<_> = rich.image_ids().map(|id| {
         let view = rich.image(id).map_err(contract)?.ok_or(Error::Contract("missing rich image"))?;
         Ok(json!({"id":id.as_str(), "path":rich.image_path(id).map(breditor_core::position::NodePath::to_vec),
-            "asset":view.asset().as_str(),"generation":view.generation().as_str(),
+            "asset":view.asset().map(breditor_core::rich_content::AssetId::as_str),
+            "generation":view.generation().map(breditor_core::rich_content::AssetGeneration::as_str),
             "alt":view.alt().text(), "decorative":view.alt().is_decorative(),
             "size":view.size().map(|size|[size.width(),size.height()])}))
     }).collect::<Result<_,Error>>()?;

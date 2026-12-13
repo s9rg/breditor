@@ -1,11 +1,12 @@
-//! Atomically replace an image asset/generation pair, retaining node and caption identities.
+//! Atomically replace an image asset/generation pair (or a V6 reference URL with an asset),
+//! retaining node and caption identities.
 
 use super::{
     RichAction, RichActionError, RichEdit, guard::TargetGuard, rewrite_properties::rewrite,
 };
 use crate::{
     document::PropertyValue,
-    rich_content::{AssetGeneration, AssetId, ImageBinding, ImageId, RichDocument},
+    rich_content::{AssetGeneration, AssetId, ImageBinding, ImageId, ImageSource, RichDocument},
     state::EditorContext,
 };
 
@@ -57,28 +58,34 @@ impl ReplaceImage {
         if current == self.replacement {
             return Ok(None);
         }
-        let candidate = rewrite(
-            context,
-            document,
-            path,
-            [
-                ("asset-id", Some(PropertyValue::from_string(self.replacement.asset().as_str()))),
-                (
-                    "asset-generation",
-                    Some(PropertyValue::from_string(self.replacement.generation().as_str())),
-                ),
-            ],
-        )?;
-        let inverse = Self::capture(
-            &candidate,
-            self.expected.image(),
-            self.expected.asset().clone(),
-            self.expected.generation().clone(),
-        )?;
+        let candidate = rewrite(context, document, path, source_properties(&self.replacement))?;
+        // The inverse restores the exact previous source, a V6 reference URL included.
+        let inverse = Self {
+            guard: TargetGuard::capture(&candidate, path)?,
+            expected: self.replacement.clone(),
+            replacement: self.expected.clone(),
+        };
         Ok(Some(RichEdit {
             before: document.clone(),
             document: candidate,
             inverse: RichAction::ReplaceImage(inverse),
         }))
+    }
+}
+
+/// The stored source fields of `binding`; the other source's fields are cleared.
+fn source_properties(binding: &ImageBinding) -> [(&'static str, Option<PropertyValue>); 3] {
+    let text = |value: &str| Some(PropertyValue::from_string(value));
+    match binding.source() {
+        ImageSource::Asset { asset, generation } => [
+            ("asset-id", text(asset.as_str())),
+            ("asset-generation", text(generation.as_str())),
+            (crate::rich_content::RICH_IMAGE_SRC_PROPERTY, None),
+        ],
+        ImageSource::Reference(reference) => [
+            ("asset-id", None),
+            ("asset-generation", None),
+            (crate::rich_content::RICH_IMAGE_SRC_PROPERTY, text(reference.as_str())),
+        ],
     }
 }

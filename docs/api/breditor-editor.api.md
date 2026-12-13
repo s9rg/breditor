@@ -1535,6 +1535,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - initializeSharedRuntime
 - insertSharedImageFiles
 - insertSharedImageFromUrl
+- insertSharedImageReference
 - inspectSharedRecoveredBranchReviewIntent
 - invisibleGlyphs (= richInvisibleGlyphs)
 - invisibleKinds (= richInvisibleKinds)
@@ -4928,6 +4929,7 @@ interface RecoveredSharedParticipantParts<P extends SharedSelectionPolicy = Shar
 ```ts
 interface RenderOptions {
     resolveAsset?: (binding: AssetBinding) => string | undefined | Promise<string | undefined>;
+    imageReferencePolicy?: RichImageReferencePolicy;
     inlineTag?: (format: FormatLiteral) => "span" | "strong" | "em" | "code";
     inlinePresentation?: RichInlinePresentation;
     ui?: RichUiOptions;
@@ -6458,6 +6460,9 @@ type RichCommand = {
     kind: "setTablePresentation";
     data: import("<package>").RichTablePresentationIntent;
 } | {
+    kind: "setImageLayout";
+    data: import("<package>").RichImageLayoutIntent;
+} | {
     kind: "setTableRole";
     data: import("<package>").RichTableRoleIntent;
 }
@@ -6781,6 +6786,8 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsEditableRanges?(): boolean;
     supportsInlineBookmarks?(): boolean;
     supportsTablePresentation?(): boolean;
+    supportsImageLayout?(): boolean;
+    supportsImageReferences?(): boolean;
     supportsLayoutTables?(): boolean;
     tableRoleState?(): import("<package>").RichTableRole | null;
     tablePresentationState?(): import("<package>").RichTablePresentationState;
@@ -11585,6 +11592,7 @@ interface SharedDomOptions<P extends SharedSelectionPolicy = "original"> extends
     };
     toolbarLayout?: RichToolbarLayout;
     ui?: RichUiOptions;
+    imageLayoutBreakpoint?: number;
     placeholder?: string;
     selectionEditing?: P;
     coreOwnership?: "transfer" | "borrow";
@@ -11744,6 +11752,10 @@ interface SharedEditorSession extends SharedEditorRecovery {
         readonly height: number;
         readonly url: string;
     }>;
+    insertImageReference(request: RichImageReferenceRequest, position: {
+        parent: string | null;
+        before: string | null;
+    }, revision?: string): string;
     openImageUrlForm(): void;
     view(): ReturnType<SharedRichEditor["view"]>;
     checkpointJson(): string;
@@ -16085,6 +16097,9 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsMentions(): boolean;
     supportsMentionKinds(): boolean;
     supportsInlineBookmarks(): boolean;
+    supportsImageLayout(): boolean;
+    supportsImageReferences(): boolean;
+    setImageLayout(data: RichImageLayoutIntent, revision?: string): boolean;
     supportsTablePresentation(): boolean;
     tablePresentationState(): RichTablePresentationState;
     setTableCellPresentation(data: RichCellPresentationIntent, revision?: string): boolean;
@@ -17289,6 +17304,8 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     inline_bookmark_version?(): string;
     text_direction_version?(): string;
     table_presentation_version?(): string;
+    image_layout_version?(): string;
+    set_image_layout?(observation: unknown, input: string): boolean;
     layout_tables_version?(): string;
     set_table_role?(observation: unknown, input: string): boolean;
     table_role_state?(observation: unknown): string;
@@ -19565,7 +19582,7 @@ class StaticDocumentError extends Error {
 ### StaticImageState
 
 ```ts
-type StaticImageState = "ready" | "unresolved" | "rejected" | "error";
+type StaticImageState = "ready" | "unresolved" | "rejected" | "error" | "blocked";
 ```
 
 ### StaticMergeConflictReason
@@ -19613,6 +19630,8 @@ interface StaticRenderOptions {
     taskCheckFallbackLabel?: string;
     print?: boolean | RichPrintOptions;
     legalListNumbering?: boolean;
+    imageLayoutBreakpoint?: number;
+    imageReferencePolicy?: RichImageReferencePolicy;
     tableOfContents?: boolean | StaticTableOfContentsOptions;
     codeHighlighting?: boolean;
     nonce?: string;
@@ -20557,6 +20576,15 @@ function insertSharedImageFromUrl<P extends SharedSelectionPolicy>(core: SharedR
 }>;
 ```
 
+### insertSharedImageReference
+
+```ts
+function insertSharedImageReference<P extends SharedSelectionPolicy>(core: SharedRichEditor<P>, request: RichImageReferenceRequest, position: {
+    parent: string | null;
+    before: string | null;
+}, revision?: string): string;
+```
+
 ### inspectRichRaster
 
 ```ts
@@ -21445,7 +21473,7 @@ const richSpecialCharacterCategories: readonly RichSpecialCharacterCategory[];
 ### richUiNoticeCodes
 
 ```ts
-const richUiNoticeCodes: readonly ["html-repaired", "removed-content", "unsupported-element", "unsupported-attribute", "unsupported-style", "style-approximation", "unsafe-link", "image-reference", "media-reference", "image-alt", "image-size", "block-structure", "table-geometry", "table-width", "table-cell-style", "list-numbering", "markdown-feature", "html-feature", "note-dangling", "note-unreferenced", "smart-chip", "whiteboard-text-wrap", "whiteboard-drawing", "inline-formatting", "block-properties", "embedded-content", "resource-limit-attributes", "resource-limit-attribute-bytes", "resource-limit-style-attributes", "resource-limit-style-attribute-bytes", "resource-limit-style-elements", "resource-limit-stylesheet-bytes", "resource-limit-css-rules", "resource-limit-css-declarations", "resource-limit-url-bytes"];
+const richUiNoticeCodes: readonly ["html-repaired", "removed-content", "unsupported-element", "unsupported-attribute", "unsupported-style", "style-approximation", "unsafe-link", "image-reference", "media-reference", "image-alt", "image-size", "block-structure", "table-geometry", "table-width", "table-cell-style", "list-numbering", "markdown-feature", "html-feature", "note-dangling", "note-unreferenced", "smart-chip", "equation-number", "whiteboard-text-wrap", "whiteboard-drawing", "inline-formatting", "block-properties", "embedded-content", "resource-limit-attributes", "resource-limit-attribute-bytes", "resource-limit-style-attributes", "resource-limit-style-attribute-bytes", "resource-limit-style-elements", "resource-limit-stylesheet-bytes", "resource-limit-css-rules", "resource-limit-css-declarations", "resource-limit-url-bytes"];
 ```
 
 ### richUiStringsEn
@@ -22776,15 +22804,21 @@ type ImageAlt = {
 ### ImageDraft
 
 ```ts
-interface ImageDraft {
+type ImageDraft = {
     block: string;
     image: string;
-    asset: string;
-    generation: string;
     alt: ImageAlt;
     size: ImageSize | null;
     caption: TextDraft | null;
-}
+} & ({
+    asset: string;
+    generation: string;
+    src?: never;
+} | {
+    src: string;
+    asset?: never;
+    generation?: never;
+});
 ```
 
 ### ImageSize
@@ -25842,6 +25876,8 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     supportsMentionKinds(): boolean;
     supportsInlineBookmarks(): boolean;
     supportsTablePresentation(): boolean;
+    supportsImageLayout(): boolean;
+    supportsImageReferences(): boolean;
     supportsLayoutTables(): boolean;
     supportsEditableRanges(): boolean;
     supportsSkipItems(): boolean;
@@ -25909,6 +25945,7 @@ interface RichEditorOptions<P extends RichSelectionPolicy = "original"> extends 
     onInterchange?: (report: RichClipboardInterchangeReport) => void;
     markdownPaste?: RichMarkdownPasteOption;
     markdownPasteNotice?: boolean;
+    imageLayoutBreakpoint?: number;
     onMarkdownPaste?: (event: RichMarkdownPasteEvent) => void;
     onFiles?: (files: readonly File[], position: FlowPosition) => void | Promise<void>;
     toolbarContainer?: HTMLElement;
@@ -26052,6 +26089,21 @@ type RichHandwritingRecognizer = (ink: RichInk, options: {
 type RichHistoryPolicy = "explicit" | "typing-v1";
 ```
 
+### RichImageLayout
+
+```ts
+type RichImageLayout = (typeof richImageLayouts)[number];
+```
+
+### RichImageLayoutIntent
+
+```ts
+interface RichImageLayoutIntent {
+    readonly image: string;
+    readonly layout: RichImageLayout;
+}
+```
+
 ### RichImageLinkIntent
 
 ```ts
@@ -26063,6 +26115,27 @@ type RichImageLinkIntent = {
     image: string;
     href: null;
 };
+```
+
+### RichImageReferencePolicy
+
+```ts
+interface RichImageReferencePolicy {
+    readonly origins: readonly string[];
+}
+```
+
+### RichImageReferenceRequest
+
+```ts
+interface RichImageReferenceRequest {
+    readonly url: string;
+    readonly alt: ImageAlt;
+    readonly size?: {
+        readonly width: number;
+        readonly height: number;
+    };
+}
 ```
 
 ### RichImageUrlAssetStore
@@ -27439,6 +27512,7 @@ type SharedProtocolBinding = {
     inlineBookmarkVersion?: never;
     textDirectionVersion?: never;
     tablePresentationVersion?: never;
+    imageLayoutVersion?: never;
     layoutTablesVersion?: never;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
@@ -27462,6 +27536,7 @@ type SharedProtocolBinding = {
     inlineBookmarkVersion: 1;
     textDirectionVersion: 1;
     tablePresentationVersion: 1;
+    imageLayoutVersion: 1;
     layoutTablesVersion: 1;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
@@ -28183,6 +28258,12 @@ function resolveSelectedAssetBytes(references: readonly RichRetainedAssetReferen
 
 ```ts
 const richAgentFormats: readonly ["bold", "italic", "underline", "strikethrough", "code"];
+```
+
+### richImageLayouts
+
+```ts
+const richImageLayouts: readonly ["block", "wrap-start", "wrap-end", "inline"];
 ```
 
 ### richMentionKinds

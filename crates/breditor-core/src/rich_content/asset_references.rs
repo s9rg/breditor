@@ -57,10 +57,11 @@ pub(crate) fn collect_document(
             .image(id)
             .map_err(|_| RichAssetReferenceError::Invariant)?
             .ok_or(RichAssetReferenceError::Invariant)?;
-        output.insert(RichAssetReference {
-            asset: image.asset().clone(),
-            generation: image.generation().clone(),
-        });
+        // A V6 reference image binds no host asset.
+        let (Some(asset), Some(generation)) = (image.asset(), image.generation()) else {
+            continue;
+        };
+        output.insert(RichAssetReference { asset: asset.clone(), generation: generation.clone() });
         if output.len() > RICH_ASSET_REFERENCE_MAX_BINDINGS {
             return Err(RichAssetReferenceError::Limit);
         }
