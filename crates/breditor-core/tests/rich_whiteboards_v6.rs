@@ -11,8 +11,11 @@ use breditor_core::{
     extension::{ExtensionLimits, ExtensionSet},
     identity::QualifiedName,
     rich_content::{
-        RichDocument, RichExportOptions, RichSelectionCoverage, export_rich_html,
-        export_rich_markdown, standard_inline_extension_v1,
+        BlockId, CausalStamp, RichClipboardError, RichClipboardFragment, RichClipboardIdAllocator,
+        RichClipboardIdentityKind, RichDocument, RichExportOptions, RichFlowParent,
+        RichFlowPosition, RichSelection, RichSelectionCoverage, RichSelectionKind,
+        actions::InsertBlocks, export_rich_html, export_rich_markdown,
+        standard_inline_extension_v1,
     },
     schema::{CompiledSchema, DocumentLimits, SchemaId, SchemaVersion},
     state::EditorContext,
@@ -149,6 +152,57 @@ fn v6_admits_boards_in_root_and_container_flow_and_v5_refuses_them() -> Result {
     let v5 = context(5)?;
     assert!(!v5.schema().supports_rich_whiteboards());
     assert!(admit(&v5, &root(vec![board("wb", "Plan", 480, vec![])])).is_err());
+    Ok(())
+}
+
+#[test]
+fn copied_boards_get_new_block_and_object_identities_and_keep_their_attachments() -> Result {
+    struct Ids(u64);
+    impl RichClipboardIdAllocator for Ids {
+        fn next(
+            &mut self,
+            _kind: RichClipboardIdentityKind,
+        ) -> std::result::Result<String, RichClipboardError> {
+            self.0 += 1;
+            Ok(format!("pasted-board-node-{}", self.0))
+        }
+        fn merge_stamp(&mut self) -> std::result::Result<CausalStamp, RichClipboardError> {
+            Err(RichClipboardError::Allocation)
+        }
+    }
+    let context = context(6)?;
+    let original = root(vec![board("wb", "Plan", 480, sample())]);
+    let document = admit(&context, &original)?;
+    let selection =
+        RichSelection::try_new(&document, RichSelectionKind::Node(BlockId::try_new("wb")?))?;
+    let fragment = RichClipboardFragment::copy_selection(&context, &document, &selection)?
+        .ok_or("expected board clipboard fragment")?;
+    let mut ids = Ids(0);
+    let first = fragment.flow_drafts(&context, &mut ids)?;
+    let second = fragment.flow_drafts(&context, &mut ids)?;
+    let position = RichFlowPosition::new(RichFlowParent::Document, None);
+    let insertion = InsertBlocks::capture(&document, &position, [first, second].concat())?;
+    let pasted = insertion.apply(&context, &document)?.ok_or("expected inserted boards")?;
+    let codec = DocumentJsonCodecV2::new(context.schema().clone());
+    let encoded: Value = serde_json::from_str(&codec.encode(pasted.document().document())?)?;
+    let all = encoded["root"]["children"].as_array().ok_or("board children")?;
+    assert_eq!(all.len(), 3);
+    let mut blocks = std::collections::BTreeSet::new();
+    let mut objects = std::collections::BTreeSet::new();
+    for board in all {
+        let property =
+            |node: &Value, key: &str| node["properties"][format!("breditor/{key}")].clone();
+        assert!(blocks.insert(property(board, "block-id").to_string()));
+        let children = board["children"].as_array().ok_or("objects")?;
+        for object in children {
+            assert!(blocks.insert(property(object, "block-id").to_string()));
+            assert!(objects.insert(property(object, "object-id").to_string()));
+        }
+        let arrow = &children[3];
+        assert_eq!(property(arrow, "arrow-start")["object"], property(&children[0], "object-id"));
+        assert_eq!(property(arrow, "arrow-end")["object"], property(&children[1], "object-id"));
+        assert_eq!(children[0]["children"], original["children"][0]["children"][0]["children"]);
+    }
     Ok(())
 }
 

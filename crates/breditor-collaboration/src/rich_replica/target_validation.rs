@@ -89,6 +89,14 @@ pub(super) fn validate_context(owner: &Context<'_>, commands: &[Command]) -> Res
             declared.record(command)?;
             continue;
         }
+        if command.whiteboard() {
+            if !owner.protocol.whiteboards() {
+                return Err(Error::Contract("shared whiteboards require rich V6"));
+            }
+            // Board edits run the exact native law on the sequential staged document.
+            declared.record(command)?;
+            continue;
+        }
         if command.requires_structural_v2() && !owner.protocol.structural() {
             return Err(Error::Contract("shared structural V2 command requires model 12"));
         }
@@ -140,7 +148,9 @@ pub(super) fn validate_context(owner: &Context<'_>, commands: &[Command]) -> Res
                 Command::ResizeColumn(_) | Command::MoveColumn(_) | Command::DeleteColumn(_) => {
                     kind == "breditor/table"
                 }
-                Command::MoveBlock(_) | Command::DeleteBlock(_) => true,
+                Command::MoveBlock(_) | Command::DeleteBlock(_) => {
+                    kind != "breditor/whiteboard-object"
+                }
                 Command::InsertMention(InsertMention { anchor, focus, .. })
                 | Command::InsertInlineMath(InsertInlineMath { anchor, focus, .. })
                 | Command::InsertMergeField(MergeFieldEdit { anchor, focus, .. })

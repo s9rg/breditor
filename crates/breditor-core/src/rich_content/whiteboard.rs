@@ -92,6 +92,8 @@ const DATA_FIELDS: &[&str] = &[
 /// A whiteboard refusal (the TypeScript `RichWhiteboardError` codes).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RichWhiteboardError {
+    /// The selected profile does not admit whiteboards.
+    Profile,
     /// Not a board, or no identity.
     Board,
     /// The title is missing, empty, too long or not plain one-line text.
@@ -139,6 +141,7 @@ impl RichWhiteboardError {
     #[must_use]
     pub const fn code(self) -> &'static str {
         match self {
+            Self::Profile => "profile",
             Self::Board => "board",
             Self::Title => "title",
             Self::Height => "height",
@@ -162,6 +165,14 @@ impl RichWhiteboardError {
         }
     }
 }
+
+impl std::fmt::Display for RichWhiteboardError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "whiteboard refused: {}", self.code())
+    }
+}
+
+impl std::error::Error for RichWhiteboardError {}
 
 type Law<T> = Result<T, RichWhiteboardError>;
 
@@ -762,7 +773,7 @@ fn anchor_point(b: &BoxGeometry, anchor: &str) -> (i64, i64) {
 
 /// The live point of an arrow endpoint: its attached anchor while the target exists, else its
 /// cached point.
-fn endpoint_point(board: &RichWhiteboard, end: &RichWhiteboardEndpoint) -> (i64, i64) {
+pub(crate) fn endpoint_point(board: &RichWhiteboard, end: &RichWhiteboardEndpoint) -> (i64, i64) {
     if let Some((target, anchor)) = &end.attachment
         && let Some(target) = board.objects.iter().find(|o| &o.id == target)
     {

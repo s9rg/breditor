@@ -803,6 +803,8 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  }
  /** Rich V6 slice 12: embeds (`insert_embed` / `set_embed` / `delete_embed`). */
  supportsEmbeds():boolean{return this.richLanguageVersion()===6&&this.#live().embed_version?.()==="1";}
+ /** Whether this explicit V6 owner accepts guarded whiteboard commands. */
+ supportsWhiteboards():boolean{return this.richLanguageVersion()===6&&this.#live().whiteboard_version?.()==="1";}
  /** Rich V6 slice 12c: inline math authoring (`insert_inline_math`). */
  supportsInlineMath():boolean{return this.richLanguageVersion()===6&&this.#live().inline_math_version?.()==="1";}
  /** Replace a text range (or a selected formula, whole) by one inline formula: one writer-local Undo step. */

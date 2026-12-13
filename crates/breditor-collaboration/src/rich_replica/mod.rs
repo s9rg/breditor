@@ -148,6 +148,7 @@ mod v4_inline;
 mod v4_projection;
 mod verify_retained_branch;
 mod view;
+mod whiteboards;
 mod writer_transport;
 mod writing_tools;
 mod writing_tools_json;

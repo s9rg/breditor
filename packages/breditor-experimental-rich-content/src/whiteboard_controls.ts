@@ -52,9 +52,9 @@ export function whiteboardControlDefinition(options:{readonly labels?:Partial<Ri
    // Enter on a node-selected board opens the form; double-click inside a board belongs to the board's own editing.
    port.surface.addEventListener("keydown",event=>{
     if(event.key!=="Enter"||event.defaultPrevented)return;
-    const target=event.target as Element|null;if(target?.closest?.(".breditor-whiteboard [role=group]"))return;
-    const selected=port.surface.querySelector(".breditor-whiteboard[data-breditor-selected]");if(!selected)return;
-    event.preventDefault();event.stopPropagation();port.activate();},{capture:true,signal:port.signal});
+    const target=event.target as Element|null;if(target?.closest?.("[data-rich-whiteboard-editor]"))return;
+    const selected=port.surface.querySelector(".breditor-whiteboard[data-node-selected]");if(!selected)return;
+    event.preventDefault();event.stopImmediatePropagation();port.activate();},{capture:true,signal:port.signal});
   }});
 }
 /** The local V6 Whiteboard toolbar control (empty for owners without `supportsWhiteboards`). */

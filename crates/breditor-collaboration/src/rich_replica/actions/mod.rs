@@ -84,6 +84,7 @@ mod set_embed;
 mod table_caption_v4;
 mod templates;
 mod unwrap_details;
+mod whiteboards;
 mod wrap_details;
 
 use crate::{Error, register::Stamp};
@@ -170,6 +171,11 @@ pub use unwrap_task_list::UnwrapTaskList;
 pub use v4_block_fields::{
     ListStyleChange, RenameBookmark, SetBookmark, SetBulletStyle, SetDetailsOpen, SetListItemValue,
     SetListNumbering,
+};
+pub(super) use whiteboards::reserve_fields as reserve_whiteboard_fields;
+pub use whiteboards::{
+    AddWhiteboardObjects, DeleteWhiteboard, DeleteWhiteboardObjects, InsertWhiteboard,
+    SetWhiteboard, SetWhiteboardObjectText, UpdateWhiteboardObjects,
 };
 pub use wrap_blockquote::WrapBlockquote;
 pub use wrap_details::WrapDetails;
@@ -399,6 +405,20 @@ pub enum Command {
     SetEmbed(SetEmbed),
     /// Rich V6 slice 12: delete one embed.
     DeleteEmbed(DeleteEmbed),
+    /// Insert a V6 whiteboard.
+    InsertWhiteboard(InsertWhiteboard),
+    /// Set a V6 whiteboard title or height.
+    SetWhiteboard(SetWhiteboard),
+    /// Delete a V6 whiteboard.
+    DeleteWhiteboard(DeleteWhiteboard),
+    /// Add objects to a V6 whiteboard.
+    AddWhiteboardObjects(AddWhiteboardObjects),
+    /// Update independent V6 object fields.
+    UpdateWhiteboardObjects(UpdateWhiteboardObjects),
+    /// Delete objects from a V6 whiteboard.
+    DeleteWhiteboardObjects(DeleteWhiteboardObjects),
+    /// Edit one V6 whiteboard object's text.
+    SetWhiteboardObjectText(SetWhiteboardObjectText),
     /// Rich V6 slice 15: insert one registered custom block at a flow position.
     InsertCustomBlock(InsertCustomBlock),
     /// Rich V6 slice 15: replace one custom block's attributes and fallback.
@@ -415,6 +435,18 @@ pub enum Command {
     SplitListItemBlock(SplitListItemBlock),
 }
 impl Command {
+    pub(super) const fn whiteboard(&self) -> bool {
+        matches!(
+            self,
+            Self::InsertWhiteboard(_)
+                | Self::SetWhiteboard(_)
+                | Self::DeleteWhiteboard(_)
+                | Self::AddWhiteboardObjects(_)
+                | Self::UpdateWhiteboardObjects(_)
+                | Self::DeleteWhiteboardObjects(_)
+                | Self::SetWhiteboardObjectText(_)
+        )
+    }
     pub(super) fn requires_structural_v2(&self) -> bool {
         matches!(
             self,
@@ -592,6 +624,21 @@ impl Command {
             Self::InsertEmbed(value) => value.prepare(doc)?,
             Self::SetEmbed(value) => value.prepare(doc)?,
             Self::DeleteEmbed(value) => value.prepare(doc)?,
+            Self::InsertWhiteboard(value) => value.prepare(doc)?,
+            Self::DeleteWhiteboard(value) => value.prepare(doc, codec, document)?,
+            Self::AddWhiteboardObjects(value) => whiteboards::prepare_objects(doc, value)?,
+            Self::SetWhiteboard(value) => {
+                whiteboards::prepare_edit(doc, codec, document, &value.block)?;
+            }
+            Self::UpdateWhiteboardObjects(value) => {
+                whiteboards::prepare_edit(doc, codec, document, &value.block)?;
+            }
+            Self::DeleteWhiteboardObjects(value) => {
+                whiteboards::prepare_edit(doc, codec, document, &value.block)?;
+            }
+            Self::SetWhiteboardObjectText(value) => {
+                whiteboards::prepare_edit(doc, codec, document, &value.block)?;
+            }
             Self::InsertCustomBlock(value) => value.prepare(doc)?,
             Self::SetCustomBlock(value) => value.prepare(doc)?,
             Self::DeleteCustomBlock(value) => value.prepare(doc)?,
@@ -720,6 +767,15 @@ impl Command {
             Self::InsertEmbed(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::SetEmbed(value) => value.apply(doc, codec, document, stamp),
             Self::DeleteEmbed(value) => value.apply(doc, codec, document, stamp, ordinal),
+            Self::InsertWhiteboard(value) => value.apply(doc, codec, document, stamp, ordinal),
+            Self::DeleteWhiteboard(value) => value.apply(doc, codec, document, stamp, ordinal),
+            Self::SetWhiteboard(_)
+            | Self::AddWhiteboardObjects(_)
+            | Self::UpdateWhiteboardObjects(_)
+            | Self::DeleteWhiteboardObjects(_)
+            | Self::SetWhiteboardObjectText(_) => {
+                whiteboards::apply_edit(self, doc, codec, document, stamp, ordinal)
+            }
             Self::InsertCustomBlock(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::SetCustomBlock(value) => value.apply(doc, codec, document, stamp),
             Self::DeleteCustomBlock(value) => value.apply(doc, codec, document, stamp, ordinal),

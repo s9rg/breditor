@@ -677,6 +677,7 @@ mod operation_v5_error;
 #[cfg(feature = "experimental-structural-properties")]
 mod operation_v6_error;
 mod property_payload;
+pub(crate) use property_payload::decode_property_value_record;
 #[cfg(test)]
 mod runtime_codec_v2_tests;
 mod schema_binding_encoding;

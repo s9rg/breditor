@@ -10,7 +10,12 @@ mod tests;
 pub(super) fn blocks(node: &Value, result: &mut Vec<String>) {
     if matches!(
         node["type"].as_str(),
-        Some("breditor/paragraph" | "breditor/heading" | "breditor/code-block")
+        Some(
+            "breditor/paragraph"
+                | "breditor/heading"
+                | "breditor/code-block"
+                | "breditor/whiteboard-object"
+        )
     ) {
         if let Some(block) = node["properties"]["breditor/block-id"].as_str() {
             result.push(block.into());

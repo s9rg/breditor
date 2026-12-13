@@ -1528,21 +1528,29 @@ Approved by the coordinator on 2026-12-11 under the owner's V6 decision (no
 scope cutting). It covers widgets-and-embeds / `whiteboards`: a board with
 sticky notes, shapes, text, arrows and pen strokes that are moved and
 edited, panned and zoomed, undone and redone, reopened, and exported.
-Built by the ui-sdk session in two PRs after this design:
+Implementation:
 
 - **21A** — the value law in Rust and TypeScript, local V6 grammar
   admission, the capability, the SVG/HTML/Markdown
   exporters with `v6-whiteboard` goldens, static rendering, and a read-only
-  board figure in the live editor (node-selectable, deletable as a block).
-  There is no way to create or edit a board yet: the Whiteboard control
-  stays empty because no native owner reports `supportsWhiteboards()`.
-- **21B** — HTML import into native editors (`supportsWhiteboards()`),
-  shared rooms admitting boards, the native commands (Rust actions, local
-  session, Wasm), the
-  editing view and toolbar control, paste and duplicate with identity
-  refresh, the shared registers with convergence tests, DOCX/ODT/EPUB
-  through the native owner, and the local and shared Playwright catalog
-  scenario with axe.
+  board figure (node-selectable, deletable as a block).
+- **21B local** — the V6 Wasm owner reports `supportsWhiteboards()` when
+  native editing is available. The Whiteboard toolbar control and drawing
+  surface dispatch guarded Rust commands. Pan, zoom and object selection
+  stay in the browser. Native HTML import and clipboard paste refresh block
+  and object identities and remap arrow attachments. Browser cases cover
+  creating and editing boards, exact Undo/Redo and reopen, read-only
+  rendering, attachment repair, paste and the drawing surface's accessible
+  controls.
+- **21B shared** — the shared V6 Wasm owner reports `whiteboardVersion: 1`
+  and the stock toolbar and drawing surface dispatch guarded shared commands.
+  A peer can edit its board while offline and merge changes later. Read-only
+  peers render the merged board, and rooms reopen with their exact local
+  journal and selective history. The installed SDK browser check covers two
+  writers in Chromium, Firefox and WebKit. The installed interchange check
+  reopens a peer's journal, confirms DOCX and ODT captions, object lists
+  and the host image hook, and verifies identical inline SVG in EPUB.
+- **21B remaining** — peer object-selection presence.
 
 - **Stored form.** A new block, `breditor/whiteboard`, at root and in
   container flows (not in table cells, list items or other boards). Its
@@ -1557,8 +1565,8 @@ Built by the ui-sdk session in two PRs after this design:
       every other block. History, selective Undo and the shared replica key
       objects by it. Import gives each object a fresh one;
     - `breditor/object-id` (required): `[a-z0-9][a-z0-9-]{0,31}`, unique in
-      the board (the UI writes a per-writer prefix and counter, so peers
-      never collide). It is the board-local name that arrows attach to;
+      the board. The editor uses 32 lowercase hexadecimal characters from
+      a fresh UUID when adding an object. Arrows attach to this name;
     - `breditor/object-kind` (required): `sticky`, `shape`, `text`, `arrow`
       or `stroke`;
     - `breditor/z` (required): a fractional stacking key,
@@ -1623,8 +1631,9 @@ Built by the ui-sdk session in two PRs after this design:
   - `deleteWhiteboardObjects(block, ids)`: arrows attached to a deleted
     object stay. Their endpoint keeps its cached point and drops `object`
     and `anchor` in the same command, so Undo restores the attachment.
-  - Object text uses the ordinary text commands inside the object, as a
-    caption does.
+  - The local board's text editor commits `setWhiteboardObjectText` as one
+    plain-text edit. Shared object text uses the same per-character
+    convergence as captions.
   - Stacking: `bringForward`, `sendBackward`, `bringToFront` and
     `sendToBack` are `updateWhiteboardObjects` with new `z` keys chosen
     between neighbours. When the key needed would pass 32 characters, the
@@ -1644,14 +1653,21 @@ Built by the ui-sdk session in two PRs after this design:
     (never a dangling reference), and the attachment returns if the delete
     is undone.
   - Equal `z` keys from concurrent writers draw in object-id order, the
-    same in every replica.
+    same in every replica. When concurrent edits exceed the board, object or
+    stroke-point limits, the projection retains admissible placements in
+    replica order. It also resolves duplicate object names in that order.
+    Hidden entries remain in history. Deleting a visible entry or undoing an
+    edit can make space for them to return. An explicit text replacement edits
+    the full known character sequence, including any hidden suffix.
+    Merged text that exceeds the byte limit projects through the last full
+    Unicode scalar within that limit.
   - The commands mirror the local ones as `insert_whiteboard`,
     `set_whiteboard`, `delete_whiteboard`, `add_whiteboard_objects`,
-    `update_whiteboard_objects` and `delete_whiteboard_objects`. Owned
-    fields are `property:breditor/<name>` of each object. The relay needs no
-    change beyond its V6 rooms.
-  - Each writer's selection inside a board is presence: other writers see
-    a colored outline on the objects it holds, never a lock.
+    `update_whiteboard_objects`, `delete_whiteboard_objects` and
+    `set_whiteboard_object_text`. Owned fields are `property:breditor/<name>`
+    of each object. The relay needs no change beyond its V6 rooms.
+  - Pending presence work will show a colored outline for other writers'
+    selections inside the board.
 - **Rendering and editing.**
   - The board is an SVG built with `createElementNS`. Only a fixed set of
     elements and attributes is written; text goes in through

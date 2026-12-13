@@ -116,6 +116,11 @@ impl RichReplicaProbe {
     pub fn embed_version(&self) -> String {
         if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
     }
+    /// "1" for whiteboard commands on an explicit shared V6 owner.
+    #[must_use]
+    pub fn whiteboard_version(&self) -> String {
+        if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
+    }
     /// "1" only for an explicit shared V6 owner (model 16): custom blocks
     /// (`insert_custom_block`, `set_custom_block` / `delete_custom_block` in the command batch,
     /// with `set_custom_block_registry`; slice 15).

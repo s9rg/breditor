@@ -188,7 +188,7 @@ fn element(
         .get("children")
         .and_then(Value::as_array)
         .ok_or(Error::Contract("shared element children"))?;
-    if super::protocol::Protocol::read(doc)?.text(kind) {
+    if super::protocol::Protocol::read(doc)?.stored_text(kind) {
         let text = super::model::text(doc, &block)?;
         let mut offset = 0_u32;
         for run in children {

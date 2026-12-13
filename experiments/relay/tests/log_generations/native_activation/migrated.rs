@@ -14,7 +14,7 @@ use breditor_collab_relay::{
     },
 };
 use serde_json::{Value, json};
-use std::{fs, io::Cursor, path::Path, sync::Arc};
+use std::{fs, io::Cursor, path::Path, sync::Arc, time::Duration};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn migrated_original_host_seals_exact_cut_and_activates_over_authenticated_http() -> TestResult
@@ -41,20 +41,20 @@ async fn workflow(version: u32, atomic: bool) -> TestResult {
     traffic::authenticate(&mut socket, &old_token, atomic).await?;
     traffic::resume(&mut socket, &client).await?;
     let options = ServerLogGenerationOptions { root: "legacy".into(), active: "first".into() };
-    reject_stale_document(
+    Box::pin(reject_stale_document(
         &live,
         &old_token,
         &files.0,
         &authority,
         &options,
         (&mut socket, &mut client, atomic),
-    )
+    ))
     .await?;
     let retained =
         reject_stale_raster(&live, &old_token, &files.0, &authority, &options, &old).await?;
 
     let wal = fs::read(files.room())?;
-    let sealed = seal_selected(&live, &old_token, &files.0, &authority, options).await?;
+    let sealed = Box::pin(seal_selected(&live, &old_token, &files.0, &authority, options)).await?;
     assert!(live.capture().await.is_err());
     insert(&mut client.document, "Offline document through migrated activation 🙂 ")?;
     author::comment(&client.document, &mut client.review, "Offline comment through migration")?;
@@ -114,17 +114,12 @@ async fn reject_stale_document(
     insert(&mut client.document, "Accepted while migration was prepared. ")?;
     traffic::send_document(socket, client, atomic, true).await?;
     let stale_choice = stale.identity().clone();
-    assert!(matches!(
-        live.seal_prepared_generation_migration_handover(
-            "owner",
-            token,
-            stale,
-            &stale_choice,
-            options.clone(),
-        )
-        .await,
-        Err(Error::Contract("prepared handover source cut changed"))
-    ));
+    let result = seal_migration(live, token, stale, &stale_choice, options.clone()).await;
+    assert!(
+        matches!(result, Err(Error::Contract("prepared handover source cut changed"))),
+        "stale document cut returned {:?}",
+        result.err()
+    );
     assert_eq!(authority.current_selection()?, *stale_choice.previous_selection());
     let absent = root.join("stale-prepare-must-not-create");
     assert!(matches!(
@@ -177,17 +172,12 @@ async fn reject_stale_raster(
     assert_eq!(current.room, cut.room);
     assert_ne!(current.assets, cut.assets);
     let choice = prepared.identity().clone();
-    assert!(matches!(
-        live.seal_prepared_generation_migration_handover(
-            "owner",
-            token,
-            prepared,
-            &choice,
-            options.clone(),
-        )
-        .await,
-        Err(Error::Contract("prepared handover source cut changed"))
-    ));
+    let result = seal_migration(live, token, prepared, &choice, options.clone()).await;
+    assert!(
+        matches!(result, Err(Error::Contract("prepared handover source cut changed"))),
+        "stale raster cut returned {:?}",
+        result.err()
+    );
     assert_eq!(authority.current_selection()?, *choice.previous_selection());
     Ok((route, bytes))
 }
@@ -215,23 +205,51 @@ async fn seal_selected(
     let selected = PreparedLogGenerationHandover::open(&path, &choice)?;
     let wrong = ServerLogGenerationOptions { active: "wrong".into(), ..options.clone() };
     assert!(matches!(
-        live.seal_prepared_generation_migration_handover("owner", token, selected, &choice, wrong)
-            .await,
+        seal_migration(live, token, selected, &choice, wrong).await,
         Err(Error::Contract("prepared handover source cut changed"))
     ));
     assert_eq!(authority.current_selection()?, *choice.previous_selection());
     assert_eq!(live.capture().await?.info().identity.room, expected.native.source);
     let selected = PreparedLogGenerationHandover::open(&path, &choice)?;
     assert_eq!(selected.status(authority)?, LogGenerationHandoverStatus::Prepared);
-    let sealed = live
-        .seal_prepared_generation_migration_handover("owner", token, selected, &choice, options)
-        .await?;
+    let sealed = seal_migration(live, token, selected, &choice, options).await?;
     assert_eq!(authority.current_selection()?, *choice.planned_selection());
     assert_eq!(sealed.status(authority)?, LogGenerationHandoverStatus::Sealed);
     drop(sealed);
     let cold = PreparedLogGenerationHandover::open(&path, &choice)?;
     assert_eq!(cold.status(authority)?, LogGenerationHandoverStatus::Sealed);
     Ok(Arc::new(cold))
+}
+
+async fn seal_migration(
+    live: &ServerBackupHandle,
+    token: &str,
+    mut prepared: PreparedLogGenerationHandover,
+    expected: &PreparedLogGenerationHandoverIdentity,
+    options: ServerLogGenerationOptions,
+) -> Result<PreparedLogGenerationHandover, Error> {
+    // A socket reply can arrive before the serving permit is released. Repeat only the
+    // pre-admission lock refusal and reopen the exact same durable intent for each attempt.
+    let root = prepared.root().to_path_buf();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        match live
+            .seal_prepared_generation_migration_handover(
+                "owner",
+                token,
+                prepared,
+                expected,
+                options.clone(),
+            )
+            .await
+        {
+            Err(Error::Locked) if tokio::time::Instant::now() < deadline => {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+                prepared = PreparedLogGenerationHandover::open(&root, expected)?;
+            }
+            outcome => return outcome,
+        }
+    }
 }
 
 async fn activate(

@@ -42,7 +42,7 @@ pub(super) fn prepare(
     tree.get_meta(id)?.insert("block", block)?;
     placement::define(doc, block, parent, before, format!("birth:{id}"))?;
     let kind = node["type"].as_str().ok_or(Error::Contract("shared creation kind"))?;
-    if super::protocol::Protocol::read(doc)?.text(kind) {
+    if super::protocol::Protocol::read(doc)?.stored_text(kind) {
         model::text(doc, block)?;
         super::text_flow::prepare_root(doc, block)?;
         prepare_text(doc, node)?;
@@ -70,6 +70,7 @@ fn definition(doc: &LoroDoc, node: &Value, mode: &str) -> Result<(), Error> {
     meta.insert("birth-mode", mode)?;
     meta.ensure_mergeable_map("births")?;
     meta.ensure_mergeable_map("effects")?;
+    super::actions::reserve_whiteboard_fields(doc, block, kind)?;
     let mut defaults = node["properties"]
         .as_object()
         .ok_or(Error::Contract("shared creation properties"))?
@@ -166,7 +167,7 @@ pub(super) fn publish(
         .insert(&stamp.key(), stamp.contribution(true.into()))?;
     placement::own_slot(doc, block, stamp)?;
     let kind = node["type"].as_str().ok_or(Error::Contract("shared creation kind"))?;
-    if super::protocol::Protocol::read(doc)?.text(kind) {
+    if super::protocol::Protocol::read(doc)?.stored_text(kind) {
         super::layout_fields::publish_node(doc, node, stamp)?;
         publish_text(doc, node, stamp, ordinal)?;
     } else {

@@ -108,6 +108,12 @@ impl TargetKinds {
                 self.insert(&value.wrapper, "breditor/template-slot")?;
             }
             Command::InsertEmbed(value) => self.insert(&value.block, "breditor/embed")?,
+            Command::InsertWhiteboard(value) => self.insert(&value.block, "breditor/whiteboard")?,
+            Command::DeleteWhiteboard(value) => {
+                if let Some(paragraph) = &value.paragraph {
+                    self.insert(paragraph, "breditor/paragraph")?;
+                }
+            }
             Command::InsertCustomBlock(value) => {
                 self.insert(&value.block, "breditor/custom-block")?;
             }

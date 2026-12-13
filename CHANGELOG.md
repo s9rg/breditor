@@ -12,6 +12,23 @@ its durable formats and Wasm transport.
   figure, and exported as a deterministic SVG figure in HTML, the same in
   TypeScript and Rust. Creating and editing boards, HTML import into native
   editors and shared editing come with slice 21B.
+- Writing tools show native counts for the current selection alongside document
+  totals in local and shared editors. Hosts can read the optional
+  `selectionCounts` from `writingTools()`. Earlier runtimes still provide
+  document counts and the heading outline.
+
+- Local rich V6 editors can create and edit whiteboards with sticky notes,
+  shapes, text, attached arrows and pen strokes. Each edit is one Undo step.
+  HTML import and clipboard paste assign fresh identities and preserve arrow
+  connections. Read-only editors show a selectable figure, and HTML export
+  includes the same deterministic SVG in TypeScript and Rust. The
+  `setWhiteboardObjectText` command is an additive minor API change.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md)
+- Shared rich V6 rooms support native whiteboard editing. Concurrent changes
+  to different object properties combine, object text merges per character,
+  and selective Undo can restore an arrow's attachment when it restores the
+  target. The shared whiteboard commands and optional `whiteboardVersion`
+  capability are an additive minor API change.
   [Rich language V6](docs/RICH_LANGUAGE_V6.md)
 - Gap cursor (see `docs/RICH_GAP_CURSOR.md`): a new
   `gap` selection between an atom and a neighbouring atom or the edge of its

@@ -68,6 +68,9 @@ impl Protocol {
             || (self.v4() && kind == "breditor/details-summary")
             || (self.document_title() && kind == "breditor/document-title")
     }
+    pub fn stored_text(self, kind: &str) -> bool {
+        self.text(kind) || (self.whiteboards() && kind == "breditor/whiteboard-object")
+    }
     pub fn flow(self, kind: &str) -> bool {
         matches!(
             kind,
@@ -89,6 +92,7 @@ impl Protocol {
             || (self.html_comments() && kind == "breditor/html-comment")
             || (self.general_html() && kind == "breditor/html-block")
             || (self.templates() && kind == "breditor/template-slot")
+            || (self.whiteboards() && kind == "breditor/whiteboard")
             || (self.document_title() && matches!(kind, "breditor/embed" | "breditor/custom-block"))
     }
     /// V4 root-only kinds: admitted directly below the document and nowhere else.
@@ -106,6 +110,10 @@ impl Protocol {
     /// Rich V6 slice 18: footnotes and endnotes (model 16). Notes are stored as root-placed
     /// `breditor/note` blocks; the projection gathers them into the trailing container.
     pub const fn notes(self) -> bool {
+        matches!(self, Self::LanguageV6)
+    }
+    /// Rich V6 slice 21: boards and writer-owned objects.
+    pub const fn whiteboards(self) -> bool {
         matches!(self, Self::LanguageV6)
     }
     /// Rich V6 slice 19: merge fields and template slots (model 16).
@@ -272,6 +280,7 @@ impl Protocol {
             descriptor["noteVersion"] = serde_json::json!(1);
             // Slice 12: embeds (`insert_embed`, `set_embed`, `delete_embed`).
             descriptor["embedVersion"] = serde_json::json!(1);
+            descriptor["whiteboardVersion"] = serde_json::json!(1);
             // Slice 15: custom blocks (`insert_custom_block`, `set_custom_block`,
             // `delete_custom_block`).
             descriptor["customBlockVersion"] = serde_json::json!(1);
