@@ -25,7 +25,7 @@ async function configure(page,relay,configuration,provision){
 async function snapshot(relay,principal="reader"){
  const response=await relay.apiRequest(principal,room);
  const data=await response.json();
- expect(response.status(),JSON.stringify(data)).toBe(200);
+ expect(response.status,JSON.stringify(data)).toBe(200);
  expect(data.writerTransportVersion).toBe(2);
  return data;
 }
