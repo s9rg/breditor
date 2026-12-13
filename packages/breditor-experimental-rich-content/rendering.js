@@ -1,4 +1,5 @@
 // Opt-in read-only rendering/selection primitives shared by local and collaborative coordinators.
+export {WhiteboardEditors,inWhiteboardEditor,whiteboardEditorStyles} from "./dist/browser/whiteboard_editors.js";
 export {model,documentModel,presentationModel,id,property,isText,isProse,text,cellKey,textTargets,formatsAt,selectedText,selectedTable,selectedImage,sourceCell} from "./dist/browser/model.js";
 export {render,requireRenderOptions,paintSelection,refreshAssets,applyEditingPolicy,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,applyRestrictedPresentation,richRestrictedEditingStyles} from "./dist/browser/render.js";
 export {readNative,readTarget,restoreNative,restoreDocumentNative,nativeSelectsDocument,isCurrentCaretTarget,gapInputAttribute} from "./dist/browser/selection.js";

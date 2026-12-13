@@ -123,6 +123,13 @@ export type SharedCommand=
  |Op<"insert_embed",Position&{block:string;fields:Readonly<Record<string,string|number|boolean>>}>
  |Op<"set_embed",{block:string;fields:Readonly<Record<string,string|number|boolean>>}>
  |Op<"delete_embed",{block:string;paragraph:string|null}>
+ |Op<"insert_whiteboard",Position&{block:string;title:string;height:number}>
+ |Op<"set_whiteboard",{block:string;title?:string;height?:number}>
+ |Op<"delete_whiteboard",{block:string;paragraph:string|null}>
+ |Op<"add_whiteboard_objects",{block:string;objects:readonly {id:string;kind:string;fields:Readonly<Record<string,unknown>>;text?:string}[]}>
+ |Op<"update_whiteboard_objects",{block:string;patches:readonly {object:string;fields:Readonly<Record<string,unknown>>}[]}>
+ |Op<"delete_whiteboard_objects",{block:string;ids:readonly string[]}>
+ |Op<"set_whiteboard_object_text",{block:string;object:string;text:string}>
  |Op<"insert_custom_block",Position&{block:string;kind:string;revision:number;attributes:Readonly<Record<string,unknown>>;fallback?:string}>
  |Op<"set_custom_block",{block:string;attributes:Readonly<Record<string,unknown>>;fallback?:string}>
  |Op<"delete_custom_block",{block:string;paragraph:string|null}>
@@ -276,6 +283,7 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  change_selection_case?(observation:unknown,input:string):boolean;
  insert_mention?(observation:unknown,input:string):boolean;
  insert_inline_math?(observation:unknown,input:string):boolean;inline_math_version?():string;
+ whiteboard_version?():string;
  set_image_link?(observation:unknown,input:string):boolean;
  v4_block_fields_version?():string;list_marker_version?():string;mention_kind_version?():string;document_title_version?():string;table_of_contents_version?():string;html_comment_version?():string;general_html_version?():string;note_version?():string;template_version?():string;embed_version?():string;custom_block_version?():string;set_custom_block_registry?(registryJson:string|undefined):string;skip_item_version?():string;editable_range_version?():string;inline_bookmark_version?():string;text_direction_version?():string;table_presentation_version?():string;image_layout_version?():string;set_image_layout?(observation:unknown,input:string):boolean;layout_tables_version?():string;set_table_role?(observation:unknown,input:string):boolean;table_role_state?(observation:unknown):string;set_table_cell_presentation?(observation:unknown,input:string):boolean;set_table_presentation?(observation:unknown,input:string):boolean;table_presentation_state_json?(observation:unknown):string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
  block_layout_state_json?(observation:unknown):string;

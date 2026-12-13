@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::{
@@ -21,7 +21,7 @@ use crate::{
 };
 
 /// One new object with both its board-local name and its document-wide block identity.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct RichWhiteboardNewObject {
     /// The board-local identity used by arrow attachments.
@@ -36,7 +36,7 @@ pub struct RichWhiteboardNewObject {
 }
 
 /// Changes to an existing object. Null clears an optional property.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct RichWhiteboardObjectPatch {
     /// The board-local identity.
@@ -330,7 +330,8 @@ fn cached_point(
     anchor: &str,
     remove: bool,
 ) -> Result<PropertyValue, Refusal> {
-    let (x, y) = whiteboard::endpoint_point(board, endpoint);
+    let (x, y) =
+        if remove { (endpoint.x, endpoint.y) } else { whiteboard::endpoint_point(board, endpoint) };
     let within = |value: i64| value.clamp(-RICH_WHITEBOARD_COORDINATE, RICH_WHITEBOARD_COORDINATE);
     let mut value =
         Map::from_iter([("x".to_owned(), within(x).into()), ("y".to_owned(), within(y).into())]);

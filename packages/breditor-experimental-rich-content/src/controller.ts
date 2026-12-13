@@ -64,7 +64,7 @@ import type {RichDocumentSourceHost} from "./source_view_types.js";
 import type {FormatLiteral} from "./commands.js";
 import {admitStandardInlineClipboard,applyStandardInlineValuePolicyToCommand,standardInlineCarriedValues,standardInlineValueCommandMaxDepth,type StandardInlineValueCarried,type StandardInlineValueSelection,createStandardInlineValuePolicyV1,standardInlineValueKey,type StandardInlineValueNotice,type StandardInlineValuePolicyV1} from "./standard_inline_value_policy.js";
 import {revealCaretAfterInput} from "./fullscreen_scroll.js";
-import {inWhiteboardEditor,LocalWhiteboardEditors,whiteboardEditorStyles} from "./whiteboard_editors.js";
+import {inWhiteboardEditor,WhiteboardEditors,whiteboardEditorStyles} from "./whiteboard_editors.js";
 
 export interface RichEditorOptions<P extends RichSelectionPolicy="original"> extends RenderOptions {
  core:RichCoreEditor<P>;
@@ -166,7 +166,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  readonly status:HTMLParagraphElement;
  #root:HTMLElement;#options:RichEditorOptions<P>;#bookmarks=false;#ui:RichUiLocale;#model:RichModel<P>;#abort=new AbortController();#queue:Work[]=[];#busy=false;#disposed=false;#composition:Composition|undefined;
  readonly #plainText:PlainTextRender;
- readonly #whiteboards:LocalWhiteboardEditors|undefined;
+ readonly #whiteboards:WhiteboardEditors|undefined;
  #namespace:string;#footnotes=false;#htmlComments=false;#notes=false;#footnoteNotice:string|undefined;#counter=0n;#logicalSelection=false;#vertical:{plan:AtomArrowPlan;revision:string;timer:number}|undefined;#controls:LocalControl<P>[]=[];
  readonly #borrowed=new Set<LocalControl<P>>();
  readonly #selectionPolicy:P;readonly #document:RichDocumentCoreEditor|undefined;
@@ -213,7 +213,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   const document=root.ownerDocument;this.surface=document.createElement("div");this.surface.className="breditor-rich-surface";this.surface.contentEditable="true";this.surface.setAttribute("role","textbox");this.surface.setAttribute("aria-multiline","true");this.surface.setAttribute("aria-label",options.label??ui.text("richEditorLabel"));
   this.#plainText=new PlainTextRender(this.surface);
   this.#whiteboards=options.core.supportsWhiteboards?.()===true?
-   new LocalWhiteboardEditors(document,crypto.randomUUID().slice(0,8),()=>this.#allocate("whiteboard-object"),
+   new WhiteboardEditors(document,crypto.randomUUID().slice(0,8),()=>this.#allocate("whiteboard-object"),
     command=>{this.execute(command,false);},error=>this.#report(error)):undefined;
   this.toolbar=document.createElement("div");this.toolbar.className="breditor-rich-toolbar";this.toolbar.setAttribute("role","toolbar");this.toolbar.setAttribute("aria-label",ui.text("richToolbarLabel"));ui.applyChrome(this.toolbar);
   // A host that supplies no controls gets no toolbar: an empty labelled toolbar is announced but has nothing to reach.

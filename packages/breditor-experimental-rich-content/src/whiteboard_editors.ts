@@ -27,15 +27,16 @@ const propertyName:Readonly<Record<string,string>>={
 };
 
 type Entry={view:RichWhiteboardView;source:string;update(node:ElementNode):void;dispose():void};
+export type WhiteboardUiCommand=Extract<RichCommand,{kind:"addWhiteboardObjects"|"updateWhiteboardObjects"|"deleteWhiteboardObjects"|"setWhiteboardObjectText"}>|{kind:"undo"|"redo"};
 
 /** Keep board-local selection, pan, zoom and focus across native document publications. */
-export class LocalWhiteboardEditors{
+export class WhiteboardEditors{
  readonly #mounted=new Map<string,Entry>();
  constructor(
   readonly document:Document,
   readonly writer:string,
   readonly allocate:()=>string,
-  readonly execute:(command:RichCommand)=>void,
+  readonly execute:(command:WhiteboardUiCommand)=>void,
   readonly report:(error:unknown)=>void,
  ){}
 
@@ -61,6 +62,7 @@ export class LocalWhiteboardEditors{
 
  #mount(node:ElementNode,block:string,source:string):Entry{
   const document=this.document,labels=defaultRichWhiteboardViewLabels;
+  let current=node;
   const view=mountWhiteboard(document.createElement("div"),node,{
    writer:this.writer,
    addObjects:(block,objects)=>this.execute({kind:"addWhiteboardObjects",data:{block,objects:objects.map(object=>{
@@ -70,8 +72,13 @@ export class LocalWhiteboardEditors{
    })}}),
    updateObjects:(block,patches)=>this.execute({kind:"updateWhiteboardObjects",data:{block,patches:patches.map(objectPatch)}}),
    deleteObjects:(block,ids)=>this.execute({kind:"deleteWhiteboardObjects",data:{block,ids}}),
-   setObjectText:(block,object,text)=>this.execute({kind:"setWhiteboardObjectText",data:{block,object,text}}),
-  },{labels:{...labels,changedRemotely:"Updated: {name}"},onError:this.report});
+   setObjectText:(block,object,text,before)=>{
+    const target=readWhiteboard(current).objects.find(entry=>entry.id===object);
+    if(!target||target.kind==="stroke"||(before!==undefined&&target.text!==before))throw new Error("The object text changed while it was open");
+    this.execute({kind:"setWhiteboardObjectText",data:{block,object,text}});
+   },
+  },{labels:{...labels,changedRemotely:"Updated: {name}"},onError:this.report,
+   createObjectId:()=>crypto.randomUUID().replaceAll("-","")});
   const figure=view.element,frame=figure.querySelector<HTMLElement>(".breditor-whiteboard-frame")!;
   figure.setAttribute("contenteditable","false");
   figure.dataset["richBlock"]=block;
@@ -133,7 +140,7 @@ export class LocalWhiteboardEditors{
   resize?.observe(figure);
   return {
    view,source,
-   update(next){view.update(next);connections.update(next);},
+   update(next){current=next;view.update(next);connections.update(next);},
    dispose(){abort.abort();resize?.disconnect();view.destroy();},
   };
  }

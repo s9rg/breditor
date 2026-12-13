@@ -1,4 +1,5 @@
 import {sharedPasteDocumentTitle} from "./structure_v4.js";
+import {inWhiteboardEditor,WhiteboardEditors,whiteboardEditorStyles,type WhiteboardUiCommand} from "@breditor/experimental-rich-content/rendering";
 import {createRichStyleElement,isStructuralRichLanguage,richMentionScopedDisplayStyles,createDocumentSourceHost} from "@breditor/experimental-rich-content/rendering";
 import type {RichDocumentSourceHost} from "@breditor/experimental-rich-content";
 import {id,text,sourceCell,render,requireRenderOptions,paintSelection,refreshAssets,readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,gapInputAttribute,standardInlineStylesV1,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,richPageBreakStyles,richTableOfContentsStyles,richHtmlCommentStyles,richGeneralHtmlStyles,richEmbedStyles,richCustomBlockStyles,contentsTarget,contentsKey,richLegalListStyles,richTablePresentationStyles,richImageLayoutStylesFor,richLayoutTableStyles,type RichModel,type RenderOptions} from "@breditor/experimental-rich-content/rendering";
@@ -118,6 +119,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  /** One native read per publication, shared by every writing consumer (panels, status bars, contents). */
  #writingMemo:RichWritingToolsRead|undefined;
  readonly #placeholder:RichPlaceholderPresentation|undefined;
+ readonly #whiteboards:WhiteboardEditors|undefined;
  #typeAround:RichTypeAround|undefined;
  #gap:RichGapCursorPainter|undefined;#gapAnnounced="";#gapText:((gap:RichGapSelection)=>string)|undefined;
  #layout:RichToolbarLayoutView|undefined;
@@ -150,7 +152,12 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   admitRichControlShortcuts(admitted);
   const layout=options.toolbarLayout===undefined?undefined:planRichToolbarLayout(options.toolbarLayout,[...seen]);
   if(options.toolbarContainer!==undefined)checkRichToolbarContainer(options.toolbarContainer,root);
-  const d=root.ownerDocument,style=createRichStyleElement(d,styles+standardInlineStylesV1+toolbarControlStyles+(structuralBlockStylesV2+richTableOfContentsStyles+richHtmlCommentStyles+richGeneralHtmlStyles+richNoteStyles+richEmbedStyles+richCustomBlockStyles+richPageBreakStyles+richLegalListStyles+richTablePresentationStyles+richImageLayoutStylesFor(options.imageLayoutBreakpoint)+richImageReferenceStyles+richLayoutTableStyles).replaceAll("[data-breditor-rich]","[data-breditor-shared]")+(options.scrollableTables?richTableScrollStyles:"")+(this.#document?sharedDocumentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorShared"]="";
+  const d=root.ownerDocument;
+  this.#whiteboards=options.core.supportsWhiteboards?.()===true?
+   new WhiteboardEditors(d,crypto.randomUUID().slice(0,8),()=>this.#allocate("whiteboard-object"),
+    command=>this.#whiteboardCommand(command),error=>this.#report(error)):undefined;
+  const boardStyles=this.#whiteboards?whiteboardEditorStyles.replaceAll("[data-breditor-rich]","[data-breditor-shared]"):"";
+  const style=createRichStyleElement(d,styles+standardInlineStylesV1+toolbarControlStyles+(structuralBlockStylesV2+richTableOfContentsStyles+richHtmlCommentStyles+richGeneralHtmlStyles+richNoteStyles+richEmbedStyles+richCustomBlockStyles+richPageBreakStyles+richLegalListStyles+richTablePresentationStyles+richImageLayoutStylesFor(options.imageLayoutBreakpoint)+richImageReferenceStyles+richLayoutTableStyles).replaceAll("[data-breditor-rich]","[data-breditor-shared]")+boardStyles+(options.scrollableTables?richTableScrollStyles:"")+(this.#document?sharedDocumentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorShared"]="";
   this.surface=d.createElement("div");this.surface.contentEditable="true";this.surface.className="breditor-shared-surface";this.surface.setAttribute("role","textbox");this.surface.setAttribute("aria-multiline","true");this.surface.setAttribute("aria-label",options.label??ui.text("sharedEditorLabel"));
   this.toolbar=d.createElement("div");this.toolbar.className="breditor-shared-toolbar";this.toolbar.setAttribute("role","toolbar");this.toolbar.setAttribute("aria-label",ui.text("sharedToolbarLabel"));
   // A host that supplies no controls gets no toolbar: an empty labelled toolbar is announced but has nothing to reach.
@@ -305,15 +312,36 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  }
  /** Opt-in toolbar layout presentation state (open popup, overflowed items, aggregated group state); null without `toolbarLayout`. */
  toolbarLayoutState():RichToolbarLayoutState|null{return this.#layout?.state()??null;}
+ #whiteboardCommand(command:WhiteboardUiCommand):void{
+  this.#perform(c=>{
+   switch(command.kind){
+    case "undo":c.core.undo(c.revision);break;
+    case "redo":c.core.redo(c.revision);break;
+    case "addWhiteboardObjects":c.core.dispatch({commands:[{kind:"add_whiteboard_objects",data:command.data}]},c.revision);break;
+    case "updateWhiteboardObjects":c.core.dispatch({commands:[{kind:"update_whiteboard_objects",data:command.data}]},c.revision);break;
+    case "deleteWhiteboardObjects":c.core.dispatch({commands:[{kind:"delete_whiteboard_objects",data:command.data}]},c.revision);break;
+    case "setWhiteboardObjectText":c.core.dispatch({commands:[{kind:"set_whiteboard_object_text",data:command.data}]},c.revision);break;
+   }
+  },false);
+ }
+ #render():void{
+  const options=sharedV4RenderOptions(this.#options.core,this.#options);
+  if(this.#whiteboards&&this.#model.view.readOnly!==true){
+   this.#whiteboards.render(board=>render(this.surface,this.#model,options,board));
+  }else{
+   this.#whiteboards?.clear();
+   render(this.surface,this.#model,options);
+  }
+ }
  #refresh(focus:boolean,force=false):void{
-  if(this.#disposed||this.#composition)return;this.#refreshing=true;try{const previous=this.#model.view.documentJson,policy=this.#model.view.readOnlyRevision,active=this.surface.ownerDocument.activeElement,ownedFocus=active===this.surface||!!active&&this.surface.contains(active);
+  if(this.#disposed||this.#composition)return;this.#refreshing=true;try{const previous=this.#model.view.documentJson,policy=this.#model.view.readOnlyRevision,active=this.surface.ownerDocument.activeElement,ownedFocus=active===this.surface||!!active&&this.surface.contains(active)&&!inWhiteboardEditor(active);
   this.#model=this.#read();this.#logical=this.#isLogical();this.#markdownPaste.sync(this.#model.view.revision);
-  if(force||previous!==this.#model.view.documentJson||policy!==this.#model.view.readOnlyRevision)render(this.surface,this.#model,sharedV4RenderOptions(this.#options.core,this.#options));else paintSelection(this.surface,this.#model);
+  if(force||previous!==this.#model.view.documentJson||policy!==this.#model.view.readOnlyRevision)this.#render();else paintSelection(this.surface,this.#model);
   if(focus||ownedFocus){this.surface.focus({preventScroll:true});restoreDocumentNative(this.surface,this.#model.view.selection,this.#model);}this.#refreshControls();
   this.status.textContent=this.#ui.text(this.#model.view.readOnly===true?"sharedStatusReadOnlyLive":"sharedStatus",{revision:this.#model.view.revision,undo:this.#model.view.undoDepth,pending:this.#options.core.pendingRemote().frames});
   }finally{this.#refreshing=false;this.#notifySearch();}
  }
- #sync():void{if(this.#busy||this.#composition||this.#logical||this.#vertical)return;const active=this.surface.ownerDocument.activeElement;if(active!==this.surface&&(!active||!this.surface.contains(active)))return;if(this.#document&&nativeSelectsDocument(this.surface)){this.#perform(c=>{this.#document!.selectDocument(c.revision);},false);return;}const selection=readNative(this.surface,this.#model);if(selection&&!sameSelection(selection,this.#model.view.selection))this.#perform(c=>{c.core.select(selection,c.revision);},false);}
+ #sync():void{if(this.#busy||this.#composition||this.#logical||this.#vertical)return;const active=this.surface.ownerDocument.activeElement;if(inWhiteboardEditor(active)||active!==this.surface&&(!active||!this.surface.contains(active)))return;if(this.#document&&nativeSelectsDocument(this.surface)){this.#perform(c=>{this.#document!.selectDocument(c.revision);},false);return;}const selection=readNative(this.surface,this.#model);if(selection&&!sameSelection(selection,this.#model.view.selection))this.#perform(c=>{c.core.select(selection,c.revision);},false);}
  #captureMarkdownInput(event:InputEvent):MarkdownInputSource|null {
   if(!this.#inputRules||event.inputType!=="insertText"||!isPlainInputScalar(event.data??"")||this.#logical)return null;
   const ranges=event.getTargetRanges?.()??[];if(ranges.length>1)return null;
@@ -800,7 +828,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   try{if(composition.original!==final&&!cancelledDeletion){const point={block:composition.block,affinity:"after" as const};this.#perform(c=>{c.core.replace({kind:"text",anchor:{...point,offset:String(start)},focus:{...point,offset:String(oldEnd)}},final.slice(start,newEnd),c.revision);},true,composition.revision);}}
   catch(error){this.#report(error);}finally{this.#finishComposition(composition,pending,true);}
  });}
- dispose():void{if(this.#disposed)return;this.#disposed=true;this.#typeAround?.dispose();this.#gap?.dispose();const vertical=this.#vertical;this.#vertical=undefined;if(vertical)this.surface.ownerDocument.defaultView?.clearTimeout(vertical.timer);this.#placeholder?.dispose();this.#unsubscribe();vertical?.release();this.#abort.abort();this.#cancelQueue(Error("The shared DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();if(this.#options.coreOwnership!=="borrow")this.#options.core.dispose();this.#composition?.release();this.#composition=undefined;releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorShared"];}
+ dispose():void{if(this.#disposed)return;this.#disposed=true;this.#typeAround?.dispose();this.#gap?.dispose();this.#whiteboards?.clear();const vertical=this.#vertical;this.#vertical=undefined;if(vertical)this.surface.ownerDocument.defaultView?.clearTimeout(vertical.timer);this.#placeholder?.dispose();this.#unsubscribe();vertical?.release();this.#abort.abort();this.#cancelQueue(Error("The shared DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();if(this.#options.coreOwnership!=="borrow")this.#options.core.dispose();this.#composition?.release();this.#composition=undefined;releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorShared"];}
 }
 export const mountSharedEditor=(root:HTMLElement,options:SharedDomOptions):SharedDomEditor=>new SharedDomEditor(root,options);
 /** Explicit extended coordinator; the default mount/execute/selection DTOs remain closed. */

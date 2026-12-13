@@ -17,8 +17,9 @@ pub(super) fn envelope(doc: &LoroDoc) -> Result<Value, Error> {
         .ok_or(Error::Contract("shared document identity"))?
         .to_owned();
     let mut children = vec![];
+    let mut boards = 0;
     for block in placements.children(doc, None)? {
-        if let Some(node) = element(doc, &flows, &placements, &block, 0)? {
+        if let Some(node) = element(doc, &flows, &placements, &block, 0, &mut boards)? {
             children.push(node);
         }
     }
@@ -69,6 +70,7 @@ fn element(
     placements: &super::placement::Projection,
     block: &str,
     depth: usize,
+    boards: &mut usize,
 ) -> Result<Option<Value>, Error> {
     if depth > 64 {
         return Err(Error::Limit("shared node depth"));
@@ -124,12 +126,18 @@ fn element(
     }
     let mut children = vec![];
     let protocol = super::protocol::Protocol::read(doc)?;
+    if kind == "breditor/whiteboard" {
+        if *boards == breditor_core::rich_content::RICH_WHITEBOARDS_PER_DOCUMENT {
+            return Ok(None);
+        }
+        *boards += 1;
+    }
     if protocol.root_only(&kind) && depth > 0 {
         super::v4_projection::repaired();
         return Ok(None);
     }
     super::v4_projection::title_in_container(depth, &mut kind, &mut properties);
-    if protocol.text(&kind) {
+    if protocol.stored_text(&kind) {
         if flows.joined(block)? {
             return Ok(None);
         }
@@ -143,13 +151,18 @@ fn element(
         super::v4_projection::project_title_text(&kind, &mut children);
     } else {
         for child in placements.children(doc, Some(block))? {
-            if let Some(value) = element(doc, flows, placements, &child, depth + 1)? {
+            if let Some(value) = element(doc, flows, placements, &child, depth + 1, boards)? {
                 children.push(value);
             }
         }
     }
     if kind == "breditor/image" {
         super::captions::project(&mut children, caption_choice)?;
+    }
+    if kind == "breditor/whiteboard" {
+        super::whiteboards::project_objects(&mut children)?;
+    } else if kind == "breditor/whiteboard-object" {
+        super::whiteboards::project_text(&properties, &mut children)?;
     }
     if protocol.v4() {
         super::v4_projection::project_properties(&kind, &mut properties);
@@ -163,7 +176,7 @@ fn element(
         super::merges::project(doc, &raw, &mut properties)?;
         let columns = columns(doc, block)?;
         for row in &mut children {
-            complete_row(doc, flows, placements, &properties, row, &columns)?;
+            complete_row(doc, flows, placements, &properties, row, &columns, boards)?;
         }
         properties.insert("breditor/columns".into(), Value::Array(columns));
         children.extend(caption);
@@ -317,6 +330,7 @@ fn complete_row(
     table: &Map<String, Value>,
     row: &mut Value,
     columns: &[Value],
+    boards: &mut usize,
 ) -> Result<(), Error> {
     let layout = table.get("breditor/table-role").and_then(Value::as_i64) == Some(2);
     let table = table
@@ -352,7 +366,7 @@ fn complete_row(
             let block = virtual_id("cell", &[table, &row_id, column]);
             if super::model::optional_metadata(doc, &block).is_some() {
                 existing.push(
-                    element(doc, flows, placements, &block, 0)?
+                    element(doc, flows, placements, &block, 0, boards)?
                         .ok_or(Error::Contract("hidden derived cell"))?,
                 );
                 continue;

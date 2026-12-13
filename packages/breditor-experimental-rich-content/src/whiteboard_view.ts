@@ -25,7 +25,7 @@ export interface RichWhiteboardPort {
  updateObjects(board:string,patches:readonly RichWhiteboardObjectPatch[]):void;
  deleteObjects(board:string,ids:readonly string[]):void;
  /** Replace an object's text (the ordinary text commands inside the object). */
- setObjectText(board:string,object:string,text:string):void;
+ setObjectText(board:string,object:string,text:string,before?:string):void;
  /** A per-writer id prefix (`[a-z0-9]{1,8}`), so concurrent writers never choose the same object id. */
  readonly writer:string;
 }
@@ -40,7 +40,7 @@ export const defaultRichWhiteboardViewLabels:RichWhiteboardViewLabels=Object.fre
  tools:Object.freeze({select:"Select",sticky:"Sticky note",shape:"Shape",text:"Text",arrow:"Arrow",pen:"Pen",eraser:"Eraser"}),
  zoomIn:"Zoom in",zoomOut:"Zoom out",zoomReset:"Reset zoom",selected:"Selected: {name}",deleted:"Deleted {count}",changedRemotely:"Changed by another writer: {name}",editText:"Edit text",
 });
-export interface RichWhiteboardViewOptions {readonly labels?:RichWhiteboardViewLabels;readonly grid?:boolean;readonly onError?:(error:unknown)=>void}
+export interface RichWhiteboardViewOptions {readonly labels?:RichWhiteboardViewLabels;readonly grid?:boolean;readonly onError?:(error:unknown)=>void;readonly createObjectId?:()=>string}
 export interface RichWhiteboardView {
  /** Redraw from a new stored board (after a local or remote change). */
  update(node:ElementNode):void;
@@ -82,6 +82,11 @@ export function mountWhiteboard(container:HTMLElement,node:ElementNode,port:Rich
  const run=(action:()=>void)=>{try{action();}catch(error){fail(error);}};
  const newId=():string=>{
   const used=new Set(board.objects.map(o=>o.id));
+  if(options.createObjectId){
+   const id=options.createObjectId();
+   if(!/^[a-z0-9][a-z0-9-]{0,31}$/.test(id)||used.has(id))throw new TypeError("Whiteboard object identity must be fresh");
+   return id;
+  }
   let id:string;do id=`${port.writer}-${(++counter).toString(36)}`;while(used.has(id));
   return id;
  };
@@ -292,7 +297,7 @@ export function mountWhiteboard(container:HTMLElement,node:ElementNode,port:Rich
   const close=(commit:boolean)=>{
    if(editing!==id)return;editing=undefined;
    const value=field.value.replace(/\r\n?/g,"\n");field.remove();frame.focus({preventScroll:true});
-   if(commit&&value!==o.text)run(()=>port.setObjectText(board.id,id,value));
+   if(commit&&value!==o.text)run(()=>port.setObjectText(board.id,id,value,o.text));
   };
   field.addEventListener("keydown",event=>{if(event.key==="Escape"){event.preventDefault();event.stopPropagation();close(false);}else if(event.key==="Enter"&&(event.ctrlKey||event.metaKey)){event.preventDefault();close(true);}event.stopPropagation();});
   field.addEventListener("blur",()=>close(true));

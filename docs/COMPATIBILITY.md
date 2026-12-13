@@ -165,6 +165,12 @@ journal entries that unwrap, or that were planned against lifted blocks, add a
 readers refuse such journals.
 See [concurrent unwrap compatibility](BLOCK_CONTRACTS.md#concurrent-unwrap-compatibility).
 
+Shared V6 whiteboards add the optional `whiteboardVersion: 1` capability.
+The shared model and journal numbers stay at 16 and 17. For rooms containing
+boards, provision a reader with the whiteboard capability before enabling
+board authoring. Keep the earlier checkpoint if an older runtime must reopen
+the room.
+
 [Shared journal upgrade and rollback](../crates/breditor-collaboration/tests/shared_journal_upgrade_rollback.rs)
 pins behavior across the V3 to V4 boundary. It is the native counterpart of the
 installed historical layout reader:

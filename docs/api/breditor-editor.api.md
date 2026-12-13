@@ -10843,6 +10843,38 @@ type SharedCommand = Op<"paste_flow_at_text", {
 }> | Op<"delete_embed", {
     block: string;
     paragraph: string | null;
+}> | Op<"insert_whiteboard", Position & {
+    block: string;
+    title: string;
+    height: number;
+}> | Op<"set_whiteboard", {
+    block: string;
+    title?: string;
+    height?: number;
+}> | Op<"delete_whiteboard", {
+    block: string;
+    paragraph: string | null;
+}> | Op<"add_whiteboard_objects", {
+    block: string;
+    objects: readonly {
+        id: string;
+        kind: string;
+        fields: Readonly<Record<string, unknown>>;
+        text?: string;
+    }[];
+}> | Op<"update_whiteboard_objects", {
+    block: string;
+    patches: readonly {
+        object: string;
+        fields: Readonly<Record<string, unknown>>;
+    }[];
+}> | Op<"delete_whiteboard_objects", {
+    block: string;
+    ids: readonly string[];
+}> | Op<"set_whiteboard_object_text", {
+    block: string;
+    object: string;
+    text: string;
 }> | Op<"insert_custom_block", Position & {
     block: string;
     kind: string;
@@ -16226,6 +16258,7 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     setTemplateSlot(slot: string, name: string, label: string, required: boolean, revision?: string): boolean;
     unwrapTemplateSlot(slot: string, revision?: string): boolean;
     supportsEmbeds(): boolean;
+    supportsWhiteboards(): boolean;
     supportsInlineMath(): boolean;
     insertInlineMath(selection: Extract<RichSelection, {
         kind: "text";
@@ -17463,6 +17496,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     insert_mention?(observation: unknown, input: string): boolean;
     insert_inline_math?(observation: unknown, input: string): boolean;
     inline_math_version?(): string;
+    whiteboard_version?(): string;
     set_image_link?(observation: unknown, input: string): boolean;
     v4_block_fields_version?(): string;
     list_marker_version?(): string;
@@ -27707,6 +27741,7 @@ type SharedProtocolBinding = {
     documentTitleVersion: 1;
     tableOfContentsVersion: 1;
     embedVersion: 1;
+    whiteboardVersion?: 1;
     customBlockVersion: 1;
     skipItemVersion: 1;
     htmlCommentVersion: 1;

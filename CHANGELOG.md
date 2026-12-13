@@ -24,6 +24,12 @@ its durable formats and Wasm transport.
   includes the same deterministic SVG in TypeScript and Rust. The
   `setWhiteboardObjectText` command is an additive minor API change.
   [Rich language V6](docs/RICH_LANGUAGE_V6.md)
+- Shared rich V6 rooms support native whiteboard editing. Concurrent changes
+  to different object properties combine, object text merges per character,
+  and selective Undo can restore an arrow's attachment when it restores the
+  target. The shared whiteboard commands and optional `whiteboardVersion`
+  capability are an additive minor API change.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md)
 - Gap cursor (see `docs/RICH_GAP_CURSOR.md`): a new
   `gap` selection between an atom and a neighbouring atom or the edge of its
   flow (document, cell, quote, list item, section body, note body), where no caret

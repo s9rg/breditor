@@ -7,6 +7,7 @@
  * commands (docs/RICH_LANGUAGE_V4.md); the shared encoding is in docs/SHARED_RICH_V4.md.
  */
 import {id,property,text,isText,selectedText,selectedTable,structuralIntervalV2,embedControlDefinitions,inlineMathControlDefinition,customBlockControlDefinitions,type RichCustomBlockManifest,type RichEmbedHost,type ElementNode,type RichPresentationModel} from "@breditor/experimental-rich-content/rendering";
+import {whiteboardControlDefinition} from "@breditor/experimental-rich-content";
 import {publish,caret,positionAfter,paragraph as emptyParagraph,type ActionContext,type SharedIntentContext,type SharedToolbarControl} from "./actions.js";
 import {SharedEditorError} from "./shared_editor_error.js";
 import {sharedSelectedDetails} from "./v4_block_fields.js";
@@ -99,6 +100,16 @@ export function createSharedStructureControlsV4<P extends SharedSelectionPolicy=
    read:c=>definition.read(c.model),
    run:(c,_value,values={})=>{const result=definition.apply(c.model,values);
     publish(c,[result.edit!==undefined?{kind:"set_embed",data:{block:result.edit,fields:result.fields}}:{kind:"insert_embed",data:{...positionAfter(c),block:c.allocate("embed"),fields:result.fields}}]);}})):[]),
+  ...((core as {supportsWhiteboards?():boolean}).supportsWhiteboards?.()===true?[((definition):SharedToolbarControl<P>=>({
+   id:definition.id,label:definition.label,fields:definition.fields,attach:definition.attach,
+   enabled:c=>{const selection=c.model.view.selection;return selection!==null&&selection.kind!=="document";},
+   read:c=>definition.read(c.model),
+   run:(c,_value,values={})=>{
+    const result=definition.apply(c.model,values),settings={title:result.title,height:result.height};
+    publish(c,[result.edit!==undefined?{kind:"set_whiteboard",data:{block:result.edit,...settings}}:
+     {kind:"insert_whiteboard",data:{...positionAfter(c),block:c.allocate("whiteboard"),...settings}}]);
+   },
+  }))(whiteboardControlDefinition())]:[]),
   // Rich V6 slice 15: one control per kind of the owner's installed custom block registry (insert after the selection,
   // or edit a selected block of the control's kind), each one writer-local Undo step.
   ...((core as {supportsCustomBlocks?():boolean}).supportsCustomBlocks?.()===true?customBlockControlDefinitions((core as {customBlockManifest?():RichCustomBlockManifest}).customBlockManifest?.()??[]).map((definition):SharedToolbarControl<P>=>({id:definition.id,label:definition.label,fields:definition.fields,attach:definition.attach,

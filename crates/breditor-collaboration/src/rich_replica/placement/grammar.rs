@@ -165,6 +165,21 @@ impl Grammar {
 }
 
 fn allows(protocol: super::super::protocol::Protocol, parent: Option<&str>, kind: &str) -> bool {
+    if kind == "breditor/whiteboard" {
+        return protocol.whiteboards()
+            && matches!(
+                parent,
+                None | Some(
+                    "breditor/blockquote"
+                        | "breditor/details"
+                        | "breditor/html-block"
+                        | "breditor/template-slot"
+                )
+            );
+    }
+    if kind == "breditor/whiteboard-object" {
+        return protocol.whiteboards() && parent == Some("breditor/whiteboard");
+    }
     // V4: a page break lives only directly below the document; a section admits its
     // summary plus V4 flow; a table admits rows plus its (trailing) caption paragraph.
     // Child order and multiplicity are normalized by the projection, not placement.
