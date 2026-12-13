@@ -120,6 +120,10 @@ impl RichReplicaProbe {
     /// resolved manifest JSON. Host policy only: never replicated or checkpointed.
     /// # Errors
     /// A non-V6 owner or an invalid registry record; the previous registry stays.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "wasm-bindgen requires an owned optional string"
+    )]
     pub fn set_custom_block_registry(
         &mut self,
         registry_json: Option<String>,
