@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- The editor root exports an opt-in `createUploadcareAssetUploader` for the
+  retained raster queue. Hosts supply authenticated, idempotent transport and
+  keep their project credentials. This is an additive minor API change.
+
 - Static rendering and semantic HTML publishing support host-approved image
   renditions through the optional `imageRenditions` policy. Each rendition is
   approved for the saved asset generation and the original image remains
