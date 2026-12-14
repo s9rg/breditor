@@ -12,7 +12,7 @@ import {candidateCoverage} from "./check-candidate-coverage.mjs";
 import {captureInstalledInputBundle,installedInputBundle} from "./candidate-release/installed-input-bundle.mjs";
 import {
  inputPlaywrightReport,installedInputReport,installedInputStage,installedInputWorkloads,readInputPlaywrightMeasurements,
- verifyInputMeasurements,verifyInstalledInputStage,
+ verifyInputBudgets,verifyInputMeasurements,verifyInstalledInputStage,
 } from "./candidate-release/installed-input-report.mjs";
 import {candidateInputEngines,workloads} from "../experiments/editor-browser-latency/workloads.mjs";
 
@@ -147,6 +147,9 @@ function recordInput(){
   saveEvidence(bundle,captureInstalledInputBundle(inputs.consumer,measurements));
   saveEvidence(resolve(root,installedInputReport),{format:"breditor/installed-input-performance",formatVersion:1,source,
    installed:{...installed,wasmSha256:inputs.wasmSha256},versions,workloads:measurements,replayBundleSha256:digest(bundle)});
+  for(const [workload,records] of Object.entries(measurements)){
+   verifyInputBudgets(records,workload,{requireHosted:process.env.GITHUB_ACTIONS==="true"});
+  }
  }else if(values.tables){
   const {format,engines}=workloads.tables;
   const browsers=engines.map(engine=>measurements.tables.find(record=>record.engine===engine));

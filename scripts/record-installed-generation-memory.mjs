@@ -9,7 +9,7 @@ import {fileEvidence,saveEvidence,sourceEvidence} from "./candidate-release/evid
 
 import {installedEditorReceiptPath} from "./candidate-release/installed-editor-browser-report.mjs";
 import {
- installedGenerationMemoryReport, installedGenerationPlaywrightReport, readInstalledGenerationMeasurement,
+ installedGenerationMemoryReport, installedGenerationPlaywrightReport, readInstalledGenerationMeasurement, verifyGenerationBudgets,
 } from "./candidate-release/installed-generation-report.mjs";
 
 const root=fileURLToPath(new URL("../",import.meta.url));
@@ -34,4 +34,5 @@ if(process.argv[1]&&realpathSync(process.argv[1])===fileURLToPath(import.meta.ur
  assert.deepEqual(fileEvidence(root,installedEditorReceiptPath),receipt,"Installed SDK receipt changed during the generation soak");
  assert.deepEqual(sourceEvidence(root),source,"Candidate source changed during the generation soak");
  saveEvidence(resolve(root,installedGenerationMemoryReport),measurement);
+ verifyGenerationBudgets(measurement,{requireHosted:process.env.GITHUB_ACTIONS==="true"});
 }
