@@ -940,12 +940,31 @@ DOM nodes and event listeners. It also samples the editor's Wasm linear
 memory, read from every exported `WebAssembly.Memory`, because Chrome's
 backing-storage counter does not include it. The script checks that Chrome
 loaded exactly the installed archive bytes, and writes a dated record under
-`docs/qualification/`. It sets no budget.
+`target/qualification/`. The system Chrome diagnostic sets no budget.
 
 ```sh
 node scripts/check-editor-package.mjs
 node scripts/record-long-session-memory.mjs
 ```
+
+For V1 desktop memory qualification, run the two workloads on an Apple M1
+Pro with the full Chromium build pinned by the workspace Playwright lock.
+Use a clean installed SDK receipt for the candidate. The report records both
+the recorder revision and the SDK producer revision, and verifies the served
+bundle and native runtime against that receipt.
+
+```sh
+node scripts/record-long-session-memory.mjs --v1-reference /path/to/installed-sdk-receipt.json
+node scripts/record-long-session-memory.mjs --v1-reference --workload large-paragraph /path/to/installed-sdk-receipt.json
+```
+
+This mode requires 30 minutes per workload, samples every 60 seconds and
+checks the approved memory peaks. The ordinary document must stay within
+16 MiB each for Wasm linear memory and JavaScript heap. The near-limit leaf
+must stay within 160 MiB of Wasm linear memory and 512 MiB of renderer RSS,
+with an identity-bound RSS reading at every in-session sample. A failed
+budget produces a diagnostic report and a failing exit status. Shorter
+diagnostics remain available through the ordinary recorder.
 
 On macOS, add `--renderer-rss` to record resident bytes for the editor's main
 frame renderer. Two short Chrome traces outside the timed workload bind the
