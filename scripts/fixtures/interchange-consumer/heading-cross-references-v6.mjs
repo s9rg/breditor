@@ -4,6 +4,8 @@ import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {JSDOM} from "jsdom";
 import {createLocalProfileV6,headingCrossReferenceProfileBootstrapJsonV6,openLocalEditor} from "@breditor/editor";
+import {exportDocx} from "@breditor/interchange/docx";
+import {importDocx} from "@breditor/interchange/docx-import";
 const {createRichInterchange}=await import("@breditor/interchange");
 
 const wasm=readFileSync(new URL(import.meta.resolve("@breditor/experimental-rich-content/wasm-binary")));
@@ -45,6 +47,16 @@ function readMarkdown(editor){
   target:template.content.getElementById(link.getAttribute("href").slice(1)),
  }));
  return {markdown:result.value,links,losses:Object.fromEntries(result.losses.map(({code,count})=>[code,count]))};
+}
+function docxHeadingField(source,label){
+ const children=JSON.parse(source).root.children;
+ const target=children.find(child=>child.type==="breditor/heading"&&child.children.map(run=>run.text).join("")===label);
+ assert.ok(target);
+ const targetId=target.properties["breditor/block-id"];
+ const runs=children[0].children;
+ assert.deepEqual(runs.flatMap(run=>run.formats.filter(mark=>mark.type==="breditor/cross-reference")),[field(targetId,label,1)]);
+ assert.equal(runs.map(run=>run.text).join(""),`See ${label} number 2 Missing: Previous <&>`);
+ return targetId;
 }
 let editor=await open({kind:"document",documentJson:initial});
 try{
@@ -159,9 +171,31 @@ try{
  assert.equal(editor.view().documentJson,notesBefore);
  editor.execute({kind:"redo"},false);
  assert.equal(editor.view().documentJson,notesApplied);
+ editor.dispose();
+ editor=await open({kind:"document",documentJson:initial});
+ const beforeDocx=editor.checkpointJson(),docxDepth=native.view().undoDepth;
+ const docx=exportDocx(native.documentJson());
+ assert.equal(docx.ok,true,JSON.stringify(docx));
+ assert.ok(docx.losses.length>0,"Export reports unsupported or missing heading fields");
+ const docxTransfer=await importDocx(native,docx.value);
+ assert.equal(docxTransfer.ok,true,JSON.stringify(docxTransfer));
+ assert.equal(editor.checkpointJson(),beforeDocx);
+ const transferred=JSON.parse(docxTransfer.value.structuredJson).document;
+ const sourceTarget=docxHeadingField(JSON.stringify(transferred),"Live <&> 🙂");
+ assert.equal(native.replaceDocumentClipboard(docxTransfer.value.structuredJson,"docx-reference-restore",native.view().revision),"content");
+ assert.equal(native.view().undoDepth,docxDepth+1);
+ const restoredDocx=native.documentJson(),docxCheckpoint=native.checkpointJson();
+ assert.notEqual(docxHeadingField(restoredDocx,"Live <&> 🙂"),sourceTarget);
+ editor.dispose();
+ editor=await open({kind:"checkpoint",checkpointJson:docxCheckpoint});
+ assert.equal(editor.checkpointJson(),docxCheckpoint);
+ editor.execute({kind:"undo"},false);
+ assert.equal(editor.view().documentJson,documentBefore);
+ editor.execute({kind:"redo"},false);
+ assert.equal(editor.view().documentJson,restoredDocx);
  console.log(JSON.stringify({passed:true,wasmSha256:createHash("sha256").update(wasm).digest("hex"),resolvedFields:references.length,
   exactReopen:true,oneUndoStep:true,cachedFallback:true,noteScope:true,exactNotesApplyUndoRedo:true,linkedNotes:true,
-  linkedMarkdownFields:markdown.links.length,linkedMarkdownNoteFields:headingLinks.length}));
+  linkedMarkdownFields:markdown.links.length,linkedMarkdownNoteFields:headingLinks.length,docxTextFieldRoundTrip:true}));
 }finally{
  editor.dispose();window.close();
 }

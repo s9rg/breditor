@@ -91,6 +91,7 @@ const headingCrossReferencesV6=JSON.parse(execFileSync(process.execPath,["headin
 assert.equal(headingCrossReferencesV6.passed,true);
 assert.equal(headingCrossReferencesV6.wasmSha256,result.localWasmSha256);
 assert.deepEqual([headingCrossReferencesV6.linkedMarkdownFields,headingCrossReferencesV6.linkedMarkdownNoteFields],[2,4]);
+assert.equal(headingCrossReferencesV6.docxTextFieldRoundTrip,true);
 const modules={};
 for(const [name,entry] of [["default","default-entry.ts"],["interchange","interchange-entry.ts"],["docx","docx-entry.ts"],["docxImport","docx-import-entry.ts"],["epub","epub-entry.ts"],["odt","odt-entry.ts"],["xml","xml-entry.ts"]]){
  const bundle=await build({configFile:false,root:consumer,logLevel:"error",build:{target:"es2022",write:false,minify:false,lib:{entry:join(consumer,entry),formats:["es"],fileName:name}}});

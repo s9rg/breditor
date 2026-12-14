@@ -19,12 +19,14 @@ import {noteReferenceFormat,notesKind,referenceOf,RichNotes,sameReference,stored
 import {anchorNameOf,bookmarkAnchorFormat,bookmarkProperty,internalLinkOf,isBookmarkName} from "../bookmark.js";
 import {sniffImage,type SniffedImage} from "./image.js";
 import {embedFallbackText} from "../embed.js";
-import {fieldUnits,hasMergeField,slotOf,templateSlotKind} from "../templates.js";
+import {fieldUnits,hasMergeField,mergeFieldFormat,slotOf,templateSlotKind} from "../templates.js";
 import {whiteboardFallback} from "../whiteboard_fallback.js";
 import {relType,type AbstractKind,type NumAbstract,type NumInstance} from "./parts.js";
 import {layoutTableRole} from "../layout_table.js";
 import {docxCellPresentation,docxLayoutTableStyle,docxTableCaptionStyles,docxTablePresentation} from "../table_presentation.js";
 import type {ContentsCollector} from "./contents.js";
+import {hasHeadingReference,headingLabel,headingReferenceUnits,isHeadingReference,piecesForHeadingLink,validHeadingId,withoutHeadingLinks,type HeadingReference} from "../heading_cross_references.js";
+import type {Element as WireElement,Node as WireNode,Text as WireText} from "../wire.js";
 
 /** Reused interchange codes plus DOCX-specific ones (`image-format`, `mention-entity`, and
  * `contents-entry` when an opt-in contents list's cached entry differs from what Word regenerates). */
@@ -47,6 +49,18 @@ export interface JsonText {kind:"text";text:string;formats:{type:string;properti
 export interface JsonElement {kind:"element";type:string;properties:Record<string,unknown>;children:JsonNode[]}
 export type JsonNode=JsonText|JsonElement;
 type Literal=JsonText["formats"][number];
+
+interface DocxHeading {readonly node:JsonElement;readonly ordinal:number}
+interface DocxHeadingField {readonly reference:HeadingReference;readonly pieces:readonly WireText[]}
+interface DocxHeadingTarget {readonly index:number;readonly text:string;readonly safe:boolean}
+interface DocxHeadingReferences {
+  readonly headings:ReadonlyMap<string,DocxHeading|null>;
+  readonly targets:Map<string,DocxHeadingTarget>;
+  readonly fields:DocxHeadingField[];
+}
+const headingFieldMarker=/<!--BreditorXref(field|start|end)([0-9]+)-->/gu;
+const headingFieldMarkup=/<w:(?:fldChar|fldSimple|hyperlink|bookmarkStart|footnoteReference|endnoteReference|ruby|br|tab)\b|<!--BreditorXref/u;
+const ownedFieldMarks=new Set([mergeFieldFormat,bookmarkAnchorFormat,noteReferenceFormat,footnoteFormat,rubyFormat]);
 
 export class LossLedger {
   #map=new Map<DocxLossCode,number>();
@@ -165,13 +179,15 @@ export class DocxWriter {
   get listQuoteLevels():ReadonlySet<number>{return this.#listQuoteLevels;}
   /** V4 bookmark names present in the document, and the next `w:bookmarkStart` id. */
   #bookmarks=new Set<string>();#bookmarkId=0;#headings=0;
+  #headingReferences:DocxHeadingReferences|undefined;
+  #headingLosses={loss:(code:"removed-content"|"style-approximation")=>this.losses.add(code)};
   /** Bookmark names already written to the package (a root set must not repeat one). */
   #writtenBookmarks=new Set<string>();
   /** The V6 document title text, once written (it then also fills an absent `dc:title`). */
   documentTitle:string|undefined;
   constructor(readonly options:ConvertOptions){}
 
-  #visit():void{if(++this.#visited>docxLimits.nodes)fail("resource-limit");}
+  #visit(count=1):void{if((this.#visited+=count)>docxLimits.nodes)fail("resource-limit");}
   #emit(xml:string):string{this.#chars+=xml.length;if(this.#chars>docxLimits.xmlChars)fail("resource-limit");return xml;}
   #rel(type:string,target:string,external:boolean):string{const list=this.#part==="document"?this.rels:this.noteRels[this.#part];const id=`rId${list.length+1}`;list.push({id,type,target,external});return id;}
   /** One footnote entry; the first adds the `footnotes.xml` relationship. Returns its `w:id`. */
@@ -286,9 +302,27 @@ export class DocxWriter {
     return x?`<w:rPr>${x}</w:rPr>`:"";
   }
 
-  /** Inline content: runs grouped into one `w:hyperlink` per contiguous identical link literal. */
   inline(nodes:readonly JsonNode[]):string {
     for(const n of nodes)checkNode(n);
+    const graph=this.#headingReferences,wire=nodes as readonly WireNode[];
+    if(!graph||!hasHeadingReference(wire))return this.#inlineContent(nodes);
+    return headingReferenceUnits(wire,this.#headingLosses).map(unit=>{
+      if(unit.kind==="nodes")return this.#inlineContent(unit.nodes.map(node=>node.kind==="text"?{...node,formats:node.formats.filter(format=>!isHeadingReference(format))}:node));
+      const {reference,pieces}=unit;
+      // A Word note, ruby or bookmark range cannot be nested in a REF result. Preserve the
+      // other semantics through the normal writer when both units share a native run.
+      if(pieces.some(piece=>piece.formats.some(format=>ownedFieldMarks.has(format.type)))){
+        this.losses.add("removed-content");
+        return this.#inlineContent(withoutHeadingLinks(pieces,this.#headingLosses));
+      }
+      this.#visit(pieces.length);
+      const index=graph.fields.length;graph.fields.push({reference,pieces});
+      return `<!--BreditorXreffield${index}-->`;
+    }).join("");
+  }
+
+  /** Inline content: runs grouped into one `w:hyperlink` per contiguous identical link literal. */
+  #inlineContent(nodes:readonly JsonNode[]):string {
     const pieces:{text:string;formats:Literal[];pageBreak?:true;fieldBegin?:string;fieldEnd?:true}[]=[];
     // V6 slice 19: a whole merge field unit is one `MERGEFIELD name` complex field whose cached result is its label
     // (Word has no default value: a default reports `removed-content`).
@@ -485,7 +519,7 @@ export class DocxWriter {
         const level=prop(node,"level");if(!intIn(level,1,6)){this.losses.add("unsupported-attribute");return this.#paragraph(node,undefined,this.inline(node.children),ctx);}
         // A heading inside a rich note body is not listed by contents.
         const ordinal=this.#headings++,bookmark=this.#part!=="document"?undefined:(this.options.contents??this.blockContents)?.admit(node,level,ordinal,()=>this.losses.add("contents-entry"));
-        return this.#paragraph(node,`Heading${level}`,this.inline(node.children),ctx,bookmark);
+        return this.#paragraph(node,`Heading${level}`,this.#headingTarget(node,this.inline(node.children)),ctx,bookmark);
       }
       case "breditor/blockquote":{
         const listQuote=ctx.quote===0&&ctx.item?.num===null&&ctx.listLevel>=0&&ctx.listLevel<=maxWordListLevel&&node.children.every(child=>
@@ -745,12 +779,71 @@ export class DocxWriter {
     // Word wants the body's last block before sectPr to be a paragraph.
     return this.#withContents(/<\/w:p>(<w:bookmarkEnd w:id="\d+"\/>)$/.test(xml)?xml:`${xml}<w:p/>`);
   }
+  #headingTarget(node:JsonElement,content:string):string {
+    const graph=this.#headingReferences,block=prop(node,"block-id");
+    if(!graph||!validHeadingId(block)||graph.headings.get(block)?.node!==node)return content;
+    const text=headingLabel(node as WireElement),index=graph.targets.size;
+    // Word's REF should reproduce the native live label if updated. A range that contains
+    // another field or Word control, or whose text the native label changes, is plain fallback.
+    const safe=node.children.every(child=>child.kind==="text")&&textOf(node)===text&&text.replace(invalidXml,"")===text&&!headingFieldMarkup.test(content);
+    graph.targets.set(block,{index,text,safe});
+    return `<!--BreditorXrefstart${index}-->${content}<!--BreditorXrefend${index}-->`;
+  }
+
+  #finishHeadingFields(xml:string,firstFootnote:number,firstEndnote:number):string {
+    const graph=this.#headingReferences;
+    if(!graph)return xml;
+    const aliases=new Map<number,{name:string;id:number}>();
+    const fields=graph.fields.map(({reference,pieces})=>{
+      const target=graph.targets.get(reference.block),heading=graph.headings.get(reference.block);
+      const content=target&&heading
+        ?piecesForHeadingLink(pieces,reference,{text:target.text,ordinal:heading.ordinal},this.#headingLosses)
+        :withoutHeadingLinks(pieces,this.#headingLosses);
+      if(reference.display===2||!target?.safe)this.losses.add("removed-content");
+      const linked=target?.safe===true&&reference.display===2;
+      const runs=content.map(piece=>`<w:r>${this.#rPr(piece.formats,linked)}${this.#runContent(piece.text)}</w:r>`).join("");
+      if(!target?.safe)return this.#emit(runs);
+      let alias=aliases.get(target.index);
+      if(!alias){const id=this.#bookmarkId++;alias={name:`_BreditorXref${id+1}`,id};aliases.set(target.index,alias);}
+      return this.#emit(reference.display===1
+        ?`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> REF ${alias.name} \\h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${runs}<w:r><w:fldChar w:fldCharType="end"/></w:r>`
+        :`<w:hyperlink w:anchor="${alias.name}" w:history="1">${runs}</w:hyperlink>`);
+    });
+    const resolve=(markup:string):string=>markup.replace(headingFieldMarker,(_,kind:string,index:string)=>{
+      if(kind==="field")return fields[Number(index)]!;
+      const alias=aliases.get(Number(index));if(!alias)return "";
+      return this.#emit(kind==="start"?`<w:bookmarkStart w:id="${alias.id}" w:name="${alias.name}"/>`:`<w:bookmarkEnd w:id="${alias.id}"/>`);
+    });
+    // A DOCX note exists only if the body writer emitted its reference. Resolve after that
+    // inventory and all emitted heading paragraphs are known, before exposing any XML part.
+    for(const notes of [this.footnotes.slice(firstFootnote),this.endnotes.slice(firstEndnote)]){
+      for(const note of notes)if("note" in note&&note.xml!==undefined)note.xml=resolve(note.xml);
+    }
+    return resolve(xml);
+  }
+
   #rootBlocks(root:JsonElement):string {
-    const collect=(node:JsonNode,depth:number):void=>{if(depth>docxLimits.depth)return;if(node.kind!=="element"){const anchor=anchorNameOf(node.formats);if(anchor!==undefined)this.#bookmarks.add(anchor);return;}const name=node.properties[bookmarkProperty];if(isBookmarkName(name))this.#bookmarks.add(name);for(const child of node.children)collect(child,depth+1);};
+    const headings=new Map<string,DocxHeading|null>();let ordinal=0,hasFields=false;
+    const collect=(node:JsonNode,depth:number):void=>{
+      if(depth>docxLimits.depth)return;
+      if(node.kind!=="element"){
+        const anchor=anchorNameOf(node.formats);if(anchor!==undefined)this.#bookmarks.add(anchor);
+        hasFields||=node.formats.some(isHeadingReference);return;
+      }
+      const name=node.properties[bookmarkProperty];if(isBookmarkName(name))this.#bookmarks.add(name);
+      if(node.type==="breditor/heading"){
+        ordinal++;const block=prop(node,"block-id");
+        if(validHeadingId(block))headings.set(block,headings.has(block)?null:{node,ordinal});
+      }
+      for(const child of node.children)collect(child,depth+1);
+    };
     collect(root,0);
-    // Rich note bodies of this root are written while its notes are current.
+    const firstFootnote=this.footnotes.length,firstEndnote=this.endnotes.length;
+    // Rich note bodies and heading identities both belong to this root.
     this.#root=root.children;this.#richNotes=RichNotes.of(root.children as never);
-    try{const xml=this.blocks(root.children,rootCtx,1);this.#noteBodies();return xml;}finally{this.#finishRichNotes();}
+    this.#headingReferences=hasFields?{headings,targets:new Map(),fields:[]}:undefined;
+    try{const xml=this.blocks(root.children,rootCtx,1);this.#noteBodies();return this.#finishHeadingFields(xml,firstFootnote,firstEndnote);}
+    finally{this.#headingReferences=undefined;this.#finishRichNotes();}
   }
   #contentsBlocks(raw:string):string{const contents=this.blockContents;return contents?raw.replace(/\u0001TOC([1-6])\u0001/gu,(_,level:string)=>contents.blockXml(Number(level))):raw;}
   // Placement "start": the contents precede the first body block.

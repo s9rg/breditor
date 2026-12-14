@@ -35,7 +35,7 @@ export function nativeHeadingTarget(target:string|undefined,display:string|undef
 
 const referenceIn=(node:Node)=>node.kind==="text"?node.formats.find(isHeadingReference):undefined;
 export const hasHeadingReference=(nodes:readonly Node[]):boolean=>nodes.some(node=>referenceIn(node)!==undefined);
-function label(node:Element):string{
+export function headingLabel(node:Element):string{
  let out="",length=0;
  for(const run of node.children){
   if(run.kind!=="text"||referenceIn(run))continue;
@@ -86,13 +86,14 @@ function exportHeadings(nodes:readonly Node[],bookmarks:boolean,contents:boolean
  const result=new Map<string,ExportHeading>();
  for(const {heading,ordinal} of headings){
   const block=property(heading,"block-id");
-  if(validHeadingId(block)&&wanted.has(block)&&!ambiguous.has(block))result.set(block,{anchor:headingAnchor(block,bookmarks?property(heading,"bookmark"):undefined,contents),ordinal,text:label(heading)});
+  if(validHeadingId(block)&&wanted.has(block)&&!ambiguous.has(block))result.set(block,{anchor:headingAnchor(block,bookmarks?property(heading,"bookmark"):undefined,contents),ordinal,text:headingLabel(heading)});
  }
  return result;
 }
 
 type Unit={kind:"nodes";nodes:Node[]}|{kind:"reference";reference:HeadingReference;pieces:Text[]};
-function headingReferenceUnits(nodes:readonly Node[],b:Budget):Unit[]{
+interface HeadingReferenceLosses {loss(code:"removed-content"|"style-approximation"):void}
+export function headingReferenceUnits(nodes:readonly Node[],b:HeadingReferenceLosses):Unit[]{
  const out:Unit[]=[];
  let plain:Node[]=[];
  const flush=()=>{if(plain.length){out.push({kind:"nodes",nodes:plain});plain=[];}};
@@ -126,14 +127,14 @@ function headingReferenceUnits(nodes:readonly Node[],b:Budget):Unit[]{
 }
 
 /** A field owns its hyperlink. Omit a competing run-level anchor before writing HTML. */
-export function withoutHeadingLinks(pieces:readonly Text[],b:Budget):Text[]{
+export function withoutHeadingLinks(pieces:readonly Text[],b:HeadingReferenceLosses):Text[]{
  return pieces.map(piece=>{
   const formats=piece.formats.filter(format=>format.type!=="breditor-inline/link");
   if(formats.length!==piece.formats.length)b.loss("style-approximation");
   return {...piece,formats};
  });
 }
-export function piecesForHeadingLink(pieces:readonly Text[],reference:HeadingReference,heading:ExportHeading,b:Budget):Text[]{
+export function piecesForHeadingLink(pieces:readonly Text[],reference:HeadingReference,heading:Pick<ExportHeading,"text"|"ordinal">,b:HeadingReferenceLosses):Text[]{
  const live=reference.display===1?heading.text:String(heading.ordinal);
  const output=live===reference.cached?pieces:[{...pieces[0]!,text:live}];
  return withoutHeadingLinks(output,b);
