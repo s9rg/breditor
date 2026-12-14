@@ -86,6 +86,38 @@ test("an opted-in provider renders one sandboxed frame that unrelated edits neve
  expect(await page.evaluate(()=>window.t.errors)).toEqual([]);
 });
 
+test("read-only users can tab to the default provider link and open it with Enter",async({page,context})=>{
+ const url="https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+ await context.route(url,route=>route.fulfill({contentType:"text/html",body:"<title>Provider destination</title>"}));
+ const original=await page.evaluate(()=>{const t=window.t;
+  t.core=t.open(t.profile);
+  t.core.execute({kind:"insertEmbed",data:{position:{parent:{kind:"document"},before:"tail"},block:"video",fields:{"embed-kind":"video",provider:"youtube","provider-media":"video","provider-id":"dQw4w9WgXcQ",title:"Talk"}}});
+  t.editor=t.mount(t.core);
+  return t.core.documentJson();
+ });
+ const embed=page.locator('[data-rich-embed="video"]'),link=embed.getByRole("link",{name:"Talk"});
+ const media=page.locator('[data-rich-control="media-embed"]');
+ await expect(link).toHaveAttribute("tabindex","-1");
+ await expect(embed.locator("iframe")).toHaveCount(0);
+ await link.click();
+ await expect(embed).toHaveAttribute("data-node-selected","");
+ expect(context.pages()).toHaveLength(1);
+ await page.keyboard.press("Enter");
+ await expect(media.locator('input[data-rich-field="media-embed-url"]')).toBeVisible();
+ await page.keyboard.press("Escape");
+ await page.evaluate(()=>{const t=window.t;t.editor.setReadOnly(true);t.editor.surface.focus();});
+ await expect(embed).toHaveAttribute("data-node-selected","");
+ await page.keyboard.press("Tab");
+ await expect(link).toBeFocused();
+ const [destination]=await Promise.all([page.waitForEvent("popup"),page.keyboard.press("Enter")]);
+ await expect(destination).toHaveURL(url);
+ await destination.close();
+ await page.evaluate(()=>window.t.editor.setReadOnly(false));
+ await expect(link).toHaveAttribute("tabindex","-1");
+ expect(await page.evaluate(()=>window.t.core.documentJson())).toBe(original);
+ expect(await page.evaluate(()=>window.t.errors)).toEqual([]);
+});
+
 test("the HTML snippet control stores only the sanitized subset and renders it inert",async({page})=>{
  await page.evaluate(()=>{const t=window.t;t.core=t.open(t.profile);t.editor=t.mount(t.core,{embeds:{html:true}});t.editor.execute(t.select("lead",4));window.fired=0;});
  await page.locator('[data-rich-control="html-embed"] summary').click();
