@@ -52,7 +52,7 @@ const focusedStageIds = {
  ],
  "portable-relay-recovery": [
   "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build",
-  "functional-native-fixtures","portable-relay-relocation","portable-relay-legacy-handover",
+  "functional-native-fixtures","portable-relay-relocation","portable-relay-legacy-handover","portable-relay-cold-start",
  ],
  "relay-tenant-staging": ["relay-tenant-staging"],
  "dependency-inventories": ["relay-native-dependency-notices","paired-local-runtime","paired-shared-runtime"],
@@ -837,6 +837,9 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   withSharedRuntime(stage("portable-relay-legacy-handover",node,[
    "scripts/check-writable-relay-segment.mjs",executable("relay_segment_functional"),"--participant-carried-alternate",
   ],{BREDITOR_NPM:npm},[{path:"target/qualified-carried-participant-alternate.json",fresh:true,retain:true}])),
+  ...(profile==="portable-relay-recovery"?[withSharedRuntime(stage("portable-relay-cold-start",node,[
+   "scripts/check-writable-relay-segment.mjs",executable("relay_segment_functional"),"--measure-portable-cold-start",
+  ],{BREDITOR_EXPECT_DISCUSSION_TRANSCRIPT:"native",BREDITOR_NPM:npm},[{path:"target/qualified-portable-cold-start.json",fresh:true,retain:true}]))]:[]),
   script("installed-everyday-mixed-workflows","check-editor-mixed-workflows.mjs",["--reuse-installed",executable("transport_v2_functional")],[{path:"target/editor-mixed-workflows.json",fresh:true,retain:true}]),
   script("installed-text-review-and-readers","check-suggestion-text-rebase-installed.mjs",[executable("suggestions_functional"),executable("suggestion_revisions_functional")]),
   script("installed-formatting-review-and-readers","check-suggestion-format-rebase-installed.mjs",[executable("suggestions_functional"),executable("suggestion_revisions_functional")]),
@@ -912,7 +915,7 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
  if(selectedIds){
   const selected=checks.filter(check=>selectedIds.includes(check.id));
   if(selected.length!==selectedIds.length||selected.some((check,index)=>check.id!==selectedIds[index])){
-   throw Error("Focused stage selection diverged from the full candidate plan");
+   throw Error("Focused stage selection diverged from the candidate plan");
   }
   return Object.freeze({profile,qualification:"candidate-checks-not-release-approval",v1Ready:false,
    deferred:Object.freeze(["full-candidate-qualification"]),checks:Object.freeze(selected)});

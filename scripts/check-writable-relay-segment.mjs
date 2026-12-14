@@ -1325,7 +1325,7 @@ const competing = carryForward || reviewRecovered || option === '--participant-a
 assert.ok(process.argv.length === 3 || process.argv.length === 4 &&
   ['--independent-delivery', '--participant-archive', '--participant-terminal-receipts', '--participant-opaque',
     '--participant-accepted-branch', '--participant-carried-alternate', '--participant-multiple-alternates', '--participant-reviewed-text', '--participant-multiple-reviewed', '--participant-multiple-rich-review', '--participant-cold-review-reader', '--participant-recovered-comment', '--participant-recovered-comment-intent', '--participant-recovered-discussion', '--participant-relay-discussion', '--participant-portable-seal', '--measure-portable-cold-start', '--observe-portable-cold-start'].includes(option));
-if (observeColdStart) assert.equal(process.platform, 'darwin', 'Native cold-start memory measurement requires macOS');
+if (observeColdStart) assert.ok(['darwin', 'linux'].includes(process.platform), 'Native cold-start metrics require macOS or Linux');
 const measuredHost = observeColdStart ? coldStartHost() : undefined;
 if (qualifyColdStart) assertColdStartReferenceHost(measuredHost);
 const measuredRelaySha256 = observeColdStart ? sha(readFileSync(executable)) : undefined;

@@ -22,6 +22,7 @@ import {
 } from "./fixtures/native-runtime/shared-runtime-receipt.mjs";
 import {nativeSuggestionBuildReport} from "./candidate-release/native-suggestion-build-evidence.mjs";
 import {selectedDeliveryHostConsumers,selectedDeliveryHostReceipt,selectedDeliveryHostStage} from "./candidate-release/metadata-reconciliation-hosts.mjs";
+import {assertColdStartReferenceHost,evaluateColdStartBudget} from "./fixtures/relay-segment-cold-start-memory.mjs";
 
 function requireRetainedBytes(directory,path,record) {
  const retained=fileEvidence(directory,path);
@@ -39,6 +40,29 @@ function verifyRuntimeProducer(directory,stage,source){
  assert.equal(report.version,1);
  assert.deepEqual(report.source,source,"Paired shared-runtime receipt belongs to another candidate");
  return receipt.sha256;
+}
+
+function verifyPortableColdStart(directory,stage,preceding,source,hostedEnvironment){
+ const artifact=stage.artifacts[0];
+ const bytes=readFileSync(resolve(directory,artifact.retainedPath));
+ assert.equal(createHash("sha256").update(bytes).digest("hex"),artifact.sha256,"Cold-start report changed during coverage review");
+ const report=JSON.parse(bytes);
+ assert.equal(report.format,"breditor/writable-relay-segment-qualification");
+ assert.equal(report.formatVersion,1);
+ assert.deepEqual(report.source,source,"Cold-start report belongs to another candidate");
+ const fixture=preceding.find(check=>check.id==="functional-native-fixtures")?.artifacts.find(entry=>/\/relay_segment_functional(?:\.exe)?$/u.test(entry.path));
+ const runtime=preceding.find(check=>check.id==="paired-shared-runtime")?.artifacts.find(entry=>entry.path==="packages/breditor-collaboration/dist/runtime/breditor_shared_bg.wasm");
+ assert.ok(fixture&&runtime,"Missing native fixture or shared runtime for cold-start evidence");
+ assert.equal(report.relaySha256,fixture.sha256,"Cold-start executable differs from the candidate release fixture");
+ assertColdStartReferenceHost(report.coldStartHost);
+ if(hostedEnvironment)assert.deepEqual([report.coldStartHost.platform,report.coldStartHost.arch],
+  [hostedEnvironment.platform,hostedEnvironment.arch],"Cold-start reference host differs from the runner receipt");
+ const budget=evaluateColdStartBudget(report.reports);
+ assert.ok(budget.passed,`Cold-start budget failed: ${budget.failures.join("; ")}`);
+ assert.deepEqual(report.coldStartBudget,budget,"Cold-start budget result differs from the raw observations");
+ for(const mode of ["source","installed"]){
+  assert.equal(report.reports[mode].runtimeSha256,runtime.sha256,`${mode} cold-start runtime differs from the paired build`);
+ }
 }
 
 export function candidateCoverage(root,manifests,{requireHosted=false}={}) {
@@ -92,6 +116,9 @@ export function candidateCoverage(root,manifests,{requireHosted=false}={}) {
    if(check.id==="installed-application-network-matrix")verifyApplicationNetworkStage(directory,stage,receipt.stages.slice(0,index));
    if(check.id===installedInputStage)verifyInstalledInputStage(directory,stage,receipt.stages.slice(0,index),source);
    if(check.id===installedGenerationStage)verifyInstalledGenerationStage(directory,stage,source);
+   if(check.id==="portable-relay-cold-start"){
+    verifyPortableColdStart(directory,stage,receipt.stages.slice(0,index),source,requireHosted?receipt.environment:undefined);
+   }
    if(check.id==="paired-shared-runtime")sharedRuntimeSha256=verifyRuntimeProducer(directory,stage,source);
    const {sharedRuntime,nativeFixture}=candidateStageReceipts(check);
    if(sharedRuntime){

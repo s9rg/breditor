@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {assertColdStartReferenceHost, evaluateColdStartBudget} from './fixtures/relay-segment-cold-start-memory.mjs';
+import {assertColdStartReferenceHost, coldStartMaximumResidentBytes, evaluateColdStartBudget} from './fixtures/relay-segment-cold-start-memory.mjs';
 import {spawnSync} from "node:child_process";
 import {createHash} from "node:crypto";
 import {copyFileSync,mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,truncateSync,utimesSync,writeFileSync} from "node:fs";
@@ -831,10 +831,27 @@ const sample = overrides => ({walFiles: 129, listeningMs: 250, exactWalReplay: t
   exactHistoriesAndReceipts: true, replayedWithoutSubmissions: true, ...overrides});
 const reports = (source, installed) => ({source: {coldStartMemory: source}, installed: {coldStartMemory: installed}});
 
-test('the V1 reference check requires native macOS on Apple M1 Pro', () => {
+test('the V1 cold-start reference check accepts the named macOS and hosted Linux environments', () => {
   assert.doesNotThrow(() => assertColdStartReferenceHost(referenceHost));
-  for (const override of [{arch: 'x64'}, {cpu: 'Apple M1 Max'}, {cpu: undefined}, {platform: 'linux'}]) {
-    assert.throws(() => assertColdStartReferenceHost({...referenceHost, ...override}), /requires native macOS on Apple M1 Pro/);
+  const linux = {platform: 'linux', arch: 'x64', cpu: 'AMD EPYC 7763 64-Core Processor', logicalCpus: 4,
+    githubActions: true, runnerEnvironment: 'github-hosted'};
+  assert.doesNotThrow(() => assertColdStartReferenceHost(linux));
+  assert.doesNotThrow(() => assertColdStartReferenceHost({...linux, cpu: 'Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz'}));
+  for (const [host, overrides] of [[referenceHost, [{arch: 'x64'}, {cpu: 'Apple M1 Max'}, {platform: 'linux'}]],
+    [linux, [{arch: 'arm64'}, {logicalCpus: 2}, {logicalCpus: 8}, {cpu: 'AMD Ryzen'}, {cpu: undefined},
+      {githubActions: false}, {runnerEnvironment: 'self-hosted'}]]]) {
+    for (const override of overrides) {
+      assert.throws(() => assertColdStartReferenceHost({...host, ...override}), /requires Apple M1 Pro macOS or a four-vCPU/);
+    }
+  }
+});
+
+test('the native cold-start meter normalizes GNU time KiB and macOS bytes', () => {
+  assert.equal(coldStartMaximumResidentBytes('linux', 'relay log\nbreditor-maximum-resident-kib=17280\n'), 17_694_720);
+  assert.equal(coldStartMaximumResidentBytes('darwin', '0.05 real\n 17694720  maximum resident set size\n'), 17_694_720);
+  for (const output of ['', 'breditor-maximum-resident-kib=0', 'breditor-maximum-resident-kib=8796093022208',
+    'breditor-maximum-resident-kib=1\nbreditor-maximum-resident-kib=2', ' 17694720  maximum resident set size']) {
+    assert.throws(() => coldStartMaximumResidentBytes('linux', output), /Missing or invalid native peak RSS/);
   }
 });
 
