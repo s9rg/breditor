@@ -12,10 +12,13 @@ export const fixtureSources = [
   "experiments/relay/tests/support/server_recovery_publication.rs",
   "experiments/relay/tests/support/server_recovery_rehearsal.rs",
 ];
-export const buildArgs = [
-  `+${rustToolchain}`, "test", "--manifest-path", relayManifest, "--locked", "--offline", "--release",
-  "--target", rustTarget, "--features", "server", "--test", testTarget, "--no-run", "--quiet", "--message-format=json",
-];
+export function buildArgsFor(target) {
+  return [
+    `+${rustToolchain}`, "test", "--manifest-path", relayManifest, "--locked", "--offline", "--release",
+    "--target", target, "--features", "server", "--test", testTarget, "--no-run", "--quiet", "--message-format=json",
+  ];
+}
+export const buildArgs = buildArgsFor(rustTarget);
 export const fixtureArgs = [testName, "--ignored", "--exact", "--nocapture"];
 
 export function hostedContext(env) {
