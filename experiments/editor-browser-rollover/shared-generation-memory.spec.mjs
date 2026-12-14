@@ -55,13 +55,18 @@ test("measure installed shared editor memory across repeated native journal gene
  });
  let result;
  try{
+  const fixture=new URL("/shared-generation-rollover.html?memorySoak=1",testInfo.project.use.baseURL);
   const [response]=await Promise.all([
-   page.waitForResponse(value=>value.ok()&&/\/breditor_shared_bg-[^/]+\.wasm$/.test(new URL(value.url()).pathname),{timeout:30_000}),
-   page.goto("/shared-generation-rollover.html?memorySoak=1").then(navigation=>{
+   page.waitForResponse(value=>{
+    const url=new URL(value.url());
+    return value.ok()&&url.origin===fixture.origin&&/^\/assets\/breditor_shared_bg-[^/]+\.wasm$/u.test(url.pathname);
+   },{timeout:30_000}),
+   page.goto(fixture.href).then(navigation=>{
     expect(navigation?.ok(),"Installed rollover fixture must be available").toBe(true);
    }),
   ]);
-  expect(hash(await response.body())).toBe(sharedWasm);
+  // The loopback server derives this ETag from the response bytes, without the inspector body cache.
+  expect(response.headers().etag,"Installed rollover fixture must serve the packed shared Wasm").toBe(`"sha256-${sharedWasm}"`);
   const terminal=page.locator("#result");
   await expect(terminal).toContainText('"passed"',{timeout:testInfo.timeout-30_000});
   result=JSON.parse(await terminal.textContent());

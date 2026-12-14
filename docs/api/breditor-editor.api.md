@@ -260,6 +260,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - SourceEditorAidsOptions (= RichSourceEditorAidsOptions)
 - SourceViewControlOptions (= RichSourceViewControlOptions)
 - StandardSlashItemId (= RichStandardSlashItemId)
+- StarterTemplate (= RichStarterTemplate)
 - StaticAssetBinding
 - StaticDocumentError
 - StaticImageState
@@ -1434,6 +1435,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - SharedWriterReceiptRetention
 - SharedWriterReceiptV2
 - StandardSlashItemId (= RichStandardSlashItemId)
+- StarterTemplate (= RichStarterTemplate)
 - UiControlStrings (= RichUiControlStrings)
 - UiDirection (= RichUiDirection)
 - UiFieldStrings (= RichUiFieldStrings)
@@ -8728,6 +8730,16 @@ interface RichSpecialCharacterOptions {
 type RichStandardSlashItemId = "paragraph" | "heading-1" | "heading-2" | "heading-3" | "bullet-list" | "numbered-list" | "task-list" | "blockquote" | "code-block" | "horizontal-rule" | "table" | "details" | "page-break" | "image-url" | "footnote";
 ```
 
+### RichStarterTemplate
+
+```ts
+interface RichStarterTemplate {
+    readonly id: string;
+    readonly label: string;
+    readonly clipboardJson: string;
+}
+```
+
 ### RichTableColumnResize
 
 ```ts
@@ -11785,6 +11797,7 @@ interface SharedDomOptions<P extends SharedSelectionPolicy = "original"> extends
     onError?: (error: unknown) => void;
     onPasteLoss?: (report: RichClipboardTextProjection) => void;
     clipboardInterchange?: RichClipboardInterchange;
+    starterTemplates?: readonly RichStarterTemplate[];
     onInterchange?: (report: RichClipboardInterchangeReport) => void;
     markdownPaste?: RichMarkdownPasteOption;
     markdownPasteNotice?: boolean;
@@ -26206,6 +26219,7 @@ interface RichEditorOptions<P extends RichSelectionPolicy = "original"> extends 
     onError?: (error: unknown) => void;
     onPasteLoss?: (report: RichClipboardTextProjection) => void;
     clipboardInterchange?: RichClipboardInterchange;
+    starterTemplates?: readonly RichStarterTemplate[];
     onInterchange?: (report: RichClipboardInterchangeReport) => void;
     markdownPaste?: RichMarkdownPasteOption;
     markdownPasteNotice?: boolean;

@@ -702,6 +702,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "merge-field":{label:"حقل دمج",fields:{name:{label:"الاسم"},label:{label:"التسمية"},fallback:{label:"قيمة مفقودة",options:{report:"الإبلاغ عن القيمة المفقودة",default:"استخدام النص الافتراضي"}},default:{label:"النص الافتراضي"}}},
  "template-slot":{label:"موضع في القالب",fields:{name:{label:"الاسم"},label:{label:"التسمية"},required:{label:"المحتوى",options:{optional:"اختياري",required:"مطلوب"}}}},
  "remove-template-slot":{label:"إزالة موضع القالب"},
+ "insert-template":{label:"إدراج قالب",fields:{template:{label:"القالب"}}},
  "html-comment":{label:"تعليق HTML",fields:{text:{label:"التعليق"}}},
  "edit-html-comment":{label:"تعديل تعليق HTML",fields:{text:{label:"التعليق"}}},
  "media-embed":{label:"تضمين وسائط",fields:{url:{label:"الرابط"},title:{label:"العنوان"}}},

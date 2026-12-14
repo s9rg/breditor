@@ -188,12 +188,13 @@ Per-room WebSockets and assets keep their original protocol under
 **Create** body: `{ "room", "languageVersion": 1|2|3|4|5|6, "standard": bool,
 "configuration": <shared-rich-profile>, "document": <Document V2>,
 "serviceAccess": bool, "writerTransport"?: "atomic-v2" }`. It calls the same explicit `Room::create*`
-constructors as `init`/`init-v2`/`init-v3`/`init-v4`/`init-v5` (no grammar inference, no
+constructors as `init`/`init-v2`/`init-v3`/`init-v4`/`init-v5`/`init-v6` (no grammar inference, no
 overwrite). `serviceAccess: true` records an ordinary owner-authored durable
 grant of Editor to the service principal; nothing is granted implicitly.
 `writerTransport: "atomic-v2"` creates an explicit writer-transport V2 room
-(`Room::create_atomic_transport_v2` with the matching language profile), which
-the suggestion lane and tracked changes require; any other value is refused.
+using `Room::create_atomic_transport_v2` with the matching language profile,
+including V6 whiteboards. The suggestion lane and tracked changes require
+transport V2. The server rejects other values.
 
 **Snapshot**: `{ "format": "breditor/relay-document-snapshot", "formatVersion": 1,
 "room", "documentId", "revision", "writerTransportVersion", "document" }`.

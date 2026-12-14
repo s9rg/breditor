@@ -910,6 +910,7 @@ fn create_room(path: &FsPath, request: &CreateRequest, owner: &str) -> Result<Ro
                 (3, _) => Profile::LayoutV3 { standard_inline_v1 },
                 (4, _) => Profile::LanguageV4 { standard_inline_v1 },
                 (5, _) => Profile::LanguageV5 { standard_inline_v1 },
+                (6, _) => Profile::LanguageV6 { standard_inline_v1 },
                 _ => return Err(Error::Contract("rich language version")),
             };
             return Room::create_atomic_transport_v2(path, c, d, owner, profile);

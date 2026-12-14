@@ -701,6 +701,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "merge-field":{label:"Поле злиття",fields:{name:{label:"Назва"},label:{label:"Мітка"},fallback:{label:"Відсутнє значення",options:{report:"Повідомити про відсутнє значення",default:"Використати типовий текст"}},default:{label:"Типовий текст"}}},
  "template-slot":{label:"Область шаблону",fields:{name:{label:"Назва"},label:{label:"Мітка"},required:{label:"Вміст",options:{optional:"Необов’язковий",required:"Обов’язковий"}}}},
  "remove-template-slot":{label:"Видалити область шаблону"},
+ "insert-template":{label:"Вставити шаблон",fields:{template:{label:"Шаблон"}}},
  "html-comment":{label:"HTML-коментар",fields:{text:{label:"Коментар"}}},
  "edit-html-comment":{label:"Редагувати HTML-коментар",fields:{text:{label:"Коментар"}}},
  "media-embed":{label:"Вбудувати медіа",fields:{url:{label:"Адреса"},title:{label:"Назва"}}},

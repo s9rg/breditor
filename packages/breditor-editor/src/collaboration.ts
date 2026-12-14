@@ -23,3 +23,4 @@ export {mountRichCodeHighlighting as mountCodeHighlighting,type RichCodeHighligh
 // Opt-in emoji input over shared sessions (docs/EMOJI.md); `createSharedEmojiToolbar` comes from @breditor/collaboration.
 export {mountEmojiSuggestions,mountEmojiShortcodes} from "./shared_emoji.js";
 export {createRichEmojiCatalog as createEmojiCatalog,type RichEmojiCatalog as EmojiCatalog,type RichEmojiDataset as EmojiDataset,type RichEmojiRecentStore as EmojiRecentStore,type RichEmojiSkinTone as EmojiSkinTone,type RichEmojiPickerOptions as EmojiPickerOptions,type RichEmojiShortcodes as EmojiShortcodes} from "@breditor/experimental-rich-content";
+export type {RichStarterTemplate as StarterTemplate} from "@breditor/experimental-rich-content";

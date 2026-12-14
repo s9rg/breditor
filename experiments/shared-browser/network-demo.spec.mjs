@@ -228,6 +228,7 @@ test("the first-party pilot opens independent participants and verifies an offli
  await expect(page.getByRole("button",{name:"Open editor"})).toBeDisabled();
  await page.unroute(runtimePath,unavailableRuntime);
  await page.reload();
+ await expect(page.locator("#network-state")).toHaveText("Enter your participant code to open the shared document.");
  const publicConfig=await page.evaluate(async()=>({
   pilot:await (await fetch("/pilot-bootstrap.json")).json(),
   developerStatus:(await fetch("/relay-bootstrap.json")).status,
