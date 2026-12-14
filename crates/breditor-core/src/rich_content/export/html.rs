@@ -36,12 +36,7 @@ pub(crate) fn export_root(
     writer.equations = options.equation_numbers.then_some(0);
     writer.contents = contents_headings(nodes);
     writer.rich_notes = super::notes::RichNotes::of(nodes);
-    writer.reference_headings = Some(xref::headings(
-        nodes,
-        writer.rich_notes.as_ref(),
-        writer.bookmarks,
-        writer.contents.is_some(),
-    ));
+    writer.project_heading_references(nodes);
     let result = writer.blocks(nodes, 0).and_then(|blocks| {
         let sections = writer.rich_note_sections(nodes, 0)?;
         Ok(blocks + &sections + &writer.notes_section())
@@ -159,6 +154,23 @@ impl<'a> HtmlWriter<'a> {
             equations: None,
         }
     }
+    pub(super) fn project_heading_references(&mut self, nodes: &[Node]) {
+        self.reference_headings = Some(xref::headings(
+            nodes,
+            self.rich_notes.as_ref(),
+            self.bookmarks,
+            self.contents.is_some(),
+            self.markdown_block,
+        ));
+    }
+
+    pub(super) fn is_heading_reference_target(&self, node: &Element) -> bool {
+        node.is("breditor/heading")
+            && node.property("block-id").and_then(Value::as_str).is_some_and(|id| {
+                self.reference_headings.as_ref().is_some_and(|map| map.contains_key(id))
+            })
+    }
+
     fn visit(&mut self) -> Outcome<()> {
         self.visited += 1;
         if self.visited > limits::OUTPUT_NODES {
@@ -470,12 +482,16 @@ impl<'a> HtmlWriter<'a> {
                     let anchor = a(&heading.anchor)?;
                     let pieces = xref::linked_pieces(&field, heading, pieces, &mut self.budget);
                     let text = self.atoms(&pieces)?;
-                    let _ = write!(
-                        out,
-                        "<a href=\"#{anchor}\" data-xref=\"heading:{}\" data-xref-display=\"{}\">{text}</a>",
-                        a(&field.block)?,
-                        field.display
-                    );
+                    if self.markdown_block {
+                        let _ = write!(out, "<a href=\"#{anchor}\">{text}</a>");
+                    } else {
+                        let _ = write!(
+                            out,
+                            "<a href=\"#{anchor}\" data-xref=\"heading:{}\" data-xref-display=\"{}\">{text}</a>",
+                            a(&field.block)?,
+                            field.display
+                        );
+                    }
                 }
             }
         }
@@ -804,11 +820,10 @@ impl<'a> HtmlWriter<'a> {
                     if let Some(heading) =
                         self.reference_headings.as_ref().and_then(|map| map.get(id))
                     {
-                        anchor = format!(
-                            " id=\"{}\" data-breditor-xref-heading=\"{}\"",
-                            a(&heading.anchor)?,
-                            a(id)?
-                        );
+                        anchor = format!(" id=\"{}\"", a(&heading.anchor)?);
+                        if !self.markdown_block {
+                            let _ = write!(anchor, " data-breditor-xref-heading=\"{}\"", a(id)?);
+                        }
                     } else if anchor.is_empty() && self.contents.is_some() {
                         anchor = format!(" id=\"toc-{}\"", a(id)?);
                     }

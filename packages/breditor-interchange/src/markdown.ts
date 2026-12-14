@@ -18,6 +18,7 @@ import {footnoteFormat,footnoteOf,type Footnote} from "./footnote.js";
 import {withoutTemplates} from "./templates.js";
 import {noteReferenceFormat,notesKind,referenceAt,RichNotes,sameReference,storedNotes} from "./notes.js";
 import {hasTablePresentation} from "./table_presentation.js";
+import {projectHeadingReferences,type HeadingReferenceProjection} from "./heading_cross_references.js";
 import {GithubSlugger,markdownContentsLabel,markdownContentsLimits,type ResolvedMarkdownContents} from "./markdown_contents.js";
 // Inline tokens a GFM autolink literal may start right after (`*`, `_`, `~` openers) or end right before.
 const literalStarts:ReadonlySet<string>=new Set(["softbreak","hardbreak","em_open","strong_open","s_open"]);
@@ -395,12 +396,12 @@ export function recordFallbackHeadings(node:Element,htmlSource:string,headings:G
 }
 /**
  * Opt-in contents section: a title paragraph and a nested list of links to the ids GitHub generates
- * for every heading of the output, Markdown or raw HTML, de-duplicated in output order. A V4 bookmarked
- * HTML heading keeps its own `id="bm-<name>"` (and still takes its text slug), so its entry links the
- * bookmark. A heading whose id cannot be predicted or is empty is listed as plain text
+ * for every heading of the output, Markdown or raw HTML, de-duplicated in output order. Raw HTML
+ * destinations emitted for a bookmark or cross-reference take precedence over their text slugs.
+ * A heading whose id cannot be predicted or is empty is listed as plain text
  * (`markdown-feature`). Empty when no heading is in range.
  */
-function contentsSection(nodes:readonly Node[],headings:GithubHeadings,options:ResolvedMarkdownContents,bookmarks:boolean,b:Budget):string {
+function contentsSection(nodes:readonly Node[],headings:GithubHeadings,options:ResolvedMarkdownContents,bookmarks:boolean,b:Budget,references:HeadingReferenceProjection|undefined):string {
   // Every heading takes part in de-duplication, listed or not.
   const slugger=new GithubSlugger(),slugs=new Map<Element,string>();
   for(const [heading,{text}] of headings)if(text!==undefined)slugs.set(heading,slugger.slug(text));
@@ -412,9 +413,10 @@ function contentsSection(nodes:readonly Node[],headings:GithubHeadings,options:R
       // A deeper heading nests one step under the nearest shallower listed one, however deep it is.
       while(open.length&&open.at(-1)!>=headingLevel)open.pop();
       const label=escape(markdownContentsLabel(n.children.map(c=>c.kind==="text"?c.text:"")).replace(/[\t\n\r]/g," "));
-      const slug=slugs.get(n),name=property(n,"bookmark");
-      // An empty id (an emoji-only heading) cannot be linked portably.
-      const target=headings.get(n)?.html&&bookmarks&&isBookmarkName(name)?`#${bookmarkIdPrefix}${name}`:slug?`#${slug}`:undefined;
+      const slug=slugs.get(n),name=property(n,"bookmark"),block=property(n,"block-id");
+      const explicit=headings.get(n)?.html&&typeof block==="string"?references?.destination(block):undefined;
+      // An empty id (an emoji-only heading) cannot be linked portably without an explicit destination.
+      const target=explicit?`#${explicit}`:headings.get(n)?.html&&bookmarks&&isBookmarkName(name)?`#${bookmarkIdPrefix}${name}`:slug?`#${slug}`:undefined;
       if(!target)b.loss("markdown-feature");
       lines.push(`${"  ".repeat(open.length)}* ${target?`[${label}](${target})`:label}`);
       open.push(headingLevel);
@@ -424,9 +426,9 @@ function contentsSection(nodes:readonly Node[],headings:GithubHeadings,options:R
   for(const n of nodes)visit(n,0);
   return lines.length?`${escape(options.title)}\n\n${lines.join("\n")}`:"";
 }
-export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOptions,bookmarks=false,contents?:ResolvedMarkdownContents):string {
+export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOptions,bookmarks=false,contents?:ResolvedMarkdownContents,crossReferences=false):string {
   const previous=exportLinkPolicy;exportLinkPolicy=linkPolicyOf(options);
-  try{return exportMarkdownWith(nodes,b,options,bookmarks,contents);}finally{exportLinkPolicy=previous;}
+  try{return exportMarkdownWith(nodes,b,options,bookmarks,contents,crossReferences);}finally{exportLinkPolicy=previous;}
 }
 /** Whether every referenced rich footnote's body is one paragraph GFM can hold (Rust `gfm_footnotes`). */
 function gfmFootnotes(root:readonly Node[],notes:RichNotes|undefined):boolean {
@@ -438,7 +440,7 @@ function gfmFootnotes(root:readonly Node[],notes:RichNotes|undefined):boolean {
     try{return inlineRoundTrips(p.children,inlineMarkdown(p.children,new Budget()));}catch{return false;}
   });
 }
-function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,bookmarks:boolean,contents?:ResolvedMarkdownContents):string {
+function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,bookmarks:boolean,contents:ResolvedMarkdownContents|undefined,crossReferences:boolean):string {
   // V6 slice 19: Markdown has no fields or slots: each field keeps its label as text and each slot its content.
   nodes=withoutTemplates(nodes,()=>b.loss("markdown-feature"));
   // The dialect has no equation numbers: with `equationNumbers` each block equation, fenced or in an HTML
@@ -452,6 +454,8 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
   // V6 slice 18: rich notes. Footnotes are GFM `[^note-N]` when every referenced footnote body is one simple
   // paragraph; otherwise (and always for endnotes and dangling references) the HTML marker (`markdown-feature`).
   const richNotes=html.richNotes=RichNotes.of(nodes),gfmNotes=gfmFootnotes(nodes,richNotes),githubRich=new Map<string,number>();
+  if(richNotes)richNotes.skipFootnotes=gfmNotes;
+  const references=html.headingReferences=crossReferences?projectHeadingReferences(nodes,b,bookmarks,false,richNotes,true):undefined;
   const richMarker=(id:string):string=>{
     const number=richNotes?.number(id);
     if(number?.[0]===1&&gfmNotes){richNotes!.occurrence(id);return `[^note-${number[1]}]`;}
@@ -480,6 +484,8 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
       // V4: bookmarks (a block property) and internal links have no CommonMark syntax: exact HTML.
       // Markdown has no anchor or fragment-link construct: the HTML block keeps both.
       if(bookmarks&&(hasInternalLink(n.children)||hasBookmarkAnchor(n.children)))return fallback();
+      const id=property(n,"block-id");
+      if(n.type==="breditor/heading"&&typeof id==="string"&&references?.destination(id)!==undefined)return fallback();
       if(!n.children.length||!simpleInline(n,n.type==="breditor/paragraph")||!inlineRoundTrips(n.children,inlineMarkdown(n.children,new Budget())))return fallback();
       if(n.type==="breditor/paragraph")return inlineMarkdown(n.children,b,marker,undefined,richMarker);
       let text="";
@@ -568,7 +574,6 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
   const richTail=(content:string):string=>{
     if(!richNotes)return content;
     const ordered=[[...richNotes.ordered[0]],[...richNotes.ordered[1]]] as const,parts=[content];
-    richNotes.skipFootnotes=gfmNotes;
     const sections=html.richNoteSections(nodes,0);
     if(sections){b.loss("markdown-feature",(gfmNotes?0:ordered[0].length)+ordered[1].length);parts.push(htmlBlock(sections));}
     if(gfmNotes&&ordered[0].length){
@@ -581,6 +586,6 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
     }
     return parts.filter(part=>part).join("\n\n");
   };
-  const content=richTail(sequence(nodes,0)),section=contents?contentsSection(nodes,githubHeadings,contents,bookmarks,b):"",body=section&&content?`${section}\n\n${content}`:section||content,notes=html.notes.map((text,i)=>`[^${i+1}]: ${escape(text)}`).join("\n");
+  const content=richTail(sequence(nodes,0)),section=contents?contentsSection(nodes,githubHeadings,contents,bookmarks,b,references):"",body=section&&content?`${section}\n\n${content}`:section||content,notes=html.notes.map((text,i)=>`[^${i+1}]: ${escape(text)}`).join("\n");
   const result=body+(notes?`\n\n${notes}`:"");if(result.includes("\u0000"))fail("unsupported-content");if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
 }
