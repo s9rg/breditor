@@ -8,7 +8,7 @@ import {installedInputBundle,readInstalledInputBundle} from "./installed-input-b
 
 export const installedInputStage="installed-input-latency";
 export const installedInputReport="target/installed-input-performance.json";
-export const installedInputWorkloads=Object.freeze(["paragraphs","tables"]);
+export const installedInputWorkloads=Object.freeze(["paragraphs","tables","table-boundary","document-envelope"]);
 export const inputPlaywrightReport=workload=>`target/installed-input-${workload}-playwright.json`;
 const producerId="installed-editor-pairing";
 const receiptPath="target/editor-installed-consumer.json";
@@ -104,7 +104,7 @@ export function verifyInstalledInputStage(directory,stage,preceding,source){
  assert.match(receipt.localWasmSha256,digest);
  assert.equal(evidence.installed.wasmSha256,receipt.localWasmSha256);
  assert.deepEqual(Object.keys(evidence.versions),candidateInputEngines);
- assert.deepEqual(Object.keys(evidence.workloads),installedInputWorkloads);
+ assert.deepEqual(Object.keys(evidence.workloads),installedInputWorkloads,"Missing or unexpected installed input workloads");
  for(const workload of installedInputWorkloads){
   const {value}=readArtifact(directory,stage,inputPlaywrightReport(workload));
   const measurements=readInputPlaywrightMeasurements(value);

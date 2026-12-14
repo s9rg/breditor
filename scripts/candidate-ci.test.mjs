@@ -439,7 +439,7 @@ test("generation soak retains its Playwright report from the failed candidate st
  }finally{rmSync(root,{recursive:true,force:true});}
 });
 
-test("input performance evidence binds all six measurements to the installed SDK producer",()=>{
+test("input performance evidence binds every workload and engine to the installed SDK producer",()=>{
  const root=mkdtempSync(join(tmpdir(),"breditor-input-evidence-"));
  try{
   const source={commit:"1".repeat(40),dirty:false,sha256:"2".repeat(64)};
@@ -463,18 +463,21 @@ test("input performance evidence binds all six measurements to the installed SDK
   const measurements=Object.fromEntries(installedInputWorkloads.map(workload=>{
    const {format,sizes,samples}=workloads[workload];
    const stats={samples,p50:1,p95:2};
-   const rows=sizes.map(size=>({...workload==="tables"?{rows:size,columns:size,cells:size*size}:{paragraphs:size,topLevelBlocks:size+1},
-    documentBytes:321,documentSha256:"5".repeat(64),openMs:3,
-    metrics:{typing:stats,undoTyping:stats,paste:stats,undoPaste:stats}}));
+   const rows=sizes.map(size=>{
+    const dimensions=typeof size!=="number"?size:workload==="tables"
+     ?{rows:size,columns:size,cells:size*size}:{paragraphs:size,topLevelBlocks:size+1};
+    return {...dimensions,documentBytes:321,documentSha256:"5".repeat(64),openMs:3,
+     metrics:{typing:stats,undoTyping:stats,paste:stats,undoPaste:stats}};
+   });
    return [workload,candidateInputEngines.map(engine=>({format,formatVersion:1,engine,browser:versions[engine],
     pasteBytes:Buffer.byteLength(pasteText),platform:"linux",arch:"x64",pageReadyMs:10,wasmSha256,
     host:{cpu:"Qualification CPU",logicalCpus:4,memoryBytes:16_000_000_000,osRelease:"6.0",osVersion:"Linux"},
     served:assets.map(({path,sha256})=>({path,sha256})),rows}))];
   }));
   const stage={id:installedInputStage,artifacts:[]};
-  const writeReports=(tables=measurements.tables,bundle=replayBundle)=>{
+  const writeReports=(reported=measurements,bundle=replayBundle,claimed=measurements)=>{
    stage.artifacts=installedInputWorkloads.map(workload=>{
-    const tests=(workload==="tables"?tables:measurements.paragraphs).map(record=>({projectName:record.engine,
+    const tests=reported[workload].map(record=>({projectName:record.engine,
      results:[{status:"passed",retry:0,attachments:[{name:"installed-input-latency",contentType:"application/json",body:Buffer.from(JSON.stringify(record)).toString("base64")}]}],
     }));
     return retain(stage.id,inputPlaywrightReport(workload),{stats:{expected:3,skipped:0,unexpected:0,flaky:0},suites:[{specs:[{tests}]}]});
@@ -482,7 +485,7 @@ test("input performance evidence binds all six measurements to the installed SDK
    const replay=retain(stage.id,installedInputBundle,bundle);
    stage.artifacts.push(retain(stage.id,installedInputReport,{format:"breditor/installed-input-performance",formatVersion:1,
     source,installed:{receiptSha256:receipt.sha256,archives,bundleSha256:"8".repeat(64),wasmSha256},
-    versions,workloads:measurements,replayBundleSha256:replay.sha256}),replay);
+    versions,workloads:claimed,replayBundleSha256:replay.sha256}),replay);
   };
   writeReports();
   const verified=verifyInstalledInputStage(root,stage,preceding,source);
@@ -490,19 +493,30 @@ test("input performance evidence binds all six measurements to the installed SDK
    [["index.html","<!doctype html>"],["assets/editor.js","export {};"],["assets/editor.wasm","fixture Wasm bytes"]]);
   assert.throws(()=>verifyInstalledInputStage(root,stage,[],source),/Missing installed SDK producer/u);
   assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,{...source,commit:"9".repeat(40)}));
-  writeReports(measurements.tables.slice(0,2));
+  writeReports({...measurements,tables:measurements.tables.slice(0,2)});
   assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,source));
-  writeReports(measurements.tables.map(record=>({...record,pageReadyMs:12})));
+  writeReports({...measurements,tables:measurements.tables.map(record=>({...record,pageReadyMs:12}))});
   assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,source),/differ from the Playwright run/u);
+  for(const workload of ["table-boundary","document-envelope"]){
+   writeReports();
+   const path=inputPlaywrightReport(workload);
+   stage.artifacts=stage.artifacts.filter(artifact=>artifact.path!==path);
+   assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,source),
+    error=>error.message.startsWith(`Missing retained installed input evidence for ${path}`));
+   const forged=structuredClone(measurements);
+   forged[workload][0].wasmSha256="9".repeat(64);
+   writeReports(forged,replayBundle,forged);
+   assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,source),/chromium loaded different local Wasm bytes/u);
+  }
   const changedWasm={...wasm,payload:Buffer.from("changed Wasm bytes").toString("base64")};
-  writeReports(measurements.tables,{...replayBundle,assets:assets.map(asset=>asset===wasm?changedWasm:asset)});
+  writeReports(measurements,{...replayBundle,assets:assets.map(asset=>asset===wasm?changedWasm:asset)});
   assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,source),/Retained input resource bytes differ/u);
-  writeReports(measurements.tables,{...replayBundle,assets:assets.filter(asset=>asset!==wasm)});
+  writeReports(measurements,{...replayBundle,assets:assets.filter(asset=>asset!==wasm)});
   assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,source),/differs from the browser resource inventory/u);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
 
-test("installed input failures retain both Playwright workload reports",()=>{
+test("installed input failures retain every Playwright workload report",()=>{
  const root=mkdtempSync(join(tmpdir(),"breditor-input-failure-"));
  try{
   seedBrowserFailure(root,"installed-input-performance",installedInputStage);
@@ -514,9 +528,9 @@ test("installed input failures retain both Playwright workload reports",()=>{
  }finally{rmSync(root,{recursive:true,force:true});}
 });
 
-test("opt-in input measurements verify exact fixtures without changing hosted coverage",()=>{
+test("installed input measurements verify the exact table and document limits",()=>{
  const wasmSha256="a".repeat(64);
- assert.deepEqual(installedInputWorkloads,["paragraphs","tables"]);
+ assert.deepEqual(installedInputWorkloads,["paragraphs","tables","table-boundary","document-envelope"]);
  assert.deepEqual(workloads.tables.sizes,[8,16,32,49]);
  for(const {workload,samples,fixture,rejections} of [
   {workload:"table-boundary",samples:12,fixture:{rows:54,columns:45,cells:2430,propertyValues:10_000},
