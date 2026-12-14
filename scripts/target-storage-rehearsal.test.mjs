@@ -8,7 +8,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { fixtureArgs, testName } from "./candidate-release/storage-filesystem-rehearsal.mjs";
-import { checkTargetStorageRehearsal, verifyTargetStorageRehearsal } from "./check-target-storage-rehearsal.mjs";
+import {
+  checkTargetStorageRehearsal, prepareTargetStorageRehearsal, verifyTargetStorageRehearsal,
+} from "./check-target-storage-rehearsal.mjs";
 
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
@@ -93,6 +95,28 @@ test("refuses changed candidate, service account, scratch device and installed r
     await assert.rejects(checkTargetStorageRehearsal(f.root, f.settings, f.evidence), error);
   }
   assert.deepEqual(readdirSync(f.evidence), []);
+});
+
+test("preparation refuses a replaced relay, overlapping scratch roots and an existing selection before building", {
+  skip: process.geteuid?.() === 0,
+}, async t => {
+  const f = fixture(t);
+  const { scratch, relay } = f.expected;
+  const output = join(f.evidence, "new-selection.json");
+  await assert.rejects(
+    prepareTargetStorageRehearsal(f.root, scratch.data.path, scratch.backup.path, relay.path, "f".repeat(64), output),
+    /relay executable differs/,
+  );
+  await assert.rejects(
+    prepareTargetStorageRehearsal(f.root, scratch.data.path, scratch.data.path, relay.path, relay.sha256, output),
+    /different scratch directories/,
+  );
+  await assert.rejects(
+    prepareTargetStorageRehearsal(f.root, scratch.data.path, scratch.backup.path, relay.path, relay.sha256, f.settings),
+    /new target expectations file/,
+  );
+  assert.deepEqual(readdirSync(f.evidence), []);
+  assert.deepEqual(readdirSync(f.root).sort(), [".git", "fixture-source"]);
 });
 
 test("retains the fixture log without a passing receipt when a scratch parent changes during the run", async t => {

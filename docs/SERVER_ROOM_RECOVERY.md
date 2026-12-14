@@ -232,9 +232,20 @@ workflow. Use the target mount layout for release evidence.
 
 ### Bind the scratch receipt to the selected environment
 
-The optional local driver runs the same ignored test from a clean candidate
-checkout as the intended service account. Give it the independently retained
-settings and an existing private parent for evidence.
+The local driver runs the same ignored test from a clean candidate checkout
+as the intended service account. To prepare its inputs, pass the two scratch
+directories, the installed relay and its independently retained SHA-256. The
+command builds the locked native fixture offline, verifies the relay digest,
+and saves the candidate, account and filesystem selection in a new private
+file. Retain that file with the release records before running the test.
+
+```sh
+node scripts/check-target-storage-rehearsal.mjs --prepare \
+  /path/to/data-scratch /path/to/backup-scratch /path/to/breditor-collab-relay \
+  "$RELAY_SHA256" "$EXPECTATIONS_JSON"
+```
+
+Give the runner the retained settings and an existing private parent for evidence.
 
 ```sh
 node scripts/check-target-storage-rehearsal.mjs EXPECTATIONS_JSON EVIDENCE_PARENT

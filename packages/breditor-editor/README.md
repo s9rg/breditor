@@ -45,6 +45,61 @@ explicit guarded host mappings and native source re-admission. Their
 [selected-byte contract](../../docs/SELECTED_ASSET_BYTES.md) does not replace the
 whole-store upload-state archive or coordinate a room-wide restore.
 
+## Configured HTTP image uploads
+
+`createHttpAssetUploadAdapter(options)` gives an existing `RichAssetStore` a
+multipart upload route. Set `endpoint` to the absolute HTTPS URL of your image
+service. HTTP is supported on loopback for local development. The endpoint URL
+cannot contain credentials, a query or a fragment. `headers` accepts Fetch
+request headers such as `Authorization`. The adapter supplies the JSON `Accept`
+header and leaves multipart framing to Fetch. Cookies and other ambient
+credentials are omitted by default. Set `credentials` explicitly if your service
+uses them. The browser applies its normal origin and CORS rules. The adapter
+refuses redirects. [Fetch request contract](https://fetch.spec.whatwg.org/#requests)
+
+```ts
+import {createHttpAssetUploadAdapter} from '@breditor/editor';
+
+const uploads = createHttpAssetUploadAdapter({
+  endpoint: 'https://assets.example.com/upload',
+  headers: {Authorization: `Bearer ${token}`},
+  allowRenditionUrl: (url, asset) => approvedPublicImageUrl(url, asset),
+  onProgress: ({asset, phase}) => updateUploadPhase(asset, phase),
+});
+await assets.flush(uploads.upload);
+const file = await assets.get(assetId);
+const receipt = file && uploads.readReceipt(file);
+```
+
+The service receives a `POST` with two multipart form fields. `asset` is the
+original `sha256:…` digest and `file` is the verified PNG, JPEG or WebP. Make the
+operation idempotent by authenticated storage scope and `asset`, including when
+an earlier request succeeded but its response was lost. Return a successful
+`application/json` response with the original `asset`, a stable opaque `binding`
+and optional `renditions`. A binding contains 1–128 ASCII letters, digits or
+`._~-` and starts with a letter or digit. Each rendition has a `url` and an
+integer `width` from 1 through 16384. The response is limited to 16 KiB and the
+stored receipt to 4096 characters. Supply at most 16 distinct widths and URLs.
+Only public HTTPS URLs without URL credentials, query parameters or fragments
+are admitted, and `allowRenditionUrl` must approve every candidate for the exact
+asset digest. The adapter stores the validated binding and rendition list in the
+asset store. Request configuration and remote error text stay out of the receipt.
+
+`sending` means the request is about to start. `validating` means that the service
+returned successful response headers and receipt validation is starting. These
+are phases and carry no byte percentage. Observe the asset store's `uploaded`
+status for completion and `upload_failed` for an unsuccessful request or receipt.
+Cancel with `assets.cancel(assetId)`, and retry with `assets.retry(assetId)` followed
+by another `flush`. Cancellation reaches the request and the queue discards late
+completion from a cancelled attempt.
+
+`readReceipt` checks the stored digest and calls the current delivery policy again.
+Use the binding to resolve the primary image in your application. For static or
+interchange publishing, a validated rendition list can supply the `candidates`
+of the existing `imageRenditions` policy after the host verifies the saved
+image's asset and generation. The publisher still needs its own generation-aware
+URL approval and a valid fallback source.
+
 ## Uploadcare file uploads
 
 `createUploadcareAssetUploader(uploadOnce)` adapts a host Uploadcare transport
@@ -78,6 +133,44 @@ digest before it returns a receipt. If the upload may have succeeded before
 an acknowledgement was lost, reconcile that result before sending the bytes
 again. Direct upload supplies the UUID for each successful file. The host
 owns its project association, asset picker, crop and delivery policy.
+
+## Local raster optimization
+
+Use `resizeRichRaster(original, { originalAsset, widths, limits, signal })` in
+the browser to generate optional displays for an already admitted image. Pass
+the original blob and the SHA-256 asset ID from the saved image binding. The
+adapter opens no connections and changes no document, history or asset records.
+
+```ts
+import {resizeRichRaster} from '@breditor/editor';
+
+const original = await assets.blob(binding.asset);
+if (original) {
+  const {renditions} = await resizeRichRaster(original, {
+    originalAsset: binding.asset,
+    widths: [320, 640],
+    signal,
+  });
+  await publishForGeneration(binding, renditions);
+}
+```
+
+The browser scales the decoded still PNG, JPEG or WebP and encodes PNG. Choose
+up to 16 distinct widths. Each returned raster has the requested narrower
+width, rounded proportional height, a fresh content digest and fewer bytes
+than the original. The aggregate encoded output fits the asset storage limit.
+Animated PNG and WebP, unavailable encoders and unsuitable results leave the
+original available. Output metadata and byte hashes can differ among browser
+encoders. Retain the original for archival fidelity. [HTML canvas encoding](https://html.spec.whatwg.org/multipage/canvas.html#serialising-bitmaps-to-a-file)
+
+The host owns rendition storage and publication. Associate each result with
+the exact saved asset and generation, and use its MIME, width and digest when
+registering it. A live `resolveAsset` can use `prepareRichRasterRendition` to
+verify the selected published result or fall back to the original. The host
+can call `refreshAssets()` when it changes the requested width or policy. For
+static and interchange HTML, use the generation-aware `imageRenditions`
+policy with an approved original `src` and individually approved candidate
+URLs. The native image binding and checkpoint continue to reference the original.
 
 ## Retained image references
 

@@ -51,15 +51,15 @@ function header(bytes: Uint8Array): Raster {
 }
 
 export async function admitRaster(file: Blob, limits: Readonly<AssetLimits>, signal?:AbortSignal,
-  observeDisplaySize?:(width:number,height:number)=>void): Promise<AdmittedRaster> {
+  observeDecode?:(width:number,height:number,image:HTMLImageElement)=>void): Promise<AdmittedRaster> {
   checkRasterSignal(signal);
   if (file.size === 0 || file.size > limits.maxFileBytes) throw Error("Image exceeds the encoded file budget");
-  return admitOwnedRaster(await file.arrayBuffer(),file.type,limits,signal,observeDisplaySize);
+  return admitOwnedRaster(await file.arrayBuffer(),file.type,limits,signal,observeDecode);
 }
 
 /** The caller owns these bytes and does not publish or modify them during admission. */
 export async function admitOwnedRaster(payload:ArrayBuffer,mime:string,limits:Readonly<AssetLimits>,signal?:AbortSignal,
-  observeDisplaySize?:(width:number,height:number)=>void):Promise<AdmittedRaster> {
+  observeDecode?:(width:number,height:number,image:HTMLImageElement)=>void):Promise<AdmittedRaster> {
   checkRasterSignal(signal);
   if (payload.byteLength === 0 || payload.byteLength > limits.maxFileBytes) throw Error("Image exceeds the encoded file budget");
   const bytes = new Uint8Array(payload),raster = header(bytes);
@@ -72,7 +72,7 @@ export async function admitOwnedRaster(payload:ArrayBuffer,mime:string,limits:Re
     await decodeRaster(image,signal);checkRasterSignal(signal);
     if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth * image.naturalHeight > limits.maxPixels
       || image.naturalWidth > limits.maxDimension || image.naturalHeight > limits.maxDimension) throw Error("Image decode exceeds its budget");
-    observeDisplaySize?.(image.naturalWidth,image.naturalHeight);
+    observeDecode?.(image.naturalWidth,image.naturalHeight,image);
   } catch { throw Error("Image decode failed or exceeded its budget"); }
   finally { URL.revokeObjectURL(url); }
   checkRasterSignal(signal);const digest = await crypto.subtle.digest("SHA-256", bytes);checkRasterSignal(signal);

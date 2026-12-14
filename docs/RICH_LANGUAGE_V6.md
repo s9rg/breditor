@@ -531,6 +531,11 @@ specifies:
 
 ### 10. Running header, footer and page fields
 
+The current V6 schema has no running-content properties. Adding them changes
+the schema fingerprint and needs a decision on reopening existing V6
+documents, local checkpoints and shared journals. The print option still
+provides host-supplied running text and page counters.
+
 - Optional document-root properties `breditor/page-header`,
   `breditor/page-footer` and `breditor/page-first-different` (`true`), plus
   first-page variants.

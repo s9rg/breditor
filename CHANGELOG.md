@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- The editor root exports `createHttpAssetUploadAdapter` for a configured
+  multipart upload endpoint. The adapter checks bounded receipts and revalidates
+  approved renditions before use. This is an additive minor API change.
+
 - The editor root exports an opt-in `createUploadcareAssetUploader` for the
   retained raster queue. Hosts supply authenticated, idempotent transport and
   keep their project credentials. This is an additive minor API change.
@@ -14,6 +18,11 @@ its durable formats and Wasm transport.
   renditions through the optional `imageRenditions` policy. Each rendition is
   approved for the saved asset generation and the original image remains
   available as the fallback. This is an additive minor API change.
+
+- The editor root exports `resizeRichRaster` to generate verified smaller PNG
+  renditions of an admitted local image. Hosts can use the results with their
+  existing live and publishing policies while retaining the original asset and
+  checkpoint. This is an additive minor API change.
 
 - Writing tools show native counts for the current selection alongside document
   totals in local and shared editors. Hosts can read the optional

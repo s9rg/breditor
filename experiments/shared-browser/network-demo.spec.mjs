@@ -10,10 +10,15 @@ const pilotBootstrap=()=>({format:"breditor/first-party-pilot",formatVersion:1,e
 const routePilot=(page,config=pilotBootstrap())=>page.route("**/pilot-bootstrap.json",route=>route.fulfill({
  status:200,contentType:"application/json",body:JSON.stringify(config),
 }));
+async function readyForPilotSignIn(page){
+ // The unbundled installed fixture reloads the complete module graph before signing in.
+ await expect(page.locator("#network-state")).toHaveText("Enter your participant code to open the shared document.",{timeout:30_000});
+ await expect(page.getByRole("button",{name:"Open editor"})).toBeEnabled();
+}
 async function ready(page,options={}){await expect(page.locator("#network-state")).toHaveText("Editors ready",options);await expect.poll(()=>page.evaluate(()=>Object.values(window.breditorNetworkDemo.peers).every(p=>p.sync.state().status==="ready")),options).toBe(true);}
 async function same(page){await expect.poll(()=>page.evaluate(()=>{const{a,b}=window.breditorNetworkDemo.peers;return a.session.core.documentJson()===b.session.core.documentJson();})).toBe(true);}
 async function provisionDemo(page,root){
- await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
+ await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready",{timeout:30_000});
  const input=await page.evaluate(()=>({configuration:JSON.stringify(window.sharedTools.vector.shared_profile.configuration),input:window.sharedTools.vector.shared_profile.input,origin:location.origin}));
  if(root)input.input=JSON.stringify({...JSON.parse(input.input),root});
  relay=await createRelay(input);
@@ -210,6 +215,8 @@ test("independent offline writers keep exact journals across a relay and page re
 });
 
 test("the first-party pilot opens independent participants and verifies an offline checkpoint after reload",async({page,browser})=>{
+ // This journey opens two independent participants and provisions a fresh relay at the end.
+ test.setTimeout(90_000);
  await provisionDemo(page,pilotRoot());
  const pilotConfig=pilotBootstrap();
  const open=async (writer,principal)=>{
@@ -228,12 +235,13 @@ test("the first-party pilot opens independent participants and verifies an offli
  await expect(page.getByRole("button",{name:"Open editor"})).toBeDisabled();
  await page.unroute(runtimePath,unavailableRuntime);
  await page.reload();
- await expect(page.locator("#network-state")).toHaveText("Enter your participant code to open the shared document.");
+ await readyForPilotSignIn(page);
  const publicConfig=await page.evaluate(async()=>({
-  pilot:await (await fetch("/pilot-bootstrap.json")).json(),
+  pilotText:await (await fetch("/pilot-bootstrap.json")).text(),
   developerStatus:(await fetch("/relay-bootstrap.json")).status,
  }));
- expect(publicConfig).toEqual({pilot:pilotConfig,developerStatus:404});
+ expect(JSON.parse(publicConfig.pilotText)).toEqual(pilotConfig);
+ expect(publicConfig.developerStatus).toBe(404);
  await expect(page.getByRole("heading",{name:"Release handoff"})).toBeVisible();
  await expect(page.getByRole("region",{name:"Shared document"})).toBeHidden();
  await page.getByLabel("Participant code").fill("0".repeat(64));
@@ -291,7 +299,7 @@ test("the first-party pilot opens independent participants and verifies an offli
  await page.getByRole("button",{name:"Save and reload"}).click();
  await expect(checkpointControl).toHaveJSProperty("disabled",true);
  await page.evaluate(()=>window.releaseCheckpointDigest());
- await expect(page.getByRole("button",{name:"Open editor"})).toBeEnabled();
+ await readyForPilotSignIn(page);
  await expect(page.getByLabel("Participant code")).toHaveValue("");
  await expect(page.getByLabel("Participant",{exact:true})).toHaveValue("alice");
  const savedKeys=await page.evaluate(()=>Object.entries(sessionStorage));
@@ -533,7 +541,7 @@ test("a journal retired during pilot sign-in offers the exact saved checkpoint",
   };
  },bootstrap.endpoint);
  await page.getByRole("button",{name:"Save and reload"}).click();
- await expect(page.getByRole("button",{name:"Open editor"})).toBeEnabled();
+ await readyForPilotSignIn(page);
  await signIn();
  await expect.poll(()=>page.evaluate(()=>window.blockedPilotClocks)).toBe(1);
  const region=page.getByRole("region",{name:"Shared document"});
@@ -648,7 +656,7 @@ test("the pilot supports keyboard sign-in and checkpoint recovery at a narrow vi
  await page.setViewportSize({width:320,height:740});
  await page.goto("/pilot");
  const open=page.getByRole("button",{name:"Open editor"});
- await expect(open).toBeEnabled();
+ await readyForPilotSignIn(page);
  const tab=browserName==="webkit"&&process.platform==="darwin"?"Alt+Tab":"Tab";
  const skip=page.getByRole("link",{name:"Skip to pilot workspace"});
  await page.keyboard.press(tab);
@@ -725,7 +733,7 @@ test.describe("Pilot touch controls",()=>{
   await page.goto("/pilot");
   expect(await page.evaluate(()=>matchMedia("(any-pointer: coarse)").matches)).toBe(true);
   const open=page.getByRole("button",{name:"Open editor"});
-  await expect(open).toBeEnabled();
+  await readyForPilotSignIn(page);
   const usable=async control=>{
    await expect(control).toBeVisible();
    const bounds=await control.boundingBox();
@@ -757,22 +765,32 @@ test.describe("Pilot touch controls",()=>{
 });
 
 test("pilot keeps journals and assets scoped and recovers only explicitly selected legacy references",async({page})=>{
+ // Each reload fetches the unbundled installed graph again within this one journey.
+ test.setTimeout(90_000);
  const [fixture,unrelated]=JSON.parse(readFileSync(new URL("../../target/relay-raster-fixtures.json",import.meta.url),"utf8"));
  await provisionDemo(page,pilotRoot());
  const relayA=relay,configA=pilotBootstrap(),tokenA=bootstrap.tokens.alice;
  const recovery=page.getByRole("button",{name:"Recover legacy images"});
+ const workspace=page.getByRole("region",{name:"Shared document"});
+ const submitCode=async token=>{
+  await page.getByLabel("Participant code").fill(token);await page.getByRole("button",{name:"Open editor"}).click();
+ };
  const signIn=async(config,token)=>{
   await page.unroute("**/pilot-bootstrap.json");await routePilot(page,config);await page.goto("/pilot");
-  await page.getByLabel("Participant code").fill(token);await page.getByRole("button",{name:"Open editor"}).click();
+  await submitCode(token);
  };
  const open=async(config,token)=>{
   await signIn(config,token);
-  await expect(page.getByRole("region",{name:"Shared document"})).toBeVisible();
+  await expect(workspace).toBeVisible();
  };
  const queue=()=>page.evaluate(()=>window.breditorNetworkDemo.peers.a.cache.list());
- const saved=async()=>{
+ const reloadAndReopen=async token=>{
+  const reloaded=page.waitForEvent("framenavigated",frame=>frame===page.mainFrame());
   await page.getByRole("button",{name:"Save and reload"}).click();
-  await expect(page.getByRole("button",{name:"Open editor"})).toBeEnabled();
+  await reloaded;
+  await readyForPilotSignIn(page);
+  await submitCode(token);
+  await expect(workspace).toBeVisible();
  };
  try{
   await open(configA,tokenA);await ready(page);
@@ -789,7 +807,7 @@ test("pilot keeps journals and assets scoped and recovers only explicitly select
     journal:names.find(name=>name?.startsWith("breditor-pilot-journals-v12-"))};
   },fixture.asset);
   expect(owned.metadata).toMatchObject([{asset:fixture.asset,status:"pending",attempts:0,storageRef:null}]);
-  await saved();await open(configA,tokenA);
+  await reloadAndReopen(tokenA);
   expect(await queue()).toEqual(owned.metadata);
   expect(await page.evaluate(checkpoint=>window.breditorNetworkDemo.peers.a.session.core.checkpointJson()===checkpoint,owned.checkpoint)).toBe(true);
   await page.evaluate(()=>window.breditorNetworkDemo.close());
@@ -813,7 +831,7 @@ test("pilot keeps journals and assets scoped and recovers only explicitly select
     return Array.from(new Uint8Array(await (await legacy.exportBackup()).arrayBuffer()));
    }finally{legacy.close();}
   },{archive:owned.archive,unrelated});
-  await saved();await open(configB,tokenB);await ready(page);
+  await reloadAndReopen(tokenB);await ready(page);
   await expect(recovery).toBeHidden();
   await page.getByRole("button",{name:"Upload or retry pending images"}).click();
   expect(await queue()).toEqual([]);
@@ -911,7 +929,7 @@ test("pilot keeps journals and assets scoped and recovers only explicitly select
   expect(recovered.raster).toEqual(fixture.bytes);
   expect(recovered.archive).toEqual(legacyBytes);
   expect(await queue()).toEqual(owned.metadata);
-  await saved();await open(configA,tokenA);
+  await reloadAndReopen(tokenA);
   expect(await queue()).toEqual(owned.metadata);
   await page.getByRole("button",{name:"Reconnect",exact:true}).click();await ready(page);
   await page.getByRole("button",{name:"Upload or retry pending images"}).click();
@@ -919,7 +937,7 @@ test("pilot keeps journals and assets scoped and recovers only explicitly select
   const receipt=await queue();
   expect(receipt).toMatchObject([{asset:fixture.asset,status:"uploaded",attempts:1,storageRef:expect.any(String)}]);
   expect(receipt[0].storageRef).not.toBe("legacy-provider-receipt");
-  await saved();await open(configA,tokenA);await ready(page);
+  await reloadAndReopen(tokenA);await ready(page);
   expect(await queue()).toEqual(receipt);
   await page.evaluate(()=>window.breditorNetworkDemo.close());
   for(const version of [3,undefined]){
