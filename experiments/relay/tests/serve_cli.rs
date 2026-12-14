@@ -478,8 +478,9 @@ fn serve_documents_isolated_decode_reexecutes_the_relay_as_its_worker() -> Resul
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()?;
+    let mut stdout = BufReader::new(child.stdout.take().ok_or("stdout")?);
     let mut line = String::new();
-    BufReader::new(child.stdout.take().ok_or("stdout")?).read_line(&mut line)?;
+    stdout.read_line(&mut line)?;
     let listening: Value = serde_json::from_str(&line)?;
     let address = listening["address"].as_str().ok_or("address")?.to_owned();
     let configuration: Value =
@@ -503,8 +504,19 @@ fn serve_documents_isolated_decode_reexecutes_the_relay_as_its_worker() -> Resul
         "configuration":configuration,"document":document}))?;
     let refused = post(&json!({"room":"other","languageVersion":3,"standard":false,
         "configuration":configuration,"document":document}));
-    let _ = Command::new("kill").args(["-INT", &child.id().to_string()]).status();
-    let _ = child.wait();
+    assert!(Command::new("kill").args(["-INT", &child.id().to_string()]).status()?.success());
+    assert!(child.wait()?.success());
+    let events = stdout.lines().collect::<std::io::Result<Vec<_>>>()?;
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&events[0])?,
+        json!({"kind":"document-worker-stats","stats":{
+            "kind":"workers","isolation":{"decode":true,"deadlineMillis":10_000},
+            "create":{"admitted":1,"refused":1,"timedOut":0,"failed":0},
+            "inject":{"admitted":0,"refused":0,"timedOut":0,"failed":0},
+            "raster":{"admitted":0,"refused":0,"timedOut":0,"failed":0}
+        }})
+    );
     assert!(created.starts_with("HTTP/1.1 201"), "{created}");
     let refused = refused?;
     assert!(

@@ -165,9 +165,13 @@ pub(super) async fn upload(
     };
     let prepared = if let Some(worker) = host.asset_operations.worker.clone() {
         // Disconnecting the HTTP client does not cancel the supervised child or free its slot.
-        tokio::spawn(async move { Ok((worker.prepare(&asset, &mime, bytes).await?, permit)) })
-            .await
-            .unwrap_or(Err(Error::NeedsRecovery))
+        let completion = worker.track_job();
+        tokio::spawn(async move {
+            let _completion = completion;
+            Ok((worker.prepare(&asset, &mime, bytes).await?, permit))
+        })
+        .await
+        .unwrap_or(Err(Error::NeedsRecovery))
     } else {
         prepare_upload(permit, move || assets::prepare_asset(&asset, &mime, bytes)).await
     };

@@ -1028,10 +1028,16 @@ shared permit serializes this second native decode through the room transaction.
 The parent still processes the bounded JSON envelope before admission and
 does the post-admission work under its own host limits.
 
-At runtime shutdown, unfinished worker tasks use the supervisor's
-kill-on-drop guard. The runtime does not wait for their outcomes. The
-raster-only CLI flag and its observed embedding entry points also provide
-the raster transfer drain described above.
+On graceful `serve-documents` shutdown with `isolation.decode`, the relay
+stops HTTP ingress and waits for detached create, inject and raster workers
+to finish supervision, including child reaping and outcome accounting. It
+prints one `{"kind":"document-worker-stats","stats":{...}}` event with the
+final report in the same format as `GET /documents/v1/workers`.
+Embedders can stop ingress and await `DocumentServer::wait_for_decode_workers()`
+before dropping their runtime. This wait covers worker tasks. The raster-only
+CLI flag and its observed embedding entry points also provide the raster
+transfer drain described above. On abrupt runtime shutdown, unfinished
+worker tasks use the supervisor's kill-on-drop guard.
 
 A document worker refusal answers with the same status and body as the
 in-process path for that input. A failed start, timeout, unsuccessful exit

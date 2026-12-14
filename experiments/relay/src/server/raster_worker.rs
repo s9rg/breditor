@@ -1,5 +1,8 @@
 //! Bounded admission in a trusted one-shot decoder process. The caller owns publication.
-use super::supervised_worker::ExchangeFailure;
+use super::{
+    serving_sessions::{TaskCompletion, TaskCompletions},
+    supervised_worker::ExchangeFailure,
+};
 use crate::{Error, Result, assets};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -105,6 +108,7 @@ pub(super) struct Worker {
     /// Server-wide child slots (document-server isolated decode): held from before spawn until
     /// the child is reaped. `None` keeps the per-room transfer slots as the only bound.
     children: Option<Arc<Semaphore>>,
+    completions: Option<TaskCompletions>,
 }
 
 impl Worker {
@@ -117,14 +121,25 @@ impl Worker {
             deadline: WORKER_DEADLINE,
             monitor: RasterWorkerMonitor::default(),
             children: None,
+            completions: None,
         })
     }
 
-    /// Share `children` (one permit per live child) and use `deadline` per child.
-    pub(super) fn bounded(mut self, deadline: Duration, children: Arc<Semaphore>) -> Self {
+    /// Share the document server's child budget and completion count.
+    pub(super) fn bounded(
+        mut self,
+        deadline: Duration,
+        children: Arc<Semaphore>,
+        completions: TaskCompletions,
+    ) -> Self {
         self.deadline = deadline;
         self.children = Some(children);
+        self.completions = Some(completions);
         self
+    }
+
+    pub(super) fn track_job(&self) -> Option<TaskCompletion> {
+        self.completions.as_ref().map(TaskCompletions::enter)
     }
 
     pub(super) fn monitor(&self) -> RasterWorkerMonitor {
