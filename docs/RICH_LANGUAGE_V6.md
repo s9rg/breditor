@@ -1582,7 +1582,11 @@ Implementation:
   writers in Chromium, Firefox and WebKit. The installed interchange check
   reopens a peer's journal, confirms DOCX and ODT captions, object lists
   and the host image hook, and verifies identical inline SVG in EPUB.
-- **21B remaining** — peer object-selection presence.
+- **21B remaining** — peer object-selection presence. The native causal
+  packets and relay requests use closed schemas, and older relays reject
+  unknown handshake capabilities. A new opt-in packet needs compatible
+  negotiation, the existing lease and aggregate presence limits, and a
+  rendering layer that works when the reader's board is read-only.
 
 - **Stored form.** A new block, `breditor/whiteboard`, at root and in
   container flows (not in table cells, list items or other boards). Its

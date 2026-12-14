@@ -34,6 +34,7 @@ if(application){
  const editorDist=resolve(installed,"node_modules/@breditor/editor/dist");
  add("/pilot-static.js",resolve(editorDist,"static_document.js"));
  add("/static_trusted_html.js",resolve(editorDist,"static_trusted_html.js"));
+ add("/responsive_images.js",resolve(editorDist,"responsive_images.js"));
 }else {
  const {rolldown}=await import("rolldown");
  const bundle=await rolldown({input:resolve(root,"packages/breditor-editor/src/static_document.ts"),
