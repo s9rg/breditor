@@ -7,6 +7,8 @@ import {dirname,join,relative,sep} from "node:path";
 import {candidateCheckProfiles,candidateReleasePlan,candidateScriptContractGroups,dedicatedScriptTests,repository} from "./candidate-release/plan.mjs";
 import {candidateShardIds,candidateShardPlan} from "./candidate-release/shards.mjs";
 import {installedEditorArchivePaths} from "./candidate-release/installed-editor-archives.mjs";
+import {installedEditorFourPeer} from "./candidate-release/installed-editor-browser-report.mjs";
+import {candidateTiers} from "./candidate-release/tiers.mjs";
 import {retainSealedRestartChoices,sealedRestartChoicesDirectory,sealedRestartChoicesReport,sealedRestartChoicesStage,sealedRestartChoicesTest,sealedRestartChoicesVariable} from "./candidate-release/sealed-restart-choices.mjs";
 import {metadataFixtureStageIds} from "./candidate-release/metadata-fixture-evidence.mjs";
 import {candidateStageReceipts} from "./candidate-release/runtime-stage-policy.mjs";
@@ -1152,6 +1154,13 @@ test("the candidate retains the exact installed editor, interchange and mixed wo
   assert.deepEqual(stages.find(check=>check.id==="installed-editor-browser-matrix")?.artifacts,
    [...editorReport,...["target/installed-editor-browser-report.json",...installedEditorArchivePaths].map(path=>({path,fresh:true,retain:true}))]);
  }
+ const focused=candidateReleasePlan({profile:installedEditorFourPeer.profile});
+ assert.deepEqual(focused.checks.map(check=>check.id),["relay-native-dependency-notices","default-typescript-build",installedEditorFourPeer.stage]);
+ assert.deepEqual(focused.checks.at(-1).args,["scripts/check-editor-browser.mjs","--four-peer"]);
+ assert.deepEqual(focused.checks.at(-1).artifacts,
+  [...editorReport,...[installedEditorFourPeer.path,...installedEditorArchivePaths].map(path=>({path,fresh:true,retain:true}))]);
+ for(const profile of ["full","functional"])assert.ok(!candidateReleasePlan({profile}).checks.some(check=>check.id===installedEditorFourPeer.stage));
+ for(const tier of Object.values(candidateTiers))assert.ok(!tier.profiles.includes(installedEditorFourPeer.profile));
  assert.deepEqual(candidateReleasePlan({installedEditorArchiveEvidence:false}).checks
   .find(check=>check.id==="installed-editor-browser-matrix")?.artifacts,
  [...editorReport,{path:"target/installed-editor-browser-report.json",fresh:true,retain:true}]);

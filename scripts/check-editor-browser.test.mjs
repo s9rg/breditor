@@ -13,7 +13,7 @@ import {candidateBrowserRelay,editorBrowserRuns,editorBrowserPlan,installedBrows
 import {copyInstalledEditorArchives,installedEditorArchivePaths} from "./candidate-release/installed-editor-archives.mjs";
 import {
  installedEditorBrowserBatches,installedEditorBrowserFormat,installedEditorBrowserFormatVersion,installedEditorBrowserPath,installedEditorBrowserStage,
- installedEditorReceiptPath,validateInstalledEditorBrowserBatch,validateInstalledEditorNetworkParity,verifyInstalledEditorBrowserStage,
+ installedEditorFourPeer,installedEditorReceiptPath,validateInstalledEditorBrowserBatch,validateInstalledEditorNetworkParity,verifyInstalledEditorBrowserStage,
 } from "./candidate-release/installed-editor-browser-report.mjs";
 import {relayNoticePaths} from "./build-relay-notices.mjs";
 
@@ -91,6 +91,24 @@ test("installed results must match discovery and pass once in every browser",()=
  assert.throws(()=>validateInstalledEditorBrowserBatch(batch,discovery,retried),/Missing passing shared browser result/);
 });
 
+test("focused discovery schedules exactly the established two cases for each engine",()=>{
+ const {runs,batches}=editorBrowserPlan({fourPeer:true}),file="shared-structural-network.spec.mjs";
+ assert.deepEqual(batches,browserProjects.map(project=>({files:[file],projects:[project]})));
+ for(const [index,[,args]] of runs.entries()){
+  const project=browserProjects[index],titles=Object.values(fourPeerRelayCases);
+  assert.deepEqual(args.slice(4,7),["--project",project,"--grep"]);
+  const filter=new RegExp(args[7]);
+  assert.ok(titles.every(title=>filter.test(`${project} ${file} ${title}`)));
+  assert.ok(!filter.test(`${project} ${file} reopens the original document`));
+  const expected=browserReport(file,[project],titles);
+  assert.equal(validateInstalledEditorBrowserBatch(batches[index],expected,expected,{fourPeer:true}),2);
+  const extra=browserReport(file,[project],[...titles,"unrelated test"]);
+  assert.throws(()=>validateInstalledEditorBrowserBatch(batches[index],extra,extra,{fourPeer:true}),/Wrong number of focused four-peer cases/);
+  const renamed=browserReport(file,[project],[titles[0],"unrelated test"]);
+  assert.throws(()=>validateInstalledEditorBrowserBatch(batches[index],renamed,renamed,{fourPeer:true}),/Wrong focused four-peer cases/);
+ }
+});
+
 test("retained installed browser coverage requires the planned batches and exact relay and install receipts",()=>{
  const fixture=mkdtempSync(join(tmpdir(),"breditor-editor-browser-coverage-"));
  try{
@@ -158,6 +176,23 @@ test("retained installed browser coverage requires the planned batches and exact
   assert.throws(()=>review(archiveEvidenceReport,retainedInstall,retainedArchives.slice(1)),/Missing retained installed editor browser evidence/);
   const differentArchive=retain(installedEditorBrowserStage,installedEditorArchivePaths[0],Buffer.from("browsEr"));
   assert.throws(()=>review(archiveEvidenceReport,retainedInstall,[differentArchive,...retainedArchives.slice(1)]),/Installed editor archive hash differs/);
+
+  const focused=installedEditorFourPeer;
+  const focusedInstall=retain(focused.stage,installedEditorReceiptPath,installation);
+  const focusedArchives=installedEditorArchivePaths.map(path=>retain(focused.stage,path,readFileSync(join(root,path))));
+  const focusedBatches=revise=>installedEditorBrowserBatches(root,{fourPeer:true}).map(batch=>{
+   const report=networkReport(batch.files[0],batch.projects[0],sample=>revise({...sample,host:{...sample.host,cpu:"AMD EPYC 7763"}}));
+   return {...batch,discovery:report,report};
+  });
+  const focusedEvidence={format:focused.format,formatVersion:focused.formatVersion,relaySha256,installationSha256:focusedInstall.sha256,
+   batches:focusedBatches(sample=>sample)};
+  const reviewFocused=(value,archives=focusedArchives)=>verifyInstalledEditorBrowserStage(root,results,{id:focused.stage,
+   artifacts:[focusedInstall,retain(focused.stage,focused.path,value),...archives]},[{id:relayId,status:"passed",artifacts:[relay]}],{requireHosted:true});
+  reviewFocused(focusedEvidence);
+  assert.throws(()=>reviewFocused(focusedEvidence,focusedArchives.slice(1)),/Missing retained installed editor browser evidence/);
+  assert.throws(()=>review({...focusedEvidence,installationSha256:retainedInstall.sha256},retainedInstall,retainedArchives),/Expected values to be strictly equal/);
+  assert.throws(()=>reviewFocused({...focusedEvidence,batches}),/batches differ from the candidate/);
+  assert.throws(()=>reviewFocused({...focusedEvidence,batches:focusedBatches(sample=>({...sample,offlineReplayMs:3_001}))}),/offlineReplayMs 3001 ms exceeds 3000 ms/);
  }finally{rmSync(fixture,{recursive:true,force:true});}
 });
 test("the installed consumer and Playwright use the same configurable loopback port",async()=>{
