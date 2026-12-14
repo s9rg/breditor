@@ -184,6 +184,7 @@ and pagination are Word's.
 | Font family (system-ui / sans-serif / serif / monospace) | `Segoe UI` / `Arial` / `Times New Roman` / `Courier New` | — (generic → concrete font, documented approximation) |
 | Text language (V4) | `w:lang w:val` | non-canonical tag → `unsupported-attribute` |
 | Link | `w:hyperlink` + external relationship (deduplicated per URL); new window → `w:tgtFrame="_blank"`; runs use the `Hyperlink` style | unsafe/non-HTTP(S) URL → `unsafe-link`, text kept |
+| Local V6 heading cross-reference | Word text `REF` with a bookmark around the whole target heading, including emitted notes | ordinal or unsupported target → `removed-content`; keep a live number and link when possible, or cached text when the target is absent |
 | Hard break / tab | CR, LF, and CRLF each become one `w:br`. Tabs become `w:tab`. | XML-invalid controls → `removed-content` |
 | Block align / direction / indent / line height | `w:jc` (start→left, end→right, justify→both), explicit `w:bidi` on for RTL and off for LTR, `w:ind` at the leading edge (0.5 in per level), `w:spacing w:line` | `auto` direction or physical left/right on RTL → `style-approximation` |
 | Bullet list | numbering definition (•, ◦, ▪ by level), one `w:num` per list | — |
@@ -406,7 +407,8 @@ callback threw or returned something other than a binding or `undefined`), `empt
 | Office Math | its linear text | `unsupported-element` |
 | `w:ruby` (opt-in ruby) | base text with the annotation | non-ruby owner → `unsupported-element`; invalid annotation → `removed-content` |
 | `TOC` field | removed (generated content), with its cached entries | `field` |
-| Other fields (`PAGE`, `DATE`, `REF`, …) | the cached result text | `field` |
+| Text `REF` with a unique, paired bookmark covering a whole heading | local opt-in V6 heading field with the original cached result | unsupported switch, incomplete range, ambiguous target or older owner → `field`, cached text kept |
+| Other fields (`PAGE`, `DATE`, …) | the cached result text | `field` |
 | Content controls, smart tags, custom XML, `mc:AlternateContent` | unwrapped (the `mc:Fallback` branch) | `unsupported-element` if there is no fallback |
 | Tracked revisions | per `trackedChanges` | `tracked-change` |
 | Comments / footnotes and endnotes | removed | `comment` / `note` |

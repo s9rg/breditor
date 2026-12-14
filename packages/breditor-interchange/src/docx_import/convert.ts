@@ -19,6 +19,7 @@ import {noteReferenceFormat,noteReferenceLiteral,richNoteBody,richNotesContainer
 import {lastGraphemeLength} from "../footnote.js";
 import {firstGraphemeLength} from "../html_comment.js";
 import {fieldLiteral,isFieldLabel,isFieldName,mergeFieldFormat,slotProperties,type SlotValue} from "../templates.js";
+import {cachedRefText,DocxHeadingReferences,isRefInstruction,noteLayoutPrefix,privateXrefAlias,textRefBookmark} from "./heading_references.js";
 import {NS,type Relationship} from "./package.js";
 import {attr,child,children,elements,isEl,textOf,type XmlElement} from "./xml.js";
 import {docxImportCell,docxImportTable,docxLayoutTableStyle} from "../table_presentation.js";
@@ -45,7 +46,7 @@ export class ImportLosses {
   has(code:DocxImportLossCode):boolean{return this.#map.has(code);}
   list():readonly DocxImportLoss[]{return Object.freeze([...this.#map].sort(([a],[b])=>a<b?-1:1).map(([code,count])=>Object.freeze({code,count,effect:"loss" as const})));}
 }
-export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 image layout (`supportsImageLayout`). */readonly imageLayout?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`): a partial in-paragraph range imports as an anchor. */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation. */readonly tablePresentation?:boolean;/** Rich V6 footnotes and endnotes (`supportsNotes`). */readonly notes?:boolean;/** Rich V6 layout and nested tables (`supportsLayoutTables`). */readonly layoutTables?:boolean;/** Rich V6 slice 19 merge fields and template slots (`supportsTemplates`). */readonly templates?:boolean}
+export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 image layout (`supportsImageLayout`). */readonly imageLayout?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`): a partial in-paragraph range imports as an anchor. */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation. */readonly tablePresentation?:boolean;/** Rich V6 footnotes and endnotes (`supportsNotes`). */readonly notes?:boolean;/** Rich V6 layout and nested tables (`supportsLayoutTables`). */readonly layoutTables?:boolean;/** Rich V6 slice 19 merge fields and template slots (`supportsTemplates`). */readonly templates?:boolean;/** Rich V6 text REF fields bound to whole heading bookmarks. */readonly crossReferences?:boolean}
 
 export type TrackedChangePolicy="accept"|"reject"|"refuse";
 export interface ResolvedImage {readonly asset:string;readonly generation:string}
@@ -123,6 +124,7 @@ interface FieldFrame {
   instr:string;phase:"instr"|"result";kind:"toc"|"hyperlink"|"merge"|"other";link:Literal|null|undefined;
   /** V6 slice 19: a `MERGEFIELD` result's runs carry this marker (by identity) until the field ends. */
   merge?:Literal;
+  reference?:{alias:string;scope:Piece[];start:number;nested:boolean};
 }
 type Piece={kind:"text";text:string;formats:Literal[]}|{kind:"image";node:Element}|{kind:"page-break"}|{kind:"rule"};
 interface InlineState {readonly link:Literal|null|undefined;readonly paragraphRPr:readonly XmlElement[];readonly hyperlink:boolean}
@@ -142,6 +144,7 @@ const nativeTextBlocks=new Set(["breditor/paragraph","breditor/heading","bredito
 export class DocxConverter {
   readonly losses=new ImportLosses();
   #fields:FieldFrame[]=[];#suppressed=false;#produced=false;
+  #references:DocxHeadingReferences|undefined;
   #pendingBookmarks:string[]=[];
   /** Bookmark candidates per native text block, internal link literals by raw anchor. */
   #bookmarkBlocks:{block:Element;names:string[]}[]=[];
@@ -153,6 +156,7 @@ export class DocxConverter {
   #cellBulletGlyphs=new WeakMap<Element,string>();
   #baseline:RunProps;#basePPr:ParagraphProps;#docLang:string|undefined;
   constructor(readonly b:Budget,readonly options:ConvertOptions){
+    if(options.capabilities.crossReferences===true)this.#references=new DocxHeadingReferences();
     const s=options.styles,normal=s.defaultParagraph;
     let base=layer({},s.docRPr);for(const r of s.paragraphRPr(normal))base=layer(base,r);this.#baseline=base;
     this.#docLang=base.lang;
@@ -163,6 +167,12 @@ export class DocxConverter {
   readonly #titleCandidates=new WeakSet<Element>();
   #titleParagraphs=0;
   body(body:XmlElement):Element[] {
+    if(this.#references){
+      this.#references.indexStory(body);
+      for(const part of [this.options.notes?.footnotes,this.options.notes?.endnotes]){
+        for(const note of part?.notes.values()??[])this.#references.indexStory(note,true);
+      }
+    }
     const items=this.#flow(elements(body),false);
     const out=this.#documentTitle(this.#build(items,true));
     const notes=this.#richNotes();
@@ -171,6 +181,7 @@ export class DocxConverter {
     if(!out.length)out.push(element(this.b,"paragraph"));
     if(notes)out.push(notes);
     for(const node of out)this.#normalize(node,0);
+    this.#references?.resolve(out,()=>this.losses.add("field"));
     return out;
   }
   /**
@@ -229,6 +240,10 @@ export class DocxConverter {
         // The space Word writes after the note's own reference mark separates nothing.
         const lead=first?.type==="breditor/paragraph"?first.children[0]:undefined;
         if(lead?.kind==="text"){lead.text=lead.text.replace(/^[ \u00a0\t]+/u,"");if(!lead.text)first!.children.shift();}
+        else if(this.#references&&first?.type==="breditor/heading"&&noteLayoutPrefix(body).length){
+          const text=first.children[0];
+          if(text?.kind==="text"&&text.text.startsWith(" ")){text.text=text.text.slice(1);if(!text.text)first.children.shift();}
+        }
         return element(this.b,"note",blocks,{"breditor/note-id":id,"breditor/note-kind":kind});
       }finally{this.#notePart=undefined;}
     });
@@ -270,7 +285,7 @@ export class DocxConverter {
         case "customXml":case "smartTag":items.push(...this.#flow(elements(node),inTable));continue;
         case "ins":case "moveTo":if(this.#tracked(true))items.push(...this.#flow(elements(node),inTable));continue;
         case "del":case "moveFrom":if(this.#tracked(false))items.push(...this.#flow(elements(node),inTable));continue;
-        case "bookmarkStart":{const name=wAttr(node,"name");if(name!==undefined&&!this.#suppressed)this.#pendingBookmarks.push(name);continue;}
+        case "bookmarkStart":{const name=wAttr(node,"name");if(name!==undefined&&!this.#suppressed&&!privateXrefAlias(name))this.#pendingBookmarks.push(name);continue;}
         case "sectPr":this.#section(node,false);continue;
         case "bookmarkEnd":case "proofErr":case "permStart":case "permEnd":case "commentRangeEnd":case "moveFromRangeStart":case "moveFromRangeEnd":case "moveToRangeStart":case "moveToRangeEnd":
         case "customXmlInsRangeStart":case "customXmlInsRangeEnd":case "customXmlDelRangeStart":case "customXmlDelRangeEnd":case "tblPr":case "tblGrid":continue;
@@ -346,6 +361,11 @@ export class DocxConverter {
       delete frame.merge;this.losses.add("field");
       for(const piece of pieces)if(piece.kind==="text")piece.formats=piece.formats.filter(format=>format!==marker);
     }
+    // A text REF cannot carry its result into another paragraph.
+    const open=this.#fields[0];
+    if(this.#references&&open&&isRefInstruction(open.instr)){
+      this.#fields.shift();this.#updateSuppressed();this.losses.add("field");
+    }
     // A rich note reference in a paragraph without text keeps no anchor; its note is dropped.
     if(this.#pendingNote){this.#pendingNote=undefined;this.losses.add("removed-content");}
     const bookmarks=this.#pendingBookmarks;this.#pendingBookmarks=[];
@@ -387,6 +407,7 @@ export class DocxConverter {
       if(!nodes.length&&!special&&(semanticRole==="rule"||props.bottomBorderOnly)){if(semanticRole!=="rule")this.losses.add("style-approximation");push(element(this.b,"horizontal-rule"),false);return;}
       if(props.border)this.losses.add("unsupported-style");
       const block=element(this.b,level!==undefined?"heading":"paragraph",nodes,{...layout,...(level!==undefined?{"breditor/level":level}:{})});
+      if(level!==undefined&&!special&&nodes.length)this.#references?.heading(p,block);
       if(semantic?.role==="title"){this.#titleCandidates.add(block);this.#titleParagraphs++;}
       push(block,true);
     };
@@ -466,11 +487,12 @@ export class DocxConverter {
         case "smartTag":case "customXml":case "dir":case "bdo":this.#inline(elements(node),state,out);continue;
         case "sdt":this.#inline(elements(child(node,W,"sdtContent")),state,out);continue;
         case "fldSimple":{
-          const frame:FieldFrame={instr:wAttr(node,"instr")??"",phase:"result",kind:"other",link:undefined};this.#classify(frame);
+          this.#nestedRef();
+          const frame:FieldFrame={instr:wAttr(node,"instr")??"",phase:"result",kind:"other",link:undefined};this.#classify(frame,out);
           this.#fields.push(frame);this.#updateSuppressed();this.#inline(elements(node),state,out);this.#fields.pop();this.#endField(frame,out);this.#updateSuppressed();continue;
         }
         case "bookmarkStart":{
-          const name=wAttr(node,"name"),id=wAttr(node,"id");if(name===undefined||this.#suppressed)continue;
+          const name=wAttr(node,"name"),id=wAttr(node,"id");if(name===undefined||this.#suppressed||privateXrefAlias(name))continue;
           // V6: a visible bookmark inside a paragraph may become an inline anchor (decided when the paragraph ends).
           // Inside a ruby base the piece indices belong to the base, not the paragraph: block candidate.
           if(this.options.capabilities.inlineBookmarks&&id!==undefined&&!name.startsWith("_")&&this.#rubyDepth===0){this.#openMarks.set(id,{name,start:this.#boundary(out)});continue;}
@@ -492,9 +514,19 @@ export class DocxConverter {
     }
   }
   #updateSuppressed():void{this.#suppressed=this.#fields.some(f=>f.phase==="instr"||f.kind==="toc");}
-  #classify(frame:FieldFrame):void {
+  #nestedRef():void {
+    const outer=this.#fields[0]?.reference;
+    if(outer)outer.nested=true;
+  }
+  #classify(frame:FieldFrame,out:Piece[]):void {
     const instr=frame.instr.trim(),word=/^\S+/.exec(instr)?.[0]?.toUpperCase()??"";
     if(word==="TOC"){frame.kind="toc";return;}
+    if(word==="REF"&&this.#references&&frame.phase==="result"&&this.#rubyDepth===0&&
+       (this.#fields.length===0||this.#fields[0]===frame)){
+      const alias=textRefBookmark(instr);
+      if(alias!==undefined)frame.reference={alias,scope:out,start:this.#boundary(out),nested:false};
+      return;
+    }
     // V6 slice 19: `MERGEFIELD name` (switches ignored) imports as a merge field whose label is the cached result.
     if(word==="MERGEFIELD"&&this.options.capabilities.templates===true){
       const name=/^MERGEFIELD\s+(?:"([^"]*)"|(\S+))/i.exec(instr);const value=name?.[1]??name?.[2];
@@ -509,6 +541,19 @@ export class DocxConverter {
     else{this.losses.add("unsafe-link");frame.link=null;}
   }
   #endField(frame:FieldFrame,out:Piece[]):void{
+    const reference=frame.reference;
+    if(reference&&reference.scope===out&&!reference.nested&&this.#references){
+      const pieces=out.slice(reference.start);
+      if(pieces.every((piece):piece is Extract<Piece,{kind:"text"}>=>piece.kind==="text"&&
+          !piece.formats.some(mark=>mark.type==="breditor-inline/link"||mark.type===mergeFieldFormat||mark.type===noteReferenceFormat))){
+        const cached=cachedRefText(pieces);
+        if(cached!==undefined){
+          const marker=this.#references.marker(reference.alias,cached);
+          for(const piece of pieces)piece.formats.push(marker);
+          return;
+        }
+      }
+    }
     const marker=frame.merge;
     if(marker){
       // The result is the label when it obeys the label law; otherwise it stays plain text (`field`).
@@ -583,9 +628,15 @@ export class DocxConverter {
   #fieldChar(c:XmlElement,out:Piece[]):boolean {
     if(c.local!=="fldChar")return false;
     const type=wAttr(c,"fldCharType");
-    if(type==="begin"){this.#fields.push({instr:"",phase:"instr",kind:"other",link:undefined});}
-    else if(type==="separate"){const top=this.#fields.at(-1);if(top&&top.phase==="instr"){top.phase="result";this.#classify(top);}}
-    else if(type==="end"){const top=this.#fields.pop();if(top){if(top.phase==="instr")this.#classify(top);this.#endField(top,out);}}
+    if(type==="begin"){
+      this.#nestedRef();this.#fields.push({instr:"",phase:"instr",kind:"other",link:undefined});
+    }else if(type==="separate"){
+      const top=this.#fields.at(-1);
+      if(top&&top.phase==="instr"){top.phase="result";this.#classify(top,out);}
+      else this.#nestedRef();
+    }else if(type==="end"){
+      const top=this.#fields.pop();if(top){if(top.phase==="instr")this.#classify(top,out);this.#endField(top,out);}
+    }else this.#nestedRef();
     this.#updateSuppressed();return true;
   }
   #formats(state:InlineState,rPr:XmlElement|undefined):{formats:Literal[];hidden:boolean} {
@@ -1078,7 +1129,7 @@ export class DocxConverter {
    * anchor over those pieces. A range covering all of it, an empty one, or one still open at the
    * paragraph's end stays a block bookmark candidate (the V4 behaviour).
    */
-  /** An empty text piece that later text may extend but never merge across: an inline bookmark edge. */
+  /** Insert a run boundary for an inline bookmark or indivisible field result. */
   #boundary(out:Piece[]):number{out.push({kind:"text",text:"",formats:[]});return out.length-1;}
   #inlineMarks(pieces:Piece[],bookmarks:string[]):{literal:Literal;raw:string}[] {
     const adopted:{literal:Literal;raw:string}[]=[];

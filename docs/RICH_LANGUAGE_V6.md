@@ -1599,8 +1599,21 @@ flow and in emitted notes. An absent or omitted target keeps its cached label
 and reports `removed-content`. A `markdown-feature` notice records the downgrade
 from a saved field. Markdown import handles the output as ordinary markup.
 
+DOCX export writes a Word text `REF` field with the current heading label and
+a bookmark around the heading. It supports references across the body and
+emitted notes. Ordinals export as linked numbers with a `removed-content`
+notice for the saved field. A missing or omitted target keeps its cached
+label. An opted-in DOCX import restores a text field when its bookmark is
+unique, covers a whole heading and survives conversion. Word's other REF
+switches keep their cached results with a `field` notice.
+
+After building `@breditor/interchange`, run
+`node scripts/check-libreoffice-heading-references.mjs` with LibreOffice and
+Java available. The probe edits a bookmarked heading inside a private Writer
+profile, refreshes its field, and verifies the saved reference on re-import.
+
 Shared authoring, bookmark/note/caption targets, page and relative displays, and
-DOCX and ODT cross-reference interchange remain open.
+editable DOCX ordinal fields and ODT interchange remain open.
 
 ### 21. Whiteboards
 
