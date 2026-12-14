@@ -264,7 +264,10 @@ export class OdtWriter {
       if(node.kind==="text"){this.losses.add("block-structure");out+=this.#paragraph(undefined,"Standard",this.inline([node]),ctx);continue;}
       // A page break becomes `fo:break-before` on the next paragraph (an empty one when nothing follows).
       if(node.type==="breditor/page-break"){if(pendingBreak)out+=this.#paragraph(undefined,"Standard","",ctx,{breakBefore:true});pendingBreak=true;continue;}
-      out+=this.#block(node,ctx,depth,pendingBreak);pendingBreak=false;
+      const emitted=this.#block(node,ctx,depth,pendingBreak);
+      // The trailing notes container writes its bodies at their references and consumes no break here.
+      if(!emitted)continue;
+      out+=emitted;pendingBreak=false;
     }
     if(pendingBreak)out+=this.#paragraph(undefined,"Standard","",ctx,{breakBefore:true});
     return out;

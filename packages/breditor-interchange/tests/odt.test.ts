@@ -106,6 +106,30 @@ describe("ODT export",()=>{
     expect(result.losses).toEqual([{code:"note-unreferenced",count:1,effect:"loss"},{code:"removed-content",count:2,effect:"loss"}]);
   });
 
+  it.each([
+    {name:"a standalone trailing break",withNote:false,withBreak:true,following:false,expected:[["Body.",false],["",true]]},
+    {name:"a trailing break before the note store",withNote:true,withBreak:true,following:false,expected:[["Body.",false],["",true]]},
+    {name:"a break before a following paragraph",withNote:true,withBreak:true,following:true,expected:[["Body.",false],["Following",true]]},
+    {name:"no break before the note store",withNote:true,withBreak:false,following:true,expected:[["Body.",false],["Following",false]]},
+  ])("exports $name",({withNote,withBreak,following,expected})=>{
+    const reference=t(".",f("breditor/note-reference",{"breditor/note-id":"n1","breditor/note-kind":1}));
+    const notes=el("notes",{"block-id":"breditor-notes"},[el("note",{"note-id":"n1","note-kind":1},[p(t("Footnote body"))])]);
+    const result=exportOdt(doc(
+      withNote?p(t("Body"),reference):p(t("Body.")),
+      ...(withBreak?[el("page-break")]:[]),
+      ...(following?[p(t("Following"))]:[]),
+      ...(withNote?[notes]:[]),
+    ));
+    const content=xml(value(result),"content.xml"),body=all(content,"office:text")[0]!;
+    const breakStyles=new Set(all(content,"style:style")
+      .filter(style=>kids(style,"style:paragraph-properties").some(props=>props.attributes["fo:break-before"]==="page"))
+      .map(style=>style.attributes["style:name"]));
+    expect(kids(body,"text:p").map(paragraph=>[text(paragraph),breakStyles.has(paragraph.attributes["text:style-name"])]))
+      .toEqual(expected);
+    expect(all(body,"text:note-body").map(text)).toEqual(withNote?["Footnote body"]:[]);
+    expect(result.losses).toEqual([]);
+  });
+
   it("keeps unsafe or duplicate targets as plain text with an explicit loss",()=>{
     const result=exportOdt(doc(
       el("heading",{"block-id":"loop",level:2},[t("Loop "),xref("loop","Old self")]),
