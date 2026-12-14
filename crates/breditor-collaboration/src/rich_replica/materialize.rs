@@ -63,6 +63,11 @@ pub(super) fn notes_container_id(document: &str) -> String {
     virtual_id("notes", &[document])
 }
 
+/// The first fallback paragraph identity for a flow owner without visible children.
+pub(super) fn flow_fallback_id(owner: &str) -> String {
+    virtual_id("flow", &[owner])
+}
+
 #[allow(clippy::too_many_lines)] // One projection pass per node keeps the repair order auditable.
 fn element(
     doc: &LoroDoc,
@@ -228,7 +233,7 @@ fn normalize_body(
             && matches!(children.as_slice(), [only]
                 if matches!(only["type"].as_str(), Some("breditor/bullet-list" | "breditor/ordered-list")))
             && super::list_structure::skip_level(doc, block);
-        let default = virtual_id("flow", &[block]);
+        let default = flow_fallback_id(block);
         let (fallback, explicit) = fallback(doc, flows, placements, &default)?;
         if children.is_empty()
             || (matches!(kind, "breditor/list-item" | "breditor/task-item")

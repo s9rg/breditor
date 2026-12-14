@@ -1400,9 +1400,10 @@ footnote extension stays as it is for V4/V5 profiles.
     references, including dangling references and references inside another
     note. Shared documents derive the trailing container ID from the document
     ID and omit an empty container. When the source already uses the derived
-    ID, seeding preserves the canonical notes tree. Seeding still refuses
-    reserved IDs inside note bodies, such as a fallback paragraph derived for
-    an emptied note body. Seeding starts with empty Undo history. Reopen
+    ID, seeding preserves the canonical notes tree. An emptied note body can
+    be reseeded with its sole, exact empty fallback paragraph. Projection
+    regenerates that paragraph from the note's block ID. Other reserved IDs
+    inside note bodies are refused. Seeding starts with empty Undo history. Reopen
     journals seeded with populated notes using a runtime that supports this path.
   - Copy appends the referenced notes (and the notes their bodies reference)
     in a trailing container of the clipboard record. Local paste renames a

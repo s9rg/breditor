@@ -223,7 +223,16 @@ fn element(
         .get("children")
         .and_then(Value::as_array)
         .ok_or(Error::Contract("shared element children"))?;
-    if super::protocol::Protocol::read(doc)?.stored_text(kind) {
+    let protocol = super::protocol::Protocol::read(doc)?;
+    if kind == RICH_NOTE_KIND
+        && protocol.notes()
+        && matches!(children.as_slice(), [only] if only == &super::model::placeholder(
+            &super::materialize::flow_fallback_id(&block), &[]))
+    {
+        // An empty note projects this exact paragraph without a placement.
+        return Ok(id);
+    }
+    if protocol.stored_text(kind) {
         let text = super::model::text(doc, &block)?;
         let mut offset = 0_u32;
         for run in children {
