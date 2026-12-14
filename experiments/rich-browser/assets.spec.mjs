@@ -64,6 +64,54 @@ test("invalid MIME decode and configured budgets cannot admit partial records", 
   expect(result).toEqual({mime: true, invalid: true, budget: true, dimension: true, empty: 0, limited: 1, same: true});
 });
 
+test("a full decode failure takes precedence over an early raster digest failure", async ({page}) => {
+  const pageErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
+  await page.evaluate(async () => {
+    const file = await window.rasterFile();
+    const headerOnly = file.slice(0, 33, "image/png");
+    const decode = HTMLImageElement.prototype.decode;
+    const digest = SubtleCrypto.prototype.digest;
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    HTMLImageElement.prototype.decode = async function () { await held; return decode.call(this); };
+    SubtleCrypto.prototype.digest = async function () {
+      window.rasterDigestStarted = true;
+      throw Error("early digest failure");
+    };
+    const admission = window.assets.ingest(headerOnly).then(() => "admitted", error => String(error));
+    window.finishRasterAdmission = async () => {
+      release();
+      try { return {outcome: await admission, records: await window.assets.list()}; }
+      finally { HTMLImageElement.prototype.decode = decode; SubtleCrypto.prototype.digest = digest; }
+    };
+  });
+  await expect.poll(() => page.evaluate(() => window.rasterDigestStarted)).toBe(true);
+  expect(await page.evaluate(() => window.finishRasterAdmission())).toEqual({
+    outcome: "Error: Image decode failed or exceeded its budget", records: [],
+  });
+  expect(pageErrors).toEqual([]);
+});
+
+test("cross-realm and custom raster reads keep their exact admitted bytes", async ({page}) => {
+  const result = await page.evaluate(async () => {
+    const file = await window.rasterFile(), expected = new Uint8Array(await file.arrayBuffer());
+    const realm = document.createElement("iframe");
+    document.body.append(realm);
+    const crossRealm = new realm.contentWindow.Blob([file], {type: file.type});
+    const custom = new Blob(["this underlying Blob is not an image"], {type: file.type});
+    let reads = 0;
+    custom.arrayBuffer = () => { reads++; return file.arrayBuffer(); };
+    try {
+      const a = await window.assets.ingest(crossRealm), b = await window.assets.ingest(custom);
+      const stored = new Uint8Array(await (await window.assets.blob(b.asset)).arrayBuffer());
+      return {reads, sameAsset: a.asset === b.asset, identical: stored.length === expected.length &&
+        stored.every((value, index) => value === expected[index]), records: (await window.assets.list()).length};
+    } finally { realm.remove(); }
+  });
+  expect(result).toEqual({reads: 1, sameAsset: true, identical: true, records: 1});
+});
+
 test("offline asset bytes and failed queue state survive actual reload and explicit retry", async ({page}) => {
   const saved = await page.evaluate(async () => {
     const asset = await window.assets.ingest(await window.rasterFile());

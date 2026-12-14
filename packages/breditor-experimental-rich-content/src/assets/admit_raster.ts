@@ -3,6 +3,7 @@ import {checkRasterSignal,decodeRaster} from './raster_decode.js';
 
 interface Raster {mime: RasterMime; width: number; height: number}
 type AdmittedRaster=Raster&{payload:ArrayBuffer;asset:string;blob:Blob};
+const readBlobBytes = Blob.prototype.arrayBuffer;
 const u16 = (bytes: Uint8Array, at: number): number => ((bytes[at] ?? 0) << 8) | (bytes[at + 1] ?? 0);
 const be32 = (bytes: Uint8Array, at: number): number => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(at);
 const le24 = (bytes: Uint8Array, at: number): number => (bytes[at] ?? 0) | ((bytes[at + 1] ?? 0) << 8) | ((bytes[at + 2] ?? 0) << 16);
@@ -54,12 +55,21 @@ export async function admitRaster(file: Blob, limits: Readonly<AssetLimits>, sig
   observeDecode?:(width:number,height:number,image:HTMLImageElement)=>void): Promise<AdmittedRaster> {
   checkRasterSignal(signal);
   if (file.size === 0 || file.size > limits.maxFileBytes) throw Error("Image exceeds the encoded file budget");
-  return admitOwnedRaster(await file.arrayBuffer(),file.type,limits,signal,observeDecode);
+  const read = file.arrayBuffer;
+  const payload = await Reflect.apply(read, file, []);
+  // The native read produces a fresh buffer. Keep custom reads and observed or cancellable decodes in their original order.
+  const overlapDigest = read === readBlobBytes && signal === undefined && observeDecode === undefined;
+  return admitRasterSnapshot(payload,file.type,limits,signal,observeDecode,overlapDigest);
 }
 
 /** The caller owns these bytes and does not publish or modify them during admission. */
-export async function admitOwnedRaster(payload:ArrayBuffer,mime:string,limits:Readonly<AssetLimits>,signal?:AbortSignal,
+export function admitOwnedRaster(payload:ArrayBuffer,mime:string,limits:Readonly<AssetLimits>,signal?:AbortSignal,
   observeDecode?:(width:number,height:number,image:HTMLImageElement)=>void):Promise<AdmittedRaster> {
+  return admitRasterSnapshot(payload,mime,limits,signal,observeDecode,false);
+}
+
+async function admitRasterSnapshot(payload:ArrayBuffer,mime:string,limits:Readonly<AssetLimits>,signal:AbortSignal|undefined,
+  observeDecode:((width:number,height:number,image:HTMLImageElement)=>void)|undefined,overlapDigest:boolean):Promise<AdmittedRaster> {
   checkRasterSignal(signal);
   if (payload.byteLength === 0 || payload.byteLength > limits.maxFileBytes) throw Error("Image exceeds the encoded file budget");
   const bytes = new Uint8Array(payload),raster = header(bytes);
@@ -67,6 +77,9 @@ export async function admitOwnedRaster(payload:ArrayBuffer,mime:string,limits:Re
   if (!raster.width || !raster.height || raster.width > limits.maxDimension || raster.height > limits.maxDimension
     || raster.width * raster.height > limits.maxPixels) throw Error("Image exceeds the decoded dimension budget");
   const blob = new Blob([bytes], {type: raster.mime}), url = URL.createObjectURL(blob);
+  const pendingDigest = overlapDigest ? Promise.resolve().then(() => crypto.subtle.digest("SHA-256", bytes)) : undefined;
+  // Observe an early digest rejection while the decoder still owns the outcome.
+  void pendingDigest?.catch(() => {});
   try {
     const image = new Image(); image.src = url;
     await decodeRaster(image,signal);checkRasterSignal(signal);
@@ -75,7 +88,7 @@ export async function admitOwnedRaster(payload:ArrayBuffer,mime:string,limits:Re
     observeDecode?.(image.naturalWidth,image.naturalHeight,image);
   } catch { throw Error("Image decode failed or exceeded its budget"); }
   finally { URL.revokeObjectURL(url); }
-  checkRasterSignal(signal);const digest = await crypto.subtle.digest("SHA-256", bytes);checkRasterSignal(signal);
+  checkRasterSignal(signal);const digest = await (pendingDigest ?? crypto.subtle.digest("SHA-256", bytes));checkRasterSignal(signal);
   const hash = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
   return {...raster, payload, asset: `sha256:${hash}`, blob};
 }
