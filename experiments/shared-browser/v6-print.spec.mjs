@@ -16,6 +16,12 @@ test("a live V6 shared editor prints content and page fields without its editing
    element("paragraph","after",[text("SharedPrintSecondPage")]),
   ]};
   const core=new shared.SharedRichEditor(profile.create(JSON.stringify({format:"breditor/document",formatVersion:2,schema,schemaFingerprint,root}),"101"));
+  const insertNote=(source,id,kind,content)=>core.insertNote(source,0,1,kind,id,`note-${id}`,[
+   element("paragraph",`text-${id}`,[text(content)]),
+  ]);
+  insertNote("before","direct",1,"DirectPrintFootnoteText");
+  insertNote("after","end",2,"NativePrintEndnoteText");
+  insertNote("text-end","nested",1,"NestedPrintFootnoteText");
   const inlinePresentation=rich.createStandardRichInlinePresentationV1(profile.inline_catalog_json(),undefined,core.linkPolicyVersion());
   profile.free();
   const host=document.getElementById("a"),controls=document.getElementById("b");
@@ -28,7 +34,18 @@ test("a live V6 shared editor prints content and page fields without its editing
   document.getElementById("status").hidden=true;
   document.getElementById("scratch").hidden=true;
   const body=document.createElement("p");body.textContent="HostTextOutsideEditor";document.body.append(body);
-  window.printFixture={core,editor,paged,body,checkpoint,native,selection};
+  const printNotes=()=>{
+   const texts=["DirectPrintFootnoteText","NestedPrintFootnoteText","NativePrintEndnoteText"];
+   const paragraphs=[...editor.surface.querySelectorAll("p")];
+   return {visible:texts.map(text=>paragraphs.filter(p=>p.textContent===text&&p.getClientRects().length>0).length),
+    asideBreaks:[...editor.surface.querySelectorAll("aside[data-breditor-print-footnotes]")].map(node=>getComputedStyle(node).breakAfter),
+    replaced:editor.surface.querySelectorAll("[data-breditor-print-footnotes-replaced]").length,
+    originalIds:["direct","nested","end"].map(id=>editor.surface.querySelectorAll(`#breditor-note-${id}`).length),
+    allIds:[...editor.surface.querySelectorAll("[id]")].map(node=>node.id)};
+  };
+  const printed=[];
+  window.addEventListener("beforeprint",event=>{if(event.isTrusted)printed.push(printNotes());});
+  window.printFixture={core,editor,paged,body,checkpoint,native,selection,printNotes,printed};
  });
  const read=()=>page.evaluate(()=>{
   const {core,editor,paged,body,checkpoint,native,selection}=window.printFixture;
@@ -40,7 +57,11 @@ test("a live V6 shared editor prints content and page fields without its editing
    markerLabel:getComputedStyle(marker,"::after").content,breakAfter:getComputedStyle(marker).breakAfter,
    unchanged:core.checkpointJson()===checkpoint,sameNative:JSON.stringify(native())===JSON.stringify(selection)};
  });
+ const readNotes=()=>page.evaluate(()=>window.printFixture.printNotes());
+ const events=(...names)=>page.evaluate(names=>names.forEach(name=>window.dispatchEvent(new Event(name))),names);
  const screen=await read();
+ const notes=await readNotes();
+ expect(notes).toMatchObject({visible:[1,1,1],asideBreaks:[],replaced:0,originalIds:[1,1,1]});
  expect(screen).toMatchObject({toolbar:"flex",status:"block",pageControls:"block",note:"block",zoom:1.25,caretHidden:false,breakAfter:"page",unchanged:true,sameNative:true});
  expect(screen.markerHeight).toBeGreaterThan(10);
  await expect(page.getByRole("group",{name:"Page view"})).toBeVisible();
@@ -48,11 +69,20 @@ test("a live V6 shared editor prints content and page fields without its editing
  await page.emulateMedia({media:"print"});
  expect(await read()).toEqual({toolbar:"none",status:"none",pageControls:"none",note:"block",padding:0,
   zoom:1,markerHeight:0,markerLabel:"none",caretHidden:true,breakAfter:"page",unchanged:true,sameNative:true});
+ // Drive the same hooks in browsers whose print-to-PDF interface Playwright does not expose.
+ for(let trial=0;trial<2;trial++){
+  await events("beforeprint","beforeprint");
+  expect(await readNotes()).toEqual({...notes,asideBreaks:["auto"],replaced:1});
+  await events("afterprint","afterprint");
+  expect(await readNotes()).toEqual(notes);
+ }
  if(browserName==="chromium"){
   await page.evaluate(()=>document.fonts.ready);
   const path=testInfo.outputPath("shared-v6-print.pdf");
   const pdf=await page.pdf({path,preferCSSPageSize:true,printBackground:true,tagged:true});
   expect(pdf.subarray(0,5).toString()).toBe("%PDF-");
+  expect(await page.evaluate(()=>window.printFixture.printed)).toEqual([{...notes,asideBreaks:["auto"],replaced:1}]);
+  expect(await readNotes()).toEqual(notes);
   await testInfo.attach("Chromium shared print output",{path,contentType:"application/pdf"});
  }
 
