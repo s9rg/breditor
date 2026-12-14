@@ -3,12 +3,13 @@ use super::{
     Host,
     continued_assets::HttpRasterStore,
     identity::AuthenticatedPrincipal,
+    publication_connections::{self, Connections, WebSocketDrain},
     wire::{self, Envelope, Request},
 };
 use crate::{Admission, Error, Lease, Result, ReviewLease, Room};
-use axum::extract::ws::{Message, WebSocket};
+use axum::extract::ws::{CloseFrame, Message, WebSocket, close_code};
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::{future::Future, time::Duration};
 mod capabilities;
 mod document_observer;
 mod review;
@@ -130,11 +131,46 @@ impl ConnectionState {
     }
 }
 
-async fn send(socket: &mut WebSocket, id: Option<&str>, value: Value) -> bool {
+struct ConnectedSocket<'a> {
+    inner: WebSocket,
+    cli_connections: Option<&'a Connections>,
+}
+
+const SHUTDOWN_IO_GRACE: Duration = Duration::from_secs(1);
+
+impl ConnectedSocket<'_> {
+    fn shutdown_signaled(&self) -> bool {
+        self.cli_connections.is_some_and(Connections::is_stopped)
+    }
+
+    async fn send(&mut self, message: Message) -> bool {
+        send_with_shutdown_grace(self.inner.send(message), self.cli_connections).await
+    }
+}
+
+async fn send_with_shutdown_grace<E>(
+    work: impl Future<Output = std::result::Result<(), E>>,
+    cli_connections: Option<&Connections>,
+) -> bool {
+    let send = tokio::time::timeout(Duration::from_secs(10), work);
+    let Some(connections) = cli_connections else {
+        return matches!(send.await, Ok(Ok(())));
+    };
+    tokio::pin!(send);
+    // Continue the same write if shutdown wins. Cancelling and sending a replacement
+    // could duplicate a frame already buffered by the WebSocket transport.
+    let result = tokio::select! {
+        result = &mut send => Some(result),
+        () = connections.stopped() => tokio::time::timeout(SHUTDOWN_IO_GRACE, send).await.ok(),
+    };
+    matches!(result, Some(Ok(Ok(()))))
+}
+
+async fn send(socket: &mut ConnectedSocket<'_>, id: Option<&str>, value: Value) -> bool {
     let message = Message::Text(wire::reply(id, &value).into());
     // Do not retain the original large snapshot tree across socket backpressure.
     drop(value);
-    matches!(tokio::time::timeout(Duration::from_secs(10), socket.send(message)).await, Ok(Ok(())))
+    socket.send(message).await
 }
 async fn snapshot(host: &Host, principal: &str, state: &ConnectionState) -> Result<Value> {
     let principal = principal.to_owned();
@@ -344,11 +380,18 @@ async fn grant(
     Ok(json!({"kind":"granted"}))
 }
 
-async fn read_authentication_envelope(host: &Host, socket: &mut WebSocket) -> Option<Envelope> {
+async fn read_authentication_envelope(
+    host: &Host,
+    socket: &mut ConnectedSocket<'_>,
+    connections: Option<&Connections>,
+) -> Option<Envelope> {
     let incoming = tokio::select! {
-        () = super::publication_connections::stopped(host.publication_connections.as_deref()) => return None,
-        incoming = tokio::time::timeout(Duration::from_secs(5), socket.recv()) => incoming,
+        () = publication_connections::stopped(connections) => return None,
+        incoming = tokio::time::timeout(Duration::from_secs(5), socket.inner.recv()) => incoming,
     };
+    if socket.shutdown_signaled() {
+        return None;
+    }
     let Ok(Some(Ok(Message::Text(input)))) = incoming else {
         return None;
     };
@@ -369,8 +412,12 @@ struct Session {
     _tenant_slot: Option<Box<dyn Send + Sync>>,
 }
 type Handshake = (String, bool, ConnectionState, Session);
-async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<Handshake> {
-    let envelope = read_authentication_envelope(host, socket).await?;
+async fn handshake(
+    host: &Host,
+    socket: &mut ConnectedSocket<'_>,
+    connections: Option<&Connections>,
+) -> Option<Handshake> {
+    let envelope = read_authentication_envelope(host, socket, connections).await?;
     let Request::Authenticate { mut principal, token, capabilities } = envelope.request else {
         return None;
     };
@@ -469,7 +516,7 @@ async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<Handshake> {
 /// sent; the slot is held for the socket's lifetime.
 async fn tenant_slot(
     host: &Host,
-    socket: &mut WebSocket,
+    socket: &mut ConnectedSocket<'_>,
     id: &str,
     principal: &str,
 ) -> Option<Option<Box<dyn Send + Sync>>> {
@@ -487,7 +534,7 @@ async fn tenant_slot(
 async fn still_admitted(
     host: &Host,
     session: Option<&AuthenticatedPrincipal>,
-    socket: &mut WebSocket,
+    socket: &mut ConnectedSocket<'_>,
     id: Option<&str>,
 ) -> bool {
     let (Some(gate), Some(principal)) = (&host.identity, session) else {
@@ -504,9 +551,13 @@ async fn still_admitted(
 #[expect(clippy::too_many_lines, reason = "one select over every negotiated change stream")]
 pub(super) async fn run(
     host: Host,
-    mut socket: WebSocket,
+    socket: WebSocket,
     _permits: super::TrafficPermits,
+    drain: Option<WebSocketDrain>,
 ) -> Result<()> {
+    let cli_connections = drain.as_ref().map(|drain| drain.connections().as_ref());
+    let connections = cli_connections.or(host.publication_connections.as_deref());
+    let mut socket = ConnectedSocket { inner: socket, cli_connections };
     let mut changed = host.changed.subscribe();
     let mut assets_changed = host.assets_changed.subscribe();
     let mut presence_changed = host.presence_changed.subscribe();
@@ -517,18 +568,22 @@ pub(super) async fn run(
     let mut heartbeat = tokio::time::interval(Duration::from_secs(5));
     heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut signals = IdentitySignals::new(&host);
-    let Some((principal, assets_enabled, mut state, session)) = handshake(&host, &mut socket).await
+    let Some((principal, assets_enabled, mut state, session)) =
+        handshake(&host, &mut socket, connections).await
     else {
+        if socket.shutdown_signaled() {
+            send_shutdown_close(&mut socket).await;
+        }
         return Ok(());
     };
     let session = session.principal.as_ref();
     loop {
-        if host.publication_connections.as_ref().is_some_and(|owner| owner.is_stopped()) {
+        if connections.is_some_and(Connections::is_stopped) {
             break;
         }
         tokio::select! {
-            () = super::publication_connections::stopped(host.publication_connections.as_deref()) => break,
-            message = socket.recv() => {
+            () = publication_connections::stopped(connections) => break,
+            message = socket.inner.recv() => {
                 match message {
                     Some(Ok(Message::Text(input))) => {
                         let envelope = match Envelope::decode(&input) {
@@ -538,13 +593,16 @@ pub(super) async fn run(
                         // Every message (and so every write) is refused once the identity is
                         // expired or revoked; the socket then closes.
                         if !still_admitted(&host, session, &mut socket, Some(&envelope.id)).await { break; }
+                        // The stop check is the admission point. Once admitted, the native
+                        // request runs to completion and may still send its reply.
+                        if socket.shutdown_signaled() { break; }
                         let result = metered(&host, &principal, &mut state, envelope.request).await;
                         let failed_storage = matches!(result, Err(Error::NeedsRecovery | Error::Io(_)));
                         let value = result.unwrap_or_else(|e| wire::error(&e));
                         if !send(&mut socket, Some(&envelope.id), value).await || failed_storage { break; }
                     }
                     Some(Ok(Message::Ping(payload))) => {
-                        if !matches!(tokio::time::timeout(Duration::from_secs(10), socket.send(Message::Pong(payload))).await, Ok(Ok(()))) { break; }
+                        if !socket.send(Message::Pong(payload)).await { break; }
                     }
                     Some(Ok(Message::Pong(_))) => {},
                     _ => break,
@@ -613,7 +671,29 @@ pub(super) async fn run(
             }
         }
     }
+    if socket.shutdown_signaled() {
+        send_shutdown_close(&mut socket).await;
+    }
     release_connection(&host, state).await
+}
+
+async fn send_shutdown_close(socket: &mut ConnectedSocket<'_>) {
+    let frame = CloseFrame { code: close_code::AWAY, reason: "server shutting down".into() };
+    if !socket.send(Message::Close(Some(frame))).await {
+        return;
+    }
+    // Dropping a TCP socket with unread data can reset the connection and lose the
+    // reply and close frames. Drain frames without dispatch until the peer acknowledges.
+    let _ = tokio::time::timeout(SHUTDOWN_IO_GRACE, async {
+        while let Some(Ok(message)) = socket.inner.recv().await {
+            if matches!(message, Message::Close(_)) {
+                break;
+            }
+            // Buffered messages should not starve the close deadline.
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
 }
 /// What wakes an identity-adapter socket for a recheck: the server's revocation signal or the
 /// periodic recheck tick. Created before the handshake, so a revocation signalled while the
@@ -673,7 +753,7 @@ async fn send_versions_changed(
     host: &Host,
     principal: &str,
     state: &ConnectionState,
-    socket: &mut WebSocket,
+    socket: &mut ConnectedSocket<'_>,
 ) -> bool {
     let principal = principal.to_owned();
     let state = state.clone();
@@ -689,7 +769,7 @@ async fn send_presence(
     host: &Host,
     principal: &str,
     state: &ConnectionState,
-    socket: &mut WebSocket,
+    socket: &mut ConnectedSocket<'_>,
 ) -> bool {
     let principal = principal.to_owned();
     let state = state.clone();
@@ -704,5 +784,55 @@ async fn send_presence(
             send(socket, None, wire::error(&e)).await;
             false
         }
+    }
+}
+
+#[cfg(test)]
+mod shutdown_write_tests {
+    use super::{Connections, Duration, send_with_shutdown_grace};
+    use std::future;
+    use tokio::sync::oneshot;
+
+    #[tokio::test]
+    async fn shutdown_bounds_a_write_already_waiting_for_the_peer() -> crate::Result<()> {
+        let drain = Connections::new();
+        let owner = drain.clone();
+        let (started, waiting) = oneshot::channel();
+        let send = tokio::spawn(async move {
+            send_with_shutdown_grace(
+                async {
+                    let _ = started.send(());
+                    future::pending::<Result<(), ()>>().await
+                },
+                Some(&owner),
+            )
+            .await
+        });
+        waiting.await.expect("socket write was polled before shutdown");
+        drain.stop()?;
+        assert!(
+            !tokio::time::timeout(Duration::from_secs(4), send)
+                .await
+                .expect("shutdown must shorten the normal write timeout")
+                .expect("write task")
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn shutdown_allows_an_admitted_reply_to_finish_within_the_grace() -> crate::Result<()> {
+        let drain = Connections::new();
+        drain.stop()?;
+        let (reply, delivered) = oneshot::channel();
+        let send = send_with_shutdown_grace(delivered, Some(&drain));
+        tokio::pin!(send);
+        tokio::select! {
+            biased;
+            result = &mut send => panic!("write ended before completion: {result}"),
+            () = future::ready(()) => {},
+        }
+        reply.send(()).expect("admitted reply was not cancelled");
+        assert!(send.await);
+        Ok(())
     }
 }

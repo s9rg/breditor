@@ -735,10 +735,11 @@ async fn room_socket(
     State(server): State<DocumentServer>,
     Path(room): Path<String>,
     headers: HeaderMap,
+    drain: Option<axum::Extension<super::WebSocketDrain>>,
     ws: WebSocketUpgrade,
 ) -> Response {
     match server.entry(&room) {
-        Some(entry) => super::upgrade(State(entry.host), headers, ws).await,
+        Some(entry) => super::upgrade(State(entry.host), headers, drain, ws).await,
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }
