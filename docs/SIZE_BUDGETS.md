@@ -698,6 +698,34 @@ navigation-to-image-load ranges were 160–164.2, 321–362 and 137–165 ms. Ea
 trial verified byte-exact reopen and the one-byte refusal.
 [Exact raster file timing and provenance](archive/qualification/2026-12-05-installed-exact-raster-file-timing.json)
 
+## Native relay cold-start reference check
+
+On macOS with an Apple M1 Pro, build the exact candidate SDK distribution and
+the native relay fixture in release mode. Run the check from the clean candidate
+checkout.
+
+```sh
+CARGO_TARGET_DIR="$PWD/target/relay-cold-start" \
+  cargo build --manifest-path experiments/relay/Cargo.toml --locked --offline \
+    --release --features server --example relay_segment_functional
+node scripts/check-writable-relay-segment.mjs \
+  "$PWD/target/relay-cold-start/release/examples/relay_segment_functional" \
+  --measure-portable-cold-start
+```
+
+The check launches a fresh native relay process for each of the source and
+clean-installed SDK runs. Both must have exactly 129 WAL files and announce
+listening within 250 ms of the timing wrapper's launch. The meter reads and
+hashes each WAL before launch, so filesystem caches may be warm. A separate
+authenticated reconnect verifies exact native histories and receipts without
+document or comment submissions.
+
+`target/qualified-portable-cold-start.json` records the reference hardware,
+both raw samples, and the budget result. The command exits unsuccessfully if
+either sample fails. Use `--observe-portable-cold-start` for macOS diagnostics
+on different hardware or with a debug build. That mode writes
+`target/observed-portable-cold-start.json`.
+
 ## Installed relay presence at 64 live peers
 
 The opt-in presence recorder exercises the documented

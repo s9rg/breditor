@@ -12,7 +12,7 @@ import {environment} from './fixtures/room-participant-inventory/environment.mjs
 import {pixel, proposalAsset, proposalPixel, secondAsset, secondPixel, recoveredAsset, recoveredPixel} from './fixtures/review-assets/pixels.mjs';
 import {lostReplyUpload, unavailableAsset, unavailableUpload, UnavailableUploadImage} from './fixtures/physical-recovery-control/unavailable-upload.mjs';
 import {assertOlderAuthorityRefused, startSegmentHandoverHost} from './fixtures/relay-segment-handover-host.mjs';
-import {measureSegmentColdStart} from './fixtures/relay-segment-cold-start-memory.mjs';
+import {assertColdStartReferenceHost, coldStartHost, evaluateColdStartBudget, measureSegmentColdStart} from './fixtures/relay-segment-cold-start-memory.mjs';
 import {verifyContinuedRasterServing} from './fixtures/relay-continued-raster-serving.mjs';
 import {advanceRelocatedHistories, readStorageCostCut, storageCost, verifyRelocatedMaintenanceRetries} from './fixtures/relay-segment-maintenance.mjs';
 import {captureParticipant, checkRecoveredAlternate, checkRetainedSelected, proposalAlias, reopenParticipant, withWrongReviewReceipt} from './fixtures/relay-segment-participant.mjs';
@@ -1308,7 +1308,8 @@ const executable = resolve(process.argv[2]);
 const option = process.argv[3];
 const terminalReceipts = option === '--participant-terminal-receipts';
 const opaque = option === '--participant-opaque';
-const observeColdStart = option === '--measure-portable-cold-start';
+const qualifyColdStart = option === '--measure-portable-cold-start';
+const observeColdStart = qualifyColdStart || option === '--observe-portable-cold-start';
 const portableSeal = observeColdStart || option === '--participant-portable-seal';
 const relayDiscussion = portableSeal || option === '--participant-relay-discussion';
 const recoverDiscussion = relayDiscussion || option === '--participant-recovered-discussion';
@@ -1323,8 +1324,10 @@ const reviewRecovered = multipleReviewed || option === '--participant-reviewed-t
 const competing = carryForward || reviewRecovered || option === '--participant-accepted-branch';
 assert.ok(process.argv.length === 3 || process.argv.length === 4 &&
   ['--independent-delivery', '--participant-archive', '--participant-terminal-receipts', '--participant-opaque',
-    '--participant-accepted-branch', '--participant-carried-alternate', '--participant-multiple-alternates', '--participant-reviewed-text', '--participant-multiple-reviewed', '--participant-multiple-rich-review', '--participant-cold-review-reader', '--participant-recovered-comment', '--participant-recovered-comment-intent', '--participant-recovered-discussion', '--participant-relay-discussion', '--participant-portable-seal', '--measure-portable-cold-start'].includes(option));
+    '--participant-accepted-branch', '--participant-carried-alternate', '--participant-multiple-alternates', '--participant-reviewed-text', '--participant-multiple-reviewed', '--participant-multiple-rich-review', '--participant-cold-review-reader', '--participant-recovered-comment', '--participant-recovered-comment-intent', '--participant-recovered-discussion', '--participant-relay-discussion', '--participant-portable-seal', '--measure-portable-cold-start', '--observe-portable-cold-start'].includes(option));
 if (observeColdStart) assert.equal(process.platform, 'darwin', 'Native cold-start memory measurement requires macOS');
+const measuredHost = observeColdStart ? coldStartHost() : undefined;
+if (qualifyColdStart) assertColdStartReferenceHost(measuredHost);
 const measuredRelaySha256 = observeColdStart ? sha(readFileSync(executable)) : undefined;
 const journalKind = terminalReceipts || opaque || competing || option === '--participant-archive' ? 'independentParticipant'
   : option === '--independent-delivery' ? 'independentDelivery' : 'pairedSession';
@@ -1352,11 +1355,15 @@ try {
   assert.deepEqual(sourceEvidence(root), source);
   const relaySha256 = sha(readFileSync(executable));
   if (measuredRelaySha256) assert.equal(relaySha256, measuredRelaySha256, 'Measured native executable changed during qualification');
+  const coldStartBudget = qualifyColdStart ? evaluateColdStartBudget(reports) : undefined;
   const report = {
     format: 'breditor/writable-relay-segment-qualification', formatVersion: 1,
     source, relaySha256: measuredRelaySha256 ?? relaySha256, reports,
+    ...(observeColdStart ? {coldStartHost: measuredHost} : {}),
+    ...(qualifyColdStart ? {coldStartBudget} : {}),
   };
-  const reportFile = observeColdStart ? 'qualified-portable-cold-start.json'
+  const reportFile = qualifyColdStart ? 'qualified-portable-cold-start.json'
+    : observeColdStart ? 'observed-portable-cold-start.json'
     : portableSeal ? 'qualified-portable-relocation.json'
     : relayDiscussion ? 'qualified-relay-discussion.json'
     : recoverDiscussion ? 'qualified-recovered-discussion.json'
@@ -1376,6 +1383,10 @@ try {
       : 'qualified-writable-relay-segment.json';
   saveEvidence(join(reportsDirectory, reportFile), report);
   console.log(JSON.stringify(report, null, 2));
+  if (coldStartBudget?.failures.length) {
+    console.error(coldStartBudget.failures.join('\n'));
+    process.exitCode = 1;
+  }
 } finally {
   rmSync(sandbox, {recursive: true, force: true});
 }

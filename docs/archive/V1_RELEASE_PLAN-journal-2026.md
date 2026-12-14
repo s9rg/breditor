@@ -688,7 +688,7 @@ Repeat the optional measurement on macOS with a compatible native debug fixture.
 
 ```sh
 node scripts/check-writable-relay-segment.mjs \
-  /path/to/relay_segment_functional --measure-portable-cold-start
+  /path/to/relay_segment_functional --observe-portable-cold-start
 ```
 
 [Native history reserve planning](../archive/qualification/2026-11-16-native-history-reserve.json)
