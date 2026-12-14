@@ -45,6 +45,40 @@ explicit guarded host mappings and native source re-admission. Their
 [selected-byte contract](../../docs/SELECTED_ASSET_BYTES.md) does not replace the
 whole-store upload-state archive or coordinate a room-wide restore.
 
+## Uploadcare file uploads
+
+`createUploadcareAssetUploader(uploadOnce)` adapts a host Uploadcare transport
+for `RichAssetStore.flush`. The adapter rechecks the raster's original bytes
+using ordinary admission and prepares one `file` field with `UPLOADCARE_STORE=1`.
+Its upload receipt is an opaque `uploadcare:<uuid>` string. Rendering and
+checkpoint restore continue to use Breditor's asset digest and generation.
+See the [Uploadcare direct upload contract](https://uploadcare.com/docs/api/upload/upload/base-upload/).
+
+```ts
+import {createUploadcareAssetUploader} from '@breditor/editor';
+
+const upload = createUploadcareAssetUploader(({asset, formData, signal}) =>
+  hostUploads.uploadcareOnce({asset, formData, signal})
+);
+await assets.flush(upload);
+```
+
+The host transport adds the Uploadcare public project key, authorizes the
+request and chooses how to send it, for example through an authenticated
+backend. Keep the project secret on that backend for
+[signed uploads](https://uploadcare.com/docs/api/upload/authentication/).
+Preserve the adapter's file and permanent-storage fields. Return
+`{ asset, response }` after a successful upload or recovery. `asset` is the
+content digest associated with the verified receipt. `response` is the Uploadcare
+JSON with a single `file` UUID. Forward the abort signal. The queue records local failures. To retry a failed
+or cancelled upload, call `assets.retry(assetId)` and then `assets.flush(upload)`.
+
+The transport must establish durable idempotence for the project and asset
+digest before it returns a receipt. If the upload may have succeeded before
+an acknowledgement was lost, reconcile that result before sending the bytes
+again. Direct upload supplies the UUID for each successful file. The host
+owns its project association, asset picker, crop and delivery policy.
+
 ## Retained image references
 
 Managed local/document editors expose `supportsRetainedAssetReferences()`,
@@ -344,6 +378,37 @@ It reports source conversion notices and optional native caption/code losses
 after retained Copy or accepted Cut/Paste, including queued work. Visible status
 shows nonempty notices. The existing `onPasteLoss` callback remains supported.
 See [the clipboard conversion contract](../../docs/RICH_INTERCHANGE.md).
+
+## Starter templates
+
+Set `starterTemplates` on `openLocalEditor`, `openLocalDocumentEditor`,
+`openSharedEditor`, or `openSharedDocumentEditor` to add **Insert template**
+to the toolbar. React hosts can set the same catalog in `initialOptions`.
+The host supplies the IDs and labels and can position the control with
+`toolbarLayout` using the ID `insert-template`.
+
+Prepare each entry from `structuredJson` returned by a matching native owner's
+`admitClipboardRoot("flow", rootJson)`. The root uses the neutral document ID
+`breditor-clipboard` and contains the starter's blocks. The editor admits and
+snapshots the catalog at mount. An empty catalog leaves the control hidden.
+
+```ts
+import {openLocalEditor, type StarterTemplate} from "@breditor/editor";
+
+const starterTemplates: readonly StarterTemplate[] = [{
+  id: "project-outline",
+  label: "Project outline",
+  clipboardJson: projectClipboard.structuredJson,
+}];
+
+const editor = await openLocalEditor({host, richLanguage: 6, starterTemplates});
+```
+
+Choose a starter and apply it at the current selection. The editor uses the
+usual paste rules for that destination and creates fresh content identities in
+one Undo step. Read-only editors and whole-document or grid selections keep the
+control disabled. The inserted content can be edited, saved, reopened, and
+rendered independently of the catalog.
 
 ## Explicit document selection
 

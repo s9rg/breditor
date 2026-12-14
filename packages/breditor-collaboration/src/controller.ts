@@ -23,6 +23,7 @@ import {standardSelectionInlineControls,selectionFormatChanges} from "@breditor/
 import {richRubyStyles,richInlinePresentationHasRuby,richFootnoteStyles,richInlinePresentationHasFootnotes,footnoteDeletionGuard,footnoteRemovalMessage,htmlCommentRemovalMessage,noteDeletionGuard,noteUnreferencedMessage,richNoteStyles} from "@breditor/experimental-rich-content/rendering";
 import {blockLayoutShortcut} from "@breditor/experimental-rich-content/rendering";
 import {requireClipboardInterchange,readClipboardInput,readClipboardText,exportClipboard,writeClipboard,clipboardInterchangeReport,clipboardInterchangeStatus,clipboardProjectionText,type ClipboardInput,type RichTextPasteIntent,type RichClipboardInterchange,type RichClipboardInterchangeReport,type RichInterchangeFormatReport} from "@breditor/experimental-rich-content/rendering";
+import {canInsertStarterTemplate,prepareRichStarterTemplates,type RichStarterTemplate} from "@breditor/experimental-rich-content/rendering";
 import {requireMarkdownPaste,MarkdownPasteSession,type RichMarkdownPasteEvent,type RichMarkdownPasteOption} from "@breditor/experimental-rich-content/rendering";
 import {RichSearchEvents,type RichSearchHostState,type RichSearchCompletion} from "@breditor/experimental-rich-content/rendering";
 import type {RichSearchQuery,RichSearchReplacement} from "@breditor/experimental-rich-content";
@@ -61,6 +62,8 @@ export interface SharedDomOptions<P extends SharedSelectionPolicy="original"> ex
  onPasteLoss?:(report:RichClipboardTextProjection)=>void;
  /** Explicit parser-free port; omission preserves private/plain clipboard behavior. */
  clipboardInterchange?:RichClipboardInterchange;
+ /** Host catalog of schema-matched rich flow clipboard records for the Insert template toolbar control. */
+ starterTemplates?:readonly RichStarterTemplate[];
  /** Delivered only after retained Copy or accepted native Cut/Paste. */
  onInterchange?:(report:RichClipboardInterchangeReport)=>void;
  /** Immutable. `detect` converts a text/plain-only paste that `markdown-paste-detect-v1` accepts; needs `clipboardInterchange`. */
@@ -130,6 +133,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  readonly #selectionPolicy:P;readonly #document:SharedRichEditor<"document-v1">|undefined;
  readonly #interchange:RichClipboardInterchange|undefined;readonly #markdownPaste:MarkdownPasteSession;
  readonly #valuePolicy:StandardInlineValuePolicyV1|null;
+ readonly #starterTemplate:{control:SharedToolbarControl<P>;input:(id:string|undefined)=>ClipboardInput|undefined}|undefined;
  readonly #inputRules:boolean;readonly #inputRuleIds:readonly RichInputRuleId[]|null;readonly #typography:RichTypographyOptions|null;
  constructor(root:HTMLElement,options:SharedDomOptions<P>&(P extends "document-v1"?SharedDocumentDomOptions:unknown)){
   const policy=options.selectionEditing??"original";
@@ -145,9 +149,11 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   this.#root=root;this.#options=options;this.#model=this.#read();this.#logical=this.#isLogical();
   requireRenderOptions(this.#model,options);
   if(this.#model.view.historyGrouping==="typing-v1"&&!options.core.supportsTypingHistory())throw Error("Use matching native shared typing history");
-  for(const control of options.toolbar??[...defaultSharedToolbarFor<P>(),...moveSharedToolbarFor<P>()])if(control.owner!==undefined&&control.owner!==options.core)throw Error("Toolbar control belongs to a different Rust owner");
-  const ui=resolveRichUi(options.ui);ui.checkControls(options.toolbar??[...defaultSharedToolbarFor<P>(),...moveSharedToolbarFor<P>()]);this.#footnotes=options.inlinePresentation!==undefined&&richInlinePresentationHasFootnotes(options.inlinePresentation);this.#htmlComments=options.core.supportsHtmlComments();this.#notes=(options.core as {supportsNotes?():boolean}).supportsNotes?.()===true;this.#ui=ui;
-  const admitted=options.toolbar??[...defaultSharedToolbarFor<P>(),...moveSharedToolbarFor<P>()],seen=new Set<string>();
+  const starter=prepareRichStarterTemplates(options.starterTemplates,options.core),toolbar=options.toolbar??[...defaultSharedToolbarFor<P>(),...moveSharedToolbarFor<P>()];
+  this.#starterTemplate=starter&&{control:{...starter.control,owner:options.core,run:()=>{}},input:starter.input};
+  const admitted=this.#starterTemplate?[...toolbar,this.#starterTemplate.control]:toolbar,seen=new Set<string>();
+  for(const control of admitted)if(control.owner!==undefined&&control.owner!==options.core)throw Error("Toolbar control belongs to a different Rust owner");
+  const ui=resolveRichUi(options.ui);ui.checkControls(admitted);this.#footnotes=options.inlinePresentation!==undefined&&richInlinePresentationHasFootnotes(options.inlinePresentation);this.#htmlComments=options.core.supportsHtmlComments();this.#notes=(options.core as {supportsNotes?():boolean}).supportsNotes?.()===true;this.#ui=ui;
   for(const control of admitted){if(seen.has(control.id))throw Error(`Duplicate shared toolbar control ${JSON.stringify(control.id)}`);seen.add(control.id);}
   admitRichControlShortcuts(admitted);
   const layout=options.toolbarLayout===undefined?undefined:planRichToolbarLayout(options.toolbarLayout,[...seen]);
@@ -182,7 +188,8 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
     event.preventDefault();this.surface.focus({preventScroll:true});this.#attempt(()=>this.#perform(c=>{c.core.select(gap,c.revision);}));
    },{signal:this.#abort.signal});
   }
-  if(options.typeAround===true&&isStructuralRichLanguage(options.core.richLanguageVersion())&&options.core.supportsFlowNavigation())this.#typeAround=mountRichTypeAround({surface:this.surface,ui,model:()=>this.#disposed?null:this.#model,writable:()=>!this.#disposed&&!this.#busy&&!this.#composition&&this.#model.view.readOnly!==true,insert:(block,side)=>this.#insertAround(block,side)});this.#markdownPaste.mount();render(this.surface,this.#model,sharedV4RenderOptions(options.core,options));this.#refreshControls();this.#layout?.arrange();
+  if(options.typeAround===true&&isStructuralRichLanguage(options.core.richLanguageVersion())&&options.core.supportsFlowNavigation())this.#typeAround=mountRichTypeAround({surface:this.surface,ui,model:()=>this.#disposed?null:this.#model,writable:()=>!this.#disposed&&!this.#busy&&!this.#composition&&this.#model.view.readOnly!==true,insert:(block,side)=>this.#insertAround(block,side)});
+  this.#markdownPaste.mount();this.#render();this.#refreshControls();this.#layout?.arrange();
   if(this.#placeholder){this.#placeholder.update(placeholder!.empty&&this.#model.view.readOnly!==true);this.#writingEvents.subscribe(()=>this.#refreshPlaceholder());}
   if(this.#model.view.readOnly===true)this.status.textContent=ui.text("sharedStatusReadOnly",{revision:this.#model.view.revision});
   this.#unsubscribe=options.core.subscribe(event=>{const policy=event.view.readOnlyRevision!==this.#model.view.readOnlyRevision||event.view.readOnly!==this.#model.view.readOnly;if(policy){const composition=this.#composition;this.#composition=undefined;this.#cancelQueue(Error("Editing policy cancelled queued search work"));composition?.release();this.#refresh(false);}else if(!this.#busy&&!this.#composition)this.#refresh(false);try{void Promise.resolve(options.onChange?.(event)).catch(error=>this.#report(error));}catch(error){this.#report(error);}});
@@ -256,7 +263,13 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  #report(error:unknown):void{if(this.#disposed)return;this.#reportedError={error};this.status.textContent=this.#ui.describe(error,String(error));try{this.#options.onError?.(error);}catch{/* A callback cannot rewind committed state. */}}
  #alreadyReported(error:unknown):boolean{return this.#reportedError!==undefined&&this.#reportedError.error===error;}
  #attempt(run:()=>void):void{this.#reportedError=undefined;try{run();}catch(error){if(!this.#alreadyReported(error)){this.#refresh(false);this.#report(error);}}}
- #mountControl(container:HTMLElement,control:SharedToolbarControl<P>,signal:AbortSignal,layout?:{reveal():void}):RichControlView<ActionContext<P>>{return mountToolbarControl(container,control,{prefix:"shared",...(layout?{layout}:{}),ui:this.#ui,surface:this.surface,signal,sync:()=>this.#sync(),stamp:()=>JSON.stringify(this.#options.core.view()),attempt:work=>this.#attempt(work),focus:()=>this.focus(),run:(value,fields)=>this.#perform(c=>control.run(c,value,fields))});}
+ #mountControl(container:HTMLElement,control:SharedToolbarControl<P>,signal:AbortSignal,layout?:{reveal():void}):RichControlView<ActionContext<P>>{
+  return mountToolbarControl(container,control,{prefix:"shared",...(layout?{layout}:{}),ui:this.#ui,surface:this.surface,signal,sync:()=>this.#sync(),stamp:()=>JSON.stringify(this.#options.core.view()),attempt:work=>this.#attempt(work),focus:()=>this.focus(),run:(value,fields)=>{
+   const starter=this.#starterTemplate;
+   if(starter&&control===starter.control){const input=starter.input(fields?.["template"]);if(input)this.#pasteInput(()=>input,true);return;}
+   this.#perform(c=>control.run(c,value,fields));
+  }});
+ }
  /** Context UI port (see RichContextUiHost): the same admitted control, widget, gating and command path in another presentation. */
  contextUiState():{readonly revision:string;readonly closed:boolean;readonly busy:boolean;readonly composing:boolean;readonly readOnly:boolean;readonly selection:"none"|"caret"|"text"|"node"|"grid"|"document";readonly emptyParagraph:boolean}{
   const view=this.#model.view,s=view.selection,selection=!s?"none" as const:s.kind==="text"?(s.anchor.block===s.focus.block&&s.anchor.offset===s.focus.offset?"caret" as const:"text" as const):s.kind==="gap"?"none" as const:s.kind;
@@ -732,8 +745,11 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   const whole=c.model.view.selection?.kind==="document",general=c.model.view.rangeEditing==="general-v1",content=whole?this.#documentOwner().copyDocument():general?c.core.copyGeneral():c.core.copy();if(!content)return null;
   claim();const extra=exportClipboard(content.richJson,this.#interchange);writeClipboard(data,content.plainText,content.richJson,extra,whole);return extra?.formats??[];
  }
- #pasteInput(read:(grid:boolean)=>ClipboardInput):void {
-  this.#sync();const revision=this.#model.view.revision,selection=this.#model.view.selection;let input=read(selection?.kind==="grid");
+ #pasteInput(read:(grid:boolean)=>ClipboardInput,starterTemplate=false):void {
+  if(starterTemplate&&(this.#busy||this.#composition))return;
+  this.#sync();const revision=this.#model.view.revision,selection=this.#model.view.selection;
+  if(starterTemplate&&!canInsertStarterTemplate(this.#model))return;
+  let input=read(selection?.kind==="grid");
   // An automatic conversion never flattens into code or a caption: there the literal text is what was copied.
   if(input.markdownPaste&&selection?.kind==="text"&&(this.#model.nodes.get(selection.focus.block)?.type==="breditor/code-block"||(JSON.parse(input.fragment) as {kind:string}).kind==="flow"&&this.#options.core.supportsClipboardTextPolicy()&&this.#options.core.projectClipboardText(selection,input.fragment,revision)!==null))input={fragment:"",plain:input.markdownPaste.plain,formats:[]};
   const detected=input,plain=input.plain;let fragment=input.fragment,policyNotices:readonly StandardInlineValueNotice[]=[];if(!fragment&&!plain)return;
