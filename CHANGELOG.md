@@ -19,6 +19,11 @@ its durable formats and Wasm transport.
   approved for the saved asset generation and the original image remains
   available as the fallback. This is an additive minor API change.
 
+- The editor root exports `resizeRichRaster` to generate verified smaller PNG
+  renditions of an admitted local image. Hosts can use the results with their
+  existing live and publishing policies while retaining the original asset and
+  checkpoint. This is an additive minor API change.
+
 - Writing tools show native counts for the current selection alongside document
   totals in local and shared editors. Hosts can read the optional
   `selectionCounts` from `writingTools()`. Earlier runtimes still provide

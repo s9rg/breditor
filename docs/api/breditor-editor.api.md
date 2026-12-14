@@ -201,6 +201,8 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - RichRasterRenditionCandidate
 - RichRasterRenditionOptions
 - RichRasterRenditionResult
+- RichRasterResizeOptions
+- RichRasterResizeResult
 - RichRasterUrlError
 - RichRasterUrlLoadRequest
 - RichRasterUrlLoadResponse
@@ -386,6 +388,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - renderStaticDocument
 - renderStaticDocumentTrustedContents
 - renderStaticDocumentWithReport
+- resizeRichRaster
 - resolveUiLocale (= resolveRichUi)
 - richSpecialCharacterCategories
 - rubyProfileBootstrapJsonV4
@@ -8144,6 +8147,24 @@ type RichRasterRenditionResult = Readonly<RichRasterDisplaySize & {
     raster: RichRasterInspection;
     reason: "no-rendition" | "refused-rendition" | "incompatible-rendition";
 }>;
+```
+
+### RichRasterResizeOptions
+
+```ts
+interface RichRasterResizeOptions extends RichRasterInspectionOptions {
+    readonly originalAsset: string;
+    readonly widths: readonly number[];
+}
+```
+
+### RichRasterResizeResult
+
+```ts
+interface RichRasterResizeResult {
+    readonly originalAsset: string;
+    readonly renditions: readonly RichRasterInspection[];
+}
 ```
 
 ### RichRasterUrlError
@@ -21601,6 +21622,12 @@ function replaceSharedImageFile(core: SharedRichEditor, store: SharedAssetStore,
 
 ```ts
 function requireSharedSlashItems(items: unknown, limit?: number): readonly SharedSlashItem[];
+```
+
+### resizeRichRaster
+
+```ts
+function resizeRichRaster(original: Blob, options: RichRasterResizeOptions): Promise<RichRasterResizeResult>;
 ```
 
 ### resolveRichUi

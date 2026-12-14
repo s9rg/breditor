@@ -67,6 +67,7 @@ export {RichAssetReconciledBase,RichAssetBaseError,ASSET_BASE_MIME,type RichAsse
 export {checkRichAssetLimits,inspectRichRaster,type RichRasterInspection,type RichRasterInspectionOptions} from "./dist/browser/index.js";
 export {prepareRichRasterUrl,RichRasterUrlError,type RichRasterUrlOptions,type RichRasterUrlLoadRequest,type RichRasterUrlLoadResponse} from "./dist/browser/index.js";
 export {prepareRichRasterRendition,type RichRasterRenditionCandidate,type RichRasterRenditionOptions,type RichRasterRenditionResult} from "./dist/browser/index.js";
+export {resizeRichRaster,type RichRasterResizeOptions,type RichRasterResizeResult} from "./dist/browser/index.js";
 export {mountRichMultiRootEditor,restoreRichRootSet,type RichRootSetPort,type RichRootSetState,type RichRootMetaInput,type RichRootCheckpointPart,type RichRootSetStep,type RichRootChangeOptions,type RichMultiRootDefinition,type RichMultiRootEditor,type RichMultiRootEditorOptions} from "./dist/browser/multi_root.js";
 /** Native multi-root history coordinator; one global Undo order over separate root owners. */
 export function createRichRootSet(wasm:RichWasmModule):import("./dist/browser/multi_root.js").RichRootSetPort;
