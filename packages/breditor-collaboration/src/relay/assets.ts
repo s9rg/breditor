@@ -5,13 +5,17 @@ import type {SharedRelayAssetInfo,SharedRelayAssetsOptions,SharedRelayAssetBytes
 const MAX_BYTES=10*1024*1024;
 const mimes=new Set(["image/png","image/jpeg","image/webp"]);
 const storageRef=(asset:string):string=>`breditor:relay-asset:1:${asset}`;
-async function body(response:Response,maximum:number):Promise<ArrayBuffer>{
+async function bodyParts(response:Response,maximum:number):Promise<{chunks:Uint8Array<ArrayBuffer>[];size:number}>{
  const length=response.headers.get("content-length");if(length!==null&&(!/^\d+$/.test(length)||Number(length)>maximum))throw new SharedRelayError("asset_byte_budget");
  if(!response.body)throw new SharedRelayError("asset_empty_response");
- const reader=response.body.getReader(),chunks:Uint8Array[]=[];let size=0,complete=false;
+ const reader=response.body.getReader(),chunks:Uint8Array<ArrayBuffer>[]=[];let size=0,complete=false;
  try{while(true){const next=await reader.read();if(next.done){complete=true;break;}size+=next.value.byteLength;if(size>maximum)throw new SharedRelayError("asset_byte_budget");chunks.push(next.value);}
-  const out=new Uint8Array(size);let at=0;for(const chunk of chunks){out.set(chunk,at);at+=chunk.byteLength;}return out.buffer;
+  return {chunks,size};
  }finally{if(!complete)await reader.cancel().catch(()=>{});reader.releaseLock();}
+}
+async function body(response:Response,maximum:number):Promise<ArrayBuffer>{
+ const {chunks,size}=await bodyParts(response,maximum);
+ const out=new Uint8Array(size);let at=0;for(const chunk of chunks){out.set(chunk,at);at+=chunk.byteLength;}return out.buffer;
 }
 let readPort:(owner:SharedRelayAssets)=>Readonly<{read(asset:string,signal?:AbortSignal):Promise<SharedRelayAssetBytes|undefined>}>;
 /** Private actual-instance access for a held recovery. No incoming method,
@@ -120,8 +124,9 @@ export class SharedRelayAssets {
    if(response.status===404)return undefined;
    if(!response.ok)throw new SharedRelayError(response.status===403?"permission_denied":"asset_download_rejected");
    const mime=response.headers.get("content-type");if(!mime||!mimes.has(mime))throw new SharedRelayError("asset_mime_rejected");
-   const bytes=await body(response,MAX_BYTES);if(signal.aborted||this.#closed)throw new SharedRelayError("asset_cancelled");
-   await this.#options.store.cacheRemote(asset,new Blob([bytes],{type:mime}),storageRef(asset));
+   const {chunks}=await bodyParts(response,MAX_BYTES);if(signal.aborted||this.#closed)throw new SharedRelayError("asset_cancelled");
+   // The cache validates this Blob. Build it directly from the bounded stream chunks.
+   await this.#options.store.cacheRemote(asset,new Blob(chunks,{type:mime}),storageRef(asset));
    if(signal.aborted||this.#closed)throw new SharedRelayError("asset_cancelled");return this.#options.store.resolve(asset);
   });
   this.#downloads.set(asset,work);try{return await work;}finally{if(this.#downloads.get(asset)===work)this.#downloads.delete(asset);}
