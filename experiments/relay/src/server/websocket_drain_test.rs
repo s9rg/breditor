@@ -89,9 +89,18 @@ async fn shutdown_finishes_an_admitted_native_write_and_releases_its_lease() -> 
         offset: 0,
         text: "durable before close".into(),
     })])?);
+    assert!(writer.apply(vec![Command::InsertText(InsertText {
+        block: "p".into(),
+        offset: 0,
+        text: "queued after shutdown".into(),
+    })])?);
     let groups: Value =
         serde_json::from_str(&writer.writer_groups_guarded(&writer.observe()?, "0")?)?;
-    let group = groups["groups"][0].as_str().ok_or("writer group")?;
+    let Some([first, second]) = groups["groups"].as_array().map(Vec::as_slice) else {
+        return Err("expected one admitted and one late writer group".into());
+    };
+    let group = first.as_str().ok_or("writer group")?;
+    let late_group = second.as_str().ok_or("late writer group")?;
     *quota.admitted.lock().map_err(|_| "test write gate")? = Some(admitted);
     socket.send("write", json!({"kind":"submit","group":group})).await?;
     tokio::time::timeout(DEADLINE, at_write).await??;
@@ -108,13 +117,20 @@ async fn shutdown_finishes_an_admitted_native_write_and_releases_its_lease() -> 
     assert!(
         matches!(late, Err(SocketError::Http(response)) if response.status() == StatusCode::SERVICE_UNAVAILABLE)
     );
-    socket.send("late-write", json!({"kind":"submit","group":group})).await?;
+    socket.send("late-write", json!({"kind":"submit","group":late_group})).await.map_err(
+        |error| format!("queueing the late Submit while the admitted write is held: {error}"),
+    )?;
     release.send(())?;
 
-    let accepted = socket.reply("write").await?;
+    let accepted = socket.reply("write").await.map_err(|error| {
+        format!("waiting for the durable ACK with a late Submit queued: {error}")
+    })?;
     assert_eq!(accepted["kind"], "durable");
     assert_eq!(accepted["duplicate"], false);
-    socket.going_away().await?;
+    socket
+        .going_away(true)
+        .await
+        .map_err(|error| format!("waiting for close code 1001 after the durable ACK: {error}"))?;
     tokio::time::timeout(DEADLINE, close).await??;
     assert!(matches!(
         native_room.lock().map_err(|_| "room lock")?.validate_lease("owner", &lease),
@@ -128,5 +144,6 @@ async fn shutdown_finishes_an_admitted_native_write_and_releases_its_lease() -> 
     let replay =
         fixture.profile.join_frame("room".into(), "999999".into(), &room.catchup("owner")?)?;
     assert!(replay.document_json().contains("durable before close"));
+    assert!(!replay.document_json().contains("queued after shutdown"));
     Ok(())
 }

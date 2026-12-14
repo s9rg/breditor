@@ -3,7 +3,7 @@
 
 use breditor_collab_relay as relay;
 use serde_json::{Value, json};
-use std::{fs, process::Stdio};
+use std::{fs, process::Stdio, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, BufReader},
     process::Command,
@@ -68,10 +68,10 @@ async fn verify_socket_shutdown(signal: &str) -> TestResult {
 
         let pid = relay.id().ok_or("relay PID")?;
         assert!(Command::new("kill").args([signal, &pid.to_string()]).status().await?.success());
-        tokio::try_join!(writer.going_away(), awaiting_auth.going_away())?;
+        tokio::try_join!(writer.going_away(false), awaiting_auth.going_away(false))?;
         // Retain the clients without flushing a close response. They cannot delay process exit.
         assert!(
-            tokio::time::timeout(DEADLINE, relay.wait()).await??.success(),
+            tokio::time::timeout(Duration::from_secs(5), relay.wait()).await??.success(),
             "{signal} on {route}"
         );
 

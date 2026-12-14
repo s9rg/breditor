@@ -75,10 +75,11 @@ the relay and the identity provider restart independently:
   acknowledged group. On Unix, send SIGTERM to use the same graceful shutdown
   as Ctrl-C. The CLI fences new WebSocket upgrades, lets admitted requests
   finish, and sends WebSocket close code `1001` (going away). A socket write
-  gets at most one additional second once shutdown begins. The relay releases
-  the sessions and waits for configured native workers before exiting. Wait
-  for the process to exit before starting its replacement on the same rooms
-  directory.
+  gets at most one additional second once shutdown begins. The relay waits
+  up to one second for the peer's close reply, discarding queued requests
+  during that wait. It then releases the sessions and waits for configured
+  native workers. Wait for the process to exit before starting its replacement
+  on the same rooms directory.
 - **Provider outage.** Cached JWKS keep JWT verification working within
   `maxAgeSeconds + staleGraceSeconds`; introspected tokens within
   `cacheSeconds`. Past that, requests get `503 identity_unavailable`, never a

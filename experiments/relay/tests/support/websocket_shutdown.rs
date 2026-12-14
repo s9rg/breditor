@@ -107,11 +107,16 @@ impl Socket {
         }
     }
 
-    pub async fn going_away(&mut self) -> TestResult {
+    pub async fn going_away(&mut self, acknowledge: bool) -> TestResult {
         loop {
             match self.next().await? {
                 Message::Close(Some(frame)) => {
                     assert_eq!(frame.code, CloseCode::Away);
+                    if acknowledge {
+                        tokio::time::timeout(DEADLINE, self.0.flush())
+                            .await?
+                            .map_err(|error| format!("flushing the close reply: {error}"))?;
+                    }
                     return Ok(());
                 }
                 Message::Text(text) => {

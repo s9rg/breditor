@@ -136,6 +136,8 @@ struct ConnectedSocket<'a> {
     cli_connections: Option<&'a Connections>,
 }
 
+const SHUTDOWN_IO_GRACE: Duration = Duration::from_secs(1);
+
 impl ConnectedSocket<'_> {
     fn shutdown_signaled(&self) -> bool {
         self.cli_connections.is_some_and(Connections::is_stopped)
@@ -159,7 +161,7 @@ async fn send_with_shutdown_grace<E>(
     // could duplicate a frame already buffered by the WebSocket transport.
     let result = tokio::select! {
         result = &mut send => Some(result),
-        () = connections.stopped() => tokio::time::timeout(Duration::from_secs(1), send).await.ok(),
+        () = connections.stopped() => tokio::time::timeout(SHUTDOWN_IO_GRACE, send).await.ok(),
     };
     matches!(result, Some(Ok(Ok(()))))
 }
@@ -677,8 +679,21 @@ pub(super) async fn run(
 
 async fn send_shutdown_close(socket: &mut ConnectedSocket<'_>) {
     let frame = CloseFrame { code: close_code::AWAY, reason: "server shutting down".into() };
-    // A disconnected or backpressured peer cannot prevent native cleanup.
-    let _ = socket.send(Message::Close(Some(frame))).await;
+    if !socket.send(Message::Close(Some(frame))).await {
+        return;
+    }
+    // Dropping a TCP socket with unread data can reset the connection and lose the
+    // reply and close frames. Drain frames without dispatch until the peer acknowledges.
+    let _ = tokio::time::timeout(SHUTDOWN_IO_GRACE, async {
+        while let Some(Ok(message)) = socket.inner.recv().await {
+            if matches!(message, Message::Close(_)) {
+                break;
+            }
+            // Buffered messages should not starve the close deadline.
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
 }
 /// What wakes an identity-adapter socket for a recheck: the server's revocation signal or the
 /// periodic recheck tick. Created before the handshake, so a revocation signalled while the
