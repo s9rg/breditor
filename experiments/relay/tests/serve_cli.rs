@@ -130,9 +130,19 @@ fn start_and_stop(args: &[&str], flags: &[&str]) -> Result<Value> {
     Ok(listening)
 }
 
-/// `listening` promises that SIGINT stops the relay cleanly, even with no request in between.
 #[test]
 fn sigint_right_after_listening_stops_both_servers_cleanly() -> Result {
+    signal_right_after_listening_stops_both_servers_cleanly("-INT")
+}
+
+#[test]
+fn sigterm_right_after_listening_stops_both_servers_cleanly() -> Result {
+    signal_right_after_listening_stops_both_servers_cleanly("-TERM")
+}
+
+/// Each run reopens the same storage. Signal the process as soon as it advertises
+/// readiness, before any request, and require the final worker statistics.
+fn signal_right_after_listening_stops_both_servers_cleanly(signal: &str) -> Result {
     let fixture = fixture()?;
     let rooms = fixture.directory.0.join("rooms");
     fs::create_dir(&rooms)?;
@@ -158,10 +168,14 @@ fn sigint_right_after_listening_stops_both_servers_cleanly() -> Result {
             stdout.read_line(&mut line)?;
             assert!(line.contains("\"listening\""), "{args:?}: {line}");
             let interrupted =
-                Command::new("kill").args(["-INT", &child.id().to_string()]).status()?;
+                Command::new("kill").args([signal, &child.id().to_string()]).status()?;
             assert!(interrupted.success());
             // A lost signal leaves the relay serving: bound the wait instead of hanging.
-            let drain = std::thread::spawn(move || stdout.read_to_end(&mut Vec::new()));
+            let drain = std::thread::spawn(move || {
+                let mut output = String::new();
+                stdout.read_to_string(&mut output)?;
+                Ok::<_, std::io::Error>(output)
+            });
             let deadline = std::time::Instant::now() + Duration::from_secs(30);
             let status = loop {
                 if let Some(status) = child.try_wait()? {
@@ -170,12 +184,19 @@ fn sigint_right_after_listening_stops_both_servers_cleanly() -> Result {
                 if std::time::Instant::now() > deadline {
                     child.kill()?;
                     child.wait()?;
-                    return Err(format!("{args:?} ignored an early SIGINT").into());
+                    return Err(format!("{args:?} ignored an early {signal}").into());
                 }
                 std::thread::sleep(Duration::from_millis(10));
             };
-            drain.join().map_err(|_| "stdout drain panicked")??;
-            assert!(status.success(), "{args:?} must exit cleanly on an early SIGINT: {status}");
+            let output = drain.join().map_err(|_| "stdout drain panicked")??;
+            assert!(status.success(), "{args:?} must exit cleanly on an early {signal}: {status}");
+            assert_eq!(
+                serde_json::from_str::<Value>(output.trim())?,
+                json!({"kind":"raster-worker-stats","stats":{
+                    "admitted":0,"rejected":0,"timed_out":0,"failed":0
+                }}),
+                "{args:?} did not finish the shutdown path on {signal}"
+            );
         }
     }
     Ok(())

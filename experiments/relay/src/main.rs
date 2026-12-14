@@ -101,19 +101,22 @@ fn hangup() -> std::io::Result<Hangup> {
     Ok(())
 }
 
-/// SIGINT, registered before the relay reports `listening`, like [`hangup`]. Until a handler
-/// exists the signal's default action kills the relay; `tokio::signal::ctrl_c` installs one only
-/// when first polled, which axum's graceful shutdown does from a task it spawns once serving has
-/// begun, after `listening` and possibly after the first requests.
+/// Register SIGINT and SIGTERM before reporting `listening`. Axum polls the future from
+/// a task after serving starts, so registering there leaves a window where the default
+/// signal action would stop the process without running graceful shutdown.
 #[cfg(unix)]
-fn interrupt() -> std::io::Result<impl std::future::Future<Output = ()>> {
+fn shutdown_signal() -> std::io::Result<impl std::future::Future<Output = ()>> {
     let mut interrupt = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())?;
+    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     Ok(async move {
-        interrupt.recv().await;
+        tokio::select! {
+            _ = interrupt.recv() => {},
+            _ = terminate.recv() => {},
+        }
     })
 }
 #[cfg(not(unix))]
-fn interrupt() -> std::io::Result<impl std::future::Future<Output = ()>> {
+fn shutdown_signal() -> std::io::Result<impl std::future::Future<Output = ()>> {
     Ok(async {
         let _ = tokio::signal::ctrl_c().await;
     })
@@ -323,7 +326,7 @@ async fn serve_documents(
     let listener = tokio::net::TcpListener::bind(address).await?;
     let signal =
         if certificates.is_some() || revocations.is_some() { Some(hangup()?) } else { None };
-    let shutdown = interrupt()?;
+    let shutdown = shutdown_signal()?;
     events.listening(&json!({"kind":"listening","address":listener.local_addr()?.to_string(),
         "rooms":documents.rooms(),"tls":certificates.is_some(),"public":flags.public,
         "identity":identity_event.as_ref().map(|e| e["kind"].clone()),
@@ -526,7 +529,7 @@ async fn serve(
     };
     let listener = tokio::net::TcpListener::bind(address).await?;
     let signal = if certificates.is_some() { Some(hangup()?) } else { None };
-    let shutdown = interrupt()?;
+    let shutdown = shutdown_signal()?;
     events.listening(
         &json!({"kind":"listening","address":listener.local_addr()?.to_string(),"recovery":recovery,
         "tls":certificates.is_some(),"public":flags.public}),
