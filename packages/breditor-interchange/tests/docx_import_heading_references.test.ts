@@ -99,10 +99,11 @@ it("contains an unclosed complex result to its own paragraph",async()=>{
   expect(count(result,"field")).toBe(1);
 });
 
-it("binds only surviving notes and permits the writer's note mark outside its first heading",async()=>{
+it.each([run(" "),'<w:r><w:rPr/><w:t xml:space="preserve"> </w:t></w:r>'])(
+  "binds only surviving notes with a note spacer outside its first heading (%s)",async spacer=>{
   const notes=`<w:endnotes ${w}>`+
     `<w:endnote w:id="1">`+
-      para('<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:endnoteRef/></w:r>'+run(" ")+
+      para('<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:endnoteRef/></w:r>'+spacer+
         start("_BreditorXref2",2)+run("In the note")+end(2),'<w:pStyle w:val="Heading1"/>')+
       para(simple("REF _BreditorXref1","In the body"))+'</w:endnote>'+
     `<w:endnote w:id="2">${heading("Omitted",3,"Not emitted")}</w:endnote></w:endnotes>`;

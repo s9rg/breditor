@@ -1618,6 +1618,8 @@ the current heading text. Ordinals use their current numbers and available
 links with a `removed-content` notice for the saved field. Absent or omitted
 targets keep their cached labels. Pass `odt` to the Writer probe to verify that
 the field refreshes after a heading edit and survives reopening the saved ODT.
+For either format, `note` as the second argument uses a heading inside an
+emitted footnote.
 [ODF 1.3 schema, section 7.7.6](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html).
 
 Shared authoring, bookmark/note/caption targets, page and relative displays, and

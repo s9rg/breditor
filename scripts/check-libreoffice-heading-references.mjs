@@ -16,17 +16,24 @@ import {sofficePath} from "./convert-document.mjs";
 
 const run = promisify(execFile);
 const format = process.argv[2] ?? "docx";
-assert.ok(process.argv.length <= 3 && (format === "docx" || format === "odt"),
-  "Usage: node scripts/check-libreoffice-heading-references.mjs [docx|odt]");
+const scope = process.argv[3] ?? "body";
+assert.ok(process.argv.length <= 4 && (format === "docx" || format === "odt") && (scope === "body" || scope === "note"),
+  "Usage: node scripts/check-libreoffice-heading-references.mjs [docx|odt] [body|note]");
 const original = "Rate plan", edited = "Rite plan";
 const runText = (text, formats = []) => ({kind: "text", text, formats});
 const block = (type, id, children, properties = {}) => ({kind: "element", type: `breditor/${type}`,
   entityId: null, properties: {"breditor/block-id": id, ...properties}, children});
+const heading = block("heading", "heading", [runText(original)], {"breditor/level": 1});
+const noteMark = {type: "breditor/note-reference", properties: {"breditor/note-id": "target-note", "breditor/note-kind": 1}};
+const targets = scope === "body" ? [heading] : [
+  block("paragraph", "call", [runText("Target note"), runText(".", [noteMark])]),
+  block("notes", "breditor-notes", [block("note", "note-body", [heading], noteMark.properties)]),
+];
 const root = {kind: "element", type: "breditor/document", entityId: null, properties: {"breditor/document-id": "field-probe"}, children: [
   block("paragraph", "field", [runText("Heading: "), runText("Old cache", [{type: "breditor/cross-reference", properties: {
     "breditor/xref-target": "heading:heading", "breditor/xref-display": 1, "breditor/xref-cached": "Old cache",
   }}])]),
-  block("heading", "heading", [runText(original)], {"breditor/level": 1}),
+  ...targets,
 ]};
 const emitted = (format === "odt" ? exportOdt : exportDocx)(JSON.stringify(root));
 assert.ok(emitted.ok, `${format} export failed: ${emitted.error}`);
@@ -75,15 +82,18 @@ try {
       supportsClipboardInterchange: () => true,
       supportsCrossReferences: () => true,
       supportsBookmarks: () => true,
+      supportsNotes: () => scope === "note",
       admitClipboardRoot: (kind, structuredJson) => ({format: "breditor/rich-clipboard-transfer", formatVersion: 1, kind, structuredJson, plainText: ""}),
     }, saved);
     assert.ok(imported.ok, `DOCX re-import failed: ${imported.error}`);
-    const [paragraph, heading] = JSON.parse(imported.value.structuredJson).children;
+    const [paragraph, bodyHeading, notes] = JSON.parse(imported.value.structuredJson).children;
+    const heading = scope === "body" ? bodyHeading : notes?.children[0]?.children[0];
+    assert.equal(heading?.type, "breditor/heading");
     const marks = paragraph.children.flatMap(run => run.formats).filter(mark => mark.type === "breditor/cross-reference");
     assert.deepEqual(marks.map(mark => mark.properties), [{"breditor/xref-target": `heading:${heading.properties["breditor/block-id"]}`,
       "breditor/xref-display": 1, "breditor/xref-cached": edited}]);
   }
-  console.log(JSON.stringify({application: "libreoffice-writer", format, ...observed, emittedSha256: sha256(emitted.value),
+  console.log(JSON.stringify({application: "libreoffice-writer", format, scope, ...observed, emittedSha256: sha256(emitted.value),
     savedSha256: sha256(saved), ...(format === "docx" ? {savedReferenceReimported: true} : {})}, null, 2));
 } finally {
   rmSync(scratch, {recursive: true, force: true});
