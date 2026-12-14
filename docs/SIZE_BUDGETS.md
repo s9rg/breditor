@@ -647,6 +647,10 @@ The test verifies exact offline recovery and selective Undo and Redo after
 restart, with the other three writers’ edits preserved.
 The installed editor qualification verifies the timing attachments for both
 same-engine and mixed-engine recovery in all three browser projects.
+The release coverage review applies the raster commit, offline replay and relay
+restart budgets to each of those six samples on the reference hardware.
+`--require-hosted` requires the approved Linux runner. The functional browser
+matrix retains the full report for review, including samples over budget.
 
 On an Apple M1 Pro, a focused run and the complete network matrix each
 exercised four peers in Chromium 151.0.7922.34, Firefox 153.0 and WebKit 26.5.
