@@ -36,6 +36,40 @@ explicit guarded host mappings and native source re-admission. Their
 [selected-byte contract](../../docs/SELECTED_ASSET_BYTES.md) does not replace the
 whole-store upload-state archive or coordinate a room-wide restore.
 
+## Uploadcare file uploads
+
+`createUploadcareAssetUploader(uploadOnce)` adapts a host Uploadcare transport
+for `RichAssetStore.flush`. The adapter rechecks the raster's original bytes
+using ordinary admission and prepares one `file` field with `UPLOADCARE_STORE=1`.
+Its upload receipt is an opaque `uploadcare:<uuid>` string. Rendering and
+checkpoint restore continue to use Breditor's asset digest and generation.
+See the [Uploadcare direct upload contract](https://uploadcare.com/docs/api/upload/upload/base-upload/).
+
+```ts
+import {createUploadcareAssetUploader} from '@breditor/editor';
+
+const upload = createUploadcareAssetUploader(({asset, formData, signal}) =>
+  hostUploads.uploadcareOnce({asset, formData, signal})
+);
+await assets.flush(upload);
+```
+
+The host transport adds the Uploadcare public project key, authorizes the
+request and chooses how to send it, for example through an authenticated
+backend. Keep the project secret on that backend for
+[signed uploads](https://uploadcare.com/docs/api/upload/authentication/).
+Preserve the adapter's file and permanent-storage fields. Return
+`{ asset, response }` after a successful upload or recovery. `asset` is the
+content digest associated with the verified receipt. `response` is the Uploadcare
+JSON with a single `file` UUID. Forward the abort signal. The queue records local failures. To retry a failed
+or cancelled upload, call `assets.retry(assetId)` and then `assets.flush(upload)`.
+
+The transport must establish durable idempotence for the project and asset
+digest before it returns a receipt. If the upload may have succeeded before
+an acknowledgement was lost, reconcile that result before sending the bytes
+again. Direct upload supplies the UUID for each successful file. The host
+owns its project association, asset picker, crop and delivery policy.
+
 ## Retained image references
 
 Managed local/document editors expose `supportsRetainedAssetReferences()`,

@@ -282,6 +282,8 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - UiSlashItemStrings (= RichUiSlashItemStrings)
 - UiStringKey (= RichUiStringKey)
 - UiStrings (= RichUiStrings)
+- UploadcareAssetUploadOnce
+- UploadcareAssetUploadRequest
 - activeShortcuts (= richActiveShortcuts)
 - agentToolsHost
 - aiQuickActions (= richAiQuickActions)
@@ -320,6 +322,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - createStandardRichToolbarV1
 - createStructuralLocalProfileV2
 - createStructuralRichToolbarV2
+- createUploadcareAssetUploader
 - defaultAssetLimits
 - emojiShortcodeRuleId (= richEmojiShortcodeRuleId)
 - emojiSkinTones (= richEmojiSkinTones)
@@ -19949,6 +19952,25 @@ interface ToolbarControl<P extends RichSelectionPolicy = "original"> {
 }
 ```
 
+### UploadcareAssetUploadOnce
+
+```ts
+type UploadcareAssetUploadOnce = (request: UploadcareAssetUploadRequest) => Promise<Readonly<{
+    asset: string;
+    response: unknown;
+}>>;
+```
+
+### UploadcareAssetUploadRequest
+
+```ts
+interface UploadcareAssetUploadRequest {
+    readonly asset: string;
+    readonly formData: FormData;
+    readonly signal: AbortSignal;
+}
+```
+
 ### agentToolsHost
 
 ```ts
@@ -20581,6 +20603,12 @@ function createStructuralSharedProfileV2(configuration?: SharedProfileConfigurat
 
 ```ts
 function createStructuralSharedToolbarV2<P extends SharedSelectionPolicy = "original">(core: SharedRichEditor<P>, presentation: RichInlinePresentation): readonly SharedToolbarControl<P>[];
+```
+
+### createUploadcareAssetUploader
+
+```ts
+function createUploadcareAssetUploader(uploadOnce: UploadcareAssetUploadOnce): AssetUploader;
 ```
 
 ### decodeSharedPairedSessionBackup
