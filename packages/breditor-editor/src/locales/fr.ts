@@ -701,6 +701,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "merge-field":{label:"Champ de fusion",fields:{name:{label:"Nom"},label:{label:"Libellé"},fallback:{label:"Valeur manquante",options:{report:"Signaler la valeur manquante",default:"Utiliser le texte par défaut"}},default:{label:"Texte par défaut"}}},
  "template-slot":{label:"Zone de modèle",fields:{name:{label:"Nom"},label:{label:"Libellé"},required:{label:"Contenu",options:{optional:"Facultatif",required:"Obligatoire"}}}},
  "remove-template-slot":{label:"Supprimer la zone de modèle"},
+ "insert-template":{label:"Insérer un modèle",fields:{template:{label:"Modèle"}}},
  "html-comment":{label:"Commentaire HTML",fields:{text:{label:"Commentaire"}}},
  "edit-html-comment":{label:"Modifier le commentaire HTML",fields:{text:{label:"Commentaire"}}},
  "media-embed":{label:"Intégrer un média",fields:{url:{label:"Adresse"},title:{label:"Titre"}}},
