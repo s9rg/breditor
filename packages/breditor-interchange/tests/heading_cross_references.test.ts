@@ -3,7 +3,7 @@ import {createRichInterchange,type InterchangeOwner} from "../src/index.js";
 import {rootOf} from "./docx_import_support.js";
 
 const owner=(enabled=true):InterchangeOwner=>({
- supportsClipboardInterchange:()=>true,supportsBookmarks:()=>true,supportsTableOfContents:()=>true,supportsDocumentTitle:()=>true,
+ supportsClipboardInterchange:()=>true,supportsBookmarks:()=>true,supportsTableOfContents:()=>true,supportsDocumentTitle:()=>true,supportsNotes:()=>true,
  ...(enabled?{supportsCrossReferences:()=>true}:{}),
  admitClipboardRoot(kind,root){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind,structuredJson:JSON.stringify({kind,document:{root:JSON.parse(root)}}),plainText:""};},
  validateClipboard(source){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind:"flow",structuredJson:source,plainText:""};},
@@ -97,4 +97,18 @@ it("refuses ambiguous anchors, malformed links and the cross-reference literal o
  const stock=rootOf(createRichInterchange(owner(false)).importHtml(`<p>${markup("Cached")}</p>${heading}`));
  expect(JSON.stringify(stock)).not.toContain("breditor/cross-reference");
  expect(stock.children[0].children[0].text).toBe("Cached");
+});
+
+it("refuses an ambiguous source marker shared by the main flow and an imported note",()=>{
+ const optIn=createRichInterchange(owner());
+ const source=`<p>Body ${markup("Body cached")}.<sup id="fnref-note-1"><a href="#fn-note-1" role="doc-noteref">1</a></sup></p>
+ ${heading}<section role="doc-footnotes"><ol><li id="fn-note-1">
+ <h3 id="bm-note-duplicate" data-breditor-xref-heading="source">Note heading</h3>
+ <p>${markup("Note cached")}</p><p><a href="#fnref-note-1" role="doc-backlink">↩</a></p></li></ol></section>`;
+ const result=optIn.importHtml(source);
+ const imported=rootOf(result);
+ expect(JSON.stringify(imported)).not.toContain("breditor/cross-reference");
+ expect(imported.children[0].children[0].text).toContain("Body cached");
+ expect(imported.children.at(-1).children[0].children[1].children).toEqual([run("Note cached")]);
+ expect(result.losses).toContainEqual({code:"removed-content",count:2,effect:"loss"});
 });

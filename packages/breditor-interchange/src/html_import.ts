@@ -193,7 +193,7 @@ export class HtmlConversion {
   #recordReferenceHeading(source:HtmlElement,heading:Element|undefined):void {
     if(!this.#references||heading?.type!=="breditor/heading")return;
     const sourceId=attribute(source,headingMarker),anchor=attribute(source,"id"),block=property(heading,"block-id");
-    if(validHeadingId(sourceId)&&validHeadingAnchor(sourceId,anchor)&&validHeadingId(block))this.#references.bind(sourceId,anchor,block);
+    if(validHeadingId(sourceId)&&validHeadingId(block))this.#references.bind(sourceId,anchor,block);
   }
   resolveHeadingReferences(body:Element[]):void{this.#references?.resolve(body,this.b);}
 

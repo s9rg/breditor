@@ -2,6 +2,7 @@
 use super::{
     Budget,
     model::{Literal, Node, Run},
+    notes::{NOTES, RichNotes},
     policy::{BOOKMARK_ID_PREFIX, LINK_FORMAT, is_bookmark_name},
 };
 use crate::rich_content::{
@@ -44,36 +45,58 @@ pub(super) struct Heading {
     text: String,
 }
 
-/// Collect only headings targeted by fields in the main flow. HTML inside notes preserves
-/// cached field text and reports reference loss instead of projecting note anchors.
+/// Count native heading ordinals across all stored flow. A heading and the fields that want it
+/// contribute links only when their main flow or note body actually appears in this HTML export.
 pub(super) fn headings(
     nodes: &[Node],
+    note_inventory: Option<&RichNotes>,
     bookmarks: bool,
     contents: bool,
 ) -> BTreeMap<String, Heading> {
-    let mut stack: Vec<_> = nodes.iter().rev().collect();
+    let emitted_notes: BTreeSet<&str> = note_inventory
+        .into_iter()
+        .flat_map(|inventory| {
+            inventory.ordered.iter().skip(usize::from(inventory.skip_footnotes)).flatten()
+        })
+        .map(String::as_str)
+        .collect();
+    let mut stack: Vec<_> = nodes.iter().rev().map(|node| (node, true)).collect();
+    let mut ordinal = 0;
     let mut headings = Vec::new();
     let mut wanted = BTreeSet::new();
-    while let Some(node) = stack.pop() {
+    while let Some((node, emitted)) = stack.pop() {
         match node {
-            Node::Element(element) if element.is("breditor/notes") => {}
+            Node::Element(element) if element.is(NOTES) => {
+                stack.extend(element.children.iter().rev().map(|note| {
+                    let note_emitted = emitted
+                        && note
+                            .as_element()
+                            .and_then(|note| note.property("note-id"))
+                            .and_then(Value::as_str)
+                            .is_some_and(|id| emitted_notes.contains(id));
+                    (note, note_emitted)
+                }));
+            }
             Node::Element(element) => {
                 if element.is("breditor/heading") {
-                    headings.push(element);
+                    ordinal += 1;
+                    if emitted {
+                        headings.push((ordinal, element));
+                    }
                 }
-                stack.extend(element.children.iter().rev());
+                stack.extend(element.children.iter().rev().map(|child| (child, emitted)));
             }
-            Node::Text(_) => {
+            Node::Text(_) if emitted => {
                 if let Some(reference) = literal(node).and_then(reference) {
                     wanted.insert(reference.block);
                 }
             }
+            Node::Text(_) => {}
         }
     }
     headings
         .into_iter()
-        .enumerate()
-        .filter_map(|(index, node)| {
+        .filter_map(|(ordinal, node)| {
             let block = node.property("block-id")?.as_str()?;
             if !wanted.contains(block) {
                 return None;
@@ -92,10 +115,7 @@ pub(super) fn headings(
                 .filter_map(Node::as_run)
                 .filter(|run| !run.has(FORMAT))
                 .flat_map(|run| run.text.chars());
-            Some((
-                block.to_owned(),
-                Heading { anchor, ordinal: index + 1, text: heading_label(characters) },
-            ))
+            Some((block.to_owned(), Heading { anchor, ordinal, text: heading_label(characters) }))
         })
         .collect()
 }

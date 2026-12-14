@@ -1579,18 +1579,19 @@ moves or its text changes. The editor highlights a stale cached value and shows
 stale or missing fields from the current mounted document. **Update cross-references**
 refreshes all live stale caches in one Undo step and retains missing fields' caches.
 
-HTML export links fields to headings in the main flow using their heading
-anchors and writes `data-xref` with the heading identity and `data-xref-display`
-with the mode. Export resolves current text and numbers in the emitted flow
-without changing the saved document. References with an absent target, a field
-in a note, or a heading in a note export their cached text and report
-`removed-content` for the lost reference in the existing interchange result. The precise `cross-reference-dangling` code in the design
-would require a separately versioned result. Opt-in HTML import admits a
-main-flow field only when the anchor matches one unique marked heading that
-survives conversion in the main flow. Pasting the converted flow gives each
-heading a fresh identity and retargets its references in the same Undo step.
-Note-related, ambiguous, or omitted targets keep their text. The stock V6
-profile continues to use ordinary HTML link conversion.
+HTML export links fields and headings in the main document and in emitted
+footnotes and endnotes. It writes the heading identity in `data-xref` and the
+display mode in `data-xref-display`. It uses current heading text or the heading's
+number in native document order, which includes headings in omitted notes.
+References to absent or omitted headings keep their cached text and report
+`removed-content`. The `cross-reference-dangling` code in the design would
+require a separately versioned result.
+
+Opt-in HTML import binds a field when the anchor resolves to a unique marked
+heading that survives conversion. Ambiguous or missing targets keep their text.
+Pasting the converted document gives each heading a fresh identity and retargets
+its references in the same Undo step. An imported number can become stale when
+the HTML omits earlier headings. **Update cross-references** refreshes that cache.
 
 Shared authoring, bookmark/note/caption targets, page and relative displays, and
 other cross-reference interchange remain open.
