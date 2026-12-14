@@ -196,6 +196,9 @@ export class HtmlConversion {
     if(validHeadingId(sourceId)&&validHeadingId(block))this.#references.bind(sourceId,anchor,block);
   }
   resolveHeadingReferences(body:Element[]):void{this.#references?.resolve(body,this.b);}
+  #markedHeadingReference(node:HtmlElement):boolean {
+    return this.capabilities.crossReferences===true&&node.tagName==="a"&&attribute(node,targetAttribute)!==undefined;
+  }
 
   /** Opt-in footnotes: note text by target id (`undefined` outside the policy), the dropped notes
    * containers and the ids a marker referenced. */
@@ -210,7 +213,7 @@ export class HtmlConversion {
     if(!this.capabilities.footnotes)return;
     const tokens=(node:HtmlElement,name:string)=>(attribute(node,name)??"").split(/[\t\n\f\r ]+/);
     const container=(node:HtmlElement)=>["section","div","aside","footer","ol"].includes(node.tagName)&&(tokens(node,"class").includes("footnotes")||["doc-endnotes","doc-footnotes"].includes(attribute(node,"role")??"")||attribute(node,"data-footnotes")!==undefined);
-    const backlink=(node:HtmlElement)=>node.tagName==="a"&&(attribute(node,"href")??"").startsWith("#")&&(attribute(node,"role")==="doc-backlink"||tokens(node,"class").some(c=>c==="footnote-back"||c==="footnote-backref"||c==="data-footnote-backref")||attribute(node,"data-footnote-backref")!==undefined||/^[\u21a9\u2191\ufe0e\s]+$/u.test(plainText(node)));
+    const backlink=(node:HtmlElement)=>node.tagName==="a"&&!this.#markedHeadingReference(node)&&(attribute(node,"href")??"").startsWith("#")&&(attribute(node,"role")==="doc-backlink"||tokens(node,"class").some(c=>c==="footnote-back"||c==="footnote-backref"||c==="data-footnote-backref")||attribute(node,"data-footnote-backref")!==undefined||/^[\u21a9\u2191\ufe0e\s]+$/u.test(plainText(node)));
     const note=(node:HtmlNode):string=>!isElement(node)?plainText(node):backlink(node)?"":node.tagName==="br"?" ":node.childNodes.map(note).join("")+(["p","div","li","h1","h2","h3","h4","h5","h6"].includes(node.tagName)?" ":"");
     const items=(node:HtmlElement)=>{for(const child of node.childNodes){if(!isElement(child))continue;const key=child.tagName==="li"?attribute(child,"id"):undefined;if(key){const value=note(child).replace(/[\t\n\f\r ]+/g," ").replace(htmlSpace,"");this.#notes.set(key,isFootnoteText(value)?value:undefined);}else items(child);}};
     const visit=(node:HtmlNode)=>{if(!isElement(node))return;if(container(node)){this.#noteContainers.add(node);items(node);return;}for(const child of node.childNodes)visit(child);};
@@ -239,7 +242,7 @@ export class HtmlConversion {
     const msoElement=(node:HtmlElement)=>this.css(node).get("mso-element")?.trim().toLowerCase();
     const backlink=(node:HtmlElement)=>node.tagName==="a"&&(attribute(node,"href")??"").startsWith("#")&&(attribute(node,"role")==="doc-backlink"||tokens(node,"class").some(c=>c==="footnote-back"||c==="footnote-backref"||c==="data-footnote-backref")||attribute(node,"data-footnote-backref")!==undefined||/^[\u21a9\u2191\ufe0e\s]+$/u.test(plainText(node)));
     const add=(keys:readonly (string|undefined)[],kind:NoteKind,body:readonly HtmlNode[])=>{const source:RichNoteSource={kind,body,id:undefined};for(const key of keys)if(key&&!this.#richSources.has(key))this.#richSources.set(key,source);};
-    const marks=(node:HtmlNode,test:(a:HtmlElement)=>boolean)=>{if(!isElement(node))return;if(test(node))this.#noteBacklinks.add(node);else node.childNodes.forEach(child=>marks(child,test));};
+    const marks=(node:HtmlNode,test:(a:HtmlElement)=>boolean)=>{if(!isElement(node)||this.#markedHeadingReference(node))return;if(test(node))this.#noteBacklinks.add(node);else node.childNodes.forEach(child=>marks(child,test));};
     const items=(node:HtmlElement,kind:NoteKind)=>{for(const child of node.childNodes){if(!isElement(child))continue;const key=child.tagName==="li"?attribute(child,"id"):undefined;if(key){marks(child,backlink);add([key],kind,child.childNodes);}else items(child,kind);}};
     const word=(node:HtmlElement,kind:NoteKind)=>{
       for(const child of node.childNodes){
@@ -251,6 +254,7 @@ export class HtmlConversion {
       }
     };
     const google=(node:HtmlElement,ancestors:readonly HtmlElement[])=>{
+      if(this.#markedHeadingReference(node))return;
       if(node.tagName==="a"&&/^ftnt\d+$/.test(attribute(node,"id")??"")&&/^#ftnt_ref\d+$/.test(attribute(node,"href")??"")){
         const holder=[...ancestors].reverse().find(a=>a.tagName==="div")??[...ancestors].reverse().find(a=>a.tagName==="p");
         if(holder){this.#noteBacklinks.add(node);this.#noteContainers.add(holder);add([attribute(node,"id")],1,holder.childNodes);}
@@ -273,6 +277,7 @@ export class HtmlConversion {
   #richReference(node:HtmlElement):RichNoteSource|undefined {
     if(!this.capabilities.notes)return undefined;
     const target=(a:HtmlElement)=>{
+      if(this.#markedHeadingReference(a))return undefined;
       const href=attribute(a,"href"),source=href?.startsWith("#")?this.#richSources.get(href.slice(1)):undefined;
       return source??(attribute(a,"role")==="doc-noteref"&&!a.childNodes.some(isElement)?{kind:1,body:[],id:undefined,dangling:true}:undefined);
     };
@@ -319,9 +324,12 @@ export class HtmlConversion {
     for(let index=0;index<this.#richOrder.length;index++){
       const source=this.#richOrder[index]!;if(source.dangling)continue;
       const body=richNoteBody(this.b,this.flow(source.body)),first=body[0];
-      // The space after a Word or Google Docs back-link number separates nothing.
+      // The space after a Word or Google Docs back-link number separates nothing. A heading
+      // reference must still span its exact cached label, including a nonbreaking space.
       const lead=first?.type==="breditor/paragraph"?first.children[0]:undefined;
-      if(lead?.kind==="text"){lead.text=lead.text.replace(/^[ \u00a0]+/u,"");if(!lead.text)first!.children.shift();}
+      if(lead?.kind==="text"&&!lead.formats.some(format=>format.type===crossReferenceFormat)){
+        lead.text=lead.text.replace(/^[ \u00a0]+/u,"");if(!lead.text)first!.children.shift();
+      }
       notes.push(element(this.b,"note",body,{"breditor/note-id":source.id!,"breditor/note-kind":source.kind}));
     }
     return notes.length?richNotesContainer(this.b,notes):undefined;
@@ -329,7 +337,10 @@ export class HtmlConversion {
   /** The note id a reference marker points at: `<sup><a href="#id"></a></sup>` or a marked bare `<a>`. */
   #noteRef(node:HtmlElement):string|undefined {
     if(!this.#notes.size)return undefined;
-    const target=(a:HtmlElement)=>{const href=attribute(a,"href");return href?.startsWith("#")&&this.#notes.has(href.slice(1))?href.slice(1):undefined;};
+    const target=(a:HtmlElement)=>{
+      if(this.#markedHeadingReference(a))return undefined;
+      const href=attribute(a,"href");return href?.startsWith("#")&&this.#notes.has(href.slice(1))?href.slice(1):undefined;
+    };
     if(node.tagName==="sup"){const significant=node.childNodes.filter(n=>isElement(n)||plainText(n).trim()!=="");const only=significant[0];return significant.length===1&&only&&isElement(only)&&only.tagName==="a"?target(only):undefined;}
     if(node.tagName==="a"&&(["doc-noteref"].includes(attribute(node,"role")??"")||(attribute(node,"class")??"").split(/[\t\n\f\r ]+/).includes("footnote-ref")||attribute(node,"data-footnote-ref")!==undefined))return target(node);
     return undefined;
@@ -705,7 +716,7 @@ export class HtmlConversion {
           const next=this.style(node,parent,inlineBookmarkAttributes);next.formats.set(bookmarkAnchorFormat,bookmarkAnchorLiteral(name));walk(node.childNodes,next);continue;
          }
         }
-        if(this.#references&&node.tagName==="a"&&attribute(node,targetAttribute)!==undefined){
+        if(this.#references&&this.#markedHeadingReference(node)){
           const target=nativeHeadingTarget(attribute(node,targetAttribute),attribute(node,displayAttribute));
           const href=attribute(node,"href"),anchor=href?.startsWith("#")?href.slice(1):undefined;
           const privateFragment=target!==undefined&&validHeadingAnchor(target.block,anchor);

@@ -59,9 +59,10 @@ try{
  editor.execute({kind:"redo"},false);
  assert.equal(editor.view().documentJson,applied);
  const noteMark={type:"breditor/note-reference",properties:{"breditor/note-id":"n","breditor/note-kind":1}};
+ const mainHeadingText="\u00a0Main heading";
  const notesRoot={...root,children:[
   node("paragraph","note-caller",[run("Note"),run(".",[noteMark])]),
-  node("heading","main-target",[run("Main heading")],{"breditor/level":2}),
+  node("heading","main-target",[run(mainHeadingText)],{"breditor/level":2}),
   node("paragraph","main-field",[run("Main heading",[field("main-target","Main heading",1)])]),
   node("paragraph","main-to-note",[run("Note cached <&>",[field("note-target","Note cached <&>",1)])]),
   node("paragraph","note-ordinal",[run("9",[field("note-target","9",2)])]),
@@ -70,20 +71,20 @@ try{
    node("note","omitted-note",[node("heading","omitted-target",[run("Unreferenced note heading")],{"breditor/level":4})],
     {"breditor/note-id":"omitted","breditor/note-kind":1}),
    node("note","note-body",[
-    node("heading","note-target",[run("Note heading")],{"breditor/level":3}),
     node("paragraph","note-to-main",[run("Main cached <&>",[field("main-target","Main cached <&>",1)])]),
+    node("heading","note-target",[run("Note heading")],{"breditor/level":3}),
    ],{"breditor/note-id":"n","breditor/note-kind":1}),
   ]),
  ]};
  editor.dispose();
  editor=await open({kind:"document",documentJson:JSON.stringify({format:"breditor/document",formatVersion:2,schema,schemaFingerprint,root:notesRoot})});
  const notesSource=editor.source(),notesRead=notesSource.readDocumentSource();
- assert.match(notesRead.html,/<a href="#xref-main-target" data-xref="heading:main-target" data-xref-display="1">Main heading<\/a>/u);
+ assert.match(notesRead.html,/<a href="#xref-main-target" data-xref="heading:main-target" data-xref-display="1">(?:\u00a0|&nbsp;)Main heading<\/a>/u);
  assert.match(notesRead.html,/<a href="#xref-note-target" data-xref="heading:note-target" data-xref-display="1">Note heading<\/a>/u);
  assert.match(notesRead.html,/<a href="#xref-note-target" data-xref="heading:note-target" data-xref-display="2">3<\/a>/u);
  assert.match(notesRead.html,/>Omitted cached &lt;&amp;&gt;<\/p>/u);
  assert.doesNotMatch(notesRead.html,/Unreferenced note heading|data-xref="heading:omitted-target"/u);
- assert.match(notesRead.html,/<section role="doc-footnotes">.*<h3 id="xref-note-target"[^>]*>Note heading<\/h3>.*<a href="#xref-main-target"[^>]*>Main heading<\/a>/u);
+ assert.match(notesRead.html,/<section role="doc-footnotes">.*<a href="#xref-main-target"[^>]*>(?:\u00a0|&nbsp;)Main heading<\/a>.*<h3 id="xref-note-target"[^>]*>Note heading<\/h3>/u);
  assert.equal((notesRead.html.match(/data-xref=/gu)??[]).length,4);
  assert.deepEqual(Object.fromEntries(notesRead.losses.map(({code,count})=>[code,count])),{"removed-content":1,"note-unreferenced":1});
 
@@ -101,14 +102,14 @@ try{
   const mainTarget=children[1].properties["breditor/block-id"];
   assert.equal(container.type,"breditor/notes");
   assert.equal(container.children.length,1);
-  const [noteHeading,noteField]=container.children[0].children;
+  const [noteField,noteHeading]=container.children[0].children;
   const noteTarget=noteHeading.properties["breditor/block-id"];
-  assert.deepEqual(children[2].children,[run("Main heading",[field(mainTarget,"Main heading",1)])]);
+  assert.deepEqual(children[2].children,[run(mainHeadingText,[field(mainTarget,mainHeadingText,1)])]);
   assert.deepEqual(children[3].children,[run("Note heading",[field(noteTarget,"Note heading",1)])]);
   assert.deepEqual(children[4].children,[run("3",[field(noteTarget,"3",2)])]);
   assert.deepEqual(children[5].children,[run("Omitted cached <&>")]);
   assert.deepEqual(noteHeading.children,[run("Note heading")]);
-  assert.deepEqual(noteField.children,[run("Main heading",[field(mainTarget,"Main heading",1)])]);
+  assert.deepEqual(noteField.children,[run(mainHeadingText,[field(mainTarget,mainHeadingText,1)])]);
   return [mainTarget,noteTarget];
  };
  const importedTargets=verifyFields(imported);
