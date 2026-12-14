@@ -205,6 +205,7 @@ function compiledProfile(result,language=1) {
     if(language===6?descriptor.htmlCommentVersion!==1:descriptor.htmlCommentVersion!==undefined)throw new RichCommandError("breditor_rich.html_comment_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.generalHtmlVersion!==1:descriptor.generalHtmlVersion!==undefined)throw new RichCommandError("breditor_rich.general_html_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.noteVersion!==1:descriptor.noteVersion!==undefined)throw new RichCommandError("breditor_rich.note_runtime","Use the matching explicitly selected rich V6 profile");
+    if(descriptor.crossReferenceVersion!==undefined&&(language!==6||descriptor.crossReferenceVersion!==1))throw new RichCommandError("breditor_rich.cross_reference_profile","Unsupported heading cross-reference profile");
     if(language===6?descriptor.templateVersion!==1:descriptor.templateVersion!==undefined)throw new RichCommandError("breditor_rich.template_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.embedVersion!==1:descriptor.embedVersion!==undefined)throw new RichCommandError("breditor_rich.embed_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.customBlockVersion!==1:descriptor.customBlockVersion!==undefined)throw new RichCommandError("breditor_rich.custom_block_profile","Use the matching explicitly selected rich V6 profile");
@@ -557,6 +558,7 @@ class RichCoreEditor {
     return changed==="true";
   }
   supportsNotes(){const raw=this.#live();return this.#language===6&&typeof raw.noteVersion==="function"&&raw.noteVersion()==="1";}
+  supportsCrossReferences(){const raw=this.#live();return this.#language===6&&raw.crossReferenceVersion?.()==="1";}
   supportsTemplates(){const raw=this.#live();return this.#language===6&&typeof raw.templateVersion==="function"&&raw.templateVersion()==="1";}
   supportsHtmlComments(){const raw=this.#live();return this.#language===6&&typeof raw.htmlCommentVersion==="function"&&raw.htmlCommentVersion()==="1";}
   supportsPageBreaks(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.pageBreakVersion==="function"&&raw.pageBreakVersion()==="1";}

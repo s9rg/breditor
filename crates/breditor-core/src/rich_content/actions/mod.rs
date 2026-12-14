@@ -600,6 +600,9 @@ pub enum RichActionError {
     /// Typed V6 merge field or template slot failure (slice 19).
     #[error(transparent)]
     Template(#[from] super::RichTemplateError),
+    /// A typed heading cross-reference refusal.
+    #[error(transparent)]
+    CrossReference(#[from] super::RichCrossReferenceError),
     /// Typed V6 contents-block profile, target, placement or level admission failed.
     #[error(transparent)]
     TableOfContents(#[from] super::RichTableOfContentsError),

@@ -40,6 +40,8 @@ class DocumentOwner implements LocalDocumentEditor {
  retainedAssetReferences(revision?:string):import("@breditor/experimental-rich-content").RichRetainedAssetReferencesRead{return this.#dom.retainedAssetReferences(revision);}
  checkRetainedAssetReferences(read:import("@breditor/experimental-rich-content").RichRetainedAssetReferencesRead,revision?:string):void{this.#dom.checkRetainedAssetReferences(read,revision);}
  execute(...args:Parameters<LocalDocumentEditor["execute"]>):ReturnType<LocalDocumentEditor["execute"]>{return this.#dom.execute(...args);}
+ supportsCrossReferences():boolean{return this.#dom.supportsCrossReferences();}
+ crossReferenceIssues():ReturnType<LocalEditor["crossReferenceIssues"]>{return this.#dom.crossReferenceIssues();}
  supportsTriggerComposite():boolean{return this.#dom.supportsTriggerComposite();}
  supportsCommandGroup():boolean{return this.#dom.supportsCommandGroup();}
  view():RichDocumentView{return this.#dom.view();}checkpointJson():string{return this.#dom.checkpointJson();}

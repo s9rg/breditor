@@ -187,7 +187,7 @@ fn cycle(blocks: &[(Block, u64, u64)], options: &RichCaseOptions) -> RichCaseCha
 struct Block {
     id: BlockId,
     text: String,
-    /// (byte start, byte end, is mention) of every run.
+    /// Byte boundaries and case protection of every run.
     runs: Vec<(usize, usize, bool)>,
 }
 impl Block {
@@ -203,14 +203,14 @@ impl Block {
             let run = child.as_text().ok_or(RichCaseChangeError::Selection)?;
             let start = text.len();
             text.push_str(run.text());
-            // Atomic units (mentions, V6 inline math) keep their exact text.
-            let mention = run.formats().iter().any(|f| {
+            // These atomic units keep their exact text during case changes.
+            let protected = run.formats().iter().any(|format| {
                 matches!(
-                    f.kind().as_str(),
+                    format.kind().as_str(),
                     RICH_MENTION_FORMAT | crate::rich_content::RICH_INLINE_MATH_FORMAT
-                )
+                ) || super::cross_references::is_reference(format)
             });
-            runs.push((start, text.len(), mention));
+            runs.push((start, text.len(), protected));
         }
         Ok(Self { id: id.clone(), text, runs })
     }
@@ -218,7 +218,7 @@ impl Block {
         self.text.encode_utf16().count() as u64
     }
     /// Changed intervals `(utf16 start, utf16 end, replacement)` inside `start..end`, each
-    /// within one non-mention run. Unmerged splices are maximal runs of changed scalars;
+    /// within one editable run. Unmerged splices are maximal runs of changed scalars;
     /// merged splices span from a run's first to its last changed scalar.
     fn splices(
         &self,
@@ -240,16 +240,16 @@ impl Block {
             }
             let width = c.len_utf16() as u64;
             let selected = utf16 >= start && utf16 + width <= end;
-            let mention = self.runs.get(run).is_some_and(|(_, _, mention)| *mention);
+            let protected = self.runs.get(run).is_some_and(|(_, _, protected)| *protected);
             if (open.as_ref().is_some_and(|(index, ..)| *index != run)
                 || !selected
-                || mention
+                || protected
                 || (!merge && mapped.is_none()))
                 && let Some((_, from, to, text, _)) = open.take()
             {
                 result.push((from, to, text));
             }
-            if selected && !mention {
+            if selected && !protected {
                 match (&mut open, mapped) {
                     (Some((_, _, to, text, tail)), Some(mapped)) => {
                         text.push_str(tail);

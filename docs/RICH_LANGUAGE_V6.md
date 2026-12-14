@@ -86,7 +86,7 @@ commands and report its interchange values as losses, as they do today.
 | 17 | General HTML Support | html-source-and-email / general HTML support | implemented (local, shared, interchange, static rendering) |
 | 18 | Rich footnotes and endnotes | document-utilities / rich notes, endnotes | |
 | 19 | Merge fields and template slots | document-utilities / templates, merge fields, slots | |
-| 20 | Cross-references | document-utilities / cross-reference fields | |
+| 20 | Cross-references | document-utilities / cross-reference fields | local opt-in heading text and ordinal |
 | 21 | Whiteboards | widgets-and-embeds / `whiteboards` | 21A: value law, admission, export, static and read-only live rendering; 21B: commands, editing view, shared |
 
 ### 1. List markers
@@ -1547,6 +1547,29 @@ document-utilities gap for cross-reference fields, and its acceptance item
     is the value, both ways.
   - ODT: `text:bookmark-ref` / `text:note-ref`.
   - Markdown: a `#` link with `markdown-feature`.
+
+#### Local heading references
+
+Open `@breditor/editor` with `richLanguage: 6` and
+`profileBootstrapJson: headingCrossReferenceProfileBootstrapJsonV6`. The bootstrap
+sets `crossReferences: "headings-v1"` in the existing local bootstrap format 11.
+The profile descriptor reports `crossReferenceVersion: 1`, and the mounted editor
+reports `supportsCrossReferences()`. Use the same profile to reopen checkpoints.
+Stock V6 retains its fingerprint, including the shared V6 model-16/journal-17
+reader, and each profile refuses the other's checkpoints.
+
+The **Cross-reference** control inserts a whole field for a heading. Select an
+existing field to change its target or display. Heading numbers count headings
+in document order starting at one. Heading text takes up to 1024 UTF-8 bytes of
+plain text, excluding reference fields in the heading itself. Empty headings use
+“Untitled heading”. A field tracks the stable heading identity when the heading
+moves or its text changes. The editor highlights a stale cached value and shows
+“Reference missing” when the identity is absent. `crossReferenceIssues()` returns
+stale or missing fields from the current mounted document. **Update cross-references**
+refreshes all live stale caches in one Undo step and retains missing fields' caches.
+
+Shared authoring, bookmark/note/caption targets, page and relative displays, and
+cross-reference interchange remain open.
 
 ### 21. Whiteboards
 

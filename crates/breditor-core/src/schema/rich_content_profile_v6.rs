@@ -681,3 +681,37 @@ fn html_comment_anchor_format() -> InlineFormatSpec {
         property_contract: Some(contract),
     }
 }
+
+/// Slice 20 first local profile: a stable heading, a bounded display code and its cached text.
+pub(super) fn add_heading_cross_references(spec: &mut SchemaSpec) {
+    use crate::{document::PropertyInteger, rich_content::cross_references as xref};
+    let name = QualifiedName::from_known_static;
+    let string = |maximum| {
+        InlineFormatPropertyTypeV1::try_string(1, maximum)
+            .unwrap_or_else(|_| unreachable!("trusted cross-reference bounds"))
+    };
+    let bound = |value| {
+        PropertyInteger::try_new(value)
+            .unwrap_or_else(|_| unreachable!("trusted cross-reference display code"))
+    };
+    let display = InlineFormatPropertyTypeV1::try_integer(Some(bound(1)), Some(bound(2)))
+        .unwrap_or_else(|_| unreachable!("trusted cross-reference display bounds"));
+    let required = |property, value| {
+        InlineFormatPropertySpecV1::new(name(property), PropertyPresenceV1::Required, value)
+    };
+    let kind = name(xref::FORMAT);
+    let contract = InlineFormatPropertyContractV1::new_core(
+        kind.clone(),
+        vec![
+            required(xref::CACHED, string(xref::MAX_LABEL_BYTES)),
+            required(xref::DISPLAY, display),
+            required(xref::TARGET, string(xref::MAX_TARGET_BYTES)),
+        ],
+    );
+    spec.inline_formats.push(InlineFormatSpec {
+        kind,
+        owner: DeclarationOwner::Breditor,
+        revision: PersistedTypeRevision::one(),
+        property_contract: Some(contract),
+    });
+}

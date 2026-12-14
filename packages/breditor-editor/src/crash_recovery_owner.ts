@@ -28,6 +28,8 @@ abstract class RecoverableOwner<O extends LocalEditor|LocalDocumentEditor> imple
  source():ReturnType<LocalEditor["source"]>{return this.supervisor.call(owner=>owner.source());}
  setPlaceholderLabel(label:string|null):void{this.supervisor.setPlaceholderLabel(label);}
  uiLocale():ReturnType<LocalEditor["uiLocale"]>{return this.supervisor.call(owner=>owner.uiLocale());}
+ supportsCrossReferences():boolean{return this.supervisor.call(owner=>owner.supportsCrossReferences());}
+ crossReferenceIssues():ReturnType<LocalEditor["crossReferenceIssues"]>{return this.supervisor.call(owner=>owner.crossReferenceIssues());}
  supportsTriggerComposite():boolean{return this.supervisor.call(owner=>owner.supportsTriggerComposite());}
  supportsCommandGroup():boolean{return this.supervisor.call(owner=>owner.supportsCommandGroup());}
  focus():void{this.supervisor.call(owner=>owner.focus());}

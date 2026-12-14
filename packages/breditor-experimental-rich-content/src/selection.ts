@@ -2,6 +2,7 @@
 import type {RichCommand,RichPoint,RichSelection,RichDocumentSelection} from "./core.js";
 import {id,sourceCell,type ElementNode,type RichPresentationModel,type TextNode} from "./model.js";
 import {gapNeighbours} from "./gap_cursor.js";
+import {crossReferenceUnits} from "./cross_references.js";
 import {groupMergeFieldRuns} from "./templates.js";
 const blockSelector="[data-rich-text]";
 function containing(node:Node):HTMLElement|null {
@@ -58,14 +59,14 @@ function endpoint(surface:HTMLElement,value:RichPoint):[Node,number]|null {
 }
 /** A mention, merge field, or rendered formula is a non-editable island: carets rest beside it, never inside. */
 function outsideInlineIsland(block:HTMLElement,node:Node,offset:number):[Node,number]{
- const chip=node.parentElement?.closest<HTMLElement>("[data-mention-id],[data-rich-merge-field],[data-inline-math-rendered]");
+ const chip=node.parentElement?.closest<HTMLElement>("[data-mention-id],[data-rich-merge-field],[data-inline-math-rendered],[data-rich-xref]");
  if(!chip||!block.contains(chip)||!chip.parentNode)return [node,offset];
  const before=node.ownerDocument!.createRange();before.setStart(chip,0);before.setEnd(node,offset);
  const index=Array.prototype.indexOf.call(chip.parentNode.childNodes,chip) as number;
  return [chip.parentNode,before.toString().length===0?index:index+1];
 }
-/** Extending from a field boundary includes exactly that field before native navigation can skip it. */
-export function mergeFieldShiftCommand(surface:HTMLElement,value:RichPresentationModel,key:string):Extract<RichCommand,{kind:"setSelection"}>|null {
+type FieldSpan={width:number;atomic:boolean};
+function fieldShiftCommand(surface:HTMLElement,value:RichPresentationModel,key:string,spans:(runs:TextNode[])=>FieldSpan[]):Extract<RichCommand,{kind:"setSelection"}>|null {
  const selection=value.view.selection;
  if((key!=="ArrowLeft"&&key!=="ArrowRight")||selection?.kind!=="text")return null;
  const {focus}=selection,block=value.nodes.get(focus.block);
@@ -75,14 +76,24 @@ export function mergeFieldShiftCommand(surface:HTMLElement,value:RichPresentatio
  const rtl=surface.ownerDocument.defaultView?.getComputedStyle(text).direction==="rtl";
  const forward=key===(rtl?"ArrowLeft":"ArrowRight"),position=Number(focus.offset);
  let offset=0;
- for(const unit of groupMergeFieldRuns(block.children.filter((node):node is TextNode=>node.kind==="text"))){
-  const end=offset+(unit.kind==="run"?unit.run.text.length:unit.field.label.length);
-  if(unit.kind==="field"&&position===(forward?offset:end)){
+ for(const {width,atomic} of spans(block.children.filter((node):node is TextNode=>node.kind==="text"))){
+  const end=offset+width;
+  if(atomic&&position===(forward?offset:end)){
    return {kind:"setSelection",selection:{...selection,focus:{...focus,offset:String(forward?end:offset),affinity:forward?"before":"after"}}};
   }
   offset=end;
  }
  return null;
+}
+/** Extending from a field boundary includes exactly that field before native navigation can skip it. */
+export function mergeFieldShiftCommand(surface:HTMLElement,value:RichPresentationModel,key:string):Extract<RichCommand,{kind:"setSelection"}>|null {
+ return fieldShiftCommand(surface,value,key,runs=>groupMergeFieldRuns(runs).map(unit=>unit.kind==="run"
+  ?{width:unit.run.text.length,atomic:false}:{width:unit.field.label.length,atomic:true}));
+}
+/** A cross-reference extends by its stored width even while showing a longer live label. */
+export function crossReferenceShiftCommand(surface:HTMLElement,value:RichPresentationModel,key:string):Extract<RichCommand,{kind:"setSelection"}>|null {
+ return fieldShiftCommand(surface,value,key,runs=>crossReferenceUnits(runs).map(unit=>unit.kind==="run"
+  ?{width:unit.run.text.length,atomic:false}:{width:unit.reference.cached.length,atomic:true}));
 }
 export function restoreNative(surface:HTMLElement,selection:RichSelection|null,model?:RichPresentationModel):void {
  const native=surface.ownerDocument.getSelection();if(!native)return;

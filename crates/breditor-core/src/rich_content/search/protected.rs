@@ -13,7 +13,7 @@
 use super::RichSearchError;
 use crate::{
     document::{FormatSet, NodeRef},
-    rich_content::{BlockId, RICH_FOOTNOTE_FORMAT_V1, RICH_MENTION_FORMAT, RichDocument},
+    rich_content::{BlockId, RICH_FOOTNOTE_FORMAT_V1, RichDocument, mention::is_atomic_unit},
 };
 
 /// Byte ranges of contiguous footnote-anchor runs in one domain's concatenated text.
@@ -31,14 +31,7 @@ pub(super) fn footnote_anchors(
     for child in node.children() {
         let run = child.as_text().ok_or(RichSearchError::Invariant)?;
         let end = offset + run.text().len();
-        if run.formats().iter().any(|format| {
-            matches!(
-                format.kind().as_str(),
-                RICH_FOOTNOTE_FORMAT_V1
-                    | crate::rich_content::RICH_HTML_COMMENT_ANCHOR_FORMAT
-                    | crate::rich_content::RICH_NOTE_REFERENCE_FORMAT
-            )
-        }) {
+        if run.formats().iter().any(|format| is_anchor(format.kind().as_str())) {
             match result.last_mut() {
                 Some(last) if last.1 == offset => last.1 = end,
                 _ => result.push((offset, end)),
@@ -62,16 +55,16 @@ pub(super) fn touches(ranges: &[(usize, usize)], start: usize, end: usize) -> bo
 /// protected rather than given stripped formats, so new plans, recorded replay and
 /// case change all derive formats by the same unmodified rule.
 pub(super) fn inherits_entity(formats: &FormatSet) -> bool {
-    formats.iter().any(|format| is_entity(format.kind().as_str()))
+    formats.iter().any(|format| is_atomic_unit(format) || is_anchor(format.kind().as_str()))
 }
 
-fn is_entity(kind: &str) -> bool {
-    kind == RICH_MENTION_FORMAT
-        || kind == RICH_FOOTNOTE_FORMAT_V1
-        || kind == crate::rich_content::RICH_HTML_COMMENT_ANCHOR_FORMAT
-        || kind == crate::rich_content::RICH_NOTE_REFERENCE_FORMAT
-        || kind == crate::rich_content::RICH_INLINE_MATH_FORMAT
-        || kind == crate::rich_content::RICH_MERGE_FIELD_FORMAT
+fn is_anchor(kind: &str) -> bool {
+    matches!(
+        kind,
+        RICH_FOOTNOTE_FORMAT_V1
+            | crate::rich_content::RICH_HTML_COMMENT_ANCHOR_FORMAT
+            | crate::rich_content::RICH_NOTE_REFERENCE_FORMAT
+    )
 }
 
 #[cfg(test)]

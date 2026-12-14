@@ -11,6 +11,7 @@ mod change_selection_layout;
 mod clear_table_cells;
 mod clipboard_ids;
 mod command_group;
+mod cross_references;
 mod custom_block;
 mod data_dispatch;
 mod delete_atom;
@@ -239,6 +240,9 @@ enum CommandTag {
     InsertNote,
     RemoveNote,
     ConvertNote,
+    InsertCrossReference,
+    SetCrossReference,
+    UpdateCrossReferences,
     InsertMergeField,
     SetMergeField,
     WrapTemplateSlot,
@@ -318,6 +322,7 @@ impl Command<'_> {
             CommandTag::SetHeading => 12,
             CommandTag::SetPendingFormats => 16,
             CommandTag::DeleteSelection
+            | CommandTag::UpdateCrossReferences
             | CommandTag::Undo
             | CommandTag::Redo
             | CommandTag::InsertHardBreak => 0,
@@ -416,6 +421,7 @@ pub(super) fn execute(
         }
         CommandTag::InsertHardBreak => insert_hard_break::execute(owner, observation),
         CommandTag::DeleteSelection => delete_selection::execute(owner, observation),
+        CommandTag::UpdateCrossReferences => cross_references::update(owner, observation),
         CommandTag::Undo => undo::execute(owner, observation),
         CommandTag::Redo => redo::execute(owner, observation),
         CommandTag::SetHeading => set_heading::execute(

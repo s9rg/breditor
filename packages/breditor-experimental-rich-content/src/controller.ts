@@ -15,6 +15,7 @@ import {contentsKey,contentsTarget,richTableOfContentsStyles} from "./table_of_c
 import {htmlCommentRemovalMessage,richHtmlCommentStyles} from "./html_comment.js";
 import {richGeneralHtmlStyles,type RichGeneralHtmlPolicy} from "./general_html.js";
 import {noteDeletionGuard,noteUnreferencedMessage,richNoteStyles} from "./notes.js";
+import {crossReferenceIssues,crossReferenceStyles,type RichCrossReferenceIssue} from "./cross_references.js";
 import {richEmbedStyles} from "./embed.js";
 import {richCustomBlockStyles} from "./custom_block.js";
 import {richBookmarkStyles} from "./bookmark.js";
@@ -23,7 +24,7 @@ import {richTablePresentationStyles} from "./table_presentation.js";
 import {richImageLayoutStylesFor} from "./image_layout.js";
 import {richImageReferenceStyles} from "./image_reference.js";
 import {richLayoutTableStyles} from "./layout_table.js";
-import {readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,isCurrentCaretTarget,gapInputAttribute,mergeFieldShiftCommand} from "./selection.js";
+import {readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,isCurrentCaretTarget,gapInputAttribute,crossReferenceShiftCommand,mergeFieldShiftCommand} from "./selection.js";
 import {documentSelectionStyles} from "./document_selection_presentation.js";
 import {requireDocumentBrowserCore} from "./document_core.js";
 import {isDocumentIntent,publishDocumentIntent,publishDocumentReplace,type DocumentIntent} from "./document_intent.js";
@@ -221,7 +222,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.status=document.createElement("p");this.status.className="breditor-rich-status";this.status.setAttribute("role","status");ui.applyChrome(this.status);
   this.#markdownPaste=new MarkdownPasteSession(markdownPaste,{ui,anchor:this.status,notice:options.markdownPasteNotice===true,onEvent:event=>this.#options.onMarkdownPaste?.(event),report:error=>this.#report(error),signal:this.#abort.signal});
   this.#placeholder=placeholder?new RichPlaceholderPresentation(this.surface,placeholder.label):undefined;
-  const style=createRichStyleElement(document,styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richTableOfContentsStyles+richHtmlCommentStyles+richGeneralHtmlStyles+richNoteStyles+richEmbedStyles+richCustomBlockStyles+(this.#whiteboards?whiteboardEditorStyles:"")+richBookmarkStyles+richLegalListStyles+richTablePresentationStyles+richImageLayoutStylesFor(options.imageLayoutBreakpoint)+richImageReferenceStyles+richLayoutTableStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();
+  const style=createRichStyleElement(document,styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richTableOfContentsStyles+richHtmlCommentStyles+richGeneralHtmlStyles+richNoteStyles+richEmbedStyles+(options.core.supportsCrossReferences?.()===true?crossReferenceStyles:"")+richCustomBlockStyles+(this.#whiteboards?whiteboardEditorStyles:"")+richBookmarkStyles+richLegalListStyles+richTablePresentationStyles+richImageLayoutStylesFor(options.imageLayoutBreakpoint)+richImageReferenceStyles+richLayoutTableStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();
   if(options.typeAround===true&&isStructuralRichLanguage(options.core.richLanguageVersion?.())&&options.core.supportsFlowNavigation?.()===true)this.#typeAround=mountRichTypeAround({surface:this.surface,ui,model:()=>this.#disposed?null:this.#model,writable:()=>!this.#disposed&&!this.#busy&&!this.#composition&&this.#model.view.readOnly!==true,insert:(block,side)=>this.#insertAround(block,side)});this.#markdownPaste.mount();
   if(options.gapCursor===true&&isStructuralRichLanguage(options.core.richLanguageVersion?.())&&options.core.supportsGapCursor?.()===true){
    this.#gap=mountRichGapCursor(this.surface);
@@ -371,12 +372,12 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  toolbarLayoutState():RichToolbarLayoutState|null{return this.#layout?.state()??null;}
  #render(previous?:RichModel<P>):void {
   if(previous&&this.#plainText.update(previous,this.#model))return;
-  const options=this.#renderOptions();
+  const options=this.#renderOptions(),crossReferences=this.supportsCrossReferences();
   if(this.#whiteboards&&this.#model.view.readOnly!==true){
-   this.#whiteboards.render(board=>render(this.surface,this.#model,options,board));
+   this.#whiteboards.render(board=>render(this.surface,this.#model,options,board,crossReferences));
   }else{
    this.#whiteboards?.clear();
-   render(this.surface,this.#model,options);
+   render(this.surface,this.#model,options,undefined,crossReferences);
   }
   this.#plainText.observe(this.#model,options);
  }
@@ -572,6 +573,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  /** Whether the native owner runs `replaceTriggerThen` (a slash command as one Undo step). */
  supportsTriggerComposite():boolean{this.#live();return this.#options.core.supportsTriggerComposite?.()===true;}
  /** Whether the native owner is rich V6 with mention kinds and stored prefixes (mention feeds are then prefixed). */
+ crossReferenceIssues():readonly RichCrossReferenceIssue[]{return this.supportsCrossReferences()?crossReferenceIssues(this.#model):[];}
+ supportsCrossReferences():boolean{this.#live();return this.#options.core.supportsCrossReferences?.()===true;}
  supportsMentionKinds():boolean{this.#live();return this.#options.core.supportsMentionKinds?.()===true;}
  /** Rich V6 inline editable exceptions (`breditor/editable-range`, policy `ranges`). */
  /** Rich V6 inline bookmarks (`breditor/bookmark-anchor`, `setBookmarkAnchor`). */
@@ -795,7 +798,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   // Home/End/PageUp/PageDown on a selected atom and Shift+Left/Right across one (atomKeyCommands).
   if(!mod&&!event.altKey&&(event.shiftKey?["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(event.key):["Home","End","PageUp","PageDown"].includes(event.key))&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
    this.#attempt(()=>{this.#sync();
-    const field=event.shiftKey&&this.#options.core.supportsTemplates?.()===true?mergeFieldShiftCommand(this.surface,this.#model,event.key):null;
+    const reference=event.shiftKey&&this.supportsCrossReferences()?crossReferenceShiftCommand(this.surface,this.#model,event.key):null;
+    const field=reference??(event.shiftKey&&this.#options.core.supportsTemplates?.()===true?mergeFieldShiftCommand(this.surface,this.#model,event.key):null);
     const commands=field?[field]:atomKeyCommands(this.surface,this.#model,event.key,event.shiftKey,this.#general);
     if(!commands)return;event.preventDefault();this.#applyArrowPlan({commands});});
    if(event.defaultPrevented)return;

@@ -12,6 +12,7 @@ mod close_typing_group;
 mod collapse_document_selection;
 mod command_group;
 mod commit_content;
+mod cross_references;
 mod custom_block;
 mod delete_atom;
 mod delete_typing_range;
