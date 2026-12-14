@@ -106,6 +106,31 @@ describe("ODT export",()=>{
     expect(result.losses).toEqual([{code:"note-unreferenced",count:1,effect:"loss"},{code:"removed-content",count:2,effect:"loss"}]);
   });
 
+  it("links a live ordinal to a point bookmark when the heading cannot supply a text field",()=>{
+    const href="https://example.org/details";
+    const result=exportOdt(doc(
+      el("heading",{level:1},[t("Introduction")]),
+      p(xref("linked","9",2),t(" / "),xref("linked","Old label"),t(" / "),xref("missing","7",2)),
+      el("heading",{"block-id":"linked",level:3,bookmark:"details"},[
+        t("Linked heading",inline("link",{"breditor-inline/href":href,"breditor-inline/new-window":false})),
+      ]),
+    ));
+    const content=xml(value(result),"content.xml"),[introduction,heading]=all(content,"text:h");
+    expect([text(introduction!),text(heading!),heading!.attributes["text:outline-level"]]).toEqual(["Introduction","Linked heading","3"]);
+    expect(all(heading!,"text:a").map(link=>link.attributes["xlink:href"])).toEqual([href]);
+    const paragraph=all(content,"text:p")[0]!,[link]=kids(paragraph,"text:a");
+    const alias=link?.attributes["xlink:href"]?.slice(1);
+    expect(alias).toMatch(/^_BreditorXref[1-9][0-9]*$/u);
+    expect([link!.attributes["xlink:href"],text(link!)]).toEqual([`#${alias}`,"2"]);
+    expect(all(heading!,"text:bookmark").map(mark=>mark.attributes["text:name"])).toEqual(["details",alias]);
+    expect(all(content,"text:bookmark-start")).toEqual([]);
+    expect(all(content,"text:bookmark-end")).toEqual([]);
+    expect(all(content,"text:bookmark-ref")).toEqual([]);
+    expect(all(content,"text:number")).toEqual([]);
+    expect(text(paragraph)).toBe("2 / Linked heading / 7");
+    expect(result.losses).toEqual([{code:"removed-content",count:3,effect:"loss"}]);
+  });
+
   it.each([
     {name:"a standalone trailing break",withNote:false,withBreak:true,following:false,expected:[["Body.",false],["",true]]},
     {name:"a trailing break before the note store",withNote:true,withBreak:true,following:false,expected:[["Body.",false],["",true]]},
