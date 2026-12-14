@@ -20,7 +20,7 @@ import {reconciledPacketCaseIds,reconciledPacketReport,reconciledPacketSelection
 import {metadataReconciliationHostReceipt,selectedDeliveryHostReceipt,selectedDeliveryHostStage} from "./metadata-reconciliation-hosts.mjs";
 import {richBrowserCommand,richBrowserEngines,richBrowserRunner} from "./rich-browser-report.mjs";
 import {defaultEditorBrowserFiles,defaultEditorProfile,defaultReleaseBrowserChecks,defaultReleaseBrowserPath,strictCspProfile} from "./default-release-browser-evidence.mjs";
-import {installedEditorBrowserPath,installedEditorBrowserStage,installedEditorReceiptPath} from "./installed-editor-browser-report.mjs";
+import {installedEditorBrowserPath,installedEditorBrowserStage,installedEditorFourPeer,installedEditorReceiptPath} from "./installed-editor-browser-report.mjs";
 import {installedEditorArchivePaths} from "./installed-editor-archives.mjs";
 import {nativePublicationBuildReport} from "../sdk-native-publication-plan.mjs";
 import {sdkActivationBuildReport} from "../sdk-native-activation-plan.mjs";
@@ -40,6 +40,7 @@ export const deferredFunctionalGates=Object.freeze([
 const focusedStageIds = {
  "default-matrix": ["default-package-release-matrix"],
  "editor-browser-matrix": ["relay-native-dependency-notices","default-typescript-build","installed-editor-browser-matrix"],
+ [installedEditorFourPeer.profile]: ["relay-native-dependency-notices","default-typescript-build",installedEditorFourPeer.stage],
  "rich-browser-matrix": ["default-typescript-build","paired-local-runtime","rich-browser-build",...richBrowserEngines.map(engine=>"rich-browser-"+engine)],
  "shared-browser-matrix": [
   "relay-native-dependency-notices","default-typescript-build","paired-local-runtime","rich-browser-build",
@@ -906,6 +907,9 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
    [installedEditorReceiptPath,...(installedEditorBrowserEvidence?[installedEditorBrowserPath]:[]),
     ...(installedEditorBrowserEvidence&&installedEditorArchiveEvidence?installedEditorArchivePaths:[])]
     .map(path=>({path,fresh:true,retain:true})),7200000),
+  ...(profile===installedEditorFourPeer.profile?[script(installedEditorFourPeer.stage,"check-editor-browser.mjs",["--four-peer"],
+   [installedEditorReceiptPath,installedEditorFourPeer.path,...installedEditorArchivePaths]
+    .map(path=>({path,fresh:true,retain:true})),7200000)]:[]),
   script(installedGenerationStage,"record-installed-generation-memory.mjs",[],
    [installedGenerationMemoryReport,installedEditorReceiptPath,installedGenerationPlaywrightReport]
     .map(path=>({path,fresh:true,retain:true})),3600000),

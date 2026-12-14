@@ -207,9 +207,9 @@ test("every hosted selection that runs the XML schema tests installs xmllint fir
 
 test("full qualification installs all engines and the installed generation profile needs locked Chromium",()=>{
  const browsers=named("Install selected browser engines for qualification");
- assert.equal(browsers.if,"${{ (matrix.profile == 'full' && steps.selection.outputs.shard == 'none') || matrix.profile == 'default-matrix' || matrix.profile == 'editor-browser-matrix' || matrix.profile == 'rich-browser-matrix' || matrix.profile == 'shared-browser-matrix' || matrix.profile == 'installed-application-network' || matrix.profile == 'installed-feature-browser' || matrix.profile == 'installed-generation-performance' || matrix.profile == 'installed-input-performance' || matrix.profile == 'strict-csp' || matrix.profile == 'default-editor-smoke' }}");
+ assert.equal(browsers.if,"${{ (matrix.profile == 'full' && steps.selection.outputs.shard == 'none') || matrix.profile == 'default-matrix' || matrix.profile == 'editor-browser-matrix' || matrix.profile == 'editor-four-peer-performance' || matrix.profile == 'rich-browser-matrix' || matrix.profile == 'shared-browser-matrix' || matrix.profile == 'installed-application-network' || matrix.profile == 'installed-feature-browser' || matrix.profile == 'installed-generation-performance' || matrix.profile == 'installed-input-performance' || matrix.profile == 'strict-csp' || matrix.profile == 'default-editor-smoke' }}");
  assert.deepEqual(browsers.env,{CANDIDATE_PROFILE:"${{ matrix.profile }}"});
- for(const [profile,engines] of [["full","chromium firefox webkit"],["installed-generation-performance","chromium"],["installed-input-performance","chromium firefox webkit"],["strict-csp","chromium firefox webkit"],["default-editor-smoke","chromium firefox webkit"]]){
+ for(const [profile,engines] of [["full","chromium firefox webkit"],["editor-four-peer-performance","chromium firefox webkit"],["installed-generation-performance","chromium"],["installed-input-performance","chromium firefox webkit"],["strict-csp","chromium firefox webkit"],["default-editor-smoke","chromium firefox webkit"]]){
   const installation=spawnSync("bash",["-ec",'node() { echo "$@"; }\n'+browsers.run],{encoding:"utf8",env:{...process.env,CANDIDATE_PROFILE:profile}});
   assert.equal(installation.status,0,installation.stderr);
   assert.equal(installation.stdout.trim(),`node_modules/@playwright/test/cli.js install --with-deps ${engines}`);
@@ -348,10 +348,11 @@ test("failure evidence preserves only exact bounded reports from the selected br
  }finally{rmSync(root,{recursive:true,force:true});}
 });
 
-test("failed installed editor qualification retains discovery and available execution only for its batch",()=>{
+for(const [profile,stage] of [["editor-browser-matrix","installed-editor-browser-matrix"],["editor-four-peer-performance","installed-editor-four-peer-performance"]]){
+test(`failed ${profile} retains discovery and available execution only for its batch`,()=>{
  const root=mkdtempSync(join(tmpdir(),"breditor-editor-browser-reports-"));
  try{
-  seedBrowserFailure(root,"editor-browser-matrix","installed-editor-browser-matrix");
+  seedBrowserFailure(root,profile,stage);
   const marker=join(root,"scripts/candidate-release/installed-editor-browser-report.mjs");
   mkdirSync(dirname(marker),{recursive:true});
   writeFileSync(marker,"");
@@ -362,7 +363,7 @@ test("failed installed editor qualification retains discovery and available exec
    browserStageTime(join(root,path));
   }
   const proof=retainCandidateBrowserReports(root);
-  assert.equal(proof.stage,"installed-editor-browser-matrix");
+  assert.equal(proof.stage,stage);
   assert.deepEqual(proof.reports.map(report=>report.path),diagnostics);
   browserStageTime(join(root,installedEditorBrowserResultPath),browserStageStarted-1000);
   rmSync(join(root,"target/v1-candidate-runs/artifacts"),{recursive:true});
@@ -371,6 +372,7 @@ test("failed installed editor qualification retains discovery and available exec
   assert.deepEqual(discoveryOnly.omitted,[{path:installedEditorBrowserResultPath,reason:"outside-browser-stage-window"}]);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
+}
 
 test("generation qualification verifies the retained browser run, package inputs and lifecycle measurements",()=>{
  const root=mkdtempSync(join(tmpdir(),"breditor-generation-browser-reports-"));
@@ -774,6 +776,7 @@ test("profile dispatch honors the deadline and preserves the verifier's exit sta
  ].join("\n")],{env:{...process.env,BREDITOR_PREBUILT_SHA256:"",CANDIDATE_PROFILE:profile,CANDIDATE_SHARD:shard,CANDIDATE_EVIDENCE_DEADLINE:deadline,VERIFIER_STATUS:status},encoding:"utf8"});
  for(const [profile,args] of [["full",[]],["functional",["--functional"]],
   ["default-matrix",["--default-matrix"]],["editor-browser-matrix",["--editor-browser-matrix"]],
+  ["editor-four-peer-performance",["--editor-four-peer-performance"]],
   ["shared-browser-matrix",["--shared-browser-matrix"]],["portable-relay-recovery",["--portable-relay-recovery"]],
   ["relay-tenant-staging",["--relay-tenant-staging"]],
   ["dependency-inventories",["--dependency-inventories"]],

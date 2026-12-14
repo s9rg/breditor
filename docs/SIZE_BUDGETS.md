@@ -652,6 +652,14 @@ restart budgets to each of those six samples on the reference hardware.
 `--require-hosted` requires the approved Linux runner. The functional browser
 matrix retains the full report for review, including samples over budget.
 
+For engineering measurements on the hosted reference runner, dispatch the
+`editor-four-peer-performance` profile. It installs the exact candidate SDK,
+uses the inventoried release relay, and runs just the two timed cases in each
+of the three pinned browser projects. Review the downloaded receipt with
+`node scripts/check-candidate-coverage.mjs --require-hosted <result.json>`.
+The focused report retains all six samples, including any that exceed a
+budget. Release qualification requires the full `editor-browser-matrix`.
+
 On an Apple M1 Pro, a focused run and the complete network matrix each
 exercised four peers in Chromium 151.0.7922.34, Firefox 153.0 and WebKit 26.5.
 Across the six samples, initial convergence took 0.67–2.54 seconds, offline

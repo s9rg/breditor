@@ -1,4 +1,4 @@
-/** Bind installed editor browser qualification to the full case inventory and its packaged inputs. */
+/** Bind installed editor browser qualification to its selected cases and packaged inputs. */
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {existsSync,readFileSync,readdirSync} from "node:fs";
@@ -18,6 +18,10 @@ export const installedEditorBrowserDiscoveryPath=`${installedEditorBrowserDiagno
 export const installedEditorBrowserResultPath=`${installedEditorBrowserDiagnostics}/result.json`;
 export const installedEditorBrowserFormat="breditor/installed-editor-browser";
 export const installedEditorBrowserFormatVersion=2;
+export const installedEditorFourPeer=Object.freeze({
+ profile:"editor-four-peer-performance",stage:"installed-editor-four-peer-performance",
+ path:"target/installed-editor-four-peer-report.json",format:"breditor/installed-editor-four-peer",formatVersion:1,
+});
 const projects=Object.freeze(["chromium","firefox","webkit"]);
 const network="shared-structural-network.spec.mjs";
 const fourPeerBudgetsMs=Object.freeze({offlineRasterCommitMs:300,offlineReplayMs:3_000,relayRestartMs:1_000});
@@ -41,15 +45,21 @@ export function editorBrowserRuns(discovered){
  return [...runs,...standalone.map(name=>[name]),[network]];
 }
 
-export function installedEditorBrowserBatches(root){
+export function installedEditorBrowserBatches(root,{fourPeer=false}={}){
+ const networkBatches=projects.map(project=>({files:[network],projects:[project]}));
+ if(fourPeer)return networkBatches;
  const runs=editorBrowserRuns(readdirSync(resolve(root,"experiments/editor-browser")).filter(name=>name.endsWith(".spec.mjs")));
- return runs.flatMap(files=>files[0]===network
-  ?projects.map(project=>({files,projects:[project]}))
-  :[{files,projects}]);
+ return runs.flatMap(files=>files[0]===network?networkBatches:[{files,projects}]);
 }
 
-export function validateInstalledEditorBrowserBatch({files,projects},discovery,report){
- return validateSharedBrowserDiscovery(discovery,report,new Map(files.map(file=>[file,projects]))).length;
+export function validateInstalledEditorBrowserBatch({files,projects},discovery,report,{fourPeer=false}={}){
+ const cases=validateSharedBrowserDiscovery(discovery,report,new Map(files.map(file=>[file,projects])));
+ if(fourPeer){
+  const titles=Object.values(fourPeerRelayCases).sort();
+  assert.equal(cases.length,titles.length,"Wrong number of focused four-peer cases");
+  assert.deepEqual((report.suites[0].specs??[]).map(spec=>spec.title).sort(),titles,"Wrong focused four-peer cases");
+ }
+ return cases.length;
 }
 
 function fourPeerMeasurement(batch,title){
@@ -130,13 +140,14 @@ function readRetained(directory,stage,path){
 }
 
 export function verifyInstalledEditorBrowserStage(root,directory,stage,preceding,options){
- if(stage.id!==installedEditorBrowserStage||!usesInstalledEditorBrowserEvidence(root))return;
- const evidence=JSON.parse(readRetained(directory,stage,installedEditorBrowserPath).bytes);
- assert.equal(evidence.format,installedEditorBrowserFormat);
- assert.equal(evidence.formatVersion,installedEditorBrowserFormatVersion);
+ const fourPeer=stage.id===installedEditorFourPeer.stage;
+ if(!fourPeer&&(stage.id!==installedEditorBrowserStage||!usesInstalledEditorBrowserEvidence(root)))return;
+ const evidence=JSON.parse(readRetained(directory,stage,fourPeer?installedEditorFourPeer.path:installedEditorBrowserPath).bytes);
+ assert.equal(evidence.format,fourPeer?installedEditorFourPeer.format:installedEditorBrowserFormat);
+ assert.equal(evidence.formatVersion,fourPeer?installedEditorFourPeer.formatVersion:installedEditorBrowserFormatVersion);
  const installation=readRetained(directory,stage,installedEditorReceiptPath);
  assert.equal(evidence.installationSha256,installation.sha256,"Browser report belongs to another editor installation");
- if(usesInstalledEditorArchiveEvidence(root)){
+ if(fourPeer||usesInstalledEditorArchiveEvidence(root)){
   verifyInstalledEditorArchives(JSON.parse(installation.bytes),path=>readRetained(directory,stage,path).bytes);
  }
  const relayStage=preceding.find(producer=>producer.id==="relay-native-dependency-notices"&&producer.status==="passed");
@@ -144,8 +155,8 @@ export function verifyInstalledEditorBrowserStage(root,directory,stage,preceding
  const relay=JSON.parse(readRetained(directory,relayStage,relayNoticePaths[0]).bytes);
  assert.match(evidence.relaySha256,/^[a-f0-9]{64}$/u);
  assert.equal(evidence.relaySha256,relay.nativeBuild.executableSha256,"Installed editor browser relay differs from the inventoried build");
- const batches=installedEditorBrowserBatches(root);
+ const batches=installedEditorBrowserBatches(root,{fourPeer});
  assert.deepEqual(evidence.batches.map(({files,projects})=>({files,projects})),batches,"Installed editor browser batches differ from the candidate");
- for(const batch of evidence.batches)validateInstalledEditorBrowserBatch(batch,batch.discovery,batch.report);
+ for(const batch of evidence.batches)validateInstalledEditorBrowserBatch(batch,batch.discovery,batch.report,{fourPeer});
  validateInstalledEditorNetworkParity(evidence.batches,options);
 }

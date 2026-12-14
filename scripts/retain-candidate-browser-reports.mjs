@@ -9,7 +9,7 @@ import {candidateReleasePlan} from "./candidate-release/plan.mjs";
 import {candidateShardPlan} from "./candidate-release/shards.mjs";
 import {richBrowserDiscoveryPath,usesRichBrowserDiscovery} from "./candidate-release/rich-browser-report.mjs";
 import {defaultEditorBrowserFiles,defaultEditorProfile,defaultReleaseBrowserChecks,defaultReleaseBrowserPath,strictCspProfile,usesDefaultReleaseBrowserEvidence} from "./candidate-release/default-release-browser-evidence.mjs";
-import {installedEditorBrowserDiscoveryPath,installedEditorBrowserResultPath,installedEditorBrowserStage,usesInstalledEditorBrowserEvidence} from "./candidate-release/installed-editor-browser-report.mjs";
+import {installedEditorBrowserDiscoveryPath,installedEditorBrowserResultPath,installedEditorBrowserStage,installedEditorFourPeer,usesInstalledEditorBrowserEvidence} from "./candidate-release/installed-editor-browser-report.mjs";
 import {installedGenerationPlaywrightReport,installedGenerationStage} from "./candidate-release/installed-generation-report.mjs";
 import {inputPlaywrightReport,installedInputStage,installedInputWorkloads} from "./candidate-release/installed-input-report.mjs";
 
@@ -60,7 +60,7 @@ function failureReportPaths(root,failure){
  if(stage==="default-package-release-matrix"&&usesDefaultReleaseBrowserEvidence(root))return defaultReleaseBrowserChecks.map(defaultReleaseBrowserPath);
  if(stage===strictCspProfile)return [defaultReleaseBrowserPath("csp-matrix")];
  if(stage===defaultEditorProfile)return Object.keys(defaultEditorBrowserFiles).map(defaultReleaseBrowserPath);
- if(stage===installedEditorBrowserStage&&usesInstalledEditorBrowserEvidence(root))return [installedEditorBrowserDiscoveryPath,installedEditorBrowserResultPath];
+ if(stage===installedEditorFourPeer.stage||(stage===installedEditorBrowserStage&&usesInstalledEditorBrowserEvidence(root)))return [installedEditorBrowserDiscoveryPath,installedEditorBrowserResultPath];
  if(stage==="installed-application-network-matrix")return ["target/shared-application-browser-playwright.json"];
  if(stage===installedGenerationStage)return [installedGenerationPlaywrightReport];
  if(stage===installedInputStage)return installedInputWorkloads.map(inputPlaywrightReport);
