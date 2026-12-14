@@ -2,12 +2,16 @@ import {test,expect} from "@playwright/test";
 import {fileURLToPath} from "node:url";
 import {rolldown} from "rolldown";
 
-test("exports inline-style email HTML from a native V4 owner and re-imports the same semantics",async({page})=>{
+async function loadEmailModules(page){
  const bundle=await rolldown({input:fileURLToPath(new URL("../../packages/breditor-interchange/src/index.ts",import.meta.url)),platform:"browser",logLevel:"silent"});
  const js=(await bundle.generate({format:"esm"})).output[0].code;await bundle.close();
  await page.route("**/email-interchange.js",route=>route.fulfill({body:js,contentType:"text/javascript"}));
  await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
  await page.evaluate(async()=>{window.emailModules=await Promise.all([import("/rich.js"),import("/email-interchange.js")]);});
+}
+
+test("exports inline-style email HTML from a native V4 owner and re-imports the same semantics",async({page})=>{
+ await loadEmailModules(page);
  const requests=[];
  page.on("request",request=>requests.push(request.url()));
  const result=await page.evaluate(async()=>{
@@ -58,4 +62,27 @@ test("exports inline-style email HTML from a native V4 owner and re-imports the 
   losses:[0,0],metadata:{title:"Newsletter",language:"en"},preset:{width:600,background:"#eef2f7",contentBackground:"#ffffff",preheader:"Preview text"},same:[true,true],stable:true,
  });
  expect(requests).toEqual([]);
+});
+
+test("re-imports an edited preset layout as native V6 presentation tables",async({page})=>{
+ await loadEmailModules(page);
+ const result=await page.evaluate(()=>{
+  const [api,{createRichInterchange,exportEmailHtml,importHtmlPage}]=window.emailModules;
+  const profile=api.compileStandardRichProfileV6(window.rich.wasm,JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:11,schema:{name:"example/email-layout",version:1},extensions:[]}));
+  const {schema,schemaFingerprint}=profile.descriptor();
+  const root={kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children:[{kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":"original"},children:[]}]};
+  const owner=profile.createDocumentEditor(JSON.stringify({format:"breditor/document",formatVersion:2,schema,schemaFingerprint,root}));
+  const value=result=>{if(!result.ok)throw Error(result.error);return result.value;};
+  try{
+   const adapter=createRichInterchange(owner),source=value(adapter.importHtml("<p>Newsletter body</p>",{kind:"flow"}));
+   const original=value(exportEmailHtml(owner,source.structuredJson,{page:{title:"Newsletter"},preset:{}}));
+   const changed=original.replace('style="padding:24px;text-align:left"','style="padding:24px;text-align:center"');
+   const imported=importHtmlPage(owner,changed),{metadata,body,email}=value(imported);
+   const output=value(adapter.exportHtml(body.structuredJson));
+   return {edited:changed!==original,metadata,preset:email??null,losses:imported.losses.map(notice=>notice.code),
+    layouts:(output.match(/role="presentation"/gu)??[]).length,
+    alignment:output.includes("text-align:center"),text:output.includes("Newsletter body")};
+  }finally{owner.dispose();profile.dispose();}
+ });
+ expect(result).toMatchObject({edited:true,metadata:{title:"Newsletter"},preset:null,losses:expect.arrayContaining(["unsupported-attribute"]),layouts:2,alignment:true,text:true});
 });
