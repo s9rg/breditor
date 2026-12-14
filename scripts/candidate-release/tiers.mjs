@@ -5,10 +5,11 @@ import {candidateShardIds,candidateShardPlan,candidateShardSelectionIds} from ".
 import {supportsHostedArm64} from "./hosted-context.mjs";
 
 const browserMatrices = ["default-matrix","editor-browser-matrix","rich-browser-matrix","shared-browser-matrix"];
-/** Focused profiles that hold the full plan's browser and installed-performance stages no shard runs. */
-const releaseBrowserProfiles = [
+/** Focused profiles the release-candidate tier runs alongside its shards. */
+const releaseProfiles = [
  ...browserMatrices,
  "installed-application-network","installed-feature-browser","installed-generation-performance","installed-input-performance",
+ "portable-relay-recovery",
 ];
 const numberedScriptContracts = candidateShardIds.filter(id=>/^script-contracts-[0-9]+$/u.test(id));
 /** Native-held suggestion and revision delivery (docs/NATIVE_SUGGESTION_DELIVERY.md): run nightly as well. */
@@ -20,7 +21,7 @@ export const candidateTiers = Object.freeze({
  // every main commit, not only a manual release candidate; the delivery path itself stays private).
  nightly:Object.freeze({shards:Object.freeze(["native",...numberedScriptContracts,...nativeDelivery]),profiles:Object.freeze(browserMatrices)}),
  // Manual before a release candidate: the whole sharded full plan and every browser/performance profile.
- "release-candidate":Object.freeze({shards:candidateShardIds,profiles:Object.freeze(releaseBrowserProfiles)}),
+ "release-candidate":Object.freeze({shards:candidateShardIds,profiles:Object.freeze(releaseProfiles)}),
 });
 export const candidateTierNames = Object.freeze(Object.keys(candidateTiers));
 /** Concurrent qualification jobs per dispatch, inside the account's twenty-job hosted limit. */

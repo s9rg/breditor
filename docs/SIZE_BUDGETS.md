@@ -717,8 +717,9 @@ node scripts/check-writable-relay-segment.mjs \
   --measure-portable-cold-start
 ```
 
-For Linux qualification, dispatch **Candidate qualification** with profile
-`portable-relay-recovery`, architecture `x64`, and no shard. The final
+The release-candidate tier runs the Linux check in `portable-relay-recovery`.
+To run it on its own, dispatch **Candidate qualification** with that profile,
+architecture `x64`, and no shard. The final
 `portable-relay-cold-start` stage runs the same check on the named four-vCPU
 GitHub-hosted reference runner. It uses the release relay fixture and paired
 SDK built by earlier stages. Authenticate the downloaded `result.json` with

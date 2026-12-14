@@ -6,6 +6,7 @@ import {basename,dirname,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {candidateReleasePlan,repository} from "./candidate-release/plan.mjs";
 import {candidateShardPlan} from "./candidate-release/shards.mjs";
+import {candidateTiers} from "./candidate-release/tiers.mjs";
 import {fileEvidence,sourceEvidence} from "./candidate-release/evidence.mjs";
 import {verifyHostedContext} from "./candidate-release/hosted-context.mjs";
 import {candidateStageReceipts} from "./candidate-release/runtime-stage-policy.mjs";
@@ -150,10 +151,12 @@ export function candidateCoverage(root,manifests,{requireHosted=false}={}) {
   evidence.push({path:input,profile:receipt.profile,shard:receipt.shard?.id,environment:receipt.environment,sha256:record.sha256,...hosted,...(strictCsp?{strictCsp}:{})});
  }
  assert.deepEqual(sourceEvidence(root),source,"Candidate source changed during evidence review");
- const required=full.checks.filter(check=>check.id!=="reviewed-v1-readiness").map(check=>check.id);
- const missing=required.filter(id=>!covered.has(id));
+ const focused=candidateTiers["release-candidate"].profiles.flatMap(profile=>candidateReleasePlan({...options,profile}).checks);
+ const required=new Set([...full.checks,...focused].map(check=>check.id));
+ required.delete("reviewed-v1-readiness");
+ const missing=[...required].filter(id=>!covered.has(id));
  return {format:"breditor/candidate-coverage",formatVersion:1,source,evidence,
-  requiredStages:required.length,coveredStages:required.length-missing.length,missing,complete:missing.length===0};
+  requiredStages:required.size,coveredStages:required.size-missing.length,missing,complete:missing.length===0};
 }
 
 if(process.argv[1]&&realpathSync(process.argv[1])===fileURLToPath(import.meta.url)){

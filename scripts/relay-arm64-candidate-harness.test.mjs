@@ -51,6 +51,7 @@ test("hosted native ARM64 coverage accepts only the unsharded relay staging prof
  writeContext();
  const authenticated=candidateCoverage(root,[run.manifest],{requireHosted:true});
  assert.equal(authenticated.coveredStages,1);
+ assert.ok(authenticated.missing.includes("portable-relay-cold-start"));
  assert.equal(authenticated.evidence[0].environment.arch,"arm64");
  assert.equal(authenticated.evidence[0].profile,profile);
  assert.equal(authenticated.evidence[0].hosted.runId,context.runId);

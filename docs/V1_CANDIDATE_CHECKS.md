@@ -40,8 +40,10 @@ the workflow file lists no shard or profile names.
   cases. It also
   runs the four browser matrices and the `installed-application-network`,
   `installed-feature-browser`, `installed-generation-performance` and
-  `installed-input-performance` profiles. Together these cover every full-plan
-  stage except the reviewed readiness ledger.
+  `installed-input-performance` profiles. The `portable-relay-recovery`
+  profile adds the Linux cold-start budget check. Together these cover the
+  full engineering plan and the focused cold-start stage. The reviewed
+  readiness ledger is a separate approval step.
 
 ```sh
 gh workflow run candidate-qualification.yml --ref "$CANDIDATE_REF" -f tier=nightly
@@ -103,7 +105,7 @@ single-shard runs:
   the groups) and about 16 runner-hours: about 1 for `prepare`, 12 to 13 for
   the four groups, 1 to 1.5 for `native` and 2.5 for the four browser
   matrices.
-- The release-candidate tier runs 152 jobs. Its `prepare` job builds 31 stages
+- The release-candidate tier runs 153 qualification jobs. Its `prepare` job builds 31 stages
   in about an hour. Earlier estimates put the sharded full profile at about
   450 runner-hours. Building prerequisites once removes roughly 30 to 90 of
   them, so plan for about 350 to 420 runner-hours. At 20 concurrent jobs that
@@ -459,10 +461,12 @@ absolute argument and planned environment paths inside the checkout by
 repository-relative path and uses the recorded tool paths for the plan’s tool
 roles. Candidate coverage requires directly executed stages.
 Use the separate activation shard verifier for adopted worker reports.
-Add `--require-complete` before the
-manifest paths to fail if any engineering stage is missing. Gather the
-engineering evidence with shards and focused profiles on the same immutable
-revision. Run the reviewed readiness gate after the V1 ledger is approved.
+Add `--require-complete` before the manifest paths to require every stage in
+the full engineering plan and the release-candidate tier's focused profiles.
+That includes the exact Linux `portable-relay-cold-start` report. Gather the
+evidence with shards and focused profiles on the same immutable revision.
+Use that checkout's verifier when reviewing historical receipts. Run the
+reviewed readiness gate after the V1 ledger is approved.
 
 For hosted receipts, add `--require-hosted` to validate the recorded runner
 identity, revision, profile, shard, setup outcomes and expected tool executable
