@@ -4,7 +4,9 @@ import type {
   openBreditorBrowserEditor,
 } from "@breditor/browser";
 import {
-  openLocalDocumentEditor, openLocalEditor, type LocalDocumentEditor, type LocalDocumentEditorOptions,
+  headingCrossReferenceProfileBootstrapJsonV6, openLocalDocumentEditor, openLocalEditor,
+  type LocalDocumentEditor, type LocalDocumentEditorOptions,
+  type RichCoreEditor, type RichCrossReferenceDisplay, type RichCrossReferenceIssue,
   type CrashRecoveryOptions, type LocalEditor, type LocalEditorOptions, type LocalInitial, type RecoverableLocalDocumentEditor, type RecoverableLocalEditor,
 } from "@breditor/editor";
 import type { mountLocalAutosave } from "@breditor/editor/autosave";
@@ -34,6 +36,14 @@ type LocalDocumentRecoveryOpen = Assert<Equal<typeof documentRecovery, Promise<R
 type LocalHistoryInitial = Assert<Equal<Extract<LocalInitial, { kind: "checkpoint" | "typingCheckpoint" }>,
   { kind: "checkpoint"; checkpointJson: string } | { kind: "typingCheckpoint"; checkpointJson: string }>>;
 type LocalCheckpoint = Assert<Equal<LocalEditor["checkpointJson"], () => string>>;
+type HeadingCrossReferenceBootstrap = Assert<Equal<typeof headingCrossReferenceProfileBootstrapJsonV6, string>>;
+type HeadingCrossReferenceDisplay = Assert<Equal<RichCrossReferenceDisplay, "text" | "ordinal">>;
+type LocalHeadingCapability = Assert<Equal<LocalEditor["supportsCrossReferences"], () => boolean>>;
+type LocalDocumentHeadingCapability = Assert<Equal<LocalDocumentEditor["supportsCrossReferences"], () => boolean>>;
+type LocalHeadingIssues = Assert<Equal<LocalEditor["crossReferenceIssues"], () => readonly RichCrossReferenceIssue[]>>;
+type DocumentHeadingIssues = Assert<Equal<LocalDocumentEditor["crossReferenceIssues"], () => readonly RichCrossReferenceIssue[]>>;
+type HostHeadingCapability = Assert<Equal<RichCoreEditor["supportsCrossReferences"], (() => boolean) | undefined>>;
+type HostMayOmitHeadingCapability = Assert<Equal<{} extends Pick<RichCoreEditor, "supportsCrossReferences"> ? true : false, true>>;
 type LocalAutosaveInput = Assert<Equal<Parameters<Parameters<typeof mountLocalAutosave>[1]["save"]>[0], string>>;
 // `openSharedEditor` is overloaded since the shared crash watchdog (#403); the last, plain overload is checked here.
 type SharedOpen = Assert<Equal<(...args: Parameters<typeof openSharedEditor>) => ReturnType<typeof openSharedEditor>,

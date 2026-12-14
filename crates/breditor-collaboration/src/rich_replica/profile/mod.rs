@@ -152,14 +152,17 @@ impl SharedRichProfile {
     /// Explicit rich-language V6 profile (V5 plus the V1 parity grammar slices,
     /// `docs/RICH_LANGUAGE_V6.md`), causal model 16 and journal 17.
     ///
-    /// The grammar is exactly the local V6 grammar (same compiler entry, rule revision and
+    /// The grammar is the stock local V6 grammar (same compiler entry, rule revision and
     /// fingerprint); every V5 conflict policy and merge repair applies unchanged, plus the
     /// owned V6 fields. Old constructors never select or migrate to it.
     /// # Errors
-    /// Rejects non-V6 schema and budgets that widen native defaults.
+    /// Rejects profiles other than stock V6 grammar and budgets that widen native defaults.
     pub fn from_schema_v6(schema: CompiledSchema, limits: DocumentLimits) -> Result<Self, Error> {
         if schema.rich_content_revision() != Some(6) {
             return Err(Error::Contract("shared model 16 requires rich-language V6"));
+        }
+        if schema.supports_rich_cross_references() {
+            return Err(Error::Contract("heading cross-references require a local owner"));
         }
         limits::validate(&limits)?;
         Ok(Self {

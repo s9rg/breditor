@@ -257,7 +257,28 @@ impl CompiledSchema {
         schema_id: SchemaId,
         extensions: &ExtensionSet,
     ) -> Result<Self, SchemaCompilationError> {
-        super::compiler::compile_rich_content_profile_v6(schema_id, extensions)
+        super::compiler::compile_rich_content_profile_v6(schema_id, extensions, false)
+    }
+
+    /// Compile local V6 with heading cross-references and a distinct durable fingerprint.
+    /// # Errors
+    /// Rejects reserved identities, incompatible extensions and compiler limits.
+    #[cfg(feature = "experimental-rich-content")]
+    pub fn try_compile_rich_content_profile_v6_with_heading_cross_references(
+        schema_id: SchemaId,
+        extensions: &ExtensionSet,
+    ) -> Result<Self, SchemaCompilationError> {
+        super::compiler::compile_rich_content_profile_v6(schema_id, extensions, true)
+    }
+
+    /// Whether this exact profile admits heading cross-references.
+    #[cfg(feature = "experimental-rich-content")]
+    #[must_use]
+    pub fn supports_rich_cross_references(&self) -> bool {
+        self.inline_format_property_contract(&QualifiedName::from_known_static(
+            crate::rich_content::cross_references::FORMAT,
+        ))
+        .is_some()
     }
 
     /// Whether this exact language admits bounded text-block layout (rich V3–V6).

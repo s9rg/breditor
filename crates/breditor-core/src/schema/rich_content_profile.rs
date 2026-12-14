@@ -175,20 +175,25 @@ pub(in crate::schema) fn compile_rich_content_profile_v5(
 pub(in crate::schema) fn compile_rich_content_profile_v6(
     schema_id: SchemaId,
     extensions: &ExtensionSet,
+    heading_cross_references: bool,
 ) -> Result<CompiledSchema, SchemaCompilationError> {
     // V6 adds five native inline formats to V4's (text direction, HTML comment anchor,
     // inline math, editable range, bookmark anchor).
     let maximum = super::MAX_BASE_TEXT_EXTENSION_INLINE_FORMATS
         - super::rich_content_profile_v4::NATIVE_INLINE_FORMATS
-        - 5;
+        - 5
+        - u32::from(heading_cross_references);
     let actual = extensions.manifests().fold(0_u32, |total, manifest| {
         total.saturating_add(u32::try_from(manifest.inline_formats().len()).unwrap_or(u32::MAX))
     });
     if actual > maximum {
         return Err(SchemaCompilationError::TooManyInlineFormats { actual, maximum });
     }
-    let spec = super::rich_content_profile_v6::specification(base_text_profile_spec(
+    let mut spec = super::rich_content_profile_v6::specification(base_text_profile_spec(
         schema_id, extensions,
     )?);
+    if heading_cross_references {
+        super::rich_content_profile_v6::add_heading_cross_references(&mut spec);
+    }
     compile(spec, CompilerLimits::default()).map_err(|_| SchemaCompilationError::InternalInvariant)
 }

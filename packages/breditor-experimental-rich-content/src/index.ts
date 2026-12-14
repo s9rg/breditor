@@ -139,3 +139,5 @@ export {exportWhiteboardSvg,whiteboardSvgTree,whiteboardObjectNodes,serializeSvg
 export {mountWhiteboard,richWhiteboardTools,defaultRichWhiteboardViewLabels,type RichWhiteboardPort,type RichWhiteboardView,type RichWhiteboardViewOptions,type RichWhiteboardViewLabels,type RichWhiteboardTool,type RichWhiteboardNewObject,type RichWhiteboardObjectPatch} from "./whiteboard_view.js";
 export {insertWhiteboard,setWhiteboard,addWhiteboardObjects,updateWhiteboardObjects,deleteWhiteboardObjects,setWhiteboardObjectText} from "./whiteboard_commands.js";
 export {whiteboardToolbarControls,whiteboardControlDefinition,selectedWhiteboard,defaultRichWhiteboardControlLabels,type RichWhiteboardControlDefinition,type RichWhiteboardControlLabels} from "./whiteboard_controls.js";
+
+export type {RichCrossReferenceDisplay,RichCrossReferenceIssue} from "./cross_references.js";

@@ -13,14 +13,14 @@ use breditor_core::{
     position::{Affinity, TextOffset},
     rich_content::{
         BlockId, CellId, ColumnId, RICH_SEARCH_MAX_INSERTED_BYTES, RICH_SEARCH_MAX_MATCHES,
-        RICH_SEARCH_MAX_REPLACEMENT_BYTES, RichDocument, RichLocalOutcome, RichLocalSession,
-        RichLocalSessionError, RichSearchError, RichSearchMode, RichSearchQuery,
-        RichSearchReplacePlan, RichSearchReplacement, RichSearchReplacementMode, RichSearchResults,
-        RichSearchTextReplacement, RichSelection, RichSelectionKind, RichSelectionUpdate,
-        RichTextPoint, RowId, TableId,
+        RICH_SEARCH_MAX_REPLACEMENT_BYTES, RichCaseChange, RichCaseRequest, RichDocument,
+        RichLocalOutcome, RichLocalSession, RichLocalSessionError, RichSearchError, RichSearchMode,
+        RichSearchQuery, RichSearchReplacePlan, RichSearchReplacement, RichSearchReplacementMode,
+        RichSearchResults, RichSearchTextReplacement, RichSelection, RichSelectionKind,
+        RichSelectionUpdate, RichTextPoint, RowId, TableId,
         actions::{ReplaceText, RichAction},
-        find_rich_text, plan_rich_search_replace_all, plan_rich_search_replace_one,
-        standard_inline_extension_v1,
+        find_rich_text, plan_rich_case_change, plan_rich_search_replace_all,
+        plan_rich_search_replace_one, standard_inline_extension_v1,
     },
     schema::{CompiledSchema, DocumentLimits, SchemaId, SchemaVersion},
     session::HistoryCapacity,
@@ -43,6 +43,13 @@ fn setup_with(root: Value, limits: DocumentLimits) -> Result<(EditorContext, Ric
         ),
         &ExtensionSet::try_new(vec![standard_inline_extension_v1()], ExtensionLimits::default())?,
     )?;
+    admit(root, schema, limits)
+}
+fn admit(
+    root: Value,
+    schema: CompiledSchema,
+    limits: DocumentLimits,
+) -> Result<(EditorContext, RichDocument)> {
     let context = EditorContext::new(schema, limits);
     let mut input = json!({"format":"breditor/document","formatVersion":2,
         "schema":{"name":"example/search-replacement","version":1},
@@ -196,6 +203,42 @@ fn template_references_are_checked_without_hits_and_never_silently_drop_unknown_
     assert_eq!(plan.preview(&context, &document)?.document(), document.document());
     let inactive = search(&document, "", RichSearchMode::Regex)?;
     assert!(plan_rich_search_replace_all(&inactive, &captures("$1")?).is_err());
+    Ok(())
+}
+
+#[test]
+fn heading_reference_labels_and_their_replacement_boundaries_are_protected() -> Result {
+    let schema = CompiledSchema::try_compile_rich_content_profile_v6_with_heading_cross_references(
+        SchemaId::new(
+            QualifiedName::try_new("example/search-replacement")?,
+            SchemaVersion::try_new(1)?,
+        ),
+        &ExtensionSet::try_new(vec![standard_inline_extension_v1()], ExtensionLimits::default())?,
+    )?;
+    let mut paragraph = fixture::paragraph("body", "Heading");
+    paragraph["children"][0]["formats"] = json!([{"type":"breditor/cross-reference","properties":{
+        "breditor/xref-cached":"Heading","breditor/xref-display":1,"breditor/xref-target":"heading:absent"}}]);
+    let (context, document) = admit(root(vec![paragraph]), schema, DocumentLimits::default())?;
+    for pattern in ["Heading", "ead"] {
+        let results = search(&document, pattern, RichSearchMode::Literal)?;
+        assert!(results.matches().is_empty());
+    }
+    for pattern in ["^", "$"] {
+        let results = search(&document, pattern, RichSearchMode::Regex)?;
+        assert_eq!(results.matches().len(), 1);
+        let replacement = literal("added")?;
+        assert_eq!(
+            plan_rich_search_replace_one(&results, 0, &replacement).err(),
+            Some(RichSearchError::Protected)
+        );
+        assert_eq!(
+            plan_rich_search_replace_all(&results, &replacement).err(),
+            Some(RichSearchError::Protected)
+        );
+    }
+    let selection = RichSelection::try_new(&document, range("body", 0, 7, Affinity::After)?)?;
+    let uppercase = RichCaseRequest::new(RichCaseChange::Upper);
+    assert!(plan_rich_case_change(&context, &document, &selection, &uppercase)?.is_none());
     Ok(())
 }
 

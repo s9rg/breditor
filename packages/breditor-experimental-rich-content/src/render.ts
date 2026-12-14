@@ -21,6 +21,7 @@ import {createTableOfContentsElement,richTableOfContentsKind} from "./table_of_c
 import {createHtmlCommentElement,hasHtmlCommentAnchor,richHtmlCommentKind,wrapHtmlCommentAnchor} from "./html_comment.js";
 import {createNoteMarker,createNotesElement,noteReferenceOf,richNoteNumbering,richNoteReferenceFormat,richNotesKind,type RichNoteNumbering} from "./notes.js";
 import {applyLiveHtmlAttributes,createHtmlBlockElement,htmlAttributesOf,htmlBlockName,htmlInlineStack,richHtmlBlockKind,wrapHtmlInline} from "./general_html.js";
+import {createCrossReference,crossReferenceHeadings,crossReferenceUnits} from "./cross_references.js";
 import {createEmbedElement,groupInlineMathRuns,renderInlineMathIsland,embedFields,requireRichEmbedHost,richEmbedClass,richEmbedKind,type RichEmbedHost} from "./embed.js";
 import {createCustomBlockElement,richCustomBlockClass,richCustomBlockKind} from "./custom_block.js";
 import {richWhiteboardKind} from "./whiteboard.js";
@@ -188,7 +189,7 @@ function refreshTableScroll(viewport:HTMLElement,controls:HTMLElement):void {
   button.setAttribute("aria-disabled",String(Math.abs(viewport.scrollLeft-edge)<1));
  }
 }
-export function render(surface:HTMLElement,value:RichPresentationModel,options:RenderOptions,whiteboard?:(node:ElementNode)=>HTMLElement):void {
+export function render(surface:HTMLElement,value:RichPresentationModel,options:RenderOptions,whiteboard?:(node:ElementNode)=>HTMLElement,headingCrossReferences=false):void {
  requireRenderOptions(value,options);
  const document=surface.ownerDocument;
  const tableScroll=new Map<string,{offset:number;focus:string|undefined}>();
@@ -220,6 +221,7 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
  // V4 mentions render as inert chips grouping their styled pieces (text blocks and summaries).
  // V6 inline math: each stretch of one source is one inert span showing its source text, or (slice 12c, with
  // `embeds.inlineMath`) a non-editable island rendering the formula over the hidden source text.
+ let xrefHeadings:ReturnType<typeof crossReferenceHeadings>|undefined;
  const mathInline=(runs:readonly TextNode[]):Node[]=>{
   const out:Node[]=[];let plain:TextNode[]=[];
   for(const item of groupInlineMathRuns(runs,(run,text,formats)=>({...run,text,formats}))){
@@ -233,14 +235,28 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   out.push(...templateInline(plain));return out;
  };
  const mentionInline=(runs:readonly TextNode[]):Node[]=>groupMentionRuns(runs,(run,text,formats)=>({...run,text,formats})).map(item=>item.kind==="run"?flow(item.run):createMentionChip(document,item.mention,item.pieces.map(flow),options.mentionPresentation?richMentionChipPresentation(item.mention,options.mentionPresentation):undefined));
+ const referenceInline=(runs:readonly TextNode[]):Node[]=>{
+  const output:Node[]=[];
+  let plain:TextNode[]=[];
+  for(const unit of crossReferenceUnits(runs)){
+   if(unit.kind==="run"){plain.push(unit.run);continue;}
+   output.push(...mentionInline(plain));
+   plain=[];
+   xrefHeadings??=crossReferenceHeadings(value.root);
+   output.push(createCrossReference(document,unit.reference,xrefHeadings,unit.pieces.map(flow)));
+  }
+  output.push(...mentionInline(plain));
+  return output;
+ };
  // Opt-in ruby extension: each group of equal annotations is one `<ruby>` around its base pieces.
  const ruby=options.inlinePresentation!==undefined&&richInlinePresentationHasRuby(options.inlinePresentation);
+ const plainInline=headingCrossReferences?referenceInline:mentionInline;
  const templateInline=(runs:readonly TextNode[]):Node[]=>{
   const output:Node[]=[];
   let plain:TextNode[]=[];
   for(const unit of groupMergeFieldRuns(runs)){
    if(unit.kind==="run"){plain.push(unit.run);continue;}
-   output.push(...mentionInline(plain));
+   output.push(...plainInline(plain));
    plain=[];
    const chip=document.createElement("span");
    chip.className=richMergeFieldClass;
@@ -249,7 +265,7 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
    chip.append(...unit.pieces.map(flow));
    output.push(chip);
   }
-  output.push(...mentionInline(plain));
+  output.push(...plainInline(plain));
   return output;
  };
  const rubyInline=(runs:readonly TextNode[]):Node[]=>!ruby?mathInline(runs):groupRubyRuns(runs,(run,formats)=>({...run,formats})).flatMap(segment=>segment.kind==="plain"?mathInline(segment.runs):[createRubyElement(document,segment.annotation,mathInline(segment.runs))]);

@@ -145,6 +145,8 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - RichContextUiOptions
 - RichCoreEditor
 - RichCoreProfile
+- RichCrossReferenceDisplay
+- RichCrossReferenceIssue
 - RichDocumentCoreEditor
 - RichDocumentSelection
 - RichDocumentSessionStore
@@ -335,6 +337,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - focusedBlockAttribute (= richFocusedBlockAttribute)
 - footnoteProfileBootstrapJsonV4
 - footnoteSchemaFingerprintV4
+- headingCrossReferenceProfileBootstrapJsonV6
 - initializeLocalRuntime
 - inspectRichRaster
 - invisibleGlyphs (= richInvisibleGlyphs)
@@ -3563,6 +3566,8 @@ type LocalDocumentInitial = Extract<LocalInitial, {
 
 ```ts
 interface LocalEditor {
+    supportsCrossReferences(): boolean;
+    crossReferenceIssues(): readonly import("@breditor/experimental-rich-content").RichCrossReferenceIssue[];
     supportsRetainedAssetReferences(): boolean;
     retainedAssetReferences(revision?: string): import("@breditor/experimental-rich-content").RichRetainedAssetReferencesRead;
     checkRetainedAssetReferences(read: import("@breditor/experimental-rich-content").RichRetainedAssetReferencesRead, revision?: string): void;
@@ -6116,6 +6121,18 @@ type RichCommand = {
     };
 }
  | {
+    kind: "insertCrossReference" | "setCrossReference";
+    data: {
+        selection: Extract<RichSelection, {
+            kind: "text";
+        }>;
+        heading: string;
+        display: "text" | "ordinal";
+    };
+} | {
+    kind: "updateCrossReferences";
+}
+ | {
     kind: "insertMergeField";
     data: {
         selection: Extract<RichSelection, {
@@ -6914,6 +6931,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     setGeneralHtmlPolicy?(policy: import("<package>").RichGeneralHtmlPolicy | null): boolean;
     supportsNotes?(): boolean;
     supportsTemplates?(): boolean;
+    supportsCrossReferences?(): boolean;
     supportsWhiteboards?(): boolean;
     supportsEmbeds?(): boolean;
     supportsInlineMath?(): boolean;
@@ -6984,6 +7002,24 @@ interface RichCoreProfile {
     restoreDocumentTypingEditorAsync?(checkpointJson: string, signal?: AbortSignal): Promise<RichDocumentCoreEditor>;
     restoreOriginalAsDocumentEditor?(checkpointJson: string, history?: RichHistoryPolicy): RichDocumentCoreEditor;
     dispose(): void;
+}
+```
+
+### RichCrossReferenceDisplay
+
+```ts
+type RichCrossReferenceDisplay = "text" | "ordinal";
+```
+
+### RichCrossReferenceIssue
+
+```ts
+interface RichCrossReferenceIssue {
+    readonly kind: "missing" | "stale";
+    readonly block: string;
+    readonly heading: string;
+    readonly display: RichCrossReferenceDisplay;
+    readonly cached: string;
 }
 ```
 
@@ -20782,6 +20818,12 @@ const footnoteSharedProfileConfigurationV4: SharedProfileConfigurationV4;
 function hashSharedArchive(input: Blob, options: SharedArchiveIntegrityOptions): Promise<SharedArchiveFileDigest>;
 ```
 
+### headingCrossReferenceProfileBootstrapJsonV6
+
+```ts
+const headingCrossReferenceProfileBootstrapJsonV6: string;
+```
+
 ### imageNode
 
 ```ts
@@ -26150,6 +26192,8 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     replaceSearchAll(results: RichSearchResults, replacement: RichSearchReplacement, revision?: string): Promise<void>;
     view(): RichEditorView<P>;
     supportsTriggerComposite(): boolean;
+    crossReferenceIssues(): readonly RichCrossReferenceIssue[];
+    supportsCrossReferences(): boolean;
     supportsMentionKinds(): boolean;
     supportsInlineBookmarks(): boolean;
     supportsTablePresentation(): boolean;
@@ -26904,6 +26948,7 @@ interface RichProfileDescriptor {
     pageBreakVersion?: 1;
     bookmarkVersion?: 1;
     linkPolicyVersion?: 2;
+    crossReferenceVersion?: 1;
 }
 ```
 

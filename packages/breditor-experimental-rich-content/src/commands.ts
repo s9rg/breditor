@@ -116,6 +116,9 @@ export type RichCommand =
  |{kind:"insertNote";data:{block:string;start:number;end:number;kind:1|2;id:string;body:readonly FlowDraft[]}}
  |{kind:"removeNote";data:{id:string}}
  |{kind:"convertNote";data:{id:string;kind:1|2}}
+ /** Opt-in local V6 heading cross-references. */
+ |{kind:"insertCrossReference"|"setCrossReference";data:{selection:Extract<RichSelection,{kind:"text"}>;heading:string;display:"text"|"ordinal"}}
+ |{kind:"updateCrossReferences"}
  /** Rich V6 slice 19: merge fields replace a text range by one unit whose text is the label; slots wrap sibling flow. */
  |{kind:"insertMergeField";data:{selection:Extract<RichSelection,{kind:"text"}>;name:string;label:string;default:string|null}}
  |{kind:"setMergeField";data:{selection:Extract<RichSelection,{kind:"text"}>;name:string;label:string;default:string|null}}

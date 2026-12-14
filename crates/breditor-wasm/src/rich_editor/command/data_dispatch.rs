@@ -206,6 +206,12 @@ fn candidate_v4(
         CommandTag::InsertNote => super::notes::insert(owner, observation, input),
         CommandTag::RemoveNote => super::notes::remove(owner, observation, input),
         CommandTag::ConvertNote => super::notes::convert(owner, observation, input),
+        CommandTag::InsertCrossReference => {
+            super::cross_references::write(owner, observation, input, false)
+        }
+        CommandTag::SetCrossReference => {
+            super::cross_references::write(owner, observation, input, true)
+        }
         CommandTag::InsertMergeField => super::templates::insert_field(owner, observation, input),
         CommandTag::SetMergeField => super::templates::set_field(owner, observation, input),
         CommandTag::WrapTemplateSlot => super::templates::wrap(owner, observation, input),

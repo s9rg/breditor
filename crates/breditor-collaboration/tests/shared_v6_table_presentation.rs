@@ -298,3 +298,19 @@ fn a_journal_written_before_inheritance_retains_default_presentation() -> Result
     assert!(cell_props(&table(&reopened)?, 2, 0).get("breditor/cell-fill").is_none());
     Ok(())
 }
+
+#[test]
+fn model_16_refuses_the_local_heading_cross_reference_grammar() -> Result {
+    use breditor_core::{
+        extension::{ExtensionLimits, ExtensionSet},
+        schema::{CompiledSchema, DocumentLimits},
+    };
+    let base = profile(6)?;
+    let extensions = ExtensionSet::try_new(Vec::new(), ExtensionLimits::default())?;
+    let schema = CompiledSchema::try_compile_rich_content_profile_v6_with_heading_cross_references(
+        base.schema().id().clone(),
+        &extensions,
+    )?;
+    assert!(SharedRichProfile::from_schema_v6(schema, DocumentLimits::default()).is_err());
+    Ok(())
+}

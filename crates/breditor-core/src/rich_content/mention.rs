@@ -340,6 +340,7 @@ pub(crate) fn is_atomic_unit(format: &Format) -> bool {
     is_mention(format)
         || super::inline_math::is_inline_math(format)
         || super::templates::is_merge_field(format)
+        || super::cross_references::is_reference(format)
 }
 
 /// The exact text one whole unit of an atomic literal spans, if the literal is admitted.
@@ -349,6 +350,9 @@ fn unit_text(format: &Format) -> Option<String> {
     }
     if super::templates::is_merge_field(format) {
         return super::templates::unit_text(format);
+    }
+    if super::cross_references::is_reference(format) {
+        return super::cross_references::read(format).map(|(_, _, text)| text.to_owned());
     }
     super::inline_math::source(format).map(str::to_owned)
 }
@@ -458,13 +462,55 @@ fn whole_units(segment: &Segment<'_>) -> Option<usize> {
 
 /// Complete-tree immutability law for one text block's children.
 pub(crate) fn validate_segments(node: &ElementNode) -> Result<(), &'static str> {
-    let mut valid = true;
-    segments(node, |segment| valid &= whole_units(segment).is_some());
-    if valid {
-        Ok(())
-    } else {
-        Err("mention, inline math or merge field text must be whole copies of its unit text")
+    let mut contains_reference = false;
+    let mut issue = None;
+    segments(node, |segment| {
+        let reference = super::cross_references::is_reference(segment.format);
+        contains_reference |= reference;
+        if issue.is_none() && whole_units(segment).is_none() {
+            issue = Some(if reference {
+                "cross-reference text must be whole copies of its cached value"
+            } else {
+                "mention, inline math or merge field text must be whole copies of its unit text"
+            });
+        }
+    });
+    if let Some(issue) = issue {
+        return Err(issue);
     }
+    if contains_reference
+        && node.children().iter().filter_map(NodeRef::as_text).any(|run| {
+            let formats = run.formats();
+            formats.iter().any(super::cross_references::is_reference)
+                && formats.iter().filter(|format| is_atomic_unit(format)).count() > 1
+        })
+    {
+        return Err("a cross-reference cannot overlap another atomic inline format");
+    }
+    Ok(())
+}
+
+/// Visit the independently selectable cross-reference units in one text block.
+pub(crate) fn cross_reference_units<'a>(
+    node: &'a ElementNode,
+    mut visit: impl FnMut(u64, u64, &'a Format),
+) {
+    segments(node, |segment| {
+        if !super::cross_references::is_reference(segment.format) {
+            return;
+        }
+        let Some(count) = whole_units(segment) else {
+            return;
+        };
+        let Some(text) = unit_text(segment.format) else {
+            return;
+        };
+        let width = text.encode_utf16().count() as u64;
+        for index in 0..count as u64 {
+            let start = segment.start_utf16 + index * width;
+            visit(start, start + width, segment.format);
+        }
+    });
 }
 
 /// Atomic mention units of one text block as `[start, end)` coordinates.

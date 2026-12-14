@@ -51,6 +51,20 @@ struct ProfileBootstrapRecord {
     /// Bootstrap V11 only: per-extension option overrides.
     #[serde(default, deserialize_with = "present")]
     extension_options: Option<Vec<OptionOverrideRecord>>,
+    #[serde(default, deserialize_with = "heading_cross_references")]
+    cross_references: Option<HeadingCrossReferences>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum HeadingCrossReferences {
+    HeadingsV1,
+}
+
+fn heading_cross_references<'de, D: Deserializer<'de>>(
+    decoder: D,
+) -> Result<Option<HeadingCrossReferences>, D::Error> {
+    HeadingCrossReferences::deserialize(decoder).map(Some)
 }
 
 /// An optional field that, when present, must be an array (an explicit `null` is refused).
@@ -273,6 +287,15 @@ fn decode_configuration_with_extension(
     version: u32,
     additional: Option<ExtensionManifest>,
 ) -> Result<(SchemaId, ExtensionSet), BreditorError> {
+    decode_configuration_with_local_v6_options(json, version, additional)
+        .map(|(schema, extensions, _)| (schema, extensions))
+}
+
+fn decode_configuration_with_local_v6_options(
+    json: &str,
+    version: u32,
+    additional: Option<ExtensionManifest>,
+) -> Result<(SchemaId, ExtensionSet, bool), BreditorError> {
     if json.len() > MAX_PROFILE_BOOTSTRAP_V2_JSON_BYTES {
         return Err(BreditorError::new(
             PROFILE_BOOTSTRAP_LIMIT_CODE,
@@ -282,7 +305,10 @@ fn decode_configuration_with_extension(
     preflight_profile(json)?;
     let record: ProfileBootstrapRecord =
         serde_json::from_str(json).map_err(|_| invalid_bootstrap())?;
-    if record.format != PROFILE_BOOTSTRAP_FORMAT || record.format_version != version {
+    if record.format != PROFILE_BOOTSTRAP_FORMAT
+        || record.format_version != version
+        || (version != 11 && record.cross_references.is_some())
+    {
         return Err(invalid_bootstrap());
     }
     apply_options(&record, version).map_err(|_| {
@@ -303,7 +329,7 @@ fn decode_configuration_with_extension(
     }
     let extensions = ExtensionSet::try_new(manifests, ExtensionLimits::default())
         .map_err(|_| profile_compilation())?;
-    Ok((schema, extensions))
+    Ok((schema, extensions, record.cross_references.is_some()))
 }
 
 /// V6 explicitly selects the sealed rich grammar; V1–V5 keep their existing meanings.
@@ -382,13 +408,19 @@ pub(crate) fn decode_rich_schema_v6(
     json: &str,
     standard: bool,
 ) -> Result<breditor_core::schema::CompiledSchema, BreditorError> {
-    let (schema, extensions) = decode_configuration_with_extension(
+    use breditor_core::schema::CompiledSchema;
+
+    let (schema, extensions, cross_references) = decode_configuration_with_local_v6_options(
         json,
         11,
         standard.then(breditor_core::rich_content::standard_inline_extension_v1),
     )?;
-    breditor_core::schema::CompiledSchema::try_compile_rich_content_profile_v6(schema, &extensions)
-        .map_err(|_| profile_compilation())
+    let compile = if cross_references {
+        CompiledSchema::try_compile_rich_content_profile_v6_with_heading_cross_references
+    } else {
+        CompiledSchema::try_compile_rich_content_profile_v6
+    };
+    compile(schema, &extensions).map_err(|_| profile_compilation())
 }
 
 /// Bootstrap V10 selects rich V5 (V4 plus the `safeLinkV2` link policy); V6–V9 retain
@@ -416,6 +448,8 @@ struct ProfilePreflight {
     extensions: ExtensionSequencePreflight,
     #[serde(default)]
     extension_options: Option<SequenceCount>,
+    #[serde(default, rename = "crossReferences")]
+    _cross_references: Option<IgnoredAny>,
 }
 
 #[derive(Default)]

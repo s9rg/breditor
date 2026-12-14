@@ -18,6 +18,7 @@ mod case_change;
 pub(crate) mod clipboard;
 mod code_language;
 mod collapse_document_selection;
+pub(crate) mod cross_references;
 pub(crate) mod custom_block;
 mod custom_block_registry;
 pub(crate) mod details;
@@ -353,3 +354,5 @@ pub use table_geometry::{
     CausalStamp, CellBounds, MergeConflict, MergeConflictReason, MergeRegion, ResolvedCell,
     ResolvedTable, RichTableLimits, TableGeometryError, TableShape,
 };
+
+pub use cross_references::{RichCrossReferenceDisplay, RichCrossReferenceError};

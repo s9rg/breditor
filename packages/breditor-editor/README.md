@@ -19,6 +19,15 @@ fixed per core/`sessionKey`; live policy callbacks may read current host state.
 Close the paired session explicitly after borrowed controls are removed. Existing
 managed document-only openings do not silently enable or persist review metadata.
 
+## Local heading cross-references
+
+Pass `richLanguage: 6` and
+`profileBootstrapJson: headingCrossReferenceProfileBootstrapJsonV6` to
+`openLocalEditor`. The **Cross-reference** control inserts heading text or its
+current number. **Update cross-references** refreshes stored labels in one Undo
+step. Use the same opt-in profile when reopening a saved checkpoint. See the
+[local cross-reference contract](../../docs/RICH_LANGUAGE_V6.md#local-heading-references).
+
 ## Retained raster archives
 
 `RichAssetStore`, re-exported from the default package root, supports explicit
