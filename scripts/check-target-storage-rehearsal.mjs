@@ -1,15 +1,16 @@
 /** Run the disposable joined restore with the operator's independently retained target selections. */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
-  closeSync, constants, fstatSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync,
+  accessSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync,
   realpathSync, statfsSync, statSync, writeFileSync,
 } from "node:fs";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nativeExecutableEvidence, saveEvidence, sourceEvidence } from "./candidate-release/evidence.mjs";
 import { executeCandidateStage } from "./candidate-release/process.mjs";
-import { fixtureArgs, parseNativeReceipt } from "./candidate-release/storage-filesystem-rehearsal.mjs";
+import { buildArgsFor, fixtureArgs, parseNativeReceipt, rustToolchain, selectTestExecutable } from "./candidate-release/storage-filesystem-rehearsal.mjs";
 
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 const roles = ["data", "backup"];
@@ -101,6 +102,63 @@ function observe(root, expected) {
   assert.notEqual(identity(scratch.data), identity(scratch.backup), "Select two different scratch directories");
   return { source, account, scratch, relay: observeExecutable(expected.relay, "relay"),
     fixture: observeExecutable(expected.fixture, "fixture") };
+}
+
+function selectScratch(path, role) {
+  absolute(path, `${role} scratch root`);
+  const canonical = realpathSync(path);
+  const metadata = statSync(canonical);
+  assert.ok(metadata.isDirectory(), `Expected an existing ${role} scratch directory`);
+  accessSync(canonical, constants.W_OK | constants.X_OK);
+  return { path: canonical, device: metadata.dev, filesystemType: statfsSync(canonical).type };
+}
+
+export async function prepareTargetStorageRehearsal(root, data, backup, relayPath, relaySha256, expectationsPath, { signal } = {}) {
+  const path = resolve(expectationsPath);
+  assert.equal(lstatSync(path, { throwIfNoEntry: false }), undefined, "Select a new target expectations file");
+  const source = sourceEvidence(root);
+  assert.ok(source.commit && !source.dirty, "Build the target fixture from a clean candidate checkout");
+  const account = { uid: process.geteuid?.(), gid: process.getegid?.() };
+  assert.ok(integer(account.uid) && account.uid > 0 && integer(account.gid),
+    "Use the unprivileged staging service account that is subject to file permissions");
+  absolute(relayPath, "installed relay");
+  assert.match(relaySha256, sha256, "Supply the independently retained installed relay SHA-256");
+  const relay = { path: realpathSync(relayPath), sha256: relaySha256 };
+  const selectedRelay = observeExecutable(relay, "relay");
+  const scratch = { data: selectScratch(data, "data"), backup: selectScratch(backup, "backup") };
+  const scratchIdentity = () => roles.map(role => observeScratch(scratch[role], role));
+  const selectedScratch = scratchIdentity();
+  const [dataInfo, backupInfo] = selectedScratch;
+  assert.notDeepEqual([dataInfo.device, dataInfo.inode], [backupInfo.device, backupInfo.inode],
+    "Select two different scratch directories");
+
+  const target = join(root, "target");
+  mkdirSync(target, { recursive: true });
+  assert.equal(realpathSync(target), target, "Use a target directory inside the clean candidate checkout");
+  const work = mkdtempSync(join(target, "target-storage-prepare-"));
+  const logPath = join(work, "build.log");
+  const rustc = execFileSync("rustc", [`+${rustToolchain}`, "--version", "--verbose"], {
+    cwd: root, encoding: "utf8", timeout: 10_000, maxBuffer: 4096,
+  });
+  const rustHost = /^host: ([a-z0-9_-]+)$/m.exec(rustc)?.[1];
+  assert.ok(rustc.startsWith(`rustc ${rustToolchain} `) && rustHost, "Rust must identify the pinned native toolchain");
+  const buildTarget = join(target, "target-storage-rehearsal-build");
+  const outcome = await executeCandidateStage({
+    id: "target-storage-fixture-build", command: "cargo", args: buildArgsFor(rustHost), timeoutMs: 25 * 60_000,
+    env: { CARGO_TARGET_DIR: buildTarget, CARGO_NET_OFFLINE: "true", CARGO_TERM_COLOR: "never" },
+  }, { root, logPath, signal, logLimit: 8 * 1024 * 1024 });
+  assert.equal(outcome.status, "passed", `Native fixture build ${outcome.status}. See ${logPath}`);
+  const fixturePath = selectTestExecutable(readFileSync(logPath, "utf8"), root, buildTarget);
+  assert.equal(realpathSync(fixturePath), fixturePath, "The built fixture path must be canonical");
+  const fixture = { path: fixturePath, sha256: nativeExecutableEvidence(root, relative(root, fixturePath)).sha256 };
+  assert.deepEqual(scratchIdentity(), selectedScratch, "Scratch identities changed during preparation");
+  assert.deepEqual(observeExecutable(relay, "relay"), selectedRelay, "Installed relay changed during preparation");
+  assert.deepEqual(sourceEvidence(root), source, "Candidate source changed during preparation");
+  assert.ok(!signal?.aborted, "The target fixture build was interrupted");
+
+  const expected = { sourceCommit: source.commit, account, scratch, relay, fixture };
+  writeFileSync(path, JSON.stringify(expected, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+  return { path, logPath };
 }
 
 export async function checkTargetStorageRehearsal(root, expectationsPath, evidenceParent, { signal } = {}) {
@@ -202,29 +260,37 @@ export function verifyTargetStorageRehearsal(expectationsPath, evidenceDirectory
 const script = fileURLToPath(import.meta.url);
 if (process.argv[1] && realpathSync(process.argv[1]) === script) {
   const [command, ...args] = process.argv.slice(2);
+  const root = dirname(dirname(script));
   if (command === "--verify") {
     assert.equal(args.length, 3,
       "Usage: node scripts/check-target-storage-rehearsal.mjs --verify EXPECTATIONS_JSON EVIDENCE_DIRECTORY RESULT_SHA256");
     const result = verifyTargetStorageRehearsal(...args);
     console.log(`Verified target filesystem rehearsal for ${result.observed.source.commit}`);
+  } else if (command === "--prepare") {
+    assert.equal(args.length, 5,
+      "Usage: node scripts/check-target-storage-rehearsal.mjs --prepare DATA_SCRATCH BACKUP_SCRATCH INSTALLED_RELAY RELAY_SHA256 EXPECTATIONS_JSON");
+    await interruptible(async signal => {
+      const { path, logPath } = await prepareTargetStorageRehearsal(root, ...args, { signal });
+      console.log(`Target expectations saved in ${path}\nFixture build log saved in ${logPath}`);
+    });
   } else {
     assert.equal(process.argv.length, 4,
       "Usage: node scripts/check-target-storage-rehearsal.mjs EXPECTATIONS_JSON EVIDENCE_PARENT");
-    await runTargetStorageRehearsal(command, args[0]);
+    await interruptible(async signal => {
+      const { directory } = await checkTargetStorageRehearsal(root, command, args[0], { signal });
+      console.log(`Target storage fixture evidence saved in ${directory}`);
+      console.log(`Retain this result SHA-256 independently: ${sha(readRetainedFile(directory, "result.json"))}`);
+    });
   }
 }
 
-async function runTargetStorageRehearsal(expectationsPath, evidenceParent) {
+async function interruptible(run) {
   const controller = new AbortController();
   const abort = () => controller.abort();
   process.once("SIGINT", abort);
   process.once("SIGTERM", abort);
   try {
-    const { directory } = await checkTargetStorageRehearsal(dirname(dirname(script)), expectationsPath, evidenceParent, {
-      signal: controller.signal,
-    });
-    console.log(`Target storage fixture evidence saved in ${directory}`);
-    console.log(`Retain this result SHA-256 independently: ${sha(readRetainedFile(directory, "result.json"))}`);
+    await run(controller.signal);
   } finally {
     process.removeListener("SIGINT", abort);
     process.removeListener("SIGTERM", abort);

@@ -97,3 +97,13 @@ JWKS over HTTPS with a per-run CA), two tenants each creating a room,
 tenant-scoped listings and reads, a relay restart that keeps both rooms and
 their isolation, bare `401` denials, a SIGHUP-reloaded revocation file, and no
 credential in the relay's output or the rooms directory.
+
+## Restore rehearsal on the staging host
+
+Provision dedicated scratch directories on the intended room-data and backup
+filesystems with the staging service's ownership and quota policy. Use the
+[target restore rehearsal](SERVER_ROOM_RECOVERY.md#rehearse-on-selected-filesystems)
+to prepare the native fixture against the pinned relay, exercise an interrupted
+restore, and retain the exact recovery evidence. Before opening a restored room
+for writes, include the ownership, quota, source fence and current service
+routing checks described in that procedure.
