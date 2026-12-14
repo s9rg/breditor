@@ -162,9 +162,11 @@ wrapper with its content and returns `value.email` with `width`,
 is not exact, for example one over 512 bytes, never fails the import. It stays
 an ordinary hidden element, which reports `removed-content`, and `value.email`
 has no `preheader`. Markup that does
-not match exactly is not recognized. Examples include an edited root style, a
-reordered decoration and a changed wrapper shape. That markup converts as
-ordinary HTML and reports the usual notices. A content root `dir` is exact
+not match exactly is not recognized. An edited root style, a reordered
+decoration, or changes to the preset wrapper structure or its table, row or
+cell attributes go through ordinary HTML conversion with the usual notices.
+This keeps admitted layout and styling and leaves the preset unset when
+the wrapper has been edited. A content root `dir` is exact
 only when it is lowercase `ltr`, `rtl` or `auto`, equals the page's `<html dir>`, and
 no element between `<html>` and the root has its own `dir`.
 
