@@ -75,11 +75,12 @@ test("candidate coverage requires one clean source, complete selected stages and
   const fixture=run.result.stages.find(stage=>stage.id==="functional-native-fixtures").artifacts.find(artifact=>/\/relay_segment_functional(?:\.exe)?$/u.test(artifact.path));
   assert.equal(fixture.bytes,32*1024*1024+1);
   const report=candidateCoverage(root,[run.manifest,run.manifest]);
-  // The explicit cold-start stage does not add a full-plan smoke requirement.
-  assert.equal(report.coveredStages,selected.checks.length-1);
+  assert.equal(report.requiredStages,candidateReleasePlan().checks.length);
+  assert.equal(report.coveredStages,selected.checks.length);
   assert.equal(report.complete,false);
   assert.ok(report.missing.includes("default-package-release-matrix"));
   assert.ok(!report.missing.includes("reviewed-v1-readiness"));
+  assert.ok(!report.missing.includes("portable-relay-cold-start"));
 
   const manifest=JSON.parse(readFileSync(run.manifest));
   const original=structuredClone(manifest);
@@ -144,7 +145,7 @@ test("candidate coverage requires one clean source, complete selected stages and
   manifest.environment={...pinnedEnvironment,node:"v20.0.0"};
   saveEvidence(run.manifest,manifest);
   assert.throws(()=>candidateCoverage(root,[run.manifest],{requireHosted:true}),/Node version differs from the candidate workflow pin/);
-  assert.equal(candidateCoverage(root,[run.manifest]).coveredStages,selected.checks.length-1);
+  assert.equal(candidateCoverage(root,[run.manifest]).coveredStages,selected.checks.length);
   manifest.environment=pinnedEnvironment;
   const browserPlan=candidateReleasePlan({profile:"default-matrix"});
   const browserReceipt={...manifest,profile:browserPlan.profile};

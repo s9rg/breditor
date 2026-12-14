@@ -32,16 +32,21 @@ test("nightly runs native, the numbered script contracts, native suggestion/revi
  assert.deepEqual(candidateDispatchMatrix({event:"workflow_dispatch",tier:"nightly"}),nightly);
 });
 
-test("release candidate covers every full-plan stage before reviewed readiness in one dispatch",()=>{
+test("release candidate covers the full engineering plan and the portable relay cold-start stage",()=>{
  const {shards,profiles}=candidateTiers["release-candidate"];
  assert.deepEqual(shards,candidateShardIds);
+ assert.equal(profiles.filter(profile=>profile==="portable-relay-recovery").length,1);
  const covered=new Set([
   ...shards.flatMap(id=>candidateShardPlan(full,id).checks.map(check=>check.id)),
   ...profiles.flatMap(profile=>candidateReleasePlan({profile,environment:{}}).checks.map(check=>check.id)),
  ]);
- assert.deepEqual(full.checks.map(check=>check.id).filter(id=>!covered.has(id)),["reviewed-v1-readiness"]);
+ const fullIds=new Set(full.checks.map(check=>check.id));
+ assert.deepEqual([...fullIds].filter(id=>!covered.has(id)),["reviewed-v1-readiness"]);
+ assert.deepEqual([...covered].filter(id=>!fullIds.has(id)),["portable-relay-cold-start"]);
  const matrix=candidateDispatchMatrix({event:"workflow_dispatch",tier:"release-candidate"});
  assert.equal(matrix.direct.length+matrix.prebuilt.length,shards.length+profiles.length);
+ assert.deepEqual(matrix.direct.filter(row=>row.profile==="portable-relay-recovery"),
+  [{profile:"portable-relay-recovery",shard:"none",architecture:"x64",prebuilt:false}]);
  assert.deepEqual(matrix.prebuilt.map(row=>row.shard),shards.filter(id=>shardNeedsPrerequisites(id,full)));
  assert.ok(matrix.direct.length<=candidateTierParallelism.direct+candidateTierParallelism.prebuilt);
 });

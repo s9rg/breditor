@@ -86,7 +86,8 @@ ones, and only a release candidate pays for full qualification.
    [V1 candidate checks](V1_CANDIDATE_CHECKS.md#nightly-and-release-candidate-tiers).
 4. **Release-candidate tier, only at a release candidate.** One manual
    dispatch with `-f tier=release-candidate` runs all 144 shards of the `full`
-   profile and every browser and installed-performance profile on the exact
+   profile, the browser and installed-performance profiles, and
+   `portable-relay-recovery` with the Linux cold-start budget on the exact
    candidate commit:
    1. `node scripts/check-v1-readiness.mjs --require-pre-rc`. Every feature row
       must be implemented, and only `final-rc` may remain open.
