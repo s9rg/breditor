@@ -121,6 +121,41 @@ control. Choosing it removes the typed trigger and opens the form with focus in
 the address field. The form's own submission is the insertion. Removing the
 trigger is its own Undo step. Hosts can also call `editor.openImageUrlForm()`.
 
+### Choose an image from a provider
+
+Set `imageUrl.picker` to show **Choose image** in the same form. The picker
+fills the address for review and can supply alternative text. Apply checks the
+address against the current policy, loads the bytes, and creates the ordinary
+asset-backed image. Closing the form or disposing the editor cancels an open
+picker and ignores its late result.
+
+The editor exports three adapters. Load and configure the provider with the
+host's project and credentials, and pass its adapter as `imageUrl.picker`.
+
+- **CKBox**. Use `createCKBoxImagePicker({ mount })`. In `mount(configuration)`,
+  pass the supplied dialog and asset callbacks into `CKBox.mount` with the
+  host's token setup and return the SDK's unmount handle. Configure allowable
+  image extensions and a single selection. The adapter reads the chosen
+  asset's original URL. [CKBox asset selection](https://ckeditor.com/docs/ckbox/latest/examples/choosing-files.html)
+- **CKFinder 3**. Use `createCKFinderImagePicker({ mount, baseUrl })`. Mount
+  the SDK widget in a host container with the supplied configuration, wire the
+  container's dismissal to the second `mount` argument, and return a disposer.
+  The adapter accepts the original file or the chosen resized image. Supply
+  the connector's HTTPS base when it returns relative URLs.
+  [CKFinder modal events](https://ckeditor.com/docs/ckfinder/demo/ckfinder3/samples/modals.html)
+- **Uploadcare**. Use `createUploadcareImagePicker({ context, open, close })`
+  with the regular uploader's context provider. Configure one image and any
+  desired crop controls on the uploader. Open its regular modal in `open`
+  and close it from `close` when cancelled. The adapter takes the image's
+  final CDN address from Done, including the crop and any query string.
+  [Uploadcare file uploader events](https://uploadcare.com/docs/file-uploader/events/)
+
+Configure the existing policy for the intended delivery origins. The loader
+needs to return an admitted PNG, JPEG or WebP response from the exact approved
+address, including for cropped deliveries. For a custom picker, implement
+`ImageUrlPicker` as a function from an abort signal to a promise for
+`{url, alt?}` or `null` on dismissal.
+
 ## One command, one Undo step
 
 The insertion intent is the **position's retained block identities**, captured

@@ -11,8 +11,11 @@ import {positionAfter,type ActionContext,type ToolbarControl} from "./actions.js
 import type {RichDomEditor} from "./controller.js";
 import {checkRichImageUrl,checkRichImageUrlAlt,RichImageUrlError,type RichCheckedImageUrlPolicy} from "./assets/image_url.js";
 import {insertImageFromUrl,type RichImageUrlAssetStore} from "./assets/insert_image_url.js";
-import type {RichControlAttachPort,RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";
-import {defaultRichUi,type RichUiLocale} from "./ui_locale.js";
+import type {RichControlAssistPort,RichControlAttachPort,RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";
+import {defaultRichUi,tagRichUiError,type RichUiLocale} from "./ui_locale.js";
+
+/** A host picker returns an address for the user to review, or null when dismissed. */
+export type RichImageUrlPicker=(signal:AbortSignal)=>Promise<{readonly url:string;readonly alt?:string}|null>;
 
 /** Stable control id; localize with `ui.controls["image-url"]`. */
 export const richImageUrlControlId="image-url";
@@ -43,6 +46,7 @@ export interface RichImageUrlControlPort<C> {
 }
 export interface RichImageUrlControlSpec<C> {
  readonly id:string;readonly label:string;readonly fields:readonly RichToolbarField[];
+ readonly assist?:(container:HTMLElement,port:RichControlAssistPort)=>void;
  read(context:C):RichToolbarReading;
  attach(port:RichControlAttachPort):void;
  /** Run one submitted form. Returns synchronously; the load continues in the background. */
@@ -53,11 +57,31 @@ export interface RichImageUrlControlSpec<C> {
  pending():boolean;
 }
 /** One control instance per editor: it owns at most one in-flight load, cancelled when the editor is disposed. */
-export function richImageUrlControlSpec<C>(port:RichImageUrlControlPort<C>):RichImageUrlControlSpec<C>{
+export function richImageUrlControlSpec<C>(port:RichImageUrlControlPort<C>,source?:{readonly picker?:RichImageUrlPicker;readonly policy:RichCheckedImageUrlPolicy}):RichImageUrlControlSpec<C>{
  let attached:RichControlAttachPort|undefined,inFlight:AbortController|undefined;
  const unset:RichToolbarReading=Object.freeze({kind:"unset",values:Object.freeze({url:"",presentation:"description",alt:""})});
+ const picker=source?.picker,policy=source?.policy;
+ const assist=picker?(container:HTMLElement,form:RichControlAssistPort):void=>{
+  const button=container.ownerDocument.createElement("button");
+  const active=()=>!form.signal.aborted&&container.closest("details")?.open!==false;
+  button.type="button";button.textContent=form.ui.text("imageUrlPick");
+  button.addEventListener("click",async()=>{
+   if(button.disabled||!active())return;
+   button.disabled=true;
+   try{
+    const choice=await picker(form.signal);
+    if(!active()||choice===null)return;
+    const url=checkRichImageUrl(choice.url,policy),alt=choice.alt===undefined?undefined:checkRichImageUrlAlt({kind:"description",text:choice.alt});
+    form.set("url",url);
+    if(alt?.kind==="description")form.set("alt",alt.text);
+   }catch(error){if(active())port.report(error instanceof RichImageUrlError?error:tagRichUiError(new Error("The image picker could not select an image",{cause:error}),"imageUrlPickerFailed"));}
+   finally{if(!form.signal.aborted)button.disabled=false;}
+  },{signal:form.signal});
+  container.append(button);
+ }:undefined;
  return Object.freeze({
   id:richImageUrlControlId,label:"Image from URL",fields:richImageUrlFields,
+  ...(assist?{assist}:{}),
   read:()=>unset,
   attach(value:RichControlAttachPort){attached=value;value.signal.addEventListener("abort",()=>inFlight?.abort(),{once:true});},
   open(){attached?.activate();},
@@ -82,6 +106,7 @@ export interface RichLocalImageUrlHost {
  editor():(Pick<RichDomEditor,"view"|"execute"|"status"|"uiLocale">)|undefined;
  readonly store:RichImageUrlAssetStore;
  readonly policy:RichCheckedImageUrlPolicy;
+ readonly picker?:RichImageUrlPicker;
  onError?(error:unknown):void;
 }
 /**
@@ -96,13 +121,13 @@ export function richLocalImageUrlControl<P extends RichSelectionPolicy="original
   announce(message){const editor=host.editor();if(editor)editor.status.textContent=message;},
   report(error){const editor=host.editor();if(editor)editor.status.textContent=editor.uiLocale().describe(error,editor.uiLocale().text("richOperationFailed"));try{host.onError?.(error);}catch{/* A host callback cannot rewind committed content. */}},
   ui:()=>host.editor()?.uiLocale()??defaultRichUi,
- });
+ },host);
  return Object.freeze({control:richImageUrlToolbarControl<P>(spec),spec});
 }
 /** Local toolbar adapter: the control never returns a command itself; its one `insertBlocks` runs after the load. */
 export function richImageUrlToolbarControl<P extends RichSelectionPolicy="original">(spec:RichImageUrlControlSpec<ActionContext<P>>):ToolbarControl<P>{
  return Object.freeze({id:spec.id,label:spec.label,fields:spec.fields,read:(context:ActionContext<P>)=>spec.read(context),
   enabled:(context:ActionContext<P>)=>context.model.view.readOnly!==true&&context.model.view.selection?.kind!=="document",
-  attach:(port:RichControlAttachPort)=>spec.attach(port),open:()=>spec.open(),
+  attach:(port:RichControlAttachPort)=>spec.attach(port),open:()=>spec.open(),...(spec.assist?{assist:spec.assist}:{}),
   command(context:ActionContext<P>,_value?:string,fields:Readonly<Record<string,string>>={}){spec.start(context,fields);return null;}});
 }

@@ -6,6 +6,11 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- The editor root exports image pickers for host-provisioned CKBox, CKFinder 3
+  and Uploadcare. An optional `imageUrl.picker` adds Choose image to the local
+  and shared URL form. Apply fetches and admits the selected image through the
+  configured policy. This is an additive minor API change.
+
 - The editor root exports `createHttpAssetUploadAdapter` for a configured
   multipart upload endpoint. The adapter checks bounded receipts and revalidates
   approved renditions before use. This is an additive minor API change.

@@ -1,5 +1,5 @@
 import {createSharedProfile,createStructuralSharedProfileV2,structuralSharedProfileConfigurationV2,openSharedEditor,insertSharedImageFiles,mountMenuBar,mountShortcutHelp,SharedPresence,SharedPresenceOverlay,SharedPresenceRoster} from "@breditor/editor/collaboration";
-import {RichAssetStore} from "@breditor/editor";
+import {RichAssetStore,createCKBoxImagePicker,createCKFinderImagePicker,createUploadcareImagePicker} from "@breditor/editor";
 import {uiAr} from "@breditor/editor/locales/ar";
 import {structuralSeed,range} from "./structural-seed.mjs";
 const errors=[],profile=await createStructuralSharedProfileV2(),binding=JSON.parse(profile.descriptor_json()),documentJson=structuralSeed(binding);profile.free();
@@ -8,6 +8,28 @@ const query=new URLSearchParams(location.search);
 const natural=query.get("history")==="typing",history=natural?{history:"typing-v1"}:{};
 const localizedRoster=query.get("presence")==="ar";
 const localizedShell=query.get("shell")==="ar";
+const provider=query.get("picker"),pickerHost="https://images.example.test",uploadcareId="00000000-0000-4000-8000-000000000001";
+let picker;
+if(provider==="ckbox"){
+ picker=createCKBoxImagePicker({mount(configuration){
+  configuration.assets.onChoose([{data:{url:pickerHost+"/selected.png"}}]);
+  return {unmount(){}};
+ }});
+}else if(provider==="ckfinder"){
+ picker=createCKFinderImagePicker({baseUrl:pickerHost,mount(configuration){
+  const handlers=new Map();
+  configuration.onInit({on:(event,handler)=>handlers.set(event,handler),off:event=>handlers.delete(event)});
+  handlers.get("file:choose:resizedImage")({data:{resizedUrl:"/selected.png"}});
+  return ()=>{};
+ }});
+}else if(provider==="uploadcare"){
+ const context=new EventTarget();
+ picker=createUploadcareImagePicker({context,open(){
+  const cdnUrl=pickerHost+"/"+uploadcareId+"/-/crop/3x2/0,0/";
+  context.dispatchEvent(new CustomEvent("done-click",{detail:{status:"success",allEntries:[{status:"success",uuid:uploadcareId,isImage:true,cdnUrl}]}}));
+  context.dispatchEvent(new CustomEvent("modal-close",{detail:{hasActiveModals:false}}));
+ }});
+}
 const imageUrl=query.has("image-url")?{imageUrl:{store:assets,policy:{
  mode:"fetch",limits:{maxFileBytes:4096},allowUrl:url=>new URL(url).hostname==="images.example.test",
  async load({url,signal,redirect}){
@@ -15,7 +37,7 @@ const imageUrl=query.has("image-url")?{imageUrl:{store:assets,policy:{
   if(!response.ok)throw Error("The fixture image could not be loaded");
   return {url:response.url,blob:await response.blob()};
  },
-}}}:{};
+},...(picker?{picker}:{})}}:{};
 const options={...history,richLanguage:2,database:`installed-shared-v2${natural?"-typing":""}`,room:"room",writer:"101",initial:{kind:"document",documentJson},resolveAsset:b=>assets.resolve(b.asset),onError:error=>errors.push(String(error))};
 let a,b;
 a=await openSharedEditor({...options,...imageUrl,host:document.querySelector("#a"),...(localizedRoster||localizedShell?{ui:uiAr}:{}),onFiles:(files,position,revision)=>insertSharedImageFiles(a.core,assets,files,position,revision)});

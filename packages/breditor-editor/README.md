@@ -132,7 +132,11 @@ The transport must establish durable idempotence for the project and asset
 digest before it returns a receipt. If the upload may have succeeded before
 an acknowledgement was lost, reconcile that result before sending the bytes
 again. Direct upload supplies the UUID for each successful file. The host
-owns its project association, asset picker, crop and delivery policy.
+owns its project association and delivery policy.
+
+For user selection, `createUploadcareImagePicker` adapts the configured uploader
+and its crop controls to the standard image address form. CKBox and CKFinder 3
+have adapters for the same form. [Provider picker setup](../../docs/IMAGE_URL_INSERTION.md#choose-an-image-from-a-provider)
 
 ## Local raster optimization
 

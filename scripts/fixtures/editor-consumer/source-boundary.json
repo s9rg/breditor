@@ -758,6 +758,8 @@
         "createAgentTools",
         "createAiConversation",
         "createAiProviderRegistry",
+        "createCKBoxImagePicker",
+        "createCKFinderImagePicker",
         "createEmojiCatalog",
         "createEmojiToolbar",
         "createFlowNavigationControls",
@@ -785,6 +787,7 @@
         "createStructuralLocalProfileV2",
         "createStructuralRichToolbarV2",
         "createUploadcareAssetUploader",
+        "createUploadcareImagePicker",
         "defaultAssetLimits",
         "emojiShortcodeRuleId",
         "emojiSkinTones",
@@ -868,6 +871,11 @@
         "AssetInfo",
         "AssetLimits",
         "AssetUploader",
+        "CKBoxImagePickerConfiguration",
+        "CKBoxImagePickerOptions",
+        "CKFinderImagePickerConfiguration",
+        "CKFinderImagePickerInstance",
+        "CKFinderImagePickerOptions",
         "ClipboardInterchangeFactory",
         "CodeHighlighting",
         "CodeHighlightingOptions",
@@ -915,6 +923,7 @@
         "HttpAssetUploadProgress",
         "HttpAssetUploadReceipt",
         "ImageUrlOptions",
+        "ImageUrlPicker",
         "InvisibleKind",
         "LocalDocumentEditor",
         "LocalDocumentEditorOptions",
@@ -1133,7 +1142,8 @@
         "UiStringKey",
         "UiStrings",
         "UploadcareAssetUploadOnce",
-        "UploadcareAssetUploadRequest"
+        "UploadcareAssetUploadRequest",
+        "UploadcareImagePickerOptions"
       ]
     },
     "./autosave": {

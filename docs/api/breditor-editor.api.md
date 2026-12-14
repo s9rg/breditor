@@ -15,6 +15,11 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - AssetInfo
 - AssetLimits
 - AssetUploader
+- CKBoxImagePickerConfiguration
+- CKBoxImagePickerOptions
+- CKFinderImagePickerConfiguration
+- CKFinderImagePickerInstance
+- CKFinderImagePickerOptions
 - ClipboardInterchangeFactory
 - CodeHighlighting (= RichCodeHighlighting)
 - CodeHighlightingOptions (= RichCodeHighlightingOptions)
@@ -63,6 +68,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - HttpAssetUploadProgress
 - HttpAssetUploadReceipt
 - ImageUrlOptions
+- ImageUrlPicker (= RichImageUrlPicker)
 - InvisibleKind (= RichInvisibleKind)
 - LocalDocumentEditor
 - LocalDocumentEditorOptions
@@ -292,6 +298,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - UiStrings (= RichUiStrings)
 - UploadcareAssetUploadOnce
 - UploadcareAssetUploadRequest
+- UploadcareImagePickerOptions
 - activeShortcuts (= richActiveShortcuts)
 - agentToolsHost
 - aiQuickActions (= richAiQuickActions)
@@ -305,6 +312,8 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - createAgentTools
 - createAiConversation
 - createAiProviderRegistry (= createRichAiProviderRegistry)
+- createCKBoxImagePicker
+- createCKFinderImagePicker
 - createEmojiCatalog (= createRichEmojiCatalog)
 - createEmojiToolbar (= createRichEmojiToolbar)
 - createFlowNavigationControls
@@ -332,6 +341,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - createStructuralLocalProfileV2
 - createStructuralRichToolbarV2
 - createUploadcareAssetUploader
+- createUploadcareImagePicker
 - defaultAssetLimits
 - emojiShortcodeRuleId (= richEmojiShortcodeRuleId)
 - emojiSkinTones (= richEmojiSkinTones)
@@ -2660,6 +2670,58 @@ interface BreditorWritingToolsProps {
 }
 ```
 
+### CKBoxImagePickerConfiguration
+
+```ts
+interface CKBoxImagePickerConfiguration {
+    readonly dialog: {
+        readonly onClose: () => void;
+    };
+    readonly assets: {
+        readonly onChoose: (assets: unknown) => void;
+    };
+}
+```
+
+### CKBoxImagePickerOptions
+
+```ts
+interface CKBoxImagePickerOptions {
+    readonly mount: (configuration: CKBoxImagePickerConfiguration) => {
+        unmount(): void;
+    };
+    readonly getAlt?: AlternativeText;
+}
+```
+
+### CKFinderImagePickerConfiguration
+
+```ts
+interface CKFinderImagePickerConfiguration {
+    readonly chooseFiles: true;
+    readonly onInit: (finder: CKFinderImagePickerInstance) => void;
+}
+```
+
+### CKFinderImagePickerInstance
+
+```ts
+interface CKFinderImagePickerInstance {
+    on(event: CKFinderImageEvent, listener: CKFinderImageListener): void;
+    off?(event: CKFinderImageEvent, listener: CKFinderImageListener): void;
+}
+```
+
+### CKFinderImagePickerOptions
+
+```ts
+interface CKFinderImagePickerOptions {
+    readonly mount: (configuration: CKFinderImagePickerConfiguration, onClose: () => void) => () => void;
+    readonly baseUrl?: string;
+    readonly getAlt?: AlternativeText;
+}
+```
+
 ### ClipboardContent
 
 ```ts
@@ -3539,6 +3601,7 @@ interface HttpAssetUploadReceipt {
 interface ImageUrlOptions {
     readonly policy: RichImageUrlPolicy;
     readonly store: RichImageUrlAssetStore;
+    readonly picker?: RichImageUrlPicker;
 }
 ```
 
@@ -7726,6 +7789,15 @@ interface RichImageSize {
     readonly width: number;
     readonly height: number;
 }
+```
+
+### RichImageUrlPicker
+
+```ts
+type RichImageUrlPicker = (signal: AbortSignal) => Promise<{
+    readonly url: string;
+    readonly alt?: string;
+} | null>;
 ```
 
 ### RichInlineFormatState
@@ -12552,6 +12624,7 @@ interface SharedImageResizeRequest {
 interface SharedImageUrlHost<P extends SharedSelectionPolicy> {
     readonly store: SharedAssetStore;
     readonly policy: RichCheckedImageUrlPolicy;
+    readonly picker?: RichImageUrlPicker;
     chrome(): {
         readonly status: HTMLElement;
         uiLocale(): RichUiLocale;
@@ -20073,6 +20146,16 @@ interface UploadcareAssetUploadRequest {
 }
 ```
 
+### UploadcareImagePickerOptions
+
+```ts
+interface UploadcareImagePickerOptions {
+    readonly context: EventTarget;
+    readonly open: (signal: AbortSignal) => void | Promise<void>;
+    readonly close?: () => void;
+}
+```
+
 ### agentToolsHost
 
 ```ts
@@ -20225,6 +20308,7 @@ const caret: (block: string, offset?: number) => Extract<RichSelection, {
 function checkImageUrlOptions(value: unknown): {
     readonly policy: RichCheckedImageUrlPolicy;
     readonly store: RichImageUrlAssetStore;
+    readonly picker?: RichImageUrlPicker;
 } | undefined;
 ```
 
@@ -20338,6 +20422,18 @@ function createAgentTools(editor: SlashCommandEditor & {
 function createAiConversation(options: Omit<RichAiConversationOptions, "sources"> & {
     readonly sources: readonly AiChatSource[];
 }): RichAiConversation;
+```
+
+### createCKBoxImagePicker
+
+```ts
+function createCKBoxImagePicker(options: CKBoxImagePickerOptions): RichImageUrlPicker;
+```
+
+### createCKFinderImagePicker
+
+```ts
+function createCKFinderImagePicker(options: CKFinderImagePickerOptions): RichImageUrlPicker;
 ```
 
 ### createDocumentServerAgentTools
@@ -20717,6 +20813,12 @@ function createStructuralSharedToolbarV2<P extends SharedSelectionPolicy = "orig
 
 ```ts
 function createUploadcareAssetUploader(uploadOnce: UploadcareAssetUploadOnce): AssetUploader;
+```
+
+### createUploadcareImagePicker
+
+```ts
+function createUploadcareImagePicker({ context, open, close }: UploadcareImagePickerOptions): RichImageUrlPicker;
 ```
 
 ### decodeSharedPairedSessionBackup
@@ -22438,6 +22540,12 @@ interface ActivationStoredChoice {
 }
 ```
 
+### AlternativeText
+
+```ts
+type AlternativeText = (selection: unknown) => string | undefined;
+```
+
 ### AssetStatus
 
 ```ts
@@ -22493,6 +22601,18 @@ interface BreditorLanguageCheckPropsOf<E> {
     onApply?: RichLanguageCheckOptions["onApply"];
     onError?: (error: unknown) => void;
 }
+```
+
+### CKFinderImageEvent
+
+```ts
+type CKFinderImageEvent = "files:choose" | "file:choose:resizedImage";
+```
+
+### CKFinderImageListener
+
+```ts
+type CKFinderImageListener = (event: unknown) => void;
 ```
 
 ### CatalogV2Progress
@@ -26559,6 +26679,7 @@ interface RichImageUrlControlSpec<C> {
     readonly id: string;
     readonly label: string;
     readonly fields: readonly RichToolbarField[];
+    readonly assist?: (container: HTMLElement, port: RichControlAssistPort) => void;
     read(context: C): RichToolbarReading;
     attach(port: RichControlAttachPort): void;
     start(context: C, fields: Readonly<Record<string, string>>): void;
@@ -26601,6 +26722,8 @@ interface RichImageUrlRequest {
 interface RichImageUrlUiStrings {
     readonly imageUrlLoading: string;
     readonly imageUrlInserted: string;
+    readonly imageUrlPick?: string;
+    readonly imageUrlPickerFailed?: string;
     readonly imageUrlRefusedPolicy: string;
     readonly imageUrlRefusedUrl: string;
     readonly imageUrlRefusedScheme: string;
