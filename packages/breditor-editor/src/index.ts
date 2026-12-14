@@ -3,6 +3,7 @@ export {openLocalEditor,createLocalProfile,createStructuralLocalProfileV2,create
 export {mountLocalEditor,isLocalEditorMountAbort,type LocalEditorMount,type LocalEditorMountPhase,type LocalEditorLiveOptions,type MountLocalEditorOptions} from "./mount.js";
 export {checkImageUrlOptions,type ImageUrlOptions} from "./image_url_options.js";
 export {initializeLocalRuntime,type RuntimeInput} from "./runtime.js";
+export type {RichStarterTemplate as StarterTemplate} from "@breditor/experimental-rich-content";
 export {openLocalDocumentEditor,type LocalDocumentEditor,type LocalDocumentEditorOptions,type LocalDocumentInitial} from "./local_document.js";
 export {CrashRecoveryError,type CrashRecoveryOptions,type CrashRecoveryState,type CrashRecoveryPhase,type CrashRecoveryHost,type CrashDiagnostic,type CrashRestartedDiagnostic,type CrashFailedDiagnostic,type CrashReason,type CrashFailure,type CrashCheckpointSource} from "./crash_recovery.js";
 export type {RecoverableLocalEditor,RecoverableLocalDocumentEditor} from "./crash_recovery_owner.js";
@@ -27,6 +28,7 @@ export {RichAssetStore,RichLocalSessionStore,RichDocumentSessionStore,type RichD
 export {RichAssetBackupError,MAX_ASSET_BACKUP_BYTES,MAX_ASSET_BACKUP_HEADER_BYTES,ASSET_BACKUP_MIME,RichAssetArchive,readRichAssetBackup,type RichAssetBackupOptions,type RichAssetRestoreOptions,type RichAssetSourceBackup,type RichAssetArchiveEntry,type RichAssetArchiveOptions} from "@breditor/experimental-rich-content";
 export {checkRichAssetLimits,inspectRichRaster,type RichRasterInspection,type RichRasterInspectionOptions} from "@breditor/experimental-rich-content";
 export {prepareRichRasterUrl,RichRasterUrlError,type RichRasterUrlOptions,type RichRasterUrlLoadRequest,type RichRasterUrlLoadResponse} from "@breditor/experimental-rich-content";
+export {createUploadcareAssetUploader,type UploadcareAssetUploadOnce,type UploadcareAssetUploadRequest} from "./uploadcare.js";
 export {prepareRichRasterRendition,type RichRasterRenditionCandidate,type RichRasterRenditionOptions,type RichRasterRenditionResult} from "@breditor/experimental-rich-content";
 export type {RichCommand,RichView,RichDocumentView,RichDocumentSelection,RichDocumentCoreEditor,RichSelection,RichPoint,RichCell,FormatLiteral,RichCoreEditor,RichCoreProfile,RichClipboardTransfer,RichInlinePresentation,RichSelectionCoverageRead,RichSelectionFormatStateRead,RichSelectionFormatChange,RichBlockLayoutPatch,RichBlockLayoutStateRead,RichLayoutFieldState,ToolbarControl,AssetInfo,AssetLimits,AssetUploader,FlowPosition,FlowDraft} from "@breditor/experimental-rich-content";
 export {renderStaticDocument,renderStaticDocumentWithReport,staticImageUrl,staticSafeHref,escapeHtmlText,escapeHtmlAttribute,StaticDocumentError,type StaticRenderOptions,type StaticRenderLimits,type StaticRenderReport,type StaticRenderResult,type StaticAssetBinding,type StaticImageState,type StaticMergeConflictReason} from "./static_document.js";

@@ -783,6 +783,7 @@
         "createStandardRichToolbarV1",
         "createStructuralLocalProfileV2",
         "createStructuralRichToolbarV2",
+        "createUploadcareAssetUploader",
         "defaultAssetLimits",
         "emojiShortcodeRuleId",
         "emojiSkinTones",
@@ -1099,6 +1100,7 @@
         "SourceEditorAidsOptions",
         "SourceViewControlOptions",
         "StandardSlashItemId",
+        "StarterTemplate",
         "StaticAssetBinding",
         "StaticImageState",
         "StaticMergeConflictReason",
@@ -1118,7 +1120,9 @@
         "UiPanelStrings",
         "UiSlashItemStrings",
         "UiStringKey",
-        "UiStrings"
+        "UiStrings",
+        "UploadcareAssetUploadOnce",
+        "UploadcareAssetUploadRequest"
       ]
     },
     "./autosave": {
@@ -2436,6 +2440,7 @@
         "SharedWriterReceiptRetention",
         "SharedWriterReceiptV2",
         "StandardSlashItemId",
+        "StarterTemplate",
         "UiControlStrings",
         "UiDirection",
         "UiFieldStrings",

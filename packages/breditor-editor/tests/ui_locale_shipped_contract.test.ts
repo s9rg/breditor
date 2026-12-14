@@ -147,6 +147,15 @@ describe("shipped UI translations",()=>{
    const locale=resolveRichUi(ui);expect(locale.lang).toBe(lang);expect(locale.direction).toBe(direction);
    const node=document.createElement("div");locale.applyChrome(node);expect(node.dir).toBe(direction);expect(node.lang).toBe(lang);
   });
+  it("localizes the starter control and keeps catalog labels from the host",()=>{
+   const locale=resolveRichUi(ui);
+   const control={id:"insert-template",label:"Insert template",fields:[{id:"template",label:"Template",type:"select" as const,options:[{value:"project",label:"Project outline"}]}]};
+   expect(()=>locale.checkControls([control])).not.toThrow();
+   const rendered=locale.control(control);
+   expect(rendered.label).toBe(ui.controls?.[control.id]?.label);
+   expect(rendered.fields[0]?.label).toBe(ui.controls?.[control.id]?.fields?.["template"]?.label);
+   expect(rendered.fields[0]?.options[0]?.label).toBe("Project outline");
+  });
   it("translates every English string with exactly the English placeholders",()=>{
    expect(stringGaps(richUiStringsEn,ui.strings as Readonly<Record<string,string>>)).toEqual([]);
    const strings=ui.strings as RichUiStrings;

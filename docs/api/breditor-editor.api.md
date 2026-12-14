@@ -260,6 +260,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - SourceEditorAidsOptions (= RichSourceEditorAidsOptions)
 - SourceViewControlOptions (= RichSourceViewControlOptions)
 - StandardSlashItemId (= RichStandardSlashItemId)
+- StarterTemplate (= RichStarterTemplate)
 - StaticAssetBinding
 - StaticDocumentError
 - StaticImageState
@@ -281,6 +282,8 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - UiSlashItemStrings (= RichUiSlashItemStrings)
 - UiStringKey (= RichUiStringKey)
 - UiStrings (= RichUiStrings)
+- UploadcareAssetUploadOnce
+- UploadcareAssetUploadRequest
 - activeShortcuts (= richActiveShortcuts)
 - agentToolsHost
 - aiQuickActions (= richAiQuickActions)
@@ -319,6 +322,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - createStandardRichToolbarV1
 - createStructuralLocalProfileV2
 - createStructuralRichToolbarV2
+- createUploadcareAssetUploader
 - defaultAssetLimits
 - emojiShortcodeRuleId (= richEmojiShortcodeRuleId)
 - emojiSkinTones (= richEmojiSkinTones)
@@ -1431,6 +1435,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - SharedWriterReceiptRetention
 - SharedWriterReceiptV2
 - StandardSlashItemId (= RichStandardSlashItemId)
+- StarterTemplate (= RichStarterTemplate)
 - UiControlStrings (= RichUiControlStrings)
 - UiDirection (= RichUiDirection)
 - UiFieldStrings (= RichUiFieldStrings)
@@ -8725,6 +8730,16 @@ interface RichSpecialCharacterOptions {
 type RichStandardSlashItemId = "paragraph" | "heading-1" | "heading-2" | "heading-3" | "bullet-list" | "numbered-list" | "task-list" | "blockquote" | "code-block" | "horizontal-rule" | "table" | "details" | "page-break" | "image-url" | "footnote";
 ```
 
+### RichStarterTemplate
+
+```ts
+interface RichStarterTemplate {
+    readonly id: string;
+    readonly label: string;
+    readonly clipboardJson: string;
+}
+```
+
 ### RichTableColumnResize
 
 ```ts
@@ -11782,6 +11797,7 @@ interface SharedDomOptions<P extends SharedSelectionPolicy = "original"> extends
     onError?: (error: unknown) => void;
     onPasteLoss?: (report: RichClipboardTextProjection) => void;
     clipboardInterchange?: RichClipboardInterchange;
+    starterTemplates?: readonly RichStarterTemplate[];
     onInterchange?: (report: RichClipboardInterchangeReport) => void;
     markdownPaste?: RichMarkdownPasteOption;
     markdownPasteNotice?: boolean;
@@ -19936,6 +19952,25 @@ interface ToolbarControl<P extends RichSelectionPolicy = "original"> {
 }
 ```
 
+### UploadcareAssetUploadOnce
+
+```ts
+type UploadcareAssetUploadOnce = (request: UploadcareAssetUploadRequest) => Promise<Readonly<{
+    asset: string;
+    response: unknown;
+}>>;
+```
+
+### UploadcareAssetUploadRequest
+
+```ts
+interface UploadcareAssetUploadRequest {
+    readonly asset: string;
+    readonly formData: FormData;
+    readonly signal: AbortSignal;
+}
+```
+
 ### agentToolsHost
 
 ```ts
@@ -20568,6 +20603,12 @@ function createStructuralSharedProfileV2(configuration?: SharedProfileConfigurat
 
 ```ts
 function createStructuralSharedToolbarV2<P extends SharedSelectionPolicy = "original">(core: SharedRichEditor<P>, presentation: RichInlinePresentation): readonly SharedToolbarControl<P>[];
+```
+
+### createUploadcareAssetUploader
+
+```ts
+function createUploadcareAssetUploader(uploadOnce: UploadcareAssetUploadOnce): AssetUploader;
 ```
 
 ### decodeSharedPairedSessionBackup
@@ -26178,6 +26219,7 @@ interface RichEditorOptions<P extends RichSelectionPolicy = "original"> extends 
     onError?: (error: unknown) => void;
     onPasteLoss?: (report: RichClipboardTextProjection) => void;
     clipboardInterchange?: RichClipboardInterchange;
+    starterTemplates?: readonly RichStarterTemplate[];
     onInterchange?: (report: RichClipboardInterchangeReport) => void;
     markdownPaste?: RichMarkdownPasteOption;
     markdownPasteNotice?: boolean;

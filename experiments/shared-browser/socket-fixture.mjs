@@ -1,5 +1,5 @@
 // Test provisioning client only, not the distributable reconnect coordinator.
-export async function connect(url,principal,token) {
+export async function connect(url,principal,token,capabilities=[]) {
   const socket = new WebSocket(url), pending = new Map(), events = [];
   let next = 0;
   const closed = new Promise(resolve=>socket.addEventListener("close",resolve,{once:true}));
@@ -18,7 +18,7 @@ export async function connect(url,principal,token) {
       try{socket.send(JSON.stringify({format:"breditor/relay",formatVersion:1,id,request}));}catch(e){clearTimeout(timer);pending.delete(id);reject(e);}
     });
   }
-  const authenticated=await request({kind:"authenticate",principal,token});
+  const authenticated=await request({kind:"authenticate",principal,token,...(capabilities.length?{capabilities}:{})});
   return {socket,events,authenticated,request,closed,async close(){socket.close();await closed;}};
 }
 if(typeof window!=="undefined")window.relaySocketFixture={connect};

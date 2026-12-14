@@ -701,6 +701,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "merge-field":{label:"Seriendruckfeld",fields:{name:{label:"Name"},label:{label:"Bezeichnung"},fallback:{label:"Fehlender Wert",options:{report:"Fehlenden Wert melden",default:"Standardtext verwenden"}},default:{label:"Standardtext"}}},
  "template-slot":{label:"Vorlagenbereich",fields:{name:{label:"Name"},label:{label:"Bezeichnung"},required:{label:"Inhalt",options:{optional:"Optional",required:"Erforderlich"}}}},
  "remove-template-slot":{label:"Vorlagenbereich entfernen"},
+ "insert-template":{label:"Vorlage einfügen",fields:{template:{label:"Vorlage"}}},
  "html-comment":{label:"HTML-Kommentar",fields:{text:{label:"Kommentar"}}},
  "edit-html-comment":{label:"HTML-Kommentar bearbeiten",fields:{text:{label:"Kommentar"}}},
  "media-embed":{label:"Medien einbetten",fields:{url:{label:"Adresse"},title:{label:"Titel"}}},

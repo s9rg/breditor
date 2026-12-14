@@ -46,6 +46,7 @@ import {encodeBlockLayoutPatch} from "./block_layout_serialization.js";
 import {encodeBulletStylePatch,encodeListItemValuePatch,encodeListNumberingPatch} from "./list_numbering_serialization.js";
 import type {RichClipboardTextProjection} from "./core.js";
 import {requireClipboardInterchange,readClipboardInput,readClipboardText,exportClipboard,writeClipboard,clipboardInterchangeReport,clipboardInterchangeStatus,clipboardProjectionText,type ClipboardInput,type ClipboardPlainTextMode,type RichTextPasteIntent,type RichClipboardInterchange,type RichClipboardInterchangeReport,type RichInterchangeFormatReport} from "./clipboard_interchange.js";
+import {canInsertStarterTemplate,prepareRichStarterTemplates,type RichStarterTemplate} from "./starter_templates.js";
 import {requireMarkdownPaste,MarkdownPasteSession,type RichMarkdownPasteEvent,type RichMarkdownPasteOption} from "./markdown_paste.js";
 import type {RichSearchQuery,RichSearchReplacement,RichSearchResults} from "./core.js";
 import {RichSearchEvents,type RichSearchHostState,type RichSearchCompletion} from "./search_host.js";
@@ -90,6 +91,8 @@ export interface RichEditorOptions<P extends RichSelectionPolicy="original"> ext
  onPasteLoss?:(report:RichClipboardTextProjection)=>void;
  /** Explicit parser port. Omission preserves existing private-rich/plain clipboard behavior. */
  clipboardInterchange?:RichClipboardInterchange;
+ /** Host catalog of schema-matched rich flow clipboard records for the Insert template toolbar control. */
+ starterTemplates?:readonly RichStarterTemplate[];
  /** Delivered only after retained Copy or accepted native Cut/Paste, including queued work. */
  onInterchange?:(report:RichClipboardInterchangeReport)=>void;
  /** Immutable. `detect` converts a text/plain-only paste that `markdown-paste-detect-v1` accepts; needs `clipboardInterchange`. */
@@ -185,6 +188,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  #flatToolbar:ReturnType<typeof wireFlatRichToolbar>|undefined;
  #external:RichExternalToolbar|undefined;
  readonly #valuePolicy:StandardInlineValuePolicyV1|null;
+ readonly #starterTemplate:{control:ToolbarControl<P>;input:(id:string|undefined)=>ClipboardInput|undefined}|undefined;
  constructor(root:HTMLElement,options:RichEditorOptions<P>&(P extends "document-v1"?RichDocumentEditorOptions:unknown)){
   const policy=options.selectionEditing??"original";
   if(policy!=="original"&&policy!=="document-v1")throw new TypeError("Expected selectionEditing original or document-v1");
@@ -203,9 +207,11 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.#root=root;this.#options=options;if(options.generalHtml!==undefined){if(options.core.supportsGeneralHtml?.()!==true||!options.core.setGeneralHtmlPolicy)throw Error("generalHtml requires a matching rich V6 owner with General HTML Support");options.core.setGeneralHtmlPolicy(options.generalHtml);}this.#model=this.#read();this.#namespace=`br:${crypto.randomUUID()}`;this.#footnotes=options.inlinePresentation!==undefined&&richInlinePresentationHasFootnotes(options.inlinePresentation);this.#htmlComments=(options.core as {supportsHtmlComments?():boolean}).supportsHtmlComments?.()===true;this.#notes=options.core.supportsNotes?.()===true;this.#logicalSelection=this.#logical();
   requireRenderOptions(this.#model,options);
   if(this.#model.view.historyGrouping==="typing-v1"&&(options.core.supportsTypingHistory?.()!==true||!options.core.closeTypingGroup))throw Error("Use matching native natural typing history");
-  for(const control of options.toolbar??defaultToolbarFor<P>())if(control.owner!==undefined&&control.owner!==options.core)throw Error("Toolbar control belongs to a different Rust owner");
-  const ui=resolveRichUi(options.ui);ui.checkControls(options.toolbar??defaultToolbarFor<P>());this.#ui=ui;
-  const admitted=options.toolbar??defaultToolbarFor<P>(),seen=new Set<string>();
+  const starter=prepareRichStarterTemplates(options.starterTemplates,options.core),toolbar=options.toolbar??defaultToolbarFor<P>();
+  this.#starterTemplate=starter&&{control:{...starter.control,owner:options.core,command:()=>null},input:starter.input};
+  const admitted=this.#starterTemplate?[...toolbar,this.#starterTemplate.control]:toolbar,seen=new Set<string>();
+  for(const control of admitted)if(control.owner!==undefined&&control.owner!==options.core)throw Error("Toolbar control belongs to a different Rust owner");
+  const ui=resolveRichUi(options.ui);ui.checkControls(admitted);this.#ui=ui;
   for(const control of admitted){if(seen.has(control.id))throw Error(`Duplicate rich toolbar control identity ${JSON.stringify(control.id)}`);seen.add(control.id);}
   admitRichControlShortcuts(admitted);
   const layout=options.toolbarLayout===undefined?undefined:planRichToolbarLayout(options.toolbarLayout,[...seen]);
@@ -324,7 +330,11 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  #attempt(work:()=>void):void {try{work();}catch(error){this.#report(error);this.#reconcile();}}
  #report(error:unknown):void {this.status.textContent=this.#ui.describe(error,this.#ui.text("richOperationFailed"));try{this.#options.onError?.(error);}catch{/* A host callback cannot rewind committed content. */}}
  #mountControl(container:HTMLElement,control:ToolbarControl<P>,signal:AbortSignal,layout?:{reveal():void}):LocalRichControlView<ActionContext<P>>{
-  return mountToolbarControlWithSnapshot(container,control,{prefix:"rich",...(layout?{layout}:{}),ui:this.#ui,surface:this.surface,signal,sync:()=>this.#sync(),stamp:()=>snapshotToolbarView(this.#options.core.view()),attempt:work=>this.#attempt(work),focus:()=>this.focus(),run:(value,fields)=>{const command=control.command(this.#context(),value,fields);if(command)this.execute(command);}});
+  return mountToolbarControlWithSnapshot(container,control,{prefix:"rich",...(layout?{layout}:{}),ui:this.#ui,surface:this.surface,signal,sync:()=>this.#sync(),stamp:()=>snapshotToolbarView(this.#options.core.view()),attempt:work=>this.#attempt(work),focus:()=>this.focus(),run:(value,fields)=>{
+   const starter=this.#starterTemplate;
+   if(starter&&control===starter.control){const input=starter.input(fields?.["template"]);if(input)this.#pasteInput(()=>input,true);return;}
+   const command=control.command(this.#context(),value,fields);if(command)this.execute(command);
+  }});
  }
  /** Context UI port: the same admitted control, widget, gating and command path, in another presentation. */
  contextUiState():RichContextUiHostState{const view=this.#model.view,selection=contextSelectionKind(view.selection);return Object.freeze({revision:view.revision,closed:this.#disposed,busy:this.#busy,composing:!!this.#composition,readOnly:view.readOnly===true,selection,emptyParagraph:selection==="caret"&&emptyParagraph(this.#model.nodes.get((view.selection as Extract<RichSelection,{kind:"text"}>).focus.block))});}
@@ -970,8 +980,10 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   if(files.length&&!foreign&&!(mode==="literal"&&data.types.includes("text/plain"))){this.#files(files,true);return;}
   this.#pasteInput(grid=>readClipboardInput(data,this.#interchange,grid,mode));
  }
- #pasteInput(read:(grid:boolean)=>ClipboardInput):void {
+ #pasteInput(read:(grid:boolean)=>ClipboardInput,starterTemplate=false):void {
+  if(starterTemplate&&(this.#busy||this.#composition))return;
   this.#sync();const model=this.#model,revision=model.view.revision,selection=model.view.selection,context={...this.#context(),model};
+  if(starterTemplate&&!canInsertStarterTemplate(model))return;
   let input=read(selection?.kind==="grid");
   // The host value policy admits every native fragment, whatever produced it (native MIME type, HTML, Markdown).
   let policyNotices:readonly StandardInlineValueNotice[]=[];
