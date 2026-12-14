@@ -20,6 +20,15 @@ its durable formats and Wasm transport.
   `selectionCounts` from `writingTools()`. Earlier runtimes still provide
   document counts and the heading outline.
 
+- Local and shared editors accept an opt-in `starterTemplates` catalog. The
+  Insert template control checks the clipboard record against the active
+  profile and inserts it in one Undo step. This is an additive minor API change.
+
+- Local editors can opt into heading cross-references with a separate V6
+  profile. The managed editor reports stale and missing headings, and the
+  update command refreshes cached text in one Undo step. The profile selector,
+  commands and managed reads are additive minor API changes.
+
 - Rich V6 whiteboards, first part (slice 21A): a `breditor/whiteboard` block of
   sticky notes, shapes, text, arrows and pen strokes is admitted in local V6
   editors under one value law (V5 refuses it), shown read-only as a selectable
