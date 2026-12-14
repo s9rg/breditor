@@ -299,16 +299,19 @@ current examples and their browser checks.
 
 Select `installed-input-performance` to measure startup, document open, typing,
 plain-text paste and Undo in Playwright's locked Chromium, Firefox and WebKit.
-The profile installs fresh SDK archives and tests two paragraph workloads and
-64-, 256-, 1,024- and 2,401-cell tables. The 49 × 49 table approaches the
-document property-value limit in this fixture. It verifies the edit in the
-native document and compares the restored document bytes after each Undo. The
-paste event uses fixture clipboard data.
+The profile installs fresh SDK archives and measures paragraph documents and
+64-, 256-, 1,024- and 2,401-cell tables. It also measures a 54 × 45 table at
+exactly 10,000 document property values and a 2,048-paragraph document at
+exactly 8 MiB of UTF-8 text. Each workload verifies edits in the native
+document and compares the restored bytes after each Undo. The paste event
+uses fixture clipboard data.
 
-The run retains the combined measurements, both Playwright reports, and the
-exact production HTML, JavaScript, CSS and Wasm resources loaded by the
+The run retains the combined measurements, all four Playwright reports, and
+the exact production HTML, JavaScript, CSS and Wasm resources loaded by the
 benchmark. The reports record the browser and host, p50 and p95 timings, the
 fixture document hashes, and the SDK archive and browser-loaded Wasm hashes.
+Coverage verification requires one successful report for each workload in
+each pinned engine and checks the reported boundary dimensions and bytes.
 Run the same profile locally with all three pinned browsers installed. See
 the [installed input latency notes](SIZE_BUDGETS.md#installed-local-input-latency)
 for the measurement boundaries.
@@ -327,10 +330,10 @@ before replay.
 node scripts/record-installed-input-latency.mjs --replay extracted/run-NAME/result.json
 ```
 
-Replay runs both workloads across the three locked browsers and verifies that
-each browser loads the original resource hashes and opens the same fixture
+Replay runs the four workloads across the three locked browsers and verifies
+that each browser loads the original resource hashes and opens the same fixture
 document bytes. It writes `target/installed-input-performance-replay.json`
-and the two `target/installed-input-*-replay-playwright.json` reports.
+and the individual `target/installed-input-*-replay-playwright.json` reports.
 
 ## Installed generation performance
 
