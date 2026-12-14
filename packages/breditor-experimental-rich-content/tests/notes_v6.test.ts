@@ -108,9 +108,23 @@ describe("rich V6 footnotes in print",()=>{
   const asides=[...surface.querySelectorAll<HTMLElement>("aside[data-breditor-print-footnotes]")];
   expect(asides.map(a=>[a.previousElementSibling?.getAttribute("data-rich-block")??a.previousElementSibling?.querySelector("[data-rich-block]")?.getAttribute("data-rich-block"),[...a.querySelectorAll("li")].map(li=>[li.value,li.textContent])])).toEqual([[blocks[0]!.dataset["richBlock"],[[1,"Alpha"]]],[blocks[1]!.dataset["richBlock"],[[2,"Beta"]]]]);
   expect(surface.hasAttribute("data-breditor-print-footnotes-placed")).toBe(true);
+  expect(surface.querySelector("[role=doc-footnotes]")!.hasAttribute("data-breditor-print-footnotes-replaced")).toBe(true);
+  expect(surface.querySelector("[data-rich-notes-heading=footnotes]")!.hasAttribute("data-breditor-print-footnotes-replaced")).toBe(true);
   expect(asides.every(a=>a.querySelector("[id],[role=doc-backlink]")===null)).toBe(true);
   undo();
   expect([surface.querySelectorAll("aside").length,surface.hasAttribute("data-breditor-print-footnotes-placed")]).toEqual([0,false]);
+  surface.remove();
+ });
+ it("leaves the notes area untouched when no footnote has a body reference",()=>{
+  const surface=document.createElement("div");document.body.append(surface);
+  const endnote={...note("end",2,""),children:[paragraph("end-p",[run("End note",[ref("nested")])])]};
+  render(surface,model([paragraph("p",[run("Body",[ref("end",2)])]),notes(endnote,note("nested",1,"Nested footnote"))]),{});
+  const original=surface.innerHTML;
+  const unplace=placeRichPrintFootnotes(surface);
+  expect(surface.innerHTML).toBe(original);
+  expect(surface.hasAttribute("data-breditor-print-footnotes-placed")).toBe(false);
+  unplace();
+  expect(surface.innerHTML).toBe(original);
   surface.remove();
  });
 });

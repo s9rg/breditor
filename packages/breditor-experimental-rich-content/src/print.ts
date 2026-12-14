@@ -90,9 +90,10 @@ const printRules=`@media print{${[
   rule(["p","li","summary"],"orphans:2;widows:2"),
   rule(["img"],"max-width:100%;height:auto"),
   rule(["pre"],"white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible"),
-  // Rich V6 notes: once footnotes are placed per page, the collected footnotes list is not printed again.
-  rule(["[data-breditor-print-footnotes-placed] [role=doc-footnotes]","[data-breditor-print-footnotes-placed] [data-rich-notes-heading=footnotes]"],"display:none!important"),
-  rule(["aside[data-breditor-print-footnotes]"],"display:block!important;break-after:page;page-break-after:always;border-top:1px solid #999;margin-top:12px;padding-top:4px;font-size:.85em"),
+  // Keep any footnote that could not be copied to a body page in the original notes area.
+  rule(["[data-breditor-print-footnotes-placed] [data-breditor-print-footnotes-replaced]"],"display:none!important"),
+  rule(["aside[data-breditor-print-footnotes]"],"display:block!important;border-top:1px solid #999;margin-top:12px;padding-top:4px;font-size:.85em"),
+  rule(["aside[data-breditor-print-footnotes-break]"],"break-after:page;page-break-after:always"),
  ].join("")}}@media screen{aside[data-breditor-print-footnotes]{display:none}}`;
 
 /**
@@ -216,11 +217,10 @@ export function mountRichPrintPreview(surface:HTMLElement,options:RichPrintPrevi
 }
 
 /**
- * Rich V6 footnotes in print (docs/RICH_LANGUAGE_V6.md slice 18): each footnote is copied to the end of the printed
- * page that holds its first reference, and the collected footnotes list is then hidden in print; endnotes stay at the
- * document end. `root` is a live surface or a static wrapper laid out at the printable width (a print preview or
- * paged view guarantees that); pages are measured like the preview guides, so placement is as approximate as they
- * are. Returns the undo, which removes the copies. A document without footnotes is left untouched.
+ * Rich V6 footnotes in print: copy a footnote to the page of its first reference in the main
+ * flow. Footnotes cited only from the notes area stay there with the endnotes. `root` is a
+ * live surface or static wrapper laid out at the printable width. Placement uses the same
+ * approximate measurements as the preview. Returns the undo for the temporary print markup.
  */
 export function placeRichPrintFootnotes(root:HTMLElement,options:RichPrintOptions|RichPrintLayout={}):()=>void{
  const layout=resolveRichPrintLayout(options),document=root.ownerDocument;
@@ -232,10 +232,13 @@ export function placeRichPrintFootnotes(root:HTMLElement,options:RichPrintOption
  const byTarget=new Map(items.map((item,index)=>[item.id,{item,number:number(item,index)}] as const));
  const blocks=[...root.children].filter((child):child is HTMLElement=>child instanceof document.defaultView!.HTMLElement&&child!==notesArea&&!child.contains(notesArea)&&child.tagName!=="STYLE"&&!child.hasAttribute("data-breditor-print-footnotes"));
  const pageHeight=layout.contentHeightMm*96/25.4,placed=new Set<string>(),asides:HTMLElement[]=[];
- const aside=(notes:readonly {item:HTMLLIElement;number:number}[]):HTMLElement=>{
+ const copied=new Set<Element>();
+ const aside=(notes:readonly {item:HTMLLIElement;number:number}[],breakAfter=true):HTMLElement=>{
   const element=document.createElement("aside");element.dataset["breditorPrintFootnotes"]="";element.setAttribute("contenteditable","false");element.setAttribute("aria-hidden","true");
+  if(breakAfter)element.dataset["breditorPrintFootnotesBreak"]="";
   const list=document.createElement("ol");
   for(const note of notes){
+   copied.add(note.item);
    const copy=note.item.cloneNode(true) as HTMLLIElement;copy.removeAttribute("id");for(const inner of copy.querySelectorAll("[id]"))inner.removeAttribute("id");
    for(const back of copy.querySelectorAll("[role=doc-backlink]"))back.closest("p")?.remove();
    copy.value=note.number;list.append(copy);
@@ -247,14 +250,37 @@ export function placeRichPrintFootnotes(root:HTMLElement,options:RichPrintOption
  for(const block of blocks){
   const forced=block.classList.contains(richPageBreakClass),fresh=references(block).map(target=>byTarget.get(target)!);
   const extra=fresh.reduce((sum,note)=>sum+note.item.getBoundingClientRect().height,0);
-  if(pending.length&&block.getBoundingClientRect().bottom-pageTop+area+extra>pageHeight){
+  if(!forced&&pending.length&&block.getBoundingClientRect().bottom-pageTop+area+extra>pageHeight){
    block.before(aside(pending));pending=[];area=0;pageTop=block.getBoundingClientRect().top;
   }
   for(const note of fresh){placed.add(note.item.id);pending.push(note);}area+=extra;
-  // A page break ends its page: its footnotes print before it.
-  if(forced&&pending.length){block.before(aside(pending));pending=[];area=0;pageTop=block.getBoundingClientRect().bottom;}
+  // Let an explicit marker supply the page break after that page's footnotes.
+  if(forced){
+   if(pending.length)block.before(aside(pending,false));
+   pending=[];area=0;pageTop=block.getBoundingClientRect().bottom;
+  }
  }
  if(pending.length){const last=blocks[blocks.length-1];if(last)last.after(aside(pending));else root.prepend(aside(pending));}
+ if(!copied.size)return ()=>{};
+ const lists=new Set([...copied].map(item=>item.parentElement!)),hidden=new Set<Element>(copied);
+ for(const list of lists){
+  if(![...list.children].every(item=>copied.has(item)))continue;
+  const group=list.parentElement;
+  hidden.add(group?.matches("section[role=doc-footnotes]")&&group.children.length===1?group:list);
+  const heading=list.previousElementSibling;
+  if(heading?.matches("[data-rich-notes-heading=footnotes]"))hidden.add(heading);
+ }
+ const replaced="data-breditor-print-footnotes-replaced";
+ const previous=[...hidden].map(element=>[element,element.getAttribute(replaced)] as const);
+ for(const element of hidden)element.setAttribute(replaced,"");
  root.setAttribute("data-breditor-print-footnotes-placed","");
- return ()=>{for(const element of asides)element.remove();root.removeAttribute("data-breditor-print-footnotes-placed");};
+ let restored=false;
+ return ()=>{
+  if(restored)return;restored=true;
+  for(const element of asides)element.remove();
+  for(const [element,value] of previous){
+   if(value===null)element.removeAttribute(replaced);else element.setAttribute(replaced,value);
+  }
+  root.removeAttribute("data-breditor-print-footnotes-placed");
+ };
 }
