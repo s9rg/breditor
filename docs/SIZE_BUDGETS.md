@@ -830,6 +830,10 @@ cells, the 54 × 45 table at exactly 10,000 property values, and the
 retains `target/installed-input-performance.json` and a Playwright report
 for each workload. The verifier checks fixture dimensions and document hashes
 across engines and ties browser-loaded bytes to the installed SDK receipts.
+On reference hardware, the installed input and generation profiles enforce
+their approved ceilings during collection and retained evidence review. Other
+hosts can collect diagnostic measurements. Hosted evidence review requires
+the named four-vCPU runner class for these profiles.
 
 On `269609cd`, all four workloads passed in Chromium 151.0.7922.34,
 Firefox 153.0 and WebKit 26.5 on a four-vCPU Intel Xeon 6975P-C Linux runner.
@@ -837,8 +841,8 @@ Across the three engines, the highest p95 for typing, paste and their Undo
 actions was 11 ms for the paragraph workloads, 58 ms at the exact table
 boundary and 195 ms at the 8 MiB text boundary. At 1,024 cells, typing and
 typing Undo p95 reached at most 18.7 ms in Chromium, 28 ms in Firefox and
-23 ms in WebKit. Final candidate qualification and approval of the V1
-budgets remain open.
+23 ms in WebKit. Final candidate qualification against the approved V1
+budgets remains open.
 [Authenticated hosted run 49331406214](https://github.com/s9rg/breditor/actions/runs/49331406214)
 
 At `538869cf`, an installed Chromium edit and Undo in the 1,024-cell table

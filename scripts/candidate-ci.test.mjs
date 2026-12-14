@@ -425,6 +425,33 @@ test("generation qualification verifies the retained browser run, package inputs
   samples[1].completed=40;
   samples[1].rss.summedRssBytes=0;
   assert.throws(()=>verify({...measurement,samples}),/Invalid browser process measurements/);
+
+  const reference=structuredClone(measurement);
+  reference.host.cpu="AMD EPYC 7763 64-Core Processor";
+  const peak=reference.samples.find(({stage})=>stage==="active");
+  const closed=reference.samples.find(({stage})=>stage==="closed");
+  const final=reference.samples.at(-1);
+  const mib=1024*1024;
+  const setRenderer=bytes=>{
+   peak.rss.rendererRssBytes=bytes;
+   peak.rss.summedRssBytes=bytes+peak.rss.browserRssBytes;
+  };
+  setRenderer(1024*mib);
+  closed.wasmLinearBytes=256*mib;
+  final.elapsedMs=480_000;
+  assert.doesNotThrow(()=>verify(reference));
+  setRenderer(1024*mib+1);
+  assert.throws(()=>verify(reference),/renderer RSS .* exceeds the V1 budget/);
+  setRenderer(1024*mib);
+  closed.wasmLinearBytes+=65_536;
+  assert.throws(()=>verify(reference),/Wasm at closed .* exceeds the V1 budget/);
+  closed.wasmLinearBytes=256*mib;
+  final.wasmLinearBytes=256*mib+65_536;
+  assert.throws(()=>verify(reference),/Wasm at final-closed .* exceeds the V1 budget/);
+  final.wasmLinearBytes=256*mib;
+  final.elapsedMs+=1;
+  assert.throws(()=>verify(reference),/elapsed .* exceeds the V1 budget/);
+  assert.doesNotThrow(()=>verify({...reference,platform:"darwin",arch:"arm64",host:{...reference.host,cpu:"Apple M1 Pro"}}));
  }finally{rmSync(root,{recursive:true,force:true});}
 });
 
@@ -513,6 +540,40 @@ test("input performance evidence binds every workload and engine to the installe
   assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,source),/Retained input resource bytes differ/u);
   writeReports(measurements,{...replayBundle,assets:assets.filter(asset=>asset!==wasm)});
   assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,source),/differs from the browser resource inventory/u);
+
+  const onReferenceHost=Object.fromEntries(Object.entries(measurements).map(([workload,records])=>[
+   workload,records.map(record=>structuredClone(record)),
+  ]));
+  const verifyHosted=(reported=onReferenceHost)=>{
+   writeReports(reported,replayBundle,reported);
+   return verifyInstalledInputStage(root,stage,preceding,source,{requireHosted:true});
+  };
+  assert.throws(()=>verifyHosted(measurements),/four-vCPU x86-64 Linux EPYC or Xeon runner/u);
+  for(const records of Object.values(onReferenceHost)){
+   for(const record of records)record.host.cpu="Intel(R) Xeon(R) 6975P-C";
+  }
+  const setP95=(row,action,p95)=>{row.metrics[action]={...row.metrics[action],p95};};
+  const paragraph=onReferenceHost.paragraphs[0].rows.at(-1);
+  setP95(paragraph,"undoPaste",50);
+  const table=Object.fromEntries(onReferenceHost.tables.map(({engine,rows})=>[engine,rows.find(({cells})=>cells===1024)]));
+  setP95(table.chromium,"typing",120);
+  setP95(table.firefox,"undoTyping",300);
+  setP95(table.webkit,"typing",300);
+  setP95(onReferenceHost["table-boundary"][0].rows[0],"typing",400);
+  setP95(onReferenceHost["document-envelope"][0].rows[0],"undoTyping",400);
+  setP95(onReferenceHost.tables[0].rows.at(-1),"typing",400);
+  assert.doesNotThrow(()=>verifyHosted());
+  setP95(paragraph,"undoPaste",50.1);
+  assert.throws(()=>verifyHosted(),/chromium 128-paragraph undoPaste p95 50.1 ms exceeds/u);
+  setP95(paragraph,"undoPaste",50);
+  for(const record of onReferenceHost.paragraphs)record.rows.at(-1).documentBytes=65_537;
+  assert.throws(()=>verifyHosted(),/128-paragraph fixture must be at most 64 KiB/u);
+  for(const record of onReferenceHost.paragraphs)record.rows.at(-1).documentBytes=65_536;
+  for(const [engine,limit] of [["chromium",120],["firefox",300],["webkit",300]]){
+   setP95(table[engine],"undoTyping",limit+0.1);
+   assert.throws(()=>verifyHosted(),new RegExp(`${engine} 1,024-cell table undoTyping p95 .* exceeds the V1 budget of ${limit} ms`,"u"));
+   setP95(table[engine],"undoTyping",limit);
+  }
  }finally{rmSync(root,{recursive:true,force:true});}
 });
 

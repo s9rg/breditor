@@ -5,6 +5,7 @@ import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {candidateInputEngines,pasteText,workloads} from "../../experiments/editor-browser-latency/workloads.mjs";
 import {installedInputBundle,readInstalledInputBundle} from "./installed-input-bundle.mjs";
+import {performanceReference} from "./performance-reference.mjs";
 
 export const installedInputStage="installed-input-latency";
 export const installedInputReport="target/installed-input-performance.json";
@@ -14,6 +15,28 @@ const producerId="installed-editor-pairing";
 const receiptPath="target/editor-installed-consumer.json";
 const digest=/^[a-f0-9]{64}$/u;
 const duration=value=>Number.isFinite(value)&&value>=0;
+
+export function verifyInputBudgets(records,workload,options){
+ for(const record of records){
+  if(!performanceReference(record,options))continue;
+  const {engine,rows}=record;
+  const check=(metric,action,fixture,limit)=>{
+   assert.ok(metric.p95<=limit,`${engine} ${fixture} ${action} p95 ${metric.p95} ms exceeds the V1 budget of ${limit} ms`);
+  };
+  if(workload==="paragraphs"){
+   for(const row of rows){
+    const fixture=`${row.paragraphs}-paragraph`;
+    assert.ok(row.documentBytes<=64*1024,`${engine} ${fixture} fixture must be at most 64 KiB`);
+    for(const [action,metric] of Object.entries(row.metrics))check(metric,action,fixture,50);
+   }
+  }
+  if(workload==="tables"){
+   const {metrics}=rows.find(row=>row.cells===1024);
+   const limit=engine==="chromium"?120:300;
+   for(const action of ["typing","undoTyping"])check(metrics[action],action,"1,024-cell table",limit);
+  }
+ }
+}
 
 export function verifyInputMeasurements(records,{workload,engines,wasmSha256,versions}){
  const {format,sizes,samples}=workloads[workload];
@@ -90,7 +113,7 @@ function readArtifact(directory,stage,path){
  return {sha256,value:JSON.parse(bytes)};
 }
 
-export function verifyInstalledInputStage(directory,stage,preceding,source){
+export function verifyInstalledInputStage(directory,stage,preceding,source,options){
  const {value:evidence}=readArtifact(directory,stage,installedInputReport);
  assert.equal(evidence.format,"breditor/installed-input-performance");
  assert.equal(evidence.formatVersion,1);
@@ -111,6 +134,7 @@ export function verifyInstalledInputStage(directory,stage,preceding,source){
   assert.deepEqual(evidence.workloads[workload],measurements,"Measurements differ from the Playwright run");
   verifyInputMeasurements(measurements,{workload,engines:candidateInputEngines,
    wasmSha256:receipt.localWasmSha256,versions:evidence.versions});
+  verifyInputBudgets(measurements,workload,options);
  }
  const retainedBundle=readArtifact(directory,stage,installedInputBundle);
  assert.equal(evidence.replayBundleSha256,retainedBundle.sha256,"Input performance report names a different replay bundle");
