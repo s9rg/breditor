@@ -28,13 +28,32 @@ it("exports stale text and ordinals as live labels and rebinds a forward referen
  expect(html.value).toContain('<a href="#bm-section" data-xref="heading:source" data-xref-display="1"><strong>Live &lt;&amp;&gt; 🙂</strong></a>');
  expect(html.value).toContain('<a href="#bm-section" data-xref="heading:source" data-xref-display="2">2</a>');
  expect(html.value).toContain('<h2 id="bm-section" data-breditor-xref-heading="source"');
- const imported=rootOf(createRichInterchange(owner()).importHtml(html.value));
+ const receipt=createRichInterchange(owner()).importHtml(html.value);
+ expect(receipt.losses).toEqual([]);
+ const imported=rootOf(receipt);
  const block=imported.children[2].properties["breditor/block-id"];
  expect(block).not.toBe("source");
  expect(imported.children[2].properties["breditor/bookmark"]).toBe("section");
  expect(imported.children[1].children).toEqual([
   run("See "),run("Live <&> 🙂",[field("Live <&> 🙂",block),strong]),run("2",[field("2",block,2)]),
  ]);
+});
+
+it("imports its private navigation fragment without a link notice and preserves fallback whitespace",()=>{
+ const interchange=createRichInterchange(owner());
+ const canonical=interchange.importHtml(`<p>See ${markup("Cached")} after</p>${heading}`);
+ expect(canonical.losses).toEqual([]);
+ const imported=rootOf(canonical);
+ expect(imported.children[0].children).toEqual([
+  run("See "),run("Cached",[field("Cached",imported.children[1].properties["breditor/block-id"])]),run(" after"),
+ ]);
+ for(const [prefix,link] of [["See",markup(" Cached","#wrong")],["See ",markup(" Cached")],["See",markup(" Cached")]]){
+  const fallback=interchange.importHtml(`<p>${prefix}${link}after</p>${heading}`);
+  expect(rootOf(fallback).children[0].children).toEqual([run("See Cachedafter")]);
+  expect(fallback.losses.map(loss=>loss.code)).toContain("unsupported-attribute");
+ }
+ const unsafe=interchange.importHtml(`<p>${markup("Cached","javascript:alert(1)")}</p>${heading}`);
+ expect(unsafe.losses.map(loss=>loss.code)).toContain("unsafe-link");
 });
 
 it("preserves escaped cached text as a fallback when the export omits the heading",()=>{

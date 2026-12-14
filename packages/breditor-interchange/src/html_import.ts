@@ -7,7 +7,7 @@ import {declarations,initialStyle,styleFor,tableStructure,type StyleState} from 
 import {append,element,nodeText,property,rootJson,text as textNode,type Element,type Literal,type Node,type Text} from "./wire.js";
 import type {ImportedAsset,InterchangeOptions,MediaSource} from "./types.js";
 import {customBlockAdmitted} from "./custom_block.js";
-import {crossReferenceFormat,displayAttribute,headingMarker,ImportedHeadingReferences,nativeHeadingReference,targetAttribute,validHeadingAnchor,validHeadingId} from "./heading_cross_references.js";
+import {crossReferenceFormat,displayAttribute,headingMarker,ImportedHeadingReferences,nativeHeadingTarget,targetAttribute,validCachedHeading,validHeadingAnchor,validHeadingId} from "./heading_cross_references.js";
 import {fieldFromSpan,mergeFieldFormat,slotFromDiv,slotProperties} from "./templates.js";
 import {readWhiteboard} from "./whiteboard.js";
 import {embedAlignments,embedFieldsAdmitted,embedIframeUrlAdmitted,embedStyleTokenAdmitted,recognizeEmbedProviderUrl,serializeEmbedHtml,type EmbedFields,type EmbedHtmlAdapter} from "./embed.js";
@@ -33,6 +33,7 @@ import {bulletMarker,bulletMarkerKeyword,bulletMarkers} from "./bullet_markers.j
 import {classTokens,githubLinkMetadata,notionClipboardSource,notionLeaf,notionTodoBlock,notionTodoParts,taskMarker,unstrikeChecked,type NotionTodoParts} from "./task_items.js";
 const crossReferenceAttributes=new Set([targetAttribute,displayAttribute]);
 const incompatibleCrossReferenceMarks=new Set([mentionFormat,inlineMathFormat,mergeFieldFormat,crossReferenceFormat]);
+const crossReferenceEdgeSpace=/^[\t\n\f\r ]|[\t\n\f\r ]$/u;
 /** Attributes consumed by a recognized V6 merge field span and template slot `div`. */
 const fieldAttributes:ReadonlySet<string>=new Set(["data-merge-field","data-default"]);
 const slotAttributes:ReadonlySet<string>=new Set(["data-template-slot","data-label","data-required"]);
@@ -488,7 +489,7 @@ export class HtmlConversion {
     return imageLayoutCssNames;
   }
   /** `interpreted` names attributes that structural conversion already consumed for this node. */
-  style(node:HtmlElement,parent:StyleState,interpreted?:ReadonlySet<string>):StyleState {
+  style(node:HtmlElement,parent:StyleState,interpreted?:ReadonlySet<string>,privateFragment=false):StyleState {
     if(interpreted===undefined&&node.tagName==="ol"&&this.capabilities.listNumbering)interpreted=this.capabilities.listMarkers===true?markerNumberingAttributes:numberingAttributes;
     if(this.#anchors.has(node))interpreted=new Set([...(interpreted??[]),"name"]);
     // V6 slice 4: table import interprets cell and table presentation (`table_presentation.ts`).
@@ -505,12 +506,13 @@ export class HtmlConversion {
     const consumed=presentation.length||layout.length?new Set([...(broken??[]),...presentation,...layout]):broken;
     const listStyle=this.#listStyleConsumed.has(node),checklist=this.#checklistLayout.has(node);
     // V4: `href="#name"` (or `#bm-name`) is an internal link; the external link policy never sees it.
-    const internal=this.#internalHref(node),linkless=internal===undefined?node:{...node,attrs:node.attrs.filter(attr=>attr.name!=="href")};
+    const internal=privateFragment?undefined:this.#internalHref(node),linkless=privateFragment||internal!==undefined?{...node,attrs:node.attrs.filter(attr=>attr.name!=="href")}:node;
     const filtered=presentationAttributes.length?{...linkless,attrs:linkless.attrs.filter(attr=>!presentationAttributes.includes(attr.name))}:linkless;
     // A person chip outside any link reads as a `mailto:` link to its email, under the same link policy as `<a href>`.
     const source=chip?.email!==undefined&&node.tagName==="span"&&!insideLink(node)?{...filtered,tagName:"a",attrs:[...filtered.attrs,{name:"href",value:`mailto:${chip.email}`}]}:filtered;
     const state=styleFor(source,parent,this.b,consumed||listStyle||checklist||ghs?.css.size?new Map([...css].filter(([name])=>!consumed?.has(name)&&!ghs?.css.has(name)&&!(listStyle&&name==="list-style-type")&&!(checklist&&checklistLayoutProperties.has(name)))):css,this.options.valuePolicy,linkPolicyOf(this.options));
-    if(internal!==undefined){state.formats.set("breditor-inline/link",internalLinkFormat(internal));if(attribute(node,"target")?.toLowerCase()==="_blank")this.b.loss("unsupported-attribute");}
+    if(internal!==undefined)state.formats.set("breditor-inline/link",internalLinkFormat(internal));
+    if((internal!==undefined||privateFragment)&&attribute(node,"target")?.toLowerCase()==="_blank")this.b.loss("unsupported-attribute");
     if(this.capabilities.textLanguage)this.#language(node,state);
     return state;
   }
@@ -649,10 +651,10 @@ export class HtmlConversion {
     const display=this.css(node).get("display")?.trim().toLowerCase();
     return display!==undefined&&blockDisplays.has(display);
   }
-  #inlineText(output:Node[],value:string,state:StyleState):void {
+  #inlineText(output:Node[],value:string,state:StyleState,joinsPreviousText:boolean):void {
     if(state.whiteSpace==="normal")value=value.replace(/[\t\n\f\r ]+/g," ");
     else if(state.whiteSpace==="pre-line")value=value.replace(/[\t\f\r ]+/g," ");
-    if(state.whiteSpace!=="pre"&&(!output.length||output.at(-1)?.kind==="element"||output.at(-1)?.kind==="text"&&/[ \n]$/.test((output.at(-1) as Text).text)))value=value.replace(/^ +/,"");
+    if(state.whiteSpace!=="pre"&&!joinsPreviousText)value=value.replace(/^ +/,"");
     if(!value)return;
     const leading=this.#leadingReferences.has(output),start=output.length,previous=output.at(-1),offset=previous?.kind==="text"?previous.text.length:0;
     append(this.b,output,value,[...state.formats.values()]);
@@ -660,12 +662,17 @@ export class HtmlConversion {
     if(this.capabilities.htmlComments)this.#anchorLeadingComments(output);
     const last=output.at(-1);if(last?.kind==="text"){if(state.whiteSpace==="pre")this.#preservedEnd.add(last);else this.#preservedEnd.delete(last);}
   }
-  inline(nodes:readonly HtmlNode[],state:StyleState):Node[] {
+  inline(nodes:readonly HtmlNode[],state:StyleState,joinsPreviousText=false):Node[] {
     const output:Node[]=[],syntheticBreaks=new Set<Text>();
+    const joinsText=()=>{
+      const previous=output.at(-1);
+      return previous===undefined?joinsPreviousText:previous.kind==="text"&&!/[ \n]$/.test(previous.text);
+    };
+    const writeText=(value:string,style:StyleState)=>this.#inlineText(output,value,style,joinsText());
     const walk=(items:readonly HtmlNode[],parent:StyleState)=>{
       for(const node of items){
         if(!isElement(node)){
-          if(node.nodeName==="#text")this.#inlineText(output,plainText(node).slice(this.#glyphs.get(node)??0),parent);
+          if(node.nodeName==="#text")writeText(plainText(node).slice(this.#glyphs.get(node)??0),parent);
           // Rich V6: a comment inside text is kept on its anchor grapheme.
           else if(node.nodeName==="#comment"&&this.capabilities.htmlComments){const data=this.#commentData(node);if(data!==undefined)this.#attachComment(output,data);}
           continue;
@@ -686,7 +693,7 @@ export class HtmlConversion {
          const text=plainText(node),exact=inlineMathFromSpan(node.tagName,name=>attribute(node,name),text);
          if(exact){const next=this.style(node,parent,inlineMathAttributes);next.formats.set(inlineMathFormat,exact);walk(node.childNodes,next);continue;}
          const delimited=delimitedInlineMath(node.tagName,attribute(node,"class"),text);
-         if(delimited!==undefined){const next=this.style(node,parent);next.formats.set(inlineMathFormat,inlineMathLiteral(delimited));this.#inlineText(output,delimited,next);continue;}
+         if(delimited!==undefined){const next=this.style(node,parent);next.formats.set(inlineMathFormat,inlineMathLiteral(delimited));writeText(delimited,next);continue;}
         }
         // V6 slice 8: a `<span id="bm-name">` (this exporter's form) inside a block is an inline bookmark
         // over its text. A name already taken by a bookmark keeps its text only (`unsupported-attribute`).
@@ -699,14 +706,15 @@ export class HtmlConversion {
          }
         }
         if(this.#references&&node.tagName==="a"&&attribute(node,targetAttribute)!==undefined){
-          const next=this.style(node,parent,crossReferenceAttributes);
-          next.formats.delete("breditor-inline/link");
-          const pieces=this.inline(node.childNodes,next),cached=pieces.map(nodeText).join("");
-          const reference=nativeHeadingReference(attribute(node,targetAttribute),attribute(node,displayAttribute),cached);
+          const target=nativeHeadingTarget(attribute(node,targetAttribute),attribute(node,displayAttribute));
           const href=attribute(node,"href"),anchor=href?.startsWith("#")?href.slice(1):undefined;
-          const literal=reference&&validHeadingAnchor(reference.block,anchor)&&!cached.startsWith(" ")&&!cached.endsWith(" ")
+          const privateFragment=target!==undefined&&validHeadingAnchor(target.block,anchor);
+          const next=this.style(node,parent,crossReferenceAttributes,privateFragment);
+          next.formats.delete("breditor-inline/link");
+          const pieces=this.inline(node.childNodes,next,joinsText()),cached=pieces.map(nodeText).join("");
+          const literal=privateFragment&&validCachedHeading(cached)&&!crossReferenceEdgeSpace.test(cached)&&!crossReferenceEdgeSpace.test(plainText(node))
             &&pieces.every(piece=>piece.kind==="text"&&!piece.formats.some(format=>incompatibleCrossReferenceMarks.has(format.type)))
-            ?this.#references.pending(reference,anchor):undefined;
+            ?this.#references.pending({...target,cached},anchor):undefined;
           if(!literal)this.b.loss("unsupported-attribute");
           for(const piece of pieces){
             if(piece.kind!=="text"){output.push(piece);continue;}
@@ -735,7 +743,7 @@ export class HtmlConversion {
         const general=!mention&&!mark&&this.#ghsInline(node,next);
         if(node.tagName==="br"){if(attribute(node,"data-breditor-placeholder")!=="1")append(this.b,output,"\n",[...next.formats.values()]);continue;}
         if(node.tagName==="o:p"){walk(node.childNodes,next);continue;}
-        if(node.tagName==="img"){const image=this.image(node,next);if(image)output.push(image);else this.#inlineText(output,attribute(node,"alt")??"",next);continue;}
+        if(node.tagName==="img"){const image=this.image(node,next);if(image)output.push(image);else writeText(attribute(node,"alt")??"",next);continue;}
         if(formControls.has(node.tagName)){this.b.loss("removed-content");continue;}
         // An author-CSS block inside text that must stay one block (a heading's kicker line): its own line.
         if(!blocks.has(node.tagName)&&this.blockLevel(node)){
@@ -751,7 +759,7 @@ export class HtmlConversion {
         }
         // `<q>` renders quotation marks; they become text, alternating double and single by nesting
         // (a kept General HTML `<q>` draws its own).
-        if(node.tagName==="q"&&!general){const marks=this.#quoteMarks(node);this.#inlineText(output,marks[0],next);walk(node.childNodes,next);this.#inlineText(output,marks[1],next);continue;}
+        if(node.tagName==="q"&&!general){const marks=this.#quoteMarks(node);writeText(marks[0],next);walk(node.childNodes,next);writeText(marks[1],next);continue;}
         walk(node.childNodes,next);
       }
     };

@@ -44,6 +44,8 @@ pub(super) struct Heading {
     text: String,
 }
 
+/// Collect only headings targeted by fields in the main flow. HTML inside notes preserves
+/// cached field text and reports reference loss instead of projecting note anchors.
 pub(super) fn headings(
     nodes: &[Node],
     bookmarks: bool,

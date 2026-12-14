@@ -474,9 +474,17 @@ function templates():Case[] {
 function headingCrossReferences():Case[] {
   const first=h(1,"Introduction"),target=h(2,"Live <&> 🙂",{bookmark:"section"}),block=target.properties["breditor/block-id"];
   const xref=(heading:unknown,display:1|2,cached:string)=>f("breditor/cross-reference",{"breditor/xref-cached":cached,"breditor/xref-display":display,"breditor/xref-target":`heading:${heading}`});
-  return [{name:"v6-cross-references",profile:"v6-xref",root:doc(first,
-    p([t("See "),t("Old label",strong,xref(block,1,"Old label")),t(" number "),t("8",xref(block,2,"8")),t(" or "),t("Missing <&>",xref("missing",1,"Missing <&>"))]),
-    target,el("table-of-contents",{}))}];
+  const inNote=h(3,"Note heading"),noteBlock=inNote.properties["breditor/block-id"];
+  const noteRef=f("breditor/note-reference",{"breditor/note-id":"n","breditor/note-kind":1});
+  const note=el("note",{"note-id":"n","note-kind":1},[inNote,p([t("Main cached <&>",xref(block,1,"Main cached <&>"))])]);
+  return [
+    {name:"v6-cross-references",profile:"v6-xref",root:doc(first,
+      p([t("See "),t("Old label",strong,xref(block,1,"Old label")),t(" number "),t("8",xref(block,2,"8")),t(" or "),t("Missing <&>",xref("missing",1,"Missing <&>"))]),
+      target,el("table-of-contents",{}))},
+    {name:"v6-cross-references-note-scope",profile:"v6-xref",root:doc(target,p([t("Note"),t(".",noteRef)]),
+      p([t("Live <&> 🙂",xref(block,1,"Live <&> 🙂"))]),p([t("Note cached <&>",xref(noteBlock,1,"Note cached <&>"))]),
+      el("notes",{"block-id":"breditor-notes"},[note]))},
+  ];
 }
 
 // ---- export and compare -------------------------------------------------------------------------

@@ -429,6 +429,68 @@ fn copy_carries_referenced_notes_and_paste_reidentifies_colliding_ids() -> Resul
     Ok(())
 }
 
+#[test]
+fn document_paste_places_the_insertion_caret_before_carried_notes() -> Result {
+    use breditor_core::rich_content::{
+        RichClipboardFragment, RichClipboardNamespace, RichSelection,
+    };
+
+    let c = context(6)?;
+    let source = admit(
+        &c,
+        &root(vec![
+            anchored("p", "Claim", ".", vec![reference("source", 1)]),
+            notes(vec![note("source", 1, vec![fixture::paragraph("note-text", "Source")])]),
+        ]),
+    )?;
+    let clipboard = RichClipboardFragment::copy_selection(
+        &c,
+        &source,
+        &RichSelection::try_new(&source, RichSelectionKind::Document)?,
+    )?
+    .ok_or("document clipboard")?;
+    let target = admit(&c, &root(vec![fixture::paragraph("target", "Before")]))?;
+    let before = encode(&c, &target)?;
+    for source_apply in [false, true] {
+        let selection =
+            if source_apply { caret("target", 3)? } else { RichSelectionKind::Document };
+        let mut session = RichLocalSession::try_new(
+            c.clone(),
+            target.clone(),
+            Some(selection.clone()),
+            HistoryCapacity::default(),
+        )?;
+        let mut ids = RichClipboardNamespace::try_new("whole-notes")?;
+        let snapshot = session.snapshot();
+        let result = if source_apply {
+            session.replace_document_clipboard(&snapshot, &clipboard, &mut ids)?
+        } else {
+            session.paste_document_clipboard(&snapshot, &clipboard, &mut ids)?
+        };
+        assert_eq!(result, RichLocalOutcome::ContentCommitted);
+        assert_eq!(session.undo_depth(), 1);
+        let after = encode(&c, session.state().document())?;
+        let blocks = after["children"].as_array().ok_or("root children")?;
+        assert_eq!(blocks.len(), 3);
+        assert_eq!(blocks[0]["children"][1]["formats"][0], reference("source", 1));
+        assert_eq!(blocks[1]["type"], "breditor/paragraph");
+        assert_eq!(blocks[1]["children"], json!([]));
+        let floor =
+            blocks[1]["properties"]["breditor/block-id"].as_str().ok_or("insertion block")?;
+        let insertion = caret(floor, 0)?;
+        assert_eq!(session.state().selection().map(RichSelection::kind), Some(&insertion));
+        assert_eq!(blocks[2]["type"], "breditor/notes");
+        assert_eq!(blocks[2]["children"][0]["children"][0]["children"][0]["text"], "Source");
+        session.undo(&session.snapshot())?;
+        assert_eq!(encode(&c, session.state().document())?, before);
+        assert_eq!(session.state().selection().map(RichSelection::kind), Some(&selection));
+        session.redo(&session.snapshot())?;
+        assert_eq!(encode(&c, session.state().document())?, after);
+        assert_eq!(session.state().selection().map(RichSelection::kind), Some(&insertion));
+    }
+    Ok(())
+}
+
 /// Review fixes for the clipboard carry: the plain flavour leaves the notes out, restricted
 /// editing pastes references dangling instead of refusing, a merged table inside a note body
 /// needs the paste's merge stamp, and a paste only adds the notes its result references.

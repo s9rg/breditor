@@ -64,6 +64,7 @@ export class HtmlExport {
    * (headings then carry a navigation `id`), identical to Rust `contents_headings`. */
   contents:readonly ContentsHeading[]|undefined;
   headingReferences:HeadingReferenceProjection|undefined;
+  #inRichNote=false;
   /** Ancestor list containers of the node being written (bullet markers cycle by this depth). */
   #listDepth=0;
   /** Whether the children being written belong to an ordered list (rich V6 item ordinals show only there). */
@@ -171,7 +172,9 @@ export class HtmlExport {
       const kind=index+1;let items="";
       notes.ordered[index].forEach((id,position)=>{
         const n=position+1,body=bodies.get(id);if(!body)return;
-        const content=this.#compactly(()=>this.#body(body,depth));
+        const previousScope=this.#inRichNote;this.#inRichNote=true;
+        let content:string;
+        try{content=this.#compactly(()=>this.#body(body,depth));}finally{this.#inRichNote=previousScope;}
         const backlinks=Array.from({length:notes.count(id)},(_,k)=>`<a${this.email?this.#style("a"):""} href="#${referenceAnchor(kind,n,k+1)}" role="doc-backlink">↩</a>`).join(" ");
         items+=`<li${this.email?this.#style("li"):""} id="${noteAnchor(kind,n)}">${content}<p${this.email?this.#style("p",[],1):""}>${backlinks}</p></li>`;
       });
@@ -208,7 +211,7 @@ export class HtmlExport {
     return rubyUnits(nodes).map(unit=>unit.kind==="nodes"?this.#plain(unit.nodes):`<ruby>${this.#plain(unit.runs)}<rp>(</rp><rt>${t(unit.annotation)}</rt><rp>)</rp></ruby>`).join("");
   }
   #plain(nodes:readonly Node[]):string{
-    return this.headingReferences?.render(nodes,plain=>this.#fields(plain))??this.#fields(nodes);
+    return this.headingReferences?.render(nodes,plain=>this.#fields(plain),!this.#inRichNote)??this.#fields(nodes);
   }
   #fields(nodes:readonly Node[]):string{
     // V6 slice 19: each whole merge field is one span naming the field around its styled label pieces.

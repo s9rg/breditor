@@ -1574,17 +1574,18 @@ moves or its text changes. The editor highlights a stale cached value and shows
 stale or missing fields from the current mounted document. **Update cross-references**
 refreshes all live stale caches in one Undo step and retains missing fields' caches.
 
-HTML export links to a heading in the exported flow using its heading anchor and
-writes `data-xref` with the heading identity and `data-xref-display` with the
-mode. Export resolves current text and numbers in the emitted flow without
-changing the saved document. References with an absent target export their
-cached text and report `removed-content` for the lost reference in the existing
-interchange result. The precise `cross-reference-dangling` code in the design
+HTML export links fields to headings in the main flow using their heading
+anchors and writes `data-xref` with the heading identity and `data-xref-display`
+with the mode. Export resolves current text and numbers in the emitted flow
+without changing the saved document. References with an absent target, a field
+in a note, or a heading in a note export their cached text and report
+`removed-content` for the lost reference in the existing interchange result. The precise `cross-reference-dangling` code in the design
 would require a separately versioned result. Opt-in HTML import admits a
-field only when the anchor matches one unique marked heading that survives
-conversion. Pasting the converted flow gives each heading a fresh identity and
-retargets its references in the same Undo step. Ambiguous or omitted targets keep
-their text. The stock V6 profile continues to use ordinary HTML link conversion.
+main-flow field only when the anchor matches one unique marked heading that
+survives conversion in the main flow. Pasting the converted flow gives each
+heading a fresh identity and retargets its references in the same Undo step.
+Note-related, ambiguous, or omitted targets keep their text. The stock V6
+profile continues to use ordinary HTML link conversion.
 
 Shared authoring, bookmark/note/caption targets, page and relative displays, and
 other cross-reference interchange remain open.

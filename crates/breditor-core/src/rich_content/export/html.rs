@@ -359,7 +359,12 @@ impl<'a> HtmlWriter<'a> {
             for (position, id) in ordered[index].iter().enumerate() {
                 let n = position + 1;
                 let Some(body) = bodies.get(id) else { continue };
-                let content = self.body(body, depth)?;
+                // A note still reports cross-reference losses without resolving main-flow targets.
+                let main_flow_headings = self.reference_headings.take();
+                self.reference_headings = main_flow_headings.as_ref().map(|_| BTreeMap::new());
+                let content = self.body(body, depth);
+                self.reference_headings = main_flow_headings;
+                let content = content?;
                 let count = self.rich_notes.as_ref().map_or(0, |notes| notes.count(id));
                 let backlinks = (1..=count)
                     .map(|k| {
