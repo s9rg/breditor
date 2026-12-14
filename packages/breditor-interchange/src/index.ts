@@ -13,6 +13,7 @@ import {Budget,bytes,ConversionFailure,fail,failureResult,limits,resolveHtmlImpo
 import {importHtmlContent,importHtmlTree} from "./html_import.js";
 import {htmlTree,withinImportDepth} from "./html_tree.js";
 import {exportEmailRoot,exportHtmlRoot} from "./html_export.js";
+import {projectHeadingReferences} from "./heading_cross_references.js";
 import {responsiveImageSourceSet} from "./responsive_images.js";
 import type {ResolvedInterchangeOptions} from "./safe_url.js";
 import type {GeneralHtmlImportPolicy} from "./html_import.js";
@@ -32,7 +33,7 @@ function nativeInterchange(owner:InterchangeOwner){
 }
 function ownerCapabilities(owner:InterchangeOwner){
   // Read once: an owner's compiled language never changes. Native admission still decides validity.
-  return Object.freeze({listNumbering:owner.supportsListNumbering?.()===true,listMarkers:owner.supportsListMarkers?.()===true,textLanguage:owner.supportsTextLanguage?.()===true,textDirection:owner.supportsTextDirection?.()===true,tableOfContents:owner.supportsTableOfContents?.()===true,htmlComments:owner.supportsHtmlComments?.()===true,embeds:owner.supportsEmbeds?.()===true,customBlocks:owner.supportsCustomBlocks?.()===true,imageLinks:owner.supportsImageLinks?.()===true,details:owner.supportsDetails?.()===true,mentions:owner.supportsMentions?.()===true,mentionKinds:owner.supportsMentionKinds?.()===true,documentTitle:owner.supportsDocumentTitle?.()===true,skipItems:owner.supportsSkipItems?.()===true,generalHtml:():GeneralHtmlImportPolicy|null=>owner.supportsGeneralHtml?.()===true?owner.generalHtmlPolicy?.()??null:null,inlineBookmarks:owner.supportsInlineBookmarks?.()===true,templates:owner.supportsTemplates?.()===true,tablePresentation:owner.supportsTablePresentation?.()===true,whiteboards:owner.supportsWhiteboards?.()===true,imageLayout:owner.supportsImageLayout?.()===true,imageReferences:owner.supportsImageReferences?.()===true,notes:owner.supportsNotes?.()===true,layoutTables:owner.supportsLayoutTables?.()===true,tableCaptions:owner.supportsTableCaptions?.()===true,pageBreaks:owner.supportsPageBreaks?.()===true,bookmarks:owner.supportsBookmarks?.()===true,ruby:owner.supportsRubyAnnotations?.()===true,footnotes:owner.supportsFootnotes?.()===true});
+  return Object.freeze({listNumbering:owner.supportsListNumbering?.()===true,listMarkers:owner.supportsListMarkers?.()===true,textLanguage:owner.supportsTextLanguage?.()===true,textDirection:owner.supportsTextDirection?.()===true,tableOfContents:owner.supportsTableOfContents?.()===true,htmlComments:owner.supportsHtmlComments?.()===true,embeds:owner.supportsEmbeds?.()===true,customBlocks:owner.supportsCustomBlocks?.()===true,imageLinks:owner.supportsImageLinks?.()===true,details:owner.supportsDetails?.()===true,mentions:owner.supportsMentions?.()===true,mentionKinds:owner.supportsMentionKinds?.()===true,documentTitle:owner.supportsDocumentTitle?.()===true,skipItems:owner.supportsSkipItems?.()===true,generalHtml:():GeneralHtmlImportPolicy|null=>owner.supportsGeneralHtml?.()===true?owner.generalHtmlPolicy?.()??null:null,inlineBookmarks:owner.supportsInlineBookmarks?.()===true,templates:owner.supportsTemplates?.()===true,crossReferences:owner.supportsCrossReferences?.()===true,tablePresentation:owner.supportsTablePresentation?.()===true,whiteboards:owner.supportsWhiteboards?.()===true,imageLayout:owner.supportsImageLayout?.()===true,imageReferences:owner.supportsImageReferences?.()===true,notes:owner.supportsNotes?.()===true,layoutTables:owner.supportsLayoutTables?.()===true,tableCaptions:owner.supportsTableCaptions?.()===true,pageBreaks:owner.supportsPageBreaks?.()===true,bookmarks:owner.supportsBookmarks?.()===true,ruby:owner.supportsRubyAnnotations?.()===true,footnotes:owner.supportsFootnotes?.()===true});
 }
 /** Separate explicit dependency: importing/mounting the editor never enables foreign clipboard admission. */
 export function createRichInterchange(owner:InterchangeOwner,options:InterchangeOptions={}):RichInterchange {
@@ -48,7 +49,7 @@ export function createRichInterchange(owner:InterchangeOwner,options:Interchange
   const run=<T>(work:(b:Budget)=>T,importing=false):InterchangeResult<T>=>{
     const b=new Budget(htmlLimits);try{return Object.freeze({ok:true,value:work(b),losses:b.losses()});}catch(error){return failureResult(error,b.losses(),importing);}
   };
-  const importSource=(source:string,b:Budget,target:InterchangeImportOptions={}):ClipboardTransfer=>{const content=importHtmlContent(source,b,policy,capabilities),kind=target.kind??"auto";if(!['auto','flow','grid'].includes(kind))fail("unsupported-content");return Object.freeze(admit.call(owner,kind==="auto"?content.kind:kind,content.root));};
+  const importSource=(source:string,b:Budget,target:InterchangeImportOptions={},html=true):ClipboardTransfer=>{const content=importHtmlContent(source,b,policy,html?capabilities:{...capabilities,crossReferences:false}),kind=target.kind??"auto";if(!['auto','flow','grid'].includes(kind))fail("unsupported-content");return Object.freeze(admit.call(owner,kind==="auto"?content.kind:kind,content.root));};
   const exportSource=(source:string):{nodes:Node[];kind:ClipboardTransfer["kind"]}=>{
     sourceWithinBudget(source);const admitted=validate.call(owner,source),record=JSON.parse(admitted.structuredJson) as {document:{root:{children:Node[]}}};return{nodes:record.document.root.children.map(withoutEditableRanges),kind:admitted.kind};
   };
@@ -57,9 +58,9 @@ export function createRichInterchange(owner:InterchangeOwner,options:Interchange
     importMarkdown:(source:string,target?:InterchangeImportOptions)=>run(b=>{
       const autolinks=target?.autolinks,gfm=target?.gfm;
       if(autolinks!==undefined&&typeof autolinks!=="boolean"||gfm!==undefined&&typeof gfm!=="boolean")fail("unsupported-content");
-      return importSource(markdownHtml(source,b,autolinks===true,capabilities.footnotes||capabilities.notes,gfm===true,capabilities.listMarkers,capabilities.htmlComments),b,target);
+      return importSource(markdownHtml(source,b,autolinks===true,capabilities.footnotes||capabilities.notes,gfm===true,capabilities.listMarkers,capabilities.htmlComments),b,target,false);
     },true),
-    exportHtml:(source:string)=>run(b=>{const sourceContent=exportSource(source);return exportHtmlRoot(sourceContent.nodes,b,policy,sourceContent.kind,capabilities.bookmarks,undefined,imageSourceSet);}),
+    exportHtml:(source:string)=>run(b=>{const sourceContent=exportSource(source);return exportHtmlRoot(sourceContent.nodes,b,policy,sourceContent.kind,capabilities.bookmarks,undefined,imageSourceSet,capabilities.crossReferences?projectHeadingReferences:undefined);}),
     exportMarkdown:(source:string,target?:MarkdownExportOptions)=>run(b=>{
       const contents=resolveMarkdownExport(target);
       const content=exportSource(source);if(content.kind==="text")b.loss("block-structure");return exportMarkdownRoot(content.nodes,b,policy,capabilities.bookmarks,contents);

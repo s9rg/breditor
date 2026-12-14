@@ -14,7 +14,10 @@ use crate::{
     },
     state::EditorContext,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 pub(super) fn is_container(node: &NodeRef) -> bool {
     node.as_element().is_some_and(|element| element.kind().as_str() == notes::RICH_NOTES_KIND)
@@ -32,6 +35,22 @@ pub struct RichClipboardNotes {
     pub content: RichClipboardFragment,
     /// The carried notes, renamed and with fresh block identities, in carried order.
     pub notes: Vec<NodeRef>,
+}
+
+pub(crate) struct PendingCarriedNotes {
+    nodes: Vec<NodeRef>,
+    heading_births: Option<Arc<rekey::CarriedHeadingBirths>>,
+}
+
+impl PendingCarriedNotes {
+    pub(crate) fn for_body(self, body: &RichDocument) -> Result<Vec<NodeRef>, RichClipboardError> {
+        match self.heading_births {
+            Some(headings) => {
+                rekey::retarget_heading_references(self.nodes, &headings.landed_in(body)?)
+            }
+            None => Ok(self.nodes),
+        }
+    }
 }
 
 impl RichClipboardFragment {
@@ -118,6 +137,32 @@ impl RichClipboardFragment {
         target: &RichDocument,
         merge_stamp: Option<CausalStamp>,
     ) -> Result<RichClipboardNotes, RichClipboardError> {
+        self.split_local_notes(context, target, merge_stamp, false).map(|(split, _)| split)
+    }
+
+    pub(crate) fn split_notes_for_local_paste(
+        &self,
+        context: &EditorContext,
+        target: &RichDocument,
+        merge_stamp: Option<CausalStamp>,
+        attach_notes: bool,
+    ) -> Result<(Self, Option<PendingCarriedNotes>), RichClipboardError> {
+        let track_headings = attach_notes && context.schema().supports_rich_cross_references();
+        let (split, heading_births) =
+            self.split_local_notes(context, target, merge_stamp, track_headings)?;
+        let notes = (attach_notes && !split.notes.is_empty())
+            .then_some(PendingCarriedNotes { nodes: split.notes, heading_births });
+        Ok((split.content, notes))
+    }
+
+    fn split_local_notes(
+        &self,
+        context: &EditorContext,
+        target: &RichDocument,
+        merge_stamp: Option<CausalStamp>,
+        track_headings: bool,
+    ) -> Result<(RichClipboardNotes, Option<Arc<rekey::CarriedHeadingBirths>>), RichClipboardError>
+    {
         let split = self.split_note_payload(context, |ids| {
             let target_ids: BTreeSet<String> = notes::notes(target.document().root())
                 .iter()
@@ -133,20 +178,62 @@ impl RichClipboardFragment {
             Ok(renames)
         })?;
         if split.notes.is_empty() {
-            return Ok(split);
+            return Ok((split, None));
         }
         let mut allocator = DerivedIds::new(self, target, merge_stamp)?;
         let mut notes = Vec::with_capacity(split.notes.len());
+        let mut note_headings = rekey::HeadingBirths::new();
         for note in &split.notes {
-            match rekey::rekey_nodes(self, target, std::slice::from_ref(note), &mut allocator) {
-                Ok(mut rekeyed) => notes.append(&mut rekeyed),
+            match rekey::rekey_nodes(
+                self,
+                target,
+                std::slice::from_ref(note),
+                &mut allocator,
+                track_headings,
+            ) {
+                Ok((mut rekeyed, headings)) => {
+                    notes.append(&mut rekeyed);
+                    note_headings.extend(headings);
+                }
                 Err(RichClipboardError::Allocation) if allocator.needed_merge_stamp => {
                     allocator.needed_merge_stamp = false;
                 }
                 Err(error) => return Err(error),
             }
         }
-        Ok(RichClipboardNotes { content: split.content, notes })
+        let mut body = split.content;
+        if !track_headings || notes.is_empty() {
+            return Ok((RichClipboardNotes { content: body, notes }, None));
+        }
+        if !note_headings.is_empty() {
+            let body_nodes = body
+                .document
+                .document()
+                .root()
+                .as_element()
+                .ok_or(RichClipboardError::Invariant)?
+                .children()
+                .to_vec();
+            let body_nodes = rekey::retarget_heading_references(body_nodes, &note_headings)?;
+            body = Self::from_nodes(context, body.kind, body_nodes)?;
+            notes = rekey::retarget_heading_references(notes, &note_headings)?;
+        }
+
+        let mut reserved = BTreeMap::new();
+        for note in &notes {
+            rekey::inventory(note, &mut reserved)?;
+        }
+        let mut reserved_blocks =
+            reserved.remove(&RichClipboardIdentityKind::Block).unwrap_or_default();
+        reserved_blocks.extend(
+            self.document
+                .block_entries()
+                .chain(target.block_entries())
+                .map(|(id, _)| id.as_str().to_owned()),
+        );
+        let heading_births = Arc::new(rekey::CarriedHeadingBirths::new(reserved_blocks));
+        body.carried_heading_births = Some(Arc::downgrade(&heading_births));
+        Ok((RichClipboardNotes { content: body, notes }, Some(heading_births)))
     }
 
     /// Split and allocate every carried note and its body for an independently authored paste.
@@ -187,7 +274,7 @@ impl RichClipboardFragment {
         if split.notes.is_empty() {
             return Ok(split);
         }
-        let notes = rekey::rekey_nodes(self, target, &split.notes, allocator)?;
+        let (notes, _) = rekey::rekey_nodes(self, target, &split.notes, allocator, false)?;
         Ok(RichClipboardNotes { content: split.content, notes })
     }
 

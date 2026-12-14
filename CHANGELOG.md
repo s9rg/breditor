@@ -38,6 +38,14 @@ its durable formats and Wasm transport.
   update command refreshes cached text in one Undo step. The profile selector,
   commands and managed reads are additive minor API changes.
 
+- The opt-in local V6 profile round-trips main-flow heading references through
+  the HTML source editor. Export uses the current heading text or number and
+  keeps the cached label with a `removed-content` loss for omitted targets and
+  references involving notes. Applying HTML preserves admitted notes and
+  places the caret at the end of the main flow. The
+  optional `InterchangeOwner.supportsCrossReferences()` method is an additive
+  minor API change.
+
 - Rich V6 whiteboards, first part (slice 21A): a `breditor/whiteboard` block of
   sticky notes, shapes, text, arrows and pen strokes is admitted in local V6
   editors under one value law (V5 refuses it), shown read-only as a selectable

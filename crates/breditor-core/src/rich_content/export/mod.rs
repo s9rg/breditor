@@ -25,6 +25,7 @@
 //! native check but that a WHATWG URL parser's UTS #46 validation rejects (TypeScript then reports
 //! `unsafe-link` and drops the link); see `docs/RICH_INTERCHANGE.md`.
 
+mod cross_references;
 mod html;
 mod markdown;
 mod markdown_it;

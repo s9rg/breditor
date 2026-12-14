@@ -1,6 +1,7 @@
 //! One guarded whole-root rich paste with native re-keying, admission and a defined final caret.
 use super::{
-    RichClipboardError, RichClipboardFragment, RichClipboardIdAllocator, RichClipboardKind, rekey,
+    RichClipboardError, RichClipboardFragment, RichClipboardIdAllocator, RichClipboardKind, notes,
+    rekey,
 };
 use crate::{
     document::TextFragment,
@@ -21,7 +22,7 @@ pub struct RichDocumentClipboardPlan {
 impl RichDocumentClipboardPlan {
     /// Re-key every clipboard identity while excluding all current receiving identities, including
     /// nodes that this replacement will remove. Text retains formats in one fresh paragraph;
-    /// flow/grid retains all blocks and appends a fresh plain paragraph after them.
+    /// flow/grid retains all blocks and adds a fresh plain paragraph at the end of the main flow.
     /// # Errors
     /// Kind/schema, allocation/source/target reuse, draft or final resource failures reject the plan.
     /// Allocations remain consumed even after failure. Historical uniqueness is also host-owned.
@@ -50,7 +51,10 @@ impl RichDocumentClipboardPlan {
             RichTextPoint::new(id, fresh.text_fragment(context)?.utf16_len(), Affinity::After)
         } else {
             let id = rekey::fresh_document_floor(target, clipboard, &fresh, allocator)?;
-            blocks.push(RichBlockDraft::paragraph(&id, &TextFragment::empty())?);
+            let trailing_notes =
+                root.children().iter().next_back().is_some_and(notes::is_container);
+            let insertion = blocks.len() - usize::from(trailing_notes);
+            blocks.insert(insertion, RichBlockDraft::paragraph(&id, &TextFragment::empty())?);
             RichTextPoint::new(id, TextOffset::ZERO, Affinity::After)
         };
         let action = RichAction::ReplaceDocument(ReplaceDocument::capture(target, blocks)?);
@@ -68,7 +72,7 @@ impl RichDocumentClipboardPlan {
     pub const fn document(&self) -> &RichDocument {
         &self.document
     }
-    /// Collapsed caret at inserted text's end or the fresh paragraph following rich flow.
+    /// Collapsed caret at inserted text's end or in the fresh paragraph at the end of the main flow.
     #[must_use]
     pub const fn insertion_end(&self) -> &RichTextPoint {
         &self.caret

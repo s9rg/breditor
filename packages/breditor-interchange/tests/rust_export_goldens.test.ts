@@ -25,7 +25,7 @@ type Node=Text|Element;
 /** `v4`: standard@4 (bookmark-capable). `v4-notes`: standard@4 plus footnote and ruby V1. `v3`: standard@3.
  * `v5`: standard@5 (V4 plus the safeLinkV2 link policy: mailto/tel/sms links). `v6`: standard@6 (V5 plus the
  * V1 parity grammar slices, docs/RICH_LANGUAGE_V6.md). */
-type Profile="v4"|"v4-notes"|"v3"|"v5"|"v6";
+type Profile="v4"|"v4-notes"|"v3"|"v5"|"v6"|"v6-xref";
 interface Case {name:string;profile:Profile;root:Element}
 
 // ---- canonical document builders -------------------------------------------------------------
@@ -471,14 +471,32 @@ function templates():Case[] {
   ];
 }
 
+function headingCrossReferences():Case[] {
+  const first=h(1,"Introduction"),target=h(2,"Live <&> 🙂",{bookmark:"section"}),block=target.properties["breditor/block-id"];
+  const xref=(heading:unknown,display:1|2,cached:string)=>f("breditor/cross-reference",{"breditor/xref-cached":cached,"breditor/xref-display":display,"breditor/xref-target":`heading:${heading}`});
+  const inNote=h(3,"Note heading"),noteBlock=inNote.properties["breditor/block-id"];
+  const noteRef=f("breditor/note-reference",{"breditor/note-id":"n","breditor/note-kind":1});
+  const note=el("note",{"note-id":"n","note-kind":1},[inNote,p([t("Main cached <&>",xref(block,1,"Main cached <&>"))])]);
+  return [
+    {name:"v6-cross-references",profile:"v6-xref",root:doc(first,
+      p([t("See "),t("Old label",strong,xref(block,1,"Old label")),t(" number "),t("8",xref(block,2,"8")),t(" or "),t("Missing <&>",xref("missing",1,"Missing <&>"))]),
+      target,el("table-of-contents",{}))},
+    {name:"v6-cross-references-note-scope",profile:"v6-xref",root:doc(target,p([t("Note"),t(".",noteRef)]),
+      p([t("Live <&> 🙂",xref(block,1,"Live <&> 🙂"))]),p([t("Note cached <&>",xref(noteBlock,1,"Note cached <&>"))]),
+      el("notes",{"block-id":"breditor-notes"},[note]))},
+  ];
+}
+
 // ---- export and compare -------------------------------------------------------------------------
 type Outcome={ok:true;value:string;losses:unknown[]}|{ok:false;error:string;losses:unknown[]};
 const outcome=(result:InterchangeResult<string>):Outcome=>result.ok?{ok:true,value:result.value,losses:[...result.losses]}:{ok:false,error:result.error,losses:[...result.losses]};
 function goldens():string {
   ids=0;
-  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...generalHtml(),...inlineBookmarks(),...richNotes(),...tablePresentation(),...imageLayouts(),...layoutTables(),...imageReferences(),...equationNumbering(),...whiteboards(),...templates()];
+  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...generalHtml(),...inlineBookmarks(),...richNotes(),...tablePresentation(),...imageLayouts(),...layoutTables(),...imageReferences(),...equationNumbering(),...whiteboards(),...templates(),...headingCrossReferences()];
   const lines=cases.map(c=>{
-    const owner=stagingOwner(c.profile!=="v3",c.profile==="v5"||c.profile==="v6"?2:1),exporter=createRichInterchange(owner),source=JSON.stringify({document:{root:c.root}});
+    const owner=stagingOwner(c.profile!=="v3",["v5","v6","v6-xref"].includes(c.profile)?2:1);
+    if(c.profile==="v6-xref")owner.supportsCrossReferences=()=>true;
+    const exporter=createRichInterchange(owner),source=JSON.stringify({document:{root:c.root}});
     // Documents with images are also exported under the golden image URL policy (`imagedHtml`/`imagedMarkdown`).
     const imaged=hasImage(c.root)?createRichInterchange(owner,{exportImage:imageUrl}):undefined;
     // Documents with block equations are also exported with `equationNumbers` (`numberedHtml`/`numberedMarkdown`).

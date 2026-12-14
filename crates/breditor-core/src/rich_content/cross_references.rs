@@ -52,10 +52,7 @@ pub(crate) fn read(format: &Format) -> Option<(BlockId, RichCrossReferenceDispla
         _ => return None,
     };
     let cached = get(CACHED)?.as_string()?;
-    if cached.trim_ascii().is_empty()
-        || cached.len() > MAX_LABEL_BYTES as usize
-        || cached.chars().any(invalid_character)
-    {
+    if !valid_cached_label(cached) {
         return None;
     }
     Some((target, display, cached))
@@ -88,6 +85,24 @@ pub(crate) fn with_reference(
         .unwrap_or_else(|_| unreachable!("distinct sorted cross-reference formats"))
 }
 
+pub(crate) fn valid_cached_label(label: &str) -> bool {
+    !label.trim_ascii().is_empty()
+        && label.len() <= MAX_LABEL_BYTES as usize
+        && !label.chars().any(invalid_character)
+}
+
+pub(crate) fn heading_label(characters: impl Iterator<Item = char>) -> String {
+    let mut label = String::new();
+    for character in characters.map(|c| if invalid_character(c) { ' ' } else { c }) {
+        if label.len() + character.len_utf8() > MAX_LABEL_BYTES as usize {
+            break;
+        }
+        label.push(character);
+    }
+    let label = label.trim_ascii();
+    if label.is_empty() { "Untitled heading".into() } else { label.into() }
+}
+
 fn invalid_character(character: char) -> bool {
     character.is_control()
         || matches!(character, '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
@@ -118,16 +133,7 @@ impl Headings {
                 .filter_map(|child| child.as_text())
                 .filter(|run| !run.formats().iter().any(is_reference))
                 .flat_map(|run| run.text().chars());
-            let mut label = String::new();
-            for character in characters.map(|c| if invalid_character(c) { ' ' } else { c }) {
-                if label.len() + character.len_utf8() > MAX_LABEL_BYTES as usize {
-                    break;
-                }
-                label.push(character);
-            }
-            let label = label.trim_ascii();
-            let label = if label.is_empty() { "Untitled heading" } else { label };
-            headings.0.insert(block, (headings.0.len() + 1, label.to_owned()));
+            headings.0.insert(block, (headings.0.len() + 1, heading_label(characters)));
         }
         headings
     }

@@ -56,7 +56,7 @@ impl RichLocalSession {
         if let Some(notes) = (!actions.is_empty()).then(|| self.carried_notes.take()).flatten() {
             let pasted = apply_batch(&self.context, &self.state.document, &actions)?;
             let base = pasted.as_ref().map_or(&self.state.document, |edit| edit.document());
-            let notes = referenced_carried(base, notes);
+            let notes = referenced_carried(base, notes.for_body(base)?);
             if let Some(action) = crate::rich_content::actions::InsertNote::carried(base, &notes)? {
                 actions.to_mut().push(RichAction::InsertNote(action));
             }

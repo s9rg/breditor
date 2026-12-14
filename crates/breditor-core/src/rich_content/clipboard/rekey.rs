@@ -2,16 +2,19 @@
 
 use super::{RichClipboardError, RichClipboardFragment};
 use crate::{
-    document::{ElementNode, NodeRef, PropertyObject, PropertyValue},
+    document::{ElementNode, NodeRef, PropertyObject, PropertyValue, TextNode},
     rich_content::{
         AssetGeneration, BlockId, CausalStamp, CellBounds, CellId, ColumnId, MergeId,
         RichTableLimits, RowId, TableId, TableShape, actions::rewrite_properties::with_properties,
-        ast_properties,
+        ast_properties, cross_references,
     },
     state::EditorContext,
 };
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::{Mutex, Weak},
+};
 
 /// Identity domain requested during a clipboard paste; assets themselves are not copied IDs.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -52,6 +55,49 @@ pub trait RichClipboardIdAllocator {
     fn merge_stamp(&mut self) -> Result<CausalStamp, RichClipboardError>;
 }
 
+pub(super) type HeadingBirths = BTreeMap<BlockId, BlockId>;
+
+/// Scoped to one local paste. The existing paste planner borrows its clipboard independently
+/// from the dispatch that joins the carried notes.
+#[derive(Debug)]
+pub(super) struct CarriedHeadingBirths {
+    reserved_blocks: BTreeSet<String>,
+    body: Mutex<BTreeMap<BlockId, BTreeSet<BlockId>>>,
+}
+
+impl CarriedHeadingBirths {
+    pub(super) fn new(reserved_blocks: BTreeSet<String>) -> Self {
+        Self { reserved_blocks, body: Mutex::default() }
+    }
+
+    fn record_body(&self, births: HeadingBirths) -> Result<(), RichClipboardError> {
+        let mut body = self.body.lock().map_err(|_| RichClipboardError::Invariant)?;
+        for (source, fresh) in births {
+            body.entry(source).or_default().insert(fresh);
+        }
+        Ok(())
+    }
+
+    pub(super) fn landed_in(
+        &self,
+        document: &crate::rich_content::RichDocument,
+    ) -> Result<HeadingBirths, RichClipboardError> {
+        let body = self.body.lock().map_err(|_| RichClipboardError::Invariant)?;
+        body.iter()
+            .map(|(source, births)| {
+                // A caller can prepare several action candidates. The pasted body identifies
+                // the allocation used by the real action. An omitted heading keeps a fresh dangling ID.
+                let mut present = births.iter().filter(|id| document.block_path(id).is_some());
+                let fresh = present.next().or_else(|| births.first());
+                if present.next().is_some() {
+                    return Err(RichClipboardError::Invariant);
+                }
+                Ok((source.clone(), fresh.ok_or(RichClipboardError::Invariant)?.clone()))
+            })
+            .collect()
+    }
+}
+
 struct Scope {
     rows: BTreeMap<RowId, RowId>,
     columns: BTreeMap<ColumnId, ColumnId>,
@@ -63,6 +109,7 @@ struct Rekeyer<'a> {
     used: BTreeMap<RichClipboardIdentityKind, BTreeSet<String>>,
     /// V6 template slot names the target and the slots pasted so far hold.
     slot_names: BTreeSet<String>,
+    heading_births: Option<HeadingBirths>,
 }
 
 /// Every admitted template slot name in `node`'s subtree.
@@ -94,17 +141,36 @@ pub(super) fn prepare_avoiding(
     RichClipboardFragment::try_admit(context, fragment.kind, fragment.document.document().clone())?;
     let mut source = BTreeMap::new();
     inventory(fragment.document.document().root(), &mut source)?;
+    let carried = fragment.carried_heading_births.as_ref().and_then(Weak::upgrade);
+    if let Some(carried) = &carried {
+        source
+            .entry(RichClipboardIdentityKind::Block)
+            .or_default()
+            .extend(carried.reserved_blocks.iter().cloned());
+    }
     let mut names = BTreeSet::new();
     if let Some(target) = target {
         inventory(target.document().root(), &mut source)?;
         slot_names(target.document().root(), &mut names);
     }
-    let mut rekeyer =
-        Rekeyer { fragment, allocator, source, used: BTreeMap::new(), slot_names: names };
+    let mut rekeyer = Rekeyer {
+        fragment,
+        allocator,
+        source,
+        used: BTreeMap::new(),
+        slot_names: names,
+        heading_births: context.schema().supports_rich_cross_references().then(BTreeMap::new),
+    };
     let root =
         fragment.document.document().root().as_element().ok_or(RichClipboardError::Invariant)?;
     let nodes = rekeyer.nodes(root.children().iter(), None)?;
-    RichClipboardFragment::from_nodes(context, fragment.kind, nodes)
+    let births = rekeyer.heading_births.unwrap_or_default();
+    let nodes = retarget_heading_references(nodes, &births)?;
+    let fresh = RichClipboardFragment::from_nodes(context, fragment.kind, nodes)?;
+    if let Some(carried) = carried {
+        carried.record_body(births)?;
+    }
+    Ok(fresh)
 }
 
 /// Fresh identities for nodes moving into `target` outside the fragment flow (V6 carried
@@ -114,15 +180,62 @@ pub(super) fn rekey_nodes(
     target: &crate::rich_content::RichDocument,
     nodes: &[NodeRef],
     allocator: &mut dyn RichClipboardIdAllocator,
-) -> Result<Vec<NodeRef>, RichClipboardError> {
+    track_headings: bool,
+) -> Result<(Vec<NodeRef>, HeadingBirths), RichClipboardError> {
     let mut source = BTreeMap::new();
     inventory(fragment.document.document().root(), &mut source)?;
     inventory(target.document().root(), &mut source)?;
     let mut names = BTreeSet::new();
     slot_names(target.document().root(), &mut names);
-    let mut rekeyer =
-        Rekeyer { fragment, allocator, source, used: BTreeMap::new(), slot_names: names };
-    rekeyer.nodes(nodes.iter(), None)
+    let mut rekeyer = Rekeyer {
+        fragment,
+        allocator,
+        source,
+        used: BTreeMap::new(),
+        slot_names: names,
+        heading_births: track_headings.then(HeadingBirths::new),
+    };
+    let nodes = rekeyer.nodes(nodes.iter(), None)?;
+    Ok((nodes, rekeyer.heading_births.unwrap_or_default()))
+}
+
+pub(super) fn retarget_heading_references(
+    nodes: Vec<NodeRef>,
+    births: &HeadingBirths,
+) -> Result<Vec<NodeRef>, RichClipboardError> {
+    if births.is_empty() {
+        return Ok(nodes);
+    }
+    nodes.iter().map(|node| retarget_heading_reference(node, births)).collect()
+}
+
+fn retarget_heading_reference(
+    node: &NodeRef,
+    births: &HeadingBirths,
+) -> Result<NodeRef, RichClipboardError> {
+    if let Some(run) = node.as_text() {
+        let reference = run.formats().iter().find_map(cross_references::read);
+        if let Some((source, display, cached)) = reference
+            && let Some(heading) = births.get(&source)
+        {
+            let formats = cross_references::with_reference(run.formats(), heading, display, cached);
+            return TextNode::try_new(run.text().to_owned(), formats)
+                .map(NodeRef::text)
+                .map_err(|_| RichClipboardError::Invariant);
+        }
+    }
+    if let Some(element) = node.as_element() {
+        let children = element
+            .children()
+            .iter()
+            .map(|child| retarget_heading_reference(child, births))
+            .collect::<Result<Vec<_>, _>>()?;
+        return element
+            .try_with_children(children)
+            .map(NodeRef::element)
+            .map_err(|_| RichClipboardError::Invariant);
+    }
+    Ok(node.clone())
 }
 
 fn string<'a>(node: &'a ElementNode, local: &str) -> Result<&'a str, RichClipboardError> {
@@ -239,6 +352,14 @@ impl Rekeyer<'_> {
         use RichClipboardIdentityKind as K;
         let Some(element) = node.as_element() else { return Ok(node.clone()) };
         let block = self.fresh(K::Block)?;
+        if element.kind().as_str() == "breditor/heading"
+            && let Some(births) = &mut self.heading_births
+        {
+            let source = BlockId::try_new(string(element, "block-id")?)
+                .map_err(|_| RichClipboardError::Invariant)?;
+            let fresh = BlockId::try_new(&block).map_err(|_| RichClipboardError::Invariant)?;
+            births.insert(source, fresh);
+        }
         if element.kind().as_str() == "breditor/table" {
             return self.table(node, block);
         }

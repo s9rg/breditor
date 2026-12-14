@@ -14,6 +14,7 @@ import type {ResponsiveImageSourceSet} from "./responsive_images.js";
 import {languageTagDirectionV1} from "./language_tag.js";
 import {isEmittableImageLinkHrefFor,isImageLinkHrefFor} from "./image_link_href.js";
 import {mentionUnits} from "./mention.js";
+import type {HeadingReferenceProjection,projectHeadingReferences} from "./heading_cross_references.js";
 import {fieldUnits,hasMergeField,slotOf,templateSlotKind} from "./templates.js";
 import {rubyFormat,rubyUnits} from "./ruby.js";
 import {hasHtmlCommentAnchors,htmlCommentKind,htmlCommentMarkup,htmlCommentUnits,isHtmlCommentText} from "./html_comment.js";
@@ -62,6 +63,8 @@ export class HtmlExport {
   /** V6 contents blocks: every heading of the exported tree, collected only when it holds a contents block
    * (headings then carry a navigation `id`), identical to Rust `contents_headings`. */
   contents:readonly ContentsHeading[]|undefined;
+  headingReferences:HeadingReferenceProjection|undefined;
+  #inRichNote=false;
   /** Ancestor list containers of the node being written (bullet markers cycle by this depth). */
   #listDepth=0;
   /** Whether the children being written belong to an ordered list (rich V6 item ordinals show only there). */
@@ -169,7 +172,9 @@ export class HtmlExport {
       const kind=index+1;let items="";
       notes.ordered[index].forEach((id,position)=>{
         const n=position+1,body=bodies.get(id);if(!body)return;
-        const content=this.#compactly(()=>this.#body(body,depth));
+        const previousScope=this.#inRichNote;this.#inRichNote=true;
+        let content:string;
+        try{content=this.#compactly(()=>this.#body(body,depth));}finally{this.#inRichNote=previousScope;}
         const backlinks=Array.from({length:notes.count(id)},(_,k)=>`<a${this.email?this.#style("a"):""} href="#${referenceAnchor(kind,n,k+1)}" role="doc-backlink">↩</a>`).join(" ");
         items+=`<li${this.email?this.#style("li"):""} id="${noteAnchor(kind,n)}">${content}<p${this.email?this.#style("p",[],1):""}>${backlinks}</p></li>`;
       });
@@ -206,6 +211,9 @@ export class HtmlExport {
     return rubyUnits(nodes).map(unit=>unit.kind==="nodes"?this.#plain(unit.nodes):`<ruby>${this.#plain(unit.runs)}<rp>(</rp><rt>${t(unit.annotation)}</rt><rp>)</rp></ruby>`).join("");
   }
   #plain(nodes:readonly Node[]):string{
+    return this.headingReferences?.render(nodes,plain=>this.#fields(plain),!this.#inRichNote)??this.#fields(nodes);
+  }
+  #fields(nodes:readonly Node[]):string{
     // V6 slice 19: each whole merge field is one span naming the field around its styled label pieces.
     if(!hasMergeField(nodes))return this.#atoms(nodes);
     return fieldUnits(nodes).map(unit=>unit.kind==="nodes"?this.#atoms(unit.nodes)
@@ -305,7 +313,12 @@ export class HtmlExport {
         case "breditor/paragraph":return `<p${this.#anchor(node)}${this.#layout(node,"p",this.#compact?1:0)}>${this.inline(node.children)}</p>`;
         case "breditor/heading":{const rank=property(node,"level");if(typeof rank!=="number"||!Number.isInteger(rank)||rank<1||rank>6)fail("native-admission");
           // A document with a contents block gives every heading a navigation target.
-          let anchor=this.#anchor(node);const id=property(node,"block-id");if(!anchor&&this.contents!==undefined&&typeof id==="string")anchor=` id="toc-${a(id)}"`;
+          let anchor=this.#anchor(node);const id=property(node,"block-id");
+          if(typeof id==="string"){
+            const reference=this.headingReferences?.anchor(id);
+            if(reference!==undefined)anchor=reference;
+            else if(!anchor&&this.contents!==undefined)anchor=` id="toc-${a(id)}"`;
+          }
           return `<h${rank}${anchor}${this.#layout(node,`h${rank}`)}>${this.inline(node.children)}</h${rank}>`;}
         // V6: the document title is a marked level-1 heading of plain text.
         case "breditor/document-title":return `<h1 data-breditor-document-title${this.#style("h1")}>${this.inline(node.children)}</h1>`;
@@ -541,8 +554,9 @@ export function exportEmailRoot(nodes:Node[],b:Budget,options:InterchangeOptions
   if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
 }
 export function exportHtmlRoot(nodes:Node[],b:Budget,options:InterchangeOptions,kind:"text"|"flow"|"grid",bookmarks=false,
-  preparedImage?:(binding:ImportedAsset)=>string|undefined,imageSourceSet?:(binding:ImportedAsset,width:unknown)=>ResponsiveImageSourceSet|undefined):string {
+  preparedImage?:(binding:ImportedAsset)=>string|undefined,imageSourceSet?:(binding:ImportedAsset,width:unknown)=>ResponsiveImageSourceSet|undefined,projectReferences?:typeof projectHeadingReferences):string {
   const writer=new HtmlExport(b,options,bookmarks,preparedImage,false,"ltr",imageSourceSet),wrapper=nodes[0];writer.contents=contentsHeadings(nodes);writer.richNotes=RichNotes.of(nodes);
+  writer.headingReferences=projectReferences?.(nodes,b,bookmarks,writer.contents!==undefined);
   if(kind==="text"&&(nodes.length!==1||wrapper?.kind!=="element"||wrapper.type!=="breditor/paragraph"))fail("native-admission");
   if(kind==="text"&&wrapper?.kind==="element"&&Object.keys(wrapper.properties).some(k=>k!=="breditor/block-id"))b.loss("block-structure");
   const result=kind==="text"&&wrapper?.kind==="element"?`<span style="white-space:pre-wrap">${writer.inline(wrapper.children)}</span>${writer.richNoteSections(nodes)}${writer.notesSection()}`:writer.blocks(nodes)+writer.richNoteSections(nodes)+writer.notesSection();if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
