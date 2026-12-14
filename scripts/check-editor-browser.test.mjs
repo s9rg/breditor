@@ -13,7 +13,7 @@ import {candidateBrowserRelay,editorBrowserRuns,editorBrowserPlan,installedBrows
 import {copyInstalledEditorArchives,installedEditorArchivePaths} from "./candidate-release/installed-editor-archives.mjs";
 import {
  installedEditorBrowserBatches,installedEditorBrowserFormat,installedEditorBrowserFormatVersion,installedEditorBrowserPath,installedEditorBrowserStage,
- installedEditorReceiptPath,validateInstalledEditorBrowserBatch,verifyInstalledEditorBrowserStage,
+ installedEditorReceiptPath,validateInstalledEditorBrowserBatch,validateInstalledEditorNetworkParity,verifyInstalledEditorBrowserStage,
 } from "./candidate-release/installed-editor-browser-report.mjs";
 import {relayNoticePaths} from "./build-relay-notices.mjs";
 
@@ -27,7 +27,7 @@ const browserReport=(file,projects,titles)=>({
  })))}],
 });
 
-function networkReport(file,project){
+function networkReport(file,project,revise=sample=>sample){
  const report=browserReport(file,[project],Object.values(fourPeerRelayCases));
  for(const spec of report.suites[0].specs){
   const sample={
@@ -43,11 +43,39 @@ function networkReport(file,project){
    sample.peerEngines=fourPeerRelayAccounts.map((principal,index)=>({principal,engine:engines[index],browserVersion:"123.0"}));
   }
   spec.tests[0].results[0].attachments=[{
-   name:fourPeerRelayMeasurement.attachment,contentType:"application/json",body:Buffer.from(JSON.stringify(sample)).toString("base64"),
+   name:fourPeerRelayMeasurement.attachment,contentType:"application/json",body:Buffer.from(JSON.stringify(revise(sample))).toString("base64"),
   }];
  }
  return report;
 }
+
+test("release review enforces each timing across all six four-peer measurements",()=>{
+ const file="shared-structural-network.spec.mjs";
+ const batches=revise=>browserProjects.map(project=>({files:[file],projects:[project],report:networkReport(file,project,revise)}));
+ const hosted=sample=>({...sample,host:{...sample.host,cpu:"Intel(R) Xeon(R) 6975P-C"},
+  offlineRasterCommitMs:300,offlineReplayMs:3_000,relayRestartMs:1_000});
+ validateInstalledEditorNetworkParity(batches(hosted),{requireHosted:true});
+ const slow=sample=>{
+  const measured=hosted(sample);
+  if(sample.browser==="webkit"&&sample.peerEngines)measured.offlineRasterCommitMs=300.1;
+  if(sample.browser==="chromium"&&!sample.peerEngines)measured.offlineReplayMs=3_001;
+  if(sample.browser==="firefox"&&sample.peerEngines)measured.relayRestartMs=1_001;
+  return measured;
+ };
+ validateInstalledEditorNetworkParity(batches(slow));
+ assert.throws(()=>validateInstalledEditorNetworkParity(batches(slow),{requireHosted:true}),error=>{
+  assert.match(error.message,/webkit mixed-engine offlineRasterCommitMs 300\.1 ms exceeds 300 ms/u);
+  assert.match(error.message,/chromium same-engine offlineReplayMs 3001 ms exceeds 3000 ms/u);
+  assert.match(error.message,/firefox mixed-engine relayRestartMs 1001 ms exceeds 1000 ms/u);
+  return true;
+ });
+ const ordinary=batches(sample=>({...slow(sample),host:sample.host}));
+ validateInstalledEditorNetworkParity(ordinary,{checkPerformance:true});
+ assert.throws(()=>validateInstalledEditorNetworkParity(ordinary,{requireHosted:true}),/requires a four-vCPU x86-64 Linux EPYC or Xeon runner/u);
+ const desktop=batches(sample=>({...slow(sample),platform:"darwin",arch:"arm64",host:{...sample.host,cpu:"Apple M1 Pro"}}));
+ assert.throws(()=>validateInstalledEditorNetworkParity(desktop,{checkPerformance:true}),/exceed the approved V1 budgets/u);
+ assert.throws(()=>validateInstalledEditorNetworkParity(desktop,{requireHosted:true}),/requires a four-vCPU x86-64 Linux EPYC or Xeon runner/u);
+});
 
 test("installed results must match discovery and pass once in every browser",()=>{
  const file="example.spec.mjs";
@@ -87,9 +115,10 @@ test("retained installed browser coverage requires the planned batches and exact
    return {...batch,discovery:report,report};
   });
   const evidence={format:installedEditorBrowserFormat,formatVersion:installedEditorBrowserFormatVersion,relaySha256,installationSha256:install.sha256,batches};
-  const review=(value,installation=install,archives=[])=>verifyInstalledEditorBrowserStage(root,results,{id:installedEditorBrowserStage,
-   artifacts:[installation,retain(installedEditorBrowserStage,installedEditorBrowserPath,value),...archives]},[{id:relayId,status:"passed",artifacts:[relay]}]);
+  const review=(value,installation=install,archives=[],options)=>verifyInstalledEditorBrowserStage(root,results,{id:installedEditorBrowserStage,
+   artifacts:[installation,retain(installedEditorBrowserStage,installedEditorBrowserPath,value),...archives]},[{id:relayId,status:"passed",artifacts:[relay]}],options);
   review(evidence);
+  assert.throws(()=>review(evidence,install,[],{requireHosted:true}),/requires a four-vCPU x86-64 Linux EPYC or Xeon runner/u);
   const withoutSharedToolbar=batches.filter(batch=>!batch.files.includes(sharedToolbarSpec));
   assert.equal(withoutSharedToolbar.length,batches.length-1);
   assert.throws(()=>review({...evidence,batches:withoutSharedToolbar}),/batches differ from the candidate/);

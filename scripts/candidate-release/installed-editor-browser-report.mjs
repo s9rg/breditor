@@ -7,6 +7,7 @@ import {fourPeerRelayAccounts,fourPeerRelayCases,fourPeerRelayMeasurement} from 
 import {relayNoticePaths} from "../build-relay-notices.mjs";
 import {fileEvidence} from "./evidence.mjs";
 import {usesInstalledEditorArchiveEvidence,verifyInstalledEditorArchives} from "./installed-editor-archives.mjs";
+import {performanceReference} from "./performance-reference.mjs";
 import {validateSharedBrowserDiscovery,validateSharedBrowserReport} from "./shared-browser-report.mjs";
 
 export const installedEditorBrowserStage="installed-editor-browser-matrix";
@@ -19,6 +20,7 @@ export const installedEditorBrowserFormat="breditor/installed-editor-browser";
 export const installedEditorBrowserFormatVersion=2;
 const projects=Object.freeze(["chromium","firefox","webkit"]);
 const network="shared-structural-network.spec.mjs";
+const fourPeerBudgetsMs=Object.freeze({offlineRasterCommitMs:300,offlineReplayMs:3_000,relayRestartMs:1_000});
 const standaloneSpecs=new Set([
  "atom-edit.spec.mjs","code-exit.spec.mjs","flow-navigation.spec.mjs","general-range.spec.mjs",
  "selection-formatting.spec.mjs","shared-crash-profiles.spec.mjs","shared-lifecycle.spec.mjs",
@@ -77,7 +79,19 @@ function fourPeerMeasurement(batch,title){
  return sample;
 }
 
-export function validateInstalledEditorNetworkParity(batches){
+function verifyFourPeerBudgets(samples,{requireHosted}){
+ const missed=[];
+ for(const sample of samples){
+  if(!performanceReference(sample,{requireHosted}))continue;
+  const mode=sample.peerEngines?"mixed-engine":"same-engine";
+  for(const [metric,limit] of Object.entries(fourPeerBudgetsMs)){
+   if(sample[metric]>limit)missed.push(`${sample.browser} ${mode} ${metric} ${sample[metric]} ms exceeds ${limit} ms`);
+  }
+ }
+ assert.ok(missed.length===0,`Four-peer relay timings exceed the approved V1 budgets:\n${missed.join("\n")}`);
+}
+
+export function validateInstalledEditorNetworkParity(batches,{checkPerformance=false,requireHosted=false}={}){
  const networkBatches=batches.filter(({files})=>files[0]===network);
  const cases=networkBatches.map(({projects,report})=>
   validateSharedBrowserReport(report,new Map([[network,projects]])).get(network));
@@ -97,7 +111,10 @@ export function validateInstalledEditorNetworkParity(batches){
   assert.deepEqual(peers.map(peer=>peer.engine),[sample.browser,...projects.filter(project=>project!==sample.browser),sample.browser]);
   assert.deepEqual(peers.map(peer=>peer.browserVersion),peers.map(peer=>versions.get(peer.engine)),"Mixed-engine peers use different browser builds");
  }
- for(const sample of [...single,...mixed])assert.deepEqual(sample.raster,single[0].raster,"Four-peer runs used different raster bytes");
+ const samples=[...single,...mixed];
+ for(const sample of samples)assert.deepEqual(sample.raster,single[0].raster,"Four-peer runs used different raster bytes");
+ // The functional matrix retains all validated samples for the release coverage review.
+ if(checkPerformance||requireHosted)verifyFourPeerBudgets(samples,{requireHosted});
 }
 
 function readRetained(directory,stage,path){
@@ -112,7 +129,7 @@ function readRetained(directory,stage,path){
  return {bytes,sha256};
 }
 
-export function verifyInstalledEditorBrowserStage(root,directory,stage,preceding){
+export function verifyInstalledEditorBrowserStage(root,directory,stage,preceding,options){
  if(stage.id!==installedEditorBrowserStage||!usesInstalledEditorBrowserEvidence(root))return;
  const evidence=JSON.parse(readRetained(directory,stage,installedEditorBrowserPath).bytes);
  assert.equal(evidence.format,installedEditorBrowserFormat);
@@ -130,5 +147,5 @@ export function verifyInstalledEditorBrowserStage(root,directory,stage,preceding
  const batches=installedEditorBrowserBatches(root);
  assert.deepEqual(evidence.batches.map(({files,projects})=>({files,projects})),batches,"Installed editor browser batches differ from the candidate");
  for(const batch of evidence.batches)validateInstalledEditorBrowserBatch(batch,batch.discovery,batch.report);
- validateInstalledEditorNetworkParity(evidence.batches);
+ validateInstalledEditorNetworkParity(evidence.batches,options);
 }

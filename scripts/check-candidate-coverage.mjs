@@ -88,7 +88,7 @@ export function candidateCoverage(root,manifests,{requireHosted=false}={}) {
    }
    verifyRichBrowserStage(root,directory,stage);
    strictCsp=verifyDefaultReleaseBrowserStage(root,directory,stage)??strictCsp;
-   verifyInstalledEditorBrowserStage(root,directory,stage,receipt.stages.slice(0,index));
+   verifyInstalledEditorBrowserStage(root,directory,stage,receipt.stages.slice(0,index),{checkPerformance:true,requireHosted});
    if(check.id==="installed-application-network-matrix")verifyApplicationNetworkStage(directory,stage,receipt.stages.slice(0,index));
    if(check.id===installedInputStage)verifyInstalledInputStage(directory,stage,receipt.stages.slice(0,index),source,{requireHosted});
    if(check.id===installedGenerationStage)verifyInstalledGenerationStage(directory,stage,source,{requireHosted});
