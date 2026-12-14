@@ -1411,9 +1411,10 @@ footnote extension stays as it is for V4/V5 profiles.
   - The static renderer writes the export's anchors (`fn-note-N`,
     `fn-endnote-N`, `fnref-…-N[-k]`) and lists unreferenced notes apart, as
     the live editor does; its chrome is relabelled with `noteLabels`.
-  - Print keeps endnotes at the document end and moves each footnote to the
-    end of the printed page that holds its first reference
-    (`placeRichPrintFootnotes`, run before printing).
+  - Print keeps endnotes and footnotes cited only from the notes area at the
+    document end. Footnotes cited in the main flow use the print preview's
+    approximate page measurements (`placeRichPrintFootnotes`). The preview
+    restores the original notes area after printing.
 
 ### 19. Merge fields and template slots
 

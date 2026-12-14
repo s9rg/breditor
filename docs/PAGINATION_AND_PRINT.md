@@ -210,6 +210,11 @@ computed styles under print media in Chromium, Firefox and WebKit (page-break
 `break-after: page`, rows `break-inside: avoid`, headings `break-after: avoid`,
 hidden chrome, `<thead>` as `table-header-group`).
 
+The shared V6 print fixture checks that a footnote cited only in an endnote
+stays visible while a body footnote moves to its print page. Its Chromium PDF
+contains both footnotes and the endnote once each, with the explicit break
+between the two body pages and no intervening blank page.
+
 Not deterministic and not promised: where automatic page breaks fall, how many
 pages result, and whether `break-inside: avoid` can be honored (an element taller
 than a page is split anyway). These depend on fonts, printer, the print dialog
@@ -231,9 +236,13 @@ and the engine.
 - **Collapsed sections print collapsed** (native `<details>` rendering); expand
   them before printing to include their bodies.
 - The document stores manual breaks at the root. Running headers and page
-  counters are host print settings. Footnotes, columns, per-block
-  keep-with-next, and section-specific page settings require a fuller layout
-  contract.
+  counters are host print settings. Columns, per-block keep-with-next, and
+  section-specific page settings require a fuller layout contract.
+- A mounted preview copies footnotes cited in the main flow to their
+  approximate printed pages. Footnotes cited only from the notes area stay
+  there with endnotes. An explicit page-break marker supplies the break after
+  its preceding footnotes. The preview restores the original notes area
+  after printing.
 - Shared V4 has page breaks too (`insert_page_break`/`delete_page_break`, see
   [SHARED_RICH_V4.md](SHARED_RICH_V4.md)); shared interchange does not report them yet.
 
