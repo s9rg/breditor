@@ -9,7 +9,7 @@ use breditor_collaboration::{
     anchor::Affinity,
     rich_replica::{
         ClipboardNamespace, Command, PasteTarget, RichReplica, SharedRichProfile,
-        actions::{ConvertNote, InsertNote, InsertText, RemoveNote},
+        actions::{ConvertNote, DeleteBlock, InsertNote, InsertText, RemoveNote},
         selection::{CellTarget, FlowParentTarget, Selection, TextPoint},
     },
 };
@@ -225,6 +225,64 @@ fn shared_v6_notes_can_seed_join_and_restore_a_fresh_room() -> Result {
     assert!(restored.undo()?);
     sync(&mut restored, &mut peer)?;
     assert_eq!(peer.document_json(), canonical);
+    Ok(())
+}
+
+#[test]
+fn emptied_note_body_reseeds_and_reopens_with_its_derived_paragraph() -> Result {
+    let profile = profile(6)?;
+    let mut donor =
+        profile.create(&source(&profile, vec![paragraph("p", "One two")]), "101".into())?;
+    assert!(donor.apply(vec![insert("p", 0, "foot", 1, "n-foot", "Footnote")])?);
+    assert!(donor.apply(vec![Command::DeleteBlock(DeleteBlock { block: "n-foot-p".into() })])?);
+    let bodies = note_bodies(&donor)?;
+    let placeholder = &bodies[0]["children"][0];
+    let block = placeholder["properties"]["breditor/block-id"].as_str().ok_or("derived body ID")?;
+    assert!(block.starts_with("breditor-virtual:flow:"));
+    assert_eq!(placeholder["children"], json!([]));
+    let canonical = donor.document_json();
+    assert_eq!(note_reference(&root(&donor)?["children"][0])?, "foot");
+
+    let mut seeded = profile.create(canonical, "202".into())?;
+    assert_eq!(seeded.document_json(), canonical);
+    assert!(!seeded.undo()?, "genesis does not become writer history");
+    let journal = seeded.checkpoint()?;
+    let mut restored = profile.restore("room", &journal)?;
+    let mut peer = profile.join_frame("room".into(), "303".into(), &seeded.update_frame()?)?;
+    assert_eq!(restored.checkpoint()?, journal);
+    assert_eq!(restored.document_json(), canonical);
+    assert_eq!(peer.document_json(), canonical);
+
+    assert!(restored.apply(vec![Command::InsertText(InsertText {
+        block: block.into(),
+        offset: 0,
+        text: "Written after reopen".into(),
+    })])?);
+    sync(&mut restored, &mut peer)?;
+    assert_eq!(
+        note_bodies(&peer)?[0]["children"][0]["children"][0]["text"],
+        "Written after reopen"
+    );
+    assert!(restored.undo()?);
+    sync(&mut restored, &mut peer)?;
+    assert_eq!(peer.document_json(), canonical);
+
+    let exported: Value = serde_json::from_str(canonical)?;
+    let mut wrong_owner = exported.clone();
+    wrong_owner["root"]["children"][1]["children"][0]["properties"]["breditor/block-id"] =
+        json!("different-note-owner");
+    let mut with_text = exported.clone();
+    with_text["root"]["children"][1]["children"][0]["children"][0] =
+        paragraph(block, "Keep this content");
+    let mut with_sibling = exported;
+    with_sibling["root"]["children"][1]["children"][0]["children"] =
+        json!([placeholder, paragraph("other-body", "Other body")]);
+    for invalid in [wrong_owner, with_text, with_sibling] {
+        assert!(matches!(
+            profile.create(&invalid.to_string(), "404".into()),
+            Err(Error::Contract("reserved normalization identity"))
+        ));
+    }
     Ok(())
 }
 
