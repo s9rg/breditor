@@ -567,6 +567,8 @@ const strings:UiStrings={
  presenceLeft:"Départ : {names}.",
  presenceMore:"{count} de plus",
  imageUrlLoading:"Chargement de l’image…",
+ imageUrlPick:"Choisir une image",
+ imageUrlPickerFailed:"Le sélecteur n’a pas pu choisir d’image.",
  imageUrlInserted:"Image insérée.",
  imageUrlRefusedPolicy:"L’insertion d’images depuis une adresse web n’est pas activée dans cet éditeur.",
  imageUrlRefusedUrl:"Saisissez une adresse d’image complète, par exemple https://example.com/image.png.",

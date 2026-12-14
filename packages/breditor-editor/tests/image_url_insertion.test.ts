@@ -1,7 +1,7 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
 import {checkRichImageUrl,checkRichImageUrlPolicy,loadRichImageUrl,richImageUrlAnchorHolds,sniffRichRasterMime,RichImageUrlError,type RichImageUrlFetchPolicy} from "../../breditor-experimental-rich-content/src/assets/image_url.js";
 import {insertImageFromUrl} from "../../breditor-experimental-rich-content/src/assets/insert_image_url.js";
-import {richLocalImageUrlControl,richImageUrlFormRequest} from "../../breditor-experimental-rich-content/src/image_url_control.js";
+import {richLocalImageUrlControl,richImageUrlFormRequest,type RichImageUrlPicker} from "../../breditor-experimental-rich-content/src/image_url_control.js";
 import {RichDomEditor} from "../../breditor-experimental-rich-content/src/controller.js";
 import {createRichSlashCommands,standardRichSlashPicks} from "../../breditor-experimental-rich-content/src/slash_command_items.js";
 import {mountRichSlashCommands} from "../../breditor-experimental-rich-content/src/slash_command_session.js";
@@ -39,6 +39,7 @@ describe("image URL policy",()=>{
   expect(()=>checkRichImageUrlPolicy({mode:"fetch",allowUrl:()=>true,load:()=>{throw Error();},limits:{maxFileBytes:Number.MAX_SAFE_INTEGER}})).toThrow(/tighten/);
   expect(checkImageUrlOptions(undefined)).toBeUndefined();
   expect(()=>checkImageUrlOptions({policy:policy().checked,store:{}})).toThrow(/ingest/);
+  expect(()=>checkImageUrlOptions({policy:policy().checked,store:{ingest(){}},picker:true})).toThrow(/picker/);
  });
  it("admits only canonical allowlisted https URLs and types every refusal",()=>{
   const {checked,allowUrl}=policy();
@@ -207,10 +208,12 @@ describe("shared insertion",()=>{
 
 const caret=(block:string,offset:number):Extract<RichSelection,{kind:"text"}>=>({kind:"text",anchor:{block,offset:String(offset),affinity:"after"},focus:{block,offset:String(offset),affinity:"after"}});
 /** A minimal local owner: one paragraph, a revision guard, and a log of commands. */
-function localSetup(options:{ui?:RichUiOptions;response?:(url:string)=>Loaded|Promise<Loaded>}={}){
- let revision=1,text="",selection:RichSelection|null=caret("a",0);const log:RichCommand[]=[];
+function localSetup(options:{ui?:RichUiOptions;response?:(url:string)=>Loaded|Promise<Loaded>;picker?:RichImageUrlPicker}={}){
+ let revision=1,text="",readOnly=false,selection:RichSelection|null=caret("a",0);const log:RichCommand[]=[];
  const documentJson=()=>JSON.stringify({format:"breditor/document",formatVersion:2,schema:{name:"test/image-url",version:1},schemaFingerprint:"fixture",root:{kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/block-id":"root"},children:[{kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":"a"},children:text?[{kind:"text",text,formats:[]}]:[]}]}});
- const core={view:()=>({...view(revision),documentJson:documentJson(),selection}),execute:vi.fn((command:RichCommand,expected?:string)=>{
+ const core={view:()=>({...view(revision),documentJson:documentJson(),selection,readOnly}),supportsReadOnly:()=>true,
+ setReadOnly(value:boolean){if(value===readOnly)return false;readOnly=value;revision++;return true;},
+ execute:vi.fn((command:RichCommand,expected?:string)=>{
   if(expected!==undefined&&expected!==String(revision))throw Error("stale publication");log.push(command);
   if(command.kind==="setSelection"){selection=command.selection;revision++;return "selection";}
   if(command.kind==="insertPlainText"){text+=command.text;selection=caret("a",text.length);revision++;return "content";}
@@ -220,14 +223,15 @@ function localSetup(options:{ui?:RichUiOptions;response?:(url:string)=>Loaded|Pr
  }),dispose:vi.fn()} as unknown as RichCoreEditor;
  const {checked,load}=policy({},options.response),store={ingest:vi.fn(async()=>({asset:"sha256:"+"c".repeat(64),width:4,height:4}))},onError=vi.fn();
  let dom:RichDomEditor|undefined;
- const url=richLocalImageUrlControl({policy:checked,store,editor:()=>dom,onError});
+ const url=richLocalImageUrlControl({policy:checked,store,editor:()=>dom,onError,...(options.picker?{picker:options.picker}:{})});
  const host=document.createElement("div");document.body.append(host);
  dom=new RichDomEditor(host,{core,toolbar:[url.control],...(options.ui?{ui:options.ui}:{})});
  const field=(id:string)=>dom!.toolbar.querySelector<HTMLInputElement|HTMLSelectElement>(`[data-rich-field="image-url-${id}"]`)!;
  const panel=()=>dom!.toolbar.querySelector<HTMLDetailsElement>('[data-rich-control="image-url"]')!;
  const fill=(values:Record<string,string>)=>{for(const [id,value] of Object.entries(values)){const input=field(id);input.value=value;input.dispatchEvent(new Event("input",{bubbles:true}));}};
  const apply=()=>dom!.toolbar.querySelector<HTMLButtonElement>('[data-rich-action="image-url"]')!.click();
- return {dom,core,log,store,load,onError,url,field,panel,fill,apply,text:()=>text};
+ const choice=()=>{panel().open=true;panel().dispatchEvent(new Event("toggle"));return panel().querySelector<HTMLButtonElement>('[data-rich-assist="image-url"] button')!;};
+ return {dom,core,log,store,load,onError,url,field,panel,fill,apply,choice,text:()=>text};
 }
 const settle=async()=>{for(let i=0;i<10;i++)await new Promise(resolve=>setTimeout(resolve,0));};
 afterEach(()=>{document.body.replaceChildren();});
@@ -288,6 +292,71 @@ describe("Image from URL form",()=>{
  it("omits the slash item and the control when no policy is configured",()=>{
   expect(createRichSlashCommands([],standardRichSlashPicks).some(item=>item.id==="image-url")).toBe(false);
  });
+ it("offers the configured chooser and waits for Apply before loading or inserting",async()=>{
+  const picker=vi.fn<RichImageUrlPicker>(async()=>({url:URL_OK,alt:"A cat on a mat"}));
+  const t=localSetup({picker}),button=t.choice();
+  expect(button.textContent).toBe("Choose image");
+  expect(button.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true}))).toBe(true);
+  expect(t.onError).not.toHaveBeenCalled();
+  button.click();button.click();
+  await settle();
+  expect(picker).toHaveBeenCalledOnce();
+  expect(t.field("url").value).toBe(URL_OK);
+  expect(t.field("alt").value).toBe("A cat on a mat");
+  expect(t.load).not.toHaveBeenCalled();
+  t.apply();await settle();
+  expect(t.store.ingest).toHaveBeenCalledOnce();
+  expect(t.log.filter(command=>command.kind==="insertBlocks")).toHaveLength(1);
+  t.dom.dispose();
+ });
+ it("refuses a disallowed provider URL and ignores a late choice after dismissal",async()=>{
+  let finish!:(choice:Awaited<ReturnType<RichImageUrlPicker>>)=>void;
+  const picker=vi.fn<RichImageUrlPicker>().mockResolvedValueOnce({url:"https://elsewhere.example/a.png"})
+   .mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
+  const t=localSetup({picker}),button=t.choice();
+  t.fill({url:URL_OK,alt:"Draft"});
+  button.click();await settle();
+  expect(t.onError).toHaveBeenCalledWith(expect.objectContaining({code:"breditor_rich.image_url.host"}));
+  expect(t.field("url").value).toBe(URL_OK);
+  button.click();
+  const signal=picker.mock.calls[1]![0];
+  t.panel().open=false;t.panel().dispatchEvent(new Event("toggle"));
+  expect(signal.aborted).toBe(true);
+  finish({url:"https://images.example.com/late.png",alt:"Late"});await settle();
+  expect(t.field("alt").value).toBe("Draft");
+  expect(t.load).not.toHaveBeenCalled();
+  t.dom.dispose();
+ });
+ it("cancels and removes the chooser when the open form loses editing permission",async()=>{
+  let finish!:(choice:Awaited<ReturnType<RichImageUrlPicker>>)=>void;
+  const picker=vi.fn<RichImageUrlPicker>(()=>new Promise(resolve=>{finish=resolve;}));
+  const t=localSetup({picker}),button=t.choice();button.click();
+  const signal=picker.mock.calls[0]![0];
+  t.dom.setReadOnly(true);
+  expect(signal.aborted).toBe(true);
+  expect(t.panel().querySelector('[data-rich-assist="image-url"] button')).toBeNull();
+  finish({url:URL_OK,alt:"Late"});await settle();
+  expect(t.field("url").value).toBe("");
+  expect(t.load).not.toHaveBeenCalled();
+  t.dom.setReadOnly(false);
+  expect(t.choice()).toBeInstanceOf(HTMLButtonElement);
+  t.dom.dispose();
+ });
+ it("cancels the previous picker when Escape and reopening happen in the same task",async()=>{
+  let finish!:(choice:Awaited<ReturnType<RichImageUrlPicker>>)=>void;
+  const picker=vi.fn<RichImageUrlPicker>(()=>new Promise(resolve=>{finish=resolve;}));
+  const t=localSetup({picker}),button=t.choice();button.click();
+  const signal=picker.mock.calls[0]![0];
+  button.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
+  t.url.spec.open();
+  expect(t.panel().open).toBe(true);
+  expect(signal.aborted).toBe(true);
+  expect(t.choice()).not.toBe(button);
+  finish({url:URL_OK,alt:"Late"});await settle();
+  expect(t.field("url").value).toBe("");
+  expect(t.load).not.toHaveBeenCalled();
+  t.dom.dispose();
+ });
 });
 
 describe("shared Image from URL control",()=>{
@@ -299,5 +368,15 @@ describe("shared Image from URL control",()=>{
   url.control.run({core:t.core,model,revision:t.core.view().revision,allocate:(kind:string)=>kind} as never,undefined,{url:URL_OK,presentation:"description",alt:"Diagram"});
   expect(status.textContent).toBe("Loading image…");await settle();
   expect(t.raw.dispatch).toHaveBeenCalledOnce();expect(status.textContent).toBe("Image inserted.");t.core.dispose();
+ });
+ it("uses the same picker review path in the shared control",async()=>{
+  const t=sharedSetup(),{checked,load}=policy(),picker=vi.fn<RichImageUrlPicker>(async()=>({url:URL_OK}));
+  const host=sharedImageUrlControl({policy:checked,store:t.store,chrome:()=>undefined,picker});
+  const container=document.createElement("div"),set=vi.fn(),controller=new AbortController();
+  host.control.assist!(container,{signal:controller.signal,ui:defaultRichUi,set});
+  container.querySelector("button")!.click();await settle();
+  expect(set).toHaveBeenCalledExactlyOnceWith("url",URL_OK);
+  expect(load).not.toHaveBeenCalled();expect(t.raw.dispatch).not.toHaveBeenCalled();
+  controller.abort();t.core.dispose();
  });
 });

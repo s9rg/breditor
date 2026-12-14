@@ -567,6 +567,8 @@ const strings:UiStrings={
  presenceLeft:"Verlassen: {names}.",
  presenceMore:"+{count} weitere",
  imageUrlLoading:"Bild wird geladen…",
+ imageUrlPick:"Bild auswählen",
+ imageUrlPickerFailed:"Die Bildauswahl konnte kein Bild übernehmen.",
  imageUrlInserted:"Bild eingefügt.",
  imageUrlRefusedPolicy:"Das Einfügen von Bildern über eine Webadresse ist in diesem Editor nicht aktiviert.",
  imageUrlRefusedUrl:"Geben Sie eine vollständige Bildadresse ein, z. B. https://example.com/bild.png.",

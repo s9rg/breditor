@@ -2,6 +2,50 @@ import {test,expect} from "@playwright/test";
 import {createHash} from "node:crypto";
 async function ready(page,path="/shared-structural.html"){await page.goto(path);await expect(page.locator("#ready")).toHaveText("Ready");}
 const action=name=>`#a [data-shared-action="${name}"]`;
+for(const provider of ["ckbox","ckfinder","uploadcare"]){
+ test(`installed ${provider} picker reviews a URL and inserts verified bytes once across shared peers`,async({page})=>{
+  const url=provider==="uploadcare"?"https://images.example.test/00000000-0000-4000-8000-000000000001/-/crop/3x2/0,0/":"https://images.example.test/selected.png";
+  await ready(page,`/shared-structural.html?image-url=1&picker=${provider}`);
+  const bytes=Buffer.from(await page.evaluate(async()=>{
+   const canvas=document.createElement("canvas");canvas.width=3;canvas.height=2;
+   canvas.getContext("2d").fillRect(0,0,3,2);
+   const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+   return Array.from(new Uint8Array(await blob.arrayBuffer()));
+  }));
+  const requests=[];
+  await page.route("https://images.example.test/**",route=>{
+   requests.push(route.request().url());
+   return route.fulfill({headers:{"access-control-allow-origin":"*"},contentType:"image/png",body:bytes});
+  });
+  const before=await page.evaluate(()=>{
+   const {a,range}=window.sharedV2;a.select(range("intro",1));a.focus();
+   return {document:a.view().documentJson,depth:a.view().undoDepth};
+  });
+  const panel=page.locator('#a [data-shared-control="image-url"]');
+  await panel.locator("summary").click();
+  await panel.getByRole("button",{name:"Choose image"}).press("Enter");
+  await expect(panel.getByRole("textbox",{name:"Image address"})).toHaveValue(url);
+  expect(requests).toEqual([]);
+  expect(await page.evaluate(()=>window.sharedV2.a.view().documentJson)).toBe(before.document);
+  await panel.getByRole("textbox",{name:"Alternative text"}).fill("Selected chart");
+  await page.locator(action("image-url")).click();
+  await expect(page.locator('#a [data-shared-image-url-status]')).toHaveText("Image inserted.");
+  const after=await page.evaluate(async()=>{
+   const {a,b,sync,errors}=window.sharedV2;await sync();b.refreshAssets();
+   return {document:a.view().documentJson,depth:a.view().undoDepth,errors};
+  });
+  expect(requests).toEqual([url]);
+  expect(after.depth).toBe(before.depth+1);
+  expect(after.document).toContain(`sha256:${createHash("sha256").update(bytes).digest("hex")}`);
+  expect(after.document).not.toContain(url);
+  expect(after.errors).toEqual([]);
+  await expect(page.locator("#b").getByRole("img",{name:"Selected chart",exact:true})).toBeVisible();
+  await page.evaluate(()=>window.sharedV2.a.core.undo());
+  expect(await page.evaluate(()=>window.sharedV2.a.view().documentJson)).toBe(before.document);
+  await page.evaluate(()=>window.sharedV2.a.core.redo());
+  expect(await page.evaluate(()=>window.sharedV2.a.view().documentJson)).toBe(after.document);
+ });
+}
 test("installed shared V2 is explicitly model 12 with semantic blocks and unchanged rejecting V1 factories",async({page})=>{
  await ready(page);await expect(page.locator('#a blockquote[data-rich-block="quote"]')).toHaveCount(1);await expect(page.locator('#a pre[data-language="Rust"] code')).toHaveText("let x = 1;\n\t🙂");await expect(page.locator('#a hr[data-rich-block="rule"]')).toHaveCount(1);
  const result=await page.evaluate(async()=>{const t=window.sharedV2,p=await t.createSharedProfile();try{const rejected=[];for(const run of [()=>p.create(t.a.view().documentJson,"303"),()=>p.restore("room",t.a.checkpointJson()),()=>p.join_frame("room","303",t.a.core.updateFrame())]){try{run().free();}catch{rejected.push(true);}}return {binding:[t.binding.richLanguageVersion,t.binding.modelVersion,t.binding.journalVersion],owner:t.a.core.richLanguageVersion(),old:JSON.parse(p.descriptor_json()).modelVersion,rejected:rejected.length,same:t.a.view().documentJson===t.b.view().documentJson,errors:t.errors};}finally{p.free();}});

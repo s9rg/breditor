@@ -6,6 +6,7 @@
  */
 export interface RichImageUrlUiStrings {
  readonly imageUrlLoading:string;readonly imageUrlInserted:string;
+ readonly imageUrlPick?:string;readonly imageUrlPickerFailed?:string;
  readonly imageUrlRefusedPolicy:string;readonly imageUrlRefusedUrl:string;readonly imageUrlRefusedScheme:string;
  readonly imageUrlRefusedCredentials:string;readonly imageUrlRefusedIpLiteral:string;readonly imageUrlRefusedHost:string;
  readonly imageUrlRefusedLoad:string;readonly imageUrlRefusedRedirect:string;readonly imageUrlRefusedType:string;
@@ -13,8 +14,9 @@ export interface RichImageUrlUiStrings {
  readonly imageUrlRefusedReadOnly:string;readonly imageUrlRefusedStale:string;readonly imageUrlRefusedBusy:string;
 }
 /** English defaults. None of these strings take placeholders. */
-export const richImageUrlUiStringsEn:Readonly<RichImageUrlUiStrings>=Object.freeze({
+export const richImageUrlUiStringsEn:Readonly<Required<RichImageUrlUiStrings>>=Object.freeze({
  imageUrlLoading:"Loading image…",imageUrlInserted:"Image inserted.",
+ imageUrlPick:"Choose image",imageUrlPickerFailed:"The image picker could not select an image.",
  imageUrlRefusedPolicy:"Inserting images from a web address is not enabled in this editor.",
  imageUrlRefusedUrl:"Enter a complete image address, such as https://example.com/image.png.",
  imageUrlRefusedScheme:"Only secure https:// image addresses can be inserted.",

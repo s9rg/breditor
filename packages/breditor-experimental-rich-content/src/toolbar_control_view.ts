@@ -108,14 +108,15 @@ export function mountToolbarControlWithSnapshot<C>(toolbar:HTMLElement,source:Ri
  // Optional input aid (fields only): mounted each time the panel opens, aborted when it closes.
  const assist=control.assist&&control.fields&&panel?d.createElement("div"):undefined;
  if(assist){assist.className="breditor-control-assist";assist.dataset[`${hooks.prefix}Assist`]=control.id;container.append(assist);}
- let assistRun:AbortController|undefined;
+ let enabled=false,assistRun:AbortController|undefined;
  const openAssist=():void=>{
-  if(!assist||!control.assist||assistRun)return;
+  if(!enabled||!assist||!control.assist||assistRun)return;
   const run=new AbortController();assistRun=run;hooks.signal.addEventListener("abort",()=>run.abort(),{once:true,signal:run.signal});
   assist.replaceChildren();
-  try{control.assist(assist,{signal:run.signal,ui,set(id,value){const input=fields.get(id);if(!input||run.signal.aborted)return;input.value=value;input.dispatchEvent(new Event("input",{bubbles:true}));}});}catch{assist.replaceChildren();}
+  try{control.assist(assist,{signal:run.signal,ui,set(id,value){const input=fields.get(id);if(!input||!enabled||!panel?.open||run.signal.aborted)return;input.value=value;input.dispatchEvent(new (d.defaultView?.Event??Event)("input",{bubbles:true}));}});}catch{assist.replaceChildren();}
  };
- const closeAssist=():void=>{assistRun?.abort();assistRun=undefined;assist?.replaceChildren();};
+ const closeAssist=():void=>{const run=assistRun;if(!run)return;assistRun=undefined;assist?.replaceChildren();run.abort();};
+ const closePanel=():void=>{if(panel){panel.open=false;closeAssist();}};
  // Optional preview region (fields only), refreshed after a short pause so typing stays responsive.
  const preview=control.preview&&control.fields?d.createElement("div"):undefined;
  if(preview){preview.className="breditor-control-preview";preview.dataset[`${hooks.prefix}Preview`]=control.id;preview.setAttribute("aria-live","polite");preview.setAttribute("aria-label",ui.text("controlPreview",{label:control.label}));container.append(preview);}
@@ -132,11 +133,11 @@ export function mountToolbarControlWithSnapshot<C>(toolbar:HTMLElement,source:Ri
  button.type="button";button.textContent=definitions.length?ui.text("controlApply",{label:control.label}):control.label;button.dataset[`${hooks.prefix}Action`]=control.id;container.append(button);
  const help=d.createElement("small");help.hidden=true;help.textContent=control.mixedHint??ui.text("controlMixedHint");if(panel)container.append(help);
  toolbar.append(container);
- let lastStamp:ToolbarStamp="",draft:ToolbarStamp|undefined,enabled=false,lastContext:C,lastReading:RichToolbarReading|undefined;
+ let lastStamp:ToolbarStamp="",draft:ToolbarStamp|undefined,lastContext:C,lastReading:RichToolbarReading|undefined;
  let body:HTMLElement|undefined;
  if(control.panel&&panel){
   button.hidden=true;body=d.createElement("div");body.className="breditor-control-panel";container.insertBefore(body,button);
-  control.panel(body,{signal:hooks.signal,ui,enabled:()=>enabled,close(){panel.open=false;},apply:values=>hooks.attempt(()=>{if(!enabled)return;hooks.run(undefined,Object.freeze({...values}));panel.open=false;if(!hooks.signal.aborted)hooks.focus();})});
+  control.panel(body,{signal:hooks.signal,ui,enabled:()=>enabled,close:closePanel,apply:values=>hooks.attempt(()=>{if(!enabled)return;hooks.run(undefined,Object.freeze({...values}));closePanel();if(!hooks.signal.aborted)hooks.focus();})});
  }
 
  const syncOptions=()=>{
@@ -166,7 +167,7 @@ export function mountToolbarControlWithSnapshot<C>(toolbar:HTMLElement,source:Ri
   if(draft!==undefined&&!sameToolbarStamp(draft,hooks.stamp()))throw Error("Formatting form is stale. Press Escape and reopen it.");
   for(const input of fields.values())if(!input.checkValidity()){input.reportValidity();return;}
   const values=Object.freeze(Object.fromEntries([...fields].map(([id,input])=>[id,input.value])));
-  hooks.run(fields.get("value")?.value,values);draft=undefined;if(lastContext!==undefined)lastReading=control.read?.(lastContext);write();if(panel)panel.open=false;if(!hooks.signal.aborted)hooks.focus();
+  hooks.run(fields.get("value")?.value,values);draft=undefined;if(lastContext!==undefined)lastReading=control.read?.(lastContext);write();closePanel();if(!hooks.signal.aborted)hooks.focus();
  });
  container.addEventListener("pointerdown",event=>hooks.attempt(()=>{if(!definitions.length)event.preventDefault();hooks.sync();}),{signal:hooks.signal});
  summary?.addEventListener("click",event=>{if(!enabled)event.preventDefault();},{signal:hooks.signal});
@@ -177,11 +178,11 @@ export function mountToolbarControlWithSnapshot<C>(toolbar:HTMLElement,source:Ri
  }
  container.addEventListener("keydown",event=>{
   if(event.isComposing)return;
-  if(event.key==="Escape"){event.preventDefault();draft=undefined;write();if(panel)panel.open=false;hooks.focus();}
+  if(event.key==="Escape"){event.preventDefault();draft=undefined;write();closePanel();hooks.focus();}
   // In a multi-line field Enter adds a line; Ctrl/Cmd+Enter applies.
-  else if(event.key==="Enter"&&fields.size&&event.target!==summary&&event.target!==button&&!(isTextArea(event.target)&&!event.ctrlKey&&!event.metaKey)){event.preventDefault();submit();}
+  else if(event.key==="Enter"&&fields.size&&event.target!==summary&&(event.target as Element|null)?.tagName!=="BUTTON"&&!(isTextArea(event.target)&&!event.ctrlKey&&!event.metaKey)){event.preventDefault();submit();}
  },{signal:hooks.signal});
- const view:LocalRichControlView<C>={control:source,button,refresh(context,nextEnabled,stamp){lastContext=context;lastStamp=stamp;enabled=nextEnabled;lastReading=control.read?.(context);write();},activate(){if(!enabled)return;if(panel){hooks.layout?.reveal();panel.open=true;(body?.querySelector<HTMLElement>("input,button,[tabindex='0']")??fields.values().next().value)?.focus();}else submit();},state:()=>Object.freeze({enabled,pressed:lastReading?.pressed})};
+ const view:LocalRichControlView<C>={control:source,button,refresh(context,nextEnabled,stamp){lastContext=context;lastStamp=stamp;enabled=nextEnabled;lastReading=control.read?.(context);write();if(panel?.open&&enabled)openAssist();else closeAssist();},activate(){if(!enabled)return;if(panel){hooks.layout?.reveal();panel.open=true;openAssist();(body?.querySelector<HTMLElement>("input,button,[tabindex='0']")??fields.values().next().value)?.focus();}else submit();},state:()=>Object.freeze({enabled,pressed:lastReading?.pressed})};
  if(control.attach&&hooks.surface)control.attach({surface:hooks.surface,button,signal:hooks.signal,ui,activate:()=>hooks.attempt(()=>{hooks.sync();view.activate();}),run:values=>hooks.attempt(()=>{hooks.sync();hooks.run(undefined,Object.freeze({...values}));})});
  return view;
 }

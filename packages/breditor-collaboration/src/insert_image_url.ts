@@ -3,7 +3,7 @@
  * local editor, then one guarded `insert_blocks` batch at the revision current when the bytes are ready. No new
  * replicated command: the document receives an ordinary image node with a host asset reference.
  */
-import {checkRichImageUrl,checkRichImageUrlAlt,loadRichImageUrl,richImageUrlAnchorHolds,richImageUrlControlSpec,RichImageUrlError,defaultRichUi,type RichCheckedImageUrlPolicy,type RichImageUrlRequest,type RichImageUrlControlSpec,type RichUiLocale} from "@breditor/experimental-rich-content";
+import {checkRichImageUrl,checkRichImageUrlAlt,loadRichImageUrl,richImageUrlAnchorHolds,richImageUrlControlSpec,RichImageUrlError,defaultRichUi,type RichCheckedImageUrlPolicy,type RichImageUrlRequest,type RichImageUrlControlSpec,type RichImageUrlPicker,type RichUiLocale} from "@breditor/experimental-rich-content";
 import type {SharedRichEditor} from "./core.js";
 import {imageNode,positionAfter,type ActionContext,type SharedToolbarControl} from "./actions.js";
 import {SharedEditorError} from "./shared_editor_error.js";
@@ -47,6 +47,7 @@ export async function insertSharedImageFromUrl<P extends SharedSelectionPolicy>(
 export interface SharedImageUrlHost<P extends SharedSelectionPolicy> {
  readonly store:SharedAssetStore;
  readonly policy:RichCheckedImageUrlPolicy;
+ readonly picker?:RichImageUrlPicker;
  /** The editor status line and its catalog, once mounted. */
  chrome():{readonly status:HTMLElement;uiLocale():RichUiLocale}|undefined;
  onError?(error:unknown):void;
@@ -59,10 +60,10 @@ export function sharedImageUrlControl<P extends SharedSelectionPolicy="original"
   announce(message){const chrome=host.chrome();if(chrome)chrome.status.textContent=message;},
   report(error){const chrome=host.chrome();if(chrome){const ui=chrome.uiLocale();chrome.status.textContent=ui.describe(error,String(error));}try{host.onError?.(error);}catch{/* A callback cannot rewind committed state. */}},
   ui:()=>host.chrome()?.uiLocale()??defaultRichUi,
- });
+ },host);
  const control:SharedToolbarControl<P>=Object.freeze({id:spec.id,label:spec.label,fields:spec.fields,read:(context:ActionContext<P>)=>spec.read(context),
   enabled:(context:ActionContext<P>)=>context.model.view.readOnly!==true&&context.model.view.selection?.kind!=="document",
-  attach:(port:Parameters<RichImageUrlControlSpec<ActionContext<P>>["attach"]>[0])=>spec.attach(port),open:()=>spec.open(),
+  attach:(port:Parameters<RichImageUrlControlSpec<ActionContext<P>>["attach"]>[0])=>spec.attach(port),open:()=>spec.open(),...(spec.assist?{assist:spec.assist}:{}),
   run:(context:ActionContext<P>,_value?:string,fields:Readonly<Record<string,string>>={})=>spec.start(context,fields)});
  return Object.freeze({control,spec});
 }

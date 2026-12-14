@@ -568,6 +568,8 @@ const strings:UiStrings={
  presenceLeft:"غادر: {names}.",
  presenceMore:"المزيد: {count}",
  imageUrlLoading:"جارٍ تحميل الصورة…",
+ imageUrlPick:"اختيار صورة",
+ imageUrlPickerFailed:"تعذّر اختيار صورة.",
  imageUrlInserted:"أُدرجت الصورة.",
  imageUrlRefusedPolicy:"إدراج الصور من عنوان ويب غير مفعّل في هذا المحرر.",
  imageUrlRefusedUrl:"أدخل عنوان صورة كاملًا، مثل https://example.com/image.png.",

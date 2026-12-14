@@ -98,6 +98,7 @@ mentionLabel:"الإشارات",mentionLoading:"جارٍ تحميل الاقتر
  formatPainterApplied:"تم تطبيق التنسيق.",formatPainterCancelled:"تم إيقاف ناسخ التنسيق.",formatPainterNothing:"التحديد يحمل هذا التنسيق بالفعل.",
  markdownPasteNotice:"نُسّق النص الملصق بوصفه ماركداون.",markdownPasteUndo:"تراجع إلى نص عادي",shortcutPastePlain:"لصق كنص عادي",
  imageUrlLoading:"جارٍ تحميل الصورة…",imageUrlInserted:"أُدرجت الصورة.",
+ imageUrlPick:"اختيار صورة",imageUrlPickerFailed:"تعذّر اختيار صورة.",
  imageUrlRefusedPolicy:"إدراج الصور من عنوان ويب غير مفعّل في هذا المحرر.",imageUrlRefusedUrl:"أدخل عنوان صورة كاملًا، مثل https://example.com/image.png.",
  imageUrlRefusedScheme:"لا يمكن إدراج إلا عناوين الصور الآمنة https://.",imageUrlRefusedCredentials:"لا يمكن أن يحتوي عنوان الصورة على اسم مستخدم أو كلمة مرور.",
  imageUrlRefusedIpLiteral:"يجب أن يستخدم عنوان الصورة اسم مضيف، لا عنوان IP.",imageUrlRefusedHost:"الصور من هذا العنوان غير مسموح بها.",

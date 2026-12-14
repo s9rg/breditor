@@ -567,6 +567,8 @@ const strings:UiStrings={
  presenceLeft:"Вийшли: {names}.",
  presenceMore:"Ще: {count}",
  imageUrlLoading:"Завантаження зображення…",
+ imageUrlPick:"Вибрати зображення",
+ imageUrlPickerFailed:"Не вдалося вибрати зображення.",
  imageUrlInserted:"Зображення вставлено.",
  imageUrlRefusedPolicy:"Вставлення зображень за вебадресою в цьому редакторі не ввімкнено.",
  imageUrlRefusedUrl:"Введіть повну адресу зображення, наприклад https://example.com/image.png.",

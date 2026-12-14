@@ -567,6 +567,8 @@ const strings:UiStrings={
  presenceLeft:"Salieron: {names}.",
  presenceMore:"{count} más",
  imageUrlLoading:"Cargando imagen…",
+ imageUrlPick:"Elegir imagen",
+ imageUrlPickerFailed:"No se pudo seleccionar una imagen.",
  imageUrlInserted:"Imagen insertada.",
  imageUrlRefusedPolicy:"La inserción de imágenes desde una dirección web no está habilitada en este editor.",
  imageUrlRefusedUrl:"Introduce una dirección de imagen completa, como https://example.com/imagen.png.",
