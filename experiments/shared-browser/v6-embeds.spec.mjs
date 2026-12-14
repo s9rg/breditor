@@ -28,6 +28,32 @@ async function install(page){
 }
 test.beforeEach(async({page})=>{await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");await install(page);});
 
+test("a read-only peer can open a saved iframe fallback link with the keyboard",async({page,context})=>{
+ const url="https://embed.example/widget";
+ await context.route(url,route=>route.fulfill({contentType:"text/html",body:"<title>Embed destination</title>"}));
+ const original=await page.evaluate(async url=>{const t=window.v6;
+  t.a.insertEmbed("widget",null,"tail",{"embed-kind":"iframe",url,title:"Widget"});
+  await t.synchronize();
+  t.db.select({kind:"node",block:"widget"});
+  t.db.setReadOnly(true);
+  t.db.surface.focus();
+  return t.b.documentJson();
+ },url);
+ const link=page.locator("#b").getByRole("link",{name:"Widget"});
+ await expect(page.locator('#b [data-rich-embed="iframe"] iframe')).toHaveCount(0);
+ await expect(page.locator('#a [data-rich-embed="iframe"] a')).toHaveAttribute("tabindex","-1");
+ await expect(page.locator('#b [data-rich-embed="iframe"]')).toHaveAttribute("data-node-selected","");
+ await page.keyboard.press("Tab");
+ await expect(link).toBeFocused();
+ const [destination]=await Promise.all([page.waitForEvent("popup"),page.keyboard.press("Enter")]);
+ await expect(destination).toHaveURL(url);
+ await destination.close();
+ await page.evaluate(()=>window.v6.db.setReadOnly(false));
+ await expect(link).toHaveAttribute("tabindex","-1");
+ expect(await page.evaluate(()=>[window.v6.a.documentJson(),window.v6.b.documentJson()])).toEqual([original,original]);
+ expect(await page.evaluate(()=>window.v6.errors)).toEqual([]);
+});
+
 test("the shared Equation control publishes one embed both panes show; a peer edit replaces its fields",async({page})=>{
  expect(await page.evaluate(()=>[window.v6.a.supportsEmbeds(),window.v6.b.supportsEmbeds()])).toEqual([true,true]);
  await page.evaluate(()=>{const point={block:"tail",offset:"2",affinity:"after"};window.v6.a.select({kind:"text",anchor:point,focus:point});});

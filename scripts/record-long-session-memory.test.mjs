@@ -4,7 +4,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {test} from "node:test";
 import {expectedLargeParagraphObservation,largeParagraphCycle,largeParagraphTextAfter,paste,selectLongSessionWorkload,sentence,textLeafLimitBytes} from "../experiments/editor-browser-long-session/workload.mjs";
-import {inspectCadence,parseArguments,prepareReportDestination,publishVerifiedReport,readRawMeasurement,slopePerMinute,summarize,verifyBehavior,verifyWorkload} from "./record-long-session-memory.mjs";
+import {assessReferenceBudgets,assertReferenceHost,inspectCadence,parseArguments,prepareReportDestination,publishVerifiedReport,readRawMeasurement,referenceChromiumVersion,slopePerMinute,summarize,verifyBehavior,verifyWorkload} from "./record-long-session-memory.mjs";
 
 test("arguments default to a dated record and reject malformed options",()=>{
  const options=parseArguments([],"2026-12-02");
@@ -27,6 +27,51 @@ test("renderer RSS is opt-in without changing standard workload defaults",()=>{
  assert.equal(options.sampleSeconds,60);
  assert.ok(options.out.endsWith("2026-12-05-installed-chrome-long-session-memory-large-paragraph-renderer-rss.json"));
  assert.throws(()=>parseArguments(["--renderer-rss","--renderer-rss"]),/Only one --renderer-rss/);
+});
+
+test("V1 reference mode fixes the duration, cadence and near-limit text and enables renderer RSS",()=>{
+ const standard=parseArguments(["--v1-reference"],"2026-12-14");
+ assert.equal(standard.minutes,30);
+ assert.equal(standard.sampleSeconds,60);
+ assert.equal(standard.rendererRss,false);
+ assert.ok(standard.out.endsWith("2026-12-14-installed-chromium-v1-reference-long-session-memory.json"));
+ const nearLimit=parseArguments(["--v1-reference","--workload","large-paragraph"],"2026-12-14");
+ assert.equal(nearLimit.paragraphBytes,textLeafLimitBytes-8*1024);
+ assert.equal(nearLimit.rendererRss,true);
+ assert.ok(nearLimit.out.endsWith("-large-paragraph-renderer-rss.json"));
+ assert.throws(()=>parseArguments(["--v1-reference","--minutes","1"]),/requires 30 minutes/);
+ assert.throws(()=>parseArguments(["--v1-reference","--sample-seconds","10"]),/requires a 60-second/);
+ assert.throws(()=>parseArguments(["--v1-reference","--workload","large-paragraph","--paragraph-bytes","1024"]),/default near-limit text leaf/);
+});
+
+test("V1 reference mode requires Apple M1 Pro macOS and the configured lock's Chromium 151",()=>{
+ const host={platform:"darwin",arch:"arm64",cpu:"Apple M1 Pro"};
+ assert.doesNotThrow(()=>assertReferenceHost(host));
+ for(const changed of [{platform:"linux"},{arch:"x64"},{cpu:"Apple M1"}])
+  assert.throws(()=>assertReferenceHost({...host,...changed}),/requires an Apple M1 Pro/);
+ const browserVersion="151.0.7922.34",browsers=[{name:"chromium",browserVersion}];
+ assert.equal(referenceChromiumVersion("1.62.1","1.62.1",browsers),browserVersion);
+ assert.throws(()=>referenceChromiumVersion("1.62.1","1.63.0",browsers),/differs from the workspace lock/);
+ assert.throws(()=>referenceChromiumVersion("1.62.1","1.62.1",[{name:"chromium",browserVersion:"159.0.1.2"}]),/requires locked Chromium 151/);
+});
+
+test("V1 memory budgets apply the two workload-specific peaks and refuse incomplete renderer coverage",()=>{
+ const mib=1024*1024;
+ const score=(profile,peak,rss)=>assessReferenceBudgets(profile,{peak},31,rss);
+ const standard={wasmMemoryBytes:16*mib,usedHeapBytes:16*mib};
+ assert.deepEqual(score("standard",standard).checks.map(({metric,limitBytes})=>[metric,limitBytes]),
+  [["wasmMemoryBytes",16*mib],["usedHeapBytes",16*mib]]);
+ assert.equal(score("standard",standard).passed,true);
+ for(const field of ["wasmMemoryBytes","usedHeapBytes"])
+  assert.equal(score("standard",{...standard,[field]:16*mib+1}).passed,false);
+ const nearLimit={wasmMemoryBytes:160*mib,usedHeapBytes:60*mib},rss={availableSamples:31,missingSamples:0,peakBytes:512*mib};
+ assert.equal(score("large-paragraph",nearLimit,rss).passed,true);
+ assert.equal(score("large-paragraph",{...nearLimit,wasmMemoryBytes:160*mib+1},rss).passed,false);
+ assert.equal(score("large-paragraph",nearLimit,{...rss,peakBytes:512*mib+1024}).passed,false);
+ for(const unverified of [undefined,{...rss,availableSamples:30,missingSamples:1},{...rss,peakBytes:null}]){
+  assert.deepEqual(score("large-paragraph",nearLimit,unverified).checks[1],
+   {metric:"rendererRssBytes",peakBytes:null,limitBytes:512*mib,passed:false});
+ }
 });
 
 test("large paragraph is opt-in and all allowed leaf sizes leave room for the paste",()=>{

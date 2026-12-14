@@ -143,10 +143,6 @@ function resolveImage(figure:HTMLElement,options:RenderOptions):void {
 export function refreshAssets(surface:HTMLElement,options:RenderOptions):void {
  for(const figure of surface.querySelectorAll<HTMLElement>("figure[data-rich-image]"))resolveImage(figure,options);
 }
-/** Apply native host policy to every browser editing island, not only the outer surface.
- * V4 image links are inert while editing (like inline links inside the editable
- * surface): they leave the tab order and the controller cancels their activation, so a click
- * selects the image node. A read-only surface lets them behave as ordinary links. */
 /** Presentation-only marking of editable regions; never a document property or an enforcement mechanism. */
 export function applyRestrictedPresentation(surface:HTMLElement,value:RichPresentationModel):void {
  const restricted=value.view.restricted;
@@ -164,9 +160,11 @@ export function applyRestrictedPresentation(surface:HTMLElement,value:RichPresen
 }
 /** Default marking for `data-rich-editable-region` under `data-rich-restricted`; hosts may restyle. */
 export const richRestrictedEditingStyles="[data-rich-restricted] [data-rich-editable-region],[data-rich-restricted] .breditor-editable-range{outline:1px dashed color-mix(in srgb,Highlight 70%,transparent);outline-offset:2px;background:color-mix(in srgb,Highlight 8%,transparent)}";
+/** Apply native editability and navigation policy to the surface and its editing islands. */
 export function applyEditingPolicy(surface:HTMLElement,readOnly:boolean):void {
  surface.contentEditable=readOnly?"false":"true";surface.setAttribute("aria-readonly",String(readOnly));
  for(const link of surface.querySelectorAll<HTMLElement>("a[data-rich-image-link]")){if(readOnly)link.removeAttribute("tabindex");else link.tabIndex=-1;}
+ for(const link of surface.querySelectorAll<HTMLAnchorElement>("a[data-rich-embed-link][href]"))link.tabIndex=readOnly?0:-1;
  // Footnote markers (opt-in extension) are inert while editing, ordinary links when read-only.
  for(const link of surface.querySelectorAll<HTMLElement>("sup[data-rich-footnote-ref]>a,sup[data-rich-note-ref]>a[href],section[data-rich-notes] a[role=doc-backlink]")){if(readOnly)link.removeAttribute("tabindex");else link.tabIndex=-1;}
  if(readOnly)surface.tabIndex=0;else surface.removeAttribute("tabindex");

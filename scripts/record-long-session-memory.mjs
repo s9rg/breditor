@@ -1,8 +1,9 @@
 /**
- * Long-session memory qualification for the installed local editor in Google Chrome.
+ * Long-session memory measurements for the installed local editor.
  *
  *   node scripts/record-long-session-memory.mjs [--minutes 30] [--sample-seconds 60]
- *     [--workload standard|large-paragraph] [--paragraph-bytes N] [--renderer-rss] [--out path.json] [installed-sdk-receipt.json]
+ *     [--workload standard|large-paragraph] [--paragraph-bytes N] [--renderer-rss]
+ *     [--v1-reference] [--out path.json] [installed-sdk-receipt.json]
  *
  * Runs experiments/editor-browser-long-session (scripted typing, paste and Undo for the given
  * elapsed minutes, sampling heap, backing storage and DOM counters after explicit garbage
@@ -16,6 +17,7 @@ import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {createHash,randomUUID} from "node:crypto";
 import {closeSync,fsyncSync,linkSync,lstatSync,mkdirSync,mkdtempSync,openSync,readFileSync,readdirSync,realpathSync,rmSync} from "node:fs";
+import {cpus} from "node:os";
 import {basename,dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {verifyRendererRss} from "../experiments/editor-browser-long-session/renderer-rss.mjs";
@@ -25,6 +27,12 @@ import {saveEvidence,sourceEvidence} from "./candidate-release/evidence.mjs";
 const root=fileURLToPath(new URL("../",import.meta.url));
 const sha=bytes=>createHash("sha256").update(bytes).digest("hex");
 const digest=path=>sha(readFileSync(path));
+const mib=1024*1024;
+// Approved desktop limits in docs/SIZE_BUDGETS.md.
+const referenceBudgets={
+ standard:{wasmMemoryBytes:16*mib,usedHeapBytes:16*mib},
+ "large-paragraph":{wasmMemoryBytes:160*mib,rendererRssBytes:512*mib},
+};
 
 export function parseArguments(args,today=new Date().toISOString().slice(0,10)){
  const options={minutes:30,sampleSeconds:60,out:undefined,receipt:undefined,rendererRss:false};
@@ -40,6 +48,9 @@ export function parseArguments(args,today=new Date().toISOString().slice(0,10)){
   }else if(arg==="--renderer-rss"){
    assert.ok(!options.rendererRss,"Only one --renderer-rss may be supplied");
    options.rendererRss=true;
+  }else if(arg==="--v1-reference"){
+   assert.ok(!options.reference,"Only one --v1-reference may be supplied");
+   options.reference=true;
   }else if(arg==="--workload"||arg==="--paragraph-bytes"){
    const key=arg==="--workload"?"workload":"paragraphBytes";
    assert.equal(options[key],undefined,`Only one ${arg} may be supplied`);
@@ -54,10 +65,43 @@ export function parseArguments(args,today=new Date().toISOString().slice(0,10)){
  const {name,largeParagraph}=selectLongSessionWorkload(options.workload,options.paragraphBytes);
  options.workload=name;
  options.paragraphBytes=largeParagraph?.initialTextBytes;
+ if(options.reference){
+  assert.equal(options.minutes,30,"V1 reference measurement requires 30 minutes");
+  assert.equal(options.sampleSeconds,60,"V1 reference measurement requires a 60-second sample interval");
+  if(largeParagraph){
+   assert.equal(largeParagraph.initialTextBytes,selectLongSessionWorkload(name).largeParagraph.initialTextBytes,
+    "V1 reference measurement requires the default near-limit text leaf");
+   options.rendererRss=true;
+  }
+ }
  const suffix=(largeParagraph?"-large-paragraph":"")+(options.rendererRss?"-renderer-rss":"");
- options.out=resolve(root,options.out??`target/qualification/${today}-installed-chrome-long-session-memory${suffix}.json`);
+ const browser=options.reference?"chromium-v1-reference":"chrome";
+ options.out=resolve(root,options.out??`target/qualification/${today}-installed-${browser}-long-session-memory${suffix}.json`);
  options.receipt=resolve(options.receipt??join(root,"target/editor-installed-consumer.json"));
  return options;
+}
+
+export function assertReferenceHost({platform,arch,cpu}){
+ assert.deepEqual([platform,arch,cpu],["darwin","arm64","Apple M1 Pro"],"V1 reference memory measurement requires an Apple M1 Pro running macOS");
+}
+
+export function referenceChromiumVersion(lockVersion,installedVersion,browsers){
+ assert.ok(typeof lockVersion==="string"&&lockVersion===installedVersion,"Installed playwright-core differs from the workspace lock");
+ const version=browsers.find(browser=>browser.name==="chromium")?.browserVersion;
+ assert.match(version??"",/^151\.\d+\.\d+\.\d+$/u,"The V1 reference requires locked Chromium 151");
+ return version;
+}
+
+/** Compare only the two approved counters for the named workload, including its complete RSS proof. */
+export function assessReferenceBudgets(profile,summary,sampleCount,rendererRss){
+ const rssComplete=rendererRss?.missingSamples===0&&rendererRss.availableSamples===sampleCount;
+ const observed={...summary.peak,rendererRssBytes:rssComplete?rendererRss.peakBytes:null};
+ const checks=Object.entries(referenceBudgets[profile]).map(([metric,limitBytes])=>{
+  const value=observed[metric];
+  const peakBytes=Number.isSafeInteger(value)&&value>0?value:null;
+  return {metric,peakBytes,limitBytes,passed:peakBytes!==null&&peakBytes<=limitBytes};
+ });
+ return {passed:checks.every(check=>check.passed),checks};
 }
 
 function stagingReport(path,action){
@@ -267,7 +311,7 @@ function servedFiles(directory,prefix=""){
  });
 }
 
-function installedInput(receipt){
+function installedInput(receipt,reference){
  const bytes=readFileSync(receipt),installed=JSON.parse(bytes),consumer=realpathSync(installed.consumer);
  assert.deepEqual(installed.archiveEvidence.map(archive=>archive.name),
   ["@breditor/browser","@breditor/experimental-rich-content","@breditor/collaboration","@breditor/editor"]);
@@ -278,16 +322,31 @@ function installedInput(receipt){
   assert.equal(digest(path),sha256,`Installed archive changed: ${filename}`);
   return {name,filename,sha256};
  });
- return {consumer,archives,bundle:servedFiles(join(consumer,"dist")),receiptSha256:sha(bytes),
-  wasmSha256:digest(join(consumer,"node_modules/@breditor/experimental-rich-content/dist/breditor_wasm_bg.wasm"))};
+ const bundle=servedFiles(join(consumer,"dist"));
+ const wasmSha256=digest(join(consumer,"node_modules/@breditor/experimental-rich-content/dist/breditor_wasm_bg.wasm"));
+ const {candidateSource}=installed;
+ if(reference){
+  assert.ok(candidateSource?.dirty===false&&/^[a-f0-9]{40}$/u.test(candidateSource.commit)&&
+   /^[a-f0-9]{64}$/u.test(candidateSource.sha256),"V1 reference measurement requires an installed receipt with a clean SDK source");
+  assert.equal(wasmSha256,installed.localWasmSha256,"The installed local Wasm differs from the producer receipt");
+  assert.equal(sha(JSON.stringify(bundle)),installed.productionBundleSha256,"The installed bundle differs from the producer receipt");
+ }
+ return {consumer,archives,bundle,receiptSha256:sha(bytes),wasmSha256,...(reference?{candidateSource}:{})};
 }
 
 function main(){
  const options=parseArguments(process.argv.slice(2));
+ let expectedBrowserVersion;
+ if(options.reference){
+  assertReferenceHost({platform:process.platform,arch:process.arch,cpu:cpus()[0]?.model});
+  const json=path=>JSON.parse(readFileSync(join(root,path),"utf8"));
+  expectedBrowserVersion=referenceChromiumVersion(json("package-lock.json").packages["node_modules/playwright-core"]?.version,
+   json("node_modules/playwright-core/package.json").version,json("node_modules/playwright-core/browsers.json").browsers);
+ }
  prepareReportDestination(options.out);
  const source=sourceEvidence(root);
  assert.ok(source.commit&&!source.dirty,"Check out one clean source for the long-session measurement");
- const inputs=installedInput(options.receipt);
+ const inputs=installedInput(options.receipt,options.reference);
  const selectedWorkload=selectLongSessionWorkload(options.workload,options.paragraphBytes);
  const playwrightOutput=join(root,"target/installed-long-session-playwright");
  mkdirSync(playwrightOutput,{recursive:true});
@@ -299,6 +358,7 @@ function main(){
   env:{...process.env,FORCE_COLOR:"0",BREDITOR_EDITOR_CONSUMER:inputs.consumer,
    BREDITOR_LONG_SESSION_MINUTES:String(options.minutes),BREDITOR_LONG_SESSION_SAMPLE_SECONDS:String(options.sampleSeconds),
    BREDITOR_LONG_SESSION_RENDERER_RSS:options.rendererRss?"1":undefined,
+   BREDITOR_LONG_SESSION_PINNED_CHROMIUM:options.reference?"1":undefined,
    BREDITOR_LONG_SESSION_WORKLOAD:options.workload,BREDITOR_LONG_SESSION_PARAGRAPH_BYTES:options.paragraphBytes?.toString()}});
  if(stderr)process.stderr.write(stderr);
  if(error)throw error;
@@ -306,6 +366,10 @@ function main(){
  if(status!==0||records.length!==1){process.stdout.write(stdout);assert.fail("Long-session measurement failed");}
  const measured=readRawMeasurement(runDirectory,records[0]);
  assert.equal(measured.formatVersion,1);
+ if(options.reference){
+  assertReferenceHost({platform:measured.platform,arch:measured.arch,cpu:measured.host.cpu});
+  assert.equal(measured.browser,expectedBrowserVersion,"The V1 reference run loaded a different Chromium version");
+ }
  assert.equal(measured.wasmSha256,inputs.wasmSha256,"Chrome loaded different local Wasm bytes");
  assert.equal(measured.workload.minutes,options.minutes,"The spec ran a different duration");
  assert.equal(measured.workload.sampleEverySeconds,options.sampleSeconds,"The spec sampled at a different interval");
@@ -325,19 +389,29 @@ function main(){
  const history=verifyBehavior(measured);
  const largeParagraph=verifyWorkload(measured,selectedWorkload);
  const rendererRss=verifyRendererRss(measured,options.rendererRss);
- assert.deepEqual(installedInput(options.receipt),inputs,"Installed inputs changed during the measurement");
+ assert.deepEqual(installedInput(options.receipt,options.reference),inputs,"Installed inputs changed during the measurement");
  assert.deepEqual(sourceEvidence(root),source,"Source changed during the measurement");
  const warmup=Math.min(300,Math.floor(options.minutes*60/6));
+ const summary=summarize(measured.samples,measured.afterClose,warmup);
+ const reference=options.reference?{browser:"chromium",version:expectedBrowserVersion,
+  ...assessReferenceBudgets(options.workload,summary,measured.samples.length,rendererRss)}:undefined;
  const record={...measured,verifiedBehavior:{...measured.verifiedBehavior,history,...(largeParagraph?{largeParagraph}:{})},cadence,
   recordedAt:new Date().toISOString().slice(0,10),source,
-  installed:{receiptSha256:inputs.receiptSha256,archives:inputs.archives,bundleSha256:sha(JSON.stringify(inputs.bundle))},
-  summary:summarize(measured.samples,measured.afterClose,warmup),
+  installed:{receiptSha256:inputs.receiptSha256,archives:inputs.archives,bundleSha256:sha(JSON.stringify(inputs.bundle)),
+   ...(reference?{candidateSource:inputs.candidateSource}:{})},
+  summary,...(reference?{reference}:{}),
   ...(rendererRss?{rendererRss:{...measured.rendererRss,summary:rendererRss}}:{}),
-  scope:largeParagraph?
+  scope:reference?"Installed local editor in locked Chromium on an Apple M1 Pro for the approved V1 30-minute memory workload.":largeParagraph?
    "Additional installed Chrome workload with one bounded text leaf, scripted prefix replacement, paste and Undo. Foreground timings are browser automation round trips. This observation sets no memory, throughput or product budget.":
    "One installed local rich editor in Google Chrome under a scripted typing, paste and Undo loop. Counters are Chrome's after explicit garbage collection. This records growth for review; it sets no memory budget and changes no size budget."};
+ if(reference&&!reference.passed){
+  const failed=reference.checks.filter(check=>!check.passed).map(check=>check.metric).join(", ");
+  const diagnosticPath=`${options.out}.failed-budgets-${randomUUID()}.json`;
+  saveNewReport(diagnosticPath,record);
+  throw Error(`V1 reference memory budget failed for ${failed}. Diagnostics retained at ${diagnosticPath}`);
+ }
  publishVerifiedReport(options.out,record,runDirectory);
- console.log(JSON.stringify({out:options.out,counts:measured.counts,verifiedBehavior:record.verifiedBehavior,summary:record.summary},null,2));
+ console.log(JSON.stringify({out:options.out,counts:measured.counts,verifiedBehavior:record.verifiedBehavior,summary,...(reference?{reference}:{})},null,2));
 }
 
 if(process.argv[1]&&realpathSync(process.argv[1])===fileURLToPath(import.meta.url))main();
