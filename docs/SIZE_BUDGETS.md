@@ -823,10 +823,23 @@ archive and resource hashes. The timings describe this host and workload.
 [Exact table input observation](archive/qualification/2026-12-05-installed-exact-table-input-latency.json)
 
 Run `node scripts/verify-candidate.mjs --installed-input-performance` to
-measure both paragraph and table workloads with the locked Playwright Chromium,
-Firefox and WebKit from fresh installed SDK archives. The qualification run
-retains the combined measurements in `target/installed-input-performance.json`
-and the two Playwright reports.
+measure four workloads with locked Playwright Chromium, Firefox and WebKit
+from fresh SDK archives. They cover paragraph documents, tables up to 2,401
+cells, the 54 × 45 table at exactly 10,000 property values, and the
+2,048-paragraph document at exactly 8 MiB of UTF-8 text. The qualification
+retains `target/installed-input-performance.json` and a Playwright report
+for each workload. The verifier checks fixture dimensions and document hashes
+across engines and ties browser-loaded bytes to the installed SDK receipts.
+
+On `269609cd`, all four workloads passed in Chromium 151.0.7922.34,
+Firefox 153.0 and WebKit 26.5 on a four-vCPU Intel Xeon 6975P-C Linux runner.
+Across the three engines, the highest p95 for typing, paste and their Undo
+actions was 11 ms for the paragraph workloads, 58 ms at the exact table
+boundary and 195 ms at the 8 MiB text boundary. At 1,024 cells, typing and
+typing Undo p95 reached at most 18.7 ms in Chromium, 28 ms in Firefox and
+23 ms in WebKit. Final candidate qualification and approval of the V1
+budgets remain open.
+[Authenticated hosted run 49331406214](https://github.com/s9rg/breditor/actions/runs/49331406214)
 
 At `538869cf`, an installed Chromium edit and Undo in the 1,024-cell table
 skipped 8,252 calls to update selection and editing markers and restored the
