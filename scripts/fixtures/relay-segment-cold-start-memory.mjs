@@ -1,11 +1,45 @@
-/** Optional macOS observation of a disposable native process through clean shutdown. */
+/** Observe a disposable native relay on macOS through clean shutdown. */
 import assert from 'node:assert/strict';
 import {execFileSync, spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
 import {readFileSync, readdirSync} from 'node:fs';
+import {cpus, release} from 'node:os';
 import {join} from 'node:path';
 import {createInterface} from 'node:readline';
+
+export function coldStartHost() {
+  return {platform: process.platform, arch: process.arch, cpu: cpus()[0]?.model,
+    osRelease: release(), node: process.version};
+}
+
+export function assertColdStartReferenceHost({platform, arch, cpu}) {
+  assert.deepEqual({platform, arch, cpu}, {platform: 'darwin', arch: 'arm64', cpu: 'Apple M1 Pro'},
+    'The V1 cold-start budget requires native macOS on Apple M1 Pro. Use --observe-portable-cold-start for diagnostics on another Mac.');
+}
+
+export function evaluateColdStartBudget(reports) {
+  const walFiles = 129;
+  const maxListeningMs = 250;
+  const failures = [];
+  for (const mode of ['source', 'installed']) {
+    const sample = reports[mode]?.coldStartMemory;
+    if (!sample) {
+      failures.push(`${mode} cold-start receipt is missing`);
+      continue;
+    }
+    if (sample.walFiles !== walFiles) {
+      failures.push(`${mode} cold-start fixture had ${sample.walFiles} WAL files, expected ${walFiles}`);
+    }
+    if (!Number.isFinite(sample.listeningMs) || sample.listeningMs <= 0 || sample.listeningMs > maxListeningMs) {
+      failures.push(`${mode} cold start took ${sample.listeningMs} ms, expected a positive duration up to ${maxListeningMs} ms`);
+    }
+    if (sample.exactWalReplay !== true || sample.exactHistoriesAndReceipts !== true || sample.replayedWithoutSubmissions !== true) {
+      failures.push(`${mode} cold start lacks exact replay evidence`);
+    }
+  }
+  return {walFiles, maxListeningMs, passed: failures.length === 0, failures};
+}
 
 function walInventory(parent) {
   const rows = [];
