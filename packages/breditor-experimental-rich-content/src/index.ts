@@ -21,6 +21,7 @@ export {checkedAssetLimits as checkRichAssetLimits} from "./assets/limits.js";
 export {inspectRichRaster,type RichRasterInspection,type RichRasterInspectionOptions} from "./assets/inspect_raster.js";
 export {prepareRichRasterUrl,RichRasterUrlError,type RichRasterUrlOptions,type RichRasterUrlLoadRequest,type RichRasterUrlLoadResponse} from "./assets/prepare_raster_url.js";
 export {prepareRichRasterRendition,type RichRasterRenditionCandidate,type RichRasterRenditionOptions,type RichRasterRenditionResult} from "./assets/prepare_raster_rendition.js";
+export {resizeRichRaster,type RichRasterResizeOptions,type RichRasterResizeResult} from "./assets/resize_raster.js";
 export {insertImageFiles,replaceImageFile} from "./assets/insert_image_files.js";
 export {RichLocalSessionStore} from "./persistence/local_session_store.js";
 export {RichDocumentSessionStore,type RichDocumentSessionStoreOptions} from "./persistence/document_session_store.js";

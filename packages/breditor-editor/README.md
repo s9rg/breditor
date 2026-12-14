@@ -70,6 +70,44 @@ an acknowledgement was lost, reconcile that result before sending the bytes
 again. Direct upload supplies the UUID for each successful file. The host
 owns its project association, asset picker, crop and delivery policy.
 
+## Local raster optimization
+
+Use `resizeRichRaster(original, { originalAsset, widths, limits, signal })` in
+the browser to generate optional displays for an already admitted image. Pass
+the original blob and the SHA-256 asset ID from the saved image binding. The
+adapter opens no connections and changes no document, history or asset records.
+
+```ts
+import {resizeRichRaster} from '@breditor/editor';
+
+const original = await assets.blob(binding.asset);
+if (original) {
+  const {renditions} = await resizeRichRaster(original, {
+    originalAsset: binding.asset,
+    widths: [320, 640],
+    signal,
+  });
+  await publishForGeneration(binding, renditions);
+}
+```
+
+The browser scales the decoded still PNG, JPEG or WebP and encodes PNG. Choose
+up to 16 distinct widths. Each returned raster has the requested narrower
+width, rounded proportional height, a fresh content digest and fewer bytes
+than the original. The aggregate encoded output fits the asset storage limit.
+Animated PNG and WebP, unavailable encoders and unsuitable results leave the
+original available. Output metadata and byte hashes can differ among browser
+encoders. Retain the original for archival fidelity. [HTML canvas encoding](https://html.spec.whatwg.org/multipage/canvas.html#serialising-bitmaps-to-a-file)
+
+The host owns rendition storage and publication. Associate each result with
+the exact saved asset and generation, and use its MIME, width and digest when
+registering it. A live `resolveAsset` can use `prepareRichRasterRendition` to
+verify the selected published result or fall back to the original. The host
+can call `refreshAssets()` when it changes the requested width or policy. For
+static and interchange HTML, use the generation-aware `imageRenditions`
+policy with an approved original `src` and individually approved candidate
+URLs. The native image binding and checkpoint continue to reference the original.
+
 ## Retained image references
 
 Managed local/document editors expose `supportsRetainedAssetReferences()`,
