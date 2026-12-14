@@ -338,7 +338,7 @@ async fn serve_documents(
         ))
     });
     let sweeps = operations.asset_retention.map(|retention| {
-        tokio::spawn(retain_document_assets(documents, retention, events.clone()))
+        tokio::spawn(retain_document_assets(documents.clone(), retention, events.clone()))
     });
     let served = if let Some(certificates) = certificates {
         let listener = server::TlsListener::new(listener, certificates.server_config()?)?;
@@ -351,6 +351,9 @@ async fn serve_documents(
     }
     if let Some(sweeps) = sweeps {
         sweeps.abort();
+    }
+    if let Some(stats) = documents.wait_for_decode_workers().await {
+        events.emit(&json!({"kind":"document-worker-stats","stats":stats}));
     }
     if let Some(monitor) = raster_monitor {
         monitor.wait_for_idle().await;

@@ -164,9 +164,9 @@ try {
     hosts.set(name, tenant);
     return tenant;
   };
-  const stopTenants = async tenants => {
+  const stopTenants = async (tenants, expectedDecode, phase) => {
     for (const socket of sockets) socket.destroy();
-    return Promise.all(tenants.map(async tenant => {
+    const reports = await Promise.all(tenants.map(async tenant => {
       const session = tenant.session;
       assert.equal(session.child.kill("SIGINT"), true, session.error);
       const [summary, { code, signal }] = await deadline(
@@ -176,8 +176,14 @@ try {
       assert.equal(signal, null, session.error);
       assert.equal(code, 0, session.error);
       assert.equal(summary.done, false, session.error);
-      return JSON.parse(summary.value).workerStats;
+      return JSON.parse(summary.value);
     }));
+    const documentDecodeStats = reports.map(report => report.documentDecodeStats);
+    assert.deepEqual(documentDecodeStats, expectedDecode);
+    for (const tenant of tenants) {
+      rows.push({ name: `${tenant.name} reports final decode outcomes at shutdown (${phase})`, kind: "document-workers-drained" });
+    }
+    return { workerStats: reports.map(report => report.workerStats), documentDecodeStats };
   };
 
   const request = (tenant, method, path, { token, data, contentType, overrideHost } = {}) => new Promise((resolve, reject) => {
@@ -435,8 +441,8 @@ try {
       create: workerCounts(1), inject: workerCounts(1), raster: workerCounts(1),
     }),
   ];
-  const initialStats = await stopTenants([alpha, beta]);
-  for (const stats of initialStats) {
+  const initialShutdown = await stopTenants([alpha, beta], initialDecode, "before restart");
+  for (const stats of initialShutdown.workerStats) {
     assert.deepEqual(stats, { admitted: 1, rejected: 0, timed_out: 0, failed: 0 });
   }
   const [reopenedAlpha, reopenedBeta] = await Promise.all(names.map(startTenant));
@@ -477,14 +483,19 @@ try {
       create: workerCounts(0), inject: workerCounts(0), raster: workerCounts(0),
     }),
   ];
-  const finalStats = await stopTenants([reopenedAlpha, reopenedBeta]);
-  assert.deepEqual(finalStats, [
+  const finalShutdown = await stopTenants([reopenedAlpha, reopenedBeta], finalDecode, "after restart");
+  assert.deepEqual(finalShutdown.workerStats, [
     { admitted: 1, rejected: 0, timed_out: 0, failed: 0 },
     { admitted: 0, rejected: 0, timed_out: 0, failed: 0 },
   ]);
-  const workerStats = { initial: initialStats, afterRestart: finalStats };
-  const documentDecodeStats = { initial: initialDecode, afterRestart: finalDecode };
-  assert.equal(rows.length, 48);
+  const workerStats = { initial: initialShutdown.workerStats, afterRestart: finalShutdown.workerStats };
+  const documentDecodeStats = {
+    initial: initialDecode,
+    afterRestart: finalDecode,
+    afterInitialShutdown: initialShutdown.documentDecodeStats,
+    afterRestartShutdown: finalShutdown.documentDecodeStats,
+  };
+  assert.equal(rows.length, 52);
   assert.deepEqual(sourceEvidence(root), source);
   assert.equal(binaryEvidence(binary), binaries.relayEmbedderSha256);
   assert.equal(binaryEvidence(worker), binaries.rasterWorkerSha256);

@@ -16,7 +16,7 @@
 //! a timeout, crash, unsuccessful exit or unreadable/oversized reply is
 //! `503 {"code":"decode_unavailable"}` and nothing is created or applied.
 use super::{CreateRequest, InjectRequest, code, config::INJECTABLE};
-use crate::{Error, Result, Room};
+use crate::{Error, Result, Room, server::serving_sessions::TaskCompletions};
 use axum::{body::Bytes, http::StatusCode, response::Response};
 use breditor_collab_feasibility::rich_replica::Command;
 use serde::{Deserialize, Serialize};
@@ -199,6 +199,7 @@ pub(super) struct Isolation {
     /// Server-wide live-child budget (`limits.concurrentOperations`) shared by every decode and
     /// raster worker: a permit is taken before spawning and released only after the reap.
     children: Arc<Semaphore>,
+    completions: TaskCompletions,
     /// Serialises the parent's own post-admission decode, so at most one admitted input is
     /// being decoded in-process at a time.
     parent: Arc<Semaphore>,
@@ -217,12 +218,17 @@ impl Isolation {
             return Err(Error::Contract("absolute decode worker executable required"));
         }
         let children = Arc::new(Semaphore::new(children));
+        let completions = TaskCompletions::new();
         Ok(Self {
             raster: Arc::new(
-                super::super::raster_worker::Worker::new(executable.clone())?
-                    .bounded(deadline, children.clone()),
+                super::super::raster_worker::Worker::new(executable.clone())?.bounded(
+                    deadline,
+                    children.clone(),
+                    completions.clone(),
+                ),
             ),
             children,
+            completions,
             parent: Arc::new(Semaphore::new(1)),
             executable,
             deadline,
@@ -274,7 +280,9 @@ impl Isolation {
         let this = self.clone();
         // Detached: a disconnecting caller never cancels the supervised child before it is
         // reaped and counted.
+        let completion = self.completions.enter();
         let task = tokio::spawn(async move {
+            let _completion = completion;
             let _operation = permit;
             let Ok(child) = this.children.clone().acquire_owned().await else {
                 this.record(kind, &Outcome::Failed);
@@ -331,6 +339,11 @@ impl Isolation {
     fn snapshot(stats: &Mutex<DecodeWorkerStats>) -> DecodeWorkerStats {
         *stats.lock().unwrap_or_else(PoisonError::into_inner)
     }
+    /// Wait for queued and running workers to be reaped and counted after ingress stops.
+    pub(super) async fn wait_for_idle(&self) {
+        self.completions.wait_for_idle().await;
+    }
+
     /// `GET /documents/v1/workers` body for an isolated server.
     pub(super) fn report(&self) -> Value {
         let raster = self.raster.monitor().snapshot();

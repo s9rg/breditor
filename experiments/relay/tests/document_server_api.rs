@@ -3697,6 +3697,98 @@ exec /bin/sleep 30
     Ok(())
 }
 
+/// Open both ends without blocking. Holding the extra ends keeps a read from seeing EOF
+/// and lets the worker open its end even if it starts before the test awaits the barrier.
+#[cfg(unix)]
+fn worker_test_fifo(
+    path: &std::path::Path,
+) -> Result<(tokio::net::unix::pipe::Receiver, tokio::net::unix::pipe::Sender)> {
+    use tokio::net::unix::pipe::OpenOptions;
+    let status = std::process::Command::new("mkfifo").arg(path).status()?;
+    assert!(status.success(), "could not create {}", path.display());
+    let options = OpenOptions::new();
+    Ok((options.open_receiver(path)?, options.open_sender(path)?))
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn shutdown_reaps_and_counts_workers_after_request_cancellation() -> Result {
+    use std::{os::unix::fs::symlink, process::Command};
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    const DEADLINE: Duration = Duration::from_secs(5);
+    for (kind, mode) in [("create", "document-worker-v1"), ("raster", "raster-worker-v1")] {
+        let accounts = Accounts::new()?;
+        let stubs = Directory::new()?;
+        let worker = stub_worker(
+            &stubs,
+            "gated",
+            r#"
+printf '%s %s\n' "$1" "$$" > "$0.started"
+IFS= read -r signal < "$0.release"
+[ "$signal" = continue ] || exit 70
+exec "$0.relay" "$@"
+"#,
+        )?;
+        symlink(relay_executable(), worker.with_extension("relay"))?;
+        let (started, _started_writer) = worker_test_fifo(&worker.with_extension("started"))?;
+        let mut started = BufReader::new(started);
+        let (_release_reader, mut release) = worker_test_fifo(&worker.with_extension("release"))?;
+
+        let directory = Directory::new()?;
+        seeded_room(&directory)?;
+        let mut config = isolated_config(10_000);
+        config["limits"]["concurrentOperations"] = json!(1);
+        let server = serve_isolated_with(&directory, &accounts, &config, worker)?;
+        let bytes = png()?;
+        let asset = asset_id(&bytes);
+        let request = if kind == "create" {
+            rest_request(
+                &accounts,
+                "POST",
+                "/documents/v1/rooms",
+                Some("alice"),
+                Body::from(create_body("fresh", false)?.to_string()),
+            )?
+        } else {
+            raster_request(&accounts, &format!("/rooms/notes/assets/{asset}"), Body::from(bytes))?
+        };
+        let mut start = String::new();
+        {
+            let mut router = server.router();
+            // Cancels the real route future once the corresponding child has started.
+            tokio::select! {
+                received = tokio::time::timeout(DEADLINE, started.read_line(&mut start)) => {
+                    assert!(received?? > 0, "worker did not report its PID");
+                }
+                response = router_call(&mut router, request) => {
+                    return Err(format!("{kind} finished before the worker barrier: {}", response.status()).into());
+                }
+            }
+        }
+        let (started_mode, pid) = start.trim_end().split_once(' ').ok_or("worker mode and pid")?;
+        assert_eq!(started_mode, mode);
+        assert!(pid.parse::<u32>()? > 0);
+
+        let mut drain = pin!(server.wait_for_decode_workers());
+        poll_fn(|context| {
+            assert!(drain.as_mut().poll(context).is_pending(), "{mode} has not been released");
+            Poll::Ready(())
+        })
+        .await;
+        release.write_all(b"continue\n").await?;
+        let report = tokio::time::timeout(DEADLINE, drain).await?.ok_or("enabled worker report")?;
+        let admitted = json!({"admitted":1,"refused":0,"timedOut":0,"failed":0});
+        assert_eq!(report[kind], admitted, "{mode}: {report}");
+        let probe = Command::new("/bin/kill").args(["-0", pid]).output()?;
+        assert!(!probe.status.success(), "{mode} {pid} still exists when shutdown returns");
+        assert!(!directory.0.join("fresh.log").exists());
+        assert!(
+            !directory.0.join("notes.log.assets").join(format!("{}.asset", &asset[7..])).exists()
+        );
+    }
+    Ok(())
+}
+
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_unavailable_decode_releases_the_room_reservation() -> Result {

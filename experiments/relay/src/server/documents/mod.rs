@@ -342,6 +342,19 @@ impl DocumentServer {
         Ok((server, monitor))
     }
 
+    /// After stopping all HTTP ingress, wait for configured decode workers and return the
+    /// administrator worker report. This includes queued and detached create, inject and
+    /// raster checks through child reaping and outcome accounting. It returns `None`
+    /// when `isolation.decode` is disabled.
+    ///
+    /// The existing worker deadlines apply. Parent transactions and unrelated API work
+    /// are outside this wait.
+    pub async fn wait_for_decode_workers(&self) -> Option<Value> {
+        let isolation = self.inner.isolation.as_ref()?;
+        isolation.wait_for_idle().await;
+        Some(isolation.report())
+    }
+
     fn observe_raster_worker(&self) -> Result<RasterWorkerMonitor> {
         let worker = self.inner.raster_worker.as_ref().ok_or(Error::NeedsRecovery)?;
         Ok(worker.monitor().with_transfer_slots(

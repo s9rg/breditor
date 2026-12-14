@@ -73,7 +73,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let _ = tokio::signal::ctrl_c().await;
         })
         .await?;
+    let document_decode_stats = server
+        .wait_for_decode_workers()
+        .await
+        .ok_or("Expected configured document decode workers")?;
     monitor.wait_for_idle().await;
-    println!("{}", json!({"workerStats": monitor.snapshot()}));
+    println!(
+        "{}",
+        json!({"workerStats": monitor.snapshot(), "documentDecodeStats": document_decode_stats})
+    );
     Ok(())
 }
