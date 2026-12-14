@@ -36,6 +36,61 @@ explicit guarded host mappings and native source re-admission. Their
 [selected-byte contract](../../docs/SELECTED_ASSET_BYTES.md) does not replace the
 whole-store upload-state archive or coordinate a room-wide restore.
 
+## Configured HTTP image uploads
+
+`createHttpAssetUploadAdapter(options)` gives an existing `RichAssetStore` a
+multipart upload route. Set `endpoint` to the absolute HTTPS URL of your image
+service. HTTP is supported on loopback for local development. The endpoint URL
+cannot contain credentials, a query or a fragment. `headers` accepts Fetch
+request headers such as `Authorization`. The adapter supplies the JSON `Accept`
+header and leaves multipart framing to Fetch. Cookies and other ambient
+credentials are omitted by default. Set `credentials` explicitly if your service
+uses them. The browser applies its normal origin and CORS rules. The adapter
+refuses redirects. [Fetch request contract](https://fetch.spec.whatwg.org/#requests)
+
+```ts
+import {createHttpAssetUploadAdapter} from '@breditor/editor';
+
+const uploads = createHttpAssetUploadAdapter({
+  endpoint: 'https://assets.example.com/upload',
+  headers: {Authorization: `Bearer ${token}`},
+  allowRenditionUrl: (url, asset) => approvedPublicImageUrl(url, asset),
+  onProgress: ({asset, phase}) => updateUploadPhase(asset, phase),
+});
+await assets.flush(uploads.upload);
+const file = await assets.get(assetId);
+const receipt = file && uploads.readReceipt(file);
+```
+
+The service receives a `POST` with two multipart form fields. `asset` is the
+original `sha256:…` digest and `file` is the verified PNG, JPEG or WebP. Make the
+operation idempotent by authenticated storage scope and `asset`, including when
+an earlier request succeeded but its response was lost. Return a successful
+`application/json` response with the original `asset`, a stable opaque `binding`
+and optional `renditions`. A binding contains 1–128 ASCII letters, digits or
+`._~-` and starts with a letter or digit. Each rendition has a `url` and an
+integer `width` from 1 through 16384. The response is limited to 16 KiB and the
+stored receipt to 4096 characters. Supply at most 16 distinct widths and URLs.
+Only public HTTPS URLs without URL credentials, query parameters or fragments
+are admitted, and `allowRenditionUrl` must approve every candidate for the exact
+asset digest. The adapter stores the validated binding and rendition list in the
+asset store. Request configuration and remote error text stay out of the receipt.
+
+`sending` means the request is about to start. `validating` means that the service
+returned successful response headers and receipt validation is starting. These
+are phases and carry no byte percentage. Observe the asset store's `uploaded`
+status for completion and `upload_failed` for an unsuccessful request or receipt.
+Cancel with `assets.cancel(assetId)`, and retry with `assets.retry(assetId)` followed
+by another `flush`. Cancellation reaches the request and the queue discards late
+completion from a cancelled attempt.
+
+`readReceipt` checks the stored digest and calls the current delivery policy again.
+Use the binding to resolve the primary image in your application. For static or
+interchange publishing, a validated rendition list can supply the `candidates`
+of the existing `imageRenditions` policy after the host verifies the saved
+image's asset and generation. The publisher still needs its own generation-aware
+URL approval and a valid fallback source.
+
 ## Uploadcare file uploads
 
 `createUploadcareAssetUploader(uploadOnce)` adapts a host Uploadcare transport

@@ -58,6 +58,10 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - FlowDraft
 - FlowPosition
 - FormatLiteral
+- HttpAssetUploadAdapter
+- HttpAssetUploadOptions
+- HttpAssetUploadProgress
+- HttpAssetUploadReceipt
 - ImageUrlOptions
 - InvisibleKind (= RichInvisibleKind)
 - LocalDocumentEditor
@@ -302,6 +306,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - createFlowNavigationControls
 - createFormattingProductivityToolbar
 - createFullscreen (= createRichFullscreen)
+- createHttpAssetUploadAdapter
 - createLanguageDictionary (= createRichLanguageDictionary)
 - createLayoutLocalProfileV3
 - createLayoutRichToolbarV3
@@ -3480,6 +3485,46 @@ type FormatLiteral = Readonly<{
     type: string;
     properties: Readonly<Record<string, unknown>>;
 }>;
+```
+
+### HttpAssetUploadAdapter
+
+```ts
+interface HttpAssetUploadAdapter {
+    readonly upload: AssetUploader;
+    readonly readReceipt: (asset: Readonly<Pick<AssetInfo, "asset" | "status" | "storageRef">>) => HttpAssetUploadReceipt | undefined;
+}
+```
+
+### HttpAssetUploadOptions
+
+```ts
+interface HttpAssetUploadOptions {
+    readonly endpoint: string;
+    readonly headers?: HeadersInit;
+    readonly credentials?: RequestCredentials;
+    readonly allowRenditionUrl?: (url: string, asset: string) => boolean;
+    readonly onProgress?: (progress: HttpAssetUploadProgress) => void;
+}
+```
+
+### HttpAssetUploadProgress
+
+```ts
+interface HttpAssetUploadProgress {
+    readonly asset: string;
+    readonly phase: "sending" | "validating";
+}
+```
+
+### HttpAssetUploadReceipt
+
+```ts
+interface HttpAssetUploadReceipt {
+    readonly asset: string;
+    readonly binding: string;
+    readonly renditions: readonly ImageRendition[];
+}
 ```
 
 ### ImageUrlOptions
@@ -20257,6 +20302,12 @@ function createFlowNavigationControls<P extends RichSelectionPolicy = "original"
 
 ```ts
 function createFormattingProductivityToolbar<P extends RichSelectionPolicy = "original">(core: RichProductivityReader & object, presentation: RichInlinePresentation, options?: RichFormattingProductivityOptions): readonly ToolbarControl<P>[];
+```
+
+### createHttpAssetUploadAdapter
+
+```ts
+function createHttpAssetUploadAdapter(options: HttpAssetUploadOptions): HttpAssetUploadAdapter;
 ```
 
 ### createLayoutLocalProfileV3
