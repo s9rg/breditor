@@ -11,7 +11,8 @@ test.beforeEach(async({page})=>{
   for(const host of ["#a","#b"])document.querySelector(host).style.cssText="display:block;width:640px;margin:24px 24px 24px 64px";
   const publications=[],rejections=[];let last=t.a.documentJson();
   t.a.subscribe(event=>{const doc=event.view.documentJson;if(doc!==last){publications.push(event.source);last=doc;}});
-  const drag=shared.mountSharedBlockDrag(t.da,{onReject:event=>rejections.push(event)});
+  // This fixture checks ordering and publication. Edge scrolling can move a measured target during the drag.
+  const drag=shared.mountSharedBlockDrag(t.da,{autoScroll:false,onReject:event=>rejections.push(event)});
   const order=core=>JSON.parse(core.documentJson()).root.children.map(node=>node.properties["breditor/block-id"]);
   window.dragTest={...t,drag,publications,rejections,order,depth:core=>core.view().undoDepth};
  });
@@ -20,7 +21,7 @@ test.beforeEach(async({page})=>{
 test("dragging the handle is one move_block publication: retained IDs, the peer converges, one Undo reverts it",async({page})=>{
  const depth=await page.evaluate(()=>window.dragTest.depth(window.dragTest.a));
  const three=page.locator('#a [data-rich-block="three"]'),one=page.locator('#a [data-rich-block="one"]');
- // Keep the drag away from the viewport edges, where the handle's edge auto-scroll would move the target.
+ // Bring the first editor into view before measuring the pointer positions.
  await page.evaluate(()=>document.querySelector("#a").scrollIntoView({block:"start"}));
  await three.hover();const handle=page.locator(".breditor-block-drag-handle");await expect(handle).toBeVisible();
  expect(await page.evaluate(()=>window.dragTest.drag.activeBlock())).toBe("three");
@@ -28,6 +29,10 @@ test("dragging the handle is one move_block publication: retained IDs, the peer 
  await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();
  await page.mouse.move(to.x+to.width/2,to.y+4,{steps:8});
  await expect(page.locator(".breditor-block-drop-indicator")).toHaveAttribute("data-state","valid");
+ await expect.poll(()=>one.evaluate(block=>{
+  const indicator=block.ownerDocument.querySelector(".breditor-block-drop-indicator");
+  return Math.abs(indicator.getBoundingClientRect().top-block.getBoundingClientRect().top);
+ })).toBeLessThan(2);
  await page.mouse.up();
  await expect.poll(()=>page.evaluate(()=>window.dragTest.order(window.dragTest.a))).toEqual(["three","one","two"]);
  const after=await page.evaluate(async()=>{const t=window.dragTest;await t.synchronize();
