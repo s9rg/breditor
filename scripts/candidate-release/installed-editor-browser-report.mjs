@@ -62,6 +62,15 @@ export function validateInstalledEditorBrowserBatch({files,projects},discovery,r
  return cases.length;
 }
 
+function validateTimingPhases(phases,fields,elapsedMs,metric){
+ assert.deepEqual(Object.keys(phases??{}).sort(),[...fields].sort(),`Invalid four-peer phase fields for ${metric}`);
+ const durations=fields.map(field=>phases[field]);
+ assert.ok(durations.every(value=>Number.isFinite(value)&&value>=0),`Invalid four-peer phase durations for ${metric}`);
+ // The phases share the aggregate clock. Allow floating-point subtraction and summation error.
+ const total=durations.reduce((sum,duration)=>sum+duration,0);
+ assert.ok(Math.abs(total-elapsedMs)<=1e-6,`Four-peer phase sum differs from ${metric}`);
+}
+
 function fourPeerMeasurement(batch,title){
  const [browser]=batch.projects;
  const suite=batch.report.suites.find(({file})=>file===network);
@@ -84,6 +93,10 @@ function fourPeerMeasurement(batch,title){
  assert.match(raster.sha256,/^[a-f0-9]{64}$/u);
  assert.ok([sample.initialConvergenceMs,sample.offlineRasterCommitMs,sample.offlineReopenMs,sample.offlineReplayMs,sample.relayRestartMs]
   .every(value=>Number.isFinite(value)&&value>0),"Invalid four-peer recovery timings");
+ validateTimingPhases(sample.offlineRasterCommitPhasesMs,["admissionAndInsert","journalFlush","checkpointAndHistoryRead"],
+  sample.offlineRasterCommitMs,"offlineRasterCommitMs");
+ validateTimingPhases(sample.offlineReplayPhasesMs,["reconnectAndUpload","documentConvergence","renderedRaster","captionChecks"],
+  sample.offlineReplayMs,"offlineReplayMs");
  assert.ok([sample.exactOfflineReopen,sample.exactRenderedRaster,sample.exactRelayRasterAfterRestart,sample.selectiveUndoRedo]
   .every(value=>value===true),"Incomplete four-peer recovery proof");
  return sample;

@@ -647,6 +647,11 @@ The test verifies exact offline recovery and selective Undo and Redo after
 restart, with the other three writers’ edits preserved.
 The installed editor qualification verifies the timing attachments for both
 same-engine and mixed-engine recovery in all three browser projects.
+The raster commit total includes asset admission and insertion, the durable
+journal flush, and the subsequent checkpoint and Undo depth reads. The replay
+total includes reconnect and upload through Ready, document convergence,
+rendered raster dimensions and hash verification, and caption checks. The
+report records each phase from the same clock as its total.
 The release coverage review applies the raster commit, offline replay and relay
 restart budgets to each of those six samples on the reference hardware.
 `--require-hosted` requires the approved Linux runner. The functional browser
