@@ -6,6 +6,7 @@ import {JSDOM} from "jsdom";
 import {createLocalProfileV6,headingCrossReferenceProfileBootstrapJsonV6,openLocalEditor} from "@breditor/editor";
 import {exportDocx} from "@breditor/interchange/docx";
 import {importDocx} from "@breditor/interchange/docx-import";
+import {exportOdt} from "@breditor/interchange/odt";
 const {createRichInterchange}=await import("@breditor/interchange");
 
 const wasm=readFileSync(new URL(import.meta.resolve("@breditor/experimental-rich-content/wasm-binary")));
@@ -174,6 +175,12 @@ try{
  editor.dispose();
  editor=await open({kind:"document",documentJson:initial});
  const beforeDocx=editor.checkpointJson(),docxDepth=native.view().undoDepth;
+ const odt=exportOdt(native.documentJson());
+ assert.equal(odt.ok,true,JSON.stringify(odt));
+ const odtMarkup=new TextDecoder().decode(odt.value);
+ const odtAnchor=/<text:bookmark-ref text:ref-name="(_BreditorXref\d+)" text:reference-format="text">Live &lt;&amp;&gt; 🙂<\/text:bookmark-ref>/u.exec(odtMarkup)?.[1];
+ assert.ok(odtAnchor,"The installed exporter writes a native ODT heading field");
+ assert.ok(odtMarkup.includes(`<text:bookmark-start text:name="${odtAnchor}"/>Live &lt;&amp;&gt; 🙂<text:bookmark-end text:name="${odtAnchor}"/>`));
  const docx=exportDocx(native.documentJson());
  assert.equal(docx.ok,true,JSON.stringify(docx));
  assert.ok(docx.losses.length>0,"Export reports unsupported or missing heading fields");
@@ -195,7 +202,7 @@ try{
  assert.equal(editor.view().documentJson,restoredDocx);
  console.log(JSON.stringify({passed:true,wasmSha256:createHash("sha256").update(wasm).digest("hex"),resolvedFields:references.length,
   exactReopen:true,oneUndoStep:true,cachedFallback:true,noteScope:true,exactNotesApplyUndoRedo:true,linkedNotes:true,
-  linkedMarkdownFields:markdown.links.length,linkedMarkdownNoteFields:headingLinks.length,docxTextFieldRoundTrip:true}));
+  linkedMarkdownFields:markdown.links.length,linkedMarkdownNoteFields:headingLinks.length,docxTextFieldRoundTrip:true,odtTextField:true}));
 }finally{
  editor.dispose();window.close();
 }

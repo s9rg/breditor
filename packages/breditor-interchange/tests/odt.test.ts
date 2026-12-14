@@ -29,6 +29,9 @@ function value(result:OdtResult<Uint8Array>):Uint8Array{if(!result.ok)throw Erro
 const parts=(bytes:Uint8Array)=>Object.fromEntries(unzip(bytes).map(file=>[file.name,file]));
 const xml=(bytes:Uint8Array,name:string)=>parseXml(new TextDecoder().decode(parts(bytes)[name]!.data));
 const text=(e:XmlElement):string=>e.children.map(c=>typeof c==="string"?c:c.name==="text:s"?" ".repeat(Number(c.attributes["text:c"]??1)):c.name==="text:line-break"?"\n":c.name==="text:tab"?"\t":c.name==="text:note"||c.name==="svg:desc"?"":text(c)).join("");
+const xref=(block:string,cached:string,display=1,...formats:Json[])=>t(cached,...formats,f("breditor/cross-reference",{
+  "breditor/xref-target":`heading:${block}`,"breditor/xref-cached":cached,"breditor/xref-display":display,
+}));
 function sample():string {
   ids=0;
   const columns=[{id:"c1",width:120},{id:"c2",width:96},{id:"c3",width:96}];
@@ -49,6 +52,74 @@ function sample():string {
   );
 }
 describe("ODT export",()=>{
+  it("writes a styled ODF bookmark field and reports the ordinal's field loss",async()=>{
+    const live="Current <&> 🙂";
+    const source=doc(
+      el("heading",{"block-id":"similar",level:1},[t(live)]),
+      p(t("See "),xref("target","Old cache",1,inline("strong")),t(" ordinal "),xref("target","8",2),t(" or "),xref("missing","Missing <&> "),t(" next")),
+      el("heading",{"block-id":"target",level:2,bookmark:"earlier-bookmark"},[t(live)]),
+    );
+    const result=exportOdt(source),content=xml(value(result),"content.xml");
+    expect(await exportOdtWithImages(source)).toEqual(result);
+    const [unmatched,heading]=all(content,"text:h"),[field]=all(content,"text:bookmark-ref");
+    const alias=field!.attributes["text:ref-name"]!;
+    expect(alias).toMatch(/^_BreditorXref[1-9][0-9]*$/u);
+    expect(field!.attributes["text:reference-format"]).toBe("text");
+    expect(text(field!)).toBe(live);
+    expect(all(unmatched!,"text:bookmark-start")).toEqual([]);
+    expect(all(heading!,"text:bookmark-start").map(node=>node.attributes["text:name"])).toEqual([alias]);
+    expect(all(heading!,"text:bookmark-end").map(node=>node.attributes["text:name"])).toEqual([alias]);
+    expect(all(heading!,"text:bookmark").map(node=>node.attributes["text:name"])).toEqual(["earlier-bookmark"]);
+    const paragraph=all(content,"text:p")[0]!;
+    expect(text(paragraph)).toBe(`See ${live} ordinal 2 or Missing <&>  next`);
+    const [ordinal]=all(paragraph,"text:a");
+    expect([ordinal!.attributes["xlink:href"],text(ordinal!)]).toEqual([`#${alias}`,"2"]);
+    const span=all(paragraph,"text:span").find(node=>all(node,"text:bookmark-ref").includes(field!))!;
+    const style=all(content,"style:style").find(node=>node.attributes["style:name"]===span.attributes["text:style-name"])!;
+    expect(all(style,"style:text-properties")[0]!.attributes["fo:font-weight"]).toBe("bold");
+    expect(result.losses).toEqual([{code:"removed-content",count:2,effect:"loss"}]);
+  });
+
+  it("resolves live body and note headings, skipping omitted note headings as destinations",()=>{
+    const heading=(id:string,label:string)=>el("heading",{"block-id":id,level:2},[t(label)]);
+    const note=(id:string,kind:1|2,...children:unknown[])=>el("note",{"note-id":id,"note-kind":kind},children);
+    const noteRef=(id:string,kind:1|2)=>t(".",f("breditor/note-reference",{"breditor/note-id":id,"breditor/note-kind":kind}));
+    const result=exportOdt(doc(
+      heading("main","Main heading"),
+      p(t("Note"),noteRef("shown",2)),
+      p(xref("note-target","Stale cache"),t(" "),xref("note-target","9",2),t(" "),xref("omitted","Omitted cache")),
+      el("notes",{"block-id":"breditor-notes"},[
+        note("omitted",1,heading("omitted","Omitted native heading")),
+        note("shown",2,heading("note-target","Note heading"),p(xref("main","Old main"))),
+      ]),
+    ));
+    const content=xml(value(result),"content.xml"),body=all(content,"office:text")[0]!;
+    const [savedNote]=all(body,"text:note-body");
+    const mainHeading=kids(body,"text:h")[0]!,noteHeading=kids(savedNote!,"text:h")[0]!;
+    const name=(node:XmlElement)=>all(node,"text:bookmark-start")[0]!.attributes["text:name"];
+    expect(name(mainHeading)).not.toBe(name(noteHeading));
+    expect(all(savedNote!,"text:bookmark-ref").map(field=>[field.attributes["text:ref-name"],text(field)])).toEqual([[name(mainHeading),"Main heading"]]);
+    const outbound=kids(body,"text:p")[1]!;
+    expect(all(outbound,"text:bookmark-ref").map(field=>[field.attributes["text:ref-name"],text(field)])).toEqual([[name(noteHeading),"Note heading"]]);
+    expect(all(outbound,"text:a").map(link=>[link.attributes["xlink:href"],text(link)])).toEqual([[`#${name(noteHeading)}`,"3"]]);
+    expect(text(outbound)).toBe("Note heading 3 Omitted cache");
+    expect(result.losses).toEqual([{code:"note-unreferenced",count:1,effect:"loss"},{code:"removed-content",count:2,effect:"loss"}]);
+  });
+
+  it("keeps unsafe or duplicate targets as plain text with an explicit loss",()=>{
+    const result=exportOdt(doc(
+      el("heading",{"block-id":"loop",level:2},[t("Loop "),xref("loop","Old self")]),
+      el("heading",{"block-id":"duplicate",level:1},[t("One")]),
+      el("heading",{"block-id":"duplicate",level:1},[t("Two")]),
+      p(xref("loop","Old"),t(": "),xref("duplicate","Ambiguous cached")),
+    ));
+    const content=xml(value(result),"content.xml");
+    expect(all(content,"text:bookmark-ref")).toEqual([]);
+    expect(all(content,"text:bookmark-start")).toEqual([]);
+    expect(text(all(content,"text:p")[0]!)).toBe("Loop: Ambiguous cached");
+    expect(result.losses).toEqual([{code:"removed-content",count:3,effect:"loss"}]);
+  });
+
   it("preserves explicit writing directions with paragraph indentation",()=>{
     const content=xml(value(exportOdt(doc(
       el("paragraph",{"block-direction":1,"block-indent":2},[t("Left to right")]),

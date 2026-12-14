@@ -11,9 +11,13 @@ import {fileURLToPath, pathToFileURL} from "node:url";
 import {promisify} from "node:util";
 import {exportDocx} from "../packages/breditor-interchange/dist/docx.js";
 import {importDocx} from "../packages/breditor-interchange/dist/docx_import.js";
+import {exportOdt} from "../packages/breditor-interchange/dist/odt.js";
 import {sofficePath} from "./convert-document.mjs";
 
 const run = promisify(execFile);
+const format = process.argv[2] ?? "docx";
+assert.ok(process.argv.length <= 3 && (format === "docx" || format === "odt"),
+  "Usage: node scripts/check-libreoffice-heading-references.mjs [docx|odt]");
 const original = "Rate plan", edited = "Rite plan";
 const runText = (text, formats = []) => ({kind: "text", text, formats});
 const block = (type, id, children, properties = {}) => ({kind: "element", type: `breditor/${type}`,
@@ -24,12 +28,13 @@ const root = {kind: "element", type: "breditor/document", entityId: null, proper
   }}])]),
   block("heading", "heading", [runText(original)], {"breditor/level": 1}),
 ]};
-const emitted = exportDocx(JSON.stringify(root));
-assert.ok(emitted.ok, `DOCX export failed: ${emitted.error}`);
-const name = / REF (_BreditorXref[0-9]+) \\h /u.exec(new TextDecoder().decode(emitted.value))?.[1];
-assert.ok(name, "Expected a native Word REF instruction");
+const emitted = (format === "odt" ? exportOdt : exportDocx)(JSON.stringify(root));
+assert.ok(emitted.ok, `${format} export failed: ${emitted.error}`);
+const reference = format === "odt" ? /text:ref-name="(_BreditorXref[0-9]+)"/u : / REF (_BreditorXref[0-9]+) \\h /u;
+const name = reference.exec(new TextDecoder().decode(emitted.value))?.[1];
+assert.ok(name, "Expected a heading field with a generated bookmark");
 const scratch = mkdtempSync(join(tmpdir(), "breditor-heading-ref-"));
-const input = join(scratch, `${basename(scratch)}.docx`), output = join(scratch, `${basename(scratch)}-saved.docx`);
+const input = join(scratch, `${basename(scratch)}.${format}`), output = join(scratch, `${basename(scratch)}-saved.${format}`);
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 
 async function writerProbe() {
@@ -48,10 +53,10 @@ async function writerProbe() {
   const fixture = fileURLToPath(new URL("./fixtures/LibreOfficeHeadingReferenceProbe.java", import.meta.url));
   try {
     const {stdout} = await Promise.race([run(process.env.BREDITOR_JAVA ?? "java", ["-Djava.awt.headless=true", "-cp", unoJar,
-      fixture, `uno:${endpoint}`, input, output, name, original], {timeout: 45_000}), started]);
-    const [cached, updated] = stdout.trim().split("\n");
+      fixture, `uno:${endpoint}`, input, output, name, original, format === "odt" ? "writer8" : "MS Word 2007 XML"], {timeout: 45_000}), started]);
+    const [cached, updated, reopened, reopenedHeading] = stdout.trim().split("\n");
     const version = execFileSync(office, ["--version"], {encoding: "utf8", timeout: 10_000}).trim();
-    return {cached, updated, version};
+    return {cached, updated, reopened, reopenedHeading, version};
   } finally {
     const deadline = setTimeout(() => app.kill("SIGKILL"), 5_000);
     app.kill();
@@ -63,21 +68,23 @@ async function writerProbe() {
 try {
   writeFileSync(input, emitted.value);
   const observed = await writerProbe();
-  assert.deepEqual([observed.cached, observed.updated], [original, edited]);
+  assert.deepEqual([observed.cached, observed.updated, observed.reopened, observed.reopenedHeading], [original, edited, edited, edited]);
   const saved = readFileSync(output);
-  const imported = await importDocx({
-    supportsClipboardInterchange: () => true,
-    supportsCrossReferences: () => true,
-    supportsBookmarks: () => true,
-    admitClipboardRoot: (kind, structuredJson) => ({format: "breditor/rich-clipboard-transfer", formatVersion: 1, kind, structuredJson, plainText: ""}),
-  }, saved);
-  assert.ok(imported.ok, `DOCX re-import failed: ${imported.error}`);
-  const [paragraph, heading] = JSON.parse(imported.value.structuredJson).children;
-  const marks = paragraph.children.flatMap(run => run.formats).filter(mark => mark.type === "breditor/cross-reference");
-  assert.deepEqual(marks.map(mark => mark.properties), [{"breditor/xref-target": `heading:${heading.properties["breditor/block-id"]}`,
-    "breditor/xref-display": 1, "breditor/xref-cached": edited}]);
-  console.log(JSON.stringify({application: "libreoffice-writer", ...observed, emittedSha256: sha256(emitted.value), savedSha256: sha256(saved),
-    savedReferenceReimported: true}, null, 2));
+  if (format === "docx") {
+    const imported = await importDocx({
+      supportsClipboardInterchange: () => true,
+      supportsCrossReferences: () => true,
+      supportsBookmarks: () => true,
+      admitClipboardRoot: (kind, structuredJson) => ({format: "breditor/rich-clipboard-transfer", formatVersion: 1, kind, structuredJson, plainText: ""}),
+    }, saved);
+    assert.ok(imported.ok, `DOCX re-import failed: ${imported.error}`);
+    const [paragraph, heading] = JSON.parse(imported.value.structuredJson).children;
+    const marks = paragraph.children.flatMap(run => run.formats).filter(mark => mark.type === "breditor/cross-reference");
+    assert.deepEqual(marks.map(mark => mark.properties), [{"breditor/xref-target": `heading:${heading.properties["breditor/block-id"]}`,
+      "breditor/xref-display": 1, "breditor/xref-cached": edited}]);
+  }
+  console.log(JSON.stringify({application: "libreoffice-writer", format, ...observed, emittedSha256: sha256(emitted.value),
+    savedSha256: sha256(saved), ...(format === "docx" ? {savedReferenceReimported: true} : {})}, null, 2));
 } finally {
   rmSync(scratch, {recursive: true, force: true});
 }
