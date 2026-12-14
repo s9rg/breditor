@@ -29,6 +29,7 @@ still applies before anyone exposes this to the open internet.
   idp-roots.pem      trust roots for the provider's HTTPS endpoints
   client-secret      introspection client secret (0600), introspection only
   revocations.json   breditor/relay-revocations V1
+  operations.json    breditor/relay-operations V1: event log settings
   tls/chain.pem      relay certificate chain
   tls/key.pem        relay private key (not world-readable)
 /var/lib/breditor/rooms/   rooms directory (owned by the relay user)
@@ -42,6 +43,14 @@ changes how it authenticates:
 ```json
 { "format": "breditor/relay-auth", "formatVersion": 1, "accounts": [],
   "origins": ["https://app.example.com"] }
+```
+
+For the command below, create `operations.json` and make the event log directory
+writable by the relay user. Keep it outside the rooms directory.
+
+```json
+{ "format": "breditor/relay-operations", "formatVersion": 1,
+  "eventLog": { "path": "/var/log/breditor/events.jsonl", "maxFileBytes": 16777216, "maxFiles": 8 } }
 ```
 
 ## Start
@@ -63,7 +72,9 @@ the relay and the identity provider restart independently:
 - **Relay restart.** Rooms, grants, tenants' rooms, catalogs and webhook
   outboxes are recovered from the rooms directory. Clients reconnect with
   their saved writer identity and a fresh token and resume from their last
-  acknowledged group.
+  acknowledged group. On Unix, send SIGTERM to use the same graceful shutdown
+  as Ctrl-C. Wait for the process to exit before starting its replacement on
+  the same rooms directory.
 - **Provider outage.** Cached JWKS keep JWT verification working within
   `maxAgeSeconds + staleGraceSeconds`; introspected tokens within
   `cacheSeconds`. Past that, requests get `503 identity_unavailable`, never a
