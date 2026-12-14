@@ -5,12 +5,24 @@
 //! shared V5 refuses all of it.
 #![allow(clippy::needless_pass_by_value)]
 use breditor_collaboration::{
+    Error,
     anchor::Affinity,
     rich_replica::{
         ClipboardNamespace, Command, PasteTarget, RichReplica, SharedRichProfile,
         actions::{ConvertNote, InsertNote, InsertText, RemoveNote},
         selection::{CellTarget, FlowParentTarget, Selection, TextPoint},
     },
+};
+use breditor_core::{
+    codec::DocumentJsonCodecV2,
+    document::TextFragment,
+    position::TextOffset,
+    rich_content::{
+        BlockId, RICH_NOTES_BLOCK_ID, RichBlockDraft, RichDocument, RichLocalOutcome,
+        RichLocalSession, RichNoteKind,
+    },
+    session::HistoryCapacity,
+    state::EditorContext,
 };
 use serde_json::{Value, json};
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -165,6 +177,146 @@ fn notes_replicate_convert_and_remove_per_writer() -> Result {
     let doc = root(&b)?;
     assert_eq!(doc["children"].as_array().ok_or("root")?.len(), 1);
     assert_ne!(a.document_json(), before, "b's typing stays");
+    Ok(())
+}
+
+#[test]
+fn shared_v6_notes_can_seed_join_and_restore_a_fresh_room() -> Result {
+    let profile = profile(6)?;
+    let mut dangling = paragraph("dangling", "?");
+    dangling["children"][0]["formats"] = json!([reference("missing", 2)]);
+    let mut donor = profile.create(
+        &source(&profile, vec![paragraph("p", "One two"), dangling.clone()]),
+        "101".into(),
+    )?;
+    assert!(donor.apply(vec![insert("p", 0, "foot", 1, "n-foot", "Footnote")])?);
+    assert!(donor.apply(vec![insert("p", 4, "end", 2, "n-end", "Endnote")])?);
+    assert!(donor.apply(vec![insert("n-end-p", 0, "nested", 1, "n-nested", "Nested footnote")])?);
+    let canonical = donor.document_json();
+    let bodies = note_bodies(&donor)?;
+    let end = bodies
+        .iter()
+        .find(|note| note["properties"]["breditor/note-id"] == "end")
+        .ok_or("endnote")?;
+    assert_eq!(note_reference(&end["children"][0])?, "nested");
+
+    let mut seeded = profile.create(canonical, "202".into())?;
+    assert_eq!(seeded.document_json(), canonical);
+    assert_eq!(note_bodies(&seeded)?, bodies);
+    assert_eq!(root(&seeded)?["children"][1], dangling);
+    assert!(!seeded.undo()?, "genesis does not become writer history");
+    let journal = seeded.checkpoint()?;
+    let mut restored = profile.restore("room", &journal)?;
+    let mut peer = profile.join_frame("room".into(), "303".into(), &seeded.update_frame()?)?;
+    assert_eq!(restored.checkpoint()?, journal);
+    assert_eq!(restored.document_json(), canonical);
+    assert_eq!(peer.document_json(), canonical);
+
+    assert!(
+        restored.apply(vec![Command::ConvertNote(ConvertNote { id: "nested".into(), kind: 2 })])?
+    );
+    sync(&mut restored, &mut peer)?;
+    let converted = note_bodies(&peer)?;
+    let nested = converted
+        .iter()
+        .find(|note| note["properties"]["breditor/note-id"] == "nested")
+        .ok_or("nested note")?;
+    assert_eq!(nested["properties"]["breditor/note-kind"], 2);
+    assert!(restored.undo()?);
+    sync(&mut restored, &mut peer)?;
+    assert_eq!(peer.document_json(), canonical);
+    Ok(())
+}
+
+#[test]
+fn standalone_v6_notes_seed_with_only_the_shared_container_identity_changed() -> Result {
+    let profile = profile(6)?;
+    let codec =
+        DocumentJsonCodecV2::new(profile.schema().clone()).with_limits(profile.limits().clone());
+    let context = EditorContext::new(profile.schema().clone(), profile.limits().clone());
+    let initial = source(&profile, vec![paragraph("p", "One two")]);
+    let document =
+        RichDocument::try_admit(profile.schema(), codec.decode(&initial)?, profile.limits())?;
+    let mut local = RichLocalSession::try_new(context, document, None, HistoryCapacity::default())?;
+    assert_eq!(
+        local.insert_note(
+            &local.snapshot(),
+            &BlockId::try_new("p")?,
+            TextOffset::try_new(0)?,
+            TextOffset::try_new(1)?,
+            RichNoteKind::Footnote,
+            "local",
+            vec![RichBlockDraft::paragraph(
+                &BlockId::try_new("local-body")?,
+                &TextFragment::empty()
+            )?],
+        )?,
+        RichLocalOutcome::ContentCommitted
+    );
+    let mut standalone: Value =
+        serde_json::from_str(&codec.encode(local.state().document().document())?)?;
+    let container = &standalone["root"]["children"][1];
+    assert_eq!(container["properties"]["breditor/block-id"], RICH_NOTES_BLOCK_ID);
+
+    let mut shared_id = None;
+    for (writer, container_id) in [("101", RICH_NOTES_BLOCK_ID), ("202", "author-note-container")] {
+        standalone["root"]["children"][1]["properties"]["breditor/block-id"] = json!(container_id);
+        let source = codec.encode(&codec.decode(&standalone.to_string())?)?;
+        let shared = profile.create(&source, writer.into())?;
+        let projected = serde_json::from_str::<Value>(shared.document_json())?;
+        let actual = projected["root"]["children"][1]["properties"]["breditor/block-id"]
+            .as_str()
+            .ok_or("derived notes container")?;
+        assert!(actual.starts_with("breditor-virtual:notes:"));
+        assert_eq!(shared_id.get_or_insert_with(|| actual.to_owned()).as_str(), actual);
+        let mut expected = standalone.clone();
+        expected["root"]["children"][1]["properties"]["breditor/block-id"] = json!(actual);
+        assert_eq!(projected, expected, "body, note and note-child identities are unchanged");
+    }
+
+    standalone["root"]["children"][1]["properties"]["breditor/block-id"] =
+        json!("breditor-virtual:notes:foreign");
+    let source = codec.encode(&codec.decode(&standalone.to_string())?)?;
+    assert!(matches!(
+        profile.create(&source, "303".into()),
+        Err(Error::Contract("reserved normalization identity"))
+    ));
+    standalone["root"]["children"][1]["properties"]["breditor/block-id"] =
+        json!(RICH_NOTES_BLOCK_ID);
+    standalone["root"]["children"][1]["children"][0]["children"][0]["properties"]["breditor/block-id"] =
+        json!("breditor-virtual:paragraph:foreign");
+    let source = codec.encode(&codec.decode(&standalone.to_string())?)?;
+    assert!(matches!(
+        profile.create(&source, "404".into()),
+        Err(Error::Contract("reserved normalization identity"))
+    ));
+    Ok(())
+}
+
+#[test]
+fn an_empty_admitted_notes_container_does_not_create_a_shared_placement() -> Result {
+    let profile = profile(6)?;
+    let body = paragraph("p", "One");
+    let codec =
+        DocumentJsonCodecV2::new(profile.schema().clone()).with_limits(profile.limits().clone());
+    let input = source(
+        &profile,
+        vec![
+            body.clone(),
+            json!({
+                "kind":"element","type":"breditor/notes","entityId":null,
+                "properties":{"breditor/block-id":RICH_NOTES_BLOCK_ID},"children":[]
+            }),
+        ],
+    );
+    assert!(codec.decode(&input).is_ok());
+    let shared = profile.create(&input, "101".into())?;
+    let without_notes = profile.create(&source(&profile, vec![body]), "202".into())?;
+    assert_eq!(shared.document_json(), without_notes.document_json());
+    assert_eq!(
+        profile.restore("room", &shared.checkpoint()?)?.document_json(),
+        shared.document_json()
+    );
     Ok(())
 }
 

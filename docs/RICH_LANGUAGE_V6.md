@@ -1395,6 +1395,15 @@ footnote extension stays as it is for V4/V5 profiles.
     trailing container, so two writers' concurrent first notes converge on
     one container. A note's block identity is free: clipboard re-keying
     assigns fresh ones.
+  - Shared V6 creation accepts a matching Document V2 with existing notes and
+    ordinary note and body block IDs. The seed preserves those IDs and all
+    references, including dangling references and references inside another
+    note. Shared documents derive the trailing container ID from the document
+    ID and omit an empty container. When the source already uses the derived
+    ID, seeding preserves the canonical notes tree. Seeding still refuses
+    reserved IDs inside note bodies, such as a fallback paragraph derived for
+    an emptied note body. Seeding starts with empty Undo history. Reopen
+    journals seeded with populated notes using a runtime that supports this path.
   - Copy appends the referenced notes (and the notes their bodies reference)
     in a trailing container of the clipboard record. Local paste renames a
     carried id the target already uses to `<id>-<n>` (the first free `n` from
