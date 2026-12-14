@@ -7,7 +7,7 @@
  * conversion, so the remaining semantic declarations re-import as they would from `exportHtml`.
  */
 import {bytes,fail} from "./budget.js";
-import {escapeText} from "./safe_url.js";
+import {escapeAttribute,escapeText} from "./safe_url.js";
 import type {HtmlPageMetadata} from "./html_page.js";
 import type {ImportedAsset} from "./types.js";
 
@@ -117,12 +117,27 @@ export function emailContent(body:string,direction?:"ltr"|"rtl"|"auto"):string {
   return `<div ${emailMarker}="${emailMarkerValues.content}" style="${emailStyle("div")}"${direction===undefined?"":` dir="${direction}"`}>${body}</div>`;
 }
 export function emailBodyStyle(preset:ResolvedEmailPreset):string {return `margin:0;padding:0;background-color:${preset.background}`;}
+
+/** Attributes of the four layout elements the exact email import removes. */
+export function emailLayoutAttributes(preset:ResolvedEmailPreset,align:"left"|"right") {
+  const {width,background,contentBackground}=preset;
+  const table=(width:string,color:string,style:string)=>({role:"presentation",width,cellpadding:"0",cellspacing:"0",border:"0",bgcolor:color,style});
+  return {
+    wrapper:{[emailMarker]:emailMarkerValues.wrapper,...table("100%",background,`background-color:${background}`)},
+    outerCell:{align:"center",style:"padding:24px 12px"},
+    contentTable:table(String(width),contentBackground,`width:${width}px;max-width:100%;background-color:${contentBackground}`),
+    contentCell:{style:`padding:24px;text-align:${align}`},
+  };
+}
+
+function layoutAttributes(attributes:Readonly<Record<string,string>>):string {
+  return Object.entries(attributes).map(([name,value])=>` ${name}="${escapeAttribute(value)}"`).join("");
+}
+
 /** Preheader and the two presentation tables around the content root. `align` follows the page direction. */
 export function emailLayout(preset:ResolvedEmailPreset,content:string,align:"left"|"right"):string {
-  const {width,background,contentBackground,preheader}=preset;
+  const {preheader}=preset,{wrapper,outerCell,contentTable,contentCell}=emailLayoutAttributes(preset,align);
   const hidden=preheader===undefined?"":`<div ${emailMarker}="${emailMarkerValues.preheader}" style="${emailPreheaderStyle}">${escapeText(preheader)}</div>`;
-  return hidden+`<table ${emailMarker}="${emailMarkerValues.wrapper}" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${background}" style="background-color:${background}">`+
-    `<tr><td align="center" style="padding:24px 12px">`+
-    `<table role="presentation" width="${width}" cellpadding="0" cellspacing="0" border="0" bgcolor="${contentBackground}" style="width:${width}px;max-width:100%;background-color:${contentBackground}">`+
-    `<tr><td style="padding:24px;text-align:${align}">${content}</td></tr></table></td></tr></table>`;
+  return hidden+`<table${layoutAttributes(wrapper)}><tr><td${layoutAttributes(outerCell)}>`+
+    `<table${layoutAttributes(contentTable)}><tr><td${layoutAttributes(contentCell)}>${content}</td></tr></table></td></tr></table>`;
 }

@@ -4,6 +4,7 @@ import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {installedEditorReceiptPath} from "./installed-editor-browser-report.mjs";
+import {performanceReference} from "./performance-reference.mjs";
 
 export const installedGenerationStage = "installed-generation-memory";
 export const installedGenerationPlaywrightReport = "target/editor-browser-generation-memory-report.json";
@@ -12,6 +13,20 @@ export const installedGenerationMemoryReport = "target/installed-generation-memo
 const hash = /^[a-f0-9]{64}$/u;
 const isCounter = value => Number.isSafeInteger(value) && value >= 0;
 const isPositiveCounter = value => isCounter(value) && value > 0;
+const mib=1024*1024;
+
+export function verifyGenerationBudgets(measurement,options){
+ const reference=performanceReference(measurement,options);
+ if(!reference)return;
+ const {samples}=measurement;
+ const peakRenderer=Math.max(...samples.map(({rss})=>rss.rendererRssBytes));
+ assert.ok(peakRenderer<=1024*mib,`Generation soak renderer RSS ${peakRenderer} bytes exceeds the V1 budget of 1,024 MiB`);
+ for(const {stage,wasmLinearBytes} of samples.filter(({stage})=>stage.endsWith("closed"))){
+  assert.ok(wasmLinearBytes<=256*mib,`Generation soak Wasm at ${stage} ${wasmLinearBytes} bytes exceeds the V1 budget of 256 MiB`);
+ }
+ const {elapsedMs}=samples.at(-1);
+ if(reference==="hosted")assert.ok(elapsedMs<=480_000,`Generation soak elapsed ${elapsedMs} ms exceeds the V1 budget of 480 s`);
+}
 
 function verifySamples(samples) {
  const expected = [
@@ -90,10 +105,11 @@ function readRetained(directory, stage, path) {
  return {sha256, value: JSON.parse(bytes)};
 }
 
-export function verifyInstalledGenerationStage(directory, stage, source) {
+export function verifyInstalledGenerationStage(directory, stage, source, options) {
  const {sha256: receiptSha256, value: receipt} = readRetained(directory, stage, installedEditorReceiptPath);
  const {value: report} = readRetained(directory, stage, installedGenerationPlaywrightReport);
  const {value: summary} = readRetained(directory, stage, installedGenerationMemoryReport);
  const measurement = readInstalledGenerationMeasurement(report, {source, receipt, receiptSha256});
  assert.deepEqual(summary, measurement, "Generation summary differs from the retained Playwright measurement");
+ verifyGenerationBudgets(measurement,options);
 }

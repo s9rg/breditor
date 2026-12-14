@@ -152,6 +152,34 @@ describe("email HTML export",()=>{
     expect(wrapper.losses.map(n=>n.code)).toContain("unsupported-attribute");
   });
 
+  it("imports edited preset wrappers as ordinary HTML and preserves their admitted presentation",()=>{
+    const {owner,transfer}=staging(),source=transfer("<p>Newsletter body</p>");
+    const editor={...owner,supportsLayoutTables:()=>true,supportsTablePresentation:()=>true,supportsHtmlComments:()=>true};
+    const adapter=createRichInterchange(editor);
+    const page={title:"Newsletter",language:"en"},html=value(exportEmailHtml(editor,source,{page,preset:{}}));
+    const edits=[
+      ["content cell alignment",'style="padding:24px;text-align:left"','style="padding:24px;text-align:center"'],
+      ["table width",'style="width:600px;','style="width:540px;'],
+      ["outer cell direction",'<td align="center"','<td dir="rtl" align="center"'],
+      ["row styling",'<tr><td align="center"','<tr style="color:#123456"><td align="center"'],
+      ["comment",'<tr><td align="center"','<tr><!-- editorial note --><td align="center"'],
+      ["content root style",`style="${emailDecoration["div"]![0]}"`,'style="color:#123456"'],
+    ] as const;
+    for(const [label,before,after] of edits){
+      const edited=html.replace(before,after);
+      expect(edited,label).not.toBe(html);
+      const ordinary=edited.replace(/ data-breditor-email="(?:wrapper|content)"/gu,"");
+      const imported=importHtmlPage(editor,edited),body=value(imported).body;
+      expect(value(imported).email,label).toBeUndefined();
+      expect(value(imported).metadata,label).toEqual(page);
+      expect(body.structuredJson,label).toBe(value(importHtmlPage(editor,ordinary)).body.structuredJson);
+      expect(body.structuredJson,label).toContain("Newsletter body");
+      expect(imported.losses.some(notice=>notice.code==="unsupported-attribute"),label).toBe(true);
+      const fragment=adapter.importHtml(edited,{kind:"flow"});
+      expect(value(fragment).structuredJson,label).toBe(value(adapter.importHtml(ordinary,{kind:"flow"})).structuredJson);
+    }
+  });
+
   it("treats an oversized or invalid preheader as inexact instead of failing the import",()=>{
     const {owner,adapter,options,transfer}=staging(),source=transfer("<p>Body</p>");
     const html=value(exportEmailHtml(owner,source,{page:{title:"T"},preset:{preheader:"Short"}}));
@@ -247,6 +275,20 @@ describe("email HTML direction",()=>{
       expect(page).not.toBe(html);
       expect(direction(page)).toEqual({losses:ordinary(notices),direction:kept});
     }
+  });
+
+  it("recognizes a preset from the older writer that put RTL only on the page",()=>{
+    const {owner,adapter,transfer}=staging(),source=transfer("<p>Newsletter body</p>");
+    const page={title:"Newsletter",direction:"rtl"} as const;
+    const html=value(exportEmailHtml(owner,source,{page,preset:{}}));
+    const style=`style="${emailDecoration["div"]![0]}"`;
+    const legacy=html.replace(`${style} dir="rtl"`,style);
+    expect(legacy).not.toBe(html);
+    const imported=importHtmlPage(owner,legacy);
+    expect(imported.losses).toEqual([]);
+    expect(value(imported).metadata).toEqual(page);
+    expect(value(imported).email).toEqual({width:600,background:"#f4f4f5",contentBackground:"#ffffff"});
+    expect(value(adapter.exportHtml(value(imported).body.structuredJson))).toBe(value(adapter.exportHtml(source)));
   });
 });
 

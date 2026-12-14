@@ -114,8 +114,8 @@ export function candidateCoverage(root,manifests,{requireHosted=false}={}) {
    strictCsp=verifyDefaultReleaseBrowserStage(root,directory,stage)??strictCsp;
    verifyInstalledEditorBrowserStage(root,directory,stage,receipt.stages.slice(0,index));
    if(check.id==="installed-application-network-matrix")verifyApplicationNetworkStage(directory,stage,receipt.stages.slice(0,index));
-   if(check.id===installedInputStage)verifyInstalledInputStage(directory,stage,receipt.stages.slice(0,index),source);
-   if(check.id===installedGenerationStage)verifyInstalledGenerationStage(directory,stage,source);
+   if(check.id===installedInputStage)verifyInstalledInputStage(directory,stage,receipt.stages.slice(0,index),source,{requireHosted});
+   if(check.id===installedGenerationStage)verifyInstalledGenerationStage(directory,stage,source,{requireHosted});
    if(check.id==="portable-relay-cold-start"){
     verifyPortableColdStart(directory,stage,receipt.stages.slice(0,index),source,requireHosted?receipt.environment:undefined);
    }
