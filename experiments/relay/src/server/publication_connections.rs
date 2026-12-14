@@ -1,8 +1,45 @@
-//! Opt-in publication tracks actual upgrade futures through their native cleanup.
+//! Opt-in shutdown tracks actual upgrade futures through their native cleanup.
 //! Ordinary routers have no drain owner and retain their existing lifecycle.
 use crate::{Error, Result};
+use axum::{Extension, Router};
 use std::sync::{Arc, Mutex};
 use tokio::sync::{Notify, watch};
+
+/// Opt-in WebSocket shutdown for the relay binary's HTTP listeners.
+#[derive(Clone)]
+pub struct WebSocketDrain(Arc<Connections>);
+
+impl Default for WebSocketDrain {
+    fn default() -> Self {
+        Self(Connections::new())
+    }
+}
+
+impl WebSocketDrain {
+    /// Apply the same admission gate to every WebSocket route served by this router.
+    pub fn attach(&self, router: Router) -> Router {
+        router.layer(Extension(self.clone()))
+    }
+
+    /// Refuse new upgrades and signal existing sockets to close.
+    /// # Errors
+    /// Returns recovery required if the connection tracker is poisoned.
+    pub fn stop(&self) -> Result<()> {
+        self.0.stop()
+    }
+
+    /// Stop and wait until all admitted upgrades finish their native cleanup.
+    /// # Errors
+    /// Returns recovery required if a started connection failed to clean up.
+    pub async fn close(&self) -> Result<()> {
+        self.stop()?;
+        self.0.drained().await
+    }
+
+    pub(super) fn connections(&self) -> &Arc<Connections> {
+        &self.0
+    }
+}
 
 #[derive(Default)]
 struct State {

@@ -278,6 +278,15 @@ async fn retain_document_assets(
     }
 }
 
+/// Fence upgrades before Axum stops accepting HTTP. The final drain reports tracker errors.
+async fn stop_websockets_on_signal(
+    signal: impl std::future::Future<Output = ()>,
+    sockets: server::WebSocketDrain,
+) {
+    signal.await;
+    let _ = sockets.stop();
+}
+
 async fn serve_documents(
     directory: &str,
     auth: &str,
@@ -331,7 +340,9 @@ async fn serve_documents(
         "rooms":documents.rooms(),"tls":certificates.is_some(),"public":flags.public,
         "identity":identity_event.as_ref().map(|e| e["kind"].clone()),
         "issuer":identity_event.as_ref().map(|e| e["issuer"].clone())}));
-    let router = documents.router();
+    let sockets = server::WebSocketDrain::default();
+    let shutdown = stop_websockets_on_signal(shutdown, sockets.clone());
+    let router = sockets.attach(documents.router());
     let reloads = signal.map(|signal| {
         tokio::spawn(reload_documents(
             certificates.clone(),
@@ -355,6 +366,7 @@ async fn serve_documents(
     if let Some(sweeps) = sweeps {
         sweeps.abort();
     }
+    let sockets_closed = sockets.close().await;
     if let Some(stats) = documents.wait_for_decode_workers().await {
         events.emit(&json!({"kind":"document-worker-stats","stats":stats}));
     }
@@ -363,6 +375,7 @@ async fn serve_documents(
         events.emit(&json!({"kind":"raster-worker-stats","stats":monitor.snapshot()}));
     }
     served?;
+    sockets_closed?;
     Ok(())
 }
 
@@ -537,25 +550,32 @@ async fn serve(
         &json!({"kind":"listening","address":listener.local_addr()?.to_string(),"recovery":recovery,
         "tls":certificates.is_some(),"public":flags.public}),
     );
+    let sockets = server::WebSocketDrain::default();
+    let shutdown = stop_websockets_on_signal(shutdown, sockets.clone());
+    let router = sockets.attach(router);
     let sweeps = retention
         .map(|(handle, retention)| tokio::spawn(retain_assets(handle, retention, events.clone())));
-    if let Some(certificates) = certificates {
+    let served = if let Some(certificates) = certificates {
         let signal = signal.ok_or("TLS reload signal was not registered")?;
         let reloads =
             tokio::spawn(reload_certificates(certificates.clone(), events.clone(), signal));
         let listener = server::TlsListener::new(listener, certificates.server_config()?)?;
-        axum::serve(listener, router).with_graceful_shutdown(shutdown).await?;
+        let served = axum::serve(listener, router).with_graceful_shutdown(shutdown).await;
         reloads.abort();
+        served
     } else {
-        axum::serve(listener, router).with_graceful_shutdown(shutdown).await?;
-    }
+        axum::serve(listener, router).with_graceful_shutdown(shutdown).await
+    };
     if let Some(sweeps) = sweeps {
         sweeps.abort();
     }
+    let sockets_closed = sockets.close().await;
     if let Some(monitor) = raster_monitor {
         monitor.wait_for_idle().await;
         events.emit(&json!({"kind":"raster-worker-stats","stats":monitor.snapshot()}));
     }
+    served?;
+    sockets_closed?;
     Ok(())
 }
 

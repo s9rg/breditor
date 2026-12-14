@@ -3,7 +3,6 @@
 //! payload names a principal or a role.
 use super::{ConnectionState, Host, Request};
 use crate::{Error, Result, Room};
-use axum::extract::ws::WebSocket;
 use serde_json::{Value, json};
 
 /// `{manifest, canEdit}` when this room hosts a manifest, else `null`.
@@ -82,7 +81,7 @@ pub(super) async fn send_changed(
     host: &Host,
     principal: &str,
     state: &ConnectionState,
-    socket: &mut WebSocket,
+    socket: &mut super::ConnectedSocket<'_>,
 ) -> bool {
     let principal = principal.to_owned();
     let connection = state.clone();

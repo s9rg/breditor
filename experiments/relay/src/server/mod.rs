@@ -35,6 +35,8 @@ mod segment_handover;
 mod serving_sessions;
 mod tls;
 mod versions;
+#[cfg(test)]
+mod websocket_drain_test;
 mod wire;
 pub use crate::log::generations::PendingNativeLogRotation;
 use crate::{Error, Result, Room};
@@ -43,7 +45,7 @@ pub use asset_retention::{
 };
 pub use authentication::{Authentication, STATIC_ACCOUNT_ISSUER};
 use axum::{
-    Router,
+    Extension, Router,
     extract::{State, WebSocketUpgrade},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
@@ -140,6 +142,8 @@ pub use operations_configuration::{
     MIN_ASSET_RETENTION_GRACE_SECONDS, MIN_ASSET_RETENTION_INTERVAL_SECONDS,
     RelayOperationsConfiguration,
 };
+#[doc(hidden)]
+pub use publication_connections::WebSocketDrain;
 pub(crate) use segment_handover::router_with_recovered_segment;
 pub use segment_handover::{
     RelaySegmentDiscussionBackup, RelaySegmentDiscussionBackupIdentity,
@@ -479,7 +483,12 @@ fn routes(host: Host) -> Router {
         )
         .with_state(host)
 }
-async fn upgrade(State(host): State<Host>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
+async fn upgrade(
+    State(host): State<Host>,
+    headers: HeaderMap,
+    drain: Option<Extension<WebSocketDrain>>,
+    ws: WebSocketUpgrade,
+) -> Response {
     if !headers
         .get("origin")
         .and_then(|h| h.to_str().ok())
@@ -490,7 +499,14 @@ async fn upgrade(State(host): State<Host>, headers: HeaderMap, ws: WebSocketUpgr
     let Ok(permits) = host.connections.acquire() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    let connection = match &host.publication_connections {
+    let drain = drain.map(|Extension(drain)| drain);
+    // Native publication owns its listener and has a separate close contract.
+    if host.publication_connections.is_some() && drain.is_some() {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
+    let connections =
+        host.publication_connections.as_ref().or(drain.as_ref().map(WebSocketDrain::connections));
+    let connection = match connections {
         Some(owner) => match owner.enter() {
             Ok(connection) => Some(connection),
             Err(_) => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
@@ -508,7 +524,7 @@ async fn upgrade(State(host): State<Host>, headers: HeaderMap, ws: WebSocketUpgr
             if let Some(actual) = &mut actual_connection {
                 actual.start();
             }
-            let cleanup = connection::run(host, socket, permits).await;
+            let cleanup = connection::run(host, socket, permits, drain).await;
             if cleanup.is_ok()
                 && let Some(actual) = &mut actual_connection
             {

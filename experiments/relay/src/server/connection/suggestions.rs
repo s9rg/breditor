@@ -8,7 +8,6 @@ mod read;
 mod revisions;
 use super::{ConnectionState, Host, Request};
 use crate::{Error, Result, Room};
-use axum::extract::ws::WebSocket;
 use serde_json::{Value, json};
 pub(super) fn handles(request: &Request) -> bool {
     matches!(
@@ -37,7 +36,7 @@ pub(super) async fn send_changed(
     host: &Host,
     principal: &str,
     state: &ConnectionState,
-    socket: &mut WebSocket,
+    socket: &mut super::ConnectedSocket<'_>,
 ) -> bool {
     let principal = principal.to_owned();
     let state = state.clone();
