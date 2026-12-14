@@ -717,17 +717,25 @@ node scripts/check-writable-relay-segment.mjs \
   --measure-portable-cold-start
 ```
 
+For Linux qualification, dispatch **Candidate qualification** with profile
+`portable-relay-recovery`, architecture `x64`, and no shard. The final
+`portable-relay-cold-start` stage runs the same check on the named four-vCPU
+GitHub-hosted reference runner. It uses the release relay fixture and paired
+SDK built by earlier stages. Authenticate the downloaded `result.json` with
+`node scripts/check-candidate-coverage.mjs --require-hosted <result.json>`.
+
 The check launches a fresh native relay process for each of the source and
 clean-installed SDK runs. Both must have exactly 129 WAL files and announce
 listening within 250 ms of the timing wrapper's launch. The meter reads and
 hashes each WAL before launch, so filesystem caches may be warm. A separate
 authenticated reconnect verifies exact native histories and receipts without
-document or comment submissions.
+document or comment submissions. Linux uses GNU time to record peak RSS in
+KiB and converts it to bytes for the report. macOS records peak RSS in bytes.
 
 `target/qualified-portable-cold-start.json` records the reference hardware,
 both raw samples, and the budget result. The command exits unsuccessfully if
-either sample fails. Use `--observe-portable-cold-start` for macOS diagnostics
-on different hardware or with a debug build. That mode writes
+either sample fails. Use `--observe-portable-cold-start` for diagnostics on
+different macOS or Linux hardware or with a debug build. That mode writes
 `target/observed-portable-cold-start.json`.
 
 ## Installed relay presence at 64 live peers

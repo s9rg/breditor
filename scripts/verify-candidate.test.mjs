@@ -3,14 +3,14 @@ import test from "node:test";
 import {execFileSync,spawnSync} from "node:child_process";
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync,existsSync,rmSync,symlinkSync,utimesSync,statSync,truncateSync} from "node:fs";
 import {tmpdir} from "node:os";
-import {dirname,join,sep} from "node:path";
+import {dirname,join,relative,sep} from "node:path";
 import {candidateCheckProfiles,candidateReleasePlan,candidateScriptContractGroups,dedicatedScriptTests,repository} from "./candidate-release/plan.mjs";
 import {candidateShardIds,candidateShardPlan} from "./candidate-release/shards.mjs";
 import {installedEditorArchivePaths} from "./candidate-release/installed-editor-archives.mjs";
 import {retainSealedRestartChoices,sealedRestartChoicesDirectory,sealedRestartChoicesReport,sealedRestartChoicesStage,sealedRestartChoicesTest,sealedRestartChoicesVariable} from "./candidate-release/sealed-restart-choices.mjs";
 import {metadataFixtureStageIds} from "./candidate-release/metadata-fixture-evidence.mjs";
 import {candidateStageReceipts} from "./candidate-release/runtime-stage-policy.mjs";
-import {fileEvidence,sourceEvidence,saveEvidence} from "./candidate-release/evidence.mjs";
+import {fileEvidence,nativeExecutableEvidence,sourceEvidence,saveEvidence} from "./candidate-release/evidence.mjs";
 import {executeCandidateStage} from "./candidate-release/process.mjs";
 import {runCandidateChecks} from "./verify-candidate.mjs";
 import {candidateCoverage} from "./check-candidate-coverage.mjs";
@@ -44,7 +44,15 @@ test("candidate coverage requires one clean source, complete selected stages and
    for(const artifact of check.artifacts){
     const output=join(root,artifact.path);
     mkdirSync(dirname(output),{recursive:true});
-    writeFileSync(output,artifact.path,{mode:artifact.nativeExecutable?0o755:0o644});
+    if(check.id==="portable-relay-cold-start"){
+     const relaySha256=nativeExecutableEvidence(root,relative(root,check.args[1])).sha256;
+     const runtimeSha256=fileEvidence(root,"packages/breditor-collaboration/dist/runtime/breditor_shared_bg.wasm").sha256;
+     const coldStartMemory={walFiles:129,listeningMs:250,exactWalReplay:true,exactHistoriesAndReceipts:true,replayedWithoutSubmissions:true};
+     const mode={runtimeSha256,coldStartMemory};
+     saveEvidence(output,{format:"breditor/writable-relay-segment-qualification",formatVersion:1,source:sourceEvidence(root),relaySha256,
+      coldStartHost:{platform:"linux",arch:"x64",cpu:"AMD EPYC 7763",logicalCpus:4,githubActions:true,runnerEnvironment:"github-hosted"},
+      coldStartBudget:{walFiles:129,maxListeningMs:250,passed:true,failures:[]},reports:{source:mode,installed:mode}});
+    }else writeFileSync(output,artifact.path,{mode:artifact.nativeExecutable?0o755:0o644});
     if(/\/relay_segment_functional(?:\.exe)?$/u.test(artifact.path))truncateSync(output,32*1024*1024+1);
     // Permit coarse filesystem timestamp granularity in this synthetic fixture.
     const now=Date.now()/1000;
@@ -67,17 +75,17 @@ test("candidate coverage requires one clean source, complete selected stages and
   const fixture=run.result.stages.find(stage=>stage.id==="functional-native-fixtures").artifacts.find(artifact=>/\/relay_segment_functional(?:\.exe)?$/u.test(artifact.path));
   assert.equal(fixture.bytes,32*1024*1024+1);
   const report=candidateCoverage(root,[run.manifest,run.manifest]);
-  assert.equal(report.coveredStages,selected.checks.length);
+  // The explicit cold-start stage does not add a full-plan smoke requirement.
+  assert.equal(report.coveredStages,selected.checks.length-1);
   assert.equal(report.complete,false);
   assert.ok(report.missing.includes("default-package-release-matrix"));
   assert.ok(!report.missing.includes("reviewed-v1-readiness"));
 
   const manifest=JSON.parse(readFileSync(run.manifest));
   const original=structuredClone(manifest);
-  assert.throws(()=>candidateCoverage(root,[run.manifest],{requireHosted:true}),/runner-context.tsv/);
-
   manifest.environment={...manifest.environment,platform:"linux",arch:"x64",node:`v${fixtureNodeVersion}`};
   saveEvidence(run.manifest,manifest);
+  assert.throws(()=>candidateCoverage(root,[run.manifest],{requireHosted:true}),/runner-context.tsv/);
   const contextPath=join(dirname(dirname(run.manifest)),"runner-context.tsv");
   const runner={
    format:"1",repository:"s9rg/breditor",workflow:"s9rg/breditor/.github/workflows/candidate-qualification.yml@refs/heads/main",
@@ -90,6 +98,27 @@ test("candidate coverage requires one clean source, complete selected stages and
   const hosted=candidateCoverage(root,[run.manifest],{requireHosted:true}).evidence[0].hosted;
   assert.deepEqual(hosted,{repository:runner.repository,workflow:runner.workflow,event:runner.event,runId:runner.runId,
    runAttempt:runner.runAttempt,contextSha256:fileEvidence(dirname(contextPath),"runner-context.tsv").sha256});
+
+  const coldArtifact=manifest.stages.find(stage=>stage.id==="portable-relay-cold-start").artifacts[0];
+  const coldPath=join(dirname(run.manifest),coldArtifact.retainedPath);
+  const coldReport=JSON.parse(readFileSync(coldPath));
+  for(const [patch,message] of [
+   [{relaySha256:"0".repeat(64)},/Cold-start executable differs/],
+   [{coldStartHost:{...coldReport.coldStartHost,logicalCpus:2}},/requires Apple M1 Pro macOS or a four-vCPU/],
+   [{reports:{...coldReport.reports,installed:{...coldReport.reports.installed,
+    coldStartMemory:{...coldReport.reports.installed.coldStartMemory,listeningMs:250.001}}}},/Cold-start budget failed.*250\.001/],
+   [{reports:{...coldReport.reports,source:{...coldReport.reports.source,runtimeSha256:"0".repeat(64)}}},/source cold-start runtime differs/],
+  ]){
+   saveEvidence(coldPath,{...coldReport,...patch});
+   const {sha256,bytes}=fileEvidence(dirname(run.manifest),coldArtifact.retainedPath);
+   Object.assign(coldArtifact,{sha256,bytes});
+   saveEvidence(run.manifest,manifest);
+   assert.throws(()=>candidateCoverage(root,[run.manifest],{requireHosted:true}),message);
+  }
+  saveEvidence(coldPath,coldReport);
+  const {sha256,bytes}=fileEvidence(dirname(run.manifest),coldArtifact.retainedPath);
+  Object.assign(coldArtifact,{sha256,bytes});
+  saveEvidence(run.manifest,manifest);
 
   for(const [patch,message] of [
    [{revision:"0".repeat(40)},/revision differs/],
@@ -115,7 +144,7 @@ test("candidate coverage requires one clean source, complete selected stages and
   manifest.environment={...pinnedEnvironment,node:"v20.0.0"};
   saveEvidence(run.manifest,manifest);
   assert.throws(()=>candidateCoverage(root,[run.manifest],{requireHosted:true}),/Node version differs from the candidate workflow pin/);
-  assert.equal(candidateCoverage(root,[run.manifest]).coveredStages,selected.checks.length);
+  assert.equal(candidateCoverage(root,[run.manifest]).coveredStages,selected.checks.length-1);
   manifest.environment=pinnedEnvironment;
   const browserPlan=candidateReleasePlan({profile:"default-matrix"});
   const browserReceipt={...manifest,profile:browserPlan.profile};
@@ -194,10 +223,10 @@ test('both profiles require bounded native archive integrity and immutable physi
  const installed=readFileSync(join(repository,'scripts/check-physical-room-catalog-installed.mjs'),'utf8');for(const text of ["'--offline'",'assert.deepEqual(native.source,source','fileEvidence(root,file.path)','verifySearchConsumerRegistry','types-physical-room-catalog.ts','probe-physical-room-catalog.mjs','archive-integrity.test.mjs','strictPublicTypes:true','workspaceLinks:false','assertionsUnchanged:true','sharedWasmSha256','assert.deepEqual(sourceEvidence(root),source)'])assert.ok(installed.includes(text),text);
 });
 
-test("both profiles run real portable relay relocation and legacy handover from the same fixture",()=>{
+test("portable relay recovery keeps the smoke stages and adds a focused cold-start check",()=>{
  const fixture="relay_segment_functional"+(process.platform==="win32"?".exe":"");
  const artifact="target/owned-history-relay-native/release/examples/"+fixture;
- for(const profile of ["functional","full"]){
+ for(const profile of ["functional","full","portable-relay-recovery"]){
   const {checks}=candidateReleasePlan({profile,environment:{BREDITOR_NPM:"npm-fixture"}});
   const locate=id=>{
    const index=checks.findIndex(check=>check.id===id);
@@ -207,10 +236,15 @@ test("both profiles run real portable relay relocation and legacy handover from 
   const build=locate("functional-native-fixtures");
   assert.deepEqual(build.check.args.slice(-2),["--example","relay_segment_functional"]);
   assert.ok(build.check.artifacts.some(entry=>entry.path===artifact));
-  for(const [id,option,report] of [
+  const stages=[
    ["portable-relay-relocation","--participant-portable-seal","qualified-portable-relocation.json"],
    ["portable-relay-legacy-handover","--participant-carried-alternate","qualified-carried-participant-alternate.json"],
-  ]){
+  ];
+  if(profile==="portable-relay-recovery"){
+   stages.push(["portable-relay-cold-start","--measure-portable-cold-start","qualified-portable-cold-start.json"]);
+   assert.equal(locate("portable-relay-cold-start").check.env.BREDITOR_EXPECT_DISCUSSION_TRANSCRIPT,"native");
+  }else assert.ok(!checks.some(check=>check.id==="portable-relay-cold-start"));
+  for(const [id,option,report] of stages){
    const {check,index}=locate(id);
    assert.deepEqual(check.args,["scripts/check-writable-relay-segment.mjs",join(repository,artifact),option]);
    assert.deepEqual(check.artifacts,[{path:"target/"+report,fresh:true,retain:true}]);
@@ -658,7 +692,7 @@ test("isolated release matrices preserve the full plan's commands and report the
   ]],
   ["portable-relay-recovery",[
    "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build",
-   "functional-native-fixtures","portable-relay-relocation","portable-relay-legacy-handover",
+   "functional-native-fixtures","portable-relay-relocation","portable-relay-legacy-handover","portable-relay-cold-start",
   ]],
   ["relay-tenant-staging",["relay-tenant-staging"]],
   ["dependency-inventories",["relay-native-dependency-notices","paired-local-runtime","paired-shared-runtime"]],
@@ -695,7 +729,8 @@ test("isolated release matrices preserve the full plan's commands and report the
   assert.equal(selected.profile,profile);
   assert.equal(selected.v1Ready,false);
   assert.deepEqual(selected.deferred,["full-candidate-qualification"]);
-  assert.deepEqual(selected.checks,ids.map(id=>full.find(check=>check.id===id)));
+  const focusedColdStart=candidateReleasePlan({profile:"portable-relay-recovery"}).checks.at(-1);
+  assert.deepEqual(selected.checks,ids.map(id=>id==="portable-relay-cold-start"?focusedColdStart:full.find(check=>check.id===id)));
  }
  const sharedFixtures=full.find(check=>check.id==="shared-browser-native-fixtures");
  assert.deepEqual(sharedFixtures.args.slice(-4),["--example","relay_contract_driver","--example","compare_engine_exports"]);

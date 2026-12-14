@@ -1,4 +1,4 @@
-/** Observe a disposable native relay on macOS through clean shutdown. */
+/** Observe a disposable native relay through clean shutdown. */
 import assert from 'node:assert/strict';
 import {execFileSync, spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -9,13 +9,18 @@ import {join} from 'node:path';
 import {createInterface} from 'node:readline';
 
 export function coldStartHost() {
-  return {platform: process.platform, arch: process.arch, cpu: cpus()[0]?.model,
-    osRelease: release(), node: process.version};
+  const processors = cpus();
+  return {platform: process.platform, arch: process.arch, cpu: processors[0]?.model,
+    logicalCpus: processors.length, osRelease: release(), node: process.version,
+    githubActions: process.env.GITHUB_ACTIONS === 'true', runnerEnvironment: process.env.RUNNER_ENVIRONMENT};
 }
 
-export function assertColdStartReferenceHost({platform, arch, cpu}) {
-  assert.deepEqual({platform, arch, cpu}, {platform: 'darwin', arch: 'arm64', cpu: 'Apple M1 Pro'},
-    'The V1 cold-start budget requires native macOS on Apple M1 Pro. Use --observe-portable-cold-start for diagnostics on another Mac.');
+export function assertColdStartReferenceHost({platform, arch, cpu, logicalCpus, githubActions, runnerEnvironment}) {
+  const mac = platform === 'darwin' && arch === 'arm64' && cpu === 'Apple M1 Pro';
+  const hostedLinux = platform === 'linux' && arch === 'x64' && logicalCpus === 4 &&
+    githubActions === true && runnerEnvironment === 'github-hosted' && /^(?:AMD EPYC|Intel(?:\(R\))? Xeon)\b/i.test(cpu);
+  assert.ok(mac || hostedLinux,
+    'The V1 cold-start budget requires Apple M1 Pro macOS or a four-vCPU x86-64 GitHub-hosted Linux runner with AMD EPYC or Intel Xeon. Use --observe-portable-cold-start for diagnostics on other hardware.');
 }
 
 export function evaluateColdStartBudget(reports) {
@@ -54,8 +59,20 @@ function walInventory(parent) {
   return rows;
 }
 
-function directChildren(parent) {
-  return execFileSync('/bin/ps', ['-ax', '-o', 'pid=,ppid=,pgid=,rss='], {encoding: 'utf8', timeout: 5000})
+const linuxRssField = 'breditor-maximum-resident-kib';
+
+export function coldStartMaximumResidentBytes(platform, stderr) {
+  const linux = platform === 'linux';
+  assert.ok(linux || platform === 'darwin', 'Native cold-start metrics require macOS or Linux');
+  const pattern = linux ? new RegExp(`^${linuxRssField}=(\\d+)$`, 'gm') : /^\s*(\d+) +maximum resident set size$/gm;
+  const rows = [...stderr.matchAll(pattern)];
+  const bytes = rows.length === 1 ? Number(rows[0][1]) * (linux ? 1024 : 1) : NaN;
+  assert.ok(Number.isSafeInteger(bytes) && bytes > 0, `Missing or invalid native peak RSS: ${stderr}`);
+  return bytes;
+}
+
+function directChildren(parent, linux) {
+  return execFileSync('/bin/ps', [linux ? '-e' : '-ax', '-o', 'pid=,ppid=,pgid=,rss='], {encoding: 'utf8', timeout: 5000})
     .trim().split('\n').map(row => row.trim().split(/\s+/).map(Number))
     .filter(([, parentPid]) => parentPid === parent);
 }
@@ -70,11 +87,14 @@ async function waitForClose(closed) {
 }
 
 export async function measureSegmentColdStart(executable, parent) {
-  assert.equal(process.platform, 'darwin', 'The optional memory meter requires macOS /usr/bin/time -l');
+  const linux = process.platform === 'linux';
+  assert.ok(linux || process.platform === 'darwin', 'Native cold-start metrics require macOS or Linux');
+  const timeArgs = linux ? [`--format=${linuxRssField}=%M`, '--'] : ['-l'];
   const inventory = walInventory(parent);
+  const args = [...timeArgs, executable, parent, 'final', '127.0.0.1:0'];
+  const options = {stdio: ['pipe', 'pipe', 'pipe'], detached: true, env: {...process.env, LC_ALL: 'C'}};
   const started = performance.now();
-  const wrapper = spawn('/usr/bin/time', ['-l', executable, parent, 'final', '127.0.0.1:0'],
-    {stdio: ['pipe', 'pipe', 'pipe'], detached: true});
+  const wrapper = spawn('/usr/bin/time', args, options);
   const closed = new Promise(resolve => wrapper.once('close', (code, signal) => resolve({code, signal})));
   const lines = createInterface({input: wrapper.stdout});
   const deadline = AbortSignal.timeout(30_000);
@@ -92,7 +112,7 @@ export async function measureSegmentColdStart(executable, parent) {
     assert.match(listening.address, /^127\.0\.0\.1:\d+$/);
     const listeningMs = performance.now() - started;
     // `time` has exactly one direct child. Measure and stop only that native process.
-    const native = directChildren(wrapper.pid);
+    const native = directChildren(wrapper.pid, linux);
     assert.equal(native.length, 1);
     const [[pid, , group, residentKiB]] = native;
     assert.equal(group, wrapper.pid);
@@ -104,8 +124,7 @@ export async function measureSegmentColdStart(executable, parent) {
     await waitForClose(closed);
     assert.deepEqual({code, signal}, {code: 0, signal: null}, stderr);
     cleanExit = true;
-    const maximumResidentBytes = Number(stderr.match(/^\s*(\d+) +maximum resident set size$/m)?.[1]);
-    assert.ok(Number.isSafeInteger(maximumResidentBytes) && maximumResidentBytes > 0, stderr);
+    const maximumResidentBytes = coldStartMaximumResidentBytes(process.platform, stderr);
     assert.deepEqual(walInventory(parent), inventory, 'A measured replay must leave every retained WAL byte unchanged');
     return {walFiles: inventory.length, walBytes: inventory.reduce((sum, file) => sum + file.bytes, 0),
       walInventorySha256: createHash('sha256').update(JSON.stringify(inventory)).digest('hex'),
