@@ -20,6 +20,7 @@ mod text_projection;
 pub use document_paste::RichDocumentClipboardPlan;
 pub use error::RichClipboardError;
 pub use namespace::RichClipboardNamespace;
+pub(crate) use notes::PendingCarriedNotes;
 pub use notes::RichClipboardNotes;
 pub use rekey::{RichClipboardIdAllocator, RichClipboardIdentityKind};
 pub use text_projection::RichClipboardTextProjection;
@@ -46,6 +47,7 @@ pub enum RichClipboardKind {
 pub struct RichClipboardFragment {
     kind: RichClipboardKind,
     document: RichDocument,
+    carried_heading_births: Option<std::sync::Weak<rekey::CarriedHeadingBirths>>,
 }
 
 impl RichClipboardFragment {
@@ -129,6 +131,6 @@ impl RichClipboardFragment {
                 return Err(RichClipboardError::Kind);
             }
         }
-        Ok(Self { kind, document })
+        Ok(Self { kind, document, carried_heading_births: None })
     }
 }

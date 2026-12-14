@@ -169,7 +169,7 @@ pub struct RichLocalSession {
     typing_history: Option<typing_history::TypingHistory>,
     // Notes the paste in progress carried (V6 clipboard); dispatch adds them in the same
     // history unit. Never document, history or checkpoint data.
-    carried_notes: Option<Vec<crate::document::NodeRef>>,
+    carried_notes: Option<super::clipboard::PendingCarriedNotes>,
     // Process-local monotonic history event counters; never persisted or compared.
     probe: history_probe::RichHistoryProbe,
 }

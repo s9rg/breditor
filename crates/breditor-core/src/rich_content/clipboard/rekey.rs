@@ -11,7 +11,10 @@ use crate::{
     state::EditorContext,
 };
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::{Mutex, Weak},
+};
 
 /// Identity domain requested during a clipboard paste; assets themselves are not copied IDs.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -52,6 +55,49 @@ pub trait RichClipboardIdAllocator {
     fn merge_stamp(&mut self) -> Result<CausalStamp, RichClipboardError>;
 }
 
+pub(super) type HeadingBirths = BTreeMap<BlockId, BlockId>;
+
+/// Scoped to one local paste. The existing paste planner borrows its clipboard independently
+/// from the dispatch that joins the carried notes.
+#[derive(Debug)]
+pub(super) struct CarriedHeadingBirths {
+    reserved_blocks: BTreeSet<String>,
+    body: Mutex<BTreeMap<BlockId, BTreeSet<BlockId>>>,
+}
+
+impl CarriedHeadingBirths {
+    pub(super) fn new(reserved_blocks: BTreeSet<String>) -> Self {
+        Self { reserved_blocks, body: Mutex::default() }
+    }
+
+    fn record_body(&self, births: HeadingBirths) -> Result<(), RichClipboardError> {
+        let mut body = self.body.lock().map_err(|_| RichClipboardError::Invariant)?;
+        for (source, fresh) in births {
+            body.entry(source).or_default().insert(fresh);
+        }
+        Ok(())
+    }
+
+    pub(super) fn landed_in(
+        &self,
+        document: &crate::rich_content::RichDocument,
+    ) -> Result<HeadingBirths, RichClipboardError> {
+        let body = self.body.lock().map_err(|_| RichClipboardError::Invariant)?;
+        body.iter()
+            .map(|(source, births)| {
+                // A caller can prepare several action candidates. The pasted body identifies
+                // the allocation used by the real action. An omitted heading keeps a fresh dangling ID.
+                let mut present = births.iter().filter(|id| document.block_path(id).is_some());
+                let fresh = present.next().or_else(|| births.first());
+                if present.next().is_some() {
+                    return Err(RichClipboardError::Invariant);
+                }
+                Ok((source.clone(), fresh.ok_or(RichClipboardError::Invariant)?.clone()))
+            })
+            .collect()
+    }
+}
+
 struct Scope {
     rows: BTreeMap<RowId, RowId>,
     columns: BTreeMap<ColumnId, ColumnId>,
@@ -63,7 +109,7 @@ struct Rekeyer<'a> {
     used: BTreeMap<RichClipboardIdentityKind, BTreeSet<String>>,
     /// V6 template slot names the target and the slots pasted so far hold.
     slot_names: BTreeSet<String>,
-    heading_births: Option<BTreeMap<BlockId, BlockId>>,
+    heading_births: Option<HeadingBirths>,
 }
 
 /// Every admitted template slot name in `node`'s subtree.
@@ -95,6 +141,13 @@ pub(super) fn prepare_avoiding(
     RichClipboardFragment::try_admit(context, fragment.kind, fragment.document.document().clone())?;
     let mut source = BTreeMap::new();
     inventory(fragment.document.document().root(), &mut source)?;
+    let carried = fragment.carried_heading_births.as_ref().and_then(Weak::upgrade);
+    if let Some(carried) = &carried {
+        source
+            .entry(RichClipboardIdentityKind::Block)
+            .or_default()
+            .extend(carried.reserved_blocks.iter().cloned());
+    }
     let mut names = BTreeSet::new();
     if let Some(target) = target {
         inventory(target.document().root(), &mut source)?;
@@ -110,14 +163,14 @@ pub(super) fn prepare_avoiding(
     };
     let root =
         fragment.document.document().root().as_element().ok_or(RichClipboardError::Invariant)?;
-    let mut nodes = rekeyer.nodes(root.children().iter(), None)?;
-    if let Some(births) = rekeyer.heading_births.filter(|births| !births.is_empty()) {
-        nodes = nodes
-            .iter()
-            .map(|node| retarget_heading_references(node, &births))
-            .collect::<Result<_, _>>()?;
+    let nodes = rekeyer.nodes(root.children().iter(), None)?;
+    let births = rekeyer.heading_births.unwrap_or_default();
+    let nodes = retarget_heading_references(nodes, &births)?;
+    let fresh = RichClipboardFragment::from_nodes(context, fragment.kind, nodes)?;
+    if let Some(carried) = carried {
+        carried.record_body(births)?;
     }
-    RichClipboardFragment::from_nodes(context, fragment.kind, nodes)
+    Ok(fresh)
 }
 
 /// Fresh identities for nodes moving into `target` outside the fragment flow (V6 carried
@@ -127,7 +180,8 @@ pub(super) fn rekey_nodes(
     target: &crate::rich_content::RichDocument,
     nodes: &[NodeRef],
     allocator: &mut dyn RichClipboardIdAllocator,
-) -> Result<Vec<NodeRef>, RichClipboardError> {
+    track_headings: bool,
+) -> Result<(Vec<NodeRef>, HeadingBirths), RichClipboardError> {
     let mut source = BTreeMap::new();
     inventory(fragment.document.document().root(), &mut source)?;
     inventory(target.document().root(), &mut source)?;
@@ -139,14 +193,25 @@ pub(super) fn rekey_nodes(
         source,
         used: BTreeMap::new(),
         slot_names: names,
-        heading_births: None,
+        heading_births: track_headings.then(HeadingBirths::new),
     };
-    rekeyer.nodes(nodes.iter(), None)
+    let nodes = rekeyer.nodes(nodes.iter(), None)?;
+    Ok((nodes, rekeyer.heading_births.unwrap_or_default()))
 }
 
-fn retarget_heading_references(
+pub(super) fn retarget_heading_references(
+    nodes: Vec<NodeRef>,
+    births: &HeadingBirths,
+) -> Result<Vec<NodeRef>, RichClipboardError> {
+    if births.is_empty() {
+        return Ok(nodes);
+    }
+    nodes.iter().map(|node| retarget_heading_reference(node, births)).collect()
+}
+
+fn retarget_heading_reference(
     node: &NodeRef,
-    births: &BTreeMap<BlockId, BlockId>,
+    births: &HeadingBirths,
 ) -> Result<NodeRef, RichClipboardError> {
     if let Some(run) = node.as_text() {
         let reference = run.formats().iter().find_map(cross_references::read);
@@ -163,7 +228,7 @@ fn retarget_heading_references(
         let children = element
             .children()
             .iter()
-            .map(|child| retarget_heading_references(child, births))
+            .map(|child| retarget_heading_reference(child, births))
             .collect::<Result<Vec<_>, _>>()?;
         return element
             .try_with_children(children)

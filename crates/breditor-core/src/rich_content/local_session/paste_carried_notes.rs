@@ -20,10 +20,14 @@ impl RichLocalSession {
         merge_stamp: Option<CausalStamp>,
         paste: impl FnOnce(&mut Self, &RichClipboardFragment) -> T,
     ) -> Result<T, RichClipboardError> {
-        let split = clipboard.split_notes(&self.context, &self.state.document, merge_stamp)?;
-        self.carried_notes =
-            (self.restricted.is_none() && !split.notes.is_empty()).then_some(split.notes);
-        let result = paste(self, &split.content);
+        let (content, notes) = clipboard.split_notes_for_local_paste(
+            &self.context,
+            &self.state.document,
+            merge_stamp,
+            self.restricted.is_none(),
+        )?;
+        self.carried_notes = notes;
+        let result = paste(self, &content);
         self.carried_notes = None;
         Ok(result)
     }
