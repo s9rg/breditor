@@ -6,17 +6,20 @@ import {test} from "node:test";
 import {installedNetworkSpecs} from "../experiments/shared-browser/installed-network-specs.mjs";
 import {validateApplicationNetworkReport,verifyApplicationNetworkStage} from "./candidate-release/application-network-report.mjs";
 import {fileEvidence} from "./candidate-release/evidence.mjs";
+import {sharedBrowserWebKitGroups} from "./shared-browser-runs.mjs";
 
 const pilotTitles=[
  "the first-party pilot opens independent participants and verifies an offline checkpoint after reload",
  "the pilot supports keyboard sign-in and checkpoint recovery at a narrow viewport",
 ];
-const projectNames=["chromium","firefox","webkit-1"];
+const webkitGroups=sharedBrowserWebKitGroups(installedNetworkSpecs);
 
 function testReport(){
  const suites=installedNetworkSpecs.map(file=>{
   const titles=file==="network-demo.spec.mjs"?pilotTitles:["first source case","second source case"];
   const registered=file==="standard-toolbar.spec.mjs"?"../rich-browser/standard-toolbar-checks.mjs":file;
+  const webkit=webkitGroups.find(group=>group.testMatch.includes(`**/${file}`));
+  const projectNames=["chromium","firefox",webkit.name];
   return {file,specs:projectNames.flatMap(project=>titles.map((title,index)=>({
    id:`${file}-${project}-${index}`,file:registered,line:index+1,column:1,title,
    tests:[{projectName:project,projectId:project,status:"expected",expectedStatus:"passed",results:[{status:"passed"}]}],

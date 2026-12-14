@@ -115,8 +115,8 @@ Only Chromium prints page-margin boxes today; Firefox and WebKit (Safari) print
 the document without them (see [printed output tolerances](#printed-output-tolerances)).
 
 The stylesheet contains `@page{size:<size> <orientation>;margin:<n>mm}` and,
-under `@media print`, rules scoped to `[data-breditor-rich]` (the live editor
-root and the static wrapper):
+under `@media print`, rules for local and shared editor roots
+(`[data-breditor-rich]` and `[data-breditor-shared]`) and the static wrapper:
 
 | Content | Rule |
 | --- | --- |
@@ -127,7 +127,7 @@ root and the static wrapper):
 | Paragraphs, list items, summaries | `orphans:2; widows:2` |
 | Images | `max-width:100%; height:auto` |
 | Code blocks | wrap (`pre-wrap`, `overflow-wrap:anywhere`) instead of clipping |
-| Editor chrome | toolbar, status line, selection buttons and drag handles hidden; surface border/padding, selection outlines removed |
+| Editor chrome | toolbar, status line, selection buttons, drag handles, paged view controls and insertion caret hidden; surface border/padding and selection outlines removed; preview zoom resets to 100% |
 
 ### Header row repetition
 
@@ -228,8 +228,6 @@ and the engine.
   without them; use the browser's own print header/footer there.
 - **WebKit does not repeat table header rows** on later printed pages; Chromium
   and Firefox do.
-- **Header rows repeat only in static print output**, not when printing the live
-  editor (see above).
 - **Collapsed sections print collapsed** (native `<details>` rendering); expand
   them before printing to include their bodies.
 - The document stores manual breaks at the root. Running headers and page
@@ -276,6 +274,13 @@ and the engine.
 - Playwright `experiments/rich-browser/page-break-v4.spec.mjs` in Chromium,
   Firefox and WebKit, including `page.emulateMedia({media:"print"})` checks of
   computed break styles for the live editor and the static print export.
+- `experiments/shared-browser/v6-print.spec.mjs` checks a live shared V6 editor
+  in Chromium, Firefox and WebKit. Print media hides the toolbar, status,
+  page-break label, insertion caret and page navigation controls, including
+  controls mounted outside the editor. The preview's 125% zoom resets to 100%
+  in print and returns on screen. The native selection and writer checkpoint
+  survive the media changes. The Chromium PDF check reads two A4 pages with
+  the forced break, a running header and the `1 / 2` and `2 / 2` counters.
 - On macOS, run `node scripts/check-interchange-package.mjs` after preparing
   the SDK builds, then `node scripts/check-measured-print-output.mjs` (it needs
   Firefox.app and the Xcode command line tools). It renders a native V4 document
