@@ -88,3 +88,58 @@ fn the_bootstrap_opt_in_is_strictly_local_v6() {
             .is_none()
     );
 }
+
+#[test]
+fn flow_paste_retargets_reference_to_its_own_fresh_heading() -> Result {
+    let profile = profile(true)?;
+    let mut target: Value = serde_json::from_str(&document(&profile, None)?)?;
+    let heading = json!({"kind":"element","type":"breditor/heading","entityId":null,
+        "properties":{"breditor/block-id":"source-heading","breditor/level":1},
+        "children":[{"kind":"text","text":"Heading","formats":[]}]});
+    target["root"]["children"].as_array_mut().ok_or("children")?.push(heading.clone());
+    let mut owner =
+        profile.create_editor(&target.to_string(), "20").take_editor().ok_or("owner")?;
+    let root = json!({"kind":"element","type":"breditor/document","entityId":null,"properties":{"breditor/document-id":"breditor-clipboard"},"children":[
+        {"kind":"element","type":"breditor/paragraph","entityId":null,"properties":{"breditor/block-id":"source-paragraph"},
+         "children":[{"kind":"text","text":"Heading","formats":[{"type":"breditor/cross-reference","properties":{
+         "breditor/xref-cached":"Heading","breditor/xref-display":1,"breditor/xref-target":"heading:source-heading"}}]}]}, heading]});
+    let transfer: Value = serde_json::from_str(
+        &owner.admit_clipboard_root("flow", &root.to_string()).take_value().ok_or("admit")?,
+    )?;
+    let paste = |prefix: &str, counter: &str| {
+        json!({"kind":"pasteFlowClipboard","data":{
+        "clipboardJson":transfer["structuredJson"],"position":{"parent":{"kind":"document"},"before":null},
+        "allocation":{"prefix":prefix,"replica":"1","counter":counter,"lamport":counter}}})
+    };
+    let before = owner.observe().document_json().take_value().ok_or("before")?;
+    for (prefix, counter) in [("fresh-one", "1"), ("fresh-two", "2")] {
+        assert_eq!(
+            owner.execute(&owner.observe(), &paste(prefix, counter).to_string()).status(),
+            "content"
+        );
+    }
+    let after = owner.observe().document_json().take_value().ok_or("after")?;
+    let value: Value = serde_json::from_str(&after)?;
+    let children = value["root"]["children"].as_array().ok_or("children")?;
+    assert_eq!(children.len(), 6);
+    for pair in children[2..].as_chunks::<2>().0 {
+        let fresh = pair[1]["properties"]["breditor/block-id"].as_str().ok_or("fresh heading")?;
+        assert_ne!(fresh, "source-heading");
+        assert_eq!(
+            pair[0]["children"][0]["formats"][0]["properties"]["breditor/xref-target"],
+            format!("heading:{fresh}")
+        );
+    }
+    let saved = owner.checkpoint_json().take_value().ok_or("checkpoint")?;
+    let mut restored = profile.restore_editor(&saved).take_editor().ok_or("restore")?;
+    assert_eq!(restored.checkpoint_json().take_value().as_deref(), Some(saved.as_str()));
+    for _ in 0..2 {
+        assert_eq!(restored.execute(&restored.observe(), r#"{"kind":"undo"}"#).status(), "undo");
+    }
+    assert_eq!(restored.observe().document_json().take_value().as_deref(), Some(before.as_str()));
+    for _ in 0..2 {
+        assert_eq!(restored.execute(&restored.observe(), r#"{"kind":"redo"}"#).status(), "redo");
+    }
+    assert_eq!(restored.observe().document_json().take_value().as_deref(), Some(after.as_str()));
+    Ok(())
+}

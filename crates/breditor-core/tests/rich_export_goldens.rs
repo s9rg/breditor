@@ -35,7 +35,7 @@ fn schema(profile: &str) -> Result<CompiledSchema> {
         }
         "v3" => (3, vec![standard_inline_extension_v1()]),
         "v5" => (5, vec![standard_inline_extension_v1()]),
-        "v6" => (6, vec![standard_inline_extension_v1()]),
+        "v6" | "v6-xref" => (6, vec![standard_inline_extension_v1()]),
         other => return Err(format!("unknown profile {other}").into()),
     };
     let id = SchemaId::new(
@@ -45,6 +45,12 @@ fn schema(profile: &str) -> Result<CompiledSchema> {
     let extensions = ExtensionSet::try_new(extensions, ExtensionLimits::default())?;
     Ok(match version {
         5 => CompiledSchema::try_compile_rich_content_profile_v5(id, &extensions)?,
+        6 if profile == "v6-xref" => {
+            CompiledSchema::try_compile_rich_content_profile_v6_with_heading_cross_references(
+                id,
+                &extensions,
+            )?
+        }
         6 => CompiledSchema::try_compile_rich_content_profile_v6(id, &extensions)?,
         4 => CompiledSchema::try_compile_rich_content_profile_v4(id, &extensions)?,
         _ => CompiledSchema::try_compile_rich_content_profile_v3(id, &extensions)?,
@@ -84,7 +90,7 @@ fn native_exporters_match_the_typescript_goldens_byte_for_byte() -> Result {
     );
     let cases = goldens["cases"].as_array().ok_or("cases")?;
     assert!(cases.len() > 500, "the golden corpus lost cases");
-    let schemas: Vec<(&str, CompiledSchema)> = ["v4", "v4-notes", "v3", "v5", "v6"]
+    let schemas: Vec<(&str, CompiledSchema)> = ["v4", "v4-notes", "v3", "v5", "v6", "v6-xref"]
         .into_iter()
         .map(|p| Ok((p, schema(p)?)))
         .collect::<Result<_>>()?;

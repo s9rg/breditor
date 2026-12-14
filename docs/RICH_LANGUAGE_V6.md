@@ -86,7 +86,7 @@ commands and report its interchange values as losses, as they do today.
 | 17 | General HTML Support | html-source-and-email / general HTML support | implemented (local, shared, interchange, static rendering) |
 | 18 | Rich footnotes and endnotes | document-utilities / rich notes, endnotes | |
 | 19 | Merge fields and template slots | document-utilities / templates, merge fields, slots | |
-| 20 | Cross-references | document-utilities / cross-reference fields | local opt-in heading text and ordinal |
+| 20 | Cross-references | document-utilities / cross-reference fields | local opt-in heading text and ordinal, HTML round-trip |
 | 21 | Whiteboards | widgets-and-embeds / `whiteboards` | 21A: value law, admission, export, static and read-only live rendering; 21B: commands, editing view, shared |
 
 ### 1. List markers
@@ -1574,8 +1574,20 @@ moves or its text changes. The editor highlights a stale cached value and shows
 stale or missing fields from the current mounted document. **Update cross-references**
 refreshes all live stale caches in one Undo step and retains missing fields' caches.
 
+HTML export links to a heading in the exported flow using its heading anchor and
+writes `data-xref` with the heading identity and `data-xref-display` with the
+mode. Export resolves current text and numbers in the emitted flow without
+changing the saved document. References with an absent target export their
+cached text and report `removed-content` for the lost reference in the existing
+interchange result. The precise `cross-reference-dangling` code in the design
+would require a separately versioned result. Opt-in HTML import admits a
+field only when the anchor matches one unique marked heading that survives
+conversion. Pasting the converted flow gives each heading a fresh identity and
+retargets its references in the same Undo step. Ambiguous or omitted targets keep
+their text. The stock V6 profile continues to use ordinary HTML link conversion.
+
 Shared authoring, bookmark/note/caption targets, page and relative displays, and
-cross-reference interchange remain open.
+other cross-reference interchange remain open.
 
 ### 21. Whiteboards
 

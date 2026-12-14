@@ -4,9 +4,10 @@ import {checkImageReferencePolicy,importedImageReference} from "./image_referenc
 import {asciiLowercase,attribute,htmlTree,isElement,plainText,type HtmlElement,type HtmlNode} from "./html_tree.js";
 import {smartChipAttribute,smartChipOf} from "./smart_chips.js";
 import {declarations,initialStyle,styleFor,tableStructure,type StyleState} from "./html_style.js";
-import {append,element,nodeText,rootJson,text as textNode,type Element,type Literal,type Node,type Text} from "./wire.js";
+import {append,element,nodeText,property,rootJson,text as textNode,type Element,type Literal,type Node,type Text} from "./wire.js";
 import type {ImportedAsset,InterchangeOptions,MediaSource} from "./types.js";
 import {customBlockAdmitted} from "./custom_block.js";
+import {crossReferenceFormat,displayAttribute,headingMarker,ImportedHeadingReferences,nativeHeadingReference,targetAttribute,validHeadingAnchor,validHeadingId} from "./heading_cross_references.js";
 import {fieldFromSpan,mergeFieldFormat,slotFromDiv,slotProperties} from "./templates.js";
 import {readWhiteboard} from "./whiteboard.js";
 import {embedAlignments,embedFieldsAdmitted,embedIframeUrlAdmitted,embedStyleTokenAdmitted,recognizeEmbedProviderUrl,serializeEmbedHtml,type EmbedFields,type EmbedHtmlAdapter} from "./embed.js";
@@ -30,6 +31,8 @@ import {originalTagName} from "./html_element_policy.js";
 import {unwrapEmailPresentation} from "./html_email_import.js";
 import {bulletMarker,bulletMarkerKeyword,bulletMarkers} from "./bullet_markers.js";
 import {classTokens,githubLinkMetadata,notionClipboardSource,notionLeaf,notionTodoBlock,notionTodoParts,taskMarker,unstrikeChecked,type NotionTodoParts} from "./task_items.js";
+const crossReferenceAttributes=new Set([targetAttribute,displayAttribute]);
+const incompatibleCrossReferenceMarks=new Set([mentionFormat,inlineMathFormat,mergeFieldFormat,crossReferenceFormat]);
 /** Attributes consumed by a recognized V6 merge field span and template slot `div`. */
 const fieldAttributes:ReadonlySet<string>=new Set(["data-merge-field","data-default"]);
 const slotAttributes:ReadonlySet<string>=new Set(["data-template-slot","data-label","data-required"]);
@@ -84,6 +87,7 @@ const htmlNodeAdapter:EmbedHtmlAdapter<HtmlNode>={
 };
 /** Target-owner capabilities read once by the adapter; they select conversion, never admission. */
 export interface ImportCapabilities {readonly listNumbering:boolean;
+  readonly crossReferences?:boolean;
   /** Rich V6 list markers: `decimal-leading-zero`, a stored bullet marker and explicit item ordinals. */
   readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 whiteboards (`supportsWhiteboards`). */readonly whiteboards?:boolean;/** Rich V6 reference images (`supportsImageReferences`). */readonly imageReferences?:boolean;/** Rich V6 image layout (`supportsImageLayout`). */readonly imageLayout?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;/** Rich V6 custom blocks (`supportsCustomBlocks`). */readonly customBlocks?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 General HTML: the owner's current host allowlist (`generalHtmlPolicy`), read once per import; absent or `null` imports no General HTML. */readonly generalHtml?:()=>GeneralHtmlImportPolicy|null;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`). */readonly inlineBookmarks?:boolean;/** Rich V6 slice 19 merge fields and template slots (`supportsTemplates`). */readonly templates?:boolean;/** Rich V6 table and cell presentation (`supportsTablePresentation`). */readonly tablePresentation?:boolean;/** Rich V6 slice 18 footnotes and endnotes (`supportsNotes`): notes import with rich bodies instead of the plain-text footnote extension. */readonly notes?:boolean;/** Rich V6 layout and nested tables (`supportsLayoutTables`). */readonly layoutTables?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
 /** Rich V4 native text-language format (Rust `text_language.rs`). */
@@ -171,6 +175,27 @@ export class HtmlConversion {
   #listStyleConsumed=new WeakSet<HtmlElement>();
   /** V4: `<a name|id>` anchors already adopted or reported, and every adopted bookmark name. */
   #anchors=new WeakSet<HtmlElement>();#bookmarkNames=new Set<string>();
+  #references:ImportedHeadingReferences|undefined;
+
+  collectReferenceAnchors(nodes:readonly HtmlNode[]):void {
+    if(!this.capabilities.crossReferences)return;
+    this.#references=new ImportedHeadingReferences();
+    const stack=[...nodes];
+    while(stack.length){
+      const node=stack.pop()!;
+      if(!isElement(node))continue;
+      const id=attribute(node,"id");
+      if(id!==undefined)this.#references.noteHtmlId(id);
+      for(const child of node.childNodes)stack.push(child);
+    }
+  }
+  #recordReferenceHeading(source:HtmlElement,heading:Element|undefined):void {
+    if(!this.#references||heading?.type!=="breditor/heading")return;
+    const sourceId=attribute(source,headingMarker),anchor=attribute(source,"id"),block=property(heading,"block-id");
+    if(validHeadingId(sourceId)&&validHeadingAnchor(sourceId,anchor)&&validHeadingId(block))this.#references.bind(sourceId,anchor,block);
+  }
+  resolveHeadingReferences(body:Element[]):void{this.#references?.resolve(body,this.b);}
+
   /** Opt-in footnotes: note text by target id (`undefined` outside the policy), the dropped notes
    * containers and the ids a marker referenced. */
   #notes=new Map<string,string|undefined>();#noteContainers=new WeakSet<HtmlElement>();#usedNotes=new Set<string>();
@@ -532,6 +557,7 @@ export class HtmlConversion {
   }
   #knownAttribute(node:HtmlElement,name:string,value:string,interpreted?:ReadonlySet<string>):boolean {
     if(knownAttributes.has(name)||interpreted?.has(name))return true;
+    if(this.#references&&name===headingMarker&&/^h[1-6]$/u.test(node.tagName)&&validHeadingId(value))return true;
     // Interpreted (and reported as `table-cell-style` unless kept) by `styleFor`.
     if((name==="valign"||name==="bgcolor")&&tableStructure.has(node.tagName))return true;
     // Legacy `<font color face size>` (LibreOffice's HTML writer, Gmail and other mail clients): read by `declarations`.
@@ -569,7 +595,8 @@ export class HtmlConversion {
    */
   #anchorCandidates(node:HtmlElement):string[] {
     if(!this.capabilities.bookmarks)return [];
-    const found:string[]=[],own=attribute(node,"id");if(own!==undefined)found.push(own);
+    const found:string[]=[],own=attribute(node,"id"),referenceId=this.#references&&/^h[1-6]$/u.test(node.tagName)?attribute(node,headingMarker):undefined;
+    if(own!==undefined&&!(validHeadingId(referenceId)&&validHeadingAnchor(referenceId,own)&&!own.startsWith(bookmarkIdPrefix)))found.push(own);
     const walk=(items:readonly HtmlNode[])=>{for(const item of items){if(!isElement(item))continue;
       if(item.tagName==="a"){const value=attribute(item,"name")??attribute(item,"id");if(value!==undefined){found.push(value);this.#anchors.add(item);}}
       walk(item.childNodes);}};
@@ -670,6 +697,30 @@ export class HtmlConversion {
           this.#bookmarkNames.add(name);
           const next=this.style(node,parent,inlineBookmarkAttributes);next.formats.set(bookmarkAnchorFormat,bookmarkAnchorLiteral(name));walk(node.childNodes,next);continue;
          }
+        }
+        if(this.#references&&node.tagName==="a"&&attribute(node,targetAttribute)!==undefined){
+          const next=this.style(node,parent,crossReferenceAttributes);
+          next.formats.delete("breditor-inline/link");
+          const pieces=this.inline(node.childNodes,next),cached=pieces.map(nodeText).join("");
+          const reference=nativeHeadingReference(attribute(node,targetAttribute),attribute(node,displayAttribute),cached);
+          const href=attribute(node,"href"),anchor=href?.startsWith("#")?href.slice(1):undefined;
+          const literal=reference&&validHeadingAnchor(reference.block,anchor)&&!cached.startsWith(" ")&&!cached.endsWith(" ")
+            &&pieces.every(piece=>piece.kind==="text"&&!piece.formats.some(format=>incompatibleCrossReferenceMarks.has(format.type)))
+            ?this.#references.pending(reference,anchor):undefined;
+          if(!literal)this.b.loss("unsupported-attribute");
+          for(const piece of pieces){
+            if(piece.kind!=="text"){output.push(piece);continue;}
+            if(literal)piece.formats=[...piece.formats,literal].sort((a,c)=>a.type<c.type?-1:a.type>c.type?1:0);
+            // The child pieces already consumed the conversion node budget.
+            const previous=output.at(-1),start=output.length,offset=previous?.kind==="text"?previous.text.length:0;
+            if(previous?.kind==="text"&&JSON.stringify(previous.formats)===JSON.stringify(piece.formats))previous.text+=piece.text;
+            else output.push(piece);
+            if(this.#leadingReferences.has(output))this.#anchorLeadingReferences(output,output.at(-1)===previous?start-1:start,output.at(-1)===previous?offset:0);
+            if(this.capabilities.htmlComments)this.#anchorLeadingComments(output);
+            const last=output.at(-1);
+            if(last?.kind==="text"){if(this.#preservedEnd.has(piece))this.#preservedEnd.add(last);else this.#preservedEnd.delete(last);}
+          }
+          continue;
         }
         // V4: the exact exported mention span becomes a mention over its `@label` text.
         const mention=this.capabilities.mentions?mentionFromSpan(node.tagName,name=>attribute(node,name),plainText(node),this.capabilities.mentionKinds===true):undefined;
@@ -860,7 +911,7 @@ export class HtmlConversion {
       // A paragraph holding author-CSS blocks (`<span style="display:block">`) lays out as those blocks.
       else if(tag==="p"&&this.#containsBlock(node)){const anchors=this.#anchorCandidates(node),start=output.length;output.push(...this.flow(node.childNodes,next,insideTable));this.#adoptAnchors(anchors,output,start);}
       else if(tag==="p"||/^h[1-6]$/.test(tag)){const anchors=this.#anchorCandidates(node),start=output.length;output.push(...this.prose(node.childNodes,next,tag==="p"?undefined:Number(tag[1])));this.#adoptAnchors(anchors,output,start);
-        if(output.length===start+1)this.#storeGeneralAttributes(node,output[start]);
+        if(output.length===start+1){this.#storeGeneralAttributes(node,output[start]);this.#recordReferenceHeading(node,output[start]);}
         // V6: a marked level-1 heading is a document-title candidate (see `documentTitleRoot`).
         if(tag==="h1"&&attribute(node,"data-breditor-document-title")!==undefined&&output.length===start+1)this.#titleCandidates.add(output[start]!);}
       else if(tag==="ul"||tag==="ol"){
@@ -1451,9 +1502,11 @@ export function importHtmlTree(sourceNodes:HtmlNode[],b:Budget,options:Interchan
   const converter=new HtmlConversion(b,options,new Stylesheets(sourceNodes,b),capabilities,trailingInterchangeNewline(sourceNodes));
   converter.notionClipboard=notionClipboardSource(sourceNodes);
   converter.collectFootnotes(sourceNodes);
+  converter.collectReferenceAnchors(sourceNodes);
   const body=converter.documentTitleRoot(converter.pageBreakRoot(converter.flow(sourceNodes)));
   // Rich V6 notes: the referenced bodies close the root in one container.
   const notes=converter.richNotesContainer();if(notes)body.push(notes);converter.reportUnreferencedFootnotes();converter.reportUnstoredGeneralHtml();
+  converter.resolveHeadingReferences(body);
   const containsBlock=(n:HtmlNode):boolean=>isElement(n)&&(converter.blockLevel(n)||n.childNodes.some(containsBlock));
   const inline=!sourceNodes.some(containsBlock)&&body.length===1&&body[0]!.type==="breditor/paragraph"&&Object.keys(body[0]!.properties).every(k=>k==="breditor/block-id")&&body[0]!.children.length>0&&body[0]!.children.every(n=>n.kind==="text");
   return{root:rootJson(b,body),kind:inline?"text":"flow"};

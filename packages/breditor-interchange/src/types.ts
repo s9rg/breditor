@@ -60,6 +60,8 @@ export interface InterchangeOwner {
   supportsTablePresentation?():boolean;
   /** Rich V6 slice 19: merge fields and template slots. */
   supportsTemplates?():boolean;
+  /** The authoring owner uses the opt-in local V6 heading-reference grammar. */
+  supportsCrossReferences?():boolean;
   /** Rich V6 image layout (block, wrap-start, wrap-end, inline). */
   supportsImageLayout?():boolean;
   /** Rich V6 reference images (`image-src`). */

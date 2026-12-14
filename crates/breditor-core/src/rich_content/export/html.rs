@@ -1,6 +1,7 @@
 //! `bounded-semantic-html-v1`: the port of `html_export.ts` (`HtmlExport`, non-email output).
 use super::{
-    Budget, ImageUrls, Outcome, RichExportErrorCode, RichExportOptions, bounded, fail, limits,
+    Budget, ImageUrls, Outcome, RichExportErrorCode, RichExportOptions, bounded,
+    cross_references as xref, fail, limits,
     model::{Element, Literal, Node, Run, integer_in, js_string},
     policy::{
         AnchorUnit, BOOKMARK_ID_PREFIX, FootnoteUnit, HREF, HtmlCommentUnit, LINK_FORMAT,
@@ -13,7 +14,10 @@ use super::{
 };
 use crate::rich_content::RichPresentationField;
 use serde_json::Value;
-use std::{collections::HashMap, fmt::Write as _};
+use std::{
+    collections::{BTreeMap, HashMap},
+    fmt::Write as _,
+};
 
 const SUBSCRIPT: &str = "breditor-inline/subscript";
 const SUPERSCRIPT: &str = "breditor-inline/superscript";
@@ -31,6 +35,8 @@ pub(crate) fn export_root(
     let mut writer = HtmlWriter::new(std::mem::take(budget), options.bookmarks, images);
     writer.equations = options.equation_numbers.then_some(0);
     writer.contents = contents_headings(nodes);
+    writer.reference_headings =
+        Some(xref::headings(nodes, writer.bookmarks, writer.contents.is_some()));
     writer.rich_notes = super::notes::RichNotes::of(nodes);
     let result = writer.blocks(nodes, 0).and_then(|blocks| {
         let sections = writer.rich_note_sections(nodes, 0)?;
@@ -58,6 +64,7 @@ pub(crate) struct HtmlWriter<'a> {
     /// V6 contents blocks: every heading of the exported tree, collected only when it holds a
     /// contents block (headings then carry a navigation `id`).
     contents: Option<Vec<ContentsHeading>>,
+    reference_headings: Option<BTreeMap<String, xref::Heading>>,
     /// V6 inline anchor names already written: only a name's first stretch gets its `id`.
     anchors: Vec<String>,
     /// Markdown HTML-block fallback: a blank line would end the block, and character
@@ -141,6 +148,7 @@ impl<'a> HtmlWriter<'a> {
             compact: 0,
             notes: Vec::new(),
             contents: None,
+            reference_headings: None,
             anchors: Vec::new(),
             markdown_block: false,
             rich_notes: None,
@@ -438,9 +446,40 @@ impl<'a> HtmlWriter<'a> {
         }
         Ok(out)
     }
+    fn plain(&mut self, nodes: &[Node]) -> Outcome<String> {
+        if self.reference_headings.is_none() || !xref::has_references(nodes) {
+            return self.fields(nodes);
+        }
+        let mut out = String::new();
+        for unit in xref::units(nodes, &mut self.budget) {
+            match unit {
+                xref::Unit::Nodes(nodes) => out += &self.fields(&nodes)?,
+                xref::Unit::Reference { field, pieces } => {
+                    let Some(heading) =
+                        self.reference_headings.as_ref().and_then(|map| map.get(&field.block))
+                    else {
+                        self.budget.loss("removed-content");
+                        let plain = xref::unlinked_pieces(pieces, &mut self.budget);
+                        out += &self.atoms(&plain)?;
+                        continue;
+                    };
+                    let anchor = a(&heading.anchor)?;
+                    let pieces = xref::linked_pieces(&field, heading, pieces, &mut self.budget);
+                    let text = self.atoms(&pieces)?;
+                    let _ = write!(
+                        out,
+                        "<a href=\"#{anchor}\" data-xref=\"heading:{}\" data-xref-display=\"{}\">{text}</a>",
+                        a(&field.block)?,
+                        field.display
+                    );
+                }
+            }
+        }
+        Ok(out)
+    }
     /// V6 slice 19: each whole merge field is one span naming the field around its styled
     /// label pieces.
-    fn plain(&mut self, nodes: &[Node]) -> Outcome<String> {
+    fn fields(&mut self, nodes: &[Node]) -> Outcome<String> {
         use super::templates::{FieldUnit, field_units, has_merge_field};
         if !has_merge_field(nodes) {
             return self.atoms(nodes);
@@ -757,11 +796,18 @@ impl<'a> HtmlWriter<'a> {
                 };
                 let mut anchor = self.anchor(node)?;
                 // A document with a contents block gives every heading a navigation target.
-                if anchor.is_empty()
-                    && self.contents.is_some()
-                    && let Some(id) = node.property("block-id").and_then(Value::as_str)
-                {
-                    anchor = format!(" id=\"toc-{}\"", a(id)?);
+                if let Some(id) = node.property("block-id").and_then(Value::as_str) {
+                    if let Some(heading) =
+                        self.reference_headings.as_ref().and_then(|map| map.get(id))
+                    {
+                        anchor = format!(
+                            " id=\"{}\" data-breditor-xref-heading=\"{}\"",
+                            a(&heading.anchor)?,
+                            a(id)?
+                        );
+                    } else if anchor.is_empty() && self.contents.is_some() {
+                        anchor = format!(" id=\"toc-{}\"", a(id)?);
+                    }
                 }
                 let layout = Self::layout(node);
                 format!("<h{rank}{anchor}{layout}>{}</h{rank}>", self.inline(&node.children)?)
