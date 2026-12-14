@@ -3,7 +3,7 @@ import {createRichInterchange,type InterchangeOwner} from "../src/index.js";
 import {rootOf} from "./docx_import_support.js";
 
 const owner=(enabled=true):InterchangeOwner=>({
- supportsClipboardInterchange:()=>true,supportsBookmarks:()=>true,supportsTableOfContents:()=>true,supportsDocumentTitle:()=>true,
+ supportsClipboardInterchange:()=>true,supportsBookmarks:()=>true,supportsTableOfContents:()=>true,supportsDocumentTitle:()=>true,supportsNotes:()=>true,
  ...(enabled?{supportsCrossReferences:()=>true}:{}),
  admitClipboardRoot(kind,root){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind,structuredJson:JSON.stringify({kind,document:{root:JSON.parse(root)}}),plainText:""};},
  validateClipboard(source){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind:"flow",structuredJson:source,plainText:""};},
@@ -97,4 +97,45 @@ it("refuses ambiguous anchors, malformed links and the cross-reference literal o
  const stock=rootOf(createRichInterchange(owner(false)).importHtml(`<p>${markup("Cached")}</p>${heading}`));
  expect(JSON.stringify(stock)).not.toContain("breditor/cross-reference");
  expect(stock.children[0].children[0].text).toBe("Cached");
+});
+
+it("refuses an ambiguous source marker shared by the main flow and an imported note",()=>{
+ const optIn=createRichInterchange(owner());
+ const source=`<p>Body ${markup("Body cached")}.<sup id="fnref-note-1"><a href="#fn-note-1" role="doc-noteref">1</a></sup></p>
+ ${heading}<section role="doc-footnotes"><ol><li id="fn-note-1">
+ <h3 id="bm-note-duplicate" data-breditor-xref-heading="source">Note heading</h3>
+ <p>${markup("Note cached")}</p><p><a href="#fnref-note-1" role="doc-backlink">↩</a></p></li></ol></section>`;
+ const result=optIn.importHtml(source);
+ const imported=rootOf(result);
+ expect(JSON.stringify(imported)).not.toContain("breditor/cross-reference");
+ expect(imported.children[0].children[0].text).toContain("Body cached");
+ expect(imported.children.at(-1).children[0].children[1].children).toEqual([run("Note cached")]);
+ expect(result.losses).toContainEqual({code:"removed-content",count:2,effect:"loss"});
+});
+
+it("keeps marked links as cached text when their anchor also names a note",()=>{
+ const optIn=createRichInterchange(owner());
+ const source=`${heading}<p>Keep ${markup("Bare cached")} and <sup>${markup("Superscript cached")}</sup>.</p>
+ <p>Normal note.<sup><a href="#xref-source" role="doc-noteref">1</a></sup></p>
+ <section role="doc-footnotes"><ol><li id="xref-source"><p>Note body</p></li></ol></section>`;
+ const result=optIn.importHtml(source);
+ const imported=rootOf(result);
+ const serialized=JSON.stringify(imported);
+ expect(serialized).not.toContain("breditor/cross-reference");
+ expect(serialized.match(/breditor\/note-reference/gu)).toHaveLength(1);
+ expect(imported.children[1].children.map((piece:{text:string})=>piece.text).join("")).toBe("Keep Bare cached and Superscript cached.");
+ expect(result.losses).toContainEqual({code:"removed-content",count:2,effect:"loss"});
+});
+
+it("keeps a leading nonbreaking space in the cached label of a note-body field",()=>{
+ const optIn=createRichInterchange(owner()),cached="\u00a0Live";
+ const source=`<p>Body.<sup id="fnref-note-1"><a href="#fn-note-1" role="doc-noteref">1</a></sup></p>${heading}
+ <section role="doc-footnotes"><ol><li id="fn-note-1"><p>${markup("&nbsp;Live")}</p><p>${markup("↩")}</p></li></ol></section>`;
+ const result=optIn.importHtml(source);
+ const imported=rootOf(result);
+ const block=imported.children[1].properties["breditor/block-id"];
+ const noteParagraphs=imported.children.at(-1).children[0].children;
+ expect(noteParagraphs.map((paragraph:{children:unknown[]})=>paragraph.children)).toEqual([
+  [run(cached,[field(cached,block)])],[run("↩",[field("↩",block)])],
+ ]);
 });

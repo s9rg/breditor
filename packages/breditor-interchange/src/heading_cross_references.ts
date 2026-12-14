@@ -2,7 +2,7 @@
 import {isBookmarkName,bookmarkIdPrefix} from "./bookmark.js";
 import {escapeAttribute} from "./safe_url.js";
 import {bytes,type Budget} from "./budget.js";
-import {notesKind} from "./notes.js";
+import {notesKind,storedNotes,type RichNotes} from "./notes.js";
 import {property,type Element,type Literal,type Node,type Text} from "./wire.js";
 
 export const crossReferenceFormat="breditor/cross-reference";
@@ -54,25 +54,34 @@ export function headingAnchor(block:string,bookmark:unknown,contents:boolean):st
 export function validHeadingAnchor(block:string,id:string|undefined):id is string {
  return id===`xref-${block}`||id===`toc-${block}`||id?.startsWith(bookmarkIdPrefix)===true&&isBookmarkName(id.slice(bookmarkIdPrefix.length));
 }
-/** Collect only headings targeted by fields in the main flow. */
-export function exportHeadings(nodes:readonly Node[],bookmarks:boolean,contents:boolean):ReadonlyMap<string,ExportHeading> {
- const wanted=new Set<string>(),headings:Element[]=[];
- const stack=[...nodes].reverse();
+/** Count headings in native order, then project references and targets only from emitted content. */
+function exportHeadings(nodes:readonly Node[],bookmarks:boolean,contents:boolean,notes:RichNotes|undefined):ReadonlyMap<string,ExportHeading> {
+ const emittedNoteIds=new Set(notes?.ordered.flat());
+ const emittedNotes=new Set(storedNotes(nodes).filter(({id})=>emittedNoteIds.has(id)).map(({note})=>note));
+ const wanted=new Set<string>(),headings:{heading:Element;ordinal:number}[]=[];
+ const stack=[...nodes].reverse().map(node=>({node,emitted:true}));
+ let ordinal=0;
  while(stack.length){
-  const node=stack.pop()!;
+  const {node,emitted}=stack.pop()!;
   if(node.kind==="element"){
-   if(node.type===notesKind)continue;
-   if(node.type==="breditor/heading")headings.push(node);
-   for(let index=node.children.length-1;index>=0;index--)stack.push(node.children[index]!);
-  }else{
+   if(node.type==="breditor/heading"){
+    ordinal++;
+    if(emitted)headings.push({heading:node,ordinal});
+   }
+   for(let index=node.children.length-1;index>=0;index--){
+    const child=node.children[index]!;
+    const emittedChild=emitted&&(node.type!==notesKind||child.kind==="element"&&emittedNotes.has(child));
+    stack.push({node:child,emitted:emittedChild});
+   }
+  }else if(emitted){
    const value=referenceIn(node),reference=value&&referenceOf(value);
    if(reference)wanted.add(reference.block);
   }
  }
  const result=new Map<string,ExportHeading>();
- for(const [index,heading] of headings.entries()){
+ for(const {heading,ordinal} of headings){
   const block=property(heading,"block-id");
-  if(validHeadingId(block)&&wanted.has(block))result.set(block,{anchor:headingAnchor(block,bookmarks?property(heading,"bookmark"):undefined,contents),ordinal:index+1,text:label(heading)});
+  if(validHeadingId(block)&&wanted.has(block))result.set(block,{anchor:headingAnchor(block,bookmarks?property(heading,"bookmark"):undefined,contents),ordinal,text:label(heading)});
  }
  return result;
 }
@@ -127,12 +136,12 @@ export function piecesForHeadingLink(pieces:readonly Text[],reference:HeadingRef
 
 const pendingAnchor="breditor/pending-xref-anchor";
 
-/** Bind unique HTML anchors only after conversion has determined the surviving main-flow headings. */
+/** Bind unique HTML anchors only after conversion has retained the main flow and its notes. */
 export class ImportedHeadingReferences {
  #ids=new Map<string,number>();
- #headings:{source:string;anchor:string;block:string}[]=[];
+ #headings:{source:string;anchor:string|undefined;block:string}[]=[];
  noteHtmlId(id:string):void{this.#ids.set(id,(this.#ids.get(id)??0)+1);}
- bind(source:string,anchor:string,block:string):void{this.#headings.push({source,anchor,block});}
+ bind(source:string,anchor:string|undefined,block:string):void{this.#headings.push({source,anchor,block});}
  pending(reference:HeadingReference,anchor:string):Literal{
   const literal=headingReferenceLiteral(reference);
   literal.properties[pendingAnchor]=anchor;
@@ -143,7 +152,7 @@ export class ImportedHeadingReferences {
   const stack:Node[]=[...body];
   while(stack.length){
    const node=stack.pop()!;
-   if(node.kind!=="element"||node.type===notesKind)continue;
+   if(node.kind!=="element")continue;
    const block=property(node,"block-id");
    if(node.type==="breditor/heading"&&validHeadingId(block))present.add(block);
    for(const child of node.children)stack.push(child);
@@ -151,18 +160,19 @@ export class ImportedHeadingReferences {
   const headings=new Map<string,{anchor:string;block:string}|null>();
   for(const heading of this.#headings){
    const {source,anchor,block}=heading;
-   if(present.has(block))headings.set(source,!headings.has(source)&&this.#ids.get(anchor)===1?heading:null);
+   if(!present.has(block))continue;
+   const unique=!headings.has(source)&&validHeadingAnchor(source,anchor)&&this.#ids.get(anchor)===1;
+   headings.set(source,unique?{anchor,block}:null);
   }
-  const visit=(node:Element,insideNotes:boolean):void=>{
-   const inNote=insideNotes||node.type===notesKind;
-   for(const child of node.children)if(child.kind==="element")visit(child,inNote);
+  const visit=(node:Element):void=>{
+   for(const child of node.children)if(child.kind==="element")visit(child);
    if(!hasHeadingReference(node.children))return;
    const children:Node[]=[];
    for(const child of node.children){
     if(child.kind!=="text"){children.push(child);continue;}
     const formats=child.formats.flatMap(format=>{
      if(!isHeadingReference(format))return [format];
-     const reference=referenceOf(format),heading=!inNote&&reference&&headings.get(reference.block);
+     const reference=referenceOf(format),heading=reference&&headings.get(reference.block);
      if(!reference||!heading||heading.anchor!==format.properties[pendingAnchor]){
       b.loss("removed-content");return [];
      }
@@ -174,28 +184,28 @@ export class ImportedHeadingReferences {
    }
    node.children=children;
   };
-  for(const node of body)visit(node,false);
+  for(const node of body)visit(node);
  }
 }
 
 export interface HeadingReferenceProjection {
  anchor(block:string):string|undefined;
- render(nodes:readonly Node[],plain:(nodes:readonly Node[])=>string,mainFlow:boolean):string|undefined;
+ render(nodes:readonly Node[],plain:(nodes:readonly Node[])=>string):string|undefined;
 }
 
-/** Link main-flow HTML fields and preserve cached text for references involving notes. */
-export function projectHeadingReferences(nodes:readonly Node[],b:Budget,bookmarks:boolean,contents:boolean):HeadingReferenceProjection {
- const headings=exportHeadings(nodes,bookmarks,contents);
+/** Link HTML fields across the main flow and emitted notes, with cached text for absent targets. */
+export function projectHeadingReferences(nodes:readonly Node[],b:Budget,bookmarks:boolean,contents:boolean,notes:RichNotes|undefined):HeadingReferenceProjection {
+ const headings=exportHeadings(nodes,bookmarks,contents,notes);
  return {
   anchor(block){
    const heading=headings.get(block);
    return heading&&` id="${escapeAttribute(heading.anchor)}" ${headingMarker}="${escapeAttribute(block)}"`;
   },
-  render(nodes,plain,mainFlow){
+  render(nodes,plain){
    if(!hasHeadingReference(nodes))return undefined;
    return headingReferenceUnits(nodes,b).map(unit=>{
     if(unit.kind==="nodes")return plain(unit.nodes);
-    const {reference,pieces}=unit,heading=mainFlow?headings.get(reference.block):undefined;
+    const {reference,pieces}=unit,heading=headings.get(reference.block);
     if(!heading){b.loss("removed-content");return plain(withoutHeadingLinks(pieces,b));}
     const text=plain(piecesForHeadingLink(pieces,reference,heading,b));
     return `<a href="#${escapeAttribute(heading.anchor)}" ${targetAttribute}="heading:${escapeAttribute(reference.block)}" ${displayAttribute}="${reference.display}">${text}</a>`;

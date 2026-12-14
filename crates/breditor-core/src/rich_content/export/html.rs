@@ -35,9 +35,13 @@ pub(crate) fn export_root(
     let mut writer = HtmlWriter::new(std::mem::take(budget), options.bookmarks, images);
     writer.equations = options.equation_numbers.then_some(0);
     writer.contents = contents_headings(nodes);
-    writer.reference_headings =
-        Some(xref::headings(nodes, writer.bookmarks, writer.contents.is_some()));
     writer.rich_notes = super::notes::RichNotes::of(nodes);
+    writer.reference_headings = Some(xref::headings(
+        nodes,
+        writer.rich_notes.as_ref(),
+        writer.bookmarks,
+        writer.contents.is_some(),
+    ));
     let result = writer.blocks(nodes, 0).and_then(|blocks| {
         let sections = writer.rich_note_sections(nodes, 0)?;
         Ok(blocks + &sections + &writer.notes_section())
@@ -359,12 +363,7 @@ impl<'a> HtmlWriter<'a> {
             for (position, id) in ordered[index].iter().enumerate() {
                 let n = position + 1;
                 let Some(body) = bodies.get(id) else { continue };
-                // A note still reports cross-reference losses without resolving main-flow targets.
-                let main_flow_headings = self.reference_headings.take();
-                self.reference_headings = main_flow_headings.as_ref().map(|_| BTreeMap::new());
-                let content = self.body(body, depth);
-                self.reference_headings = main_flow_headings;
-                let content = content?;
+                let content = self.body(body, depth)?;
                 let count = self.rich_notes.as_ref().map_or(0, |notes| notes.count(id));
                 let backlinks = (1..=count)
                     .map(|k| {

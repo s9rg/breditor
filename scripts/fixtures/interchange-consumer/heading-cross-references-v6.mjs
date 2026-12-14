@@ -59,67 +59,68 @@ try{
  editor.execute({kind:"redo"},false);
  assert.equal(editor.view().documentJson,applied);
  const noteMark={type:"breditor/note-reference",properties:{"breditor/note-id":"n","breditor/note-kind":1}};
+ const mainHeadingText="\u00a0Main heading";
  const notesRoot={...root,children:[
   node("paragraph","note-caller",[run("Note"),run(".",[noteMark])]),
-  node("heading","main-target",[run("Main heading")],{"breditor/level":2}),
+  node("heading","main-target",[run(mainHeadingText)],{"breditor/level":2}),
   node("paragraph","main-field",[run("Main heading",[field("main-target","Main heading",1)])]),
   node("paragraph","main-to-note",[run("Note cached <&>",[field("note-target","Note cached <&>",1)])]),
-  node("notes","breditor-notes",[node("note","note-body",[
-   node("heading","note-target",[run("Note heading")],{"breditor/level":3}),
-   node("paragraph","note-to-main",[run("Main cached <&>",[field("main-target","Main cached <&>",1)])]),
-  ],{"breditor/note-id":"n","breditor/note-kind":1})]),
+  node("paragraph","note-ordinal",[run("9",[field("note-target","9",2)])]),
+  node("paragraph","omitted-target-field",[run("Omitted cached <&>",[field("omitted-target","Omitted cached <&>",1)])]),
+  node("notes","breditor-notes",[
+   node("note","omitted-note",[node("heading","omitted-target",[run("Unreferenced note heading")],{"breditor/level":4})],
+    {"breditor/note-id":"omitted","breditor/note-kind":1}),
+   node("note","note-body",[
+    node("paragraph","note-to-main",[run("Main cached <&>",[field("main-target","Main cached <&>",1)])]),
+    node("heading","note-target",[run("Note heading")],{"breditor/level":3}),
+   ],{"breditor/note-id":"n","breditor/note-kind":1}),
+  ]),
  ]};
  editor.dispose();
  editor=await open({kind:"document",documentJson:JSON.stringify({format:"breditor/document",formatVersion:2,schema,schemaFingerprint,root:notesRoot})});
- assert.equal(editor.crossReferenceIssues().filter(issue=>issue.kind==="stale").length,2);
  const notesSource=editor.source(),notesRead=notesSource.readDocumentSource();
- assert.match(notesRead.html,/<a href="#xref-main-target" data-xref="heading:main-target" data-xref-display="1">Main heading<\/a>/u);
- assert.match(notesRead.html,/>Note cached &lt;&amp;&gt;<\/p>/u);
- assert.match(notesRead.html,/<section role="doc-footnotes">.*>Note heading<\/h3>.*>Main cached &lt;&amp;&gt;<\/p>/u);
- assert.equal((notesRead.html.match(/data-xref=/gu)??[]).length,1);
- assert.deepEqual(notesRead.losses,[{code:"removed-content",count:2,effect:"loss"}]);
+ assert.match(notesRead.html,/<a href="#xref-main-target" data-xref="heading:main-target" data-xref-display="1">(?:\u00a0|&nbsp;)Main heading<\/a>/u);
+ assert.match(notesRead.html,/<a href="#xref-note-target" data-xref="heading:note-target" data-xref-display="1">Note heading<\/a>/u);
+ assert.match(notesRead.html,/<a href="#xref-note-target" data-xref="heading:note-target" data-xref-display="2">3<\/a>/u);
+ assert.match(notesRead.html,/>Omitted cached &lt;&amp;&gt;<\/p>/u);
+ assert.doesNotMatch(notesRead.html,/Unreferenced note heading|data-xref="heading:omitted-target"/u);
+ assert.match(notesRead.html,/<section role="doc-footnotes">.*<a href="#xref-main-target"[^>]*>(?:\u00a0|&nbsp;)Main heading<\/a>.*<h3 id="xref-note-target"[^>]*>Note heading<\/h3>/u);
+ assert.equal((notesRead.html.match(/data-xref=/gu)??[]).length,4);
+ assert.deepEqual(Object.fromEntries(notesRead.losses.map(({code,count})=>[code,count])),{"removed-content":1,"note-unreferenced":1});
 
- const htmlField=(target,label,anchor=`xref-${target}`)=>`<a href="#${anchor}" data-xref="heading:${target}" data-xref-display="1">${label}</a>`;
- const notesHtml=[
-  '<p>Note.<sup id="fnref-note-1"><a href="#fn-note-1" role="doc-noteref">1</a></sup></p>',
-  '<h2 id="xref-main-target" data-breditor-xref-heading="main-target">Main heading</h2>',
-  `<p>${htmlField("main-target","Main heading")}</p>`,
-  `<p>${htmlField("note-target","Note cached &lt;&amp;&gt;")}</p>`,
-  '<section role="doc-footnotes"><ol><li id="fn-note-1">',
-  '<h3 id="xref-note-target" data-breditor-xref-heading="note-target">Note heading</h3>',
-  '<h4 id="bm-note-duplicate" data-breditor-xref-heading="main-target">Another note heading</h4>',
-  `<p>${htmlField("main-target","Main cached &lt;&amp;&gt;")}</p>`,
-  '<p><a href="#fnref-note-1" role="doc-backlink">↩</a></p></li></ol></section>',
- ].join("");
+ const notesHtml=notesRead.html+"<p>Round-tripped notes.</p>";
  const beforeNotePreview=editor.checkpointJson();
  const notesPreview=notesSource.previewDocumentSource(notesHtml,notesRead);
  assert.equal(notesPreview.applicable,true,JSON.stringify(notesPreview));
- assert.deepEqual(notesPreview.losses,[{code:"removed-content",count:2,effect:"loss"}]);
+ assert.deepEqual(notesPreview.losses,[]);
  assert.equal(editor.checkpointJson(),beforeNotePreview);
  const noteTransfer=interchange.importHtml(notesHtml,{kind:"flow"});
  assert.equal(noteTransfer.ok,true,JSON.stringify(noteTransfer));
  const imported=JSON.parse(noteTransfer.value.structuredJson).document.root.children;
- const mainTarget=imported[1].properties["breditor/block-id"];
- assert.deepEqual(imported[2].children,[run("Main heading",[field(mainTarget,"Main heading",1)])]);
- assert.deepEqual(imported[3].children,[run("Note cached <&>")]);
- const [retainedNote]=imported[4].children;
- assert.equal(imported[4].type,"breditor/notes");
- assert.deepEqual(retainedNote.children.map(child=>child.children[0]),[
-  run("Note heading"),run("Another note heading"),run("Main cached <&>"),
- ]);
+ const verifyFields=children=>{
+  const container=children.at(-1);
+  const mainTarget=children[1].properties["breditor/block-id"];
+  assert.equal(container.type,"breditor/notes");
+  assert.equal(container.children.length,1);
+  const [noteField,noteHeading]=container.children[0].children;
+  const noteTarget=noteHeading.properties["breditor/block-id"];
+  assert.deepEqual(children[2].children,[run(mainHeadingText,[field(mainTarget,mainHeadingText,1)])]);
+  assert.deepEqual(children[3].children,[run("Note heading",[field(noteTarget,"Note heading",1)])]);
+  assert.deepEqual(children[4].children,[run("3",[field(noteTarget,"3",2)])]);
+  assert.deepEqual(children[5].children,[run("Omitted cached <&>")]);
+  assert.deepEqual(noteHeading.children,[run("Note heading")]);
+  assert.deepEqual(noteField.children,[run(mainHeadingText,[field(mainTarget,mainHeadingText,1)])]);
+  return [mainTarget,noteTarget];
+ };
+ const importedTargets=verifyFields(imported);
  const notesBefore=editor.view().documentJson,notesDepth=editor.view().undoDepth;
  assert.equal(notesSource.applyDocumentSource(notesPreview),"content");
  assert.equal(editor.view().undoDepth,notesDepth+1);
  const notesApplied=editor.view().documentJson,savedNotes=editor.checkpointJson();
  const appliedChildren=JSON.parse(notesApplied).root.children;
- const appliedNote=appliedChildren.at(-1);
- assert.equal(appliedNote.type,"breditor/notes");
  assert.deepEqual(appliedChildren.at(-2).children,[]);
- const appliedMainTarget=appliedChildren[1].properties["breditor/block-id"];
- assert.notEqual(appliedMainTarget,mainTarget);
- assert.deepEqual(appliedChildren[2].children,[run("Main heading",[field(appliedMainTarget,"Main heading",1)])]);
- assert.deepEqual(appliedChildren[3].children,[run("Note cached <&>")]);
- assert.deepEqual(appliedNote.children[0].children.map(child=>child.children[0]),retainedNote.children.map(child=>child.children[0]));
+ const appliedTargets=verifyFields(appliedChildren);
+ appliedTargets.forEach((target,index)=>assert.notEqual(target,importedTargets[index]));
  editor.dispose();
  editor=await open({kind:"checkpoint",checkpointJson:savedNotes});
  assert.equal(editor.checkpointJson(),savedNotes);
@@ -128,7 +129,7 @@ try{
  editor.execute({kind:"redo"},false);
  assert.equal(editor.view().documentJson,notesApplied);
  console.log(JSON.stringify({passed:true,wasmSha256:createHash("sha256").update(wasm).digest("hex"),resolvedFields:references.length,
-  exactReopen:true,oneUndoStep:true,cachedFallback:true,noteScope:true,exactNotesApplyUndoRedo:true}));
+  exactReopen:true,oneUndoStep:true,cachedFallback:true,noteScope:true,exactNotesApplyUndoRedo:true,linkedNotes:true}));
 }finally{
  editor.dispose();window.close();
 }

@@ -475,15 +475,19 @@ function headingCrossReferences():Case[] {
   const first=h(1,"Introduction"),target=h(2,"Live <&> 🙂",{bookmark:"section"}),block=target.properties["breditor/block-id"];
   const xref=(heading:unknown,display:1|2,cached:string)=>f("breditor/cross-reference",{"breditor/xref-cached":cached,"breditor/xref-display":display,"breditor/xref-target":`heading:${heading}`});
   const inNote=h(3,"Note heading"),noteBlock=inNote.properties["breditor/block-id"];
-  const noteRef=f("breditor/note-reference",{"breditor/note-id":"n","breditor/note-kind":1});
-  const note=el("note",{"note-id":"n","note-kind":1},[inNote,p([t("Main cached <&>",xref(block,1,"Main cached <&>"))])]);
+  const noteRef=f("breditor/note-reference",{"breditor/note-id":"n","breditor/note-kind":2});
+  const note=el("note",{"note-id":"n","note-kind":2},[inNote,p([t("Main cached <&>",xref(block,1,"Main cached <&>"))])]);
+  const mainFlow:Case={name:"v6-cross-references",profile:"v6-xref",root:doc(first,
+    p([t("See "),t("Old label",strong,xref(block,1,"Old label")),t(" number "),t("8",xref(block,2,"8")),t(" or "),t("Missing <&>",xref("missing",1,"Missing <&>"))]),
+    target,el("table-of-contents",{}))};
+  const omitted=h(4,"Unreferenced note heading"),omittedBlock=omitted.properties["breditor/block-id"];
+  const omittedNote=el("note",{"note-id":"omitted","note-kind":1},[omitted]);
   return [
-    {name:"v6-cross-references",profile:"v6-xref",root:doc(first,
-      p([t("See "),t("Old label",strong,xref(block,1,"Old label")),t(" number "),t("8",xref(block,2,"8")),t(" or "),t("Missing <&>",xref("missing",1,"Missing <&>"))]),
-      target,el("table-of-contents",{}))},
+    mainFlow,
     {name:"v6-cross-references-note-scope",profile:"v6-xref",root:doc(target,p([t("Note"),t(".",noteRef)]),
       p([t("Live <&> 🙂",xref(block,1,"Live <&> 🙂"))]),p([t("Note cached <&>",xref(noteBlock,1,"Note cached <&>"))]),
-      el("notes",{"block-id":"breditor-notes"},[note]))},
+      p([t("9",xref(noteBlock,2,"9"))]),p([t("Omitted cached <&>",xref(omittedBlock,1,"Omitted cached <&>"))]),
+      el("notes",{"block-id":"breditor-notes"},[omittedNote,note]))},
   ];
 }
 
