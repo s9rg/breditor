@@ -2145,9 +2145,14 @@ requires it to be absent in ordinary mode. Successful runs require an empty
 recorder. Failed runs attach `startup-rejections.json` to the Playwright trace,
 then rethrow the original failure. Attachment failure cannot replace that error.
 Open the trace under `target/playwright-startup-diagnostics-results` with
-`playwright show-trace`; the JSON is a test attachment, not necessarily a separate
-file next to the trace. Save the trace, build and mapping before another run,
-because subsequent builds/runs replace their output directories.
+`playwright show-trace`. A failed production diagnostic test also attaches the
+original map, the emitted minified JavaScript chunks, and a provenance receipt.
+The receipt records the sizes and SHA-256 hashes pinned during the Vite build.
+It separately lists the scripts the failed page was observed loading. The
+attachments are bounded loopback downloads verified against the build pins.
+A missing or changed asset leaves an unavailable marker and preserves the test
+failure. The trace records the failed run and its attachments in one place.
+Copy it before another run replaces the output directory.
 
 The [November 23 projection failure](archive/qualification/2026-11-23-webkit-startup.json)
 rejected the initial document seed before any restore. Its trace contains an

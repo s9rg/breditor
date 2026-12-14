@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { attachStartupProvenance, observeStartupScripts } from "./attach_startup_provenance";
 import type { probeRestoredSelections } from "../harness/selection_restore_probe";
 import type { probeStartupProjectionRejection } from "../harness/startup_projection_control";
 import type { StartupRejectionSite } from "./startup_instrumentation";
@@ -11,7 +12,9 @@ type DiagnosticPage = Window & {
 };
 
 for (const control of ["nodeCount", "snapshotRevision"] as const) {
-  test(`startup diagnostics identify a rejected projection ${control}`, async ({ page }, testInfo) => {
+  test(`startup diagnostics identify a rejected projection ${control}`, async ({ page, baseURL }, testInfo) => {
+    if (baseURL === undefined) throw new Error("The startup diagnostic preview is missing");
+    const observed = observeStartupScripts(page, baseURL);
     await page.goto("/");
     await page.waitForFunction(() => "breditorStartupProjectionControl" in window);
     const result = await page.evaluate(async (input) => {
@@ -19,16 +22,17 @@ for (const control of ["nodeCount", "snapshotRevision"] as const) {
       const rejection = await fixture.breditorStartupProjectionControl(input);
       return { rejection, diagnostic: fixture.breditorStartupDiagnostics() };
     }, control);
-    const response = await page.request.get("/startup-diagnostic-map.json");
-    expect(response.ok()).toBe(true);
-    const { modules } = await response.json() as { modules: Record<string, { sites: StartupRejectionSite[] }> };
+    const receipt = await attachStartupProvenance(baseURL, observed, testInfo);
+    expect(receipt.entryObserved).toBe(true);
+    expect(receipt.observedScripts).toContain(receipt.manifest.entry);
+    expect(receipt.observedScripts.length).toBeGreaterThan(1);
+    const { modules } = JSON.parse(receipt.mapBytes.toString("utf8")) as { modules: Record<string, { sites: StartupRejectionSite[] }> };
     const adapter = modules["wasm_projection_adapter.js"]!.sites;
     const bootstrap = modules["wasm_engine_bootstrap.js"]!.sites.filter(site => site.function === "consumeProjectionRead");
     expect(bootstrap).toHaveLength(2);
     await testInfo.attach("startup-rejections.json", {
       body: JSON.stringify(result.diagnostic, null, 2), contentType: "application/json",
     });
-    await testInfo.attach("startup-diagnostic-map.json", { body: await response.body(), contentType: "application/json" });
 
     expect(result.rejection).toEqual({
       error: "engine_bootstrap.invalid_initial_projection", reads: 1, original: control === "nodeCount" ? 3 : "0",
