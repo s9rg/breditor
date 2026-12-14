@@ -489,7 +489,7 @@ export class OdtWriter {
 
   #finishHeadingFields(xml:string):string {
     const fields=this.#headingFields;if(!fields)return xml;
-    const aliases=new Map<number,string>();
+    const aliases=new Map<number,{name:string;range:boolean}>();
     const rendered=fields.map(({reference,pieces})=>{
       const target=this.#headings.get(reference.block),emitted=target?.emitted;
       const content=target&&emitted
@@ -498,11 +498,12 @@ export class OdtWriter {
       if(reference.display===2||!emitted?.safe)this.losses.add("removed-content");
       if(!emitted?.safe||reference.display===2){
         const state={space:true},text=content.map(piece=>this.#span(piece.text,piece.formats,state)).join("");
-        if(!emitted?.safe)return this.#emit(text);
-        const alias=`_BreditorXref${emitted.index}`;aliases.set(emitted.index,alias);
+        if(!emitted||reference.display!==2)return this.#emit(text);
+        // An ordinal can navigate to an emitted heading even when its text cannot supply a field.
+        const alias=`_BreditorXref${emitted.index}`;aliases.set(emitted.index,{name:alias,range:emitted.safe});
         return this.#emit(`<text:a xlink:type="simple" xlink:href="#${alias}">${text}</text:a>`);
       }
-      const alias=`_BreditorXref${emitted.index}`;aliases.set(emitted.index,alias);
+      const alias=`_BreditorXref${emitted.index}`;aliases.set(emitted.index,{name:alias,range:true});
       const first=content[0]!,formats=JSON.stringify(first.formats);
       if(content.some(piece=>JSON.stringify(piece.formats)!==formats))this.losses.add("style-approximation");
       const props=this.#textProperties(first.formats);
@@ -512,7 +513,9 @@ export class OdtWriter {
     return xml.replace(headingFieldMarker,(_,kind:string,index:string)=>{
       if(kind==="field")return rendered[Number(index)]!;
       const alias=aliases.get(Number(index));
-      return alias?this.#emit(`<text:bookmark-${kind} text:name="${alias}"/>`):"";
+      if(!alias||(!alias.range&&kind==="end"))return "";
+      const tag=alias.range?`text:bookmark-${kind}`:"text:bookmark";
+      return this.#emit(`<${tag} text:name="${alias.name}"/>`);
     });
   }
 
