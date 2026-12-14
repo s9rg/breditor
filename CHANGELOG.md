@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- The editor root exports `createHttpAssetUploadAdapter` for a configured
+  multipart upload endpoint. The adapter checks bounded receipts and revalidates
+  approved renditions before use. This is an additive minor API change.
+
 - The editor root exports an opt-in `createUploadcareAssetUploader` for the
   retained raster queue. Hosts supply authenticated, idempotent transport and
   keep their project credentials. This is an additive minor API change.
