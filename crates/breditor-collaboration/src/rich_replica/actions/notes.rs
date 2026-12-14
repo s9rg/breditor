@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// Owned register of a note's kind.
-const KIND_FIELD: &str = "note-kind";
+pub(in crate::rich_replica) const KIND_FIELD: &str = "note-kind";
 
 fn kind(code: i64) -> Result<RichNoteKind, Error> {
     RichNoteKind::from_code(code).ok_or(Error::Contract("shared note kind"))

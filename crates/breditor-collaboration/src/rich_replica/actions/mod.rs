@@ -126,6 +126,7 @@ use loro::LoroDoc;
 pub use merge_cells::MergeCells;
 pub use move_block::{MoveBlock, MoveBlockError};
 pub use move_column::MoveColumn;
+pub(super) use notes::KIND_FIELD as NOTE_KIND_FIELD;
 pub use notes::{ConvertNote, InsertNote, RemoveNote};
 pub use outdent_list_items::OutdentListItems;
 pub use outdent_task_items::OutdentTaskItems;

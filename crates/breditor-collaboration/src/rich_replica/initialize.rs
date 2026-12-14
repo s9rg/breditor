@@ -4,6 +4,7 @@ use super::{
     text::Annotation,
 };
 use crate::{Error, register::Stamp};
+use breditor_core::rich_content::{RICH_NOTE_KIND, RICH_NOTE_KIND_PROPERTY, RICH_NOTES_KIND};
 use loro::{LoroDoc, LoroMap, ToJson, TreeID};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -17,12 +18,31 @@ pub(super) fn seed(doc: &LoroDoc, envelope: &Value) -> Result<(), Error> {
     header.insert("root".into(), Value::Object(root_header));
     doc.get_map("binding").insert("header", Value::Object(header).to_string())?;
     let mut marks = vec![];
+    let notes = super::protocol::Protocol::read(doc)?.notes();
     for child in root
         .get("children")
         .and_then(Value::as_array)
         .ok_or(Error::Contract("shared seed children"))?
     {
-        element(doc, child, None, stamp, &mut marks)?;
+        if notes && child["type"] == RICH_NOTES_KIND {
+            let block = super::creation::block(child)?;
+            if block.starts_with(VIRTUAL_PREFIX) {
+                let document = super::document_identity::from_header(envelope)
+                    .ok_or(Error::Contract("shared document identity"))?;
+                if block != super::materialize::notes_container_id(document) {
+                    return Err(Error::Contract("reserved normalization identity"));
+                }
+            }
+            // The admitted container is a projection, not a placement. Seed its notes
+            // at the root, just as the native note commands do.
+            let children =
+                child["children"].as_array().ok_or(Error::Contract("shared seed notes"))?;
+            for note in children {
+                element(doc, note, None, stamp, &mut marks)?;
+            }
+        } else {
+            element(doc, child, None, stamp, &mut marks)?;
+        }
     }
     let sources = doc.get_map("texts").get_deep_value().to_json_value();
     for block in sources.as_object().ok_or(Error::Contract("shared text source directory"))?.keys()
@@ -104,6 +124,28 @@ fn text_properties(
     Ok(())
 }
 
+fn seed_properties(
+    effects: &LoroMap,
+    kind: &str,
+    properties: Map<String, Value>,
+    stamp: Stamp,
+) -> Result<(), Error> {
+    for (name, value) in properties {
+        let field = if kind == RICH_NOTE_KIND && name == RICH_NOTE_KIND_PROPERTY {
+            super::actions::NOTE_KIND_FIELD.to_owned()
+        } else {
+            format!("property:{name}")
+        };
+        crate::register::write(
+            effects,
+            &field,
+            stamp,
+            serde_json::to_string(&Patch::set(&name, value))?.into(),
+        )?;
+    }
+    Ok(())
+}
+
 #[allow(clippy::type_complexity)]
 fn element(
     doc: &LoroDoc,
@@ -176,14 +218,7 @@ fn element(
     if let Some(columns) = properties.remove("breditor/columns") {
         seed_columns(doc, &block, &columns, stamp)?;
     }
-    for (name, value) in properties {
-        crate::register::write(
-            &effects,
-            &format!("property:{name}"),
-            stamp,
-            serde_json::to_string(&Patch::set(&name, value))?.into(),
-        )?;
-    }
+    seed_properties(&effects, kind, properties, stamp)?;
     let children = node
         .get("children")
         .and_then(Value::as_array)
