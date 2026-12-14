@@ -1608,12 +1608,22 @@ unique, covers a whole heading and survives conversion. Word's other REF
 switches keep their cached results with a `field` notice.
 
 After building `@breditor/interchange`, run
-`node scripts/check-libreoffice-heading-references.mjs` with LibreOffice and
+`node scripts/check-libreoffice-heading-references.mjs docx` with LibreOffice and
 Java available. The probe edits a bookmarked heading inside a private Writer
-profile, refreshes its field, and verifies the saved reference on re-import.
+profile, refreshes its field, and verifies it after reopening and re-import.
+
+ODT export writes a text `text:bookmark-ref` field and a paired bookmark around
+the target heading, including targets in emitted notes. The field cache shows
+the current heading text. Ordinals use their current numbers and available
+links with a `removed-content` notice for the saved field. Absent or omitted
+targets keep their cached labels. Pass `odt` to the Writer probe to verify that
+the field refreshes after a heading edit and survives reopening the saved ODT.
+For either format, `note` as the second argument uses a heading inside an
+emitted footnote.
+[ODF 1.3 schema, section 7.7.6](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html).
 
 Shared authoring, bookmark/note/caption targets, page and relative displays, and
-editable DOCX ordinal fields and ODT interchange remain open.
+editable DOCX and ODT ordinal fields remain open.
 
 ### 21. Whiteboards
 

@@ -34,7 +34,7 @@ export function noteLayoutPrefix(note:XmlElement):readonly XmlElement[]{
   if(!first||!isEl(first,W,"p"))return [];
   const [mark,space]=elements(first).filter(item=>!isEl(item,W,"pPr"));
   if(!mark||!space||!isEl(mark,W,"r")||!isEl(space,W,"r"))return [];
-  const marker=elements(mark).filter(item=>!isEl(item,W,"rPr")),text=elements(space);
+  const marker=elements(mark).filter(item=>!isEl(item,W,"rPr")),text=elements(space).filter(item=>!isEl(item,W,"rPr"));
   const name=note.local==="footnote"?"footnoteRef":"endnoteRef";
   return marker.length===1&&isEl(marker[0]!,W,name)&&
     text.length===1&&isEl(text[0]!,W,"t")&&textOf(text[0]!)===" "?[mark,space]:[];

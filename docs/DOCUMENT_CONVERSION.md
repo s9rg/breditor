@@ -672,6 +672,7 @@ and image bytes give identical bytes.
 | Paragraph alignment, direction, indent, line height | automatic paragraph style (`fo:text-align`, explicit `style:writing-mode` for LTR and RTL, `fo:margin-left` or `fo:margin-right` at the leading edge, `fo:line-height`) |
 | Bold, italic, underline, strike, code, sub/superscript, color, highlight, size, family, language | automatic text style (`fo:*`, `style:text-position`, `fo:language`/`fo:country` and the Asian and complex variants) |
 | Link, new-window link, internal `#bookmark` link | `text:a` (`office:target-frame-name="_blank"`); refused targets keep their text and report `unsafe-link` |
+| Local V6 heading cross-reference | `text:bookmark-ref` with the current heading text and a paired bookmark; ordinal or unsupported targets report `removed-content` and retain a linked number or plain label when available |
 | Footnote | `text:note` (footnote class) with its text |
 | Ruby | `text:ruby` |
 | Bullet, ordered (start, letters, roman), task lists; item values | `text:list` with one list style per kind and start; `text:start-value`; tasks use ☐/☒ labels (`style-approximation`) |

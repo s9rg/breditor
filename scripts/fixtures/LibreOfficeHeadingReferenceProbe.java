@@ -45,24 +45,37 @@ class LibreOfficeHeadingReferenceProbe {
         return Path.of(path).toUri().toString();
     }
 
+    private static PropertyValue[] loadOptions() {
+        return new PropertyValue[] {
+            property("Hidden", true),
+            property("MacroExecutionMode", MacroExecMode.NEVER_EXECUTE),
+            property("UpdateDocMode", UpdateDocMode.NO_UPDATE),
+        };
+    }
+
+    private static XTextField onlyField(XComponent document) throws Exception {
+        var fields = UnoRuntime.queryInterface(XTextFieldsSupplier.class, document).getTextFields();
+        var elements = fields.createEnumeration();
+        var field = UnoRuntime.queryInterface(XTextField.class, elements.nextElement());
+        if (field == null || elements.hasMoreElements()) throw new IllegalStateException("Expected one text field");
+        return field;
+    }
+
+    private static XTextContent bookmark(XComponent document, String name) throws Exception {
+        var bookmarks = UnoRuntime.queryInterface(XBookmarksSupplier.class, document).getBookmarks();
+        return UnoRuntime.queryInterface(XTextContent.class, bookmarks.getByName(name));
+    }
+
     public static void main(String[] args) throws Exception {
         var context = connect(args[0]);
         var desktop = context.getServiceManager().createInstanceWithContext("com.sun.star.frame.Desktop", context);
         var loader = UnoRuntime.queryInterface(XComponentLoader.class, desktop);
-        XComponent document = loader.loadComponentFromURL(url(args[1]), "_blank", 0, new PropertyValue[] {
-            property("Hidden", true),
-            property("MacroExecutionMode", MacroExecMode.NEVER_EXECUTE),
-            property("UpdateDocMode", UpdateDocMode.NO_UPDATE),
-        });
+        XComponent document = loader.loadComponentFromURL(url(args[1]), "_blank", 0, loadOptions());
         try {
-            if (document == null) throw new IllegalStateException("Writer did not load the DOCX");
+            if (document == null) throw new IllegalStateException("Writer did not load the generated file");
             var fields = UnoRuntime.queryInterface(XTextFieldsSupplier.class, document).getTextFields();
-            var elements = fields.createEnumeration();
-            var field = UnoRuntime.queryInterface(XTextField.class, elements.nextElement());
-            if (field == null || elements.hasMoreElements()) throw new IllegalStateException("Expected one text field");
-            var bookmarks = UnoRuntime.queryInterface(XBookmarksSupplier.class, document).getBookmarks();
-            var bookmark = UnoRuntime.queryInterface(XTextContent.class, bookmarks.getByName(args[3]));
-            var anchor = bookmark.getAnchor();
+            var field = onlyField(document);
+            var anchor = bookmark(document, args[3]).getAnchor();
             String cached = field.getPresentation(false);
             if (!anchor.getString().equals(args[4])) throw new IllegalStateException("Expected the whole heading bookmark");
             XTextCursor edit = anchor.getText().createTextCursorByRange(anchor.getStart());
@@ -74,8 +87,16 @@ class LibreOfficeHeadingReferenceProbe {
             System.out.println(cached);
             System.out.println(field.getPresentation(false));
             UnoRuntime.queryInterface(XStorable.class, document).storeToURL(url(args[2]), new PropertyValue[] {
-                property("FilterName", "MS Word 2007 XML"),
+                property("FilterName", args[5]),
             });
+            var reopened = loader.loadComponentFromURL(url(args[2]), "_blank", 0, loadOptions());
+            if (reopened == null) throw new IllegalStateException("Writer did not reopen its saved file");
+            try {
+                System.out.println(onlyField(reopened).getPresentation(false));
+                System.out.println(bookmark(reopened, args[3]).getAnchor().getString());
+            } finally {
+                reopened.dispose();
+            }
         } finally {
             if (document != null) document.dispose();
             UnoRuntime.queryInterface(XDesktop.class, desktop).terminate();
