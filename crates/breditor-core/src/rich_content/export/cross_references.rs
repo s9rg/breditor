@@ -1,4 +1,4 @@
-//! The local heading-field projection for bounded semantic HTML.
+//! The local heading-field projection for semantic HTML and Markdown fallback blocks.
 use super::{
     Budget,
     model::{Literal, Node, Run},
@@ -52,6 +52,7 @@ pub(super) fn headings(
     note_inventory: Option<&RichNotes>,
     bookmarks: bool,
     contents: bool,
+    markdown: bool,
 ) -> BTreeMap<String, Heading> {
     let emitted_notes: BTreeSet<&str> = note_inventory
         .into_iter()
@@ -80,8 +81,8 @@ pub(super) fn headings(
             Node::Element(element) => {
                 if element.is("breditor/heading") {
                     ordinal += 1;
-                    if emitted {
-                        headings.push((ordinal, element));
+                    if emitted || markdown {
+                        headings.push((ordinal, element, emitted));
                     }
                 }
                 stack.extend(element.children.iter().rev().map(|child| (child, emitted)));
@@ -94,11 +95,25 @@ pub(super) fn headings(
             Node::Text(_) => {}
         }
     }
+    // Callers normally supply natively admitted documents. A raw Markdown export with
+    // ambiguous input must not let a duplicate identity decide which heading a field links.
+    let mut seen = BTreeSet::new();
+    let mut ambiguous = BTreeSet::new();
+    if markdown {
+        for (_, node, _) in &headings {
+            if let Some(block) = node.property("block-id").and_then(Value::as_str)
+                && wanted.contains(block)
+                && !seen.insert(block)
+            {
+                ambiguous.insert(block);
+            }
+        }
+    }
     headings
         .into_iter()
-        .filter_map(|(ordinal, node)| {
+        .filter_map(|(ordinal, node, emitted)| {
             let block = node.property("block-id")?.as_str()?;
-            if !wanted.contains(block) {
+            if !emitted || !wanted.contains(block) || ambiguous.contains(block) {
                 return None;
             }
             let bookmark = node
@@ -106,7 +121,7 @@ pub(super) fn headings(
                 .filter(|value| bookmarks && is_bookmark_name(Some(value)))
                 .and_then(Value::as_str);
             let anchor = bookmark.map_or_else(
-                || format!("{}-{block}", if contents { "toc" } else { "xref" }),
+                || format!("{}-{block}", if contents || markdown { "toc" } else { "xref" }),
                 |name| format!("{BOOKMARK_ID_PREFIX}{name}"),
             );
             let characters = node

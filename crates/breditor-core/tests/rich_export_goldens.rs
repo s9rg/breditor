@@ -164,3 +164,63 @@ fn native_exporters_match_the_typescript_goldens_byte_for_byte() -> Result {
     assert!(numbered >= 2, "only {numbered} documents were exported with equation numbers");
     Ok(())
 }
+
+#[test]
+fn markdown_heading_references_link_only_emitted_targets_and_keep_native_ordinals() -> Result {
+    let goldens: Value = serde_json::from_str(include_str!("fixtures/rich_export_goldens.json"))?;
+    let mut root = goldens["cases"]
+        .as_array()
+        .ok_or("cases")?
+        .iter()
+        .find(|case| case["name"] == "v6-cross-references-note-scope")
+        .ok_or("heading references in notes")?["root"]
+        .clone();
+    let schema = schema("v6-xref")?;
+    let codec = DocumentJsonCodecV2::new(schema.clone());
+    let options = RichExportOptions::for_schema(&schema);
+    let document_json = |root: &Value| {
+        json!({
+            "format": "breditor/document",
+            "formatVersion": 2,
+            "schema": {"name": schema.id().name().as_str(), "version": schema.id().version().get()},
+            "schemaFingerprint": schema.fingerprint().to_string(),
+            "root": root,
+        })
+        .to_string()
+    };
+    let export = |root: &Value| -> Result<RichExportOutput> {
+        let admitted = codec.decode(&document_json(root))?;
+        Ok(export_rich_markdown(&codec.encode(&admitted)?, options)?)
+    };
+
+    let output = export(&root)?;
+    assert!(output.value.contains(r##"<a href="#toc-b2159">Note heading</a>"##));
+    assert!(output.value.contains(r##"<a href="#toc-b2159">3</a>"##));
+    assert!(output.value.contains(r##"<a href="#bm-section">Live &lt;&amp;&gt; 🙂</a>"##));
+    assert_eq!(output.value.matches(r#"id="toc-b2159""#).count(), 1);
+    assert!(output.value.contains("Omitted cached &lt;&amp;&gt;"));
+    assert!(!output.value.contains("b2164"));
+    assert!(!output.value.contains("xref"));
+    assert!(output.losses.iter().any(|loss| loss.code == "removed-content" && loss.count == 1));
+    assert!(!output.losses.iter().any(|loss| loss.code == "unsupported-style"));
+
+    // The emitted note heading is still the destination when an earlier heading shares its label.
+    let children = root["children"].as_array_mut().ok_or("root children")?;
+    let mut earlier = children[0].clone();
+    earlier["properties"] = json!({"breditor/block-id":"b2199", "breditor/level":2});
+    earlier["children"][0]["text"] = json!("Note heading");
+    children.insert(0, earlier);
+    let duplicated_title = export(&root)?;
+    assert!(duplicated_title.value.starts_with("## Note heading\n\n"));
+    assert!(duplicated_title.value.contains(r##"<a href="#toc-b2159">4</a>"##));
+    assert_eq!(duplicated_title.value.matches(r#"id="toc-b2159""#).count(), 1);
+
+    root["children"][0]["properties"]["breditor/block-id"] = json!("b2159");
+    let ambiguous = document_json(&root);
+    assert!(codec.decode(&ambiguous).is_err());
+    let direct = export_rich_markdown(&ambiguous, options)?;
+    assert!(!direct.value.contains("toc-b2159"));
+    assert!(direct.value.contains("Note cached &lt;&amp;&gt;"));
+    assert!(direct.losses.iter().any(|loss| loss.code == "removed-content" && loss.count == 3));
+    Ok(())
+}

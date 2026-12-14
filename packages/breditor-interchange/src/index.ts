@@ -63,7 +63,7 @@ export function createRichInterchange(owner:InterchangeOwner,options:Interchange
     exportHtml:(source:string)=>run(b=>{const sourceContent=exportSource(source);return exportHtmlRoot(sourceContent.nodes,b,policy,sourceContent.kind,capabilities.bookmarks,undefined,imageSourceSet,capabilities.crossReferences?projectHeadingReferences:undefined);}),
     exportMarkdown:(source:string,target?:MarkdownExportOptions)=>run(b=>{
       const contents=resolveMarkdownExport(target);
-      const content=exportSource(source);if(content.kind==="text")b.loss("block-structure");return exportMarkdownRoot(content.nodes,b,policy,capabilities.bookmarks,contents);
+      const content=exportSource(source);if(content.kind==="text")b.loss("block-structure");return exportMarkdownRoot(content.nodes,b,policy,capabilities.bookmarks,contents,capabilities.crossReferences);
     }),
   });
 }

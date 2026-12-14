@@ -1,4 +1,4 @@
-/** The sealed local V6 heading-reference literal and its HTML projection. */
+/** The sealed local V6 heading-reference literal and its export projection. */
 import {isBookmarkName,bookmarkIdPrefix} from "./bookmark.js";
 import {escapeAttribute} from "./safe_url.js";
 import {bytes,type Budget} from "./budget.js";
@@ -55,10 +55,11 @@ export function validHeadingAnchor(block:string,id:string|undefined):id is strin
  return id===`xref-${block}`||id===`toc-${block}`||id?.startsWith(bookmarkIdPrefix)===true&&isBookmarkName(id.slice(bookmarkIdPrefix.length));
 }
 /** Count headings in native order, then project references and targets only from emitted content. */
-function exportHeadings(nodes:readonly Node[],bookmarks:boolean,contents:boolean,notes:RichNotes|undefined):ReadonlyMap<string,ExportHeading> {
- const emittedNoteIds=new Set(notes?.ordered.flat());
+function exportHeadings(nodes:readonly Node[],bookmarks:boolean,contents:boolean,notes:RichNotes|undefined,markdown:boolean):ReadonlyMap<string,ExportHeading> {
+ const emittedNoteIds=new Set(notes?.skipFootnotes?notes.ordered[1]:notes?.ordered.flat());
  const emittedNotes=new Set(storedNotes(nodes).filter(({id})=>emittedNoteIds.has(id)).map(({note})=>note));
  const wanted=new Set<string>(),headings:{heading:Element;ordinal:number}[]=[];
+ const seen=new Set<string>(),ambiguous=new Set<string>();
  const stack=[...nodes].reverse().map(node=>({node,emitted:true}));
  let ordinal=0;
  while(stack.length){
@@ -66,6 +67,10 @@ function exportHeadings(nodes:readonly Node[],bookmarks:boolean,contents:boolean
   if(node.kind==="element"){
    if(node.type==="breditor/heading"){
     ordinal++;
+    if(markdown){
+     const id=property(node,"block-id");
+     if(validHeadingId(id)){if(seen.has(id))ambiguous.add(id);else seen.add(id);}
+    }
     if(emitted)headings.push({heading:node,ordinal});
    }
    for(let index=node.children.length-1;index>=0;index--){
@@ -81,7 +86,7 @@ function exportHeadings(nodes:readonly Node[],bookmarks:boolean,contents:boolean
  const result=new Map<string,ExportHeading>();
  for(const {heading,ordinal} of headings){
   const block=property(heading,"block-id");
-  if(validHeadingId(block)&&wanted.has(block))result.set(block,{anchor:headingAnchor(block,bookmarks?property(heading,"bookmark"):undefined,contents),ordinal,text:label(heading)});
+  if(validHeadingId(block)&&wanted.has(block)&&!ambiguous.has(block))result.set(block,{anchor:headingAnchor(block,bookmarks?property(heading,"bookmark"):undefined,contents),ordinal,text:label(heading)});
  }
  return result;
 }
@@ -189,17 +194,22 @@ export class ImportedHeadingReferences {
 }
 
 export interface HeadingReferenceProjection {
+ destination(block:string):string|undefined;
  anchor(block:string):string|undefined;
  render(nodes:readonly Node[],plain:(nodes:readonly Node[])=>string):string|undefined;
 }
 
-/** Link HTML fields across the main flow and emitted notes, with cached text for absent targets. */
-export function projectHeadingReferences(nodes:readonly Node[],b:Budget,bookmarks:boolean,contents:boolean,notes:RichNotes|undefined):HeadingReferenceProjection {
- const headings=exportHeadings(nodes,bookmarks,contents,notes);
+/** Resolve fields across the main flow and emitted notes, with cached text for absent targets. */
+export function projectHeadingReferences(nodes:readonly Node[],b:Budget,bookmarks:boolean,contents:boolean,notes:RichNotes|undefined,markdown=false):HeadingReferenceProjection {
+ // Markdown's explicit anchors use the same reserved IDs as HTML contents links.
+ const headings=exportHeadings(nodes,bookmarks,contents||markdown,notes,markdown);
  return {
+  destination(block){return headings.get(block)?.anchor;},
   anchor(block){
    const heading=headings.get(block);
-   return heading&&` id="${escapeAttribute(heading.anchor)}" ${headingMarker}="${escapeAttribute(block)}"`;
+   if(!heading)return undefined;
+   const id=` id="${escapeAttribute(heading.anchor)}"`;
+   return markdown?id:`${id} ${headingMarker}="${escapeAttribute(block)}"`;
   },
   render(nodes,plain){
    if(!hasHeadingReference(nodes))return undefined;
@@ -208,7 +218,9 @@ export function projectHeadingReferences(nodes:readonly Node[],b:Budget,bookmark
     const {reference,pieces}=unit,heading=headings.get(reference.block);
     if(!heading){b.loss("removed-content");return plain(withoutHeadingLinks(pieces,b));}
     const text=plain(piecesForHeadingLink(pieces,reference,heading,b));
-    return `<a href="#${escapeAttribute(heading.anchor)}" ${targetAttribute}="heading:${escapeAttribute(reference.block)}" ${displayAttribute}="${reference.display}">${text}</a>`;
+    const href=`href="#${escapeAttribute(heading.anchor)}"`;
+    const typed=markdown?"":` ${targetAttribute}="heading:${escapeAttribute(reference.block)}" ${displayAttribute}="${reference.display}"`;
+    return `<a ${href}${typed}>${text}</a>`;
    }).join("");
   },
  };

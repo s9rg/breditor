@@ -49,6 +49,12 @@ pub(crate) fn export_root(
     // The dialect has no equation numbers: each block equation reports `equation-number`.
     html.equations = options.equation_numbers.then_some(0);
     let gfm_notes = gfm_footnotes(nodes, html.rich_notes.as_ref());
+    if let Some(notes) = html.rich_notes.as_mut() {
+        notes.skip_footnotes = gfm_notes;
+    }
+    // Cross-reference links use explicit HTML heading ids. The contents prefix is reserved
+    // from authored HTML ids, regardless of whether the document has a contents block.
+    html.project_heading_references(nodes);
     let mut writer = MarkdownWriter { html, bookmarks, gfm_notes };
     let result = writer.export(nodes);
     *budget = std::mem::take(&mut writer.html.budget);
@@ -162,9 +168,6 @@ impl MarkdownWriter<'_> {
         let Some(notes) = self.html.rich_notes.as_ref() else { return Ok(content) };
         let ordered = notes.ordered.clone();
         let mut parts = vec![content];
-        if let Some(notes) = self.html.rich_notes.as_mut() {
-            notes.skip_footnotes = self.gfm_notes;
-        }
         let sections = self.html.rich_note_sections(root, 0)?;
         if !sections.is_empty() {
             let held = if self.gfm_notes { 0 } else { ordered[0].len() };
@@ -195,9 +198,10 @@ impl MarkdownWriter<'_> {
     fn block(&mut self, node: &Node, depth: usize, flip: bool) -> Outcome<String> {
         // V6 slice 17: Markdown has no attribute syntax, so a carrier with stored General HTML
         // attributes (a list's items and a table's rows and cells included) is HTML.
+        // A targeted heading also needs a guaranteed fragment destination.
         if depth <= limits::DEPTH
             && let Some(n) = node.as_element()
-            && holds_general_html(n)
+            && (holds_general_html(n) || self.html.is_heading_reference_target(n))
         {
             return self.fallback(n, depth);
         }

@@ -26,10 +26,26 @@ const root={kind:"element",type:"breditor/document",entityId:null,properties:{"b
  node("heading","target",[run("Live <&> 🙂")],{"breditor/level":2}),
 ]};
 const initial=JSON.stringify({format:"breditor/document",formatVersion:2,schema,schemaFingerprint,root});
-let interchange;
+let interchange,native;
 const open=initial=>openLocalEditor({host:document.getElementById("editor"),richLanguage:6,runtimeInput:wasm,
  profileBootstrapJson:headingCrossReferenceProfileBootstrapJsonV6,initial,toolbar:()=>[],
- clipboardInterchange:owner=>interchange=createRichInterchange(owner)});
+ clipboardInterchange(owner){native=owner;return interchange=createRichInterchange(owner);}});
+function readMarkdown(editor){
+ const checkpoint=editor.checkpointJson();
+ const transfer=native.copyWholeDocument();
+ assert.ok(transfer);
+ const result=interchange.exportMarkdown(transfer.structuredJson);
+ assert.equal(result.ok,true,JSON.stringify(result));
+ assert.equal(editor.checkpointJson(),checkpoint);
+ assert.doesNotMatch(result.value,/data-(?:xref|breditor-xref)/u);
+ const template=document.createElement("template");
+ template.innerHTML=result.value;
+ const links=Array.from(template.content.querySelectorAll('a[href^="#"]'),link=>({
+  text:link.textContent,
+  target:template.content.getElementById(link.getAttribute("href").slice(1)),
+ }));
+ return {markdown:result.value,links,losses:Object.fromEntries(result.losses.map(({code,count})=>[code,count]))};
+}
 let editor=await open({kind:"document",documentJson:initial});
 try{
  const source=editor.source(),before=editor.checkpointJson(),documentBefore=editor.view().documentJson,depth=editor.view().undoDepth;
@@ -39,6 +55,12 @@ try{
  assert.match(read.html,/<a href="#xref-target" data-xref="heading:target" data-xref-display="2">2<\/a>/u);
  assert.match(read.html,/Previous &lt;&amp;&gt;/u);
  assert.ok(read.losses.some(loss=>loss.code==="removed-content"));
+ const markdown=readMarkdown(editor);
+ assert.deepEqual(markdown.links.map(({text,target})=>[text,target?.textContent]),
+  [["Live <&> 🙂","Live <&> 🙂"],["2","Live <&> 🙂"]]);
+ assert.match(markdown.markdown,/Previous &lt;&amp;&gt;/u);
+ assert.equal(markdown.losses["removed-content"],1);
+ assert.ok(markdown.losses["markdown-feature"]>0);
  const preview=source.previewDocumentSource(read.html+"<p>Round trip.</p>",read);
  assert.equal(preview.applicable,true,JSON.stringify(preview));
  assert.equal(editor.checkpointJson(),before);
@@ -87,6 +109,15 @@ try{
  assert.match(notesRead.html,/<section role="doc-footnotes">.*<a href="#xref-main-target"[^>]*>(?:\u00a0|&nbsp;)Main heading<\/a>.*<h3 id="xref-note-target"[^>]*>Note heading<\/h3>/u);
  assert.equal((notesRead.html.match(/data-xref=/gu)??[]).length,4);
  assert.deepEqual(Object.fromEntries(notesRead.losses.map(({code,count})=>[code,count])),{"removed-content":1,"note-unreferenced":1});
+ const notesMarkdown=readMarkdown(editor);
+ const headingLinks=notesMarkdown.links.filter(({target})=>/^H[1-6]$/u.test(target?.tagName??""));
+ assert.deepEqual(headingLinks.map(({text,target})=>[text,target.textContent]),[
+  [mainHeadingText,mainHeadingText],["Note heading","Note heading"],["3","Note heading"],[mainHeadingText,mainHeadingText],
+ ]);
+ assert.match(notesMarkdown.markdown,/Omitted cached &lt;&amp;&gt;/u);
+ assert.doesNotMatch(notesMarkdown.markdown,/Unreferenced note heading/u);
+ assert.equal(notesMarkdown.losses["removed-content"],1);
+ assert.equal(notesMarkdown.losses["note-unreferenced"],1);
 
  const notesHtml=notesRead.html+"<p>Round-tripped notes.</p>";
  const beforeNotePreview=editor.checkpointJson();
@@ -129,7 +160,8 @@ try{
  editor.execute({kind:"redo"},false);
  assert.equal(editor.view().documentJson,notesApplied);
  console.log(JSON.stringify({passed:true,wasmSha256:createHash("sha256").update(wasm).digest("hex"),resolvedFields:references.length,
-  exactReopen:true,oneUndoStep:true,cachedFallback:true,noteScope:true,exactNotesApplyUndoRedo:true,linkedNotes:true}));
+  exactReopen:true,oneUndoStep:true,cachedFallback:true,noteScope:true,exactNotesApplyUndoRedo:true,linkedNotes:true,
+  linkedMarkdownFields:markdown.links.length,linkedMarkdownNoteFields:headingLinks.length}));
 }finally{
  editor.dispose();window.close();
 }

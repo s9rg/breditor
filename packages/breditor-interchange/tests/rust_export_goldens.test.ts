@@ -482,12 +482,15 @@ function headingCrossReferences():Case[] {
     target,el("table-of-contents",{}))};
   const omitted=h(4,"Unreferenced note heading"),omittedBlock=omitted.properties["breditor/block-id"];
   const omittedNote=el("note",{"note-id":"omitted","note-kind":1},[omitted]);
+  const nested=h(3,"Heading in a list"),nestedBlock=nested.properties["breditor/block-id"];
   return [
     mainFlow,
     {name:"v6-cross-references-note-scope",profile:"v6-xref",root:doc(target,p([t("Note"),t(".",noteRef)]),
       p([t("Live <&> 🙂",xref(block,1,"Live <&> 🙂"))]),p([t("Note cached <&>",xref(noteBlock,1,"Note cached <&>"))]),
       p([t("9",xref(noteBlock,2,"9"))]),p([t("Omitted cached <&>",xref(omittedBlock,1,"Omitted cached <&>"))]),
       el("notes",{"block-id":"breditor-notes"},[omittedNote,note]))},
+    {name:"v6-cross-references-list-target",profile:"v6-xref",root:doc(
+      p([t("See "),t("Earlier heading",xref(nestedBlock,1,"Earlier heading"))]),ul(li(nested,p("List body"))))},
   ];
 }
 

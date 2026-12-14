@@ -1593,8 +1593,14 @@ Pasting the converted document gives each heading a fresh identity and retargets
 its references in the same Undo step. An imported number can become stale when
 the HTML omits earlier headings. **Update cross-references** refreshes that cache.
 
+Markdown export uses ordinary fragment links and heading IDs in the Markdown
+HTML fallback. It writes the current heading text or native ordinal in the main
+flow and in emitted notes. An absent or omitted target keeps its cached label
+and reports `removed-content`. A `markdown-feature` notice records the downgrade
+from a saved field. Markdown import handles the output as ordinary markup.
+
 Shared authoring, bookmark/note/caption targets, page and relative displays, and
-other cross-reference interchange remain open.
+DOCX and ODT cross-reference interchange remain open.
 
 ### 21. Whiteboards
 
