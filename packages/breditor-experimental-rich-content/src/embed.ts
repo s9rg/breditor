@@ -441,7 +441,7 @@ export function createEmbedElement(document:Document,node:ElementNode,host:RichE
  const title=typeof fields["title"]==="string"?fields["title"]:undefined,name=labels[kind as keyof RichEmbedLabels]??labels.embed;
  figure.setAttribute("aria-label",title?`${name}: ${title}`:name);
  const caption=(text:string):void=>{const element=document.createElement("figcaption");element.textContent=text;figure.append(element);};
- const fallbackLink=(href:string,text:string):void=>{if(!iframeUrlAdmitted(href)){caption(text);return;}const link=document.createElement("a");link.href=href;link.textContent=text;link.rel="noopener noreferrer";link.target="_blank";link.tabIndex=-1;
+ const fallbackLink=(href:string,text:string):void=>{if(!iframeUrlAdmitted(href)){caption(text);return;}const link=document.createElement("a");link.href=href;link.textContent=text;link.rel="noopener noreferrer";link.target="_blank";link.dataset["richEmbedLink"]="";link.tabIndex=-1;
   // Inert while editing (a click selects the embed); a read-only surface follows it.
   link.addEventListener("click",event=>{if(link.closest('[contenteditable="true"]'))event.preventDefault();});const p=document.createElement("p");p.append(link);figure.append(p);};
  const sourceBlock=(language:string):HTMLElement=>{const pre=document.createElement("pre"),code=document.createElement("code");code.className=`language-${language}`;code.textContent=String(fields["source"]??"");pre.append(code);figure.append(pre);return pre;};
@@ -563,6 +563,7 @@ export function embedControlDefinitions(options:{readonly document?:Document;rea
   port.surface.addEventListener("dblclick",event=>{if(embedOf(event.target)){event.preventDefault();port.activate();}},{signal:port.signal});
   port.surface.addEventListener("keydown",event=>{
    if(event.key!=="Enter"||event.isComposing||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey)return;
+   if(port.surface.getAttribute("aria-readonly")==="true")return;
    const selected=port.surface.querySelector<HTMLElement>(`.${richEmbedClass}[data-node-selected]`);
    if(!selected||!matches(selected))return;
    event.preventDefault();event.stopImmediatePropagation();port.activate();

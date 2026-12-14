@@ -624,6 +624,9 @@ Implemented:
 - Rendering is host-opt-in per kind. Iframes use a fixed `sandbox`, provider
   allow-lists and `referrerpolicy`. Math and Mermaid render through
   host-supplied renderers, with the source as a fallback.
+- Read-only local and shared editors expose provider and iframe fallback links
+  to Tab and Enter. In editing mode, selecting an embed and pressing Enter
+  opens its editing control.
 - Export writes provider URLs, `<audio>` / `<video>`, MathML or LaTeX, and
   Mermaid code blocks, with losses where the target cannot hold them.
 
