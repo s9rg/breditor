@@ -5,8 +5,10 @@ use crate::{
     document::{ElementNode, NodeRef, PropertyObject, PropertyValue, TextNode},
     rich_content::{
         AssetGeneration, BlockId, CausalStamp, CellBounds, CellId, ColumnId, MergeId,
-        RichTableLimits, RowId, TableId, TableShape, actions::rewrite_properties::with_properties,
-        ast_properties, cross_references,
+        RichTableLimits, RowId, TableId, TableShape,
+        actions::rewrite_properties::with_properties,
+        ast_properties,
+        cross_references::{self, RichCrossReferenceTarget},
     },
     state::EditorContext,
 };
@@ -215,10 +217,17 @@ fn retarget_heading_reference(
 ) -> Result<NodeRef, RichClipboardError> {
     if let Some(run) = node.as_text() {
         let reference = run.formats().iter().find_map(cross_references::read);
-        if let Some((source, display, cached)) = reference
-            && let Some(heading) = births.get(&source)
-        {
-            let formats = cross_references::with_reference(run.formats(), heading, display, cached);
+        let reborn = reference.as_ref().and_then(|(source, _, _)| match source {
+            RichCrossReferenceTarget::Heading(block) => {
+                births.get(block).cloned().map(RichCrossReferenceTarget::Heading)
+            }
+            RichCrossReferenceTarget::Caption(block) => {
+                births.get(block).cloned().map(RichCrossReferenceTarget::Caption)
+            }
+            _ => None,
+        });
+        if let (Some((_, display, cached)), Some(target)) = (reference, reborn) {
+            let formats = cross_references::with_reference(run.formats(), &target, display, cached);
             return TextNode::try_new(run.text().to_owned(), formats)
                 .map(NodeRef::text)
                 .map_err(|_| RichClipboardError::Invariant);
@@ -352,8 +361,11 @@ impl Rekeyer<'_> {
         use RichClipboardIdentityKind as K;
         let Some(element) = node.as_element() else { return Ok(node.clone()) };
         let block = self.fresh(K::Block)?;
-        if element.kind().as_str() == "breditor/heading"
-            && let Some(births) = &mut self.heading_births
+        // Heading and caption targets follow their block into the pasted copy.
+        if matches!(
+            element.kind().as_str(),
+            "breditor/heading" | "breditor/table" | "breditor/image"
+        ) && let Some(births) = &mut self.heading_births
         {
             let source = BlockId::try_new(string(element, "block-id")?)
                 .map_err(|_| RichClipboardError::Invariant)?;

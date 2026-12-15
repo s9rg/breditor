@@ -25,11 +25,12 @@ impl RichReplicaProbe {
     pub fn template_version(&self) -> String {
         if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
     }
-    /// "1" only for a shared V6 owner with the opt-in cross-reference grammar (slice 20:
-    /// `insert_cross_reference`, `set_cross_reference`, `update_cross_references`).
+    /// "1" for a shared V6 owner with the `headings-v1` cross-reference grammar, "2" with
+    /// `targets-v1` (slice 20: `insert_cross_reference`, `set_cross_reference`,
+    /// `update_cross_references`), "0" otherwise.
     #[must_use]
     pub fn cross_reference_version(&self) -> String {
-        if self.inner.supports_cross_references() { "1" } else { "0" }.into()
+        self.inner.cross_reference_version().to_string()
     }
     /// "1" only for an explicit shared V4, V5 or V6 owner (model 14, 15 or 16).
     #[must_use]

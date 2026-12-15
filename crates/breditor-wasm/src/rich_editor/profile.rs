@@ -178,8 +178,9 @@ impl BreditorRichProfile {
         if self.schema.supports_rich_notes() {
             value["noteVersion"] = serde_json::json!(1);
         }
-        if self.schema.supports_rich_cross_references() {
-            value["crossReferenceVersion"] = serde_json::json!(1);
+        // Rich V6 slice 20: 1 is `headings-v1`, 2 adds every target and display (`targets-v1`).
+        if let Some(grammar) = self.schema.rich_cross_reference_grammar() {
+            value["crossReferenceVersion"] = serde_json::json!(cross_reference_version(grammar));
         }
         // Rich V6 slice 19: merge fields and template slots.
         if self.schema.supports_rich_templates() {
@@ -320,4 +321,15 @@ fn capacity(input: &str) -> Result<HistoryCapacity, crate::BreditorError> {
         input.parse::<u32>().map_err(|_| error::rejected("breditor_rich.capacity_rejected"))?,
     )
     .map_err(|_| error::rejected("breditor_rich.capacity_rejected"))
+}
+
+/// The descriptor version of one cross-reference grammar.
+#[cfg(feature = "experimental-rich-content")]
+pub(crate) const fn cross_reference_version(
+    grammar: breditor_core::rich_content::RichCrossReferenceGrammar,
+) -> u8 {
+    match grammar {
+        breditor_core::rich_content::RichCrossReferenceGrammar::Headings => 1,
+        breditor_core::rich_content::RichCrossReferenceGrammar::Targets => 2,
+    }
 }

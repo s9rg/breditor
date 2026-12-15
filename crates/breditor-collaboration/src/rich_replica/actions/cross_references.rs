@@ -14,8 +14,8 @@ use breditor_core::{
     codec::{DocumentJsonCodecV2, RichFormatsJsonCodec},
     document::{NodeRef, TextFragment},
     rich_content::{
-        BlockId, RichCrossReferenceDisplay, RichDocument, RichLocalSession, RichSelection,
-        RichSelectionKind, RichTextPoint, stale_cross_references,
+        BlockId, RichCrossReferenceDisplay, RichCrossReferenceTarget, RichDocument,
+        RichLocalSession, RichSelection, RichSelectionKind, RichTextPoint, stale_cross_references,
     },
     session::HistoryCapacity,
     state::EditorContext,
@@ -34,9 +34,11 @@ pub struct CrossReferenceEdit {
     pub anchor: TextPoint,
     /// Directional focus of the replaced range.
     pub focus: TextPoint,
-    /// Stored target, `heading:<block-id>`.
+    /// Stored target: `heading:<block-id>`, and under `targets-v1` also `bookmark:<name>`,
+    /// `note:<note-id>` or `caption:<table-or-image-block-id>`.
     pub target: String,
-    /// Stored display code: 1 is the target text, 2 its number.
+    /// Stored display code: 1 is the target text, 2 its number, and under `targets-v1` 3 its
+    /// page (cached) and 4 "above" or "below".
     pub display: i64,
 }
 
@@ -63,18 +65,12 @@ fn preview(
 }
 
 impl CrossReferenceEdit {
-    fn target(&self) -> Result<(BlockId, RichCrossReferenceDisplay), Error> {
-        let heading = self
-            .target
-            .strip_prefix("heading:")
-            .and_then(|id| BlockId::try_new(id).ok())
+    fn target(&self) -> Result<(RichCrossReferenceTarget, RichCrossReferenceDisplay), Error> {
+        let target = RichCrossReferenceTarget::parse(&self.target)
             .ok_or(Error::Contract("shared cross-reference target"))?;
-        let display = match self.display {
-            1 => RichCrossReferenceDisplay::Text,
-            2 => RichCrossReferenceDisplay::Ordinal,
-            _ => return Err(Error::Contract("shared cross-reference display")),
-        };
-        Ok((heading, display))
+        let display = RichCrossReferenceDisplay::from_code(self.display)
+            .ok_or(Error::Contract("shared cross-reference display"))?;
+        Ok((target, display))
     }
     pub(super) fn prepare(&self, doc: &LoroDoc) -> Result<(), Error> {
         ReplaceTextRange { anchor: self.anchor.clone(), focus: self.focus.clone(), runs: vec![] }
@@ -87,7 +83,7 @@ impl CrossReferenceEdit {
         document: &RichDocument,
         existing: bool,
     ) -> Result<ReplaceTextRange, Error> {
-        let (heading, display) = self.target()?;
+        let (reference, display) = self.target()?;
         let target =
             Selection::TextRange { anchor: self.anchor.clone(), focus: self.focus.clone() }
                 .admit(document)?;
@@ -100,7 +96,7 @@ impl CrossReferenceEdit {
         let mut preview = preview(codec, document)?;
         let snapshot = preview.snapshot();
         preview
-            .write_cross_reference(&snapshot, target.kind(), &heading, display, existing)
+            .write_cross_reference(&snapshot, target.kind(), &reference, display, existing)
             .map_err(|_| Error::Contract("shared cross-reference admission"))?;
         let state = preview.state();
         let Some(RichSelectionKind::TextRange { focus: caret, .. }) =

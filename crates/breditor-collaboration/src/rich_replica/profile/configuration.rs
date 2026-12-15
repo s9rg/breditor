@@ -31,6 +31,7 @@ struct Configuration {
 #[serde(rename_all = "kebab-case")]
 enum CrossReferences {
     HeadingsV1,
+    TargetsV1,
 }
 fn cross_references<'de, D: Deserializer<'de>>(d: D) -> Result<Option<CrossReferences>, D::Error> {
     CrossReferences::deserialize(d).map(Some)
@@ -195,6 +196,12 @@ pub(super) fn compile_revision(
         3 => CompiledSchema::try_compile_rich_content_profile_v3(id, &extensions),
         4 => CompiledSchema::try_compile_rich_content_profile_v4(id, &extensions),
         5 => CompiledSchema::try_compile_rich_content_profile_v5(id, &extensions),
+        6 if matches!(config.cross_references, Some(CrossReferences::TargetsV1)) => {
+            CompiledSchema::try_compile_rich_content_profile_v6_with_cross_references(
+                id,
+                &extensions,
+            )
+        }
         6 if config.cross_references.is_some() => {
             CompiledSchema::try_compile_rich_content_profile_v6_with_heading_cross_references(
                 id,

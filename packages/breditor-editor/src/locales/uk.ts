@@ -705,6 +705,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-template-slot":{label:"Видалити область шаблону"},
  "insert-template":{label:"Вставити шаблон",fields:{template:{label:"Шаблон"}}},
  "cross-reference":{label:"Перехресне посилання",fields:{heading:{label:"Заголовок"},display:{label:"Відображення",options:{text:"Текст заголовка",ordinal:"Номер заголовка"}}}},
+ "cross-reference-target":{label:"Перехресне посилання",fields:{target:{label:"Ціль"},show:{label:"Показувати",options:{text:"Текст",ordinal:"Номер",page:"Сторінка",relative:"Вище або нижче"}}}},
  "update-cross-references":{label:"Оновити перехресні посилання"},
  "html-comment":{label:"HTML-коментар",fields:{text:{label:"Коментар"}}},
  "edit-html-comment":{label:"Редагувати HTML-коментар",fields:{text:{label:"Коментар"}}},

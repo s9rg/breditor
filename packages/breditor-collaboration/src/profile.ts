@@ -27,7 +27,7 @@ export type SharedProfileConfigurationV4=Omit<SharedProfileConfiguration,"format
 /** Explicit rich-language V5 configuration (format 5: V4 plus the safeLinkV2 link policy); never inferred from content. */
 export type SharedProfileConfigurationV5=Omit<SharedProfileConfiguration,"formatVersion">&{formatVersion:5};
 /** Explicit rich-language V6 configuration (format 6: V5 plus the V1 parity grammar slices); never inferred from content. */
-export type SharedProfileConfigurationV6=Omit<SharedProfileConfiguration,"formatVersion">&{formatVersion:6;/** Opt-in V6 cross-references (slice 20) under their own schema fingerprint. */crossReferences?:"headings-v1"};
+export type SharedProfileConfigurationV6=Omit<SharedProfileConfiguration,"formatVersion">&{formatVersion:6;/** Opt-in V6 cross-references (slice 20) under their own schema fingerprint. */crossReferences?:"headings-v1"|"targets-v1"};
 export type SharedProfileDescriptor=SharedProtocolBinding&Pick<SharedOwnerDescriptor,"schema"|"schemaFingerprint">&{
  format:"breditor/shared-rich-profile-descriptor";formatVersion:1;limits:Required<SharedProfileLimits>;
 };

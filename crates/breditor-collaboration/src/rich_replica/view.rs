@@ -14,15 +14,24 @@ impl RichReplica {
         let mut descriptor = json!({"format":"breditor/shared-rich-owner","abiVersion":1,"modelVersion":self.model_version(),"journalVersion":self.journal_version(),
             "schema":{"name":self.codec.schema().id().name().as_str(),"version":self.codec.schema().id().version().get()},"schemaFingerprint":self.codec.schema().fingerprint().to_string()});
         self.protocol.describe(&mut descriptor);
-        if self.supports_cross_references() {
-            descriptor["crossReferenceVersion"] = json!(1);
+        if self.cross_reference_version() != 0 {
+            descriptor["crossReferenceVersion"] = json!(self.cross_reference_version());
         }
         descriptor.to_string()
     }
-    /// Whether this owner's schema is the opt-in V6 cross-reference grammar (slice 20).
+    /// Whether this owner's schema is an opt-in V6 cross-reference grammar (slice 20).
     #[must_use]
     pub fn supports_cross_references(&self) -> bool {
         self.codec.schema().supports_rich_cross_references()
+    }
+    /// 1 for `headings-v1`, 2 for `targets-v1` (every target and display), 0 for neither.
+    #[must_use]
+    pub fn cross_reference_version(&self) -> u8 {
+        match self.codec.schema().rich_cross_reference_grammar() {
+            Some(breditor_core::rich_content::RichCrossReferenceGrammar::Headings) => 1,
+            Some(breditor_core::rich_content::RichCrossReferenceGrammar::Targets) => 2,
+            None => 0,
+        }
     }
     /// Exact typed inline declarations of this owner's schema (the profile's catalog), so a
     /// browser owner can report optional extension capabilities such as ruby. Grants no authority.

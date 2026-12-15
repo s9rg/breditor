@@ -113,8 +113,8 @@ export type SharedCommand=
  |Op<"remove_note",{id:string}>
  |Op<"convert_note",{id:string;kind:1|2}>
  |Op<"insert_merge_field",{anchor:RichPoint;focus:RichPoint;name:string;label:string;default:string|null}>
- |Op<"insert_cross_reference",{anchor:RichPoint;focus:RichPoint;target:string;display:1|2}>
- |Op<"set_cross_reference",{anchor:RichPoint;focus:RichPoint;target:string;display:1|2}>
+ |Op<"insert_cross_reference",{anchor:RichPoint;focus:RichPoint;target:string;display:1|2|3|4}>
+ |Op<"set_cross_reference",{anchor:RichPoint;focus:RichPoint;target:string;display:1|2|3|4}>
  |Op<"update_cross_references",Record<string,never>>
  |Op<"set_merge_field",{anchor:RichPoint;focus:RichPoint;name:string;label:string;default:string|null}>
  |Op<"wrap_template_slot",{first:string;last:string;wrapper:string;name:string;label:string;required:boolean}>

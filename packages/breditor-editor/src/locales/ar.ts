@@ -706,6 +706,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-template-slot":{label:"إزالة موضع القالب"},
  "insert-template":{label:"إدراج قالب",fields:{template:{label:"القالب"}}},
  "cross-reference":{label:"إحالة مرجعية",fields:{heading:{label:"العنوان"},display:{label:"العرض",options:{text:"نص العنوان",ordinal:"رقم العنوان"}}}},
+ "cross-reference-target":{label:"إحالة مرجعية",fields:{target:{label:"الهدف"},show:{label:"إظهار",options:{text:"النص",ordinal:"الرقم",page:"الصفحة",relative:"أعلى أو أسفل"}}}},
  "update-cross-references":{label:"تحديث الإحالات المرجعية"},
  "html-comment":{label:"تعليق HTML",fields:{text:{label:"التعليق"}}},
  "edit-html-comment":{label:"تعديل تعليق HTML",fields:{text:{label:"التعليق"}}},

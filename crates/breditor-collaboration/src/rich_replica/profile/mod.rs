@@ -226,9 +226,13 @@ impl SharedRichProfile {
             "schema":{"name":schema.id().name().as_str(),"version":schema.id().version().get()},
             "schemaFingerprint":schema.fingerprint().to_string(),"limits":limits::descriptor(self.limits())});
         self.protocol.describe(&mut descriptor);
-        // Slice 20: only the opt-in cross-reference grammar names its version.
-        if schema.supports_rich_cross_references() {
-            descriptor["crossReferenceVersion"] = serde_json::json!(1);
+        // Slice 20: only an opt-in cross-reference grammar names its version (1 `headings-v1`,
+        // 2 `targets-v1`).
+        if let Some(grammar) = schema.rich_cross_reference_grammar() {
+            descriptor["crossReferenceVersion"] = serde_json::json!(match grammar {
+                breditor_core::rich_content::RichCrossReferenceGrammar::Headings => 1,
+                breditor_core::rich_content::RichCrossReferenceGrammar::Targets => 2,
+            });
         }
         descriptor.to_string()
     }

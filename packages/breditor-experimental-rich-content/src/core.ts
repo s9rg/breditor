@@ -51,7 +51,7 @@ export interface RichSearchResults {
 /** Pure schema-admitted source content. This carries no destination allocation or edit authority. */
 export interface RichClipboardTransfer {format:"breditor/rich-clipboard-transfer";formatVersion:1;kind:"text"|"flow"|"grid";structuredJson:string;plainText:string}
 export type RichDocumentSelection=RichSelection|Readonly<{kind:"document"}>;
-export interface RichProfileDescriptor {kind: "rich"; abiVersion: 1; schema: {name: string; version: number}; schemaFingerprint: string;richLanguageVersion?:2|3|4|5|6;taskStructureVersion?:1;blockLayoutVersion?:1;listNumberingVersion?:1;listMarkerVersion?:1;mentionKindVersion?:1;documentTitleVersion?:1;skipItemVersion?:1;editableRangeVersion?:1;inlineBookmarkVersion?:1;textLanguageVersion?:1;imageLinkVersion?:1;detailsVersion?:1;mentionVersion?:1;tableCaptionVersion?:1;pageBreakVersion?:1;bookmarkVersion?:1;linkPolicyVersion?:2;crossReferenceVersion?:1}
+export interface RichProfileDescriptor {kind: "rich"; abiVersion: 1; schema: {name: string; version: number}; schemaFingerprint: string;richLanguageVersion?:2|3|4|5|6;taskStructureVersion?:1;blockLayoutVersion?:1;listNumberingVersion?:1;listMarkerVersion?:1;mentionKindVersion?:1;documentTitleVersion?:1;skipItemVersion?:1;editableRangeVersion?:1;inlineBookmarkVersion?:1;textLanguageVersion?:1;imageLinkVersion?:1;detailsVersion?:1;mentionVersion?:1;tableCaptionVersion?:1;pageBreakVersion?:1;bookmarkVersion?:1;linkPolicyVersion?:2;crossReferenceVersion?:1|2}
 /** Closed native intent. Omission keeps, null clears; bounds are enforced in Rust. */
 export interface RichBlockLayoutPatch {alignment?:"start"|"center"|"end"|"justify"|"left"|"right"|null;direction?:"ltr"|"rtl"|"auto"|null;indent?:number|null;lineHeightPercent?:number|null}
 /** Closed rich V4 ordered-list marker families (CSS `list-style-type` keywords); rich V6 also admits
@@ -276,8 +276,11 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   /** Rich V6 slice 19: merge fields and template slots (`insertMergeField`, `setMergeField`, `wrapTemplateSlot`,
    * `setTemplateSlot`, `unwrapTemplateSlot`). */
   supportsTemplates?():boolean;
-  /** Whether this native owner has the opt-in V6 heading cross-reference grammar. */
+  /** Whether this native owner has an opt-in V6 cross-reference grammar. */
   supportsCrossReferences?():boolean;
+  /** 1 for `headings-v1` (heading targets, text and number), 2 for `targets-v1` (bookmark, heading, note and
+   * caption targets; text, number, page and relative displays), 0 without cross-references. */
+  crossReferenceVersion?():0|1|2;
   /** Rich V6 slice 21: whiteboards (`insertWhiteboard`, `setWhiteboard`, `deleteWhiteboard` and the object commands). */
   supportsWhiteboards?():boolean;
   /** Rich V6 slice 12: embeds (`insertEmbed`, `setEmbed`, `deleteEmbed`). */

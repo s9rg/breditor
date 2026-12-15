@@ -45,6 +45,9 @@ export const profileBootstrapJsonV5=JSON.stringify({format:"breditor/profile-boo
 export const profileBootstrapJsonV6=JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:11,schema:{name:"breditor-editor/standard",version:6},extensions:[]});
 /** Explicit local V6 profile with heading cross-references and its own checkpoint fingerprint. */
 export const headingCrossReferenceProfileBootstrapJsonV6=JSON.stringify({...JSON.parse(profileBootstrapJsonV6),crossReferences:"headings-v1"});
+/** Opt-in local V6 cross-references to bookmarks, headings, notes and captions, with text, number, page and
+ * above/below displays (`crossReferences: "targets-v1"`), under their own schema fingerprint. */
+export const crossReferenceProfileBootstrapJsonV6=JSON.stringify({...JSON.parse(profileBootstrapJsonV6),crossReferences:"targets-v1"});
 /** Select the exact standard profile for one explicit local rich language. */
 export function compileLocalLanguageProfile(runtime:Parameters<typeof compileStandardRichProfileV1>[0],language:1|2|3|4|5|6,bootstrapJson?:string):RichCoreProfile{
  return language===6?compileStandardRichProfileV6(runtime,bootstrapJson??profileBootstrapJsonV6):language===5?compileStandardRichProfileV5(runtime,bootstrapJson??profileBootstrapJsonV5):language===4?compileStandardRichProfileV4(runtime,bootstrapJson??profileBootstrapJsonV4):language===3?compileStandardLayoutRichProfileV3(runtime,bootstrapJson??layoutProfileBootstrapJsonV3):language===2?compileStandardStructuralRichProfileV2(runtime,bootstrapJson??structuralProfileBootstrapJsonV2):compileStandardRichProfileV1(runtime,bootstrapJson??standardProfileBootstrapJson);

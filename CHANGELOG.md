@@ -6,6 +6,20 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- V6 cross-references can target bookmarks, notes and captions and show page and
+  above/below displays. Opt in with `crossReferences: "targets-v1"`, either
+  locally through `crossReferenceProfileBootstrapJsonV6` or in shared editors
+  through `crossReferenceSharedProfileConfigurationV6`. This profile has its own
+  schema fingerprint and reports `crossReferenceVersion` 2. Commands accept
+  `{selection, target, display}`, with displays `page` and `relative`; the
+  shared commands take display codes 1–4. A page reference keeps its cached
+  value (`?` when inserted), because Breditor does not measure pages. Renaming a
+  bookmark retargets its references in the same group, and the stock toolbars
+  add a `cross-reference-target` form with translations in every shipped
+  locale. `headings-v1` is unchanged. Interchange writes only cached text for
+  the new targets and displays, and reports `removed-content`. This is an
+  additive minor API change: `RichCrossReferenceIssue` gains `target`, and its
+  `display` union widens.
 - DOCX and ODT export write heading number references as editable fields.
   Word gets `REF <bookmark> \n \h` and ODT gets a `text:bookmark-ref` with
   `text:reference-format="number"`. The cached result is the native heading

@@ -69,6 +69,9 @@ export function createSharedDocumentEditor(raw:SharedRustOwner,options:Omit<Shar
 }
 /** Owns the exact Rust observation and bounded remote queue; no replicated JS document exists. */
 const sharedV4SliceMethods=Object.freeze(["list_numbering_version","text_language_version","image_link_version","details_version","mention_version","table_caption_version","page_break_version","bookmark_version"] as const);
+/** A shared cross-reference display: `page` and `relative` need the `targets-v1` profile. */
+export type SharedCrossReferenceDisplay="text"|"ordinal"|"page"|"relative";
+const crossReferenceDisplayCodes:ReadonlyMap<unknown,1|2|3|4>=new Map([["text",1],["ordinal",2],["page",3],["relative",4]]);
 export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  readonly #assetReferences=new RichRetainedAssetReferenceRegistry();
  readonly #packetAssetReferences=new SharedPacketAssetReferenceRegistry();
@@ -772,13 +775,20 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  }
  /** Rich V6 slice 20: the opt-in cross-reference profile (`insert_cross_reference`, `set_cross_reference`,
   * `update_cross_references`). */
- supportsCrossReferences():boolean{return this.richLanguageVersion()===6&&this.#live().cross_reference_version?.()==="1";}
- /** Replace a prose range by one heading cross-reference unit: one writer-local Undo step. */
- insertCrossReference(selection:Extract<RichSelection,{kind:"text"}>,heading:string,display:"text"|"ordinal",revision?:string):boolean{
+ supportsCrossReferences():boolean{return this.crossReferenceVersion()!==0;}
+ /** 1 for `headings-v1` (heading text and number), 2 for `targets-v1` (every target and display), 0 without. */
+ crossReferenceVersion():0|1|2{
+  if(this.richLanguageVersion()!==6)return 0;
+  const version=this.#live().cross_reference_version?.();
+  return version==="1"?1:version==="2"?2:0;
+ }
+ /** Replace a prose range by one cross-reference unit: one writer-local Undo step. `heading` is a heading block,
+  * or `{target}` a stored `bookmark:`, `heading:`, `note:` or `caption:` target (`targets-v1`). */
+ insertCrossReference(selection:Extract<RichSelection,{kind:"text"}>,heading:string|{readonly target:string},display:SharedCrossReferenceDisplay,revision?:string):boolean{
   return this.#crossReference("insert_cross_reference",selection,heading,display,revision);
  }
  /** Replace one whole selected cross-reference unit (new target or display): one writer-local Undo step. */
- setCrossReference(selection:Extract<RichSelection,{kind:"text"}>,heading:string,display:"text"|"ordinal",revision?:string):boolean{
+ setCrossReference(selection:Extract<RichSelection,{kind:"text"}>,heading:string|{readonly target:string},display:SharedCrossReferenceDisplay,revision?:string):boolean{
   return this.#crossReference("set_cross_reference",selection,heading,display,revision);
  }
  /** Refresh every stale cross-reference cache in one writer group; missing targets keep their caches. */
@@ -786,10 +796,12 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
   if(!this.supportsCrossReferences())throw new SharedEditorError("cross_references_unavailable","Use an explicitly selected native shared V6 cross-reference owner");
   return this.dispatch({commands:[{kind:"update_cross_references",data:{}}]},revision);
  }
- #crossReference(kind:"insert_cross_reference"|"set_cross_reference",selection:Extract<RichSelection,{kind:"text"}>,heading:string,display:"text"|"ordinal",revision?:string):boolean{
+ #crossReference(kind:"insert_cross_reference"|"set_cross_reference",selection:Extract<RichSelection,{kind:"text"}>,heading:string|{readonly target:string},display:SharedCrossReferenceDisplay,revision?:string):boolean{
   if(!this.supportsCrossReferences())throw new SharedEditorError("cross_references_unavailable","Use an explicitly selected native shared V6 cross-reference owner");
-  if(selection?.kind!=="text"||typeof heading!=="string"||display!=="text"&&display!=="ordinal")throw new TypeError("A cross-reference replaces a text range with a heading and a display");
-  const data={anchor:selection.anchor,focus:selection.focus,target:`heading:${heading}`,display:display==="text"?1 as const:2 as const};
+  const code=crossReferenceDisplayCodes.get(display);
+  const target=typeof heading==="string"?`heading:${heading}`:typeof heading?.target==="string"?heading.target:undefined;
+  if(selection?.kind!=="text"||target===undefined||code===undefined)throw new TypeError("A cross-reference replaces a text range with a target and a display");
+  const data={anchor:selection.anchor,focus:selection.focus,target,display:code};
   return this.dispatch({commands:[kind==="insert_cross_reference"?{kind,data}:{kind,data}]},revision);
  }
  /** Rich V6 slice 19: merge fields and template slots (`insert_merge_field`, `set_merge_field`, `wrap_template_slot`,

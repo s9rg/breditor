@@ -342,6 +342,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - createStructuralRichToolbarV2
 - createUploadcareAssetUploader
 - createUploadcareImagePicker
+- crossReferenceProfileBootstrapJsonV6
 - defaultAssetLimits
 - emojiShortcodeRuleId (= richEmojiShortcodeRuleId)
 - emojiSkinTones (= richEmojiSkinTones)
@@ -1539,6 +1540,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - createStandardSharedToolbarV1
 - createStructuralSharedProfileV2
 - createStructuralSharedToolbarV2
+- crossReferenceSharedProfileConfigurationV6
 - decodeSharedPairedSessionBackup
 - decodeSharedSessionBackup
 - defaultSharedToolbar
@@ -6243,6 +6245,12 @@ type RichCommand = {
         }>;
         heading: string;
         display: "text" | "ordinal";
+    } | {
+        selection: Extract<RichSelection, {
+            kind: "text";
+        }>;
+        target: string;
+        display: "text" | "ordinal" | "page" | "relative";
     };
 } | {
     kind: "updateCrossReferences";
@@ -7047,6 +7055,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsNotes?(): boolean;
     supportsTemplates?(): boolean;
     supportsCrossReferences?(): boolean;
+    crossReferenceVersion?(): 0 | 1 | 2;
     supportsWhiteboards?(): boolean;
     supportsEmbeds?(): boolean;
     supportsInlineMath?(): boolean;
@@ -7123,7 +7132,7 @@ interface RichCoreProfile {
 ### RichCrossReferenceDisplay
 
 ```ts
-type RichCrossReferenceDisplay = "text" | "ordinal";
+type RichCrossReferenceDisplay = "text" | "ordinal" | "page" | "relative";
 ```
 
 ### RichCrossReferenceIssue
@@ -7132,6 +7141,7 @@ type RichCrossReferenceDisplay = "text" | "ordinal";
 interface RichCrossReferenceIssue {
     readonly kind: "missing" | "stale";
     readonly block: string;
+    readonly target: string;
     readonly heading: string;
     readonly display: RichCrossReferenceDisplay;
     readonly cached: string;
@@ -11012,12 +11022,12 @@ type SharedCommand = Op<"paste_flow_at_text", {
     anchor: RichPoint;
     focus: RichPoint;
     target: string;
-    display: 1 | 2;
+    display: 1 | 2 | 3 | 4;
 }> | Op<"set_cross_reference", {
     anchor: RichPoint;
     focus: RichPoint;
     target: string;
-    display: 1 | 2;
+    display: 1 | 2 | 3 | 4;
 }> | Op<"update_cross_references", Record<string, never>> | Op<"set_merge_field", {
     anchor: RichPoint;
     focus: RichPoint;
@@ -14930,7 +14940,7 @@ type SharedProfileConfigurationV5 = Omit<SharedProfileConfiguration, "formatVers
 ```ts
 type SharedProfileConfigurationV6 = Omit<SharedProfileConfiguration, "formatVersion"> & {
     formatVersion: 6;
-    crossReferences?: "headings-v1";
+    crossReferences?: "headings-v1" | "targets-v1";
 };
 ```
 
@@ -16469,12 +16479,17 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     removeNote(id: string, revision?: string): boolean;
     convertNote(id: string, kind: 1 | 2, revision?: string): boolean;
     supportsCrossReferences(): boolean;
+    crossReferenceVersion(): 0 | 1 | 2;
     insertCrossReference(selection: Extract<RichSelection, {
         kind: "text";
-    }>, heading: string, display: "text" | "ordinal", revision?: string): boolean;
+    }>, heading: string | {
+        readonly target: string;
+    }, display: SharedCrossReferenceDisplay, revision?: string): boolean;
     setCrossReference(selection: Extract<RichSelection, {
         kind: "text";
-    }>, heading: string, display: "text" | "ordinal", revision?: string): boolean;
+    }>, heading: string | {
+        readonly target: string;
+    }, display: SharedCrossReferenceDisplay, revision?: string): boolean;
     updateCrossReferences(revision?: string): boolean;
     supportsTemplates(): boolean;
     insertMergeField(selection: Extract<RichSelection, {
@@ -20888,6 +20903,18 @@ function createUploadcareAssetUploader(uploadOnce: UploadcareAssetUploadOnce): A
 
 ```ts
 function createUploadcareImagePicker({ context, open, close }: UploadcareImagePickerOptions): RichImageUrlPicker;
+```
+
+### crossReferenceProfileBootstrapJsonV6
+
+```ts
+const crossReferenceProfileBootstrapJsonV6: string;
+```
+
+### crossReferenceSharedProfileConfigurationV6
+
+```ts
+const crossReferenceSharedProfileConfigurationV6: SharedProfileConfigurationV6;
 ```
 
 ### decodeSharedPairedSessionBackup
@@ -27224,7 +27251,7 @@ interface RichProfileDescriptor {
     pageBreakVersion?: 1;
     bookmarkVersion?: 1;
     linkPolicyVersion?: 2;
-    crossReferenceVersion?: 1;
+    crossReferenceVersion?: 1 | 2;
 }
 ```
 
@@ -28003,6 +28030,12 @@ interface SharedCrashRecoveryBase {
     readonly onCrash?: (diagnostic: SharedCrashDiagnostic) => void;
     readonly onFailed?: (diagnostic: SharedCrashFailedDiagnostic) => void;
 }
+```
+
+### SharedCrossReferenceDisplay
+
+```ts
+type SharedCrossReferenceDisplay = "text" | "ordinal" | "page" | "relative";
 ```
 
 ### SharedDocumentVersionsCursor
