@@ -762,6 +762,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - RoomAssetApprovalSelection
 - SHARED_ASSET_BYTES_BACKUP_MIME
 - SHARED_PARTICIPANT_BACKUP_MIME
+- SHARED_WHITEBOARD_PRESENCE_OBJECTS
 - SegmentedRetainedRecords
 - SelectedServerMetadataCatalog
 - SelectedServerMetadataPacketRead
@@ -1450,6 +1451,8 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - SharedVersionsRustCapability
 - SharedView
 - SharedWatchdogRelayOptions
+- SharedWhiteboardPresenceResolution
+- SharedWhiteboardSelection
 - SharedWriterClock
 - SharedWriterGroups
 - SharedWriterGroupsV2
@@ -9843,6 +9846,12 @@ const SHARED_ASSET_BYTES_BACKUP_MIME = "application/vnd.breditor.selected-asset-
 const SHARED_PARTICIPANT_BACKUP_MIME = "application/vnd.breditor.shared-participant-backup";
 ```
 
+### SHARED_WHITEBOARD_PRESENCE_OBJECTS
+
+```ts
+const SHARED_WHITEBOARD_PRESENCE_OBJECTS = 256;
+```
+
 ### SegmentedRetainedRecords
 
 ```ts
@@ -14087,6 +14096,7 @@ interface SharedPeerView<P extends SharedSelectionPolicy = "original"> {
     resolution: SharedPresenceResolution<P> | null;
     error: string | null;
     expiresAt: number | null;
+    whiteboard?: SharedWhiteboardSelection | null;
 }
 ```
 
@@ -14732,7 +14742,7 @@ class SharedPresence<P extends SharedSelectionPolicy = "original"> {
     selectionPolicy(): P;
     isFor(core: SharedRichEditor<P>): boolean;
     announce(identity: SharedPeerIdentity): boolean;
-    receive(writer: string, session: string, sequence: string, frame: string): boolean;
+    receive(writer: string, session: string, sequence: string, frame: string, whiteboard?: string | null): boolean;
     remove(writer: string, session: string): boolean;
     sweep(): boolean;
     view(): readonly SharedPeerView<P>[];
@@ -16585,6 +16595,12 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsPresence(): boolean;
     presenceFrame(): string;
     resolvePresence(frame: string): SharedPresenceResolution<P>;
+    supportsWhiteboardPresence(): boolean;
+    whiteboardSelection(): SharedWhiteboardSelection | null;
+    setWhiteboardSelection(block: string | null, objects?: readonly string[]): boolean;
+    subscribeWhiteboardSelection(listener: () => void): () => void;
+    whiteboardPresenceFrame(): string | null;
+    resolveWhiteboardPresence(frame: string): SharedWhiteboardPresenceResolution;
     supportsWriterTransport(): boolean;
     authoredGroupAssetIds(from: string, through: string): readonly string[];
     supportsWriterTransportV2(): boolean;
@@ -17639,6 +17655,9 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     general_typing_checkpoint?(): string;
     presence_frame?(observation: unknown): string;
     resolve_presence?(frame: string): string;
+    whiteboard_presence_version?(): string;
+    whiteboard_presence_frame?(observation: unknown, block: string, objects: string): string;
+    resolve_whiteboard_presence?(frame: string): string;
     writer_groups?(observation: unknown, after: string): string;
     writer_clock?(writer: string): string;
     authored_group_asset_ids?(observation: unknown, from: string, through: string): string;
@@ -19918,6 +19937,29 @@ type SharedView = Omit<RichView, "format"> & {
 type SharedWatchdogRelayOptions<O> = Omit<O, "persistLocal"> & {
     readonly persistLocal?: never;
 };
+```
+
+### SharedWhiteboardPresenceResolution
+
+```ts
+type SharedWhiteboardPresenceResolution = {
+    kind: "resolved";
+    writer: string;
+    block: string;
+    objects: readonly string[];
+} | {
+    kind: "cleared";
+    writer: string;
+};
+```
+
+### SharedWhiteboardSelection
+
+```ts
+interface SharedWhiteboardSelection {
+    readonly block: string;
+    readonly objects: readonly string[];
+}
 ```
 
 ### SharedWriterClock
