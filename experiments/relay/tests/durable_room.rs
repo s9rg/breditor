@@ -425,3 +425,47 @@ fn presence_is_authenticated_ephemeral_and_fenced_without_document_or_log_writes
     assert!(recovered.presence_snapshot("owner", None)?.is_empty());
     Ok(())
 }
+
+#[test]
+fn whiteboard_presence_sidecar_is_optional_validated_and_omitted_for_older_clients() -> Result {
+    let files = Files::new()?;
+    let (p, mut room) = start(&files)?;
+    let (alice, a) = join(&p, &mut room, "alice")?;
+    let (bob, _) = join(&p, &mut room, "bob")?;
+    let frame = a.presence_frame_guarded(&a.observe()?)?;
+    let binding: Value = serde_json::from_str(&frame)?;
+    let sidecar = |writer: &Value| {
+        json!({"format":"breditor/shared-whiteboard-presence","formatVersion":1,
+            "document":binding["document"],"writer":writer,"modelVersion":binding["modelVersion"],
+            "schemaFingerprint":binding["schemaFingerprint"],"block":"board","objects":["sticky"]})
+        .to_string()
+    };
+    let held = sidecar(&binding["writer"]);
+    let log = fs::read(&files.path)?;
+    // A frame without the sidecar keeps the exact original peer shape on the wire.
+    assert!(room.publish_presence("alice", &alice.lease, "1", &frame)?);
+    let original = serde_json::to_value(room.presence_snapshot("owner", None)?)?;
+    assert!(original[0].get("whiteboard").is_none());
+    // Another writer's or a malformed sidecar is refused with its frame.
+    let foreign = sidecar(&json!(bob.lease.writer));
+    for bad in [foreign.as_str(), "{}", &"x".repeat(17 * 1024)] {
+        assert!(
+            room.publish_presence_with_whiteboard("alice", &alice.lease, "2", &frame, Some(bad))
+                .is_err()
+        );
+    }
+    assert!(room.publish_presence_with_whiteboard(
+        "alice",
+        &alice.lease,
+        "2",
+        &frame,
+        Some(&held)
+    )?);
+    let peers = room.presence_snapshot("owner", None)?;
+    assert_eq!(peers[0].whiteboard.as_deref(), Some(held.as_str()));
+    // Deselecting sends the frame alone, which clears the held objects.
+    assert!(room.publish_presence("alice", &alice.lease, "3", &frame)?);
+    assert!(room.presence_snapshot("owner", None)?[0].whiteboard.is_none());
+    assert_eq!(fs::read(&files.path)?, log);
+    Ok(())
+}

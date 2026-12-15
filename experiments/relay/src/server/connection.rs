@@ -230,14 +230,20 @@ async fn dispatch(
         | Request::ReviewClock { .. }
         | Request::ReviewCursorProof { .. }
         | Request::ReviewGrant { .. }) => review::dispatch(host, &principal, state, request).await,
-        Request::Presence { sequence, frame } => {
+        Request::Presence { sequence, frame, whiteboard } => {
             if state.presence != PresenceMode::Original || state.observer {
                 return Err(Error::Contract("presence capability required"));
             }
             let current = state.lease.clone().ok_or(Error::Lease)?;
             let changed = host
                 .transaction(move |room| {
-                    room.publish_presence(&principal, &current, &sequence, &frame)
+                    room.publish_presence_with_whiteboard(
+                        &principal,
+                        &current,
+                        &sequence,
+                        &frame,
+                        whiteboard.as_deref(),
+                    )
                 })
                 .await?;
             if changed {
@@ -245,14 +251,20 @@ async fn dispatch(
             }
             Ok(json!({"kind":"presenceAccepted","changed":changed}))
         }
-        Request::DocumentPresence { sequence, frame } => {
+        Request::DocumentPresence { sequence, frame, whiteboard } => {
             if state.presence != PresenceMode::DocumentV1 || state.observer {
                 return Err(Error::Contract("document presence capability required"));
             }
             let current = state.lease.clone().ok_or(Error::Lease)?;
             let changed = host
                 .transaction(move |room| {
-                    room.publish_document_presence(&principal, &current, &sequence, &frame)
+                    room.publish_document_presence_with_whiteboard(
+                        &principal,
+                        &current,
+                        &sequence,
+                        &frame,
+                        whiteboard.as_deref(),
+                    )
                 })
                 .await?;
             if changed {

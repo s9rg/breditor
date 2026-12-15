@@ -223,6 +223,33 @@ impl RichReplicaProbe {
         serde_json::to_string(&self.inner.resolve_presence_frame(frame).map_err(error)?)
             .map_err(error)
     }
+    /// "1" when this owner captures and resolves the whiteboard object-selection presence
+    /// sidecar (an explicit shared V6 owner); "0" otherwise.
+    #[must_use]
+    pub fn whiteboard_presence_version(&self) -> String {
+        if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
+    }
+    /// Capture this writer's held objects on one board (`objects` is a JSON string array) as a
+    /// sidecar beside the ordinary presence frame. Never publishes content or history.
+    pub fn whiteboard_presence_frame(
+        &self,
+        observation: &RichSharedObservation,
+        block: &str,
+        objects: &str,
+    ) -> Result<String, JsValue> {
+        if objects.len() > 4 * crate::rich_replica::WHITEBOARD_PRESENCE_BYTES {
+            return Err(error(Error::Limit("shared whiteboard presence bytes")));
+        }
+        let objects: Vec<String> = serde_json::from_str(objects).map_err(|_| error(Error::Json))?;
+        self.inner
+            .whiteboard_presence_frame_guarded(&observation.inner, block, &objects)
+            .map_err(error)
+    }
+    /// Resolve another writer's board presence sidecar, dropping unknown or deleted objects.
+    pub fn resolve_whiteboard_presence(&self, frame: &str) -> Result<String, JsValue> {
+        serde_json::to_string(&self.inner.resolve_whiteboard_presence_frame(frame).map_err(error)?)
+            .map_err(error)
+    }
     /// Read the matching ABI, private projection/history revisions and immutable schema binding.
     pub fn descriptor_json(&self) -> String {
         self.inner.descriptor_json()

@@ -1,6 +1,7 @@
 //! Read-only ephemeral selections using the same stable anchors as shared history.
 mod document;
 mod packet;
+mod whiteboard;
 use super::{
     RichReplica, SharedObservation,
     selection::{self, Selection, SelectionLoss},
@@ -8,6 +9,9 @@ use super::{
 use crate::Error;
 pub use document::{DocumentPresenceResolution, DocumentPresenceSelection};
 use serde::Serialize;
+pub use whiteboard::{
+    WHITEBOARD_PRESENCE_BYTES, WHITEBOARD_PRESENCE_OBJECTS, WhiteboardPresenceResolution,
+};
 
 /// Read-only mapping of another writer's ephemeral selection into the current AST.
 ///

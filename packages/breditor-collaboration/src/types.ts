@@ -150,6 +150,13 @@ export type SharedPresenceResolution<P extends SharedSelectionPolicy="original">
  |{kind:"resolved";writer:string;selection:(P extends "document-v1"?SharedDocumentSelection:RichSelection)|null}
  |{kind:"pending";writer:string}
  |{kind:"cleared";writer:string;reason:"target_deleted"|"hidden_table"|"no_text_target"};
+/** Board objects one writer holds. Presence only: holding never locks an object. */
+export interface SharedWhiteboardSelection {readonly block:string;readonly objects:readonly string[]}
+/** Most object ids one writer's board presence carries. */
+export const SHARED_WHITEBOARD_PRESENCE_OBJECTS=256;
+export type SharedWhiteboardPresenceResolution=
+ |{kind:"resolved";writer:string;block:string;objects:readonly string[]}
+ |{kind:"cleared";writer:string};
 export interface SharedWriterClock {writer:string;through:string;prefixDigest:string}
 /** Frozen complete local action windows. Group strings carry their own strict protocol binding. */
 export interface SharedWriterGroups {format:"breditor/shared-writer-groups";formatVersion:1;writer:string;from:string;through:string;hasMore:boolean;groups:readonly string[]}
@@ -205,6 +212,8 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  general_typing_checkpoint?():string;
  /** Additive capability: older matching owners may omit the separate presence channel. */
  presence_frame?(observation:unknown):string;resolve_presence?(frame:string):string;
+ /** Additive V6 whiteboard object-selection presence sidecar. */
+ whiteboard_presence_version?():string;whiteboard_presence_frame?(observation:unknown,block:string,objects:string):string;resolve_whiteboard_presence?(frame:string):string;
  writer_groups?(observation:unknown,after:string):string;writer_clock?(writer:string):string;
  authored_group_asset_ids?(observation:unknown,from:string,through:string):string;
  writer_transport_v2_version?():string;writer_groups_v2?(observation:unknown,after:string):string;writer_clock_v2?(writer:string):string;

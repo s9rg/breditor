@@ -23,6 +23,17 @@ its durable formats and Wasm transport.
   the update rewrites only stale units. Shared sessions add
   `supportsCrossReferences()` and `crossReferenceIssues()`. This is an
   additive minor API change.
+- Shared V6 whiteboards show peer object-selection presence. Other writers see
+  a colored outline, in the holder's presence color, on the objects a writer
+  holds, and the accessible presence roster names the board. Holding never
+  locks an object. The selection travels as an optional
+  `breditor/shared-whiteboard-presence` sidecar of at most 256 object ids
+  beside the unchanged presence frame, and Rust drops unknown, deleted and
+  out-of-bounds ids. Older peers and relays ignore or refuse only the new
+  field, and caret presence keeps working. This is an additive minor API
+  change (`SharedRichEditor.setWhiteboardSelection`,
+  `whiteboardPresenceFrame`, `resolveWhiteboardPresence`, an optional fifth
+  `SharedPresence.receive` argument and `SharedPeerView.whiteboard`).
 
 - The editor root exports image pickers for host-provisioned CKBox, CKFinder 3
   and Uploadcare. An optional `imageUrl.picker` adds Choose image to the local

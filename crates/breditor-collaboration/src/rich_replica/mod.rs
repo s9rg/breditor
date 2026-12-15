@@ -177,6 +177,9 @@ pub use packet_asset_references::{
 };
 pub use presence::PresenceResolution;
 pub use presence::{DocumentPresenceResolution, DocumentPresenceSelection};
+pub use presence::{
+    WHITEBOARD_PRESENCE_BYTES, WHITEBOARD_PRESENCE_OBJECTS, WhiteboardPresenceResolution,
+};
 pub use profile::SharedRichProfile;
 pub use restricted_authority::{
     MAX_RESTRICTED_POLICY_BYTES, restricted_policy_from_json, restricted_policy_json,

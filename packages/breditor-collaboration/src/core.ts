@@ -6,6 +6,7 @@ import type {RichInlineFormatStateRead,SharedHistoryProbe} from "./types.js";
 import type {SharedWriterGroupsV2} from "./types.js";
 import type {RichClipboardTextProjection} from "./types.js";
 import type {SharedSelectionPolicy,SharedEditorView} from "./types.js";
+import {SHARED_WHITEBOARD_PRESENCE_OBJECTS,type SharedWhiteboardSelection,type SharedWhiteboardPresenceResolution} from "./types.js";
 import type {RichClipboardTransfer,RichGeneralHtmlPolicy,RichRestrictedPolicy,RichCustomBlockManifest} from "@breditor/experimental-rich-content";
 import {parseCustomBlockManifest} from "@breditor/experimental-rich-content/rendering";
 import type {RichWritingToolsRead} from "@breditor/experimental-rich-content";
@@ -1030,6 +1031,32 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  supportsPresence():boolean{const raw=this.#live();return this.#selectionPolicy==="document-v1"?this.supportsDocumentPresence():typeof raw.presence_frame==="function"&&typeof raw.resolve_presence==="function";}
  presenceFrame():string{const raw=this.#live();if(!this.supportsPresence())throw new SharedEditorError("presence_unavailable","Use a Rust owner with the explicitly selected causal presence capability");return this.#selectionPolicy==="document-v1"?raw.document_presence_frame!(this.#observation):raw.presence_frame!(this.#observation);}
  resolvePresence(frame:string):SharedPresenceResolution<P>{const raw=this.#live();if(!this.supportsPresence())throw new SharedEditorError("presence_unavailable","Use a Rust owner with the explicitly selected causal presence capability");return JSON.parse(this.#selectionPolicy==="document-v1"?raw.resolve_document_presence!(frame):raw.resolve_presence!(frame)) as SharedPresenceResolution<P>;}
+ #whiteboardHeld:SharedWhiteboardSelection|null=null;#whiteboardListeners=new Set<()=>void>();
+ /** Additive V6 capability: the whiteboard object-selection presence sidecar beside the ordinary frame. */
+ supportsWhiteboardPresence():boolean{const raw=this.#live();return raw.whiteboard_presence_version?.()==="1"&&typeof raw.whiteboard_presence_frame==="function"&&typeof raw.resolve_whiteboard_presence==="function";}
+ /** The board objects this writer holds, for presence only: never a lock, never history or the checkpoint. */
+ whiteboardSelection():SharedWhiteboardSelection|null{this.#live();return this.#whiteboardHeld;}
+ /** Record (or clear with `null` or no objects) the objects this writer holds on one board. At most
+  * {@link SHARED_WHITEBOARD_PRESENCE_OBJECTS} of the most recently selected ids are kept. Pure UI state. */
+ setWhiteboardSelection(block:string|null,objects:readonly string[]=[]):boolean{
+  this.#live();if(block!==null&&(typeof block!=="string"||block.length>256||!Array.isArray(objects)||objects.some(id=>typeof id!=="string"||id.length>32)))throw new SharedEditorError("whiteboard_presence","Expected a board identity and board-local object identities");
+  const ids=[...new Set([...objects].reverse())].reverse().slice(-SHARED_WHITEBOARD_PRESENCE_OBJECTS);
+  const next=block===null||!ids.length?null:Object.freeze({block,objects:Object.freeze(ids)});
+  if(JSON.stringify(next)===JSON.stringify(this.#whiteboardHeld))return false;
+  this.#whiteboardHeld=next;for(const listener of [...this.#whiteboardListeners])try{listener();}catch{/* A presence pump cannot rewind a UI selection. */}
+  return true;
+ }
+ subscribeWhiteboardSelection(listener:()=>void):()=>void{this.#live();this.#whiteboardListeners.add(listener);return()=>this.#whiteboardListeners.delete(listener);}
+ /** Sidecar for the held objects, or `null` when nothing is held, the board is gone or the owner lacks the capability. */
+ whiteboardPresenceFrame():string|null{
+  const raw=this.#live(),held=this.#whiteboardHeld;if(!held||!this.supportsWhiteboardPresence())return null;
+  try{return raw.whiteboard_presence_frame!(this.#observation,held.block,JSON.stringify(held.objects));}catch{return null;}
+ }
+ /** Resolve another writer's sidecar. Unknown, deleted and out-of-bounds ids are dropped by Rust. */
+ resolveWhiteboardPresence(frame:string):SharedWhiteboardPresenceResolution{
+  const raw=this.#live();if(!this.supportsWhiteboardPresence())throw new SharedEditorError("presence_unavailable","Use a shared V6 owner with whiteboard presence");
+  return JSON.parse(raw.resolve_whiteboard_presence!(frame)) as SharedWhiteboardPresenceResolution;
+ }
  supportsWriterTransport():boolean{const raw=this.#live();return typeof raw.writer_groups==="function"&&typeof raw.writer_clock==="function";}
  /** Explicit V2 reads never fall back to packing-dependent original digests. */
  /** Read image asset IDs written in one complete local action. */
@@ -1108,5 +1135,5 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
   const error=new SharedEditorError("retired","The shared writer retired before queued remote admission");
   for(const entry of pending){entry.cleanup();entry.reject(error);}
  }
- dispose():void{if(!this.#raw)return;this.#disposedRevisions=this.#retainedRevisions();const raw=this.#raw;this.#raw=undefined;this.#listeners.clear();this.#reviewListeners.clear();for(const result of [...this.#searches])result.dispose();for(const plan of [...this.#versionPlans])plan.dispose();for(const preview of [...this.#suggestionPreviews])preview.dispose();for(const proof of [...this.#suggestionEffects])proof.dispose();const error=new SharedEditorError("disposed","The shared editor was disposed before remote admission");for(const entry of this.#queue){entry.cleanup();entry.reject(error);}this.#queue=[];this.#bytes=0;this.#observation?.free();this.#observation=undefined;raw.free();}
+ dispose():void{if(!this.#raw)return;this.#disposedRevisions=this.#retainedRevisions();const raw=this.#raw;this.#raw=undefined;this.#listeners.clear();this.#whiteboardListeners.clear();this.#whiteboardHeld=null;this.#reviewListeners.clear();for(const result of [...this.#searches])result.dispose();for(const plan of [...this.#versionPlans])plan.dispose();for(const preview of [...this.#suggestionPreviews])preview.dispose();for(const proof of [...this.#suggestionEffects])proof.dispose();const error=new SharedEditorError("disposed","The shared editor was disposed before remote admission");for(const entry of this.#queue){entry.cleanup();entry.reject(error);}this.#queue=[];this.#bytes=0;this.#observation?.free();this.#observation=undefined;raw.free();}
 }
