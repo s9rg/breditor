@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {chmodSync,mkdirSync,mkdtempSync,realpathSync,rmSync,utimesSync,writeFileSync} from "node:fs";
+import {chmodSync,mkdirSync,mkdtempSync,realpathSync,rmSync,truncateSync,utimesSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {dirname,join,sep} from "node:path";
 import {test} from "node:test";
@@ -42,6 +42,7 @@ test("direct Native coverage binds fixture use to the earlier producer artifact 
   }
   if(check.id==="native-suggestion-room-host"){
    const executable=join(root,nativeSuggestionExecutable);
+   truncateSync(executable,33*1024*1024);
    chmodSync(executable,0o755);
    retainNativeSuggestionBuild(root,sourceEvidence(root),executable);
   }

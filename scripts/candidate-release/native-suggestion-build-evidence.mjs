@@ -1,8 +1,8 @@
 /** Source-bound receipt for the normal Native suggestion relay fixture. */
 import assert from "node:assert/strict";
-import {lstatSync, readFileSync, realpathSync} from "node:fs";
+import {readFileSync, realpathSync} from "node:fs";
 import {join} from "node:path";
-import {fileEvidence, saveEvidence, sourceEvidence} from "./evidence.mjs";
+import {fileEvidence, nativeExecutableEvidence, saveEvidence, sourceEvidence} from "./evidence.mjs";
 
 export const nativeSuggestionExample = "selected_suggestion_delivery_functional";
 export const nativeSuggestionTarget = "target/owned-history-relay-native";
@@ -15,10 +15,7 @@ const host = () => ({platform:process.platform, arch:process.arch});
 function executableEvidence(root, transferred = false) {
  const path = join(root, nativeSuggestionExecutable);
  assert.equal(realpathSync(path), path, "Native suggestion host must use the owned build path");
- const stat = lstatSync(path);
- assert.ok(stat.isFile() && stat.size > 0, "Native suggestion host must be a nonempty file");
- if (!transferred) assert.ok((stat.mode & 0o111) !== 0, "Native suggestion host must be executable");
- const {bytes, sha256} = fileEvidence(root, nativeSuggestionExecutable);
+ const {bytes, sha256} = nativeExecutableEvidence(root, nativeSuggestionExecutable, {transferred});
  return {path:nativeSuggestionExecutable, bytes, sha256};
 }
 
