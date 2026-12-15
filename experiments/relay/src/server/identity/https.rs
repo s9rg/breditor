@@ -72,7 +72,7 @@ impl HttpsUrl {
     /// Parse a plain absolute `https` URL.
     /// # Errors
     /// [`HttpsError::Url`] for other schemes, userinfo, fragments, empty hosts, invalid ports,
-    /// non-ASCII, whitespace or control characters, or more than [`MAX_URL_BYTES`].
+    /// non-ASCII, whitespace or control characters, or more than 2,048 bytes.
     pub fn parse(text: &str) -> Result<Self> {
         if text.len() > MAX_URL_BYTES
             || !text.is_ascii()
@@ -163,7 +163,7 @@ impl HttpsClient {
     /// CA), with a 10 s request deadline.
     /// # Errors
     /// [`HttpsError::TrustRoots`] when the file is unreadable, larger than
-    /// [`MAX_TRUST_ROOT_BYTES`] or holds no usable certificate.
+    /// 1 MiB or holds no usable certificate.
     pub fn from_trust_roots_file(path: &Path) -> Result<Self> {
         let metadata = std::fs::metadata(path).map_err(|_| HttpsError::TrustRoots)?;
         if !metadata.is_file() || metadata.len() > MAX_TRUST_ROOT_BYTES {

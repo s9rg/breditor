@@ -22,9 +22,9 @@ export function fileEvidence(root,path){
  return evidence;
 }
 /** Hash a built native fixture while retaining the separate source and report limits. */
-export function nativeExecutableEvidence(root,path){
+export function nativeExecutableEvidence(root,path,{transferred=false}={}){
  const {full,stat}=evidenceFile(root,path,64*1024*1024);
- if(!stat.size||(process.platform!=="win32"&&(stat.mode&0o111)===0))throw Error(`Evidence file is not an executable: ${path}`);
+ if(!stat.size||(!transferred&&process.platform!=="win32"&&(stat.mode&0o111)===0))throw Error(`Evidence file is not an executable: ${path}`);
  const file=openSync(full,"r"),digest=createHash("sha256");
  const unchanged=()=>{const current=fstatSync(file);return ["dev","ino","mode","size","mtimeMs","ctimeMs"].every(key=>current[key]===stat[key]);};
  try{
