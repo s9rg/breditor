@@ -66,6 +66,17 @@ impl ValidationState<'_> {
                 ValidationDetail::None,
                 reason.to_owned(),
             );
+        } else if self.schema.rich_cross_reference_grammar()
+            == Some(crate::rich_content::RichCrossReferenceGrammar::Headings)
+            && !crate::rich_content::cross_references::heading_targets_only(element)
+        {
+            self.issue(
+                ValidationCode::RichContentContract,
+                path,
+                ValidationSubject::Node,
+                ValidationDetail::None,
+                "the headings-v1 cross-reference profile admits heading targets only".to_owned(),
+            );
         }
     }
 

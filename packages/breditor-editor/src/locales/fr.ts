@@ -705,6 +705,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-template-slot":{label:"Supprimer la zone de modèle"},
  "insert-template":{label:"Insérer un modèle",fields:{template:{label:"Modèle"}}},
  "cross-reference":{label:"Renvoi",fields:{heading:{label:"Titre"},display:{label:"Affichage",options:{text:"Texte du titre",ordinal:"Numéro du titre"}}}},
+ "cross-reference-target":{label:"Renvoi",fields:{target:{label:"Cible"},show:{label:"Afficher",options:{text:"Texte",ordinal:"Numéro",page:"Page",relative:"Au-dessus ou au-dessous"}}}},
  "update-cross-references":{label:"Actualiser les renvois"},
  "html-comment":{label:"Commentaire HTML",fields:{text:{label:"Commentaire"}}},
  "edit-html-comment":{label:"Modifier le commentaire HTML",fields:{text:{label:"Commentaire"}}},

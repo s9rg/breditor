@@ -682,8 +682,13 @@ fn html_comment_anchor_format() -> InlineFormatSpec {
     }
 }
 
-/// Slice 20 first local profile: a stable heading, a bounded display code and its cached text.
-pub(super) fn add_heading_cross_references(spec: &mut SchemaSpec) {
+/// Slice 20: a stable target, a bounded display code and its cached text. `headings-v1` bounds
+/// the display to text and number (its fingerprint is unchanged); `targets-v1` adds page and
+/// relative displays.
+pub(super) fn add_cross_references(
+    spec: &mut SchemaSpec,
+    grammar: crate::rich_content::RichCrossReferenceGrammar,
+) {
     use crate::{document::PropertyInteger, rich_content::cross_references as xref};
     let name = QualifiedName::from_known_static;
     let string = |maximum| {
@@ -694,7 +699,11 @@ pub(super) fn add_heading_cross_references(spec: &mut SchemaSpec) {
         PropertyInteger::try_new(value)
             .unwrap_or_else(|_| unreachable!("trusted cross-reference display code"))
     };
-    let display = InlineFormatPropertyTypeV1::try_integer(Some(bound(1)), Some(bound(2)))
+    let maximum = match grammar {
+        crate::rich_content::RichCrossReferenceGrammar::Headings => 2,
+        crate::rich_content::RichCrossReferenceGrammar::Targets => 4,
+    };
+    let display = InlineFormatPropertyTypeV1::try_integer(Some(bound(1)), Some(bound(maximum)))
         .unwrap_or_else(|_| unreachable!("trusted cross-reference display bounds"));
     let required = |property, value| {
         InlineFormatPropertySpecV1::new(name(property), PropertyPresenceV1::Required, value)

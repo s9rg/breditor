@@ -1,4 +1,4 @@
-//! Strict local heading cross-reference commands.
+//! Strict local cross-reference commands.
 
 use super::support::{checked, decode};
 use crate::{
@@ -6,7 +6,8 @@ use crate::{
     rich_editor::{error, selection::SelectionRecord},
 };
 use breditor_core::rich_content::{
-    BlockId, RichCrossReferenceDisplay, RichLocalOutcome, RichLocalSession, RichLocalSnapshot,
+    BlockId, RichCrossReferenceDisplay, RichCrossReferenceTarget, RichLocalOutcome,
+    RichLocalSession, RichLocalSnapshot,
 };
 use serde::Deserialize;
 
@@ -15,13 +16,20 @@ use serde::Deserialize;
 enum Display {
     Text,
     Ordinal,
+    Page,
+    Relative,
 }
 
+/// `heading` names a heading block; `target` is a stored `kind:identity` target. Exactly one
+/// is present.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WriteRecord {
     selection: SelectionRecord,
-    heading: String,
+    #[serde(default)]
+    heading: Option<String>,
+    #[serde(default)]
+    target: Option<String>,
     display: Display,
 }
 
@@ -38,12 +46,22 @@ pub(super) fn write(
     let display = match record.display {
         Display::Text => RichCrossReferenceDisplay::Text,
         Display::Ordinal => RichCrossReferenceDisplay::Ordinal,
+        Display::Page => RichCrossReferenceDisplay::Page,
+        Display::Relative => RichCrossReferenceDisplay::Relative,
+    };
+    let target = match (record.heading, record.target) {
+        (Some(heading), None) => {
+            RichCrossReferenceTarget::Heading(checked(BlockId::try_new(heading))?)
+        }
+        (None, Some(target)) => RichCrossReferenceTarget::parse(&target)
+            .ok_or_else(|| error::rejected("breditor_rich.command_json"))?,
+        _ => return Err(error::rejected("breditor_rich.command_json")),
     };
     owner
         .write_cross_reference(
             observation,
             &record.selection.into_kind()?,
-            &checked(BlockId::try_new(record.heading))?,
+            &target,
             display,
             existing,
         )

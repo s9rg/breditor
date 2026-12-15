@@ -355,5 +355,8 @@ pub use table_geometry::{
     ResolvedTable, RichTableLimits, TableGeometryError, TableShape,
 };
 
-pub use cross_references::{RichCrossReferenceDisplay, RichCrossReferenceError};
+pub use cross_references::{
+    RichCrossReferenceDisplay, RichCrossReferenceError, RichCrossReferenceGrammar,
+    RichCrossReferenceTarget,
+};
 pub use local_session::{RichCrossReferenceRefresh, stale_cross_references};

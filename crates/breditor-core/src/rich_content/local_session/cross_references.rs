@@ -1,4 +1,4 @@
-//! Guarded local authoring and one-group cache refresh for heading cross-references.
+//! Guarded local authoring and one-group cache refresh for cross-references.
 
 use super::{
     RichLocalOutcome, RichLocalSession, RichLocalSessionError, RichLocalSnapshot, RichLocalState,
@@ -8,11 +8,11 @@ use crate::{
     document::{FormatSet, NodeRef, PropertyValue, TextFragment, TextRun},
     position::{Affinity, TextOffset},
     rich_content::{
-        BlockId, RichCrossReferenceDisplay, RichCrossReferenceError, RichDocument, RichSelection,
-        RichSelectionKind, RichTextPoint,
+        BlockId, RichCrossReferenceDisplay, RichCrossReferenceError, RichCrossReferenceGrammar,
+        RichCrossReferenceTarget, RichDocument, RichSelection, RichSelectionKind, RichTextPoint,
         actions::{ReplaceTextRange, RichAction, RichActionError, replace_text_range::ordered},
         ast_properties::property,
-        cross_references::{Headings, read, with_reference},
+        cross_references::{Targets, UNMEASURED_PAGE, read, with_reference},
         mention::cross_reference_units,
     },
 };
@@ -23,31 +23,44 @@ fn target_error() -> RichActionError {
 
 fn fragment(
     base: &FormatSet,
-    heading: &BlockId,
+    target: &RichCrossReferenceTarget,
     display: RichCrossReferenceDisplay,
     label: &str,
 ) -> Result<TextFragment, RichActionError> {
-    let run = TextRun::try_new(label, with_reference(base, heading, display, label))
+    let run = TextRun::try_new(label, with_reference(base, target, display, label))
         .map_err(|_| RichActionError::TextPrimitive)?;
     TextFragment::try_from_runs(vec![run]).map_err(|_| RichActionError::TextPrimitive)
 }
 
 impl RichLocalSession {
-    /// Insert one heading cross-reference at a prose caret or over one prose range. For `existing`,
+    /// Insert one cross-reference at a prose caret or over one prose range. For `existing`,
     /// replace one whole selected cross-reference (retargeting or changing the display).
+    ///
+    /// The `headings-v1` profile admits heading targets with text and number displays only.
+    /// A page reference stores `?` until an exporter or an import supplies a page.
     /// # Errors
-    /// Refuses stale or read-only sessions, unsupported profiles, invalid ranges and missing headings.
+    /// Refuses stale or read-only sessions, unsupported profiles, targets or displays, invalid
+    /// ranges, absent targets and targets without a value for `display`.
     pub fn write_cross_reference(
         &mut self,
         snapshot: &RichLocalSnapshot,
         selection: &RichSelectionKind,
-        heading: &BlockId,
+        target: &RichCrossReferenceTarget,
         display: RichCrossReferenceDisplay,
         existing: bool,
     ) -> Result<RichLocalOutcome, RichLocalSessionError> {
         self.check(snapshot)?;
         self.require_writable()?;
-        self.require_cross_references()?;
+        let grammar = self.require_cross_references()?;
+        if grammar == RichCrossReferenceGrammar::Headings
+            && (!target.is_heading()
+                || !matches!(
+                    display,
+                    RichCrossReferenceDisplay::Text | RichCrossReferenceDisplay::Ordinal
+                ))
+        {
+            return Err(target_error().into());
+        }
         let document = &self.state.document;
         let selection = RichSelection::try_new(document, selection.clone())?;
         let RichSelectionKind::TextRange { anchor, focus } = selection.kind() else {
@@ -79,10 +92,14 @@ impl RichLocalSession {
         }
         // Heading labels never include cross-references. An edit in a heading can still
         // change its other text, so disallow self-targeting across that same selection.
-        if start.block() == heading {
+        if matches!(target, RichCrossReferenceTarget::Heading(heading) if start.block() == heading)
+        {
             return Err(target_error().into());
         }
-        let label = Headings::new(document).resolve(heading, display).ok_or_else(target_error)?;
+        let targets = Targets::new(document);
+        let from = targets.position(start.block());
+        let label =
+            targets.resolve(target, display, from, UNMEASURED_PAGE).ok_or_else(target_error)?;
         let start = RichTextPoint::new(start.block().clone(), start.offset(), Affinity::After);
         let base = RichLocalState::try_new(
             &self.context,
@@ -92,7 +109,7 @@ impl RichLocalSession {
             self.state.revision,
         )?
         .effective_caret_formats()?;
-        let inserted = fragment(&base, heading, display, &label)?;
+        let inserted = fragment(&base, target, display, &label)?;
         let action = ReplaceTextRange::capture(document, &selection, &inserted)?;
         let caret = action.insertion_end().clone();
         self.dispatch_with_pending_formats(
@@ -106,7 +123,7 @@ impl RichLocalSession {
         )
     }
 
-    /// Refresh all stale heading labels in one Undo step, leaving dangling caches intact.
+    /// Refresh all stale cached values in one Undo step, leaving dangling caches intact.
     /// # Errors
     /// Refuses stale or read-only sessions, unsupported profiles, or an inadmissible rewrite.
     pub fn update_cross_references(
@@ -142,12 +159,11 @@ impl RichLocalSession {
         self.dispatch(snapshot, &actions, RichSelectionUpdate::Map)
     }
 
-    fn require_cross_references(&self) -> Result<(), RichLocalSessionError> {
-        if self.context.schema().supports_rich_cross_references() {
-            Ok(())
-        } else {
-            Err(RichActionError::from(RichCrossReferenceError::Profile).into())
-        }
+    fn require_cross_references(&self) -> Result<RichCrossReferenceGrammar, RichLocalSessionError> {
+        self.context
+            .schema()
+            .rich_cross_reference_grammar()
+            .ok_or_else(|| RichActionError::from(RichCrossReferenceError::Profile).into())
     }
 }
 
@@ -186,14 +202,15 @@ impl RichCrossReferenceRefresh {
     }
 }
 
-/// Every live cross-reference unit whose cached value differs from its target, in document
-/// order. Missing targets keep their caches and are not listed.
+/// Every live cross-reference unit whose cached value differs from its target's live value, in
+/// document order. Missing targets keep their caches and are not listed; page values are never
+/// stale.
 /// # Errors
 /// Refuses a refreshed unit that the text primitive cannot hold.
 pub fn stale_cross_references(
     document: &RichDocument,
 ) -> Result<Vec<RichCrossReferenceRefresh>, RichActionError> {
-    let headings = Headings::new(document);
+    let targets = Targets::new(document);
     let mut rewrites = Vec::new();
     let mut failed = false;
     let mut stack = vec![document.document().root()];
@@ -215,14 +232,16 @@ pub fn stale_cross_references(
                 Some((*offset, run.formats()))
             })
             .collect();
+        let from = targets.position(&block);
         cross_reference_units(element, |start, end, literal| {
-            let Some((heading, display, cached)) = read(literal) else { return };
-            let Some(label) = headings.resolve(&heading, display).filter(|label| label != cached)
+            let Some((target, display, cached)) = read(literal) else { return };
+            let Some(label) =
+                targets.resolve(&target, display, from, cached).filter(|label| label != cached)
             else {
                 return;
             };
             let index = runs.partition_point(|(next, _)| *next <= start);
-            match fragment(runs[index].1, &heading, display, &label) {
+            match fragment(runs[index].1, &target, display, &label) {
                 Ok(replacement) => rewrites.push(RichCrossReferenceRefresh {
                     block: block.clone(),
                     start,

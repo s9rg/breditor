@@ -356,6 +356,35 @@ fn anchor_runs(document: &Value, name: &str) -> Result<Vec<LinkRun>, Error> {
         format["type"] == ANCHOR && format["properties"][ANCHOR_NAME] == name
     })
 }
+/// Each distinct `bookmark:from` cross-reference literal, with its `bookmark:to` replacement.
+fn reference_literals(document: &Value, from: &str, to: &str) -> Vec<(Value, Value)> {
+    fn visit(node: &Value, target: &str, out: &mut Vec<Value>) {
+        for child in node["children"].as_array().into_iter().flatten() {
+            if child["kind"] == "element" {
+                visit(child, target, out);
+                continue;
+            }
+            for format in child["formats"].as_array().into_iter().flatten() {
+                if format["type"] == "breditor/cross-reference"
+                    && format["properties"]["breditor/xref-target"] == target
+                    && !out.contains(format)
+                {
+                    out.push(format.clone());
+                }
+            }
+        }
+    }
+    let mut literals = Vec::new();
+    visit(&document["root"], &format!("bookmark:{from}"), &mut literals);
+    literals
+        .into_iter()
+        .map(|literal| {
+            let mut renamed = literal.clone();
+            renamed["properties"]["breditor/xref-target"] = json!(format!("bookmark:{to}"));
+            (literal, renamed)
+        })
+        .collect()
+}
 const ANCHOR: &str = breditor_core::rich_content::RICH_BOOKMARK_ANCHOR_FORMAT;
 const ANCHOR_NAME: &str = breditor_core::rich_content::RICH_BOOKMARK_ANCHOR_NAME_PROPERTY;
 fn format_runs(document: &Value, matches: &dyn Fn(&Value) -> bool) -> Result<Vec<LinkRun>, Error> {
@@ -428,6 +457,11 @@ impl RenameBookmark {
         for run in anchors.iter().chain(&link_runs(&basis, &format!("#{}", self.from))?) {
             super::super::text_flow::prepare_root(doc, &run.block)?;
         }
+        for (literal, _) in reference_literals(&basis, &self.from, &self.to) {
+            for run in format_runs(&basis, &|format| *format == literal)? {
+                super::super::text_flow::prepare_root(doc, &run.block)?;
+            }
+        }
         Ok(())
     }
     pub(super) fn apply(
@@ -468,6 +502,15 @@ impl RenameBookmark {
             SetFormat { block, offset, length, format: format.clone(), enabled: true }
                 .apply(doc, stamp, ordinal)?;
             doc.commit();
+        }
+        // Slice 20: `bookmark:from` cross-references follow the rename, keeping display and cache.
+        for (literal, renamed) in reference_literals(&basis, &self.from, &self.to) {
+            for run in format_runs(&basis, &|format| *format == literal)? {
+                let LinkRun { block, offset, length } = run;
+                SetFormat { block, offset, length, format: renamed.clone(), enabled: true }
+                    .apply(doc, stamp, ordinal)?;
+                doc.commit();
+            }
         }
         super::super::paragraphs::verify(doc, codec, edit.document())
     }

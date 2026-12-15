@@ -46,6 +46,9 @@ export const richSharedProfileConfigurationV6:SharedProfileConfigurationV6=Objec
 /** Opt-in shared V6 heading cross-references: the stock shared V6 configuration plus `crossReferences: "headings-v1"`.
  * The same fingerprint as `headingCrossReferenceProfileBootstrapJsonV6`; stock V6 rooms and journals refuse it. */
 export const headingCrossReferenceSharedProfileConfigurationV6:SharedProfileConfigurationV6=Object.freeze({...richSharedProfileConfigurationV6,crossReferences:"headings-v1"});
+/** Shared V6 cross-references to bookmarks, headings, notes and captions with every display (`targets-v1`).
+ * The same fingerprint as `crossReferenceProfileBootstrapJsonV6`; stock and `headings-v1` rooms refuse it. */
+export const crossReferenceSharedProfileConfigurationV6:SharedProfileConfigurationV6=Object.freeze({...richSharedProfileConfigurationV6,crossReferences:"targets-v1"});
 /** Explicit rich V6 factory, causal model16/journal17; requires the host's exclusive writer lease. */
 export async function createRichSharedProfileV6(configuration:SharedProfileConfigurationV6=richSharedProfileConfigurationV6,input?:RuntimeInput):Promise<SharedRustProfile>{
  const snapshot=JSON.parse(JSON.stringify(configuration)) as SharedProfileConfigurationV6;

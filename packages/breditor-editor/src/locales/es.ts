@@ -705,6 +705,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-template-slot":{label:"Quitar zona de plantilla"},
  "insert-template":{label:"Insertar plantilla",fields:{template:{label:"Plantilla"}}},
  "cross-reference":{label:"Referencia cruzada",fields:{heading:{label:"Encabezado"},display:{label:"Visualización",options:{text:"Texto del encabezado",ordinal:"Número del encabezado"}}}},
+ "cross-reference-target":{label:"Referencia cruzada",fields:{target:{label:"Destino"},show:{label:"Mostrar",options:{text:"Texto",ordinal:"Número",page:"Página",relative:"Arriba o abajo"}}}},
  "update-cross-references":{label:"Actualizar referencias cruzadas"},
  "html-comment":{label:"Comentario HTML",fields:{text:{label:"Comentario"}}},
  "edit-html-comment":{label:"Editar comentario HTML",fields:{text:{label:"Comentario"}}},

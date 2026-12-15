@@ -1679,7 +1679,61 @@ and owner descriptors report `crossReferenceVersion: 1`, and the owner reports
   "Reference missing" as the local editor does. Shared sessions add
   `supportsCrossReferences()` and `crossReferenceIssues()`.
 
-Bookmark/note/caption targets and page and relative displays remain open.
+#### Every target and display (`targets-v1`)
+
+Open a local editor with `profileBootstrapJson: crossReferenceProfileBootstrapJsonV6`,
+or a shared editor with `configuration: crossReferenceSharedProfileConfigurationV6`.
+Both set `crossReferences: "targets-v1"`. The grammar admits display codes 1–4 and
+has its own schema fingerprint, so stock V6, `headings-v1` and `targets-v1`
+documents, rooms and journals never admit one another. Descriptors report
+`crossReferenceVersion: 2`, and local and shared owners report
+`crossReferenceVersion() === 2`. `headings-v1` is unchanged: its validator still
+refuses any target other than `heading:`.
+
+Targets resolve over one reading order: a pre-order walk of every element,
+including the trailing notes container.
+
+| Target | Text | Number |
+| --- | --- | --- |
+| `heading:<block-id>` | The heading's own text (as before) | The heading ordinal |
+| `bookmark:<name>` | A block bookmark: the text of its block and descendants, one space between blocks. An inline anchor: the text of its first stretch | The ordinal of the bookmarked heading, or of the nearest heading before it; no number before the first heading |
+| `note:<note-id>` | The note body's text | The derived footnote or endnote number; no number when unreferenced |
+| `caption:<block-id>` | The caption paragraph's text, for a table's or image's block identity | The ordinal among captioned tables, or among captioned images |
+
+Labels follow the heading-label rules: up to 1024 UTF-8 bytes of plain text,
+excluding reference fields, with "Untitled bookmark", "Untitled note" or
+"Untitled caption" when empty.
+
+- **Page (3).** Breditor does not measure pages, so the live value is always the
+  cached value, and a page reference is never stale. A new page reference
+  stores `?`. This is a documented limitation; exporters keep the cached text.
+- **Above or below (4).** The value is "above" when the target's position is at
+  or before the reference's block in reading order, otherwise "below". A
+  block-level target uses its block's position. An inline anchor uses its
+  block's position. A note uses the block of its first reference, or the note
+  itself when unreferenced. A caption uses its table or image block.
+
+The commands are unchanged. Locally, `insertCrossReference` and
+`setCrossReference` take `{selection, target, display}`, where `target` is the
+stored `kind:identity` and `display` is `text`, `ordinal`, `page` or
+`relative`. The older `{selection, heading, display}` form still works. The
+shared commands take the same stored target and display codes 1–4. Inserting
+refuses an absent target, a display the target has no value for, and the
+narrower grammar's other targets and displays. Pasting a copy that carries a
+heading, table or image retargets that copy's heading and caption references
+in the same Undo step, as headings already were.
+
+With version 2, the stock local and shared toolbars show a
+**Cross-reference** form (`cross-reference-target`). Its Target field lists
+headings, bookmarks, notes and captions in reading order, and its Show field
+offers Text, Number, Page and Above or below. Target labels use English kind
+names ("Heading 2: Method"), because they are host data, not catalog strings.
+`crossReferenceIssues()` adds the stored `target` to each issue.
+
+Interchange still links heading targets only. Other targets, and page or
+relative displays, export their cached text and report `removed-content` in
+HTML, Markdown, DOCX and ODT. DOCX `NOTEREF` and `PAGEREF`, ODT `text:note-ref`,
+and `data-xref` HTML for non-heading targets remain open.
 
 ### 21. Whiteboards
 

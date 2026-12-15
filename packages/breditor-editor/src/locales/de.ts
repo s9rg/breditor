@@ -705,6 +705,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-template-slot":{label:"Vorlagenbereich entfernen"},
  "insert-template":{label:"Vorlage einfügen",fields:{template:{label:"Vorlage"}}},
  "cross-reference":{label:"Querverweis",fields:{heading:{label:"Überschrift"},display:{label:"Anzeige",options:{text:"Überschriftentext",ordinal:"Überschriftennummer"}}}},
+ "cross-reference-target":{label:"Querverweis",fields:{target:{label:"Ziel"},show:{label:"Anzeigen als",options:{text:"Text",ordinal:"Nummer",page:"Seite",relative:"Oben oder unten"}}}},
  "update-cross-references":{label:"Querverweise aktualisieren"},
  "html-comment":{label:"HTML-Kommentar",fields:{text:{label:"Kommentar"}}},
  "edit-html-comment":{label:"HTML-Kommentar bearbeiten",fields:{text:{label:"Kommentar"}}},

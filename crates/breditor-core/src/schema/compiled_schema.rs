@@ -257,7 +257,7 @@ impl CompiledSchema {
         schema_id: SchemaId,
         extensions: &ExtensionSet,
     ) -> Result<Self, SchemaCompilationError> {
-        super::compiler::compile_rich_content_profile_v6(schema_id, extensions, false)
+        super::compiler::compile_rich_content_profile_v6(schema_id, extensions, None)
     }
 
     /// Compile local V6 with heading cross-references and a distinct durable fingerprint.
@@ -268,7 +268,49 @@ impl CompiledSchema {
         schema_id: SchemaId,
         extensions: &ExtensionSet,
     ) -> Result<Self, SchemaCompilationError> {
-        super::compiler::compile_rich_content_profile_v6(schema_id, extensions, true)
+        super::compiler::compile_rich_content_profile_v6(
+            schema_id,
+            extensions,
+            Some(crate::rich_content::RichCrossReferenceGrammar::Headings),
+        )
+    }
+
+    /// Compile local V6 with every cross-reference target and display (`targets-v1`) and its
+    /// own durable fingerprint.
+    /// # Errors
+    /// Rejects reserved identities, incompatible extensions and compiler limits.
+    #[cfg(feature = "experimental-rich-content")]
+    pub fn try_compile_rich_content_profile_v6_with_cross_references(
+        schema_id: SchemaId,
+        extensions: &ExtensionSet,
+    ) -> Result<Self, SchemaCompilationError> {
+        super::compiler::compile_rich_content_profile_v6(
+            schema_id,
+            extensions,
+            Some(crate::rich_content::RichCrossReferenceGrammar::Targets),
+        )
+    }
+
+    /// The cross-reference grammar this exact profile admits, if any.
+    #[cfg(feature = "experimental-rich-content")]
+    #[must_use]
+    pub fn rich_cross_reference_grammar(
+        &self,
+    ) -> Option<crate::rich_content::RichCrossReferenceGrammar> {
+        use crate::{
+            extension::InlineFormatPropertyTypeV1, rich_content::cross_references as xref,
+        };
+        let contract =
+            self.inline_format_property_contract(&QualifiedName::from_known_static(xref::FORMAT))?;
+        let display = contract.property(&QualifiedName::from_known_static(xref::DISPLAY))?;
+        Some(match display.value_type() {
+            InlineFormatPropertyTypeV1::Integer(range)
+                if range.maximum().is_some_and(|maximum| maximum.get() <= 2) =>
+            {
+                crate::rich_content::RichCrossReferenceGrammar::Headings
+            }
+            _ => crate::rich_content::RichCrossReferenceGrammar::Targets,
+        })
     }
 
     /// Whether this exact profile admits heading cross-references.

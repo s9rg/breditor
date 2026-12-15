@@ -6,7 +6,7 @@ import type {SharedSelectionPolicy} from "./types.js";
 /** The stock local cross-reference forms, run as shared commands on the opt-in V6 owner. */
 export function sharedCrossReferenceToolbarControls<P extends SharedSelectionPolicy>(core:SharedRichEditor<P>):readonly SharedToolbarControl<P>[] {
  if(!core.supportsCrossReferences())return [];
- return crossReferenceControlDefinitions().map(definition=>({
+ return crossReferenceControlDefinitions(core.crossReferenceVersion?.()===2?2:1).map(definition=>({
   id:definition.id,label:definition.label,owner:core,
   ...(definition.fields?{fields:definition.fields}:{}),
   ...(definition.read?{read:context=>definition.read!(context.model)}:{}),
@@ -18,10 +18,10 @@ export function sharedCrossReferenceToolbarControls<P extends SharedSelectionPol
    const {revision}=context;
    switch(command.kind){
     case "insertCrossReference":
-     core.insertCrossReference(command.data.selection,command.data.heading,command.data.display,revision);
+     core.insertCrossReference(command.data.selection,"target" in command.data?{target:command.data.target}:command.data.heading,command.data.display,revision);
      break;
     case "setCrossReference":
-     core.setCrossReference(command.data.selection,command.data.heading,command.data.display,revision);
+     core.setCrossReference(command.data.selection,"target" in command.data?{target:command.data.target}:command.data.heading,command.data.display,revision);
      break;
     case "updateCrossReferences":
      core.updateCrossReferences(revision);
