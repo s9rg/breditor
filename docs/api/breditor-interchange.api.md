@@ -667,6 +667,7 @@ interface InterchangeOwner {
     supportsTablePresentation?(): boolean;
     supportsTemplates?(): boolean;
     supportsCrossReferences?(): boolean;
+    supportsCrossReferenceTargets?(): boolean;
     supportsImageLayout?(): boolean;
     supportsImageReferences?(): boolean;
     supportsLayoutTables?(): boolean;

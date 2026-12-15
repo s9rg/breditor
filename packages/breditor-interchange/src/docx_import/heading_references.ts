@@ -1,4 +1,6 @@
-import {headingReferenceLiteral,validCachedHeading,validHeadingId} from "../heading_cross_references.js";
+import {headingReferenceLiteral,validCachedHeading,validHeadingId,type CrossReferenceDisplay,type HeadingReference} from "../heading_cross_references.js";
+import {anchorNameOf,bookmarkProperty,isBookmarkName} from "../bookmark.js";
+import {isNoteId} from "../notes.js";
 import {property,type Element,type Literal,type Node,type Text} from "../wire.js";
 import {NS} from "./package.js";
 import {wAttr} from "./styles.js";
@@ -6,22 +8,29 @@ import {elements,isEl,textOf,type XmlElement} from "./xml.js";
 
 const W=NS.w;
 const bookmarkName=/^[A-Za-z_][A-Za-z0-9_]{0,39}$/u;
-const fieldInstruction=/^REF\s+(?:"([A-Za-z_][A-Za-z0-9_]{0,39})"|([A-Za-z_][A-Za-z0-9_]{0,39}))(?=\s|$)(.*)$/iu;
-const allowedSwitch=/^(?:\\h|\\n|\\\*\s*MERGEFORMAT)$/iu;
+const fieldInstruction=/^(REF|PAGEREF|NOTEREF)\s+(?:"([A-Za-z_][A-Za-z0-9_]{0,39})"|([A-Za-z_][A-Za-z0-9_]{0,39}))(?=\s|$)(.*)$/iu;
+const allowedSwitch=/^(?:\\h|\\n|\\p|\\\*\s*MERGEFORMAT)$/iu;
 
-export const isRefInstruction=(value:string):boolean=>/^REF(?:\s|$)/iu.test(value.trim());
+export const isRefInstruction=(value:string):boolean=>/^(?:REF|PAGEREF|NOTEREF)(?:\s|$)/iu.test(value.trim());
 
-/** A REF that returns the bookmark's text, or with `\n` its paragraph number (display 2).
- * Other number, page and relative switches stay opaque. */
-export function textRefBookmark(instruction:string):{readonly alias:string;readonly display:1|2}|undefined {
+export type WordReferenceField="REF"|"PAGEREF"|"NOTEREF";
+/** A REF that returns the bookmark's text, with `\n` its paragraph number (display 2) or with `\p` "above" or
+ * "below" (display 4); a PAGEREF (display 3); a NOTEREF for a note's number (2) or with `\p` its direction (4).
+ * Other switches stay opaque. */
+export function textRefBookmark(instruction:string):{readonly alias:string;readonly display:CrossReferenceDisplay;readonly field:WordReferenceField}|undefined {
   if(instruction.length>256)return undefined;
   const match=fieldInstruction.exec(instruction.trim().replace(/\s+/gu," "));
   if(!match)return undefined;
-  const switches=match[3]!.trim().replace(/\\\*\s+MERGEFORMAT/giu,"\\*MERGEFORMAT").split(" ").filter(Boolean);
+  const field=match[1]!.toUpperCase() as WordReferenceField;
+  const switches=match[4]!.trim().replace(/\\\*\s+MERGEFORMAT/giu,"\\*MERGEFORMAT").split(" ").filter(Boolean);
   if(!switches.every(value=>allowedSwitch.test(value)))return undefined;
-  const numbers=switches.filter(value=>/^\\n$/iu.test(value)).length;
-  if(numbers>1||switches.filter(value=>/^\\h$/iu.test(value)).length>1)return undefined;
-  return {alias:(match[1]??match[2]!).toLowerCase(),display:numbers?2:1};
+  const count=(name:string)=>switches.filter(value=>value.toLowerCase()===name).length;
+  const numbers=count("\\n"),relative=count("\\p");
+  if(numbers>1||relative>1||count("\\h")>1||numbers+relative>1)return undefined;
+  if(field==="PAGEREF"&&numbers+relative)return undefined;
+  if(field==="NOTEREF"&&numbers)return undefined;
+  const display=field==="PAGEREF"?3:relative?4:field==="NOTEREF"||numbers?2:1;
+  return {alias:(match[2]??match[3]!).toLowerCase(),display,field};
 }
 /** A native heading ordinal: a positive decimal without leading zeros. */
 const ordinalText=/^[1-9][0-9]{0,9}$/u;
@@ -72,14 +81,32 @@ function wholeRanges(paragraph:XmlElement,starts:ReadonlyMap<number,number>,ends
   return names;
 }
 
+/** Bookmarks around exactly one note reference run: `alias → kind:w:id` (a NOTEREF's target). */
+function noteRanges(paragraph:XmlElement,out:Map<string,string>):void {
+  const siblings=elements(paragraph);
+  for(let i=0;i+2<siblings.length;i++){
+    const start=siblings[i]!,run=siblings[i+1]!,end=siblings[i+2]!;
+    if(!isEl(start,W,"bookmarkStart")||!isEl(run,W,"r")||!isEl(end,W,"bookmarkEnd")||bookmarkId(start)!==bookmarkId(end))continue;
+    const marks=elements(run).filter(item=>!isEl(item,W,"rPr")),name=wAttr(start,"name");
+    const mark=marks.length===1?marks[0]!:undefined,id=mark&&wAttr(mark,"id");
+    if(name===undefined||!bookmarkName.test(name)||id===undefined)continue;
+    if(isEl(mark!,W,"footnoteReference"))out.set(name.toLowerCase(),`1:${id}`);
+    else if(isEl(mark!,W,"endnoteReference"))out.set(name.toLowerCase(),`2:${id}`);
+  }
+}
+
 const pendingFormat="breditor/docx-pending-heading-reference";
-interface Pending {readonly alias:string;readonly cached:string;readonly display:1|2}
+interface Pending {readonly alias:string;readonly cached:string;readonly display:CrossReferenceDisplay;readonly field:WordReferenceField}
 interface Retained {readonly scope:Element;readonly runs:Text[];split:boolean}
+/** What a conversion knows when fields bind: whether the owner admits every target (`targets-v1`), and the
+ * imported note id of a Word note (`kind:w:id`). */
+export interface DocxReferenceContext {readonly targets:boolean;noteId(key:string):string|undefined}
 
 export class DocxHeadingReferences {
   #names=new Map<string,number>();
   #ranges=new WeakMap<XmlElement,string[]>();
   #destinations=new Map<string,Element>();
+  #notes=new Map<string,string>();
   #pending=new Map<Literal,Pending>();
   #nextMarker=0;
 
@@ -103,29 +130,45 @@ export class DocxHeadingReferences {
     for(const paragraph of paragraphs){
       const names=wholeRanges(paragraph,starts,ends,prefix);
       if(names.length)this.#ranges.set(paragraph,names);
+      if(!note)noteRanges(paragraph,this.#notes);
     }
   }
 
+  /** A converted heading, or a paragraph that may become a table or image caption, owns its whole ranges. */
   heading(paragraph:XmlElement,heading:Element):void {
     for(const alias of this.#ranges.get(paragraph)??[])this.#destinations.set(alias,heading);
   }
 
-  marker(alias:string,cached:string,display:1|2=1):Literal {
+  marker(alias:string,cached:string,display:CrossReferenceDisplay=1,field:WordReferenceField="REF"):Literal {
     const marker={type:pendingFormat,properties:{"breditor/docx-pending-id":++this.#nextMarker}};
-    this.#pending.set(marker,{alias,cached,display});
+    this.#pending.set(marker,{alias,cached,display,field});
     return marker;
   }
 
-  resolve(root:readonly Element[],loss:()=>void):void {
+  resolve(root:readonly Element[],loss:()=>void,context:DocxReferenceContext={targets:false,noteId:()=>undefined}):void {
     if(!this.#pending.size)return;
     const present=new Set<Element>(),groups=new Map<Literal,Retained>(),changed=new Set<Element>();
+    const captions=new Map<Element,string>(),notes=new Set<string>(),bookmarks=new Map<string,string|null>();
+    const bookmark=(name:unknown)=>{
+      if(!isBookmarkName(name))return;
+      const key=name.toLowerCase(),known=bookmarks.get(key);
+      bookmarks.set(key,known===undefined||known===name?name:null);
+    };
     const pending:Node[]=[...root];
     while(pending.length){
       const node=pending.pop()!;
       if(node.kind!=="element")continue;
       present.add(node);
+      bookmark(node.properties[bookmarkProperty]);
+      const id=property(node,"note-id"),block=property(node,"block-id");
+      if(node.type==="breditor/note"&&isNoteId(id))notes.add(id);
+      // A table's trailing caption paragraph, or an image's first one.
+      const elementsOf=node.children.filter((child):child is Element=>child.kind==="element");
+      const caption=node.type==="breditor/table"&&elementsOf.length>1?elementsOf.at(-1):node.type==="breditor/image"?node.children[0]:undefined;
+      if(caption?.kind==="element"&&caption.type==="breditor/paragraph"&&validHeadingId(block))captions.set(caption,block);
       for(const child of node.children){
         if(child.kind==="element"){pending.push(child);continue;}
+        bookmark(anchorNameOf(child.formats));
         const marker=child.formats.find(mark=>mark.type===pendingFormat);
         if(!marker)continue;
         changed.add(node);
@@ -134,13 +177,28 @@ export class DocxHeadingReferences {
         else groups.set(marker,{scope:node,runs:[child],split:false});
       }
     }
-    for(const [marker,{alias,cached,display}] of this.#pending){
+    const bind=({alias,cached,display,field}:Pending):HeadingReference|undefined=>{
+      if(!context.targets&&(display>2||field!=="REF"))return undefined;
+      if(this.#names.get(alias)!==1)return undefined;
+      // A NOTEREF (or PAGEREF) names the bookmark around a note's one reference mark.
+      const noteKey=this.#notes.get(alias);
+      if(field==="NOTEREF"||field==="PAGEREF"&&noteKey!==undefined&&!this.#destinations.has(alias)){
+        const id=noteKey===undefined?undefined:context.noteId(noteKey);
+        return id!==undefined&&notes.has(id)&&(display!==2||ordinalText.test(cached))?{kind:"note",id,display,cached}:undefined;
+      }
+      // A visible Word bookmark the conversion kept is a bookmark target (Word names are case-insensitive).
+      const name=context.targets&&!privateXrefAlias(alias)?bookmarks.get(alias):undefined;
+      if(typeof name==="string")return {kind:"bookmark",id:name,display,cached};
       const target=this.#destinations.get(alias),id=target&&property(target,"block-id");
+      if(!target||!present.has(target))return undefined;
+      if(target.type==="breditor/heading")return validHeadingId(id)&&(display!==2||ordinalText.test(cached))?{kind:"heading",id,display,cached}:undefined;
+      const owner=captions.get(target);
+      return owner!==undefined&&context.targets&&display!==2?{kind:"caption",id:owner,display,cached}:undefined;
+    };
+    for(const [marker,entry] of this.#pending){
       const group=groups.get(marker);
-      const bound=group&&!group.split&&group.runs.map(run=>run.text).join("")===cached&&
-        target?.type==="breditor/heading"&&present.has(target)&&this.#names.get(alias)===1&&validHeadingId(id)&&
-        (display===1||ordinalText.test(cached));
-      const literal=bound?headingReferenceLiteral({block:id,display,cached}):undefined;
+      const reference=group&&!group.split&&group.runs.map(run=>run.text).join("")===entry.cached?bind(entry):undefined;
+      const literal=reference?headingReferenceLiteral(reference):undefined;
       if(!literal)loss();
       for(const run of group?.runs??[]){
         run.formats=run.formats.flatMap(mark=>mark!==marker?[mark]:literal?[literal]:[])

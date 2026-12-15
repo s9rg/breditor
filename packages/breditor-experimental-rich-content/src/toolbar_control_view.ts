@@ -1,5 +1,5 @@
 /** Shared DOM widgets only. Commands and authoritative state stay with their owner. */
-import {defaultRichUi,type RichUiLocale} from "./ui_locale.js";
+import {defaultRichUi,type RichUiLocale,type RichUiStringKey} from "./ui_locale.js";
 // Field kinds by tag name, not by realm globals: the view mounts in any window and in DOM shims without them.
 const isTextArea=(node:unknown):node is HTMLTextAreaElement=>(node as Element|null)?.tagName==="TEXTAREA";
 const isInput=(node:unknown):node is HTMLInputElement=>(node as Element|null)?.tagName==="INPUT";
@@ -18,8 +18,14 @@ export interface RichToolbarReading {
  readonly values?:Readonly<Record<string,string>>;
  readonly pressed?:boolean|"mixed";
  /** Optional current choices for `select` fields whose options depend on the document (for example
-  * the V4 bookmark list). Applied while no draft is open; the blank choice stays first. */
- readonly options?:Readonly<Record<string,readonly {readonly value:string;readonly label:string}[]>>;
+  * the V4 bookmark list). Applied while no draft is open; the blank choice stays first. A choice with `text` is
+  * shown through that catalog template (its `label` is the English text). */
+ readonly options?:Readonly<Record<string,readonly RichToolbarChoice[]>>;
+}
+/** One document-dependent select choice. */
+export interface RichToolbarChoice {
+ readonly value:string;readonly label:string;
+ readonly text?:Readonly<{key:RichUiStringKey;values?:Readonly<Record<string,string|number>>}>;
 }
 export interface RichControlPresentation<C> {
  readonly id:string;readonly label:string;readonly type?:"text"|"number";
@@ -143,10 +149,10 @@ export function mountToolbarControlWithSnapshot<C>(toolbar:HTMLElement,source:Ri
  const syncOptions=()=>{
   for(const [id,input]of fields){
    const options=lastReading?.options?.[id];if(!(isSelect(input))||!options)continue;
-   const current=[...input.options].slice(1).map(option=>`${option.value}\u0000${option.textContent??""}`).join("\u0001"),next=options.map(option=>`${option.value}\u0000${option.label}`).join("\u0001");
+   const current=[...input.options].slice(1).map(option=>`${option.value}\u0000${option.textContent??""}`).join("\u0001"),shown=(option:RichToolbarChoice)=>option.text?ui.text(option.text.key,option.text.values):option.label,next=options.map(option=>`${option.value}\u0000${shown(option)}`).join("\u0001");
    if(current===next)continue;
    while(input.options.length>1)input.remove(1);
-   for(const option of options){const node=d.createElement("option");node.value=option.value;node.textContent=option.label;input.append(node);}
+   for(const option of options){const node=d.createElement("option");node.value=option.value;node.textContent=shown(option);input.append(node);}
   }
  };
  const write=()=>{

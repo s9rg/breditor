@@ -14,10 +14,7 @@ use super::{
 };
 use crate::rich_content::RichPresentationField;
 use serde_json::Value;
-use std::{
-    collections::{BTreeMap, HashMap},
-    fmt::Write as _,
-};
+use std::{collections::HashMap, fmt::Write as _};
 
 const SUBSCRIPT: &str = "breditor-inline/subscript";
 const SUPERSCRIPT: &str = "breditor-inline/superscript";
@@ -63,7 +60,7 @@ pub(crate) struct HtmlWriter<'a> {
     /// V6 contents blocks: every heading of the exported tree, collected only when it holds a
     /// contents block (headings then carry a navigation `id`).
     contents: Option<Vec<ContentsHeading>>,
-    reference_headings: Option<BTreeMap<String, xref::Heading>>,
+    reference_targets: Option<xref::Targets>,
     /// V6 inline anchor names already written: only a name's first stretch gets its `id`.
     anchors: Vec<String>,
     /// Markdown HTML-block fallback: a blank line would end the block, and character
@@ -147,7 +144,7 @@ impl<'a> HtmlWriter<'a> {
             compact: 0,
             notes: Vec::new(),
             contents: None,
-            reference_headings: None,
+            reference_targets: None,
             anchors: Vec::new(),
             markdown_block: false,
             rich_notes: None,
@@ -155,7 +152,7 @@ impl<'a> HtmlWriter<'a> {
         }
     }
     pub(super) fn project_heading_references(&mut self, nodes: &[Node]) {
-        self.reference_headings = Some(xref::headings(
+        self.reference_targets = Some(xref::targets(
             nodes,
             self.rich_notes.as_ref(),
             self.bookmarks,
@@ -164,11 +161,24 @@ impl<'a> HtmlWriter<'a> {
         ));
     }
 
+    /// Markdown: a block whose fragment a cross-reference links keeps its id as HTML.
     pub(super) fn is_heading_reference_target(&self, node: &Element) -> bool {
-        node.is("breditor/heading")
-            && node.property("block-id").and_then(Value::as_str).is_some_and(|id| {
-                self.reference_headings.as_ref().is_some_and(|map| map.contains_key(id))
-            })
+        self.reference_targets.as_ref().is_some_and(|targets| targets.forces_html(node))
+    }
+    /// ` id="xref-…"` (and the HTML marker) of a captioned table or image a field links.
+    fn caption_anchor(&self, node: &Element) -> Outcome<String> {
+        let Some((id, marker)) = self
+            .reference_targets
+            .as_ref()
+            .and_then(|targets| targets.caption_anchor(node, self.markdown_block))
+        else {
+            return Ok(String::new());
+        };
+        let mut out = format!(" id=\"{}\"", a(&id)?);
+        if !marker.is_empty() {
+            let _ = write!(out, " data-breditor-xref-caption=\"{}\"", a(&marker)?);
+        }
+        Ok(out)
     }
 
     fn visit(&mut self) -> Outcome<()> {
@@ -463,7 +473,7 @@ impl<'a> HtmlWriter<'a> {
         Ok(out)
     }
     fn plain(&mut self, nodes: &[Node]) -> Outcome<String> {
-        if self.reference_headings.is_none() || !xref::has_references(nodes) {
+        if self.reference_targets.is_none() || !xref::has_references(nodes) {
             return self.fields(nodes);
         }
         let mut out = String::new();
@@ -471,24 +481,29 @@ impl<'a> HtmlWriter<'a> {
             match unit {
                 xref::Unit::Nodes(nodes) => out += &self.fields(&nodes)?,
                 xref::Unit::Reference { field, pieces } => {
-                    let Some(heading) =
-                        self.reference_headings.as_ref().and_then(|map| map.get(&field.block))
-                    else {
+                    let targets = self.reference_targets.as_ref();
+                    let Some(anchor) = targets.and_then(|targets| targets.link(&field)) else {
                         self.budget.loss("removed-content");
                         let plain = xref::unlinked_pieces(pieces, &mut self.budget);
                         out += &self.atoms(&plain)?;
                         continue;
                     };
-                    let anchor = a(&heading.anchor)?;
-                    let pieces = xref::linked_pieces(&field, heading, pieces, &mut self.budget);
+                    let anchor = a(anchor)?;
+                    // A heading's text and number are refreshed; every other field keeps its cache.
+                    let pieces = match targets.and_then(|targets| targets.heading(&field)) {
+                        Some(heading) => {
+                            xref::linked_pieces(&field, heading, pieces, &mut self.budget)
+                        }
+                        None => xref::unlinked_pieces(pieces, &mut self.budget),
+                    };
                     let text = self.atoms(&pieces)?;
                     if self.markdown_block {
                         let _ = write!(out, "<a href=\"#{anchor}\">{text}</a>");
                     } else {
                         let _ = write!(
                             out,
-                            "<a href=\"#{anchor}\" data-xref=\"heading:{}\" data-xref-display=\"{}\">{text}</a>",
-                            a(&field.block)?,
+                            "<a href=\"#{anchor}\" data-xref=\"{}\" data-xref-display=\"{}\">{text}</a>",
+                            a(&field.target)?,
                             field.display
                         );
                     }
@@ -818,7 +833,7 @@ impl<'a> HtmlWriter<'a> {
                 // A document with a contents block gives every heading a navigation target.
                 if let Some(id) = node.property("block-id").and_then(Value::as_str) {
                     if let Some(heading) =
-                        self.reference_headings.as_ref().and_then(|map| map.get(id))
+                        self.reference_targets.as_ref().and_then(|targets| targets.headings.get(id))
                     {
                         anchor = format!(" id=\"{}\"", a(&heading.anchor)?);
                         if !self.markdown_block {
@@ -1257,13 +1272,14 @@ impl<'a> HtmlWriter<'a> {
             self.compactly(|writer| writer.blocks(&node.children, depth + 1))?
         };
         let link = image_link(node, &mut self.budget)?;
+        let target = self.caption_anchor(node)?;
         let Some(src) = src else {
             let alt = t(&alt)?;
             return Ok(match link {
-                Some(open) => {
-                    format!("<p style=\"white-space:pre-wrap\">{open}{alt}</a></p>{caption}")
-                }
-                None => format!("<p style=\"white-space:pre-wrap\">{alt}</p>{caption}"),
+                Some(open) => format!(
+                    "<p{target} style=\"white-space:pre-wrap\">{open}{alt}</a></p>{caption}"
+                ),
+                None => format!("<p{target} style=\"white-space:pre-wrap\">{alt}</p>{caption}"),
             });
         };
         let size = match (
@@ -1295,7 +1311,7 @@ impl<'a> HtmlWriter<'a> {
             Some(4) => " style=\"display:inline-block\"",
             _ => "",
         };
-        Ok(format!("<figure{layout}>{image}{caption}</figure>"))
+        Ok(format!("<figure{target}{layout}>{image}{caption}</figure>"))
     }
 
     #[allow(clippy::too_many_lines)] // Kept in `#table` evaluation order (losses and refusals).
@@ -1457,8 +1473,9 @@ impl<'a> HtmlWriter<'a> {
             } else {
                 ""
             };
+        let target = self.caption_anchor(node)?;
         Ok(format!(
-            "<table{role}{style}>{caption}<colgroup>{colgroup}</colgroup><tbody>{body}</tbody></table>"
+            "<table{target}{role}{style}>{caption}<colgroup>{colgroup}</colgroup><tbody>{body}</tbody></table>"
         ))
     }
 }

@@ -1,7 +1,8 @@
 // V6 cross-reference fields, local and shared. Rust owns cached units, writes and history.
 import type {ToolbarControl} from "./actions.js";
 import type {RichCommand,RichCoreEditor,RichSelection,RichSelectionPolicy} from "./core.js";
-import type {RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";
+import type {RichToolbarChoice,RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";
+import type {RichUiStringKey} from "./ui_locale.js";
 import {id,type AstNode,type ElementNode,type RichPresentationModel,type TextNode} from "./model.js";
 import {anchorOf,bookmarkOf,isBookmarkName} from "./bookmark.js";
 import {isRichNoteId,noteOf,noteReferenceOf,richNoteNumbering} from "./notes.js";
@@ -264,15 +265,24 @@ interface CrossReferenceControl {
 
 const kindOrder:readonly RichCrossReferenceTargetKind[]=["heading","bookmark","note","caption"];
 const kindLabels:Readonly<Record<RichCrossReferenceTargetKind,string>>={heading:"Heading",bookmark:"Bookmark",note:"Note",caption:"Caption"};
-/** Target choices for the extended form: every live target except the selection's own heading. */
-function targetOptions(model:RichPresentationModel,block:string):{value:string;label:string}[]{
- const options:{kind:number;position:number;value:string;label:string}[]=[];
+/** The catalog template of each kind's choice (`crossReferenceTarget*`); kinds always numbered have no unnumbered form. */
+const kindTemplates:Readonly<Record<RichCrossReferenceTargetKind,readonly [RichUiStringKey,RichUiStringKey|undefined]>>={
+ heading:["crossReferenceTargetHeading",undefined],bookmark:["crossReferenceTargetBookmark","crossReferenceTargetBookmarkUnnumbered"],
+ note:["crossReferenceTargetNote","crossReferenceTargetNoteUnnumbered"],caption:["crossReferenceTargetCaption",undefined],
+};
+/** Target choices for the extended form: every live target except the selection's own heading. Each choice carries
+ * its English `label` and the catalog template the toolbar shows, so kind names follow the UI locale. */
+function targetOptions(model:RichPresentationModel,block:string):RichToolbarChoice[]{
+ const options:{kind:number;position:number;choice:RichToolbarChoice}[]=[];
  for(const [target,entry] of crossReferenceTargets(model.root).entries){
   const parsed=parseCrossReferenceTarget(target);
   if(!parsed||(parsed.kind==="heading"&&parsed.identity===block))continue;
-  options.push({kind:kindOrder.indexOf(parsed.kind),position:entry.position,value:target,label:`${kindLabels[parsed.kind]}${entry.number===undefined?"":` ${entry.number}`}: ${entry.label}`});
+  const [numbered,unnumbered]=kindTemplates[parsed.kind],key=entry.number===undefined?unnumbered:numbered;
+  const label=`${kindLabels[parsed.kind]}${entry.number===undefined?"":` ${entry.number}`}: ${entry.label}`;
+  const text=key&&Object.freeze({key,values:Object.freeze(entry.number===undefined?{label:entry.label}:{number:entry.number,label:entry.label})});
+  options.push({kind:kindOrder.indexOf(parsed.kind),position:entry.position,choice:Object.freeze(text?{value:target,label,text}:{value:target,label})});
  }
- return options.sort((a,b)=>a.kind-b.kind||a.position-b.position).map(({value,label})=>({value,label}));
+ return options.sort((a,b)=>a.kind-b.kind||a.position-b.position).map(({choice})=>choice);
 }
 
 /** Stock cross-reference forms, shared by the local and the collaborative toolbars. Version 2 (`targets-v1`)

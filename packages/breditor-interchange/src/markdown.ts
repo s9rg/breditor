@@ -476,7 +476,8 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
     const fallback=()=>{b.loss("markdown-feature");const out=html.blocks([n],depth);if(contents)recordFallbackHeadings(n,out,githubHeadings);return htmlBlock(out);};
     // V6 slice 17: Markdown has no attribute syntax, so a carrier with stored General HTML attributes (a list's
     // items and a table's rows and cells included) is HTML (Rust `holds_general_html`).
-    if(holdsGeneralHtml(n))return fallback();
+    // A block whose fragment a cross-reference links keeps its id as HTML.
+    if(holdsGeneralHtml(n)||references?.forcesHtml(n))return fallback();
     // V6: Markdown has no title construct. The title is written as a leading level-1
     // heading (re-importing as a heading) with a `markdown-feature` notice.
     const title=n.type==="breditor/document-title";if(title)b.loss("markdown-feature");
@@ -484,8 +485,6 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
       // V4: bookmarks (a block property) and internal links have no CommonMark syntax: exact HTML.
       // Markdown has no anchor or fragment-link construct: the HTML block keeps both.
       if(bookmarks&&(hasInternalLink(n.children)||hasBookmarkAnchor(n.children)))return fallback();
-      const id=property(n,"block-id");
-      if(n.type==="breditor/heading"&&typeof id==="string"&&references?.destination(id)!==undefined)return fallback();
       if(!n.children.length||!simpleInline(n,n.type==="breditor/paragraph")||!inlineRoundTrips(n.children,inlineMarkdown(n.children,new Budget())))return fallback();
       if(n.type==="breditor/paragraph")return inlineMarkdown(n.children,b,marker,undefined,richMarker);
       let text="";

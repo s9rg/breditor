@@ -405,6 +405,8 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  setPlaceholderLabel(label:string|null):void{this.#live();if(!this.#placeholder)throw Error("Admit a native placeholder at startup before changing its label");this.#placeholder.setLabel(label);}
  /** Whether the shared owner uses the opt-in V6 cross-reference profile. */
  supportsCrossReferences():boolean{this.#live();return this.#options.core.supportsCrossReferences();}
+ /** The `targets-v1` grammar: bookmark, note and caption targets and page and relative displays. */
+ supportsCrossReferenceTargets():boolean{this.#live();return this.#options.core.crossReferenceVersion()===2;}
  /** Stale or missing cross-reference fields of the current published document. */
  crossReferenceIssues():readonly import("@breditor/experimental-rich-content").RichCrossReferenceIssue[]{this.#live();return this.supportsCrossReferences()?crossReferenceIssues(this.#model):[];}
  supportsRetainedAssetReferences():boolean{this.#live();return this.#options.core.supportsRetainedAssetReferences();}

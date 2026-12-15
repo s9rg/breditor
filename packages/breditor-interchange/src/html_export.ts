@@ -473,13 +473,14 @@ export class HtmlExport {
   #image(node:Element,depth:number):string {
     const src=this.imageUrl(node),alt=stringProperty(node,"alt-text"),caption=node.children.length?this.#compactly(()=>this.blocks(node.children,depth+1)):"";
     const link=imageLink(node,this.b,linkPolicyOf(this.options));
-    if(!src)return `<p${this.#style("p",["white-space:pre-wrap"],this.#compact?1:0)}>${link?`${link.open}${t(alt)}</a>`:t(alt)}</p>${caption}`;
+    const target=this.headingReferences?.captionAnchor(property(node,"block-id"))??"";
+    if(!src)return `<p${target}${this.#style("p",["white-space:pre-wrap"],this.#compact?1:0)}>${link?`${link.open}${t(alt)}</a>`:t(alt)}</p>${caption}`;
     const width=property(node,"width"),height=property(node,"height"),size=typeof width==="number"&&typeof height==="number"&&Number.isInteger(width)&&Number.isInteger(height)&&width>=1&&height>=1&&width<=4096&&height<=4096?` width="${width}" height="${height}"`:"";
     const sources=this.imageSourceSet&&imageReferenceOf(node.properties)===undefined
       ?this.imageSourceSet(imageBinding(node),width):undefined;
     const responsive=sources?` srcset="${a(sources.srcset)}" sizes="${a(sources.sizes)}"`:"";
     const image=`<img src="${a(src)}" alt="${a(alt)}"${size}${responsive}${this.#style("img")}>`;
-    return `<figure${this.#style("figure",imageLayoutDeclarations(node,this.email?this.emailDirection==="rtl"?"rtl":"ltr":undefined))}>${link?`${link.open}${image}</a>`:image}${caption?`<figcaption${this.#style("figcaption")}>${caption}</figcaption>`:""}</figure>`;
+    return `<figure${target}${this.#style("figure",imageLayoutDeclarations(node,this.email?this.emailDirection==="rtl"?"rtl":"ltr":undefined))}>${link?`${link.open}${image}</a>`:image}${caption?`<figcaption${this.#style("figcaption")}>${caption}</figcaption>`:""}</figure>`;
   }
   #table(node:Element,depth:number):string {
     const elements=node.children.filter((n):n is Element=>n.kind==="element"),last=elements.at(-1);
@@ -509,7 +510,7 @@ export class HtmlExport {
     }).join("")}</tr>`).join("");
     // V6 slice 5: an email layout table draws no grid.
     const layout=isLayoutTable(node),legacy=this.email?emailTableAttributes.map(([name,value])=>` ${name}="${layout&&name==="border"?"0":value}"`).join(""):"";
-    return `<table${layout?' role="presentation"':""}${legacy}${this.#style("table",presentationDeclarations(node,false))}>${caption}<colgroup>${columns.map(c=>{if(!Number.isInteger(c.width)||c.width<32||c.width>4096)fail("native-admission");return `<col width="${c.width}">`;}).join("")}</colgroup><tbody>${body}</tbody></table>`;
+    return `<table${this.headingReferences?.captionAnchor(property(node,"block-id"))??""}${layout?' role="presentation"':""}${legacy}${this.#style("table",presentationDeclarations(node,false))}>${caption}<colgroup>${columns.map(c=>{if(!Number.isInteger(c.width)||c.width<32||c.width>4096)fail("native-admission");return `<col width="${c.width}">`;}).join("")}</colgroup><tbody>${body}</tbody></table>`;
   }
 }
 const cellAlignments:Readonly<Record<number,string>>={2:"center",4:"justify",5:"left",6:"right"};

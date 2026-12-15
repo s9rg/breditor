@@ -1726,14 +1726,61 @@ in the same Undo step, as headings already were.
 With version 2, the stock local and shared toolbars show a
 **Cross-reference** form (`cross-reference-target`). Its Target field lists
 headings, bookmarks, notes and captions in reading order, and its Show field
-offers Text, Number, Page and Above or below. Target labels use English kind
-names ("Heading 2: Method"), because they are host data, not catalog strings.
+offers Text, Number, Page and Above or below. Each target choice keeps its
+English `label` ("Heading 2: Method") and names a catalog template
+(`crossReferenceTargetHeading`, `…Bookmark`, `…BookmarkUnnumbered`, `…Note`,
+`…NoteUnnumbered`, `…Caption`, with `{number}` and `{label}`). The toolbar shows
+the template text, so the shipped de, fr, es, uk and ar catalogs translate the
+kind names; a host catalog without the keys shows English. A reading option
+with `text` (`RichToolbarChoice`) is the general mechanism.
 `crossReferenceIssues()` adds the stored `target` to each issue.
 
-Interchange still links heading targets only. Other targets, and page or
-relative displays, export their cached text and report `removed-content` in
-HTML, Markdown, DOCX and ODT. DOCX `NOTEREF` and `PAGEREF`, ODT `text:note-ref`,
-and `data-xref` HTML for non-heading targets remain open.
+##### Interchange for every target
+
+A heading's text and number are refreshed on export, as before. Every other
+target, and the page and relative displays of any target, write the stored
+cached value. A target that the export does not write keeps its cached text and
+reports `removed-content`.
+
+| Format | Heading | Bookmark | Note | Caption |
+| --- | --- | --- | --- | --- |
+| HTML link | `#xref-…`, `#toc-…` or `#bm-…` | `#bm-<name>` (block or inline anchor, with bookmarks) | `#fn-note-N` / `#fn-endnote-N` | `#xref-<block-id>` on the `<table>`, `<figure>` or the alt-text `<p>` |
+| DOCX field | text `REF \h`, number `REF \n \h` | `REF <name>` with the same switches | number `NOTEREF \h`, relative `NOTEREF \p \h` | text `REF \h` |
+| ODT field | `text:bookmark-ref` | `text:bookmark-ref`, `text:ref-name` = the name | `text:note-ref`, format `text` = the citation | `text:bookmark-ref` |
+
+- **HTML.** Every field is `<a href="#…" data-xref="kind:identity"
+  data-xref-display="1–4">`. A captioned table or image a field links carries
+  `id="xref-<block-id>" data-breditor-xref-caption="<block-id>"`. The goldens
+  `v6-cross-reference-targets` (`v6-xref-targets` profile) keep the Rust and
+  TypeScript exporters byte-identical. Import binds a field when the owner
+  reports `supportsCrossReferenceTargets()` and its fragment still names the
+  target after conversion: a heading or caption by its marked block, a bookmark
+  by the imported bookmark of the same name, and a note by the section item its
+  fragment names (the imported note id). A `headings-v1` owner keeps importing
+  heading text and numbers only.
+- **Markdown** stays a `#` fragment link inside the HTML fallback, with a
+  `markdown-feature` notice. Bookmarked and captioned target blocks are written
+  as HTML so their ids exist. A footnote written as a GFM definition has no
+  stable fragment, so a reference to it keeps its cached text.
+- **DOCX.** Page displays are `PAGEREF <bookmark> \h` and relative displays add
+  `\p` (`REF … \p \h`, `NOTEREF … \p \h`). The cached result is the stored
+  value. Headings and captions get a private `_BreditorXref` bookmark around the
+  heading or caption paragraph; a note gets one around its Word reference mark;
+  a bookmark target names the written bookmark when Word can name it (letters,
+  digits and `_`, at most 40). A note's body text and a caption's number have no
+  Word field and keep their cached text (`removed-content`). Import binds `REF`,
+  `PAGEREF` and `NOTEREF` back with `supportsCrossReferenceTargets()`: a kept
+  visible bookmark is a bookmark target, a whole-paragraph range a heading or a
+  caption that conversion attaches to a table or image, and a range around one
+  note reference a note. Other fields keep their result text with `field`.
+- **ODT** (export only) uses `text:reference-format` `text`, `number`, `page` or
+  `direction`. A note uses `text:note-ref` to its written `text:note`; a note's
+  body text and a caption's number keep their cached text. Inline anchors have
+  no ODT bookmark, so they are not ODT targets.
+
+A caption's identity is still the table's or image's block identity, not a
+caption key. Moving a caption to another table therefore retargets its
+references, and a caption key remains a later decision.
 
 ### 21. Whiteboards
 

@@ -19,7 +19,8 @@ import {noteReferenceFormat,noteReferenceLiteral,richNoteBody,richNotesContainer
 import {lastGraphemeLength} from "../footnote.js";
 import {firstGraphemeLength} from "../html_comment.js";
 import {fieldLiteral,isFieldLabel,isFieldName,mergeFieldFormat,slotProperties,type SlotValue} from "../templates.js";
-import {cachedRefText,DocxHeadingReferences,isRefInstruction,noteLayoutPrefix,privateXrefAlias,textRefBookmark} from "./heading_references.js";
+import {cachedRefText,DocxHeadingReferences,isRefInstruction,noteLayoutPrefix,privateXrefAlias,textRefBookmark,type WordReferenceField} from "./heading_references.js";
+import type {CrossReferenceDisplay} from "../heading_cross_references.js";
 import {NS,type Relationship} from "./package.js";
 import {attr,child,children,elements,isEl,textOf,type XmlElement} from "./xml.js";
 import {docxImportCell,docxImportTable,docxLayoutTableStyle} from "../table_presentation.js";
@@ -46,7 +47,7 @@ export class ImportLosses {
   has(code:DocxImportLossCode):boolean{return this.#map.has(code);}
   list():readonly DocxImportLoss[]{return Object.freeze([...this.#map].sort(([a],[b])=>a<b?-1:1).map(([code,count])=>Object.freeze({code,count,effect:"loss" as const})));}
 }
-export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 image layout (`supportsImageLayout`). */readonly imageLayout?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`): a partial in-paragraph range imports as an anchor. */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation. */readonly tablePresentation?:boolean;/** Rich V6 footnotes and endnotes (`supportsNotes`). */readonly notes?:boolean;/** Rich V6 layout and nested tables (`supportsLayoutTables`). */readonly layoutTables?:boolean;/** Rich V6 slice 19 merge fields and template slots (`supportsTemplates`). */readonly templates?:boolean;/** Rich V6 text REF fields bound to whole heading bookmarks. */readonly crossReferences?:boolean}
+export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 image layout (`supportsImageLayout`). */readonly imageLayout?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`): a partial in-paragraph range imports as an anchor. */readonly inlineBookmarks?:boolean;/** Rich V6 table and cell presentation. */readonly tablePresentation?:boolean;/** Rich V6 footnotes and endnotes (`supportsNotes`). */readonly notes?:boolean;/** Rich V6 layout and nested tables (`supportsLayoutTables`). */readonly layoutTables?:boolean;/** Rich V6 slice 19 merge fields and template slots (`supportsTemplates`). */readonly templates?:boolean;/** Rich V6 text REF fields bound to whole heading bookmarks. */readonly crossReferences?:boolean;/** Rich V6 `targets-v1`: REF, PAGEREF and NOTEREF fields bound to headings, bookmarks, notes and captions. */readonly crossReferenceTargets?:boolean}
 
 export type TrackedChangePolicy="accept"|"reject"|"refuse";
 export interface ResolvedImage {readonly asset:string;readonly generation:string}
@@ -124,7 +125,7 @@ interface FieldFrame {
   instr:string;phase:"instr"|"result";kind:"toc"|"hyperlink"|"merge"|"other";link:Literal|null|undefined;
   /** V6 slice 19: a `MERGEFIELD` result's runs carry this marker (by identity) until the field ends. */
   merge?:Literal;
-  reference?:{alias:string;display:1|2;scope:Piece[];start:number;nested:boolean};
+  reference?:{alias:string;display:CrossReferenceDisplay;field:WordReferenceField;scope:Piece[];start:number;nested:boolean};
 }
 type Piece={kind:"text";text:string;formats:Literal[]}|{kind:"image";node:Element}|{kind:"page-break"}|{kind:"rule"};
 interface InlineState {readonly link:Literal|null|undefined;readonly paragraphRPr:readonly XmlElement[];readonly hyperlink:boolean}
@@ -181,7 +182,7 @@ export class DocxConverter {
     if(!out.length)out.push(element(this.b,"paragraph"));
     if(notes)out.push(notes);
     for(const node of out)this.#normalize(node,0);
-    this.#references?.resolve(out,()=>this.losses.add("field"));
+    this.#references?.resolve(out,()=>this.losses.add("field"),{targets:this.options.capabilities.crossReferenceTargets===true,noteId:key=>this.#noteIds.get(key)});
     return out;
   }
   /**
@@ -407,7 +408,8 @@ export class DocxConverter {
       if(!nodes.length&&!special&&(semanticRole==="rule"||props.bottomBorderOnly)){if(semanticRole!=="rule")this.losses.add("style-approximation");push(element(this.b,"horizontal-rule"),false);return;}
       if(props.border)this.losses.add("unsupported-style");
       const block=element(this.b,level!==undefined?"heading":"paragraph",nodes,{...layout,...(level!==undefined?{"breditor/level":level}:{})});
-      if(level!==undefined&&!special&&nodes.length)this.#references?.heading(p,block);
+      // A heading, or a paragraph that may become a caption, owns its whole Word bookmark ranges.
+      if(!special&&nodes.length)this.#references?.heading(p,block);
       if(semantic?.role==="title"){this.#titleCandidates.add(block);this.#titleParagraphs++;}
       push(block,true);
     };
@@ -521,10 +523,10 @@ export class DocxConverter {
   #classify(frame:FieldFrame,out:Piece[]):void {
     const instr=frame.instr.trim(),word=/^\S+/.exec(instr)?.[0]?.toUpperCase()??"";
     if(word==="TOC"){frame.kind="toc";return;}
-    if(word==="REF"&&this.#references&&frame.phase==="result"&&this.#rubyDepth===0&&
+    if((word==="REF"||word==="PAGEREF"||word==="NOTEREF")&&this.#references&&frame.phase==="result"&&this.#rubyDepth===0&&
        (this.#fields.length===0||this.#fields[0]===frame)){
       const ref=textRefBookmark(instr);
-      if(ref!==undefined)frame.reference={alias:ref.alias,display:ref.display,scope:out,start:this.#boundary(out),nested:false};
+      if(ref!==undefined)frame.reference={alias:ref.alias,display:ref.display,field:ref.field,scope:out,start:this.#boundary(out),nested:false};
       return;
     }
     // V6 slice 19: `MERGEFIELD name` (switches ignored) imports as a merge field whose label is the cached result.
@@ -548,7 +550,7 @@ export class DocxConverter {
           !piece.formats.some(mark=>mark.type==="breditor-inline/link"||mark.type===mergeFieldFormat||mark.type===noteReferenceFormat))){
         const cached=cachedRefText(pieces);
         if(cached!==undefined){
-          const marker=this.#references.marker(reference.alias,cached,reference.display);
+          const marker=this.#references.marker(reference.alias,cached,reference.display,reference.field);
           for(const piece of pieces)piece.formats.push(marker);
           return;
         }
