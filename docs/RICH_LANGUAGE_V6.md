@@ -1709,11 +1709,35 @@ Implementation:
   writers in Chromium, Firefox and WebKit. The installed interchange check
   reopens a peer's journal, confirms DOCX and ODT captions, object lists
   and the host image hook, and verifies identical inline SVG in EPUB.
-- **21B remaining** — peer object-selection presence. The native causal
-  packets and relay requests use closed schemas, and older relays reject
-  unknown handshake capabilities. A new opt-in packet needs compatible
-  negotiation, the existing lease and aggregate presence limits, and a
-  rendering layer that works when the reader's board is read-only.
+- **21B presence** — peer object-selection presence. A writer's board
+  selection travels as a separate optional sidecar,
+  `breditor/shared-whiteboard-presence` version 1, beside its unchanged
+  presence frame. The sidecar carries the room binding, the writer, the board
+  block id and at most 256 object ids. A capture keeps the most recently
+  selected ids, and the packet is at most 16 KiB.
+  - **Validation.** Rust checks the binding and the writer, as for other
+    presence. Malformed, unknown, deleted and duplicate ids, and ids past the
+    256th, are dropped. The receiver resolves the sidecar again after each
+    content change. Objects that have not arrived yet appear later, and a
+    deleted object or board clears.
+  - **Wire.** Original and document presence frames keep their exact bytes,
+    so no presence version changes. `SharedPresence.receive` takes the
+    sidecar as an optional fifth argument. The relay carries it as an
+    optional `whiteboard` field of `presence` and `documentPresence`
+    requests and peer snapshots. It omits the field when absent, and older
+    clients ignore it. An older relay refuses the unknown request field, so
+    the client drops the sidecar for that connection and keeps its caret
+    presence.
+  - **Rendering.** `SharedPresenceOverlay` draws a 2px outline in the peer's
+    presence color around each held object. The outline sits in the
+    pointer-transparent, `aria-hidden` layer, so it never blocks editing.
+    Holding is not a lock: every writer's commands stay admitted. Outlines
+    clear when the writer deselects, leaves or expires, or when the objects
+    are deleted. As with text presence, they show on live and read-only
+    boards, but never in static rendering.
+  - **Accessibility.** `SharedPresenceRoster` lists a writer holding objects
+    as selecting in the board's title, for example
+    `Ada is selecting in Release board`.
 
 - **Stored form.** A new block, `breditor/whiteboard`, at root and in
   container flows (not in table cells, list items or other boards). Its
@@ -1829,8 +1853,9 @@ Implementation:
     `update_whiteboard_objects`, `delete_whiteboard_objects` and
     `set_whiteboard_object_text`. Owned fields are `property:breditor/<name>`
     of each object. The relay needs no change beyond its V6 rooms.
-  - Pending presence work will show a colored outline for other writers'
-    selections inside the board.
+  - Each writer's selection inside a board is presence: other writers see a
+    colored outline on the objects it holds, never a lock (21B presence
+    above).
 - **Rendering and editing.**
   - The board is an SVG built with `createElementNS`. Only a fixed set of
     elements and attributes is written; text goes in through

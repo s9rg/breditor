@@ -1,5 +1,7 @@
 //! Writer-local history and causal re-projection of shared V6 boards.
-use breditor_collaboration::rich_replica::{RichReplica, SharedRichProfile};
+use breditor_collaboration::rich_replica::{
+    RichReplica, SharedRichProfile, WHITEBOARD_PRESENCE_OBJECTS, WhiteboardPresenceResolution,
+};
 use serde_json::{Value, json};
 
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -278,5 +280,138 @@ fn deleting_a_whole_board_reopens_and_undo_restores_the_exact_subtree() -> Resul
     assert_eq!(board(&opened)?, before);
     sync(&mut opened, &mut b)?;
     assert_eq!(board(&b)?, before);
+    Ok(())
+}
+
+fn held(writer: &RichReplica, objects: &[&str]) -> Result<String> {
+    let objects: Vec<String> = objects.iter().map(ToString::to_string).collect();
+    Ok(writer.whiteboard_presence_frame_guarded(&writer.observe()?, "board", &objects)?)
+}
+
+#[test]
+fn board_presence_is_a_separate_sidecar_that_never_changes_the_original_frame() -> Result {
+    let (_, a, b) = peers()?;
+    let original = a.presence_frame_guarded(&a.observe()?)?;
+    let (document, checkpoint) = (a.document_json().to_owned(), a.checkpoint()?);
+    let frame = held(&a, &[STICKY, "missing", STICKY, "link"])?;
+    // Capture is a pure read: the original frame, document and history are unchanged.
+    assert_eq!(a.presence_frame_guarded(&a.observe()?)?, original);
+    assert_eq!((a.document_json(), a.checkpoint()?), (document.as_str(), checkpoint));
+    let value: Value = serde_json::from_str(&frame)?;
+    assert_eq!(value["format"], "breditor/shared-whiteboard-presence");
+    assert_eq!(value["formatVersion"], 1);
+    assert_eq!(value["writer"], "101");
+    assert_eq!(value["block"], "board");
+    // Unknown ids are dropped and a duplicate keeps its latest position.
+    assert_eq!(value["objects"], json!([STICKY, "link"]));
+    assert_eq!(
+        b.resolve_whiteboard_presence_frame(&frame)?,
+        WhiteboardPresenceResolution::Resolved {
+            writer: "101".into(),
+            block: "board".into(),
+            objects: vec![STICKY.into(), "link".into()],
+        }
+    );
+    // An original presence parser never sees the sidecar's fields, and refuses them if mixed in.
+    assert!(b.resolve_presence_frame(&frame).is_err());
+    assert!(b.resolve_presence_frame(&original).is_ok());
+    // Only a current board can be held, under a current observation.
+    let current = a.observe()?;
+    assert!(a.whiteboard_presence_frame_guarded(&b.observe()?, "board", &[]).is_err());
+    assert!(a.whiteboard_presence_frame_guarded(&current, "lead", &[]).is_err());
+    assert!(a.whiteboard_presence_frame_guarded(&current, "nowhere", &[]).is_err());
+    Ok(())
+}
+
+#[test]
+fn board_presence_drops_unknown_deleted_and_out_of_bounds_objects() -> Result {
+    let (_, mut a, mut b) = peers()?;
+    let frame = held(&b, &[STICKY, "link"])?;
+    let mut value: Value = serde_json::from_str(&frame)?;
+    // A peer cannot make the receiver trust malformed, unknown or repeated ids.
+    value["objects"] = json!(["Bad id", "ghost", "link", "link", STICKY]);
+    assert_eq!(
+        a.resolve_whiteboard_presence_frame(&value.to_string())?,
+        WhiteboardPresenceResolution::Resolved {
+            writer: "202".into(),
+            block: "board".into(),
+            objects: vec!["link".into(), STICKY.into()],
+        }
+    );
+    // Ids past the bound are dropped, even when they exist.
+    let mut padded = vec![json!("ghost"); WHITEBOARD_PRESENCE_OBJECTS];
+    padded.push(json!(STICKY));
+    value["objects"] = Value::Array(padded);
+    assert_eq!(
+        a.resolve_whiteboard_presence_frame(&value.to_string())?,
+        WhiteboardPresenceResolution::Cleared { writer: "202".into() }
+    );
+    // A capture keeps the most recent ids when the selection is larger than the bound.
+    let many: Vec<Value> = (0..=WHITEBOARD_PRESENCE_OBJECTS)
+        .map(|n| sticky(&format!("b{n}"), &format!("o{n}")))
+        .collect();
+    apply(&mut a, add(&many))?;
+    let ids: Vec<String> = (0..=WHITEBOARD_PRESENCE_OBJECTS).map(|n| format!("o{n}")).collect();
+    let captured: Value = serde_json::from_str(&a.whiteboard_presence_frame_guarded(
+        &a.observe()?,
+        "board",
+        &ids,
+    )?)?;
+    assert_eq!(captured["objects"].as_array().ok_or("ids")?.len(), WHITEBOARD_PRESENCE_OBJECTS);
+    assert_eq!(captured["objects"][0], "o1");
+    // Objects the receiver lacks resolve once their content arrives; deletion clears them.
+    let early = a.whiteboard_presence_frame_guarded(&a.observe()?, "board", &ids[..2])?;
+    assert_eq!(
+        b.resolve_whiteboard_presence_frame(&early)?,
+        WhiteboardPresenceResolution::Cleared { writer: "101".into() }
+    );
+    sync(&mut a, &mut b)?;
+    assert!(matches!(
+        b.resolve_whiteboard_presence_frame(&early)?,
+        WhiteboardPresenceResolution::Resolved { objects, .. } if objects == ids[..2]
+    ));
+    apply(
+        &mut a,
+        json!({"kind":"delete_whiteboard_objects","data":{"block":"board","ids":["o0"]}}),
+    )?;
+    sync(&mut a, &mut b)?;
+    assert!(matches!(
+        b.resolve_whiteboard_presence_frame(&early)?,
+        WhiteboardPresenceResolution::Resolved { objects, .. } if objects == ["o1"]
+    ));
+    apply(&mut a, json!({"kind":"delete_whiteboard","data":{"block":"board","paragraph":null}}))?;
+    sync(&mut a, &mut b)?;
+    assert_eq!(
+        b.resolve_whiteboard_presence_frame(&early)?,
+        WhiteboardPresenceResolution::Cleared { writer: "101".into() }
+    );
+    Ok(())
+}
+
+#[test]
+fn board_presence_rejects_foreign_bindings_and_budgets() -> Result {
+    let (_, a, b) = peers()?;
+    let frame = held(&a, &[STICKY])?;
+    let value: Value = serde_json::from_str(&frame)?;
+    for (field, wrong) in [
+        ("format", json!("breditor/shared-rich-presence")),
+        ("formatVersion", json!(2)),
+        ("document", json!("other")),
+        ("modelVersion", json!(1)),
+        ("schemaFingerprint", json!("sha256:0")),
+        ("writer", json!("0")),
+        ("writer", json!("0101")),
+        ("block", json!("")),
+    ] {
+        let mut bad = value.clone();
+        bad[field] = wrong;
+        assert!(b.resolve_whiteboard_presence_frame(&bad.to_string()).is_err(), "{field}");
+    }
+    let mut extra = value.clone();
+    extra["lock"] = json!(true);
+    assert!(b.resolve_whiteboard_presence_frame(&extra.to_string()).is_err());
+    let mut huge = value;
+    huge["objects"] = json!(vec!["a".repeat(32); 1024]);
+    assert!(b.resolve_whiteboard_presence_frame(&huge.to_string()).is_err());
     Ok(())
 }

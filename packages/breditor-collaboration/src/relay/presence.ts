@@ -12,14 +12,17 @@ export class RelayPresence<P extends SharedSelectionPolicy="original"> {
  #channel:RelayChannel|undefined;#generation=0;#closed=false;#dirty=false;#sending=false;#sequence=0n;
  #timer:ReturnType<typeof setTimeout>|undefined;#heartbeat:ReturnType<typeof setInterval>|undefined;
  #peers=new Map<string,string>();#latest:RelayPresencePeer[]|undefined;#queued:number|undefined;
+ /** False once this connection's relay refused a request carrying the whiteboard sidecar (an older relay). */
+ #boards=true;#unsubscribeBoards:()=>void;
  constructor(core:SharedRichEditor<P>,registry:SharedPresence<P>,id:string,report:(error:SharedRelayError)=>void){
   if(!registry.isFor(core)||registry.selectionPolicy()!==core.selectionPolicy())throw new SharedRelayError("presence_owner_mismatch");
   if(!core.supportsPresence())throw new SharedRelayError("presence_unavailable");
   this.#core=core;this.#registry=registry;this.#writer=id;this.#report=report;
   this.#unsubscribe=core.subscribe(()=>this.#schedule());
+  this.#unsubscribeBoards=typeof core.subscribeWhiteboardSelection==="function"?core.subscribeWhiteboardSelection(()=>this.#schedule()):()=>{};
  }
  start(channel:RelayChannel):void{
-  this.stop();this.#channel=channel;this.#sequence=0n;this.#sending=false;this.#schedule();
+  this.stop();this.#channel=channel;this.#sequence=0n;this.#sending=false;this.#boards=true;this.#schedule();
   this.#heartbeat=setInterval(()=>this.#schedule(),5000);
  }
  #schedule():void{if(this.#closed||!this.#channel)return;this.#dirty=true;if(this.#timer||this.#sending)return;
@@ -30,7 +33,14 @@ export class RelayPresence<P extends SharedSelectionPolicy="original"> {
   this.#dirty=false;this.#sending=true;
   try{if(this.#sequence>=18446744073709551615n)throw new SharedRelayError("presence_sequence_exhausted");
    const frame=this.#core.presenceFrame(),sequence=String(++this.#sequence);
-   const result=await channel.request({kind:this.#core.selectionPolicy()==="document-v1"?"documentPresence":"presence",sequence,frame});
+   const whiteboard=this.#boards&&typeof this.#core.whiteboardPresenceFrame==="function"?this.#core.whiteboardPresenceFrame():null;
+   let result:Record<string,unknown>;
+   try{result=await channel.request({kind:this.#core.selectionPolicy()==="document-v1"?"documentPresence":"presence",sequence,frame,...(whiteboard===null?{}:{whiteboard})});}
+   catch(error){
+    // An older relay refuses the unknown field: keep caret presence and stop sending the sidecar on this connection.
+    if(whiteboard===null||this.#generation!==generation||(error as {code?:unknown}).code!=="invalid_request")throw error;
+    this.#boards=false;this.#dirty=true;return;
+   }
    if(result["kind"]!=="presenceAccepted"||typeof result["changed"]!=="boolean")throw new SharedRelayError("protocol_error");
   }catch{if(this.#generation===generation&&this.#channel===channel)this.#report(new SharedRelayError("presence_send_failed"));}
   finally{if(this.#generation===generation){this.#sending=false;if(this.#dirty)this.#schedule();}}
@@ -48,12 +58,12 @@ export class RelayPresence<P extends SharedSelectionPolicy="original"> {
  #apply(peers:RelayPresencePeer[]):void{
   const current=new Map(peers.filter(p=>p.writer!==this.#writer).map(p=>[p.writer,p.session]));
   for(const[id,session]of this.#peers)if(current.get(id)!==session)this.#registry.remove(id,session);
-  for(const p of peers){if(p.writer===this.#writer)continue;this.#registry.announce({writer:p.writer,session:p.session,label:p.label});this.#registry.receive(p.writer,p.session,p.sequence,p.frame);}
+  for(const p of peers){if(p.writer===this.#writer)continue;this.#registry.announce({writer:p.writer,session:p.session,label:p.label});this.#registry.receive(p.writer,p.session,p.sequence,p.frame,p.whiteboard??null);}
   this.#peers=current;
  }
  stop():void{
   this.#generation++;this.#channel=undefined;this.#dirty=false;this.#sending=false;this.#latest=undefined;this.#queued=undefined;clearTimeout(this.#timer);clearInterval(this.#heartbeat);this.#timer=undefined;this.#heartbeat=undefined;
   const generation=this.#generation;queueMicrotask(()=>{if(generation!==this.#generation)return;for(const[id,session]of this.#peers)try{this.#registry.remove(id,session);}catch{/* A disposed independently owned registry is not an editor failure. */}this.#peers.clear();});
  }
- dispose():void{if(this.#closed)return;this.stop();this.#closed=true;this.#unsubscribe();}
+ dispose():void{if(this.#closed)return;this.stop();this.#closed=true;this.#unsubscribe();this.#unsubscribeBoards();}
 }

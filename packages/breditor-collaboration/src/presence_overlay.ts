@@ -1,6 +1,6 @@
 import type {SharedDomEditor} from "./controller.js";
 import type {SharedPresence} from "./presence.js";
-import type {RichPoint,RichSelection,SharedView,SharedDocumentSelection,SharedSelectionPolicy} from "./types.js";
+import type {RichPoint,RichSelection,SharedView,SharedDocumentSelection,SharedSelectionPolicy,SharedWhiteboardSelection} from "./types.js";
 
 export interface SharedPresenceOverlayOptions<P extends SharedSelectionPolicy="original"> {editor:SharedDomEditor<P>;presence:SharedPresence<P>;selectionEditing?:P}
 interface Rect {left:number;top:number;width:number;height:number}
@@ -84,6 +84,17 @@ function rectangles(surface:HTMLElement,selection:SharedDocumentSelection,view:P
  const node=[...surface.querySelectorAll<HTMLElement>("[data-rich-block]")].find(n=>n.dataset["richBlock"]===selection.block);
  return node?[{rect:node.getBoundingClientRect(),clipFrom:clippingParent(node)}]:[];
 }
+/** Outlines around the board objects a peer holds, in live and read-only boards alike. The ids are
+ * already resolved by Rust; an object that is not rendered (deleted, or not arrived yet) is skipped. */
+function boardRects(surface:HTMLElement,held:SharedWhiteboardSelection|null|undefined):(PresenceRect&{object:string})[]{
+ if(!held)return[];
+ const board=[...surface.querySelectorAll<HTMLElement>("[data-rich-block]")].find(n=>n.dataset["richBlock"]===held.block);if(!board)return[];
+ const drawn=new Map<string,Element>();for(const node of board.querySelectorAll("[data-breditor-object]"))drawn.set(node.getAttribute("data-breditor-object")??"",node);
+ const rects:(PresenceRect&{object:string})[]=[];
+ for(const object of held.objects.slice(0,256)){const node=drawn.get(object);if(!node)continue;const box=node.getBoundingClientRect();
+  rects.push({rect:{left:box.left-3,top:box.top-3,width:box.width+6,height:box.height+6},clipFrom:clippingParent(node),object});}
+ return rects;
+}
 /** Separate fixed-position paint layer. Never installs native selections, wraps text, changes
  * editor content or owns/disposes its independent editor and presence registry. */
 export class SharedPresenceOverlay<P extends SharedSelectionPolicy="original"> {
@@ -126,15 +137,20 @@ export class SharedPresenceOverlay<P extends SharedSelectionPolicy="original"> {
   const viewport={left:0,top:0,right:this.#window.innerWidth,bottom:this.#window.innerHeight};
   const cache=new Map<Element,Bounds>(),clips=new Set<Element>();
   try{if(surface.isConnected){const bounds=surface.getBoundingClientRect(),view=editor.view();
-   for(const peer of presence.view()){const resolution=peer.resolution;if(resolution?.kind!=="resolved"||!resolution.selection)continue;
-    let labelled=false;for(const {rect,clipFrom} of rectangles(surface,resolution.selection,view)){
+   for(const peer of presence.view()){const resolution=peer.resolution;
+    const shapes:(PresenceRect&{kind:string;object?:string})[]=[];
+    // Holding board objects is presence, never a lock: the outline is pointer-transparent like every marker.
+    // Held objects come first so the peer's name labels them rather than a caret elsewhere.
+    for(const r of boardRects(surface,peer.whiteboard))shapes.push({...r,kind:"whiteboard-object"});
+    if(resolution?.kind==="resolved"&&resolution.selection){const kind=resolution.selection.kind;for(const r of rectangles(surface,resolution.selection,view))shapes.push({...r,kind});}
+    let labelled=false;for(const {rect,clipFrom,kind,object} of shapes){
      if(count>=2048)break;
      const clip=clippingBounds(this.#window,clipFrom,viewport,cache,clips);
      const left=Math.max(clip.left,bounds.left,rect.left),top=Math.max(clip.top,bounds.top,rect.top);
      const right=Math.min(clip.right,bounds.right,rect.left+rect.width),bottom=Math.min(clip.bottom,bounds.bottom,rect.top+rect.height);
      if(right<=left||bottom<=top)continue;
-     const marker=surface.ownerDocument.createElement("div"),color=palette[peer.palette]??palette[0];marker.dataset["peerWriter"]=peer.writer;marker.dataset["peerKind"]=resolution.selection.kind;
-     marker.style.cssText=`position:absolute;box-sizing:border-box;left:${left}px;top:${top}px;width:${right-left}px;height:${bottom-top}px;border:1px solid ${color};background:${color}22`;
+     const marker=surface.ownerDocument.createElement("div"),color=palette[peer.palette]??palette[0];marker.dataset["peerWriter"]=peer.writer;marker.dataset["peerKind"]=kind;if(object!==undefined)marker.dataset["peerObject"]=object;
+     marker.style.cssText=`position:absolute;box-sizing:border-box;left:${left}px;top:${top}px;width:${right-left}px;height:${bottom-top}px;`+(object===undefined?`border:1px solid ${color};background:${color}22`:`border:2px solid ${color};border-radius:3px`);
      let painted=marker;
      if(!labelled){
       const label=surface.ownerDocument.createElement("span");label.dataset["peerLabel"]="";label.dir="auto";label.textContent=peer.label;

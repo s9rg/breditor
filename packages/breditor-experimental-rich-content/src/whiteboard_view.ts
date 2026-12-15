@@ -40,7 +40,10 @@ export const defaultRichWhiteboardViewLabels:RichWhiteboardViewLabels=Object.fre
  tools:Object.freeze({select:"Select",sticky:"Sticky note",shape:"Shape",text:"Text",arrow:"Arrow",pen:"Pen",eraser:"Eraser"}),
  zoomIn:"Zoom in",zoomOut:"Zoom out",zoomReset:"Reset zoom",selected:"Selected: {name}",deleted:"Deleted {count}",changedRemotely:"Changed by another writer: {name}",editText:"Edit text",
 });
-export interface RichWhiteboardViewOptions {readonly labels?:RichWhiteboardViewLabels;readonly grid?:boolean;readonly onError?:(error:unknown)=>void;readonly createObjectId?:()=>string}
+export interface RichWhiteboardViewOptions {readonly labels?:RichWhiteboardViewLabels;readonly grid?:boolean;readonly onError?:(error:unknown)=>void;readonly createObjectId?:()=>string;
+ /** Called after the selected objects change (last = active), and with none when the view is destroyed. A shared
+  * editor publishes it as presence; it is UI state only, never a command, a lock or history. */
+ readonly onSelectionChange?:(ids:readonly string[])=>void}
 export interface RichWhiteboardView {
  /** Redraw from a new stored board (after a local or remote change). */
  update(node:ElementNode):void;
@@ -125,6 +128,12 @@ export function mountWhiteboard(container:HTMLElement,node:ElementNode,port:Rich
   const active=selected.at(-1);
   if(active!==undefined&&shown.objects.some(o=>o.id===active))frame.setAttribute("aria-activedescendant",`${prefix}o-${active}`);else frame.removeAttribute("aria-activedescendant");
   element.dataset["tool"]=tool;
+  reportSelection();
+ }
+ let reported="";
+ function reportSelection(){
+  const signature=selected.join(" ");if(signature===reported||!options.onSelectionChange)return;reported=signature;
+  try{options.onSelectionChange(Object.freeze([...selected]));}catch(error){fail(error);}
  }
 
  // ---- commands ---------------------------------------------------------------------------------------------
@@ -370,6 +379,6 @@ export function mountWhiteboard(container:HTMLElement,node:ElementNode,port:Rich
    run(()=>port.addObjects(board.id,[{properties:{"object-id":id,"object-kind":"arrow",z,"arrow-start":end(a,sa),"arrow-end":end(b,sb)}}]));
    selected=[id];draw();return id;
   },
-  destroy(){destroyed=true;element.remove();},
+  destroy(){destroyed=true;element.remove();selected=[];reportSelection();},
  };
 }

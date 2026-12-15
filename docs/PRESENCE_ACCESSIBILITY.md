@@ -37,12 +37,16 @@ Each peer with a live lease gets one list item:
 | Collapsed text caret | `Ada is editing in Introduction` |
 | Text range, selected node or table cells | `Grace is selecting in Methods` |
 | Whole-document scope (`document-v1`) | `Linus selected the whole document` |
+| Holding objects on a whiteboard (V6) | `Barbara is selecting in Release board` |
 | Live lease, but position pending, cleared or absent | `Ken is here` |
 
 The place is the text of the nearest heading (`h1`–`h6` with `data-rich-text`)
 at or before the peer's focus block, table or node in the rendered surface,
 cut to 80 Unicode scalars with whitespace collapsed. Before the first heading,
 or when the block is not rendered, the place is left out (`Ada is editing`).
+A peer holding objects on a whiteboard is described by the board instead: the
+place is the board's title, its caption. The overlay outlines the held objects
+in the peer's color (docs/RICH_LANGUAGE_V6.md, 21B presence).
 The roster reads only the rendered surface and the peer's resolved selection.
 It never plans, dispatches, selects or reads the native selection.
 

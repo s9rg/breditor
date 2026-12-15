@@ -161,7 +161,8 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   const d=root.ownerDocument;
   this.#whiteboards=options.core.supportsWhiteboards?.()===true?
    new WhiteboardEditors(d,crypto.randomUUID().slice(0,8),()=>this.#allocate("whiteboard-object"),
-    command=>this.#whiteboardCommand(command),error=>this.#report(error)):undefined;
+    command=>this.#whiteboardCommand(command),error=>this.#report(error),
+    (block,objects)=>this.#whiteboardSelection(block,objects)):undefined;
   const boardStyles=this.#whiteboards?whiteboardEditorStyles.replaceAll("[data-breditor-rich]","[data-breditor-shared]"):"";
   const style=createRichStyleElement(d,styles+standardInlineStylesV1+toolbarControlStyles+(structuralBlockStylesV2+richTableOfContentsStyles+richHtmlCommentStyles+richGeneralHtmlStyles+richNoteStyles+richEmbedStyles+richCustomBlockStyles+richPageBreakStyles+richLegalListStyles+richTablePresentationStyles+richImageLayoutStylesFor(options.imageLayoutBreakpoint)+richImageReferenceStyles+richLayoutTableStyles).replaceAll("[data-breditor-rich]","[data-breditor-shared]")+boardStyles+(options.scrollableTables?richTableScrollStyles:"")+(this.#document?sharedDocumentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.inlinePresentation&&richInlinePresentationHasFootnotes(options.inlinePresentation)?richFootnoteStyles:"")+(options.mentionPresentation?richMentionScopedDisplayStyles:"")+(options.core.supportsCrossReferences()?crossReferenceStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorShared"]="";
   this.surface=d.createElement("div");this.surface.contentEditable="true";this.surface.className="breditor-shared-surface";this.surface.setAttribute("role","textbox");this.surface.setAttribute("aria-multiline","true");this.surface.setAttribute("aria-label",options.label??ui.text("sharedEditorLabel"));
@@ -326,6 +327,14 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  }
  /** Opt-in toolbar layout presentation state (open popup, overflowed items, aggregated group state); null without `toolbarLayout`. */
  toolbarLayoutState():RichToolbarLayoutState|null{return this.#layout?.state()??null;}
+ /** Publish held board objects as presence. The latest board with a selection wins; clearing another board does not
+  * erase it. Presence never locks: commands from every writer stay admitted. */
+ #whiteboardSelection(block:string,objects:readonly string[]):void{
+  const core=this.#options.core as {whiteboardSelection?():{block:string}|null;setWhiteboardSelection?(block:string|null,objects?:readonly string[]):boolean};
+  if(typeof core.setWhiteboardSelection!=="function")return;
+  try{if(objects.length)core.setWhiteboardSelection(block,objects);else if(core.whiteboardSelection?.()?.block===block)core.setWhiteboardSelection(null);}
+  catch(error){this.#report(error);}
+ }
  #whiteboardCommand(command:WhiteboardUiCommand):void{
   this.#perform(c=>{
    switch(command.kind){
