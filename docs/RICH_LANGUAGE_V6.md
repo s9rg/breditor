@@ -1679,8 +1679,7 @@ and owner descriptors report `crossReferenceVersion: 1`, and the owner reports
   "Reference missing" as the local editor does. Shared sessions add
   `supportsCrossReferences()` and `crossReferenceIssues()`.
 
-Bookmark/note/caption targets, page and relative displays, and editable DOCX
-and ODT ordinal fields remain open.
+Bookmark/note/caption targets and page and relative displays remain open.
 
 ### 21. Whiteboards
 
