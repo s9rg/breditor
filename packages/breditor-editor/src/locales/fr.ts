@@ -578,7 +578,7 @@ const strings:UiStrings={
  imageUrlRefusedHost:"Les images de cette adresse ne sont pas autorisées.",
  imageUrlRefusedLoad:"Impossible de charger l’image.",
  imageUrlRefusedRedirect:"L’adresse de l’image redirige ailleurs ; l’image n’a donc pas été insérée.",
- imageUrlRefusedType:"Seules les images PNG, JPEG et WebP peuvent être insérées.",
+ imageUrlRefusedType:"Seules les images PNG, JPEG, GIF et WebP peuvent être insérées.",
  imageUrlRefusedSize:"L’image est vide ou dépasse la taille autorisée.",
  imageUrlRefusedRaster:"Impossible de décoder ou d’enregistrer l’image.",
  imageUrlRefusedAlt:"Décrivez l’image ou marquez-la comme décorative.",

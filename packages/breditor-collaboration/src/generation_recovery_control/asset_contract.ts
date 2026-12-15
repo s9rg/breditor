@@ -8,7 +8,7 @@ export interface SharedServerLogGenerationRecoveryAssetRequirements {
  readonly uploads:readonly string[];
 }
 export interface SharedServerLogGenerationRecoveryAssetInfo {
- readonly asset:string;readonly mime:'image/png'|'image/jpeg'|'image/webp';readonly bytes:number;readonly width:number;readonly height:number;
+ readonly asset:string;readonly mime:'image/png'|'image/jpeg'|'image/gif'|'image/webp';readonly bytes:number;readonly width:number;readonly height:number;
 }
 export interface SharedServerLogGenerationRecoveryAssetResolution {readonly reference:SharedServerLogGenerationRecoveryAssetReference;readonly contentAsset:string}
 export type SharedServerLogGenerationRecoveryAssetMissing=

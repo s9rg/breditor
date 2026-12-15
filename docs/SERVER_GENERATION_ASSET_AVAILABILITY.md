@@ -25,7 +25,7 @@ cut. Native Pending remains explicit in the complete state. Missing opaque
 mappings or unavailable raster bytes return `Pending` with the whole selected
 state and missing requirements, not a proof with partial coverage.
 
-The existing server resolver admits actual PNG, JPEG and WebP bytes through the
+The existing server resolver admits actual PNG, JPEG, GIF and WebP bytes through the
 native raster owner. Canonical content-addressed identifiers keep their existing
 meaning; other asset/generation pairs require exact current mappings. An
 immutable asset cannot map to different bytes across binding generations. A

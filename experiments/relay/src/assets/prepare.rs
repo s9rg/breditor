@@ -1,7 +1,7 @@
 //! Pure native raster admission before disk mutation or durable acknowledgement.
 use super::{AssetInfo, RasterMime, types::key};
 use crate::{Error, Result};
-use image::{ImageFormat, ImageReader};
+use image::{AnimationDecoder, ImageFormat, ImageReader, codecs::gif::GifDecoder};
 use sha2::{Digest, Sha256};
 use std::{fmt::Write, io::Cursor};
 
@@ -54,6 +54,34 @@ fn reader(bytes: &[u8]) -> Result<ImageReader<Cursor<&[u8]>>> {
     reader.limits(limits);
     Ok(reader)
 }
+/// GIF keeps its original bytes, so every frame must pass the structural walk (frame count and
+/// composited pixel budget) and then a full codec decode, one frame at a time.
+fn decode_gif_frames(bytes: &[u8]) -> Result<()> {
+    super::gif::check_gif_frames(bytes).map_err(|refusal| match refusal {
+        super::gif::GifRefusal::Budget => Error::Contract("asset raster frame budget"),
+        super::gif::GifRefusal::Malformed => Error::Contract("asset raster decode"),
+    })?;
+    let mut decoder =
+        GifDecoder::new(Cursor::new(bytes)).map_err(|_| Error::Contract("asset raster decode"))?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(super::MAX_DIMENSION);
+    limits.max_image_height = Some(super::MAX_DIMENSION);
+    limits.max_alloc = Some(256 * 1024 * 1024);
+    image::ImageDecoder::set_limits(&mut decoder, limits)
+        .map_err(|_| Error::Contract("asset raster decode"))?;
+    let mut frames = 0_u64;
+    for frame in decoder.into_frames() {
+        frame.map_err(|_| Error::Contract("asset raster decode"))?;
+        frames += 1;
+        if frames > super::MAX_GIF_FRAMES {
+            return Err(Error::Contract("asset raster frame budget"));
+        }
+    }
+    if frames == 0 {
+        return Err(Error::Contract("asset raster decode"));
+    }
+    Ok(())
+}
 pub(crate) fn encoded_input(expected: &str, mime: &str, size: usize) -> Result<(RasterMime, u64)> {
     key(expected)?;
     let mime = RasterMime::parse(mime)?;
@@ -77,6 +105,7 @@ pub fn prepare_asset(expected: &str, mime: &str, bytes: Vec<u8>) -> Result<Prepa
     let actual = match format {
         Some(ImageFormat::Png) => RasterMime::Png,
         Some(ImageFormat::Jpeg) => RasterMime::Jpeg,
+        Some(ImageFormat::Gif) => RasterMime::Gif,
         Some(ImageFormat::WebP) => RasterMime::Webp,
         _ => return Err(Error::Contract("supported raster encoding required")),
     };
@@ -88,6 +117,9 @@ pub fn prepare_asset(expected: &str, mime: &str, bytes: Vec<u8>) -> Result<Prepa
         .map_err(|_| Error::Contract("asset raster dimensions"))?;
     let info = AssetInfo { asset: expected.into(), mime, bytes: length, width, height };
     info.validate()?;
+    if mime == RasterMime::Gif {
+        decode_gif_frames(&bytes)?;
+    }
     let decoded = reader(&bytes)?.decode().map_err(|_| Error::Contract("asset raster decode"))?;
     if decoded.width() != width || decoded.height() != height {
         return Err(Error::Contract("asset decoded dimensions differ"));

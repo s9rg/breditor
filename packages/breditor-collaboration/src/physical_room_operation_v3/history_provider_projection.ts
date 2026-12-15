@@ -9,7 +9,7 @@ import type {PhysicalOperationV3HistoryReadOptions,PhysicalOperationV3HistoryRea
 import type {PhysicalHistoryUploadPin} from './history_assets_contract.js';
 import {projectPhysicalOperationV3History} from './history_read.js';
 import {physicalOperationV3Failure as fail} from './policy.js';
-interface AssetInfo {readonly asset:string;readonly mime:'image/png'|'image/jpeg'|'image/webp';readonly bytes:number;readonly width:number;readonly height:number}
+interface AssetInfo {readonly asset:string;readonly mime:'image/png'|'image/jpeg'|'image/gif'|'image/webp';readonly bytes:number;readonly width:number;readonly height:number}
 export interface HistoryProviderRead {readonly assets:readonly AssetInfo[];readonly missing:readonly unknown[]}
 export interface HistoryProviderPort<R extends HistoryProviderRead> {
  check(signal?:AbortSignal):Promise<void>;

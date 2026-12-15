@@ -3,7 +3,7 @@ import {SharedRelayError,digest,endpoint,object,timeout} from "./validation.js";
 import type {SharedRelayAssetInfo,SharedRelayAssetsOptions,SharedRelayAssetBytes} from "./asset_types.js";
 
 const MAX_BYTES=10*1024*1024;
-const mimes=new Set(["image/png","image/jpeg","image/webp"]);
+const mimes=new Set(["image/png","image/jpeg","image/gif","image/webp"]);
 const storageRef=(asset:string):string=>`breditor:relay-asset:1:${asset}`;
 async function bodyParts(response:Response,maximum:number):Promise<{chunks:Uint8Array<ArrayBuffer>[];size:number}>{
  const length=response.headers.get("content-length");if(length!==null&&(!/^\d+$/.test(length)||Number(length)>maximum))throw new SharedRelayError("asset_byte_budget");

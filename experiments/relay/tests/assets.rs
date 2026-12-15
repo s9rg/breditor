@@ -266,3 +266,97 @@ fn complete_corrupt_payload_never_gets_repaired_or_acknowledged() -> Result {
     assert_eq!(fs::read(&file)?, corrupted);
     Ok(())
 }
+
+/// Two 2×2 frames, the second a 1×1 sub-rectangle, as a looping animated GIF.
+fn animated_gif(frames: usize) -> Result<Vec<u8>> {
+    use image::{Delay, Frame, RgbaImage, codecs::gif::GifEncoder};
+    let mut out = Vec::new();
+    {
+        let mut encoder = GifEncoder::new(&mut out);
+        let frames = (0..frames).map(|index| {
+            let shade = u8::try_from(index % 2).unwrap_or(0) * 255;
+            Frame::from_parts(
+                RgbaImage::from_pixel(2, 2, image::Rgba([shade, 0, 0, 255])),
+                0,
+                0,
+                Delay::from_numer_denom_ms(100, 1),
+            )
+        });
+        encoder.encode_frames(frames)?;
+    }
+    Ok(out)
+}
+fn contract(
+    result: &std::result::Result<breditor_collab_relay::assets::PreparedAsset, Error>,
+) -> &'static str {
+    match result {
+        Err(Error::Contract(reason)) => reason,
+        Err(_) => "other error",
+        Ok(_) => "admitted",
+    }
+}
+#[test]
+fn gif_original_bytes_are_admitted_with_every_frame_checked() -> Result {
+    let files = Files::new()?;
+    let binding = asset_id(b"gif-room");
+    let mut store = AssetStore::open(&files.0.join("assets"), &binding)?;
+    let bytes = animated_gif(3)?;
+    let asset = asset_id(&bytes);
+    let prepared = prepare_asset(&asset, "image/gif", bytes.clone())?;
+    assert_eq!(prepared.info().mime.as_str(), "image/gif");
+    assert_eq!((prepared.info().width, prepared.info().height), (2, 2));
+    let receipt = store.put(prepared)?;
+    assert_eq!(serde_json::to_value(&receipt)?["mime"], "image/gif");
+    assert_eq!(store.get(&asset)?.ok_or("missing gif")?.bytes, bytes);
+    // A still GIF written by the codec is admitted too.
+    let still = raster(ImageFormat::Gif)?;
+    assert_eq!((prepare_asset(&asset_id(&still), "image/gif", still)?.info().width), 2);
+
+    // MIME mismatches in both directions.
+    assert_eq!(
+        contract(&prepare_asset(&asset, "image/png", bytes.clone())),
+        "asset MIME does not match bytes"
+    );
+    let png = raster(ImageFormat::Png)?;
+    assert_eq!(
+        contract(&prepare_asset(&asset_id(&png), "image/gif", png)),
+        "asset MIME does not match bytes"
+    );
+    // Every truncation is refused.
+    for cut in 6..bytes.len() {
+        let part = bytes[..cut].to_vec();
+        assert_ne!(
+            contract(&prepare_asset(&asset_id(&part), "image/gif", part)),
+            "admitted",
+            "cut {cut}"
+        );
+    }
+    // Malformed: a frame outside the logical screen.
+    let mut outside = bytes.clone();
+    let descriptor = outside.iter().position(|&byte| byte == 0x2c).ok_or("no frame")?;
+    outside[descriptor + 1] = 1;
+    assert_eq!(
+        contract(&prepare_asset(&asset_id(&outside), "image/gif", outside)),
+        "asset raster decode"
+    );
+    // Oversized: encoded bytes and logical screen.
+    let mut padded = bytes.clone();
+    padded.resize(usize::try_from(breditor_collab_relay::assets::MAX_ASSET_BYTES)? + 1, 0);
+    assert_eq!(
+        contract(&prepare_asset(&asset_id(&padded), "image/gif", padded)),
+        "asset encoded byte budget"
+    );
+    let mut wide = bytes.clone();
+    wide[6..8].copy_from_slice(&20_000_u16.to_le_bytes());
+    assert_ne!(contract(&prepare_asset(&asset_id(&wide), "image/gif", wide)), "admitted");
+    // Frame bomb: one frame over the frame-count bound.
+    let max = usize::try_from(breditor_collab_relay::assets::MAX_GIF_FRAMES)?;
+    let bomb = animated_gif(max + 1)?;
+    assert_eq!(
+        contract(&prepare_asset(&asset_id(&bomb), "image/gif", bomb)),
+        "asset raster frame budget"
+    );
+    let full = animated_gif(max)?;
+    assert!(prepare_asset(&asset_id(&full), "image/gif", full).is_ok());
+    Ok(())
+}

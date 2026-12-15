@@ -8,7 +8,7 @@ import {MAX_PHYSICAL_RECOVERY_ASSET_REQUIREMENTS as maximum,type SharedPhysicalR
 import type {SharedPhysicalRecoveryControlSelection} from './contract.js';
 function array(value:unknown):unknown[]{if(!Array.isArray(value)||value.length>maximum)throw fail();return value;}
 function info(value:unknown):SharedPhysicalRecoveryAssetInfo{
- const r=object(value,'asset,mime,bytes,width,height'),mime=r['mime'];if(mime!=='image/png'&&mime!=='image/jpeg'&&mime!=='image/webp')throw fail();
+ const r=object(value,'asset,mime,bytes,width,height'),mime=r['mime'];if(mime!=='image/png'&&mime!=='image/jpeg'&&mime!=='image/gif'&&mime!=='image/webp')throw fail();
  const width=integer(r['width'],1,16384),height=integer(r['height'],1,16384);if(width*height>32000000)throw fail();return{asset:physicalAssetContent(r['asset']),mime,bytes:integer(r['bytes'],1,10*1024*1024),width,height};
 }
 function missing(value:unknown):SharedPhysicalRecoveryAssetMissing{

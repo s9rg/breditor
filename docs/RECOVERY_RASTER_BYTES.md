@@ -35,7 +35,7 @@ The request is bounded to 64 KiB. The response is canonical JSON, bounded to
 field is null when that content ID is absent. Otherwise it contains the actual
 stored `info` and standard padded canonical `base64` of its complete file.
 
-Files retain the existing 10 MiB maximum and PNG/JPEG/WebP restrictions. Native
+Files retain the existing 10 MiB maximum and PNG/JPEG/GIF/WebP restrictions. Native
 storage checks the immutable file, digest and raster metadata. Known corruption
 is an error, never an absent result. Current native/source/provider checks bracket
 capture and final publication. The actual serialized transaction retains source

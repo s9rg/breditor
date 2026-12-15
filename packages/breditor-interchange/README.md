@@ -232,8 +232,8 @@ const output = await exportPortableHtml(core, clipboard.structuredJson, {
 });
 ```
 
-The separate exporter uses the browser raster admission checks for PNG, JPEG
-and WebP, including declared MIME, actual decode, and content-addressed asset
+The separate exporter uses the browser raster admission checks for PNG, JPEG,
+GIF and WebP, including declared MIME, actual decode, and content-addressed asset
 identity. It allows 64 distinct bindings, 512 KiB of supplied bytes total, and
 up to 4096 pixels per side and 8 Mi pixels per image. The HTML output is still
 bounded to 1 MiB. A missing or rejected raster falls back to its alt and caption
@@ -937,7 +937,8 @@ The browser subpath `@breditor/interchange/portable-html-import` prepares
 portable HTML for an explicitly selected whole document on a local or shared
 native Document V1 owner. The caller supplies the observed revision. Eligible
 `img` sources use the literal `data:image/png;base64,…`,
-`data:image/jpeg;base64,…`, or `data:image/webp;base64,…` shape. Their
+`data:image/jpeg;base64,…`, `data:image/gif;base64,…` or
+`data:image/webp;base64,…` shape. Their
 Base64 payload is canonical, within the portable raster bounds, and checked
 by the same MIME, dimension, decode and SHA-256 rules as stored rasters.
 Ordinary external image references use the converter's alt/caption fallback.

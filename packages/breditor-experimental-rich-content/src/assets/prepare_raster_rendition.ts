@@ -49,6 +49,8 @@ export async function prepareRichRasterRendition(original:Blob,options:RichRaste
  if(inspected.raster.asset!==originalAsset)throw new RichRasterUrlError("integrity","The original raster differs from the bound asset");
  const fallback=(reason:Extract<RichRasterRenditionResult,{kind:"original"}>["reason"]):RichRasterRenditionResult=>
   Object.freeze({kind:"original",originalAsset,...inspected,reason});
+ // A GIF original is never replaced by a rendition: renditions would drop its animation, so no candidate is loaded.
+ if(inspected.raster.mime==="image/gif")return fallback("no-rendition");
  const selected=variants.find(variant=>variant.width>=requestedWidth&&variant.width<inspected.displayWidth);
  if(!selected)return fallback("no-rendition");
  let rendition:Awaited<ReturnType<typeof prepareRasterUrlDisplay>>;

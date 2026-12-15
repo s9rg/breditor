@@ -8,7 +8,7 @@ export interface SharedPhysicalRecoveryAssetRequirements {
  readonly uploads:readonly string[];
 }
 export interface SharedPhysicalRecoveryAssetInfo {
- readonly asset:string;readonly mime:'image/png'|'image/jpeg'|'image/webp';readonly bytes:number;readonly width:number;readonly height:number;
+ readonly asset:string;readonly mime:'image/png'|'image/jpeg'|'image/gif'|'image/webp';readonly bytes:number;readonly width:number;readonly height:number;
 }
 export interface SharedPhysicalRecoveryAssetResolution {readonly reference:SharedPhysicalRecoveryAssetReference;readonly contentAsset:string}
 export type SharedPhysicalRecoveryAssetMissing=

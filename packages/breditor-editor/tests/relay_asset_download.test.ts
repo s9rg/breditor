@@ -2,6 +2,7 @@
 import {createHash} from "node:crypto";
 import {afterEach,expect,it,vi} from "vitest";
 import {SharedRelayAssets} from "../../breditor-collaboration/src/relay/assets.js";
+import {animatedGif} from "../../breditor-experimental-rich-content/tests/gif_fixture.js";
 
 const raster=Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMw8k75DwADdQHhYC5MaQAAAABJRU5ErkJggg==","base64"));
 const asset=`sha256:${createHash("sha256").update(raster).digest("hex")}`;
@@ -102,5 +103,28 @@ it("still hashes the full split body when reading verified transport bytes witho
   await expect(peer.readBytes(`sha256:${"0".repeat(64)}`)).rejects.toMatchObject({code:"asset_digest_mismatch"});
   expect(cacheRemote).not.toHaveBeenCalled();
   expect(resolve).not.toHaveBeenCalled();
+ }finally{peer.dispose();}
+});
+
+it("uploads and downloads original GIF bytes with their own content type",async()=>{
+ const gif=animatedGif(),gifAsset=`sha256:${createHash("sha256").update(gif).digest("hex")}`;
+ const gifInfo={asset:gifAsset,mime:"image/gif",bytes:gif.byteLength,width:2,height:2} as const;
+ const fetch=vi.fn(async(_url:string,init:RequestInit)=>{
+  if(init.method==="PUT"){
+   expect(new Headers(init.headers).get("Content-Type")).toBe("image/gif");
+   expect(new Uint8Array(await (init.body as Blob).arrayBuffer())).toEqual(gif);
+   return Response.json({format:"breditor/relay-asset-receipt",formatVersion:1,...gifInfo,duplicate:false});
+  }
+  return new Response(gif,{headers:{"Content-Type":"image/gif"}});
+ });
+ vi.stubGlobal("fetch",fetch);
+ const peer=new SharedRelayAssets({...options,store:{resolve:vi.fn(async()=>undefined),cacheRemote:vi.fn(),flush:vi.fn()}});
+ try{
+  await expect(peer.uploader(gifInfo,new Blob([gif],{type:"image/gif"}),new AbortController().signal)).resolves.toBe(`breditor:relay-asset:1:${gifAsset}`);
+  const verified=await peer.readBytes(gifAsset);
+  expect(verified).toMatchObject({asset:gifAsset,mime:"image/gif",bytes:gif.byteLength});
+  expect(new Uint8Array(await verified!.blob.arrayBuffer())).toEqual(gif);
+  // A GIF declared as another raster type is refused before upload.
+  await expect(peer.uploader({...gifInfo,mime:"image/png"},new Blob([gif],{type:"image/gif"}),new AbortController().signal)).rejects.toMatchObject({code:"asset_metadata_mismatch"});
  }finally{peer.dispose();}
 });

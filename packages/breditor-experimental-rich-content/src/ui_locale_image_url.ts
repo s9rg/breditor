@@ -25,7 +25,7 @@ export const richImageUrlUiStringsEn:Readonly<Required<RichImageUrlUiStrings>>=O
  imageUrlRefusedHost:"Images from this address are not allowed.",
  imageUrlRefusedLoad:"The image could not be loaded.",
  imageUrlRefusedRedirect:"The image address redirected somewhere else, so it was not inserted.",
- imageUrlRefusedType:"Only PNG, JPEG and WebP images can be inserted.",
+ imageUrlRefusedType:"Only PNG, JPEG, GIF and WebP images can be inserted.",
  imageUrlRefusedSize:"The image is empty or larger than the allowed size.",
  imageUrlRefusedRaster:"The image could not be decoded or stored.",
  imageUrlRefusedAlt:"Describe the image, or mark it as decorative.",

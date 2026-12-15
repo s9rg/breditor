@@ -330,7 +330,7 @@ flattened on import. Existing inline formats remain available inside cells.
 Images include host-managed upload and asset resolution, local offline upload
 queues, drag/drop and file paste, alt text, captions, resize, replacement,
 removal, node selection, clipboard interchange and undo/redo. Initial media
-types are PNG, JPEG and WebP. Executable embeds and SVG are not admitted by
+types are PNG, JPEG, GIF (original bytes, animation kept) and WebP. Executable embeds and SVG are not admitted by
 pretending they are inert raster images.
 
 Collaboration includes simultaneous text/format/structural editing, offline

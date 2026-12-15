@@ -188,8 +188,11 @@ already cached offline. Digests and URLs are not access credentials. CORS
 preflight allows only these methods/headers for configured Origins; no cookies
 or public asset listing are supplied.
 
-Native admission verifies the exact encoded digest, PNG/JPEG/WebP signature,
-declared dimensions and full raster decode. The exact original bytes are kept,
+Native admission verifies the exact encoded digest, PNG/JPEG/GIF/WebP signature,
+declared dimensions and full raster decode. A GIF must also pass a walk of every
+block, at most 500 frames (`MAX_GIF_FRAMES`) and at most four times the pixel
+limit across composited frames (`GIF_DECODED_PIXEL_FACTOR`), and every frame is
+decoded. The exact original bytes are kept,
 not a lossy re-encoding. `breditor/relay-asset-receipt` V1 binds asset, MIME, byte
 length, width, height and duplicate status. Encoded files are capped at 10 MiB,
 dimensions at 16,384, pixels at 32 million, and retained room assets at 1,024 and

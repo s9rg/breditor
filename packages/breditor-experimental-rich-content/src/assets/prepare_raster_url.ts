@@ -27,7 +27,7 @@ export class RichRasterUrlError extends Error {
  }
 }
 
-const rasterTypes=new Set(["image/png","image/jpeg","image/webp"]);
+const rasterTypes=new Set(["image/png","image/jpeg","image/gif","image/webp"]);
 export function isPinnedRasterAsset(value:unknown):value is string {
  return typeof value==="string"&&value.length===71&&/^sha256:[0-9a-f]{64}$/.test(value);
 }
@@ -61,7 +61,7 @@ export async function prepareRasterUrlDisplay(source:string,options:RichRasterUr
  }catch{checkRasterSignal(signal);throw new RichRasterUrlError("load","The host could not load the approved raster");}
  checkRasterSignal(signal);
  if(responseUrl!==url)throw new RichRasterUrlError("redirect","The loaded raster URL differs from the approved URL");
- if(!(blob instanceof Blob)||!rasterTypes.has(blob.type))throw new RichRasterUrlError("raster","Expected immutable PNG, JPEG or WebP bytes");
+ if(!(blob instanceof Blob)||!rasterTypes.has(blob.type))throw new RichRasterUrlError("raster","Expected immutable PNG, JPEG, GIF or WebP bytes");
  if(blob.size<1||blob.size>limits.maxFileBytes)throw new RichRasterUrlError("budget","Raster bytes exceeded the admitted size limit");
  let inspected:Awaited<ReturnType<typeof inspectRasterDisplay>>;
  try{inspected=await inspectRasterDisplay(blob,{limits,...(signal===undefined?{}:{signal})});}

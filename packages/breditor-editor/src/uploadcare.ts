@@ -18,6 +18,7 @@ export type UploadcareAssetUploadOnce = (request: UploadcareAssetUploadRequest) 
 const filename: Readonly<Record<RasterMime, string>> = {
  "image/png": "image.png",
  "image/jpeg": "image.jpeg",
+ "image/gif": "image.gif",
  "image/webp": "image.webp",
 };
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu;

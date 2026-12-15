@@ -578,7 +578,7 @@ const strings:UiStrings={
  imageUrlRefusedHost:"Зображення з цієї адреси заборонені.",
  imageUrlRefusedLoad:"Не вдалося завантажити зображення.",
  imageUrlRefusedRedirect:"Адреса зображення переспрямувала деінде, тому його не вставлено.",
- imageUrlRefusedType:"Можна вставляти лише зображення PNG, JPEG і WebP.",
+ imageUrlRefusedType:"Можна вставляти лише зображення PNG, JPEG, GIF і WebP.",
  imageUrlRefusedSize:"Зображення порожнє або більше за дозволений розмір.",
  imageUrlRefusedRaster:"Не вдалося декодувати або зберегти зображення.",
  imageUrlRefusedAlt:"Опишіть зображення або позначте його як декоративне.",

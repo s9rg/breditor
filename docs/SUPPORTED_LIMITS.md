@@ -95,6 +95,8 @@ paragraph that would add one value.
 | Encoded raster file | 10 MiB | client ingest (`admitRaster`) | untyped `Error` |
 | Decoded pixels | 32,000,000 | client ingest | untyped `Error` |
 | Width or height | 16,384 | client ingest | untyped `Error` |
+| GIF frames | 500 (`MAX_GIF_FRAMES`) | client ingest, relay | client: untyped `Error`, relay: wire `invalid_request` |
+| GIF composited decoded pixels (frames × logical screen area) | 4 × the decoded pixel limit: 128,000,000 by default (`GIF_DECODED_PIXEL_FACTOR`) | client ingest, relay | client: untyped `Error`, relay: wire `invalid_request` |
 | Stored asset bytes (client store) | 100 MiB | client asset store | untyped `Error` |
 | Assets in one relay room | 1,024 (`MAX_ASSETS`) | relay | wire `invalid_request` (`asset store budget`) |
 | Stored asset bytes in one relay room | 256 MiB | relay | wire `invalid_request` (`asset store budget`) |
