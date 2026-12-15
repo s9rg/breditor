@@ -202,6 +202,44 @@ async fn metered(
     }
     result
 }
+/// Publish one presence frame, with its optional whiteboard sidecar, on the negotiated channel.
+async fn presence(
+    host: &Host,
+    principal: String,
+    state: &ConnectionState,
+    mode: PresenceMode,
+    sequence: String,
+    frame: String,
+    whiteboard: Option<String>,
+) -> Result<Value> {
+    if state.presence != mode || state.observer {
+        return Err(Error::Contract(if mode == PresenceMode::DocumentV1 {
+            "document presence capability required"
+        } else {
+            "presence capability required"
+        }));
+    }
+    let current = state.lease.clone().ok_or(Error::Lease)?;
+    let changed = host
+        .transaction(move |room| {
+            let whiteboard = whiteboard.as_deref();
+            if mode == PresenceMode::DocumentV1 {
+                room.publish_document_presence_with_whiteboard(
+                    &principal, &current, &sequence, &frame, whiteboard,
+                )
+            } else {
+                room.publish_presence_with_whiteboard(
+                    &principal, &current, &sequence, &frame, whiteboard,
+                )
+            }
+        })
+        .await?;
+    if changed {
+        host.notify_presence();
+    }
+    Ok(json!({"kind":"presenceAccepted","changed":changed}))
+}
+
 async fn dispatch(
     host: &Host,
     principal: &str,
@@ -231,46 +269,12 @@ async fn dispatch(
         | Request::ReviewCursorProof { .. }
         | Request::ReviewGrant { .. }) => review::dispatch(host, &principal, state, request).await,
         Request::Presence { sequence, frame, whiteboard } => {
-            if state.presence != PresenceMode::Original || state.observer {
-                return Err(Error::Contract("presence capability required"));
-            }
-            let current = state.lease.clone().ok_or(Error::Lease)?;
-            let changed = host
-                .transaction(move |room| {
-                    room.publish_presence_with_whiteboard(
-                        &principal,
-                        &current,
-                        &sequence,
-                        &frame,
-                        whiteboard.as_deref(),
-                    )
-                })
-                .await?;
-            if changed {
-                host.notify_presence();
-            }
-            Ok(json!({"kind":"presenceAccepted","changed":changed}))
+            presence(host, principal, state, PresenceMode::Original, sequence, frame, whiteboard)
+                .await
         }
         Request::DocumentPresence { sequence, frame, whiteboard } => {
-            if state.presence != PresenceMode::DocumentV1 || state.observer {
-                return Err(Error::Contract("document presence capability required"));
-            }
-            let current = state.lease.clone().ok_or(Error::Lease)?;
-            let changed = host
-                .transaction(move |room| {
-                    room.publish_document_presence_with_whiteboard(
-                        &principal,
-                        &current,
-                        &sequence,
-                        &frame,
-                        whiteboard.as_deref(),
-                    )
-                })
-                .await?;
-            if changed {
-                host.notify_presence();
-            }
-            Ok(json!({"kind":"presenceAccepted","changed":changed}))
+            presence(host, principal, state, PresenceMode::DocumentV1, sequence, frame, whiteboard)
+                .await
         }
         Request::Clock { writer } => {
             let state = state.clone();

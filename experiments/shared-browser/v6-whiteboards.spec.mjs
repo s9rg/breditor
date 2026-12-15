@@ -92,6 +92,8 @@ const outline=(page,overlay,object)=>page.locator(`#${overlay} [data-peer-kind="
 const held=(page,writer)=>board(page,writer).locator("svg [data-selected]").getAttribute("data-breditor-object");
 
 test("two shared V6 writers see each other's held board objects as colored outlines, never a lock",async({page})=>{
+ // Markers are clipped to the viewport, so keep both editors on screen.
+ await page.setViewportSize({width:1280,height:2400});
  await page.goto("/");
  await expect(page.locator("#status")).toHaveText("Ready");
  await page.evaluate(async()=>{
@@ -118,6 +120,8 @@ test("two shared V6 writers see each other's held board objects as colored outli
   const overlays={},host=document.createElement("aside");document.body.append(host);
   for(const name of ["a","b"]){overlays[name]=new shared.SharedPresenceOverlay({editor:editors[name],presence:registries[name]});overlays[name].element.id=`overlay-${name}`;}
   const roster=new shared.SharedPresenceRoster({editor:editors.a,presence:registries.a,host});
+  const point={block:"lead",offset:"4",affinity:"after"};
+  a.select({kind:"text",anchor:point,focus:point});
   let sequence=0;
   const pump=()=>{sequence++;
    registries.a.receive("202","b",String(sequence),b.presenceFrame(),b.whiteboardPresenceFrame());
