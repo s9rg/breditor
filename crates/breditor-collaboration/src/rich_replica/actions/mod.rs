@@ -79,6 +79,7 @@ mod set_custom_block;
 // Shared rich language V6 slice 16 (HTML comments).
 mod html_comment;
 // Shared rich language V6 slice 17 (General HTML Support).
+mod cross_references;
 mod general_html;
 mod notes;
 mod set_embed;
@@ -92,6 +93,7 @@ use crate::{Error, register::Stamp};
 pub use change_document_formats_v1::ChangeDocumentFormatsV1;
 pub use change_document_layout_v1::ChangeDocumentLayoutV1;
 pub use clear_table_cells::ClearTableCells;
+pub use cross_references::{CrossReferenceEdit, UpdateCrossReferences};
 pub use delete_block::DeleteBlock;
 pub use delete_column::DeleteColumn;
 pub use delete_custom_block::DeleteCustomBlock;
@@ -419,6 +421,12 @@ pub enum Command {
     SetMergeField(MergeFieldEdit),
     /// Rich V6 slice 19: wrap a sibling range in one template slot.
     WrapTemplateSlot(WrapTemplateSlot),
+    /// Rich V6 slice 20: replace a text range by one cross-reference unit (local semantics).
+    InsertCrossReference(CrossReferenceEdit),
+    /// Rich V6 slice 20: replace one whole selected cross-reference unit.
+    SetCrossReference(CrossReferenceEdit),
+    /// Rich V6 slice 20: refresh every stale cross-reference cache in one group.
+    UpdateCrossReferences(UpdateCrossReferences),
     /// Rich V6 slice 19: remove one template slot layer.
     UnwrapTemplateSlot(UnwrapTemplateSlot),
     /// Rich V6 slice 19: replace one slot's name, label and required flag.
@@ -650,6 +658,10 @@ impl Command {
             Self::RemoveNote(value) => value.prepare(doc, codec, document)?,
             Self::ConvertNote(value) => value.prepare(doc, codec, document)?,
             Self::InsertMergeField(value) | Self::SetMergeField(value) => value.prepare(doc)?,
+            Self::InsertCrossReference(value) | Self::SetCrossReference(value) => {
+                value.prepare(doc)?;
+            }
+            Self::UpdateCrossReferences(value) => value.prepare(doc, codec, document)?,
             Self::WrapTemplateSlot(value) => value.prepare(doc)?,
             Self::UnwrapTemplateSlot(value) => value.prepare(doc, lowering)?,
             Self::SetTemplateSlot(value) => value.prepare(doc)?,
@@ -794,6 +806,9 @@ impl Command {
             Self::ConvertNote(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::InsertMergeField(value) => value.apply(doc, codec, document, stamp, false),
             Self::SetMergeField(value) => value.apply(doc, codec, document, stamp, true),
+            Self::InsertCrossReference(value) => value.apply(doc, codec, document, stamp, false),
+            Self::SetCrossReference(value) => value.apply(doc, codec, document, stamp, true),
+            Self::UpdateCrossReferences(value) => value.apply(doc, codec, document, stamp),
             Self::WrapTemplateSlot(value) => value.apply(doc, codec, document, stamp),
             Self::UnwrapTemplateSlot(value) => value.apply(doc, codec, document, stamp, lowering),
             Self::SetTemplateSlot(value) => value.apply(doc, codec, document, stamp),

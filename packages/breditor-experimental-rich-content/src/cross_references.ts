@@ -1,6 +1,7 @@
-// Local V6 heading fields. Rust owns cached units, writes and history.
+// V6 heading fields, local and shared. Rust owns cached units, writes and history.
 import type {ToolbarControl} from "./actions.js";
-import type {RichCoreEditor,RichSelection,RichSelectionPolicy} from "./core.js";
+import type {RichCommand,RichCoreEditor,RichSelection,RichSelectionPolicy} from "./core.js";
+import type {RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";
 import {id,type AstNode,type ElementNode,type RichPresentationModel,type TextNode} from "./model.js";
 
 const format="breditor/cross-reference";
@@ -158,35 +159,56 @@ function selectionTarget(model:RichPresentationModel):{selection:Extract<RichSel
  return {selection};
 }
 
-export function crossReferenceToolbarControls<P extends RichSelectionPolicy>(core:RichCoreEditor<P>):readonly ToolbarControl<P>[] {
- if(core.supportsCrossReferences?.()!==true)return [];
+type CrossReferenceCommand=Extract<RichCommand,{kind:"insertCrossReference"|"setCrossReference"|"updateCrossReferences"}>;
+interface CrossReferenceControl {
+ readonly id:string;
+ readonly label:string;
+ readonly fields?:readonly RichToolbarField[];
+ enabled(model:RichPresentationModel):boolean;
+ read?(model:RichPresentationModel):RichToolbarReading;
+ command(model:RichPresentationModel,values:Readonly<Record<string,string>>):CrossReferenceCommand|null;
+}
+
+/** Stock cross-reference forms, shared by the local and the collaborative toolbars. */
+export function crossReferenceControlDefinitions():readonly CrossReferenceControl[]{
  return [
   {
-   id:"cross-reference",label:"Cross-reference",owner:core,
+   id:"cross-reference",label:"Cross-reference",
    fields:[{id:"heading",label:"Heading",type:"select"},
     {id:"display",label:"Display",type:"select",options:[{value:"text",label:"Heading text"},{value:"ordinal",label:"Heading number"}]}],
-   enabled:({model})=>{
+   enabled:model=>{
     const target=selectionTarget(model);
     return !!target&&[...crossReferenceHeadings(model.root).keys()].some(heading=>heading!==target.selection.anchor.block);
    },
-   read:({model})=>{
+   read:model=>{
     const target=selectionTarget(model);
     if(!target)return {kind:"unavailable"};
     const headings=[...crossReferenceHeadings(model.root)].filter(([block])=>block!==target.selection.anchor.block)
      .map(([block,heading])=>({value:block,label:`${heading.ordinal}. ${heading.text}`}));
     return {kind:target.reference?"uniform":"unset",values:{heading:target.reference?.heading??"",display:target.reference?.display??"text"},options:{heading:headings}};
    },
-   command:({model},_value,fields)=>{
+   command:(model,fields)=>{
     const target=selectionTarget(model);
-    const heading=fields?.["heading"],display=fields?.["display"]??"text";
+    const heading=fields["heading"],display=fields["display"]??"text";
     if(!target||!heading||heading===target.selection.anchor.block||(display!=="text"&&display!=="ordinal"))return null;
     return {kind:target.reference?"setCrossReference":"insertCrossReference",data:{selection:target.selection,heading,display}};
    },
   },
   {
-   id:"update-cross-references",label:"Update cross-references",owner:core,
-   enabled:({model})=>crossReferenceIssues(model).some(issue=>issue.kind==="stale"),
+   id:"update-cross-references",label:"Update cross-references",
+   enabled:model=>crossReferenceIssues(model).some(issue=>issue.kind==="stale"),
    command:()=>({kind:"updateCrossReferences"}),
   },
  ];
+}
+
+export function crossReferenceToolbarControls<P extends RichSelectionPolicy>(core:RichCoreEditor<P>):readonly ToolbarControl<P>[] {
+ if(core.supportsCrossReferences?.()!==true)return [];
+ return crossReferenceControlDefinitions().map(definition=>({
+  id:definition.id,label:definition.label,owner:core,
+  ...(definition.fields?{fields:definition.fields}:{}),
+  ...(definition.read?{read:context=>definition.read!(context.model)}:{}),
+  enabled:context=>definition.enabled(context.model),
+  command:(context,_value,values={})=>definition.command(context.model,values),
+ }));
 }

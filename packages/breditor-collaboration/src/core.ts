@@ -769,6 +769,28 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
   if(!this.supportsNotes())throw new SharedEditorError("notes_unavailable","Use an explicitly selected native shared V6 owner");
   return this.dispatch({commands:[{kind:"convert_note",data:{id,kind}}]},revision);
  }
+ /** Rich V6 slice 20: the opt-in cross-reference profile (`insert_cross_reference`, `set_cross_reference`,
+  * `update_cross_references`). */
+ supportsCrossReferences():boolean{return this.richLanguageVersion()===6&&this.#live().cross_reference_version?.()==="1";}
+ /** Replace a prose range by one heading cross-reference unit: one writer-local Undo step. */
+ insertCrossReference(selection:Extract<RichSelection,{kind:"text"}>,heading:string,display:"text"|"ordinal",revision?:string):boolean{
+  return this.#crossReference("insert_cross_reference",selection,heading,display,revision);
+ }
+ /** Replace one whole selected cross-reference unit (new target or display): one writer-local Undo step. */
+ setCrossReference(selection:Extract<RichSelection,{kind:"text"}>,heading:string,display:"text"|"ordinal",revision?:string):boolean{
+  return this.#crossReference("set_cross_reference",selection,heading,display,revision);
+ }
+ /** Refresh every stale cross-reference cache in one writer group; missing targets keep their caches. */
+ updateCrossReferences(revision?:string):boolean{
+  if(!this.supportsCrossReferences())throw new SharedEditorError("cross_references_unavailable","Use an explicitly selected native shared V6 cross-reference owner");
+  return this.dispatch({commands:[{kind:"update_cross_references",data:{}}]},revision);
+ }
+ #crossReference(kind:"insert_cross_reference"|"set_cross_reference",selection:Extract<RichSelection,{kind:"text"}>,heading:string,display:"text"|"ordinal",revision?:string):boolean{
+  if(!this.supportsCrossReferences())throw new SharedEditorError("cross_references_unavailable","Use an explicitly selected native shared V6 cross-reference owner");
+  if(selection?.kind!=="text"||typeof heading!=="string"||display!=="text"&&display!=="ordinal")throw new TypeError("A cross-reference replaces a text range with a heading and a display");
+  const data={anchor:selection.anchor,focus:selection.focus,target:`heading:${heading}`,display:display==="text"?1 as const:2 as const};
+  return this.dispatch({commands:[kind==="insert_cross_reference"?{kind,data}:{kind,data}]},revision);
+ }
  /** Rich V6 slice 19: merge fields and template slots (`insert_merge_field`, `set_merge_field`, `wrap_template_slot`,
   * `set_template_slot`, `unwrap_template_slot`). */
  supportsTemplates():boolean{return this.richLanguageVersion()===6&&this.#live().template_version?.()==="1";}

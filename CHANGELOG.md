@@ -6,6 +6,18 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Shared V6 editors support heading cross-references. Open a shared editor
+  with `richLanguage: 6` and `configuration:
+  headingCrossReferenceSharedProfileConfigurationV6` (shared configuration format 6
+  with `crossReferences: "headings-v1"`). The profile keeps model 16 and
+  journal 17 under the local opt-in profile's schema fingerprint, and stock V6
+  rooms and journals refuse it. The stock toolbar inserts, retargets and
+  refreshes fields through `insert_cross_reference`, `set_cross_reference` and
+  `update_cross_references`. Each command is one writer-local Undo step, and
+  the update rewrites only stale units. Shared sessions add
+  `supportsCrossReferences()` and `crossReferenceIssues()`. This is an
+  additive minor API change.
+
 - The editor root exports image pickers for host-provisioned CKBox, CKFinder 3
   and Uploadcare. An optional `imageUrl.picker` adds Choose image to the local
   and shared URL form. Apply fetches and admits the selected image through the

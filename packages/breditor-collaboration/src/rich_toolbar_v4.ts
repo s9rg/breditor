@@ -6,6 +6,7 @@ import type {SharedSelectionPolicy} from "./types.js";
 import {sharedInlineControlsV4} from "./inline_v4.js";
 import {sharedV4BlockFieldControls} from "./v4_block_fields.js";
 import {sharedTemplateToolbarControls} from "./template_controls.js";
+import {sharedCrossReferenceToolbarControls} from "./cross_reference_controls.js";
 import {createSharedStructureControlsV4} from "./structure_v4.js";
 /**
  * Stock controls for an explicitly selected shared V4 owner: the V3 structural and
@@ -31,5 +32,5 @@ function sharedToolbarV4Family<P extends SharedSelectionPolicy>(core:SharedRichE
  const layout=blockLayoutControls(core).map(spec=>({id:spec.id,label:spec.label,owner:core,...(spec.fields?{fields:spec.fields}:{}),...(spec.mixedHint?{mixedHint:spec.mixedHint}:{}),read:()=>spec.read(),enabled:()=>spec.read().kind!=="unavailable",run(context,_value,fields={}){
   if(context.core!==core)throw Error("Layout toolbar belongs to a different Rust owner");const patch=spec.patch(fields);if(patch)core.changeSelectionLayout(patch,context.revision);
  }} satisfies SharedToolbarControl<P>));
- return Object.freeze([...structuralSharedControlsForOwner(core,presentation,language),...layout,...(core.supportsInlineCommandsV4()?sharedInlineControlsV4(core):[]),...(core.supportsListNumbering()?sharedV4BlockFieldControls(core):[]),...createSharedStructureControlsV4<P>(core,embeds?{embeds}:{}),...(language===6?sharedTemplateToolbarControls(core):[])]);
+ return Object.freeze([...structuralSharedControlsForOwner(core,presentation,language),...layout,...(core.supportsInlineCommandsV4()?sharedInlineControlsV4(core):[]),...(core.supportsListNumbering()?sharedV4BlockFieldControls(core):[]),...createSharedStructureControlsV4<P>(core,embeds?{embeds}:{}),...(language===6?sharedTemplateToolbarControls(core):[]),...(language===6?sharedCrossReferenceToolbarControls(core):[])]);
 }

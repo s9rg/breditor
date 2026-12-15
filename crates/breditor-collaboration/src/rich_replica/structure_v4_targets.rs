@@ -117,6 +117,10 @@ pub(super) fn validate(
         Command::RemoveNote(_) | Command::ConvertNote(_) => {
             gate(protocol.notes(), "shared notes require model 16")?;
         }
+        // The planner refuses every owner without the opt-in cross-reference grammar.
+        Command::UpdateCrossReferences(_) => {
+            gate(protocol.templates(), "shared cross-references require model 16")?;
+        }
         Command::WrapTemplateSlot(value) => {
             gate(protocol.templates(), "shared template slots require model 16")?;
             kind(&value.first)?;

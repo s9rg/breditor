@@ -154,15 +154,14 @@ impl SharedRichProfile {
     ///
     /// The grammar is the stock local V6 grammar (same compiler entry, rule revision and
     /// fingerprint); every V5 conflict policy and merge repair applies unchanged, plus the
-    /// owned V6 fields. Old constructors never select or migrate to it.
+    /// owned V6 fields. Old constructors never select or migrate to it. The opt-in heading
+    /// cross-reference grammar (slice 20) keeps model 16 and journal 17 under its own schema
+    /// fingerprint, so stock V6 rooms and journals never admit it and vice versa.
     /// # Errors
-    /// Rejects profiles other than stock V6 grammar and budgets that widen native defaults.
+    /// Rejects grammar other than V6 and budgets that widen native defaults.
     pub fn from_schema_v6(schema: CompiledSchema, limits: DocumentLimits) -> Result<Self, Error> {
         if schema.rich_content_revision() != Some(6) {
             return Err(Error::Contract("shared model 16 requires rich-language V6"));
-        }
-        if schema.supports_rich_cross_references() {
-            return Err(Error::Contract("heading cross-references require a local owner"));
         }
         limits::validate(&limits)?;
         Ok(Self {
@@ -227,6 +226,10 @@ impl SharedRichProfile {
             "schema":{"name":schema.id().name().as_str(),"version":schema.id().version().get()},
             "schemaFingerprint":schema.fingerprint().to_string(),"limits":limits::descriptor(self.limits())});
         self.protocol.describe(&mut descriptor);
+        // Slice 20: only the opt-in cross-reference grammar names its version.
+        if schema.supports_rich_cross_references() {
+            descriptor["crossReferenceVersion"] = serde_json::json!(1);
+        }
         descriptor.to_string()
     }
     /// Read exact typed inline declarations for a schema-bound presentation compiler.

@@ -14,7 +14,15 @@ impl RichReplica {
         let mut descriptor = json!({"format":"breditor/shared-rich-owner","abiVersion":1,"modelVersion":self.model_version(),"journalVersion":self.journal_version(),
             "schema":{"name":self.codec.schema().id().name().as_str(),"version":self.codec.schema().id().version().get()},"schemaFingerprint":self.codec.schema().fingerprint().to_string()});
         self.protocol.describe(&mut descriptor);
+        if self.supports_cross_references() {
+            descriptor["crossReferenceVersion"] = json!(1);
+        }
         descriptor.to_string()
+    }
+    /// Whether this owner's schema is the opt-in V6 cross-reference grammar (slice 20).
+    #[must_use]
+    pub fn supports_cross_references(&self) -> bool {
+        self.codec.schema().supports_rich_cross_references()
     }
     /// Exact typed inline declarations of this owner's schema (the profile's catalog), so a
     /// browser owner can report optional extension capabilities such as ruby. Grants no authority.
