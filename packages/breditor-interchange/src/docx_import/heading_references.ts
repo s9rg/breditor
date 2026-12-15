@@ -7,17 +7,24 @@ import {elements,isEl,textOf,type XmlElement} from "./xml.js";
 const W=NS.w;
 const bookmarkName=/^[A-Za-z_][A-Za-z0-9_]{0,39}$/u;
 const fieldInstruction=/^REF\s+(?:"([A-Za-z_][A-Za-z0-9_]{0,39})"|([A-Za-z_][A-Za-z0-9_]{0,39}))(?=\s|$)(.*)$/iu;
-const allowedSwitches=/^(?:\\h(?:\s+\\\*\s+MERGEFORMAT)?|\\\*\s+MERGEFORMAT(?:\s+\\h)?)?$/iu;
+const allowedSwitch=/^(?:\\h|\\n|\\\*\s*MERGEFORMAT)$/iu;
 
 export const isRefInstruction=(value:string):boolean=>/^REF(?:\s|$)/iu.test(value.trim());
 
-/** The REF subset that returns the bookmark's text. Number, page and relative switches stay opaque. */
-export function textRefBookmark(instruction:string):string|undefined {
+/** A REF that returns the bookmark's text, or with `\n` its paragraph number (display 2).
+ * Other number, page and relative switches stay opaque. */
+export function textRefBookmark(instruction:string):{readonly alias:string;readonly display:1|2}|undefined {
   if(instruction.length>256)return undefined;
   const match=fieldInstruction.exec(instruction.trim().replace(/\s+/gu," "));
-  if(match&&allowedSwitches.test(match[3]!.trim()))return (match[1]??match[2]!).toLowerCase();
-  return undefined;
+  if(!match)return undefined;
+  const switches=match[3]!.trim().replace(/\\\*\s+MERGEFORMAT/giu,"\\*MERGEFORMAT").split(" ").filter(Boolean);
+  if(!switches.every(value=>allowedSwitch.test(value)))return undefined;
+  const numbers=switches.filter(value=>/^\\n$/iu.test(value)).length;
+  if(numbers>1||switches.filter(value=>/^\\h$/iu.test(value)).length>1)return undefined;
+  return {alias:(match[1]??match[2]!).toLowerCase(),display:numbers?2:1};
 }
+/** A native heading ordinal: a positive decimal without leading zeros. */
+const ordinalText=/^[1-9][0-9]{0,9}$/u;
 
 /** Generated aliases are Word anchors, never visible bookmark names in the native document. */
 export const privateXrefAlias=(name:string):boolean=>/^_BreditorXref[1-9][0-9]*$/iu.test(name);
@@ -66,7 +73,7 @@ function wholeRanges(paragraph:XmlElement,starts:ReadonlyMap<number,number>,ends
 }
 
 const pendingFormat="breditor/docx-pending-heading-reference";
-interface Pending {readonly alias:string;readonly cached:string}
+interface Pending {readonly alias:string;readonly cached:string;readonly display:1|2}
 interface Retained {readonly scope:Element;readonly runs:Text[];split:boolean}
 
 export class DocxHeadingReferences {
@@ -103,9 +110,9 @@ export class DocxHeadingReferences {
     for(const alias of this.#ranges.get(paragraph)??[])this.#destinations.set(alias,heading);
   }
 
-  marker(alias:string,cached:string):Literal {
+  marker(alias:string,cached:string,display:1|2=1):Literal {
     const marker={type:pendingFormat,properties:{"breditor/docx-pending-id":++this.#nextMarker}};
-    this.#pending.set(marker,{alias,cached});
+    this.#pending.set(marker,{alias,cached,display});
     return marker;
   }
 
@@ -127,12 +134,13 @@ export class DocxHeadingReferences {
         else groups.set(marker,{scope:node,runs:[child],split:false});
       }
     }
-    for(const [marker,{alias,cached}] of this.#pending){
+    for(const [marker,{alias,cached,display}] of this.#pending){
       const target=this.#destinations.get(alias),id=target&&property(target,"block-id");
       const group=groups.get(marker);
       const bound=group&&!group.split&&group.runs.map(run=>run.text).join("")===cached&&
-        target?.type==="breditor/heading"&&present.has(target)&&this.#names.get(alias)===1&&validHeadingId(id);
-      const literal=bound?headingReferenceLiteral({block:id,display:1,cached}):undefined;
+        target?.type==="breditor/heading"&&present.has(target)&&this.#names.get(alias)===1&&validHeadingId(id)&&
+        (display===1||ordinalText.test(cached));
+      const literal=bound?headingReferenceLiteral({block:id,display,cached}):undefined;
       if(!literal)loss();
       for(const run of group?.runs??[]){
         run.formats=run.formats.flatMap(mark=>mark!==marker?[mark]:literal?[literal]:[])

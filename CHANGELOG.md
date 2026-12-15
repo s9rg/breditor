@@ -6,6 +6,12 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- DOCX and ODT export write heading number references as editable fields.
+  Word gets `REF <bookmark> \n \h` and ODT gets a `text:bookmark-ref` with
+  `text:reference-format="number"`. The cached result is the native heading
+  ordinal, so the linked number and its `removed-content` notice are gone. DOCX
+  import restores a `REF \n` field over a unique retained heading as a number
+  reference when its result is a positive decimal.
 - Shared V6 editors support heading cross-references. Open a shared editor
   with `richLanguage: 6` and `configuration:
   headingCrossReferenceSharedProfileConfigurationV6` (shared configuration format 6

@@ -495,8 +495,8 @@ export class OdtWriter {
       const content=target&&emitted
         ?piecesForHeadingLink(pieces,reference,{text:emitted.text,ordinal:target.ordinal},this.#headingLosses)
         :withoutHeadingLinks(pieces,this.#headingLosses);
-      if(reference.display===2||!emitted?.safe)this.losses.add("removed-content");
-      if(!emitted?.safe||reference.display===2){
+      if(!emitted?.safe)this.losses.add("removed-content");
+      if(!emitted?.safe){
         const state={space:true},text=content.map(piece=>this.#span(piece.text,piece.formats,state)).join("");
         if(!emitted||reference.display!==2)return this.#emit(text);
         // An ordinal can navigate to an emitted heading even when its text cannot supply a field.
@@ -507,7 +507,10 @@ export class OdtWriter {
       const first=content[0]!,formats=JSON.stringify(first.formats);
       if(content.some(piece=>JSON.stringify(piece.formats)!==formats))this.losses.add("style-approximation");
       const props=this.#textProperties(first.formats);
-      const field=`<text:bookmark-ref text:ref-name="${alias}" text:reference-format="text">${esc(emitted.text)}</text:bookmark-ref>`;
+      // A number is an editable `number` reference whose cached text is the native heading ordinal.
+      const field=reference.display===2
+        ?`<text:bookmark-ref text:ref-name="${alias}" text:reference-format="number">${esc(content.map(piece=>piece.text).join(""))}</text:bookmark-ref>`
+        :`<text:bookmark-ref text:ref-name="${alias}" text:reference-format="text">${esc(emitted.text)}</text:bookmark-ref>`;
       return this.#emit(props?`<text:span text:style-name="${this.#style("text","T",`<style:text-properties${props}/>`)}">${field}</text:span>`:field);
     });
     return xml.replace(headingFieldMarker,(_,kind:string,index:string)=>{
