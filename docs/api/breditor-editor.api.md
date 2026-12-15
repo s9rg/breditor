@@ -14184,7 +14184,7 @@ interface SharedPhysicalRecoveryAcceptedReviewPage {
 ```ts
 interface SharedPhysicalRecoveryAssetInfo {
     readonly asset: string;
-    readonly mime: 'image/png' | 'image/jpeg' | 'image/webp';
+    readonly mime: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
     readonly bytes: number;
     readonly width: number;
     readonly height: number;
@@ -15241,7 +15241,7 @@ interface SharedRecoveryReviewRegistration {
 ```ts
 interface SharedRelayAssetBytes {
     readonly asset: string;
-    readonly mime: 'image/png' | 'image/jpeg' | 'image/webp';
+    readonly mime: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
     readonly bytes: number;
     readonly blob: Blob;
 }
@@ -15263,7 +15263,7 @@ interface SharedRelayAssetCache {
 ```ts
 interface SharedRelayAssetInfo {
     readonly asset: string;
-    readonly mime: "image/png" | "image/jpeg" | "image/webp";
+    readonly mime: "image/png" | "image/jpeg" | "image/gif" | "image/webp";
     readonly bytes: number;
     readonly width: number;
     readonly height: number;
@@ -18519,7 +18519,7 @@ interface SharedServerLogGenerationRecoveryAcceptedReviewPage {
 ```ts
 interface SharedServerLogGenerationRecoveryAssetInfo {
     readonly asset: string;
-    readonly mime: 'image/png' | 'image/jpeg' | 'image/webp';
+    readonly mime: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
     readonly bytes: number;
     readonly width: number;
     readonly height: number;
@@ -23901,7 +23901,7 @@ interface LocalMetadataMaterializationOptions {
 ```ts
 interface LocalMetadataRasterInfo {
     readonly asset: string;
-    readonly mime: 'image/png' | 'image/jpeg' | 'image/webp';
+    readonly mime: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
     readonly bytes: number;
     readonly width: number;
     readonly height: number;
@@ -25151,7 +25151,7 @@ type Publication = Pick<RichWritingToolsHost, "surface" | "writingState" | "subs
 ### RasterMime
 
 ```ts
-type RasterMime = "image/png" | "image/jpeg" | "image/webp";
+type RasterMime = "image/png" | "image/jpeg" | "image/gif" | "image/webp";
 ```
 
 ### ReconciledServerPacketRecoveryCapture

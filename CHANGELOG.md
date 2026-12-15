@@ -6,7 +6,11 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
-- GIF images are admitted on every raster path: URL insertion and the
+- Breaking under docs/API_CHANGE_POLICY.md (closed output unions grow; owner
+  approval pending): `RasterMime`, and the `mime` field of the relay and
+  recovery asset info types in the editor API snapshot, gain `"image/gif"`. A
+  host that switches exhaustively on an asset's `mime` needs a GIF case.
+  GIF images are admitted on every raster path: URL insertion and the
   provider pickers, file selection, paste and drop, HTTP and Uploadcare
   uploads, DOCX import hosts and shared relay rooms. The original bytes are
   stored, so animation is kept. Every frame is decoded before storage, within
@@ -14,9 +18,8 @@ its durable formats and Wasm transport.
   larger, malformed or truncated GIFs are refused with the existing size and
   raster refusals. GIF is never re-encoded: `resizeRichRaster` and
   `prepareRichRasterRendition` keep the original, and the HTTP upload adapter
-  records no service renditions for a GIF. `RasterMime` and the relay asset
-  MIME unions gain `"image/gif"`, and the shipped `imageUrlRefusedType`
-  strings name GIF. This is an additive minor API change.
+  records no service renditions for a GIF. The shipped `imageUrlRefusedType`
+  strings name GIF.
 
 - The editor root exports image pickers for host-provisioned CKBox, CKFinder 3
   and Uploadcare. An optional `imageUrl.picker` adds Choose image to the local
