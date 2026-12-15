@@ -1644,7 +1644,7 @@ ordinals use native heading order, which can include omitted note headings.
 
 Shared configuration format 6 accepts the same opt-in,
 `crossReferences: "headings-v1"`, and `@breditor/editor` exports it as
-`crossReferenceSharedProfileConfigurationV6`. The profile keeps causal model 16
+`headingCrossReferenceSharedProfileConfigurationV6`. The profile keeps causal model 16
 and journal 17. Its schema fingerprint is the local opt-in profile's, so a
 stock V6 room, frame or journal never admits it, and the reverse. The profile
 and owner descriptors report `crossReferenceVersion: 1`, and the owner reports

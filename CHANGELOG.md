@@ -8,7 +8,7 @@ its durable formats and Wasm transport.
 
 - Shared V6 editors support heading cross-references. Open a shared editor
   with `richLanguage: 6` and `configuration:
-  crossReferenceSharedProfileConfigurationV6` (shared configuration format 6
+  headingCrossReferenceSharedProfileConfigurationV6` (shared configuration format 6
   with `crossReferences: "headings-v1"`). The profile keeps model 16 and
   journal 17 under the local opt-in profile's schema fingerprint, and stock V6
   rooms and journals refuse it. The stock toolbar inserts, retargets and

@@ -3,7 +3,7 @@ import {describe,expect,it,vi} from "vitest";
 import {presentationModel} from "../../breditor-experimental-rich-content/src/model.js";
 import type {RichSelection,RichView} from "../../breditor-experimental-rich-content/src/core.js";
 import {sharedCrossReferenceToolbarControls} from "../../breditor-collaboration/src/cross_reference_controls.js";
-import {crossReferenceSharedProfileConfigurationV6,richSharedProfileConfigurationV6} from "../src/shared_profile.js";
+import {headingCrossReferenceSharedProfileConfigurationV6,richSharedProfileConfigurationV6} from "../src/shared_profile.js";
 
 const fingerprint=`sha256:${"ef".repeat(32)}`;
 const run=(text:string,formats:unknown[]=[])=>({kind:"text",text,formats});
@@ -58,8 +58,8 @@ describe("shared V6 cross-references",()=>{
   expect(()=>update!.run!(context(fakeCore(),stale,null),undefined,{})).toThrow(/different Rust owner/);
  });
  it("names a separate opt-in profile configuration",()=>{
-  expect(crossReferenceSharedProfileConfigurationV6).toEqual({...richSharedProfileConfigurationV6,crossReferences:"headings-v1"});
-  expect(Object.isFrozen(crossReferenceSharedProfileConfigurationV6)).toBe(true);
+  expect(headingCrossReferenceSharedProfileConfigurationV6).toEqual({...richSharedProfileConfigurationV6,crossReferences:"headings-v1"});
+  expect(Object.isFrozen(headingCrossReferenceSharedProfileConfigurationV6)).toBe(true);
   expect("crossReferences" in richSharedProfileConfigurationV6).toBe(false);
  });
 });
