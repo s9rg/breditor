@@ -14,8 +14,8 @@ use breditor_core::{
     codec::{DocumentJsonCodecV2, RichFormatsJsonCodec},
     document::{NodeRef, TextFragment},
     rich_content::{
-        BlockId, RichCrossReferenceDisplay, RichDocument, RichLocalSession, RichSelectionKind,
-        RichTextPoint, stale_cross_references,
+        BlockId, RichCrossReferenceDisplay, RichDocument, RichLocalSession, RichSelection,
+        RichSelectionKind, RichTextPoint, stale_cross_references,
     },
     session::HistoryCapacity,
     state::EditorContext,
@@ -104,7 +104,7 @@ impl CrossReferenceEdit {
             .map_err(|_| Error::Contract("shared cross-reference admission"))?;
         let state = preview.state();
         let Some(RichSelectionKind::TextRange { focus: caret, .. }) =
-            state.selection().map(|selection| selection.kind())
+            state.selection().map(RichSelection::kind)
         else {
             return Err(Error::Contract("shared cross-reference caret"));
         };
@@ -129,6 +129,8 @@ impl CrossReferenceEdit {
     }
 }
 
+// The command carries no data; the methods keep the dispatch shape of the other commands.
+#[allow(clippy::unused_self)]
 impl UpdateCrossReferences {
     pub(super) fn prepare(
         &self,

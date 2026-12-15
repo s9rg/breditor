@@ -1556,6 +1556,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - focusedBlockAttribute (= richFocusedBlockAttribute)
 - footnoteSharedProfileConfigurationV4
 - hashSharedArchive
+- headingCrossReferenceSharedProfileConfigurationV6
 - imageNode
 - initializeSharedReadOnly
 - initializeSharedRuntime
@@ -10998,7 +10999,17 @@ type SharedCommand = Op<"paste_flow_at_text", {
     name: string;
     label: string;
     default: string | null;
-}> | Op<"set_merge_field", {
+}> | Op<"insert_cross_reference", {
+    anchor: RichPoint;
+    focus: RichPoint;
+    target: string;
+    display: 1 | 2;
+}> | Op<"set_cross_reference", {
+    anchor: RichPoint;
+    focus: RichPoint;
+    target: string;
+    display: 1 | 2;
+}> | Op<"update_cross_references", Record<string, never>> | Op<"set_merge_field", {
     anchor: RichPoint;
     focus: RichPoint;
     name: string;
@@ -11491,6 +11502,8 @@ interface SharedDocumentEditorSession extends SharedDocumentEditorRecovery {
     collapseDocumentSelection(...args: Parameters<SharedDomEditor<"document-v1">["collapseDocumentSelection"]>): void;
     focus(): void;
     refreshAssets(): void;
+    supportsCrossReferences(): boolean;
+    crossReferenceIssues(): readonly import("@breditor/experimental-rich-content").RichCrossReferenceIssue[];
     setReadOnly(value: boolean, revision?: string): boolean;
     setRestrictedEditing(...args: Parameters<SharedDomEditor<"document-v1">["setRestrictedEditing"]>): boolean;
     closeTypingGroup(revision?: string): boolean;
@@ -11908,6 +11921,8 @@ class SharedDomEditor<P extends SharedSelectionPolicy = "original"> {
     };
     toolbarLayoutState(): RichToolbarLayoutState | null;
     setPlaceholderLabel(label: string | null): void;
+    supportsCrossReferences(): boolean;
+    crossReferenceIssues(): readonly import("@breditor/experimental-rich-content").RichCrossReferenceIssue[];
     supportsRetainedAssetReferences(): boolean;
     retainedAssetReferences(revision?: string): import("@breditor/experimental-rich-content").RichRetainedAssetReferencesRead;
     checkRetainedAssetReferences(read: import("@breditor/experimental-rich-content").RichRetainedAssetReferencesRead, revision?: string): void;
@@ -12101,6 +12116,8 @@ interface SharedEditorSession extends SharedEditorRecovery {
     select(...args: Parameters<SharedDomEditor["select"]>): void;
     focus(): void;
     refreshAssets(): void;
+    supportsCrossReferences(): boolean;
+    crossReferenceIssues(): readonly import("@breditor/experimental-rich-content").RichCrossReferenceIssue[];
     setReadOnly(value: boolean, revision?: string): boolean;
     setRestrictedEditing(...args: Parameters<SharedDomEditor["setRestrictedEditing"]>): boolean;
     closeTypingGroup(revision?: string): boolean;
@@ -14903,6 +14920,7 @@ type SharedProfileConfigurationV5 = Omit<SharedProfileConfiguration, "formatVers
 ```ts
 type SharedProfileConfigurationV6 = Omit<SharedProfileConfiguration, "formatVersion"> & {
     formatVersion: 6;
+    crossReferences?: "headings-v1";
 };
 ```
 
@@ -16440,6 +16458,14 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     insertNote(block: string, offset: number, length: number, kind: 1 | 2, id: string, note: string, body: readonly unknown[], revision?: string): boolean;
     removeNote(id: string, revision?: string): boolean;
     convertNote(id: string, kind: 1 | 2, revision?: string): boolean;
+    supportsCrossReferences(): boolean;
+    insertCrossReference(selection: Extract<RichSelection, {
+        kind: "text";
+    }>, heading: string, display: "text" | "ordinal", revision?: string): boolean;
+    setCrossReference(selection: Extract<RichSelection, {
+        kind: "text";
+    }>, heading: string, display: "text" | "ordinal", revision?: string): boolean;
+    updateCrossReferences(revision?: string): boolean;
     supportsTemplates(): boolean;
     insertMergeField(selection: Extract<RichSelection, {
         kind: "text";
@@ -17701,6 +17727,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     general_html_version?(): string;
     note_version?(): string;
     template_version?(): string;
+    cross_reference_version?(): string;
     embed_version?(): string;
     custom_block_version?(): string;
     set_custom_block_registry?(registryJson: string | undefined): string;
@@ -20996,6 +21023,12 @@ function hashSharedArchive(input: Blob, options: SharedArchiveIntegrityOptions):
 
 ```ts
 const headingCrossReferenceProfileBootstrapJsonV6: string;
+```
+
+### headingCrossReferenceSharedProfileConfigurationV6
+
+```ts
+const headingCrossReferenceSharedProfileConfigurationV6: SharedProfileConfigurationV6;
 ```
 
 ### imageNode
