@@ -7,7 +7,7 @@ export const fourPeerRelayCases=Object.freeze({
 });
 export const fourPeerRelayAccounts=Object.freeze(["alice","bob","charlie","diana"]);
 export const fourPeerRelayMeasurement=Object.freeze({
- attachment:"four-peer-relay-latency",format:"breditor/installed-relay-four-peer-latency",formatVersion:3,
+ attachment:"four-peer-relay-latency",format:"breditor/installed-relay-four-peer-latency",formatVersion:4,
 });
 
 function pngChunk(name,data) {

@@ -334,8 +334,15 @@ async function qualifyFourPeerRecovery(page,peerBrowsers,browserName,request,tes
    if(!response.ok)throw Error(`Could not load raster fixture (${response.status})`);
    const blob=await response.blob(),started=performance.now();
    await fixture.files("diana",[new File([blob],"four-peers.png",{type:"image/png"})]);
+   const inserted=performance.now();
    await peer.session.flush();
-   return {checkpoint:peer.session.checkpointJson(),history:peer.session.view().undoDepth,rasterCommitMs:performance.now()-started};
+   const flushed=performance.now();
+   const checkpoint=peer.session.checkpointJson(),history=peer.session.view().undoDepth;
+   // The original total includes the checkpoint and Undo depth reads after the flush.
+   const finished=performance.now();
+   return {checkpoint,history,rasterCommitMs:finished-started,rasterCommitPhasesMs:{
+    admissionAndInsert:inserted-started,journalFlush:flushed-inserted,checkpointAndHistoryRead:finished-flushed,
+   }};
   });
   expect(offline.history).toBe(2);
   await assertRaster([diana]);
@@ -382,11 +389,14 @@ async function qualifyFourPeerRecovery(page,peerBrowsers,browserName,request,tes
    await fixture.uploaded("diana");
   });
   await ready(diana);
+  const reconnected=performance.now();
   const merged=await readDocument(diana);
   await assertConverged(pages,merged);
+  const converged=performance.now();
   await assertRaster(pages);
+  const rasterVerified=performance.now();
   for(const client of pages)await expect(client.locator('[data-rich-text="caption"]')).toHaveText("Offline xy🙂");
-  const offlineReplayMs=performance.now()-reconnectStarted;
+  const replayFinished=performance.now(),offlineReplayMs=replayFinished-reconnectStarted;
   await assertEdits(pages);
 
   await relay.offline();
@@ -451,6 +461,10 @@ async function qualifyFourPeerRecovery(page,peerBrowsers,browserName,request,tes
    host:{cpu:cpus()[0]?.model??"unknown",logicalCpus:cpus().length,memoryBytes:totalmem(),osRelease:release()},
    raster:imageMetadata,checkpointBytes:Buffer.byteLength(offline.checkpoint),
    offlineRasterCommitMs:offline.rasterCommitMs,initialConvergenceMs,peerReadyMs:loads,offlineReopenMs,offlineReplayMs,relayRestartMs,
+   offlineRasterCommitPhasesMs:offline.rasterCommitPhasesMs,offlineReplayPhasesMs:{
+    reconnectAndUpload:reconnected-reconnectStarted,documentConvergence:converged-reconnected,
+    renderedRaster:rasterVerified-converged,captionChecks:replayFinished-rasterVerified,
+   },
    exactOfflineReopen:true,exactRenderedRaster:true,exactRelayRasterAfterRestart:true,selectiveUndoRedo:true,
   };
   if(testInfo.title===mixedFourPeerTest)sample.peerEngines=peerBrowsers.map((clientBrowser,index)=>({

@@ -42,8 +42,11 @@ function networkReport(file,project,revise=sample=>sample){
    const engines=[project,...browserProjects.filter(browser=>browser!==project),project];
    sample.peerEngines=fourPeerRelayAccounts.map((principal,index)=>({principal,engine:engines[index],browserVersion:"123.0"}));
   }
+  const measured=revise(sample),rasterQuarter=measured.offlineRasterCommitMs/4,replayQuarter=measured.offlineReplayMs/4;
+  measured.offlineRasterCommitPhasesMs={admissionAndInsert:rasterQuarter*2,journalFlush:rasterQuarter,checkpointAndHistoryRead:rasterQuarter};
+  measured.offlineReplayPhasesMs={reconnectAndUpload:replayQuarter,documentConvergence:replayQuarter,renderedRaster:replayQuarter,captionChecks:replayQuarter};
   spec.tests[0].results[0].attachments=[{
-   name:fourPeerRelayMeasurement.attachment,contentType:"application/json",body:Buffer.from(JSON.stringify(revise(sample))).toString("base64"),
+   name:fourPeerRelayMeasurement.attachment,contentType:"application/json",body:Buffer.from(JSON.stringify(measured)).toString("base64"),
   }];
  }
  return report;
@@ -75,6 +78,30 @@ test("release review enforces each timing across all six four-peer measurements"
  const desktop=batches(sample=>({...slow(sample),platform:"darwin",arch:"arm64",host:{...sample.host,cpu:"Apple M1 Pro"}}));
  assert.throws(()=>validateInstalledEditorNetworkParity(desktop,{checkPerformance:true}),/exceed the approved V1 budgets/u);
  assert.throws(()=>validateInstalledEditorNetworkParity(desktop,{requireHosted:true}),/requires a four-vCPU x86-64 Linux EPYC or Xeon runner/u);
+});
+
+test("four-peer phase receipts partition the existing raster commit and offline replay totals",()=>{
+ const file="shared-structural-network.spec.mjs";
+ const withSample=edit=>{
+  const batches=browserProjects.map(project=>({files:[file],projects:[project],report:networkReport(file,project)}));
+  const [attachment]=batches[0].report.suites[0].specs[0].tests[0].results[0].attachments;
+  const sample=JSON.parse(Buffer.from(attachment.body,"base64"));
+  edit(sample);
+  attachment.body=Buffer.from(JSON.stringify(sample)).toString("base64");
+  return batches;
+ };
+ validateInstalledEditorNetworkParity(withSample(sample=>{
+  sample.offlineRasterCommitPhasesMs.admissionAndInsert+=sample.offlineRasterCommitPhasesMs.checkpointAndHistoryRead;
+  sample.offlineRasterCommitPhasesMs.checkpointAndHistoryRead=0;
+ }));
+ for(const [edit,message] of [
+  [sample=>delete sample.offlineRasterCommitPhasesMs,/phase fields for offlineRasterCommitMs/],
+  [sample=>{sample.offlineReplayPhasesMs.extra=0;},/phase fields for offlineReplayMs/],
+  [sample=>{sample.offlineRasterCommitPhasesMs.journalFlush=-1;},/phase durations for offlineRasterCommitMs/],
+  [sample=>{sample.offlineReplayPhasesMs.captionChecks=null;},/phase durations for offlineReplayMs/],
+  [sample=>{sample.offlineRasterCommitPhasesMs.admissionAndInsert+=0.001;},/phase sum differs from offlineRasterCommitMs/],
+  [sample=>{sample.offlineReplayPhasesMs.renderedRaster+=0.001;},/phase sum differs from offlineReplayMs/],
+ ])assert.throws(()=>validateInstalledEditorNetworkParity(withSample(edit)),message);
 });
 
 test("installed results must match discovery and pass once in every browser",()=>{
