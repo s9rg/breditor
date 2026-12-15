@@ -300,7 +300,7 @@ fn a_journal_written_before_inheritance_retains_default_presentation() -> Result
 }
 
 #[test]
-fn model_16_refuses_the_local_heading_cross_reference_grammar() -> Result {
+fn model_16_admits_the_heading_cross_reference_grammar_under_its_own_fingerprint() -> Result {
     use breditor_core::{
         extension::{ExtensionLimits, ExtensionSet},
         schema::{CompiledSchema, DocumentLimits},
@@ -311,6 +311,7 @@ fn model_16_refuses_the_local_heading_cross_reference_grammar() -> Result {
         base.schema().id().clone(),
         &extensions,
     )?;
-    assert!(SharedRichProfile::from_schema_v6(schema, DocumentLimits::default()).is_err());
+    let opted = SharedRichProfile::from_schema_v6(schema, DocumentLimits::default())?;
+    assert_ne!(opted.schema().fingerprint(), base.schema().fingerprint());
     Ok(())
 }

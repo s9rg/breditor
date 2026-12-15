@@ -1412,6 +1412,7 @@
         "createStandardSharedToolbarV1",
         "createStructuralSharedProfileV2",
         "createStructuralSharedToolbarV2",
+        "crossReferenceSharedProfileConfigurationV6",
         "decodeSharedPairedSessionBackup",
         "decodeSharedSessionBackup",
         "defaultSharedToolbar",

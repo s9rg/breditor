@@ -356,3 +356,4 @@ pub use table_geometry::{
 };
 
 pub use cross_references::{RichCrossReferenceDisplay, RichCrossReferenceError};
+pub use local_session::{RichCrossReferenceRefresh, stale_cross_references};

@@ -16,6 +16,7 @@ export {richMergeFieldFormat,richFieldNameProperty,richFieldLabelProperty,richFi
 export type {RichMergeField,RichTemplateSlot,RichFieldUnit,RichMergeReport,RichMergeResult} from "./dist/browser/templates.js";
 export type {RichView,RichDocumentView,RichSelection,RichDocumentSelection,RichSelectionPolicy,RichPoint,RichCell,FormatLiteral,RichInlineFormatState,RichInlineFormatStateRead} from "./dist/browser/core.js";
 export {templateControlDefinitions} from "./dist/browser/template_controls.js";
+export {crossReferenceControlDefinitions,crossReferenceUnits,crossReferenceIssues,crossReferenceStyles} from "./dist/browser/cross_references.js";
 export {mountToolbarControl,toolbarControlStyles,type RichToolbarField,type RichToolbarReading,type RichControlAssistPort,type RichControlPresentation,type RichControlPanelPort,type RichControlAttachPort,type RichControlView} from "./dist/browser/toolbar_control_view.js";
 export * from "./dist/browser/standard_inline_controls.js";
 export type {RichInlinePresentation} from "./dist/browser/inline_presentation.js";

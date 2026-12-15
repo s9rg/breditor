@@ -8,7 +8,7 @@ use crate::{
     document::{FormatSet, NodeRef, PropertyValue, TextFragment, TextRun},
     position::{Affinity, TextOffset},
     rich_content::{
-        BlockId, RichCrossReferenceDisplay, RichCrossReferenceError, RichSelection,
+        BlockId, RichCrossReferenceDisplay, RichCrossReferenceError, RichDocument, RichSelection,
         RichSelectionKind, RichTextPoint,
         actions::{ReplaceTextRange, RichAction, RichActionError, replace_text_range::ordered},
         ast_properties::property,
@@ -117,60 +117,23 @@ impl RichLocalSession {
         self.require_writable()?;
         self.require_cross_references()?;
         let mut candidate = self.state.document.clone();
-        let headings = Headings::new(&candidate);
-        let mut rewrites = Vec::new();
-        let mut stack = vec![candidate.document().root()];
-        while let Some(node) = stack.pop() {
-            let Some(element) = node.as_element() else { continue };
-            stack.extend(
-                element.children().iter().rev().filter(|child| child.as_element().is_some()),
-            );
-            let Some(block) = property(element, "block-id")
-                .and_then(PropertyValue::as_string)
-                .and_then(|id| BlockId::try_new(id).ok())
-            else {
-                continue;
-            };
-            let runs: Vec<_> = element
-                .children()
-                .iter()
-                .filter_map(NodeRef::as_text)
-                .scan(0u64, |offset, run| {
-                    *offset += u64::from(run.utf16_len());
-                    Some((*offset, run.formats()))
-                })
-                .collect();
-            cross_reference_units(element, |start, end, literal| {
-                let Some((heading, display, cached)) = read(literal) else { return };
-                let Some(label) =
-                    headings.resolve(&heading, display).filter(|label| label != cached)
-                else {
-                    return;
-                };
-                let index = runs.partition_point(|(next, _)| *next <= start);
-                rewrites.push((
-                    block.clone(),
-                    start,
-                    end,
-                    fragment(runs[index].1, &heading, display, &label),
-                ));
-            });
-        }
+        let rewrites = stale_cross_references(&candidate)?;
         let point = |block: &BlockId, offset, affinity| {
             TextOffset::try_new(offset)
                 .map(|offset| RichTextPoint::new(block.clone(), offset, affinity))
                 .map_err(|_| RichActionError::TextRange)
         };
         let mut actions = Vec::with_capacity(rewrites.len());
-        for (block, start, end, replacement) in rewrites.into_iter().rev() {
+        for refresh in rewrites.into_iter().rev() {
+            let block = &refresh.block;
             let selection = RichSelection::try_new(
                 &candidate,
                 RichSelectionKind::TextRange {
-                    anchor: point(&block, start, Affinity::After)?,
-                    focus: point(&block, end, Affinity::Before)?,
+                    anchor: point(block, refresh.start, Affinity::After)?,
+                    focus: point(block, refresh.end, Affinity::Before)?,
                 },
             )?;
-            let action = ReplaceTextRange::capture(&candidate, &selection, &replacement?)?;
+            let action = ReplaceTextRange::capture(&candidate, &selection, &refresh.replacement)?;
             if let Some(edit) = action.apply(&self.context, &candidate)? {
                 candidate = edit.document().clone();
                 actions.push(RichAction::ReplaceTextRange(action));
@@ -186,4 +149,89 @@ impl RichLocalSession {
             Err(RichActionError::from(RichCrossReferenceError::Profile).into())
         }
     }
+}
+
+/// One stale cross-reference unit and the whole unit that refreshes it.
+///
+/// Shared owners lower the same refresh plan to their own causal edits, so the local and the
+/// shared update touch exactly the same units.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RichCrossReferenceRefresh {
+    block: BlockId,
+    start: u64,
+    end: u64,
+    replacement: TextFragment,
+}
+
+impl RichCrossReferenceRefresh {
+    /// The text block that holds the stale unit.
+    #[must_use]
+    pub const fn block(&self) -> &BlockId {
+        &self.block
+    }
+    /// The unit's UTF-16 start offset in its block.
+    #[must_use]
+    pub const fn start(&self) -> u64 {
+        self.start
+    }
+    /// The unit's UTF-16 end offset in its block.
+    #[must_use]
+    pub const fn end(&self) -> u64 {
+        self.end
+    }
+    /// One run: the live value carrying the unit's styles and refreshed cache.
+    #[must_use]
+    pub const fn replacement(&self) -> &TextFragment {
+        &self.replacement
+    }
+}
+
+/// Every live cross-reference unit whose cached value differs from its target, in document
+/// order. Missing targets keep their caches and are not listed.
+/// # Errors
+/// Refuses a refreshed unit that the text primitive cannot hold.
+pub fn stale_cross_references(
+    document: &RichDocument,
+) -> Result<Vec<RichCrossReferenceRefresh>, RichActionError> {
+    let headings = Headings::new(document);
+    let mut rewrites = Vec::new();
+    let mut failed = false;
+    let mut stack = vec![document.document().root()];
+    while let Some(node) = stack.pop() {
+        let Some(element) = node.as_element() else { continue };
+        stack.extend(element.children().iter().rev().filter(|child| child.as_element().is_some()));
+        let Some(block) = property(element, "block-id")
+            .and_then(PropertyValue::as_string)
+            .and_then(|id| BlockId::try_new(id).ok())
+        else {
+            continue;
+        };
+        let runs: Vec<_> = element
+            .children()
+            .iter()
+            .filter_map(NodeRef::as_text)
+            .scan(0u64, |offset, run| {
+                *offset += u64::from(run.utf16_len());
+                Some((*offset, run.formats()))
+            })
+            .collect();
+        cross_reference_units(element, |start, end, literal| {
+            let Some((heading, display, cached)) = read(literal) else { return };
+            let Some(label) = headings.resolve(&heading, display).filter(|label| label != cached)
+            else {
+                return;
+            };
+            let index = runs.partition_point(|(next, _)| *next <= start);
+            match fragment(runs[index].1, &heading, display, &label) {
+                Ok(replacement) => rewrites.push(RichCrossReferenceRefresh {
+                    block: block.clone(),
+                    start,
+                    end,
+                    replacement,
+                }),
+                Err(_) => failed = true,
+            }
+        });
+    }
+    if failed { Err(RichActionError::TextPrimitive) } else { Ok(rewrites) }
 }

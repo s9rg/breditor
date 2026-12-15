@@ -1639,8 +1639,42 @@ emitted footnote.
 
 Office number fields derive their values from paragraph numbering. Breditor
 ordinals use native heading order, which can include omitted note headings.
-Shared authoring, bookmark/note/caption targets, page and relative displays, and
-editable DOCX and ODT ordinal fields remain open.
+
+#### Shared heading references
+
+Shared configuration format 6 accepts the same opt-in,
+`crossReferences: "headings-v1"`, and `@breditor/editor` exports it as
+`crossReferenceSharedProfileConfigurationV6`. The profile keeps causal model 16
+and journal 17. Its schema fingerprint is the local opt-in profile's, so a
+stock V6 room, frame or journal never admits it, and the reverse. The profile
+and owner descriptors report `crossReferenceVersion: 1`, and the owner reports
+`cross_reference_version() === "1"`.
+
+- `insert_cross_reference {anchor, focus, target, display}` and
+  `set_cross_reference` (same record) take the stored target
+  (`heading:<block-id>`) and display code (1 text, 2 number). The local
+  session plans each one over the current projection, with the same laws,
+  refusals and inherited styles. The result is lowered to the
+  source-preserving range replacement that merge fields use.
+- `update_cross_references {}` reads the local refresh plan
+  (`stale_cross_references`) and rewrites only the stale units, later units
+  first, in one writer group. With nothing stale it authors no history step.
+  Missing targets keep their caches.
+- Each command is one writer-local Undo step and replays exactly from the
+  journal. Suggestion read sets treat all three as document-wide reads,
+  because they read their targets.
+- A concurrent edit that splits a unit projects that stretch as plain text,
+  as merge fields do. Two writers refreshing the same unit at once can leave
+  two whole adjacent units with the same live value. Both stay valid
+  references, and the projection never keeps a partial unit.
+- The stock shared toolbar runs the same Cross-reference and
+  Update cross-references forms as the local toolbar. Shift+Arrow selects a
+  whole unit, and the editor renders live values, stale marks and
+  "Reference missing" as the local editor does. Shared sessions add
+  `supportsCrossReferences()` and `crossReferenceIssues()`.
+
+Bookmark/note/caption targets, page and relative displays, and editable DOCX
+and ODT ordinal fields remain open.
 
 ### 21. Whiteboards
 

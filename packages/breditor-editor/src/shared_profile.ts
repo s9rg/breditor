@@ -43,6 +43,9 @@ export async function createRichSharedProfileV5(configuration:SharedProfileConfi
 }
 /** Stock shared V6 (V5 plus the V1 parity grammar slices): schema `breditor-editor/standard@6`, the same fingerprint as local V6. */
 export const richSharedProfileConfigurationV6:SharedProfileConfigurationV6=Object.freeze({format:"breditor/shared-rich-profile",formatVersion:6,schema:Object.freeze({name:"breditor-editor/standard",version:6}),extensions:Object.freeze([])});
+/** Opt-in shared V6 heading cross-references: the stock shared V6 configuration plus `crossReferences: "headings-v1"`.
+ * The same fingerprint as `headingCrossReferenceProfileBootstrapJsonV6`; stock V6 rooms and journals refuse it. */
+export const crossReferenceSharedProfileConfigurationV6:SharedProfileConfigurationV6=Object.freeze({...richSharedProfileConfigurationV6,crossReferences:"headings-v1"});
 /** Explicit rich V6 factory, causal model16/journal17; requires the host's exclusive writer lease. */
 export async function createRichSharedProfileV6(configuration:SharedProfileConfigurationV6=richSharedProfileConfigurationV6,input?:RuntimeInput):Promise<SharedRustProfile>{
  const snapshot=JSON.parse(JSON.stringify(configuration)) as SharedProfileConfigurationV6;
