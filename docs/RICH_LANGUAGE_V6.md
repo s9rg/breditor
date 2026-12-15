@@ -1615,10 +1615,13 @@ from a saved field. Markdown import handles the output as ordinary markup.
 
 DOCX export writes a Word text `REF` field with the current heading label and
 a bookmark around the heading. It supports references across the body and
-emitted notes. Ordinals export as linked numbers with a `removed-content`
-notice for the saved field. A missing or omitted target keeps its cached
-label. An opted-in DOCX import restores a text field when its bookmark is
-unique, covers a whole heading and survives conversion. Word's other REF
+emitted notes. A number reference exports as an editable `REF <bookmark> \n \h`
+field whose cached result is the native heading ordinal. Word recomputes that
+field from paragraph numbering when it updates fields, so it shows Breditor's
+number until then. A missing or omitted target keeps its cached label. An
+opted-in DOCX import restores a text field or a `\n` number field when its
+bookmark is unique, covers a whole heading and survives conversion. A number
+result must be a positive decimal without leading zeros. Word's other REF
 switches keep their cached results with a `field` notice.
 
 After building `@breditor/interchange`, run
@@ -1628,9 +1631,12 @@ profile, refreshes its field, and verifies it after reopening and re-import.
 
 ODT export writes a text `text:bookmark-ref` field and a paired bookmark around
 the target heading, including targets in emitted notes. The field cache shows
-the current heading text. Ordinals use their current numbers with a
-`removed-content` notice for the saved field. A point bookmark keeps the link
-when an emitted heading's contents prevent a text field. Absent or omitted
+the current heading text. A number reference is an editable
+`text:reference-format="number"` field whose cached text is the native heading
+ordinal. Writer recomputes it from outline numbering when it updates fields.
+When an emitted heading's contents prevent a field, the number keeps its value
+and a link to a point bookmark, with a `removed-content` notice. Breditor has
+no ODT importer, so ODT fields do not import back. Absent or omitted
 targets keep their cached labels. Pass `odt` to the Writer probe to verify that
 the field refreshes after a heading edit and survives reopening the saved ODT.
 For either format, `note` as the second argument uses a heading inside an

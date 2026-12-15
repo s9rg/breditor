@@ -799,15 +799,15 @@ export class DocxWriter {
       const content=target&&heading
         ?piecesForHeadingLink(pieces,reference,{text:target.text,ordinal:heading.ordinal},this.#headingLosses)
         :withoutHeadingLinks(pieces,this.#headingLosses);
-      if(reference.display===2||!target?.safe)this.losses.add("removed-content");
-      const linked=target?.safe===true&&reference.display===2;
-      const runs=content.map(piece=>`<w:r>${this.#rPr(piece.formats,linked)}${this.#runContent(piece.text)}</w:r>`).join("");
+      if(!target?.safe)this.losses.add("removed-content");
+      const runs=content.map(piece=>`<w:r>${this.#rPr(piece.formats,false)}${this.#runContent(piece.text)}</w:r>`).join("");
       if(!target?.safe)return this.#emit(runs);
       let alias=aliases.get(target.index);
       if(!alias){const id=this.#bookmarkId++;alias={name:`_BreditorXref${id+1}`,id};aliases.set(target.index,alias);}
-      return this.#emit(reference.display===1
-        ?`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> REF ${alias.name} \\h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${runs}<w:r><w:fldChar w:fldCharType="end"/></w:r>`
-        :`<w:hyperlink w:anchor="${alias.name}" w:history="1">${runs}</w:hyperlink>`);
+      // A number is an editable REF \n field whose cached result is the native heading ordinal.
+      // Word recomputes it from paragraph numbering when the field is updated.
+      const switches=reference.display===1?"\\h":"\\n \\h";
+      return this.#emit(`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> REF ${alias.name} ${switches} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${runs}<w:r><w:fldChar w:fldCharType="end"/></w:r>`);
     });
     const resolve=(markup:string):string=>markup.replace(headingFieldMarker,(_,kind:string,index:string)=>{
       if(kind==="field")return fields[Number(index)]!;

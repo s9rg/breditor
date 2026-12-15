@@ -124,7 +124,7 @@ interface FieldFrame {
   instr:string;phase:"instr"|"result";kind:"toc"|"hyperlink"|"merge"|"other";link:Literal|null|undefined;
   /** V6 slice 19: a `MERGEFIELD` result's runs carry this marker (by identity) until the field ends. */
   merge?:Literal;
-  reference?:{alias:string;scope:Piece[];start:number;nested:boolean};
+  reference?:{alias:string;display:1|2;scope:Piece[];start:number;nested:boolean};
 }
 type Piece={kind:"text";text:string;formats:Literal[]}|{kind:"image";node:Element}|{kind:"page-break"}|{kind:"rule"};
 interface InlineState {readonly link:Literal|null|undefined;readonly paragraphRPr:readonly XmlElement[];readonly hyperlink:boolean}
@@ -523,8 +523,8 @@ export class DocxConverter {
     if(word==="TOC"){frame.kind="toc";return;}
     if(word==="REF"&&this.#references&&frame.phase==="result"&&this.#rubyDepth===0&&
        (this.#fields.length===0||this.#fields[0]===frame)){
-      const alias=textRefBookmark(instr);
-      if(alias!==undefined)frame.reference={alias,scope:out,start:this.#boundary(out),nested:false};
+      const ref=textRefBookmark(instr);
+      if(ref!==undefined)frame.reference={alias:ref.alias,display:ref.display,scope:out,start:this.#boundary(out),nested:false};
       return;
     }
     // V6 slice 19: `MERGEFIELD name` (switches ignored) imports as a merge field whose label is the cached result.
@@ -548,7 +548,7 @@ export class DocxConverter {
           !piece.formats.some(mark=>mark.type==="breditor-inline/link"||mark.type===mergeFieldFormat||mark.type===noteReferenceFormat))){
         const cached=cachedRefText(pieces);
         if(cached!==undefined){
-          const marker=this.#references.marker(reference.alias,cached);
+          const marker=this.#references.marker(reference.alias,cached,reference.display);
           for(const piece of pieces)piece.formats.push(marker);
           return;
         }

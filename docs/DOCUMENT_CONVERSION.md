@@ -184,7 +184,7 @@ and pagination are Word's.
 | Font family (system-ui / sans-serif / serif / monospace) | `Segoe UI` / `Arial` / `Times New Roman` / `Courier New` | — (generic → concrete font, documented approximation) |
 | Text language (V4) | `w:lang w:val` | non-canonical tag → `unsupported-attribute` |
 | Link | `w:hyperlink` + external relationship (deduplicated per URL); new window → `w:tgtFrame="_blank"`; runs use the `Hyperlink` style | unsafe/non-HTTP(S) URL → `unsafe-link`, text kept |
-| Local V6 heading cross-reference | Word text `REF` with a bookmark around the whole target heading, including emitted notes | ordinal or unsupported target → `removed-content`; keep a live number and link when possible, or cached text when the target is absent |
+| Local V6 heading cross-reference | Word `REF \h` (text) or `REF \n \h` (number, cached result = the native heading ordinal) with a bookmark around the whole target heading, including emitted notes. Import restores both when the bookmark covers a unique retained heading; a number result must be a positive decimal | unsupported target → `removed-content`; cached text when the target is absent |
 | Hard break / tab | CR, LF, and CRLF each become one `w:br`. Tabs become `w:tab`. | XML-invalid controls → `removed-content` |
 | Block align / direction / indent / line height | `w:jc` (start→left, end→right, justify→both), explicit `w:bidi` on for RTL and off for LTR, `w:ind` at the leading edge (0.5 in per level), `w:spacing w:line` | `auto` direction or physical left/right on RTL → `style-approximation` |
 | Bullet list | numbering definition (•, ◦, ▪ by level), one `w:num` per list | — |
@@ -672,7 +672,7 @@ and image bytes give identical bytes.
 | Paragraph alignment, direction, indent, line height | automatic paragraph style (`fo:text-align`, explicit `style:writing-mode` for LTR and RTL, `fo:margin-left` or `fo:margin-right` at the leading edge, `fo:line-height`) |
 | Bold, italic, underline, strike, code, sub/superscript, color, highlight, size, family, language | automatic text style (`fo:*`, `style:text-position`, `fo:language`/`fo:country` and the Asian and complex variants) |
 | Link, new-window link, internal `#bookmark` link | `text:a` (`office:target-frame-name="_blank"`); refused targets keep their text and report `unsafe-link` |
-| Local V6 heading cross-reference | `text:bookmark-ref` with the current heading text and a paired bookmark; ordinal or unsupported targets report `removed-content` and retain a linked number or plain label when available |
+| Local V6 heading cross-reference | `text:bookmark-ref` with a paired bookmark: `text:reference-format="text"` with the current heading text, or `"number"` with the native heading ordinal as its cached text; unsupported targets report `removed-content` and retain a linked number or plain label when available |
 | Footnote | `text:note` (footnote class) with its text |
 | Ruby | `text:ruby` |
 | Bullet, ordered (start, letters, roman), task lists; item values | `text:list` with one list style per kind and start; `text:start-value`; tasks use ☐/☒ labels (`style-approximation`) |
