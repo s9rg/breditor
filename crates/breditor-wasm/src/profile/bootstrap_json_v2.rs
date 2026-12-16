@@ -59,6 +59,7 @@ struct ProfileBootstrapRecord {
 #[serde(rename_all = "kebab-case")]
 enum HeadingCrossReferences {
     HeadingsV1,
+    TargetsV1,
 }
 
 fn heading_cross_references<'de, D: Deserializer<'de>>(
@@ -295,7 +296,7 @@ fn decode_configuration_with_local_v6_options(
     json: &str,
     version: u32,
     additional: Option<ExtensionManifest>,
-) -> Result<(SchemaId, ExtensionSet, bool), BreditorError> {
+) -> Result<(SchemaId, ExtensionSet, Option<HeadingCrossReferences>), BreditorError> {
     if json.len() > MAX_PROFILE_BOOTSTRAP_V2_JSON_BYTES {
         return Err(BreditorError::new(
             PROFILE_BOOTSTRAP_LIMIT_CODE,
@@ -329,7 +330,7 @@ fn decode_configuration_with_local_v6_options(
     }
     let extensions = ExtensionSet::try_new(manifests, ExtensionLimits::default())
         .map_err(|_| profile_compilation())?;
-    Ok((schema, extensions, record.cross_references.is_some()))
+    Ok((schema, extensions, record.cross_references))
 }
 
 /// V6 explicitly selects the sealed rich grammar; V1–V5 keep their existing meanings.
@@ -415,10 +416,14 @@ pub(crate) fn decode_rich_schema_v6(
         11,
         standard.then(breditor_core::rich_content::standard_inline_extension_v1),
     )?;
-    let compile = if cross_references {
-        CompiledSchema::try_compile_rich_content_profile_v6_with_heading_cross_references
-    } else {
-        CompiledSchema::try_compile_rich_content_profile_v6
+    let compile = match cross_references {
+        Some(HeadingCrossReferences::HeadingsV1) => {
+            CompiledSchema::try_compile_rich_content_profile_v6_with_heading_cross_references
+        }
+        Some(HeadingCrossReferences::TargetsV1) => {
+            CompiledSchema::try_compile_rich_content_profile_v6_with_cross_references
+        }
+        None => CompiledSchema::try_compile_rich_content_profile_v6,
     };
     compile(schema, &extensions).map_err(|_| profile_compilation())
 }

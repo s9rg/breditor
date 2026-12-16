@@ -293,6 +293,16 @@ notifications coalesce complete latest snapshots; a five-second tick also
 prunes expiry. Presence is best-effort ephemeral state, not durable edit
 acknowledgement or an unbounded event stream.
 
+A `presence` or `documentPresence` request may also carry an optional
+`whiteboard` string. It holds the writer's held board objects, as a
+`breditor/shared-whiteboard-presence` sidecar of at most 16 KiB. Rust checks
+its room binding and that its writer is the lease's writer, then stores it
+with the frame under the same budgets and expiry. A request without it clears
+the held objects. Snapshots include `whiteboard` only when present, so older
+clients see the original peer shape. An older relay refuses the unknown field
+with `invalid_request`, and the client then sends frames without it for the
+rest of that connection.
+
 The complete presence checkpoint passes 225 shared browser cases (75 per
 engine), including 81 real-process relay/asset/presence cases; 229 native editor
 and 20 unique native relay contracts; strict native/Wasm lints; generated and

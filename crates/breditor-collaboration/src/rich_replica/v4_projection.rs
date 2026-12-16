@@ -64,14 +64,16 @@ const MENTION: &str = "breditor/mention";
 const BOOKMARK: &str = "breditor/bookmark";
 
 const MERGE_FIELD: &str = "breditor/merge-field";
+const CROSS_REFERENCE: &str = "breditor/cross-reference";
 const TEMPLATE_SLOT: &str = "breditor/template-slot";
 
-/// The run's atomic unit literal: a mention or a V6 merge field (never both).
+/// The run's atomic unit literal: a mention, a V6 merge field or a cross-reference (never two).
 fn mention_of(run: &Value) -> Option<&Value> {
-    run["formats"]
-        .as_array()?
-        .iter()
-        .find(|format| format["type"] == MENTION || format["type"] == MERGE_FIELD)
+    run["formats"].as_array()?.iter().find(|format| {
+        format["type"] == MENTION
+            || format["type"] == MERGE_FIELD
+            || format["type"] == CROSS_REFERENCE
+    })
 }
 
 /// Strip the mention format from every stretch that is not whole `{prefix}label` units.
@@ -93,6 +95,8 @@ pub(super) fn repair_mentions(runs: &mut Vec<Value>) {
         let kind = value["type"].clone();
         let unit = if kind == MERGE_FIELD {
             value["properties"]["breditor/field-label"].as_str().map(str::to_owned)
+        } else if kind == CROSS_REFERENCE {
+            value["properties"]["breditor/xref-cached"].as_str().map(str::to_owned)
         } else {
             let prefix = value["properties"]["breditor/mention-prefix"].as_str().unwrap_or("@");
             value["properties"]["breditor/mention-label"]

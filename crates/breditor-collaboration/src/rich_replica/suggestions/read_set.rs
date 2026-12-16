@@ -353,7 +353,11 @@ impl<'a> ReadSet<'a> {
             | Command::RenameBookmark(_)
             // A slot wrap or change reads every slot name: names are unique per document.
             | Command::WrapTemplateSlot(_)
-            | Command::SetTemplateSlot(_) => {
+            | Command::SetTemplateSlot(_)
+            // A cross-reference reads its target and an update reads every target.
+            | Command::InsertCrossReference(_)
+            | Command::SetCrossReference(_)
+            | Command::UpdateCrossReferences(_) => {
                 self.add(SuggestionConflictTarget::Document)?;
             }
             Command::InsertText(value) => self.block(&value.block)?,

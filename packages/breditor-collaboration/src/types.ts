@@ -113,6 +113,9 @@ export type SharedCommand=
  |Op<"remove_note",{id:string}>
  |Op<"convert_note",{id:string;kind:1|2}>
  |Op<"insert_merge_field",{anchor:RichPoint;focus:RichPoint;name:string;label:string;default:string|null}>
+ |Op<"insert_cross_reference",{anchor:RichPoint;focus:RichPoint;target:string;display:1|2|3|4}>
+ |Op<"set_cross_reference",{anchor:RichPoint;focus:RichPoint;target:string;display:1|2|3|4}>
+ |Op<"update_cross_references",Record<string,never>>
  |Op<"set_merge_field",{anchor:RichPoint;focus:RichPoint;name:string;label:string;default:string|null}>
  |Op<"wrap_template_slot",{first:string;last:string;wrapper:string;name:string;label:string;required:boolean}>
  |Op<"set_template_slot",{slot:string;name:string;label:string;required:boolean}>
@@ -147,6 +150,13 @@ export type SharedPresenceResolution<P extends SharedSelectionPolicy="original">
  |{kind:"resolved";writer:string;selection:(P extends "document-v1"?SharedDocumentSelection:RichSelection)|null}
  |{kind:"pending";writer:string}
  |{kind:"cleared";writer:string;reason:"target_deleted"|"hidden_table"|"no_text_target"};
+/** Board objects one writer holds. Presence only: holding never locks an object. */
+export interface SharedWhiteboardSelection {readonly block:string;readonly objects:readonly string[]}
+/** Most object ids one writer's board presence carries. */
+export const SHARED_WHITEBOARD_PRESENCE_OBJECTS=256;
+export type SharedWhiteboardPresenceResolution=
+ |{kind:"resolved";writer:string;block:string;objects:readonly string[]}
+ |{kind:"cleared";writer:string};
 export interface SharedWriterClock {writer:string;through:string;prefixDigest:string}
 /** Frozen complete local action windows. Group strings carry their own strict protocol binding. */
 export interface SharedWriterGroups {format:"breditor/shared-writer-groups";formatVersion:1;writer:string;from:string;through:string;hasMore:boolean;groups:readonly string[]}
@@ -202,6 +212,8 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  general_typing_checkpoint?():string;
  /** Additive capability: older matching owners may omit the separate presence channel. */
  presence_frame?(observation:unknown):string;resolve_presence?(frame:string):string;
+ /** Additive V6 whiteboard object-selection presence sidecar. */
+ whiteboard_presence_version?():string;whiteboard_presence_frame?(observation:unknown,block:string,objects:string):string;resolve_whiteboard_presence?(frame:string):string;
  writer_groups?(observation:unknown,after:string):string;writer_clock?(writer:string):string;
  authored_group_asset_ids?(observation:unknown,from:string,through:string):string;
  writer_transport_v2_version?():string;writer_groups_v2?(observation:unknown,after:string):string;writer_clock_v2?(writer:string):string;
@@ -285,7 +297,7 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  insert_inline_math?(observation:unknown,input:string):boolean;inline_math_version?():string;
  whiteboard_version?():string;
  set_image_link?(observation:unknown,input:string):boolean;
- v4_block_fields_version?():string;list_marker_version?():string;mention_kind_version?():string;document_title_version?():string;table_of_contents_version?():string;html_comment_version?():string;general_html_version?():string;note_version?():string;template_version?():string;embed_version?():string;custom_block_version?():string;set_custom_block_registry?(registryJson:string|undefined):string;skip_item_version?():string;editable_range_version?():string;inline_bookmark_version?():string;text_direction_version?():string;table_presentation_version?():string;image_layout_version?():string;set_image_layout?(observation:unknown,input:string):boolean;layout_tables_version?():string;set_table_role?(observation:unknown,input:string):boolean;table_role_state?(observation:unknown):string;set_table_cell_presentation?(observation:unknown,input:string):boolean;set_table_presentation?(observation:unknown,input:string):boolean;table_presentation_state_json?(observation:unknown):string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
+ v4_block_fields_version?():string;list_marker_version?():string;mention_kind_version?():string;document_title_version?():string;table_of_contents_version?():string;html_comment_version?():string;general_html_version?():string;note_version?():string;template_version?():string;cross_reference_version?():string;embed_version?():string;custom_block_version?():string;set_custom_block_registry?(registryJson:string|undefined):string;skip_item_version?():string;editable_range_version?():string;inline_bookmark_version?():string;text_direction_version?():string;table_presentation_version?():string;image_layout_version?():string;set_image_layout?(observation:unknown,input:string):boolean;layout_tables_version?():string;set_table_role?(observation:unknown,input:string):boolean;table_role_state?(observation:unknown):string;set_table_cell_presentation?(observation:unknown,input:string):boolean;set_table_presentation?(observation:unknown,input:string):boolean;table_presentation_state_json?(observation:unknown):string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
  block_layout_state_json?(observation:unknown):string;
  change_selection_layout?(observation:unknown,input:string):boolean;
  typing_history_version?():string;

@@ -117,7 +117,7 @@ export type RichCommand =
  |{kind:"removeNote";data:{id:string}}
  |{kind:"convertNote";data:{id:string;kind:1|2}}
  /** Opt-in local V6 heading cross-references. */
- |{kind:"insertCrossReference"|"setCrossReference";data:{selection:Extract<RichSelection,{kind:"text"}>;heading:string;display:"text"|"ordinal"}}
+ |{kind:"insertCrossReference"|"setCrossReference";data:{selection:Extract<RichSelection,{kind:"text"}>;heading:string;display:"text"|"ordinal"}|{selection:Extract<RichSelection,{kind:"text"}>;target:string;display:"text"|"ordinal"|"page"|"relative"}}
  |{kind:"updateCrossReferences"}
  /** Rich V6 slice 19: merge fields replace a text range by one unit whose text is the label; slots wrap sibling flow. */
  |{kind:"insertMergeField";data:{selection:Extract<RichSelection,{kind:"text"}>;name:string;label:string;default:string|null}}

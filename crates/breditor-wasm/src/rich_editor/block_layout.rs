@@ -114,12 +114,17 @@ impl BreditorRichEditor {
     pub fn note_version(&self) -> String {
         if self.inner.context().schema().supports_rich_notes() { "1" } else { "0" }.into()
     }
-    /// String1 selects the opt-in local V6 heading cross-reference profile.
+    /// String1 selects the opt-in local V6 heading cross-reference profile (`headings-v1`),
+    /// String2 every target and display (`targets-v1`), String0 neither.
     #[must_use]
     #[wasm_bindgen(js_name=crossReferenceVersion)]
     pub fn cross_reference_version(&self) -> String {
-        if self.inner.context().schema().supports_rich_cross_references() { "1" } else { "0" }
-            .into()
+        self.inner
+            .context()
+            .schema()
+            .rich_cross_reference_grammar()
+            .map_or(0, super::profile::cross_reference_version)
+            .to_string()
     }
     /// String1 selects rich V6 merge fields and template slots (`insertMergeField`,
     /// `setMergeField`, `wrapTemplateSlot`, `setTemplateSlot`, `unwrapTemplateSlot`); String0

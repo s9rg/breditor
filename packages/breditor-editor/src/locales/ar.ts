@@ -404,6 +404,7 @@ const strings:UiStrings={
  footnotesLabel:"الحواشي",footnoteReferenceLabel:"حاشية {number}",footnoteBackLabel:"العودة إلى الإحالة {number}",gapBetween:"بين: {before} و{after}",gapBefore:"قبل: {atom}",gapAfter:"بعد: {atom}",gapEmpty:"مكان فارغ لفقرة",gapNameImage:"صورة",gapNameTable:"جدول",gapNameRule:"خط أفقي",gapNamePageBreak:"فاصل صفحة",gapNameTableOfContents:"جدول المحتويات",gapNameHtmlComment:"تعليق HTML",gapNameEmbed:"محتوى مضمّن",gapNameCustomBlock:"كتلة مخصصة",gapNameHiddenTable:"جدول مخفي",typeAroundBefore:"إدراج فقرة قبل",typeAroundAfter:"إدراج فقرة بعد",atomSelectedImage:"تم تحديد الصورة",atomSelectedImageAlt:"تم تحديد الصورة: {alt}",atomSelectedRule:"تم تحديد الخط الأفقي",atomSelectedPageBreak:"تم تحديد فاصل الصفحة",atomSelectedTableOfContents:"تم تحديد المحتويات",atomSelectedHtmlComment:"تم تحديد تعليق HTML",htmlCommentDeleted:"تم حذف تعليق HTML",htmlCommentsDeleted:"عدد تعليقات HTML المحذوفة: {count}",atomSelectedEmbed:"تم تحديد العنصر المضمّن",atomSelectedCustomBlock:"تم تحديد الكتلة المخصّصة",atomSelectedTable:"تم تحديد الجدول",atomEditCaption:"تحرير تسمية الصورة",atomEditCell:"تحرير خلية الجدول",footnoteSelected:"تم تحديد الحاشية {number}؛ اضغط مرة أخرى لحذفها",footnoteDeleted:"تم حذف الحاشية {number}",footnotesDeleted:"عدد الحواشي المحذوفة: {count}",
  // Rich V6 footnotes and endnotes (slice 18).
  notesLabel:"الملاحظات",notesFootnotes:"الحواشي",notesEndnotes:"التعليقات الختامية",notesUnreferenced:"ملاحظات بلا إحالة",noteFootnoteLabel:"حاشية {number}",noteEndnoteLabel:"تعليق ختامي {number}",noteMissingLabel:"ملاحظة مفقودة",noteBackLabel:"العودة إلى الإحالة {number}",noteSelected:"تم تحديد الملاحظة {number}. اضغط مرة أخرى لحذف إحالتها.",noteUnreferenced:"لم تعد هناك إحالة إلى الملاحظة {number}؛ وهي محفوظة ضمن «ملاحظات بلا إحالة».",notesUnreferencedCount:"عدد الملاحظات التي لم تعد لها إحالة: {count}؛ وهي محفوظة ضمن «ملاحظات بلا إحالة».",
+ crossReferenceTargetHeading:"العنوان {number}: {label}",crossReferenceTargetBookmark:"الإشارة المرجعية {number}: {label}",crossReferenceTargetBookmarkUnnumbered:"الإشارة المرجعية: {label}",crossReferenceTargetNote:"الملاحظة {number}: {label}",crossReferenceTargetNoteUnnumbered:"الملاحظة: {label}",crossReferenceTargetCaption:"التسمية التوضيحية {number}: {label}",
  tableScrollRegion:"الجدول {number}",
  tableScrollLeft:"تمرير الجدول {number} إلى اليسار",
  tableScrollRight:"تمرير الجدول {number} إلى اليمين",
@@ -706,6 +707,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-template-slot":{label:"إزالة موضع القالب"},
  "insert-template":{label:"إدراج قالب",fields:{template:{label:"القالب"}}},
  "cross-reference":{label:"إحالة مرجعية",fields:{heading:{label:"العنوان"},display:{label:"العرض",options:{text:"نص العنوان",ordinal:"رقم العنوان"}}}},
+ "cross-reference-target":{label:"إحالة مرجعية",fields:{target:{label:"الهدف"},show:{label:"إظهار",options:{text:"النص",ordinal:"الرقم",page:"الصفحة",relative:"أعلى أو أسفل"}}}},
  "update-cross-references":{label:"تحديث الإحالات المرجعية"},
  "html-comment":{label:"تعليق HTML",fields:{text:{label:"التعليق"}}},
  "edit-html-comment":{label:"تعديل تعليق HTML",fields:{text:{label:"التعليق"}}},

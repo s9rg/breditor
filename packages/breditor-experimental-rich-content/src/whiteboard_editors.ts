@@ -38,6 +38,8 @@ export class WhiteboardEditors{
   readonly allocate:()=>string,
   readonly execute:(command:WhiteboardUiCommand)=>void,
   readonly report:(error:unknown)=>void,
+  /** Optional: each board's selected objects as they change (none when a board unmounts), for presence. */
+  readonly select?:(block:string,objects:readonly string[])=>void,
  ){}
 
  render(paint:(board:(node:ElementNode)=>HTMLElement)=>void):void{
@@ -78,7 +80,8 @@ export class WhiteboardEditors{
     this.execute({kind:"setWhiteboardObjectText",data:{block,object,text}});
    },
   },{labels:{...labels,changedRemotely:"Updated: {name}"},onError:this.report,
-   createObjectId:()=>crypto.randomUUID().replaceAll("-","")});
+   createObjectId:()=>crypto.randomUUID().replaceAll("-",""),
+   ...(this.select?{onSelectionChange:(ids:readonly string[])=>this.select!(block,ids)}:{})});
   const figure=view.element,frame=figure.querySelector<HTMLElement>(".breditor-whiteboard-frame")!;
   figure.setAttribute("contenteditable","false");
   figure.dataset["richBlock"]=block;

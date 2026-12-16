@@ -14,6 +14,19 @@ impl Room {
         sequence: &str,
         frame: &str,
     ) -> Result<bool> {
+        self.publish_document_presence_with_whiteboard(principal, lease, sequence, frame, None)
+    }
+    /// [`Self::publish_document_presence`] with an optional whiteboard object-selection sidecar.
+    /// # Errors
+    /// As the frame-only form, plus a sidecar of the wrong binding, origin or budget.
+    pub fn publish_document_presence_with_whiteboard(
+        &mut self,
+        principal: &str,
+        lease: &Lease,
+        sequence: &str,
+        frame: &str,
+        whiteboard: Option<&str>,
+    ) -> Result<bool> {
         self.validate_lease(principal, lease)?;
         if !self.atomic_transport_v2 {
             return Err(Error::Contract("document presence requires explicit transport V2"));
@@ -27,6 +40,7 @@ impl Room {
         if writer != lease.writer {
             return Err(Error::Lease);
         }
+        self.check_whiteboard_presence(lease, whiteboard)?;
         self.presence.publish_document(
             PresencePeer {
                 writer,
@@ -34,6 +48,7 @@ impl Room {
                 label: principal.into(),
                 sequence: sequence.into(),
                 frame: frame.into(),
+                whiteboard: whiteboard.map(Into::into),
             },
             std::time::Instant::now(),
         )

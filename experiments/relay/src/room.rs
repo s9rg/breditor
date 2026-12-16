@@ -947,6 +947,20 @@ impl Room {
         sequence: &str,
         frame: &str,
     ) -> Result<bool> {
+        self.publish_presence_with_whiteboard(principal, lease, sequence, frame, None)
+    }
+    /// [`Self::publish_presence`] with an optional whiteboard object-selection sidecar. Rust
+    /// validates its binding and origin; the ids it names are only resolved by each reader.
+    /// # Errors
+    /// As the frame-only form, plus a sidecar of the wrong binding, origin or budget.
+    pub fn publish_presence_with_whiteboard(
+        &mut self,
+        principal: &str,
+        lease: &Lease,
+        sequence: &str,
+        frame: &str,
+        whiteboard: Option<&str>,
+    ) -> Result<bool> {
         self.validate_lease(principal, lease)?;
         let resolved = self.replica.resolve_presence_frame(frame)?;
         let writer = match resolved {
@@ -963,6 +977,7 @@ impl Room {
         if writer != lease.writer {
             return Err(Error::Lease);
         }
+        self.check_whiteboard_presence(lease, whiteboard)?;
         self.presence.publish(
             crate::PresencePeer {
                 writer,
@@ -970,9 +985,27 @@ impl Room {
                 label: principal.into(),
                 sequence: sequence.into(),
                 frame: frame.into(),
+                whiteboard: whiteboard.map(Into::into),
             },
             std::time::Instant::now(),
         )
+    }
+    /// A sidecar must bind to this room and come from the lease's own writer.
+    fn check_whiteboard_presence(&self, lease: &Lease, whiteboard: Option<&str>) -> Result<()> {
+        let Some(whiteboard) = whiteboard else { return Ok(()) };
+        let writer = match self.replica.resolve_whiteboard_presence_frame(whiteboard)? {
+            breditor_collab_feasibility::rich_replica::WhiteboardPresenceResolution::Resolved {
+                writer,
+                ..
+            }
+            | breditor_collab_feasibility::rich_replica::WhiteboardPresenceResolution::Cleared {
+                writer,
+            } => writer,
+        };
+        if writer != lease.writer {
+            return Err(Error::Lease);
+        }
+        Ok(())
     }
     /// Read current authenticated peers, pruning expired display bytes. No presence survives
     /// restart or enters the log. A supplied writer lease fences author-sensitive connections.

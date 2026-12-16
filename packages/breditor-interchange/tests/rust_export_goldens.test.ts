@@ -25,7 +25,7 @@ type Node=Text|Element;
 /** `v4`: standard@4 (bookmark-capable). `v4-notes`: standard@4 plus footnote and ruby V1. `v3`: standard@3.
  * `v5`: standard@5 (V4 plus the safeLinkV2 link policy: mailto/tel/sms links). `v6`: standard@6 (V5 plus the
  * V1 parity grammar slices, docs/RICH_LANGUAGE_V6.md). */
-type Profile="v4"|"v4-notes"|"v3"|"v5"|"v6"|"v6-xref";
+type Profile="v4"|"v4-notes"|"v3"|"v5"|"v6"|"v6-xref"|"v6-xref-targets";
 interface Case {name:string;profile:Profile;root:Element}
 
 // ---- canonical document builders -------------------------------------------------------------
@@ -494,15 +494,36 @@ function headingCrossReferences():Case[] {
   ];
 }
 
+/** `targets-v1`: bookmark, note and caption targets and page and relative displays, after every earlier case. */
+function crossReferenceTargets():Case[] {
+  const xref=(target:string,display:1|2|3|4,cached:string)=>f("breditor/cross-reference",{"breditor/xref-cached":cached,"breditor/xref-display":display,"breditor/xref-target":target});
+  const r=(target:string,display:1|2|3|4,cached:string,...formats:Literal[])=>t(cached,...formats,xref(target,display,cached));
+  const anchor=f("breditor/bookmark-anchor",{"breditor/name":"spot"});
+  const noteRef=(id:string,kind:1|2)=>f("breditor/note-reference",{"breditor/note-id":id,"breditor/note-kind":kind});
+  const intro=h(1,"Intro <&>"),introId=intro.properties["breditor/block-id"];
+  const grid=table([["Head"],["cell"]],{headerRow:true,caption:p("Sales <&>")}),gridId=grid.properties["breditor/block-id"];
+  const picture=image({"alt-text":"Chart","decorative":false},[p("A chart")]),pictureId=picture.properties["breditor/block-id"];
+  const notes=el("notes",{"block-id":"breditor-notes"},[el("note",{"note-id":"fn","note-kind":1},[p("Footnote body")]),el("note",{"note-id":"en","note-kind":2},[p("Endnote body")])]);
+  const root=doc(intro,
+    p([t("Heading "),r(`heading:${introId}`,1,"Old <&>"),t(" "),r(`heading:${introId}`,2,"9"),t(" "),r(`heading:${introId}`,3,"?"),t(" "),r(`heading:${introId}`,4,"above")]),
+    p("Bookmarked paragraph",{bookmark:"para"}),
+    p([t("An "),t("inline spot",anchor),t(" here"),t(".",noteRef("fn",1)),t(" More"),t(".",noteRef("en",2))]),
+    p([t("Bookmarks "),r("bookmark:para",1,"Bookmarked paragraph",strong),t(" "),r("bookmark:spot",2,"1"),t(" "),r("bookmark:para",3,"?"),t(" "),r("bookmark:spot",4,"above"),t(" "),r("bookmark:gone",1,"Gone <&>")]),
+    p([t("Notes "),r("note:fn",2,"1"),t(" "),r("note:en",1,"Endnote body"),t(" "),r("note:fn",3,"?"),t(" "),r("note:en",4,"above"),t(" "),r("note:zz",2,"7")]),
+    p([t("Captions "),r(`caption:${gridId}`,1,"Sales <&>"),t(" "),r(`caption:${gridId}`,2,"1"),t(" "),r(`caption:${pictureId}`,3,"?"),t(" "),r(`caption:${pictureId}`,4,"below")]),
+    grid,picture,notes);
+  return [{name:"v6-cross-reference-targets",profile:"v6-xref-targets",root}];
+}
+
 // ---- export and compare -------------------------------------------------------------------------
 type Outcome={ok:true;value:string;losses:unknown[]}|{ok:false;error:string;losses:unknown[]};
 const outcome=(result:InterchangeResult<string>):Outcome=>result.ok?{ok:true,value:result.value,losses:[...result.losses]}:{ok:false,error:result.error,losses:[...result.losses]};
 function goldens():string {
   ids=0;
-  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...generalHtml(),...inlineBookmarks(),...richNotes(),...tablePresentation(),...imageLayouts(),...layoutTables(),...imageReferences(),...equationNumbering(),...whiteboards(),...templates(),...headingCrossReferences()];
+  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection(),...tableOfContents(),...embeds(),...skipItems(),...editableRanges(),...htmlComments(),...generalHtml(),...inlineBookmarks(),...richNotes(),...tablePresentation(),...imageLayouts(),...layoutTables(),...imageReferences(),...equationNumbering(),...whiteboards(),...templates(),...headingCrossReferences(),...crossReferenceTargets()];
   const lines=cases.map(c=>{
-    const owner=stagingOwner(c.profile!=="v3",["v5","v6","v6-xref"].includes(c.profile)?2:1);
-    if(c.profile==="v6-xref")owner.supportsCrossReferences=()=>true;
+    const owner=stagingOwner(c.profile!=="v3",["v5","v6","v6-xref","v6-xref-targets"].includes(c.profile)?2:1);
+    if(c.profile==="v6-xref"||c.profile==="v6-xref-targets")owner.supportsCrossReferences=()=>true;
     const exporter=createRichInterchange(owner),source=JSON.stringify({document:{root:c.root}});
     // Documents with images are also exported under the golden image URL policy (`imagedHtml`/`imagedMarkdown`).
     const imaged=hasImage(c.root)?createRichInterchange(owner,{exportImage:imageUrl}):undefined;

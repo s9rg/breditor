@@ -15,7 +15,7 @@ const block=(type:string,id:string,children:Element["children"],properties:Recor
 });
 const heading=(id:string,label:string,bookmark?:string)=>block("heading",id,[text(label)],{level:2,...(bookmark?{bookmark}:{})});
 const paragraph=(id:string,...children:Text[])=>block("paragraph",id,children);
-const reference=(target:string,cached:string,display:1|2=1,...formats:Literal[])=>text(cached,...formats,headingReferenceLiteral({block:target,cached,display}));
+const reference=(target:string,cached:string,display:1|2=1,...formats:Literal[])=>text(cached,...formats,headingReferenceLiteral({kind:"heading",id:target,cached,display}));
 const markdownRenderer=new MarkdownIt({html:true});
 
 function exported(children:Element[],contents=false){

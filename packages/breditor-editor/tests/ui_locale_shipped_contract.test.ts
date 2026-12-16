@@ -122,6 +122,7 @@ const toolbars:readonly [string,readonly Presentation[]][]=[
  ["emoji",createRichEmojiToolbar({},{catalog:createRichEmojiCatalog({dataset:emojiDatasetEn})})],
  ["templates",templateControlDefinitions()],
  ["heading cross-references",crossReferenceToolbarControls({supportsCrossReferences:()=>true} as never)],
+ ["cross-reference targets",crossReferenceToolbarControls({supportsCrossReferences:()=>true,crossReferenceVersion:()=>2} as never)],
 ];
 
 describe("shipped UI translations",()=>{
@@ -141,7 +142,7 @@ describe("shipped UI translations",()=>{
  it("covers the toolbars this contract measures",()=>{
   for(const [name,list] of toolbars)expect(list.length,name).toBeGreaterThan(0);
   const ids=new Set(toolbars.flatMap(([,list])=>list.map(control=>control.id)));
-  for(const id of ["bold","link","block-alignment","list-numbering","bookmark","case-title","format-painter","ruby","footnote","remove-footnote","add-caption","merge-field","template-slot","remove-template-slot","cross-reference","update-cross-references"])expect(ids.has(id),id).toBe(true);
+  for(const id of ["bold","link","block-alignment","list-numbering","bookmark","case-title","format-painter","ruby","footnote","remove-footnote","add-caption","merge-field","template-slot","remove-template-slot","cross-reference","cross-reference-target","update-cross-references"])expect(ids.has(id),id).toBe(true);
  });
  for(const [lang,ui,direction] of shipped)describe(lang,()=>{
   it("names its chrome language and direction and validates",()=>{

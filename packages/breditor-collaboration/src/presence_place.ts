@@ -39,6 +39,9 @@ function section(headings:readonly HTMLElement[],target:HTMLElement|undefined):s
 /** Describe one peer. Peers without a live lease have `resolution === null` and are not described. */
 export function sharedPresencePlace<P extends SharedSelectionPolicy>(view:SharedPresenceSurface,peer:SharedPeerView<P>):SharedPresencePlace|null{
  const resolution=peer.resolution;if(resolution===null)return null;
+ // Held board objects name the board by its title (its caption), else the heading before it.
+ if(peer.whiteboard){const board=find(view.surface,"data-rich-block",peer.whiteboard.block);
+  if(board)return {activity:"selecting",section:excerpt(board.querySelector("figcaption")?.textContent??"")??section(view.headings,board)};}
  if(resolution.kind!=="resolved"||!resolution.selection)return {activity:"here",section:null};
  const selection=resolution.selection,{surface,headings}=view;
  if(selection.kind==="document")return {activity:"document",section:null};

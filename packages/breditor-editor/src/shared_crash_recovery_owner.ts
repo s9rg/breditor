@@ -35,6 +35,9 @@ abstract class RecoverableShared<O extends Common> implements SharedCrashRecover
  execute(...args:Parameters<SharedEditorSession["execute"]>):void{this.supervisor.call(owner=>owner.execute(...args));}
  focus():void{this.supervisor.call(owner=>owner.focus());}
  refreshAssets():void{this.supervisor.call(owner=>owner.refreshAssets());}
+ supportsCrossReferences():boolean{return this.supervisor.call(owner=>owner.supportsCrossReferences());}
+ supportsCrossReferenceTargets():boolean{return this.supervisor.call(owner=>owner.supportsCrossReferenceTargets());}
+ crossReferenceIssues():ReturnType<SharedEditorSession["crossReferenceIssues"]>{return this.supervisor.call(owner=>owner.crossReferenceIssues());}
  setReadOnly(value:boolean,revision?:string):boolean{const changed=this.supervisor.call(owner=>owner.setReadOnly(value,revision));this.policy.readOnly=value;return changed;}
  setRestrictedEditing(...args:Parameters<SharedEditorSession["setRestrictedEditing"]>):boolean{
   return this.supervisor.call(owner=>owner.setRestrictedEditing(...args));

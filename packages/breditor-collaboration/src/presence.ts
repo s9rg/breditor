@@ -1,11 +1,15 @@
 import {SharedEditorError,SharedRichEditor} from "./core.js";
-import type {SharedPresenceResolution,SharedSelectionPolicy} from "./types.js";
+import type {SharedPresenceResolution,SharedSelectionPolicy,SharedWhiteboardSelection,SharedWhiteboardPresenceResolution} from "./types.js";
 /** Metadata from the host's authenticated connection/lease, not from the opaque selection frame. */
 export interface SharedPeerIdentity {writer:string;session:string;label:string;palette?:number}
-export interface SharedPeerView<P extends SharedSelectionPolicy="original"> {writer:string;session:string;label:string;palette:number;sequence:string|null;resolution:SharedPresenceResolution<P>|null;error:string|null;expiresAt:number|null}
+export interface SharedPeerView<P extends SharedSelectionPolicy="original"> {writer:string;session:string;label:string;palette:number;sequence:string|null;resolution:SharedPresenceResolution<P>|null;error:string|null;expiresAt:number|null;
+ /** Board objects the peer holds now (presence, never a lock), or `null`. Unknown and deleted objects are already dropped. */
+ whiteboard?:SharedWhiteboardSelection|null}
 export interface SharedPresenceOptions<P extends SharedSelectionPolicy="original"> {selectionEditing?:P;ttlMs?:number;maxPeers?:number;maxBytes?:number;now?:()=>number;autoExpire?:boolean;onError?:(error:unknown)=>void}
-interface Peer<P extends SharedSelectionPolicy> {identity:Required<SharedPeerIdentity>;sequence:bigint|null;frame:string|null;bytes:number;resolution:SharedPresenceResolution<P>|null;error:string|null;expires:number|null}
+interface Peer<P extends SharedSelectionPolicy> {identity:Required<SharedPeerIdentity>;sequence:bigint|null;frame:string|null;bytes:number;resolution:SharedPresenceResolution<P>|null;error:string|null;expires:number|null;board:string|null;whiteboard:SharedWhiteboardPresenceResolution|null}
 const MAX_FRAME=256*1024;
+/** Byte budget of one whiteboard presence sidecar (Rust `WHITEBOARD_PRESENCE_BYTES`). */
+const MAX_WHITEBOARD=16*1024;
 function decimal(value:string,writer=false):bigint{
  if(typeof value!=="string"||!/^\d{1,20}$/.test(value)||(value.length>1&&value.startsWith("0")))throw new SharedEditorError("presence_identity","Expected a canonical decimal identity or sequence");
  const n=BigInt(value);if(n>18446744073709551615n||(writer&&(n===0n||n===18446744073709551615n)))throw new SharedEditorError("presence_identity","Presence identity or sequence is out of range");return n;
@@ -35,9 +39,15 @@ export class SharedPresence<P extends SharedSelectionPolicy="original"> {
  selectionPolicy():P{return this.#core.selectionPolicy();}
  /** Identity proof for adapters borrowing this registry, not a second editor owner. */
  isFor(core:SharedRichEditor<P>):boolean{return this.#core===core;}
- #clear(peer:Peer<P>):void{this.#bytes-=peer.bytes;peer.bytes=0;peer.frame=null;peer.resolution=null;peer.error=null;peer.expires=null;}
+ #clear(peer:Peer<P>):void{this.#bytes-=peer.bytes;peer.bytes=0;peer.frame=null;peer.resolution=null;peer.error=null;peer.expires=null;peer.board=null;peer.whiteboard=null;}
+ /** A sidecar is never trusted: a malformed, foreign or unsupported one is dropped, and the caret frame still counts. */
+ #board(writer:string,board:string|null):SharedWhiteboardPresenceResolution|null{
+  if(board===null||!this.#core.supportsWhiteboardPresence())return null;
+  try{const next=this.#core.resolveWhiteboardPresence(board);return next.writer===writer?next:null;}catch(error){this.#report(error);return null;}
+ }
  #refresh():void{let changed=false;const now=this.#time();for(const p of this.#peers.values()){
   if(p.expires!==null&&p.expires<=now){this.#clear(p);changed=true;continue;}if(p.frame===null)continue;
+  const board=this.#board(p.identity.writer,p.board);if(JSON.stringify(board)!==JSON.stringify(p.whiteboard)){p.whiteboard=board;changed=true;}
   try{const next=this.#core.resolvePresence(p.frame);if(JSON.stringify(next)!==JSON.stringify(p.resolution)||p.error!==null){p.resolution=next;p.error=null;changed=true;}}
   catch(error){if(p.resolution!==null||p.error===null)changed=true;p.resolution=null;p.error="unresolvable";this.#report(error);}
  }if(changed)this.#notify();}
@@ -49,17 +59,22 @@ export class SharedPresence<P extends SharedSelectionPolicy="original"> {
   const next={...identity,palette},old=this.#peers.get(identity.writer);
   if(old?.identity.session===identity.session){if(JSON.stringify(old.identity)===JSON.stringify(next))return false;old.identity=next;this.#notify();return true;}
   if(!old&&this.#peers.size>=this.#maxPeers)throw new SharedEditorError("presence_full","Too many authenticated presence peers");
-  if(old)this.#clear(old);this.#peers.set(identity.writer,{identity:next,sequence:null,frame:null,bytes:0,resolution:null,error:null,expires:null});this.#notify();return true;
+  if(old)this.#clear(old);this.#peers.set(identity.writer,{identity:next,sequence:null,frame:null,bytes:0,resolution:null,error:null,expires:null,board:null,whiteboard:null});this.#notify();return true;
  }
- /** Authenticated host envelope supplies writer/session/sequence; Rust validates opaque anchors. */
- receive(writer:string,session:string,sequence:string,frame:string):boolean{
+ /** Authenticated host envelope supplies writer/session/sequence; Rust validates opaque anchors.
+  * `whiteboard` is the optional board object-selection sidecar sent beside the frame (absent from older peers). */
+ receive(writer:string,session:string,sequence:string,frame:string,whiteboard:string|null=null):boolean{
   this.#live(true);const peer=this.#peers.get(writer);if(!peer||peer.identity.session!==session)throw new SharedEditorError("presence_session","Presence belongs to an unannounced or replaced peer session");
   const seq=decimal(sequence);if(typeof frame!=="string"||frame.length>MAX_FRAME)throw new SharedEditorError("presence_frame_limit","Presence frame exceeds its byte budget");
-  const bytes=new TextEncoder().encode(frame).byteLength;if(bytes>MAX_FRAME)throw new SharedEditorError("presence_frame_limit","Presence frame exceeds its byte budget");
+  const frameBytes=new TextEncoder().encode(frame).byteLength;if(frameBytes>MAX_FRAME)throw new SharedEditorError("presence_frame_limit","Presence frame exceeds its byte budget");
   if(peer.sequence!==null&&seq<=peer.sequence)return false;
-  if(this.#bytes-peer.bytes+bytes>this.#maxBytes)throw new SharedEditorError("presence_full","Latest presence frames exceed their aggregate budget");
+  const board=typeof whiteboard==="string"&&whiteboard.length<=MAX_WHITEBOARD&&new TextEncoder().encode(whiteboard).byteLength<=MAX_WHITEBOARD?whiteboard:null;
+  if(whiteboard!==null&&board===null)this.#report(new SharedEditorError("presence_frame_limit","Whiteboard presence exceeds its byte budget"));
   const resolution=this.#core.resolvePresence(frame);if(resolution.writer!==writer)throw new SharedEditorError("presence_identity","Presence origin does not match the authenticated peer");
-  const expires=this.#time()+this.#ttl;this.#bytes+=bytes-peer.bytes;Object.assign(peer,{sequence:seq,frame,bytes,resolution,error:null,expires});this.#notify();return true;
+  const held=this.#board(writer,board),kept=held===null?null:board;
+  const bytes=frameBytes+(kept===null?0:new TextEncoder().encode(kept).byteLength);
+  if(this.#bytes-peer.bytes+bytes>this.#maxBytes)throw new SharedEditorError("presence_full","Latest presence frames exceed their aggregate budget");
+  const expires=this.#time()+this.#ttl;this.#bytes+=bytes-peer.bytes;Object.assign(peer,{sequence:seq,frame,bytes,resolution,error:null,expires,board:kept,whiteboard:held});this.#notify();return true;
  }
  /** Connection loss/removal is scoped to the current session; old disconnects cannot remove its successor. */
  remove(writer:string,session:string):boolean{this.#live(true);const p=this.#peers.get(writer);if(!p||p.identity.session!==session)return false;this.#clear(p);this.#peers.delete(writer);this.#notify();return true;}
@@ -67,6 +82,7 @@ export class SharedPresence<P extends SharedSelectionPolicy="original"> {
  sweep():boolean{this.#live(true);const now=this.#time();let changed=false;for(const p of this.#peers.values())if(p.expires!==null&&p.expires<=now){this.#clear(p);changed=true;}if(changed)this.#notify();return changed;}
  view():readonly SharedPeerView<P>[]{this.#live();const now=this.#time();return [...this.#peers.values()].sort((a,b)=>BigInt(a.identity.writer)<BigInt(b.identity.writer)?-1:1).map(p=>({
   ...p.identity,sequence:p.sequence?.toString()??null,resolution:p.expires!==null&&p.expires>now?structuredClone(p.resolution):null,error:p.error,expiresAt:p.expires,
+  whiteboard:p.expires!==null&&p.expires>now&&p.whiteboard?.kind==="resolved"?{block:p.whiteboard.block,objects:[...p.whiteboard.objects]}:null,
  }));}
  pendingBytes():number{this.#live();return this.#bytes;}
  subscribe(listener:()=>void):()=>void{this.#live();this.#listeners.add(listener);return()=>this.#listeners.delete(listener);}

@@ -1,12 +1,12 @@
-//! The local heading-field projection for semantic HTML and Markdown fallback blocks.
+//! The local cross-reference projection for semantic HTML and Markdown fallback blocks.
 use super::{
     Budget,
-    model::{Literal, Node, Run},
-    notes::{NOTES, RichNotes},
+    model::{Element, Literal, Node, Run},
+    notes::{NOTES, RichNotes, note_anchor},
     policy::{BOOKMARK_ID_PREFIX, LINK_FORMAT, is_bookmark_name},
 };
 use crate::rich_content::{
-    BlockId,
+    RICH_BOOKMARK_ANCHOR_FORMAT, RICH_BOOKMARK_ANCHOR_NAME_PROPERTY, RichCrossReferenceTarget,
     cross_references::{CACHED, DISPLAY, FORMAT, TARGET, heading_label, valid_cached_label},
 };
 use serde_json::Value;
@@ -14,18 +14,24 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone)]
 pub(super) struct Reference {
-    pub(super) block: String,
+    /// The stored `kind:identity` target.
+    pub(super) target: String,
+    /// The heading block a heading field names.
+    heading: Option<String>,
     pub(super) display: u8,
     cached: String,
 }
 
 fn reference(format: &Literal) -> Option<Reference> {
-    let block = format.property(TARGET)?.as_str()?.strip_prefix("heading:")?;
-    let block = BlockId::try_new(block).ok()?.as_str().to_owned();
+    let target = RichCrossReferenceTarget::parse(format.property(TARGET)?.as_str()?)?;
     let display = format.property(DISPLAY)?.as_u64().and_then(|value| u8::try_from(value).ok())?;
     let cached = format.property(CACHED)?.as_str()?;
-    ((display == 1 || display == 2) && valid_cached_label(cached)).then(|| Reference {
-        block,
+    ((1..=4).contains(&display) && valid_cached_label(cached)).then(|| Reference {
+        heading: match &target {
+            RichCrossReferenceTarget::Heading(block) => Some(block.as_str().to_owned()),
+            _ => None,
+        },
+        target: target.stored(),
         display,
         cached: cached.to_owned(),
     })
@@ -45,15 +51,97 @@ pub(super) struct Heading {
     text: String,
 }
 
-/// Count native heading ordinals across all stored flow. A heading and the fields that want it
-/// contribute links only when their main flow or note body actually appears in this HTML export.
-pub(super) fn headings(
+/// The linkable targets of one export.
+pub(super) struct Targets {
+    pub(super) headings: BTreeMap<String, Heading>,
+    /// The fragment of every linkable stored target.
+    links: BTreeMap<String, String>,
+    captions: BTreeSet<String>,
+    /// Block bookmarks a field links; Markdown keeps their block's id as HTML.
+    bookmarked: BTreeSet<String>,
+}
+
+impl Targets {
+    /// The `id` (and HTML marker) of a captioned table or image a field links.
+    pub(super) fn caption_anchor(
+        &self,
+        node: &Element,
+        markdown: bool,
+    ) -> Option<(String, String)> {
+        let block = node.property("block-id")?.as_str()?;
+        self.captions.contains(block).then(|| {
+            let marker = if markdown { String::new() } else { block.to_owned() };
+            (format!("xref-{block}"), marker)
+        })
+    }
+    /// Markdown: a block whose fragment a field links must be written as HTML.
+    pub(super) fn forces_html(&self, node: &Element) -> bool {
+        anchored_block(node).is_some_and(|name| self.bookmarked.contains(name))
+            || node.property("block-id").and_then(Value::as_str).is_some_and(|block| {
+                if node.is("breditor/heading") {
+                    self.headings.contains_key(block)
+                } else {
+                    self.captions.contains(block) && has_caption(node)
+                }
+            })
+    }
+    pub(super) fn link(&self, field: &Reference) -> Option<&str> {
+        self.links.get(&field.target).map(String::as_str)
+    }
+    /// The refreshed heading of a heading text or number field.
+    pub(super) fn heading(&self, field: &Reference) -> Option<&Heading> {
+        field
+            .heading
+            .as_ref()
+            .filter(|_| field.display <= 2)
+            .and_then(|block| self.headings.get(block))
+    }
+}
+
+/// Whether a table or image holds the caption a `caption:` target names.
+fn has_caption(node: &Element) -> bool {
+    if node.is("breditor/table") {
+        let elements: Vec<_> = node.children.iter().filter_map(Node::as_element).collect();
+        elements.len() > 1 && elements.last().is_some_and(|last| last.is("breditor/paragraph"))
+    } else {
+        node.is("breditor/image")
+            && node
+                .children
+                .first()
+                .and_then(Node::as_element)
+                .is_some_and(|first| first.is("breditor/paragraph"))
+    }
+}
+
+/// The bookmark name of a paragraph, heading or code block, whose HTML carries its `bm-` id.
+fn anchored_block(node: &Element) -> Option<&str> {
+    let name = node.property("bookmark");
+    (["breditor/paragraph", "breditor/heading", "breditor/code-block"]
+        .iter()
+        .any(|kind| node.is(kind))
+        && is_bookmark_name(name))
+    .then(|| name.and_then(Value::as_str))
+    .flatten()
+}
+
+fn anchor_name(run: &Run) -> Option<&str> {
+    let name =
+        run.literal(RICH_BOOKMARK_ANCHOR_FORMAT)?.property(RICH_BOOKMARK_ANCHOR_NAME_PROPERTY)?;
+    is_bookmark_name(Some(name)).then(|| name.as_str()).flatten()
+}
+
+/// Count native heading ordinals across all stored flow. A target and the fields that want it
+/// contribute links only when their main flow or note body actually appears in this HTML export:
+/// a bookmark's `bm-` id (with `bookmarks`), an emitted note section item, or an emitted
+/// captioned table or image (TypeScript `exportTargets`).
+#[allow(clippy::too_many_lines)] // One walk, kept in TypeScript's order.
+pub(super) fn targets(
     nodes: &[Node],
     note_inventory: Option<&RichNotes>,
     bookmarks: bool,
     contents: bool,
     markdown: bool,
-) -> BTreeMap<String, Heading> {
+) -> Targets {
     let emitted_notes: BTreeSet<&str> = note_inventory
         .into_iter()
         .flat_map(|inventory| {
@@ -65,6 +153,9 @@ pub(super) fn headings(
     let mut ordinal = 0;
     let mut headings = Vec::new();
     let mut wanted = BTreeSet::new();
+    let mut names = BTreeSet::new();
+    let mut blocks = BTreeSet::new();
+    let mut caption_blocks = Vec::new();
     while let Some((node, emitted)) = stack.pop() {
         match node {
             Node::Element(element) if element.is(NOTES) => {
@@ -85,11 +176,26 @@ pub(super) fn headings(
                         headings.push((ordinal, element, emitted));
                     }
                 }
+                if emitted {
+                    if bookmarks && let Some(name) = anchored_block(element) {
+                        names.insert(name.to_owned());
+                        blocks.insert(name);
+                    }
+                    if let Some(block) = element.property("block-id").and_then(Value::as_str)
+                        && crate::rich_content::BlockId::try_new(block).is_ok()
+                        && has_caption(element)
+                    {
+                        caption_blocks.push(block);
+                    }
+                }
                 stack.extend(element.children.iter().rev().map(|child| (child, emitted)));
             }
-            Node::Text(_) if emitted => {
+            Node::Text(run) if emitted => {
                 if let Some(reference) = literal(node).and_then(reference) {
-                    wanted.insert(reference.block);
+                    wanted.insert(reference.target);
+                }
+                if bookmarks && let Some(name) = anchor_name(run) {
+                    names.insert(name.to_owned());
                 }
             }
             Node::Text(_) => {}
@@ -102,18 +208,22 @@ pub(super) fn headings(
     if markdown {
         for (_, node, _) in &headings {
             if let Some(block) = node.property("block-id").and_then(Value::as_str)
-                && wanted.contains(block)
+                && crate::rich_content::BlockId::try_new(block).is_ok()
                 && !seen.insert(block)
             {
                 ambiguous.insert(block);
             }
         }
     }
-    headings
+    let mut links = BTreeMap::new();
+    let headings: BTreeMap<String, Heading> = headings
         .into_iter()
         .filter_map(|(ordinal, node, emitted)| {
             let block = node.property("block-id")?.as_str()?;
-            if !emitted || !wanted.contains(block) || ambiguous.contains(block) {
+            if !emitted
+                || !wanted.contains(&format!("heading:{block}"))
+                || ambiguous.contains(block)
+            {
                 return None;
             }
             let bookmark = node
@@ -130,9 +240,39 @@ pub(super) fn headings(
                 .filter_map(Node::as_run)
                 .filter(|run| !run.has(FORMAT))
                 .flat_map(|run| run.text.chars());
+            links.insert(format!("heading:{block}"), anchor.clone());
             Some((block.to_owned(), Heading { anchor, ordinal, text: heading_label(characters) }))
         })
-        .collect()
+        .collect();
+    for name in &names {
+        let key = format!("bookmark:{name}");
+        if wanted.contains(&key) {
+            links.insert(key, format!("{BOOKMARK_ID_PREFIX}{name}"));
+        }
+    }
+    let bookmarked = blocks
+        .into_iter()
+        .filter(|name| wanted.contains(&format!("bookmark:{name}")))
+        .map(str::to_owned)
+        .collect();
+    for key in &wanted {
+        if let Some(RichCrossReferenceTarget::Note(id)) = RichCrossReferenceTarget::parse(key)
+            && let Some(notes) = note_inventory
+            && let Some((kind, n)) = notes.number(&id)
+            && (kind == 2 || !notes.skip_footnotes)
+        {
+            links.insert(key.clone(), note_anchor(kind, n));
+        }
+    }
+    let mut captions = BTreeSet::new();
+    for block in caption_blocks {
+        let key = format!("caption:{block}");
+        if wanted.contains(&key) {
+            captions.insert(block.to_owned());
+            links.insert(key, format!("xref-{block}"));
+        }
+    }
+    Targets { headings, links, captions, bookmarked }
 }
 
 pub(super) enum Unit {

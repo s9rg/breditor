@@ -20,6 +20,63 @@ its durable formats and Wasm transport.
   `prepareRichRasterRendition` keep the original, and the HTTP upload adapter
   records no service renditions for a GIF. The shipped `imageUrlRefusedType`
   strings name GIF.
+- V6 `targets-v1` cross-references now round-trip through interchange. HTML
+  writes `data-xref`/`data-xref-display` links for bookmark, note and caption
+  targets and for page and above/below displays, and a linked captioned table or
+  image carries `id="xref-<block-id>" data-breditor-xref-caption`; the Rust and
+  TypeScript exporters stay byte-identical. DOCX writes `REF`, `PAGEREF \h` and
+  `NOTEREF \h` (with `\p` for above/below) whose cached result is the stored
+  value. ODT writes `text:bookmark-ref` and `text:note-ref` with the matching
+  `text:reference-format`. HTML and DOCX import bind these fields back when the
+  owner reports the new `supportsCrossReferenceTargets()`. Markdown stays a
+  fragment link with `markdown-feature`. `removed-content` is now reported only
+  where no field or link can be written: an absent target, a note's body text or
+  a caption's number in DOCX and ODT, or a GFM footnote in Markdown. Toolbar
+  target choices name catalog templates (`crossReferenceTargetHeading` and
+  related keys, shown through the new `RichToolbarChoice.text`), so the shipped
+  de, fr, es, uk and ar catalogs translate the kind names. This is an additive
+  minor API change.
+- V6 cross-references can target bookmarks, notes and captions and show page and
+  above/below displays. Opt in with `crossReferences: "targets-v1"`, either
+  locally through `crossReferenceProfileBootstrapJsonV6` or in shared editors
+  through `crossReferenceSharedProfileConfigurationV6`. This profile has its own
+  schema fingerprint and reports `crossReferenceVersion` 2. Commands accept
+  `{selection, target, display}`, with displays `page` and `relative`; the
+  shared commands take display codes 1–4. A page reference keeps its cached
+  value (`?` when inserted), because Breditor does not measure pages. Renaming a
+  bookmark retargets its references in the same group, and the stock toolbars
+  add a `cross-reference-target` form with translations in every shipped
+  locale. `headings-v1` is unchanged. This is an
+  additive minor API change: `RichCrossReferenceIssue` gains `target`, and its
+  `display` union widens.
+- DOCX and ODT export write heading number references as editable fields.
+  Word gets `REF <bookmark> \n \h` and ODT gets a `text:bookmark-ref` with
+  `text:reference-format="number"`. The cached result is the native heading
+  ordinal, so the linked number and its `removed-content` notice are gone. DOCX
+  import restores a `REF \n` field over a unique retained heading as a number
+  reference when its result is a positive decimal.
+- Shared V6 editors support heading cross-references. Open a shared editor
+  with `richLanguage: 6` and `configuration:
+  headingCrossReferenceSharedProfileConfigurationV6` (shared configuration format 6
+  with `crossReferences: "headings-v1"`). The profile keeps model 16 and
+  journal 17 under the local opt-in profile's schema fingerprint, and stock V6
+  rooms and journals refuse it. The stock toolbar inserts, retargets and
+  refreshes fields through `insert_cross_reference`, `set_cross_reference` and
+  `update_cross_references`. Each command is one writer-local Undo step, and
+  the update rewrites only stale units. Shared sessions add
+  `supportsCrossReferences()` and `crossReferenceIssues()`. This is an
+  additive minor API change.
+- Shared V6 whiteboards show peer object-selection presence. Other writers see
+  a colored outline, in the holder's presence color, on the objects a writer
+  holds, and the accessible presence roster names the board. Holding never
+  locks an object. The selection travels as an optional
+  `breditor/shared-whiteboard-presence` sidecar of at most 256 object ids
+  beside the unchanged presence frame, and Rust drops unknown, deleted and
+  out-of-bounds ids. Older peers and relays ignore or refuse only the new
+  field, and caret presence keeps working. This is an additive minor API
+  change (`SharedRichEditor.setWhiteboardSelection`,
+  `whiteboardPresenceFrame`, `resolveWhiteboardPresence`, an optional fifth
+  `SharedPresence.receive` argument and `SharedPeerView.whiteboard`).
 
 - The editor root exports image pickers for host-provisioned CKBox, CKFinder 3
   and Uploadcare. An optional `imageUrl.picker` adds Choose image to the local

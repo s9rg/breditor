@@ -13,6 +13,7 @@ mod collapse_document_selection;
 mod command_group;
 mod commit_content;
 mod cross_references;
+pub use cross_references::{RichCrossReferenceRefresh, stale_cross_references};
 mod custom_block;
 mod delete_atom;
 mod delete_typing_range;

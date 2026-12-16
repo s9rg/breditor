@@ -342,6 +342,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - createStructuralRichToolbarV2
 - createUploadcareAssetUploader
 - createUploadcareImagePicker
+- crossReferenceProfileBootstrapJsonV6
 - defaultAssetLimits
 - emojiShortcodeRuleId (= richEmojiShortcodeRuleId)
 - emojiSkinTones (= richEmojiSkinTones)
@@ -762,6 +763,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - RoomAssetApprovalSelection
 - SHARED_ASSET_BYTES_BACKUP_MIME
 - SHARED_PARTICIPANT_BACKUP_MIME
+- SHARED_WHITEBOARD_PRESENCE_OBJECTS
 - SegmentedRetainedRecords
 - SelectedServerMetadataCatalog
 - SelectedServerMetadataPacketRead
@@ -1450,6 +1452,8 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - SharedVersionsRustCapability
 - SharedView
 - SharedWatchdogRelayOptions
+- SharedWhiteboardPresenceResolution
+- SharedWhiteboardSelection
 - SharedWriterClock
 - SharedWriterGroups
 - SharedWriterGroupsV2
@@ -1536,6 +1540,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - createStandardSharedToolbarV1
 - createStructuralSharedProfileV2
 - createStructuralSharedToolbarV2
+- crossReferenceSharedProfileConfigurationV6
 - decodeSharedPairedSessionBackup
 - decodeSharedSessionBackup
 - defaultSharedToolbar
@@ -1556,6 +1561,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - focusedBlockAttribute (= richFocusedBlockAttribute)
 - footnoteSharedProfileConfigurationV4
 - hashSharedArchive
+- headingCrossReferenceSharedProfileConfigurationV6
 - imageNode
 - initializeSharedReadOnly
 - initializeSharedRuntime
@@ -3678,6 +3684,7 @@ type LocalDocumentInitial = Extract<LocalInitial, {
 ```ts
 interface LocalEditor {
     supportsCrossReferences(): boolean;
+    supportsCrossReferenceTargets(): boolean;
     crossReferenceIssues(): readonly import("@breditor/experimental-rich-content").RichCrossReferenceIssue[];
     supportsRetainedAssetReferences(): boolean;
     retainedAssetReferences(revision?: string): import("@breditor/experimental-rich-content").RichRetainedAssetReferencesRead;
@@ -6239,6 +6246,12 @@ type RichCommand = {
         }>;
         heading: string;
         display: "text" | "ordinal";
+    } | {
+        selection: Extract<RichSelection, {
+            kind: "text";
+        }>;
+        target: string;
+        display: "text" | "ordinal" | "page" | "relative";
     };
 } | {
     kind: "updateCrossReferences";
@@ -7043,6 +7056,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsNotes?(): boolean;
     supportsTemplates?(): boolean;
     supportsCrossReferences?(): boolean;
+    crossReferenceVersion?(): 0 | 1 | 2;
     supportsWhiteboards?(): boolean;
     supportsEmbeds?(): boolean;
     supportsInlineMath?(): boolean;
@@ -7119,7 +7133,7 @@ interface RichCoreProfile {
 ### RichCrossReferenceDisplay
 
 ```ts
-type RichCrossReferenceDisplay = "text" | "ordinal";
+type RichCrossReferenceDisplay = "text" | "ordinal" | "page" | "relative";
 ```
 
 ### RichCrossReferenceIssue
@@ -7128,6 +7142,7 @@ type RichCrossReferenceDisplay = "text" | "ordinal";
 interface RichCrossReferenceIssue {
     readonly kind: "missing" | "stale";
     readonly block: string;
+    readonly target: string;
     readonly heading: string;
     readonly display: RichCrossReferenceDisplay;
     readonly cached: string;
@@ -9505,6 +9520,12 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly noteSelected: string;
     readonly noteUnreferenced: string;
     readonly notesUnreferencedCount: string;
+    readonly crossReferenceTargetHeading: string;
+    readonly crossReferenceTargetBookmark: string;
+    readonly crossReferenceTargetBookmarkUnnumbered: string;
+    readonly crossReferenceTargetNote: string;
+    readonly crossReferenceTargetNoteUnnumbered: string;
+    readonly crossReferenceTargetCaption: string;
     readonly documentTitleRole: string;
     readonly pagedViewLabel: string;
     readonly pagedZoomOut: string;
@@ -9840,6 +9861,12 @@ const SHARED_ASSET_BYTES_BACKUP_MIME = "application/vnd.breditor.selected-asset-
 
 ```ts
 const SHARED_PARTICIPANT_BACKUP_MIME = "application/vnd.breditor.shared-participant-backup";
+```
+
+### SHARED_WHITEBOARD_PRESENCE_OBJECTS
+
+```ts
+const SHARED_WHITEBOARD_PRESENCE_OBJECTS = 256;
 ```
 
 ### SegmentedRetainedRecords
@@ -10998,7 +11025,17 @@ type SharedCommand = Op<"paste_flow_at_text", {
     name: string;
     label: string;
     default: string | null;
-}> | Op<"set_merge_field", {
+}> | Op<"insert_cross_reference", {
+    anchor: RichPoint;
+    focus: RichPoint;
+    target: string;
+    display: 1 | 2 | 3 | 4;
+}> | Op<"set_cross_reference", {
+    anchor: RichPoint;
+    focus: RichPoint;
+    target: string;
+    display: 1 | 2 | 3 | 4;
+}> | Op<"update_cross_references", Record<string, never>> | Op<"set_merge_field", {
     anchor: RichPoint;
     focus: RichPoint;
     name: string;
@@ -11491,6 +11528,9 @@ interface SharedDocumentEditorSession extends SharedDocumentEditorRecovery {
     collapseDocumentSelection(...args: Parameters<SharedDomEditor<"document-v1">["collapseDocumentSelection"]>): void;
     focus(): void;
     refreshAssets(): void;
+    supportsCrossReferences(): boolean;
+    supportsCrossReferenceTargets(): boolean;
+    crossReferenceIssues(): readonly import("@breditor/experimental-rich-content").RichCrossReferenceIssue[];
     setReadOnly(value: boolean, revision?: string): boolean;
     setRestrictedEditing(...args: Parameters<SharedDomEditor<"document-v1">["setRestrictedEditing"]>): boolean;
     closeTypingGroup(revision?: string): boolean;
@@ -11908,6 +11948,9 @@ class SharedDomEditor<P extends SharedSelectionPolicy = "original"> {
     };
     toolbarLayoutState(): RichToolbarLayoutState | null;
     setPlaceholderLabel(label: string | null): void;
+    supportsCrossReferences(): boolean;
+    supportsCrossReferenceTargets(): boolean;
+    crossReferenceIssues(): readonly import("@breditor/experimental-rich-content").RichCrossReferenceIssue[];
     supportsRetainedAssetReferences(): boolean;
     retainedAssetReferences(revision?: string): import("@breditor/experimental-rich-content").RichRetainedAssetReferencesRead;
     checkRetainedAssetReferences(read: import("@breditor/experimental-rich-content").RichRetainedAssetReferencesRead, revision?: string): void;
@@ -12101,6 +12144,9 @@ interface SharedEditorSession extends SharedEditorRecovery {
     select(...args: Parameters<SharedDomEditor["select"]>): void;
     focus(): void;
     refreshAssets(): void;
+    supportsCrossReferences(): boolean;
+    supportsCrossReferenceTargets(): boolean;
+    crossReferenceIssues(): readonly import("@breditor/experimental-rich-content").RichCrossReferenceIssue[];
     setReadOnly(value: boolean, revision?: string): boolean;
     setRestrictedEditing(...args: Parameters<SharedDomEditor["setRestrictedEditing"]>): boolean;
     closeTypingGroup(revision?: string): boolean;
@@ -14070,6 +14116,7 @@ interface SharedPeerView<P extends SharedSelectionPolicy = "original"> {
     resolution: SharedPresenceResolution<P> | null;
     error: string | null;
     expiresAt: number | null;
+    whiteboard?: SharedWhiteboardSelection | null;
 }
 ```
 
@@ -14715,7 +14762,7 @@ class SharedPresence<P extends SharedSelectionPolicy = "original"> {
     selectionPolicy(): P;
     isFor(core: SharedRichEditor<P>): boolean;
     announce(identity: SharedPeerIdentity): boolean;
-    receive(writer: string, session: string, sequence: string, frame: string): boolean;
+    receive(writer: string, session: string, sequence: string, frame: string, whiteboard?: string | null): boolean;
     remove(writer: string, session: string): boolean;
     sweep(): boolean;
     view(): readonly SharedPeerView<P>[];
@@ -14903,6 +14950,7 @@ type SharedProfileConfigurationV5 = Omit<SharedProfileConfiguration, "formatVers
 ```ts
 type SharedProfileConfigurationV6 = Omit<SharedProfileConfiguration, "formatVersion"> & {
     formatVersion: 6;
+    crossReferences?: "headings-v1" | "targets-v1";
 };
 ```
 
@@ -16440,6 +16488,19 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     insertNote(block: string, offset: number, length: number, kind: 1 | 2, id: string, note: string, body: readonly unknown[], revision?: string): boolean;
     removeNote(id: string, revision?: string): boolean;
     convertNote(id: string, kind: 1 | 2, revision?: string): boolean;
+    supportsCrossReferences(): boolean;
+    crossReferenceVersion(): 0 | 1 | 2;
+    insertCrossReference(selection: Extract<RichSelection, {
+        kind: "text";
+    }>, heading: string | {
+        readonly target: string;
+    }, display: SharedCrossReferenceDisplay, revision?: string): boolean;
+    setCrossReference(selection: Extract<RichSelection, {
+        kind: "text";
+    }>, heading: string | {
+        readonly target: string;
+    }, display: SharedCrossReferenceDisplay, revision?: string): boolean;
+    updateCrossReferences(revision?: string): boolean;
     supportsTemplates(): boolean;
     insertMergeField(selection: Extract<RichSelection, {
         kind: "text";
@@ -16559,6 +16620,12 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsPresence(): boolean;
     presenceFrame(): string;
     resolvePresence(frame: string): SharedPresenceResolution<P>;
+    supportsWhiteboardPresence(): boolean;
+    whiteboardSelection(): SharedWhiteboardSelection | null;
+    setWhiteboardSelection(block: string | null, objects?: readonly string[]): boolean;
+    subscribeWhiteboardSelection(listener: () => void): () => void;
+    whiteboardPresenceFrame(): string | null;
+    resolveWhiteboardPresence(frame: string): SharedWhiteboardPresenceResolution;
     supportsWriterTransport(): boolean;
     authoredGroupAssetIds(from: string, through: string): readonly string[];
     supportsWriterTransportV2(): boolean;
@@ -17613,6 +17680,9 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     general_typing_checkpoint?(): string;
     presence_frame?(observation: unknown): string;
     resolve_presence?(frame: string): string;
+    whiteboard_presence_version?(): string;
+    whiteboard_presence_frame?(observation: unknown, block: string, objects: string): string;
+    resolve_whiteboard_presence?(frame: string): string;
     writer_groups?(observation: unknown, after: string): string;
     writer_clock?(writer: string): string;
     authored_group_asset_ids?(observation: unknown, from: string, through: string): string;
@@ -17701,6 +17771,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     general_html_version?(): string;
     note_version?(): string;
     template_version?(): string;
+    cross_reference_version?(): string;
     embed_version?(): string;
     custom_block_version?(): string;
     set_custom_block_registry?(registryJson: string | undefined): string;
@@ -19893,6 +19964,29 @@ type SharedWatchdogRelayOptions<O> = Omit<O, "persistLocal"> & {
 };
 ```
 
+### SharedWhiteboardPresenceResolution
+
+```ts
+type SharedWhiteboardPresenceResolution = {
+    kind: "resolved";
+    writer: string;
+    block: string;
+    objects: readonly string[];
+} | {
+    kind: "cleared";
+    writer: string;
+};
+```
+
+### SharedWhiteboardSelection
+
+```ts
+interface SharedWhiteboardSelection {
+    readonly block: string;
+    readonly objects: readonly string[];
+}
+```
+
 ### SharedWriterClock
 
 ```ts
@@ -20821,6 +20915,18 @@ function createUploadcareAssetUploader(uploadOnce: UploadcareAssetUploadOnce): A
 function createUploadcareImagePicker({ context, open, close }: UploadcareImagePickerOptions): RichImageUrlPicker;
 ```
 
+### crossReferenceProfileBootstrapJsonV6
+
+```ts
+const crossReferenceProfileBootstrapJsonV6: string;
+```
+
+### crossReferenceSharedProfileConfigurationV6
+
+```ts
+const crossReferenceSharedProfileConfigurationV6: SharedProfileConfigurationV6;
+```
+
 ### decodeSharedPairedSessionBackup
 
 ```ts
@@ -20996,6 +21102,12 @@ function hashSharedArchive(input: Blob, options: SharedArchiveIntegrityOptions):
 
 ```ts
 const headingCrossReferenceProfileBootstrapJsonV6: string;
+```
+
+### headingCrossReferenceSharedProfileConfigurationV6
+
+```ts
+const headingCrossReferenceSharedProfileConfigurationV6: SharedProfileConfigurationV6;
 ```
 
 ### imageNode
@@ -26392,6 +26504,7 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     supportsTriggerComposite(): boolean;
     crossReferenceIssues(): readonly RichCrossReferenceIssue[];
     supportsCrossReferences(): boolean;
+    supportsCrossReferenceTargets(): boolean;
     supportsMentionKinds(): boolean;
     supportsInlineBookmarks(): boolean;
     supportsTablePresentation(): boolean;
@@ -27149,7 +27262,7 @@ interface RichProfileDescriptor {
     pageBreakVersion?: 1;
     bookmarkVersion?: 1;
     linkPolicyVersion?: 2;
-    crossReferenceVersion?: 1;
+    crossReferenceVersion?: 1 | 2;
 }
 ```
 
@@ -27470,6 +27583,19 @@ type RichTextSelection = Extract<RichSelection, {
 }>;
 ```
 
+### RichToolbarChoice
+
+```ts
+interface RichToolbarChoice {
+    readonly value: string;
+    readonly label: string;
+    readonly text?: Readonly<{
+        key: RichUiStringKey;
+        values?: Readonly<Record<string, string | number>>;
+    }>;
+}
+```
+
 ### RichToolbarField
 
 ```ts
@@ -27544,10 +27670,7 @@ interface RichToolbarReading {
     readonly kind: "unavailable" | "unset" | "uniform" | "mixed";
     readonly values?: Readonly<Record<string, string>>;
     readonly pressed?: boolean | "mixed";
-    readonly options?: Readonly<Record<string, readonly {
-        readonly value: string;
-        readonly label: string;
-    }[]>>;
+    readonly options?: Readonly<Record<string, readonly RichToolbarChoice[]>>;
 }
 ```
 
@@ -27928,6 +28051,12 @@ interface SharedCrashRecoveryBase {
     readonly onCrash?: (diagnostic: SharedCrashDiagnostic) => void;
     readonly onFailed?: (diagnostic: SharedCrashFailedDiagnostic) => void;
 }
+```
+
+### SharedCrossReferenceDisplay
+
+```ts
+type SharedCrossReferenceDisplay = "text" | "ordinal" | "page" | "relative";
 ```
 
 ### SharedDocumentVersionsCursor

@@ -1615,10 +1615,13 @@ from a saved field. Markdown import handles the output as ordinary markup.
 
 DOCX export writes a Word text `REF` field with the current heading label and
 a bookmark around the heading. It supports references across the body and
-emitted notes. Ordinals export as linked numbers with a `removed-content`
-notice for the saved field. A missing or omitted target keeps its cached
-label. An opted-in DOCX import restores a text field when its bookmark is
-unique, covers a whole heading and survives conversion. Word's other REF
+emitted notes. A number reference exports as an editable `REF <bookmark> \n \h`
+field whose cached result is the native heading ordinal. Word recomputes that
+field from paragraph numbering when it updates fields, so it shows Breditor's
+number until then. A missing or omitted target keeps its cached label. An
+opted-in DOCX import restores a text field or a `\n` number field when its
+bookmark is unique, covers a whole heading and survives conversion. A number
+result must be a positive decimal without leading zeros. Word's other REF
 switches keep their cached results with a `field` notice.
 
 After building `@breditor/interchange`, run
@@ -1628,9 +1631,12 @@ profile, refreshes its field, and verifies it after reopening and re-import.
 
 ODT export writes a text `text:bookmark-ref` field and a paired bookmark around
 the target heading, including targets in emitted notes. The field cache shows
-the current heading text. Ordinals use their current numbers with a
-`removed-content` notice for the saved field. A point bookmark keeps the link
-when an emitted heading's contents prevent a text field. Absent or omitted
+the current heading text. A number reference is an editable
+`text:reference-format="number"` field whose cached text is the native heading
+ordinal. Writer recomputes it from outline numbering when it updates fields.
+When an emitted heading's contents prevent a field, the number keeps its value
+and a link to a point bookmark, with a `removed-content` notice. Breditor has
+no ODT importer, so ODT fields do not import back. Absent or omitted
 targets keep their cached labels. Pass `odt` to the Writer probe to verify that
 the field refreshes after a heading edit and survives reopening the saved ODT.
 For either format, `note` as the second argument uses a heading inside an
@@ -1639,8 +1645,142 @@ emitted footnote.
 
 Office number fields derive their values from paragraph numbering. Breditor
 ordinals use native heading order, which can include omitted note headings.
-Shared authoring, bookmark/note/caption targets, page and relative displays, and
-editable DOCX and ODT ordinal fields remain open.
+
+#### Shared heading references
+
+Shared configuration format 6 accepts the same opt-in,
+`crossReferences: "headings-v1"`, and `@breditor/editor` exports it as
+`headingCrossReferenceSharedProfileConfigurationV6`. The profile keeps causal model 16
+and journal 17. Its schema fingerprint is the local opt-in profile's, so a
+stock V6 room, frame or journal never admits it, and the reverse. The profile
+and owner descriptors report `crossReferenceVersion: 1`, and the owner reports
+`cross_reference_version() === "1"`.
+
+- `insert_cross_reference {anchor, focus, target, display}` and
+  `set_cross_reference` (same record) take the stored target
+  (`heading:<block-id>`) and display code (1 text, 2 number). The local
+  session plans each one over the current projection, with the same laws,
+  refusals and inherited styles. The result is lowered to the
+  source-preserving range replacement that merge fields use.
+- `update_cross_references {}` reads the local refresh plan
+  (`stale_cross_references`) and rewrites only the stale units, later units
+  first, in one writer group. With nothing stale it authors no history step.
+  Missing targets keep their caches.
+- Each command is one writer-local Undo step and replays exactly from the
+  journal. Suggestion read sets treat all three as document-wide reads,
+  because they read their targets.
+- A concurrent edit that splits a unit projects that stretch as plain text,
+  as merge fields do. Two writers refreshing the same unit at once can leave
+  two whole adjacent units with the same live value. Both stay valid
+  references, and the projection never keeps a partial unit.
+- The stock shared toolbar runs the same Cross-reference and
+  Update cross-references forms as the local toolbar. Shift+Arrow selects a
+  whole unit, and the editor renders live values, stale marks and
+  "Reference missing" as the local editor does. Shared sessions add
+  `supportsCrossReferences()` and `crossReferenceIssues()`.
+
+#### Every target and display (`targets-v1`)
+
+Open a local editor with `profileBootstrapJson: crossReferenceProfileBootstrapJsonV6`,
+or a shared editor with `configuration: crossReferenceSharedProfileConfigurationV6`.
+Both set `crossReferences: "targets-v1"`. The grammar admits display codes 1–4 and
+has its own schema fingerprint, so stock V6, `headings-v1` and `targets-v1`
+documents, rooms and journals never admit one another. Descriptors report
+`crossReferenceVersion: 2`, and local and shared owners report
+`crossReferenceVersion() === 2`. `headings-v1` is unchanged: its validator still
+refuses any target other than `heading:`.
+
+Targets resolve over one reading order: a pre-order walk of every element,
+including the trailing notes container.
+
+| Target | Text | Number |
+| --- | --- | --- |
+| `heading:<block-id>` | The heading's own text (as before) | The heading ordinal |
+| `bookmark:<name>` | A block bookmark: the text of its block and descendants, one space between blocks. An inline anchor: the text of its first stretch | The ordinal of the bookmarked heading, or of the nearest heading before it; no number before the first heading |
+| `note:<note-id>` | The note body's text | The derived footnote or endnote number; no number when unreferenced |
+| `caption:<block-id>` | The caption paragraph's text, for a table's or image's block identity | The ordinal among captioned tables, or among captioned images |
+
+Labels follow the heading-label rules: up to 1024 UTF-8 bytes of plain text,
+excluding reference fields, with "Untitled bookmark", "Untitled note" or
+"Untitled caption" when empty.
+
+- **Page (3).** Breditor does not measure pages, so the live value is always the
+  cached value, and a page reference is never stale. A new page reference
+  stores `?`. This is a documented limitation; exporters keep the cached text.
+- **Above or below (4).** The value is "above" when the target's position is at
+  or before the reference's block in reading order, otherwise "below". A
+  block-level target uses its block's position. An inline anchor uses its
+  block's position. A note uses the block of its first reference, or the note
+  itself when unreferenced. A caption uses its table or image block.
+
+The commands are unchanged. Locally, `insertCrossReference` and
+`setCrossReference` take `{selection, target, display}`, where `target` is the
+stored `kind:identity` and `display` is `text`, `ordinal`, `page` or
+`relative`. The older `{selection, heading, display}` form still works. The
+shared commands take the same stored target and display codes 1–4. Inserting
+refuses an absent target, a display the target has no value for, and the
+narrower grammar's other targets and displays. Pasting a copy that carries a
+heading, table or image retargets that copy's heading and caption references
+in the same Undo step, as headings already were.
+
+With version 2, the stock local and shared toolbars show a
+**Cross-reference** form (`cross-reference-target`). Its Target field lists
+headings, bookmarks, notes and captions in reading order, and its Show field
+offers Text, Number, Page and Above or below. Each target choice keeps its
+English `label` ("Heading 2: Method") and names a catalog template
+(`crossReferenceTargetHeading`, `…Bookmark`, `…BookmarkUnnumbered`, `…Note`,
+`…NoteUnnumbered`, `…Caption`, with `{number}` and `{label}`). The toolbar shows
+the template text, so the shipped de, fr, es, uk and ar catalogs translate the
+kind names; a host catalog without the keys shows English. A reading option
+with `text` (`RichToolbarChoice`) is the general mechanism.
+`crossReferenceIssues()` adds the stored `target` to each issue.
+
+##### Interchange for every target
+
+A heading's text and number are refreshed on export, as before. Every other
+target, and the page and relative displays of any target, write the stored
+cached value. A target that the export does not write keeps its cached text and
+reports `removed-content`.
+
+| Format | Heading | Bookmark | Note | Caption |
+| --- | --- | --- | --- | --- |
+| HTML link | `#xref-…`, `#toc-…` or `#bm-…` | `#bm-<name>` (block or inline anchor, with bookmarks) | `#fn-note-N` / `#fn-endnote-N` | `#xref-<block-id>` on the `<table>`, `<figure>` or the alt-text `<p>` |
+| DOCX field | text `REF \h`, number `REF \n \h` | `REF <name>` with the same switches | number `NOTEREF \h`, relative `NOTEREF \p \h` | text `REF \h` |
+| ODT field | `text:bookmark-ref` | `text:bookmark-ref`, `text:ref-name` = the name | `text:note-ref`, format `text` = the citation | `text:bookmark-ref` |
+
+- **HTML.** Every field is `<a href="#…" data-xref="kind:identity"
+  data-xref-display="1–4">`. A captioned table or image a field links carries
+  `id="xref-<block-id>" data-breditor-xref-caption="<block-id>"`. The goldens
+  `v6-cross-reference-targets` (`v6-xref-targets` profile) keep the Rust and
+  TypeScript exporters byte-identical. Import binds a field when the owner
+  reports `supportsCrossReferenceTargets()` and its fragment still names the
+  target after conversion: a heading or caption by its marked block, a bookmark
+  by the imported bookmark of the same name, and a note by the section item its
+  fragment names (the imported note id). A `headings-v1` owner keeps importing
+  heading text and numbers only.
+- **Markdown** stays a `#` fragment link inside the HTML fallback, with a
+  `markdown-feature` notice. Bookmarked and captioned target blocks are written
+  as HTML so their ids exist. A footnote written as a GFM definition has no
+  stable fragment, so a reference to it keeps its cached text.
+- **DOCX.** Page displays are `PAGEREF <bookmark> \h` and relative displays add
+  `\p` (`REF … \p \h`, `NOTEREF … \p \h`). The cached result is the stored
+  value. Headings and captions get a private `_BreditorXref` bookmark around the
+  heading or caption paragraph; a note gets one around its Word reference mark;
+  a bookmark target names the written bookmark when Word can name it (letters,
+  digits and `_`, at most 40). A note's body text and a caption's number have no
+  Word field and keep their cached text (`removed-content`). Import binds `REF`,
+  `PAGEREF` and `NOTEREF` back with `supportsCrossReferenceTargets()`: a kept
+  visible bookmark is a bookmark target, a whole-paragraph range a heading or a
+  caption that conversion attaches to a table or image, and a range around one
+  note reference a note. Other fields keep their result text with `field`.
+- **ODT** (export only) uses `text:reference-format` `text`, `number`, `page` or
+  `direction`. A note uses `text:note-ref` to its written `text:note`; a note's
+  body text and a caption's number keep their cached text. Inline anchors have
+  no ODT bookmark, so they are not ODT targets.
+
+A caption's identity is still the table's or image's block identity, not a
+caption key. Moving a caption to another table therefore retargets its
+references, and a caption key remains a later decision.
 
 ### 21. Whiteboards
 
@@ -1670,11 +1810,35 @@ Implementation:
   writers in Chromium, Firefox and WebKit. The installed interchange check
   reopens a peer's journal, confirms DOCX and ODT captions, object lists
   and the host image hook, and verifies identical inline SVG in EPUB.
-- **21B remaining** — peer object-selection presence. The native causal
-  packets and relay requests use closed schemas, and older relays reject
-  unknown handshake capabilities. A new opt-in packet needs compatible
-  negotiation, the existing lease and aggregate presence limits, and a
-  rendering layer that works when the reader's board is read-only.
+- **21B presence** — peer object-selection presence. A writer's board
+  selection travels as a separate optional sidecar,
+  `breditor/shared-whiteboard-presence` version 1, beside its unchanged
+  presence frame. The sidecar carries the room binding, the writer, the board
+  block id and at most 256 object ids. A capture keeps the most recently
+  selected ids, and the packet is at most 16 KiB.
+  - **Validation.** Rust checks the binding and the writer, as for other
+    presence. Malformed, unknown, deleted and duplicate ids, and ids past the
+    256th, are dropped. The receiver resolves the sidecar again after each
+    content change. Objects that have not arrived yet appear later, and a
+    deleted object or board clears.
+  - **Wire.** Original and document presence frames keep their exact bytes,
+    so no presence version changes. `SharedPresence.receive` takes the
+    sidecar as an optional fifth argument. The relay carries it as an
+    optional `whiteboard` field of `presence` and `documentPresence`
+    requests and peer snapshots. It omits the field when absent, and older
+    clients ignore it. An older relay refuses the unknown request field, so
+    the client drops the sidecar for that connection and keeps its caret
+    presence.
+  - **Rendering.** `SharedPresenceOverlay` draws a 2px outline in the peer's
+    presence color around each held object. The outline sits in the
+    pointer-transparent, `aria-hidden` layer, so it never blocks editing.
+    Holding is not a lock: every writer's commands stay admitted. Outlines
+    clear when the writer deselects, leaves or expires, or when the objects
+    are deleted. As with text presence, they show on live and read-only
+    boards, but never in static rendering.
+  - **Accessibility.** `SharedPresenceRoster` lists a writer holding objects
+    as selecting in the board's title, for example
+    `Ada is selecting in Release board`.
 
 - **Stored form.** A new block, `breditor/whiteboard`, at root and in
   container flows (not in table cells, list items or other boards). Its
@@ -1790,8 +1954,9 @@ Implementation:
     `update_whiteboard_objects`, `delete_whiteboard_objects` and
     `set_whiteboard_object_text`. Owned fields are `property:breditor/<name>`
     of each object. The relay needs no change beyond its V6 rooms.
-  - Pending presence work will show a colored outline for other writers'
-    selections inside the board.
+  - Each writer's selection inside a board is presence: other writers see a
+    colored outline on the objects it holds, never a lock (21B presence
+    above).
 - **Rendering and editing.**
   - The board is an SVG built with `createElementNS`. Only a fixed set of
     elements and attributes is written; text goes in through

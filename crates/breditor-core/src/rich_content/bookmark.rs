@@ -395,8 +395,32 @@ fn visit(node: &NodeRef, index: &mut RichBookmarkIndex) {
     }
 }
 
-/// `node` with every internal link `#from` retargeted to `#to` and every inline anchor
-/// `from` renamed to `to`; `None` when unchanged.
+/// A `bookmark:from` cross-reference retargeted to `bookmark:to`, keeping its display and cache.
+fn retarget_reference(format: &Format, from: &str, to: &RichBookmarkName) -> Option<Format> {
+    use super::cross_references::{RichCrossReferenceTarget, read, with_reference};
+    let (RichCrossReferenceTarget::Bookmark(name), display, cached) = read(format)? else {
+        return None;
+    };
+    if name != from {
+        return None;
+    }
+    let base = crate::document::FormatSet::try_from_formats(vec![]).ok()?;
+    let target = RichCrossReferenceTarget::Bookmark(to.as_str().to_owned());
+    with_reference(&base, &target, display, cached).iter().next().cloned()
+}
+
+/// Whether one text block holds a cross-reference to `bookmark:name`.
+fn references_bookmark(element: &ElementNode, name: &str) -> bool {
+    element.children().iter().filter_map(NodeRef::as_text).any(|run| {
+        run.formats().iter().filter_map(super::cross_references::read).any(|(target, _, _)| {
+            matches!(target, super::cross_references::RichCrossReferenceTarget::Bookmark(n) if n == name)
+        })
+    })
+}
+
+/// `node` with every internal link `#from` retargeted to `#to`, every inline anchor
+/// `from` renamed to `to` and every `bookmark:from` cross-reference retargeted;
+/// `None` when unchanged.
 pub(crate) fn retarget_block(node: &NodeRef, from: &str, to: &RichBookmarkName) -> Option<NodeRef> {
     let element = node.as_element()?;
     let mut changed = false;
@@ -406,7 +430,9 @@ pub(crate) fn retarget_block(node: &NodeRef, from: &str, to: &RichBookmarkName) 
         .map(|child| {
             let Some(text) = child.as_text() else { return Some(child.clone()) };
             let renamed = |format: &Format| {
-                retarget_link(format, from, to).or_else(|| rename_anchor(format, from, to))
+                retarget_link(format, from, to)
+                    .or_else(|| rename_anchor(format, from, to))
+                    .or_else(|| retarget_reference(format, from, to))
             };
             if !text.formats().iter().any(|format| renamed(format).is_some()) {
                 return Some(child.clone());
@@ -445,7 +471,7 @@ pub(crate) fn referencing_blocks(document: &RichDocument, from: &str) -> Vec<Blo
 
 fn anchor_blocks(node: &NodeRef, name: &str, blocks: &mut Vec<BlockId>) {
     let Some(element) = node.as_element() else { return };
-    if block_anchors(element).contains(&name)
+    if (block_anchors(element).contains(&name) || references_bookmark(element, name))
         && let Some(block) = block_id(element)
         && !blocks.contains(&block)
     {

@@ -21,13 +21,15 @@ import {sniffImage,type SniffedImage} from "../docx/image.js";
 import {embedFallbackText} from "../embed.js";
 import {fieldUnits,hasMergeField,mergeFieldFormat,slotOf,templateSlotKind,type FieldValue} from "../templates.js";
 import {whiteboardFallback} from "../whiteboard_fallback.js";
-import {hasHeadingReference,headingLabel,headingReferenceUnits,isHeadingReference,piecesForHeadingLink,validHeadingId,withoutHeadingLinks,type HeadingReference} from "../heading_cross_references.js";
+import {hasHeadingReference,headingLabel,headingReferenceUnits,isHeadingReference,piecesForHeadingLink,referenceOf as crossReferenceOf,validHeadingId,withoutHeadingLinks,type HeadingReference} from "../heading_cross_references.js";
 import type {Element as WireElement,Node as WireNode,Text as WireText} from "../wire.js";
 export {odtLimits};
 type Literal=JsonText["formats"][number];
 interface HeadingTarget {readonly node:JsonElement;readonly ordinal:number;emitted?:{index:number;text:string;safe:boolean}}
 interface HeadingField {readonly reference:HeadingReference;readonly pieces:readonly WireText[]}
 const headingFieldMarker=/<!--BreditorXref(field|start|end)([0-9]+)-->/gu;
+/** ODF `text:reference-format` by stored display: text, number (a note's citation), page, above or below. */
+const referenceFormats=["","text","number","page","direction"] as const;
 const headingFieldMarkup=/<text:(?:bookmark(?:-ref|-start)?|note(?:-ref)?|database-display|reference-ref|ruby|a|line-break|tab)\b|<!--BreditorXref/u;
 const ownedFieldMarks=new Set([mergeFieldFormat,bookmarkAnchorFormat,noteReferenceFormat,footnoteFormat,rubyFormat]);
 const isRecord=(v:unknown):v is Record<string,unknown>=>v!==null&&typeof v==="object"&&!Array.isArray(v);
@@ -61,6 +63,8 @@ export class OdtWriter {
   #headings=new Map<string,HeadingTarget|null>();
   #headingFields:HeadingField[]|undefined;
   #headingDestinations=0;
+  /** Caption ranges the document's fields name (`caption:` targets), by table or image block. */
+  #captions=new Map<string,{index:number;text:string;safe:boolean}>();#wantedCaptions=new Set<string>();
   #headingLosses={loss:(code:"removed-content"|"style-approximation")=>this.losses.add(code)};
   /** Rich V6 notes of the document, the `text:id` of each written note, the note bodies being written, endnotes written. */
   #richNotes:RichNotes|undefined;#writtenNotes=new Map<string,string>();#noteDepth=0;#root:readonly JsonNode[]=[];endnotes=0;
@@ -413,9 +417,9 @@ export class OdtWriter {
       content=alt?link?`<text:a xlink:type="simple" xlink:href="${escAttr(link)}">${this.#text(alt,{space:true})}</text:a>`:this.#text(alt,{space:true}):"";
     }
     let out=picture||content||node.children.length?this.#paragraph(undefined,"Standard",content,ctx):"";
-    for(const raw of node.children){
+    for(const [index,raw] of node.children.entries()){
       const child=checkNode(raw);this.#visit();
-      out+=child.kind==="element"&&child.type==="breditor/paragraph"?this.#paragraph(child,"Caption",this.inline(child.children),ctx):this.blocks([child],ctx,depth+1);
+      out+=child.kind==="element"&&child.type==="breditor/paragraph"?this.#paragraph(child,"Caption",index===0?this.#captionTarget(node,child,this.inline(child.children)):this.inline(child.children),ctx):this.blocks([child],ctx,depth+1);
     }
     return out;
   }
@@ -432,7 +436,7 @@ export class OdtWriter {
     });
     if(rows.length>odtLimits.rows||columns.length>odtLimits.columns||rows.length*columns.length>odtLimits.cells)fail("resource-limit");
     // The caption follows the grid, as Breditor and LibreOffice lay captions out below tables.
-    const captionXml=caption?this.#paragraph(caption,"Table",this.inline(caption.children),ctx):"";
+    const captionXml=caption?this.#paragraph(caption,"Table",rows.length&&columns.length?this.#captionTarget(node,caption,this.inline(caption.children)):this.inline(caption.children),ctx):"";
     if(!rows.length||!columns.length){this.losses.add("table-geometry");return captionXml;}
     if(rows.some(r=>r.type!=="breditor/table-row"))fail("invalid-source");
     const rowIds=rows.map(r=>{const id=prop(r,"row-id");if(typeof id!=="string")fail("invalid-source");return id;}),columnIds=columns.map(c=>c.id);
@@ -479,35 +483,59 @@ export class OdtWriter {
   #headingTarget(node:JsonElement,content:string):string {
     const block=prop(node,"block-id"),target=validHeadingId(block)?this.#headings.get(block):undefined;
     if(!this.#headingFields||target?.node!==node)return content;
+    const {marked,emitted}=this.#range(node,content);
+    target.emitted=emitted;
+    return marked;
+  }
+  /** A table's caption paragraph, or an image's first one, is the range a `caption:` field names. */
+  #captionTarget(owner:JsonElement,caption:JsonElement,content:string):string {
+    const block=prop(owner,"block-id");
+    if(!this.#headingFields||!validHeadingId(block)||!this.#wantedCaptions.has(block)||this.#captions.has(block))return content;
+    const {marked,emitted}=this.#range(caption,content);
+    this.#captions.set(block,emitted);
+    return marked;
+  }
+  #range(node:JsonElement,content:string):{marked:string;emitted:{index:number;text:string;safe:boolean}} {
     const text=headingLabel(node as WireElement),index=++this.#headingDestinations;
     // Writer must be able to refresh the same text from this range without capturing fields,
     // controls, or text that the native heading label had to normalize.
     const safe=node.children.every(child=>child.kind==="text")&&textOf(node)===text&&text.replace(invalidXml,"")===text&&!headingFieldMarkup.test(content);
-    target.emitted={index,text,safe};
-    return `<!--BreditorXrefstart${index}-->${content}<!--BreditorXrefend${index}-->`;
+    return {marked:`<!--BreditorXrefstart${index}-->${content}<!--BreditorXrefend${index}-->`,emitted:{index,text,safe}};
   }
 
   #finishHeadingFields(xml:string):string {
     const fields=this.#headingFields;if(!fields)return xml;
     const aliases=new Map<number,{name:string;range:boolean}>();
     const rendered=fields.map(({reference,pieces})=>{
-      const target=this.#headings.get(reference.block),emitted=target?.emitted;
-      const content=target&&emitted
-        ?piecesForHeadingLink(pieces,reference,{text:emitted.text,ordinal:target.ordinal},this.#headingLosses)
+      const {kind,id,display}=reference,heading=kind==="heading"?this.#headings.get(id):undefined;
+      const emitted=kind==="heading"?heading?.emitted:kind==="caption"?this.#captions.get(id):undefined;
+      const content=heading&&emitted&&display<=2
+        ?piecesForHeadingLink(pieces,reference,{text:emitted.text,ordinal:heading.ordinal},this.#headingLosses)
         :withoutHeadingLinks(pieces,this.#headingLosses);
-      if(reference.display===2||!emitted?.safe)this.losses.add("removed-content");
-      if(!emitted?.safe||reference.display===2){
+      const value=esc(content.map(piece=>piece.text).join(""));
+      let field:string|undefined;
+      if(kind==="note"){
+        // A note reference names the written `text:note`; its body text has no reference format.
+        const written=this.#writtenNotes.get(id),number=this.#richNotes?.number(id);
+        if(written!==undefined&&number&&display>1)field=`<text:note-ref text:note-class="${number[0]===1?"footnote":"endnote"}" text:reference-format="${display===2?"text":referenceFormats[display]}" text:ref-name="${written}">${value}</text:note-ref>`;
+      }else if(kind==="bookmark"){
+        if(this.#bookmarks.has(id))field=`<text:bookmark-ref text:ref-name="${escAttr(id)}" text:reference-format="${referenceFormats[display]}">${value}</text:bookmark-ref>`;
+      }else if(emitted&&(emitted.safe||display>2)&&!(kind==="caption"&&display===2)){
+        // A text or number reference refreshes from the range; page and direction need only its place.
+        const alias=`_BreditorXref${emitted.index}`;aliases.set(emitted.index,{name:alias,range:emitted.safe});
+        field=`<text:bookmark-ref text:ref-name="${alias}" text:reference-format="${referenceFormats[display]}">${value}</text:bookmark-ref>`;
+      }
+      if(field===undefined){
+        this.losses.add("removed-content");
         const state={space:true},text=content.map(piece=>this.#span(piece.text,piece.formats,state)).join("");
-        if(!emitted||reference.display!==2)return this.#emit(text);
+        if(!emitted||kind!=="heading"||display!==2)return this.#emit(text);
         // An ordinal can navigate to an emitted heading even when its text cannot supply a field.
         const alias=`_BreditorXref${emitted.index}`;aliases.set(emitted.index,{name:alias,range:emitted.safe});
         return this.#emit(`<text:a xlink:type="simple" xlink:href="#${alias}">${text}</text:a>`);
       }
-      const alias=`_BreditorXref${emitted.index}`;aliases.set(emitted.index,{name:alias,range:true});
       const first=content[0]!,formats=JSON.stringify(first.formats);
       if(content.some(piece=>JSON.stringify(piece.formats)!==formats))this.losses.add("style-approximation");
       const props=this.#textProperties(first.formats);
-      const field=`<text:bookmark-ref text:ref-name="${alias}" text:reference-format="text">${esc(emitted.text)}</text:bookmark-ref>`;
       return this.#emit(props?`<text:span text:style-name="${this.#style("text","T",`<style:text-properties${props}/>`)}">${field}</text:span>`:field);
     });
     return xml.replace(headingFieldMarker,(_,kind:string,index:string)=>{
@@ -524,7 +552,14 @@ export class OdtWriter {
     let ordinal=0,hasFields=false;
     const collect=(node:JsonNode,depth:number):void=>{
       if(depth>odtLimits.depth)return;
-      if(node.kind==="text"){hasFields||=node.formats.some(isHeadingReference);return;}
+      if(node.kind==="text"){
+        for(const format of node.formats){
+          if(!isHeadingReference(format))continue;
+          hasFields=true;const reference=crossReferenceOf(format);
+          if(reference?.kind==="caption")this.#wantedCaptions.add(reference.id);
+        }
+        return;
+      }
       const name=node.properties[bookmarkProperty];if(isBookmarkName(name))this.#bookmarks.add(name);
       if(node.type==="breditor/heading"){
         ordinal++;const block=prop(node,"block-id");

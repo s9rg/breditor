@@ -21,7 +21,7 @@ import {createTableOfContentsElement,richTableOfContentsKind} from "./table_of_c
 import {createHtmlCommentElement,hasHtmlCommentAnchor,richHtmlCommentKind,wrapHtmlCommentAnchor} from "./html_comment.js";
 import {createNoteMarker,createNotesElement,noteReferenceOf,richNoteNumbering,richNoteReferenceFormat,richNotesKind,type RichNoteNumbering} from "./notes.js";
 import {applyLiveHtmlAttributes,createHtmlBlockElement,htmlAttributesOf,htmlBlockName,htmlInlineStack,richHtmlBlockKind,wrapHtmlInline} from "./general_html.js";
-import {createCrossReference,crossReferenceHeadings,crossReferenceUnits} from "./cross_references.js";
+import {createCrossReference,crossReferenceTargets,crossReferenceUnits} from "./cross_references.js";
 import {createEmbedElement,groupInlineMathRuns,renderInlineMathIsland,embedFields,requireRichEmbedHost,richEmbedClass,richEmbedKind,type RichEmbedHost} from "./embed.js";
 import {createCustomBlockElement,richCustomBlockClass,richCustomBlockKind} from "./custom_block.js";
 import {richWhiteboardKind} from "./whiteboard.js";
@@ -219,7 +219,9 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
  // V4 mentions render as inert chips grouping their styled pieces (text blocks and summaries).
  // V6 inline math: each stretch of one source is one inert span showing its source text, or (slice 12c, with
  // `embeds.inlineMath`) a non-editable island rendering the formula over the hidden source text.
- let xrefHeadings:ReturnType<typeof crossReferenceHeadings>|undefined;
+ let xrefTargets:ReturnType<typeof crossReferenceTargets>|undefined;
+ // The text block whose inline content is being rendered: relative displays compare its reading position.
+ let xrefBlock:string|undefined;
  const mathInline=(runs:readonly TextNode[]):Node[]=>{
   const out:Node[]=[];let plain:TextNode[]=[];
   for(const item of groupInlineMathRuns(runs,(run,text,formats)=>({...run,text,formats}))){
@@ -240,8 +242,8 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
    if(unit.kind==="run"){plain.push(unit.run);continue;}
    output.push(...mentionInline(plain));
    plain=[];
-   xrefHeadings??=crossReferenceHeadings(value.root);
-   output.push(createCrossReference(document,unit.reference,xrefHeadings,unit.pieces.map(flow)));
+   xrefTargets??=crossReferenceTargets(value.root);
+   output.push(createCrossReference(document,unit.reference,xrefTargets,xrefBlock,unit.pieces.map(flow)));
   }
   output.push(...mentionInline(plain));
   return output;
@@ -275,6 +277,7 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
  let noteNumbering:RichNoteNumbering|undefined;const noteOccurrences=new Map<string,number>();
  const numbering=()=>noteNumbering??=richNoteNumbering(value.root);
  const appendInline=(target:HTMLElement,node:ElementNode):void=>{
+  xrefBlock=id(node);
   const runs=node.children.filter((child):child is TextNode=>child.kind==="text");
   if(!runs.some(run=>run.formats.some(format=>format.type===richNoteReferenceFormat))){appendFootnoted(target,runs);return;}
   let group:TextNode[]=[],current:{id:string;kind:1|2}|undefined;

@@ -62,6 +62,8 @@ export interface InterchangeOwner {
   supportsTemplates?():boolean;
   /** The authoring owner uses the opt-in local V6 heading-reference grammar. */
   supportsCrossReferences?():boolean;
+  /** The owner admits every cross-reference target and display (`targets-v1`). */
+  supportsCrossReferenceTargets?():boolean;
   /** Rich V6 image layout (block, wrap-start, wrap-end, inline). */
   supportsImageLayout?():boolean;
   /** Rich V6 reference images (`image-src`). */

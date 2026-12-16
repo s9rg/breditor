@@ -27,10 +27,16 @@ pub(super) enum Request {
     Presence {
         sequence: String,
         frame: String,
+        /// Optional whiteboard object-selection sidecar; older clients never send it.
+        #[serde(default)]
+        whiteboard: Option<String>,
     },
     DocumentPresence {
         sequence: String,
         frame: String,
+        /// Optional whiteboard object-selection sidecar; older clients never send it.
+        #[serde(default)]
+        whiteboard: Option<String>,
     },
     Clock {
         writer: String,

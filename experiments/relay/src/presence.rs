@@ -8,6 +8,7 @@ use std::{
 const MAX_PEERS: usize = 64;
 const MAX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_FRAME: usize = 256 * 1024;
+const MAX_WHITEBOARD: usize = breditor_collab_feasibility::rich_replica::WHITEBOARD_PRESENCE_BYTES;
 const TTL: Duration = Duration::from_secs(30);
 
 /// Host-authenticated current writer session and its latest opaque causal selection.
@@ -25,6 +26,15 @@ pub struct PresencePeer {
     pub sequence: String,
     /// Bounded original causal frame, validated without importing document operations.
     pub frame: String,
+    /// Optional whiteboard object-selection sidecar, validated like the frame. Omitted from the
+    /// snapshot when absent, so older clients see exactly the original peer shape.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub whiteboard: Option<String>,
+}
+impl PresencePeer {
+    fn size(&self) -> usize {
+        self.frame.len() + self.whiteboard.as_ref().map_or(0, String::len)
+    }
 }
 struct Entry {
     peer: PresencePeer,
@@ -57,7 +67,7 @@ fn sequence(value: &str) -> Result<u64> {
 impl Presence {
     pub fn remove(&mut self, writer: &str) -> bool {
         if let Some(old) = self.entries.remove(writer) {
-            self.bytes -= old.peer.frame.len();
+            self.bytes -= old.peer.size();
             true
         } else {
             false
@@ -66,8 +76,9 @@ impl Presence {
     fn expire(&mut self, now: Instant) {
         for entry in self.entries.values_mut() {
             if !entry.expired && now.saturating_duration_since(entry.received) >= TTL {
-                self.bytes -= entry.peer.frame.len();
+                self.bytes -= entry.peer.size();
                 entry.peer.frame.clear();
+                entry.peer.whiteboard = None;
                 entry.expired = true;
             }
         }
@@ -85,7 +96,9 @@ impl Presence {
         channel: Channel,
     ) -> Result<bool> {
         let next = sequence(&peer.sequence)?;
-        if peer.frame.len() > MAX_FRAME {
+        if peer.frame.len() > MAX_FRAME
+            || peer.whiteboard.as_ref().is_some_and(|w| w.len() > MAX_WHITEBOARD)
+        {
             return Err(Error::Contract("presence frame budget"));
         }
         self.expire(now);
@@ -101,7 +114,7 @@ impl Presence {
         {
             return Err(Error::Contract("presence peer budget"));
         }
-        let bytes = self.bytes - old.map_or(0, |e| e.peer.frame.len()) + peer.frame.len();
+        let bytes = self.bytes - old.map_or(0, |e| e.peer.size()) + peer.size();
         if bytes > MAX_BYTES {
             return Err(Error::Contract("presence byte budget"));
         }
@@ -138,6 +151,7 @@ mod tests {
             label: "alice".into(),
             sequence: sequence.into(),
             frame: "opaque".into(),
+            whiteboard: None,
         }
     }
     #[test]
