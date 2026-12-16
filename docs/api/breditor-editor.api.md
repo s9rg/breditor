@@ -3684,6 +3684,7 @@ type LocalDocumentInitial = Extract<LocalInitial, {
 ```ts
 interface LocalEditor {
     supportsCrossReferences(): boolean;
+    supportsCrossReferenceTargets(): boolean;
     crossReferenceIssues(): readonly import("@breditor/experimental-rich-content").RichCrossReferenceIssue[];
     supportsRetainedAssetReferences(): boolean;
     retainedAssetReferences(revision?: string): import("@breditor/experimental-rich-content").RichRetainedAssetReferencesRead;
@@ -9519,6 +9520,12 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly noteSelected: string;
     readonly noteUnreferenced: string;
     readonly notesUnreferencedCount: string;
+    readonly crossReferenceTargetHeading: string;
+    readonly crossReferenceTargetBookmark: string;
+    readonly crossReferenceTargetBookmarkUnnumbered: string;
+    readonly crossReferenceTargetNote: string;
+    readonly crossReferenceTargetNoteUnnumbered: string;
+    readonly crossReferenceTargetCaption: string;
     readonly documentTitleRole: string;
     readonly pagedViewLabel: string;
     readonly pagedZoomOut: string;
@@ -11522,6 +11529,7 @@ interface SharedDocumentEditorSession extends SharedDocumentEditorRecovery {
     focus(): void;
     refreshAssets(): void;
     supportsCrossReferences(): boolean;
+    supportsCrossReferenceTargets(): boolean;
     crossReferenceIssues(): readonly import("@breditor/experimental-rich-content").RichCrossReferenceIssue[];
     setReadOnly(value: boolean, revision?: string): boolean;
     setRestrictedEditing(...args: Parameters<SharedDomEditor<"document-v1">["setRestrictedEditing"]>): boolean;
@@ -11941,6 +11949,7 @@ class SharedDomEditor<P extends SharedSelectionPolicy = "original"> {
     toolbarLayoutState(): RichToolbarLayoutState | null;
     setPlaceholderLabel(label: string | null): void;
     supportsCrossReferences(): boolean;
+    supportsCrossReferenceTargets(): boolean;
     crossReferenceIssues(): readonly import("@breditor/experimental-rich-content").RichCrossReferenceIssue[];
     supportsRetainedAssetReferences(): boolean;
     retainedAssetReferences(revision?: string): import("@breditor/experimental-rich-content").RichRetainedAssetReferencesRead;
@@ -12136,6 +12145,7 @@ interface SharedEditorSession extends SharedEditorRecovery {
     focus(): void;
     refreshAssets(): void;
     supportsCrossReferences(): boolean;
+    supportsCrossReferenceTargets(): boolean;
     crossReferenceIssues(): readonly import("@breditor/experimental-rich-content").RichCrossReferenceIssue[];
     setReadOnly(value: boolean, revision?: string): boolean;
     setRestrictedEditing(...args: Parameters<SharedDomEditor["setRestrictedEditing"]>): boolean;
@@ -26494,6 +26504,7 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     supportsTriggerComposite(): boolean;
     crossReferenceIssues(): readonly RichCrossReferenceIssue[];
     supportsCrossReferences(): boolean;
+    supportsCrossReferenceTargets(): boolean;
     supportsMentionKinds(): boolean;
     supportsInlineBookmarks(): boolean;
     supportsTablePresentation(): boolean;
@@ -27572,6 +27583,19 @@ type RichTextSelection = Extract<RichSelection, {
 }>;
 ```
 
+### RichToolbarChoice
+
+```ts
+interface RichToolbarChoice {
+    readonly value: string;
+    readonly label: string;
+    readonly text?: Readonly<{
+        key: RichUiStringKey;
+        values?: Readonly<Record<string, string | number>>;
+    }>;
+}
+```
+
 ### RichToolbarField
 
 ```ts
@@ -27646,10 +27670,7 @@ interface RichToolbarReading {
     readonly kind: "unavailable" | "unset" | "uniform" | "mixed";
     readonly values?: Readonly<Record<string, string>>;
     readonly pressed?: boolean | "mixed";
-    readonly options?: Readonly<Record<string, readonly {
-        readonly value: string;
-        readonly label: string;
-    }[]>>;
+    readonly options?: Readonly<Record<string, readonly RichToolbarChoice[]>>;
 }
 ```
 

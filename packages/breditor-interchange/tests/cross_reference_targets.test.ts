@@ -1,0 +1,101 @@
+import {expect,it} from "vitest";
+import {exportDocx} from "../src/docx.js";
+import {importDocx} from "../src/docx_import.js";
+import {crossReferenceFormat} from "../src/heading_cross_references.js";
+import {createRichInterchange} from "../src/index.js";
+import {exportOdt} from "../src/odt.js";
+import type {Element,Node,Text} from "../src/wire.js";
+import {rootOf,stagingOwner} from "./docx_import_support.js";
+import {all,parseXml,textContent,unzip} from "./docx_support.js";
+
+// One `targets-v1` document: every target kind and display (the Rust golden `v6-cross-reference-targets` shape).
+const el=(type:string,properties:Record<string,unknown>,children:unknown[]=[])=>({kind:"element",type:`breditor/${type}`,entityId:null,
+  properties:Object.fromEntries(Object.entries(properties).map(([key,value])=>[`breditor/${key}`,value])),children});
+const t=(text:string,...formats:unknown[])=>({kind:"text",text,formats});
+const xref=(target:string,display:number,cached:string)=>t(cached,{type:crossReferenceFormat,properties:{"breditor/xref-cached":cached,"breditor/xref-display":display,"breditor/xref-target":target}});
+const noteRef=(id:string,kind:1|2)=>({type:"breditor/note-reference",properties:{"breditor/note-id":id,"breditor/note-kind":kind}});
+const p=(id:string,...runs:unknown[])=>el("paragraph",{"block-id":id},runs);
+const table=el("table",{"block-id":"grid","table-id":"t",columns:[{id:"c",width:120}],merges:[],"retracted-merges":[]},[
+  el("table-row",{"block-id":"r","row-id":"r"},[el("table-cell",{"block-id":"cell","column-id":"c",header:false},[p("cp",t("cell"))])]),
+  p("caption",t("Sales")),
+]);
+const root=el("document",{"document-id":"d"},[
+  el("heading",{"block-id":"intro",level:1},[t("Intro")]),
+  el("paragraph",{"block-id":"para",bookmark:"para"},[t("Bookmarked")]),
+  p("notes-here",t("Claim"),t(".",noteRef("fn",1)),t(" More"),t(".",noteRef("en",2))),
+  p("refs",t("H "),xref("heading:intro",1,"Intro"),t(" "),xref("heading:intro",3,"4"),t(" "),xref("heading:intro",4,"above"),
+    t(" B "),xref("bookmark:para",1,"Bookmarked"),t(" "),xref("bookmark:para",3,"4"),
+    t(" N "),xref("note:fn",2,"1"),t(" "),xref("note:en",4,"above"),t(" "),xref("note:fn",1,"Footnote body"),
+    t(" C "),xref("caption:grid",1,"Sales"),t(" "),xref("caption:grid",3,"5"),t(" "),xref("caption:grid",2,"1")),
+  table,
+  el("notes",{"block-id":"breditor-notes"},[el("note",{"block-id":"n1","note-id":"fn","note-kind":1},[p("fb",t("Footnote body"))]),
+    el("note",{"block-id":"n2","note-id":"en","note-kind":2},[p("eb",t("Endnote body"))])]),
+]);
+const source=JSON.stringify({format:"breditor/document",formatVersion:2,root});
+const fields=(node:Node):Text[]=>node.kind==="element"?node.children.flatMap(fields):node.formats.some(mark=>mark.type===crossReferenceFormat)?[node]:[];
+const stored=(node:Text)=>{const p=node.formats.find(mark=>mark.type===crossReferenceFormat)!.properties;return [p["breditor/xref-target"],p["breditor/xref-display"],p["breditor/xref-cached"]];};
+const blockOf=(root:Element,type:string)=>{const stack:Node[]=[root];while(stack.length){const node=stack.pop()!;if(node.kind!=="element")continue;if(node.type===type)return node.properties["breditor/block-id"] as string;stack.push(...node.children);}return "";};
+const owner=(targets:boolean)=>{
+  const staged=stagingOwner();
+  Object.assign(staged.owner,{supportsCrossReferences:()=>true,supportsCrossReferenceTargets:()=>targets,supportsNotes:()=>true,supportsInlineBookmarks:()=>true,supportsTablePresentation:()=>true});
+  return staged.owner;
+};
+const xml=(bytes:Uint8Array,path:string)=>parseXml(new TextDecoder().decode(unzip(bytes).find(entry=>entry.name===path)!.data));
+
+it("writes and reads HTML data-xref for every target kind and display",()=>{
+  const exported=createRichInterchange(owner(true)).exportHtml(JSON.stringify({document:{root}}));
+  if(!exported.ok)throw Error(exported.error);
+  expect(exported.losses.filter(loss=>loss.code==="removed-content")).toEqual([]);
+  expect(exported.value).toContain('<a href="#bm-para" data-xref="bookmark:para" data-xref-display="3">4</a>');
+  expect(exported.value).toContain('<a href="#fn-note-1" data-xref="note:fn" data-xref-display="2">1</a>');
+  expect(exported.value).toContain('<table id="xref-grid" data-breditor-xref-caption="grid">');
+  const imported=createRichInterchange(owner(true)).importHtml(exported.value);
+  const back=rootOf(imported) as Element,table=blockOf(back,"breditor/table");
+  expect(fields(back).map(stored)).toEqual([
+    ["heading:"+blockOf(back,"breditor/heading"),1,"Intro"],["heading:"+blockOf(back,"breditor/heading"),3,"4"],["heading:"+blockOf(back,"breditor/heading"),4,"above"],
+    ["bookmark:para",1,"Bookmarked"],["bookmark:para",3,"4"],
+    ["note:n1",2,"1"],["note:n2",4,"above"],["note:n1",1,"Footnote body"],
+    ["caption:"+table,1,"Sales"],["caption:"+table,3,"5"],["caption:"+table,2,"1"],
+  ]);
+  // A `headings-v1` owner keeps heading text and numbers only.
+  const headingsOnly=rootOf(createRichInterchange(owner(false)).importHtml(exported.value)) as Element;
+  expect(fields(headingsOnly).map(stored)).toEqual([["heading:"+blockOf(headingsOnly,"breditor/heading"),1,"Intro"]]);
+});
+
+it("writes REF, PAGEREF and NOTEREF fields with cached results and reads them back",async()=>{
+  const exported=exportDocx(source);
+  if(!exported.ok)throw Error(exported.error);
+  const body=xml(exported.value,"word/document.xml");
+  expect(all(body,"w:instrText").map(textContent).map(value=>value.trim().replace(/_BreditorXref\d+/u,"_X"))).toEqual([
+    "REF _X \\h","PAGEREF _X \\h","REF _X \\p \\h","REF para \\h","PAGEREF para \\h",
+    "NOTEREF _X \\h","NOTEREF _X \\p \\h","REF _X \\h","PAGEREF _X \\h",
+  ]);
+  // A note's body text and a caption's number have no Word field: their cached text stays.
+  expect(exported.losses).toContainEqual(expect.objectContaining({code:"removed-content",count:2}));
+  const result=await importDocx(owner(true),exported.value);
+  const back=rootOf(result) as Element,table=blockOf(back,"breditor/table"),heading=blockOf(back,"breditor/heading");
+  expect(fields(back).map(stored)).toEqual([
+    ["heading:"+heading,1,"Intro"],["heading:"+heading,3,"4"],["heading:"+heading,4,"above"],
+    ["bookmark:para",1,"Bookmarked"],["bookmark:para",3,"4"],
+    ["note:n1",2,"1"],["note:n2",4,"above"],
+    ["caption:"+table,1,"Sales"],["caption:"+table,3,"5"],
+  ]);
+  expect(result.losses.find(loss=>loss.code==="field")).toBeUndefined();
+  // Without `targets-v1` only the heading text REF binds; the others keep their result text (`field`).
+  const headingsOnly=await importDocx(owner(false),exported.value);
+  expect(fields(rootOf(headingsOnly) as Element).map(stored)).toEqual([["heading:"+blockOf(rootOf(headingsOnly),"breditor/heading"),1,"Intro"]]);
+});
+
+it("writes ODT bookmark and note references with the matching reference format",()=>{
+  const exported=exportOdt(source);
+  if(!exported.ok)throw Error(exported.error);
+  const content=xml(exported.value,"content.xml");
+  const refs=[...all(content,"text:bookmark-ref"),...all(content,"text:note-ref")].map(node=>[node.name,node.attributes["text:ref-name"]!.replace(/_BreditorXref\d+/u,"_X"),node.attributes["text:reference-format"],textContent(node)]);
+  expect(refs).toEqual([
+    ["text:bookmark-ref","_X","text","Intro"],["text:bookmark-ref","_X","page","4"],["text:bookmark-ref","_X","direction","above"],
+    ["text:bookmark-ref","para","text","Bookmarked"],["text:bookmark-ref","para","page","4"],
+    ["text:bookmark-ref","_X","text","Sales"],["text:bookmark-ref","_X","page","5"],
+    ["text:note-ref","ftn1","text","1"],["text:note-ref","edn2","direction","above"],
+  ]);
+  expect(exported.losses).toContainEqual(expect.objectContaining({code:"removed-content",count:2}));
+});

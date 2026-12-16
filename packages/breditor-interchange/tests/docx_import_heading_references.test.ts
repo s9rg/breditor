@@ -37,9 +37,9 @@ it("imports shipped complex REF and ordinary Word text REF as fields with exact 
     heading("_BreditorXref1",1,"Current &lt;&amp;&gt;")+heading("WordHeading",2,"Word title"));
   const [paragraph,generated,foreign]=root.children as Element[];
   expect(refs(paragraph!)).toEqual([
-    {kind:"text",text:"Stale ",formats:[headingReferenceLiteral({block:blockId(generated!),display:1,cached:"Stale <&>"}),{type:"breditor/strong",properties:{}}]},
-    {kind:"text",text:"<&>",formats:[headingReferenceLiteral({block:blockId(generated!),display:1,cached:"Stale <&>"})]},
-    {kind:"text",text:"Earlier",formats:[headingReferenceLiteral({block:blockId(foreign!),display:1,cached:"Earlier"})]},
+    {kind:"text",text:"Stale ",formats:[headingReferenceLiteral({kind:"heading",id:blockId(generated!),display:1,cached:"Stale <&>"}),{type:"breditor/strong",properties:{}}]},
+    {kind:"text",text:"<&>",formats:[headingReferenceLiteral({kind:"heading",id:blockId(generated!),display:1,cached:"Stale <&>"})]},
+    {kind:"text",text:"Earlier",formats:[headingReferenceLiteral({kind:"heading",id:blockId(foreign!),display:1,cached:"Earlier"})]},
   ]);
   expect(generated!.properties["breditor/bookmark"]).toBeUndefined();
   expect(foreign!.properties["breditor/bookmark"]).toBe("WordHeading");
@@ -115,8 +115,8 @@ it.each([run(" "),'<w:r><w:rPr/><w:t xml:space="preserve"> </w:t></w:r>'])(
   const [bodyHeading,body,container]=root.children as Element[];
   const note=container!.children[0] as Element,noteHeading=note.children[0] as Element;
   expect(nodeText(noteHeading)).toBe("In the note");
-  expect(refs(body!)[0]!.formats).toEqual([headingReferenceLiteral({block:blockId(noteHeading),display:1,cached:"In the note"})]);
-  expect(refs(note)[0]!.formats).toEqual([headingReferenceLiteral({block:blockId(bodyHeading!),display:1,cached:"In the body"})]);
+  expect(refs(body!)[0]!.formats).toEqual([headingReferenceLiteral({kind:"heading",id:blockId(noteHeading),display:1,cached:"In the note"})]);
+  expect(refs(note)[0]!.formats).toEqual([headingReferenceLiteral({kind:"heading",id:blockId(bodyHeading!),display:1,cached:"In the body"})]);
   expect(nodeText(body!)).toContain("Omitted cache");
   expect(count(result,"field")).toBe(1);
 });
@@ -129,8 +129,8 @@ it("imports an editable REF \\n number with an ordinal result as a heading numbe
     heading("_BreditorXref1",1,"First")+heading("WordHeading",2,"Second"));
   const [paragraph,first,second]=root.children as Element[];
   expect(refs(paragraph!)).toEqual([
-    {kind:"text",text:"2",formats:[headingReferenceLiteral({block:blockId(first!),display:2,cached:"2"})]},
-    {kind:"text",text:"7",formats:[headingReferenceLiteral({block:blockId(second!),display:2,cached:"7"})]},
+    {kind:"text",text:"2",formats:[headingReferenceLiteral({kind:"heading",id:blockId(first!),display:2,cached:"2"})]},
+    {kind:"text",text:"7",formats:[headingReferenceLiteral({kind:"heading",id:blockId(second!),display:2,cached:"7"})]},
   ]);
   // A cached number with a leading zero is not a native ordinal: it stays text with a `field` notice.
   expect(nodeText(paragraph!)).toBe("2 / 7 / 02");
@@ -140,7 +140,7 @@ it("imports an editable REF \\n number with an ordinal result as a heading numbe
 it("round-trips exported heading text and number fields through DOCX",async()=>{
   const el=(type:string,properties:Record<string,unknown>,children:unknown[]=[])=>({kind:"element",type:`breditor/${type}`,entityId:null,
     properties:Object.fromEntries(Object.entries(properties).map(([key,value])=>[`breditor/${key}`,value])),children});
-  const xref=(id:string,cached:string,display:1|2)=>({kind:"text",text:cached,formats:[headingReferenceLiteral({block:id,display,cached})]});
+  const xref=(id:string,cached:string,display:1|2)=>({kind:"text",text:cached,formats:[headingReferenceLiteral({kind:"heading",id:id,display,cached})]});
   const source=JSON.stringify({format:"breditor/document",formatVersion:2,root:el("document",{"document-id":"d"},[
     el("heading",{"block-id":"a",level:1},[{kind:"text",text:"Alpha",formats:[]}]),
     el("paragraph",{"block-id":"p"},[xref("b","Beta",1),{kind:"text",text:" is ",formats:[]},xref("b","2",2)]),
@@ -154,8 +154,8 @@ it("round-trips exported heading text and number fields through DOCX",async()=>{
   const root=rootOf(result) as Element;
   const [,paragraph,beta]=root.children as Element[];
   expect(refs(paragraph!)).toEqual([
-    {kind:"text",text:"Beta",formats:[headingReferenceLiteral({block:blockId(beta!),display:1,cached:"Beta"})]},
-    {kind:"text",text:"2",formats:[headingReferenceLiteral({block:blockId(beta!),display:2,cached:"2"})]},
+    {kind:"text",text:"Beta",formats:[headingReferenceLiteral({kind:"heading",id:blockId(beta!),display:1,cached:"Beta"})]},
+    {kind:"text",text:"2",formats:[headingReferenceLiteral({kind:"heading",id:blockId(beta!),display:2,cached:"2"})]},
   ]);
   expect(count(result,"field")).toBe(0);
 });

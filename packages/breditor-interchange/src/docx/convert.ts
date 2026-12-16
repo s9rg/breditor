@@ -25,7 +25,7 @@ import {relType,type AbstractKind,type NumAbstract,type NumInstance} from "./par
 import {layoutTableRole} from "../layout_table.js";
 import {docxCellPresentation,docxLayoutTableStyle,docxTableCaptionStyles,docxTablePresentation} from "../table_presentation.js";
 import type {ContentsCollector} from "./contents.js";
-import {hasHeadingReference,headingLabel,headingReferenceUnits,isHeadingReference,piecesForHeadingLink,validHeadingId,withoutHeadingLinks,type HeadingReference} from "../heading_cross_references.js";
+import {hasHeadingReference,headingLabel,headingReferenceUnits,isHeadingReference,piecesForHeadingLink,referenceOf as crossReferenceOf,storedTarget,validHeadingId,withoutHeadingLinks,type HeadingReference} from "../heading_cross_references.js";
 import type {Element as WireElement,Node as WireNode,Text as WireText} from "../wire.js";
 
 /** Reused interchange codes plus DOCX-specific ones (`image-format`, `mention-entity`, and
@@ -55,10 +55,24 @@ interface DocxHeadingField {readonly reference:HeadingReference;readonly pieces:
 interface DocxHeadingTarget {readonly index:number;readonly text:string;readonly safe:boolean}
 interface DocxHeadingReferences {
   readonly headings:ReadonlyMap<string,DocxHeading|null>;
+  /** Stored targets the document's fields name; only these ranges are marked. */
+  readonly wanted:ReadonlySet<string>;
   readonly targets:Map<string,DocxHeadingTarget>;
   readonly fields:DocxHeadingField[];
 }
 const headingFieldMarker=/<!--BreditorXref(field|start|end)([0-9]+)-->/gu;
+/** A bookmark name a Word field instruction can name. */
+const wordFieldBookmark=/^[A-Za-z_][A-Za-z0-9_]{0,39}$/u;
+/** The Word field of one stored field over the bookmark `name`: REF text (`\h`), number (`\n`) and above or below
+ * (`\p`), PAGEREF, and NOTEREF for a note's number. A note's body text and a caption's number have no field. */
+function wordFieldInstruction(reference:HeadingReference,name:string):string|undefined {
+  const {kind,display}=reference;
+  if(display===3)return `PAGEREF ${name} \\h`;
+  if(kind==="note")return display===2?`NOTEREF ${name} \\h`:display===4?`NOTEREF ${name} \\p \\h`:undefined;
+  if(display===4)return `REF ${name} \\p \\h`;
+  if(display===2)return kind==="caption"?undefined:`REF ${name} \\n \\h`;
+  return `REF ${name} \\h`;
+}
 const headingFieldMarkup=/<w:(?:fldChar|fldSimple|hyperlink|bookmarkStart|footnoteReference|endnoteReference|ruby|br|tab)\b|<!--BreditorXref/u;
 const ownedFieldMarks=new Set([mergeFieldFormat,bookmarkAnchorFormat,noteReferenceFormat,footnoteFormat,rubyFormat]);
 
@@ -212,10 +226,11 @@ export class DocxWriter {
     const [kind,n]=number,written=this.#wordNotes.get(id);
     if(written!==undefined||this.#part!=="document"){this.losses.add("style-approximation");return sup(String(written??n));}
     const note=storedNotes(this.#root as never).find(stored=>stored.id===id)!.note as unknown as JsonElement;
-    if(kind===1){const wordId=this.#addFootnote({note});this.#wordNotes.set(id,wordId);return `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="${wordId}"/></w:r>`;}
+    // A NOTEREF names a bookmark around the note's one Word reference mark.
+    if(kind===1){const wordId=this.#addFootnote({note});this.#wordNotes.set(id,wordId);return this.#markTarget(`note:${id}`,"",true,`<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="${wordId}"/></w:r>`);}
     this.endnotes.push({note});if(this.endnotes.length===1)this.#rel(relType.endnotes,"endnotes.xml",false);
     this.#wordNotes.set(id,this.endnotes.length);
-    return `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:endnoteReference w:id="${this.endnotes.length}"/></w:r>`;
+    return this.#markTarget(`note:${id}`,"",true,`<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:endnoteReference w:id="${this.endnotes.length}"/></w:r>`);
   }
   /** Write the bodies of the rich notes referenced so far into their parts, each opening with Word's note mark. */
   #noteBodies():void{
@@ -663,9 +678,9 @@ export class DocxWriter {
     // A captioned image keeps its (possibly empty) paragraph, so its Caption paragraph never directly
     // follows a preceding table, where import would read it as that table's caption.
     let out=media||content||ctx.item?.num||node.children.length?this.#paragraph(undefined,undefined,content,ctx):"";
-    for(const raw of node.children){
+    for(const [index,raw] of node.children.entries()){
       const child=checkNode(raw);this.#visit();
-      out+=child.kind==="element"&&child.type==="breditor/paragraph"?this.#paragraph(child,"Caption",this.inline(child.children),ctx):this.blocks([child],ctx,depth+1);
+      out+=child.kind==="element"&&child.type==="breditor/paragraph"?this.#paragraph(child,"Caption",index===0?this.#captionTarget(node,child,this.inline(child.children)):this.inline(child.children),ctx):this.blocks([child],ctx,depth+1);
     }
     return out;
   }
@@ -698,7 +713,7 @@ export class DocxWriter {
     const explicitSide=visible&&caption?side:undefined;
     this.explicitTableCaption ||= explicitSide!==undefined;
     if(storedSide!==undefined&&explicitSide===undefined)this.losses.add("unsupported-attribute");
-    const captionXml=caption?this.#paragraph(caption,explicitSide===undefined?"Caption":docxTableCaptionStyles[explicitSide],this.inline(caption.children),{...rootCtx,quote:ctx.quote,listLevel:ctx.listLevel}):"";
+    const captionXml=caption?this.#paragraph(caption,explicitSide===undefined?"Caption":docxTableCaptionStyles[explicitSide],visible?this.#captionTarget(node,caption,this.inline(caption.children)):this.inline(caption.children),{...rootCtx,quote:ctx.quote,listLevel:ctx.listLevel}):"";
     if(!visible){this.losses.add("table-geometry");return captionXml;}
     if(rows.some(r=>r.type!=="breditor/table-row"))fail("invalid-source");
     const rowIds=rows.map(r=>{const id=prop(r,"row-id");if(typeof id!=="string")fail("invalid-source");return id;}),columnIds=columns.map(c=>c.id);
@@ -782,11 +797,25 @@ export class DocxWriter {
   #headingTarget(node:JsonElement,content:string):string {
     const graph=this.#headingReferences,block=prop(node,"block-id");
     if(!graph||!validHeadingId(block)||graph.headings.get(block)?.node!==node)return content;
-    const text=headingLabel(node as WireElement),index=graph.targets.size;
+    return this.#textTarget(`heading:${block}`,node,content);
+  }
+  /** A table's caption paragraph, or an image's first one, is the range a `caption:` field names. */
+  #captionTarget(owner:JsonElement,caption:JsonElement,content:string):string {
+    const block=prop(owner,"block-id");
+    return validHeadingId(block)?this.#textTarget(`caption:${block}`,caption,content):content;
+  }
+  #textTarget(key:string,node:JsonElement,content:string):string {
+    const text=headingLabel(node as WireElement);
     // Word's REF should reproduce the native live label if updated. A range that contains
     // another field or Word control, or whose text the native label changes, is plain fallback.
     const safe=node.children.every(child=>child.kind==="text")&&textOf(node)===text&&text.replace(invalidXml,"")===text&&!headingFieldMarkup.test(content);
-    graph.targets.set(block,{index,text,safe});
+    return this.#markTarget(key,text,safe,content);
+  }
+  /** Mark the first range of a target the document's fields name; `#finishHeadingFields` bookmarks it when used. */
+  #markTarget(key:string,text:string,safe:boolean,content:string):string {
+    const graph=this.#headingReferences;
+    if(!graph?.wanted.has(key)||graph.targets.has(key))return content;
+    const index=graph.targets.size;graph.targets.set(key,{index,text,safe});
     return `<!--BreditorXrefstart${index}-->${content}<!--BreditorXrefend${index}-->`;
   }
 
@@ -795,19 +824,29 @@ export class DocxWriter {
     if(!graph)return xml;
     const aliases=new Map<number,{name:string;id:number}>();
     const fields=graph.fields.map(({reference,pieces})=>{
-      const target=graph.targets.get(reference.block),heading=graph.headings.get(reference.block);
-      const content=target&&heading
-        ?piecesForHeadingLink(pieces,reference,{text:target.text,ordinal:heading.ordinal},this.#headingLosses)
+      const target=graph.targets.get(storedTarget(reference)),heading=reference.kind==="heading"?graph.headings.get(reference.id):undefined;
+      // A text or number REF needs a range whose text Word can reproduce; page, relative and note fields only a place.
+      const usable=reference.kind==="bookmark"
+        ?this.#writtenBookmarks.has(reference.id)&&wordFieldBookmark.test(reference.id)
+        :target!==undefined&&(target.safe||reference.display>2||reference.kind==="note");
+      let name:string|undefined;
+      if(usable&&wordFieldInstruction(reference,"")!==undefined){
+        if(reference.kind==="bookmark")name=reference.id;
+        else if(target){
+          let alias=aliases.get(target.index);
+          if(!alias){const id=this.#bookmarkId++;alias={name:`_BreditorXref${id+1}`,id};aliases.set(target.index,alias);}
+          name=alias.name;
+        }
+      }
+      const instruction=name===undefined?undefined:wordFieldInstruction(reference,name);
+      const content=instruction!==undefined&&heading&&reference.display<=2
+        ?piecesForHeadingLink(pieces,reference,{text:target!.text,ordinal:heading.ordinal},this.#headingLosses)
         :withoutHeadingLinks(pieces,this.#headingLosses);
-      if(!target?.safe)this.losses.add("removed-content");
       const runs=content.map(piece=>`<w:r>${this.#rPr(piece.formats,false)}${this.#runContent(piece.text)}</w:r>`).join("");
-      if(!target?.safe)return this.#emit(runs);
-      let alias=aliases.get(target.index);
-      if(!alias){const id=this.#bookmarkId++;alias={name:`_BreditorXref${id+1}`,id};aliases.set(target.index,alias);}
-      // A number is an editable REF \n field whose cached result is the native heading ordinal.
-      // Word recomputes it from paragraph numbering when the field is updated.
-      const switches=reference.display===1?"\\h":"\\n \\h";
-      return this.#emit(`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> REF ${alias.name} ${switches} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${runs}<w:r><w:fldChar w:fldCharType="end"/></w:r>`);
+      if(instruction===undefined){this.losses.add("removed-content");return this.#emit(runs);}
+      // A number is an editable REF \n field whose cached result is the native heading ordinal; Word recomputes
+      // every field from its bookmark when updated. Page and relative results keep the stored cached value.
+      return this.#emit(`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${instruction} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${runs}<w:r><w:fldChar w:fldCharType="end"/></w:r>`);
     });
     const resolve=(markup:string):string=>markup.replace(headingFieldMarker,(_,kind:string,index:string)=>{
       if(kind==="field")return fields[Number(index)]!;
@@ -823,12 +862,16 @@ export class DocxWriter {
   }
 
   #rootBlocks(root:JsonElement):string {
-    const headings=new Map<string,DocxHeading|null>();let ordinal=0,hasFields=false;
+    const headings=new Map<string,DocxHeading|null>(),wanted=new Set<string>();let ordinal=0,hasFields=false;
     const collect=(node:JsonNode,depth:number):void=>{
       if(depth>docxLimits.depth)return;
       if(node.kind!=="element"){
         const anchor=anchorNameOf(node.formats);if(anchor!==undefined)this.#bookmarks.add(anchor);
-        hasFields||=node.formats.some(isHeadingReference);return;
+        for(const format of node.formats){
+          if(!isHeadingReference(format))continue;
+          hasFields=true;const reference=crossReferenceOf(format);if(reference)wanted.add(storedTarget(reference));
+        }
+        return;
       }
       const name=node.properties[bookmarkProperty];if(isBookmarkName(name))this.#bookmarks.add(name);
       if(node.type==="breditor/heading"){
@@ -841,7 +884,7 @@ export class DocxWriter {
     const firstFootnote=this.footnotes.length,firstEndnote=this.endnotes.length;
     // Rich note bodies and heading identities both belong to this root.
     this.#root=root.children;this.#richNotes=RichNotes.of(root.children as never);
-    this.#headingReferences=hasFields?{headings,targets:new Map(),fields:[]}:undefined;
+    this.#headingReferences=hasFields?{headings,wanted,targets:new Map(),fields:[]}:undefined;
     try{const xml=this.blocks(root.children,rootCtx,1);this.#noteBodies();return this.#finishHeadingFields(xml,firstFootnote,firstEndnote);}
     finally{this.#headingReferences=undefined;this.#finishRichNotes();}
   }

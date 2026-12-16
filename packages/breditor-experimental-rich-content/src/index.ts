@@ -62,7 +62,7 @@ export {createFlowNavigationControls,flowEdgeEligible,selectedFlowAtom} from "./
 export {mountRichTypeAround,richFlowAtomTypes,richTypeAroundStyles,type RichTypeAround,type RichTypeAroundPort} from "./type_around.js";
 export {gapAnnouncement,gapNeighbours,gapParentNode,gapParentOf,isGapCandidate,isGapSelection,mountRichGapCursor,proposeGapAt,richGapCursorStyles,type RichGapCursorPainter,type RichGapParent,type RichGapSelection,type RichGapSide} from "./gap_cursor.js";
 export {atGap,gapInputIntent,gapKeyPlan,gapPlainTextBlocks,type RichGapIntent,type RichGapKeyPlan} from "./gap_routing.js";
-export type {RichToolbarField,RichToolbarReading,RichControlAssistPort} from "./toolbar_control_view.js";
+export type {RichToolbarChoice,RichToolbarField,RichToolbarReading,RichControlAssistPort} from "./toolbar_control_view.js";
 export type {RichSearchHost,RichSearchHostState} from "./search_host.js";
 export {mountRichSearchPanel,type RichSearchPanel,type RichSearchPanelOptions,type RichSearchPanelState} from "./search_panel.js";
 export type {RichWritingToolsHost,RichWritingToolsHostState} from "./writing_tools_host.js";

@@ -6,6 +6,22 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- V6 `targets-v1` cross-references now round-trip through interchange. HTML
+  writes `data-xref`/`data-xref-display` links for bookmark, note and caption
+  targets and for page and above/below displays, and a linked captioned table or
+  image carries `id="xref-<block-id>" data-breditor-xref-caption`; the Rust and
+  TypeScript exporters stay byte-identical. DOCX writes `REF`, `PAGEREF \h` and
+  `NOTEREF \h` (with `\p` for above/below) whose cached result is the stored
+  value. ODT writes `text:bookmark-ref` and `text:note-ref` with the matching
+  `text:reference-format`. HTML and DOCX import bind these fields back when the
+  owner reports the new `supportsCrossReferenceTargets()`. Markdown stays a
+  fragment link with `markdown-feature`. `removed-content` is now reported only
+  where no field or link can be written: an absent target, a note's body text or
+  a caption's number in DOCX and ODT, or a GFM footnote in Markdown. Toolbar
+  target choices name catalog templates (`crossReferenceTargetHeading` and
+  related keys, shown through the new `RichToolbarChoice.text`), so the shipped
+  de, fr, es, uk and ar catalogs translate the kind names. This is an additive
+  minor API change.
 - V6 cross-references can target bookmarks, notes and captions and show page and
   above/below displays. Opt in with `crossReferences: "targets-v1"`, either
   locally through `crossReferenceProfileBootstrapJsonV6` or in shared editors
@@ -16,8 +32,7 @@ its durable formats and Wasm transport.
   value (`?` when inserted), because Breditor does not measure pages. Renaming a
   bookmark retargets its references in the same group, and the stock toolbars
   add a `cross-reference-target` form with translations in every shipped
-  locale. `headings-v1` is unchanged. Interchange writes only cached text for
-  the new targets and displays, and reports `removed-content`. This is an
+  locale. `headings-v1` is unchanged. This is an
   additive minor API change: `RichCrossReferenceIssue` gains `target`, and its
   `display` union widens.
 - DOCX and ODT export write heading number references as editable fields.

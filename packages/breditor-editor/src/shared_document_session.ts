@@ -47,6 +47,7 @@ export interface SharedDocumentEditorSession extends SharedDocumentEditorRecover
  focus():void;refreshAssets():void;
  /** Whether the shared owner uses the opt-in V6 cross-reference profile. */
  supportsCrossReferences():boolean;
+ supportsCrossReferenceTargets():boolean;
  /** Stale or missing cross-reference fields in the current published document. */
  crossReferenceIssues():readonly import("@breditor/experimental-rich-content").RichCrossReferenceIssue[];
  setReadOnly(value:boolean,revision?:string):boolean;
@@ -98,6 +99,7 @@ class DocumentSessionOwner implements SharedDocumentEditorSession {
  collapseDocumentSelection(...args:Parameters<SharedDocumentEditorSession["collapseDocumentSelection"]>):void{this.#active();this.#dom.collapseDocumentSelection(...args);}
  focus():void{this.#active();this.#dom.focus();}refreshAssets():void{this.#active();this.#dom.refreshAssets();}
  supportsCrossReferences():boolean{this.#active();return this.#dom.supportsCrossReferences();}
+ supportsCrossReferenceTargets():boolean{this.#active();return this.#dom.supportsCrossReferenceTargets();}
  crossReferenceIssues():ReturnType<SharedDocumentEditorSession["crossReferenceIssues"]>{this.#active();return this.#dom.crossReferenceIssues();}
  setReadOnly(...args:Parameters<SharedDocumentEditorSession["setReadOnly"]>):boolean{this.#active();return this.#dom.setReadOnly(...args);}
  setRestrictedEditing(...args:Parameters<SharedDocumentEditorSession["setRestrictedEditing"]>):boolean{this.#active();return this.#dom.setRestrictedEditing(...args);}

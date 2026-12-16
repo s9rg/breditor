@@ -585,6 +585,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  /** Whether the native owner is rich V6 with mention kinds and stored prefixes (mention feeds are then prefixed). */
  crossReferenceIssues():readonly RichCrossReferenceIssue[]{return this.supportsCrossReferences()?crossReferenceIssues(this.#model):[];}
  supportsCrossReferences():boolean{this.#live();return this.#options.core.supportsCrossReferences?.()===true;}
+ /** The `targets-v1` grammar: bookmark, note and caption targets and page and relative displays. */
+ supportsCrossReferenceTargets():boolean{this.#live();return this.#options.core.crossReferenceVersion?.()===2;}
  supportsMentionKinds():boolean{this.#live();return this.#options.core.supportsMentionKinds?.()===true;}
  /** Rich V6 inline editable exceptions (`breditor/editable-range`, policy `ranges`). */
  /** Rich V6 inline bookmarks (`breditor/bookmark-anchor`, `setBookmarkAnchor`). */

@@ -4,6 +4,8 @@ import {presentationModel} from "../../breditor-experimental-rich-content/src/mo
 import type {RichSelection,RichView} from "../../breditor-experimental-rich-content/src/core.js";
 import {crossReferenceIssues,crossReferenceTargets,crossReferenceToolbarControls,parseCrossReferenceTarget} from "../../breditor-experimental-rich-content/src/cross_references.js";
 import {sharedCrossReferenceToolbarControls} from "../../breditor-collaboration/src/cross_reference_controls.js";
+import {resolveRichUi} from "../../breditor-experimental-rich-content/src/ui_locale.js";
+import {uiDe as editorLocaleDe} from "../src/locales/de.js";
 
 // The same document as `crates/breditor-collaboration/tests/shared_v6_cross_reference_targets.rs`, so the
 // TypeScript live values match the Rust resolution.
@@ -56,8 +58,13 @@ describe("cross-reference targets (targets-v1)",()=>{
   const [insert]=crossReferenceToolbarControls(local as never);
   const caret=presentationModel(view(children([]),range("r",6,6)),"original");
   const context={core:local,model:caret} as never;
-  const reading=insert!.read!(context) as {kind:string;options:{target:{value:string;label:string}[]}};
-  expect(reading.options.target).toEqual([
+  const reading=insert!.read!(context) as {kind:string;options:{target:{value:string;label:string;text?:{key:string;values:Record<string,string|number>}}[]}};
+  // Each choice names its catalog template, so a shipped locale translates the kind (de: "Fußnote 1: …").
+  const german=resolveRichUi(editorLocaleDe);
+  expect(reading.options.target.map(choice=>choice.text&&german.text(choice.text.key as never,choice.text.values))).toEqual([
+   "Überschrift 1: Intro","Überschrift 2: Method","Textmarke 1: Intro","Textmarke 1: Body","Anmerkung 1: Footnote body","Beschriftung 1: Sales figures",
+  ]);
+  expect(reading.options.target.map(({value,label})=>({value,label}))).toEqual([
    {value:"heading:h1",label:"Heading 1: Intro"},{value:"heading:h2",label:"Heading 2: Method"},{value:"bookmark:intro",label:"Bookmark 1: Intro"},
    {value:"bookmark:spot",label:"Bookmark 1: Body"},{value:"note:fn1",label:"Note 1: Footnote body"},{value:"caption:table",label:"Caption 1: Sales figures"},
   ]);

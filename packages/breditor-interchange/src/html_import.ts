@@ -7,7 +7,7 @@ import {declarations,initialStyle,styleFor,tableStructure,type StyleState} from 
 import {append,element,nodeText,property,rootJson,text as textNode,type Element,type Literal,type Node,type Text} from "./wire.js";
 import type {ImportedAsset,InterchangeOptions,MediaSource} from "./types.js";
 import {customBlockAdmitted} from "./custom_block.js";
-import {crossReferenceFormat,displayAttribute,headingMarker,ImportedHeadingReferences,nativeHeadingTarget,targetAttribute,validCachedHeading,validHeadingAnchor,validHeadingId} from "./heading_cross_references.js";
+import {captionAnchor,captionMarker,crossReferenceFormat,displayAttribute,headingMarker,ImportedHeadingReferences,nativeHeadingTarget,targetAttribute,validCachedHeading,validHeadingAnchor,validHeadingId} from "./heading_cross_references.js";
 import {fieldFromSpan,mergeFieldFormat,slotFromDiv,slotProperties} from "./templates.js";
 import {readWhiteboard} from "./whiteboard.js";
 import {embedAlignments,embedFieldsAdmitted,embedIframeUrlAdmitted,embedStyleTokenAdmitted,recognizeEmbedProviderUrl,serializeEmbedHtml,type EmbedFields,type EmbedHtmlAdapter} from "./embed.js";
@@ -89,6 +89,8 @@ const htmlNodeAdapter:EmbedHtmlAdapter<HtmlNode>={
 /** Target-owner capabilities read once by the adapter; they select conversion, never admission. */
 export interface ImportCapabilities {readonly listNumbering:boolean;
   readonly crossReferences?:boolean;
+  /** Rich V6 `targets-v1` cross-references (`crossReferenceVersion() === 2`): bookmark, note and caption targets and page and relative displays. */
+  readonly crossReferenceTargets?:boolean;
   /** Rich V6 list markers: `decimal-leading-zero`, a stored bullet marker and explicit item ordinals. */
   readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;/** Rich V6 whiteboards (`supportsWhiteboards`). */readonly whiteboards?:boolean;/** Rich V6 reference images (`supportsImageReferences`). */readonly imageReferences?:boolean;/** Rich V6 image layout (`supportsImageLayout`). */readonly imageLayout?:boolean;/** Rich V6 contents block (`supportsTableOfContents`). */readonly tableOfContents?:boolean;/** Rich V6 block and inline HTML comments (`supportsHtmlComments`). */readonly htmlComments?:boolean;/** Rich V6 embeds (`supportsEmbeds`). */readonly embeds?:boolean;/** Rich V6 custom blocks (`supportsCustomBlocks`). */readonly customBlocks?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean;/** Rich V6 General HTML: the owner's current host allowlist (`generalHtmlPolicy`), read once per import; absent or `null` imports no General HTML. */readonly generalHtml?:()=>GeneralHtmlImportPolicy|null;/** Rich V6 inline bookmarks (`supportsInlineBookmarks`). */readonly inlineBookmarks?:boolean;/** Rich V6 slice 19 merge fields and template slots (`supportsTemplates`). */readonly templates?:boolean;/** Rich V6 table and cell presentation (`supportsTablePresentation`). */readonly tablePresentation?:boolean;/** Rich V6 slice 18 footnotes and endnotes (`supportsNotes`): notes import with rich bodies instead of the plain-text footnote extension. */readonly notes?:boolean;/** Rich V6 layout and nested tables (`supportsLayoutTables`). */readonly layoutTables?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
 /** Rich V4 native text-language format (Rust `text_language.rs`). */
@@ -195,7 +197,12 @@ export class HtmlConversion {
     const sourceId=attribute(source,headingMarker),anchor=attribute(source,"id"),block=property(heading,"block-id");
     if(validHeadingId(sourceId)&&validHeadingId(block))this.#references.bind(sourceId,anchor,block);
   }
-  resolveHeadingReferences(body:Element[]):void{this.#references?.resolve(body,this.b);}
+  #recordReferenceCaption(source:HtmlElement,block:Element|undefined):void {
+    if(!this.#references||block?.type!=="breditor/table"&&block?.type!=="breditor/image")return;
+    const sourceId=attribute(source,captionMarker),anchor=attribute(source,"id"),id=property(block,"block-id");
+    if(validHeadingId(sourceId)&&validHeadingId(id))this.#references.bindCaption(sourceId,anchor,id);
+  }
+  resolveHeadingReferences(body:Element[]):void{this.#references?.resolve(body,this.b,anchor=>this.#richSources.get(anchor)?.id);}
   #markedHeadingReference(node:HtmlElement):boolean {
     return this.capabilities.crossReferences===true&&node.tagName==="a"&&attribute(node,targetAttribute)!==undefined;
   }
@@ -571,6 +578,7 @@ export class HtmlConversion {
   #knownAttribute(node:HtmlElement,name:string,value:string,interpreted?:ReadonlySet<string>):boolean {
     if(knownAttributes.has(name)||interpreted?.has(name))return true;
     if(this.#references&&name===headingMarker&&/^h[1-6]$/u.test(node.tagName)&&validHeadingId(value))return true;
+    if(this.#references&&name===captionMarker&&(node.tagName==="table"||node.tagName==="figure")&&validHeadingId(value))return true;
     // Interpreted (and reported as `table-cell-style` unless kept) by `styleFor`.
     if((name==="valign"||name==="bgcolor")&&tableStructure.has(node.tagName))return true;
     // Legacy `<font color face size>` (LibreOffice's HTML writer, Gmail and other mail clients): read by `declarations`.
@@ -717,15 +725,16 @@ export class HtmlConversion {
          }
         }
         if(this.#references&&this.#markedHeadingReference(node)){
-          const target=nativeHeadingTarget(attribute(node,targetAttribute),attribute(node,displayAttribute));
+          const target=nativeHeadingTarget(attribute(node,targetAttribute),attribute(node,displayAttribute),this.capabilities.crossReferenceTargets===true);
           const href=attribute(node,"href"),anchor=href?.startsWith("#")?href.slice(1):undefined;
-          const privateFragment=target!==undefined&&validHeadingAnchor(target.block,anchor);
+          const privateFragment=target!==undefined&&(target.kind==="heading"?validHeadingAnchor(target.id,anchor):target.kind==="caption"?anchor===captionAnchor(target.id)
+            :target.kind==="bookmark"?anchor===`${bookmarkIdPrefix}${target.id}`:anchor!==undefined&&this.#richSources.has(anchor));
           const next=this.style(node,parent,crossReferenceAttributes,privateFragment);
           next.formats.delete("breditor-inline/link");
           const pieces=this.inline(node.childNodes,next,joinsText()),cached=pieces.map(nodeText).join("");
           const literal=privateFragment&&validCachedHeading(cached)&&!crossReferenceEdgeSpace.test(cached)&&!crossReferenceEdgeSpace.test(plainText(node))
             &&pieces.every(piece=>piece.kind==="text"&&!piece.formats.some(format=>incompatibleCrossReferenceMarks.has(format.type)))
-            ?this.#references.pending({...target,cached},anchor):undefined;
+            ?this.#references.pending({...target,cached},anchor!):undefined;
           if(!literal)this.b.loss("unsupported-attribute");
           for(const piece of pieces){
             if(piece.kind!=="text"){output.push(piece);continue;}
@@ -946,8 +955,8 @@ export class HtmlConversion {
       else if(tag==="blockquote"){const body=this.flow(node.childNodes,next,insideTable);output.push(element(this.b,"blockquote",body.length?body:[element(this.b,"paragraph")]));}
       else if(tag==="pre"){const anchors=this.#anchorCandidates(node),start=output.length;const code=this.#code(node,next);this.#storeGeneralAttributes(node,code);output.push(code);this.#adoptAnchors(anchors,output,start);}
       else if(tag==="hr")output.push(element(this.b,"horizontal-rule"));
-      else if(tag==="table"){if(!this.#tableAdmitted(insideTable))fail("unsupported-content");const parts=this.#nestedTable(()=>importTable(this,node,next));this.#storeGeneralAttributes(node,parts.find(part=>part.type==="breditor/table"));output.push(...parts);}
-      else if(tag==="figure")output.push(...this.#figure(node,next,insideTable));
+      else if(tag==="table"){if(!this.#tableAdmitted(insideTable))fail("unsupported-content");const parts=this.#nestedTable(()=>importTable(this,node,next)),table=parts.find(part=>part.type==="breditor/table");this.#storeGeneralAttributes(node,table);this.#recordReferenceCaption(node,table);output.push(...parts);}
+      else if(tag==="figure"){const parts=this.#figure(node,next,insideTable);if(parts.length===1)this.#recordReferenceCaption(node,parts[0]);output.push(...parts);}
       else {if(!inlineTags.has(tag)&&!paragraphElements.has(tag))this.b.loss("unsupported-element");if(approximatedInlineElements.has(tag))this.b.loss("style-approximation");output.push(...this.flow(node.childNodes,next,insideTable));}
       if(breaks?.before)output.splice(mark,0,this.#pageBreak(true));
       if(breaks?.after)output.push(this.#pageBreak(true));

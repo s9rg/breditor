@@ -29,6 +29,7 @@ abstract class RecoverableOwner<O extends LocalEditor|LocalDocumentEditor> imple
  setPlaceholderLabel(label:string|null):void{this.supervisor.setPlaceholderLabel(label);}
  uiLocale():ReturnType<LocalEditor["uiLocale"]>{return this.supervisor.call(owner=>owner.uiLocale());}
  supportsCrossReferences():boolean{return this.supervisor.call(owner=>owner.supportsCrossReferences());}
+ supportsCrossReferenceTargets():boolean{return this.supervisor.call(owner=>owner.supportsCrossReferenceTargets());}
  crossReferenceIssues():ReturnType<LocalEditor["crossReferenceIssues"]>{return this.supervisor.call(owner=>owner.crossReferenceIssues());}
  supportsTriggerComposite():boolean{return this.supervisor.call(owner=>owner.supportsTriggerComposite());}
  supportsCommandGroup():boolean{return this.supervisor.call(owner=>owner.supportsCommandGroup());}

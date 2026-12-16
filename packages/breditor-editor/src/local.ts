@@ -90,6 +90,7 @@ export interface LocalEditorOptions extends Omit<RichEditorOptions,"core"|"toolb
 export interface LocalEditor {
  /** Whether the local owner uses the opt-in V6 heading cross-reference profile. */
  supportsCrossReferences():boolean;
+ supportsCrossReferenceTargets():boolean;
  /** Stale or missing heading references in the current document. */
  crossReferenceIssues():readonly import("@breditor/experimental-rich-content").RichCrossReferenceIssue[];
  supportsRetainedAssetReferences():boolean;
@@ -162,6 +163,7 @@ class LocalEditorOwner implements LocalEditor {
  constructor(dom:RichDomEditor,release:()=>void,render:RenderOptions,imageUrl?:LocalImageUrl){this.#dom=dom;this.#release=release;this.#render=render;this.#imageUrl=imageUrl;this.surface=dom.surface;this.toolbar=dom.toolbar;this.status=dom.status;}
  execute(command:RichCommand,focus=true,revision?:string):RichCommandOutcome|"queued"{return this.#dom.execute(command,focus,revision);}
  supportsCrossReferences():boolean{return this.#dom.supportsCrossReferences();}
+ supportsCrossReferenceTargets():boolean{return this.#dom.supportsCrossReferenceTargets();}
  crossReferenceIssues():ReturnType<RichDomEditor["crossReferenceIssues"]>{return this.#dom.crossReferenceIssues();}
  supportsTriggerComposite():boolean{return this.#dom.supportsTriggerComposite();}
  supportsCommandGroup():boolean{return this.#dom.supportsCommandGroup();}
