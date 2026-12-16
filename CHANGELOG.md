@@ -6,8 +6,8 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
-- Breaking under docs/API_CHANGE_POLICY.md (closed output unions grow; owner
-  approval pending): `RasterMime`, and the `mime` field of the relay and
+- Breaking under docs/API_CHANGE_POLICY.md (closed output unions grow;
+  owner-approved 2026-12-16): `RasterMime`, and the `mime` field of the relay and
   recovery asset info types in the editor API snapshot, gain `"image/gif"`. A
   host that switches exhaustively on an asset's `mime` needs a GIF case.
   GIF images are admitted on every raster path: URL insertion and the
