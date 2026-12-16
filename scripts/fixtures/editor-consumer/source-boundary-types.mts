@@ -37,7 +37,7 @@ type LocalHistoryInitial = Assert<Equal<Extract<LocalInitial, { kind: "checkpoin
   { kind: "checkpoint"; checkpointJson: string } | { kind: "typingCheckpoint"; checkpointJson: string }>>;
 type LocalCheckpoint = Assert<Equal<LocalEditor["checkpointJson"], () => string>>;
 type HeadingCrossReferenceBootstrap = Assert<Equal<typeof headingCrossReferenceProfileBootstrapJsonV6, string>>;
-type HeadingCrossReferenceDisplay = Assert<Equal<RichCrossReferenceDisplay, "text" | "ordinal">>;
+type HeadingCrossReferenceDisplay = Assert<Equal<RichCrossReferenceDisplay, "text" | "ordinal" | "page" | "relative">>;
 type LocalHeadingCapability = Assert<Equal<LocalEditor["supportsCrossReferences"], () => boolean>>;
 type LocalDocumentHeadingCapability = Assert<Equal<LocalDocumentEditor["supportsCrossReferences"], () => boolean>>;
 type LocalHeadingIssues = Assert<Equal<LocalEditor["crossReferenceIssues"], () => readonly RichCrossReferenceIssue[]>>;

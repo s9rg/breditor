@@ -161,7 +161,7 @@ impl std::io::Seek for &LockedFile {
     }
 }
 
-#[cfg(any(test, feature = "server"))]
+#[cfg(any(feature = "server", all(test, target_os = "macos")))]
 fn spawning() -> std::sync::RwLockReadGuard<'static, ()> {
     BARRIER.read().unwrap_or_else(PoisonError::into_inner)
 }
@@ -169,7 +169,7 @@ fn spawning() -> std::sync::RwLockReadGuard<'static, ()> {
 /// Spawn `command`; returns once the child has exec'd, so it no longer holds our descriptors.
 /// # Errors
 /// The spawn failure.
-#[cfg(test)]
+#[cfg(all(test, any(feature = "server", target_os = "macos")))]
 #[expect(clippy::disallowed_methods, reason = "the one place std children are spawned")]
 pub(crate) fn spawn(command: &mut std::process::Command) -> std::io::Result<std::process::Child> {
     let _spawning = spawning();
@@ -196,7 +196,7 @@ pub(crate) fn status(
     spawn(command)?.wait()
 }
 
-/// Spawn a Tokio `command`; returns once the child has exec'd, like [`spawn`].
+/// Spawn a Tokio `command`; returns once the child has exec'd.
 /// # Errors
 /// The spawn failure.
 #[cfg(feature = "server")]
