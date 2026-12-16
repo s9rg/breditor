@@ -23,7 +23,7 @@ cannot redirect the retained owner's reads or writes into another room.
 
 `AssetStoreBackup::from_bytes` admits the complete bounded archive, original
 manifest and original asset records before any destination is created. It checks
-the actual PNG, JPEG or WebP encoding, geometry and full native decode using the
+the actual PNG, JPEG, GIF or WebP encoding, geometry and full native decode using the
 ordinary upload admission path. Original record metadata and manifest bytes are
 preserved even when their valid JSON uses whitespace or another property order;
 the independent archive header is canonical. Ordinary stored-file reading keeps

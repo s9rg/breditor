@@ -1,5 +1,7 @@
 //! Immutable room-bound raster storage, independent of document operations and Undo history.
 //! Only the host chooses the directory. Network callers never supply a filesystem path.
+mod gif;
+pub use gif::{GIF_DECODED_PIXEL_FACTOR, MAX_GIF_FRAMES};
 mod prepare;
 mod record;
 pub(crate) use record::decode as decode_raster_record;

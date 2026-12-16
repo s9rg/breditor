@@ -6,6 +6,20 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Breaking under docs/API_CHANGE_POLICY.md (closed output unions grow;
+  owner-approved 2026-12-16): `RasterMime`, and the `mime` field of the relay and
+  recovery asset info types in the editor API snapshot, gain `"image/gif"`. A
+  host that switches exhaustively on an asset's `mime` needs a GIF case.
+  GIF images are admitted on every raster path: URL insertion and the
+  provider pickers, file selection, paste and drop, HTTP and Uploadcare
+  uploads, DOCX import hosts and shared relay rooms. The original bytes are
+  stored, so animation is kept. Every frame is decoded before storage, within
+  500 frames and four times the decoded pixel limit across composited frames;
+  larger, malformed or truncated GIFs are refused with the existing size and
+  raster refusals. GIF is never re-encoded: `resizeRichRaster` and
+  `prepareRichRasterRendition` keep the original, and the HTTP upload adapter
+  records no service renditions for a GIF. The shipped `imageUrlRefusedType`
+  strings name GIF.
 - V6 `targets-v1` cross-references now round-trip through interchange. HTML
   writes `data-xref`/`data-xref-display` links for bookmark, note and caption
   targets and for page and above/below displays, and a linked captioned table or

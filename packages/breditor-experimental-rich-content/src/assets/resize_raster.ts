@@ -28,6 +28,8 @@ function resizeWidths(widths: readonly number[], maxDimension: number): number[]
 /** Refuse animation or uncertain framing before using a single Canvas image frame. */
 async function isStill(raster: RichRasterInspection, signal: AbortSignal | undefined): Promise<boolean> {
  if (raster.mime === "image/jpeg") return true;
+ // GIF is never re-encoded: the stored original (and any animation) is always what is shown.
+ if (raster.mime === "image/gif") return false;
  const view = new DataView(await raster.blob.arrayBuffer());
  checkRasterSignal(signal);
  if (raster.mime === "image/png") {

@@ -72,7 +72,7 @@ const receipt = file && uploads.readReceipt(file);
 ```
 
 The service receives a `POST` with two multipart form fields. `asset` is the
-original `sha256:…` digest and `file` is the verified PNG, JPEG or WebP. Make the
+original `sha256:…` digest and `file` is the verified PNG, JPEG, GIF or WebP. Make the
 operation idempotent by authenticated storage scope and `asset`, including when
 an earlier request succeeded but its response was lost. Return a successful
 `application/json` response with the original `asset`, a stable opaque `binding`
@@ -163,8 +163,9 @@ The browser scales the decoded still PNG, JPEG or WebP and encodes PNG. Choose
 up to 16 distinct widths. Each returned raster has the requested narrower
 width, rounded proportional height, a fresh content digest and fewer bytes
 than the original. The aggregate encoded output fits the asset storage limit.
-Animated PNG and WebP, unavailable encoders and unsuitable results leave the
-original available. Output metadata and byte hashes can differ among browser
+GIF, animated PNG and WebP, unavailable encoders and unsuitable results leave the
+original available. A GIF upload keeps its original bytes, and the adapter
+records no service renditions for it. Output metadata and byte hashes can differ among browser
 encoders. Retain the original for archival fidelity. [HTML canvas encoding](https://html.spec.whatwg.org/multipage/canvas.html#serialising-bitmaps-to-a-file)
 
 The host owns rendition storage and publication. Associate each result with

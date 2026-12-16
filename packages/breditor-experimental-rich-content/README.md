@@ -37,7 +37,7 @@ methods outside composition/operations. Older modules do not fall back to the
 visible AST. This is not complete-room closure, asset fetching or deletion
 authority. See the [retained-reference contract](../../docs/RETAINED_ASSET_REFERENCES.md).
 
-`inspectRichRaster(blob, {limits?, signal?})` performs pure ordinary PNG/JPEG/WebP
+`inspectRichRaster(blob, {limits?, signal?})` performs pure ordinary PNG/JPEG/GIF/WebP
 admission and returns frozen SHA identity, MIME, dimensions, length and immutable
 Blob bytes. It performs no database or provider work. `checkRichAssetLimits`
 accepts only known positive integer overrides that tighten the existing defaults.
@@ -607,8 +607,11 @@ await assets.flush(async (record, blob, signal) => {
 });
 ```
 
-PNG, JPEG and WebP bytes, declared MIME, encoded size, header dimensions and
-browser decoding are checked before storage. Defaults are 10 MiB per file,
+PNG, JPEG, GIF and WebP bytes, declared MIME, encoded size, header dimensions and
+browser decoding are checked before storage. A GIF keeps its original
+(possibly animated) bytes; every frame is decoded first, within 500 frames and
+four times the pixel limit across composited frames (see
+[GIF admission](../../docs/IMAGE_URL_INSERTION.md#gif)). Defaults are 10 MiB per file,
 32 megapixels, 16,384 pixels per dimension and 100 MiB retained bytes; hosts can
 tighten them. These are functional guardrails, not distribution/performance
 qualification. Stored payloads are ArrayBuffers: the tested WebKit runtime rejects
@@ -895,7 +898,7 @@ a fragment against `allowUrl` before calling the host's `load`. Supply
 canonical URL, a maximum byte count, the caller's optional abort signal, and
 `redirect: "error"`. It owns network access, enforces the byte limit as it reads,
 rejects redirects, and returns the actual final response URL and immutable
-PNG, JPEG or WebP `Blob`. The SDK checks that final URL and the raster MIME,
+PNG, JPEG, GIF or WebP `Blob`. The SDK checks that final URL and the raster MIME,
 encoded bytes, decoded dimensions and digest before returning the inspection.
 
 The host can explicitly retain the prepared bytes and use its existing native

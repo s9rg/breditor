@@ -3,6 +3,7 @@ import {afterEach,beforeEach,expect,it,vi} from "vitest";
 import {IDBFactory} from "fake-indexeddb";
 import {RichAssetStore,defaultAssetLimits} from "@breditor/experimental-rich-content";
 import {createUploadcareAssetUploader,type UploadcareAssetUploadRequest} from "../src/uploadcare.js";
+import {stillGif} from "../../breditor-experimental-rich-content/tests/gif_fixture.js";
 
 const png = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGN4ZsT1HwAFRgIiVrEtLgAAAABJRU5ErkJggg==", "base64"));
 const pngFile = () => new Blob([png], {type: "image/png"});
@@ -60,6 +61,22 @@ it("flushes a permanent original raster and reopens the durable UUID receipt wit
  expect(new Uint8Array(await (await reopened.blob(asset.asset))!.arrayBuffer())).toEqual(png);
  await reopened.flush(upload);
  expect(uploadOnce).toHaveBeenCalledTimes(1);
+});
+
+it("uploads a GIF's original bytes under a .gif name", async () => {
+ const store = await RichAssetStore.open("uploadcare-gif");
+ stores.push(store);
+ const gif = stillGif(), asset = await store.ingest(new Blob([gif], {type: "image/gif"}));
+ const uploadOnce = vi.fn(async ({asset: requestAsset, formData}: UploadcareAssetUploadRequest) => {
+  const file = formData.get("file");
+  if (!(file instanceof File)) throw Error("Missing image bytes");
+  expect([file.name, file.type]).toEqual(["image.gif", "image/gif"]);
+  expect(new Uint8Array(await file.arrayBuffer())).toEqual(gif);
+  return reply(requestAsset);
+ });
+ await store.flush(createUploadcareAssetUploader(uploadOnce));
+ expect(uploadOnce).toHaveBeenCalledOnce();
+ expect(await store.get(asset.asset)).toMatchObject({mime: "image/gif", status: "uploaded", storageRef: `uploadcare:${uuid}`});
 });
 
 it("keeps the same digest and bytes on an explicit retry after a lost acknowledgement", async () => {

@@ -1,5 +1,5 @@
 /** Binary asset state is host storage, never rich-document history. */
-export type RasterMime = "image/png" | "image/jpeg" | "image/webp";
+export type RasterMime = "image/png" | "image/jpeg" | "image/gif" | "image/webp";
 export type AssetStatus = "pending" | "failed" | "cancelled" | "uploaded";
 export interface AssetInfo {
   asset: string;

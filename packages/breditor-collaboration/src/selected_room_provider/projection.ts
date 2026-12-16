@@ -10,7 +10,7 @@ const read=RichAssetArchive.read,entries=RichAssetArchive.prototype.entries,disp
 const info=(row:SelectedProviderAssetInfo)=>JSON.stringify([row.asset,row.mime,row.bytes,row.width,row.height]);
 /** Private held-byte projection. Family-specific genuine host admission must
  * precede this function. Reports and supplied callbacks never construct ports. */
-export interface SelectedProviderAssetInfo {readonly asset:string;readonly mime:'image/png'|'image/jpeg'|'image/webp';readonly bytes:number;readonly width:number;readonly height:number}
+export interface SelectedProviderAssetInfo {readonly asset:string;readonly mime:'image/png'|'image/jpeg'|'image/gif'|'image/webp';readonly bytes:number;readonly width:number;readonly height:number}
 export interface SelectedProviderRead {readonly assets:readonly SelectedProviderAssetInfo[];readonly missing:readonly unknown[]}
 export interface SelectedProviderPort<R extends SelectedProviderRead> {check(signal?:AbortSignal):Promise<void>;checkAssets(input:Readonly<{references:readonly Readonly<{asset:string;generation:string}>[];uploads:readonly string[]}>,signal?:AbortSignal):Promise<R>}
 export function projectSelectedRoomProvider<R extends SelectedProviderRead,T>(port:SelectedProviderPort<R>,record:RoomAssetAdoptionRecord,project:(cut:SelectedAssetCurrentCut,scope:PhysicalRecordCutVisit,pins:readonly SelectedRoomUploadPin[],provider:R|null)=>T){

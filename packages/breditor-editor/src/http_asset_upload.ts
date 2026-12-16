@@ -31,7 +31,7 @@ export interface HttpAssetUploadAdapter {
  readonly readReceipt: (asset: Readonly<Pick<AssetInfo,"asset" | "status" | "storageRef">>) => HttpAssetUploadReceipt | undefined;
 }
 
-const filename: Readonly<Record<RasterMime,string>> = {"image/png":"image.png", "image/jpeg":"image.jpeg", "image/webp":"image.webp"};
+const filename: Readonly<Record<RasterMime,string>> = {"image/png":"image.png", "image/jpeg":"image.jpeg", "image/gif":"image.gif", "image/webp":"image.webp"};
 const prefix = "breditor-http-upload:v1:";
 const maxResponseBytes = 16 * 1024;
 const maxReferenceLength = 4096;
@@ -158,7 +158,9 @@ export function createHttpAssetUploadAdapter(options: HttpAssetUploadOptions): H
   progress(raster.asset,"validating");
   try {
    const value = await readResponse(body,signal);
-   const receipt = checkedReceipt(value,raster.asset,allowRenditionUrl);
+   const checked = checkedReceipt(value,raster.asset,allowRenditionUrl);
+   // GIF keeps its original bytes (and animation): service renditions are validated, then not recorded.
+   const receipt = raster.mime === "image/gif" ? Object.freeze({...checked,renditions:Object.freeze([])}) : checked;
    signal.throwIfAborted();
    const reference = prefix + JSON.stringify(receipt);
    if (reference.length > maxReferenceLength) throw encodingError();

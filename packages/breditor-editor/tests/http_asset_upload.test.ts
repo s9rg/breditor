@@ -7,6 +7,7 @@ import {defaultAssetLimits,RichAssetStore} from "@breditor/experimental-rich-con
 import {createHttpAssetUploadAdapter,type HttpAssetUploadProgress} from "../src/http_asset_upload.js";
 import {renderStaticDocument} from "../src/static_document.js";
 import {el,envelope} from "./static_document_fixture.js";
+import {animatedGif,stillGif} from "../../breditor-experimental-rich-content/tests/gif_fixture.js";
 
 const image = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGN4ZsT1HwAFRgIiVrEtLgAAAABJRU5ErkJggg==","base64"));
 const raster = () => new Blob([image],{type:"image/png"});
@@ -114,6 +115,30 @@ it.each([
  expect(failed).toMatchObject({status:"failed",failure:"upload_failed",storageRef:null,attempts:1});
  expect(adapter.readReceipt(failed)).toBeUndefined();
  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it("uploads a GIF's original bytes as image.gif and records no service renditions for it",async () => {
+ const store = await RichAssetStore.open("http-upload-gif");
+ stores.push(store);
+ const gif = stillGif(),asset = await store.ingest(new Blob([gif],{type:"image/gif"}));
+ expect(asset).toMatchObject({mime:"image/gif",bytes:gif.length,width:1,height:1});
+ // A truncated animation is refused before it can be queued or sent.
+ const cut = animatedGif();
+ await expect(store.ingest(new Blob([cut.subarray(0,cut.length-1)],{type:"image/gif"}))).rejects.toThrow(/decode/);
+ const fetchMock = vi.fn(async (_url: string,request: RequestInit) => {
+  const file = (request.body as FormData).get("file");
+  if (!(file instanceof File)) throw Error("Missing original file");
+  expect([file.name,file.type]).toEqual(["image.gif","image/gif"]);
+  expect(new Uint8Array(await file.arrayBuffer())).toEqual(gif);
+  return Response.json({...reply(asset.asset),renditions:[{url:`${cdn}party-320.png`,width:320}]});
+ });
+ vi.stubGlobal("fetch",fetchMock);
+ const adapter = createHttpAssetUploadAdapter({endpoint,allowRenditionUrl:allowUrl});
+ await store.flush(adapter.upload);
+ expect(fetchMock).toHaveBeenCalledOnce();
+ const current = (await store.get(asset.asset))!;
+ expect(current).toMatchObject({status:"uploaded",mime:"image/gif"});
+ expect(adapter.readReceipt(current)).toEqual({...reply(asset.asset),renditions:[]});
 });
 
 it("cancels oversized success and error streams and records a redacted failure",async () => {

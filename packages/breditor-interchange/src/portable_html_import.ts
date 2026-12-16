@@ -49,7 +49,7 @@ function images(root:Element):Element[] {
 }
 
 function decodeRaster(source:string,remaining:number):Blob {
-  const uri=/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/i.exec(source);
+  const uri=/^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/]+={0,2})$/i.exec(source);
   if(!uri||uri[0].length!==source.length)throw new ImportFailure("invalid-raster");
   const payload=uri[2]!;
   if(payload.length%4)throw new ImportFailure("invalid-raster");

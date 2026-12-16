@@ -25,7 +25,7 @@ serde_json = { version = "=1.0.151", features = ["raw_value"] }
 sha2 = { version = "=0.11.0", default-features = false }
 thiserror = "=2.0.20"
 getrandom = "=0.4.3"
-image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
+image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "ws", "tokio"], optional = true }
 # Server-only JWS signature verification (RS256/ES256) for the reference OIDC/JWT identity adapter.
 # Apache-2.0 AND ISC; see docs/IDENTITY_ADAPTERS.md for the dependency rationale.

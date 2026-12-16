@@ -580,7 +580,7 @@ const strings:UiStrings={
  imageUrlRefusedHost:"الصور من هذا العنوان غير مسموح بها.",
  imageUrlRefusedLoad:"تعذّر تحميل الصورة.",
  imageUrlRefusedRedirect:"أعاد عنوان الصورة التوجيه إلى مكان آخر، فلم تُدرج.",
- imageUrlRefusedType:"لا يمكن إدراج إلا صور PNG وJPEG وWebP.",
+ imageUrlRefusedType:"لا يمكن إدراج إلا صور PNG وJPEG وGIF وWebP.",
  imageUrlRefusedSize:"الصورة فارغة أو أكبر من الحجم المسموح.",
  imageUrlRefusedRaster:"تعذّر فك ترميز الصورة أو تخزينها.",
  imageUrlRefusedAlt:"صِف الصورة، أو اجعلها زخرفية.",

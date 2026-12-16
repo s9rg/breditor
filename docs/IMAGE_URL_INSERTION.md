@@ -81,16 +81,43 @@ status line.
 | `host` | `allowUrl` returned anything but `true`, or threw | `imageUrlRefusedHost` |
 | `load` | the loader threw or rejected, or returned no `Blob` | `imageUrlRefusedLoad` |
 | `redirect` | the returned `url` differs from the approved URL | `imageUrlRefusedRedirect` |
-| `type` | the declared type is missing or not PNG, JPEG or WebP, or the byte signature does not match it | `imageUrlRefusedType` |
+| `type` | the declared type is missing or not PNG, JPEG, GIF or WebP, or the byte signature does not match it | `imageUrlRefusedType` |
 | `size` | empty, or over `limits.maxFileBytes` (checked before decoding) | `imageUrlRefusedSize` |
-| `raster` | the asset store refused the bytes (decode or dimension budget, or storage quota) | `imageUrlRefusedRaster` |
+| `raster` | the asset store refused the bytes (decode, dimension or GIF frame budget, or storage quota) | `imageUrlRefusedRaster` |
 | `alt` | neither a nonblank description (at most 4096 UTF-8 bytes) nor decorative | `imageUrlRefusedAlt` |
 | `read_only` | the editor is read-only, or its editing policy changed during the load | `imageUrlRefusedReadOnly` |
 | `stale` | the insertion point's anchor block was deleted or moved out (local or remote) before the image was ready; or, shared, `revision` was already old when called | `imageUrlRefusedStale` |
 | `busy` | the form already has a load in flight | `imageUrlRefusedBusy` |
 
-GIF is not admitted. The existing raster admission (`admitRaster`) only
-decodes PNG, JPEG and WebP, and this workflow uses that path unchanged.
+### GIF
+
+GIF (`GIF87a` and `GIF89a`) is admitted like PNG, JPEG and WebP, through the
+same raster admission (`admitRaster`) every image path uses: URL insertion,
+the provider pickers, file selection, paste and drop, HTTP and Uploadcare
+uploads, DOCX import hosts and shared relay rooms. The asset store keeps the
+original bytes, so an animation stays animated, and its intrinsic size is the
+logical screen size. Before the browser decodes the first frame, admission walks
+every block and decodes every frame's image data. It refuses a GIF when:
+
+- any frame is truncated, has invalid image data, yields fewer pixels than its
+  rectangle, has no colour table, or lies outside the logical screen, or the
+  trailer is missing (`raster`);
+- the logical screen exceeds the ordinary width, height or decoded-pixel limit
+  (`raster`);
+- it has more than 500 frames (`MAX_GIF_FRAMES`) (`raster`);
+- its frames composite more than four times the decoded-pixel limit, that is
+  frames × logical screen area over 128,000,000 pixels with the default limits
+  (`GIF_DECODED_PIXEL_FACTOR`) (`raster`).
+
+Encoded bytes over `limits.maxFileBytes` are refused as `size`, as for other
+rasters. The relay applies the same frame walk and budgets, followed by a full
+native decode of every frame, before it stores a shared room's GIF.
+
+GIF is never re-encoded. `resizeRichRaster` returns no renditions for a GIF,
+and `prepareRichRasterRendition` returns the verified original with reason
+`no-rendition` without loading any candidate. The HTTP upload adapter
+validates any renditions the service returns for a GIF as usual, then records
+none, so published output uses the original.
 
 Cancellation through the request `signal`, or by disposing the editor while the
 form's load is in flight, rejects with an `AbortError`, never a refusal. A late
@@ -151,7 +178,7 @@ host's project and credentials, and pass its adapter as `imageUrl.picker`.
   [Uploadcare file uploader events](https://uploadcare.com/docs/file-uploader/events/)
 
 Configure the existing policy for the intended delivery origins. The loader
-needs to return an admitted PNG, JPEG or WebP response from the exact approved
+needs to return an admitted PNG, JPEG, GIF or WebP response from the exact approved
 address, including for cropped deliveries. For a custom picker, implement
 `ImageUrlPicker` as a function from an abort signal to a promise for
 `{url, alt?}` or `null` on dismissal.

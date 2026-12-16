@@ -13,10 +13,11 @@ import {createSharedSlashCommands} from "../../breditor-collaboration/src/slash_
 import type {SharedRustOwner} from "../../breditor-collaboration/src/types.js";
 import {checkImageUrlOptions} from "../src/image_url_options.js";
 import {arabicUi} from "./ui_locale_ar.js";
+import {animatedGif} from "../../breditor-experimental-rich-content/tests/gif_fixture.js";
 
 const png=new Uint8Array([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0,0,0,13,0x49,0x48,0x44,0x52,0,0,0,1,0,0,0,1,8,6,0,0,0]);
 const jpeg=new Uint8Array([0xff,0xd8,0xff,0xe0,0,16,0x4a,0x46,0x49,0x46,0]);
-const gif=new TextEncoder().encode("GIF89a\x01\x00\x01\x00");
+const gif=animatedGif();
 const URL_OK="https://images.example.com/photos/cat.png";
 type Loaded={url:string;blob:Blob};
 function policy(overrides:Partial<RichImageUrlFetchPolicy>={},response?:(url:string)=>Loaded|Promise<Loaded>){
@@ -80,13 +81,16 @@ describe("image URL loading",()=>{
   const {checked,load}=policy({limits:{maxFileBytes:4096}}),blob=await loadRichImageUrl(URL_OK,checked);
   expect(load).toHaveBeenCalledWith({url:URL_OK,maxBytes:4096,redirect:"error"});
   expect(blob.type).toBe("image/png");expect(new Uint8Array(await blob.arrayBuffer())).toEqual(png);
-  expect(sniffRichRasterMime(jpeg)).toBe("image/jpeg");expect(sniffRichRasterMime(gif)).toBeNull();
+  expect(sniffRichRasterMime(jpeg)).toBe("image/jpeg");expect(sniffRichRasterMime(gif)).toBe("image/gif");
+  expect(sniffRichRasterMime(new TextEncoder().encode("GIF90a\x01\x00\x01\x00"))).toBeNull();
  });
  it("refuses redirects, undeclared, unsupported or mismatched types, size overruns and loader failures",async()=>{
   const at=(response:(url:string)=>Loaded|Promise<Loaded>,limits?:{maxFileBytes:number})=>loadRichImageUrl(URL_OK,policy(limits?{limits}:{},response).checked);
   expect(await rejection(at(()=>({url:"https://images.example.com/elsewhere.png",blob:new Blob([png],{type:"image/png"})})))).toBe("redirect");
   expect(await rejection(at(url=>({url,blob:new Blob([png])})))).toBe("type");
-  expect(await rejection(at(url=>({url,blob:new Blob([gif],{type:"image/gif"})})))).toBe("type");
+  expect(await rejection(at(url=>({url,blob:new Blob([gif],{type:"image/png"})})))).toBe("type");
+  expect(await rejection(at(url=>({url,blob:new Blob([png],{type:"image/gif"})})))).toBe("type");
+  expect(await rejection(at(url=>({url,blob:new Blob([gif],{type:"image/gif"})}),{maxFileBytes:gif.length-1}))).toBe("size");
   expect(await rejection(at(url=>({url,blob:new Blob(["<svg/>"],{type:"image/svg+xml"})})))).toBe("type");
   expect(await rejection(at(url=>({url,blob:new Blob([jpeg],{type:"image/png"})})))).toBe("type");
   expect(await rejection(at(url=>({url,blob:new Blob([png],{type:"image/png"})}),{maxFileBytes:16}))).toBe("size");
@@ -94,6 +98,10 @@ describe("image URL loading",()=>{
   expect(await rejection(at(()=>{throw Error("network");}))).toBe("load");
   expect(await rejection(at(()=>Promise.reject(Error("network"))))).toBe("load");
   expect(await rejection(at(url=>({url,blob:"bytes" as unknown as Blob})))).toBe("load");
+ });
+ it("loads declared GIF bytes unchanged, keeping their animation for the asset store",async()=>{
+  const {checked}=policy({},url=>({url,blob:new Blob([gif],{type:"IMAGE/GIF"})})),blob=await loadRichImageUrl("https://images.example.com/party.gif",checked);
+  expect(blob.type).toBe("image/gif");expect(new Uint8Array(await blob.arrayBuffer())).toEqual(gif);
  });
  it("cancels with an AbortError, not a refusal",async()=>{
   const controller=new AbortController();let finish!:(value:Loaded)=>void;
@@ -116,6 +124,16 @@ describe("insertion anchors",()=>{
 });
 describe("local insertion",()=>{
  const position={parent:{kind:"document" as const},before:null};
+ it("inserts a GIF by URL through the asset store, and maps a refused GIF to the raster refusal",async()=>{
+  const gifUrl="https://images.example.com/party.gif",{checked}=policy({},url=>({url,blob:new Blob([gif],{type:"image/gif"})}));
+  const execute=vi.fn(()=>"content" as const),editor={view:()=>view(3),execute};
+  const store={ingest:vi.fn(async(blob:Blob)=>{expect(blob.type).toBe("image/gif");expect(new Uint8Array(await blob.arrayBuffer())).toEqual(gif);return {asset:"sha256:"+"d".repeat(64),width:2,height:2};})};
+  await insertImageFromUrl(editor as never,store,checked,{url:gifUrl,alt:{kind:"description",text:"Dancing"}},position);
+  expect(execute).toHaveBeenCalledOnce();
+  const refusing={ingest:vi.fn(async()=>{throw Error("Image exceeds the decoded dimension budget");})};
+  expect(await rejection(insertImageFromUrl(editor as never,refusing,checked,{url:gifUrl,alt:{kind:"decorative"}},position))).toBe("raster");
+  expect(execute).toHaveBeenCalledOnce();
+ });
  it("ingests the verified bytes and runs exactly one insertBlocks, guarded at the current revision, that stores the asset, never the URL",async()=>{
   const {checked}=policy(),execute=vi.fn(()=>"content" as const),editor={view:()=>view(3),execute};
   const store={ingest:vi.fn(async(blob:Blob)=>{expect(blob.type).toBe("image/png");return {asset:"sha256:"+"a".repeat(64),width:640,height:480};})};
@@ -178,6 +196,15 @@ describe("shared insertion",()=>{
   expect(request.commands).toHaveLength(1);expect(request.commands[0]!.data).toMatchObject({parent:null,before:"b"});
   expect(request.commands[0]!.data.nodes[0]!.properties).toMatchObject({"breditor/asset-id":"sha256:"+"b".repeat(64),"breditor/alt-text":"Chart","breditor/decorative":false,"breditor/width":2,"breditor/height":3});
   expect(JSON.stringify(request)).not.toContain("images.example.com");t.core.dispose();
+ });
+ it("publishes one guarded insert_blocks batch for a GIF by URL",async()=>{
+  const t=sharedSetup(),{checked}=policy({},url=>({url,blob:new Blob([gif],{type:"image/gif"})}));
+  t.store.ingest.mockImplementationOnce(async(blob?:Blob)=>{t.events.push("ingest");expect(blob?.type).toBe("image/gif");return {asset:"sha256:"+"e".repeat(64),width:2,height:2};});
+  await insertSharedImageFromUrl(t.core,t.store,checked,{url:"https://images.example.com/party.gif",alt:{kind:"description",text:"Dancing"}},{parent:null,before:null});
+  expect(t.events).toEqual(["ingest","insert_blocks"]);
+  const request=JSON.parse(t.raw.dispatch.mock.calls[0]![1]) as {commands:{data:{nodes:{properties:Record<string,unknown>}[]}}[]};
+  expect(request.commands[0]!.data.nodes[0]!.properties).toMatchObject({"breditor/asset-id":"sha256:"+"e".repeat(64),"breditor/width":2,"breditor/height":2});
+  t.core.dispose();
  });
  it("keeps the insertion when the user types during the load",async()=>{
   const g=gate(),t=sharedSetup(),inserting=insertSharedImageFromUrl(t.core,t.store,g.checked,{url:URL_OK,alt:{kind:"decorative"}},{parent:null,before:null});
@@ -306,6 +333,18 @@ describe("Image from URL form",()=>{
   expect(t.load).not.toHaveBeenCalled();
   t.apply();await settle();
   expect(t.store.ingest).toHaveBeenCalledOnce();
+  expect(t.log.filter(command=>command.kind==="insertBlocks")).toHaveLength(1);
+  t.dom.dispose();
+ });
+ it("loads a GIF chosen in a provider picker only after Apply",async()=>{
+  const gifUrl="https://images.example.com/party.gif",picker=vi.fn<RichImageUrlPicker>(async()=>({url:gifUrl,alt:"Dancing"}));
+  const t=localSetup({picker,response:url=>({url,blob:new Blob([gif],{type:"image/gif"})})});
+  t.choice().click();await settle();
+  expect(t.field("url").value).toBe(gifUrl);expect(t.load).not.toHaveBeenCalled();
+  t.apply();await settle();
+  expect(t.load).toHaveBeenCalledOnce();expect(t.store.ingest).toHaveBeenCalledOnce();
+  const [ingested]=t.store.ingest.mock.calls[0] as unknown as [Blob];
+  expect(ingested.type).toBe("image/gif");expect(new Uint8Array(await ingested.arrayBuffer())).toEqual(gif);
   expect(t.log.filter(command=>command.kind==="insertBlocks")).toHaveLength(1);
   t.dom.dispose();
  });

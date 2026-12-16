@@ -579,7 +579,7 @@ const strings:UiStrings={
  imageUrlRefusedHost:"Bilder von dieser Adresse sind nicht erlaubt.",
  imageUrlRefusedLoad:"Das Bild konnte nicht geladen werden.",
  imageUrlRefusedRedirect:"Die Bildadresse hat auf eine andere Adresse umgeleitet, daher wurde das Bild nicht eingefügt.",
- imageUrlRefusedType:"Nur PNG-, JPEG- und WebP-Bilder können eingefügt werden.",
+ imageUrlRefusedType:"Nur PNG-, JPEG-, GIF- und WebP-Bilder können eingefügt werden.",
  imageUrlRefusedSize:"Das Bild ist leer oder größer als erlaubt.",
  imageUrlRefusedRaster:"Das Bild konnte nicht dekodiert oder gespeichert werden.",
  imageUrlRefusedAlt:"Beschreiben Sie das Bild oder markieren Sie es als dekorativ.",

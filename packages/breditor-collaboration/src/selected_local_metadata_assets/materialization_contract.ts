@@ -6,7 +6,7 @@ import type {LocalMetadataReferenceCut} from './room_contract.js';
 import type {LocalMetadataAssetAvailabilityBundle} from './availability_contract.js';
 import type {LocalMetadataAssetAvailabilityRead} from './availability_contract.js';
 export interface LocalMetadataRasterInfo {
- readonly asset:string;readonly mime:'image/png'|'image/jpeg'|'image/webp';
+ readonly asset:string;readonly mime:'image/png'|'image/jpeg'|'image/gif'|'image/webp';
  readonly bytes:number;readonly width:number;readonly height:number;
 }
 export interface LocalMetadataRasterHeader {

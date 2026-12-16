@@ -1,5 +1,6 @@
 import type {AssetLimits, RasterMime} from "./types.js";
 import {checkRasterSignal,decodeRaster} from './raster_decode.js';
+import {checkGifFrames,gifScreen,isGifSignature} from "./gif.js";
 
 interface Raster {mime: RasterMime; width: number; height: number}
 type AdmittedRaster=Raster&{payload:ArrayBuffer;asset:string;blob:Blob};
@@ -11,6 +12,7 @@ const ascii = (bytes: Uint8Array, at: number, length: number): string => String.
 
 /** Read declared dimensions before asking the browser to decode the raster. */
 function header(bytes: Uint8Array): Raster {
+  if (isGifSignature(bytes)) return {mime: "image/gif", ...gifScreen(bytes)};
   if (bytes.length >= 33 && bytes[0] === 137 && ascii(bytes, 1, 7) === "PNG\r\n\x1a\n"
     && be32(bytes, 8) === 13 && ascii(bytes, 12, 4) === "IHDR") {
     return {mime: "image/png", width: be32(bytes, 16), height: be32(bytes, 20)};
@@ -48,7 +50,7 @@ function header(bytes: Uint8Array): Raster {
       at += size;
     }
   }
-  throw Error("Only valid PNG, JPEG and WebP raster files are supported");
+  throw Error("Only valid PNG, JPEG, GIF and WebP raster files are supported");
 }
 
 export async function admitRaster(file: Blob, limits: Readonly<AssetLimits>, signal?:AbortSignal,
@@ -76,6 +78,13 @@ async function admitRasterSnapshot(payload:ArrayBuffer,mime:string,limits:Readon
   if (mime && mime !== raster.mime) throw Error("Image MIME does not match its bytes");
   if (!raster.width || !raster.height || raster.width > limits.maxDimension || raster.height > limits.maxDimension
     || raster.width * raster.height > limits.maxPixels) throw Error("Image exceeds the decoded dimension budget");
+  // GIF is stored as its original (possibly animated) bytes: every frame is walked and decoded before the browser
+  // decodes the first frame, within a frame-count and composited-pixel budget.
+  if (raster.mime === "image/gif") {
+    const frames = checkGifFrames(bytes, limits);
+    if (frames === "budget") throw Error("Image exceeds the decoded dimension budget");
+    if (frames !== "ok") throw Error("Image decode failed or exceeded its budget");
+  }
   const blob = new Blob([bytes], {type: raster.mime}), url = URL.createObjectURL(blob);
   const pendingDigest = overlapDigest ? Promise.resolve().then(() => crypto.subtle.digest("SHA-256", bytes)) : undefined;
   // Observe an early digest rejection while the decoder still owns the outcome.

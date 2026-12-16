@@ -115,12 +115,13 @@ function raceImageUrlSignal<T>(start:()=>T|Promise<T>,signal?:AbortSignal):Promi
   pending.then(value=>{signal.removeEventListener("abort",abort);if(signal.aborted)abort();else resolve(value);},error=>{signal.removeEventListener("abort",abort);reject(error);});
  });
 }
-const admitted:ReadonlySet<string>=new Set<RasterMime>(["image/png","image/jpeg","image/webp"]);
+const admitted:ReadonlySet<string>=new Set<RasterMime>(["image/png","image/jpeg","image/gif","image/webp"]);
 /** Signature sniffing of the admitted raster types; full admission still decodes the bytes later. */
 export function sniffRichRasterMime(bytes:Uint8Array):RasterMime|null{
  const at=(index:number)=>bytes[index]??-1,ascii=(start:number,text:string)=>[...text].every((char,index)=>at(start+index)===char.charCodeAt(0));
  if(at(0)===0x89&&ascii(1,"PNG\r\n\x1a\n"))return "image/png";
  if(at(0)===0xff&&at(1)===0xd8&&at(2)===0xff)return "image/jpeg";
+ if(ascii(0,"GIF87a")||ascii(0,"GIF89a"))return "image/gif";
  if(ascii(0,"RIFF")&&ascii(8,"WEBP"))return "image/webp";
  return null;
 }
@@ -141,7 +142,7 @@ export async function loadRichImageUrl(url:string,policy:RichCheckedImageUrlPoli
  if(finalUrl!==url)throw new RichImageUrlError("redirect","The loaded image URL differs from the approved URL");
  if(!(blob instanceof Blob))throw new RichImageUrlError("load","The host returned no image bytes");
  const declared=blob.type.toLowerCase();
- if(!admitted.has(declared))throw new RichImageUrlError("type","Expected a declared PNG, JPEG or WebP image type");
+ if(!admitted.has(declared))throw new RichImageUrlError("type","Expected a declared PNG, JPEG, GIF or WebP image type");
  if(blob.size<1||blob.size>maxBytes)throw new RichImageUrlError("size","The image bytes are empty or exceed the admitted size");
  let bytes:ArrayBuffer;
  try{bytes=await raceImageUrlSignal(()=>blob.arrayBuffer(),signal);}

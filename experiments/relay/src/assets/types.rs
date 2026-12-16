@@ -11,6 +11,9 @@ pub enum RasterMime {
     /// JPEG raster.
     #[serde(rename = "image/jpeg")]
     Jpeg,
+    /// GIF raster, stored as its original (possibly animated) bytes.
+    #[serde(rename = "image/gif")]
+    Gif,
     /// WebP raster.
     #[serde(rename = "image/webp")]
     Webp,
@@ -22,6 +25,7 @@ impl RasterMime {
         match self {
             Self::Png => "image/png",
             Self::Jpeg => "image/jpeg",
+            Self::Gif => "image/gif",
             Self::Webp => "image/webp",
         }
     }
@@ -29,6 +33,7 @@ impl RasterMime {
         match value {
             "image/png" => Ok(Self::Png),
             "image/jpeg" => Ok(Self::Jpeg),
+            "image/gif" => Ok(Self::Gif),
             "image/webp" => Ok(Self::Webp),
             _ => Err(Error::Contract("supported raster MIME required")),
         }
