@@ -62,6 +62,7 @@ export {SharedPresenceOverlay,type SharedPresenceOverlayOptions} from "./presenc
 export {SharedPresenceRoster,type SharedPresenceRosterOptions,type SharedPresenceRosterEntry} from "./presence_roster.js";
 export type {SharedPresenceActivity} from "./presence_place.js";
 export type * from "./types.js";
+export {SHARED_WHITEBOARD_PRESENCE_OBJECTS} from "./types.js";
 export type * from "./review_types.js";
 export type * from "./review_generations.js";
 export type {SharedContinuedPairAssetReferences} from "./continued_pair/asset_references.js";

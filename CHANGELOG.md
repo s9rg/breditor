@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- `SHARED_WHITEBOARD_PRESENCE_OBJECTS` is now exported at runtime from
+  `@breditor/collaboration` and `@breditor/editor/collaboration`. Its type was
+  already published, but the value was missing.
+
 - Breaking under docs/API_CHANGE_POLICY.md (closed output unions grow;
   owner-approved 2026-12-16): `RasterMime`, and the `mime` field of the relay and
   recovery asset info types in the editor API snapshot, gain `"image/gif"`. A
