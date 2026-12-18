@@ -16571,6 +16571,8 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsMentions(): boolean;
     supportsMentionKinds(): boolean;
     supportsInlineBookmarks(): boolean;
+    supportsPageRunning(): boolean;
+    setPageRunningContent(data: RichPageRunningIntent, revision?: string): boolean;
     supportsImageLayout(): boolean;
     supportsImageReferences(): boolean;
     setImageLayout(data: RichImageLayoutIntent, revision?: string): boolean;
@@ -17805,7 +17807,9 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     text_direction_version?(): string;
     table_presentation_version?(): string;
     image_layout_version?(): string;
+    page_running_version?(): string;
     set_image_layout?(observation: unknown, input: string): boolean;
+    set_page_running_content?(observation: unknown, input: string): boolean;
     layout_tables_version?(): string;
     set_table_role?(observation: unknown, input: string): boolean;
     table_role_state?(observation: unknown): string;

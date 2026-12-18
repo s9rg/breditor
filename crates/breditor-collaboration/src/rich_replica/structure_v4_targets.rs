@@ -145,6 +145,9 @@ pub(super) fn validate(
         Command::SetDocumentTitle(_) => {
             gate(protocol.document_title(), "shared document title requires model 16")?;
         }
+        Command::SetPageRunningContent(_) => {
+            gate(protocol.page_running(), "shared page running content requires model 16")?;
+        }
         _ => return Ok(false),
     }
     Ok(true)

@@ -27,6 +27,7 @@ mod move_block;
 mod move_column;
 mod outdent_list_items;
 mod outdent_task_items;
+pub(super) mod page_running;
 mod paste_blocks;
 mod paste_carried_notes;
 mod paste_document_clipboard_v1;
@@ -132,6 +133,7 @@ pub(super) use notes::KIND_FIELD as NOTE_KIND_FIELD;
 pub use notes::{ConvertNote, InsertNote, RemoveNote};
 pub use outdent_list_items::OutdentListItems;
 pub use outdent_task_items::OutdentTaskItems;
+pub use page_running::SetPageRunningContent;
 pub use paste_blocks::PasteBlocks;
 pub use paste_carried_notes::PasteCarriedNotes;
 pub use paste_document_clipboard_v1::PasteDocumentClipboardV1;
@@ -377,6 +379,8 @@ pub enum Command {
     SetTablePresentation(SetTablePresentation),
     /// V6: set one image's layout (owned field).
     SetImageLayout(SetImageLayout),
+    /// V6 slice 10: replace the document's running header, footer and page fields (owned field).
+    SetPageRunningContent(SetPageRunningContent),
     /// V6: set one table's data or layout role (owned field; layout clears header cells).
     SetTableRole(SetTableRole),
     /// V5: set or clear one list item's explicit ordinal (owned field).
@@ -638,6 +642,7 @@ impl Command {
             Self::SetBulletStyle(value) => value.prepare(doc)?,
             Self::SetTablePresentation(value) => value.prepare(doc)?,
             Self::SetImageLayout(value) => value.prepare(doc)?,
+            Self::SetPageRunningContent(value) => value.prepare(doc)?,
             Self::SetTableRole(value) => value.prepare(doc)?,
             Self::SetListItemValue(value) => value.prepare(doc)?,
             Self::SetBookmark(value) => value.prepare(doc)?,
@@ -785,6 +790,7 @@ impl Command {
             Self::SetBulletStyle(value) => value.apply(doc, codec, document, stamp),
             Self::SetTablePresentation(value) => value.apply(doc, codec, document, stamp),
             Self::SetImageLayout(value) => value.apply(doc, codec, document, stamp),
+            Self::SetPageRunningContent(value) => value.apply(doc, codec, document, stamp),
             Self::SetTableRole(value) => value.apply(doc, codec, document, stamp),
             Self::SetListItemValue(value) => value.apply(doc, codec, document, stamp),
             Self::SetBookmark(value) => value.apply(doc, codec, document, stamp),

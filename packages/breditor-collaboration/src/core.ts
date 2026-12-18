@@ -29,6 +29,7 @@ import {isRichHtmlCommentText,isRichNoteId} from "@breditor/experimental-rich-co
 import {isRichRubyDeclaration,isRichFootnoteDeclaration} from "@breditor/experimental-rich-content/rendering";
 import {encodeCaseChangeIntent} from "@breditor/experimental-rich-content/rendering";
 import {encodeImageLayoutIntent,type RichImageLayoutIntent} from "@breditor/experimental-rich-content/rendering";
+import {encodePageRunningIntent,type RichPageRunningIntent} from "@breditor/experimental-rich-content/rendering";
 import {encodeTableRoleIntent,parseTableRoleState,type RichTableRole,type RichTableRoleIntent} from "@breditor/experimental-rich-content/rendering";
 import {encodeCellPresentationIntent,encodeTablePresentationIntent,parseTablePresentationState,type RichCellPresentationIntent,type RichTablePresentationIntent,type RichTablePresentationState} from "@breditor/experimental-rich-content/rendering";
 import {sharedStructureRequestV4} from "./structure_v4.js";
@@ -920,6 +921,10 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  /** Rich V6 inline editable exceptions (`breditor/editable-range`, restricted policy `ranges`). */
  /** Rich V6 inline bookmarks (`breditor/bookmark-anchor`; rename rewrites every stretch). */
  supportsInlineBookmarks():boolean{return this.richLanguageVersion()===6&&this.#live().inline_bookmark_version?.()==="1";}
+ /** Rich V6 slice 10: running header, footer and page fields (`setPageRunningContent`). */
+ supportsPageRunning():boolean{const raw=this.#live();return this.richLanguageVersion()===6&&raw.page_running_version?.()==="1"&&typeof raw.set_page_running_content==="function";}
+ /** Replace the document's running header, footer and first-page texts in one Undo step; absent texts clear. */
+ setPageRunningContent(data:RichPageRunningIntent,revision?:string):boolean{const input=JSON.stringify(encodePageRunningIntent(data));return this.#run("local",(raw,o)=>{if(!this.supportsPageRunning())throw new SharedEditorError("page_running_unavailable","Use an explicitly selected native shared V6 owner");return raw.set_page_running_content!(o,input);},revision);}
  /** Rich V6 slice 6: image layout (`setImageLayout`). */
  supportsImageLayout():boolean{const raw=this.#live();return this.richLanguageVersion()===6&&raw.image_layout_version?.()==="1"&&typeof raw.set_image_layout==="function";}
  /** Rich V6 reference images (`image-src` instead of an asset binding): admitted by every shared V6 owner. */

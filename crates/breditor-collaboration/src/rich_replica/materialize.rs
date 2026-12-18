@@ -50,11 +50,13 @@ pub(super) fn envelope(doc: &LoroDoc) -> Result<Value, Error> {
     if super::protocol::Protocol::read(doc)?.templates() {
         super::v4_projection::repair_slots(&mut children);
     }
-    value
+    let root = value
         .get_mut("root")
         .and_then(Value::as_object_mut)
-        .ok_or(Error::Contract("shared root header"))?
-        .insert("children".into(), Value::Array(children));
+        .ok_or(Error::Contract("shared root header"))?;
+    // V6 slice 10: the root's running page content is a document-level owned field.
+    super::actions::page_running::overlay(doc, root)?;
+    root.insert("children".into(), Value::Array(children));
     Ok(value)
 }
 

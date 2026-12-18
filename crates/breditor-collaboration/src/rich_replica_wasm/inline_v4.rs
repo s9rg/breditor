@@ -44,6 +44,15 @@ impl RichReplicaProbe {
     ) -> Result<String, JsValue> {
         self.inner.table_presentation_state_json(&observation.inner).map_err(error)
     }
+    /// `{"header"?, "footer"?, "firstPageDifferent"?, "firstHeader"?, "firstFooter"?}`: rich V6
+    /// running page content of the document (one Undo step).
+    pub fn set_page_running_content(
+        &mut self,
+        observation: &RichSharedObservation,
+        input: &str,
+    ) -> Result<bool, JsValue> {
+        self.inner.set_page_running_content_json_guarded(&observation.inner, input).map_err(error)
+    }
     /// `{"image": id, "layout": token}`: rich V6 layout of one image (one Undo step).
     pub fn set_image_layout(
         &mut self,

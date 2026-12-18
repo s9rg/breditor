@@ -1328,7 +1328,8 @@ impl RichReplica {
                 | "text-flow-effects"
                 | "text-flow-sites"
                 | "text-flow-cuts"
-                | "annotation-ownership" => ContainerType::Map,
+                | "annotation-ownership"
+                | "document-fields" => ContainerType::Map,
                 _ => return Err(Error::Contract("rich shared root name")),
             };
             if value.as_container() != Some(&ContainerID::new_root(name, kind)) {

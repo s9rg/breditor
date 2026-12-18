@@ -76,7 +76,7 @@ commands and report its interchange values as losses, as they do today.
 | 7 | Per-run text direction | localization-and-bidi / `text-part-language-and-direction` | |
 | 8 | Inline bookmarks | document-utilities / `inline-bookmark-position` | implemented (local, shared, interchange) |
 | 9 | Inline editable exceptions | restricted-editing / `restricted-inline-exceptions` | implemented (local, shared, interchange) |
-| 10 | Running header, footer and page fields | pagination / `page-headers-footers-and-number-fields` | stored grammar, local command, toolbar, print and static rendering; shared and interchange follow |
+| 10 | Running header, footer and page fields | pagination / `page-headers-footers-and-number-fields` | implemented (local, shared, print and static rendering); interchange follows |
 | 11 | Contents block | table-of-contents / `movable-persisted-table-of-contents` | |
 | 12 | Embeds, media, math and diagrams | widgets-and-embeds / media, audio/video, math, diagram and Mermaid cases | 12a: the complete stored grammar (embed block and inline math), local, shared, interchange and inert rendering; 12b: host math and Mermaid renderer adapters and authoring previews; 12c inline math behaviour follows |
 | 13 | Document title | editing-aids / `document-title-field` | implemented (local, shared, interchange, placeholder rendering); richer UI by the ui-sdk session |
@@ -576,6 +576,15 @@ Implemented:
   the host options stay the fallback for the missing box. The static renderer
   validates the stored texts and merges them into its print styles. The
   content never renders in the flow.
+- Shared V6 (model 16): `SetPageRunningContent` is one owned field
+  (`page-running`) in the root `document-fields` map. Each contribution is a
+  complete patch of the five properties, so the latest stamp wins as a whole;
+  materialization overlays it on the seeded root header. Native
+  `set_page_running_content_json_guarded`, probe `set_page_running_content` /
+  `page_running_version`, descriptor `pageRunningVersion: 1`, TS
+  `SharedRichEditor.supportsPageRunning()` / `setPageRunningContent()` and the
+  shared Header and footer control. Suggestions read the whole document as
+  the conflict witness (the root has no block identity).
 
 ### 11. Contents block
 

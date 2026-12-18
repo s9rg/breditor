@@ -11,7 +11,7 @@
 import {textLanguageControls,textDirectionControl,imageLinkControls,imageLayoutOf,readImageLayout,encodeImageLayoutIntent,richImageLayoutField,RichMentionMenus,requireRichMentionFeeds,mentionText,
  type RichEditorView,type RichSelectionPolicy,type RichMention,type RichMentionFeed,type RichMentionOption,type RichMentionProvider,type RichMentionState,type RichMentionCancelReason,
  type RichSuggestionOptions,type RichSuggestionRun} from "@breditor/experimental-rich-content";
-import {selectedImage} from "@breditor/experimental-rich-content/rendering";
+import {selectedImage,richPageRunningFields,readPageRunning,pageRunningIntentFromFields} from "@breditor/experimental-rich-content/rendering";
 import type {SharedRichEditor} from "./core.js";
 import type {ActionContext,SharedToolbarControl} from "./actions.js";
 import type {SharedSlashCommandHost} from "./slash_commands.js";
@@ -45,7 +45,12 @@ export function sharedInlineControlsV4<P extends SharedSelectionPolicy>(core:Sha
   read:(context:ActionContext<P>)=>readImageLayout(context.model as never),
   enabled:(context:ActionContext<P>)=>selectedSharedImage(context)!==undefined,
   run(context:ActionContext<P>,_value?:string,fields:Readonly<Record<string,string>>={}){bound(context,"Image layout");const node=selectedSharedImage(context),layout=fields["layout"];if(!node||!layout||layout===imageLayoutOf(node))return;const intent=encodeImageLayoutIntent({image:String(node.properties["breditor/image-id"]),layout});core.setImageLayout(intent,context.revision);}} satisfies SharedToolbarControl<P>]:[];
- return Object.freeze([...language,...direction,...links,...imageLayout]);
+ // Rich V6 slice 10: Header and footer, one native `set_page_running_content` publication.
+ const pageRunning=(core as {supportsPageRunning?():boolean}).supportsPageRunning?.()===true?[{id:"page-running",label:"Header and footer",owner:core,fields:richPageRunningFields,mixedHint:"Shown when printing and in the page view. Use {page} for the page number and {pages} for the page count.",
+  read:(context:ActionContext<P>)=>readPageRunning(context.model as never),
+  enabled:(_context:ActionContext<P>)=>true,
+  run(context:ActionContext<P>,_value?:string,fields:Readonly<Record<string,string>>={}){bound(context,"Header and footer");const intent=pageRunningIntentFromFields(context.model as never,fields);if(intent)core.setPageRunningContent(intent,context.revision);}} satisfies SharedToolbarControl<P>]:[];
+ return Object.freeze([...language,...direction,...links,...imageLayout,...pageRunning]);
 }
 
 function selectedSharedImage<P extends SharedSelectionPolicy>(context:ActionContext<P>){return selectedImage(context.model as never);}
