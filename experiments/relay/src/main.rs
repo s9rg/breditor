@@ -23,6 +23,12 @@ mod sealed_inspection;
 #[cfg(unix)]
 mod worker_limits;
 
+/// Pass-through until a decode worker enables its heap cap (`worker_limits`).
+#[cfg(unix)]
+#[global_allocator]
+static ALLOCATOR: breditor_relay_worker_allocator::CappedAllocator =
+    breditor_relay_worker_allocator::CappedAllocator;
+
 fn bounded(path: &str, max: u64) -> Result<String, Box<dyn std::error::Error>> {
     let mut value = String::new();
     File::open(path)?.take(max + 1).read_to_string(&mut value)?;
@@ -627,6 +633,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             #[cfg(unix)]
             worker_limits::apply()?;
             server::run_document_worker(kind)?;
+            return Ok(());
+        }
+        ["room-mirror-v1"] => {
+            #[cfg(unix)]
+            worker_limits::apply_persistent()?;
+            server::run_room_mirror_worker()?;
             return Ok(());
         }
         _ => {}

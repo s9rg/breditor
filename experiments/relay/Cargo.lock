@@ -176,6 +176,7 @@ dependencies = [
  "base64",
  "breditor-collab-feasibility",
  "breditor-core",
+ "breditor-relay-worker-allocator",
  "flate2",
  "futures-util",
  "getrandom 0.4.3",
@@ -208,6 +209,10 @@ dependencies = [
  "unicode-normalization",
  "unicode-segmentation",
 ]
+
+[[package]]
+name = "breditor-relay-worker-allocator"
+version = "0.1.0"
 
 [[package]]
 name = "bumpalo"

@@ -1,7 +1,12 @@
-//! Lower a trusted one-shot worker's inherited process limits before it reads untrusted bytes.
-//! Shared by `raster-worker-v1` and `document-worker-v1`. The address-space cap is Linux-only:
-//! macOS does not enforce `RLIMIT_AS`, so there the parent's deadline and the CPU limit bound a
-//! runaway decode.
+//! Lower a trusted worker's inherited process limits before it reads untrusted bytes.
+//! Shared by the one-shot `raster-worker-v1` and `document-worker-v1` modes and the persistent
+//! `room-mirror-v1` mode.
+//!
+//! Memory: on every Unix the worker enables the relay binary's capped global allocator, which
+//! refuses Rust heap growth past [`HEAP_BYTES`] and so aborts a runaway decode. Linux also caps the
+//! virtual address space with `RLIMIT_AS`. Darwin accepts `RLIMIT_AS` but does not enforce it, and
+//! its memory limits that are enforced (jetsam task limits) need privileges an unprivileged relay
+//! does not have, so on macOS the heap cap, the CPU limit and the parent's deadline are the bounds.
 use rlimit::Resource;
 use std::io;
 
@@ -10,6 +15,8 @@ mod linux;
 
 const CPU_SECONDS: u64 = 10;
 const OPEN_FILES: u64 = 64;
+/// Live Rust heap a worker may hold, on every Unix.
+const HEAP_BYTES: usize = 768 * 1024 * 1024;
 #[cfg(target_os = "linux")]
 const ADDRESS_SPACE_BYTES: u64 = 768 * 1024 * 1024;
 
@@ -18,18 +25,32 @@ fn lower(resource: Resource, cap: u64) -> io::Result<()> {
     resource.set(soft.min(cap), hard.min(cap))
 }
 
-fn apply_resource_limits() -> io::Result<()> {
-    lower(Resource::CPU, CPU_SECONDS)?;
+/// `cpu`: whether to apply the cumulative CPU limit. A persistent worker serves many requests,
+/// each under the parent's own deadline, so a lifetime CPU budget would fail a healthy worker.
+fn apply_resource_limits(cpu: bool) -> io::Result<()> {
+    if cpu {
+        lower(Resource::CPU, CPU_SECONDS)?;
+    }
     lower(Resource::NOFILE, OPEN_FILES)?;
     lower(Resource::CORE, 0)?;
     lower(Resource::FSIZE, 0)?;
     #[cfg(target_os = "linux")]
     lower(Resource::AS, ADDRESS_SPACE_BYTES)?;
+    breditor_relay_worker_allocator::enable(HEAP_BYTES);
     Ok(())
 }
 
+/// Limits and confinement for a one-shot worker.
 pub(super) fn apply() -> io::Result<()> {
-    apply_resource_limits()?;
+    apply_resource_limits(true)?;
+    #[cfg(target_os = "linux")]
+    linux::restrict()?;
+    Ok(())
+}
+
+/// The same limits and confinement without the lifetime CPU budget, for a persistent worker.
+pub(super) fn apply_persistent() -> io::Result<()> {
+    apply_resource_limits(false)?;
     #[cfg(target_os = "linux")]
     linux::restrict()?;
     Ok(())
@@ -72,12 +93,18 @@ mod tests {
         let (soft, hard) = Resource::NOFILE.get()?;
         let narrower = (soft.min(32), hard.min(48));
         Resource::NOFILE.set(narrower.0, narrower.1)?;
-        apply_resource_limits()?;
+        apply_resource_limits(true)?;
         assert_eq!(Resource::NOFILE.get()?, narrower);
         let (cpu_soft, cpu_hard) = Resource::CPU.get()?;
         assert!(cpu_soft <= CPU_SECONDS && cpu_hard <= CPU_SECONDS);
         assert_eq!(Resource::CORE.get()?, (0, 0));
         assert_eq!(Resource::FSIZE.get()?, (0, 0));
+        // The heap cap holds on every Unix, macOS included: growth past it is refused.
+        assert!(breditor_relay_worker_allocator::enabled());
+        let mut within = Vec::<u8>::new();
+        within.try_reserve_exact(64 * 1024 * 1024).map_err(io::Error::other)?;
+        assert!(Vec::<u8>::new().try_reserve_exact(HEAP_BYTES).is_err());
+        drop(within);
         #[cfg(target_os = "linux")]
         {
             let (memory_soft, memory_hard) = Resource::AS.get()?;

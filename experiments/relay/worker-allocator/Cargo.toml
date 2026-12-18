@@ -1,0 +1,19 @@
+[package]
+name = "breditor-relay-worker-allocator"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+license = "MIT OR Apache-2.0"
+description = "Process-wide heap cap for the reference relay's confined decode workers"
+
+# The relay crate forbids unsafe code. The one `GlobalAlloc` implementation the relay binary needs
+# lives here so that policy stays intact; this crate has no dependencies.
+[lints.rust]
+missing_docs = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+undocumented_unsafe_blocks = "deny"

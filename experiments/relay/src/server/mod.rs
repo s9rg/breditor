@@ -24,6 +24,8 @@ mod backup;
 mod connection;
 mod deployment_fence;
 mod documents;
+mod edit_isolation;
+pub use edit_isolation::{EditWorkerStats, run_room_mirror_worker};
 mod generation_backup;
 mod generation_recovery;
 mod http;
@@ -229,6 +231,9 @@ pub(super) struct Host {
     /// Document-server tenant quotas for this room's sockets, socket edits and asset uploads.
     /// `None` (every other router) enforces none.
     quota: Option<Arc<dyn RoomQuota>>,
+    /// Document-server `isolation.edits`: this room's confined mirror, which rehearses WebSocket
+    /// edit admission and version restore. `None` decodes in-process only.
+    edits: Option<Arc<edit_isolation::EditIsolation>>,
 }
 /// Per-room view of the document server's tenant quotas. Refusals are wire error values
 /// (`{"kind":"error","code":"quota_exceeded"|"rate_limited","quota":…}`).
@@ -445,6 +450,7 @@ fn create_shared_host(
         relay_segment_custody: None,
         identity: None,
         quota: None,
+        edits: None,
     }
 }
 fn routes(host: Host) -> Router {

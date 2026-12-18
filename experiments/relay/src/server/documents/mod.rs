@@ -352,7 +352,27 @@ impl DocumentServer {
     pub async fn wait_for_decode_workers(&self) -> Option<Value> {
         let isolation = self.inner.isolation.as_ref()?;
         isolation.wait_for_idle().await;
-        Some(isolation.report())
+        Some(self.worker_report())
+    }
+
+    /// `GET /documents/v1/workers`. With `isolation.edits` the report also sums the mirror
+    /// counters of the currently loaded rooms.
+    fn worker_report(&self) -> Value {
+        let Some(isolation) = &self.inner.isolation else {
+            return isolation::report_disabled();
+        };
+        let mut report = isolation.report();
+        if self.inner.config.isolation.edits {
+            let mut edits = super::EditWorkerStats::default();
+            if let Ok(rooms) = self.inner.rooms.read() {
+                for stats in rooms.values().filter_map(|entry| entry.host.edits.as_ref()) {
+                    edits.add(stats.stats());
+                }
+            }
+            report["isolation"]["edits"] = Value::Bool(true);
+            report["edits"] = serde_json::to_value(edits).unwrap_or(Value::Null);
+        }
+        report
     }
 
     fn observe_raster_worker(&self) -> Result<RasterWorkerMonitor> {
@@ -470,9 +490,13 @@ impl DocumentServer {
             return Err(Error::Contract("document server room budget"));
         }
         for name in names {
-            let (room, _) = Room::open(&server.log(&name))?;
+            let edits = server.edit_isolation()?;
+            let room = match &edits {
+                Some(edits) => edits.open(&server.log(&name))?,
+                None => Room::open(&server.log(&name))?.0,
+            };
             let assets = AssetStore::open(&server.assets(&name), room.asset_binding())?;
-            server.insert(&name, room, assets)?;
+            server.insert(&name, room, assets, edits)?;
         }
         Ok(server)
     }
@@ -485,7 +509,28 @@ impl DocumentServer {
     fn service_state(&self, name: &str) -> PathBuf {
         self.inner.directory.join(format!("{name}.service.json"))
     }
-    fn insert(&self, name: &str, room: Room, mut assets: AssetStore) -> Result<()> {
+    /// A room's own mirror worker when `isolation.edits` is on.
+    fn edit_isolation(&self) -> Result<Option<Arc<super::edit_isolation::EditIsolation>>> {
+        let isolation = &self.inner.config.isolation;
+        if !isolation.edits {
+            return Ok(None);
+        }
+        let executable = isolation
+            .executable
+            .clone()
+            .ok_or(Error::Contract("edit isolation requires an absolute worker executable"))?;
+        Ok(Some(Arc::new(super::edit_isolation::EditIsolation::new(
+            executable,
+            isolation.deadline,
+        )?)))
+    }
+    fn insert(
+        &self,
+        name: &str,
+        room: Room,
+        mut assets: AssetStore,
+        edits: Option<Arc<super::edit_isolation::EditIsolation>>,
+    ) -> Result<()> {
         if self.inner.record_admissions {
             assets.record_admissions();
         }
@@ -498,6 +543,7 @@ impl DocumentServer {
             self.inner.raster_worker.clone(),
         );
         host.identity.clone_from(&self.inner.room_identity);
+        host.edits = edits;
         host.quota = Some(Arc::new(quotas::RoomHandle {
             quotas: self.inner.quotas.clone(),
             room: name.into(),
@@ -1016,7 +1062,8 @@ fn persist_room(
     let assets =
         AssetStore::open(&assets, room.asset_binding()).map_err(|error| failure(&error))?;
     let revision = room.document_revision().ok();
-    server.insert(&request.room, room, assets).map_err(|error| failure(&error))?;
+    let edits = server.edit_isolation().map_err(|error| failure(&error))?;
+    server.insert(&request.room, room, assets, edits).map_err(|error| failure(&error))?;
     reservation.commit();
     Ok((request.room, revision))
 }
@@ -1855,12 +1902,7 @@ async fn workers(State(server): State<DocumentServer>, headers: HeaderMap) -> Re
     if !server.inner.config.administrators.contains(&principal) {
         return failure(&Error::Permission);
     }
-    let report = server
-        .inner
-        .isolation
-        .as_ref()
-        .map_or_else(isolation::report_disabled, |isolation| isolation.report());
-    reply(StatusCode::OK, &report)
+    reply(StatusCode::OK, &server.worker_report())
 }
 /// Every tenant's usage (administrators only).
 async fn tenants_usage(State(server): State<DocumentServer>, headers: HeaderMap) -> Response {
