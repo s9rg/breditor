@@ -86,7 +86,7 @@ impl ReplaceMaskedGeneralTextRangeV1 {
             .collect::<Result<Vec<_>, _>>()?;
         let expected = core
             .expected_document(&super::super::paragraphs::context(codec), &empty)
-            .map_err(|_| Error::Contract("masked semantic final admission"))?;
+            .map_err(|error| crate::limit_or_contract(&error, "masked semantic final admission"))?;
         let raw: Value = serde_json::from_str(
             &codec
                 .encode(expected.document())

@@ -41,7 +41,7 @@ impl JoinTaskItems {
                 .map_err(|_| Error::Contract("shared task join capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared task join admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared task join admission"))?
         else {
             return Ok(());
         };

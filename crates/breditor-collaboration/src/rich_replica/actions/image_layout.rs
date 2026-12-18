@@ -62,7 +62,7 @@ impl SetImageLayout {
             .map_err(|_| Error::Contract("shared image layout capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared image layout admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared image layout admission"))?
         else {
             return Ok(());
         };

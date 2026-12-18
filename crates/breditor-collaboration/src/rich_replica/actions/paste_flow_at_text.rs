@@ -54,7 +54,7 @@ impl PasteFlowAtText {
         let point = replace.insertion_end().clone();
         let replaced = replace
             .apply(&context, document)
-            .map_err(|_| Error::Contract("flow paste range admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "flow paste range admission"))?
             .map_or_else(|| document.clone(), |edit| edit.document().clone());
         let split = CoreSplit::capture(
             &replaced,
@@ -64,7 +64,7 @@ impl PasteFlowAtText {
         )
         .map_err(|_| Error::Contract("flow paste split"))?
         .apply(&context, &replaced)
-        .map_err(|_| Error::Contract("flow paste split admission"))?
+        .map_err(|error| crate::limit_or_contract(&error, "flow paste split admission"))?
         .ok_or(Error::Contract("flow paste split effect"))?
         .document()
         .clone();
@@ -100,7 +100,7 @@ impl PasteFlowAtText {
         )
         .map_err(|_| Error::Contract("flow paste insertion capture"))?
         .apply(&super::super::paragraphs::context(codec), split)
-        .map_err(|_| Error::Contract("flow paste insertion admission"))?
+        .map_err(|error| crate::limit_or_contract(&error, "flow paste insertion admission"))?
         .ok_or(Error::Contract("flow paste insertion effect"))?
         .document()
         .clone();

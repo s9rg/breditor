@@ -35,7 +35,7 @@ impl JoinTextBlocks {
         .map_err(|_| Error::Contract("shared paragraph join capture"))?;
         let edit = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared paragraph join admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared paragraph join admission"))?
             .ok_or(Error::Contract("shared paragraph join effect"))?;
         super::super::text_flow::PreparedJoin::prepare(doc, &self.left, &self.right)?
             .apply_staged(doc)?;

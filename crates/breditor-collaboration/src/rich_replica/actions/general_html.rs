@@ -71,9 +71,10 @@ impl WrapHtmlBlock {
             self.attributes.as_deref(),
         )
         .map_err(|_| Error::Contract("shared HTML block wrap capture"))?;
-        let Some(edit) = action
-            .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared HTML block wrap admission"))?
+        let Some(edit) =
+            action.apply(&super::super::paragraphs::context(codec), document).map_err(|error| {
+                crate::limit_or_contract(&error, "shared HTML block wrap admission")
+            })?
         else {
             return Ok(());
         };
@@ -106,9 +107,10 @@ impl UnwrapHtmlBlock {
     ) -> Result<(), Error> {
         let action = CoreUnwrap::capture(document, &super::super::paragraphs::id(&self.wrapper)?)
             .map_err(|_| Error::Contract("shared HTML block unwrap capture"))?;
-        let Some(edit) = action
-            .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared HTML block unwrap admission"))?
+        let Some(edit) =
+            action.apply(&super::super::paragraphs::context(codec), document).map_err(|error| {
+                crate::limit_or_contract(&error, "shared HTML block unwrap admission")
+            })?
         else {
             return Ok(());
         };
@@ -145,9 +147,10 @@ impl SetHtmlAttributes {
             self.attributes.as_deref(),
         )
         .map_err(|_| Error::Contract("shared HTML attributes capture"))?;
-        let Some(edit) = action
-            .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared HTML attributes admission"))?
+        let Some(edit) =
+            action.apply(&super::super::paragraphs::context(codec), document).map_err(|error| {
+                crate::limit_or_contract(&error, "shared HTML attributes admission")
+            })?
         else {
             return Ok(());
         };

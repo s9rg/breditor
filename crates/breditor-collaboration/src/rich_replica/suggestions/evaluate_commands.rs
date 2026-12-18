@@ -129,9 +129,9 @@ pub(super) fn project(
     let decoded = owner
         .codec
         .decode(&raw.to_string())
-        .map_err(|_| Error::Contract("suggestion schema admission"))?;
+        .map_err(|error| crate::limit_or_contract(&error, "suggestion schema admission"))?;
     let document = RichDocument::try_admit(owner.codec.schema(), decoded, owner.codec.limits())
-        .map_err(|_| Error::Contract("suggestion rich admission"))?;
+        .map_err(|error| crate::limit_or_contract(&error, "suggestion rich admission"))?;
     if document.id().as_str() != owner.document_id() {
         return Err(Error::Contract("suggestion document binding"));
     }

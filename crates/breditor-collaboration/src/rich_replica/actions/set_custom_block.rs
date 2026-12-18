@@ -55,7 +55,7 @@ impl SetCustomBlock {
                 .map_err(|_| Error::Contract("shared custom block capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared custom block admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared custom block admission"))?
         else {
             return Ok(());
         };

@@ -3,7 +3,7 @@
  * local editor, then one guarded `insert_blocks` batch at the revision current when the bytes are ready. No new
  * replicated command: the document receives an ordinary image node with a host asset reference.
  */
-import {checkRichImageUrl,checkRichImageUrlAlt,loadRichImageUrl,richImageUrlAnchorHolds,richImageUrlControlSpec,RichImageUrlError,defaultRichUi,type RichCheckedImageUrlPolicy,type RichImageUrlRequest,type RichImageUrlControlSpec,type RichImageUrlPicker,type RichUiLocale} from "@breditor/experimental-rich-content";
+import {richImageUrlIngestRefusal,checkRichImageUrl,checkRichImageUrlAlt,loadRichImageUrl,richImageUrlAnchorHolds,richImageUrlControlSpec,RichImageUrlError,defaultRichUi,type RichCheckedImageUrlPolicy,type RichImageUrlRequest,type RichImageUrlControlSpec,type RichImageUrlPicker,type RichUiLocale} from "@breditor/experimental-rich-content";
 import type {SharedRichEditor} from "./core.js";
 import {imageNode,positionAfter,type ActionContext,type SharedToolbarControl} from "./actions.js";
 import {SharedEditorError} from "./shared_editor_error.js";
@@ -28,7 +28,7 @@ export async function insertSharedImageFromUrl<P extends SharedSelectionPolicy>(
  const blob=await loadRichImageUrl(url,checked,signal);
  let stored:{asset:string;width:number;height:number};
  try{stored=await store.ingest(blob);}
- catch(error){signalAborted(signal);throw new RichImageUrlError("raster","The image failed admission or storage",{cause:error});}
+ catch(error){signalAborted(signal);throw new RichImageUrlError(richImageUrlIngestRefusal(error),"The image failed admission or storage",{cause:error});}
  signalAborted(signal);
  const now=core.view();
  if(now.readOnly===true)throw new RichImageUrlError("read_only","The shared editor became read-only");

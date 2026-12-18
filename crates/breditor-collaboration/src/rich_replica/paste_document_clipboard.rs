@@ -37,9 +37,9 @@ impl RichReplica {
         let mut notes = None;
         if self.protocol.notes() {
             let codec = RichClipboardJsonCodec::new(super::paragraphs::context(&self.codec));
-            let clipboard = codec
-                .decode(&clipboard_json)
-                .map_err(|_| Error::Contract("document clipboard admission"))?;
+            let clipboard = codec.decode(&clipboard_json).map_err(|error| {
+                crate::limit_or_contract(&error, "document clipboard admission")
+            })?;
             let (body, carried) =
                 self.split_clipboard_notes(&clipboard, &mut self.internal_note_namespace()?)?;
             if body.document().document() != clipboard.document().document() {

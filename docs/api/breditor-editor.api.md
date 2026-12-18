@@ -179,6 +179,8 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - RichFullscreenHostState
 - RichFullscreenOptions
 - RichFullscreenState
+- RichImageIngestError
+- RichImageIngestRefusal
 - RichInlinePresentation
 - RichInterchangeFormatReport
 - RichInterchangeNotice
@@ -7710,6 +7712,24 @@ interface RichFullscreenState extends RichFullscreenHostState {
 }
 ```
 
+### RichImageIngestError
+
+```ts
+class RichImageIngestError extends Error {
+    readonly reason: RichImageIngestRefusal;
+    readonly code: `breditor_rich.image_ingest.${RichImageIngestRefusal}`;
+    constructor(reason: RichImageIngestRefusal, message: string, options?: {
+        cause?: unknown;
+    });
+}
+```
+
+### RichImageIngestRefusal
+
+```ts
+type RichImageIngestRefusal = "size" | "type" | "dimensions" | "raster" | "budget" | "count";
+```
+
 ### RichImageResize
 
 ```ts
@@ -9412,7 +9432,7 @@ type RichUiStringKey = keyof RichUiStrings;
 ### RichUiStrings
 
 ```ts
-interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditingAidsUiStrings, RichShellUiStrings, RichProductivityUiStrings, RichPasteUiStrings, RichPresenceUiStrings, RichImageUrlUiStrings, RichEmojiUiStrings {
+interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditingAidsUiStrings, RichShellUiStrings, RichProductivityUiStrings, RichPasteUiStrings, RichPresenceUiStrings, RichImageUrlUiStrings, RichImageIngestUiStrings, RichEmojiUiStrings {
     readonly richEditorLabel: string;
     readonly richToolbarLabel: string;
     readonly richStatusReadOnly: string;
@@ -22236,7 +22256,7 @@ function sharedNativeErrorCode(message: string): SharedNativeErrorCode;
 ### sharedNativeErrorCodes
 
 ```ts
-const sharedNativeErrorCodes: readonly ["breditor_shared.read_only", "breditor_shared.restricted", "breditor_shared.general_html_policy", "breditor_shared.stale", "breditor_shared.selection", "breditor_shared.request", "breditor_shared.limit", "breditor_shared.move_block", "breditor_shared.search_query", "breditor_shared.search_replacement", "breditor_shared.search_stale", "breditor_shared.replica", "breditor_shared.refused"];
+const sharedNativeErrorCodes: readonly ["breditor_shared.read_only", "breditor_shared.restricted", "breditor_shared.general_html_policy", "breditor_shared.stale", "breditor_shared.selection", "breditor_shared.request", "breditor_shared.limit", "breditor_shared.move_block", "breditor_shared.search_query", "breditor_shared.search_replacement", "breditor_shared.search_stale", "breditor_shared.replica", "breditor_shared.refused", "breditor_shared.document_limit", "breditor_shared.table_limit", "breditor_shared.image_limit", "breditor_shared.history_limit", "breditor_shared.payload_limit"];
 ```
 
 ### sharedPageBreakBefore
@@ -26722,6 +26742,19 @@ type RichHandwritingRecognizer = (ink: RichInk, options: {
 
 ```ts
 type RichHistoryPolicy = "explicit" | "typing-v1";
+```
+
+### RichImageIngestUiStrings
+
+```ts
+interface RichImageIngestUiStrings {
+    readonly imageIngestRefusedSize?: string;
+    readonly imageIngestRefusedType?: string;
+    readonly imageIngestRefusedDimensions?: string;
+    readonly imageIngestRefusedRaster?: string;
+    readonly imageIngestRefusedBudget?: string;
+    readonly imageIngestRefusedCount?: string;
+}
 ```
 
 ### RichImageLayout

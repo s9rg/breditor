@@ -174,7 +174,7 @@ impl SetListNumbering {
         .map_err(|_| Error::Contract("shared list numbering capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared list numbering admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared list numbering admission"))?
         else {
             return Ok(());
         };
@@ -234,7 +234,7 @@ impl SetBulletStyle {
         .map_err(|_| Error::Contract("shared bullet style capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared bullet style admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared bullet style admission"))?
         else {
             return Ok(());
         };
@@ -272,9 +272,10 @@ impl SetListItemValue {
             self.value,
         )
         .map_err(|_| Error::Contract("shared list item value capture"))?;
-        let Some(edit) = action
-            .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared list item value admission"))?
+        let Some(edit) =
+            action.apply(&super::super::paragraphs::context(codec), document).map_err(|error| {
+                crate::limit_or_contract(&error, "shared list item value admission")
+            })?
         else {
             return Ok(());
         };
@@ -545,7 +546,7 @@ impl SetDetailsOpen {
         .map_err(|_| Error::Contract("shared section open capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared section open admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared section open admission"))?
         else {
             return Ok(());
         };

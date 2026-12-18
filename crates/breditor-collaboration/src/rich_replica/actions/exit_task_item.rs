@@ -42,9 +42,10 @@ impl ExitTaskItem {
         let action =
             CoreExit::capture(document, &id(&self.container)?, &id(&self.item)?, tail.as_ref())
                 .map_err(|_| Error::Contract("shared task empty exit capture"))?;
-        let Some(edit) = action
-            .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared task empty exit admission"))?
+        let Some(edit) =
+            action.apply(&super::super::paragraphs::context(codec), document).map_err(|error| {
+                crate::limit_or_contract(&error, "shared task empty exit admission")
+            })?
         else {
             return Ok(());
         };

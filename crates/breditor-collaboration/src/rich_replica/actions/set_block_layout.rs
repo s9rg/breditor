@@ -44,7 +44,7 @@ impl SetBlockLayout {
         .map_err(|_| Error::Contract("shared layout capture"))?;
         let Some(edit) = action
             .apply(&context, document)
-            .map_err(|_| Error::Contract("shared layout admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared layout admission"))?
         else {
             return Ok(());
         };

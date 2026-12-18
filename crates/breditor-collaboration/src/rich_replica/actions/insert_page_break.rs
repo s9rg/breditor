@@ -43,7 +43,7 @@ impl InsertPageBreak {
             .map_err(|_| Error::Contract("shared page break capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared page break admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared page break admission"))?
         else {
             return Ok(());
         };

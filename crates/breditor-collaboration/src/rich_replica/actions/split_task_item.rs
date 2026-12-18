@@ -59,7 +59,7 @@ impl SplitTaskItem {
         .map_err(|_| Error::Contract("shared task split capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared task split admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared task split admission"))?
         else {
             return Ok(());
         };

@@ -62,7 +62,7 @@ impl DeleteHorizontalRule {
                 .map_err(|_| Error::Contract("shared rule delete capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared rule delete admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared rule delete admission"))?
         else {
             return Ok(());
         };

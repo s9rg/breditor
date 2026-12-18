@@ -34,9 +34,10 @@ impl SetTaskChecked {
             self.checked,
         )
         .map_err(|_| Error::Contract("shared task completion capture"))?;
-        let Some(edit) = action
-            .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared task completion admission"))?
+        let Some(edit) =
+            action.apply(&super::super::paragraphs::context(codec), document).map_err(|error| {
+                crate::limit_or_contract(&error, "shared task completion admission")
+            })?
         else {
             return Ok(());
         };

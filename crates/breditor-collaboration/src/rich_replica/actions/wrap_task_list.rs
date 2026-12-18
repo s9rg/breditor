@@ -65,7 +65,7 @@ impl WrapTaskList {
         .map_err(|_| Error::Contract("shared task wrap capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared task wrap admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared task wrap admission"))?
         else {
             return Ok(());
         };

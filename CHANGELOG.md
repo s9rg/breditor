@@ -19,6 +19,29 @@ its durable formats and Wasm transport.
   caption's number. Other `SEQ` shapes keep their text with `field`. A note's
   body text still keeps its cached text with `removed-content`, because Word
   and ODF have no field that reproduces a note's body.
+- Breaking under docs/API_CHANGE_POLICY.md (a closed output union grows; owner
+  approval pending): `SharedNativeErrorCode` and `sharedNativeErrorCodes` gain
+  `breditor_shared.document_limit`, `table_limit`, `image_limit`,
+  `history_limit` and `payload_limit`. Shared limit refusals now carry these
+  typed codes, chosen by the payload-free limit name, instead of the single
+  `breditor_shared.limit`. That code remains for internal work budgets. A host
+  catalog that only translates `breditor_shared.limit` still describes the new
+  codes with its text. A document or table limit at shared open, restore, join
+  or authoring now reports `feasibility budget exceeded: rich document limit`
+  or `… rich table limit` instead of
+  `contract violation: rich replica schema admission`. Every shipped locale
+  translates the new codes. See docs/SUPPORTED_LIMITS.md#shared-owner-refusals.
+
+- Client raster ingest refusals are typed. Paste, drop, file selection and
+  image replacement throw `RichImageIngestError` (exported from
+  `@breditor/editor`) with a `reason` (`size`, `type`, `dimensions`, `raster`,
+  `budget` or `count`) and the code `breditor_rich.image_ingest.<reason>`,
+  instead of an untyped `Error`. English messages are unchanged, but
+  `String(error)` now starts with `RichImageIngestError:`. Status lines show
+  the new `imageIngestRefused*` catalog strings, translated in every shipped
+  locale. An image URL insertion that fails at ingest now reports `size` or
+  `type` when the ingest refusal was a size or type refusal, instead of always
+  `raster`.
 
 - `SHARED_WHITEBOARD_PRESENCE_OBJECTS` is now exported at runtime from
   `@breditor/collaboration` and `@breditor/editor/collaboration`. Its type was

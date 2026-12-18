@@ -59,7 +59,7 @@ impl SetCodeLanguage {
         .map_err(|_| Error::Contract("shared code language capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared code language admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared code language admission"))?
         else {
             return Ok(());
         };

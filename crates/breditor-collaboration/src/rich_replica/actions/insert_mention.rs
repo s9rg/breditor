@@ -133,7 +133,7 @@ impl InsertMention {
         .map_err(|_| Error::Contract("mention preview"))?;
         preview
             .insert_mention(&preview.snapshot(), target.kind(), &mention)
-            .map_err(|_| Error::Contract("shared mention admission"))?;
+            .map_err(|error| crate::limit_or_contract(&error, "shared mention admission"))?;
         let state = preview.state();
         let formats = RichFormatsJsonCodec::new(context);
         let base = state.pending_formats().ok_or(Error::Contract("mention pending formats"))?;

@@ -154,7 +154,7 @@ impl InsertNote {
         .map_err(|_| Error::Contract("shared note capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared note admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared note admission"))?
         else {
             return Ok(());
         };
@@ -206,7 +206,7 @@ impl RemoveNote {
             .map_err(|_| Error::Contract("shared note removal capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared note removal admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared note removal admission"))?
         else {
             return Ok(());
         };
@@ -255,9 +255,10 @@ impl ConvertNote {
     ) -> Result<(), Error> {
         let action = CoreConvert::capture(document, &self.id, kind(self.kind)?)
             .map_err(|_| Error::Contract("shared note conversion capture"))?;
-        let Some(edit) = action
-            .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared note conversion admission"))?
+        let Some(edit) =
+            action.apply(&super::super::paragraphs::context(codec), document).map_err(|error| {
+                crate::limit_or_contract(&error, "shared note conversion admission")
+            })?
         else {
             return Ok(());
         };

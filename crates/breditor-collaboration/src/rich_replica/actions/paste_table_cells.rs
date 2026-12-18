@@ -124,7 +124,7 @@ impl PasteTableCells {
         )
         .map_err(|_| Error::Contract("shared paste capture"))?
         .apply(&super::super::paragraphs::context(codec), document)
-        .map_err(|_| Error::Contract("shared paste admission"))?
+        .map_err(|error| crate::limit_or_contract(&error, "shared paste admission"))?
         .ok_or(Error::Contract("shared paste no effect"))?;
         Ok(edit.document().clone())
     }

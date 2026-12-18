@@ -35,7 +35,7 @@ impl UnwrapTaskList {
             .map_err(|_| Error::Contract("shared task unwrap capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared task unwrap admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared task unwrap admission"))?
         else {
             return Ok(());
         };

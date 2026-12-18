@@ -1,6 +1,6 @@
 import type {FlowDraft,FlowPosition} from "../core.js";
 import type {RichDomEditor} from "../controller.js";
-import {checkImageUrlSignal,checkRichImageUrl,checkRichImageUrlAlt,loadRichImageUrl,richImageUrlAnchorHolds,RichImageUrlError,type RichCheckedImageUrlPolicy,type RichImageUrlRequest} from "./image_url.js";
+import {richImageUrlIngestRefusal,checkImageUrlSignal,checkRichImageUrl,checkRichImageUrlAlt,loadRichImageUrl,richImageUrlAnchorHolds,RichImageUrlError,type RichCheckedImageUrlPolicy,type RichImageUrlRequest} from "./image_url.js";
 
 /** The local asset port: `RichAssetStore` satisfies it. Ingestion admits (decodes) and durably stores the bytes. */
 export interface RichImageUrlAssetStore {ingest(file:Blob):Promise<{readonly asset:string;readonly width:number;readonly height:number}>}
@@ -31,7 +31,7 @@ export async function insertImageFromUrl(editor:LocalImageUrlEditor,store:RichIm
  const blob=await loadRichImageUrl(url,checked,signal);
  let stored:{readonly asset:string;readonly width:number;readonly height:number};
  try{stored=await store.ingest(blob);}
- catch(error){checkImageUrlSignal(signal);throw new RichImageUrlError("raster","The image failed admission or storage",{cause:error});}
+ catch(error){checkImageUrlSignal(signal);throw new RichImageUrlError(richImageUrlIngestRefusal(error),"The image failed admission or storage",{cause:error});}
  checkImageUrlSignal(signal);
  const now=editor.view();
  if(now.readOnly===true||now.readOnlyRevision!==before.readOnlyRevision)throw new RichImageUrlError("read_only","Editing policy changed before image insertion");
