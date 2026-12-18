@@ -19,8 +19,8 @@ its durable formats and Wasm transport.
   caption's number. Other `SEQ` shapes keep their text with `field`. A note's
   body text still keeps its cached text with `removed-content`, because Word
   and ODF have no field that reproduces a note's body.
-- Breaking under docs/API_CHANGE_POLICY.md (a closed output union grows; owner
-  approval pending): `SharedNativeErrorCode` and `sharedNativeErrorCodes` gain
+- Breaking under docs/API_CHANGE_POLICY.md (a closed output union grows;
+  owner-approved 2026-12-18): `SharedNativeErrorCode` and `sharedNativeErrorCodes` gain
   `breditor_shared.document_limit`, `table_limit`, `image_limit`,
   `history_limit` and `payload_limit`. Shared limit refusals now carry these
   typed codes, chosen by the payload-free limit name, instead of the single
