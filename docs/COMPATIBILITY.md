@@ -89,14 +89,17 @@ default chronological history, and the installed shared V4 journal. The
 reader tests exercise byte-exact restore and explicit mismatched-language
 refusal. The V1 API boundary was approved on 2026-12-07
 ([V1 source API](V1_SOURCE_API_CANDIDATE.md)). Full compatibility approval
-still requires the pinned earlier input-rule readers listed in the candidate plan.
+still requires final RC qualification. The owner must also decide whether the
+pinned f715175 shared reader replaces the October 18 shared readers named in
+the candidate plan, which cannot be recovered.
 The [pinned local checkpoint probe](RICH_INPUT_RULES.md#pinned-local-checkpoint-recovery)
 exercises the original local pre-feature and programmatic-only readers against
 current native checkpoints. The installed browser matrix also opens the frozen
 first shared layout journal, applies an opt-in rule through trusted keyboard
 input, and keeps selective Undo/Redo through IndexedDB reopen and explicit
-rollback. The original shared reader pairs still require their pinned
-combined qualification.
+rollback. The October 18 shared reader pairs cannot be recovered. The
+[pinned f715175 reader](#pinned-f715175-shared-input-rule-reader) is now the
+qualified combined shared reader.
 [Archived journal browser case](../experiments/editor-browser/historical-input-rules.spec.mjs).
 
 Candidate `f715175` also passed SDK and DOM/React replay using the two original
@@ -114,6 +117,52 @@ recovery search found exact JavaScript glue for both readers. The pinned Wasm
 binaries and declarations are still missing, and no original upload was
 identified. The combined qualification needs all four files for each reader.
 [Pinned shared reader recovery audit](archive/qualification/2026-12-05-pinned-shared-reader-recovery-audit.json)
+A new search on 2026-12-18 found no copy of the missing files on disk and no
+GitHub release. It also found no workflow run from October 17 to 22 and no
+artifact older than December 14. These closures cannot be recovered.
+
+#### Pinned f715175 shared input-rule reader
+
+The earliest combined shared input-rule and layout-journal reader whose exact
+bytes survive is the original hosted SDK of the approved V1 API candidate
+`f715175`. Its editor matrix archive (run `47455043427`) was kept before its
+hosted retention ended. The pin checks the ZIP SHA-256 and the shared Wasm
+SHA-256 (`aee9a068…`).
+[Pinned input-rule journals](../crates/breditor-collaboration/tests/fixtures/shared-input-rules-f715175/README.md)
+froze two rich language 3 journals that this SDK wrote through its facade. One
+uses explicit history, starting from the first shared layout journal. The other
+uses `typing-v1` history in a new room. Both contain `markdown-v1` and
+`autolink-v1` conversions and keep both history branches. The checks below
+cover the upgrade and rollback routes for input-rule journals:
+
+- **Upgrade.** The current runtime reopens both journals byte-for-byte. At each
+  of five history steps it writes the same checkpoint bytes as the producer.
+  Three checks verify this: the native test, the installed consumer check and
+  the Chromium, Firefox and WebKit browser cases. In the browser, the editor
+  redoes and undoes the producer's conversion from the keyboard. It applies a
+  new rule from trusted typing and keeps a peer's literal marker through
+  selective Undo. It then resumes both writers from IndexedDB byte-for-byte.
+- **Rollback.** The pinned SDK reopens rich language 3 journals that the
+  current runtime extended with new rule conversions. Explicit and typing
+  journals both reopen byte-for-byte, and both runtimes write identical bytes
+  through five history steps. In a mixed room, a pinned writer and a current
+  writer both apply rules, exchange frames and converge. Selective Undo keeps
+  the other writer's conversion and layout, and each journal reopens exactly in
+  both runtimes. The pinned SDK also reopens a current rich language 4 rule
+  journal with identical history bytes. It refuses rich language 5 and 6
+  journals with `rich replica journal version` and has no profile factory for
+  them. A refusal leaves its profiles usable.
+- **Browser rollback.** The browser cases also reopen the pinned cut in a new
+  offline database with the literal input policy.
+
+The probe needs the original pinned ZIP and a current hosted editor matrix
+archive. It first reproduces the fixture byte-for-byte from the pinned bytes:
+
+```sh
+node scripts/probe-pinned-shared-input-rules.mjs /path/to/f715175-artifact.zip /path/to/current-artifact.zip
+```
+
+[Pinned input-rule reader evidence](archive/qualification/2026-12-18-pinned-shared-input-rule-reader.json)
 
 ### Default distributed profile
 
@@ -223,8 +272,8 @@ To replay the qualification, pass the original downloaded ZIP bytes from
 the two hosted editor matrix runs to the Node probe. The probe checks
 both artifact hashes before extracting the packages into disposable
 directories. The runtime rollback and profile restrictions above govern
-the supported routes. The original input-rule shared runtime pins still
-require separate qualification.
+the supported routes. Input-rule journals have their own
+[pinned reader qualification](#pinned-f715175-shared-input-rule-reader).
 [Older archive run](https://github.com/s9rg/breditor/actions/runs/46675965853)
 [Current archive run](https://github.com/s9rg/breditor/actions/runs/47455043427)
 
@@ -265,8 +314,9 @@ The three replays also pass with the original hosted SDK packages from
 archive as a second current pin. The mixed V3 room converged, the unsent edit
 and both history branches survived the writer handoff in both directions, and
 the older SDK refused the V4 journal. Explicit new-room seeding retained
-compatible visible content and layout. The original shared input-rule reader
-pins remain a separate compatibility requirement.
+compatible visible content and layout. The
+[pinned f715175 reader](#pinned-f715175-shared-input-rule-reader) covers
+input-rule journals.
 [Hosted archive replay evidence](archive/qualification/2026-12-05-hosted-9439d340-shared-sdk-compatibility.json)
 
 Grammar, schema/profile configuration, selection scope, history policy and writer

@@ -50,6 +50,10 @@ cpSync(resolve(root,"crates/breditor-collaboration/tests/fixtures/shared-v3-firs
 const historicalSharedLayout=JSON.parse(execFileSync(process.execPath,["historical-shared-layout-reader.mjs"],{cwd:sharedOnly,encoding:"utf8",timeout:30000}));
 assert.equal(historicalSharedLayout.passed,true);
 assert.equal(historicalSharedLayout.wasmSha256,collaborationBoundary.sharedWasmSha256);
+cpSync(resolve(root,"crates/breditor-collaboration/tests/fixtures/shared-input-rules-f715175"),resolve(sharedOnly,"shared-input-rules-f715175"),{recursive:true});
+const historicalSharedInputRules=JSON.parse(execFileSync(process.execPath,["historical-shared-input-rule-reader.mjs"],{cwd:sharedOnly,encoding:"utf8",timeout:30000}));
+assert.equal(historicalSharedInputRules.passed,true);
+assert.equal(historicalSharedInputRules.wasmSha256,collaborationBoundary.sharedWasmSha256);
 run(resolve(root,"node_modules/.bin/tsc"),[...types,"--exactOptionalPropertyTypes","--lib","ES2022,DOM,ESNext.Disposable","types-collaboration-boundary.mts"],sharedOnly);
 const localReactRegistryArtifacts=installReactConsumer(localReact,candidateArchives.filter(({name})=>name!=="@breditor/collaboration"),reactDependencies);
 const localReactBoundary=JSON.parse(execFileSync(process.execPath,["local-react-only.mjs"],{cwd:localReact,encoding:"utf8"}));
@@ -74,5 +78,5 @@ assert.deepEqual(installedArchiveDigests(archives,packs,names),archiveEvidence,"
 const localWasmSha256=createHash("sha256").update(readFileSync(resolve(consumer,"node_modules/@breditor/experimental-rich-content/dist/breditor_wasm_bg.wasm"))).digest("hex");
 assert.deepEqual(sourceIdentity(),candidateSource,"Source identity changed during the installed SDK build");
 const productionBundleSha256=editorBrowserBundleSha256(readEditorBrowserResources(consumer));
-saveEvidence(resolve(root,"target/editor-installed-consumer.json"),{consumer,minimal,sharedOnly,localReact,archives:paths,archiveEvidence,localWasmSha256,productionBundleSha256,candidateSource,staticBundle,sourceBoundary,historicalSharedLayout,registryArtifactsPinnedToProducer:{localReact:localReactRegistryArtifacts,installed:installedRegistryArtifacts},collaborationBoundary:{...collaborationBoundary,strictProfileTypes:true,...localReactBoundary}});
+saveEvidence(resolve(root,"target/editor-installed-consumer.json"),{consumer,minimal,sharedOnly,localReact,archives:paths,archiveEvidence,localWasmSha256,productionBundleSha256,candidateSource,staticBundle,sourceBoundary,historicalSharedLayout,historicalSharedInputRules,registryArtifactsPinnedToProducer:{localReact:localReactRegistryArtifacts,installed:installedRegistryArtifacts},collaborationBoundary:{...collaborationBoundary,strictProfileTypes:true,...localReactBoundary}});
 console.log(`Retained installed SDK proof: ${temporary}`);

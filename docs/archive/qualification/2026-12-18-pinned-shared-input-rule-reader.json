@@ -1,0 +1,194 @@
+{
+  "format": "breditor/pinned-shared-input-rule-reader",
+  "formatVersion": 1,
+  "date": "2026-12-18",
+  "scope": "Original hosted f715175 shared SDK (facade and Wasm) as the pinned combined input-rule and layout-journal reader, against a current hosted SDK archive. Explicit and typing-v1 histories with markdown-v1 and autolink-v1 conversions in rich language 3, a mixed-version room, the V4 rollback route and deliberate V5/V6 refusal.",
+  "pinnedReaderSelection": "The October 18 shared reader closures named in the 2026-12-04 integrated input-rule evidence remain unrecoverable (2026-12-05 recovery audit). The approved V1 API candidate f715175's original hosted SDK is the earliest combined shared input-rule and layout-journal reader whose exact bytes survive. Its archive was retained locally before its hosted retention ended on 2026-12-19.",
+  "probe": {
+    "path": "scripts/probe-pinned-shared-input-rules.mjs",
+    "sha256": "e7576824f3fb4af289342bf320f9856f726443c10941d31bdc9c423f62d2941f"
+  },
+  "artifacts": {
+    "pinned": {
+      "runId": "47455043427",
+      "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+      "zipSha256": "6302563ff0192e6ff985f68ee86bbe9fd6c34348e335d0e03195904a70ee0f9b",
+      "wasmSha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+      "source": {
+        "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+        "dirty": false,
+        "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+        "files": 10272,
+        "bytes": 90965961
+      },
+      "manifestSha256": "5f2aa47ddaf22daa1577072c7faacb02c2991a24855a27faf9ba099a1234764b",
+      "packageDigests": {
+        "breditor-browser.tgz": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd",
+        "breditor-experimental-rich-content.tgz": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f",
+        "breditor-collaboration.tgz": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7",
+        "breditor-editor.tgz": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+      }
+    },
+    "current": {
+      "runId": "50294024516",
+      "commit": "d7349e41192a8a3f61586d7b79c4643c11e3e3f1",
+      "zipSha256": "aed5ed16d2772f53cbf5d2537dccdad7fb234ae08f6bcab0790542c2d3ef633e",
+      "wasmSha256": "b74515a62102aa8b341dd6432286be60c83dc6a66bbc097401846af41c4c71d9",
+      "source": {
+        "commit": "d7349e41192a8a3f61586d7b79c4643c11e3e3f1",
+        "dirty": false,
+        "sha256": "3d354a9c3a01024c4f91c5d2b160d5953f3b815db3ee2dd502419d347b3ba536",
+        "files": 10909,
+        "bytes": 101845025
+      },
+      "manifestSha256": "41ff585312d53bc4186c5d410eba3100601e94ebda5cd181aa4ccf94f110c1c2",
+      "packageDigests": {
+        "breditor-browser.tgz": "4b9a020fc4cd36c136cabde7ce088350413229cfefc770e61702959153b4ccac",
+        "breditor-experimental-rich-content.tgz": "0e57f6b850e067f55fda5ce3c8295853a918e5a60ee570e7f6cd6c9101562910",
+        "breditor-collaboration.tgz": "a23a2d9bdabc0de8899b52826ec3d352e47609cebd21160382e1f9d86119b8fa",
+        "breditor-editor.tgz": "011814607b6454fd1574f543ca91008ae4e4ae8424c9c9374d9197f8e61ba516"
+      }
+    }
+  },
+  "fixture": {
+    "journalSha256": "a2abc0824f5fc931f569367a01e3df36e40138f85398ac5e914dcf84089a0ca8",
+    "reproducedByPinnedSdk": true,
+    "layoutJournalSha256": "523503c789139c403b819ba58ff7311cc7e39ed1dc92530468b7988a0aba167b"
+  },
+  "upgrade": {
+    "explicit": {
+      "exactReopen": true,
+      "producerHistorySteps": 5
+    },
+    "typing": {
+      "exactReopen": true,
+      "producerHistorySteps": 5
+    }
+  },
+  "rollback": {
+    "explicit": {
+      "journalSha256": "74d631befbdc58706b40346be87093990b0ad7f5dfe6575560bbb6e42741a34d",
+      "exactReopen": true,
+      "sameHistorySteps": 5,
+      "history": [
+        {
+          "command": "redo",
+          "sha256": "a7efce326f607ce228d92a4c1c7a25b1809720dd717da29aa2f7e59ce4a1aa0a"
+        },
+        {
+          "command": "undo",
+          "sha256": "4b98cb5b67b68ba4921b5ef7eb4ab085c7ac86a58a18992a3589e3ee52794a98"
+        },
+        {
+          "command": "undo",
+          "sha256": "3cc75122ef99e18b2bca065eb65ed180744cf7e324f1b0a9c2823aa009e919f8"
+        },
+        {
+          "command": "redo",
+          "sha256": "76058522318e81e8a84cde93081ea5828aeff49fe1e0871cacc48be27e98110d"
+        },
+        {
+          "command": "redo",
+          "sha256": "5e8d69efe445a385ac7f41de49c0fecfd65b3b18e7fbf961a299df8b92198eb7"
+        }
+      ]
+    },
+    "typing": {
+      "journalSha256": "f5145b758c74b32349425ea8e19b9204f21c795c3d8ff18fad073027a69b90e1",
+      "exactReopen": true,
+      "sameHistorySteps": 5,
+      "history": [
+        {
+          "command": "redo",
+          "sha256": "095ce319c9c75131d3bd5282b3e4260128f600a0f77fc224e1a2455d0f3dadde"
+        },
+        {
+          "command": "undo",
+          "sha256": "76a75c80e6835ff63ff98ed0a05cd755eb866d2d513e579eacb958a3883fe8b8"
+        },
+        {
+          "command": "undo",
+          "sha256": "2da748b372820720bcf613234b5b0db891c52639f739c00d163e7fccbed389ed"
+        },
+        {
+          "command": "redo",
+          "sha256": "089443855916503397013e181edd3b4abe69af1bcd55aaf9eb8a8c4ed06cfc39"
+        },
+        {
+          "command": "redo",
+          "sha256": "da2218fcd30280c5420caa5e05ef2eb763ba3de7d708585086bcd3b8ca02dcd4"
+        }
+      ]
+    }
+  },
+  "mixedRoom": {
+    "converged": true,
+    "selectiveUndoRetainsPeer": true,
+    "peerLayoutRetained": true,
+    "mergedDocumentSha256": "61fb48e1f48db481a01f1e27dd06fe728502c169a0278271e665ce70868ee384",
+    "olderJournalSha256": "2e403c44c777a6a24dbef1409a093ab17ab83649f1d9ae5532abdbed791a04a7",
+    "newerJournalSha256": "5480ee54365b9fff54bbfc707e23aa0944d018f8502707ec2c825f6f736bea90",
+    "crossRuntimeExactReopens": 4
+  },
+  "later": {
+    "v4": {
+      "journalVersion": 15,
+      "journalSha256": "2c5d0e600e21b2b105dd8b2b59559b744ee02e0aba41e1bd6cad496c8862851e",
+      "exactPinnedReopen": true,
+      "sameHistorySteps": 5
+    },
+    "v5": {
+      "journalVersion": 16,
+      "journalSha256": "60c86dcc610949caba36f288ef1473cd9ff4ad6e74806b6c7a58a96a1f16d946",
+      "pinnedRefusal": "contract violation: rich replica journal version"
+    },
+    "v6": {
+      "journalVersion": 17,
+      "journalSha256": "a87ee8703c4ec5dacfd1357f3eb7eaef47d2fd3a2dfe5637b50846563ae9ea83",
+      "pinnedRefusal": "contract violation: rich replica journal version"
+    }
+  },
+  "refusalLeavesPinnedProfilesUsable": true,
+  "installedConsumer": {
+    "path": "scripts/fixtures/editor-consumer/historical-shared-input-rule-reader.mjs",
+    "runtimes": [
+      {
+        "commit": "d7349e41192a8a3f61586d7b79c4643c11e3e3f1",
+        "wasmSha256": "b74515a62102aa8b341dd6432286be60c83dc6a66bbc097401846af41c4c71d9",
+        "passed": true
+      },
+      {
+        "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+        "wasmSha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+        "passed": true
+      }
+    ],
+    "exactProducerHistorySteps": {
+      "explicit": 5,
+      "typing": 5
+    },
+    "wrongReaderRefusals": 5
+  },
+  "browser": {
+    "spec": "experiments/editor-browser/historical-input-rules.spec.mjs",
+    "consumer": "Production Vite build of scripts/fixtures/editor-consumer installed from the four d7349e41 hosted archives of run 50294024516",
+    "projects": [
+      "chromium",
+      "firefox",
+      "webkit"
+    ],
+    "tests": 3,
+    "passed": 9,
+    "failed": 0,
+    "workers": 1,
+    "pinnedCases": [
+      "explicit history: Redo/Undo of the producer's autolink, a new keyboard blockquote rule, a literal peer marker, selective Undo, cold IndexedDB resume, literal rollback into a new database",
+      "typing-v1 history: Redo/Undo of the producer's typing group, a new keyboard autolink, cold IndexedDB resume, literal rollback into a new database"
+    ]
+  },
+  "notQualified": [
+    "The exact October 18 shared reader closures (unrecoverable)",
+    "Hosted CI runs of the new probe, installed consumer check and browser cases",
+    "Final RC compatibility qualification"
+  ]
+}

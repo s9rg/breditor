@@ -26,9 +26,12 @@ maps to at least one case.
   runs on candidate `f715175`.
 - **Gates open (7 of 12):**
   - `compatibility`: the V1 source API surface was approved on 2026-12-07.
-    The pinned shared input-rule reader and the shared upgrade and rollback
-    routes remain. Historical fixtures for ABI 2 to 4 and earlier languages and
-    journals already restore or refuse on purpose.
+    The October 18 shared input-rule readers cannot be recovered. The original
+    hosted f715175 SDK is now the pinned combined shared input-rule reader.
+    Local runs pass its shared upgrade and rollback routes for input-rule
+    journals. Hosted runs, owner acceptance of the substitute reader, and final
+    RC qualification remain. Historical fixtures for ABI 2 to 4 and earlier
+    languages and journals already restore or refuse on purpose.
   - `browser-reliability`: a supported-environment policy or a fix for the
     historical WebKit initial-projection fault, plus repeated native Safari
     sessions.
