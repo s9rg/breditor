@@ -51,6 +51,7 @@
   "packages/breditor-browser/src/browser_editor.ts: startupRecovery on the successful open result",
   "packages/breditor-browser/src/normalize_wasm_boundary_number.ts: isNegativeZero replaces Object.is(value, -0) in seven validator sites"
  ],
+ "supportedEnvironment": {"status": "owner-approved 2026-12-18", "statement": "docs/WEBKIT_FAULT_RECOVERY.md, section Supported environment", "upstreamReport": "not filed; undecided"},
  "notDone": [
   "Re-projection after a rejected projection update while editing; editing faults remain contained by the fault backup, not repaired.",
   "Native Safari in-browser rate for the reduced case was not measured in this pass; the system shell result is the same engine framework.",

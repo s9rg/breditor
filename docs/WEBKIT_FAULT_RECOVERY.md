@@ -81,7 +81,7 @@ yet filed.
    mitigation. It needs a full engine projection read and a full re-render
    inside the command adapter, and it is not implemented.
 
-### Supported environment (proposed, owner approval pending)
+### Supported environment (owner-approved 2026-12-18)
 
 > Breditor supports WebKit through Safari, and runs WebKit qualification in
 > Playwright's WebKit build. Both ship a JavaScriptCore defect. After a page
