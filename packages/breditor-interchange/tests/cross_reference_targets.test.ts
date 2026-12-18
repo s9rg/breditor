@@ -68,19 +68,29 @@ it("writes REF, PAGEREF and NOTEREF fields with cached results and reads them ba
   const body=xml(exported.value,"word/document.xml");
   expect(all(body,"w:instrText").map(textContent).map(value=>value.trim().replace(/_BreditorXref\d+/u,"_X"))).toEqual([
     "REF _X \\h","PAGEREF _X \\h","REF _X \\p \\h","REF para \\h","PAGEREF para \\h",
-    "NOTEREF _X \\h","NOTEREF _X \\p \\h","REF _X \\h","PAGEREF _X \\h",
+    "NOTEREF _X \\h","NOTEREF _X \\p \\h","REF _X \\h","PAGEREF _X \\h","REF _X \\h",
+    "SEQ Table \\* ARABIC",
   ]);
-  // A note's body text and a caption's number have no Word field: their cached text stays.
-  expect(exported.losses).toContainEqual(expect.objectContaining({code:"removed-content",count:2}));
+  // A caption's number is a REF of the bookmark around the caption's SEQ field, as Word writes it.
+  const instructions=all(body,"w:instrText").map(textContent).map(value=>value.trim());
+  const seqBookmark=all(body,"w:bookmarkStart").find(node=>instructions.includes(`REF ${node.attributes["w:name"]} \\h`)&&!instructions.includes(`PAGEREF ${node.attributes["w:name"]} \\h`));
+  expect(seqBookmark).toBeDefined();
+  const caption=all(body,"w:p").find(node=>all(node,"w:instrText").some(item=>textContent(item).includes("SEQ")))!;
+  expect(textContent(caption)).toBe("Table 1: Sales");
+  // A note's body text has no Word field: its cached text stays.
+  expect(exported.losses).toContainEqual(expect.objectContaining({code:"removed-content",count:1}));
   const result=await importDocx(owner(true),exported.value);
   const back=rootOf(result) as Element,table=blockOf(back,"breditor/table"),heading=blockOf(back,"breditor/heading");
   expect(fields(back).map(stored)).toEqual([
     ["heading:"+heading,1,"Intro"],["heading:"+heading,3,"4"],["heading:"+heading,4,"above"],
     ["bookmark:para",1,"Bookmarked"],["bookmark:para",3,"4"],
     ["note:n1",2,"1"],["note:n2",4,"above"],
-    ["caption:"+table,1,"Sales"],["caption:"+table,3,"5"],
+    ["caption:"+table,1,"Sales"],["caption:"+table,3,"5"],["caption:"+table,2,"1"],
   ]);
   expect(result.losses.find(loss=>loss.code==="field")).toBeUndefined();
+  // The "Table 1: " prefix leaves the caption: Breditor derives the number.
+  const captionOf=(node:Node):string=>node.kind==="element"&&node.type==="breditor/table"?(node.children.at(-1) as Element).children.map(run=>run.kind==="text"?run.text:"").join(""):node.kind==="element"?node.children.map(captionOf).join(""):"";
+  expect(captionOf(back)).toBe("Sales");
   // Without `targets-v1` only the heading text REF binds; the others keep their result text (`field`).
   const headingsOnly=await importDocx(owner(false),exported.value);
   expect(fields(rootOf(headingsOnly) as Element).map(stored)).toEqual([["heading:"+blockOf(rootOf(headingsOnly),"breditor/heading"),1,"Intro"]]);
@@ -97,5 +107,11 @@ it("writes ODT bookmark and note references with the matching reference format",
     ["text:bookmark-ref","_X","text","Sales"],["text:bookmark-ref","_X","page","5"],
     ["text:note-ref","ftn1","text","1"],["text:note-ref","edn2","direction","above"],
   ]);
-  expect(exported.losses).toContainEqual(expect.objectContaining({code:"removed-content",count:2}));
+  // A caption's number is a `text:sequence-ref` to the caption's `text:sequence`.
+  const sequence=all(content,"text:sequence")[0]!;
+  expect([sequence.attributes["text:name"],sequence.attributes["text:formula"],textContent(sequence)]).toEqual(["Table","ooow:Table+1","1"]);
+  expect(all(content,"text:sequence-ref").map(node=>[node.attributes["text:ref-name"],node.attributes["text:reference-format"],textContent(node)]))
+    .toEqual([[sequence.attributes["text:ref-name"],"value","1"]]);
+  expect(all(content,"text:sequence-decl").map(node=>node.attributes["text:name"])).toEqual(["Table"]);
+  expect(exported.losses).toContainEqual(expect.objectContaining({code:"removed-content",count:1}));
 });

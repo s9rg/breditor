@@ -25,7 +25,7 @@ import {relType,type AbstractKind,type NumAbstract,type NumInstance} from "./par
 import {layoutTableRole} from "../layout_table.js";
 import {docxCellPresentation,docxLayoutTableStyle,docxTableCaptionStyles,docxTablePresentation} from "../table_presentation.js";
 import type {ContentsCollector} from "./contents.js";
-import {hasHeadingReference,headingLabel,headingReferenceUnits,isHeadingReference,piecesForHeadingLink,referenceOf as crossReferenceOf,storedTarget,validHeadingId,withoutHeadingLinks,type HeadingReference} from "../heading_cross_references.js";
+import {captionSequenceMarker,captionSequences,countedSequences,hasHeadingReference,headingLabel,headingReferenceUnits,isHeadingReference,piecesForHeadingLink,referenceOf as crossReferenceOf,storedTarget,validHeadingId,withoutHeadingLinks,type CaptionLabel,type CaptionSequences,type HeadingReference} from "../heading_cross_references.js";
 import type {Element as WireElement,Node as WireNode,Text as WireText} from "../wire.js";
 
 /** Reused interchange codes plus DOCX-specific ones (`image-format`, `mention-entity`, and
@@ -59,18 +59,23 @@ interface DocxHeadingReferences {
   readonly wanted:ReadonlySet<string>;
   readonly targets:Map<string,DocxHeadingTarget>;
   readonly fields:DocxHeadingField[];
+  readonly sequences:CaptionSequences;
+  /** The numbered captions written so far, by `captionSequenceMarker` index. */
+  readonly seqs:{readonly label:CaptionLabel;readonly ordinal:number;readonly owner:JsonElement}[];
 }
-const headingFieldMarker=/<!--BreditorXref(field|start|end)([0-9]+)-->/gu;
+const headingFieldMarker=/<!--BreditorXref(field|start|end|seq)([0-9]+)-->/gu;
 /** A bookmark name a Word field instruction can name. */
 const wordFieldBookmark=/^[A-Za-z_][A-Za-z0-9_]{0,39}$/u;
 /** The Word field of one stored field over the bookmark `name`: REF text (`\h`), number (`\n`) and above or below
- * (`\p`), PAGEREF, and NOTEREF for a note's number. A note's body text and a caption's number have no field. */
+ * (`\p`), PAGEREF, and NOTEREF for a note's number. A caption's number is a `REF \h` of the bookmark around its
+ * `SEQ` field, as Word's own caption references are. A note's body text has no field: Word's note references offer
+ * only the number, the page and above or below. */
 function wordFieldInstruction(reference:HeadingReference,name:string):string|undefined {
   const {kind,display}=reference;
   if(display===3)return `PAGEREF ${name} \\h`;
   if(kind==="note")return display===2?`NOTEREF ${name} \\h`:display===4?`NOTEREF ${name} \\p \\h`:undefined;
   if(display===4)return `REF ${name} \\p \\h`;
-  if(display===2)return kind==="caption"?undefined:`REF ${name} \\n \\h`;
+  if(display===2)return kind==="caption"?`REF ${name} \\h`:`REF ${name} \\n \\h`;
   return `REF ${name} \\h`;
 }
 const headingFieldMarkup=/<w:(?:fldChar|fldSimple|hyperlink|bookmarkStart|footnoteReference|endnoteReference|ruby|br|tab)\b|<!--BreditorXref/u;
@@ -197,6 +202,8 @@ export class DocxWriter {
   #headingLosses={loss:(code:"removed-content"|"style-approximation")=>this.losses.add(code)};
   /** Bookmark names already written to the package (a root set must not repeat one). */
   #writtenBookmarks=new Set<string>();
+  /** Caption labels an earlier root of a root set already numbered with `SEQ` fields. */
+  #sequenceLabels=new Set<CaptionLabel>();
   /** The V6 document title text, once written (it then also fills an absent `dc:title`). */
   documentTitle:string|undefined;
   constructor(readonly options:ConvertOptions){}
@@ -680,7 +687,7 @@ export class DocxWriter {
     let out=media||content||ctx.item?.num||node.children.length?this.#paragraph(undefined,undefined,content,ctx):"";
     for(const [index,raw] of node.children.entries()){
       const child=checkNode(raw);this.#visit();
-      out+=child.kind==="element"&&child.type==="breditor/paragraph"?this.#paragraph(child,"Caption",index===0?this.#captionTarget(node,child,this.inline(child.children)):this.inline(child.children),ctx):this.blocks([child],ctx,depth+1);
+      out+=child.kind==="element"&&child.type==="breditor/paragraph"?this.#paragraph(child,"Caption",index===0?this.#captionNumber(node)+this.#captionTarget(node,child,this.inline(child.children)):this.inline(child.children),ctx):this.blocks([child],ctx,depth+1);
     }
     return out;
   }
@@ -713,7 +720,7 @@ export class DocxWriter {
     const explicitSide=visible&&caption?side:undefined;
     this.explicitTableCaption ||= explicitSide!==undefined;
     if(storedSide!==undefined&&explicitSide===undefined)this.losses.add("unsupported-attribute");
-    const captionXml=caption?this.#paragraph(caption,explicitSide===undefined?"Caption":docxTableCaptionStyles[explicitSide],visible?this.#captionTarget(node,caption,this.inline(caption.children)):this.inline(caption.children),{...rootCtx,quote:ctx.quote,listLevel:ctx.listLevel}):"";
+    const captionXml=caption?this.#paragraph(caption,explicitSide===undefined?"Caption":docxTableCaptionStyles[explicitSide],this.#captionNumber(node)+(visible?this.#captionTarget(node,caption,this.inline(caption.children)):this.inline(caption.children)),{...rootCtx,quote:ctx.quote,listLevel:ctx.listLevel}):"";
     if(!visible){this.losses.add("table-geometry");return captionXml;}
     if(rows.some(r=>r.type!=="breditor/table-row"))fail("invalid-source");
     const rowIds=rows.map(r=>{const id=prop(r,"row-id");if(typeof id!=="string")fail("invalid-source");return id;}),columnIds=columns.map(c=>c.id);
@@ -804,6 +811,14 @@ export class DocxWriter {
     const block=prop(owner,"block-id");
     return validHeadingId(block)?this.#textTarget(`caption:${block}`,caption,content):content;
   }
+  /** A numbered caption starts with a placeholder; `#finishHeadingFields` writes "Table 1: " around a `SEQ` field
+   * there when Word would count every caption of the label to its Breditor ordinal. */
+  #captionNumber(owner:JsonElement):string {
+    const graph=this.#headingReferences,entry=graph?.sequences.captions.get(owner as WireElement);
+    if(!graph||!entry||!graph.sequences.numbered.has(entry.label))return "";
+    const index=graph.seqs.length;graph.seqs.push({...entry,owner});
+    return captionSequenceMarker(index);
+  }
   #textTarget(key:string,node:JsonElement,content:string):string {
     const text=headingLabel(node as WireElement);
     // Word's REF should reproduce the native live label if updated. A range that contains
@@ -822,7 +837,8 @@ export class DocxWriter {
   #finishHeadingFields(xml:string,firstFootnote:number,firstEndnote:number):string {
     const graph=this.#headingReferences;
     if(!graph)return xml;
-    const aliases=new Map<number,{name:string;id:number}>();
+    const aliases=new Map<number,{name:string;id:number}>(),seqAliases=new Map<number,{name:string;id:number}>();
+    const counted=countedSequences(xml,graph.seqs,graph.sequences.totals);
     const fields=graph.fields.map(({reference,pieces})=>{
       const target=graph.targets.get(storedTarget(reference)),heading=reference.kind==="heading"?graph.headings.get(reference.id):undefined;
       // A text or number REF needs a range whose text Word can reproduce; page, relative and note fields only a place.
@@ -830,7 +846,15 @@ export class DocxWriter {
         ?this.#writtenBookmarks.has(reference.id)&&wordFieldBookmark.test(reference.id)
         :target!==undefined&&(target.safe||reference.display>2||reference.kind==="note");
       let name:string|undefined;
-      if(usable&&wordFieldInstruction(reference,"")!==undefined){
+      if(reference.kind==="caption"&&reference.display===2){
+        // A caption's number names a private bookmark around exactly its counted `SEQ` field.
+        const owner=graph.sequences.owners.get(reference.id),index=graph.seqs.findIndex(seq=>seq.owner===owner);
+        if(index>=0&&counted.has(graph.seqs[index]!.label)){
+          let alias=seqAliases.get(index);
+          if(!alias){const id=this.#bookmarkId++;alias={name:`_BreditorXref${id+1}`,id};seqAliases.set(index,alias);}
+          name=alias.name;
+        }
+      }else if(usable&&wordFieldInstruction(reference,"")!==undefined){
         if(reference.kind==="bookmark")name=reference.id;
         else if(target){
           let alias=aliases.get(target.index);
@@ -850,6 +874,7 @@ export class DocxWriter {
     });
     const resolve=(markup:string):string=>markup.replace(headingFieldMarker,(_,kind:string,index:string)=>{
       if(kind==="field")return fields[Number(index)]!;
+      if(kind==="seq")return this.#sequenceField(graph.seqs[Number(index)]!,counted,seqAliases.get(Number(index)));
       const alias=aliases.get(Number(index));if(!alias)return "";
       return this.#emit(kind==="start"?`<w:bookmarkStart w:id="${alias.id}" w:name="${alias.name}"/>`:`<w:bookmarkEnd w:id="${alias.id}"/>`);
     });
@@ -858,7 +883,16 @@ export class DocxWriter {
     for(const notes of [this.footnotes.slice(firstFootnote),this.endnotes.slice(firstEndnote)]){
       for(const note of notes)if("note" in note&&note.xml!==undefined)note.xml=resolve(note.xml);
     }
-    return resolve(xml);
+    const out=resolve(xml);
+    for(const label of counted)this.#sequenceLabels.add(label);
+    return out;
+  }
+  /** "Table " and a `SEQ Table \* ARABIC` field whose cached result is the ordinal, then ": ". In a root set Word
+   * counts across roots, so a later root's first caption of a label restarts the sequence (`\r 1`). */
+  #sequenceField(seq:{readonly label:CaptionLabel;readonly ordinal:number},counted:ReadonlySet<CaptionLabel>,alias:{name:string;id:number}|undefined):string {
+    if(!counted.has(seq.label))return "";
+    const reset=seq.ordinal===1&&this.#sequenceLabels.has(seq.label)?" \\r 1":"";
+    return this.#emit(`<w:r>${this.#runContent(`${seq.label} `)}</w:r>${alias?`<w:bookmarkStart w:id="${alias.id}" w:name="${alias.name}"/>`:""}<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> SEQ ${seq.label} \\* ARABIC${reset} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r>${this.#runContent(String(seq.ordinal))}</w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>${alias?`<w:bookmarkEnd w:id="${alias.id}"/>`:""}<w:r>${this.#runContent(": ")}</w:r>`);
   }
 
   #rootBlocks(root:JsonElement):string {
@@ -884,7 +918,7 @@ export class DocxWriter {
     const firstFootnote=this.footnotes.length,firstEndnote=this.endnotes.length;
     // Rich note bodies and heading identities both belong to this root.
     this.#root=root.children;this.#richNotes=RichNotes.of(root.children as never);
-    this.#headingReferences=hasFields?{headings,wanted,targets:new Map(),fields:[]}:undefined;
+    this.#headingReferences=hasFields?{headings,wanted,targets:new Map(),fields:[],sequences:captionSequences(root as WireElement),seqs:[]}:undefined;
     try{const xml=this.blocks(root.children,rootCtx,1);this.#noteBodies();return this.#finishHeadingFields(xml,firstFootnote,firstEndnote);}
     finally{this.#headingReferences=undefined;this.#finishRichNotes();}
   }

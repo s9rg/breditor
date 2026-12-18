@@ -1745,8 +1745,8 @@ reports `removed-content`.
 | Format | Heading | Bookmark | Note | Caption |
 | --- | --- | --- | --- | --- |
 | HTML link | `#xref-…`, `#toc-…` or `#bm-…` | `#bm-<name>` (block or inline anchor, with bookmarks) | `#fn-note-N` / `#fn-endnote-N` | `#xref-<block-id>` on the `<table>`, `<figure>` or the alt-text `<p>` |
-| DOCX field | text `REF \h`, number `REF \n \h` | `REF <name>` with the same switches | number `NOTEREF \h`, relative `NOTEREF \p \h` | text `REF \h` |
-| ODT field | `text:bookmark-ref` | `text:bookmark-ref`, `text:ref-name` = the name | `text:note-ref`, format `text` = the citation | `text:bookmark-ref` |
+| DOCX field | text `REF \h`, number `REF \n \h` | `REF <name>` with the same switches | number `NOTEREF \h`, relative `NOTEREF \p \h` | text `REF \h`, number `REF \h` of the bookmark around its `SEQ` field |
+| ODT field | `text:bookmark-ref` | `text:bookmark-ref`, `text:ref-name` = the name | `text:note-ref`, format `text` = the citation | `text:bookmark-ref`, number `text:sequence-ref` (format `value`) |
 
 - **HTML.** Every field is `<a href="#…" data-xref="kind:identity"
   data-xref-display="1–4">`. A captioned table or image a field links carries
@@ -1767,16 +1767,34 @@ reports `removed-content`.
   value. Headings and captions get a private `_BreditorXref` bookmark around the
   heading or caption paragraph; a note gets one around its Word reference mark;
   a bookmark target names the written bookmark when Word can name it (letters,
-  digits and `_`, at most 40). A note's body text and a caption's number have no
-  Word field and keep their cached text (`removed-content`). Import binds `REF`,
+  digits and `_`, at most 40). Import binds `REF`,
   `PAGEREF` and `NOTEREF` back with `supportsCrossReferenceTargets()`: a kept
   visible bookmark is a bookmark target, a whole-paragraph range a heading or a
   caption that conversion attaches to a table or image, and a range around one
   note reference a note. Other fields keep their result text with `field`.
+- **Caption numbers** are Word `SEQ` and ODF `text:sequence` fields. Breditor
+  shows no caption number, so a label is numbered only when the document has a
+  number reference to one of its captions: then every caption of that label
+  starts with `Table ` (images: `Figure `), the sequence field with the ordinal
+  as its cached result, and `: `. DOCX writes `SEQ Table \* ARABIC` and a number
+  reference `REF <bookmark> \h` of a private bookmark around exactly that field,
+  as Word's caption references do; the caption-text bookmark covers only the
+  text after the prefix. ODT writes `text:sequence` and `text:sequence-ref`
+  (format `value`). When Word or Writer would count the label's captions in
+  another order than Breditor (a caption in a note, or a nested table whose
+  caption is placed before its parent's), the label is not numbered and the
+  reference keeps its cached text (`removed-content`). DOCX import removes
+  `<Label> <number><separator>` from a caption paragraph that conversion
+  attaches to a matching table or image, and binds a `REF`, `REF \p` or
+  `PAGEREF` of the bookmark around that `SEQ` field as the caption's number,
+  direction or page. Any other shape keeps the result as text with `field`.
+- **A note's body text** has no Office field. Word's note cross-references
+  offer the number, the page and above or below, and ODF `text:note-ref` refers
+  to the citation, so the reference keeps its cached text
+  (`removed-content`) rather than an invented field.
 - **ODT** (export only) uses `text:reference-format` `text`, `number`, `page` or
-  `direction`. A note uses `text:note-ref` to its written `text:note`; a note's
-  body text and a caption's number keep their cached text. Inline anchors have
-  no ODT bookmark, so they are not ODT targets.
+  `direction`. A note uses `text:note-ref` to its written `text:note`. Inline
+  anchors have no ODT bookmark, so they are not ODT targets.
 
 A caption's identity is still the table's or image's block identity, not a
 caption key. Moving a caption to another table therefore retargets its

@@ -1,4 +1,4 @@
-import {headingReferenceLiteral,validCachedHeading,validHeadingId,type CrossReferenceDisplay,type HeadingReference} from "../heading_cross_references.js";
+import {headingReferenceLiteral,validCachedHeading,validHeadingId,type CaptionLabel,type CrossReferenceDisplay,type HeadingReference} from "../heading_cross_references.js";
 import {anchorNameOf,bookmarkProperty,isBookmarkName} from "../bookmark.js";
 import {isNoteId} from "../notes.js";
 import {property,type Element,type Literal,type Node,type Text} from "../wire.js";
@@ -34,6 +34,70 @@ export function textRefBookmark(instruction:string):{readonly alias:string;reado
 }
 /** A native heading ordinal: a positive decimal without leading zeros. */
 const ordinalText=/^[1-9][0-9]{0,9}$/u;
+
+/** The label of a caption sequence field: `SEQ Table` or `SEQ Figure`, with only the Arabic format, `MERGEFORMAT`
+ * and a restart at 1 (`\r 1`) as switches. Other identifiers and switches stay opaque. */
+export function captionSequenceLabel(instruction:string):CaptionLabel|undefined {
+  if(instruction.length>256)return undefined;
+  const match=/^SEQ (Table|Figure)((?: \\\* ?(?:ARABIC|MERGEFORMAT)| \\r 1)*)$/u.exec(instruction.trim().replace(/\s+/gu," "));
+  return match?match[1] as CaptionLabel:undefined;
+}
+/** The separator Word users put between a caption's number and its text: `: `, `. `, ` - `, ` – `, ` — `, a space,
+ * or nothing when the caption has no text. */
+const captionSeparator=/^(?:[:.] | [-\u2013\u2014] | |$)/u;
+type SequencePiece={readonly kind:string;readonly text?:string};
+/** The length of a caption's "Table 1: " prefix: the label and a space, the sequence result (a positive decimal),
+ * then a separator, all plain text. `undefined` when the paragraph has another shape. */
+export function sequencePrefixLength(pieces:readonly SequencePiece[],sequence:{readonly label:CaptionLabel;readonly start:number;readonly end:number}):number|undefined {
+  if(!pieces.every(piece=>piece.kind==="text"))return undefined;
+  const text=(from:number,to?:number)=>pieces.slice(from,to).map(piece=>piece.text??"").join("");
+  const label=text(0,sequence.start),number=text(sequence.start,sequence.end),separator=captionSeparator.exec(text(sequence.end));
+  if(label!==`${sequence.label} `||!ordinalText.test(number)||!separator)return undefined;
+  return label.length+number.length+separator[0].length;
+}
+/** The runs of one complex field: `begin`, instruction runs, `separate`, result runs, `end`. Returns its instruction
+ * and the index after its `end` run, or `undefined`. */
+function complexField(siblings:readonly XmlElement[],from:number):{readonly instruction:string;readonly result:string;readonly next:number}|undefined {
+  const charType=(run:XmlElement|undefined)=>{
+    if(!run||!isEl(run,W,"r"))return undefined;
+    const items=elements(run).filter(item=>!isEl(item,W,"rPr"));
+    return items.length===1&&isEl(items[0]!,W,"fldChar")?wAttr(items[0]!,"fldCharType"):undefined;
+  };
+  const only=(run:XmlElement,local:string)=>{
+    const items=elements(run).filter(item=>!isEl(item,W,"rPr"));
+    return isEl(run,W,"r")&&items.length>0&&items.every(item=>isEl(item,W,local))?items.map(textOf).join(""):undefined;
+  };
+  if(charType(siblings[from])!=="begin")return undefined;
+  let index=from+1,instruction="",result="";
+  for(;index<siblings.length&&charType(siblings[index])===undefined;index++){
+    const part=only(siblings[index]!,"instrText");if(part===undefined)return undefined;instruction+=part;
+  }
+  if(charType(siblings[index])!=="separate")return undefined;
+  for(index++;index<siblings.length&&charType(siblings[index])===undefined;index++){
+    const part=only(siblings[index]!,"t");if(part===undefined)return undefined;result+=part;
+  }
+  return charType(siblings[index])==="end"?{instruction,result,next:index+1}:undefined;
+}
+/** The "Table 1: " layout around a caption sequence field, which sits outside the caption's whole range, and the
+ * bookmarks around exactly its field (a caption-number REF's target). */
+function captionLayout(paragraph:XmlElement):{readonly prefix:readonly XmlElement[];readonly aliases:readonly string[]} {
+  const siblings=elements(paragraph).filter(item=>!isEl(item,W,"pPr")),none={prefix:[],aliases:[]};
+  const label=siblings[0]&&isEl(siblings[0],W,"r")?elements(siblings[0]).filter(item=>!isEl(item,W,"rPr")):[];
+  if(label.length!==1||!isEl(label[0]!,W,"t"))return none;
+  let index=1;
+  const start=siblings[index]&&isEl(siblings[index]!,W,"bookmarkStart")?siblings[index++]:undefined;
+  const field=complexField(siblings,index);
+  const name=captionSequenceLabel(field?.instruction??"");
+  if(!field||name===undefined||textOf(label[0]!)!==`${name} `)return none;
+  index=field.next;
+  const end=siblings[index]&&isEl(siblings[index]!,W,"bookmarkEnd")?siblings[index++]:undefined;
+  const aliases:string[]=[],alias:string|undefined=start===undefined?undefined:wAttr(start,"name");
+  if(start!==undefined&&end!==undefined&&bookmarkId(start)!==undefined&&bookmarkId(start)===bookmarkId(end)&&alias!==undefined&&bookmarkName.test(alias))aliases.push(alias.toLowerCase());
+  const separator=siblings[index],items=separator&&isEl(separator,W,"r")?elements(separator).filter(item=>!isEl(item,W,"rPr")):[];
+  const separatorText=items.length===1&&isEl(items[0]!,W,"t")?textOf(items[0]!):"";
+  const separate=separatorText!==""&&captionSeparator.exec(separatorText)?.[0]===separatorText;
+  return {prefix:siblings.slice(0,separate?index+1:index),aliases};
+}
 
 /** Generated aliases are Word anchors, never visible bookmark names in the native document. */
 export const privateXrefAlias=(name:string):boolean=>/^_BreditorXref[1-9][0-9]*$/iu.test(name);
@@ -107,6 +171,11 @@ export class DocxHeadingReferences {
   #ranges=new WeakMap<XmlElement,string[]>();
   #destinations=new Map<string,Element>();
   #notes=new Map<string,string>();
+  /** Bookmarks around exactly one caption `SEQ` field, by the converted paragraph that holds it. */
+  #sequenceRanges=new WeakMap<XmlElement,readonly string[]>();
+  #sequenceTargets=new Map<string,Element>();
+  /** Converted paragraphs whose "Table 1: " prefix leaves them when they become that label's caption. */
+  #sequences=new Map<Element,{readonly label:CaptionLabel;readonly length:number}>();
   #pending=new Map<Literal,Pending>();
   #nextMarker=0;
 
@@ -128,7 +197,9 @@ export class DocxHeadingReferences {
     // Pair raw Word range IDs in this story before matching any converted heading.
     const prefix=note?noteLayoutPrefix(root):[];
     for(const paragraph of paragraphs){
-      const names=wholeRanges(paragraph,starts,ends,prefix);
+      const layout=note?undefined:captionLayout(paragraph);
+      if(layout?.aliases.length)this.#sequenceRanges.set(paragraph,layout.aliases);
+      const names=wholeRanges(paragraph,starts,ends,layout?.prefix.length?[...prefix,...layout.prefix]:prefix);
       if(names.length)this.#ranges.set(paragraph,names);
       if(!note)noteRanges(paragraph,this.#notes);
     }
@@ -137,7 +208,10 @@ export class DocxHeadingReferences {
   /** A converted heading, or a paragraph that may become a table or image caption, owns its whole ranges. */
   heading(paragraph:XmlElement,heading:Element):void {
     for(const alias of this.#ranges.get(paragraph)??[])this.#destinations.set(alias,heading);
+    for(const alias of this.#sequenceRanges.get(paragraph)??[])this.#sequenceTargets.set(alias,heading);
   }
+  /** A converted paragraph that starts with a caption number prefix of `length` characters. */
+  sequence(paragraph:Element,label:CaptionLabel,length:number):void{this.#sequences.set(paragraph,{label,length});}
 
   marker(alias:string,cached:string,display:CrossReferenceDisplay=1,field:WordReferenceField="REF"):Literal {
     const marker={type:pendingFormat,properties:{"breditor/docx-pending-id":++this.#nextMarker}};
@@ -146,9 +220,9 @@ export class DocxHeadingReferences {
   }
 
   resolve(root:readonly Element[],loss:()=>void,context:DocxReferenceContext={targets:false,noteId:()=>undefined}):void {
-    if(!this.#pending.size)return;
+    if(!this.#pending.size&&!this.#sequences.size)return;
     const present=new Set<Element>(),groups=new Map<Literal,Retained>(),changed=new Set<Element>();
-    const captions=new Map<Element,string>(),notes=new Set<string>(),bookmarks=new Map<string,string|null>();
+    const captions=new Map<Element,string>(),labels=new Map<Element,CaptionLabel>(),notes=new Set<string>(),bookmarks=new Map<string,string|null>();
     const bookmark=(name:unknown)=>{
       if(!isBookmarkName(name))return;
       const key=name.toLowerCase(),known=bookmarks.get(key);
@@ -165,7 +239,10 @@ export class DocxHeadingReferences {
       // A table's trailing caption paragraph, or an image's first one.
       const elementsOf=node.children.filter((child):child is Element=>child.kind==="element");
       const caption=node.type==="breditor/table"&&elementsOf.length>1?elementsOf.at(-1):node.type==="breditor/image"?node.children[0]:undefined;
-      if(caption?.kind==="element"&&caption.type==="breditor/paragraph"&&validHeadingId(block))captions.set(caption,block);
+      if(caption?.kind==="element"&&caption.type==="breditor/paragraph"){
+        labels.set(caption,node.type==="breditor/table"?"Table":"Figure");
+        if(validHeadingId(block))captions.set(caption,block);
+      }
       for(const child of node.children){
         if(child.kind==="element"){pending.push(child);continue;}
         bookmark(anchorNameOf(child.formats));
@@ -177,9 +254,22 @@ export class DocxHeadingReferences {
         else groups.set(marker,{scope:node,runs:[child],split:false});
       }
     }
+    // A caption of its sequence's label loses the "Table 1: " prefix: Breditor derives the number. Elsewhere the
+    // prefix stays text, as any other field result (`field`).
+    const numbered=new Set<Element>();
+    for(const [paragraph,{label,length}] of this.#sequences){
+      if(context.targets&&present.has(paragraph)&&labels.get(paragraph)===label&&stripPrefix(paragraph,length))numbered.add(paragraph);
+      else loss();
+    }
     const bind=({alias,cached,display,field}:Pending):HeadingReference|undefined=>{
       if(!context.targets&&(display>2||field!=="REF"))return undefined;
       if(this.#names.get(alias)!==1)return undefined;
+      // A REF (or PAGEREF) of the bookmark around exactly a caption's `SEQ` field is that caption's number.
+      const sequence=this.#sequenceTargets.get(alias);
+      if(sequence!==undefined){
+        const owner=numbered.has(sequence)?captions.get(sequence):undefined,code=field==="PAGEREF"?3:display===1?2:display===4?4:undefined;
+        return owner!==undefined&&field!=="NOTEREF"&&code!==undefined&&(code!==2||ordinalText.test(cached))?{kind:"caption",id:owner,display:code,cached}:undefined;
+      }
       // A NOTEREF (or PAGEREF) names the bookmark around a note's one reference mark.
       const noteKey=this.#notes.get(alias);
       if(field==="NOTEREF"||field==="PAGEREF"&&noteKey!==undefined&&!this.#destinations.has(alias)){
@@ -217,6 +307,19 @@ export class DocxHeadingReferences {
       block.children=children;
     }
   }
+}
+
+/** Remove a caption's first `length` characters, all plain text without a pending field. */
+function stripPrefix(paragraph:Element,length:number):boolean {
+  let rest=length,index=0;
+  for(;rest>0;index++){
+    const node=paragraph.children[index];
+    if(node?.kind!=="text"||node.formats.some(mark=>mark.type===pendingFormat))return false;
+    rest-=node.text.length;
+  }
+  if(rest<0){const last=paragraph.children[index-1] as Text;paragraph.children=[{...last,text:last.text.slice(last.text.length+rest)},...paragraph.children.slice(index)];}
+  else paragraph.children=paragraph.children.slice(index);
+  return true;
 }
 
 /** Match the same exact, bounded cached text admitted by native heading fields. */
