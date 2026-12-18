@@ -49,10 +49,12 @@ export {mountRichDecorations,attachRichInspector,richDecorationBlocks,richDecora
 export {detectMarkdownPaste,markdownPasteDetectorV1,type MarkdownPasteDetection,type MarkdownPasteSignal,type MarkdownPasteVeto} from "./dist/browser/markdown_paste_detection.js";
 export {isPastePlainChord,type RichMarkdownPasteOption,type RichMarkdownPasteEvent,type RichMarkdownPasteReport} from "./dist/browser/markdown_paste.js";
 export {richPasteUiStringsEn,type RichPasteUiStrings} from "./dist/browser/ui_locale_paste.js";
-export {checkRichImageUrlPolicy,checkRichImageUrl,checkRichImageUrlAlt,loadRichImageUrl,richImageUrlAnchorHolds,sniffRichRasterMime,RichImageUrlError,type RichImageUrlPolicy,type RichImageUrlFetchPolicy,type RichCheckedImageUrlPolicy,type RichImageUrlRequest,type RichImageUrlRefusal} from "./dist/browser/assets/image_url.js";
+export {richImageUrlIngestRefusal,checkRichImageUrlPolicy,checkRichImageUrl,checkRichImageUrlAlt,loadRichImageUrl,richImageUrlAnchorHolds,sniffRichRasterMime,RichImageUrlError,type RichImageUrlPolicy,type RichImageUrlFetchPolicy,type RichCheckedImageUrlPolicy,type RichImageUrlRequest,type RichImageUrlRefusal} from "./dist/browser/assets/image_url.js";
 export {insertImageFromUrl,type RichImageUrlAssetStore} from "./dist/browser/assets/insert_image_url.js";
 export {richImageUrlControlSpec,richImageUrlToolbarControl,richLocalImageUrlControl,richImageUrlFormRequest,richImageUrlFields,richImageUrlControlId,type RichImageUrlControlPort,type RichImageUrlControlSpec,type RichLocalImageUrlHost,type RichImageUrlPicker} from "./dist/browser/image_url_control.js";
 export {richImageUrlUiStringsEn,type RichImageUrlUiStrings} from "./dist/browser/ui_locale_image_url.js";
+export {RichImageIngestError,type RichImageIngestRefusal} from "./dist/browser/assets/ingest_error.js";
+export {richImageIngestUiStringsEn,type RichImageIngestUiStrings} from "./dist/browser/ui_locale_image_ingest.js";
 export {richAiToolsHost,RICH_AI_MAX_BYTES,RICH_AI_MAX_INSTRUCTION,RICH_AI_MAX_TIMEOUT_MS,type RichAiToolsHost,type RichAiHostState,type RichAiViewRead,type RichAiEditorPort,type RichAiScope,type RichAiSegment,type RichAiTransfer} from "./dist/browser/ai_tools_host.js";
 export {richAiUiStringsEn,type RichAiUiStrings} from "./dist/browser/ui_locale_ai.js";
 export {RICH_DOCUMENT_SOURCE_MAX_BYTES,type RichDocumentSourceHost,type RichDocumentSourceHostState,type RichDocumentSourceRead,type RichDocumentSourcePreview} from "./dist/browser/source_view_types.js";

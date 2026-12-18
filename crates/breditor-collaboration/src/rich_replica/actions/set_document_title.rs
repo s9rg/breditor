@@ -107,7 +107,7 @@ impl SetDocumentTitle {
             .map_err(|_| Error::Contract("shared document title capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared document title admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared document title admission"))?
         else {
             return Ok(());
         };

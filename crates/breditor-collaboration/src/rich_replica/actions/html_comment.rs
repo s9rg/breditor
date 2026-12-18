@@ -79,7 +79,7 @@ impl InsertHtmlComment {
             .map_err(|_| Error::Contract("shared HTML comment capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared HTML comment admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared HTML comment admission"))?
         else {
             return Ok(());
         };
@@ -128,9 +128,10 @@ impl SetHtmlCommentText {
         let action =
             CoreSetText::capture(document, &super::super::paragraphs::id(&self.block)?, &self.text)
                 .map_err(|_| Error::Contract("shared HTML comment data capture"))?;
-        let Some(edit) = action
-            .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared HTML comment data admission"))?
+        let Some(edit) =
+            action.apply(&super::super::paragraphs::context(codec), document).map_err(|error| {
+                crate::limit_or_contract(&error, "shared HTML comment data admission")
+            })?
         else {
             return Ok(());
         };
@@ -200,9 +201,10 @@ impl DeleteHtmlComment {
         };
         let action = CoreReplace::capture(document, &block, &block, drafts)
             .map_err(|_| Error::Contract("shared HTML comment delete capture"))?;
-        let Some(edit) = action
-            .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared HTML comment delete admission"))?
+        let Some(edit) =
+            action.apply(&super::super::paragraphs::context(codec), document).map_err(|error| {
+                crate::limit_or_contract(&error, "shared HTML comment delete admission")
+            })?
         else {
             return Ok(());
         };

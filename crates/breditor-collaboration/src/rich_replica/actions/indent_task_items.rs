@@ -46,7 +46,7 @@ impl IndentTaskItems {
         .map_err(|_| Error::Contract("shared task indent capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared task indent admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared task indent admission"))?
         else {
             return Ok(());
         };

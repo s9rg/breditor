@@ -67,7 +67,7 @@ impl PasteBlocks {
         )
         .map_err(|_| Error::Contract("shared flow paste capture"))?
         .apply(&super::super::paragraphs::context(codec), document)
-        .map_err(|_| Error::Contract("shared flow paste admission"))?
+        .map_err(|error| crate::limit_or_contract(&error, "shared flow paste admission"))?
         .ok_or(Error::Contract("shared flow paste no effect"))?;
         Ok(edit.document().clone())
     }

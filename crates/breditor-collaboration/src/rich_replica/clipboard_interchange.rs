@@ -16,9 +16,9 @@ impl RichReplica {
         root_json: &str,
     ) -> Result<String, Error> {
         let codec = RichClipboardJsonCodec::new(super::paragraphs::context(&self.codec));
-        let fragment = codec
-            .admit_root(kind, root_json)
-            .map_err(|_| Error::Contract("shared clipboard interchange admission"))?;
+        let fragment = codec.admit_root(kind, root_json).map_err(|error| {
+            crate::limit_or_contract(&error, "shared clipboard interchange admission")
+        })?;
         codec
             .encode_transfer(&fragment)
             .map_err(|_| Error::Contract("shared clipboard interchange encoding"))

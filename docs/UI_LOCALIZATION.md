@@ -353,6 +353,14 @@ keys except `breditor_rich.boundary`, so the list cannot drift. A new native cod
 all five locales in the same change. Three-part feature codes with their own
 catalog strings (`breditor_rich.image_url.*`) are not in `refusals`.
 
+### Image file refusals
+
+Paste, drop, file selection and image replacement refuse a raster file with a
+`RichImageIngestError` (`size`, `type`, `dimensions`, `raster`, `budget` or
+`count`, code `breditor_rich.image_ingest.<reason>`). `describe` shows the
+catalog's `imageIngestRefused*` string for the reason; every shipped catalog
+translates them. See [SUPPORTED_LIMITS.md](SUPPORTED_LIMITS.md#client-raster-ingest-refusals).
+
 ### Shared owner refusals
 
 The shared (collaboration) Rust owner throws payload-free English display
@@ -369,13 +377,22 @@ exported from `@breditor/collaboration` with `sharedNativeErrorCodes`):
 | `breditor_shared.stale` | a stale causal version or review observation |
 | `breditor_shared.selection` | an invalid offset, anchor or unmappable selection |
 | `breditor_shared.request` | a malformed request or other contract violation |
-| `breditor_shared.limit` | a size budget was exceeded |
+| `breditor_shared.document_limit` | a document limit (nodes, depth, text, properties, inserted blocks) |
+| `breditor_shared.table_limit` | a table row, column, cell or merge limit |
+| `breditor_shared.image_limit` | the 1,024-image growth limit |
+| `breditor_shared.history_limit` | a shared history limit (journal, Undo, checkpoints, versions) |
+| `breditor_shared.payload_limit` | one request, update or command expansion is too large |
+| `breditor_shared.limit` | any other internal size budget was exceeded |
 | `breditor_shared.move_block` | a refused block move (the typed reason stays in the message) |
 | `breditor_shared.search_query`, `breditor_shared.search_replacement`, `breditor_shared.search_stale` | search refusals |
 | `breditor_shared.replica` | a writer collision or journal replay mismatch |
 | `breditor_shared.refused` | any other shared refusal, for example from a newer runtime |
 
-Codes are chosen by exact message or fixed prefix, never from payload text. The
+Codes are chosen by exact message or fixed prefix, never from payload text. A
+limit message (`feasibility budget exceeded: <limit name>`) gets its typed limit
+code from the fixed limit name ([SUPPORTED_LIMITS.md](SUPPORTED_LIMITS.md#shared-owner-refusals)).
+A catalog that only maps `breditor_shared.limit` also describes the typed
+limit codes with that text, so catalogs written before they were typed keep working. The
 messages are pinned by `crates/breditor-collaboration/tests/fixtures/shared-error-messages.json`,
 which a Rust test checks against the owner's display strings and a vitest test
 checks against the classifier, so a changed Rust message cannot silently lose

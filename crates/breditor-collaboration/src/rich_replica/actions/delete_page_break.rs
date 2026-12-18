@@ -54,9 +54,10 @@ impl DeletePageBreak {
         };
         let action = CoreReplace::capture(document, &block, &block, drafts)
             .map_err(|_| Error::Contract("shared page break delete capture"))?;
-        let Some(edit) = action
-            .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared page break delete admission"))?
+        let Some(edit) =
+            action.apply(&super::super::paragraphs::context(codec), document).map_err(|error| {
+                crate::limit_or_contract(&error, "shared page break delete admission")
+            })?
         else {
             return Ok(());
         };

@@ -66,7 +66,7 @@ impl SplitTextBlock {
         .map_err(|_| Error::Contract("shared paragraph split capture"))?;
         let edit = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared paragraph split admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared paragraph split admission"))?
             .ok_or(Error::Contract("shared paragraph split effect"))?;
         let before: Value = serde_json::from_str(
             &codec

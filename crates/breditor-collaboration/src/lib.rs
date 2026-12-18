@@ -110,6 +110,21 @@ pub enum Error {
     ReplayMismatch,
 }
 
+/// A document admission failure: a supported document, table or image limit keeps a typed limit
+/// name (`docs/SUPPORTED_LIMITS.md#shared-owner-refusals`); any other failure is `contract`.
+pub(crate) fn limit_or_contract(
+    error: &impl breditor_core::rich_content::RichLimitCause,
+    contract: &'static str,
+) -> Error {
+    use breditor_core::rich_content::RichLimit;
+    match error.limit_cause() {
+        Some(RichLimit::Document) => Error::Limit("rich document limit"),
+        Some(RichLimit::Table) => Error::Limit("rich table limit"),
+        Some(RichLimit::Image) => Error::Limit("rich document image count"),
+        None => Error::Contract(contract),
+    }
+}
+
 impl From<serde_json::Error> for Error {
     fn from(_error: serde_json::Error) -> Self {
         Self::Json

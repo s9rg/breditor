@@ -622,3 +622,129 @@ fn typed_extension_formats_keep_their_values_across_shared_editing_and_writer_re
     assert_eq!(recovered.document_json(), saved);
     Ok(())
 }
+
+fn element(kind: &str, properties: Value, children: Vec<Value>) -> Value {
+    let mut node = json!({"kind":"element","type":format!("breditor/{kind}"),"entityId":null});
+    node["properties"] = properties;
+    node["children"] = Value::Array(children);
+    node
+}
+fn text_paragraph(block: &str, text: &str) -> Value {
+    let children = if text.is_empty() {
+        vec![]
+    } else {
+        vec![json!({"kind":"text","text":text,"formats":[]})]
+    };
+    element("paragraph", json!({"breditor/block-id":block}), children)
+}
+fn limit_table(id: &str, rows: usize, columns: usize) -> Value {
+    let column_records: Vec<_> =
+        (0..columns).map(|c| json!({"id":format!("{id}-c{c}"),"width":120})).collect();
+    let rows = (0..rows)
+        .map(|r| {
+            let cells = (0..columns)
+                .map(|c| {
+                    element(
+                        "table-cell",
+                        json!({"breditor/block-id":format!("{id}-cell-{r}-{c}"),
+                            "breditor/column-id":format!("{id}-c{c}"),"breditor/header":false}),
+                        vec![text_paragraph(&format!("{id}-p-{r}-{c}"), "")],
+                    )
+                })
+                .collect();
+            element(
+                "table-row",
+                json!({"breditor/block-id":format!("{id}-row-{r}"),"breditor/row-id":format!("{id}-r{r}")}),
+                cells,
+            )
+        })
+        .collect();
+    element(
+        "table",
+        json!({"breditor/block-id":format!("{id}-block"),"breditor/table-id":id,
+            "breditor/columns":column_records,"breditor/merges":[],"breditor/retracted-merges":[]}),
+        rows,
+    )
+}
+fn with_children(
+    codec: &DocumentJsonCodecV2,
+    children: Vec<Value>,
+) -> Result<String, Box<dyn std::error::Error>> {
+    let mut input: Value = serde_json::from_str(&source(codec)?)?;
+    input["root"]["children"] = Value::Array(children);
+    Ok(input.to_string())
+}
+fn open_refusal(
+    codec: &DocumentJsonCodecV2,
+    children: Vec<Value>,
+) -> Result<String, Box<dyn std::error::Error>> {
+    let input = with_children(codec, children)?;
+    Ok(RichReplica::new(codec.clone(), &input, "1".into())
+        .err()
+        .ok_or("open over the limit")?
+        .to_string())
+}
+
+/// A shared owner reports a supported document or table limit as a typed limit name, which
+/// `@breditor/collaboration` codes `breditor_shared.document_limit` / `table_limit`, at the limit
+/// and one past it. Other admission failures keep the schema admission contract.
+#[test]
+fn shared_document_and_table_limits_are_typed_at_open_and_authoring() -> TestResult {
+    const LEAF: usize = 1024 * 1024;
+    let codec = codec()?;
+    // At the limits the owner opens.
+    RichReplica::new(
+        codec.clone(),
+        &with_children(&codec, vec![text_paragraph("p", &"a".repeat(LEAF))])?,
+        "1".into(),
+    )?;
+    RichReplica::new(
+        codec.clone(),
+        &with_children(&codec, vec![limit_table("t", 256, 1)])?,
+        "1".into(),
+    )?;
+    // One past the limits the owner refuses with typed limit names.
+    assert_eq!(
+        open_refusal(&codec, vec![text_paragraph("p", &"a".repeat(LEAF + 1))])?,
+        "feasibility budget exceeded: rich document limit"
+    );
+    assert_eq!(
+        open_refusal(&codec, vec![limit_table("t", 257, 1)])?,
+        "feasibility budget exceeded: rich table limit"
+    );
+    assert_eq!(
+        open_refusal(&codec, vec![limit_table("t", 1, 129)])?,
+        "feasibility budget exceeded: rich table limit"
+    );
+    // A non-limit admission failure is unchanged.
+    let mut foreign: Value = serde_json::from_str(&source(&codec)?)?;
+    foreign["schemaFingerprint"] = json!("sha256:".to_owned() + &"0".repeat(64));
+    assert!(matches!(
+        RichReplica::new(codec.clone(), &foreign.to_string(), "1".into()),
+        Err(breditor_collaboration::Error::Contract(_))
+    ));
+
+    // Authoring that would make the document one past a limit is refused without publication.
+    let mut a = RichReplica::new(
+        codec.clone(),
+        &with_children(&codec, vec![limit_table("t", 256, 1), text_paragraph("p", "")])?,
+        "1".into(),
+    )?;
+    let before = a.checkpoint()?;
+    let refused = a.apply(vec![Command::InsertBlocks(InsertBlocks {
+        parent: None,
+        before: None,
+        nodes: vec![limit_table("u", 257, 1)],
+    })]);
+    assert_eq!(
+        refused.err().ok_or("insert over the table limit")?.to_string(),
+        "feasibility budget exceeded: rich table limit"
+    );
+    assert_eq!(a.checkpoint()?, before);
+    assert!(a.apply(vec![Command::InsertBlocks(InsertBlocks {
+        parent: None,
+        before: None,
+        nodes: vec![limit_table("u", 256, 1)],
+    })])?);
+    Ok(())
+}

@@ -56,9 +56,10 @@ impl SetCodeBlock {
             },
         )
         .map_err(|_| Error::Contract("shared code conversion capture"))?;
-        let Some(edit) = action
-            .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared code conversion admission"))?
+        let Some(edit) =
+            action.apply(&super::super::paragraphs::context(codec), document).map_err(|error| {
+                crate::limit_or_contract(&error, "shared code conversion admission")
+            })?
         else {
             return Ok(());
         };

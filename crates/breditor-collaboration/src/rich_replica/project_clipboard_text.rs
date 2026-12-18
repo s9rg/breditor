@@ -27,7 +27,7 @@ impl RichReplica {
         let context = super::paragraphs::context(&self.codec);
         let clipboard = RichClipboardJsonCodec::new(context)
             .decode(&r.clipboard_json)
-            .map_err(|_| Error::Contract("clipboard projection admission"))?;
+            .map_err(|error| crate::limit_or_contract(&error, "clipboard projection admission"))?;
         clipboard
             .project_text_for_selection(&self.document, &r.selection.admit(&self.document)?)
             .map_err(|_| Error::Contract("clipboard text projection"))

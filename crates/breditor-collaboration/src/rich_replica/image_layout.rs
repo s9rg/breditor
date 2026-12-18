@@ -45,7 +45,7 @@ impl RichReplica {
             .ok_or(Error::Contract("shared image block"))?;
         let Some(edit) = action
             .apply(&context, document)
-            .map_err(|_| Error::Contract("image layout admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "image layout admission"))?
         else {
             return Ok(false);
         };

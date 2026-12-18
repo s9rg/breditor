@@ -64,7 +64,7 @@ impl RichReplica {
         }
         let outcome = preview
             .change_selection_formats(&preview.snapshot(), changes)
-            .map_err(|_| Error::Contract("selection format admission"))?;
+            .map_err(|error| crate::limit_or_contract(&error, "selection format admission"))?;
         if outcome == RichLocalOutcome::Unchanged {
             return Ok(false);
         }

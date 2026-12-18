@@ -78,7 +78,7 @@ impl RichReplica {
         };
         let Some(edit) = action
             .apply(&context, document)
-            .map_err(|_| Error::Contract("table role admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "table role admission"))?
         else {
             return Ok(false);
         };

@@ -105,7 +105,8 @@ impl MergeFieldEdit {
                 self.default.as_deref(),
             )
         };
-        outcome.map_err(|_| Error::Contract("shared merge field admission"))?;
+        outcome
+            .map_err(|error| crate::limit_or_contract(&error, "shared merge field admission"))?;
         let state = preview.state();
         let formats = RichFormatsJsonCodec::new(context);
         let base = state.pending_formats().ok_or(Error::Contract("merge field pending formats"))?;
@@ -208,9 +209,10 @@ impl WrapTemplateSlot {
             self.required,
         )
         .map_err(|_| Error::Contract("shared template slot wrap capture"))?;
-        let Some(edit) = action
-            .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared template slot wrap admission"))?
+        let Some(edit) =
+            action.apply(&super::super::paragraphs::context(codec), document).map_err(|error| {
+                crate::limit_or_contract(&error, "shared template slot wrap admission")
+            })?
         else {
             return Ok(());
         };
@@ -243,9 +245,10 @@ impl UnwrapTemplateSlot {
     ) -> Result<(), Error> {
         let action = CoreUnwrap::capture(document, &super::super::paragraphs::id(&self.slot)?)
             .map_err(|_| Error::Contract("shared template slot unwrap capture"))?;
-        let Some(edit) = action
-            .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared template slot unwrap admission"))?
+        let Some(edit) =
+            action.apply(&super::super::paragraphs::context(codec), document).map_err(|error| {
+                crate::limit_or_contract(&error, "shared template slot unwrap admission")
+            })?
         else {
             return Ok(());
         };
@@ -293,7 +296,7 @@ impl SetTemplateSlot {
         .map_err(|_| Error::Contract("shared template slot capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared template slot admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared template slot admission"))?
         else {
             return Ok(());
         };

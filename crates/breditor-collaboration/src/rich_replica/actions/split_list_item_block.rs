@@ -50,9 +50,10 @@ impl SplitListItemBlock {
         }
         let action = CoreSplit::capture_block(document, &block, &id(&self.new_item)?)
             .map_err(|_| Error::Contract("shared list block split capture"))?;
-        let Some(edit) = action
-            .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared list block split admission"))?
+        let Some(edit) =
+            action.apply(&super::super::paragraphs::context(codec), document).map_err(|error| {
+                crate::limit_or_contract(&error, "shared list block split admission")
+            })?
         else {
             return Ok(());
         };

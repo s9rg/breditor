@@ -58,7 +58,7 @@ impl SplitListItem {
         .map_err(|_| Error::Contract("shared list split capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared list split admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared list split admission"))?
         else {
             return Ok(());
         };

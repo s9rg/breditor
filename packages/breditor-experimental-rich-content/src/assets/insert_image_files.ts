@@ -2,11 +2,12 @@ import type {FlowDraft, FlowPosition} from "../core.js";
 import type {RichDomEditor} from "../controller.js";
 import type {RichAssetStore} from "./store.js";
 import type {AssetInfo} from "./types.js";
+import {RichImageIngestError} from "./ingest_error.js";
 
 /** Store all selected files before one atomic document insertion at the captured stable parent. */
 export async function insertImageFiles(editor: RichDomEditor, store: RichAssetStore,
   files: readonly File[], position: FlowPosition): Promise<readonly AssetInfo[]> {
-  if (!files.length || files.length > 16) throw Error("Select 1–16 image files per insertion");
+  if (!files.length || files.length > 16) throw new RichImageIngestError("count","Select 1–16 image files per insertion");
   const policy=editor.view();if(policy.readOnly===true)throw Error("The rich editor is read-only");
   // Clone the target before asynchronous admission; callers cannot mutate prepared work.
   const selected=[...files],target = structuredClone(position), assets: AssetInfo[] = [], blocks: FlowDraft[] = [];

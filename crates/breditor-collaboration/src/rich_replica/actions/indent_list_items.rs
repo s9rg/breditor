@@ -75,7 +75,7 @@ impl IndentListItems {
         .map_err(|_| Error::Contract("shared list indent capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared list indent admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared list indent admission"))?
         else {
             return Ok(());
         };

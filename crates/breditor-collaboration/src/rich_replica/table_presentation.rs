@@ -132,7 +132,7 @@ impl RichReplica {
         };
         let Some(edit) = action
             .apply(&context, document)
-            .map_err(|_| Error::Contract("table presentation admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "table presentation admission"))?
         else {
             return Ok(false);
         };

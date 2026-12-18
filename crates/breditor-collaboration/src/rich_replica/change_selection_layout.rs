@@ -62,7 +62,7 @@ impl RichReplica {
         }
         if preview
             .change_selection_layout(&preview.snapshot(), patch)
-            .map_err(|_| Error::Contract("selection layout admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "selection layout admission"))?
             == RichLocalOutcome::Unchanged
         {
             return Ok(false);
