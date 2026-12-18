@@ -22,10 +22,13 @@ export const relType={
   hyperlink:"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink",
   footnotes:"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes",
   endnotes:"http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes",
+  header:"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header",
+  footer:"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer",
 } as const;
 export const docxContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export const xmlDeclaration='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
-export function contentTypes(media:readonly {extension:string;contentType:string}[],footnotes=false,endnotes=false):string {
+/** `running` lists rich V6 header and footer parts (`word/header1.xml`, …) as `[kind, part name]`. */
+export function contentTypes(media:readonly {extension:string;contentType:string}[],footnotes=false,endnotes=false,running:readonly (readonly ["header"|"footer",string])[]=[]):string {
   const defaults=[["rels","application/vnd.openxmlformats-package.relationships+xml"],["xml","application/xml"],...media.map(m=>[m.extension,m.contentType])];
   const overrides=[
     ["/word/document.xml","application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"],
@@ -36,6 +39,7 @@ export function contentTypes(media:readonly {extension:string;contentType:string
     ["/docProps/app.xml","application/vnd.openxmlformats-officedocument.extended-properties+xml"],
     ...(footnotes?[["/word/footnotes.xml","application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"]]:[]),
     ...(endnotes?[["/word/endnotes.xml","application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml"]]:[]),
+    ...running.map(([kind,name])=>[`/word/${name}`,`application/vnd.openxmlformats-officedocument.wordprocessingml.${kind}+xml`]),
   ];
   return `${xmlDeclaration}<Types xmlns="${ns.ct}">${defaults.map(([e,t])=>`<Default Extension="${e}" ContentType="${t}"/>`).join("")}${overrides.map(([p,t])=>`<Override PartName="${p}" ContentType="${t}"/>`).join("")}</Types>`;
 }
@@ -98,8 +102,9 @@ export function numberingXml(abstracts:readonly NumAbstract[],nums:readonly NumI
 }
 export const pageSizes={letter:{width:12240,height:15840},a4:{width:11906,height:16838}} as const;
 export const pageMargin=1440;
-export function documentXml(body:string,page:{width:number;height:number}):string {
-  return `${xmlDeclaration}<w:document xmlns:w="${ns.w}" xmlns:r="${ns.r}" xmlns:wp="${ns.wp}" xmlns:a="${ns.a}" xmlns:pic="${ns.pic}"><w:body>${body}<w:sectPr><w:pgSz w:w="${page.width}" w:h="${page.height}"/><w:pgMar w:top="${pageMargin}" w:right="${pageMargin}" w:bottom="${pageMargin}" w:left="${pageMargin}" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+/** `references` are rich V6 `w:headerReference`/`w:footerReference` elements (CT_SectPr puts them first); `titlePg` follows `w:pgMar`. */
+export function documentXml(body:string,page:{width:number;height:number},references="",titlePg=false):string {
+  return `${xmlDeclaration}<w:document xmlns:w="${ns.w}" xmlns:r="${ns.r}" xmlns:wp="${ns.wp}" xmlns:a="${ns.a}" xmlns:pic="${ns.pic}"><w:body>${body}<w:sectPr>${references}<w:pgSz w:w="${page.width}" w:h="${page.height}"/><w:pgMar w:top="${pageMargin}" w:right="${pageMargin}" w:bottom="${pageMargin}" w:left="${pageMargin}" w:header="720" w:footer="720" w:gutter="0"/>${titlePg?"<w:titlePg/>":""}</w:sectPr></w:body></w:document>`;
 }
 export function documentRels(rels:readonly {id:string;type:string;target:string;external:boolean}[]):string {
   return `${xmlDeclaration}<Relationships xmlns="${ns.rel}">${rels.map(r=>`<Relationship Id="${r.id}" Type="${r.type}" Target="${r.target}"${r.external?' TargetMode="External"':""}/>`).join("")}</Relationships>`;

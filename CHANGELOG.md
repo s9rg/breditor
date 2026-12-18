@@ -6,6 +6,16 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich language V6 slice 10 (interchange): DOCX export writes the stored
+  running header and footer as header/footer parts with `PAGE` and
+  `NUMPAGES` fields (and `w:titlePg` for a different first page);
+  `readDocxPageContent` (`@breditor/interchange/docx-import`) reads them back
+  for `setPageRunningContent`. ODT export writes master-page headers and
+  footers with `text:page-number` and `text:page-count`.
+  `exportHtmlPage(..., {pageContent})` adds `@page` margin boxes, and
+  `pageRunningContentOf(documentJson)` reads the stored content. HTML and
+  Markdown fragments never carry it (clipboard records hold no root content).
+
 - Rich language V6 slice 10 (shared): shared V6 rooms edit the stored running
   header and footer. `SharedRichEditor.setPageRunningContent` publishes all
   five root properties as one owned field in one Undo step (concurrent

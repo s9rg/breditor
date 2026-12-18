@@ -18,6 +18,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - HtmlImportLimitName
 - HtmlImportLimitOptions
 - HtmlImportLimits
+- HtmlPageExportOptions
 - HtmlPageMetadata
 - ImageRendition
 - ImageRenditionPolicy
@@ -40,6 +41,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - MarkdownContentsOptions
 - MarkdownExportOptions
 - MediaSource
+- PageRunningContent
 - ResolvedEmailPreset
 - RichExtensionMarkConverter
 - RichInterchange
@@ -62,6 +64,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - interchangeContractV1
 - interchangeLimits (= limits)
 - markdownContentsLimits
+- pageRunningContentOf
 - rootSetInterchangeLimits
 
 ### `@breditor/interchange/docx`
@@ -97,10 +100,12 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - DocxImportOptions
 - DocxImportResult
 - InterchangeValuePolicy
+- PageRunningContent
 - TrackedChangePolicy
 - docxImportContractV1
 - docxImportLimits
 - importDocx
+- readDocxPageContent
 
 ### `@breditor/interchange/epub`
 
@@ -499,6 +504,14 @@ type HtmlImportLimitOptions = Readonly<Partial<Record<HtmlImportLimitName, numbe
 type HtmlImportLimits = Readonly<Record<HtmlImportLimitName, number>>;
 ```
 
+### HtmlPageExportOptions
+
+```ts
+interface HtmlPageExportOptions {
+    readonly pageContent?: PageRunningContent;
+}
+```
+
 ### HtmlPageMetadata
 
 ```ts
@@ -815,6 +828,18 @@ type OdtResult<T> = Readonly<{
     error: OdtErrorCode;
     losses: readonly OdtLoss[];
 }>;
+```
+
+### PageRunningContent
+
+```ts
+interface PageRunningContent {
+    readonly header?: string;
+    readonly footer?: string;
+    readonly firstPageDifferent?: boolean;
+    readonly firstHeader?: string;
+    readonly firstFooter?: string;
+}
 ```
 
 ### PortableHtmlDocumentOwner
@@ -1167,7 +1192,7 @@ function exportEpubWithImages(documentJson: string, options: EpubAsyncExportOpti
 ### exportHtmlPage
 
 ```ts
-function exportHtmlPage(owner: InterchangeOwner, clipboardJson: string, metadata: HtmlPageMetadata, options?: Pick<InterchangeOptions, "exportImage" | "imageRenditions">): InterchangeResult<string>;
+function exportHtmlPage(owner: InterchangeOwner, clipboardJson: string, metadata: HtmlPageMetadata, options?: Pick<InterchangeOptions, "exportImage" | "imageRenditions"> & HtmlPageExportOptions): InterchangeResult<string>;
 ```
 
 ### exportOdt
@@ -1321,6 +1346,12 @@ const odtContractV1: Readonly<{
 function odtImageBindings(documentJson: string): OdtResult<readonly OdtImageBinding[]>;
 ```
 
+### pageRunningContentOf
+
+```ts
+function pageRunningContentOf(documentJson: string): PageRunningContent | undefined;
+```
+
 ### portableHtmlRasterLimits
 
 ```ts
@@ -1336,6 +1367,12 @@ const portableHtmlRasterLimits: Readonly<{
 
 ```ts
 function preparePortableHtmlImport(owner: PortableHtmlDocumentOwner, source: string, expectedRevision: string): Promise<PortableHtmlImportResult<PreparedPortableHtmlImport>>;
+```
+
+### readDocxPageContent
+
+```ts
+function readDocxPageContent(source: Uint8Array | ArrayBuffer | Blob): Promise<DocxImportResult<PageRunningContent | null>>;
 ```
 
 ### rootSetInterchangeLimits

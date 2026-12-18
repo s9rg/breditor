@@ -21,6 +21,8 @@ import type {ClipboardTransfer,ImportedAsset,InterchangeOwner} from "./types.js"
 import {checkValuePolicy,type InterchangeValuePolicy} from "./value_policy.js";
 export type {DocxImportLoss,DocxImportLossCode,TrackedChangePolicy} from "./docx_import/convert.js";
 export type {InterchangeValuePolicy} from "./value_policy.js";
+export type {PageRunningContent} from "./page_running.js";
+export {readDocxPageContent} from "./docx_import/page_running.js";
 
 /** Contract revision of the DOCX reader's fidelity map (independent of interchange HTML/Markdown). */
 export const docxImportContractV1=Object.freeze({version:1,format:"ecma-376-transitional-wordprocessingml",zip:"store-deflate-raw-bounded-v1",xml:"no-dtd-bounded-v1"} as const);

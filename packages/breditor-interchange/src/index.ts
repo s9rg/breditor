@@ -2,6 +2,7 @@ export type * from "./types.js";
 export {htmlPageMetadataLimits,type HtmlPageMetadata,type ImportedHtmlPage} from "./html_page.js";
 export {limits as interchangeLimits,htmlImportLimitBounds} from "./budget.js";
 export {markdownContentsLimits} from "./markdown_contents.js";
+export {type PageRunningContent} from "./page_running.js";
 export {emailLimits as emailHtmlLimits,type EmailHtmlOptions,type EmailHtmlPreset,type ResolvedEmailPreset} from "./html_email.js";
 export {exportRootSetHtml,exportRootSetMarkdown,importRootSetHtml,importRootSetMarkdown,rootSetInterchangeLimits,type ImportedRoot,type ImportedRootSet,type RootSetExportRoot} from "./root_set.js";
 export {createEmailProfile,emailProfileFeatures,emailUnsupportedFeatures,type EmailProfile,type EmailProfileDiagnostic,type EmailProfileFeature,type EmailProfileOptions,type EmailProfileResult} from "./email_profile.js";
@@ -10,6 +11,8 @@ export const interchangeContractV1=Object.freeze({version:1,html:"bounded-semant
 import {checkImageReferencePolicy} from "./image_reference.js";
 import {withoutEditableRanges} from "./editable_range.js";
 import {Budget,bytes,ConversionFailure,fail,failureResult,limits,resolveHtmlImportLimits,sourceWithinBudget} from "./budget.js";
+import {documentRoot} from "./docx/convert.js";
+import {pageRunningCss,pageRunningOf,type PageRunningContent} from "./page_running.js";
 import {importHtmlContent,importHtmlTree} from "./html_import.js";
 import {htmlTree,withinImportDepth} from "./html_tree.js";
 import {exportEmailRoot,exportHtmlRoot} from "./html_export.js";
@@ -73,18 +76,45 @@ export function createRichInterchange(owner:InterchangeOwner,options:Interchange
  * V6 owner an empty host `title` takes the document title (`breditor/document-title`), if any.
  */
 export function exportHtmlPage(owner:InterchangeOwner,clipboardJson:string,metadata:HtmlPageMetadata,
-  options:Pick<InterchangeOptions,"exportImage"|"imageRenditions">={}):InterchangeResult<string> {
+  options:Pick<InterchangeOptions,"exportImage"|"imageRenditions">&HtmlPageExportOptions={}):InterchangeResult<string> {
   let losses:readonly InterchangeLoss[]=Object.freeze([]);
   try{
     const page=metadata?.title===""&&owner.supportsDocumentTitle?.()===true?{...metadata,title:documentTitleOf(owner,clipboardJson)}:metadata;
-    const opening=htmlPageOpening(page,options.imageRenditions?{head:'<meta name="viewport" content="width=device-width, initial-scale=1">'}:{});
-    const fragment=createRichInterchange(owner,options).exportHtml(clipboardJson);
+    const {pageContent,...rest}=options;
+    // Rich V6 slice 10: clipboard records never carry the root's running content, so the host passes it.
+    const running=pageContent===undefined?"":`<style>${pageRunningCss(checkedPageRunning(pageContent))}</style>`;
+    const viewport=rest.imageRenditions?'<meta name="viewport" content="width=device-width, initial-scale=1">':"";
+    const opening=htmlPageOpening(page,viewport||running?{head:viewport+running}:{});
+    const fragment=createRichInterchange(owner,rest).exportHtml(clipboardJson);
     if(!fragment.ok)return fragment;
     losses=fragment.losses;
     const value=opening+fragment.value+"</body></html>";
     if(value.length>limits.outputBytes||bytes(value)>limits.outputBytes)fail("resource-limit");
     return Object.freeze({ok:true,value,losses});
   }catch(error){return Object.freeze({ok:false,error:error instanceof ConversionFailure?error.code:"native-admission",losses});}
+}
+
+/** Options of {@link exportHtmlPage} beyond the interchange image options. */
+export interface HtmlPageExportOptions {
+  /**
+   * Rich V6 running header and footer (`pageRunningContentOf(documentJson)` or the editor's stored content),
+   * written as `@page` margin boxes with `counter(page)` and `counter(pages)`. Only Chromium prints them.
+   */
+  readonly pageContent?:PageRunningContent;
+}
+/** A document's stored rich V6 running header and footer (`docs/RICH_LANGUAGE_V6.md` slice 10), or `undefined`. */
+export function pageRunningContentOf(documentJson:string):PageRunningContent|undefined{
+  try{return pageRunningOf(documentRoot(documentJson));}catch{return undefined;}
+}
+function checkedPageRunning(value:unknown):PageRunningContent{
+  if(!value||typeof value!=="object"||Array.isArray(value))fail("unsupported-content");
+  const record=value as Record<string,unknown>,keys=["header","footer","firstPageDifferent","firstHeader","firstFooter"];
+  if(Object.keys(record).some(key=>!keys.includes(key)))fail("unsupported-content");
+  const properties:Record<string,unknown>={};
+  for(const [key,local] of [["header","page-header"],["footer","page-footer"],["firstPageDifferent","page-first-different"],["firstHeader","page-first-header"],["firstFooter","page-first-footer"]] as const)if(record[key]!==undefined)properties[`breditor/${local}`]=record[key];
+  let invalid=false;const content=pageRunningOf({properties},()=>{invalid=true;});
+  if(invalid)fail("unsupported-content");
+  return content??{};
 }
 
 /** The admitted snapshot's V6 document title text, or "" without one. */
