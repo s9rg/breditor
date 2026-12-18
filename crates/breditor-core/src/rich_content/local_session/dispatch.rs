@@ -121,13 +121,10 @@ impl RichLocalSession {
                 RichLocalOutcome::TypingStateOnly
             });
         }
-        let edit = edit.ok_or(RichLocalSessionError::HistoryMismatch)?;
-        let inverse = edit.into_parts().1;
-        self.commit_content(
-            candidate,
-            super::history_recipe::HistoryRecipe::Actions(actions.to_vec()),
-            super::history_recipe::HistoryRecipe::Actions(inverse),
-        )
+        if edit.is_none() {
+            return Err(RichLocalSessionError::HistoryMismatch);
+        }
+        self.commit_content(candidate)
     }
 
     /// Validate and publish only logical selection; this does not create user undo.

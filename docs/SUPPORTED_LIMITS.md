@@ -156,6 +156,18 @@ and reconstructed replacement branches. Checkpoint budget refusals use the
 checkpoint error codes. A document inside a checkpoint still has its own
 document and table limits.
 
+Live local history does not keep whole documents per entry. Each entry keeps
+its boundary selections and formats plus only the changed part of the edited
+block: the changed children, and for a text edit inside one run only the
+removed and inserted bytes. Undo and Redo rebuild each boundary exactly from
+the live document. Typing into one paragraph therefore retains memory in
+proportion to the typed and deleted text, not to the paragraph size times the
+history capacity. Edits that change a block's kind or properties, split or
+join blocks, or reformat part of a run still keep the changed blocks or runs.
+Checkpoint export, reopen and retained asset reads replay one boundary at a
+time. No entries are dropped for memory; the entry limits above are unchanged.
+[Native measurement](../crates/breditor-core/src/rich_content/local_session/retained_history_bytes.rs)
+
 ## Peers
 
 | Limit | Value | Where | Refusal |

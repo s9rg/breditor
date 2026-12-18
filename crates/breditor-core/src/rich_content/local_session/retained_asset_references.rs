@@ -20,9 +20,17 @@ impl RichLocalSession {
         self.check_observation(observed).map_err(|_| RichAssetReferenceError::Observation)?;
         let mut output = BTreeSet::new();
         collect_document(self.state.document(), &mut output)?;
-        for entry in &self.entries {
-            collect_document(entry.before.document(), &mut output)?;
-            collect_document(entry.after.document(), &mut output)?;
+        // Rebuild each retained boundary by exact replay, one document at a time.
+        let invariant = |_| RichAssetReferenceError::Invariant;
+        let mut document = self.state.document.clone();
+        for entry in self.entries[..self.cursor].iter().rev() {
+            document = entry.undo(&self.context, &document).map_err(invariant)?;
+            collect_document(&document, &mut output)?;
+        }
+        let mut document = self.state.document.clone();
+        for entry in &self.entries[self.cursor..] {
+            document = entry.redo(&self.context, &document).map_err(invariant)?;
+            collect_document(&document, &mut output)?;
         }
         Ok(output.into_iter().collect())
     }

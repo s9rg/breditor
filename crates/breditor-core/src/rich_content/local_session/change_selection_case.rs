@@ -1,7 +1,7 @@
 //! Native letter-case change of the selection: one candidate, one Undo step.
 use super::{
     RichLocalOutcome, RichLocalSession, RichLocalSessionError, RichLocalSnapshot, RichLocalState,
-    history_recipe::HistoryRecipe, local_rewrite::LocalRewrite, typing_state,
+    local_rewrite::LocalRewrite, typing_state,
 };
 use crate::rich_content::{
     RichCaseChangePlan, RichCaseRequest, RichSelectionError, plan_rich_case_change,
@@ -59,10 +59,6 @@ impl RichLocalSession {
             pending_formats,
             revision: self.state.revision.successor()?,
         };
-        self.commit_content(
-            candidate,
-            HistoryRecipe::Recovered(forward),
-            HistoryRecipe::Recovered(inverse),
-        )
+        self.commit_content(candidate)
     }
 }
