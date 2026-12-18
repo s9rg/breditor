@@ -1,10 +1,11 @@
 import type {SharedRichEditor} from "./core.js";
 import {imageNode} from "./actions.js";
 import {SharedEditorError} from "./core.js";
+import {RichImageIngestError} from "@breditor/experimental-rich-content";
 export interface SharedAssetStore {ingest(file:Blob):Promise<{asset:string;width:number;height:number}>}
 /** Persist all bytes before one guarded document action; failed/stale insertion never deletes bytes. */
 export async function insertSharedImageFiles(core:SharedRichEditor,store:SharedAssetStore,files:readonly File[],position:{parent:string|null;before:string|null},revision=core.view().revision):Promise<void>{
- const selected=[...files];if(!selected.length||selected.length>16)throw Error("Select 1–16 image files per insertion");const target=structuredClone(position),prefix=`files:${crypto.randomUUID()}`,nodes=[];
+ const selected=[...files];if(!selected.length||selected.length>16)throw new RichImageIngestError("count","Select 1–16 image files per insertion");const target=structuredClone(position),prefix=`files:${crypto.randomUUID()}`,nodes=[];
  if(core.view().revision!==revision)throw new SharedEditorError("stale_observation","The image insertion was prepared from an older shared publication");
  if(core.view().readOnly===true)throw new SharedEditorError("read_only","The shared editor is read-only");
  // Decoding and durable storage are asynchronous. Keep the bounded remote queue

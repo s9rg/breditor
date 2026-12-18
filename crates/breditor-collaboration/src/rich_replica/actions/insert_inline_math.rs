@@ -76,7 +76,7 @@ impl InsertInlineMath {
         .map_err(|_| Error::Contract("inline math preview"))?;
         preview
             .insert_inline_math(&preview.snapshot(), target.kind(), &self.source)
-            .map_err(|_| Error::Contract("shared inline math admission"))?;
+            .map_err(|error| crate::limit_or_contract(&error, "shared inline math admission"))?;
         let state = preview.state();
         let formats = RichFormatsJsonCodec::new(context);
         let base = state.pending_formats().ok_or(Error::Contract("inline math pending formats"))?;

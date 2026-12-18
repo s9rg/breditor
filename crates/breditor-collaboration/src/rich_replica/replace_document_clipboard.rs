@@ -49,7 +49,7 @@ impl RichReplica {
         let context = super::paragraphs::context(&self.codec);
         let clipboard = RichClipboardJsonCodec::new(context.clone())
             .decode(&r.clipboard_json)
-            .map_err(|_| Error::Contract("document clipboard admission"))?;
+            .map_err(|error| crate::limit_or_contract(&error, "document clipboard admission"))?;
         let (lamport, writer, counter) = Stamp::next(&self.doc)?.words();
         let clock = CausalStamp::new(
             lamport,

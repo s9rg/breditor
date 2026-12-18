@@ -40,7 +40,7 @@ impl ChangeDocumentLayoutV1 {
         .map_err(|_| Error::Contract("document layout preview"))?;
         if preview
             .change_selection_layout(&preview.snapshot(), &patch)
-            .map_err(|_| Error::Contract("document layout admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "document layout admission"))?
             == RichLocalOutcome::Unchanged
         {
             return Ok(None);

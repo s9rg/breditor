@@ -50,7 +50,7 @@ impl OutdentListItems {
         .map_err(|_| Error::Contract("shared list outdent capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared list outdent admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared list outdent admission"))?
         else {
             return Ok(());
         };

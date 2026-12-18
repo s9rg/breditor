@@ -68,7 +68,7 @@ impl WrapDetails {
         .map_err(|_| Error::Contract("shared section wrap capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared section wrap admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared section wrap admission"))?
         else {
             return Ok(());
         };

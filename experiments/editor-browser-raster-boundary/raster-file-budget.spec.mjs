@@ -63,7 +63,7 @@ test("the installed owner stores a 10 MiB image and refuses the next byte",async
  expect(await page.evaluate(()=>window.sdk.errors)).toEqual([]);
 
  await fileInput.setInputFiles({name:"raster-one-over.png",mimeType,buffer:oneOver.bytes});
- await expect.poll(()=>page.evaluate(()=>window.sdk.errors)).toEqual(["Error: Image exceeds the encoded file budget"]);
+ await expect.poll(()=>page.evaluate(()=>window.sdk.errors)).toEqual(["RichImageIngestError: Image exceeds the encoded file budget"]);
  // The one-over file still decodes as an ordinary image. Its failure comes from the file size.
  const rejected=await fileInput.evaluate(async input=>{
   const [file]=input.files;

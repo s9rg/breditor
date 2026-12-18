@@ -67,7 +67,7 @@ impl DeleteEmbed {
             .map_err(|_| Error::Contract("shared embed delete capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared embed delete admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared embed delete admission"))?
         else {
             return Ok(());
         };

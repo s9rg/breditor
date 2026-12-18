@@ -58,7 +58,7 @@ impl MergeCells {
         let context = EditorContext::new(codec.schema().clone(), codec.limits().clone());
         let edit = action
             .apply(&context, document)
-            .map_err(|_| Error::Contract("shared merge admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared merge admission"))?
             .ok_or(Error::Contract("shared merge no effect"))?;
         let before = super::super::merges::properties(codec, document, &self.block)?;
         let after = super::super::merges::properties(codec, edit.document(), &self.block)?;

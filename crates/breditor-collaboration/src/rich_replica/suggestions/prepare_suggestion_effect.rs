@@ -121,7 +121,9 @@ impl RichReplica {
                     expected,
                     candidate.codec.limits(),
                 )
-                .map_err(|_| Error::Contract("suggestion effect document admission"))?;
+                .map_err(|error| {
+                    crate::limit_or_contract(&error, "suggestion effect document admission")
+                })?;
                 candidate.apply_general_range_with_state(
                     action.clone(),
                     None,

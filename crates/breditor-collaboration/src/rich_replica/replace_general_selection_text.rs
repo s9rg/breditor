@@ -88,7 +88,7 @@ impl RichReplica {
         .map_err(|_| Error::Contract("general range preview plan"))?;
         if preview
             .replace_general_range_text(&preview.snapshot(), &target, inserted, empty)
-            .map_err(|_| Error::Contract("general range native admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "general range native admission"))?
             == RichLocalOutcome::Unchanged
         {
             return Ok(false);

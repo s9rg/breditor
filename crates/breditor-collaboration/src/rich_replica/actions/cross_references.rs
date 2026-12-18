@@ -97,7 +97,9 @@ impl CrossReferenceEdit {
         let snapshot = preview.snapshot();
         preview
             .write_cross_reference(&snapshot, target.kind(), &reference, display, existing)
-            .map_err(|_| Error::Contract("shared cross-reference admission"))?;
+            .map_err(|error| {
+                crate::limit_or_contract(&error, "shared cross-reference admission")
+            })?;
         let state = preview.state();
         let Some(RichSelectionKind::TextRange { focus: caret, .. }) =
             state.selection().map(RichSelection::kind)
@@ -156,9 +158,9 @@ impl UpdateCrossReferences {
             return Ok(());
         }
         let snapshot = preview.snapshot();
-        preview
-            .update_cross_references(&snapshot)
-            .map_err(|_| Error::Contract("shared cross-reference refresh admission"))?;
+        preview.update_cross_references(&snapshot).map_err(|error| {
+            crate::limit_or_contract(&error, "shared cross-reference refresh admission")
+        })?;
         let expected = preview.state().document().clone();
         // Later units first, so every earlier offset in the same block stays exact.
         for (index, refresh) in refreshes.iter().rev().enumerate() {

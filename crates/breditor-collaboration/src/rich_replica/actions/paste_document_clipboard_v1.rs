@@ -28,9 +28,10 @@ impl PasteDocumentClipboardV1 {
         stamp: Stamp,
     ) -> Result<RichDocumentClipboardPlan, Error> {
         let context = super::super::paragraphs::context(codec);
-        let clipboard = RichClipboardJsonCodec::new(context.clone())
-            .decode(&self.clipboard_json)
-            .map_err(|_| Error::Contract("document clipboard admission"))?;
+        let clipboard =
+            RichClipboardJsonCodec::new(context.clone()).decode(&self.clipboard_json).map_err(
+                |error| crate::limit_or_contract(&error, "document clipboard admission"),
+            )?;
         let (lamport, writer, counter) = stamp.words();
         let clock = CausalStamp::new(
             lamport,

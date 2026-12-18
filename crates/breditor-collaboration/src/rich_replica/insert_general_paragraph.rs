@@ -32,7 +32,9 @@ impl RichReplica {
                 r.selection.admit(&self.document)?.kind(),
                 &r.prefix,
             )
-            .map_err(|_| Error::Contract("general paragraph native admission"))?;
+            .map_err(|error| {
+                crate::limit_or_contract(&error, "general paragraph native admission")
+            })?;
         let selection = SelectionUpdate::Set(Some(super::atom_edit::selection(
             native
                 .state()

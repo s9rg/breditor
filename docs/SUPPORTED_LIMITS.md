@@ -91,13 +91,14 @@ paragraph that would add one value.
 
 | Limit | Value | Where | Refusal |
 | --- | --- | --- | --- |
-| Image nodes in one document | 1,024 (`RICH_MAX_DOCUMENT_IMAGES`) | paste, insert (growth only) | local: `breditor_rich.image_limit`, shared: `feasibility budget exceeded: rich document image count` |
-| Encoded raster file | 10 MiB | client ingest (`admitRaster`) | untyped `Error` |
-| Decoded pixels | 32,000,000 | client ingest | untyped `Error` |
-| Width or height | 16,384 | client ingest | untyped `Error` |
-| GIF frames | 500 (`MAX_GIF_FRAMES`) | client ingest, relay | client: untyped `Error`, relay: wire `invalid_request` |
-| GIF composited decoded pixels (frames × logical screen area) | 4 × the decoded pixel limit: 128,000,000 by default (`GIF_DECODED_PIXEL_FACTOR`) | client ingest, relay | client: untyped `Error`, relay: wire `invalid_request` |
-| Stored asset bytes (client store) | 100 MiB | client asset store | untyped `Error` |
+| Image nodes in one document | 1,024 (`RICH_MAX_DOCUMENT_IMAGES`) | paste, insert (growth only) | local: `breditor_rich.image_limit`, shared: `breditor_shared.image_limit` |
+| Encoded raster file | 10 MiB | client ingest (`admitRaster`) | `RichImageIngestError` `size` |
+| Decoded pixels | 32,000,000 | client ingest | `RichImageIngestError` `dimensions` |
+| Width or height | 16,384 | client ingest | `RichImageIngestError` `dimensions` |
+| GIF frames | 500 (`MAX_GIF_FRAMES`) | client ingest, relay | client: `RichImageIngestError` `dimensions`, relay: wire `invalid_request` |
+| GIF composited decoded pixels (frames × logical screen area) | 4 × the decoded pixel limit: 128,000,000 by default (`GIF_DECODED_PIXEL_FACTOR`) | client ingest, relay | client: `RichImageIngestError` `dimensions`, relay: wire `invalid_request` |
+| Stored asset bytes (client store) | 100 MiB | client asset store | `RichImageIngestError` `budget` |
+| Image files in one insertion | 16 | file selection, paste, drop | `RichImageIngestError` `count` |
 | Assets in one relay room | 1,024 (`MAX_ASSETS`) | relay | wire `invalid_request` (`asset store budget`) |
 | Stored asset bytes in one relay room | 256 MiB | relay | wire `invalid_request` (`asset store budget`) |
 
@@ -134,8 +135,8 @@ the number of distinct assets in a shared room.
 | Local checkpoint history | 1,000 retained entries across Undo and Redo | export and restore | `breditor_rich.checkpoint_read` and `breditor_rich.checkpoint_rejected`, respectively (or the document-scope codes) |
 | Local checkpoint JSON | 16 MiB | restore | `breditor_rich.checkpoint_rejected` (or the document-scope restore code) |
 | Steps in one command group | 1–64 | insert | `breditor_rich.command_group` |
-| Shared journal entries | 1,000 | shared | `feasibility budget exceeded: rich journal entries` |
-| Shared journal bytes | 16 MiB | shared | `feasibility budget exceeded: rich journal bytes` |
+| Shared journal entries | 1,000 | shared | `breditor_shared.history_limit` (`feasibility budget exceeded: rich journal entries`) |
+| Shared journal bytes | 16 MiB | shared | `breditor_shared.history_limit` (`feasibility budget exceeded: rich journal bytes`) |
 
 The checkpoint entry limit counts retained steps, including steps grouped
 into a single typing action. Export checks that limit before choosing a
@@ -183,14 +184,57 @@ clipboard's own 1 MiB budget, so oversized command pastes report
 
 ## Shared owner refusals
 
-Shared owners do not report typed limit codes yet. A document or table limit
-at shared open, restore or join surfaces as
-`contract violation: rich replica schema admission`. Journal limits surface as
-the `feasibility budget exceeded: …` messages above. These are plain messages,
-not `code` fields. Typed shared limit refusals (for example
-`breditor_shared.document_limit` and `breditor_shared.journal_limit`) are
-remaining work. They need a coded shared error class and locale entries
-first.
+The shared Rust owner reports a limit as the payload-free message
+`feasibility budget exceeded: <limit name>`. The shared facade turns each
+message into a `SharedEditorError` with the same message and a typed `code`
+chosen by the limit name (`sharedNativeErrorCode` in `@breditor/collaboration`):
+
+| Code | Limits | Shipped text |
+| --- | --- | --- |
+| `breditor_shared.document_limit` | Every document limit in the tables above at shared open, restore, join or authoring (`rich document limit`), and the shared owner's own node, depth, run, annotation, text and inserted-block bounds | the local `document_limit` text |
+| `breditor_shared.table_limit` | Table rows, columns, base cells and merges (`rich table limit`), and the shared column, cell and merge bounds | the local `table_limit` text |
+| `breditor_shared.image_limit` | The 1,024-image growth limit (`rich document image count`) | the local `image_limit` text |
+| `breditor_shared.history_limit` | Journal entries and bytes, Undo items, typing and review checkpoints, segmented history and document versions | a history text |
+| `breditor_shared.payload_limit` | One request, update, frame, presence message or command expansion that is too large | the local `command_limit` text |
+| `breditor_shared.limit` | Any other internal work budget (causal clocks, contributions, witnesses) | the generic size text |
+
+A document or table limit at shared open, restore, join or authoring used
+to surface as `contract violation: rich replica schema admission`. It now
+reports `feasibility budget exceeded: rich document limit` or
+`… rich table limit`. Other schema admission failures keep the contract
+message. A few action previews (Markdown input rules, inline property
+patches, search, selection and pending formats) admit through errors that carry
+no limit cause and still report their contract message. Owners opened directly by the host throw the plain message, so a host
+can pass it to `sharedNativeErrorCode`.
+
+Every limit name the shared Rust source can report is pinned with its code in
+`crates/breditor-collaboration/tests/fixtures/shared-error-messages.json`.
+The Rust test scans the source for that list and the JavaScript test checks
+the classifier against it. A host catalog that only translates the earlier
+single `breditor_shared.limit` code still describes every typed shared limit
+code with that text.
+
+## Client raster ingest refusals
+
+Paste, drop, file selection and image replacement admit files through
+`RichAssetStore.ingest`. Each refusal is a `RichImageIngestError` with a
+`reason` and the code `breditor_rich.image_ingest.<reason>`. The status line
+shows the catalog's `imageIngestRefused*` text, translated in every shipped
+locale. The English `message` is unchanged.
+
+| Reason | Cause |
+| --- | --- |
+| `size` | The encoded file is empty or larger than `maxFileBytes` |
+| `type` | The bytes are not PNG, JPEG, GIF or WebP, or the declared type differs from the bytes |
+| `dimensions` | Width, height, decoded pixels, GIF frames or GIF composited pixels exceed the limits |
+| `raster` | The browser, or the GIF frame walk, could not decode the image |
+| `budget` | Storing the bytes would exceed `maxStoredBytes` |
+| `count` | One insertion selected no files or more than 16 |
+
+An image URL insertion that fails at ingest keeps `size` and `type` as its
+`RichImageUrlError` reason. Every other ingest failure is `raster`, as
+before. A retained record that differs from the admitted bytes keeps its
+existing `asset_raster_conflict` code.
 
 ## Behaviors that are intentionally not refusals
 

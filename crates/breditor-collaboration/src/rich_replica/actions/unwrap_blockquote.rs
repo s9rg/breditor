@@ -35,7 +35,7 @@ impl UnwrapBlockquote {
             .map_err(|_| Error::Contract("shared quote unwrap capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared quote unwrap admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared quote unwrap admission"))?
         else {
             return Ok(());
         };

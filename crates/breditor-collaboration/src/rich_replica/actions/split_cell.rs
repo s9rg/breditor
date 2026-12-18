@@ -49,7 +49,7 @@ impl SplitCell {
         if let Some(edit) = self
             .capture(document)?
             .apply(&context, document)
-            .map_err(|_| Error::Contract("shared split admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared split admission"))?
         {
             super::super::merges::publish_retractions(
                 doc,

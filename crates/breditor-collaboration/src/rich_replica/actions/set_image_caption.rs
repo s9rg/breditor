@@ -87,7 +87,7 @@ impl SetImageCaption {
             .map_err(|_| Error::Contract("shared caption capture"))?;
         let edit = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared caption admission"))?;
+            .map_err(|error| crate::limit_or_contract(&error, "shared caption admission"))?;
         if let Some(node) = &self.caption {
             super::super::creation::publish(doc, node, stamp, ordinal)?;
         }

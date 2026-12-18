@@ -8,7 +8,7 @@ use super::{
 use crate::{Error, register::Stamp};
 use breditor_core::{
     codec::DocumentJsonCodecV2,
-    rich_content::{RICH_MAX_DOCUMENT_IMAGES, RichDocument},
+    rich_content::{RICH_MAX_DOCUMENT_IMAGES, RichDocument, RichLimitCause},
 };
 use loro::{ContainerID, ContainerType, ExportMode, LoroDoc, ToJson, VersionVector, sync::Mutex};
 use serde::{Deserialize, Serialize};
@@ -207,8 +207,10 @@ pub(super) fn effects(doc: &LoroDoc, before: &VersionVector) -> Result<Value, Er
         doc.export_json_updates_without_peer_compression(before, &doc.oplog_vv()),
     )?)
 }
-fn contract(_error: impl std::fmt::Display) -> Error {
-    Error::Contract("rich replica schema admission")
+/// A document admission failure. A supported document, table or image limit keeps a typed limit
+/// name (`docs/SUPPORTED_LIMITS.md`); any other failure is the schema admission contract.
+fn admission(error: &impl RichLimitCause) -> Error {
+    crate::limit_or_contract(error, "rich replica schema admission")
 }
 
 pub(super) fn publication(value: &str) -> Result<u64, Error> {
@@ -290,10 +292,10 @@ impl RichReplica {
         writer: String,
     ) -> Result<Self, Error> {
         let protocol = super::protocol::Protocol::from_codec(&codec)?;
-        let document = codec.decode(document_json).map_err(contract)?;
-        let rich =
-            RichDocument::try_admit(codec.schema(), document, codec.limits()).map_err(contract)?;
-        let canonical = codec.encode(rich.document()).map_err(contract)?;
+        let document = codec.decode(document_json).map_err(|error| admission(&error))?;
+        let rich = RichDocument::try_admit(codec.schema(), document, codec.limits())
+            .map_err(|error| admission(&error))?;
+        let canonical = codec.encode(rich.document()).map_err(|error| admission(&error))?;
         let journal = Journal {
             format: "breditor/rich-replica-journal".into(),
             version: protocol.journal(),
@@ -373,8 +375,8 @@ impl RichReplica {
         doc.get_map("sites");
         match &journal.origin {
             Origin::Seed { document_json } => {
-                let admitted = codec.decode(document_json).map_err(contract)?;
-                let canonical = codec.encode(&admitted).map_err(contract)?;
+                let admitted = codec.decode(document_json).map_err(|error| admission(&error))?;
+                let canonical = codec.encode(&admitted).map_err(|error| admission(&error))?;
                 protocol.seed(&doc)?;
                 initialize::seed(&doc, &serde_json::from_str(&canonical)?)?;
             }
@@ -393,13 +395,13 @@ impl RichReplica {
         super::layout_fields::validate(&doc)?;
         let header = materialize::header(&doc)?;
         let value = materialize::envelope(&doc)?;
-        let admitted = codec.decode(&value.to_string()).map_err(contract)?;
-        let document =
-            RichDocument::try_admit(codec.schema(), admitted, codec.limits()).map_err(contract)?;
+        let admitted = codec.decode(&value.to_string()).map_err(|error| admission(&error))?;
+        let document = RichDocument::try_admit(codec.schema(), admitted, codec.limits())
+            .map_err(|error| admission(&error))?;
         if document.id().as_str() != journal.document {
             return Err(Error::Contract("rich replica document binding"));
         }
-        let canonical = codec.encode(document.document()).map_err(contract)?;
+        let canonical = codec.encode(document.document()).map_err(|error| admission(&error))?;
         let undo = UndoManager::new(doc.inner());
         // Keep the exact last closed native group as a witness so a joining typing stage can reopen
         // it on a live fork. Grouping itself is unchanged and no operation or history item is made.
@@ -1268,24 +1270,26 @@ impl RichReplica {
                 cached.document.document().clone(),
                 self.codec.limits(),
             )
-            .map_err(contract)?;
+            .map_err(|error| admission(&error))?;
             if document.id().as_str() != self.journal.document {
                 return Err(Error::Contract("rich replica document binding"));
             }
-            self.canonical = self.codec.encode(document.document()).map_err(contract)?;
+            self.canonical =
+                self.codec.encode(document.document()).map_err(|error| admission(&error))?;
             self.document = document;
             self.projection_cache.record(&self.doc, &self.token);
             self.replay_projections.record(&self.doc, &self.document, &self.canonical);
             return Ok(());
         }
         let value = materialize::envelope(&self.doc)?;
-        let admitted = self.codec.decode(&value.to_string()).map_err(contract)?;
+        let admitted = self.codec.decode(&value.to_string()).map_err(|error| admission(&error))?;
         let document = RichDocument::try_admit(self.codec.schema(), admitted, self.codec.limits())
-            .map_err(contract)?;
+            .map_err(|error| admission(&error))?;
         if document.id().as_str() != self.journal.document {
             return Err(Error::Contract("rich replica document binding"));
         }
-        self.canonical = self.codec.encode(document.document()).map_err(contract)?;
+        self.canonical =
+            self.codec.encode(document.document()).map_err(|error| admission(&error))?;
         self.document = document;
         self.projection_cache.record(&self.doc, &self.token);
         self.replay_projections.record(&self.doc, &self.document, &self.canonical);

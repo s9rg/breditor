@@ -37,7 +37,9 @@ impl RichReplica {
                 &super::paragraphs::id(&action.paragraph)?,
                 &action.text,
             )
-            .map_err(|_| Error::Contract("document replacement native admission"))?;
+            .map_err(|error| {
+                crate::limit_or_contract(&error, "document replacement native admission")
+            })?;
         let selection = SelectionUpdate::Set(Some(super::atom_edit::selection(
             native.state().selection().ok_or(Error::Contract("document resulting caret"))?.kind(),
         )?));

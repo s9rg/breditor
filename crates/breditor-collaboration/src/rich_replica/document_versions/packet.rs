@@ -86,10 +86,11 @@ impl Packet {
         let document = owner
             .codec
             .decode(&data.document_json)
-            .map_err(|_| Error::Contract("version document admission"))?;
+            .map_err(|error| crate::limit_or_contract(&error, "version document admission"))?;
         let document =
-            RichDocument::try_admit(owner.codec.schema(), document, owner.codec.limits())
-                .map_err(|_| Error::Contract("version rich document admission"))?;
+            RichDocument::try_admit(owner.codec.schema(), document, owner.codec.limits()).map_err(
+                |error| crate::limit_or_contract(&error, "version rich document admission"),
+            )?;
         if document.id().as_str() != owner.document_id() {
             return Err(Error::Contract("version document binding"));
         }

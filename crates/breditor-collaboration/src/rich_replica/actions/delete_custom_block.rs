@@ -66,9 +66,10 @@ impl DeleteCustomBlock {
         };
         let action = CoreReplace::capture(document, &block, &block, drafts)
             .map_err(|_| Error::Contract("shared custom block delete capture"))?;
-        let Some(edit) = action
-            .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared custom block delete admission"))?
+        let Some(edit) =
+            action.apply(&super::super::paragraphs::context(codec), document).map_err(|error| {
+                crate::limit_or_contract(&error, "shared custom block delete admission")
+            })?
         else {
             return Ok(());
         };

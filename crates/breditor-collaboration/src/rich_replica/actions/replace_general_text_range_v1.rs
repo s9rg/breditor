@@ -61,7 +61,9 @@ impl ReplaceGeneralTextRangeV1 {
             .action(&empty)
             .map_err(|_| Error::Contract("general semantic floor identities"))?
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("general semantic final admission"))?;
+            .map_err(|error| {
+                crate::limit_or_contract(&error, "general semantic final admission")
+            })?;
         if require_change && edit.is_none() {
             return Err(Error::Contract("general semantic content change required"));
         }

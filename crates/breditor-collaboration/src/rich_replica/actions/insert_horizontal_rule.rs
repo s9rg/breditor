@@ -60,7 +60,7 @@ impl InsertHorizontalRule {
                 .map_err(|_| Error::Contract("shared rule insert capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared rule insert admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared rule insert admission"))?
         else {
             return Ok(());
         };

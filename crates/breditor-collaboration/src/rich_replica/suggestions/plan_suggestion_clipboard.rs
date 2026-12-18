@@ -108,7 +108,7 @@ impl RichReplica {
         let context = super::super::paragraphs::context(&self.codec);
         let clipboard = RichClipboardJsonCodec::new(context.clone())
             .decode(clipboard_json)
-            .map_err(|_| Error::Contract("suggestion clipboard admission"))?;
+            .map_err(|error| crate::limit_or_contract(&error, "suggestion clipboard admission"))?;
         if clipboard.kind() == RichClipboardKind::Text {
             let inserted = clipboard
                 .text_fragment(&context)

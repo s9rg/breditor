@@ -118,7 +118,7 @@ impl PasteGeneralFlowAtTextV1 {
         )
         .map_err(|_| Error::Contract("general flow split"))?
         .apply(&super::super::paragraphs::context(codec), &plan.expected)
-        .map_err(|_| Error::Contract("general flow split admission"))?
+        .map_err(|error| crate::limit_or_contract(&error, "general flow split admission"))?
         .ok_or(Error::Contract("general flow split effect"))?
         .document()
         .clone();
@@ -150,7 +150,7 @@ impl PasteGeneralFlowAtTextV1 {
         )
         .map_err(|_| Error::Contract("general flow capture"))?
         .apply(&super::super::paragraphs::context(codec), &split)
-        .map_err(|_| Error::Contract("general flow admission"))?
+        .map_err(|error| crate::limit_or_contract(&error, "general flow admission"))?
         .ok_or(Error::Contract("general flow effect"))?
         .document()
         .clone();
