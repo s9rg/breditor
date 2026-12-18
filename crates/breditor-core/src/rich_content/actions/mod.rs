@@ -81,6 +81,7 @@ mod set_inline_format;
 mod set_list_kind;
 mod set_list_markers;
 mod set_list_numbering;
+mod set_page_running;
 mod set_table_caption;
 mod set_table_header;
 mod set_table_presentation;
@@ -173,6 +174,7 @@ pub use set_inline_format::{RichFormatChange, SetInlineFormat};
 pub use set_list_kind::SetListKind;
 pub use set_list_markers::{SetBulletStyle, SetListItemValue};
 pub use set_list_numbering::SetListNumbering;
+pub use set_page_running::SetPageRunningContent;
 pub use set_table_caption::SetTableCaption;
 pub use set_table_header::SetTableHeader;
 pub use set_table_presentation::SetTablePresentation;
@@ -350,6 +352,8 @@ pub enum RichAction {
     SetTablePresentation(SetTablePresentation),
     /// Set or clear a rich V6 image layout (slice 6).
     SetImageLayout(SetImageLayout),
+    /// Replace the rich V6 running page content on the root (slice 10).
+    SetPageRunningContent(SetPageRunningContent),
     /// Mark a table as a rich V6 data or layout table (slice 5).
     SetTableRole(SetTableRole),
     /// Insert one drafted stable row with its explicit cell bodies.
@@ -489,6 +493,7 @@ impl RichAction {
             Self::SetTableHeader(action) => action.apply(context, document),
             Self::SetTablePresentation(action) => action.apply(context, document),
             Self::SetImageLayout(action) => action.apply(context, document),
+            Self::SetPageRunningContent(action) => action.apply(context, document),
             Self::SetTableRole(action) => action.apply(context, document),
             Self::InsertTableRow(action) => action.apply(context, document),
             Self::DeleteTableRow(action) => action.apply(context, document),
@@ -579,6 +584,9 @@ pub enum RichActionError {
     /// Typed V6 image-layout profile, target or token admission failed.
     #[error(transparent)]
     ImageLayout(#[from] super::RichImageLayoutError),
+    /// Typed V6 running page content profile or law admission failed.
+    #[error(transparent)]
+    PageRunning(#[from] super::RichPageRunningError),
     /// Typed V4 page-break profile, target or placement admission failed.
     #[error(transparent)]
     PageBreak(#[from] super::RichPageBreakError),

@@ -232,6 +232,8 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   supportsImageLayout?():boolean;
   /** Rich V6 reference images (`image-src` instead of an asset binding; slice 6 descriptor). */
   supportsImageReferences?():boolean;
+  /** Rich V6 running header, footer and page fields (`setPageRunningContent`); an older owner may omit it. */
+  supportsPageRunning?():boolean;
   /** Rich V6 layout and nested tables (`setTableRole`, a table inside a table cell); an older owner may omit it. */
   supportsLayoutTables?():boolean;
   /** Rich V6: the native role of the covered table, or `null` when none is covered. */

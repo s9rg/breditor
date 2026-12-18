@@ -22,6 +22,7 @@ import {richBookmarkStyles} from "./bookmark.js";
 import {richLegalListStyles} from "./list_structure.js";
 import {richTablePresentationStyles} from "./table_presentation.js";
 import {richImageLayoutStylesFor} from "./image_layout.js";
+import {pageRunningContentOf,type RichPageRunningContent} from "./page_running.js";
 import {richImageReferenceStyles} from "./image_reference.js";
 import {richLayoutTableStyles} from "./layout_table.js";
 import {readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,isCurrentCaretTarget,gapInputAttribute,crossReferenceShiftCommand,mergeFieldShiftCommand} from "./selection.js";
@@ -595,6 +596,10 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  supportsTablePresentation():boolean{this.#live();return this.#options.core.supportsTablePresentation?.()===true;}
  /** Rich V6 image layout (`setImageLayout`). */
  supportsImageLayout():boolean{this.#live();return this.#options.core.supportsImageLayout?.()===true;}
+ /** Rich V6 running header, footer and page fields (`setPageRunningContent`). */
+ supportsPageRunning():boolean{this.#live();return this.#options.core.supportsPageRunning?.()===true;}
+ /** Rich V6 running content stored on the document root (empty when none). */
+ pageRunningContent():RichPageRunningContent{this.#live();return pageRunningContentOf(this.#model.root);}
  /** Rich V6 reference images (`insertImageReference`). */
  supportsImageReferences():boolean{this.#live();return this.#options.core.supportsImageReferences?.()===true;}
  /** Rich V6 layout and nested tables (`setTableRole`, a table inside a table cell). */

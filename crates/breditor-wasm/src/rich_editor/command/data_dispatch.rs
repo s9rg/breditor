@@ -156,6 +156,9 @@ fn candidate_v4(
         CommandTag::SetTableRole => super::table_role::execute(owner, observation, input),
         CommandTag::SetImageLink => super::set_image_link::execute(owner, observation, input),
         CommandTag::SetImageLayout => super::image_layout::execute(owner, observation, input),
+        CommandTag::SetPageRunningContent => {
+            super::page_running::execute(owner, observation, input)
+        }
         CommandTag::WrapDetails => super::details::wrap(owner, observation, input),
         CommandTag::UnwrapDetails => super::details::unwrap(owner, observation, input),
         CommandTag::SetDetailsOpen => super::details::set_open(owner, observation, input),

@@ -28,7 +28,7 @@ import {groupRubyRuns,richRubyAnnotationMaxBytes,richRubyAnnotationProperty,rich
 import {groupFootnoteRuns,hasFootnoteRuns,richFootnoteFormat,richFootnoteIdMaxBytes,richFootnoteIdPrefix,richFootnoteIdProperty,richFootnoteRefClass,richFootnoteRefIdPrefix,richFootnotesClass,richFootnoteTextMaxBytes,richFootnoteTextProperty} from "@breditor/experimental-rich-content/rendering";
 import {legalListMarkersWith,richLegalListStyles,explicitBulletListMarker,isListContainer,captionAbove,presentationAttributes,richCellPresentationFields,richTablePresentationFields,richLayoutTableRoleCode,richTableNestingLimit,richTablePresentationStyles,richImageLayouts,richImageLayoutStylesFor} from "@breditor/experimental-rich-content/rendering";
 import {richTaskCheckLabel} from "@breditor/experimental-rich-content/rendering";
-import {pageBreakAttributes,richPrintStyles,resolveRichPrintLayout,richUiStringsEn,type RichPrintOptions,type RichPrintLayout} from "@breditor/experimental-rich-content/rendering";
+import {pageBreakAttributes,richPrintStyles,resolveRichPrintLayout,richUiStringsEn,encodePageRunningIntent,hasPageRunningContent,isRichRunningText,type RichPrintOptions,type RichPrintLayout,type RichPageRunningContent} from "@breditor/experimental-rich-content/rendering";
 import {headingHierarchy,richTableOfContentsClass,type HeadingBranch} from "@breditor/experimental-rich-content/rendering";
 import {isRichNoteId,richNoteIdProperty,richNoteKindProperty,richNoteKind,richNoteRefClass,richNoteReferenceFormat,richNotesClass,richNotesKind} from "@breditor/experimental-rich-content/rendering";
 import {isRichHtmlCommentText,richHtmlCommentAnchorClass,richHtmlCommentAnchorFormat,richHtmlCommentIdProperty,richHtmlCommentPlacementProperty,richHtmlCommentTextProperty} from "@breditor/experimental-rich-content/rendering";
@@ -254,7 +254,7 @@ function renderContents(document:unknown,options:StaticRenderOptions,includeStyl
  const body=renderer.render(root);
  const nonce=staticStyleNonce(options.nonce);
  const style=includeStyles?[
-  renderer.print?`<style data-breditor-print=""${nonce}>${richPrintStyles(renderer.print)}</style>`:"",
+  renderer.print?`<style data-breditor-print=""${nonce}>${richPrintStyles(printLayout(renderer.print,root))}</style>`:"",
   options.legalListNumbering===true||renderer.hasLegalMarkers?`<style data-breditor-legal-lists=""${nonce}>${richLegalListStyles}</style>`:"",
   renderer.hasCodeColors?`<style data-breditor-code-highlighting=""${nonce}>${staticCodeHighlightingStyles}</style>`:"",
   renderer.hasMentionDisplay?`<style data-breditor-mentions=""${nonce}>${staticMentionDisplayStyles}</style>`:"",
@@ -264,6 +264,13 @@ function renderContents(document:unknown,options:StaticRenderOptions,includeStyl
   renderer.hasImageLayout?`<style data-breditor-image-layout=""${nonce}>${renderer.imageLayoutStyles}</style>`:"",
  ].join(""):"";
  return {html:style+body,report:Object.freeze({skipped:Object.freeze(renderer.skipped),images:Object.freeze(renderer.images),hiddenTables:Object.freeze(renderer.hiddenTables),inactiveMerges:Object.freeze(renderer.inactiveMerges)})};
+}
+
+/** Rich V6 running content stored on the root replaces the host's `pageContent`, header and page numbers box by box. */
+function printLayout(layout:RichPrintLayout,root:Element):RichPrintLayout{
+ const p=root.properties,text=(name:string)=>typeof p[name]==="string"?p[name] as string:undefined;
+ const stored:RichPageRunningContent=encodePageRunningIntent({header:text("page-header"),footer:text("page-footer"),...(p["page-first-different"]===true?{firstPageDifferent:true,firstHeader:text("page-first-header"),firstFooter:text("page-first-footer")}:{})});
+ return hasPageRunningContent(stored)?{...layout,pageContent:stored}:layout;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -408,7 +415,8 @@ const flowWithTables=[...flowKinds,"breditor/table"];
 interface Grammar {readonly children:readonly string[]|"text"|"none";readonly minimum:number;readonly maximum?:number;readonly required:readonly string[];readonly optional?:readonly string[];readonly firstTextBlock?:boolean}
 const layout=["block-align","block-direction","block-indent","line-height-percent"];
 const grammar:Readonly<Record<string,Grammar>>={
- "breditor/document":{children:["breditor/document-title",...flowWithTables,"breditor/page-break","breditor/table-of-contents",richNotesKind,richWhiteboardKind],minimum:1,required:["document-id"]},
+ // Rich V6 slice 10: the root's running page content (printed through the @page margin boxes).
+ "breditor/document":{children:["breditor/document-title",...flowWithTables,"breditor/page-break","breditor/table-of-contents",richNotesKind,richWhiteboardKind],minimum:1,required:["document-id"],optional:["page-header","page-footer","page-first-different","page-first-header","page-first-footer"]},
  // Rich V6 slice 21: a board at the root and in quotes, sections and General HTML blocks; its objects follow the
  // shared whiteboard law (checked whole when the board renders).
  [richWhiteboardKind]:{children:[richWhiteboardObjectKind],minimum:0,maximum:2000,required:["block-id","title","board-height"]},
@@ -854,7 +862,13 @@ class Renderer {
   const id=(name:string)=>{const item=result[name];if(typeof item!=="string"||!identity.test(item))this.#fail("property","Invalid identity",at(name));return item;};
   const integer=(name:string,min:number,max:number)=>{const item=result[name];if(typeof item!=="number"||!Number.isSafeInteger(item)||item<min||item>max)this.#fail("property","Integer outside the rich contract",at(name));return item;};
   const boolean=(name:string)=>{if(typeof result[name]!=="boolean")this.#fail("property","Required boolean property",at(name));};
-  if(type==="breditor/document"){id("document-id");return Object.freeze(result);}
+  if(type==="breditor/document"){
+   id("document-id");
+   for(const name of ["page-header","page-footer","page-first-header","page-first-footer"])if(Object.hasOwn(result,name)&&!isRichRunningText(result[name]))this.#fail("property","Invalid running page text",at(name));
+   if(Object.hasOwn(result,"page-first-different")&&result["page-first-different"]!==true)this.#fail("property","The first-page flag is stored only as true",at("page-first-different"));
+   if(result["page-first-different"]!==true&&(Object.hasOwn(result,"page-first-header")||Object.hasOwn(result,"page-first-footer")))this.#fail("property","First-page running text needs the first-page flag",path);
+   return Object.freeze(result);
+  }
   id("block-id");
   // Board objects: the board checks them whole under the whiteboard law.
   if(type===richWhiteboardObjectKind)return Object.freeze(result);

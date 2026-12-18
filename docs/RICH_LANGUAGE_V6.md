@@ -76,7 +76,7 @@ commands and report its interchange values as losses, as they do today.
 | 7 | Per-run text direction | localization-and-bidi / `text-part-language-and-direction` | |
 | 8 | Inline bookmarks | document-utilities / `inline-bookmark-position` | implemented (local, shared, interchange) |
 | 9 | Inline editable exceptions | restricted-editing / `restricted-inline-exceptions` | implemented (local, shared, interchange) |
-| 10 | Running header, footer and page fields | pagination / `page-headers-footers-and-number-fields` | |
+| 10 | Running header, footer and page fields | pagination / `page-headers-footers-and-number-fields` | stored grammar, local command, toolbar, print and static rendering; shared and interchange follow |
 | 11 | Contents block | table-of-contents / `movable-persisted-table-of-contents` | |
 | 12 | Embeds, media, math and diagrams | widgets-and-embeds / media, audio/video, math, diagram and Mermaid cases | 12a: the complete stored grammar (embed block and inline math), local, shared, interchange and inert rendering; 12b: host math and Mermaid renderer adapters and authoring previews; 12c inline math behaviour follows |
 | 13 | Document title | editing-aids / `document-title-field` | implemented (local, shared, interchange, placeholder rendering); richer UI by the ui-sdk session |
@@ -546,6 +546,36 @@ provides host-supplied running text and page counters.
   stays a fallback.
 - Interchange: DOCX `w:hdr` / `w:ftr` with `PAGE` / `NUMPAGES` fields, and HTML
   `@page` margin boxes in page export only.
+
+The fingerprint change is accepted under "Durable identity while slices land":
+V6 is unfrozen, so no reopening path is kept for earlier V6 fingerprints.
+
+Implemented:
+
+- Rust `RichRunningText` (1–256 Unicode scalar values, no control or line
+  separator characters; braces only as `{page}`, `{pages}`, `{{`, `}}`),
+  `RichRunningSegment`, `RichPageRunningContent` and
+  `supports_rich_page_running()`. The V6 root (`breditor/document`, persisted
+  type revision 2) admits `page-header`, `page-footer`, `page-first-different`
+  (only `true`), `page-first-header` and `page-first-footer`; the first-page
+  texts are refused without the flag. Earlier profiles refuse all five.
+- Local `SetPageRunningContent` replaces all five root properties in one
+  history group, refuses a stale capture and is an exact no-op when unchanged.
+  Wasm `setPageRunningContent {header?, footer?, firstPageDifferent?,
+  firstHeader?, firstFooter?}` (an empty or missing text clears it; refusal
+  `breditor_rich.page_running_intent`), `pageRunningVersion()`, descriptor
+  `pageRunningVersion: 1`. Restricted editing refuses it (root properties are
+  protected). Rich clipboard records never carry page content.
+- TS `encodePageRunningIntent`, `richRunningSegments`, `pageRunningContentOf`,
+  `richPageRunningCss`, the Header and footer toolbar control, and
+  `RichController.pageRunningContent()`.
+- Print: the rendered surface carries `data-breditor-page-running`; mounted
+  print previews and `RichPrintOptions.pageContent` turn it into `@page`
+  margin boxes (`counter(page)`, `counter(pages)`, `@page :first`). A stored
+  header replaces `runningHeader` and a stored footer replaces `pageNumbers`;
+  the host options stay the fallback for the missing box. The static renderer
+  validates the stored texts and merges them into its print styles. The
+  content never renders in the flow.
 
 ### 11. Contents block
 

@@ -215,6 +215,7 @@ export type RichCommand =
  |{kind:"setTableCellPresentation";data:import("./table_presentation.js").RichCellPresentationIntent}
  |{kind:"setTablePresentation";data:import("./table_presentation.js").RichTablePresentationIntent}
  |{kind:"setImageLayout";data:import("./image_layout.js").RichImageLayoutIntent}
+ |{kind:"setPageRunningContent";data:import("./page_running.js").RichPageRunningIntent}
  |{kind:"setTableRole";data:import("./layout_table.js").RichTableRoleIntent}
  /** Rich V4 only: replace one text range inside a paragraph or heading (normally the typed
   * `@query` trigger) by one mention plus a plain space, in one history group (one Undo step). */

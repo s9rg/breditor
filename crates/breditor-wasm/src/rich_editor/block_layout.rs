@@ -46,6 +46,13 @@ impl BreditorRichEditor {
     pub fn image_layout_version(&self) -> String {
         if self.inner.context().schema().supports_rich_image_layout() { "1" } else { "0" }.into()
     }
+    /// String1 selects rich V6 running page content (`setPageRunningContent`); String0 means
+    /// unsupported.
+    #[must_use]
+    #[wasm_bindgen(js_name=pageRunningVersion)]
+    pub fn page_running_version(&self) -> String {
+        if self.inner.context().schema().supports_rich_page_running() { "1" } else { "0" }.into()
+    }
     /// String1 selects rich V6 layout and nested tables (`setTableRole`, `tableRoleState`, a
     /// table inside a table cell); String0 means unsupported.
     #[must_use]

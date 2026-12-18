@@ -286,10 +286,16 @@ fn concurrent_axes_and_source_writes_keep_the_birth_snapshot() -> Result {
 
 #[test]
 fn a_journal_written_before_inheritance_retains_default_presentation() -> Result {
+    const WRITTEN: &str = "sha256:3bd9b010a91b997571683e7f341bf2ed4673f7079f9e78c2d82a7d0296af3006";
     let p = profile(6)?;
-    let journal = include_str!("fixtures/shared-v6-axis-before-inheritance/journal.json");
+    let saved = include_str!("fixtures/shared-v6-axis-before-inheritance/journal.json");
+    // V6 is unfrozen: a later slice (10, running page content) changed the V6 fingerprint, so the
+    // saved journal is refused as written ("Durable identity while slices land"). Its operations
+    // predate that slice and stay valid, so the test rebinds the seed to the current fingerprint.
+    assert!(p.restore("room", saved).is_err(), "an earlier V6 fingerprint is refused");
+    let journal = &saved.replace(WRITTEN, &p.schema().fingerprint().to_string());
     let mut reopened = p.restore("room", journal)?;
-    assert_eq!(reopened.checkpoint()?, journal);
+    assert_eq!(reopened.checkpoint()?, *journal);
     assert_eq!(cell_props(&table(&reopened)?, 1, 0)["breditor/cell-fill"], 2);
     assert!(cell_props(&table(&reopened)?, 2, 0).get("breditor/cell-fill").is_none());
     assert!(reopened.undo()?);

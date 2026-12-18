@@ -4,6 +4,7 @@
 import {createRichStyleElement} from "./style_element.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {richPageBreakClass} from "./page_break.js";
+import {encodePageRunningIntent,hasPageRunningContent,readPageRunningAttribute,richPageRunningAttribute,richPageRunningCss,type RichPageRunningContent} from "./page_running.js";
 
 /** Closed paper sizes (CSS `@page size` keywords). */
 export type RichPrintPageSize="A4"|"Letter";
@@ -14,16 +15,22 @@ export interface RichPrintOptions {
  readonly size?:RichPrintPageSize;
  readonly orientation?:RichPrintOrientation;
  readonly margin?:RichPrintMargin;
- /** One line of text centered in the printed top margin. */
+ /** One line of text centered in the printed top margin; a fallback for documents without a stored header. */
  readonly runningHeader?:string;
- /** Print the current page and total page count in the bottom margin. */
+ /** Print the current page and total page count in the bottom margin; a fallback for documents without a stored footer. */
  readonly pageNumbers?:boolean;
+ /**
+  * Rich V6 running content stored in the document (`pageRunningContentOf(root)`, `editor.pageRunningContent()`).
+  * Its header replaces `runningHeader`, its footer replaces `pageNumbers`, and with `firstPageDifferent` the first
+  * page shows only the first-page texts. Mounted previews and paged views read it from the rendered surface.
+  */
+ readonly pageContent?:RichPageRunningContent;
 }
 /** One validated, frozen layout. Lengths are millimetres, exact to 0.1 mm. */
 export interface RichPrintLayout {
  readonly size:RichPrintPageSize;readonly orientation:RichPrintOrientation;readonly margin:RichPrintMargin;
  readonly pageWidthMm:number;readonly pageHeightMm:number;readonly marginMm:number;readonly contentWidthMm:number;readonly contentHeightMm:number;
- readonly runningHeader?:string;readonly pageNumbers?:boolean;
+ readonly runningHeader?:string;readonly pageNumbers?:boolean;readonly pageContent?:RichPageRunningContent;
 }
 export const richPrintPageSizes:readonly RichPrintPageSize[]=Object.freeze(["A4","Letter"]);
 export const richPrintOrientations:readonly RichPrintOrientation[]=Object.freeze(["portrait","landscape"]);
@@ -36,7 +43,7 @@ const mm=(tenths:number):number=>tenths/10;
 /** Validate options against the closed sets; defaults are A4, portrait, normal. Throws TypeError otherwise. */
 export function resolveRichPrintLayout(options:RichPrintOptions|RichPrintLayout={}):RichPrintLayout{
  if(options===null||typeof options!=="object"||Array.isArray(options))throw new TypeError("Print options must be an object");
- const known=["size","orientation","margin","pageWidthMm","pageHeightMm","marginMm","contentWidthMm","contentHeightMm","runningHeader","pageNumbers"];
+ const known=["size","orientation","margin","pageWidthMm","pageHeightMm","marginMm","contentWidthMm","contentHeightMm","runningHeader","pageNumbers","pageContent"];
  for(const key of Object.keys(options))if(!known.includes(key))throw new TypeError(`Unknown print option ${JSON.stringify(key)}`);
  const size=options.size??"A4",orientation=options.orientation??"portrait",margin=options.margin??"normal";
  if(!richPrintPageSizes.includes(size))throw new TypeError("Print size must be A4 or Letter");
@@ -47,20 +54,23 @@ export function resolveRichPrintLayout(options:RichPrintOptions|RichPrintLayout=
   throw new TypeError("The running header needs one line of Unicode text, up to 240 UTF-16 code units");
  }
  if(pageNumbers!==undefined&&typeof pageNumbers!=="boolean")throw new TypeError("Print pageNumbers must be a Boolean");
+ const pageContent=options.pageContent===undefined?undefined:encodePageRunningIntent(options.pageContent);
  const [short,long]=paper[size],width=orientation==="portrait"?short:long,height=orientation==="portrait"?long:short,edge=margins[margin];
  return Object.freeze({size,orientation,margin,pageWidthMm:mm(width),pageHeightMm:mm(height),marginMm:mm(edge),contentWidthMm:mm(width-2*edge),contentHeightMm:mm(height-2*edge),
-  ...(runningHeader?{runningHeader}:{}),...(pageNumbers?{pageNumbers}:{})});
+  ...(runningHeader?{runningHeader}:{}),...(pageNumbers?{pageNumbers}:{}),...(pageContent&&hasPageRunningContent(pageContent)?{pageContent}:{})});
 }
 
 const scope=":is([data-breditor-rich],[data-breditor-shared])";
 const rule=(selectors:readonly string[],body:string):string=>`${selectors.map(selector=>`${scope} ${selector}`).join(",")}{${body}}`;
-function pageRule(layout:RichPrintLayout):string {
+function pageRule(layout:RichPrintLayout,stored:RichPageRunningContent|undefined=layout.pageContent):string {
  // Escape the CSS string and the surrounding HTML style element used by static export.
  const text=layout.runningHeader?.replace(/["\\<]/g,value=>`\\${value.charCodeAt(0).toString(16)} `);
- const header=text?`@top-center{content:"${text}";font:9pt system-ui;white-space:nowrap}`:"";
- const footer=layout.pageNumbers?'@bottom-center{content:counter(page) " / " counter(pages);font:9pt system-ui}':"";
- const boxes=header+footer;
- return `@page{size:${layout.size} ${layout.orientation};margin:${layout.marginMm}mm${boxes?`;${boxes}`:""}}`;
+ const running=stored?richPageRunningCss(stored):undefined;
+ // Stored running content replaces the host options box by box; they stay the fallback.
+ const header=stored?.header!==undefined?"":text?`@top-center{content:"${text}";font:9pt system-ui;white-space:nowrap}`:"";
+ const footer=stored?.footer!==undefined?"":layout.pageNumbers?'@bottom-center{content:counter(page) " / " counter(pages);font:9pt system-ui}':"";
+ const boxes=header+footer+(running?.boxes??"");
+ return `@page{size:${layout.size} ${layout.orientation};margin:${layout.marginMm}mm${boxes?`;${boxes}`:""}}${running?.first??""}`;
 }
 /**
  * Print stylesheet for a local or shared editor root or static output. Deterministic: the
@@ -177,6 +187,8 @@ export function mountRichPrintPreview(surface:HTMLElement,options:RichPrintPrevi
  let layout=resolveRichPrintLayout(rest);
  if(surface.hasAttribute("data-breditor-print-preview"))throw Error("A print preview is already mounted on this element");
  const document=surface.ownerDocument;
+ // The document's stored running content: the explicit option, else the rendered surface's mark.
+ const stored=():RichPageRunningContent|undefined=>layout.pageContent??readPageRunningAttribute(surface);
  const style=createRichStyleElement(document,"");style.dataset["breditorPrintPreview"]="";
  const pageStyle=print?createRichStyleElement(document,""):undefined;
  const attributes=["aria-description","data-breditor-print-preview","data-breditor-print-size","data-breditor-print-orientation","data-breditor-print-margin"];
@@ -186,10 +198,10 @@ export function mountRichPrintPreview(surface:HTMLElement,options:RichPrintPrevi
   const root=surface.getRootNode(),shadow=root.nodeType===11&&"host" in root?root as ShadowRoot:undefined;
   const styleRoot=shadow??documentStyles;
   const selector=`[data-breditor-print-preview][data-breditor-print-size="${layout.size}"][data-breditor-print-orientation="${layout.orientation}"][data-breditor-print-margin="${layout.margin}"]`;
-  style.textContent=previewStyles(layout,selector)+(print?(shadow?printRules:pageRule(layout)+printRules):"");
+  style.textContent=previewStyles(layout,selector)+(print?(shadow?printRules:pageRule(layout,stored())+printRules):"");
   if(style.parentNode!==styleRoot)styleRoot.append(style);
   if(pageStyle&&shadow){
-   pageStyle.textContent=pageRule(layout);
+   pageStyle.textContent=pageRule(layout,stored());
    if(pageStyle.parentNode!==documentStyles)documentStyles.append(pageStyle);
   }else pageStyle?.remove();
   surface.setAttribute("aria-description",ui.text("printPreviewLabel"));
@@ -198,6 +210,10 @@ export function mountRichPrintPreview(surface:HTMLElement,options:RichPrintPrevi
  // Custom elements can react synchronously to the preview's attribute writes.
  surface.setAttribute("data-breditor-print-preview","");apply();
  let disposed=false;
+ // Re-apply when an edit or a remote change updates the document's stored running content.
+ const View=document.defaultView;
+ const watcher=print&&View&&typeof View.MutationObserver==="function"?new View.MutationObserver(()=>{if(!disposed)apply();}):undefined;
+ watcher?.observe(surface,{attributes:true,attributeFilter:[richPageRunningAttribute]});
  // Rich V6 footnotes print at the end of their page: placed while printing, removed afterwards.
  const view=document.defaultView;let unplace:(()=>void)|undefined;
  const beforePrint=()=>{if(!disposed&&print&&!unplace)unplace=placeRichPrintFootnotes(surface,layout);};
@@ -208,7 +224,7 @@ export function mountRichPrintPreview(surface:HTMLElement,options:RichPrintPrevi
   update(next:RichPrintOptions):RichPrintLayout{if(disposed)throw Error("The print preview was disposed");layout=resolveRichPrintLayout(next);apply();return layout;},
   measure():RichPrintPreviewMeasurement{if(disposed)throw Error("The print preview was disposed");return measurePreview(surface,layout);},
   dispose():void{
-   if(disposed)return;disposed=true;afterPrint();view?.removeEventListener("beforeprint",beforePrint);view?.removeEventListener("afterprint",afterPrint);style.remove();pageStyle?.remove();
+   if(disposed)return;disposed=true;watcher?.disconnect();afterPrint();view?.removeEventListener("beforeprint",beforePrint);view?.removeEventListener("afterprint",afterPrint);style.remove();pageStyle?.remove();
    for(const [name,value]of previous){
     if(value===null)surface.removeAttribute(name);else surface.setAttribute(name,value);
    }

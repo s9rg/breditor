@@ -56,6 +56,7 @@ mod navigate_flow;
 mod navigate_grid;
 pub(crate) mod notes;
 pub(crate) mod page_break;
+pub(crate) mod page_running;
 mod restricted_editing;
 pub mod review;
 mod rich_document;
@@ -249,6 +250,12 @@ pub use notes::{
     notes_container, references as note_references,
 };
 pub use page_break::{RICH_PAGE_BREAK_KIND, RichPageBreakError};
+pub use page_running::{
+    RICH_PAGE_FIRST_DIFFERENT_PROPERTY, RICH_PAGE_FIRST_FOOTER_PROPERTY,
+    RICH_PAGE_FIRST_HEADER_PROPERTY, RICH_PAGE_FOOTER_PROPERTY, RICH_PAGE_HEADER_PROPERTY,
+    RICH_PAGE_RUNNING_PROPERTIES, RICH_RUNNING_TEXT_MAX_CHARS, RichPageRunningContent,
+    RichPageRunningError, RichRunningSegment, RichRunningText,
+};
 pub use restricted_editing::{
     RICH_RESTRICTED_MAX_REGIONS, RichRestrictedPolicy, RichRestrictedPolicyError,
     RichRestrictedRegion,

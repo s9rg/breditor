@@ -147,6 +147,10 @@ impl BreditorRichProfile {
         if self.schema.supports_rich_image_layout() {
             value["imageLayoutVersion"] = serde_json::json!(1);
         }
+        // Rich V6 slice 10: running page content.
+        if self.schema.supports_rich_page_running() {
+            value["pageRunningVersion"] = serde_json::json!(1);
+        }
         // Rich V6 slice 5: layout and nested tables.
         if self.schema.supports_rich_layout_tables() {
             value["layoutTablesVersion"] = serde_json::json!(1);
