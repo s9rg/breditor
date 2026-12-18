@@ -1185,6 +1185,10 @@ interface BreditorBrowserEditorOpenError {
 type BreditorBrowserEditorOpenResult = Readonly<{
     ok: true;
     editor: BreditorBrowserEditor;
+    startupRecovery?: Readonly<{
+        kind: "engineBoundaryRetry";
+        rejected: "engine_bootstrap.invalid_profile_descriptor" | "engine_bootstrap.invalid_initial_projection";
+    }>;
 }> | Readonly<{
     ok: false;
     error: BreditorBrowserEditorOpenError;
@@ -2186,6 +2190,10 @@ type BrowserWasmEngineBootstrapResult<P extends BootstrapProjection = BaseDocume
     profileDescriptor: BrowserCompiledProfileDescriptor;
     observation: WasmCommandObservationView;
     projection: P;
+    startupRecovery?: Readonly<{
+        kind: "engineBoundaryRetry";
+        rejected: "engine_bootstrap.invalid_profile_descriptor" | "engine_bootstrap.invalid_initial_projection";
+    }>;
 }> | Readonly<{
     ok: false;
     error: BrowserWasmEngineBootstrapError;
@@ -2198,6 +2206,10 @@ type BrowserWasmEngineBootstrapResult<P extends BootstrapProjection = BaseDocume
 type BrowserWasmSemanticProfilePreflightResult = Readonly<{
     ok: true;
     profileDescriptor: BrowserCompiledProfileDescriptor;
+    startupRecovery?: Readonly<{
+        kind: "engineBoundaryRetry";
+        rejected: "engine_bootstrap.invalid_profile_descriptor" | "engine_bootstrap.invalid_initial_projection";
+    }>;
 }> | Readonly<{
     ok: false;
     error: BrowserWasmEngineBootstrapError;

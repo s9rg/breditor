@@ -239,6 +239,17 @@ export type BrowserWasmEngineBootstrapResult<P extends BootstrapProjection = Bas
       profileDescriptor: BrowserCompiledProfileDescriptor;
       observation: WasmCommandObservationView;
       projection: P;
+      /**
+       * Present only when the first attempt was rejected at a boundary
+       * validator that a correct Rust core cannot trip and a complete,
+       * independent second attempt then validated. See WEBKIT_FAULT_RECOVERY.md.
+       */
+      startupRecovery?: Readonly<{
+        kind: "engineBoundaryRetry";
+        rejected:
+          | "engine_bootstrap.invalid_profile_descriptor"
+          | "engine_bootstrap.invalid_initial_projection";
+      }>;
     }>
   | Readonly<{ ok: false; error: BrowserWasmEngineBootstrapError }>;
 
@@ -247,6 +258,17 @@ export type BrowserWasmSemanticProfilePreflightResult =
   | Readonly<{
       ok: true;
       profileDescriptor: BrowserCompiledProfileDescriptor;
+      /**
+       * Present only when the first attempt was rejected at a boundary
+       * validator that a correct Rust core cannot trip and a complete,
+       * independent second attempt then validated. See WEBKIT_FAULT_RECOVERY.md.
+       */
+      startupRecovery?: Readonly<{
+        kind: "engineBoundaryRetry";
+        rejected:
+          | "engine_bootstrap.invalid_profile_descriptor"
+          | "engine_bootstrap.invalid_initial_projection";
+      }>;
     }>
   | Readonly<{ ok: false; error: BrowserWasmEngineBootstrapError }>;
 
@@ -390,6 +412,43 @@ function bootstrapEngine(module: WasmEngineBootstrapModuleView, source: unknown,
 function bootstrapEngine(module: WasmEngineBootstrapModuleView, source: unknown, flatLists: false): BrowserWasmEngineBootstrapResult;
 function bootstrapEngine(module: WasmEngineBootstrapModuleView, source: unknown, flatLists: true): BrowserWasmEngineBootstrapResult<FlatListDocumentProjection>;
 function bootstrapEngine(module: WasmEngineBootstrapModuleView, source: unknown, flatLists: boolean | "nested"): BrowserWasmEngineBootstrapResult<BootstrapProjection> {
+  const first = bootstrapEngineAttempt(module, source, flatLists);
+  const rejected = first.ok ? undefined : retriedBoundaryRejection(first.error);
+  if (rejected === undefined) return first;
+  // Every handle of the rejected attempt is already released. The inputs are
+  // immutable strings, so a correct engine reproduces the rejection; when the
+  // second attempt fails for any reason, the original rejection is returned.
+  const second = bootstrapEngineAttempt(module, source, flatLists);
+  if (!second.ok) return first;
+  const recovered = Object.freeze({
+    ...second,
+    startupRecovery: Object.freeze({ kind: "engineBoundaryRetry" as const, rejected }),
+  });
+  OWNED_BOOTSTRAP_RESULTS.delete(second);
+  OWNED_BOOTSTRAP_RESULTS.add(recovered);
+  return recovered;
+}
+
+/**
+ * Codes whose only observed cause is a JavaScriptCore numeric fault, present
+ * in Safari's system engine and in Playwright's WebKit
+ * (docs/WEBKIT_FAULT_RECOVERY.md). The Rust core produced the value
+ * deterministically and the JavaScript validator misread it.
+ */
+function retriedBoundaryRejection(
+  error: BrowserWasmEngineBootstrapError,
+):
+  | "engine_bootstrap.invalid_profile_descriptor"
+  | "engine_bootstrap.invalid_initial_projection"
+  | undefined {
+  if (error.kind !== "boundary") return undefined;
+  return error.code === "engine_bootstrap.invalid_profile_descriptor" ||
+    error.code === "engine_bootstrap.invalid_initial_projection"
+    ? error.code
+    : undefined;
+}
+
+function bootstrapEngineAttempt(module: WasmEngineBootstrapModuleView, source: unknown, flatLists: boolean | "nested"): BrowserWasmEngineBootstrapResult<BootstrapProjection> {
   const request = readSource(source, (EXPERIMENTAL_BLOCK_PROFILES && flatLists));
   if (request === null || ((EXPERIMENTAL_BLOCK_PROFILES && flatLists) && !(request.semanticProfile !== undefined &&
     "formatVersion" in request.semanticProfile && request.semanticProfile.formatVersion === (EXPERIMENTAL_BLOCK_PROFILES && flatLists === "nested" ? 5 : 4)))) return failure(INVALID_REQUEST);
@@ -527,6 +586,19 @@ export function preflightNestedListWasmSemanticProfile(
 }
 
 function preflightProfile(module: WasmEngineBootstrapModuleView, source: unknown, flatLists: boolean | "nested"): BrowserWasmSemanticProfilePreflightResult {
+  const first = preflightProfileAttempt(module, source, flatLists);
+  const rejected = first.ok ? undefined : retriedBoundaryRejection(first.error);
+  if (rejected === undefined) return first;
+  const second = preflightProfileAttempt(module, source, flatLists);
+  return second.ok
+    ? Object.freeze({
+        ...second,
+        startupRecovery: Object.freeze({ kind: "engineBoundaryRetry" as const, rejected }),
+      })
+    : first;
+}
+
+function preflightProfileAttempt(module: WasmEngineBootstrapModuleView, source: unknown, flatLists: boolean | "nested"): BrowserWasmSemanticProfilePreflightResult {
   const normalized = readSemanticProfile(source, (EXPERIMENTAL_BLOCK_PROFILES && flatLists));
   if (normalized === null || normalized === undefined || ((EXPERIMENTAL_BLOCK_PROFILES && flatLists) && !("formatVersion" in normalized && normalized.formatVersion === (EXPERIMENTAL_BLOCK_PROFILES && flatLists === "nested" ? 5 : 4)))) {
     return preflightFailure(INVALID_REQUEST);

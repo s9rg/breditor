@@ -12,6 +12,7 @@ import {
   type BrowserProfileFormatPropertyDescriptor,
   type WasmProfileGenerationView,
 } from "./wasm_profile_descriptor.js";
+import { isNegativeZero } from "./normalize_wasm_boundary_number.js";
 
 /** Schema identity represented by one immutable browser projection. */
 export interface ProjectionSchema {
@@ -867,7 +868,7 @@ function isCanonicalPropertyScalar(
     typeof value === "string" ||
     (typeof value === "number" &&
       Number.isSafeInteger(value) &&
-      !Object.is(value, -0));
+      !isNegativeZero(value));
 }
 
 function propertyValueMatchesContract(

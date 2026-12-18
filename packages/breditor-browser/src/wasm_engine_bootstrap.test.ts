@@ -1885,6 +1885,97 @@ describe("Wasm engine bootstrap", () => {
     expect(fixture.observationFree).toHaveBeenCalledOnce();
   });
 
+  it("retries one transient initial-projection rejection from fresh owners and reports it", () => {
+    const rejected = engineFixture();
+    Reflect.set(
+      rejected.engine,
+      "projection",
+      vi.fn(
+        () =>
+          new FakeProjectionResult(
+            "projection",
+            new FakeProjection("bootstrap-tests", "1", "hello", rejected.generation),
+            rejected.generation,
+          ),
+      ),
+    );
+    const accepted = engineFixture();
+    const constructions = [
+      new FakeConstructionResult("engine", rejected.engine),
+      new FakeConstructionResult("engine", accepted.engine),
+    ];
+    const fromDocumentJson = vi.fn(() => constructions.shift()!);
+    const result = bootstrapWasmEngine(
+      moduleFor({ fromDocumentJson, fromSessionCheckpointJson: fromDocumentJson }),
+      DOCUMENT_SOURCE,
+    );
+
+    expect(fromDocumentJson).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({
+      ok: true,
+      startupRecovery: {
+        kind: "engineBoundaryRetry",
+        rejected: "engine_bootstrap.invalid_initial_projection",
+      },
+    });
+    expect(Object.isFrozen(result)).toBe(true);
+    expect(isOwnedBrowserWasmEngineBootstrapResult(result)).toBe(true);
+    expect(rejected.engineFree).toHaveBeenCalledOnce();
+    expect(rejected.observationFree).toHaveBeenCalledOnce();
+    expect(accepted.engineFree).not.toHaveBeenCalled();
+    expect(accepted.observationFree).not.toHaveBeenCalled();
+  });
+
+  it("returns the original rejection when the single retry is also rejected", () => {
+    const fixtures = [engineFixture(), engineFixture()];
+    for (const fixture of fixtures) {
+      Reflect.set(
+        fixture.engine,
+        "projection",
+        vi.fn(
+          () =>
+            new FakeProjectionResult(
+              "projection",
+              new FakeProjection("bootstrap-tests", "1", "hello", fixture.generation),
+              fixture.generation,
+            ),
+        ),
+      );
+    }
+    const constructions = fixtures.map(
+      (fixture) => new FakeConstructionResult("engine", fixture.engine),
+    );
+    const fromDocumentJson = vi.fn(() => constructions.shift()!);
+    const result = bootstrapWasmEngine(
+      moduleFor({ fromDocumentJson, fromSessionCheckpointJson: fromDocumentJson }),
+      DOCUMENT_SOURCE,
+    );
+
+    expect(fromDocumentJson).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "engine_bootstrap.invalid_initial_projection" },
+    });
+    for (const fixture of fixtures) {
+      expect(fixture.engineFree).toHaveBeenCalledOnce();
+      expect(fixture.observationFree).toHaveBeenCalledOnce();
+    }
+  });
+
+  it("does not retry core rejections or report recovery for a first-attempt success", () => {
+    const fixture = engineFixture();
+    const success = factoryReturning(new FakeConstructionResult("engine", fixture.engine));
+    const accepted = bootstrapWasmEngine(moduleFor(success.factory), DOCUMENT_SOURCE);
+    expect(accepted.ok).toBe(true);
+    expect(accepted).not.toHaveProperty("startupRecovery");
+    expect(success.fromDocumentJson).toHaveBeenCalledOnce();
+
+    const invalidView = factoryReturning(new FakeConstructionResult("engine", undefined));
+    const rejected = bootstrapWasmEngine(moduleFor(invalidView.factory), DOCUMENT_SOURCE);
+    expect(rejected).toMatchObject({ ok: false, error: { code: "engine_bootstrap.invalid_wasm_view" } });
+    expect(invalidView.fromDocumentJson).toHaveBeenCalledOnce();
+  });
+
   it("rejects aliases without freeing the protected or multiply-owned handle", () => {
     const fixture = engineFixture();
     const resultAsEngine = new FakeConstructionResult("engine", undefined);

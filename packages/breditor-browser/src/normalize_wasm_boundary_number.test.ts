@@ -1,5 +1,5 @@
-import { expect, it, vi } from "vitest";
-import { normalizeWasmBoundaryNumber } from "./normalize_wasm_boundary_number.js";
+import { describe, expect, it, vi } from "vitest";
+import { isNegativeZero, normalizeWasmBoundaryNumber } from "./normalize_wasm_boundary_number.js";
 
 it("preserves numeric semantics, including signed zero and invalid boundary values", () => {
   for (const value of [0, -0, 1, -1, 2048, 1.5, NaN, Infinity, -Infinity,
@@ -51,4 +51,23 @@ it("preserves a deterministic 10,000-pattern IEEE-754 sample", () => {
     const value = bits.getFloat64(0, false);
     expect(Object.is(normalizeWasmBoundaryNumber(value), value)).toBe(true);
   }
+});
+
+describe("isNegativeZero", () => {
+  it("matches Object.is(value, -0) without calling it", () => {
+    const values = [-0, 0, 1, -1, 2048, -2048, 0.5, -0.5, Number.MIN_VALUE, -Number.MIN_VALUE,
+      Number.MAX_SAFE_INTEGER, -Number.MAX_SAFE_INTEGER, Infinity, -Infinity, NaN];
+    const objectIs = vi.spyOn(Object, "is");
+    let actual: boolean[];
+    let calls: number;
+    try {
+      actual = values.map((value) => isNegativeZero(value));
+      calls = objectIs.mock.calls.length;
+    } finally {
+      objectIs.mockRestore();
+    }
+    expect(calls).toBe(0);
+    expect(actual).toEqual(values.map((value) => Object.is(value, -0)));
+    expect(actual.filter(Boolean)).toHaveLength(1);
+  });
 });

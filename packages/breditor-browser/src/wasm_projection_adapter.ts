@@ -32,6 +32,7 @@ import {
 
 import { FlatListProjectionUpdate } from "./flat_list_projection_update.js";
 import { NestedListProjectionUpdate } from "./nested_list_projection_update.js";
+import { isNegativeZero } from "./normalize_wasm_boundary_number.js";
 
 const EXPERIMENTAL_BLOCK_PROFILES = import.meta.breditorExperimentalBlockProfiles !== false;
 type UpdateBase = BaseDocumentProjection | FlatListDocumentProjection | NestedListDocumentProjection | undefined;
@@ -1166,7 +1167,7 @@ function readProjectedFormatProperty(
       return booleanValue === undefined &&
           typeof integerValue === "number" &&
           Number.isSafeInteger(integerValue) &&
-          !Object.is(integerValue, -0) &&
+          !isNegativeZero(integerValue) &&
           stringValue === undefined
         ? { entry: { name, value: integerValue }, stringBytes: 0 }
         : null;
