@@ -459,6 +459,14 @@ impl CompiledSchema {
         matches!(self.rich_content_revision(), Some(6))
     }
 
+    /// Whether this exact language admits running page content (rich V6 slice 10): the root's
+    /// `page-header`, `page-footer`, `page-first-different` and first-page variants.
+    #[cfg(feature = "experimental-rich-content")]
+    #[must_use]
+    pub const fn supports_rich_page_running(&self) -> bool {
+        matches!(self.rich_content_revision(), Some(6))
+    }
+
     /// Whether this exact language admits whiteboards in flow (rich V6 slice 21).
     #[cfg(feature = "experimental-rich-content")]
     #[must_use]

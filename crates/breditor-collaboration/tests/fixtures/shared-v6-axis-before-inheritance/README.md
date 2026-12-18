@@ -8,3 +8,7 @@ after opening, then checks the appended row and its writer-local Undo and Redo.
 
 The producer's `breditor_shared_bg.wasm` was SHA-256
 `902a87f81781331c17beebb2aaf999fcfd19213a38e9f2fd69d144f8240dca9b`.
+
+The seed binds the V6 fingerprint of that build. Rich V6 slice 10 changed the
+unfrozen V6 fingerprint, so the reader test checks that these exact bytes are
+refused and then opens them with the seed rebound to the current fingerprint.

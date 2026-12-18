@@ -66,6 +66,17 @@ its durable formats and Wasm transport.
   archive: the pinned SDK reopens current rich language 3 and 4 rule journals,
   a mixed-version room converges, and the pinned SDK refuses rich language 5
   and 6 journals. No API or format changes.
+- Rich language V6 slice 10 (local): a V6 document can store a running
+  header and footer on its root, each at most 256 characters with the page
+  fields `{page}` and `{pages}` (`{{` and `}}` escape braces), and optionally
+  different texts for the first page. `setPageRunningContent` replaces them in
+  one Undo step; the Header and footer toolbar control edits them (labels in
+  de/fr/es/uk/ar). Print previews, `richPrintStyles({pageContent})` and the
+  static renderer print the stored texts through `@page` margin boxes in place
+  of `runningHeader` and `pageNumbers`, which remain the fallback. The V6
+  schema fingerprint changes (V6 is unfrozen). New refusals
+  `breditor_rich.page_running_intent` and `breditor_rich.page_running_runtime`.
+  Shared editing and DOCX/ODT/HTML export follow.
 
 - Reference relay `serve-documents` can opt into `"isolation": {"decode": true,
   "edits": true}`. Each room then keeps one persistent confined `room-mirror-v1`

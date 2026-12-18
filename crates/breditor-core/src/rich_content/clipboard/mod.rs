@@ -91,6 +91,10 @@ impl RichClipboardFragment {
             return Err(RichClipboardError::Kind);
         }
         let root = document.document().root().as_element().ok_or(RichClipboardError::Invariant)?;
+        // V6 slice 10: running page content belongs to a document, never to a copy.
+        if super::page_running::has_content(root) {
+            return Err(RichClipboardError::Kind);
+        }
         // V6 slice 18: a text or grid record may carry the notes its references name in one
         // trailing container (the grammar keeps it last); the payload is everything before it.
         let payload = root.children().iter().filter(|node| !notes::is_container(node)).count();

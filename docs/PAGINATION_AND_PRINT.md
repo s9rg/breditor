@@ -106,6 +106,7 @@ DOM-free `/rendering` entry). Options are closed sets; anything else throws
 | `margin` | `narrow` 12.7 mm, `normal` 25.4 mm, `wide` 38.1 mm (every side) | `normal` |
 | `runningHeader` | One line of host text, up to 240 UTF-16 code units | Off |
 | `pageNumbers` | `true` for a `current / total` footer | Off |
+| `pageContent` | Stored running content (rich V6 slice 10): `{header?, footer?, firstPageDifferent?, firstHeader?, firstFooter?}`, each text at most 256 characters with the fields `{page}` and `{pages}` (`{{` / `}}` escape braces) | Off |
 
 `resolveRichPrintLayout(options)` returns the frozen layout with exact
 millimetre lengths (page, margin, printable width and height).
@@ -113,6 +114,14 @@ The optional header and footer use browser page-margin boxes. They apply to
 the printed document and leave the screen flow available for measurement.
 Only Chromium prints page-margin boxes today; Firefox and WebKit (Safari) print
 the document without them (see [printed output tolerances](#printed-output-tolerances)).
+
+A V6 document can store its own running header and footer on the root
+(`setPageRunningContent`, see `docs/RICH_LANGUAGE_V6.md` slice 10). The editor
+marks its surface with `data-breditor-page-running`; mounted print previews and
+the static renderer read it as `pageContent`. A stored header replaces
+`runningHeader` and a stored footer replaces `pageNumbers`, box by box, so the
+host options stay the fallback. `firstPageDifferent` adds an `@page :first`
+rule that prints the first-page texts there (or nothing when they are absent).
 
 The stylesheet contains `@page{size:<size> <orientation>;margin:<n>mm}` and,
 under `@media print`, rules for local and shared editor roots

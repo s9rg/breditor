@@ -281,6 +281,10 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
         assert_ne!(lookalike.elements.get(&name), Some(&element));
         lookalike.elements.insert(name, element);
     }
+    // Slice 10: the root moves to revision 2 (running page content properties).
+    let root = QualifiedName::try_new("breditor/document")?;
+    assert_eq!(v5.definition().elements.get(&root).ok_or("root")?.revision.get(), 1);
+    assert_eq!(v6.definition().elements.get(&root).ok_or("root")?.revision.get(), 2);
     // Slice 16: a new comment element in every rule flow group; slice 4: tables and cells at revision 2.
     for kind in V6_REVISED_FLOW_ELEMENTS {
         let name = QualifiedName::try_new(kind)?;

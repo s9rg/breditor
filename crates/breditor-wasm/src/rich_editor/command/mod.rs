@@ -68,6 +68,7 @@ mod notes;
 mod outdent_list_items;
 mod outdent_task_items;
 mod page_break;
+mod page_running;
 mod paste_flow_at_text;
 mod paste_flow_clipboard;
 mod paste_general_flow_clipboard;
@@ -213,6 +214,7 @@ enum CommandTag {
     SetTableCellPresentation,
     SetTablePresentation,
     SetImageLayout,
+    SetPageRunningContent,
     SetTableRole,
     SetImageLink,
     WrapDetails,

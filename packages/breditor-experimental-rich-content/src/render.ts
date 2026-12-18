@@ -1,4 +1,5 @@
 // Render only the admitted Rust AST and its derived non-destructive table geometry.
+import {applyPageRunning} from "./page_running.js";
 import {applyImageReference,checkedImageReferencePolicy,imageReferenceOf,type RichImageReferencePolicy} from "./image_reference.js";
 import {richEditableRangeFormat,richEditableRangeIdProperty} from "./editable_range.js";
 import type {FormatLiteral,RichCell,RichView} from "./core.js";
@@ -189,6 +190,8 @@ function refreshTableScroll(viewport:HTMLElement,controls:HTMLElement):void {
 }
 export function render(surface:HTMLElement,value:RichPresentationModel,options:RenderOptions,whiteboard?:(node:ElementNode)=>HTMLElement,headingCrossReferences=false):void {
  requireRenderOptions(value,options);
+ // Rich V6 running content is not flow: the surface carries it for print and the paged view.
+ applyPageRunning(surface,value.root);
  const document=surface.ownerDocument;
  const tableScroll=new Map<string,{offset:number;focus:string|undefined}>();
  const tableViewports:{viewport:HTMLElement;table:HTMLTableElement;controls:HTMLElement}[]=[];

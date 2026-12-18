@@ -76,6 +76,11 @@
 //! a layout table has no header cells) and `breditor/table-cell` admits a table in its flow,
 //! two tables deep (both within type revision 2, which V6 introduced in slice 4).
 //!
+//! Slice 10 (running header, footer and page fields): `breditor/document` moves to persisted
+//! type revision 2 and admits the optional root properties `page-header`, `page-footer`,
+//! `page-first-different` (`true`) and, only with that flag, `page-first-header` and
+//! `page-first-footer`; the running-text law is checked by validation.
+//!
 //! Slice 14 (mention kinds and prefixes): the `breditor/mention` format admits an open kind
 //! token and a required stored prefix (persisted type revision 2 of the format).
 use super::{
@@ -106,6 +111,20 @@ const TABLE_PRESENTATION_REVISION: u32 = 2;
 /// Persisted type revision of `breditor/image` in V6 from slice 6: it gains the closed
 /// `image-layout` property (V4 introduced revision 2 with image links).
 const IMAGE_LAYOUT_REVISION: u32 = 3;
+
+/// Persisted type revision of `breditor/document` in V6 from slice 10: the root gains the
+/// running page content properties.
+const PAGE_RUNNING_REVISION: u32 = 2;
+
+/// Slice 10: the root's persisted revision records the running page content properties.
+fn page_running(spec: &mut SchemaSpec) {
+    for element in &mut spec.elements {
+        if element.kind.as_str() == "breditor/document" {
+            element.revision = PersistedTypeRevision::try_new(PAGE_RUNNING_REVISION)
+                .unwrap_or_else(|_| unreachable!("trusted nonzero document revision"));
+        }
+    }
+}
 
 pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
     let mut spec = super::rich_content_profile_v5::specification(spec);
@@ -139,6 +158,8 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
                 .unwrap_or_else(|_| unreachable!("trusted nonzero image revision"));
         }
     }
+    // Slice 10: the root gains running page content.
+    page_running(&mut spec);
     // Slice 5: a table cell admits a table (nesting depth is a validation law).
     let table = ChildKind::Element(super::rich_content_profile::name("table"));
     for element in &mut spec.elements {

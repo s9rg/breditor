@@ -6710,6 +6710,9 @@ type RichCommand = {
     kind: "setImageLayout";
     data: import("<package>").RichImageLayoutIntent;
 } | {
+    kind: "setPageRunningContent";
+    data: import("<package>").RichPageRunningIntent;
+} | {
     kind: "setTableRole";
     data: import("<package>").RichTableRoleIntent;
 }
@@ -7036,6 +7039,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsTablePresentation?(): boolean;
     supportsImageLayout?(): boolean;
     supportsImageReferences?(): boolean;
+    supportsPageRunning?(): boolean;
     supportsLayoutTables?(): boolean;
     tableRoleState?(): import("<package>").RichTableRole | null;
     tablePresentationState?(): import("<package>").RichTablePresentationState;
@@ -26529,6 +26533,8 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     supportsInlineBookmarks(): boolean;
     supportsTablePresentation(): boolean;
     supportsImageLayout(): boolean;
+    supportsPageRunning(): boolean;
+    pageRunningContent(): RichPageRunningContent;
     supportsImageReferences(): boolean;
     supportsLayoutTables(): boolean;
     supportsEditableRanges(): boolean;
@@ -27165,6 +27171,24 @@ type RichNamedPresetFont = "system" | "sans" | "serif" | "mono";
 type RichNamedPresetMark = "bold" | "italic" | "underline" | "strike" | "code" | "subscript" | "superscript";
 ```
 
+### RichPageRunningContent
+
+```ts
+interface RichPageRunningContent {
+    readonly header?: string;
+    readonly footer?: string;
+    readonly firstPageDifferent?: boolean;
+    readonly firstHeader?: string;
+    readonly firstFooter?: string;
+}
+```
+
+### RichPageRunningIntent
+
+```ts
+type RichPageRunningIntent = RichPageRunningContent;
+```
+
 ### RichPasteUiStrings
 
 ```ts
@@ -27221,6 +27245,7 @@ interface RichPrintOptions {
     readonly margin?: RichPrintMargin;
     readonly runningHeader?: string;
     readonly pageNumbers?: boolean;
+    readonly pageContent?: RichPageRunningContent;
 }
 ```
 
