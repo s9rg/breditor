@@ -15,6 +15,11 @@ import {pathToFileURL} from "node:url";
 export const rustWorkspaces=[
   {id:"root",prefixes:["crates/breditor-core/","crates/breditor-wasm/","Cargo.toml","Cargo.lock","rust-toolchain.toml"],manifest:"Cargo.toml",fmtAll:true,
     clippy:["--workspace","--all-targets","--all-features"],test:["--workspace"]},
+  // Most core and Wasm test files are gated on opt-in features (`#![cfg(feature = ...)]`) and
+  // compile to zero tests above. The root job already lints with --all-features, so this one
+  // only tests. scripts/rust-test-coverage.test.mjs fails if any test file runs nowhere.
+  {id:"root-features",prefixes:["crates/breditor-core/","crates/breditor-wasm/","Cargo.toml","Cargo.lock","rust-toolchain.toml"],manifest:"Cargo.toml",testOnly:true,
+    test:["--workspace","--all-features"]},
   {id:"collaboration",prefixes:["crates/breditor-collaboration/"],manifest:"crates/breditor-collaboration/Cargo.toml",
     clippy:["--all-targets"],test:["--release"]},
   {id:"research-collaboration",prefixes:["experiments/collaboration/","crates/breditor-collaboration/tests/"],manifest:"experiments/collaboration/Cargo.toml",
@@ -32,7 +37,7 @@ export function touchedWorkspaces(files){
 
 export function commandsFor(workspace,{skipTests=false}={}){
   const manifest=["--manifest-path",workspace.manifest];
-  const commands=[
+  const commands=workspace.testOnly?[]:[
     ["cargo",["fmt",...manifest,...(workspace.fmtAll?["--all"]:[]),"--","--check"]],
     ["cargo",["clippy",...manifest,"--locked",...workspace.clippy,"--","-D","warnings"]],
   ];

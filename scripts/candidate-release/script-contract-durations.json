@@ -613,6 +613,7 @@
   "room-recovery-catalog-storage.test.mjs": 1,
   "room-recovery-catalog-v2-storage.test.mjs": 1,
   "runtime-notice-consumer.test.mjs": 1,
+  "rust-test-coverage.test.mjs": 1,
   "saved-packet-native-replay.test.mjs": 21,
   "sealed-joint-process-recovery-complete-native.test.mjs": 5854,
   "sealed-joint-reassociation-choice.test.mjs": 7,
