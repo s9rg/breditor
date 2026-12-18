@@ -1,4 +1,5 @@
 import { BASE_TOOLBAR_STATE_IDS } from "./toolbar_manifest.js";
+import { isNegativeZero } from "./normalize_wasm_boundary_number.js";
 
 /** Exact maximum declarations possible in the closed physical-code/Shift domain. */
 export const MAX_KEYBOARD_SHORTCUT_DECLARATIONS = 43;
@@ -241,7 +242,7 @@ function exactArrayLength(
     typeof length !== "number" ||
     !Number.isSafeInteger(length) ||
     length < 0 ||
-    Object.is(length, -0)
+    isNegativeZero(length)
   ) {
     throw new TypeError(`${description} length is invalid`);
   }

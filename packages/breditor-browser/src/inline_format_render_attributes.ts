@@ -18,6 +18,7 @@ import {
   MIN_LANGUAGE_TAG_V1_BYTES,
   languageTagDirectionV1,
 } from "./language_tag.js";
+import { isNegativeZero } from "./normalize_wasm_boundary_number.js";
 
 const TEXT_LANGUAGE = import.meta.breditorTextLanguage !== false;
 
@@ -978,7 +979,7 @@ function isPropertyScalar(
     typeof value === "boolean" ||
     (typeof value === "number" &&
       Number.isSafeInteger(value) &&
-      !Object.is(value, -0));
+      !isNegativeZero(value));
 }
 
 function isQualifiedName(value: unknown): value is string {

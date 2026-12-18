@@ -5,6 +5,98 @@ clipboard/caret or Link Undo faults have been explained. The separate
 [boundary investigation](WEBKIT_ACTION_STATE_REGRESSION.md) retains those
 observations and the descriptor transport mitigations.
 
+## December 18: engine fault narrowed, startup retry added
+
+Record: [2026-12-18 WebKit idle Object.is fault](archive/qualification/2026-12-18-webkit-idle-object-is-fault.json).
+
+### What the historical faults are
+
+- **Initial-projection rejection.** Startup returned
+  `engine_bootstrap.invalid_initial_projection` or
+  `engine_bootstrap.invalid_profile_descriptor` before the editor was live.
+  This happened in the selection stress fixture (November 23) and in two
+  release-verifier fixtures (the Link and color fixtures).
+- **Original editing faults.** A live editor faulted when a JavaScript
+  validator rejected a value the Rust core had produced:
+  - the warm Link fixture's first Undo (`toolbarDispatchFailed`, September 28);
+  - clipboard continued typing (`queueUncertain` with "Wasm projection update is
+    invalid", October 2);
+  - selection-endpoint rejection during formatted clipboard Link Undo/Redo;
+  - list projection updates (`projection.invalid_update` and
+    `projection.invalid_shape`, October 5 and 12).
+
+All of these follow one pattern. The JavaScript boundary validators read
+numbers that the Rust core produced deterministically, and the validator
+reached a wrong verdict.
+
+### Cause: a JavaScriptCore defect, also present in Safari's engine
+
+The reduced case has no browser, DOM, Wasm or imports. It is the
+self-contained file `tests/browser/diagnostics/jsc_idle_object_is_repro.js`. It
+compares a `DataView` double 2048 with the int32 literal 2048 using `Object.is`.
+It also yields to a 4 ms timer every ten iterations.
+
+- **Both engines fail.** It fails in Playwright's WebKit 2336 `jsc` shell. It
+  also fails in the system JavaScriptCore of macOS 26.6.2, which is Safari
+  26.6.2's engine. In both, `JSC::objectConstructorIs` uses the same
+  `scvtf`/`fcsel` decode sequence. The earlier native captures showed this
+  select taking the wrong operand.
+- **Node.js 22 (V8) does not fail.** It passed all 200 cases of the same
+  bundle.
+- **The trigger is the first check after a real timer sleep.** 40 of 42
+  failures were the first check after a yield. The loop must also be compiled:
+  Baseline JIT alone is enough. With JIT disabled, all 40 cases passed. With
+  microtask-only yields, all 60 passed. With 0 ms timers, all 30 passed.
+- **The same instructions pass in plain C.** We ran the exact decode sequence
+  in C after a 4 ms `nanosleep`, with and without `MAP_JIT` write toggles.
+  We also kept callee-saved FP registers live across the sleep. All 240,000
+  checks passed. The engine's execution context is required, and the
+  instruction that first goes wrong is still not identified.
+- **The failure rate depends on host load.** At load average about 15, 6–15%
+  of 10,000-iteration cases failed. At load 30–50, about 1% failed.
+
+Breditor's code is not the cause. The remaining fix belongs upstream. The
+self-contained file is ready for a WebKit bug report, which the owner has not
+yet filed.
+
+### Mitigation
+
+1. **Startup retry.** `@breditor/browser` bootstrap and profile preflight now
+   retry once on those two rejection codes. The retry is a complete,
+   independent attempt, because the rejected attempt has already released every
+   generated handle. A correct engine rejects the same input strings again. In
+   that case, the original rejection is returned unchanged. Core errors and
+   other boundary codes are never retried. A recovered open reports the first
+   rejection in `startupRecovery` (`kind: "engineBoundaryRetry"`), on the
+   successful `BreditorBrowserEditor.open()` result. Record it as engine-fault
+   evidence. A double failure needs two independent faults in a row.
+2. **Negative-zero checks.** Boundary validators no longer call
+   `Object.is(value, -0)`. That call reaches the same native SameValue path
+   with an int32 operand. A misread there could turn a valid `0` into a
+   rejection. The new private `isNegativeZero` helper uses strict equality and
+   the IEEE sign byte instead.
+3. **Editing faults are contained, not repaired.** A live editor whose update
+   validator misreads a value still faults. The user keeps the backup download
+   described below. Re-projection after a rejected update is the matching
+   mitigation. It needs a full engine projection read and a full re-render
+   inside the command adapter, and it is not implemented.
+
+### Supported environment (proposed, owner approval pending)
+
+> Breditor supports WebKit through Safari, and runs WebKit qualification in
+> Playwright's WebKit build. Both ship a JavaScriptCore defect. After a page
+> has been idle on a timer, the first `Object.is` of an int32 against a double
+> can return the wrong result. Breditor guards its startup boundary against
+> this with one independent retry, and reports a recovered start. A fault while
+> editing is contained, not repaired. The editor stops accepting edits and
+> offers a session backup. A WebKit-only failure counts as this engine fault,
+> not a product defect, only when all of these hold:
+> - a boundary validator rejected a value the Rust core produced;
+> - the failure does not reproduce on retry;
+> - it does not reproduce in Chromium or Firefox.
+>
+> Any other failure stays a product defect.
+
 ## Overlapping default Wasm startup
 
 A slow default `@breditor/wasm` initializer could publish a second WebAssembly

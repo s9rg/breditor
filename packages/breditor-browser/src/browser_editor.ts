@@ -386,7 +386,21 @@ export interface BreditorBrowserEditorOpenError {
 
 /** All-or-nothing asynchronous startup outcome. */
 export type BreditorBrowserEditorOpenResult =
-  | Readonly<{ ok: true; editor: BreditorBrowserEditor }>
+  | Readonly<{
+      ok: true;
+      editor: BreditorBrowserEditor;
+      /**
+       * Present only when startup validation rejected an engine boundary value
+       * once and a complete, independent second attempt validated. The editor
+       * is fully valid; record this as evidence of a browser-engine fault.
+       */
+      startupRecovery?: Readonly<{
+        kind: "engineBoundaryRetry";
+        rejected:
+          | "engine_bootstrap.invalid_profile_descriptor"
+          | "engine_bootstrap.invalid_initial_projection";
+      }>;
+    }>
   | Readonly<{ ok: false; error: BreditorBrowserEditorOpenError }>;
 
 /** Explicit persistence operation when storage was not configured. */
@@ -731,6 +745,8 @@ export class BreditorBrowserEditor {
     let preflightProfileDescriptor:
       BrowserCompiledProfileDescriptor | undefined;
     let keyboardShortcuts: BrowserCompiledKeyboardShortcuts | undefined;
+    let startupRecovery:
+      Extract<BreditorBrowserEditorOpenResult, { ok: true }>["startupRecovery"];
     let transferred = false;
 
     try {
@@ -753,6 +769,7 @@ export class BreditorBrowserEditor {
             );
           }
           preflightProfileDescriptor = preflight.profileDescriptor;
+          startupRecovery = preflight.startupRecovery;
         }
         const binding = persistenceBinding(
           normalized.persistence.scope,
@@ -821,6 +838,7 @@ export class BreditorBrowserEditor {
         );
       }
       engine = bootstrap.engine;
+      startupRecovery ??= bootstrap.startupRecovery;
       profileGeneration = bootstrap.profileGeneration;
       observation = bootstrap.observation;
       if (
@@ -1091,7 +1109,9 @@ export class BreditorBrowserEditor {
       }
 
       transferred = true;
-      return Object.freeze({ ok: true, editor });
+      return Object.freeze(startupRecovery === undefined
+        ? { ok: true as const, editor }
+        : { ok: true as const, editor, startupRecovery });
     } catch {
       return openFailure("browser_editor.setup_failed");
     } finally {

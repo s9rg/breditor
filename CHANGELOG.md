@@ -19,6 +19,21 @@ its durable formats and Wasm transport.
   caption's number. Other `SEQ` shapes keep their text with `field`. A note's
   body text still keeps its cached text with `removed-content`, because Word
   and ODF have no field that reproduces a note's body.
+- `@breditor/browser` startup retries once when engine bootstrap or profile
+  preflight rejects with `engine_bootstrap.invalid_profile_descriptor` or
+  `engine_bootstrap.invalid_initial_projection`. Both rejections come from
+  JavaScript validators reading values the Rust core produced
+  deterministically. A JavaScriptCore fault can make those validators misread
+  a value (docs/WEBKIT_FAULT_RECOVERY.md). The retry is a complete, independent
+  attempt from the same input strings. When the retry also fails, the original
+  rejection is returned. A recovered open reports the first rejection in a new
+  optional `startupRecovery` field on the successful
+  `BreditorBrowserEditor.open()` result, and on the bootstrap and preflight
+  results of the advanced route. This is an additive API change (minor).
+  Boundary validators no longer use `Object.is(value, -0)`. In JavaScriptCore
+  that call takes the same native path as the reproduced fault. A misread
+  there could make a valid `0` look like negative zero. This has not been
+  observed; the change is preventive.
 
 - `SHARED_WHITEBOARD_PRESENCE_OBJECTS` is now exported at runtime from
   `@breditor/collaboration` and `@breditor/editor/collaboration`. Its type was
