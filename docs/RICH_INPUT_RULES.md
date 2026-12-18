@@ -696,3 +696,11 @@ both writers from IndexedDB with the option omitted, Redo restores the
 conversion. Opening the untouched archived cut in a fresh database restores
 the old history and leaves the same keyboard input literal.
 [Installed browser case](../experiments/editor-browser/historical-input-rules.spec.mjs).
+
+The same browser file also opens explicit and `typing-v1` rule journals that
+the original hosted `f715175` SDK wrote. That SDK is the pinned combined shared
+input-rule reader. Each journal opens byte-for-byte and redoes and undoes the
+producer's conversion from the keyboard, and the current editor applies a new
+rule. Both writers resume from IndexedDB, and the cut rolls back into a new
+database with literal input. See
+[the pinned reader qualification](COMPATIBILITY.md#pinned-f715175-shared-input-rule-reader).
