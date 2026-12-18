@@ -77,15 +77,23 @@ fn text_backing(document: &RichDocument) -> TestResult<TextBacking> {
 fn report_text_backings(label: &str, owner: &RichLocalSession) -> TestResult {
     let current = text_backing(owner.state().document())?;
     let mut backings = HashSet::from([current]);
+    // Entries retain compact changes; count every text buffer they keep alive.
+    let mut census = super::retained_history_bytes::TextCensus::default();
     for entry in &owner.entries {
-        backings.insert(text_backing(entry.before.document())?);
-        backings.insert(text_backing(entry.after.document())?);
+        let (nodes, texts) = entry.delta.retained();
+        for node in nodes {
+            census.node(node);
+        }
+        for text in texts {
+            census.text(text);
+        }
     }
+    backings.extend(census.buffers());
 
     let payload_bytes: usize = backings.iter().map(|&(_, bytes)| bytes).sum();
     println!(
-        "{label}: retained_steps={} unique_boundary_text_buffers={} \
-         boundary_text_payload_bytes={payload_bytes} history_only_text_payload_bytes={}",
+        "{label}: retained_steps={} unique_retained_text_buffers={} \
+         retained_text_payload_bytes={payload_bytes} history_only_text_payload_bytes={}",
         owner.history_step_count(),
         backings.len(),
         payload_bytes - current.1,

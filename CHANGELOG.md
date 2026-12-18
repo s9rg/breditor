@@ -51,6 +51,15 @@ its durable formats and Wasm transport.
   archive: the pinned SDK reopens current rich language 3 and 4 rule journals,
   a mixed-version room converges, and the pinned SDK refuses rich language 5
   and 6 journals. No API or format changes.
+- Local rich history no longer keeps a copy of the edited paragraph per
+  entry. Each entry now keeps only the changed part of the edited block (for
+  typing, just the typed or deleted bytes), and Undo and Redo rebuild each
+  boundary exactly from the live document. In a native measurement of 400
+  keystrokes into a 1,040,384-byte paragraph with the default 100-step
+  history, history-only retained text fell from 104,063,450 bytes to 100
+  bytes. Undo and Redo results, history capacity and grouping, and every
+  checkpoint format are unchanged; checkpoint export and reopen now replay one
+  boundary document at a time.
 
 - `SHARED_WHITEBOARD_PRESENCE_OBJECTS` is now exported at runtime from
   `@breditor/collaboration` and `@breditor/editor/collaboration`. Its type was

@@ -13,7 +13,7 @@
 
 use super::{
     RichLocalOutcome, RichLocalSession, RichLocalSessionError, RichLocalSnapshot, RichLocalState,
-    history_recipe::HistoryRecipe, local_rewrite::LocalRewrite,
+    local_rewrite::LocalRewrite,
 };
 
 /// The most steps one command group may contain (the suggestion command-batch ceiling).
@@ -97,10 +97,6 @@ impl RichLocalSession {
             pending_formats,
             revision: self.state.revision.successor().map_err(RichLocalSessionError::from)?,
         };
-        Ok(self.commit_content(
-            candidate,
-            HistoryRecipe::Recovered(forward),
-            HistoryRecipe::Recovered(inverse),
-        )?)
+        Ok(self.commit_content(candidate)?)
     }
 }

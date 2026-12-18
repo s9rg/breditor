@@ -1,7 +1,7 @@
 //! Preflight local replacement, real UI mapping and bidirectional replay before one commit.
 use super::{
     RichLocalOutcome, RichLocalSession, RichLocalSessionError, RichLocalState,
-    history_recipe::HistoryRecipe, local_rewrite::LocalRewrite, typing_state,
+    local_rewrite::LocalRewrite, typing_state,
 };
 use crate::rich_content::RichSearchReplacePlan;
 
@@ -46,10 +46,6 @@ impl RichLocalSession {
             pending_formats,
             revision: self.state.revision.successor()?,
         };
-        self.commit_content(
-            candidate,
-            HistoryRecipe::Recovered(forward),
-            HistoryRecipe::Recovered(inverse),
-        )
+        self.commit_content(candidate)
     }
 }
