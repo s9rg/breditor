@@ -351,9 +351,11 @@ impl Step {
         }
     }
 }
+#[allow(clippy::too_many_arguments)]
 fn restore_step(
     room: &mut crate::Room,
     assets: Option<&HttpRasterStore>,
+    edits: Option<&super::super::edit_isolation::EditIsolation>,
     principal: &str,
     service: &std::sync::Mutex<injection::ServiceWriter>,
     id: &str,
@@ -395,7 +397,17 @@ fn restore_step(
     // A fresh identity namespace, consumed even if this restore fails.
     let prefix = format!("restore-{}", &credentials::issue()?[..32]);
     let mut writer = service.lock().map_err(|_| Error::NeedsRecovery)?;
-    Ok(match writer.restore(room, principal, assets, base, &packet, &prefix) {
+    let mut restore =
+        |room: &mut crate::Room| writer.restore(room, principal, assets, base, &packet, &prefix);
+    let restored = match edits {
+        // The confined mirror rehearses the same plan and application first.
+        Some(edits) => match edits.restore(room, &packet, &prefix, restore) {
+            Ok(restored) => restored,
+            Err(error) => return Ok(Step::Failed(error)),
+        },
+        None => restore(room),
+    };
+    Ok(match restored {
         Ok(injection::Outcome::Durable(receipt)) => {
             Step::Restored(receipt, room.document_revision()?)
         }
@@ -578,6 +590,7 @@ async fn run_restore(
     let audit = server.clone();
     let terminal = record.clone();
     let assets = HttpRasterStore::of(&entry.host);
+    let edits = entry.host.edits.clone();
     // How far the closure got. Only a transaction error after `started` was durably written can
     // follow a mutation (and so is `uncertain`); one after the terminal record must not append a
     // second.
@@ -597,9 +610,17 @@ async fn run_restore(
                 reached.fetch_or(STARTED, SeqCst);
                 Ok(())
             };
-            let step =
-                restore_step(room, assets.as_ref(), &principal, &service, &id, &base, &started)
-                    .unwrap_or_else(Step::Failed);
+            let step = restore_step(
+                room,
+                assets.as_ref(),
+                edits.as_deref(),
+                &principal,
+                &service,
+                &id,
+                &base,
+                &started,
+            )
+            .unwrap_or_else(Step::Failed);
             if reached.load(SeqCst) & STARTED != 0 {
                 audit.inner.quotas.refresh_log(&record.room);
             }

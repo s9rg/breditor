@@ -52,6 +52,18 @@ its durable formats and Wasm transport.
   a mixed-version room converges, and the pinned SDK refuses rich language 5
   and 6 journals. No API or format changes.
 
+- Reference relay `serve-documents` can opt into `"isolation": {"decode": true,
+  "edits": true}`. Each room then keeps one persistent confined `room-mirror-v1`
+  worker, holding only its replica. The worker rehearses the room's journal
+  replay at load, each WebSocket `submit` group and each version restore
+  before the relay decodes them in-process. Answers and durable records are
+  unchanged. A worker crash, heap-cap abort or deadline refuses the request
+  (`invalid_request`, a `failed` restore, or a refused room load) and leaves
+  the room untouched. An unavailable worker refuses with `storage_unavailable`.
+  The administrator workers report gains `isolation.edits` and an `edits`
+  counter object when the option is on. All relay decode workers now also
+  cap their Rust heap at 768 MiB on every Unix. On macOS, which does not
+  enforce `RLIMIT_AS`, this is their memory bound.
 - `SHARED_WHITEBOARD_PRESENCE_OBJECTS` is now exported at runtime from
   `@breditor/collaboration` and `@breditor/editor/collaboration`. Its type was
   already published, but the value was missing.

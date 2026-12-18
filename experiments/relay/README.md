@@ -213,8 +213,11 @@ or timeouts refuse publication. The server retains the transfer slot until the
 child exits, checks the receipt against its original bytes, and rechecks room
 permission before it writes. The subprocess has a 15-second admission deadline.
 On Unix, it lowers its inherited limits to at most 10 CPU seconds and 64 open
-files, with zero core dump and regular file growth budgets. On Linux it also
-caps its virtual address space at 768 MiB. Tighter inherited limits take
+files, with zero core dump and regular file growth budgets. On every Unix it
+caps its live Rust heap at 768 MiB through the binary's capped global allocator
+(`worker-allocator/`, the crate's only unsafe code); on Linux it also caps its
+virtual address space at 768 MiB. macOS accepts but does not enforce
+`RLIMIT_AS`, so there the heap cap is the memory bound. Tighter inherited limits take
 precedence. If the worker cannot apply the supported limits it refuses the
 upload. On graceful shutdown the isolated CLI stops accepting requests and
 waits for transfers and detached workers before writing `raster-worker-stats`.
@@ -224,6 +227,13 @@ admission checks, including duplicate uploads, and carry no request data. Room
 publication follows a separate permission check. Public deployment still
 requires host-wide quotas, filesystem and network containment, and isolation for
 the other native import paths.
+
+`serve-documents` with `"isolation": {"decode": true, "edits": true}` also
+gives each room one persistent confined `room-mirror-v1` worker. The worker
+holds only the room's replica and rehearses journal replay, WebSocket `submit`
+admission and version restore before the relay runs them in-process. The
+relay's own answers are unchanged. A crashing or hanging mirror refuses the
+request and leaves the room untouched. [Isolated edits](../../docs/DOCUMENT_SERVER_API.md#isolated-edits)
 
 `serve-documents --isolated-raster` uses the same worker contract in its loaded
 and newly created rooms. One monitor reports the document server's aggregate

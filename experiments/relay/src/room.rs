@@ -36,6 +36,8 @@ pub use log_generations::{
 };
 mod materialized_checkpoint;
 #[cfg(feature = "server")]
+mod mirror;
+#[cfg(feature = "server")]
 pub(crate) use log_generations::{
     ContinuedServingCustody, GenerationOperationCustody, HostOrigin, RelaySegmentServingCustody,
 };
@@ -76,6 +78,8 @@ pub use log_generations::{
 pub(crate) use log_generations::{SegmentHandoverTestFiles, segment_handover_test_source};
 pub(crate) use materialized_checkpoint::SegmentCheckpointEncoding;
 pub use materialized_checkpoint::{RelayCheckpoint, RelayCheckpointIdentity};
+#[cfg(feature = "server")]
+pub(crate) use mirror::{MirrorReplica, MirrorSeed};
 #[cfg(feature = "server")]
 pub(crate) mod metadata_receipts;
 mod native_history;
@@ -532,12 +536,10 @@ impl Room {
         Ok((self, recovery))
     }
 
-    // One exhaustive struct literal of every room field; splitting it would hide a missed field.
-    #[allow(clippy::too_many_lines)]
-    fn replay_seed(log: Log, seed: Record) -> Result<Self> {
-        let (configuration, room, owner, journal, profile_seed, atomic_transport_v2) = match seed
-            .event
-        {
+    /// The parts of a durable seed record: configuration, document, owner, seed journal, exact
+    /// profile compiler and writer transport.
+    fn seed_parts(event: Event) -> Result<(String, String, String, String, ProfileSeed, bool)> {
+        Ok(match event {
             Event::Seed { configuration, room, owner, journal } => {
                 (configuration, room, owner, journal, ProfileSeed::Original, false)
             }
@@ -587,7 +589,14 @@ impl Room {
                 (configuration, room, owner, journal, profile.seed(), true)
             }
             _ => return Err(Error::Contract("first relay record must seed room")),
-        };
+        })
+    }
+
+    // One exhaustive struct literal of every room field; splitting it would hide a missed field.
+    #[allow(clippy::too_many_lines)]
+    fn replay_seed(log: Log, seed: Record) -> Result<Self> {
+        let (configuration, room, owner, journal, profile_seed, atomic_transport_v2) =
+            Self::seed_parts(seed.event)?;
         access::principal(&owner)?;
         let asset_binding = Self::bind_assets(&configuration, &room, &owner, &journal)?;
         let profile = profile_seed.profile(&configuration)?;

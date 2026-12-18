@@ -1,0 +1,396 @@
+//! Opt-in isolation for a served room's stateful native decodes (`isolation.edits`).
+//!
+//! Each room keeps one persistent `room-mirror-v1` worker: the trusted relay executable in a
+//! confined mode (the same process limits and Linux system-call filter as the one-shot decode
+//! workers, without their lifetime CPU budget). The worker holds a replica-only mirror of the room
+//! and rehearses each untrusted native decode before the relay runs it in-process:
+//!
+//! * journal replay: the seed and every durable writer group, before the relay replays the log;
+//! * WebSocket edit admission: each `submit` group from a writer with a valid lease;
+//! * version restore: the stored version's restore plan and application.
+//!
+//! The relay's own code still decides every outcome, so responses and durable records are exactly
+//! those of an unisolated relay. The mirror only has to survive: a worker that crashes, exceeds its
+//! heap cap or misses the per-request deadline is killed and reaped, and the request is refused
+//! before the relay decodes it (`invalid_request` for an edit, a failed restore, a refused room
+//! open). The next request starts a fresh worker. A worker that cannot start or cannot restore the
+//! room's own state refuses with `storage_unavailable`.
+//!
+//! The mirror stays in step by comparing causal versions: after each rehearsed operation the relay
+//! keeps the mirror only if the version it reports equals the room's. Any other change to the
+//! room (an injection, a refused group the mirror adopted) makes the next rehearsal reseed the
+//! mirror from the room's exact replica checkpoint.
+//!
+//! Protocol: each request and reply is a 4-byte big-endian length and one JSON value. A reply is
+//! `{"version":V}`, `V` being the mirror's causal version or `null` before a successful seed.
+use super::super::{
+    Error, Result, Room,
+    log::{Event, Record},
+    room::{MirrorReplica, MirrorSeed},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
+    process::{Child, ChildStdin, ChildStdout, Command, Stdio},
+    sync::{Arc, Mutex, PoisonError, mpsc},
+    time::Duration,
+};
+
+/// The largest request: a seed carries the room's complete replica checkpoint.
+const MAX_REQUEST_BYTES: u32 = 256 * 1024 * 1024;
+/// Replies carry one causal version.
+const MAX_REPLY_BYTES: u32 = 1024 * 1024;
+
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+enum Outgoing<'a> {
+    Seed { seed: &'a MirrorSeed },
+    SeedRecord { event: &'a Event },
+    Admit { writer: &'a str, frame: &'a str },
+    RestoreVersion { packet: &'a str, prefix: &'a str },
+    Version,
+}
+
+#[derive(Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+enum Incoming {
+    Seed { seed: MirrorSeed },
+    SeedRecord { event: Event },
+    Admit { writer: String, frame: String },
+    RestoreVersion { packet: String, prefix: String },
+    Version,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Reply {
+    version: Option<String>,
+}
+
+fn read_frame(input: &mut impl Read, max: u32) -> io::Result<Option<Vec<u8>>> {
+    let mut header = [0; 4];
+    match input.read_exact(&mut header) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
+        Err(error) => return Err(error),
+    }
+    let size = u32::from_be_bytes(header);
+    if size > max {
+        return Err(io::Error::other("mirror frame exceeds its budget"));
+    }
+    let mut body = vec![0; size as usize];
+    input.read_exact(&mut body)?;
+    Ok(Some(body))
+}
+
+fn write_frame(output: &mut impl Write, body: &[u8], max: u32) -> io::Result<()> {
+    let size = u32::try_from(body.len())
+        .ok()
+        .filter(|size| *size <= max)
+        .ok_or_else(|| io::Error::other("mirror frame exceeds its budget"))?;
+    output.write_all(&size.to_be_bytes())?;
+    output.write_all(body)?;
+    output.flush()
+}
+
+/// Worker entry point (`room-mirror-v1`): serve framed requests from stdin until it closes. No
+/// file is opened or written. A refused decode leaves the mirror as it was and still replies.
+/// # Errors
+/// A malformed or over-budget frame, or a broken channel.
+pub fn run_room_mirror_worker() -> Result<()> {
+    let mut input = io::stdin().lock();
+    let mut output = io::stdout().lock();
+    let mut mirror: Option<MirrorReplica> = None;
+    while let Some(body) = read_frame(&mut input, MAX_REQUEST_BYTES)? {
+        let request: Incoming = serde_json::from_slice(&body)?;
+        drop(body);
+        match request {
+            Incoming::Seed { seed } => mirror = MirrorReplica::seed(seed).ok(),
+            Incoming::SeedRecord { event } => mirror = MirrorReplica::seed_record(event).ok(),
+            Incoming::Admit { writer, frame } => {
+                if let Some(mirror) = &mut mirror {
+                    let _ = mirror.admit(&writer, &frame);
+                }
+            }
+            Incoming::RestoreVersion { packet, prefix } => {
+                if let Some(mirror) = &mut mirror {
+                    let _ = mirror.restore_version(&packet, &prefix);
+                }
+            }
+            Incoming::Version => {}
+        }
+        let reply =
+            serde_json::to_vec(&Reply { version: mirror.as_ref().map(MirrorReplica::version) })?;
+        write_frame(&mut output, &reply, MAX_REPLY_BYTES)?;
+    }
+    Ok(())
+}
+
+/// Aggregate outcomes of one room's mirror. No request data is retained.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditWorkerStats {
+    /// Decodes the mirror survived; the relay then ran them itself.
+    pub rehearsed: u64,
+    /// Mirror seeds from the room's current state (first use and after the room moved on).
+    pub seeded: u64,
+    /// Workers killed at the per-request deadline.
+    pub timed_out: u64,
+    /// Workers that failed to start, crashed or replied unreadably.
+    pub failed: u64,
+}
+
+impl EditWorkerStats {
+    pub(super) fn add(&mut self, other: Self) {
+        self.rehearsed = self.rehearsed.saturating_add(other.rehearsed);
+        self.seeded = self.seeded.saturating_add(other.seeded);
+        self.timed_out = self.timed_out.saturating_add(other.timed_out);
+        self.failed = self.failed.saturating_add(other.failed);
+    }
+}
+
+enum Failure {
+    TimedOut,
+    Failed,
+}
+
+struct Mirror {
+    child: Arc<Mutex<Child>>,
+    stdin: ChildStdin,
+    stdout: ChildStdout,
+    /// The room causal version this mirror is known to hold.
+    synced: Option<String>,
+}
+
+impl Mirror {
+    fn spawn(executable: &Path) -> io::Result<Self> {
+        let mut child = crate::fork_barrier::spawn(
+            Command::new(executable)
+                .arg("room-mirror-v1")
+                .env_clear()
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null()),
+        )?;
+        let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(io::Error::other("mirror pipes"));
+        };
+        Ok(Self { child: Arc::new(Mutex::new(child)), stdin, stdout, synced: None })
+    }
+
+    fn send(&mut self, body: &[u8]) -> io::Result<Vec<u8>> {
+        write_frame(&mut self.stdin, body, MAX_REQUEST_BYTES)?;
+        read_frame(&mut self.stdout, MAX_REPLY_BYTES)?
+            .ok_or_else(|| io::Error::other("mirror closed its reply channel"))
+    }
+
+    /// One request under `deadline`. A watchdog kills the worker at the deadline, which also
+    /// unblocks a pipe read or write that is waiting on it.
+    fn exchange(
+        &mut self,
+        request: &Outgoing<'_>,
+        deadline: Duration,
+    ) -> std::result::Result<Reply, Failure> {
+        let body = serde_json::to_vec(request).map_err(|_| Failure::Failed)?;
+        let (finished, done) = mpsc::channel::<()>();
+        let child = self.child.clone();
+        let watchdog = std::thread::Builder::new()
+            .name("room-mirror-deadline".into())
+            .spawn(move || {
+                if let Err(mpsc::RecvTimeoutError::Timeout) = done.recv_timeout(deadline) {
+                    let _ = child.lock().unwrap_or_else(PoisonError::into_inner).kill();
+                    return true;
+                }
+                false
+            })
+            .map_err(|_| Failure::Failed)?;
+        let reply = self.send(&body);
+        let _ = finished.send(());
+        if watchdog.join().unwrap_or(true) {
+            return Err(Failure::TimedOut);
+        }
+        serde_json::from_slice(&reply.map_err(|_| Failure::Failed)?).map_err(|_| Failure::Failed)
+    }
+}
+
+impl Drop for Mirror {
+    fn drop(&mut self) {
+        let mut child = self.child.lock().unwrap_or_else(PoisonError::into_inner);
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+/// One room's mirror worker and its counters.
+pub(super) struct EditIsolation {
+    executable: PathBuf,
+    deadline: Duration,
+    mirror: Mutex<Option<Mirror>>,
+    stats: Mutex<EditWorkerStats>,
+}
+
+impl EditIsolation {
+    pub(super) fn new(executable: PathBuf, deadline: Duration) -> Result<Self> {
+        if !executable.is_absolute() {
+            return Err(Error::Contract("absolute mirror worker executable required"));
+        }
+        Ok(Self {
+            executable,
+            deadline,
+            mirror: Mutex::new(None),
+            stats: Mutex::new(EditWorkerStats::default()),
+        })
+    }
+
+    pub(super) fn stats(&self) -> EditWorkerStats {
+        *self.stats.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn count(&self, delta: EditWorkerStats) {
+        self.stats.lock().unwrap_or_else(PoisonError::into_inner).add(delta);
+    }
+
+    fn count_failure(&self, failure: &Failure) {
+        self.count(match failure {
+            Failure::TimedOut => EditWorkerStats { timed_out: 1, ..EditWorkerStats::default() },
+            Failure::Failed => EditWorkerStats { failed: 1, ..EditWorkerStats::default() },
+        });
+    }
+
+    fn spawn(&self) -> Result<Mirror> {
+        Mirror::spawn(&self.executable).map_err(|error| {
+            self.count(EditWorkerStats { failed: 1, ..EditWorkerStats::default() });
+            Error::Io(error)
+        })
+    }
+
+    /// Open a room log, replaying its seed and writer groups in a fresh mirror first. The mirror
+    /// is kept for the room when it ends in step with the relay's own replay.
+    pub(super) fn open(&self, path: &Path) -> Result<Room> {
+        let mut slot = self.mirror.lock().unwrap_or_else(PoisonError::into_inner);
+        *slot = None;
+        let (room, _) = Room::open_inspected(path, |records| {
+            let mut mirror = self.spawn()?;
+            self.replay(&mut mirror, records)?;
+            *slot = Some(mirror);
+            Ok(())
+        })?;
+        if let Some(mirror) = slot.as_mut() {
+            let current = room.mirror_version();
+            match mirror.exchange(&Outgoing::Version, self.deadline) {
+                Ok(reply) => mirror.synced = reply.version.filter(|version| *version == current),
+                Err(failure) => {
+                    self.count_failure(&failure);
+                    *slot = None;
+                }
+            }
+        }
+        Ok(room)
+    }
+
+    fn replay(&self, mirror: &mut Mirror, records: &[Record]) -> Result<()> {
+        let refused = |failure: Failure| {
+            self.count_failure(&failure);
+            Error::Contract("isolated journal replay refused")
+        };
+        let mut records = records.iter();
+        let Some(seed) = records.next() else {
+            return Ok(());
+        };
+        mirror
+            .exchange(&Outgoing::SeedRecord { event: &seed.event }, self.deadline)
+            .map_err(refused)?;
+        self.count(EditWorkerStats { rehearsed: 1, ..EditWorkerStats::default() });
+        for record in records {
+            if let Event::Commit { writer, frame, .. } = &record.event {
+                mirror
+                    .exchange(&Outgoing::Admit { writer, frame }, self.deadline)
+                    .map_err(refused)?;
+                self.count(EditWorkerStats { rehearsed: 1, ..EditWorkerStats::default() });
+            }
+        }
+        Ok(())
+    }
+
+    /// Rehearse one writer group from an already validated lease, then run `admit`.
+    pub(super) fn admit<T>(
+        &self,
+        room: &mut Room,
+        writer: &str,
+        frame: &str,
+        admit: impl FnOnce(&mut Room) -> T,
+    ) -> Result<T> {
+        self.guarded(room, &Outgoing::Admit { writer, frame }, admit)
+    }
+
+    /// Rehearse one version restore, then run `restore`.
+    pub(super) fn restore<T>(
+        &self,
+        room: &mut Room,
+        packet: &str,
+        prefix: &str,
+        restore: impl FnOnce(&mut Room) -> T,
+    ) -> Result<T> {
+        self.guarded(room, &Outgoing::RestoreVersion { packet, prefix }, restore)
+    }
+
+    fn guarded<T>(
+        &self,
+        room: &mut Room,
+        request: &Outgoing<'_>,
+        operation: impl FnOnce(&mut Room) -> T,
+    ) -> Result<T> {
+        let mut slot = self.mirror.lock().unwrap_or_else(PoisonError::into_inner);
+        let rehearsed = self.in_step(&mut slot, room)?.exchange(request, self.deadline);
+        let reported = match rehearsed {
+            Ok(reply) => reply.version,
+            Err(failure) => {
+                self.count_failure(&failure);
+                *slot = None;
+                return Err(Error::Contract("isolated native decode refused"));
+            }
+        };
+        self.count(EditWorkerStats { rehearsed: 1, ..EditWorkerStats::default() });
+        let result = operation(room);
+        if let Some(mirror) = slot.as_mut() {
+            mirror.synced = reported.filter(|version| *version == room.mirror_version());
+        }
+        Ok(result)
+    }
+
+    /// A live mirror holding exactly `room`'s replica, reseeded from it when needed.
+    fn in_step<'a>(&self, slot: &'a mut Option<Mirror>, room: &Room) -> Result<&'a mut Mirror> {
+        let current = room.mirror_version();
+        if slot.as_ref().is_some_and(|mirror| mirror.synced.as_deref() == Some(current.as_str())) {
+            return slot.as_mut().ok_or(Error::NeedsRecovery);
+        }
+        let mut mirror = match slot.take() {
+            Some(mirror) => mirror,
+            None => self.spawn()?,
+        };
+        let seed = room.mirror_seed()?;
+        match mirror.exchange(&Outgoing::Seed { seed: &seed }, self.deadline) {
+            Ok(Reply { version: Some(version) }) if version == current => {
+                self.count(EditWorkerStats { seeded: 1, ..EditWorkerStats::default() });
+                mirror.synced = Some(version);
+            }
+            Ok(_) => {
+                self.count(EditWorkerStats { failed: 1, ..EditWorkerStats::default() });
+                return Err(Error::NeedsRecovery);
+            }
+            Err(failure) => {
+                self.count_failure(&failure);
+                return Err(Error::NeedsRecovery);
+            }
+        }
+        Ok(slot.insert(mirror))
+    }
+}
