@@ -34,6 +34,15 @@ its durable formats and Wasm transport.
   that call takes the same native path as the reproduced fault. A misread
   there could make a valid `0` look like negative zero. This has not been
   observed; the change is preventive.
+- Compatibility: shared input-rule journals written by the original hosted
+  `f715175` SDK are now a frozen fixture. That SDK is the pinned combined
+  shared input-rule reader. The current runtime reopens the explicit and
+  `typing-v1` rule journals byte-for-byte and replays their history exactly.
+  This is checked natively, in the installed consumer and in the browser. A new
+  probe checks the shared upgrade and rollback routes against a current hosted
+  archive: the pinned SDK reopens current rich language 3 and 4 rule journals,
+  a mixed-version room converges, and the pinned SDK refuses rich language 5
+  and 6 journals. No API or format changes.
 
 - `SHARED_WHITEBOARD_PRESENCE_OBJECTS` is now exported at runtime from
   `@breditor/collaboration` and `@breditor/editor/collaboration`. Its type was
