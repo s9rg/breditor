@@ -56,6 +56,8 @@ struct Raw {
 struct RawIsolation {
     #[serde(default)]
     decode: bool,
+    #[serde(default)]
+    edits: bool,
     deadline_millis: Option<u64>,
 }
 #[derive(Deserialize, Default)]
@@ -204,6 +206,9 @@ pub struct DocumentServerConfiguration {
 #[derive(Clone, Debug)]
 pub(super) struct Isolation {
     pub decode: bool,
+    /// `isolation.edits`: each room's persistent confined mirror rehearses journal replay,
+    /// WebSocket edit admission and version restore. Requires `decode`.
+    pub edits: bool,
     /// Per-worker deadline (`isolation.deadlineMillis`, 100 ms–10 s, default 10 s).
     pub deadline: std::time::Duration,
     /// Absolute worker executable; required when `decode` is on.
@@ -366,8 +371,12 @@ impl DocumentServerConfiguration {
             compile_snapshots(raw.versions.automatic_snapshots, raw.service_principal.is_some())?;
         let limits = compile_limits(&raw.limits)?;
         let tenants = super::quotas::TenantConfig::compile(raw.tenants, limits.max_rooms)?;
+        if raw.isolation.edits && !raw.isolation.decode {
+            return Err(Error::Contract("isolation.edits requires isolation.decode"));
+        }
         let isolation = Isolation {
             decode: raw.isolation.decode,
+            edits: raw.isolation.edits,
             deadline: std::time::Duration::from_millis(bounded(
                 raw.isolation.deadline_millis,
                 10_000,

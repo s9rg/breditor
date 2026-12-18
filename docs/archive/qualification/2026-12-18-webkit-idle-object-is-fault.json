@@ -1,0 +1,61 @@
+{
+ "format": "breditor/webkit-idle-object-is-fault",
+ "formatVersion": 1,
+ "date": "2026-12-18",
+ "source": {"baseCommit": "d7349e411", "note": "Branch claude/webkit-projection. Measured on an Apple M1 Pro (8 performance, 2 efficiency cores) running macOS 26.6.2 (25G83), shared with other agents; load average 15-165 during the runs."},
+ "engines": {
+  "playwrightWebKit": {"revision": 2336, "javaScriptCoreSha256": "7f5f6858e7c990f616850c129757548483f56041f9cc7acff2771581ecfa903d", "shell": "~/Library/Caches/ms-playwright/webkit-2336/JavaScriptCore.framework/Versions/A/Helpers/jsc"},
+  "systemJavaScriptCore": {"note": "macOS 26.6.2 system framework, the engine of Safari 26.6.2", "shell": "/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc"},
+  "v8": "Node.js v22.14.0"
+ },
+ "reproduction": {
+  "file": "tests/browser/diagnostics/jsc_idle_object_is_repro.js",
+  "fileSha256": "34156862f303c801da8fdce08d0b06ecddfcdbd94cc34c5b58c5520206df1733",
+  "measuredSha256": {"uncommentedDraft": "27ce4e7b98425ab29760d6b1751b41bff1152742a5dd55377049298da66f17c7", "committedBeforeHeaderCountEdit": "e075b6f667f4d213d7849f41059e5902af311a5be6f29af41c8a1d66e9ef9371", "note": "The three files differ only in the leading comment."},
+  "case": "One fresh shell process; 10,000 iterations comparing Object.is(DataView double 2048, int32 literal 2048); a 4 ms setTimeout yield every ten iterations; 30 s watchdog.",
+  "failureSignature": "mask 16 (field 4); actual and expected print 2048; Object.is and === rechecks are both true."
+ },
+ "results": [
+  {"engine": "playwrightWebKit", "file": "preserved-shape js-cold-minimal bundle rebuilt at d7349e411 (index-CtaAi3Do.js) via jsc_number_runner.js, 4 ms pacing", "cases": 80, "failed": 10},
+  {"engine": "playwrightWebKit", "options": "default", "cases": 200, "failed": 9, "note": "uncommented draft 6/60 and 1/80 (load 30-50); committed file 2/60"},
+  {"engine": "systemJavaScriptCore", "options": "default", "cases": 140, "failed": 2, "note": "uncommented draft 1/80 interleaved with Playwright's 1/80 at load 30-50; committed file 1/60"},
+  {"engine": "v8", "file": "the same bundle with window/document shims, 4 ms pacing", "cases": 200, "failed": 0},
+  {"engine": "playwrightWebKit", "options": "--useDFGJIT=0 (Baseline JIT only)", "cases": 40, "failed": 3},
+  {"engine": "playwrightWebKit", "options": "--useFTLJIT=0", "cases": 40, "failed": 0},
+  {"engine": "playwrightWebKit", "options": "--useJIT=0", "cases": 40, "failed": 0},
+  {"engine": "playwrightWebKit", "options": "--useConcurrentJIT=0", "cases": 60, "failed": 3},
+  {"engine": "playwrightWebKit", "options": "--usePollingTraps=1", "cases": 60, "failed": 8},
+  {"engine": "playwrightWebKit", "options": "--useConcurrentGC=0", "cases": 60, "failed": 7},
+  {"engine": "playwrightWebKit", "variant": "yield with a resolved promise only (no timer)", "cases": 60, "failed": 0},
+  {"engine": "playwrightWebKit", "variant": "0 ms timer", "cases": 30, "failed": 0},
+  {"engine": "playwrightWebKit", "variant": "Object.is(int32, -0) after each yield, values 0, 1, 2048, 0, 7", "cases": 60, "failed": 0, "note": "Load 30-50, where the main case also fell to about 1%; not evidence that this path is safe."}
+ ],
+ "failureTiming": "40 of 42 failures were at an iteration congruent to 1 modulo 10, the first check after a timer yield. The exceptions were iterations 426 and 1674. No failure occurred before iteration 426.",
+ "nativePath": "JavaScriptCore's 'Specialized thunk for is' returns early only when the encoded bits are equal or an operand is an object. A double and an int32 2048 fall through to the native JSC::objectConstructorIs. In both the Playwright and system frameworks, that function decodes each operand with scvtf, fmov and fcsel before comparing the bits. The earlier native captures in WEBKIT_WASM_NUMBER_REPRO.md show the fcsel taking the wrong operand.",
+ "plainNativeControls": [
+  {"program": "scvtf/fcmp as the first work after nanosleep(4 ms)", "checks": 80000, "failed": 0},
+  {"program": "d8-d15 and FPCR held live across nanosleep(4 ms)", "checks": 80000, "failed": 0},
+  {"program": "objectConstructorIs's exact decode/select sequence after nanosleep(4 ms)", "checks": 80000, "failed": 0},
+  {"program": "the same, after a MAP_JIT write toggle, write and icache invalidate", "checks": 80000, "failed": 0}
+ ],
+ "classification": "JavaScriptCore engine defect, present in the system engine that Safari 26.6.2 uses and in Playwright WebKit 2336. It is not in Breditor code or in Rust/Wasm. It needs compiled JavaScript (Baseline is enough) and a real timer sleep. The same instructions do not fail in plain C, so the first wrong instruction or state transition is still not identified. No upstream report has been filed.",
+ "editorStartup": {
+  "oracle": "tests/browser/selection-restore.spec.ts 'fresh document startup projects the exact seed' (160 fresh engine bootstraps per test; a 0 ms timer yield every ten), production-minified fixture, Playwright WebKit, one worker",
+  "beforeEarlierCheckout": {"tests": 245, "startups": 39200, "failed": 0, "note": "Built against a stale package checkout before the worktree's own node_modules links were fixed; counted only as context."},
+  "before": {"build": "origin/main d7349e411 browser source", "tests": 400, "startups": 64000, "failed": 0, "minutes": 14.4},
+  "after": {"build": "this branch (retry and isNegativeZero)", "tests": 400, "startups": 64000, "failed": 0, "minutes": 14.6},
+  "interpretation": "Startup rejection is too rare at this volume to measure a rate in the editor. The retry needs two independent faults to fail an open; its logic is covered by unit tests with injected rejections."
+ },
+ "mitigation": [
+  "packages/breditor-browser/src/wasm_engine_bootstrap.ts: one complete retry for invalid_profile_descriptor and invalid_initial_projection, startupRecovery report, original rejection returned on a second failure",
+  "packages/breditor-browser/src/browser_editor.ts: startupRecovery on the successful open result",
+  "packages/breditor-browser/src/normalize_wasm_boundary_number.ts: isNegativeZero replaces Object.is(value, -0) in seven validator sites"
+ ],
+ "supportedEnvironment": {"status": "owner-approved 2026-12-18", "statement": "docs/WEBKIT_FAULT_RECOVERY.md, section Supported environment", "upstreamReport": "not filed; undecided"},
+ "notDone": [
+  "Re-projection after a rejected projection update while editing; editing faults remain contained by the fault backup, not repaired.",
+  "Native Safari in-browser rate for the reduced case was not measured in this pass; the system shell result is the same engine framework.",
+  "No newer Playwright WebKit build was tried (no download).",
+  "The @breditor/editor rich runtime does not use this bootstrap path and has no equivalent retry."
+ ]
+}

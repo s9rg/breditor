@@ -1,5 +1,5 @@
 import { snapshotProtectedHandleArray } from "./protected_handle_snapshot.js";
-import { normalizeWasmBoundaryNumber } from "./normalize_wasm_boundary_number.js";
+import { normalizeWasmBoundaryNumber, isNegativeZero } from "./normalize_wasm_boundary_number.js";
 
 /** Maximum inline-format descriptors admitted by the browser ABI boundary. */
 export const MAX_BROWSER_PROFILE_FORMATS = 256;
@@ -1039,7 +1039,7 @@ function isOptionalSafeInteger(value: unknown): value is number | undefined {
   return value === undefined ||
     (typeof value === "number" &&
       Number.isSafeInteger(value) &&
-      !Object.is(value, -0));
+      !isNegativeZero(value));
 }
 
 function isBoundedCount(value: unknown, maximum: number): value is number {

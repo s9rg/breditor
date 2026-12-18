@@ -100,7 +100,8 @@ commands ≤ 64, REST concurrency 1–16, deadline 0.1–60 s, sockets 1–256, 
 `queueCapacity` 1–4096 live deliveries per endpoint, `outboxMaxBytes`
 64 KiB–256 MiB, `maxAgeMillis` 1 s–30 days; `outbox` is `"durable"` (default)
 or `"memory"`; `isolation.deadlineMillis` 0.1–10 s, default 10 s). `isolation`
-is off by default; see [Isolated decode](#isolated-decode).
+is off by default; see [Isolated decode](#isolated-decode) and
+[Isolated edits](#isolated-edits).
 
 ## Authentication and authority
 
@@ -1003,8 +1004,18 @@ creation, and I/O or file-backed mappings through other inherited descriptors.
 An unsupported Linux architecture or failure to install the limits or
 filter stops the built-in worker before it reads the request.
 
+On every Unix the built-in workers also enable the relay binary's capped
+global allocator before reading the request: Rust heap growth past 768 MiB
+fails and aborts the worker, which the supervisor counts as `failed`. Darwin
+accepts `RLIMIT_AS` but does not enforce it, and its enforced per-process
+memory limits (jetsam task limits) need privileges the relay does not hold, so
+on macOS this heap cap is the memory bound. It counts Rust heap allocations
+only, not thread stacks or the executable image; the decoders are pure Rust and
+the workers are single-threaded. On Linux it is a second bound under
+`RLIMIT_AS`.
+
 On macOS the built-in workers use the same supervisor, CPU, descriptor,
-core and file-size limits. Filesystem, network and memory containment are
+core, file-size and heap limits. Filesystem and network containment are
 host responsibilities. For a custom worker on any platform
 the relay supervises the exchange, and the embedder supplies the executable's
 resource limits and confinement. The relay parent and other host processes
@@ -1058,14 +1069,69 @@ start-up:
 
 Without isolation it answers `{ "kind": "workers", "isolation": { "decode": false } }`.
 
-**Not isolated**: room journal replay when `DocumentServer::open` loads
-existing `NAME.log` files at start-up (host-owned, previously admitted state,
-and needed in-process to serve the room); WebSocket message decode and edit
-admission (they need the live room state and run per message); applying an
-admitted injection to the room replica and the service writer's state;
-version list/get/restore (they read the room's own catalog, not caller
-input); service-access and dead-letter bodies (tiny closed schemas); webhook
-delivery. The parent's envelope parse is plain serde over a bounded body.
+### Isolated edits
+
+`"isolation": { "decode": true, "edits": true }` also rehearses the decodes
+that need a room's live state. `edits` requires `decode` and uses its
+executable and deadline. Each served room keeps one persistent
+`room-mirror-v1` worker, started on first use. The worker holds only the
+room's replica: no log, accounts, leases or files. It gets the same open-file,
+core, file-size, heap and Linux address-space limits and the same Linux
+seccomp filter as the one-shot workers. It has no lifetime CPU limit, because
+it serves many requests; `isolation.deadlineMillis` bounds each request.
+
+| Path | What the mirror rehearses first |
+|---|---|
+| Room load in `DocumentServer::open` | the log's seed, then every durable writer group in order, before the room replays its log |
+| WebSocket `submit` | the writer group, after the lease check, before room admission |
+| `POST …/versions/{id}/restore` | the stored version's restore plan and application, after the `started` audit record |
+
+The relay's own code still produces every answer and durable record, so
+responses are the same as without the mirror. The mirror only has to survive.
+A worker that crashes, exceeds its heap cap or misses the deadline is killed
+and reaped, and the request is refused before the relay decodes it:
+
+- an edit answers `invalid_request`;
+- a restore is answered and audited as `failed`;
+- a room load fails, so `DocumentServer::open` refuses and leaves the log untouched.
+
+The next request starts a fresh worker. A worker that cannot start or cannot
+restore the room's own state refuses with `storage_unavailable`, and that
+closes the socket.
+
+The mirror follows the room by causal version. After each rehearsed operation
+the relay keeps the mirror only if it reports the room's version. Any other
+change to the room (an injection, a version publication, a group the mirror
+adopted and the room refused) makes the next rehearsal reseed the mirror from
+the room's exact replica checkpoint. Requests use a 4-byte big-endian length
+and one JSON value each way. Requests are at most 256 MiB, because a seed
+carries the whole checkpoint. Replies are at most 1 MiB and hold the mirror's
+causal version.
+
+Cost: one extra process per active room, and the room's replica held twice.
+Each rehearsed edit adds a second native preparation and one pipe round trip.
+Each reseed restores the room's replica in the worker. Each isolated room load
+replays its groups twice. Edit isolation is opt-in, so the default latency and
+cold-start budgets are unchanged.
+
+With `edits` the workers report adds `"edits": true` to `isolation` and an
+`edits` object summed over the loaded rooms:
+`{ "rehearsed": N, "seeded": N, "timedOut": N, "failed": N }`.
+
+**Not isolated**: the relay's own native decode after a rehearsal survives.
+The mirror bounds crashes, hangs and memory exhaustion in the decoders. It
+does not bound a memory-corruption exploit that behaves the same in the
+parent. Also not isolated:
+
+- the replay of log records other than the seed and writer groups;
+- WebSocket requests other than `submit` (review, suggestions, presence, observers, root-set manifests);
+- restore previews and version comparisons;
+- applying an admitted injection to the room replica and the service writer's state;
+- the `serve` command, which has no edit isolation;
+- version list and get, service-access and dead-letter bodies (tiny closed schemas) and webhook delivery;
+- the parent's envelope parse, which is plain serde over a bounded body.
+
+Without `edits`, journal replay, WebSocket edit admission and version restore run in-process only.
 
 ## Tests
 
@@ -1162,7 +1228,19 @@ retry on the same server succeeds once its trusted worker is available.
 `tests/serve_cli.rs` runs
 `serve-documents` with `isolation.decode`, so the binary re-executes itself as
 the worker for an admitted and a refused creation. The separate built-in
-worker limit test checks the Linux address-space cap and process confinement.
+worker limit test checks the heap cap on every Unix, and the Linux
+address-space cap and process confinement.
+
+Isolated edits (same file, `isolated_edits_*`, `a_failed_or_hanging_mirror_*`,
+`an_unavailable_mirror_*`, `edit_isolation_requires_*`):
+
+- The same edit, duplicate, garbage-group, injection, version-publication, second-edit, restore and third-edit sequence runs against an in-process server and an edit-isolated one using the real relay binary, with identical outcomes and final text.
+- The counters show six rehearsals and the reseeds.
+- After a restart the mirror replays the seed and the five durable groups, and the room's snapshot is unchanged.
+- The next edit needs no reseed.
+- An exiting or hanging mirror stub refuses the room load within the deadline without changing the log. The same directory then opens without edit isolation.
+- On a fresh server the same stubs refuse a WebSocket edit with `storage_unavailable` and leave the room unchanged.
+- `edits` without `decode` is refused.
 [Built-in worker tests](../experiments/relay/src/worker_limits.rs)
 
 Identity adapters (`experiments/relay/tests/identity_adapters.rs`): the same

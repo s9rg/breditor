@@ -348,39 +348,66 @@ async fn submit(
     }
     let current = state.lease.clone().ok_or(Error::Lease)?;
     let store = HttpRasterStore::of(host);
+    let edits = host.edits.clone();
     let (published, response) = host
         .transaction(move |room| {
-            let outcome = room.admit_checked(&principal, &current, &group, |prepared| {
-                let Some(store) = store else {
-                    return Ok(());
-                };
-                let assets = store.missing_publication_assets(prepared)?;
-                if assets.is_empty() {
-                    return Ok(());
-                }
-                if !asset_publication_v1 {
-                    return Err(Error::Contract("publication requires raster bytes").into());
-                }
-                let receipt = prepared.receipt();
-                Err(SubmitRefusal::MissingAssets(json!({
-                    "kind":"assetsRequired","assets":assets,"writer":receipt.writer,
-                    "from":receipt.from,"through":receipt.through,"groupDigest":receipt.group_digest
-                })))
-            });
-            match outcome {
-                Ok(admission) => Ok((
-                    matches!(&admission, Admission::Durable(ack) if !ack.duplicate),
-                    serde_json::to_value(admission)?,
-                )),
-                Err(SubmitRefusal::MissingAssets(response)) => Ok((false, response)),
-                Err(SubmitRefusal::Relay(error)) => Err(error),
-            }
+            let Some(edits) = edits else {
+                return admit_submitted(
+                    room,
+                    &principal,
+                    &current,
+                    &group,
+                    store,
+                    asset_publication_v1,
+                );
+            };
+            // Only a writer with a valid lease spends mirror time; the mirror then rehearses the
+            // group before the room decodes it.
+            room.validate_lease(&principal, &current)?;
+            edits.admit(room, &current.writer, &group, |room| {
+                admit_submitted(room, &principal, &current, &group, store, asset_publication_v1)
+            })?
         })
         .await?;
     if published {
         host.notify();
     }
     Ok(response)
+}
+
+fn admit_submitted(
+    room: &mut crate::Room,
+    principal: &str,
+    current: &crate::Lease,
+    group: &str,
+    store: Option<HttpRasterStore>,
+    asset_publication_v1: bool,
+) -> Result<(bool, Value)> {
+    let outcome = room.admit_checked(principal, current, group, |prepared| {
+        let Some(store) = store else {
+            return Ok(());
+        };
+        let assets = store.missing_publication_assets(prepared)?;
+        if assets.is_empty() {
+            return Ok(());
+        }
+        if !asset_publication_v1 {
+            return Err(Error::Contract("publication requires raster bytes").into());
+        }
+        let receipt = prepared.receipt();
+        Err(SubmitRefusal::MissingAssets(json!({
+            "kind":"assetsRequired","assets":assets,"writer":receipt.writer,
+            "from":receipt.from,"through":receipt.through,"groupDigest":receipt.group_digest
+        })))
+    });
+    match outcome {
+        Ok(admission) => Ok((
+            matches!(&admission, Admission::Durable(ack) if !ack.duplicate),
+            serde_json::to_value(admission)?,
+        )),
+        Err(SubmitRefusal::MissingAssets(response)) => Ok((false, response)),
+        Err(SubmitRefusal::Relay(error)) => Err(error),
+    }
 }
 
 async fn grant(

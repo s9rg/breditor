@@ -169,7 +169,7 @@ fn spawning() -> std::sync::RwLockReadGuard<'static, ()> {
 /// Spawn `command`; returns once the child has exec'd, so it no longer holds our descriptors.
 /// # Errors
 /// The spawn failure.
-#[cfg(all(test, any(feature = "server", target_os = "macos")))]
+#[cfg(any(feature = "server", all(test, target_os = "macos")))]
 #[expect(clippy::disallowed_methods, reason = "the one place std children are spawned")]
 pub(crate) fn spawn(command: &mut std::process::Command) -> std::io::Result<std::process::Child> {
     let _spawning = spawning();

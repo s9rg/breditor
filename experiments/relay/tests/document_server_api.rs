@@ -4137,3 +4137,233 @@ async fn root_set_manifest_is_negotiated_role_checked_and_pushed_to_every_subscr
     assert_eq!(reopened.with_room("set", |room| room.root_set_manifest("alice")).await?, expected);
     Ok(())
 }
+
+// ---- Isolated edits (`isolation.edits`) ----
+
+fn edits_config(deadline_millis: u64) -> Value {
+    let mut config = api_config(&json!({}));
+    config["isolation"] = json!({"decode":true,"edits":true,"deadlineMillis":deadline_millis});
+    config
+}
+
+/// One browser-protocol client joining `room` now: its writer's first group after one edit.
+async fn edit_once(
+    address: SocketAddr,
+    accounts: &Accounts,
+    text: &str,
+) -> Result<(Socket, Value)> {
+    let (mut socket, authenticated) = connect(address, "notes", accounts).await?;
+    let frame = payload(&authenticated)["frame"].as_str().ok_or("frame")?.to_owned();
+    let registered = request(&mut socket, "register", json!({"kind":"register"})).await?;
+    let writer = payload(&registered)["registration"]["lease"]["writer"]
+        .as_str()
+        .ok_or("writer")?
+        .to_owned();
+    let mut replica: RichReplica = profile()?.join_frame("notes".into(), writer, &frame)?;
+    // A restore re-creates blocks under fresh identities: edit whatever block is last now.
+    let document: Value = serde_json::from_str(replica.document_json())?;
+    let block = document["root"]["children"]
+        .as_array()
+        .and_then(|children| children.last())
+        .and_then(|child| child["properties"]["breditor/block-id"].as_str())
+        .ok_or("block")?
+        .to_owned();
+    replica.apply(vec![Command::InsertText(InsertText { block, offset: 0, text: text.into() })])?;
+    let groups: Value =
+        serde_json::from_str(&replica.writer_groups_guarded(&replica.observe()?, "0")?)?;
+    Ok((socket, groups["groups"][0].clone()))
+}
+
+/// Edits, refusals, an out-of-band injection and a version restore; returns each answer's
+/// outcome class and the final document text.
+async fn edit_scenario(
+    server: &DocumentServer,
+    address: SocketAddr,
+    accounts: &Accounts,
+) -> Result<Vec<Value>> {
+    let client = Client { address, accounts };
+    let mut outcomes = Vec::new();
+    let created =
+        client.call("POST", "/documents/v1/rooms", "alice", &create_body("notes", true)?).await?;
+    outcomes.push(json!(created.0));
+    let (mut socket, group) = edit_once(address, accounts, "First: ").await?;
+    for (id, group) in
+        [("submit", group.clone()), ("retry", group), ("garbage", json!("not a group"))]
+    {
+        let reply = request(&mut socket, id, json!({"kind":"submit","group":group})).await?;
+        outcomes.push(json!([
+            payload(&reply)["kind"],
+            payload(&reply)["duplicate"],
+            reply["result"]["code"]
+        ]));
+    }
+    // The room moves on outside WebSocket admission: the next edit starts from a reseeded mirror.
+    let base =
+        client.call("GET", "/documents/v1/rooms/notes", "alice", &Value::Null).await?.1["revision"]
+            .clone();
+    let injected = client
+        .call("POST", "/documents/v1/rooms/notes/injections", "alice", &injection(&base)?)
+        .await?;
+    outcomes.push(json!([injected.0, injected.1["kind"]]));
+    let version = publish_version(server, "notes", "Edited").await?;
+    let (mut second, group) = edit_once(address, accounts, "Second: ").await?;
+    let reply = request(&mut second, "submit", json!({"kind":"submit","group":group})).await?;
+    outcomes.push(payload(&reply)["kind"].clone());
+    let current =
+        client.call("GET", "/documents/v1/rooms/notes", "alice", &Value::Null).await?.1["revision"]
+            .clone();
+    let restore = format!("/documents/v1/rooms/notes/versions/{version}/restore");
+    let restored = client.call("POST", &restore, "alice", &json!({"baseRevision":current})).await?;
+    outcomes.push(json!([restored.0, restored.1["kind"]]));
+    let (mut third, group) = edit_once(address, accounts, "Third: ").await?;
+    let reply = request(&mut third, "submit", json!({"kind":"submit","group":group})).await?;
+    outcomes.push(payload(&reply)["kind"].clone());
+    let document = client.call("GET", "/documents/v1/rooms/notes", "alice", &Value::Null).await?.1;
+    outcomes.push(json!(texts(&document["document"])));
+    Ok(outcomes)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn isolated_edits_rehearse_admission_restore_and_replay_without_changing_answers() -> Result {
+    let accounts = Accounts::new()?;
+    let plain_directory = Directory::new()?;
+    let (plain, address) = serve(&plain_directory, &accounts, &api_config(&json!({}))).await?;
+    let expected = edit_scenario(&plain, address, &accounts).await?;
+    assert_eq!(expected[1][0], "durable", "{expected:?}");
+    assert_eq!(expected[2][0], "durable", "{expected:?}");
+    assert_eq!(expected[3][2], "group_rejected", "{expected:?}");
+    assert_eq!(
+        (&expected[5], &expected[6], &expected[7]),
+        (&json!("durable"), &json!([200, "restored"]), &json!("durable"))
+    );
+
+    let directory = Directory::new()?;
+    let (stop, served, isolated, address) = {
+        let server =
+            serve_isolated_with(&directory, &accounts, &edits_config(10_000), relay_executable())?;
+        let (address, stop, served) = serve_stoppable(&server).await?;
+        (stop, served, server, address)
+    };
+    let observed = edit_scenario(&isolated, address, &accounts).await?;
+    assert_eq!(observed, expected);
+    let client = Client { address, accounts: &accounts };
+    let (_, workers) = client.call("GET", "/documents/v1/workers", "admin", &Value::Null).await?;
+    assert_eq!(workers["isolation"], json!({"decode":true,"edits":true,"deadlineMillis":10_000}));
+    // Five groups and one restore were rehearsed. The mirror was seeded on first use and again
+    // after the injection, the version publication and the restore changed the room around it.
+    assert_eq!(workers["edits"]["rehearsed"], json!(6), "{workers}");
+    assert!(workers["edits"]["seeded"].as_u64().is_some_and(|seeded| seeded >= 3), "{workers}");
+    assert_eq!(
+        (&workers["edits"]["timedOut"], &workers["edits"]["failed"]),
+        (&json!(0), &json!(0))
+    );
+    let before = client.call("GET", "/documents/v1/rooms/notes", "alice", &Value::Null).await?.1;
+    let _ = stop.send(());
+    served.await??;
+    drop(isolated);
+
+    // Restart: the mirror replays the seed and every durable group before the room does.
+    let reopened = loop {
+        match serve_isolated_with(&directory, &accounts, &edits_config(10_000), relay_executable())
+        {
+            Err(error) if error.to_string().contains("locked") => {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            opened => break opened?,
+        }
+    };
+    let client = Client { address: listen(&reopened).await?, accounts: &accounts };
+    assert_eq!(
+        client.call("GET", "/documents/v1/rooms/notes", "alice", &Value::Null).await?.1,
+        before
+    );
+    let (_, workers) = client.call("GET", "/documents/v1/workers", "admin", &Value::Null).await?;
+    // The seed and the five durable writer groups (three client edits, the injection, the restore).
+    assert_eq!(workers["edits"], json!({"rehearsed":6,"seeded":0,"timedOut":0,"failed":0}));
+    let (mut socket, group) = edit_once(client.address, &accounts, "Fourth: ").await?;
+    let reply = request(&mut socket, "submit", json!({"kind":"submit","group":group})).await?;
+    assert_eq!(payload(&reply)["kind"], "durable");
+    // The replayed mirror was already in step: no reseed was needed.
+    let (_, workers) = client.call("GET", "/documents/v1/workers", "admin", &Value::Null).await?;
+    assert_eq!(workers["edits"], json!({"rehearsed":7,"seeded":0,"timedOut":0,"failed":0}));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_or_hanging_mirror_refuses_replay_and_leaves_the_log_untouched() -> Result {
+    let accounts = Accounts::new()?;
+    let stubs = Directory::new()?;
+    let directory = Directory::new()?;
+    seeded_room(&directory)?;
+    let log = directory.0.join("notes.log");
+    let history = fs::read(&log)?;
+    for (name, body, deadline) in [("exit", "exit 70", 5_000), ("hang", "exec /bin/sleep 30", 200)]
+    {
+        let worker = stub_worker(&stubs, name, body)?;
+        let started = std::time::Instant::now();
+        let refused = serve_isolated_with(&directory, &accounts, &edits_config(deadline), worker);
+        assert!(refused.is_err(), "{name}: the room must not open without a surviving replay");
+        assert!(started.elapsed() < Duration::from_secs(5), "{name}: {:?}", started.elapsed());
+        assert_eq!(fs::read(&log)?, history, "{name}");
+    }
+    // The same directory opens normally without edit isolation.
+    let (server, _) = serve(&directory, &accounts, &api_config(&json!({}))).await?;
+    assert_eq!(server.rooms(), vec!["notes".to_owned()]);
+    Ok(())
+}
+
+#[test]
+fn edit_isolation_requires_decode_isolation() -> Result {
+    let mut config = api_config(&json!({}));
+    config["isolation"] = json!({"edits":true});
+    assert!(DocumentServerConfiguration::from_json(&config.to_string()).is_err());
+    config["isolation"] = json!({"decode":true,"edits":"yes"});
+    assert!(DocumentServerConfiguration::from_json(&config.to_string()).is_err());
+    DocumentServerConfiguration::from_json(&edits_config(1_000).to_string())?;
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_unavailable_mirror_refuses_edits_and_leaves_the_room_unchanged() -> Result {
+    let accounts = Accounts::new()?;
+    let stubs = Directory::new()?;
+    // Admit every creation in the decode worker; the mirror mode exits or hangs.
+    for (name, mirror, deadline, counter) in
+        [("exit", "exit 70", 5_000, "failed"), ("hang", "exec /bin/sleep 30", 1_500, "timedOut")]
+    {
+        let worker = stub_worker(
+            &stubs,
+            name,
+            &format!(
+                "if [ \"$1\" = room-mirror-v1 ]; then {mirror}; fi\n\
+                 while IFS= read -r line; do :; done\nprintf '{{\"status\":\"admitted\"}}'"
+            ),
+        )?;
+        let directory = Directory::new()?;
+        let server = serve_isolated_with(&directory, &accounts, &edits_config(deadline), worker)?;
+        let client = Client { address: listen(&server).await?, accounts: &accounts };
+        let created = client
+            .call("POST", "/documents/v1/rooms", "alice", &create_body("notes", true)?)
+            .await?;
+        assert_eq!(created.0, 201, "{name}: {created:?}");
+        let before =
+            client.call("GET", "/documents/v1/rooms/notes", "alice", &Value::Null).await?.1;
+        let (mut socket, group) = edit_once(client.address, &accounts, "Refused: ").await?;
+        let started = std::time::Instant::now();
+        let reply = request(&mut socket, "submit", json!({"kind":"submit","group":group})).await?;
+        assert!(started.elapsed() < Duration::from_secs(5), "{name}: {:?}", started.elapsed());
+        assert_eq!(payload(&reply)["code"], "storage_unavailable", "{name}: {reply}");
+        assert_eq!(
+            client.call("GET", "/documents/v1/rooms/notes", "alice", &Value::Null).await?.1,
+            before,
+            "{name}"
+        );
+        let (_, workers) =
+            client.call("GET", "/documents/v1/workers", "admin", &Value::Null).await?;
+        assert_eq!(workers["edits"]["rehearsed"], json!(0), "{name}: {workers}");
+        assert_eq!(workers["edits"][counter], json!(1), "{name}: {workers}");
+    }
+    Ok(())
+}

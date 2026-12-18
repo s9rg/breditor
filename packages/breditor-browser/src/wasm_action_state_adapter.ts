@@ -11,6 +11,7 @@ import {
 import { snapshotProtectedHandleArray } from "./protected_handle_snapshot.js";
 import { ACTIVE_WASM_STRING_HANDLES } from "./active_wasm_string_handles.js";
 import { wellFormedUtf8Length as utf8Length } from "./well_formed_utf8_length.js";
+import { isNegativeZero } from "./normalize_wasm_boundary_number.js";
 
 /** Maximum entries admitted by the browser action-state boundary. */
 export const MAX_BROWSER_ACTION_STATE_ENTRIES = 514;
@@ -512,7 +513,7 @@ function inlineFormatPropertyValueMatches(
     return (
       typeof value === "number" &&
       Number.isSafeInteger(value) &&
-      !Object.is(value, -0) &&
+      !isNegativeZero(value) &&
       (declaration.minimum === null || value >= declaration.minimum) &&
       (declaration.maximum === null || value <= declaration.maximum)
     );
@@ -951,7 +952,7 @@ function copyActionValue(
   }
   if (value === null || typeof value === "boolean") return value;
   if (typeof value === "number") {
-    return Number.isSafeInteger(value) && !Object.is(value, -0)
+    return Number.isSafeInteger(value) && !isNegativeZero(value)
       ? value
       : INVALID_ACTION_VALUE;
   }

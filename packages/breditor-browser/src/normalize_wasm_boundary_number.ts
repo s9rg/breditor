@@ -22,3 +22,20 @@ export function normalizeWasmBoundaryNumber(value: unknown): unknown {
   zeroBits.setFloat64(0, value, false);
   return zeroBits.getUint8(0) === 0x80 ? -0 : 0;
 }
+
+/**
+ * Negative-zero test for validators that avoids `Object.is(value, -0)`.
+ *
+ * In JavaScriptCore, `Object.is` with an int32 and a double operand leaves the
+ * JIT thunk for the native SameValue path. That path intermittently selects
+ * the wrong operand on the first call after the thread was idle (reproduced in
+ * the shipping system engine and in Playwright's WebKit; see
+ * docs/WEBKIT_FAULT_RECOVERY.md). For an int32 zero that wrong selection reads
+ * as negative zero, so a valid `0` would be rejected. Strict equality and the
+ * IEEE sign byte use neither that path nor a mixed-representation comparison.
+ */
+export function isNegativeZero(value: number): boolean {
+  if (value !== 0) return false;
+  zeroBits.setFloat64(0, value, false);
+  return zeroBits.getUint8(0) === 0x80;
+}
