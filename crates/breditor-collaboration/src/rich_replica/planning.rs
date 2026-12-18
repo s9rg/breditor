@@ -99,9 +99,9 @@ pub(super) fn validate(
     }
     let admitted = codec
         .decode(&preview.to_string())
-        .map_err(|_| Error::Contract("shared creation schema admission"))?;
+        .map_err(|error| crate::limit_or_contract(&error, "shared creation schema admission"))?;
     RichDocument::try_admit(codec.schema(), admitted, codec.limits())
-        .map_err(|_| Error::Contract("shared creation rich admission"))?;
+        .map_err(|error| crate::limit_or_contract(&error, "shared creation rich admission"))?;
     Ok(())
 }
 
@@ -151,13 +151,13 @@ fn validate_geometry(
             value
                 .capture(document, crate::register::Stamp::next(doc)?)?
                 .apply(&context, document)
-                .map_err(|_| Error::Contract("shared merge admission"))?;
+                .map_err(|error| crate::limit_or_contract(&error, "shared merge admission"))?;
         }
         Command::SplitCell(value) => {
             value
                 .capture(document)?
                 .apply(&context, document)
-                .map_err(|_| Error::Contract("shared split admission"))?;
+                .map_err(|error| crate::limit_or_contract(&error, "shared split admission"))?;
         }
         _ => return Ok(false),
     }

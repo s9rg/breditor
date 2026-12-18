@@ -38,7 +38,7 @@ impl WrapBlockquote {
                 .map_err(|_| Error::Contract("shared quote wrap capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared quote wrap admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared quote wrap admission"))?
         else {
             return Ok(());
         };

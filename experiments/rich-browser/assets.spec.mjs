@@ -88,7 +88,7 @@ test("a full decode failure takes precedence over an early raster digest failure
   });
   await expect.poll(() => page.evaluate(() => window.rasterDigestStarted)).toBe(true);
   expect(await page.evaluate(() => window.finishRasterAdmission())).toEqual({
-    outcome: "Error: Image decode failed or exceeded its budget", records: [],
+    outcome: "RichImageIngestError: Image decode failed or exceeded its budget", records: [],
   });
   expect(pageErrors).toEqual([]);
 });

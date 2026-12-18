@@ -18,10 +18,10 @@ pub(super) fn admit(
         codec.schema(),
         codec
             .decode(&envelope.to_string())
-            .map_err(|_| Error::Contract("paste schema admission"))?,
+            .map_err(|error| crate::limit_or_contract(&error, "paste schema admission"))?,
         codec.limits(),
     )
-    .map_err(|_| Error::Contract("paste rich admission"))
+    .map_err(|error| crate::limit_or_contract(&error, "paste rich admission"))
 }
 
 pub(super) fn drafts(source: &RichDocument, nodes: &[Value]) -> Result<Vec<RichBlockDraft>, Error> {

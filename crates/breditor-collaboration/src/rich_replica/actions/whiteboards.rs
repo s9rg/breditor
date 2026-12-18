@@ -394,7 +394,7 @@ pub(super) fn apply_edit(
     let Some(edit) = EditWhiteboard::capture(document, &target, &change)
         .map_err(|_| Error::Contract("shared whiteboard edit"))?
         .apply(&paragraphs::context(codec), document)
-        .map_err(|_| Error::Contract("shared whiteboard admission"))?
+        .map_err(|error| crate::limit_or_contract(&error, "shared whiteboard admission"))?
     else {
         return Ok(());
     };

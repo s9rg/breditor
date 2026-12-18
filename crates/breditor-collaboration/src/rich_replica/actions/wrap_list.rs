@@ -57,7 +57,7 @@ impl WrapList {
         .map_err(|_| Error::Contract("shared list wrap capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared list wrap admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared list wrap admission"))?
         else {
             return Ok(());
         };

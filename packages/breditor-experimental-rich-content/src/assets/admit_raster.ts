@@ -1,6 +1,7 @@
 import type {AssetLimits, RasterMime} from "./types.js";
 import {checkRasterSignal,decodeRaster} from './raster_decode.js';
 import {checkGifFrames,gifScreen,isGifSignature} from "./gif.js";
+import {RichImageIngestError} from "./ingest_error.js";
 
 interface Raster {mime: RasterMime; width: number; height: number}
 type AdmittedRaster=Raster&{payload:ArrayBuffer;asset:string;blob:Blob};
@@ -19,7 +20,7 @@ function header(bytes: Uint8Array): Raster {
   }
   if (bytes.length >= 12 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP") {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    if (view.getUint32(4, true) + 8 !== bytes.length) throw Error("Invalid WebP container length");
+    if (view.getUint32(4, true) + 8 !== bytes.length) throw new RichImageIngestError("type","Invalid WebP container length");
     for (let at = 12; at + 8 <= bytes.length;) {
       const type = ascii(bytes, at, 4), size = view.getUint32(at + 4, true), payload = at + 8;
       if (payload + size > bytes.length) break;
@@ -50,13 +51,13 @@ function header(bytes: Uint8Array): Raster {
       at += size;
     }
   }
-  throw Error("Only valid PNG, JPEG, GIF and WebP raster files are supported");
+  throw new RichImageIngestError("type","Only valid PNG, JPEG, GIF and WebP raster files are supported");
 }
 
 export async function admitRaster(file: Blob, limits: Readonly<AssetLimits>, signal?:AbortSignal,
   observeDecode?:(width:number,height:number,image:HTMLImageElement)=>void): Promise<AdmittedRaster> {
   checkRasterSignal(signal);
-  if (file.size === 0 || file.size > limits.maxFileBytes) throw Error("Image exceeds the encoded file budget");
+  if (file.size === 0 || file.size > limits.maxFileBytes) throw new RichImageIngestError("size","Image exceeds the encoded file budget");
   const read = file.arrayBuffer;
   const payload = await Reflect.apply(read, file, []);
   // The native read produces a fresh buffer. Keep custom reads and observed or cancellable decodes in their original order.
@@ -73,17 +74,17 @@ export function admitOwnedRaster(payload:ArrayBuffer,mime:string,limits:Readonly
 async function admitRasterSnapshot(payload:ArrayBuffer,mime:string,limits:Readonly<AssetLimits>,signal:AbortSignal|undefined,
   observeDecode:((width:number,height:number,image:HTMLImageElement)=>void)|undefined,overlapDigest:boolean):Promise<AdmittedRaster> {
   checkRasterSignal(signal);
-  if (payload.byteLength === 0 || payload.byteLength > limits.maxFileBytes) throw Error("Image exceeds the encoded file budget");
+  if (payload.byteLength === 0 || payload.byteLength > limits.maxFileBytes) throw new RichImageIngestError("size","Image exceeds the encoded file budget");
   const bytes = new Uint8Array(payload),raster = header(bytes);
-  if (mime && mime !== raster.mime) throw Error("Image MIME does not match its bytes");
+  if (mime && mime !== raster.mime) throw new RichImageIngestError("type","Image MIME does not match its bytes");
   if (!raster.width || !raster.height || raster.width > limits.maxDimension || raster.height > limits.maxDimension
-    || raster.width * raster.height > limits.maxPixels) throw Error("Image exceeds the decoded dimension budget");
+    || raster.width * raster.height > limits.maxPixels) throw new RichImageIngestError("dimensions","Image exceeds the decoded dimension budget");
   // GIF is stored as its original (possibly animated) bytes: every frame is walked and decoded before the browser
   // decodes the first frame, within a frame-count and composited-pixel budget.
   if (raster.mime === "image/gif") {
     const frames = checkGifFrames(bytes, limits);
-    if (frames === "budget") throw Error("Image exceeds the decoded dimension budget");
-    if (frames !== "ok") throw Error("Image decode failed or exceeded its budget");
+    if (frames === "budget") throw new RichImageIngestError("dimensions","Image exceeds the decoded dimension budget");
+    if (frames !== "ok") throw new RichImageIngestError("raster","Image decode failed or exceeded its budget");
   }
   const blob = new Blob([bytes], {type: raster.mime}), url = URL.createObjectURL(blob);
   const pendingDigest = overlapDigest ? Promise.resolve().then(() => crypto.subtle.digest("SHA-256", bytes)) : undefined;
@@ -92,10 +93,15 @@ async function admitRasterSnapshot(payload:ArrayBuffer,mime:string,limits:Readon
   try {
     const image = new Image(); image.src = url;
     await decodeRaster(image,signal);checkRasterSignal(signal);
-    if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth * image.naturalHeight > limits.maxPixels
-      || image.naturalWidth > limits.maxDimension || image.naturalHeight > limits.maxDimension) throw Error("Image decode exceeds its budget");
+    if (!image.naturalWidth || !image.naturalHeight) throw new RichImageIngestError("raster","Image decode failed or exceeded its budget");
+    if (image.naturalWidth * image.naturalHeight > limits.maxPixels
+      || image.naturalWidth > limits.maxDimension || image.naturalHeight > limits.maxDimension) throw new RichImageIngestError("dimensions","Image decode failed or exceeded its budget");
     observeDecode?.(image.naturalWidth,image.naturalHeight,image);
-  } catch { throw Error("Image decode failed or exceeded its budget"); }
+  } catch (error) {
+    // A decoded size past the limits keeps its reason; every other decode failure (as before) is a raster refusal.
+    if (error instanceof RichImageIngestError) throw error;
+    throw new RichImageIngestError("raster","Image decode failed or exceeded its budget");
+  }
   finally { URL.revokeObjectURL(url); }
   checkRasterSignal(signal);const digest = await (pendingDigest ?? crypto.subtle.digest("SHA-256", bytes));checkRasterSignal(signal);
   const hash = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");

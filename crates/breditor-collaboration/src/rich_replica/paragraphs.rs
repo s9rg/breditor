@@ -58,7 +58,7 @@ pub(super) fn verify_envelope(
 ) -> Result<(), Error> {
     let admitted = codec
         .decode(&actual.to_string())
-        .map_err(|_| Error::Contract("shared paragraph schema admission"))?;
+        .map_err(|error| crate::limit_or_contract(&error, "shared paragraph schema admission"))?;
     let actual = codec
         .encode(&admitted)
         .map_err(|_| Error::Contract("shared paragraph canonical encoding"))?;

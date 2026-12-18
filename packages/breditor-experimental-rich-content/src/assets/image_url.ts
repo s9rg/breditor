@@ -31,6 +31,15 @@ export class RichImageUrlError extends Error {
 }
 
 /**
+ * The URL refusal for a failed asset-store ingest: a typed `RichImageIngestError` size or type refusal keeps its
+ * meaning (`size`, `type`); anything else, including decode, dimension and storage failures, is `raster`.
+ */
+export function richImageUrlIngestRefusal(error:unknown):"size"|"type"|"raster"{
+ let code:unknown;try{code=error!==null&&typeof error==="object"?(error as {code?:unknown}).code:undefined;}catch{code=undefined;}
+ return code==="breditor_rich.image_ingest.size"?"size":code==="breditor_rich.image_ingest.type"?"type":"raster";
+}
+
+/**
  * The only admitted policy today: the host loader fetches the bytes, which are validated and ingested
  * as a host asset. A policy that stores the remote URL in the document ("reference") is not offered:
  * the frozen V4 image grammar only admits an opaque asset identity (see the docs page).

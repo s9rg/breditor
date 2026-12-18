@@ -6,6 +6,7 @@
 use breditor_collaboration::{Error, review::ReviewError, rich_replica::actions::MoveBlockError};
 use breditor_core::rich_content::RichSearchError;
 use serde_json::Value;
+use std::{collections::BTreeSet, fs, path::Path};
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn error(variant: &str) -> Option<Error> {
@@ -19,6 +20,11 @@ fn error(variant: &str) -> Option<Error> {
         "Offset" => Error::Offset,
         "Anchor" => Error::Anchor,
         "Limit(rich action JSON bytes)" => Error::Limit("rich action JSON bytes"),
+        "Limit(rich document limit)" => Error::Limit("rich document limit"),
+        "Limit(rich table limit)" => Error::Limit("rich table limit"),
+        "Limit(rich document image count)" => Error::Limit("rich document image count"),
+        "Limit(rich journal entries)" => Error::Limit("rich journal entries"),
+        "Limit(causal clock)" => Error::Limit("causal clock"),
         "WriterCollision" => Error::WriterCollision,
         "ReplayMismatch" => Error::ReplayMismatch,
         "MoveBlock(Cycle)" => Error::MoveBlock(MoveBlockError::Cycle),
@@ -41,6 +47,63 @@ fn every_classified_shared_message_matches_the_rust_display() -> Result {
         let value = error(variant).ok_or_else(|| format!("unknown variant {variant}"))?;
         assert_eq!(value.to_string(), entry["message"].as_str().ok_or("message")?, "{variant}");
         assert!(entry["code"].as_str().ok_or("code")?.starts_with("breditor_shared."));
+    }
+    Ok(())
+}
+
+/// Every `Error::Limit` name in the shared Rust source, read from the source so the list cannot drift.
+fn limit_names() -> Result<BTreeSet<String>> {
+    // The research compatibility manifest runs this file from `experiments/collaboration`, whose
+    // library path points at this crate's sources.
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let source = [manifest.join("src"), manifest.join("../../crates/breditor-collaboration/src")]
+        .into_iter()
+        .find(|path| path.join("lib.rs").is_file())
+        .ok_or("shared source directory")?;
+    let mut names = BTreeSet::new();
+    let mut pending = vec![source];
+    while let Some(directory) = pending.pop() {
+        for entry in fs::read_dir(&directory)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.extension().is_some_and(|extension| extension == "rs") {
+                let text = fs::read_to_string(&path)?;
+                for (index, _) in text.match_indices("Limit(") {
+                    let rest = text[index + "Limit(".len()..].trim_start();
+                    let Some(rest) = rest.strip_prefix('"') else { continue };
+                    let end = rest.find('"').ok_or("unterminated limit name")?;
+                    names.insert(rest[..end].to_owned());
+                }
+            }
+        }
+    }
+    Ok(names)
+}
+
+#[test]
+fn every_shared_limit_has_a_pinned_typed_code() -> Result {
+    let fixture: Value = serde_json::from_str(include_str!("fixtures/shared-error-messages.json"))?;
+    let limits = fixture["limits"].as_object().ok_or("limits")?;
+    let pinned = limits.keys().cloned().collect::<BTreeSet<_>>();
+    // A new limit needs a fixture entry (and so a chosen code); a removed one must leave it.
+    assert_eq!(limit_names()?, pinned);
+    let typed = [
+        "breditor_shared.document_limit",
+        "breditor_shared.table_limit",
+        "breditor_shared.image_limit",
+        "breditor_shared.history_limit",
+        "breditor_shared.payload_limit",
+        "breditor_shared.limit",
+    ];
+    for (name, code) in limits {
+        let code = code.as_str().ok_or("code")?;
+        assert!(typed.contains(&code), "{name}: {code}");
+        let leaked: &'static str = Box::leak(name.clone().into_boxed_str());
+        assert_eq!(
+            Error::Limit(leaked).to_string(),
+            format!("feasibility budget exceeded: {name}")
+        );
     }
     Ok(())
 }

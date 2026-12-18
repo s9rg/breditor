@@ -144,7 +144,7 @@ pub(super) fn capture_masked(
         &TextFragment::empty(),
         &core,
     )
-    .map_err(|_| Error::Contract("affine sparse source admission"))?;
+    .map_err(|error| crate::limit_or_contract(&error, "affine sparse source admission"))?;
     let mut selected: BTreeMap<String, Vec<(u32, u32)>> = BTreeMap::new();
     for span in spans {
         selected.entry(span.block.clone()).or_default().push((span.start, span.end));

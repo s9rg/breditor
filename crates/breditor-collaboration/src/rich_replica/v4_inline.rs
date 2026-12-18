@@ -333,7 +333,7 @@ impl RichReplica {
             .map_err(|_| Error::Contract("shared image link target"))?;
         let Some(edit) = action
             .apply(&context, &self.document)
-            .map_err(|_| Error::Contract("shared image link admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared image link admission"))?
         else {
             return Ok(false);
         };

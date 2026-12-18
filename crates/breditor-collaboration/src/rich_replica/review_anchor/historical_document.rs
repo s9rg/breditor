@@ -42,12 +42,13 @@ impl RichReplica {
         self.protocol.require(&doc)?;
         super::super::layout_fields::validate(&doc)?;
         let raw = super::super::materialize::envelope(&doc)?;
-        let admitted = self
-            .codec
-            .decode(&raw.to_string())
-            .map_err(|_| Error::Contract("historical source schema admission"))?;
+        let admitted = self.codec.decode(&raw.to_string()).map_err(|error| {
+            crate::limit_or_contract(&error, "historical source schema admission")
+        })?;
         let document = RichDocument::try_admit(self.codec.schema(), admitted, self.codec.limits())
-            .map_err(|_| Error::Contract("historical source rich admission"))?;
+            .map_err(|error| {
+                crate::limit_or_contract(&error, "historical source rich admission")
+            })?;
         if document.id().as_str() != self.document_id() {
             return Err(Error::Contract("historical source document identity"));
         }

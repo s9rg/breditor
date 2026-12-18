@@ -46,7 +46,7 @@ impl ClearTableCells {
         )
         .map_err(|_| Error::Contract("shared clear capture"))?
         .apply(&super::super::paragraphs::context(codec), document)
-        .map_err(|_| Error::Contract("shared clear admission"))?
+        .map_err(|error| crate::limit_or_contract(&error, "shared clear admission"))?
         .ok_or(Error::Contract("shared clear no effect"))?;
         Ok(edit.document().clone())
     }

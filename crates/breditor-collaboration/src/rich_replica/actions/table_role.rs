@@ -72,7 +72,7 @@ impl SetTableRole {
             .map_err(|_| Error::Contract("shared table role capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)
-            .map_err(|_| Error::Contract("shared table role admission"))?
+            .map_err(|error| crate::limit_or_contract(&error, "shared table role admission"))?
         else {
             return Ok(());
         };

@@ -36,9 +36,10 @@ impl RichReplica {
         super::general_range_input_json::authorize(self, observation)?;
         let r: Record = super::general_range_input_json::decode(input)?;
         let context = super::paragraphs::context(&self.codec);
-        let clip = RichClipboardJsonCodec::new(context)
-            .decode(&r.clipboard_json)
-            .map_err(|_| Error::Contract("general flow clipboard admission"))?;
+        let clip =
+            RichClipboardJsonCodec::new(context).decode(&r.clipboard_json).map_err(|error| {
+                crate::limit_or_contract(&error, "general flow clipboard admission")
+            })?;
         let deletion = self.plan_clipboard_flow_deletion(&r.selection, &r.prefix)?;
         let mut allocator = ClipboardNamespace::try_new(&r.prefix)?;
         let (clip, carried) = self.split_clipboard_notes(&clip, &mut allocator)?;

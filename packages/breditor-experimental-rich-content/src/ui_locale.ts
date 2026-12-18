@@ -24,6 +24,9 @@ export type {RichPasteUiStrings} from "./ui_locale_paste.js";
 // Opt-in "Image from URL" chrome (form status lines and typed refusals) lives in ui_locale_image_url.ts.
 import {richImageUrlUiStringsEn,type RichImageUrlUiStrings} from "./ui_locale_image_url.js";
 export type {RichImageUrlUiStrings} from "./ui_locale_image_url.js";
+// Typed image-file ingest refusals (paste, drop, file selection) live in ui_locale_image_ingest.ts.
+import {richImageIngestUiStringsEn,type RichImageIngestUiStrings} from "./ui_locale_image_ingest.js";
+export type {RichImageIngestUiStrings} from "./ui_locale_image_ingest.js";
 // Opt-in accessible peer-presence roster (participant list, join/leave announcements) lives in ui_locale_presence.ts.
 import {richPresenceUiStringsEn,richPresenceUiParameters,type RichPresenceUiStrings} from "./ui_locale_presence.js";
 export type {RichPresenceUiStrings} from "./ui_locale_presence.js";
@@ -31,7 +34,7 @@ export type {RichPresenceUiStrings} from "./ui_locale_presence.js";
 import {richEmojiUiStringsEn,richEmojiUiParameters,type RichEmojiUiStrings} from "./ui_locale_emoji.js";
 export type {RichEmojiUiStrings} from "./ui_locale_emoji.js";
 /** Every built-in chrome string. Templates use `{name}` placeholders only; there are no plural or select forms. */
-export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditingAidsUiStrings, RichShellUiStrings, RichProductivityUiStrings, RichPasteUiStrings, RichPresenceUiStrings, RichImageUrlUiStrings, RichEmojiUiStrings {
+export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditingAidsUiStrings, RichShellUiStrings, RichProductivityUiStrings, RichPasteUiStrings, RichPresenceUiStrings, RichImageUrlUiStrings, RichImageIngestUiStrings, RichEmojiUiStrings {
  readonly richEditorLabel:string;readonly richToolbarLabel:string;
  readonly richStatusReadOnly:string;readonly richStatusEditable:string;readonly richStatusOutcome:string;readonly richStatusReadOnlyOutcome:string;
  readonly richOperationFailed:string;
@@ -146,6 +149,8 @@ export const richUiStringsEn:Readonly<Required<RichUiStrings>>=Object.freeze({
  ...richPresenceUiStringsEn,
  // Image from URL (separate block).
  ...richImageUrlUiStringsEn,
+ // Typed image-file ingest refusals (separate block).
+ ...richImageIngestUiStringsEn,
  // Emoji autocomplete and picker (separate block).
  ...richEmojiUiStringsEn,
 });
@@ -343,6 +348,9 @@ class Locale implements RichUiLocale {
   if(error!==null&&typeof error==="object"){
    let code:unknown;try{code=(error as {code?:unknown}).code;}catch{/* A released native error has no readable code. */}
    if(typeof code==="string"&&Object.prototype.hasOwnProperty.call(this.#refusals,code))return this.#refusals[code]!;
+   // A typed shared limit code (for example `breditor_shared.history_limit`) falls back to a catalog written for the
+   // single `breditor_shared.limit` code that shared limit refusals used before they were typed.
+   if(typeof code==="string"&&sharedLimitCode.test(code)&&Object.prototype.hasOwnProperty.call(this.#refusals,"breditor_shared.limit"))return this.#refusals["breditor_shared.limit"]!;
    if(error instanceof Error&&Object.prototype.hasOwnProperty.call(this.#refusals,error.message))return this.#refusals[error.message]!;
    // Unknown native code: keep the code visible instead of the payload-free English boundary message.
    const native=typeof code==="string"&&nativeRefusalCode.test(code)?code:error instanceof Error&&nativeRefusalCode.test(error.message)?error.message:undefined;
@@ -384,6 +392,7 @@ function specialCharacterMaps(value:unknown):[Readonly<Record<string,string>>,Re
 const codePattern=/^[a-z][a-z0-9_-]{0,63}(?:\.[a-z0-9_-]{1,63}){0,3}$/;
 /** Stable refusal codes minted by the Rust/Wasm boundary and its JavaScript wrapper. */
 const nativeRefusalCode=/^breditor_(?:rich|wasm|shared)\.[a-z0-9_]{1,63}$/;
+const sharedLimitCode=/^breditor_shared\.[a-z]+_limit$/;
 function codeMaps(value:Readonly<Record<string,unknown>>):[Readonly<Record<string,string>>,Readonly<Record<string,string>>]{
  const notices=value["notices"]===undefined?{}:record(value["notices"],"UI notices"),refusals=value["refusals"]===undefined?{}:record(value["refusals"],"UI refusals");
  only(notices,richUiNoticeCodes,"UI notice");
