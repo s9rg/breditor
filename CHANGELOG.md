@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich language V6 slice 10 (shared): shared V6 rooms edit the stored running
+  header and footer. `SharedRichEditor.setPageRunningContent` publishes all
+  five root properties as one owned field in one Undo step (concurrent
+  replacements converge on one writer's whole content), the descriptor
+  carries `pageRunningVersion: 1`, and the shared V6 toolbar gains the Header
+  and footer control. The causal document gains a `document-fields` root map.
+
 - V6 `targets-v1` caption numbers are now editable fields in DOCX and ODT
   instead of cached text with `removed-content`. When a document refers to a
   table or image caption's number, every caption of that label is written as

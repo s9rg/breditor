@@ -141,6 +141,7 @@ mod typing_checkpoint;
 mod typing_history;
 pub use history_probe::SharedHistoryProbe;
 mod image_layout;
+mod page_running;
 mod table_presentation;
 mod table_role;
 mod ui_state;

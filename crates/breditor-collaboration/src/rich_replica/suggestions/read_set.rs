@@ -502,6 +502,8 @@ impl<'a> ReadSet<'a> {
             Command::SetImageLayout(value) => {
                 self.property(&value.block, "breditor/image-layout")?;
             }
+            // The root has no block identity: the page content reads the whole document.
+            Command::SetPageRunningContent(_) => self.add(SuggestionConflictTarget::Document)?,
             Command::SetTableRole(value) => {
                 self.property(&value.block, "breditor/table-role")?;
                 for cell in &value.headers {

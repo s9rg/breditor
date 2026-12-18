@@ -144,6 +144,10 @@ impl Protocol {
     pub const fn document_title(self) -> bool {
         matches!(self, Self::LanguageV6)
     }
+    /// The V6 running header, footer and page fields (slice 10).
+    pub const fn page_running(self) -> bool {
+        matches!(self, Self::LanguageV6)
+    }
     /// The V6 list markers and stored legal numbering (slices 1–2).
     pub const fn list_markers(self) -> bool {
         matches!(self, Self::LanguageV6)
@@ -265,6 +269,8 @@ impl Protocol {
             descriptor["tablePresentationVersion"] = serde_json::json!(1);
             // Slice 6: image layout.
             descriptor["imageLayoutVersion"] = serde_json::json!(1);
+            // Slice 10: running header, footer and page fields.
+            descriptor["pageRunningVersion"] = serde_json::json!(1);
             // Slice 5: layout and nested tables.
             descriptor["layoutTablesVersion"] = serde_json::json!(1);
         }
