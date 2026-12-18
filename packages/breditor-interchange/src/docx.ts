@@ -8,7 +8,8 @@ import {loadWhiteboardImages,type WhiteboardImageHook,type WhiteboardImageLoader
 import {isCanonicalLanguageTagV1} from "./language_tag.js";
 import {collectImageBindings,documentRoot,docxLimits,DocxWriter,esc,LossLedger,type DocxImageBinding,type DocxLoss,type JsonElement} from "./docx/convert.js";
 import {rootIdPattern,rootSetInterchangeLimits} from "./root_set_limits.js";
-import {appXml,contentTypes,coreXml,documentRels,documentXml,docxContentType,footnotesXml,numberingXml,packageRels,pageMargin,pageSizes,settingsXml,stylesXml} from "./docx/parts.js";
+import {appXml,contentTypes,coreXml,documentRels,documentXml,docxContentType,footnotesXml,ns,numberingXml,packageRels,pageMargin,pageSizes,relType,settingsXml,stylesXml,xmlDeclaration} from "./docx/parts.js";
+import {docxRunningParts,pageRunningOf} from "./page_running.js";
 import {listQuoteStyle,listQuoteStylesXml} from "./docx/quote_style.js";
 import {zipStore,type ZipEntry} from "./docx/zip.js";
 import {ContentsCollector,docxContentsLimits,resolveContents,type DocxContentsOptions,type ResolvedContents} from "./docx/contents.js";
@@ -132,12 +133,20 @@ function writePackage(options:DocxExportOptions,read:()=>{roots:readonly JsonEle
     const coreTitle=title??writer.documentTitle;
     const titleXml=coreTitle!==undefined?esc(coreTitle.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g,"")):undefined;
     const footnotes=writer.footnotes.length>0,endnotes=writer.endnotes.length>0,rich=writer.footnotes.some(entry=>"note" in entry);
+    // Rich V6 slice 10: a single document's stored running header and footer become header/footer parts.
+    const running=source.roots.length===1?pageRunningOf(source.roots[0]!,()=>ledger.add("unsupported-attribute")):undefined;
+    const runningParts=running?docxRunningParts(running,ns.w,ns.r,xmlDeclaration):[];
+    const references=runningParts.map(part=>{
+      const id=`rId${writer.rels.length+1}`;writer.rels.push({id,type:relType[part.kind],target:part.name,external:false});
+      return `<w:${part.kind}Reference w:type="${part.type}" r:id="${id}"/>`;
+    });
     const entries:ZipEntry[]=[
-      xml("[Content_Types].xml",contentTypes([...extensions].sort(([a],[b])=>a<b?-1:1).map(([extension,contentType])=>({extension,contentType})),footnotes,endnotes)),
+      xml("[Content_Types].xml",contentTypes([...extensions].sort(([a],[b])=>a<b?-1:1).map(([extension,contentType])=>({extension,contentType})),footnotes,endnotes,runningParts.map(part=>[part.kind,part.name] as const))),
       xml("_rels/.rels",packageRels),
       xml("docProps/core.xml",coreXml(titleXml,lang)),
       xml("docProps/app.xml",appXml),
-      xml("word/document.xml",documentXml(body,page)),
+      xml("word/document.xml",documentXml(body,page,references.join(""),running?.firstPageDifferent===true)),
+      ...runningParts.map(part=>xml(`word/${part.name}`,part.xml)),
       xml("word/styles.xml",stylesXml(lang,contents!==undefined||writer.blockContents!==undefined,listQuoteStylesXml(writer.listQuoteLevels),writer.documentTitle!==undefined,writer.tableSeparator,writer.explicitTableCaption,writer.layoutTable)),
       xml("word/numbering.xml",numberingXml(writer.abstracts,writer.nums)),
       xml("word/settings.xml",settingsXml(resolved?.updateFields===true,footnotes,endnotes)),

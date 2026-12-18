@@ -696,6 +696,39 @@ ordinary text.
   slot reports `unsupported-attribute`. Inside a list item, where ODF has no
   section, the slot writes its flow (`block-structure`).
 
+### Running header, footer and page fields (V6 slice 10)
+
+The running content lives on the document root (`breditor/page-header`,
+`page-footer`, `page-first-different`, `page-first-header`,
+`page-first-footer`). Clipboard records never carry root properties, so only
+whole-document exports write it, and the HTML and Markdown fragment exports
+(`exportHtml`, `exportMarkdown`, paste and copy) neither write nor report it.
+
+- **DOCX export.** Each present text becomes a `word/headerN.xml` or
+  `word/footerN.xml` part with one centred paragraph; `{page}` and `{pages}`
+  are `PAGE` and `NUMPAGES` simple fields. The section references them as
+  `default`, and `firstPageDifferent` adds `w:titlePg` and `first` references
+  for the present first-page texts (an absent one prints blank). A stored value
+  outside the running-text law is dropped (`unsupported-attribute`). Whole-set
+  exports write none.
+- **DOCX import.** `readDocxPageContent(bytes)` (`@breditor/interchange/docx-import`)
+  reads the last section's default and first-page headers and footers back as
+  page content (`null` without any); the host applies it with
+  `setPageRunningContent` after `importDocx`, which keeps reporting the
+  references as `page-layout`. Paragraphs join with a space
+  (`block-structure`); `PAGE` and `NUMPAGES`/`SECTIONPAGES` fields become
+  `{page}`/`{pages}` and other fields keep their cached text (`field`); tabs,
+  breaks, even-page headers and earlier sections report `page-layout`;
+  drawings, tables and text past 256 characters report `removed-content`.
+- **ODT export.** The `Standard` master page gets `style:header` /
+  `style:footer`, and with `firstPageDifferent` also `style:header-first` /
+  `style:footer-first`, with `text:page-number` and `text:page-count` fields.
+  ODT import does not exist.
+- **HTML page export.** `exportHtmlPage(owner, clipboard, metadata,
+  {pageContent})` adds a `<style>` with the same `@page` margin boxes as rich
+  print; `pageRunningContentOf(documentJson)` reads the content from a native
+  document. Only Chromium prints margin boxes.
+
 ### Email HTML export
 
 `exportEmailHtml` writes admitted content as email HTML. Every presentation is

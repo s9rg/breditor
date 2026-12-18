@@ -10,6 +10,7 @@ import {collectImageBindings,documentRoot,esc,type DocxImageBinding,type DocxLos
 import {zipStore,type ZipEntry} from "./docx/zip.js";
 import {OdtWriter,odtLimits} from "./odt/convert.js";
 import {contentXml,manifestXml,metaXml,odtContentType,pageMarginInches,pageSizes,stylesXml} from "./odt/parts.js";
+import {odtRunningMasterContent,pageRunningOf} from "./page_running.js";
 export {odtLimits,odtContentType};
 /** Contract revision of the ODT writer's fidelity map. */
 export const odtContractV1=Object.freeze({version:1,format:"odf-1.3-text",zip:"store-only-fixed-timestamp-v1"} as const);
@@ -71,13 +72,15 @@ export function exportOdt(documentJson:string,options:OdtExportOptions={}):OdtRe
     let lang:string|undefined;
     if(language!==undefined){if(isCanonicalLanguageTagV1(language))lang=language;else writer.losses.add("unsupported-attribute");}
     const body=writer.body(root);
+    // Rich V6 slice 10: the stored running header and footer become the master page's header and footer.
+    const ledger=writer.losses,running=pageRunningOf(root,()=>ledger.add("unsupported-attribute"));
     const encoder=new TextEncoder(),xml=(name:string,text:string):ZipEntry=>({name,data:encoder.encode(text)});
     const titleXml=title!==undefined?esc(title.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g,"")):undefined;
     const entries:ZipEntry[]=[
       xml("mimetype",odtContentType),
       xml("META-INF/manifest.xml",manifestXml(writer.pictures.map(p=>({name:p.name,contentType:p.image.contentType})))),
       xml("content.xml",contentXml(writer.automaticStyles(),body)),
-      xml("styles.xml",stylesXml(page,lang,writer.endnotes>0)),
+      xml("styles.xml",stylesXml(page,lang,writer.endnotes>0,running?odtRunningMasterContent(running):"")),
       xml("meta.xml",metaXml(titleXml,lang)),
       ...writer.pictures.map(p=>({name:p.name,data:p.data})),
     ];

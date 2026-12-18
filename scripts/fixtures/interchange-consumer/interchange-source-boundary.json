@@ -23,6 +23,7 @@
         "interchangeContractV1",
         "interchangeLimits",
         "markdownContentsLimits",
+        "pageRunningContentOf",
         "rootSetInterchangeLimits"
       ],
       "typeOnly": [
@@ -37,6 +38,7 @@
         "HtmlImportLimitName",
         "HtmlImportLimitOptions",
         "HtmlImportLimits",
+        "HtmlPageExportOptions",
         "HtmlPageMetadata",
         "ImageRendition",
         "ImageRenditionPolicy",
@@ -59,6 +61,7 @@
         "MarkdownContentsOptions",
         "MarkdownExportOptions",
         "MediaSource",
+        "PageRunningContent",
         "ResolvedEmailPreset",
         "RichExtensionMarkConverter",
         "RichInterchange",
@@ -105,7 +108,8 @@
       "values": [
         "docxImportContractV1",
         "docxImportLimits",
-        "importDocx"
+        "importDocx",
+        "readDocxPageContent"
       ],
       "typeOnly": [
         "DocxImportErrorCode",
@@ -115,6 +119,7 @@
         "DocxImportOptions",
         "DocxImportResult",
         "InterchangeValuePolicy",
+        "PageRunningContent",
         "TrackedChangePolicy"
       ]
     },
