@@ -1,15 +1,10 @@
 //! Infallible publication after every content/UI/inverse/history preflight succeeds.
-use super::{
-    RichLocalOutcome, RichLocalSession, RichLocalState, history_entry::RichHistoryEntry,
-    history_recipe::HistoryRecipe,
-};
+use super::{RichLocalOutcome, RichLocalSession, RichLocalState, history_entry::RichHistoryEntry};
 
 impl RichLocalSession {
     pub(super) fn commit_content(
         &mut self,
         candidate: RichLocalState,
-        forward: HistoryRecipe,
-        inverse: HistoryRecipe,
     ) -> Result<RichLocalOutcome, super::RichLocalSessionError> {
         self.require_restricted(&candidate.document)?;
         // Growth-only: a saved document above the limit still loads and edits, and undo, redo and
@@ -20,12 +15,8 @@ impl RichLocalSession {
         {
             return Err(super::RichLocalSessionError::ImageLimit);
         }
-        let entry = RichHistoryEntry {
-            before: self.state.clone(),
-            after: candidate.clone(),
-            forward,
-            inverse,
-        };
+        // Only the changed part of the edited branch is retained, never whole documents.
+        let entry = RichHistoryEntry::new(&self.state, &candidate);
         if let Some(history) = &mut self.typing_history {
             history.append(self.cursor, self.capacity.as_usize());
         }

@@ -25,20 +25,14 @@ impl RichLocalSession {
         let end = self.redo_group_end()?;
         let mut document = self.state.document.clone();
         for step in &self.entries[self.cursor..end] {
-            if document.document() != step.before.document.document() {
-                return Err(RichLocalSessionError::HistoryMismatch);
-            }
-            document = step.forward.apply(&self.context, &document)?;
-            if document.document() != step.after.document.document() {
-                return Err(RichLocalSessionError::HistoryMismatch);
-            }
+            document = step.redo(&self.context, &document)?;
         }
         self.require_restricted(&document)?;
         let entry = &self.entries[end - 1];
         let candidate = RichLocalState::try_new(
             &self.context,
             document,
-            entry.after.selection.as_ref().map(|selection| selection.kind().clone()),
+            entry.after.selection.clone(),
             entry.after.pending_formats.clone(),
             self.state.revision.successor()?,
         )?;

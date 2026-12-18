@@ -30,9 +30,9 @@ mod error;
 mod exit_code_block;
 mod gap;
 mod general_html;
+pub(crate) mod history_delta;
 mod history_entry;
 mod history_probe;
-mod history_recipe;
 mod html_comment;
 mod insert_general_paragraph;
 mod insert_hard_break;
@@ -69,6 +69,8 @@ mod replace_selection_plain_text;
 mod replace_selection_text;
 mod replace_trigger_then;
 mod retained_asset_references;
+#[cfg(test)]
+mod retained_history_bytes;
 #[cfg(test)]
 mod retained_text_measurement;
 mod select_document;

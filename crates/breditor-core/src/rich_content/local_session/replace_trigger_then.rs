@@ -15,7 +15,7 @@
 
 use super::{
     RichLocalOutcome, RichLocalSession, RichLocalSessionError, RichLocalSnapshot, RichLocalState,
-    history_recipe::HistoryRecipe, local_rewrite::LocalRewrite,
+    local_rewrite::LocalRewrite,
 };
 use crate::{
     document::NodeRef,
@@ -92,11 +92,7 @@ impl RichLocalSession {
             pending_formats,
             revision: self.state.revision.successor().map_err(RichLocalSessionError::from)?,
         };
-        Ok(self.commit_content(
-            candidate,
-            HistoryRecipe::Recovered(forward),
-            HistoryRecipe::Recovered(inverse),
-        )?)
+        Ok(self.commit_content(candidate)?)
     }
 
     fn require_trigger(&self, trigger: &RichSelectionKind) -> Result<(), RichLocalSessionError> {
