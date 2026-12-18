@@ -92,7 +92,7 @@ impl RichSessionJsonCodec {
         if let Some(encoded) = self.try_explicit_encoding(&checkpoint, force_compact)? {
             return Ok(encoded);
         }
-        let compact = compact_entries(self, &checkpoint.entries, base_bytes)?;
+        let compact = compact_entries(self, &checkpoint, base_bytes)?;
         self.encode_compact_snapshot(&checkpoint, &compact)
     }
 
@@ -109,7 +109,7 @@ impl RichSessionJsonCodec {
         if let Some(encoded) = self.try_explicit_encoding(checkpoint, force_compact)? {
             return Ok(encoded);
         }
-        let compact = compact_entries_async(self, &checkpoint.entries, base_bytes, digest).await?;
+        let compact = compact_entries_async(self, checkpoint, base_bytes, digest).await?;
         self.encode_compact_snapshot(checkpoint, &compact)
     }
 
@@ -150,7 +150,7 @@ impl RichSessionJsonCodec {
         if force_compact {
             return Ok(None);
         }
-        let explicit = CheckpointEncoding(checkpoint, self.document_selection, None);
+        let explicit = CheckpointEncoding(checkpoint, self.document_selection, None, &self.context);
         match self.encode_checked(&explicit) {
             Ok(json) => Ok(Some(EncodedSession { json, version: RICH_SESSION_FORMAT_VERSION })),
             Err(RichSessionCodecError::Limit) => Ok(None),
@@ -163,7 +163,8 @@ impl RichSessionJsonCodec {
         checkpoint: &Checkpoint,
         compact: &[CompactRewrite],
     ) -> Result<EncodedSession, RichSessionCodecError> {
-        let encoding = CheckpointEncoding(checkpoint, self.document_selection, Some(compact));
+        let encoding =
+            CheckpointEncoding(checkpoint, self.document_selection, Some(compact), &self.context);
         let json = self.encode_checked(&encoding)?;
         Ok(EncodedSession { json, version: COMPACT_SESSION_FORMAT_VERSION })
     }

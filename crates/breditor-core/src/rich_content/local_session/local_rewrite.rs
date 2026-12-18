@@ -58,7 +58,7 @@ impl LocalRewrite {
     }
 }
 
-fn block_id(node: &NodeRef) -> Option<BlockId> {
+pub(super) fn block_id(node: &NodeRef) -> Option<BlockId> {
     let name = QualifiedName::try_new("breditor/block-id").ok()?;
     let value = node.as_element()?.properties().get(&name)?.as_string()?;
     BlockId::try_new(value).ok()

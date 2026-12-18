@@ -94,6 +94,15 @@ its durable formats and Wasm transport.
   schema fingerprint changes (V6 is unfrozen). New refusals
   `breditor_rich.page_running_intent` and `breditor_rich.page_running_runtime`.
   Shared editing and DOCX/ODT/HTML export follow.
+- Local rich history no longer keeps a copy of the edited paragraph per
+  entry. Each entry now keeps only the changed part of the edited block (for
+  typing, just the typed or deleted bytes), and Undo and Redo rebuild each
+  boundary exactly from the live document. In a native measurement of 400
+  keystrokes into a 1,040,384-byte paragraph with the default 100-step
+  history, history-only retained text fell from 104,063,450 bytes to 100
+  bytes. Undo and Redo results, history capacity and grouping, and every
+  checkpoint format are unchanged; checkpoint export and reopen now replay one
+  boundary document at a time.
 
 - Reference relay `serve-documents` can opt into `"isolation": {"decode": true,
   "edits": true}`. Each room then keeps one persistent confined `room-mirror-v1`
