@@ -83,6 +83,64 @@ function hasCaption(node:Element):boolean {
  const first=node.children[0];
  return node.type==="breditor/image"&&first?.kind==="element"&&first.type==="breditor/paragraph";
 }
+/** The Word (`SEQ`) and ODF (`text:sequence`) sequence that numbers a table or image caption. */
+export type CaptionLabel="Table"|"Figure";
+/** The caption a caption ordinal counts (Rust `export::cross_references`): a table's trailing paragraph, or an
+ * image's first paragraph child. Unlike `hasCaption`, a table without rows still counts. */
+function captionLabel(node:Element):CaptionLabel|undefined {
+ if(node.type==="breditor/table"){
+  const last=node.children.at(-1);
+  return last?.kind==="element"&&last.type==="breditor/paragraph"?"Table":undefined;
+ }
+ return node.type==="breditor/image"&&node.children.some(child=>child.kind==="element"&&child.type==="breditor/paragraph")?"Figure":undefined;
+}
+export interface CaptionSequences {
+ /** Every captioned table or image with its label and its ordinal among captions of that label. */
+ readonly captions:ReadonlyMap<Element,{readonly label:CaptionLabel;readonly ordinal:number}>;
+ readonly totals:ReadonlyMap<CaptionLabel,number>;
+ /** The first captioned table or image of each block identity (the one a `caption:` target names). */
+ readonly owners:ReadonlyMap<string,Element>;
+ /** Labels with a number reference to one of their captions. Only these get sequence fields, because a
+  * sequence field adds a visible "Table 1: " that Breditor itself does not show. */
+ readonly numbered:ReadonlySet<CaptionLabel>;
+}
+/** Caption ordinals in one pre-order reading walk over a root, including its notes container. */
+export function captionSequences(root:Element):CaptionSequences {
+ const captions=new Map<Element,{label:CaptionLabel;ordinal:number}>(),totals=new Map<CaptionLabel,number>(),owners=new Map<string,Element>();
+ const referenced=new Set<string>(),stack:Node[]=[root];
+ while(stack.length){
+  const node=stack.pop()!;
+  if(node.kind!=="element"){
+   const literal=referenceIn(node),reference=literal&&referenceOf(literal);
+   if(reference?.kind==="caption"&&reference.display===2)referenced.add(reference.id);
+   continue;
+  }
+  const label=captionLabel(node);
+  if(label){
+   const ordinal=(totals.get(label)??0)+1;totals.set(label,ordinal);captions.set(node,{label,ordinal});
+   const block=property(node,"block-id");
+   if(validHeadingId(block)&&!owners.has(block))owners.set(block,node);
+  }
+  for(let index=node.children.length-1;index>=0;index--)stack.push(node.children[index]!);
+ }
+ const numbered=new Set<CaptionLabel>();
+ for(const block of referenced){const owner=owners.get(block);if(owner)numbered.add(captions.get(owner)!.label);}
+ return {captions,totals,owners,numbered};
+}
+/** A placeholder an exporter writes at the start of a numbered caption, resolved after the whole body exists. */
+export const captionSequenceMarker=(index:number):string=>`<!--BreditorXrefseq${index}-->`;
+/** The labels whose sequence fields Word or Writer would count to the Breditor ordinals: every caption of the
+ * label is written in `xml`, in ordinal order. A caption inside a note, or a nested table whose caption the
+ * writer places before its parent's, leaves that label unnumbered. */
+export function countedSequences(xml:string,seqs:readonly {readonly label:CaptionLabel;readonly ordinal:number}[],totals:ReadonlyMap<CaptionLabel,number>):Set<CaptionLabel> {
+ const seen=new Map<CaptionLabel,number>(),broken=new Set<CaptionLabel>();
+ for(const match of xml.matchAll(/<!--BreditorXrefseq([0-9]+)-->/gu)){
+  const seq=seqs[Number(match[1])];if(!seq)continue;
+  const count=(seen.get(seq.label)??0)+1;seen.set(seq.label,count);
+  if(seq.ordinal!==count)broken.add(seq.label);
+ }
+ return new Set([...seen].filter(([label,count])=>!broken.has(label)&&count===totals.get(label)).map(([label])=>label));
+}
 const anchoredBlocks=new Set(["breditor/paragraph","breditor/heading","breditor/code-block"]);
 /** The bookmark name of a paragraph, heading or code block, whose HTML carries its `bm-` id. */
 function anchoredBlock(node:Element):string|undefined {

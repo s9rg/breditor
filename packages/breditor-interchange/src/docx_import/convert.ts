@@ -19,8 +19,8 @@ import {noteReferenceFormat,noteReferenceLiteral,richNoteBody,richNotesContainer
 import {lastGraphemeLength} from "../footnote.js";
 import {firstGraphemeLength} from "../html_comment.js";
 import {fieldLiteral,isFieldLabel,isFieldName,mergeFieldFormat,slotProperties,type SlotValue} from "../templates.js";
-import {cachedRefText,DocxHeadingReferences,isRefInstruction,noteLayoutPrefix,privateXrefAlias,textRefBookmark,type WordReferenceField} from "./heading_references.js";
-import type {CrossReferenceDisplay} from "../heading_cross_references.js";
+import {cachedRefText,captionSequenceLabel,DocxHeadingReferences,isRefInstruction,noteLayoutPrefix,privateXrefAlias,sequencePrefixLength,textRefBookmark,type WordReferenceField} from "./heading_references.js";
+import type {CaptionLabel,CrossReferenceDisplay} from "../heading_cross_references.js";
 import {NS,type Relationship} from "./package.js";
 import {attr,child,children,elements,isEl,textOf,type XmlElement} from "./xml.js";
 import {docxImportCell,docxImportTable,docxLayoutTableStyle} from "../table_presentation.js";
@@ -126,7 +126,11 @@ interface FieldFrame {
   /** V6 slice 19: a `MERGEFIELD` result's runs carry this marker (by identity) until the field ends. */
   merge?:Literal;
   reference?:{alias:string;display:CrossReferenceDisplay;field:WordReferenceField;scope:Piece[];start:number;nested:boolean};
+  /** A `SEQ Table` or `SEQ Figure` result that may number a caption (decided when its paragraph ends). */
+  sequence?:{label:CaptionLabel;scope:Piece[];start:number;nested:boolean};
 }
+/** The result pieces of a paragraph's one caption sequence field. */
+interface SequenceResult {readonly label:CaptionLabel;readonly scope:Piece[];readonly start:number;readonly end:number}
 type Piece={kind:"text";text:string;formats:Literal[]}|{kind:"image";node:Element}|{kind:"page-break"}|{kind:"rule"};
 interface InlineState {readonly link:Literal|null|undefined;readonly paragraphRPr:readonly XmlElement[];readonly hyperlink:boolean}
 interface ListInfo {readonly numId:number;readonly ilvl:number;readonly resolved:NumberingLevel}
@@ -146,6 +150,8 @@ export class DocxConverter {
   readonly losses=new ImportLosses();
   #fields:FieldFrame[]=[];#suppressed=false;#produced=false;
   #references:DocxHeadingReferences|undefined;
+  /** The caption sequence field of the paragraph being read: its result pieces, or `null` when not exactly one. */
+  #sequence:SequenceResult|null|undefined;
   #pendingBookmarks:string[]=[];
   /** Bookmark candidates per native text block, internal link literals by raw anchor. */
   #bookmarkBlocks:{block:Element;names:string[]}[]=[];
@@ -354,7 +360,14 @@ export class DocxConverter {
     // Inline content.
     const wasSuppressed=this.#suppressed;this.#produced=false;
     const pieces:Piece[]=[];
+    this.#sequence=undefined;
     this.#inline(elements(p).filter(c=>!isEl(c,W,"pPr")),{link:undefined,paragraphRPr,hyperlink:false},pieces);
+    // "Table 1: " around a caption's `SEQ` field: the prefix leaves the caption once conversion attaches it.
+    // (Read through a widened type: `#inline` assigned the field after the reset above.)
+    const sequence=this.#sequence as SequenceResult|null|undefined;this.#sequence=undefined;
+    const captionRole=semantic?.role==="caption"||semantic?.role==="table-caption-above"||semantic?.role==="table-caption-below";
+    const numbered=sequence&&sequence.scope===pieces&&captionRole&&level===undefined?sequencePrefixLength(pieces,sequence):undefined;
+    if(sequence!==undefined&&numbered===undefined)this.losses.add("field");
     // V6 slice 19: a `MERGEFIELD` still open here (its result runs past the paragraph, or it never ends) is no
     // whole field: its result stays plain text (`field`).
     for(const frame of this.#fields){
@@ -410,6 +423,7 @@ export class DocxConverter {
       const block=element(this.b,level!==undefined?"heading":"paragraph",nodes,{...layout,...(level!==undefined?{"breditor/level":level}:{})});
       // A heading, or a paragraph that may become a caption, owns its whole Word bookmark ranges.
       if(!special&&nodes.length)this.#references?.heading(p,block);
+      if(numbered!==undefined&&sequence)this.#references?.sequence(block,sequence.label,numbered);
       if(semantic?.role==="title"){this.#titleCandidates.add(block);this.#titleParagraphs++;}
       push(block,true);
     };
@@ -517,12 +531,18 @@ export class DocxConverter {
   }
   #updateSuppressed():void{this.#suppressed=this.#fields.some(f=>f.phase==="instr"||f.kind==="toc");}
   #nestedRef():void {
-    const outer=this.#fields[0]?.reference;
-    if(outer)outer.nested=true;
+    const outer=this.#fields[0];
+    if(outer?.reference)outer.reference.nested=true;
+    if(outer?.sequence)outer.sequence.nested=true;
   }
   #classify(frame:FieldFrame,out:Piece[]):void {
     const instr=frame.instr.trim(),word=/^\S+/.exec(instr)?.[0]?.toUpperCase()??"";
     if(word==="TOC"){frame.kind="toc";return;}
+    if(word==="SEQ"&&this.#references&&this.options.capabilities.crossReferenceTargets===true&&frame.phase==="result"&&this.#rubyDepth===0&&
+       (this.#fields.length===0||this.#fields[0]===frame)){
+      const label=captionSequenceLabel(instr);
+      if(label!==undefined){frame.sequence={label,scope:out,start:this.#boundary(out),nested:false};return;}
+    }
     if((word==="REF"||word==="PAGEREF"||word==="NOTEREF")&&this.#references&&frame.phase==="result"&&this.#rubyDepth===0&&
        (this.#fields.length===0||this.#fields[0]===frame)){
       const ref=textRefBookmark(instr);
@@ -543,6 +563,13 @@ export class DocxConverter {
     else{this.losses.add("unsafe-link");frame.link=null;}
   }
   #endField(frame:FieldFrame,out:Piece[]):void{
+    const sequence=frame.sequence;
+    if(sequence){
+      // One whole caption number per paragraph; its `field` notice waits for the paragraph's shape.
+      const whole=sequence.scope===out&&!sequence.nested&&out.slice(sequence.start).every(piece=>piece.kind==="text");
+      this.#sequence=whole&&this.#sequence===undefined?{label:sequence.label,scope:out,start:sequence.start,end:this.#boundary(out)}:null;
+      return;
+    }
     const reference=frame.reference;
     if(reference&&reference.scope===out&&!reference.nested&&this.#references){
       const pieces=out.slice(reference.start);

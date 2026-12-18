@@ -21,13 +21,13 @@ import {sniffImage,type SniffedImage} from "../docx/image.js";
 import {embedFallbackText} from "../embed.js";
 import {fieldUnits,hasMergeField,mergeFieldFormat,slotOf,templateSlotKind,type FieldValue} from "../templates.js";
 import {whiteboardFallback} from "../whiteboard_fallback.js";
-import {hasHeadingReference,headingLabel,headingReferenceUnits,isHeadingReference,piecesForHeadingLink,referenceOf as crossReferenceOf,validHeadingId,withoutHeadingLinks,type HeadingReference} from "../heading_cross_references.js";
+import {captionSequenceMarker,captionSequences,countedSequences,hasHeadingReference,headingLabel,headingReferenceUnits,isHeadingReference,piecesForHeadingLink,referenceOf as crossReferenceOf,validHeadingId,withoutHeadingLinks,type CaptionLabel,type CaptionSequences,type HeadingReference} from "../heading_cross_references.js";
 import type {Element as WireElement,Node as WireNode,Text as WireText} from "../wire.js";
 export {odtLimits};
 type Literal=JsonText["formats"][number];
 interface HeadingTarget {readonly node:JsonElement;readonly ordinal:number;emitted?:{index:number;text:string;safe:boolean}}
 interface HeadingField {readonly reference:HeadingReference;readonly pieces:readonly WireText[]}
-const headingFieldMarker=/<!--BreditorXref(field|start|end)([0-9]+)-->/gu;
+const headingFieldMarker=/<!--BreditorXref(field|start|end|seq)([0-9]+)-->/gu;
 /** ODF `text:reference-format` by stored display: text, number (a note's citation), page, above or below. */
 const referenceFormats=["","text","number","page","direction"] as const;
 const headingFieldMarkup=/<text:(?:bookmark(?:-ref|-start)?|note(?:-ref)?|database-display|reference-ref|ruby|a|line-break|tab)\b|<!--BreditorXref/u;
@@ -65,6 +65,8 @@ export class OdtWriter {
   #headingDestinations=0;
   /** Caption ranges the document's fields name (`caption:` targets), by table or image block. */
   #captions=new Map<string,{index:number;text:string;safe:boolean}>();#wantedCaptions=new Set<string>();
+  /** Caption ordinals, and the numbered captions written so far by `captionSequenceMarker` index. */
+  #sequences:CaptionSequences|undefined;#seqs:{readonly label:CaptionLabel;readonly ordinal:number;readonly owner:JsonElement}[]=[];
   #headingLosses={loss:(code:"removed-content"|"style-approximation")=>this.losses.add(code)};
   /** Rich V6 notes of the document, the `text:id` of each written note, the note bodies being written, endnotes written. */
   #richNotes:RichNotes|undefined;#writtenNotes=new Map<string,string>();#noteDepth=0;#root:readonly JsonNode[]=[];endnotes=0;
@@ -419,7 +421,7 @@ export class OdtWriter {
     let out=picture||content||node.children.length?this.#paragraph(undefined,"Standard",content,ctx):"";
     for(const [index,raw] of node.children.entries()){
       const child=checkNode(raw);this.#visit();
-      out+=child.kind==="element"&&child.type==="breditor/paragraph"?this.#paragraph(child,"Caption",index===0?this.#captionTarget(node,child,this.inline(child.children)):this.inline(child.children),ctx):this.blocks([child],ctx,depth+1);
+      out+=child.kind==="element"&&child.type==="breditor/paragraph"?this.#paragraph(child,"Caption",index===0?this.#captionNumber(node)+this.#captionTarget(node,child,this.inline(child.children)):this.inline(child.children),ctx):this.blocks([child],ctx,depth+1);
     }
     return out;
   }
@@ -436,7 +438,7 @@ export class OdtWriter {
     });
     if(rows.length>odtLimits.rows||columns.length>odtLimits.columns||rows.length*columns.length>odtLimits.cells)fail("resource-limit");
     // The caption follows the grid, as Breditor and LibreOffice lay captions out below tables.
-    const captionXml=caption?this.#paragraph(caption,"Table",rows.length&&columns.length?this.#captionTarget(node,caption,this.inline(caption.children)):this.inline(caption.children),ctx):"";
+    const captionXml=caption?this.#paragraph(caption,"Table",this.#captionNumber(node)+(rows.length&&columns.length?this.#captionTarget(node,caption,this.inline(caption.children)):this.inline(caption.children)),ctx):"";
     if(!rows.length||!columns.length){this.losses.add("table-geometry");return captionXml;}
     if(rows.some(r=>r.type!=="breditor/table-row"))fail("invalid-source");
     const rowIds=rows.map(r=>{const id=prop(r,"row-id");if(typeof id!=="string")fail("invalid-source");return id;}),columnIds=columns.map(c=>c.id);
@@ -495,6 +497,13 @@ export class OdtWriter {
     this.#captions.set(block,emitted);
     return marked;
   }
+  /** A numbered caption starts with a placeholder for "Table 1: " around a `text:sequence`. */
+  #captionNumber(owner:JsonElement):string {
+    const entry=this.#sequences?.captions.get(owner as WireElement);
+    if(!entry||!this.#sequences!.numbered.has(entry.label))return "";
+    this.#seqs.push({...entry,owner});
+    return captionSequenceMarker(this.#seqs.length-1);
+  }
   #range(node:JsonElement,content:string):{marked:string;emitted:{index:number;text:string;safe:boolean}} {
     const text=headingLabel(node as WireElement),index=++this.#headingDestinations;
     // Writer must be able to refresh the same text from this range without capturing fields,
@@ -506,6 +515,8 @@ export class OdtWriter {
   #finishHeadingFields(xml:string):string {
     const fields=this.#headingFields;if(!fields)return xml;
     const aliases=new Map<number,{name:string;range:boolean}>();
+    const counted=countedSequences(xml,this.#seqs,this.#sequences?.totals??new Map());
+    const sequenceName=(seq:{label:CaptionLabel;ordinal:number})=>`_BreditorSeq${seq.label}${seq.ordinal}`;
     const rendered=fields.map(({reference,pieces})=>{
       const {kind,id,display}=reference,heading=kind==="heading"?this.#headings.get(id):undefined;
       const emitted=kind==="heading"?heading?.emitted:kind==="caption"?this.#captions.get(id):undefined;
@@ -520,7 +531,11 @@ export class OdtWriter {
         if(written!==undefined&&number&&display>1)field=`<text:note-ref text:note-class="${number[0]===1?"footnote":"endnote"}" text:reference-format="${display===2?"text":referenceFormats[display]}" text:ref-name="${written}">${value}</text:note-ref>`;
       }else if(kind==="bookmark"){
         if(this.#bookmarks.has(id))field=`<text:bookmark-ref text:ref-name="${escAttr(id)}" text:reference-format="${referenceFormats[display]}">${value}</text:bookmark-ref>`;
-      }else if(emitted&&(emitted.safe||display>2)&&!(kind==="caption"&&display===2)){
+      }else if(kind==="caption"&&display===2){
+        // A caption's number refers to the value of its counted `text:sequence`.
+        const owner=this.#sequences?.owners.get(id),seq=this.#seqs.find(entry=>entry.owner===owner);
+        if(seq&&counted.has(seq.label))field=`<text:sequence-ref text:ref-name="${sequenceName(seq)}" text:reference-format="value">${value}</text:sequence-ref>`;
+      }else if(emitted&&(emitted.safe||display>2)){
         // A text or number reference refreshes from the range; page and direction need only its place.
         const alias=`_BreditorXref${emitted.index}`;aliases.set(emitted.index,{name:alias,range:emitted.safe});
         field=`<text:bookmark-ref text:ref-name="${alias}" text:reference-format="${referenceFormats[display]}">${value}</text:bookmark-ref>`;
@@ -538,8 +553,14 @@ export class OdtWriter {
       const props=this.#textProperties(first.formats);
       return this.#emit(props?`<text:span text:style-name="${this.#style("text","T",`<style:text-properties${props}/>`)}">${field}</text:span>`:field);
     });
-    return xml.replace(headingFieldMarker,(_,kind:string,index:string)=>{
+    const decls=counted.size?this.#emit(`<text:sequence-decls>${[...counted].map(label=>`<text:sequence-decl text:display-outline-level="0" text:name="${label}"/>`).join("")}</text:sequence-decls>`):"";
+    return decls+xml.replace(headingFieldMarker,(_,kind:string,index:string)=>{
       if(kind==="field")return rendered[Number(index)]!;
+      if(kind==="seq"){
+        const seq=this.#seqs[Number(index)]!;
+        if(!counted.has(seq.label))return "";
+        return this.#emit(`${seq.label} <text:sequence xmlns:ooow="http://openoffice.org/2004/writer" text:ref-name="${sequenceName(seq)}" text:name="${seq.label}" text:formula="ooow:${seq.label}+1" style:num-format="1">${seq.ordinal}</text:sequence>: `);
+      }
       const alias=aliases.get(Number(index));
       if(!alias||(!alias.range&&kind==="end"))return "";
       const tag=alias.range?`text:bookmark-${kind}`:"text:bookmark";
@@ -568,7 +589,7 @@ export class OdtWriter {
       for(const child of node.children)collect(child,depth+1);
     };
     collect(root,0);
-    if(hasFields)this.#headingFields=[];
+    if(hasFields){this.#headingFields=[];this.#sequences=captionSequences(root as WireElement);}
     this.#root=root.children;this.#richNotes=RichNotes.of(root.children as never);
     const xml=this.blocks(root.children,rootCtx,1),notes=this.#richNotes;
     if(notes){

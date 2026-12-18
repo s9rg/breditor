@@ -6,6 +6,20 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- V6 `targets-v1` caption numbers are now editable fields in DOCX and ODT
+  instead of cached text with `removed-content`. When a document refers to a
+  table or image caption's number, every caption of that label is written as
+  `Table 1: …` (or `Figure 1: …`) around a Word `SEQ Table \* ARABIC` field or
+  an ODF `text:sequence`, whose cached result is the caption's ordinal. The
+  number reference is a `REF <bookmark> \h` of a bookmark around that `SEQ`
+  field, or a `text:sequence-ref`. Labels without a number reference are
+  written as before, and explicit caption sides keep their styles and
+  placement. DOCX import removes the `Table 1: ` prefix from a caption it
+  attaches to a matching table or image and binds the reference back as the
+  caption's number. Other `SEQ` shapes keep their text with `field`. A note's
+  body text still keeps its cached text with `removed-content`, because Word
+  and ODF have no field that reproduces a note's body.
+
 - `SHARED_WHITEBOARD_PRESENCE_OBJECTS` is now exported at runtime from
   `@breditor/collaboration` and `@breditor/editor/collaboration`. Its type was
   already published, but the value was missing.
