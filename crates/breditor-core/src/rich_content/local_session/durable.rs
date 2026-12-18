@@ -1,8 +1,13 @@
 //! Internal export/restore boundary with complete local history replay.
+//!
+//! Export and restore replay one boundary document at a time, so compact live
+//! history never materializes every boundary at once.
 
 use super::{
-    RichLocalSession, RichLocalSessionError, RichLocalState, history_entry::RichHistoryEntry,
-    history_recipe::HistoryRecipe, local_rewrite::LocalRewrite,
+    RichLocalSession, RichLocalSessionError, RichLocalState,
+    history_delta::{Direction, HistoryDelta},
+    history_entry::{HistoryBoundary, RichHistoryEntry},
+    local_rewrite::LocalRewrite,
 };
 use crate::{
     document::FormatSet,
@@ -38,11 +43,20 @@ impl Metadata {
     }
 }
 
+/// How one checkpoint entry reaches its after boundary from its before boundary.
+#[derive(Clone)]
+pub(crate) enum Recipe {
+    /// A decoded complete branch recipe.
+    Rewrite(LocalRewrite),
+    /// A compact live-history change; encoders derive the branch recipe by replay.
+    Delta(HistoryDelta),
+}
+
 #[derive(Clone)]
 pub(crate) struct Entry {
     pub(crate) before: Metadata,
     pub(crate) after: Metadata,
-    pub(crate) recipe: LocalRewrite,
+    pub(crate) recipe: Recipe,
 }
 
 #[derive(Clone)]
@@ -55,35 +69,84 @@ pub(crate) struct Checkpoint {
     pub(crate) capacity: HistoryCapacity,
 }
 
+/// One replayed checkpoint entry with its exact neighboring documents.
+pub(crate) struct ReplayStep<'a> {
+    pub(crate) entry: &'a Entry,
+    pub(crate) before: RichDocument,
+    pub(crate) after: RichDocument,
+    pub(crate) rewrite: LocalRewrite,
+}
+
+/// Sequential replay from the base, keeping one boundary document at a time.
+///
+/// Encoders use this so that a checkpoint of compact live history never holds
+/// every boundary document (or every complete branch copy) at once.
+pub(crate) struct Replay<'a> {
+    context: &'a EditorContext,
+    entries: std::slice::Iter<'a, Entry>,
+    document: RichDocument,
+}
+
+impl<'a> Iterator for Replay<'a> {
+    type Item = Result<ReplayStep<'a>, RichLocalSessionError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let entry = self.entries.next()?;
+        let before = self.document.clone();
+        let step = match &entry.recipe {
+            Recipe::Rewrite(rewrite) => rewrite
+                .apply(self.context, &before)
+                .map(|after| ReplayStep { entry, before, after, rewrite: rewrite.clone() }),
+            Recipe::Delta(delta) => {
+                delta.apply(self.context, &before, Direction::Redo).and_then(|after| {
+                    // The encoded branch recipe must replay exactly in both directions.
+                    let rewrite = LocalRewrite::between(&before, &after);
+                    if rewrite.apply(self.context, &before)?.document() != after.document() {
+                        return Err(RichLocalSessionError::HistoryMismatch);
+                    }
+                    Ok(ReplayStep { entry, before, after, rewrite })
+                })
+            }
+        };
+        if let Ok(step) = &step {
+            self.document = step.after.clone();
+        } else {
+            self.entries = [].iter();
+        }
+        Some(step)
+    }
+}
+
+impl Checkpoint {
+    /// Replay every entry from the base under the active context.
+    pub(crate) fn replay<'a>(&'a self, context: &'a EditorContext) -> Replay<'a> {
+        Replay { context, entries: self.entries.iter(), document: self.base.clone() }
+    }
+}
+
 impl RichLocalSession {
     pub(crate) fn durable_checkpoint(&self) -> Result<Checkpoint, RichLocalSessionError> {
-        let base = self.entries.first().map_or(&self.state, |entry| &entry.before);
-        let mut entries = Vec::with_capacity(self.entries.len());
-        for entry in &self.entries {
-            if entry.forward.apply(&self.context, &entry.before.document)?.document()
-                != entry.after.document.document()
-                || entry.inverse.apply(&self.context, &entry.after.document)?.document()
-                    != entry.before.document.document()
-            {
-                return Err(RichLocalSessionError::HistoryMismatch);
-            }
-            entries.push(Entry {
-                before: Metadata::from_state(&entry.before),
-                after: Metadata::from_state(&entry.after),
-                recipe: LocalRewrite::between(&entry.before.document, &entry.after.document),
-            });
+        // Rebuild the base by exact Undo replay from the live document.
+        let mut base = self.state.document.clone();
+        for entry in self.entries[..self.cursor].iter().rev() {
+            base = entry.undo(&self.context, &base)?;
         }
-        let boundary = if self.cursor == 0 {
-            &base.document
-        } else {
-            &self.entries[self.cursor - 1].after.document
-        };
-        if boundary.document() != self.state.document.document() {
-            return Err(RichLocalSessionError::HistoryMismatch);
-        }
+        let base_metadata = self
+            .entries
+            .first()
+            .map_or_else(|| Metadata::from_state(&self.state), |entry| entry.before.metadata());
+        let entries = self
+            .entries
+            .iter()
+            .map(|entry| Entry {
+                before: entry.before.metadata(),
+                after: entry.after.metadata(),
+                recipe: Recipe::Delta(entry.delta.clone()),
+            })
+            .collect();
         Ok(Checkpoint {
-            base: base.document.clone(),
-            base_metadata: Metadata::from_state(base),
+            base,
+            base_metadata,
             entries,
             current: Metadata::from_state(&self.state),
             cursor: self.cursor,
@@ -95,40 +158,44 @@ impl RichLocalSession {
         context: EditorContext,
         checkpoint: Checkpoint,
     ) -> Result<Self, RichLocalSessionError> {
-        let Checkpoint { base, base_metadata, entries: records, current, cursor, capacity } =
-            checkpoint;
-        if records.len() > capacity.as_usize() || cursor > records.len() {
+        let records = checkpoint.entries.len();
+        let (cursor, capacity) = (checkpoint.cursor, checkpoint.capacity);
+        if records > capacity.as_usize() || cursor > records {
             return Err(RichLocalSessionError::HistoryMismatch);
         }
-        let base = base_metadata.state(&context, base)?;
-        let mut document = base.document.clone();
+        let base = checkpoint.base_metadata.clone().state(&context, checkpoint.base.clone())?;
         let mut revision = base.revision;
-        let mut entries = Vec::with_capacity(records.len());
-        for Entry { before, after, recipe } in records {
+        let mut boundary = base.document.clone();
+        let mut entries = Vec::with_capacity(records);
+        for (index, step) in checkpoint.replay(&context).enumerate() {
+            let ReplayStep { entry, before: document, after: next, rewrite } = step?;
+            let Entry { before, after, recipe } = entry;
             if before.revision < revision || after.revision != before.revision.successor()? {
                 return Err(RichLocalSessionError::HistoryMismatch);
             }
-            let before = before.state(&context, document.clone())?;
-            document = recipe.apply(&context, &document)?;
-            let after = after.state(&context, document.clone())?;
-            let inverse = recipe.inverse();
-            if inverse.apply(&context, &document)?.document() != before.document.document() {
+            let before = before.clone().state(&context, document.clone())?;
+            let after = after.clone().state(&context, next.clone())?;
+            if rewrite.inverse().apply(&context, &next)?.document() != document.document() {
                 return Err(RichLocalSessionError::HistoryMismatch);
             }
+            let delta = match recipe {
+                Recipe::Rewrite(_) => HistoryDelta::between(&document, &next),
+                Recipe::Delta(delta) => delta.clone(),
+            };
             revision = after.revision;
             entries.push(RichHistoryEntry {
-                before,
-                after,
-                forward: HistoryRecipe::Recovered(recipe),
-                inverse: HistoryRecipe::Recovered(inverse),
+                before: HistoryBoundary::of(&before),
+                after: HistoryBoundary::of(&after),
+                delta,
             });
+            if index + 1 == cursor {
+                boundary = next;
+            }
         }
-        if current.revision < revision {
+        if checkpoint.current.revision < revision {
             return Err(RichLocalSessionError::HistoryMismatch);
         }
-        let boundary =
-            if cursor == 0 { base.document } else { entries[cursor - 1].after.document.clone() };
-        let state = current.state(&context, boundary)?;
+        let state = checkpoint.current.state(&context, boundary)?;
         Ok(Self {
             context,
             state,

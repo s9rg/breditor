@@ -15,7 +15,8 @@ use crate::{
     rich_content::{
         BlockId, RichDocument,
         local_session::{
-            durable::{Entry, Metadata},
+            durable::{Entry, Metadata, Recipe},
+            history_delta::HistoryDelta,
             local_rewrite::LocalRewrite,
         },
     },
@@ -128,14 +129,14 @@ impl EntryRecord<'_> {
         Ok(Entry {
             before: metadata(codec, self.before.get())?,
             after: metadata(codec, self.after.get())?,
-            recipe: LocalRewrite {
+            recipe: Recipe::Rewrite(LocalRewrite {
                 target: self
                     .target
                     .map(|value| BlockId::try_new(value).map_err(|_| RichSessionCodecError::Value))
                     .transpose()?,
                 expected: node(codec, self.expected.get())?,
                 replacement: node(codec, self.replacement.get())?,
-            },
+            }),
         })
     }
 }
@@ -230,11 +231,14 @@ impl CompactEntryRecord<'_> {
             expected: branch.expected,
             replacement: node(codec, &replacement_json)?,
         };
-        *document = recipe.apply(&codec.context, document)?;
+        let next = recipe.apply(&codec.context, document)?;
+        // Keep only the compact change, never one complete branch copy per entry.
+        let delta = HistoryDelta::between(document, &next);
+        *document = next;
         Ok(Entry {
             before: metadata(codec, self.before.get())?,
             after: metadata(codec, self.after.get())?,
-            recipe,
+            recipe: Recipe::Delta(delta),
         })
     }
 }
