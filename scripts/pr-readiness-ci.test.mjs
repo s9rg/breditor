@@ -23,7 +23,7 @@ test("the fast PR check uses the proposed merge with read-only permissions", () 
  // The candidate jobs add an npm cache; the readiness check needs none.
  assert.deepEqual(node.with, {"node-version": candidateNode.with["node-version"], "package-manager-cache": false});
  assert.equal(job.steps.length, 3);
- assert.equal(contracts.run, "node --test scripts/check-v1-readiness.test.mjs scripts/candidate-ci.test.mjs scripts/verify-candidate.test.mjs scripts/activation-qualification.test.mjs scripts/pr-readiness-ci.test.mjs scripts/collaboration-promotion.test.mjs scripts/editor-browser-fixture.test.mjs scripts/candidate-plan-snapshot.test.mjs scripts/candidate-tiers.test.mjs scripts/target-storage-rehearsal.test.mjs scripts/*-candidate-harness.test.mjs");
+ assert.equal(contracts.run, "node --test scripts/check-v1-readiness.test.mjs scripts/candidate-ci.test.mjs scripts/verify-candidate.test.mjs scripts/activation-qualification.test.mjs scripts/pr-readiness-ci.test.mjs scripts/rust-commit-checks.test.mjs scripts/rust-test-coverage.test.mjs scripts/collaboration-promotion.test.mjs scripts/editor-browser-fixture.test.mjs scripts/candidate-plan-snapshot.test.mjs scripts/candidate-tiers.test.mjs scripts/target-storage-rehearsal.test.mjs scripts/*-candidate-harness.test.mjs");
  assert.equal(contracts.if, undefined);
  assert.equal(contracts["continue-on-error"], undefined);
 });
@@ -60,6 +60,9 @@ test("PR checks run the unit suites, size gate and lockfile checks without escap
  assert.match(runs("editor-units"), /node scripts\/build-collaboration-runtime\.mjs/u);
  assert.match(runs("editor-units"), /^npm run check:api$/mu);
  assert.ok(runs("editor-units").indexOf("build-collaboration-runtime")<runs("editor-units").indexOf("npm run check:api"));
+ // The source-boundary value/type comparison reuses the packages check:api --build just built.
+ assert.match(runs("editor-units"), /^node scripts\/check-source-boundary-workspace\.mjs$/mu);
+ assert.ok(runs("editor-units").indexOf("npm run check:api")<runs("editor-units").indexOf("check-source-boundary-workspace"));
  assert.match(runs("size-budgets"), /^npm run check:size$/mu);
  for (const manifest of ["Cargo.toml", "crates/breditor-collaboration/Cargo.toml", "experiments/relay/Cargo.toml", "experiments/collaboration/Cargo.toml"]) {
   assert.ok(runs("cargo-lockfiles").includes(` ${manifest}`), manifest);

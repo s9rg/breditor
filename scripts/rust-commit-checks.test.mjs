@@ -9,8 +9,10 @@ test("non-Rust changes run nothing",()=>{
 });
 
 test("each Rust area selects its own workspaces",()=>{
-  assert.deepEqual(ids(["crates/breditor-core/src/lib.rs"]),["root"]);
-  assert.deepEqual(ids(["Cargo.lock"]),["root"]);
+  // Root changes also run the feature-gated core and Wasm tests.
+  assert.deepEqual(ids(["crates/breditor-core/src/lib.rs"]),["root","root-features"]);
+  assert.deepEqual(ids(["crates/breditor-wasm/tests/rich_editor.rs"]),["root","root-features"]);
+  assert.deepEqual(ids(["Cargo.lock"]),["root","root-features"]);
   assert.deepEqual(ids(["experiments/relay/src/main.rs"]),["relay"]);
   // The relay and the research shims compile the collaboration crate's sources.
   assert.deepEqual(ids(["crates/breditor-collaboration/src/lib.rs"]),["collaboration","relay"]);
@@ -24,6 +26,10 @@ test("commands gate fmt, clippy with denied warnings and tests",()=>{
   assert.match(commands[1],/^clippy .*--locked .*-- -D warnings$/);
   assert.match(commands[2],/^test --manifest-path Cargo.toml --locked --workspace$/);
   assert.equal(commandsFor(root,{skipTests:true}).length,2);
+  // The feature job only tests: the root job already lints with --all-features.
+  const features=rustWorkspaces.find(w=>w.id==="root-features");
+  assert.deepEqual(commandsFor(features).map(([,args])=>args.join(" ")),["test --manifest-path Cargo.toml --locked --workspace --all-features"]);
+  assert.deepEqual(commandsFor(features,{skipTests:true}),[]);
   const [relay]=touchedWorkspaces(["experiments/relay/src/main.rs"]);
   // --all would reach the vendored loro crates through the collaboration path dependency.
   assert.equal(commandsFor(relay)[0][1].join(" "),"fmt --manifest-path experiments/relay/Cargo.toml -- --check");

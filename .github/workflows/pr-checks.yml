@@ -142,6 +142,10 @@
         {
           "name": "Public API snapshot (docs/api, docs/API_CHANGE_POLICY.md)",
           "run": "npm run check:api"
+        },
+        {
+          "name": "Source-boundary runtime values match the declared types (workspace half of the nightly installed check)",
+          "run": "node scripts/check-source-boundary-workspace.mjs"
         }
       ]
     },
@@ -244,6 +248,7 @@
         "matrix": {
           "workspace": [
             "root",
+            "root-features",
             "collaboration",
             "research-collaboration",
             "relay"
