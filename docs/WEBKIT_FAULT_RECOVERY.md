@@ -122,26 +122,27 @@ rejection still faults. No real-browser WebKit test reproduces the engine
 fault for this repair: the reduced case is a 1–15% per-10,000-check shell
 event, and the editor repair has not yet been observed in a WebKit run.
 
-### Supported environment (owner-approved 2026-12-18)
+### Supported environment (owner-approved 2026-12-19, reworded after live repair)
 
 > Breditor supports WebKit through Safari, and runs WebKit qualification in
 > Playwright's WebKit build. Both ship a JavaScriptCore defect. After a page
 > has been idle on a timer, the first `Object.is` of an int32 against a double
 > can return the wrong result. Breditor guards its startup boundary against
-> this with one independent retry, and reports a recovered start. A fault while
-> editing is contained, not repaired. The editor stops accepting edits and
-> offers a session backup. A WebKit-only failure counts as this engine fault,
-> not a product defect, only when all of these hold:
+> this with one independent retry, and reports a recovered start. In editors
+> started through the browser bootstrap, an editing fault from this misread is
+> repaired once by a full projection re-read. A second rejection, a core
+> error, and advanced adapters on other engine views are still contained by
+> the fault backup: the editor stops accepting edits and offers a session
+> backup. A WebKit-only failure counts as this engine fault, not a product
+> defect, only when all of these hold:
 > - a boundary validator rejected a value the Rust core produced;
 > - the failure does not reproduce on retry;
 > - it does not reproduce in Chromium or Firefox.
 >
 > Any other failure stays a product defect.
 
-The approved statement predates the December 19 live repair above. A rejected
-update or selection that one re-read repairs no longer stops editing; a second
-rejection is still contained, not repaired. The owner has not yet re-approved
-the statement's editing sentence.
+The owner first approved this statement on 2026-12-18, when editing faults
+were contained but not repaired, and approved this rewording on 2026-12-19.
 
 ## Overlapping default Wasm startup
 
