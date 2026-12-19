@@ -1281,6 +1281,7 @@ type BreditorBrowserEditorSubscriber = () => unknown;
 interface BreditorBrowserEngineBoundaryRepairs {
     readonly projectionUpdates: number;
     readonly selections: number;
+    readonly actionStates: number;
 }
 ```
 

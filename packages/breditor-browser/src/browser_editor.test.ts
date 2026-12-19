@@ -241,6 +241,8 @@ interface ModuleFixtureOptions {
   }>;
   readonly actionStateThrows?: boolean;
   readonly actionStateCatalogViolation?: "missing" | "extra";
+  /** Zero-based action-state reads that a validator rejects, modelling a one-shot misread. */
+  readonly misreadActionStateReads?: readonly number[];
   readonly actionThrows?: boolean;
   readonly intentOutcome?: "committed" | "blocked" | "unhandled" | "malformed";
   /** Models the JavaScriptCore numeric misread on the next committed intent update. */
@@ -793,7 +795,7 @@ describe("BreditorBrowserEditor", () => {
     const fixture = moduleFixture({ enableAction: true, text: "before", misreadIntentUpdate: "once" });
     const opened = await BreditorBrowserEditor.open(options(host, fixture.module));
     if (!opened.ok) throw new Error(opened.error.code);
-    expect(opened.editor.getEngineBoundaryRepairs()).toEqual({ projectionUpdates: 0, selections: 0 });
+    expect(opened.editor.getEngineBoundaryRepairs()).toEqual({ projectionUpdates: 0, selections: 0, actionStates: 0 });
 
     const result = opened.editor.executeIntent(INTENT_ID);
 
@@ -805,10 +807,41 @@ describe("BreditorBrowserEditor", () => {
     expect(opened.editor.getStatus()).toEqual({ phase: "live" });
     expect(host.textContent).toBe("after");
     const repairs = opened.editor.getEngineBoundaryRepairs();
-    expect(repairs).toEqual({ projectionUpdates: 1, selections: 0 });
+    expect(repairs).toEqual({ projectionUpdates: 1, selections: 0, actionStates: 0 });
     expect(Object.isFrozen(repairs)).toBe(true);
     opened.editor.dispose();
-    expect(opened.editor.getEngineBoundaryRepairs()).toEqual({ projectionUpdates: 1, selections: 0 });
+    expect(opened.editor.getEngineBoundaryRepairs()).toEqual({ projectionUpdates: 1, selections: 0, actionStates: 0 });
+  });
+
+  it("repairs one-shot rejected toolbar action-state reads at startup and after a command", async () => {
+    const host = mountHost();
+    // Read 0 is startup (re-read as 1); read 2 follows the committed intent (re-read as 3).
+    const fixture = moduleFixture({ enableAction: true, text: "before", misreadActionStateReads: [0, 2] });
+    const opened = await BreditorBrowserEditor.open(options(host, fixture.module));
+    if (!opened.ok) throw new Error(opened.error.code);
+    expect(opened.editor.getEngineBoundaryRepairs()).toEqual({ projectionUpdates: 0, selections: 0, actionStates: 1 });
+
+    expect(opened.editor.executeIntent(INTENT_ID).status).toBe("committed");
+
+    expect(opened.editor.getStatus()).toEqual({ phase: "live" });
+    expect(opened.editor.getSnapshot().actionState).toMatchObject({ status: "fresh" });
+    expect(fixture.engines[0]?.actionStates).toHaveBeenCalledTimes(4);
+    expect(opened.editor.getEngineBoundaryRepairs()).toEqual({ projectionUpdates: 0, selections: 0, actionStates: 2 });
+    opened.editor.dispose();
+  });
+
+  it("keeps toolbar state stale, not faulted, when the action-state re-read is rejected too", async () => {
+    const fixture = moduleFixture({ enableAction: true, text: "before", misreadActionStateReads: [1, 2] });
+    const opened = await BreditorBrowserEditor.open(options(mountHost(), fixture.module));
+    if (!opened.ok) throw new Error(opened.error.code);
+
+    expect(opened.editor.executeIntent(INTENT_ID).status).toBe("committed");
+    expect(fixture.engines[0]?.actionStates).toHaveBeenCalledTimes(3);
+
+    expect(opened.editor.getStatus()).toEqual({ phase: "live" });
+    expect(opened.editor.getSnapshot().actionState).toMatchObject({ status: "stale" });
+    expect(opened.editor.getEngineBoundaryRepairs().actionStates).toBe(0);
+    opened.editor.dispose();
   });
 
   it("faults when the full core re-read is rejected too", async () => {
@@ -820,7 +853,7 @@ describe("BreditorBrowserEditor", () => {
 
     expect(result.status).not.toBe("committed");
     expect(opened.editor.getStatus()).toMatchObject({ phase: "faulted" });
-    expect(opened.editor.getEngineBoundaryRepairs()).toEqual({ projectionUpdates: 0, selections: 0 });
+    expect(opened.editor.getEngineBoundaryRepairs()).toEqual({ projectionUpdates: 0, selections: 0, actionStates: 0 });
     opened.editor.dispose();
   });
 
@@ -4734,10 +4767,12 @@ function engineFixture(
     };
   };
   const initialObservation = makeObservation(revision);
+  let actionStateReads = 0;
   const actionStates = vi.fn((expected: WasmCommandObservationView) => {
     if (config.actionStateThrows === true) {
       throw new Error("private action state payload");
     }
+    const misread = config.misreadActionStateReads?.includes(actionStateReads++) === true;
     return actionStatesResult(
       lineage,
       Number(expected.snapshotRevision),
@@ -4746,7 +4781,7 @@ function engineFixture(
       generation,
       config.onActionStateStatusRead,
       true,
-      config.actionStateCatalogViolation,
+      misread ? "missing" : config.actionStateCatalogViolation,
     );
   });
   const selection = vi.fn((expected: WasmCommandObservationView) => {
