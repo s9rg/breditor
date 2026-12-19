@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,symlinkSync} from "node:fs";
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,realpathSync,rmSync,symlinkSync} from "node:fs";
 import {createHash} from "node:crypto";
 import {tmpdir} from "node:os";
-import {join} from "node:path";
+import {dirname,join,resolve} from "node:path";
+import {fileURLToPath} from "node:url";
+import {relayFirstPartyPaths,relayManifestPath} from "./build-relay-notices.mjs";
+import {vendoredCollaborationPaths} from "./build-runtime-notices.mjs";
 import {selectedCargoGraph,packageNotices,candidateDependencyInventory,registryReleaseSource} from "./candidate-dependencies/inventory.mjs";
 const registry="registry+https://github.com/rust-lang/crates.io-index";
 function fixture(){
@@ -86,4 +89,37 @@ test("checked-in upstream supplements lock their original bytes and immutable so
  for(const e of record.entries){assert.equal(createHash("sha256").update(e.text).digest("hex"),e.sha256);assert.match(e.revision,/^[a-f0-9]{40}$/);assert.ok(e.url.includes(`/${e.release?.revision??e.revision}/LICENSE`));assert.match(e.text,/Copyright /);}
  const columnarNotice=readFileSync(new URL("../crates/breditor-collaboration/vendor/serde_columnar-0.3.14/LICENSE",import.meta.url));
  assert.equal(createHash("sha256").update(columnarNotice).digest("hex"),"a9af0e3a3ded007f9914a1125b736ec526d469105c6577e367e2a9ca4de39d6b");
+});
+/** In-tree crates reached by path from a manifest's normal, build, target and patch tables (not dev-dependencies). */
+function localCargoPathDependencies(manifestPath,seen=new Map()){
+ const directory=dirname(realpathSync(manifestPath));
+ let section="";
+ for(const line of readFileSync(manifestPath,"utf8").split(/\r?\n/)){
+  const header=line.match(/^\s*\[([^\]]+)\]\s*$/);
+  if(header){section=header[1];continue;}
+  const selected=/(^|\.)(dependencies|build-dependencies)$/.test(section)||section.startsWith("patch.");
+  const path=selected&&line.match(/\bpath\s*=\s*"([^"]+)"/)?.[1];
+  if(!path)continue;
+  const dependency=realpathSync(resolve(directory,path));
+  if(seen.has(dependency))continue;
+  const manifest=join(dependency,"Cargo.toml");
+  const name=readFileSync(manifest,"utf8").match(/^\[package\][^[]*?^name\s*=\s*"([^"]+)"/ms)?.[1];
+  assert.ok(name,`No package name in ${manifest}`);
+  seen.set(dependency,name);
+  localCargoPathDependencies(manifest,seen);
+ }
+ return seen;
+}
+test("every in-tree crate of the relay graph is classified as first-party or vendored",()=>{
+ const repository=fileURLToPath(new URL("../",import.meta.url));
+ const firstParty=relayFirstPartyPaths(repository);
+ const local=localCargoPathDependencies(join(repository,relayManifestPath));
+ local.set(realpathSync(join(repository,"experiments/relay")),"breditor-collab-relay");
+ assert.ok([...local.values()].includes("breditor-relay-worker-allocator"),"Expected the relay's in-tree allocator crate");
+ for(const [directory,name] of local){
+  const classified=firstParty[name]??vendoredCollaborationPaths[name];
+  assert.ok(classified,`${name} (${directory}) needs a first-party or vendored classification for scripts/build-relay-notices.mjs`);
+  assert.equal(realpathSync(classified),directory,`${name} is classified at a different path`);
+  assert.ok(!(firstParty[name]&&vendoredCollaborationPaths[name]),`${name} is classified twice`);
+ }
 });
