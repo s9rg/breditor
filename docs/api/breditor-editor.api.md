@@ -261,6 +261,8 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - RichSourceViewState
 - RichSpecialCharacterCategory
 - RichSpecialCharacterOptions
+- RichStartupRecovery
+- RichStartupRecoveryListener
 - RichView
 - RichWritingCounts
 - RichWritingHeading
@@ -739,6 +741,8 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - RichShortcutHelp
 - RichShortcutHelpOptions
 - RichShortcutHelpState
+- RichStartupRecovery
+- RichStartupRecoveryListener
 - RichTableColumnResize
 - RichTableColumnResizeCancel
 - RichTableColumnResizeHost
@@ -3660,7 +3664,7 @@ interface LocalDocumentEditor extends Omit<LocalEditor, "view" | "insertImageFil
 ### LocalDocumentEditorOptions
 
 ```ts
-interface LocalDocumentEditorOptions extends Omit<RichDocumentEditorOptions, "core" | "toolbar" | "inlinePresentation" | "inlineTag" | "clipboardInterchange">, Pick<LocalEditorOptions, "host" | "profileBootstrapJson" | "additionalInlinePresentation" | "richLanguage" | "readOnly" | "history" | "runtimeInput" | "signal" | "crashRecovery"> {
+interface LocalDocumentEditorOptions extends Omit<RichDocumentEditorOptions, "core" | "toolbar" | "inlinePresentation" | "inlineTag" | "clipboardInterchange">, Pick<LocalEditorOptions, "host" | "profileBootstrapJson" | "additionalInlinePresentation" | "richLanguage" | "readOnly" | "history" | "runtimeInput" | "signal" | "crashRecovery" | "onStartupRecovery"> {
     initial?: LocalDocumentInitial;
     toolbar?: (core: RichDocumentCoreEditor, standard: readonly ToolbarControl<"document-v1">[], presentation: import("@breditor/experimental-rich-content").RichInlinePresentation) => readonly ToolbarControl<"document-v1">[];
     clipboardInterchange?: ClipboardInterchangeFactory<RichDocumentCoreEditor>;
@@ -3773,6 +3777,7 @@ interface LocalEditorOptions extends Omit<RichEditorOptions, "core" | "toolbar" 
     clipboardInterchange?: ClipboardInterchangeFactory<RichCoreEditor>;
     crashRecovery?: CrashRecoveryOptions;
     imageUrl?: ImageUrlOptions;
+    onStartupRecovery?: RichStartupRecoveryListener;
 }
 ```
 
@@ -8953,6 +8958,21 @@ interface RichStarterTemplate {
 }
 ```
 
+### RichStartupRecovery
+
+```ts
+interface RichStartupRecovery {
+    readonly kind: "engineBoundaryRetry";
+    readonly rejected: "rich_presentation.invalid_catalog";
+}
+```
+
+### RichStartupRecoveryListener
+
+```ts
+type RichStartupRecoveryListener = (recovery: RichStartupRecovery) => void;
+```
+
 ### RichTableColumnResize
 
 ```ts
@@ -11578,7 +11598,7 @@ interface SharedDocumentEditorSession extends SharedDocumentEditorRecovery {
 ### SharedDocumentEditorSessionOptions
 
 ```ts
-interface SharedDocumentEditorSessionOptions extends Omit<SharedDocumentDomOptions, "core" | "coreOwnership" | "toolbar" | "inlinePresentation" | "inlineTag" | "clipboardInterchange">, Pick<SharedEditorSessionOptions, "host" | "database" | "room" | "writer" | "configuration" | "additionalInlinePresentation" | "richLanguage" | "readOnly" | "restrictedEditing" | "history" | "runtimeInput" | "signal" | "onSaveState"> {
+interface SharedDocumentEditorSessionOptions extends Omit<SharedDocumentDomOptions, "core" | "coreOwnership" | "toolbar" | "inlinePresentation" | "inlineTag" | "clipboardInterchange">, Pick<SharedEditorSessionOptions, "host" | "database" | "room" | "writer" | "configuration" | "additionalInlinePresentation" | "richLanguage" | "readOnly" | "restrictedEditing" | "history" | "runtimeInput" | "signal" | "onSaveState" | "onStartupRecovery"> {
     crashRecovery?: SharedCrashRecoveryOptions<SharedDocumentRelayFactory>;
     initial?: SharedDocumentInitial;
     rangeEditing?: "general-v1";
@@ -12234,6 +12254,7 @@ interface SharedEditorSessionOptions extends Omit<SharedDomOptions, "core" | "co
     clipboardInterchange?: ClipboardInterchangeFactory<SharedRichEditor>;
     imageUrl?: ImageUrlOptions;
     crashRecovery?: SharedCrashRecoveryOptions;
+    onStartupRecovery?: RichStartupRecoveryListener;
 }
 ```
 

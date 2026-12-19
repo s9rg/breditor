@@ -1,6 +1,7 @@
 /** Explicit document-family SDK owner. Original local startup and checkpoint discriminators stay closed. */
 import {validatePlaceholderOption,resolveRichUi,checkRichToolbarContainer} from "@breditor/experimental-rich-content/rendering";
-import {createStandardRichInlinePresentationV1,mountDocumentRichEditor,type RichCoreProfile,type RichDocumentCoreEditor,type RichDocumentEditorOptions,type RichDomEditor,type RichDocumentView,type ToolbarControl,type RenderOptions} from "@breditor/experimental-rich-content";
+import {createStartupPresentation,checkStartupRecoveryListener} from "./startup_presentation.js";
+import {mountDocumentRichEditor,type RichCoreProfile,type RichDocumentCoreEditor,type RichDocumentEditorOptions,type RichDomEditor,type RichDocumentView,type ToolbarControl,type RenderOptions} from "@breditor/experimental-rich-content";
 import {refreshAssets,validateMarkdownInputPolicy} from "@breditor/experimental-rich-content/rendering";
 import type {RichSearchHost} from "@breditor/experimental-rich-content";
 import {initializeLocalRuntime} from "./runtime.js";
@@ -14,7 +15,7 @@ import {RecoverableDocumentOwner,type RecoverableLocalDocumentEditor,type Recove
 export type LocalDocumentInitial=Extract<LocalInitial,{kind:"empty"|"document"}>
  |{kind:"documentCheckpoint";checkpointJson:string}
  |{kind:"documentTypingCheckpoint";checkpointJson:string};
-export interface LocalDocumentEditorOptions extends Omit<RichDocumentEditorOptions,"core"|"toolbar"|"inlinePresentation"|"inlineTag"|"clipboardInterchange">,Pick<LocalEditorOptions,"host"|"profileBootstrapJson"|"additionalInlinePresentation"|"richLanguage"|"readOnly"|"history"|"runtimeInput"|"signal"|"crashRecovery"> {
+export interface LocalDocumentEditorOptions extends Omit<RichDocumentEditorOptions,"core"|"toolbar"|"inlinePresentation"|"inlineTag"|"clipboardInterchange">,Pick<LocalEditorOptions,"host"|"profileBootstrapJson"|"additionalInlinePresentation"|"richLanguage"|"readOnly"|"history"|"runtimeInput"|"signal"|"crashRecovery"|"onStartupRecovery"> {
  initial?:LocalDocumentInitial;
  /** Runs against the actual typed native document owner before host mutation. */
  toolbar?:(core:RichDocumentCoreEditor,standard:readonly ToolbarControl<"document-v1">[],presentation:import("@breditor/experimental-rich-content").RichInlinePresentation)=>readonly ToolbarControl<"document-v1">[];
@@ -75,7 +76,7 @@ export async function openLocalDocumentEditor(options:LocalDocumentEditorOptions
  validatePlaceholderOption(options.placeholder);resolveRichUi(options.ui);if(options.toolbarContainer!==undefined&&options.host?.nodeType===1)checkRichToolbarContainer(options.toolbarContainer,options.host);
  if(options.selectionEditing!=="document-v1")throw new TypeError("Expected explicit selectionEditing document-v1");
  if(options.rangeEditing!==undefined&&options.rangeEditing!=="general-v1")throw new TypeError("Document editing requires general-v1 ranges");
- checkLocalRichLanguage(options.richLanguage);
+ checkLocalRichLanguage(options.richLanguage);checkStartupRecoveryListener(options.onStartupRecovery);
  if(options.readOnly!==undefined&&typeof options.readOnly!=="boolean")throw new TypeError("readOnly must be Boolean");
  if(options.history!==undefined&&options.history!=="explicit"&&options.history!=="typing-v1")throw new TypeError("Expected history explicit or typing-v1");
  const initial=structuredClone(options.initial??{kind:"empty"}) as LocalDocumentInitial;
@@ -87,7 +88,7 @@ export async function openLocalDocumentEditor(options:LocalDocumentEditorOptions
   profile=compileLocalLanguageProfile(runtime,language,options.profileBootstrapJson);
   if(options.placeholder!==undefined&&profile.supportsPlaceholder?.()!==true)throw Error("Use a matching native placeholder profile before creating an editor");
   if(profile.supportsDocumentSelection?.()!==true||!profile.createDocumentEditor||!profile.restoreDocumentEditor||!profile.restoreDocumentTypingEditor)throw Error("Use matching native document-family creation and recovery");
-  const presentation=createStandardRichInlinePresentationV1(profile.inlineCatalogJson(),options.additionalInlinePresentation,language===5||language===6?2:1),block=initial.kind==="empty"?initial.blockId??crypto.randomUUID():undefined;
+  const presentation=createStartupPresentation(profile.inlineCatalogJson(),options.additionalInlinePresentation,language,options.onStartupRecovery),block=initial.kind==="empty"?initial.blockId??crypto.randomUUID():undefined;
   if(initial.kind==="documentTypingCheckpoint"){
    core=profile.restoreDocumentTypingEditorAsync
     ?await awaitOpeningOwner(profile.restoreDocumentTypingEditorAsync(initial.checkpointJson,options.signal),options.signal)
@@ -101,7 +102,7 @@ export async function openLocalDocumentEditor(options:LocalDocumentEditorOptions
   if(options.readOnly!==undefined){if(core.supportsReadOnly?.()!==true||!core.setReadOnly)throw Error("Use matching native read-only enforcement");core.setReadOnly(options.readOnly);}
   const standard=localLanguageToolbar(core,presentation,language,options.embeds),toolbar=options.toolbar?.(core,standard,presentation)??standard;
   const render:RenderOptions={inlinePresentation:presentation,...(options.resolveAsset?{resolveAsset:options.resolveAsset}:{}),...(options.embeds?{embeds:options.embeds}:{})};
-  const {clipboardInterchange:factory,...domOptions}=options,interchange=clipboardInterchangeOptions(factory,core);
+  const {clipboardInterchange:factory,onStartupRecovery:_onStartupRecovery,...domOptions}=options,interchange=clipboardInterchangeOptions(factory,core);
   claim.assert();dom=mountDocumentRichEditor(options.host,{...domOptions,typeAround:options.typeAround??true,gapCursor:options.gapCursor??true,...interchange,core,...render,toolbar});claim.assert();return new DocumentOwner(dom,claim.release,render);
  }catch(error){try{if(dom)dom.dispose();else core?.dispose();}finally{claim.rollback();}throw error;}
  finally{profile?.dispose();}

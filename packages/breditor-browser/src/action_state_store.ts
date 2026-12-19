@@ -469,7 +469,10 @@ function actionValuesEqual(
   left: BrowserActionValue,
   right: BrowserActionValue,
 ): boolean {
-  if (Object.is(left, right)) return true;
+  // SameValue without `Object.is` (docs/WEBKIT_FAULT_RECOVERY.md): zero
+  // signs differ by reciprocal, and only NaN is unequal to itself.
+  if (left === right) return left !== 0 || 1 / left === 1 / (right as number);
+  if (left !== left && right !== right) return true;
   if (Array.isArray(left)) {
     return (
       Array.isArray(right) &&

@@ -563,6 +563,7 @@ export {
   type BreditorBrowserEditorPersistenceStatus,
   type BreditorBrowserEditorSnapshot,
   type BreditorBrowserEditorStatus,
+  type BreditorBrowserEngineBoundaryRepairs,
   type BreditorBrowserEditorSubscriber,
   type BreditorBrowserDocumentSnapshot,
   type BreditorBrowserInitialDocument,

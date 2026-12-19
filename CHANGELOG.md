@@ -6,6 +6,25 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- `@breditor/browser` now repairs a live editing fault caused by the WebKit
+  (JavaScriptCore) numeric misread in docs/WEBKIT_FAULT_RECOVERY.md. When a
+  validator rejects an incremental projection update from the core, the
+  editor reads the complete projection once more at the same observation,
+  validates it like startup, fully re-renders it and continues. A rejected
+  core selection is read once more. Each repair is one attempt; core errors
+  are never repaired, and a second rejection faults as before. New
+  `BreditorBrowserEditor.getEngineBoundaryRepairs()` returns
+  `{projectionUpdates, selections}` counts (type
+  `BreditorBrowserEngineBoundaryRepairs`). Advanced adapters built on an
+  engine view that did not come from browser bootstrap keep the original
+  fault. Additive only.
+- `@breditor/editor` local, local document, shared and shared document
+  openings validate the native inline catalog once more when the first
+  validation rejects it, and report a recovered start through the new
+  optional `onStartupRecovery` option (`RichStartupRecovery`). A second
+  rejection throws the original error.
+- Action-state value comparison, nested-list topology comparison and rich
+  custom-block attribute admission no longer call `Object.is`.
 - Real-browser GIF runs (tests only, no API change): the clean-installed editor
   now stores an animated GIF chosen as a file, pasted and dropped byte-exact in
   Chromium, Firefox and WebKit, renders it, and keeps it through Undo, Redo and
