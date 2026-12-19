@@ -1,6 +1,10 @@
 //! Materialize the native comment receiver and the exact ordered server acknowledgements.
 use super::{ReviewActorId, ReviewRole, ReviewState, ReviewWriter, StoredReviewBatch};
 use crate::{Error, Result, Room, room::materialized_checkpoint::sequence};
+use breditor_collab_feasibility::{
+    review::{ReviewActorPolicy, ReviewSession},
+    rich_replica::RichReplica,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -18,21 +22,42 @@ pub(in crate::room) struct ReviewCheckpoint {
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-enum ReviewFamily {
+pub(super) enum ReviewFamily {
     Original,
     Segmented,
     Continued,
 }
 
+impl ReviewFamily {
+    /// The session's history family and its exact checkpoint in that family.
+    pub(super) fn capture(session: &ReviewSession) -> Result<(Self, String)> {
+        Ok(if session.has_continued_history() {
+            (Self::Continued, session.continued_checkpoint_json()?)
+        } else if session.has_segmented_history() {
+            (Self::Segmented, session.segmented_checkpoint_json()?)
+        } else {
+            (Self::Original, session.checkpoint_json()?)
+        })
+    }
+
+    /// Restore a session captured by [`Self::capture`] against `replica`.
+    pub(super) fn restore(
+        &self,
+        replica: &RichReplica,
+        policy: ReviewActorPolicy,
+        history: &str,
+    ) -> Result<ReviewSession> {
+        Ok(match self {
+            Self::Original => replica.restore_review_session(policy, history)?,
+            Self::Segmented => replica.restore_segmented_review_session(policy, history)?,
+            Self::Continued => replica.restore_continued_review_session(policy, history)?,
+        })
+    }
+}
+
 impl ReviewCheckpoint {
     pub(in crate::room) fn capture(state: &ReviewState) -> Result<Self> {
-        let (family, history) = if state.session.has_continued_history() {
-            (ReviewFamily::Continued, state.session.continued_checkpoint_json()?)
-        } else if state.session.has_segmented_history() {
-            (ReviewFamily::Segmented, state.session.segmented_checkpoint_json()?)
-        } else {
-            (ReviewFamily::Original, state.session.checkpoint_json()?)
-        };
+        let (family, history) = ReviewFamily::capture(&state.session)?;
         Ok(Self {
             binding: state.binding.clone(),
             enabled_at: state.enabled_at,
@@ -51,15 +76,7 @@ impl ReviewCheckpoint {
             return Err(Error::Contract("relay checkpoint review bounds"));
         }
         let policy = room.review_receiver_policy()?;
-        let session = match self.family {
-            ReviewFamily::Original => room.replica.restore_review_session(policy, &self.history)?,
-            ReviewFamily::Segmented => {
-                room.replica.restore_segmented_review_session(policy, &self.history)?
-            }
-            ReviewFamily::Continued => {
-                room.replica.restore_continued_review_session(policy, &self.history)?
-            }
-        };
+        let session = self.family.restore(&room.replica, policy, &self.history)?;
         room.review = Some(ReviewState {
             binding: self.binding,
             enabled_at: self.enabled_at,

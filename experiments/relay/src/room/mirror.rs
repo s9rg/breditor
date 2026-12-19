@@ -4,7 +4,11 @@
 //! with its own room and runs each untrusted native decode there first; see
 //! `server::edit_isolation`.
 use super::{
-    Room, atomic_transport_v2::AtomicTransportProfile, materialized_checkpoint::ReplicaCheckpoint,
+    Room,
+    atomic_transport_v2::AtomicTransportProfile,
+    materialized_checkpoint::ReplicaCheckpoint,
+    recovered_discussion::DiscussionRecord,
+    review::{MirrorReview, MirrorReviewSeed, ReviewSource},
 };
 use crate::{
     Recovery, Result,
@@ -23,12 +27,26 @@ pub(crate) struct MirrorSeed {
     document: String,
     replica: ReplicaCheckpoint,
     atomic_transport_v2: bool,
+    /// The review session, once the room enabled review.
+    review: Option<MirrorReviewSeed>,
 }
 
-/// A room replica with no storage, used only to rehearse native decodes.
+/// A room replica, and its review session if any, with no storage, used only to rehearse
+/// native decodes.
 pub(crate) struct MirrorReplica {
     replica: RichReplica,
     atomic_transport_v2: bool,
+    review: Option<MirrorReview>,
+}
+
+/// The version a mirror in step with a room reports: the replica's causal version, then the
+/// review session's family and accepted batch count once review is enabled.
+fn mirror_version(replica: &RichReplica, review: Option<String>) -> String {
+    let causal = replica.causal_version();
+    match review {
+        Some(review) => format!("{causal} {review}"),
+        None => causal,
+    }
 }
 
 impl MirrorReplica {
@@ -36,7 +54,12 @@ impl MirrorReplica {
     pub(crate) fn seed(seed: MirrorSeed) -> Result<Self> {
         let profile = seed.profile.compile(&seed.configuration)?;
         let replica = seed.replica.restore(&profile, &seed.document, "1")?;
-        Ok(Self { replica, atomic_transport_v2: seed.atomic_transport_v2 })
+        let review = seed
+            .review
+            .as_ref()
+            .map(|review| MirrorReview::restore(&replica, review))
+            .transpose()?;
+        Ok(Self { replica, atomic_transport_v2: seed.atomic_transport_v2, review })
     }
 
     /// Prepare one writer group as room admission and replay do, and adopt it if it prepared.
@@ -115,9 +138,42 @@ impl MirrorReplica {
         Ok(())
     }
 
-    /// The causal version the serving room compares with its own.
+    /// Prepare one `reviewSubmit` comment frame from `source` as review admission does, and
+    /// adopt it if it prepared. A room without review refuses before decoding, as the relay does.
+    pub(crate) fn admit_review(&mut self, source: &ReviewSource, frame: &str) -> Result<()> {
+        match &mut self.review {
+            Some(review) => review.admit(&self.replica, source, frame),
+            None => Ok(()),
+        }
+    }
+
+    /// Read and verify one version packet's source, as version publication does for `author`.
+    pub(crate) fn verify_version(&self, packet: &str, author: &str, assets: bool) -> Result<()> {
+        let info = self.replica.read_document_version(packet)?;
+        if info.author.as_str() != author {
+            return Ok(());
+        }
+        if assets {
+            self.replica.verify_document_version_source_with_assets(packet)?;
+        } else {
+            self.replica.verify_document_version_source(packet)?;
+        }
+        Ok(())
+    }
+
+    /// Read one recovered-discussion packet and look up its thread's native birth, as the
+    /// publication's link check does.
+    pub(crate) fn read_discussion(&self, packet: &str) -> Result<()> {
+        let record = DiscussionRecord::read(packet)?;
+        if let Some(review) = &self.review {
+            review.read_birth(&record.link.id)?;
+        }
+        Ok(())
+    }
+
+    /// The version the serving room compares with its own; see [`Room::mirror_version`].
     pub(crate) fn version(&self) -> String {
-        self.replica.causal_version()
+        mirror_version(&self.replica, self.review.as_ref().map(MirrorReview::marker))
     }
 }
 
@@ -137,15 +193,19 @@ impl MirrorReplay {
         self.0.replay(record)
     }
 
-    /// The replayed replica's causal version.
+    /// The replayed room's mirror version.
     pub(crate) fn version(&self) -> String {
-        self.0.replica.causal_version()
+        self.0.mirror_version()
     }
 
-    /// Keep only the replayed replica.
+    /// Keep only the replayed replica and review session.
     pub(crate) fn finish(self) -> MirrorReplica {
-        let Room { replica, atomic_transport_v2, .. } = *self.0;
-        MirrorReplica { replica, atomic_transport_v2 }
+        let Room { replica, atomic_transport_v2, review, .. } = *self.0;
+        MirrorReplica {
+            replica,
+            atomic_transport_v2,
+            review: review.map(super::review::ReviewState::into_mirror),
+        }
     }
 }
 
@@ -158,12 +218,20 @@ impl Room {
             document: self.replica.document_id().into(),
             replica: ReplicaCheckpoint::capture(&self.replica)?,
             atomic_transport_v2: self.atomic_transport_v2,
+            review: self
+                .review
+                .as_ref()
+                .map(|review| review.mirror_seed(&self.owner))
+                .transpose()?,
         })
     }
 
     /// The causal version a mirror in step with this room reports.
     pub(crate) fn mirror_version(&self) -> String {
-        self.replica.causal_version()
+        mirror_version(
+            &self.replica,
+            self.review.as_ref().map(super::review::ReviewState::mirror_marker),
+        )
     }
 
     /// [`Room::open`], handing the complete durable records to `inspect` before any native replay.

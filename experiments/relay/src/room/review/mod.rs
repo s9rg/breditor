@@ -4,6 +4,8 @@ mod catchup;
 mod checkpoint;
 mod enable;
 mod grant;
+#[cfg(feature = "server")]
+mod mirror;
 mod original_authorizations;
 mod recovered_discussion;
 mod recovery_inventory;
@@ -22,6 +24,8 @@ use breditor_collab_feasibility::review::{
     ReviewActorId, ReviewActorPolicy, ReviewPrincipalId, ReviewSession,
 };
 pub(in crate::room) use checkpoint::ReviewCheckpoint;
+#[cfg(feature = "server")]
+pub(in crate::room) use mirror::{MirrorReview, MirrorReviewSeed};
 pub use original_authorizations::*;
 use std::collections::BTreeMap;
 pub use types::*;

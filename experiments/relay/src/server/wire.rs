@@ -147,6 +147,7 @@ impl Request {
                 | Self::DocumentPresence { .. }
                 | Self::SuggestionPublish { .. }
                 | Self::SuggestionRevisionPublish { .. }
+                | Self::ReviewSubmit { .. }
         )
     }
     /// Whether the request may append to the room log (and so is gated by a document-server

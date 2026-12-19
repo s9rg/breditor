@@ -12,13 +12,18 @@
 //!   sidecar, from a writer with a valid lease;
 //! * WebSocket suggestions: each `suggestionPublish` packet and `suggestionRevisionPublish`
 //!   revision from an account that may propose (the revision with its stored predecessor);
+//! * WebSocket comments: each `reviewSubmit` frame from an author with a valid review lease,
+//!   prepared against the mirror's copy of the room's review session;
+//! * single-room HTTP publication: each version packet from an editor, and each new
+//!   recovered-discussion packet (its record read and thread-birth lookup);
 //! * version restore: the stored version's restore plan and application;
 //! * restore preview: the stored version's comparison with the current content.
 //!
 //! Other WebSocket requests carry no untrusted bytes for a native decoder (typed JSON fields,
 //! credentials checked by hash, cursors) or re-decode data the relay already admitted; the
-//! relay documentation lists them. `reviewSubmit` comment frames are not rehearsed yet: the mirror
-//! does not hold the room's review session.
+//! relay documentation lists them. A recovered-discussion packet's comparison with its retained
+//! original archive is not rehearsed: only routers holding retained segment custody run it, and
+//! the confined mirror cannot open that archive.
 //!
 //! The relay's own code still decides every outcome, so responses and durable records are exactly
 //! those of an unisolated relay. The mirror only has to survive: a worker that crashes, exceeds its
@@ -27,8 +32,9 @@
 //! open, a refused preview). The next request starts a fresh worker. A worker that cannot start or cannot restore the
 //! room's own state refuses with `storage_unavailable`.
 //!
-//! After the load replay the mirror keeps only the replayed replica. It stays in step by comparing
-//! causal versions: after each rehearsed operation the relay
+//! After the load replay the mirror keeps only the replayed replica and review session. It stays
+//! in step by comparing versions (the causal version, plus the review session's history family and
+//! accepted batch count once review is enabled): after each rehearsed operation the relay
 //! keeps the mirror only if the version it reports equals the room's. Any other change to the
 //! room (an injection, a refused group the mirror adopted) makes the next rehearsal reseed the
 //! mirror from the room's exact replica checkpoint.
@@ -36,7 +42,7 @@
 //! Protocol: each request and reply is a 4-byte big-endian length and one JSON value. A reply is
 //! `{"version":V}`, `V` being the mirror's causal version or `null` before a successful seed.
 use super::super::{
-    Error, Recovery, Result, Room,
+    Error, Recovery, Result, ReviewSource, Room,
     log::Record,
     room::{MirrorReplay, MirrorReplica, MirrorSeed},
 };
@@ -66,6 +72,9 @@ enum Outgoing<'a> {
     Suggestion { packet: &'a str, assets: bool },
     SuggestionRevision { previous: &'a str, revision: &'a str, assets: bool },
     CompareVersion { packet: &'a str },
+    Review { source: &'a ReviewSource, frame: &'a str },
+    VersionPublication { packet: &'a str, author: &'a str, assets: bool },
+    Discussion { packet: &'a str },
     Version,
 }
 
@@ -85,6 +94,9 @@ enum Incoming {
     Suggestion { packet: String, assets: bool },
     SuggestionRevision { previous: String, revision: String, assets: bool },
     CompareVersion { packet: String },
+    Review { source: ReviewSource, frame: String },
+    VersionPublication { packet: String, author: String, assets: bool },
+    Discussion { packet: String },
     Version,
 }
 
@@ -212,6 +224,11 @@ fn rehearse(mirror: &mut MirrorReplica, request: Incoming) -> Result<()> {
             mirror.verify_suggestion_revision(&previous, &revision, assets)
         }
         Incoming::CompareVersion { packet } => mirror.compare_version(&packet),
+        Incoming::Review { source, frame } => mirror.admit_review(&source, &frame),
+        Incoming::VersionPublication { packet, author, assets } => {
+            mirror.verify_version(&packet, &author, assets)
+        }
+        Incoming::Discussion { packet } => mirror.read_discussion(&packet),
         Incoming::Seed { .. } | Incoming::ReplayRecord { .. } | Incoming::Version => Ok(()),
     }
 }
@@ -492,6 +509,49 @@ impl EditIsolation {
         preview: impl FnOnce(&mut Room) -> T,
     ) -> Result<T> {
         self.guarded(room, principal, &Outgoing::CompareVersion { packet }, preview)
+    }
+
+    /// Rehearse one `reviewSubmit` comment frame from an already validated review lease, then
+    /// run `admit`.
+    pub(super) fn review<T>(
+        &self,
+        room: &mut Room,
+        principal: &str,
+        source: &ReviewSource,
+        frame: &str,
+        admit: impl FnOnce(&mut Room) -> T,
+    ) -> Result<T> {
+        self.guarded(room, principal, &Outgoing::Review { source, frame }, admit)
+    }
+
+    /// Rehearse one HTTP version packet's read and source proof for `author`, then run
+    /// `publish`. `assets` selects the proof that also lists raster references.
+    pub(super) fn version_publication<T>(
+        &self,
+        room: &mut Room,
+        packet: &str,
+        author: &str,
+        assets: bool,
+        publish: impl FnOnce(&mut Room) -> T,
+    ) -> Result<T> {
+        // The author is the requesting principal.
+        self.guarded(
+            room,
+            author,
+            &Outgoing::VersionPublication { packet, author, assets },
+            publish,
+        )
+    }
+
+    /// Rehearse one recovered-discussion packet's read and thread-birth lookup, then run `next`.
+    pub(super) fn discussion<T>(
+        &self,
+        room: &mut Room,
+        principal: &str,
+        packet: &str,
+        next: impl FnOnce(&mut Room) -> T,
+    ) -> Result<T> {
+        self.guarded(room, principal, &Outgoing::Discussion { packet }, next)
     }
 
     fn guarded<T>(
