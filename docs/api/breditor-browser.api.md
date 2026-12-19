@@ -30,6 +30,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - BreditorBrowserEditorSnapshot
 - BreditorBrowserEditorStatus
 - BreditorBrowserEditorSubscriber
+- BreditorBrowserEngineBoundaryRepairs
 - BreditorBrowserInitialDocument
 - BreditorBrowserIntentRejectionReason
 - BreditorBrowserIntentResult
@@ -198,6 +199,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - BreditorBrowserEditorSnapshot
 - BreditorBrowserEditorStatus
 - BreditorBrowserEditorSubscriber
+- BreditorBrowserEngineBoundaryRepairs
 - BreditorBrowserEventController
 - BreditorBrowserEventRouter
 - BreditorBrowserInitialDocument
@@ -1148,6 +1150,7 @@ class BreditorBrowserEditor {
     static openNestedLists(options: BreditorNestedListBrowserEditorOptions): Promise<BreditorBrowserEditorOpenResult>;
     get element(): HTMLElement;
     getStatus(): BreditorBrowserEditorStatus;
+    getEngineBoundaryRepairs(): BreditorBrowserEngineBoundaryRepairs;
     getSnapshot(): BreditorBrowserEditorSnapshot;
     executeIntent(intentId: string): BreditorBrowserIntentResult;
     executeIntentJson(intentId: string, inputJson: string): BreditorBrowserIntentResult;
@@ -1270,6 +1273,15 @@ type BreditorBrowserEditorStatus = Readonly<{
 
 ```ts
 type BreditorBrowserEditorSubscriber = () => unknown;
+```
+
+### BreditorBrowserEngineBoundaryRepairs
+
+```ts
+interface BreditorBrowserEngineBoundaryRepairs {
+    readonly projectionUpdates: number;
+    readonly selections: number;
+}
 ```
 
 ### BreditorBrowserEventController
@@ -4353,6 +4365,7 @@ interface WasmCommandEngineView extends WasmProfileCorrelatedView {
     undo(expected: WasmCommandObservationView, closeHistoryGroupBefore: boolean): WasmCommandResultView;
     redo(expected: WasmCommandObservationView, closeHistoryGroupBefore: boolean): WasmCommandResultView;
     closeHistoryGroup(expected: WasmCommandObservationView): WasmCommandResultView;
+    projection?(expected: WasmCommandObservationView): unknown;
 }
 ```
 
