@@ -167,3 +167,87 @@ test("round trips V6 nested layout tables and explicit caption placement through
  const layout={side:2,role:2,caption:"Summary",inner:["Nested value"],followingCaption:false};
  expect(result).toEqual({original:layout,reopened:layout,untouched:true,exact:true,losses:[]});
 });
+
+test("a DOCX picture that is an animated GIF is admitted with its original bytes and survives DOCX export and re-import",async({page})=>{
+ // Fixtures from scripts/generate-gif-fixtures.mjs; the package is hand-built like the interchange unit tests'.
+ const {readGifFixtures,gifFrameCount}=await import("../../scripts/generate-gif-fixtures.mjs");
+ const {createHash}=await import("node:crypto");
+ const {animated}=readGifFixtures(),sha256=bytes=>createHash("sha256").update(bytes).digest("hex");
+ const expectAnimated=bytes=>{const buffer=Buffer.from(bytes);
+  expect({sha256:sha256(buffer),frames:gifFrameCount(buffer)}).toEqual({sha256:animated.sha256,frames:animated.frames});};
+ const js=await bundle("./docx-import-entry.ts","browser");
+ const fixtures=await import(`data:text/javascript;base64,${Buffer.from(await bundle("./docx-import-fixtures.ts","node")).toString("base64")}`);
+ const picture=(id,descr)=>`<w:r><w:drawing><wp:inline><wp:extent cx="38100" cy="38100"/><wp:docPr id="1" name="P" descr="${descr}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:blipFill><a:blip r:embed="${id}"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+ // The same GIF part placed twice: the host is offered it once and stores it once.
+ const word=[...fixtures.docx({body:fixtures.para(fixtures.run("Before"))+fixtures.para(picture("rIdGif","Animated one"))+fixtures.para(picture("rIdGif","Animated two")),
+  rels:[["rIdGif","image","media/animated.gif"]],media:{"animated.gif":new Uint8Array(animated.bytes)}})];
+ await page.route("**/docx-import.js",route=>route.fulfill({body:js,contentType:"text/javascript"}));
+ await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready",{timeout:20_000});
+ const result=await page.evaluate(async word=>{
+  const api=await import("/rich.js"),m=await import("/docx-import.js");
+  const profile=api.compileStandardRichProfileV6(window.rich.wasm,JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:11,schema:{name:"example/docx-gif",version:1},extensions:[]}));
+  const {schema,schemaFingerprint}=profile.descriptor();
+  const seed=JSON.stringify({format:"breditor/document",formatVersion:2,schema,schemaFingerprint,root:{kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children:[{kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":"base"},children:[]}]}});
+  const store=await api.RichAssetStore.open(`docx-gif:${crypto.randomUUID()}`);
+  const images=root=>{const out=[],visit=node=>{if(node.type==="breditor/image")out.push(node.properties);(node.children??[]).forEach(visit);};visit(root);return out;};
+  const bytesOf=async blob=>[...new Uint8Array(await blob.arrayBuffer())];
+  const target=profile.createDocumentEditor(seed),again=profile.createDocumentEditor(seed);
+  try{
+   const offered=[];
+   const host={image:async image=>{
+    offered.push({contentType:image.contentType,width:image.width,height:image.height,bytes:[...image.bytes]});
+    // The host admits the bytes through the ordinary raster store (browser GIF admission), as an editor would.
+    const info=await store.ingest(new Blob([image.bytes],{type:image.contentType}));
+    return {asset:info.asset,generation:"g1"};
+   }};
+   const before=target.checkpointJson();
+   const imported=await m.importDocx(target,new Uint8Array(word),host);
+   if(!imported.ok)throw Error(`import: ${imported.error}`);
+   const untouched=target.checkpointJson()===before;
+   target.selectDocument();const revision=target.view().revision;
+   target.pasteDocumentClipboard(imported.value.structuredJson,"docx",revision);
+   const checkpoint=target.checkpointJson(),reopened=profile.restoreDocumentEditor(checkpoint);
+   const exact=reopened.checkpointJson()===checkpoint;reopened.dispose();
+   const documentJson=target.documentJson(),placed=images(JSON.parse(documentJson).root);
+   const records=await store.list(),asset=records[0]?.asset,stored=await store.blob(asset);
+   // Render the stored asset as the editor does and read back what the browser loaded.
+   const img=new Image();img.alt="stored";img.src=await store.resolve(asset);document.body.append(img);await img.decode();
+   const rendered={width:img.naturalWidth,height:img.naturalHeight,bytes:await bytesOf(await (await fetch(img.src)).blob())};img.remove();
+   let decoder=null;
+   if(typeof ImageDecoder==="function"&&await ImageDecoder.isTypeSupported("image/gif")){
+    const decoding=new ImageDecoder({data:await stored.arrayBuffer(),type:"image/gif"});
+    try{await decoding.tracks.ready;await decoding.completed;const track=decoding.tracks.selectedTrack;decoder={frames:track.frameCount,animated:track.animated};}
+    finally{decoding.close();}
+   }
+   const storedBytes=new Uint8Array(await stored.arrayBuffer());
+   // DOCX export embeds the stored original, and a second import hands the host the same bytes.
+   const exported=m.exportDocx(documentJson,{image:binding=>binding.asset===asset?storedBytes:undefined});
+   if(!exported.ok)throw Error(`export: ${exported.error}`);
+   const reoffered=[];
+   const back=await m.importDocx(again,exported.value,{image:image=>{reoffered.push({contentType:image.contentType,bytes:[...image.bytes]});return {asset,generation:"g1"};}});
+   if(!back.ok)throw Error(`re-import: ${back.error}`);
+   again.selectDocument();again.pasteDocumentClipboard(back.value.structuredJson,"docx",again.view().revision);
+   return {untouched,exact,revisions:target.view().revision-revision,losses:imported.losses.map(l=>[l.code,l.count]),
+    offered,records,stored:{type:stored.type,bytes:[...storedBytes]},rendered,decoder,
+    placed:placed.map(p=>[p["breditor/asset-id"]===asset,p["breditor/alt-text"]]),
+    exported:[...exported.value],reoffered,replaced:images(JSON.parse(again.documentJson()).root).map(p=>[p["breditor/asset-id"]===asset,p["breditor/alt-text"]])};
+  }finally{target.dispose();again.dispose();profile.dispose();store.close();}
+ },word);
+ expect(result.untouched).toBe(true);expect(result.exact).toBe(true);expect(result.revisions).toBe(1);
+ expect(result.losses).toEqual([]);
+ expect(result.offered.map(({bytes,...image})=>image)).toEqual([{contentType:"image/gif",width:4,height:4}]);
+ expectAnimated(result.offered[0].bytes);
+ expect(result.records).toEqual([{asset:`sha256:${animated.sha256}`,mime:"image/gif",bytes:animated.bytes.length,width:4,height:4,status:"pending",attempts:0,storageRef:null,failure:null}]);
+ expect(result.stored.type).toBe("image/gif");expectAnimated(result.stored.bytes);
+ expect([result.rendered.width,result.rendered.height]).toEqual([4,4]);expectAnimated(result.rendered.bytes);
+ if(result.decoder)expect(result.decoder).toEqual({frames:animated.frames,animated:true});
+ expect(result.placed).toEqual([[true,"Animated one"],[true,"Animated two"]]);
+ // The exported package stores the GIF part uncompressed: the original bytes appear verbatim.
+ const exported=Buffer.from(result.exported);
+ expect(exported.includes(animated.bytes)).toBe(true);
+ expect(exported.includes(Buffer.from(".gif"))).toBe(true);
+ // Import gives each placement its own asset generation, and the writer packages one part per binding.
+ expect(result.reoffered.map(image=>image.contentType)).toEqual(["image/gif","image/gif"]);
+ for(const image of result.reoffered)expectAnimated(image.bytes);
+ expect(result.replaced).toEqual(result.placed);
+});
