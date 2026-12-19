@@ -1,5 +1,7 @@
 import {test,expect} from "@playwright/test";
 import {createRelay} from "./relay-fixture.mjs";
+import {readGifFixtures} from "../../scripts/generate-gif-fixtures.mjs";
+const gifs=readGifFixtures();
 let relay,otherContext;
 async function tools(page,provision=true){
  await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
@@ -86,4 +88,27 @@ test("a multi-image document drains bounded downloads without losing later bindi
  const peer=await other(browser);await peer.evaluate(()=>window.relayAppFixture.open("b",{principal:"bob",mount:"#b",assets:true}));
  await expect.poll(()=>peer.evaluate(()=>[...document.querySelectorAll("#b img")].filter(img=>img.naturalWidth===2&&img.naturalHeight===3).length)).toBe(count);
  expect(await peer.evaluate(async()=>{const p=window.relayAppFixture.peers.b;return(await p.cache.list()).every(info=>info.status==="uploaded"&&info.attempts===0);})).toBe(true);
+});
+
+test("an animated GIF reaches a peer through the relay with its original bytes, and a frame bomb is refused in the browser and by the relay",async({page,browser})=>{
+ const {animated}=gifs,asset=`sha256:${animated.sha256}`;
+ const peer=await other(browser);await peer.evaluate(()=>window.relayAppFixture.open("b",{principal:"bob",mount:"#b",assets:true}));
+ const value=await page.evaluate(async bytes=>{const t=window.sharedTools,p=window.relayAppFixture.peers.a;await t.insertSharedImageFiles(p.core,p.cache,[new File([new Uint8Array(bytes)],"animated.gif",{type:"image/gif"})],{parent:null,before:null});await p.session.flush();await p.sync.flush();await p.assets.flush();const node=JSON.parse(p.core.documentJson()).root.children.at(-1);return{block:node.properties["breditor/block-id"],cache:await p.cache.list()};},[...animated.bytes]);
+ expect(value.cache).toEqual([expect.objectContaining({asset,mime:"image/gif",bytes:animated.bytes.length,width:4,height:4,status:"uploaded",attempts:1})]);
+ const target=peer.locator(`[data-rich-block="${value.block}"] img`);
+ await expect.poll(()=>target.evaluate(img=>img.complete&&img.naturalWidth===4&&img.naturalHeight===4)).toBe(true);
+ const received=await peer.evaluate(async({asset,block})=>{const digest=async buffer=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",buffer)),b=>b.toString(16).padStart(2,"0")).join(""),p=window.relayAppFixture.peers.b,blob=await p.cache.blob(asset),img=document.querySelector(`#b [data-rich-block="${block}"] img`);return{mime:blob.type,sha256:await digest(await blob.arrayBuffer()),rendered:await digest(await(await fetch(img.currentSrc||img.src)).arrayBuffer()),info:(await p.cache.list()).find(info=>info.asset===asset),errors:window.relayAppFixture.errors};},{asset,block:value.block});
+ expect(received).toEqual({mime:"image/gif",sha256:animated.sha256,rendered:animated.sha256,info:expect.objectContaining({status:"uploaded",attempts:0}),errors:[]});
+ // The browser admission refuses the frame bomb before anything is stored or uploaded.
+ const refused=await page.evaluate(async bytes=>{const t=window.sharedTools,p=window.relayAppFixture.peers.a,before=p.core.documentJson();try{await t.insertSharedImageFiles(p.core,p.cache,[new File([new Uint8Array(bytes)],"frame-bomb.gif",{type:"image/gif"})],{parent:null,before:null});return null;}catch(error){return{name:error.name,reason:error.reason,code:error.code,unchanged:before===p.core.documentJson(),cached:(await p.cache.list()).length};}},[...gifs["frame-bomb"].bytes]);
+ expect(refused).toEqual({name:"RichImageIngestError",reason:"dimensions",code:"breditor_rich.image_ingest.dimensions",unchanged:true,cached:1});
+ // The relay's native admission walks and decodes every frame too: a direct upload of the same bytes is refused.
+ const http=relay.url.replace(/^ws:/,"http:").replace(/\/ws$/,"/assets/");
+ const direct=await page.evaluate(async({http,token,fixtures})=>{const digest=async buffer=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",buffer)),b=>b.toString(16).padStart(2,"0")).join(""),headers={"Authorization":`Bearer ${token}`,"X-Breditor-Principal":"alice"},out={};
+  for(const [name,bytes] of Object.entries(fixtures)){const body=new Uint8Array(bytes),url=http+encodeURIComponent("sha256:"+await digest(body));const put=await fetch(url,{method:"PUT",headers:{...headers,"Content-Type":"image/gif"},body,credentials:"omit"}),get=await fetch(url,{headers,credentials:"omit"});out[name]={put:put.status,get:get.status,type:get.headers.get("content-type"),sha256:get.ok?await digest(await get.arrayBuffer()):null};}
+  return out;},{http,token:relay.tokens.alice,fixtures:{animated:[...animated.bytes],still:[...gifs.still.bytes],"frame-bomb":[...gifs["frame-bomb"].bytes],truncated:[...gifs.truncated.bytes]}});
+ // The admitted animation is idempotent and served unchanged, and a new valid GIF is accepted; the frame bomb and the
+ // truncated GIF are refused by the relay's own admission and never stored.
+ expect(direct).toEqual({animated:{put:200,get:200,type:"image/gif",sha256:animated.sha256},still:{put:200,get:200,type:"image/gif",sha256:gifs.still.sha256},
+  "frame-bomb":{put:400,get:404,type:null,sha256:null},truncated:{put:400,get:404,type:null,sha256:null}});
 });
