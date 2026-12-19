@@ -68,6 +68,7 @@ import type {
 import { associateProjectionWithProfileGeneration } from "./wasm_projection_adapter.js";
 import { WASM_REPAIR_READERS } from "./wasm_repair_readers.js";
 import { readWasmRepairProjection } from "./wasm_engine_bootstrap.js";
+import { BreditorActionStateStore } from "./action_state_store.js";
 import type { SemanticSelectionView } from "./wasm_selection_adapter.js";
 import {
   isOwnedBrowserSessionCheckpointReadResult,
@@ -78,6 +79,7 @@ import {
   type WasmDocumentJsonStringResultView,
 } from "./wasm_document_json.js";
 import {
+  ACTION_STATE_OWNERSHIP_FAULT,
   isOwnedBrowserActionStateReadResult,
   type WasmActionStateSnapshotView,
   type WasmActionStateStringResultView,
@@ -2087,8 +2089,10 @@ describe("BreditorWasmCommandAdapter", () => {
     const initial = observation(0);
     const actionState = emptyActionStateResult(0);
     const descriptor = profileDescriptorWithActionState();
+    // A boundary rejection is re-read once; the same catalog fails again.
+    const reread = emptyActionStateResult(0);
     const adapter = new RawBreditorWasmCommandAdapter(
-      engineQueues({ actionStates: [actionState.view] }),
+      engineQueues({ actionStates: [actionState.view, reread.view] }),
       initial,
       {
         profileGeneration: TEST_PROFILE_GENERATION,
@@ -2112,6 +2116,8 @@ describe("BreditorWasmCommandAdapter", () => {
     expect(isOwnedBrowserActionStateReadResult(result)).toBe(true);
     expect(actionState.free).toHaveBeenCalledOnce();
     expect(actionState.snapshotFree).toHaveBeenCalledOnce();
+    expect(reread.free).toHaveBeenCalledOnce();
+    expect(boundaryRepairCountsForAdapter(adapter).actionStates).toBe(0);
     adapter.dispose();
   });
 
@@ -5477,7 +5483,7 @@ describe("live engine-boundary repair (docs/WEBKIT_FAULT_RECOVERY.md)", () => {
       projection: projectionMethod,
     });
     const renderUpdate = vi.spyOn(f.base.renderer, "update");
-    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 0 });
+    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 0, actionStates: 0 });
 
     const outcome = f.adapter.execute(actionRequest(f.adapter, f.selected));
 
@@ -5498,10 +5504,10 @@ describe("live engine-boundary repair (docs/WEBKIT_FAULT_RECOVERY.md)", () => {
     expect(read.free).toHaveBeenCalledOnce();
     expect(fullView.free).toHaveBeenCalledOnce();
     expect(semanticSelection.free).toHaveBeenCalledOnce();
-    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 1, selections: 0 });
+    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 1, selections: 0, actionStates: 0 });
     f.adapter.dispose();
     expect(f.committed.free).toHaveBeenCalledOnce();
-    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 1, selections: 0 });
+    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 1, selections: 0, actionStates: 0 });
   });
 
   it("repairs a one-shot misread inside the full re-read's own validator only once", () => {
@@ -5528,7 +5534,7 @@ describe("live engine-boundary repair (docs/WEBKIT_FAULT_RECOVERY.md)", () => {
     expect(fullView.free).toHaveBeenCalledOnce();
     expect(f.actionResult.free).toHaveBeenCalledOnce();
     expect(f.committed.free).toHaveBeenCalledOnce();
-    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 0 });
+    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 0, actionStates: 0 });
     f.adapter.dispose();
   });
 
@@ -5544,7 +5550,7 @@ describe("live engine-boundary repair (docs/WEBKIT_FAULT_RECOVERY.md)", () => {
     expect(f.adapter.state).toBe("faulted");
     expect(projectionMethod).toHaveBeenCalledOnce();
     expect(read.free).toHaveBeenCalledOnce();
-    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 0 });
+    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 0, actionStates: 0 });
     f.adapter.dispose();
   });
 
@@ -5562,7 +5568,7 @@ describe("live engine-boundary repair (docs/WEBKIT_FAULT_RECOVERY.md)", () => {
     expect(projectionMethod).toHaveBeenCalledOnce();
     expect(read.free).toHaveBeenCalledOnce();
     expect(error.free).toHaveBeenCalledOnce();
-    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 0 });
+    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 0, actionStates: 0 });
     f.adapter.dispose();
   });
 
@@ -5586,7 +5592,7 @@ describe("live engine-boundary repair (docs/WEBKIT_FAULT_RECOVERY.md)", () => {
       /engine\.action_failed/u,
     );
     expect(projectionMethod).not.toHaveBeenCalled();
-    expect(boundaryRepairCountsForAdapter(adapter)).toEqual({ projectionUpdates: 0, selections: 0 });
+    expect(boundaryRepairCountsForAdapter(adapter)).toEqual({ projectionUpdates: 0, selections: 0, actionStates: 0 });
     adapter.dispose();
   });
 
@@ -5640,7 +5646,7 @@ describe("live engine-boundary repair (docs/WEBKIT_FAULT_RECOVERY.md)", () => {
     expect(misread.selectionFree).toHaveBeenCalledOnce();
     expect(reread.free).toHaveBeenCalledOnce();
     expect(reread.selectionFree).toHaveBeenCalledOnce();
-    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 1 });
+    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 1, actionStates: 0 });
     f.adapter.dispose();
   });
 
@@ -5654,7 +5660,7 @@ describe("live engine-boundary repair (docs/WEBKIT_FAULT_RECOVERY.md)", () => {
     const f = commitFixture({ update, selections: [first.view, second.view], projection: vi.fn() });
 
     expect(f.adapter.execute(actionRequest(f.adapter, f.selected)).status).toBe("delivered");
-    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 1 });
+    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 1, actionStates: 0 });
     f.adapter.dispose();
   });
 
@@ -5671,8 +5677,159 @@ describe("live engine-boundary repair (docs/WEBKIT_FAULT_RECOVERY.md)", () => {
     expect(f.adapter.state).toBe("faulted");
     expect(first.free).toHaveBeenCalledOnce();
     expect(second.free).toHaveBeenCalledOnce();
-    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 0 });
+    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 0, actionStates: 0 });
     f.adapter.dispose();
+  });
+
+  describe("toolbar action-state reads", () => {
+    function actionStateFixture(views: readonly WasmActionStatesResultView[]) {
+      const base = projectionFixture(0, "a");
+      const initial = observation(0);
+      const queue = [...views];
+      const engine = engineQueues({ actionStates: queue });
+      const adapter = new BreditorWasmCommandAdapter(engine, initial, {
+        renderer: base.renderer,
+        rendered: base.rendered,
+        selectionBridge: new BreditorDomSelectionBridge(),
+      });
+      return { adapter, queue };
+    }
+
+    function misreadActionStates() {
+      const result = emptyActionStateResult(0);
+      const snapshot = result.view.takeSnapshot() as WasmActionStateSnapshotView;
+      let taken = false;
+      // An entry count of 0 read as the double 2048: no entry 0 exists.
+      const misread: WasmActionStateSnapshotView = { ...snapshot, entryCount: 2048 };
+      const view: WasmActionStatesResultView = {
+        ...result.view,
+        takeSnapshot: () => {
+          if (taken) return undefined;
+          taken = true;
+          return misread;
+        },
+      };
+      return { ...result, view };
+    }
+
+    it("accepts a one-shot rejected action-state read on one re-read", () => {
+      const misread = misreadActionStates();
+      const reread = emptyActionStateResult(0);
+      const f = actionStateFixture([misread.view, reread.view]);
+      expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 0, actionStates: 0 });
+
+      const result = f.adapter.actionStateReadPort.read();
+
+      expect(result?.ok).toBe(true);
+      expect(isOwnedBrowserActionStateReadResult(result)).toBe(true);
+      expect(f.queue).toHaveLength(0);
+      expect(misread.free).toHaveBeenCalledOnce();
+      expect(misread.snapshotFree).toHaveBeenCalledOnce();
+      expect(reread.free).toHaveBeenCalledOnce();
+      expect(reread.snapshotFree).toHaveBeenCalledOnce();
+      expect(f.adapter.state).toBe("live");
+      expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 0, actionStates: 1 });
+      f.adapter.dispose();
+      expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 0, actionStates: 1 });
+    });
+
+    it("keeps the contained boundary failure when the re-read is rejected too", () => {
+      const first = misreadActionStates();
+      const second = misreadActionStates();
+      const unused = emptyActionStateResult(0);
+      const f = actionStateFixture([first.view, second.view, unused.view]);
+
+      const result = f.adapter.actionStateReadPort.read();
+
+      expect(result).toEqual({
+        ok: false,
+        error: {
+          kind: "boundary",
+          code: "action_state.invalid_wasm_view",
+          message: "The Wasm action-state view is invalid.",
+        },
+      });
+      expect(f.queue).toEqual([unused.view]);
+      expect(first.free).toHaveBeenCalledOnce();
+      expect(second.free).toHaveBeenCalledOnce();
+      expect(f.adapter.state).toBe("live");
+      expect(boundaryRepairCountsForAdapter(f.adapter).actionStates).toBe(0);
+      f.adapter.dispose();
+    });
+
+    it("never re-reads after a core action-state error", () => {
+      const errorFree = vi.fn();
+      const failed: WasmActionStatesResultView = {
+        status: "error",
+        error: { code: "engine.action_states_failed", message: "rejected", free: errorFree },
+        matchesProfileGeneration: matchesTestProfile,
+        takeSnapshot: () => undefined,
+        free: vi.fn(),
+      };
+      const unused = emptyActionStateResult(0);
+      const f = actionStateFixture([failed, unused.view]);
+
+      const result = f.adapter.actionStateReadPort.read();
+
+      expect(result).toMatchObject({ ok: false, error: { kind: "core", code: "engine.action_states_failed" } });
+      expect(f.queue).toEqual([unused.view]);
+      expect(errorFree).toHaveBeenCalledOnce();
+      expect(boundaryRepairCountsForAdapter(f.adapter).actionStates).toBe(0);
+      f.adapter.dispose();
+    });
+
+    it("never re-reads after a rejected view failed to release", () => {
+      const misread = misreadActionStates();
+      misread.free.mockImplementation(() => {
+        throw new Error("free failed");
+      });
+      const unused = emptyActionStateResult(0);
+      const f = actionStateFixture([misread.view, unused.view]);
+
+      const result = f.adapter.actionStateReadPort.read();
+
+      expect(result).toBe(ACTION_STATE_OWNERSHIP_FAULT);
+      expect(result?.ok).toBe(false);
+      expect(f.queue).toEqual([unused.view]);
+      expect(boundaryRepairCountsForAdapter(f.adapter).actionStates).toBe(0);
+      f.adapter.dispose();
+    });
+
+    it("never re-reads a view that aliases the adapter's own observation", () => {
+      const unused = emptyActionStateResult(0);
+      const base = projectionFixture(0, "a");
+      const initial = observation(0);
+      const aliased: WasmActionStatesResultView = {
+        status: "full",
+        error: undefined,
+        matchesProfileGeneration: matchesTestProfile,
+        takeSnapshot: () => initial as unknown as WasmActionStateSnapshotView,
+        free: vi.fn(),
+      };
+      const queue = [aliased, unused.view];
+      const adapter = new BreditorWasmCommandAdapter(engineQueues({ actionStates: queue }), initial, {
+        renderer: base.renderer,
+        rendered: base.rendered,
+        selectionBridge: new BreditorDomSelectionBridge(),
+      });
+
+      expect(adapter.actionStateReadPort.read()).toBe(ACTION_STATE_OWNERSHIP_FAULT);
+      expect(queue).toEqual([unused.view]);
+      expect(initial.free).not.toHaveBeenCalled();
+      adapter.dispose();
+      expect(initial.free).toHaveBeenCalledOnce();
+    });
+
+    it("updates a store from the repaired read without marking it stale", () => {
+      const f = actionStateFixture([misreadActionStates().view, emptyActionStateResult(0).view]);
+      const store = new BreditorActionStateStore(f.adapter.actionStateReadPort);
+
+      expect(store.refresh().status).toBe("published");
+      expect(store.getStatus()).toEqual({ status: "fresh", lastError: undefined });
+      expect(boundaryRepairCountsForAdapter(f.adapter).actionStates).toBe(1);
+      store.dispose();
+      f.adapter.dispose();
+    });
   });
 
   it("never re-reads a selection after a core selection error", () => {

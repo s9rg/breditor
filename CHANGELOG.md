@@ -6,6 +6,17 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- `@breditor/browser` now repairs a rejected toolbar action-state read caused
+  by the same WebKit (JavaScriptCore) misread. When a boundary validator
+  rejects the action states the toolbar uses for enabled and pressed state,
+  at startup or after a command, the editor reads them once more at the same
+  observation and publishes the re-read if it validates. Core errors and
+  ownership faults are never re-read. A second rejection is contained as
+  before: the toolbar keeps its last good state marked stale while the editor
+  stays live, and a startup read still fails `open()` with
+  `browser_editor.action_state_failed`.
+  `BreditorBrowserEditor.getEngineBoundaryRepairs()` gains an `actionStates`
+  count. Additive only (new property on an output type).
 - `@breditor/browser` now repairs a live editing fault caused by the WebKit
   (JavaScriptCore) numeric misread in docs/WEBKIT_FAULT_RECOVERY.md. When a
   validator rejects an incremental projection update from the core, the

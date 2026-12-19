@@ -99,6 +99,7 @@ import {
 } from "./wasm_selection_adapter.js";
 import { WASM_REPAIR_READERS } from "./wasm_repair_readers.js";
 import {
+  ACTION_STATE_OWNERSHIP_FAULT,
   correlateBrowserActionStatesWithProfileDescriptor,
   consumeWasmActionStates,
   type BrowserActionStateActivation,
@@ -291,6 +292,8 @@ export interface WasmBoundaryRepairCounts {
   readonly projectionUpdates: number;
   /** Rejected core selections accepted on one re-read. */
   readonly selections: number;
+  /** Rejected toolbar action-state reads accepted on one re-read. */
+  readonly actionStates: number;
 }
 
 /** Stable redacted error copied before generated handles are freed. */
@@ -615,8 +618,8 @@ class WasmCommandAdapterCore<R extends CommandRequest> {
   #deliveryEpoch = 0n;
   #state: AdapterState = "live";
   #compositionLease: ActiveCompositionLease | undefined;
-  /** Repaired projection updates and selections (docs/WEBKIT_FAULT_RECOVERY.md). */
-  readonly #repairs: [number, number] = [0, 0];
+  /** Repaired projection updates, selections and action states (docs/WEBKIT_FAULT_RECOVERY.md). */
+  readonly #repairs: [number, number, number] = [0, 0, 0];
 
   constructor(
     engine: WasmCommandEngineView,
@@ -730,6 +733,7 @@ class WasmCommandAdapterCore<R extends CommandRequest> {
         repairs: () => Object.freeze({
           projectionUpdates: this.#repairs[0],
           selections: this.#repairs[1],
+          actionStates: this.#repairs[2],
         }),
       }),
     );
@@ -891,14 +895,23 @@ class WasmCommandAdapterCore<R extends CommandRequest> {
     const resumeState = this.#state;
     this.#state = "readingActionState";
     try {
-      const result = this.#engine.actionStates(observation);
-      return correlateBrowserActionStatesWithProfileDescriptor(
-        this.#profileDescriptor,
-        consumeWasmActionStates(expected, result, this.#profileGeneration, [
-          observation,
-          this.#engineOwner,
-        ]),
-      );
+      // The core produced these states deterministically, so a boundary
+      // rejection is re-read once (docs/WEBKIT_FAULT_RECOVERY.md). Core
+      // errors, ownership faults and reentrant state changes are not.
+      for (let attempt = 0; ; attempt += 1) {
+        const result = correlateBrowserActionStatesWithProfileDescriptor(
+          this.#profileDescriptor,
+          consumeWasmActionStates(expected, this.#engine.actionStates(observation), this.#profileGeneration, [
+            observation,
+            this.#engineOwner,
+          ]),
+        );
+        if (result.ok) this.#repairs[2] += attempt;
+        if (
+          attempt || result.ok || result.error.kind !== "boundary" ||
+          result === ACTION_STATE_OWNERSHIP_FAULT || this.#state !== "readingActionState"
+        ) return result;
+      }
     } catch {
       return undefined;
     } finally {

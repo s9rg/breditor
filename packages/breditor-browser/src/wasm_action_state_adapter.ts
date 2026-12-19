@@ -213,6 +213,11 @@ const INVALID_VIEW: BrowserActionStateReadError = Object.freeze({
 });
 
 const OWNED_READ_RESULTS = new WeakSet<object>();
+/**
+ * Boundary failure after an alias, a failed release or a dead generation. An ownership
+ * fault is never a repairable misread (docs/WEBKIT_FAULT_RECOVERY.md). @internal
+ */
+export const ACTION_STATE_OWNERSHIP_FAULT = boundaryFailure();
 const PROMISE_RESOLVE = Promise.resolve.bind(Promise);
 const PROMISE_CATCH = Promise.prototype.catch;
 const IGNORE_SETTLEMENT = (): undefined => undefined;
@@ -272,7 +277,7 @@ export function consumeWasmActionStates(
 ): BrowserActionStateReadResult {
   // Reserve before protected-list/expected metadata or any generated accessor.
   // Nested readers may own independent handles, but not this active graph.
-  if (!objectLike(view) || ACTIVE_WASM_STRING_HANDLES.has(view)) return boundaryFailure();
+  if (!objectLike(view) || ACTIVE_WASM_STRING_HANDLES.has(view)) return ACTION_STATE_OWNERSHIP_FAULT;
   ACTIVE_WASM_STRING_HANDLES.add(view);
   const registry: HandleRegistry = { root: view, handles: [], seen: new Set(), invalid: false };
   try {
@@ -298,7 +303,7 @@ function consumeReservedActionStates(
   } catch {
     // The outer view cannot be accepted when a protected alias cannot be
     // ruled out. Ownership therefore remains with the caller on this path.
-    return boundaryFailure();
+    return ACTION_STATE_OWNERSHIP_FAULT;
   }
   let provisional: BrowserActionStateReadResult = boundaryFailure();
   try {
@@ -316,7 +321,7 @@ function consumeReservedActionStates(
   // snapshot, and never release the caller-owned generation ourselves.
   const cleanupFailed = freeHandles(registry);
   return cleanupFailed || (provisional.ok && !wasmProfileGenerationIsLive(generation))
-    ? boundaryFailure()
+    ? ACTION_STATE_OWNERSHIP_FAULT
     : provisional;
 }
 

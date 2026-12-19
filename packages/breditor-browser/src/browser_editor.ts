@@ -394,6 +394,8 @@ export interface BreditorBrowserEngineBoundaryRepairs {
   readonly projectionUpdates: number;
   /** Rejected core selections that validated on one re-read. */
   readonly selections: number;
+  /** Rejected toolbar action-state reads that validated on one re-read. */
+  readonly actionStates: number;
 }
 
 /** All-or-nothing asynchronous startup outcome. */
