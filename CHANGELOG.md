@@ -46,6 +46,16 @@ its durable formats and Wasm transport.
   a peer with its original bytes, and the native relay refuses a directly
   uploaded frame bomb. Fixtures are generated in-repo by
   `scripts/generate-gif-fixtures.mjs` (`--check` verifies them).
+- Real-browser GIF runs now cover the remaining raster paths (tests only, no
+  API change): in Chromium, Firefox and WebKit the clean-installed editor
+  inserts an animated GIF through Image from URL and the CKBox, CKFinder and
+  Uploadcare pickers, and uploads it through the HTTP and Uploadcare upload
+  adapters against a local mock service, including a failed attempt and its
+  retry. The original bytes and all three frames are kept in storage, in the
+  rendered image, through a checkpoint reopen and in static output; the HTTP
+  adapter records no service rendition for a GIF. A DOCX picture that is an
+  animated GIF imports with its exact bytes and survives DOCX export and
+  re-import.
 - Printed output qualification now covers stored rich V6 running content.
   `scripts/check-measured-print-output.mjs` prints a V6 document twice in
   Chromium, Firefox and WebKit: once with a stored header, a

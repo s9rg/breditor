@@ -1,10 +1,37 @@
-import {openLocalEditor,openLocalDocumentEditor,createLocalProfile,mountWritingTools,RichAssetStore,RichDocumentSessionStore,RichLocalSessionStore,standardSchemaFingerprintV4} from "@breditor/editor";
+import {openLocalEditor,openLocalDocumentEditor,createLocalProfile,mountWritingTools,RichAssetStore,RichDocumentSessionStore,RichLocalSessionStore,standardSchemaFingerprintV4,createCKBoxImagePicker,createCKFinderImagePicker,createUploadcareImagePicker,createHttpAssetUploadAdapter,createUploadcareAssetUploader,renderStaticDocument} from "@breditor/editor";
 import {mountLocalAutosave} from "@breditor/editor/autosave";
 import {seed,range} from "./seed.mjs";
 const errors=[],profile=await createLocalProfile(),documentJson=seed(profile.descriptor());profile.dispose();const assets=await RichAssetStore.open("installed-sdk-assets");
 const natural=new URL(location.href).searchParams.get("history")==="typing",storageKey=natural?"installed-sdk-typing":"installed-sdk-checkpoint",saved=sessionStorage.getItem(storageKey);
-const editor=await openLocalEditor({host:document.querySelector("#editor"),...(natural?{history:"typing-v1"}:{}),initial:saved?{kind:natural?"typingCheckpoint":"checkpoint",checkpointJson:saved}:{kind:"document",documentJson},resolveAsset:binding=>assets.resolve(binding.asset),onError:error=>errors.push(String(error)),onFiles:(files,position)=>editor.insertImageFiles(assets,files,position)});
-window.sdk={editor,openLocalEditor,createLocalProfile,mountWritingTools,errors,assets,range,RichLocalSessionStore,save:()=>sessionStorage.setItem(storageKey,editor.checkpointJson()),dispose:()=>{editor.dispose();assets.close();}};
+// ?image-url=1 configures Image from URL for images.example.test (routed by the browser runs); ?picker= adds a provider picker.
+const query=new URL(location.href).searchParams,pickerHost="https://images.example.test",uploadcareId="00000000-0000-4000-8000-000000000002";
+const pickers={
+ ckbox:()=>createCKBoxImagePicker({mount(configuration){configuration.assets.onChoose([{data:{url:pickerHost+"/picked/animated.gif"}}]);return {unmount(){}};}}),
+ ckfinder:()=>createCKFinderImagePicker({baseUrl:pickerHost,mount(configuration){
+  const handlers=new Map();
+  configuration.onInit({on:(event,handler)=>handlers.set(event,handler),off:event=>handlers.delete(event)});
+  handlers.get("file:choose:resizedImage")({data:{resizedUrl:"/picked/animated.gif"}});
+  return ()=>{};
+ }}),
+ uploadcare:()=>{
+  const context=new EventTarget();
+  return createUploadcareImagePicker({context,open(){
+   context.dispatchEvent(new CustomEvent("done-click",{detail:{status:"success",allEntries:[{status:"success",uuid:uploadcareId,isImage:true,cdnUrl:pickerHost+"/"+uploadcareId+"/"}]}}));
+   context.dispatchEvent(new CustomEvent("modal-close",{detail:{hasActiveModals:false}}));
+  }});
+ },
+};
+const picker=pickers[query.get("picker")]?.();
+const imageUrl=query.has("image-url")?{imageUrl:{store:assets,policy:{
+ mode:"fetch",limits:{maxFileBytes:4096},allowUrl:url=>new URL(url).hostname==="images.example.test",
+ async load({url,signal,redirect}){
+  const response=await fetch(url,{signal,redirect,credentials:"omit"});
+  if(!response.ok)throw Error("The fixture image could not be loaded");
+  return {url:response.url,blob:await response.blob()};
+ },
+},...(picker?{picker}:{})}}:{};
+const editor=await openLocalEditor({...imageUrl,host:document.querySelector("#editor"),...(natural?{history:"typing-v1"}:{}),initial:saved?{kind:natural?"typingCheckpoint":"checkpoint",checkpointJson:saved}:{kind:"document",documentJson},resolveAsset:binding=>assets.resolve(binding.asset),onError:error=>errors.push(String(error)),onFiles:(files,position)=>editor.insertImageFiles(assets,files,position)});
+window.sdk={editor,openLocalEditor,createLocalProfile,mountWritingTools,errors,assets,range,RichLocalSessionStore,createHttpAssetUploadAdapter,createUploadcareAssetUploader,renderStaticDocument,save:()=>sessionStorage.setItem(storageKey,editor.checkpointJson()),dispose:()=>{editor.dispose();assets.close();}};
 window.sdk.verifyLocalCheckpointAdmission=async()=>{
  const check=(condition,message)=>{if(!condition)throw Error(message);};
  const refuses=async operation=>{try{await operation();return false;}catch{return true;}};
