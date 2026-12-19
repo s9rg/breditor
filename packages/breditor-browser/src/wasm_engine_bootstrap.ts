@@ -12,6 +12,7 @@ import type {
   WasmCommandEngineView,
   WasmCommandObservationView,
 } from "./wasm_command_adapter.js";
+import { WASM_REPAIR_READERS } from "./wasm_repair_readers.js";
 import {
   consumeSemanticProjection,
   consumeTextBlockSemanticProjection,
@@ -636,68 +637,46 @@ function preflightProfileAttempt(module: WasmEngineBootstrapModuleView, source: 
     : provisional;
 }
 
-/** Projection family a live adapter re-reads, selected by its durable mode. @internal */
-export type WasmRepairProjectionMode = BootstrapProjectionMode;
-
-/** Outcome of one independent full projection re-read. @internal */
-export type WasmRepairProjectionReadResult =
-  | Readonly<{ ok: true; projection: BootstrapProjection }>
-  | Readonly<{ ok: false; coreError: boolean }>;
 
 /**
- * Reads and validates the complete projection at one exact live observation.
- *
- * A live command adapter calls this once after its validator rejected an
- * incremental update that the Rust core produced. It runs the same
- * consumer and snapshot checks as startup. Every handle it claims is released
- * before it returns; the engine, generation and observation are only borrowed.
- * A core error (for example a stale observation) is reported as such so the
- * caller never repairs after it. This helper is intentionally absent from
- * package exports. See docs/WEBKIT_FAULT_RECOVERY.md. @internal
+ * Reads and validates the complete projection at one exact live observation,
+ * with the same consumer and snapshot checks as startup. A live command
+ * adapter calls it once after its validator rejected an incremental update.
+ * Every handle it claims is released before it returns. Any failure,
+ * including a core error, returns undefined, and the caller faults. Not
+ * exported by the package; see docs/WEBKIT_FAULT_RECOVERY.md. @internal
  */
 export function readWasmRepairProjection(
   projection: (expected: WasmCommandObservationView) => unknown,
   engine: object,
   generation: WasmProfileGenerationView,
   observation: WasmCommandObservationView,
-  expected: Readonly<{ lineage: string; revision: string }>,
+  expected: ObservationSnapshot,
   profile: string | BrowserCompiledProfileDescriptor,
-  mode: WasmRepairProjectionMode,
+  mode: BootstrapProjectionMode,
   protectedHandles: readonly unknown[],
-): WasmRepairProjectionReadResult {
-  const registry: GeneratedHandleRegistry = {
-    cleanups: new Map(),
-    order: [],
-    invalid: false,
-  };
-  const guarded = new Set<object>();
-  for (const handle of [engine, generation, observation, ...protectedHandles]) {
-    if (objectLike(handle)) guarded.add(handle);
-  }
-  let outcome: WasmRepairProjectionReadResult = Object.freeze({ ok: false, coreError: false });
+): BootstrapProjection | undefined {
+  const registry: GeneratedHandleRegistry = { cleanups: new Map(), order: [], invalid: false };
+  let result: BootstrapProjection | undefined;
   try {
-    const raw = projection(observation);
     const read = consumeProjectionRead(
-      raw,
+      projection(observation),
       engine,
       generation,
       observation,
-      Object.freeze({ lineage: expected.lineage, revision: expected.revision }),
+      expected,
       profile,
       registry,
-      guarded,
+      new Set([engine, generation, observation, ...protectedHandles].filter(objectLike)),
       mode,
     );
-    outcome = read.ok
-      ? Object.freeze({ ok: true, projection: read.projection })
-      : Object.freeze({ ok: false, coreError: read.error.kind === "core" });
+    if (read.ok) result = read.projection;
   } catch {
-    outcome = Object.freeze({ ok: false, coreError: false });
+    // Any thrown boundary failure is a fault, never a repair.
   }
-  const cleanupFailed = releaseGeneratedHandles(registry, EMPTY_OBJECT_SET);
-  return cleanupFailed || (outcome.ok && !wasmProfileGenerationIsLive(generation))
-    ? Object.freeze({ ok: false, coreError: !outcome.ok && outcome.coreError })
-    : outcome;
+  return releaseGeneratedHandles(registry, EMPTY_OBJECT_SET) || !wasmProfileGenerationIsLive(generation)
+    ? undefined
+    : result;
 }
 
 /** Whether a result was minted by this bootstrap module. @internal */
@@ -1435,6 +1414,8 @@ function createEngineOwner(
     free: stableFree,
   };
   Object.freeze(owner);
+  WASM_REPAIR_READERS.set(owner, (generation, observation, expected, profile, mode, protectedHandles) =>
+    readWasmRepairProjection(owner.projection, raw, generation, observation, expected, profile, mode, [owner, ...protectedHandles]));
   HIDDEN_ENGINE_OWNER.set(owner, raw);
   ENGINE_OWNER_LIVENESS.set(owner, () => live);
   return owner;

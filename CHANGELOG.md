@@ -15,9 +15,9 @@ its durable formats and Wasm transport.
   are never repaired, and a second rejection faults as before. New
   `BreditorBrowserEditor.getEngineBoundaryRepairs()` returns
   `{projectionUpdates, selections}` counts (type
-  `BreditorBrowserEngineBoundaryRepairs`). The advanced
-  `WasmCommandEngineView` gains an optional `projection` method; engines
-  without it keep the original fault. Additive only.
+  `BreditorBrowserEngineBoundaryRepairs`). Advanced adapters built on an
+  engine view that did not come from browser bootstrap keep the original
+  fault. Additive only.
 - `@breditor/editor` local, local document, shared and shared document
   openings validate the native inline catalog once more when the first
   validation rejects it, and report a recovered start through the new

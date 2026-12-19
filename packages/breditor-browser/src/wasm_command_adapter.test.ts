@@ -66,6 +66,8 @@ import type {
   FlatListSemanticProjectionView,
 } from "./wasm_projection_adapter.js";
 import { associateProjectionWithProfileGeneration } from "./wasm_projection_adapter.js";
+import { WASM_REPAIR_READERS } from "./wasm_repair_readers.js";
+import { readWasmRepairProjection } from "./wasm_engine_bootstrap.js";
 import type { SemanticSelectionView } from "./wasm_selection_adapter.js";
 import {
   isOwnedBrowserSessionCheckpointReadResult,
@@ -5382,6 +5384,16 @@ describe("BreditorWasmCommandAdapter", () => {
 describe("live engine-boundary repair (docs/WEBKIT_FAULT_RECOVERY.md)", () => {
   // A one-shot misread models the JavaScriptCore fault: the Rust core produced
   // a valid value, and the validator read a different number exactly once.
+  // Browser bootstrap registers this reader for every engine owner it mints.
+  function registerRepairReader(
+    engine: WasmCommandEngineView,
+    projection: ((expected: WasmCommandObservationView) => unknown) | undefined,
+  ): void {
+    if (projection === undefined) return;
+    WASM_REPAIR_READERS.set(engine, (generation, observation, expected, profile, mode, protectedHandles) =>
+      readWasmRepairProjection(projection, engine, generation, observation, expected, profile, mode, protectedHandles));
+  }
+
   function misreadOnce<T>(valid: T, misread: unknown): () => T {
     let reads = 0;
     return () => (reads++ === 0 ? misread : valid) as T;
@@ -5436,14 +5448,12 @@ describe("live engine-boundary repair (docs/WEBKIT_FAULT_RECOVERY.md)", () => {
       successor: committed,
       update: input.update.view,
     });
-    const engine: WasmCommandEngineView = {
-      ...engineQueues({
-        setSelection: [syncResult.view],
-        stringAction: [actionResult.view],
-        selection: [...input.selections],
-      }),
-      ...(input.projection === undefined ? {} : { projection: input.projection }),
-    };
+    const engine = engineQueues({
+      setSelection: [syncResult.view],
+      stringAction: [actionResult.view],
+      selection: [...input.selections],
+    });
+    registerRepairReader(engine, input.projection);
     const adapter = new BreditorWasmCommandAdapter(engine, initial, {
       renderer: base.renderer,
       rendered: base.rendered,
@@ -5564,10 +5574,8 @@ describe("live engine-boundary repair (docs/WEBKIT_FAULT_RECOVERY.md)", () => {
     const syncResult = commandResult({ status: "unchanged", successor: observation(0) });
     const rejected = commandError("engine.action_failed");
     const projectionMethod = vi.fn();
-    const engine: WasmCommandEngineView = {
-      ...engineQueues({ setSelection: [syncResult.view], stringAction: [rejected.view] }),
-      projection: projectionMethod,
-    };
+    const engine = engineQueues({ setSelection: [syncResult.view], stringAction: [rejected.view] });
+    registerRepairReader(engine, projectionMethod);
     const adapter = new BreditorWasmCommandAdapter(engine, observation(0), {
       renderer: base.renderer,
       rendered: base.rendered,
@@ -5582,7 +5590,7 @@ describe("live engine-boundary repair (docs/WEBKIT_FAULT_RECOVERY.md)", () => {
     adapter.dispose();
   });
 
-  it("keeps faulting on a rejected update when the engine cannot re-read its projection", () => {
+  it("keeps faulting on a rejected update when the engine has no bootstrap repair reader", () => {
     const update = misreadUpdate(projection(0, "a"), projection(1, "ax"));
     const f = commitFixture({ update, selections: [] });
 

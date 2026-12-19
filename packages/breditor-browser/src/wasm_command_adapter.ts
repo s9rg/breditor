@@ -97,7 +97,7 @@ import {
   type SemanticRangeSelectionScalars,
   type SemanticSelectionView,
 } from "./wasm_selection_adapter.js";
-import { readWasmRepairProjection } from "./wasm_engine_bootstrap.js";
+import { WASM_REPAIR_READERS } from "./wasm_repair_readers.js";
 import {
   correlateBrowserActionStatesWithProfileDescriptor,
   consumeWasmActionStates,
@@ -279,13 +279,6 @@ export interface WasmCommandEngineView extends WasmProfileCorrelatedView {
   closeHistoryGroup(
     expected: WasmCommandObservationView,
   ): WasmCommandResultView;
-  /**
-   * Optional complete projection read at one exact observation. When present,
-   * a live adapter re-reads and revalidates the full projection once after its
-   * validator rejected an incremental update, instead of faulting
-   * immediately. Engines from browser bootstrap always provide it.
-   */
-  projection?(expected: WasmCommandObservationView): unknown;
 }
 
 /**
@@ -334,6 +327,7 @@ export interface WasmContentReadPorts {
   readonly sessionCheckpointJson: WasmSessionCheckpointReadPort;
   readonly documentJson: WasmDocumentJsonReadPort;
   readonly plainText: ProjectionPlainTextReadPort;
+  readonly repairs: () => WasmBoundaryRepairCounts;
 }
 
 const CONTENT_READ_PORTS = new WeakMap<
@@ -343,10 +337,6 @@ const CONTENT_READ_PORTS = new WeakMap<
 const PROFILE_DESCRIPTORS = new WeakMap<
   object,
   BrowserCompiledProfileDescriptor
->();
-const BOUNDARY_REPAIR_PORTS = new WeakMap<
-  object,
-  () => WasmBoundaryRepairCounts
 >();
 
 /**
@@ -363,8 +353,9 @@ export function contentReadPortsForAdapter(
 /** Reads one constructor-minted adapter's boundary repair counts. @internal */
 export function boundaryRepairCountsForAdapter(
   adapter: BreditorWasmCommandAdapter | BreditorFlatListWasmCommandAdapter | BreditorNestedListWasmCommandAdapter,
-): WasmBoundaryRepairCounts | undefined {
-  return BOUNDARY_REPAIR_PORTS.get(adapter)?.();
+): WasmBoundaryRepairCounts {
+  // Every constructor-minted adapter registers its ports before it is usable.
+  return CONTENT_READ_PORTS.get(adapter)!.repairs();
 }
 
 /** Retrieves the exact descriptor retained by one constructor-minted adapter. @internal */
@@ -624,8 +615,8 @@ class WasmCommandAdapterCore<R extends CommandRequest> {
   #deliveryEpoch = 0n;
   #state: AdapterState = "live";
   #compositionLease: ActiveCompositionLease | undefined;
-  #repairedProjectionUpdates = 0;
-  #repairedSelections = 0;
+  /** Repaired projection updates and selections (docs/WEBKIT_FAULT_RECOVERY.md). */
+  readonly #repairs: [number, number] = [0, 0];
 
   constructor(
     engine: WasmCommandEngineView,
@@ -736,13 +727,13 @@ class WasmCommandAdapterCore<R extends CommandRequest> {
         documentJson: this.#documentJsonReadPort,
         sessionCheckpointJson: this.#sessionCheckpointReadPort,
         plainText: this.#plainTextReadPort,
+        repairs: () => Object.freeze({
+          projectionUpdates: this.#repairs[0],
+          selections: this.#repairs[1],
+        }),
       }),
     );
     PROFILE_DESCRIPTORS.set(this, this.#profileDescriptor);
-    BOUNDARY_REPAIR_PORTS.set(this, () => Object.freeze({
-      projectionUpdates: this.#repairedProjectionUpdates,
-      selections: this.#repairedSelections,
-    }));
   }
 
   /** Exact bridge which event admission must share with this adapter. */
@@ -1478,10 +1469,7 @@ class WasmCommandAdapterCore<R extends CommandRequest> {
     const observation = this.#requireObservation();
     this.#state = "executing";
     try {
-      const rendered = (EXPERIMENTAL_BLOCK_PROFILES && isOwnedNestedListProjection(this.#projection))
-        ? this.#renderer.renderNestedList(this.#host, this.#projection) : (EXPERIMENTAL_BLOCK_PROFILES && isOwnedFlatListProjection(this.#projection))
-        ? this.#renderer.renderFlatList(this.#host, this.#projection)
-        : this.#renderer.render(this.#host, requireBaseCommandProjection(this.#projection));
+      const rendered = this.#renderFull(this.#projection);
       if (!rendered.ok) {
         this.#state = "reconcile";
         return Object.freeze({ ok: false, reason: "renderFailed" });
@@ -2319,161 +2307,103 @@ class WasmCommandAdapterCore<R extends CommandRequest> {
       this.#projectionProfile,
       protectedHandles,
     );
+    let projection: CommandProjection;
+    let render: () => { ok: boolean; value?: unknown };
+    const protectedAll = [...protectedHandles, updateView];
     if (!converted.ok) {
-      if (!updateReleased) {
+      // One full re-read through the startup validators replaces a rejected
+      // update (docs/WEBKIT_FAULT_RECOVERY.md). It never follows a failed
+      // release, a core error or a snapshot mismatch; a second rejection faults.
+      const read = WASM_REPAIR_READERS.get(this.#engineOwner);
+      const mode = this.#durableContract.mode;
+      const repaired = updateReleased && read !== undefined
+        ? read(
+            this.#profileGeneration,
+            successor,
+            nextSnapshot,
+            this.#projectionProfile,
+            EXPERIMENTAL_BLOCK_PROFILES && mode === "v7" ? "nestedLists"
+              : EXPERIMENTAL_BLOCK_PROFILES && mode === "v6" ? "flatLists"
+              : mode === "v5" ? "textBlocks" : "base",
+            protectedAll,
+          )
+        : undefined;
+      if (repaired === undefined) {
         throw new TypeError("Wasm projection update is invalid");
       }
-      return this.#repairRejectedUpdate(
-        successor,
-        nextSnapshot,
-        [...protectedHandles, updateView],
-      );
-    }
-    const update = converted.value;
-    if (
-      update.result.snapshot.lineage !== nextSnapshot.lineage ||
-      update.result.snapshot.revision !== nextSnapshot.revision
-    ) {
-      throw new TypeError(
-        "projection update and successor observation disagree",
-      );
-    }
-    let rendered: ReturnType<BreditorDomRenderer["update"] | BreditorDomRenderer["updateFlatList"] | BreditorDomRenderer["updateNestedList"]>;
-    try {
-      if (EXPERIMENTAL_BLOCK_PROFILES && isOwnedNestedListProjectionUpdate(update)) {
-        if (!(EXPERIMENTAL_BLOCK_PROFILES && isOwnedNestedListRenderedProjection(this.#rendered))) throw new TypeError("nested update requires nested render");
-        rendered = this.#renderer.updateNestedList(this.#rendered, update);
-      } else if (EXPERIMENTAL_BLOCK_PROFILES && isOwnedFlatListProjectionUpdate(update)) {
-        if (!(EXPERIMENTAL_BLOCK_PROFILES && isOwnedFlatListRenderedProjection(this.#rendered))) throw new TypeError("list update requires list render");
-        rendered = this.#renderer.updateFlatList(this.#rendered, update);
-      } else {
+      this.#repairs[0] += 1;
+      projection = repaired;
+      render = () => this.#renderFull(repaired);
+    } else {
+      const update = converted.value;
+      if (
+        update.result.snapshot.lineage !== nextSnapshot.lineage ||
+        update.result.snapshot.revision !== nextSnapshot.revision
+      ) {
+        throw new TypeError(
+          "projection update and successor observation disagree",
+        );
+      }
+      projection = update.result;
+      render = () => {
+        if (EXPERIMENTAL_BLOCK_PROFILES && isOwnedNestedListProjectionUpdate(update)) {
+          if (!(EXPERIMENTAL_BLOCK_PROFILES && isOwnedNestedListRenderedProjection(this.#rendered))) throw new TypeError("nested update requires nested render");
+          return this.#renderer.updateNestedList(this.#rendered, update);
+        }
+        if (EXPERIMENTAL_BLOCK_PROFILES && isOwnedFlatListProjectionUpdate(update)) {
+          if (!(EXPERIMENTAL_BLOCK_PROFILES && isOwnedFlatListRenderedProjection(this.#rendered))) throw new TypeError("list update requires list render");
+          return this.#renderer.updateFlatList(this.#rendered, update);
+        }
         if (!isOwnedRenderedProjection(this.#rendered) || !isOwnedProjectionUpdate(update)) {
           throw new TypeError("base update requires base render");
         }
-        rendered = this.#renderer.update(this.#rendered, update);
-      }
+        return this.#renderer.update(this.#rendered, update);
+      };
+    }
+    let rendered: ReturnType<typeof render> | undefined;
+    try {
+      rendered = render();
     } catch {
+      rendered = undefined;
+    }
+    if (rendered?.ok !== true || rendered.value === undefined) {
       return Object.freeze({
-        projection: update.result,
+        projection,
         rendered: this.#rendered,
         metadata: undefined,
         domFailure: true,
       });
     }
-    if (!rendered.ok) {
-      return Object.freeze({
-        projection: update.result,
-        rendered: this.#rendered,
-        metadata: undefined,
-        domFailure: true,
-      });
-    }
+    const outcome = rendered.value as ProjectionRenderOutcome<CommandProjection> & { rendered: CommandRender };
     let selectionWritten: boolean;
     try {
       selectionWritten = this.#readAndWriteCurrentSelection(
         successor,
-        rendered.value.rendered,
-        [...protectedHandles, updateView],
+        outcome.rendered,
+        protectedAll,
       );
     } catch (error) {
       // The update already installed this handle, but a malformed semantic
       // selection result makes the adapter permanently faulted. Release the
       // otherwise unreachable renderer authority before propagating.
-      this.#releaseRender(rendered.value.rendered);
-      throw error;
-    }
-    const snapshot: AppliedTransition = {
-      projection: update.result,
-      rendered: rendered.value.rendered,
-      metadata: renderMetadata(rendered.value),
-      domFailure: !selectionWritten,
-    };
-    return Object.freeze(snapshot);
-  }
-
-  /**
-   * Replaces one rejected incremental update with a full projection re-read.
-   *
-   * The Rust core produced the rejected update deterministically, and the
-   * same core state is still current at `successor`. One independent read of
-   * the complete projection runs through the startup validators. If it
-   * validates at exactly the successor snapshot, it is fully rendered and the
-   * editor continues; otherwise the original rejection faults the adapter.
-   * There is exactly one attempt per update, and a core error is never
-   * repaired. See docs/WEBKIT_FAULT_RECOVERY.md.
-   */
-  #repairRejectedUpdate(
-    successor: WasmCommandObservationView,
-    nextSnapshot: WasmCommandSnapshot,
-    protectedHandles: readonly unknown[],
-  ): AppliedTransition {
-    const read = this.#engine.projection;
-    if (read === undefined || !wasmProfileGenerationIsLive(this.#profileGeneration)) {
-      throw new TypeError("Wasm projection update is invalid");
-    }
-    const mode = this.#durableContract.mode;
-    const repaired = readWasmRepairProjection(
-      read,
-      this.#engineOwner,
-      this.#profileGeneration,
-      successor,
-      nextSnapshot,
-      this.#projectionProfile,
-      EXPERIMENTAL_BLOCK_PROFILES && mode === "v7" ? "nestedLists"
-        : EXPERIMENTAL_BLOCK_PROFILES && mode === "v6" ? "flatLists"
-        : mode === "v5" ? "textBlocks" : "base",
-      protectedHandles,
-    );
-    if (
-      !repaired.ok ||
-      repaired.projection.snapshot.lineage !== nextSnapshot.lineage ||
-      repaired.projection.snapshot.revision !== nextSnapshot.revision ||
-      !repairedProjectionMatchesFamily(this.#projection, repaired.projection)
-    ) {
-      throw new TypeError("Wasm projection update is invalid");
-    }
-    const projection = repaired.projection;
-    this.#repairedProjectionUpdates += 1;
-    let rendered: ReturnType<BreditorDomRenderer["render"] | BreditorDomRenderer["renderFlatList"] | BreditorDomRenderer["renderNestedList"]>;
-    try {
-      rendered = (EXPERIMENTAL_BLOCK_PROFILES && isOwnedNestedListProjection(projection))
-        ? this.#renderer.renderNestedList(this.#host, projection)
-        : (EXPERIMENTAL_BLOCK_PROFILES && isOwnedFlatListProjection(projection))
-        ? this.#renderer.renderFlatList(this.#host, projection)
-        : this.#renderer.render(this.#host, requireBaseCommandProjection(projection));
-    } catch {
-      return Object.freeze({
-        projection,
-        rendered: this.#rendered,
-        metadata: undefined,
-        domFailure: true,
-      });
-    }
-    if (!rendered.ok) {
-      return Object.freeze({
-        projection,
-        rendered: this.#rendered,
-        metadata: undefined,
-        domFailure: true,
-      });
-    }
-    let selectionWritten: boolean;
-    try {
-      selectionWritten = this.#readAndWriteCurrentSelection(
-        successor,
-        rendered.value.rendered,
-        protectedHandles,
-      );
-    } catch (error) {
-      this.#releaseRender(rendered.value.rendered);
+      this.#releaseRender(outcome.rendered);
       throw error;
     }
     return Object.freeze({
       projection,
-      rendered: rendered.value.rendered,
-      metadata: renderMetadata(rendered.value),
+      rendered: outcome.rendered,
+      metadata: renderMetadata(outcome),
       domFailure: !selectionWritten,
     });
+  }
+
+  /** Complete render of one validated projection into the owned host. */
+  #renderFull(projection: CommandProjection): ReturnType<BreditorDomRenderer["render"] | BreditorDomRenderer["renderFlatList"] | BreditorDomRenderer["renderNestedList"]> {
+    return (EXPERIMENTAL_BLOCK_PROFILES && isOwnedNestedListProjection(projection))
+      ? this.#renderer.renderNestedList(this.#host, projection)
+      : (EXPERIMENTAL_BLOCK_PROFILES && isOwnedFlatListProjection(projection))
+      ? this.#renderer.renderFlatList(this.#host, projection)
+      : this.#renderer.render(this.#host, requireBaseCommandProjection(projection));
   }
 
   #readAndWriteCurrentSelection(
@@ -2498,22 +2428,24 @@ class WasmCommandAdapterCore<R extends CommandRequest> {
     projection: CommandProjection,
     protectedHandles: readonly unknown[] = [],
   ): CommandSelection {
-    const first = this.#readCurrentSelectionOnce(observation, projection, protectedHandles);
-    if (first.ok) return first.value;
     // The core produced this selection deterministically from the current
-    // state. One independent re-read must validate before the adapter faults;
-    // core errors and shape violations above still throw without a re-read.
-    const second = this.#readCurrentSelectionOnce(observation, projection, protectedHandles);
-    if (!second.ok) throw new TypeError("Wasm semantic selection is invalid");
-    this.#repairedSelections += 1;
-    return second.value;
+    // state, so one independent re-read must also be rejected before the
+    // adapter faults; core errors and shape violations throw without one.
+    for (let attempt = 0; ; attempt += 1) {
+      const value = this.#readCurrentSelectionOnce(observation, projection, protectedHandles);
+      if (value !== undefined) {
+        this.#repairs[1] += attempt;
+        return value;
+      }
+      if (attempt > 0) throw new TypeError("Wasm semantic selection is invalid");
+    }
   }
 
   #readCurrentSelectionOnce(
     observation: WasmCommandObservationView,
     projection: CommandProjection,
     protectedHandles: readonly unknown[],
-  ): Readonly<{ ok: true; value: CommandSelection }> | Readonly<{ ok: false }> {
+  ): CommandSelection | undefined {
     const owned = createGeneratedHandleRegistry();
     const allProtectedHandles = [
       observation,
@@ -2600,11 +2532,11 @@ class WasmCommandAdapterCore<R extends CommandRequest> {
       );
       const cleanup = releaseGeneratedHandles(owned);
       if (!cleanup.ok) throw cleanup.error;
-      if (consumed.ok) return Object.freeze({ ok: true as const, value: consumed.value });
+      if (consumed.ok) return consumed.value;
       if (!selectionReleased || !wasmProfileGenerationIsLive(this.#profileGeneration)) {
         throw new TypeError("Wasm semantic selection is invalid");
       }
-      return SELECTION_REJECTED;
+      return undefined;
     } finally {
       const cleanup = releaseGeneratedHandles(owned);
       if (!cleanup.ok) throw cleanup.error;
@@ -3150,19 +3082,12 @@ function snapshotEngineView(value: unknown): WasmCommandEngineView | null {
     }));
     if (captured.some(({ method }) =>
       typeof method !== "function" || containGeneratedThenable(method))) return null;
-    // The optional full projection read is captured last; an engine without
-    // it keeps the original fault-on-rejection behavior.
-    const projection = Reflect.get(value, "projection", value) as unknown;
     const snapshot: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
     for (const { name, arity, method } of captured) {
       snapshot[name] = (...args: unknown[]) => {
         args.length = arity;
         return Reflect.apply(method as Function, value, args);
       };
-    }
-    if (typeof projection === "function" && !containGeneratedThenable(projection)) {
-      snapshot["projection"] = (expected: unknown) =>
-        Reflect.apply(projection, value, [expected]);
     }
     return Object.freeze(snapshot) as unknown as WasmCommandEngineView;
   } catch {
@@ -3392,24 +3317,6 @@ function snapshotsEqual(
   return left.lineage === right.lineage && left.revision === right.revision;
 }
 
-const SELECTION_REJECTED: Readonly<{ ok: false }> = Object.freeze({ ok: false });
-
-/** A repaired projection must stay in the adapter's exact projection family. */
-function repairedProjectionMatchesFamily(
-  current: CommandProjection,
-  repaired: CommandProjection,
-): boolean {
-  if (EXPERIMENTAL_BLOCK_PROFILES && isOwnedNestedListProjection(current)) {
-    return isOwnedNestedListProjection(repaired) &&
-      nestedListProjectionDescriptor(repaired) === nestedListProjectionDescriptor(current);
-  }
-  if (EXPERIMENTAL_BLOCK_PROFILES && isOwnedFlatListProjection(current)) {
-    return isOwnedFlatListProjection(repaired) && !isOwnedNestedListProjection(repaired) &&
-      flatListProjectionDescriptor(repaired) === flatListProjectionDescriptor(current);
-  }
-  return isOwnedProjection(repaired) &&
-    projectionProfileDescriptor(repaired) === projectionProfileDescriptor(requireBaseCommandProjection(current));
-}
 
 function renderMetadata(
   outcome: ProjectionRenderOutcome<CommandProjection>,

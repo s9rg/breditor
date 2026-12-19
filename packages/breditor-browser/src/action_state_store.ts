@@ -9,7 +9,6 @@ import {
   type BrowserActionStateValueContract,
   type WasmActionStateReadPort,
 } from "./wasm_action_state_adapter.js";
-import { isNegativeZero } from "./normalize_wasm_boundary_number.js";
 
 /** Maximum distinct synchronous listeners retained by one store. */
 export const MAX_ACTION_STATE_STORE_LISTENERS = 1_024;
@@ -470,15 +469,10 @@ function actionValuesEqual(
   left: BrowserActionValue,
   right: BrowserActionValue,
 ): boolean {
-  // SameValue without `Object.is` (docs/WEBKIT_FAULT_RECOVERY.md): strict
-  // equality, then the IEEE sign byte for zero and self-inequality for NaN.
-  if (left === right) {
-    return typeof left !== "number" || left !== 0 ||
-      isNegativeZero(left) === isNegativeZero(right as number);
-  }
-  if (typeof left === "number" && typeof right === "number") {
-    return left !== left && right !== right;
-  }
+  // SameValue without `Object.is` (docs/WEBKIT_FAULT_RECOVERY.md): zero
+  // signs differ by reciprocal, and only NaN is unequal to itself.
+  if (left === right) return left !== 0 || 1 / left === 1 / (right as number);
+  if (left !== left && right !== right) return true;
   if (Array.isArray(left)) {
     return (
       Array.isArray(right) &&

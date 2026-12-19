@@ -87,8 +87,8 @@ yet filed.
    selection read. They never run after a core error (an `error` status from
    the command, the projection read or the selection read), after a shape or
    ownership violation, or when the rejected handle did not release normally.
-   An engine view without the optional `projection` method keeps the original
-   fault. A second rejection faults the editor exactly as before, and the
+   The repair is available only to engines minted by browser bootstrap; an
+   advanced adapter built on another engine view keeps the original fault. A second rejection faults the editor exactly as before, and the
    fault backup below still applies. `BreditorBrowserEditor.getEngineBoundaryRepairs()`
    reports `{projectionUpdates, selections}` counts. Any nonzero count is
    evidence of this engine fault. Covered failure modes: the rejected
@@ -111,7 +111,7 @@ yet filed.
    from JSON, so it has no incremental projection update to repair.
 5. **Fewer `Object.is` calls.** The nested-list topology check compares list
    starts with `===`, the action-state value comparison uses strict equality
-   plus the IEEE sign byte for zero, and rich custom-block attribute admission
+   plus the reciprocal for signed zero, and rich custom-block attribute admission
    uses the sign byte for negative zero. None of these call `Object.is` any
    longer. The remaining validators already used strict equality or
    `isNegativeZero`.

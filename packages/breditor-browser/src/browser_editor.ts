@@ -396,11 +396,6 @@ export interface BreditorBrowserEngineBoundaryRepairs {
   readonly selections: number;
 }
 
-const NO_BOUNDARY_REPAIRS: BreditorBrowserEngineBoundaryRepairs = Object.freeze({
-  projectionUpdates: 0,
-  selections: 0,
-});
-
 /** All-or-nothing asynchronous startup outcome. */
 export type BreditorBrowserEditorOpenResult =
   | Readonly<{
@@ -1201,7 +1196,7 @@ export class BreditorBrowserEditor {
    * editor state after each repair is fully valid. Counts survive disposal.
    */
   getEngineBoundaryRepairs(): BreditorBrowserEngineBoundaryRepairs {
-    return boundaryRepairCountsForAdapter(this.#adapter) ?? NO_BOUNDARY_REPAIRS;
+    return boundaryRepairCountsForAdapter(this.#adapter);
   }
 
   /** Stable immutable external-store snapshot. */

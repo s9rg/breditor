@@ -4365,7 +4365,6 @@ interface WasmCommandEngineView extends WasmProfileCorrelatedView {
     undo(expected: WasmCommandObservationView, closeHistoryGroupBefore: boolean): WasmCommandResultView;
     redo(expected: WasmCommandObservationView, closeHistoryGroupBefore: boolean): WasmCommandResultView;
     closeHistoryGroup(expected: WasmCommandObservationView): WasmCommandResultView;
-    projection?(expected: WasmCommandObservationView): unknown;
 }
 ```
 
