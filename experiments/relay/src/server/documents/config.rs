@@ -118,6 +118,9 @@ struct RawLimits {
     request_head_timeout_millis: Option<u64>,
     auth_failures_per_minute: Option<u64>,
     auth_failure_burst: Option<u64>,
+    ipv6_prefix_length: Option<u8>,
+    tls_handshakes_per_address: Option<usize>,
+    tls_handshake_timeout_millis: Option<u64>,
 }
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -296,6 +299,14 @@ fn compile_limits(raw: &RawLimits) -> Result<Limits> {
             )?),
             auth_failures_per_minute: bounded(raw.auth_failures_per_minute, 60, 1, 100_000)?,
             auth_failure_burst: bounded(raw.auth_failure_burst, 30, 1, 100_000)?,
+            ipv6_prefix_length: bounded(raw.ipv6_prefix_length, 64, 32, 128)?,
+            tls_handshakes_per_address: bounded(raw.tls_handshakes_per_address, 16, 1, 4096)?,
+            tls_handshake_timeout: std::time::Duration::from_millis(bounded(
+                raw.tls_handshake_timeout_millis,
+                10_000,
+                1_000,
+                60_000,
+            )?),
         },
     })
 }

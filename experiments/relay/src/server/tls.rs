@@ -195,11 +195,13 @@ impl ResolvesServerCert for Resolver {
     }
 }
 
-/// A TLS connection that holds its connection-cap permit until it is dropped.
+/// A TLS connection that holds its connection-cap permit (and, behind a document server's
+/// guarded TLS listener, its per-address slot) until it is dropped.
 #[derive(Debug)]
 pub struct TlsConnection {
     stream: TlsStream<tokio::net::TcpStream>,
     _permit: OwnedSemaphorePermit,
+    _address: Option<super::abuse::AddressSlot>,
 }
 impl TlsConnection {
     /// The rustls server session, for tests and diagnostics.
@@ -272,6 +274,29 @@ impl TlsListener {
         handshake_timeout: Duration,
         max_connections: usize,
     ) -> io::Result<Self> {
+        Self::spawn(listener, config, handshake_timeout, max_connections, None)
+    }
+
+    /// [`MAX_TLS_CONNECTIONS`] with a document server's per-address limits applied before each
+    /// handshake: a client whose address group is at `connectionsPerAddress` or
+    /// `tlsHandshakesPerAddress` is closed on accept, and the handshake deadline is
+    /// `tlsHandshakeTimeoutMillis`. The slot then stays with the connection.
+    pub(super) fn with_address_guard(
+        listener: TcpListener,
+        config: Arc<ServerConfig>,
+        guard: Arc<super::abuse::AddressGuard>,
+    ) -> io::Result<Self> {
+        let timeout = guard.tls_handshake_timeout();
+        Self::spawn(listener, config, timeout, MAX_TLS_CONNECTIONS, Some(guard))
+    }
+
+    fn spawn(
+        listener: TcpListener,
+        config: Arc<ServerConfig>,
+        handshake_timeout: Duration,
+        max_connections: usize,
+        guard: Option<Arc<super::abuse::AddressGuard>>,
+    ) -> io::Result<Self> {
         let local = listener.local_addr()?;
         let acceptor = TlsAcceptor::from(config);
         let (sender, accepted) = mpsc::channel(ACCEPTED_BACKLOG);
@@ -286,13 +311,31 @@ impl TlsListener {
                     tokio::time::sleep(Duration::from_millis(50)).await;
                     continue;
                 };
-                let (acceptor, sender) = (acceptor.clone(), sender.clone());
+                // Per-address limits before any handshake work: refused clients are closed now.
+                let (address, handshake) = match &guard {
+                    Some(guard) => match guard.enter_handshake(peer.ip()) {
+                        Some((address, handshake)) => (Some(address), Some(handshake)),
+                        None => continue,
+                    },
+                    None => (None, None),
+                };
+                let (acceptor, sender, guard) = (acceptor.clone(), sender.clone(), guard.clone());
                 tokio::spawn(async move {
-                    if let Ok(Ok(stream)) =
-                        tokio::time::timeout(handshake_timeout, acceptor.accept(stream)).await
-                    {
-                        let _ =
-                            sender.send((TlsConnection { stream, _permit: permit }, peer)).await;
+                    let handshake_result =
+                        tokio::time::timeout(handshake_timeout, acceptor.accept(stream)).await;
+                    drop(handshake);
+                    match handshake_result {
+                        Ok(Ok(stream)) => {
+                            let connection =
+                                TlsConnection { stream, _permit: permit, _address: address };
+                            let _ = sender.send((connection, peer)).await;
+                        }
+                        Ok(Err(_)) => {}
+                        Err(_) => {
+                            if let Some(guard) = guard {
+                                guard.handshake_timed_out();
+                            }
+                        }
                     }
                 });
             }

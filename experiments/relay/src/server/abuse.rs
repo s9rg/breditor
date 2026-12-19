@@ -1,10 +1,17 @@
-//! Connection-level abuse controls for the document server, keyed by the peer's IP address.
+//! Connection-level abuse controls for the document server, keyed by the peer's address group:
+//! an IPv4 address (an IPv4-mapped IPv6 peer counts as its IPv4 address), or an IPv6 address's
+//! leading `ipv6PrefixLength` bits (default /64), so one host cannot evade the limits by rotating
+//! through the addresses of its prefix.
 //!
 //! - [`GuardedListener`] wraps any axum listener: at most `connectionsPerAddress` open
 //!   connections per address (extra ones are closed on accept), and every HTTP/1 request head
 //!   must arrive within `requestHeadTimeoutMillis` of the connection opening or of the previous
 //!   response, so idle and slowly trickled request heads cannot hold connections forever.
 //!   Upgraded WebSocket connections are exempt; their count is bounded by the socket budgets and quotas.
+//! - With TLS ([`super::DocumentServer::guarded_tls_listener`]) the address slot is taken before
+//!   the handshake starts: a handshake counts toward `connectionsPerAddress`, at most
+//!   `tlsHandshakesPerAddress` may be pending per address, and each must finish within
+//!   `tlsHandshakeTimeoutMillis`.
 //! - [`guard_requests`] refuses every request from an address that has spent its failed
 //!   authentication budget (`authFailureBurst`, refilled at `authFailuresPerMinute`) with
 //!   `429 rate_limited`, `"quota": "authFailures"` and `Retry-After`.
@@ -46,14 +53,34 @@ pub(super) struct AddressLimits {
     pub request_head_timeout: Duration,
     pub auth_failures_per_minute: u64,
     pub auth_failure_burst: u64,
+    /// IPv6 peers sharing this many leading bits are one address (IPv4 peers are exact).
+    pub ipv6_prefix_length: u8,
+    /// TLS handshakes one address may have in progress (they also count as connections).
+    pub tls_handshakes_per_address: usize,
+    pub tls_handshake_timeout: Duration,
 }
 impl AddressLimits {
     fn json(&self) -> Value {
+        let millis = |duration: Duration| u64::try_from(duration.as_millis()).unwrap_or(u64::MAX);
         json!({"connectionsPerAddress":self.connections_per_address,
-            "requestHeadTimeoutMillis":u64::try_from(self.request_head_timeout.as_millis())
-                .unwrap_or(u64::MAX),
+            "requestHeadTimeoutMillis":millis(self.request_head_timeout),
             "authFailuresPerMinute":self.auth_failures_per_minute,
-            "authFailureBurst":self.auth_failure_burst})
+            "authFailureBurst":self.auth_failure_burst,
+            "ipv6PrefixLength":self.ipv6_prefix_length,
+            "tlsHandshakesPerAddress":self.tls_handshakes_per_address,
+            "tlsHandshakeTimeoutMillis":millis(self.tls_handshake_timeout)})
+    }
+    /// The address group `ip` is limited as: IPv4 (and IPv4-mapped IPv6) exactly, IPv6 by its
+    /// leading [`Self::ipv6_prefix_length`] bits.
+    pub(super) fn group(&self, ip: IpAddr) -> IpAddr {
+        match ip.to_canonical() {
+            IpAddr::V4(v4) => IpAddr::V4(v4),
+            IpAddr::V6(v6) => {
+                let bits = u32::from(self.ipv6_prefix_length.min(128));
+                let mask = u128::MAX.checked_shl(128 - bits).unwrap_or(0);
+                IpAddr::V6((u128::from(v6) & mask).into())
+            }
+        }
     }
 }
 
@@ -91,10 +118,15 @@ struct Counters {
     authentication_failures: u64,
     blocked_requests: u64,
     sockets_refused: u64,
+    handshakes_refused: u64,
+    handshakes_timed_out: u64,
 }
 #[derive(Default)]
 struct AddressState {
+    /// Open connections (and TLS handshakes in progress) per address group.
     open: BTreeMap<IpAddr, usize>,
+    /// TLS handshakes in progress per address group.
+    handshaking: BTreeMap<IpAddr, usize>,
     /// Failure bucket units and the clock reading they were computed at.
     failures: BTreeMap<IpAddr, (u64, u64)>,
     counters: Counters,
@@ -141,6 +173,7 @@ impl AddressGuard {
     }
     /// `Err(retry_after_seconds)` while `ip` has no failed-authentication token left.
     pub(super) fn admit(&self, ip: IpAddr) -> Result<(), u64> {
+        let ip = self.limits.group(ip);
         let now = self.now();
         let mut state = self.state();
         let units = self.units(&state, ip, now);
@@ -153,6 +186,7 @@ impl AddressGuard {
     }
     /// Spend one failed-authentication token of `ip`.
     pub(super) fn authentication_failed(&self, ip: IpAddr) {
+        let ip = self.limits.group(ip);
         let now = self.now();
         let mut state = self.state();
         let units = self.units(&state, ip, now);
@@ -185,17 +219,47 @@ impl AddressGuard {
             }
         }
     }
-    /// Open one connection for `ip`, or count the refusal.
+    /// Open one connection for `ip`'s address group, or count the refusal.
     fn enter(self: &Arc<Self>, ip: IpAddr) -> Option<AddressSlot> {
+        let ip = self.limits.group(ip);
         let mut state = self.state();
-        let open = state.open.entry(ip).or_default();
-        if *open >= self.limits.connections_per_address {
+        if state.open.get(&ip).copied().unwrap_or(0) >= self.limits.connections_per_address {
             state.counters.connections_refused =
                 state.counters.connections_refused.saturating_add(1);
             return None;
         }
-        *open += 1;
+        *state.open.entry(ip).or_default() += 1;
         Some(AddressSlot { guard: self.clone(), ip })
+    }
+    /// Before a TLS handshake: one connection slot and one handshake slot for `ip`'s address
+    /// group, or the refusal counted (`connectionsPerAddress` or `tlsHandshakesPerAddress`).
+    pub(super) fn enter_handshake(
+        self: &Arc<Self>,
+        ip: IpAddr,
+    ) -> Option<(AddressSlot, HandshakeSlot)> {
+        let group = self.limits.group(ip);
+        {
+            let mut state = self.state();
+            if state.handshaking.get(&group).copied().unwrap_or(0)
+                >= self.limits.tls_handshakes_per_address
+            {
+                state.counters.handshakes_refused =
+                    state.counters.handshakes_refused.saturating_add(1);
+                return None;
+            }
+        }
+        let slot = self.enter(ip)?;
+        let mut state = self.state();
+        *state.handshaking.entry(group).or_default() += 1;
+        Some((slot, HandshakeSlot { guard: self.clone(), ip: group }))
+    }
+    /// A TLS handshake missed `tlsHandshakeTimeoutMillis`.
+    pub(super) fn handshake_timed_out(&self) {
+        let mut state = self.state();
+        state.counters.handshakes_timed_out = state.counters.handshakes_timed_out.saturating_add(1);
+    }
+    pub(super) fn tls_handshake_timeout(&self) -> Duration {
+        self.limits.tls_handshake_timeout
     }
     fn closed(&self, slow: bool) {
         let mut state = self.state();
@@ -223,29 +287,52 @@ impl AddressGuard {
         let c = state.counters;
         json!({"limits":self.limits.json(),
             "usage":{"addresses":state.open.len(),
-                "connections":state.open.values().sum::<usize>(),"blockedAddresses":blocked},
+                "connections":state.open.values().sum::<usize>(),"blockedAddresses":blocked,
+                "tlsHandshakes":state.handshaking.values().sum::<usize>()},
             "refusals":{"connectionsPerAddress":c.connections_refused,
                 "idleConnectionsClosed":c.idle_connections_closed,
                 "slowRequestHeadsClosed":c.slow_request_heads_closed,
                 "authenticationFailures":c.authentication_failures,
-                "blockedRequests":c.blocked_requests,"socketsRefused":c.sockets_refused}})
+                "blockedRequests":c.blocked_requests,"socketsRefused":c.sockets_refused,
+                "tlsHandshakesPerAddress":c.handshakes_refused,
+                "tlsHandshakesTimedOut":c.handshakes_timed_out}})
     }
 }
 
-/// One open connection of an address; dropping it releases the slot.
-struct AddressSlot {
+fn release(counts: &mut BTreeMap<IpAddr, usize>, ip: IpAddr) {
+    if let Some(open) = counts.get_mut(&ip) {
+        *open = open.saturating_sub(1);
+        if *open == 0 {
+            counts.remove(&ip);
+        }
+    }
+}
+
+/// One open connection of an address group; dropping it releases the slot.
+pub(super) struct AddressSlot {
     guard: Arc<AddressGuard>,
     ip: IpAddr,
 }
 impl Drop for AddressSlot {
     fn drop(&mut self) {
-        let mut state = self.guard.state();
-        if let Some(open) = state.open.get_mut(&self.ip) {
-            *open = open.saturating_sub(1);
-            if *open == 0 {
-                state.open.remove(&self.ip);
-            }
-        }
+        release(&mut self.guard.state().open, self.ip);
+    }
+}
+impl std::fmt::Debug for AddressSlot {
+    // No address in debug output.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("AddressSlot")
+    }
+}
+
+/// One TLS handshake in progress for an address group; dropping it releases the slot.
+pub(super) struct HandshakeSlot {
+    guard: Arc<AddressGuard>,
+    ip: IpAddr,
+}
+impl Drop for HandshakeSlot {
+    fn drop(&mut self) {
+        release(&mut self.guard.state().handshaking, self.ip);
     }
 }
 
@@ -284,10 +371,17 @@ pub(super) async fn guard_requests(
 pub struct GuardedListener<L> {
     inner: L,
     guard: Arc<AddressGuard>,
+    /// The inner listener already took each connection's address slot (before its TLS
+    /// handshake) and holds it in the connection.
+    admitted: bool,
 }
 impl<L> GuardedListener<L> {
     pub(super) fn new(inner: L, guard: Arc<AddressGuard>) -> Self {
-        Self { inner, guard }
+        Self { inner, guard, admitted: false }
+    }
+    /// Wrap a listener whose connections already hold their address slot.
+    pub(super) fn admitted(inner: L, guard: Arc<AddressGuard>) -> Self {
+        Self { inner, guard, admitted: true }
     }
 }
 impl<L> Listener for GuardedListener<L>
@@ -300,9 +394,14 @@ where
     async fn accept(&mut self) -> (Self::Io, Self::Addr) {
         loop {
             let (io, address) = self.inner.accept().await;
-            let Some(slot) = self.guard.enter(PeerAddress(address).ip()) else {
-                drop(io);
-                continue;
+            let slot = if self.admitted {
+                None
+            } else {
+                let Some(slot) = self.guard.enter(PeerAddress(address).ip()) else {
+                    drop(io);
+                    continue;
+                };
+                Some(slot)
             };
             let timeout = self.guard.limits.request_head_timeout;
             return (
@@ -312,7 +411,8 @@ where
                     deadline: Box::pin(tokio::time::sleep(timeout)),
                     timeout,
                     tail: [0; 3],
-                    slot,
+                    guard: self.guard.clone(),
+                    _slot: slot,
                 },
                 address,
             );
@@ -342,7 +442,9 @@ pub struct GuardedConnection<Io> {
     timeout: Duration,
     /// The last three bytes read, to find a `\r\n\r\n` split across reads.
     tail: [u8; 3],
-    slot: AddressSlot,
+    guard: Arc<AddressGuard>,
+    /// `None` when the inner connection holds its own slot (TLS admitted before the handshake).
+    _slot: Option<AddressSlot>,
 }
 impl<Io> GuardedConnection<Io> {
     fn rearm(&mut self) {
@@ -400,7 +502,7 @@ impl<Io: AsyncRead + Unpin> AsyncRead for GuardedConnection<Io> {
         if let Phase::Head { received } = this.phase
             && this.deadline.as_mut().poll(cx).is_ready()
         {
-            this.slot.guard.closed(received);
+            this.guard.closed(received);
             return Poll::Ready(Err(io::Error::new(io::ErrorKind::TimedOut, "request head")));
         }
         let before = buf.filled().len();
@@ -459,13 +561,22 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    fn guard(per_address: usize, burst: u64) -> Arc<AddressGuard> {
-        Arc::new(AddressGuard::new(AddressLimits {
+    fn limits(per_address: usize, burst: u64) -> AddressLimits {
+        AddressLimits {
             connections_per_address: per_address,
             request_head_timeout: Duration::from_secs(1),
             auth_failures_per_minute: 60,
             auth_failure_burst: burst,
-        }))
+            ipv6_prefix_length: 64,
+            tls_handshakes_per_address: per_address,
+            tls_handshake_timeout: Duration::from_secs(1),
+        }
+    }
+    fn guard(per_address: usize, burst: u64) -> Arc<AddressGuard> {
+        Arc::new(AddressGuard::new(limits(per_address, burst)))
+    }
+    fn ip(text: &str) -> IpAddr {
+        text.parse().unwrap_or_else(|_| unreachable!())
     }
 
     #[test]
@@ -526,14 +637,16 @@ mod tests {
         let Ok(runtime) = runtime else { return };
         runtime.block_on(async {
             let guard = guard(1, 1);
-            let Some(slot) = guard.enter([10, 0, 0, 1].into()) else { unreachable!() };
+            let slot = guard.enter([10, 0, 0, 1].into());
+            assert!(slot.is_some());
             let mut connection = GuardedConnection {
                 io: (),
                 phase: Phase::Head { received: false },
                 deadline: Box::pin(tokio::time::sleep(Duration::from_secs(1))),
                 timeout: Duration::from_secs(1),
                 tail: [0; 3],
-                slot,
+                guard: guard.clone(),
+                _slot: slot,
             };
             connection.observe_read(b"GET / HTTP/1.1\r\nhost: x\r");
             assert_eq!(connection.phase, Phase::Head { received: true });
@@ -551,5 +664,84 @@ mod tests {
             connection.observe_write(b"HTTP/1.1 200 OK\r\n\r\n");
             assert_eq!(connection.phase, Phase::Upgraded);
         });
+    }
+
+    #[test]
+    fn ipv6_peers_are_grouped_by_the_configured_prefix() {
+        let groups = limits(1, 1);
+        // IPv4 is exact, and an IPv4-mapped IPv6 peer is its IPv4 address.
+        assert_eq!(groups.group(ip("10.0.0.1")), ip("10.0.0.1"));
+        assert_ne!(groups.group(ip("10.0.0.1")), groups.group(ip("10.0.0.2")));
+        assert_eq!(groups.group(ip("::ffff:10.0.0.1")), ip("10.0.0.1"));
+        // IPv6 keeps the leading 64 bits by default.
+        assert_eq!(groups.group(ip("2001:db8:1:2:aaaa:bbbb:cccc:dddd")), ip("2001:db8:1:2::"));
+        assert_ne!(groups.group(ip("2001:db8:1:2::1")), groups.group(ip("2001:db8:1:3::1")));
+        let wide = AddressLimits { ipv6_prefix_length: 48, ..groups };
+        assert_eq!(wide.group(ip("2001:db8:1:ffff::1")), ip("2001:db8:1::"));
+        let exact = AddressLimits { ipv6_prefix_length: 128, ..groups };
+        assert_eq!(exact.group(ip("2001:db8::1")), ip("2001:db8::1"));
+        assert_ne!(exact.group(ip("2001:db8::1")), exact.group(ip("2001:db8::2")));
+        // Mapped peers are never masked as IPv6, whatever the prefix.
+        let narrow = AddressLimits { ipv6_prefix_length: 32, ..groups };
+        assert_eq!(narrow.group(ip("::ffff:192.0.2.7")), ip("192.0.2.7"));
+    }
+
+    #[test]
+    fn rotating_ipv6_addresses_in_one_prefix_share_the_connection_and_failure_limits() {
+        let guard = guard(2, 2);
+        guard.set_clock(Arc::new(|| 0));
+        let first = guard.enter(ip("2001:db8:7:7::1"));
+        let second = guard.enter(ip("2001:db8:7:7::2"));
+        assert!(first.is_some() && second.is_some());
+        // A third address of the same /64 is one past the limit; another /64 is not.
+        assert!(guard.enter(ip("2001:db8:7:7:ffff::3")).is_none());
+        assert!(guard.enter(ip("2001:db8:7:8::1")).is_some());
+        // IPv4 and IPv4-mapped peers keep sharing one exact address.
+        let v4 = guard.enter(ip("192.0.2.1"));
+        let mapped = guard.enter(ip("::ffff:192.0.2.1"));
+        assert!(v4.is_some() && mapped.is_some());
+        assert!(guard.enter(ip("192.0.2.1")).is_none());
+        assert!(guard.enter(ip("192.0.2.2")).is_some());
+        drop(first);
+        assert!(guard.enter(ip("2001:db8:7:7::99")).is_some(), "release frees the group's slot");
+        // Failed authentication is charged to the group too.
+        guard.authentication_failed(ip("2001:db8:9:9::1"));
+        guard.authentication_failed(ip("2001:db8:9:9::2"));
+        assert!(guard.admit(ip("2001:db8:9:9::3")).is_err());
+        assert_eq!(guard.admit(ip("2001:db8:9:a::1")), Ok(()));
+        guard.authentication_failed(ip("::ffff:198.51.100.1"));
+        guard.authentication_failed(ip("198.51.100.1"));
+        assert!(guard.admit(ip("198.51.100.1")).is_err());
+        assert_eq!(guard.admit(ip("198.51.100.2")), Ok(()));
+        assert_eq!(guard.report()["refusals"]["connectionsPerAddress"], json!(2));
+        assert_eq!(guard.report()["limits"]["ipv6PrefixLength"], json!(64));
+    }
+
+    #[test]
+    fn pending_tls_handshakes_hold_connection_slots_and_have_their_own_cap() {
+        let guard = Arc::new(AddressGuard::new(AddressLimits {
+            tls_handshakes_per_address: 1,
+            ..limits(2, 1)
+        }));
+        // At the handshake limit: one pending handshake; a second from the group is refused.
+        let pending = guard.enter_handshake(ip("10.0.0.1"));
+        assert!(pending.is_some());
+        assert!(guard.enter_handshake(ip("10.0.0.1")).is_none());
+        assert_eq!(guard.report()["usage"]["tlsHandshakes"], json!(1));
+        assert_eq!(guard.report()["usage"]["connections"], json!(1));
+        // The handshake finished: its connection slot stays, the handshake slot is released.
+        let Some((established, handshake)) = pending else { unreachable!() };
+        drop(handshake);
+        let Some((slot, handshake)) = guard.enter_handshake(ip("10.0.0.1")) else { unreachable!() };
+        drop(handshake);
+        // Two connections open: one past the connection cap, with or without a handshake.
+        assert!(guard.enter_handshake(ip("10.0.0.1")).is_none());
+        assert!(guard.enter(ip("10.0.0.1")).is_none());
+        let report = guard.report();
+        assert_eq!(report["refusals"]["tlsHandshakesPerAddress"], json!(1));
+        assert_eq!(report["refusals"]["connectionsPerAddress"], json!(2));
+        drop((established, slot));
+        assert_eq!(guard.report()["usage"]["connections"], json!(0));
+        assert_eq!(guard.report()["usage"]["tlsHandshakes"], json!(0));
     }
 }

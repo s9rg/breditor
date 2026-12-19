@@ -4,6 +4,7 @@
 //! and after recovery.
 #![cfg(feature = "server")]
 #![allow(clippy::too_many_lines)]
+mod tls_fixtures;
 use breditor_collab_feasibility::rich_replica::SharedRichProfile;
 use breditor_collab_relay::{
     Role,
@@ -195,12 +196,18 @@ async fn open_socket(address: SocketAddr, room: &str) -> Result<Socket> {
     Ok(tokio_tungstenite::connect_async(request).await?.0)
 }
 async fn request(socket: &mut Socket, id: &str, request: Value) -> Result<Value> {
+    request_within(socket, id, request, Duration::from_secs(10)).await
+}
+async fn request_within(
+    socket: &mut Socket,
+    id: &str,
+    request: Value,
+    wait: Duration,
+) -> Result<Value> {
     let envelope = json!({"format":"breditor/relay","formatVersion":1,"id":id,"request":request});
     socket.send(Message::Text(envelope.to_string().into())).await?;
     loop {
-        let message = tokio::time::timeout(Duration::from_secs(10), socket.next())
-            .await?
-            .ok_or("socket closed")??;
+        let message = tokio::time::timeout(wait, socket.next()).await?.ok_or("socket closed")??;
         if let Message::Text(text) = message {
             let reply: Value = serde_json::from_str(&text)?;
             if reply["id"] == json!(id) {
@@ -444,6 +451,12 @@ async fn sockets_per_room_are_capped_and_released_on_close() -> Result {
         json!({"connectionsPerAddress":0}),
         json!({"requestHeadTimeoutMillis":999}),
         json!({"authFailureBurst":0}),
+        json!({"ipv6PrefixLength":31}),
+        json!({"ipv6PrefixLength":129}),
+        json!({"tlsHandshakesPerAddress":0}),
+        json!({"tlsHandshakesPerAddress":4097}),
+        json!({"tlsHandshakeTimeoutMillis":999}),
+        json!({"tlsHandshakeTimeoutMillis":60001}),
     ] {
         assert!(
             DocumentServerConfiguration::from_json(&config(&bad, None).to_string()).is_err(),
@@ -621,5 +634,226 @@ async fn repeated_worker_failures_pause_a_tenants_decode_work_until_refilled() -
     let counted = usage(address, &accounts, "alice").await?;
     assert_eq!(counted["abuse"]["refusals"]["workerFailures"], json!(2), "{counted}");
     assert_eq!(counted["abuse"]["failedWorkers"], json!(3), "{counted}");
+    Ok(())
+}
+
+/// A worker wrapper that records each process ID (the wrapper `exec`s the real relay, so the ID
+/// is the worker's own) for one-shot decode workers and room mirrors alike.
+#[cfg(unix)]
+fn recording_worker(directory: &Directory) -> Result<(PathBuf, PathBuf)> {
+    use std::{io::Write, os::unix::fs::OpenOptionsExt};
+    let path = directory.0.join("worker");
+    let relay = env!("CARGO_BIN_EXE_breditor-collab-relay");
+    let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o700).open(&path)?;
+    file.write_all(
+        format!("#!/bin/sh\necho $$ >> \"$0.pids\"\nexec '{relay}' \"$@\"\n").as_bytes(),
+    )?;
+    Ok((path.clone(), directory.0.join("worker.pids")))
+}
+/// A socket request whose mirror may first run into the 10-second worker deadline.
+#[cfg(unix)]
+async fn rehearse(socket: &mut Socket, id: &str, value: Value) -> Result<Value> {
+    request_within(socket, id, value, Duration::from_secs(30)).await
+}
+#[cfg(unix)]
+fn spawned(pids: &std::path::Path) -> usize {
+    fs::read_to_string(pids).map_or(0, |text| text.lines().count())
+}
+#[cfg(unix)]
+fn signal_latest(pids: &std::path::Path, signal: &str) -> Result {
+    let pid = fs::read_to_string(pids)?.lines().last().ok_or("worker pid")?.trim().to_owned();
+    let status = std::process::Command::new("kill").args([signal, &pid]).status()?;
+    assert!(status.success(), "kill {signal} {pid}");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn crashed_or_hung_edit_mirrors_are_charged_and_pause_the_tenants_rehearsed_work() -> Result {
+    let directory = Directory::new()?;
+    let stubs = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let tenants = json!({"defaults":{"workerFailuresPerHour":1,"workerFailureBurst":3}});
+    let mut config = config(&json!({}), Some(&tenants));
+    // Long enough for a fresh debug-build worker to start; a stopped mirror is killed then.
+    config["isolation"] = json!({"decode":true,"edits":true,"deadlineMillis":10_000});
+    let (worker, pids) = recording_worker(&stubs)?;
+    let (_server, address, now) = serve(&directory, &accounts, &config, Some(worker)).await?;
+    let created =
+        as_user(address, &accounts, "alice", "POST", "/documents/v1/rooms", &create_body("notes")?)
+            .await?;
+    assert_eq!(created.0, 201, "{}", created.1);
+    let mut socket = open_socket(address, "notes").await?;
+    assert_eq!(
+        authenticate(&mut socket, "alice", accounts.token("alice")).await?["kind"],
+        json!("authenticated")
+    );
+    assert_eq!(
+        request(&mut socket, "register", json!({"kind":"register"})).await?["kind"],
+        "registered"
+    );
+    let submit = json!({"kind":"submit","group":"not a group"});
+    // A surviving rehearsal is not charged; the relay answers the bad group itself.
+    let answered = rehearse(&mut socket, "warm", submit.clone()).await?;
+    assert_ne!(answered["quota"], json!("workerFailures"), "{answered}");
+    let mirrors = spawned(&pids);
+    // At the burst: a crash (as a heap-cap kill also ends), a deadline kill and another crash
+    // each refuse their request and spend one token.
+    for (n, signal) in ["-KILL", "-STOP", "-KILL"].into_iter().enumerate() {
+        signal_latest(&pids, signal)?;
+        let refused = rehearse(&mut socket, &format!("failed-{n}"), submit.clone()).await?;
+        assert_eq!(refused["code"], json!("invalid_request"), "{signal}: {refused}");
+        if n < 2 {
+            // The next rehearsal starts a fresh mirror and survives, uncharged.
+            let answered = rehearse(&mut socket, &format!("fresh-{n}"), submit.clone()).await?;
+            assert_ne!(answered["quota"], json!("workerFailures"), "{signal}: {answered}");
+            assert_eq!(spawned(&pids), mirrors + n + 1, "{signal}");
+        }
+    }
+    let (_, workers) =
+        as_user(address, &accounts, "admin", "GET", "/documents/v1/workers", &Value::Null).await?;
+    assert_eq!(
+        (&workers["edits"]["failed"], &workers["edits"]["timedOut"]),
+        (&json!(2), &json!(1))
+    );
+    // One past the burst: every rehearsed request is refused before any mirror work.
+    let paused =
+        json!({"kind":"error","code":"rate_limited","quota":"workerFailures","retryAfter":3600});
+    let before = spawned(&pids);
+    for (n, rehearsed) in [
+        submit.clone(),
+        json!({"kind":"documentPresence","sequence":"1","frame":"x"}),
+        json!({"kind":"presence","sequence":"1","frame":"x"}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_eq!(rehearse(&mut socket, &format!("paused-{n}"), rehearsed).await?, paused);
+    }
+    let preview = "/documents/v1/rooms/notes/versions/v/restore-preview";
+    assert_eq!(
+        as_user(address, &accounts, "alice", "GET", preview, &Value::Null).await?,
+        (429, paused)
+    );
+    // Requests the mirror does not rehearse still run; no mirror was started or charged.
+    assert_eq!(rehearse(&mut socket, "sync", json!({"kind":"sync"})).await?["kind"], "catchup");
+    assert_eq!(spawned(&pids), before);
+    let counted = usage(address, &accounts, "alice").await?;
+    assert_eq!(counted["abuse"]["failedWorkers"], json!(3), "{counted}");
+    assert_eq!(counted["abuse"]["refusals"]["workerFailures"], json!(4), "{counted}");
+    // Recovery: one token per hour of injected time lets a fresh mirror rehearse again.
+    now.store(3_600_000, Ordering::Relaxed);
+    let answered = rehearse(&mut socket, "recovered", submit).await?;
+    assert_ne!(answered["quota"], json!("workerFailures"), "{answered}");
+    assert_eq!(spawned(&pids), before + 1);
+    Ok(())
+}
+
+/// `serve` over the guarded TLS listener, as `serve-documents --tls-cert … --tls-key …` does.
+async fn serve_tls(
+    directory: &Directory,
+    accounts: &Accounts,
+    config: &Value,
+) -> Result<(DocumentServer, SocketAddr)> {
+    let configuration = DocumentServerConfiguration::from_json(&config.to_string())?;
+    let server = DocumentServer::open(
+        &directory.0,
+        Authentication::from_json(&accounts.json)?,
+        configuration,
+    )?;
+    let certificates = breditor_collab_relay::server::TlsCertificates::load(
+        tls_fixtures::fixture("a.pem"),
+        tls_fixtures::fixture("a.key"),
+    )?;
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let listener = server.guarded_tls_listener(listener, certificates.server_config()?)?;
+    let service = server.router().into_make_service_with_connect_info::<PeerAddress>();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, service).await;
+    });
+    Ok((server, address))
+}
+type TlsStream = tokio_rustls::client::TlsStream<TcpStream>;
+async fn tls_connect(address: SocketAddr) -> Result<TlsStream> {
+    use rustls::pki_types::{CertificateDer, ServerName, pem::PemObject};
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(CertificateDer::from_pem_file(tls_fixtures::fixture("ca.pem"))?)?;
+    let config = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()?
+    .with_root_certificates(roots)
+    .with_no_client_auth();
+    let tcp = TcpStream::connect(address).await?;
+    let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+    Ok(tokio::time::timeout(
+        Duration::from_secs(5),
+        connector.connect(ServerName::try_from("localhost")?, tcp),
+    )
+    .await??)
+}
+async fn tls_health(stream: &mut TlsStream) -> Result<String> {
+    stream.write_all(b"GET /health HTTP/1.1\r\nhost: localhost\r\n\r\n").await?;
+    let mut buffer = vec![0_u8; 1024];
+    let read = tokio::time::timeout(Duration::from_secs(5), stream.read(&mut buffer)).await??;
+    Ok(String::from_utf8_lossy(&buffer[..read]).into_owned())
+}
+/// Poll `report` until `ready` holds (the accept loop runs concurrently with the test).
+async fn settled(server: &DocumentServer, ready: impl Fn(&Value) -> bool) -> Result<Value> {
+    for _ in 0..200 {
+        let report = server.address_report();
+        if ready(&report) {
+            return Ok(report);
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    Err(format!("address report never settled: {}", server.address_report()).into())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tls_handshakes_are_capped_per_address_before_they_start_and_time_out() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let limits = json!({"connectionsPerAddress":3,"tlsHandshakesPerAddress":2,
+        "tlsHandshakeTimeoutMillis":2000});
+    let (server, address) = serve_tls(&directory, &accounts, &config(&limits, None)).await?;
+    assert_eq!(server.address_report()["limits"]["tlsHandshakesPerAddress"], json!(2));
+    // At the handshake limit: two silent clients hold handshakes (and connection slots).
+    let started = std::time::Instant::now();
+    let mut silent = [TcpStream::connect(address).await?, TcpStream::connect(address).await?];
+    settled(&server, |r| r["usage"]["tlsHandshakes"] == json!(2)).await?;
+    // One past it: closed on accept, before any handshake work and well before the deadline.
+    let mut third = TcpStream::connect(address).await?;
+    assert!(closed_within(&mut third, Duration::from_millis(1500)).await);
+    assert!(tls_connect(address).await.is_err(), "a real client is refused too");
+    let report = settled(&server, |r| r["refusals"]["tlsHandshakesPerAddress"] == json!(2)).await?;
+    assert_eq!(report["usage"]["connections"], json!(2), "{report}");
+    // The deadline closes the silent handshakes and frees their slots.
+    for stream in &mut silent {
+        assert!(closed_within(stream, Duration::from_secs(5)).await);
+    }
+    assert!(started.elapsed() >= Duration::from_millis(1900), "{:?}", started.elapsed());
+    let report = settled(&server, |r| r["usage"]["connections"] == json!(0)).await?;
+    assert_eq!(report["refusals"]["tlsHandshakesTimedOut"], json!(2), "{report}");
+    assert_eq!(report["usage"]["tlsHandshakes"], json!(0), "{report}");
+    // Established connections keep their slot: three at the connection limit are served...
+    let mut open = Vec::new();
+    for _ in 0..3 {
+        let mut stream = tls_connect(address).await?;
+        assert!(tls_health(&mut stream).await?.starts_with("HTTP/1.1 200"));
+        open.push(stream);
+    }
+    // ...and a fourth TCP connection is closed before its handshake.
+    let mut fourth = TcpStream::connect(address).await?;
+    assert!(closed_within(&mut fourth, Duration::from_millis(1500)).await);
+    let report = server.address_report();
+    assert_eq!(report["refusals"]["connectionsPerAddress"], json!(1), "{report}");
+    assert_eq!(report["usage"]["connections"], json!(3), "{report}");
+    // Recovery: closing one frees its slot for a new handshake.
+    drop(open.pop());
+    settled(&server, |r| r["usage"]["connections"] == json!(2)).await?;
+    let mut again = tls_connect(address).await?;
+    assert!(tls_health(&mut again).await?.starts_with("HTTP/1.1 200"));
     Ok(())
 }

@@ -137,6 +137,18 @@ pub(super) enum Request {
     },
 }
 impl Request {
+    /// Whether `isolation.edits` rehearses the request on the room's mirror worker (and so a
+    /// document-server tenant whose inputs keep crashing or hanging workers is refused it).
+    pub(super) fn rehearsed(&self) -> bool {
+        matches!(
+            self,
+            Self::Submit { .. }
+                | Self::Presence { .. }
+                | Self::DocumentPresence { .. }
+                | Self::SuggestionPublish { .. }
+                | Self::SuggestionRevisionPublish { .. }
+        )
+    }
     /// Whether the request may append to the room log (and so is gated by a document-server
     /// tenant byte quota). Only requests known to be read-only, or in-memory presence, say no;
     /// every other (and every future) request counts as a write.
