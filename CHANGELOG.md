@@ -56,8 +56,19 @@ its durable formats and Wasm transport.
   a preview) and leaves the room untouched. Embedding hosts get
   `server::IsolatedEdits`, `router_with_isolated_edits` and
   `router_with_asset_retention_and_isolated_edits`; `serve` writes
-  `edit-worker-stats` at shutdown. Review comment frames (`reviewSubmit`) are
-  still decoded in-process only. Defaults are unchanged.
+  `edit-worker-stats` at shutdown. Defaults are unchanged.
+- Reference relay edit isolation now also rehearses WebSocket `reviewSubmit`
+  comment frames, single-room `POST /document-versions/v1/publish` version
+  packets and new `POST /recovered-discussions/v1/threads/…` packets. The room
+  mirror keeps the room's review session as well as its replica, follows it by
+  history family and accepted batch count, and prepares each comment frame
+  from an author with a valid review lease before the relay does. A crashing
+  or hanging mirror refuses a comment frame with `invalid_request` and an HTTP
+  publication with `400 invalid_request`, and leaves the room and its log
+  untouched. Answers and durable records are unchanged. A recovered
+  discussion's comparison with its retained original archive still runs
+  in-process: only recovered segment routers hold that archive, and they have
+  no edit isolation.
 - Relay document server abuse controls. `serve-documents` now serves through
   `DocumentServer::guarded_listener`, with new `limits`, which are on by
   default. `connectionsPerAddress` (default 256) caps open connections per peer

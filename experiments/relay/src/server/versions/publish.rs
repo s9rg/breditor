@@ -46,10 +46,21 @@ pub(in crate::server) async fn publish(State(host): State<Host>, request: Reques
         return cors(failure(&Error::Contract("version packet encoding")), allowed);
     };
     let assets = HttpRasterStore::of(&host);
+    let edits = host.edits.clone();
     let result = host.transaction(move |room| {
         let descriptor = bound(room, &principal, &binding)?;
         let admission = HttpRasterStore::with_packet_asset_check(assets.as_ref(), |check| {
-            room.publish_document_version_checked(&principal, &packet, check)
+            let listed = check.is_some();
+            let publish = |room: &mut crate::Room| {
+                room.publish_document_version_checked(&principal, &packet, check)
+            };
+            // The confined mirror reads and proves the packet first, when the relay would.
+            match edits {
+                Some(edits) if room.document_version_decodes(&principal, &packet) => {
+                    edits.version_publication(room, &packet, &principal, listed, publish)?
+                }
+                _ => publish(room),
+            }
         })?;
         let changed = matches!(&admission,crate::DocumentVersionAdmission::Durable(receipt)if !receipt.duplicate);
         let bytes = serde_json::to_vec(&json!({

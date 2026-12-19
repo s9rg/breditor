@@ -11,6 +11,15 @@ pub(super) enum Preparation {
     New(DocumentVersionInfo),
 }
 impl Room {
+    /// Whether version publication would decode `packet` for `principal`: a confined mirror
+    /// rehearses only packets the relay reads.
+    #[cfg(feature = "server")]
+    pub(crate) fn document_version_decodes(&self, principal: &str, packet: &str) -> bool {
+        self.editor(principal).is_ok()
+            && self.versions_state().is_ok()
+            && packet.len() <= MAX_PACKET_BYTES
+    }
+
     pub(super) fn prepare_document_version(
         &self,
         principal: &str,

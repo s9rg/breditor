@@ -55,6 +55,7 @@ pub(in crate::server) async fn publish(
         let principal = access.principal.clone();
         let binding = access.binding.clone();
         let thread = access.thread.clone();
+        let edits = host.edits.clone();
         let (admission, permit) = host
             .transaction(move |room| {
                 room.check_discussion_catalog(&principal, &binding)?;
@@ -62,6 +63,10 @@ pub(in crate::server) async fn publish(
                     .check_recovered_discussion_publication(&principal, &thread, archive, &packet)?
                 {
                     return Ok((Admission::Duplicate(entry), permit));
+                }
+                // A new packet is read in the confined mirror before the relay reads it.
+                if let Some(edits) = edits {
+                    edits.discussion(room, &packet, |_| ())?;
                 }
                 Ok((
                     Admission::Verify((room.recovered_discussion_source(&principal)?, packet)),

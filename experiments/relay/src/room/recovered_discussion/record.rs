@@ -47,7 +47,7 @@ pub(crate) struct DiscussionRecord<'a> {
     pub(super) seed: DiscussionSeed<'a>,
     #[serde(borrow)]
     original: DiscussionOriginal<'a>,
-    pub(super) link: DiscussionLink,
+    pub(in crate::room) link: DiscussionLink,
     #[serde(borrow)]
     thread: &'a RawValue,
     #[serde(borrow)]

@@ -1,13 +1,17 @@
 //! Single-room `serve` edit isolation (`--isolated-edits`): the confined room mirror replays every
-//! durable record at load and rehearses WebSocket edits, presence and suggestion packets. Answers
-//! match the in-process relay, and a mirror that fails to start, crashes or hangs refuses the open
-//! or the request without changing the room or its log.
+//! durable record at load and rehearses WebSocket edits, presence, suggestion packets and review
+//! comment frames, and the HTTP version publication and recovered-discussion packets. Answers match
+//! the in-process relay, and a mirror that fails to start, crashes or hangs refuses the open or the
+//! request without changing the room or its log.
 #![cfg(feature = "server")]
 use breditor_collab_feasibility::{
-    review::ReviewPrincipalId,
+    review::{
+        ReviewAccess, ReviewActorId, ReviewActorPolicy, ReviewOutcome, ReviewPrincipalId,
+        actions::{CreateReviewThread, ReviewAction},
+    },
     rich_replica::{
         Command, DocumentSuggestionDraft, DocumentSuggestionEdit, DocumentSuggestionScope,
-        SharedRichProfile, actions::InsertText,
+        ReviewAnchorTarget, SharedRichProfile, actions::InsertText, selection::Selection,
     },
 };
 use breditor_collab_relay::{
@@ -24,7 +28,10 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
     time::Duration,
 };
-use tokio::net::{TcpListener, TcpStream};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpListener, TcpStream},
+};
 use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest};
 
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -75,6 +82,13 @@ struct Prepared {
     presence: String,
     proposal: String,
     revision: String,
+    review_actor: String,
+    review_credential: String,
+    review_binding: String,
+    comment: String,
+    thread: Value,
+    catalog: String,
+    version: String,
 }
 
 fn draft(block: &str, text: &str) -> DocumentSuggestionDraft {
@@ -106,6 +120,9 @@ fn prepare(files: &Files) -> Result<Prepared> {
     )?;
     let suggestions = room.enable_document_suggestions("owner")?.binding;
     let revisions = room.enable_document_suggestion_revisions("owner")?.binding;
+    let review_binding = room.enable_review("owner")?.binding;
+    let catalog = room.enable_document_versions("owner")?.binding;
+    let review = room.register_review("owner", ReviewActorId::try_new("owner.comments")?)?;
     let registration = room.register("owner")?;
     let mut replica = profile.join_frame(
         "room".into(),
@@ -128,6 +145,13 @@ fn prepare(files: &Files) -> Result<Prepared> {
         "1792200000001",
         draft("caption", "Revised "),
     )?;
+    let version = replica.capture_document_version_guarded(
+        &replica.observe()?,
+        "Saved",
+        ReviewPrincipalId::try_new("owner")?,
+        "1792200000002",
+    )?;
+    let (comment, thread) = comment(&replica, &review.lease.actor)?;
     replica.apply(vec![Command::InsertText(InsertText {
         block: "p".into(),
         offset: 0,
@@ -156,7 +180,42 @@ fn prepare(files: &Files) -> Result<Prepared> {
         presence,
         proposal,
         revision,
+        review_actor: review.lease.actor.as_str().into(),
+        review_credential: review.credential,
+        review_binding,
+        comment,
+        thread,
+        catalog,
+        version,
     })
+}
+
+/// One comment thread on the image, as a frame from `actor`, and the thread's identity.
+fn comment(
+    replica: &breditor_collab_feasibility::rich_replica::RichReplica,
+    actor: &ReviewActorId,
+) -> Result<(String, Value)> {
+    let mut review = replica.create_review_session(ReviewActorPolicy {
+        actor: actor.clone(),
+        principal: ReviewPrincipalId::try_new("owner")?,
+        access: ReviewAccess::Moderate,
+    })?;
+    let observed = review.observe();
+    let outcome = replica.dispatch_review_guarded(
+        &replica.observe()?,
+        &mut review,
+        &observed,
+        ReviewAction::CreateThread(CreateReviewThread {
+            anchor_json: replica.capture_review_anchor_guarded(
+                &replica.observe()?,
+                &ReviewAnchorTarget::Selection(Selection::Node { block: "image-block".into() }),
+            )?,
+            body: "Isolated comment".into(),
+        }),
+    )?;
+    assert!(matches!(outcome, ReviewOutcome::Committed(_)));
+    let thread = serde_json::to_value(review.view()?.threads)?[0]["id"].clone();
+    Ok((review.export_frame(0)?, thread))
 }
 
 /// A served router and the way to stop it and release the room.
@@ -237,7 +296,7 @@ async fn connect(address: SocketAddr, prepared: &Prepared) -> Result<Socket> {
         "auth",
         json!({"kind":"authenticate","principal":"owner","token":prepared.token,"capabilities":[
             "writerTransportV2","documentPresenceV1","documentSuggestionsV1",
-            "documentSuggestionRevisionsV1"
+            "documentSuggestionRevisionsV1","reviewV1"
         ]}),
     )
     .await?;
@@ -249,7 +308,109 @@ async fn connect(address: SocketAddr, prepared: &Prepared) -> Result<Socket> {
     )
     .await?;
     assert_eq!(resumed["kind"], "resumed", "{resumed}");
+    let resumed = request(
+        &mut socket,
+        "review-resume",
+        json!({"kind":"reviewResume","actor":prepared.review_actor,
+            "credential":prepared.review_credential}),
+    )
+    .await?;
+    assert_eq!(resumed["kind"], "reviewResumed", "{resumed}");
     Ok(socket)
+}
+
+/// One HTTP/1.1 request as the owner; returns the status and the JSON body (`null` if none).
+async fn http(
+    address: SocketAddr,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &str,
+    token: &str,
+) -> Result<(u16, Value)> {
+    let mut stream = TcpStream::connect(address).await?;
+    let mut head = format!(
+        "POST {path} HTTP/1.1\r\nhost: {address}\r\nconnection: close\r\norigin: {ORIGIN}\r\n\
+         x-breditor-principal: owner\r\nauthorization: Bearer {token}\r\n\
+         content-length: {}\r\n",
+        body.len()
+    );
+    for (name, value) in headers {
+        head.push_str(name);
+        head.push_str(": ");
+        head.push_str(value);
+        head.push_str("\r\n");
+    }
+    head.push_str("\r\n");
+    stream.write_all(head.as_bytes()).await?;
+    stream.write_all(body.as_bytes()).await?;
+    let mut response = Vec::new();
+    tokio::time::timeout(Duration::from_secs(20), stream.read_to_end(&mut response)).await??;
+    let response = String::from_utf8(response)?;
+    let (head, mut rest) = response.split_once("\r\n\r\n").ok_or("response head")?;
+    let status = head.split_whitespace().nth(1).ok_or("status")?.parse()?;
+    let mut body = String::new();
+    if head.to_ascii_lowercase().contains("transfer-encoding: chunked") {
+        loop {
+            let (size, tail) = rest.split_once("\r\n").ok_or("chunk size")?;
+            let size = usize::from_str_radix(size.trim(), 16)?;
+            if size == 0 {
+                break;
+            }
+            body.push_str(tail.get(..size).ok_or("chunk")?);
+            rest = tail.get(size + 2..).ok_or("chunk end")?;
+        }
+    } else {
+        body.push_str(rest);
+    }
+    Ok((status, if body.is_empty() { Value::Null } else { serde_json::from_str(&body)? }))
+}
+
+/// Publish one version packet over the single-room HTTP catalog route.
+async fn publish_version(
+    address: SocketAddr,
+    prepared: &Prepared,
+    packet: &str,
+) -> Result<(u16, Value)> {
+    let headers =
+        [("x-breditor-catalog", prepared.catalog.as_str()), ("content-type", "application/json")];
+    http(address, "/document-versions/v1/publish", &headers, packet, &prepared.token).await
+}
+
+/// Publish one recovered-discussion packet for the prepared comment thread.
+async fn publish_discussion(
+    address: SocketAddr,
+    prepared: &Prepared,
+    packet: &str,
+) -> Result<(u16, Value)> {
+    let headers = [
+        ("x-breditor-review", prepared.review_binding.as_str()),
+        ("x-breditor-archive", ARCHIVE),
+        ("content-type", "application/vnd.breditor.recovered-discussion+json"),
+    ];
+    let path = format!("/recovered-discussions/v1/threads/{}/1", prepared.review_actor);
+    http(address, &path, &headers, packet, &prepared.token).await
+}
+
+const ARCHIVE: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+
+/// A recovered-discussion packet of the right shape, linked to the prepared comment thread.
+fn discussion_packet(prepared: &Prepared) -> String {
+    let digest = format!("sha256:{}", "1".repeat(64));
+    json!({
+        "format":"breditor/recovered-discussion","formatVersion":1,
+        "room":{"endpoint":"wss://relay.invalid/ws","room":"room","binding":prepared.review_binding},
+        "seed":{"writer":"1","through":"0","prefixDigest":digest},
+        "original":{"archiveSha256":ARCHIVE,"birthDigest":digest},
+        "link":{"id":prepared.thread,"principal":"owner","digest":digest},
+        "thread":{"id":prepared.thread},
+        "events":[{}]
+    })
+    .to_string()
+}
+
+/// The answer class of one HTTP reply.
+fn http_outcome((status, body): &(u16, Value)) -> Value {
+    json!([status, body["admission"]["kind"], body["admission"]["duplicate"], body["code"]])
 }
 
 /// The answer class of one reply: its kind, its admission kind and its error code.
@@ -295,7 +456,21 @@ async fn scenario(address: SocketAddr, prepared: &Prepared) -> Result<Vec<Value>
     ] {
         outcomes.push(outcome(&request(&mut socket, id, value).await?));
     }
+    for (id, frame) in [
+        ("comment", prepared.comment.as_str()),
+        ("repeat-comment", prepared.comment.as_str()),
+        ("garbage-comment", "not a frame"),
+    ] {
+        let reply = request(&mut socket, id, json!({"kind":"reviewSubmit","frame":frame})).await?;
+        outcomes.push(json!([outcome(&reply), reply["admission"]["duplicate"]]));
+    }
     drop(socket);
+    for packet in [prepared.version.as_str(), prepared.version.as_str(), "not a packet"] {
+        outcomes.push(http_outcome(&publish_version(address, prepared, packet).await?));
+    }
+    for packet in [discussion_packet(prepared), "not a packet".into()] {
+        outcomes.push(http_outcome(&publish_discussion(address, prepared, &packet).await?));
+    }
     Ok(outcomes)
 }
 
@@ -358,6 +533,14 @@ async fn single_room_isolated_edits_answer_like_the_in_process_relay_and_replay_
             json!([["suggestionAdmission", "durable", null], true]),
             json!(["error", null, "group_rejected"]),
             json!(["suggestionRevisionAdmission", "durable", null]),
+            json!([["reviewAdmission", "durable", null], false]),
+            json!([["reviewAdmission", "durable", null], true]),
+            json!([["error", null, "group_rejected"], null]),
+            json!([200, "durable", false, null]),
+            json!([200, "durable", true, null]),
+            json!([400, null, null, "group_rejected"]),
+            json!([400, null, null, "invalid_request"]),
+            json!([400, null, null, "invalid_request"]),
         ]
     );
     let (document, suggestions, _) = state(&plain)?;
@@ -366,15 +549,18 @@ async fn single_room_isolated_edits_answer_like_the_in_process_relay_and_replay_
     // The same room, prepared again: its accounts and writer differ only in their secrets.
     let prepared = prepare(&files)?;
     let (router, edits) = isolated_router(&files, &prepared, relay_executable(), DEADLINE)?;
-    // The seed, two activations and one registration were replayed in the mirror.
-    assert_eq!(edits.stats().rehearsed, 4, "{:?}", edits.stats());
+    // The seed, four activations (suggestions, revisions, review, versions) and the review and
+    // document registrations were replayed in the mirror.
+    assert_eq!(edits.stats().rehearsed, 7, "{:?}", edits.stats());
     let served = Served::start(router).await?;
     assert_eq!(scenario(served.address, &prepared).await?, expected);
-    // Three submissions, two presence frames, three proposals (one malformed, one repeated) and
-    // both revisions with a stored predecessor were rehearsed. The mirror stayed in step: the
-    // replayed replica served every request without a reseed.
+    // Three submissions, two presence frames, three proposals (one malformed, one repeated), both
+    // revisions with a stored predecessor, three comment frames (one repeated, one malformed),
+    // three version packets (one repeated, one malformed) and two recovered-discussion packets
+    // were rehearsed. The mirror stayed in step, its review session included: the replayed
+    // replica served every request without a reseed.
     let stats = edits.stats();
-    assert_eq!((stats.rehearsed, stats.seeded, stats.timed_out, stats.failed), (4 + 10, 0, 0, 0));
+    assert_eq!((stats.rehearsed, stats.seeded, stats.timed_out, stats.failed), (7 + 18, 0, 0, 0));
     served.finish().await?;
     drop(edits);
     let (isolated_document, isolated_suggestions, log) = state(&files)?;
@@ -391,7 +577,7 @@ async fn single_room_isolated_edits_answer_like_the_in_process_relay_and_replay_
         }
     };
     let replayed = edits.stats();
-    assert!(replayed.rehearsed > 4 + 3, "{replayed:?}");
+    assert!(replayed.rehearsed > 7 + 3, "{replayed:?}");
     assert_eq!((replayed.seeded, replayed.timed_out, replayed.failed), (0, 0, 0));
     let served = Served::start(router).await?;
     let mut socket = connect(served.address, &prepared).await?;
@@ -446,6 +632,34 @@ fn a_failed_or_hanging_mirror_refuses_the_single_room_open_and_leaves_the_log_un
     Ok(())
 }
 
+/// One rehearsed request: a WebSocket request, or an HTTP version or recovered-discussion packet.
+enum Probe {
+    Socket(Value),
+    Version(String),
+    Discussion(String),
+}
+
+impl Probe {
+    /// Send the probe and return its answer class.
+    async fn send(
+        &self,
+        socket: &mut Socket,
+        address: SocketAddr,
+        prepared: &Prepared,
+        id: &str,
+    ) -> Result<Value> {
+        Ok(match self {
+            Self::Socket(value) => outcome(&request(socket, id, value.clone()).await?),
+            Self::Version(packet) => {
+                http_outcome(&publish_version(address, prepared, packet).await?)
+            }
+            Self::Discussion(packet) => {
+                http_outcome(&publish_discussion(address, prepared, packet).await?)
+            }
+        })
+    }
+}
+
 /// Signal the live mirror whose wrapper recorded its process ID (the wrapper `exec`s the relay,
 /// so the ID is the mirror's own).
 #[cfg(unix)]
@@ -479,25 +693,35 @@ async fn a_crashed_or_stopped_mirror_refuses_each_rehearsed_request_without_chan
     assert_eq!(outcome(&published), json!(["suggestionAdmission", "durable", null]));
     let previous = published["admission"]["publication"]["suggestion"]["id"].clone();
     let requests = [
-        json!({"kind":"submit","group":prepared.group}),
-        json!({"kind":"documentPresence","sequence":"1","frame":prepared.presence}),
-        proposal_request(&prepared, "not a packet"),
-        revision_request(&prepared, &previous, &prepared.revision),
+        Probe::Socket(json!({"kind":"submit","group":prepared.group})),
+        Probe::Socket(json!({"kind":"documentPresence","sequence":"1","frame":prepared.presence})),
+        Probe::Socket(proposal_request(&prepared, "not a packet")),
+        Probe::Socket(revision_request(&prepared, &previous, &prepared.revision)),
+        Probe::Socket(json!({"kind":"reviewSubmit","frame":prepared.comment})),
+        Probe::Version(prepared.version.clone()),
+        Probe::Discussion(discussion_packet(&prepared)),
     ];
     let mut expected = (0, 0);
     for (signal, deadline_bound) in [("-KILL", 2), ("-STOP", 8)] {
-        for (index, value) in requests.iter().enumerate() {
+        for (index, probe) in requests.iter().enumerate() {
             let before = fs::read(files.log())?;
             let sync = request(&mut socket, "sync", json!({"kind":"sync"})).await?;
             signal_mirror(&pids, signal)?;
             let started = std::time::Instant::now();
-            let reply = request(&mut socket, &format!("{signal}-{index}"), value.clone()).await?;
+            let id = format!("{signal}-{index}");
+            let refused = probe.send(&mut socket, served.address, &prepared, &id).await?;
             assert!(
                 started.elapsed() < Duration::from_secs(deadline_bound),
                 "{signal} {index}: {:?}",
                 started.elapsed()
             );
-            assert_eq!(outcome(&reply), json!(["error", null, "invalid_request"]), "{reply}");
+            let expected_refusal = match probe {
+                Probe::Socket(_) => json!(["error", null, "invalid_request"]),
+                Probe::Version(_) | Probe::Discussion(_) => {
+                    json!([400, null, null, "invalid_request"])
+                }
+            };
+            assert_eq!(refused, expected_refusal, "{signal} {index}");
             assert_eq!(fs::read(files.log())?, before, "{signal} {index}");
             assert_eq!(request(&mut socket, "sync", json!({"kind":"sync"})).await?, sync);
             if signal == "-KILL" {
@@ -518,11 +742,15 @@ async fn a_crashed_or_stopped_mirror_refuses_each_rehearsed_request_without_chan
         }
     }
     // Every refused request still has its in-process answer once a mirror survives it.
-    let reply = request(&mut socket, "submit", requests[0].clone()).await?;
-    assert_eq!(reply["kind"], "durable", "{reply}");
-    let reply = request(&mut socket, "revision", requests[3].clone()).await?;
-    assert_eq!(outcome(&reply), json!(["suggestionRevisionAdmission", "durable", null]));
-    assert!(edits.stats().seeded >= 8, "{:?}", edits.stats());
+    let reply = requests[0].send(&mut socket, served.address, &prepared, "submit").await?;
+    assert_eq!(reply, json!(["durable", null, null]));
+    let reply = requests[3].send(&mut socket, served.address, &prepared, "revision").await?;
+    assert_eq!(reply, json!(["suggestionRevisionAdmission", "durable", null]));
+    let reply = requests[4].send(&mut socket, served.address, &prepared, "comment").await?;
+    assert_eq!(reply, json!(["reviewAdmission", "durable", null]));
+    let reply = requests[5].send(&mut socket, served.address, &prepared, "version").await?;
+    assert_eq!(reply, json!([200, "durable", false, null]));
+    assert!(edits.stats().seeded >= 14, "{:?}", edits.stats());
     drop(socket);
     served.finish().await?;
     Ok(())

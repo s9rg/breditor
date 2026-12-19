@@ -51,8 +51,23 @@ pub(super) async fn dispatch(
                 return Err(Error::Lease);
             }
             let lease = state.review_lease.clone().ok_or(Error::Lease)?;
-            let outcome =
-                host.transaction(move |room| room.admit_review(&principal, &lease, &frame)).await?;
+            let edits = host.edits.clone();
+            let outcome = host
+                .transaction(move |room| {
+                    let admit =
+                        |room: &mut crate::Room| room.admit_review(&principal, &lease, &frame);
+                    // As for `submit`: only an author with a valid review lease spends mirror time.
+                    let source = edits
+                        .as_ref()
+                        .and_then(|_| room.review_rehearsal_source(&principal, &lease));
+                    match (edits, source) {
+                        (Some(edits), Some(source)) => {
+                            edits.review(room, &source, &frame, admit)?
+                        }
+                        _ => admit(room),
+                    }
+                })
+                .await?;
             if matches!(&outcome,ReviewAdmission::Durable(ack) if !ack.duplicate) {
                 host.notify_review();
             }
