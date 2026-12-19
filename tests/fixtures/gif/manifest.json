@@ -1,0 +1,65 @@
+{
+ "format": "breditor/gif-browser-fixtures",
+ "formatVersion": 1,
+ "generator": "scripts/generate-gif-fixtures.mjs",
+ "fixtures": [
+  {
+   "name": "animated.gif",
+   "width": 4,
+   "height": 4,
+   "frames": 3,
+   "admitted": true,
+   "sha256": "45bf9c8f0f4e0ca9d8fcaf90e5328ab928d924bdd095abf9b5461bb182c497b5",
+   "bytes": 147
+  },
+  {
+   "name": "still.gif",
+   "width": 2,
+   "height": 2,
+   "frames": 1,
+   "admitted": true,
+   "sha256": "6723f828f6c5ae12dbf1ee99cf1fae44b195bbb615623ccc04a182166a32c873",
+   "bytes": 51
+  },
+  {
+   "name": "truncated.gif",
+   "width": 4,
+   "height": 4,
+   "frames": null,
+   "admitted": false,
+   "reason": "raster",
+   "sha256": "595a90b1f6053be0a32dea501cb3be7fb2314799afa624e8a6fd62ab1c8c75ab",
+   "bytes": 100
+  },
+  {
+   "name": "frame-bomb.gif",
+   "width": 1,
+   "height": 1,
+   "frames": 501,
+   "admitted": false,
+   "reason": "dimensions",
+   "sha256": "d08b31359b8d5dcae6eec75200cf61cae1c73d3ee5d79b0b10066004698cfb16",
+   "bytes": 11568
+  },
+  {
+   "name": "pixel-bomb.gif",
+   "width": 4096,
+   "height": 4096,
+   "frames": 8,
+   "admitted": false,
+   "reason": "dimensions",
+   "sha256": "fa48f6e672ee17c106b7ac56505f7cd2aa09b14be8294191e92d4f94038897f3",
+   "bytes": 229
+  },
+  {
+   "name": "oversized.gif",
+   "width": 16385,
+   "height": 1,
+   "frames": 1,
+   "admitted": false,
+   "reason": "dimensions",
+   "sha256": "00829a5eacf89d21cf332556005ef36d53cf1feb5ae4d65c62ff0254cd471d6a",
+   "bytes": 49
+  }
+ ]
+}
