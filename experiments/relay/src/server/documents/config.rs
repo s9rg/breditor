@@ -113,6 +113,11 @@ struct RawLimits {
     concurrent_sockets: Option<usize>,
     concurrent_asset_transfers: Option<u32>,
     deadline_millis: Option<u64>,
+    sockets_per_room: Option<usize>,
+    connections_per_address: Option<usize>,
+    request_head_timeout_millis: Option<u64>,
+    auth_failures_per_minute: Option<u64>,
+    auth_failure_burst: Option<u64>,
 }
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -148,6 +153,11 @@ pub(super) struct Limits {
     pub concurrent_sockets: usize,
     pub concurrent_asset_transfers: u32,
     pub deadline: std::time::Duration,
+    /// Live `/rooms/{room}/ws` sockets one room holds (`503` at upgrade beyond it).
+    pub sockets_per_room: usize,
+    /// Per-peer-address connection, request-head and failed-authentication limits, enforced by
+    /// [`super::super::GuardedListener`] and the router's address middleware.
+    pub address: super::super::abuse::AddressLimits,
 }
 #[derive(Clone, Debug)]
 pub(super) struct Endpoint {
@@ -275,6 +285,18 @@ fn compile_limits(raw: &RawLimits) -> Result<Limits> {
             100,
             60_000,
         )?),
+        sockets_per_room: bounded(raw.sockets_per_room, HOST_CONNECTIONS as usize, 1, 64)?,
+        address: super::super::abuse::AddressLimits {
+            connections_per_address: bounded(raw.connections_per_address, 256, 1, 4096)?,
+            request_head_timeout: std::time::Duration::from_millis(bounded(
+                raw.request_head_timeout_millis,
+                30_000,
+                1_000,
+                120_000,
+            )?),
+            auth_failures_per_minute: bounded(raw.auth_failures_per_minute, 60, 1, 100_000)?,
+            auth_failure_burst: bounded(raw.auth_failure_burst, 30, 1, 100_000)?,
+        },
     })
 }
 

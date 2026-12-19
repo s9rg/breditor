@@ -1,6 +1,8 @@
 //! Loopback reference WebSocket host. All native transactions and blocking fsync run off the
 //! async I/O workers, inside the same serialized room authority. Public untrusted hosting still
 //! requires the planned resource-limited import worker, TLS and deployment qualification.
+mod abuse;
+pub use abuse::{GuardedConnection, GuardedListener, PeerAddress};
 mod asset_retention;
 mod assets;
 mod continued_assets;
@@ -172,6 +174,8 @@ pub use raster_worker::{RasterWorkerMonitor, RasterWorkerStats, run_worker as ru
 
 struct DocumentTrafficBudget {
     sockets: Arc<Semaphore>,
+    /// Live sockets each room admits (`limits.socketsPerRoom`).
+    room_sockets: usize,
     asset_transfers: Arc<Semaphore>,
 }
 
@@ -254,6 +258,13 @@ pub(super) trait RoomQuota: Send + Sync {
     fn admit_upload(&self) -> std::result::Result<(), Response>;
     /// Re-measure the room log after a durable socket edit.
     fn log_written(&self);
+    /// One token from `principal`'s tenant socket-message bucket, taken for every text message
+    /// of an authenticated socket (`rate_limited`, `"quota": "messages"` otherwise).
+    fn admit_message(&self, _principal: &str) -> std::result::Result<(), serde_json::Value> {
+        Ok(())
+    }
+    /// The socket's first-message authentication refused its credentials.
+    fn authentication_failed(&self) {}
 }
 impl Host {
     pub async fn transaction<T: Send + 'static>(
@@ -423,7 +434,7 @@ fn create_shared_host(
         authentication,
         changed,
         connections: Arc::new(TrafficBudget::new(
-            HOST_CONNECTIONS as usize,
+            traffic.map_or(HOST_CONNECTIONS as usize, |budget| budget.room_sockets),
             traffic.map(|budget| budget.sockets.clone()),
         )),
         assets: assets.map(|store| Arc::new(Mutex::new(store))),

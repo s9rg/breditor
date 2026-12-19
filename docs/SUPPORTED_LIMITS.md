@@ -179,6 +179,14 @@ time. No entries are dropped for memory; the entry limits above are unchanged.
 | Presence sessions | 1,024 | relay | wire `invalid_request` (`presence session budget`) |
 | Presence bytes (latest frames) | 2 MiB total, 256 KiB per frame | relay | wire `invalid_request` |
 | Client presence peers (`maxPeers` ≤ 64) | 64 | shared client | `SharedEditorError` code `presence_full` |
+| Live sockets in one relay room | 64 (document server: `limits.socketsPerRoom`, 1–64) | relay | `503` at WebSocket upgrade |
+
+The document server also bounds connections per peer address, request-head
+time, failed authentications per address, and each tenant's socket messages,
+room creations and decode-worker failures. Their defaults, ranges and refusal
+shapes are in
+[Connection and address limits](DOCUMENT_SERVER_API.md#connection-and-address-limits)
+and [Tenant quotas](DOCUMENT_SERVER_API.md#tenant-quotas).
 
 ## Paste and clipboard
 

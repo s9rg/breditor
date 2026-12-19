@@ -58,9 +58,11 @@ pub(super) fn presented(headers: &HeaderMap) -> (Option<String>, Option<String>)
 /// Render an identity refusal. Static-account (legacy) mode keeps its original
 /// `403 permission_denied`; adapter mode answers `401 unauthenticated` (with a bare
 /// `WWW-Authenticate: Bearer`) or `503 identity_unavailable`. Neither names the failing check.
+/// A refusal of the presented credentials (not an unavailable provider) is marked for the
+/// document server's per-address failed-authentication budget.
 pub(super) fn refused(gate: &super::identity::IdentityGate, error: IdentityError) -> Response {
     if gate.legacy() {
-        return failure(&Error::Permission);
+        return super::abuse::mark_refused(failure(&Error::Permission));
     }
     let status = if error.is_unavailable() {
         StatusCode::SERVICE_UNAVAILABLE
@@ -75,6 +77,7 @@ pub(super) fn refused(gate: &super::identity::IdentityGate, error: IdentityError
         .into_response();
     if status == StatusCode::UNAUTHORIZED {
         response.headers_mut().insert("www-authenticate", HeaderValue::from_static("Bearer"));
+        return super::abuse::mark_refused(response);
     }
     response
 }
@@ -87,7 +90,7 @@ pub(super) async fn identified(
     headers: &HeaderMap,
 ) -> std::result::Result<String, Response> {
     let Some(gate) = &host.identity else {
-        return account(host, headers).map_err(|error| failure(&error));
+        return account(host, headers).map_err(|error| super::abuse::mark_refused(failure(&error)));
     };
     let (bearer, claimed) = presented(headers);
     match gate.admit(bearer, claimed).await {
