@@ -245,7 +245,8 @@ and the engine.
 - **Collapsed sections print collapsed** (native `<details>` rendering); expand
   them before printing to include their bodies.
 - The document stores manual breaks at the root. Running headers and page
-  counters are host print settings. Columns, per-block keep-with-next, and
+  counters are host print settings, except that a rich V6 document can store
+  its own (slice 10). Columns, per-block keep-with-next, and
   section-specific page settings require a fuller layout contract.
 - A mounted preview copies footnotes cited in the main flow to their
   approximate printed pages. Footnotes cited only from the notes area stay
@@ -312,7 +313,15 @@ and the engine.
   `scripts/fixtures/print/webkit-print.swift`). PDFKit reads every page, and the
   check enforces the tolerances below. The text edit changes the output from
   three pages to five; Undo and the cold reopen return it to three; the raster
-  resize moves the measured forced boundary. It writes
+  resize moves the measured forced boundary. Two more states print the same
+  content from a rich V6 owner (slice 10): `stored`, after one native
+  `setPageRunningContent` stores the header `StoredHeader {{draft}}`, the footer
+  `StoredFooter {page} of {pages}` and a different first page with the header
+  `StoredFirstHeader of {pages}` and a blank footer; and `fallback`, after its
+  Undo leaves nothing stored. Both are rendered with the same host
+  `runningHeader` and `pageNumbers` options, so `stored` shows that stored
+  content replaces them and `fallback` shows that they still print when nothing
+  is stored. It writes
   `target/measured-print-output.json` (engine versions, package and Wasm digests,
   measurements, per-page results and PDF digests) and keeps the PDFs under
   `target/`.
@@ -331,11 +340,16 @@ px table rows), measured on macOS 26.6.2 with Chromium (Playwright), Firefox
 | Rows on each page vs. Chromium | — | ±1 row | ±1 row |
 | Running header (page-margin box) | every page | none | none |
 | `current / total` page counter (page-margin box) | every page | none | none |
+| Stored V6 header, with `{{`/`}}` resolved (replaces the host header) | every page after the first | none | none |
+| Stored V6 footer, `{page}` and `{pages}` resolved (replaces the host counter) | every page after the first | none | none |
+| Stored different first page: its header with `{pages}`, a blank footer | first page | none | none |
+| Host header and counter while V6 content is stored | none | none | none |
 | Header row repeated after a page boundary | every page | every page | first page only |
 
 The ±1 row allowance covers row-height rounding moving one row across an
 automatic boundary; the recorded run had no difference. The check fails when an
 engine starts printing page-margin boxes or repeating header rows, so this table
-is updated with the engine. Automatic break positions in other documents, fonts
+is updated with the engine. The stored states measure exactly like the V4
+document on screen, and storing content does not change the measured flow. Automatic break positions in other documents, fonts
 or paper sizes are not covered: they depend on fonts, the print dialog and the
 engine (see [Deterministic expectations](#deterministic-expectations)).

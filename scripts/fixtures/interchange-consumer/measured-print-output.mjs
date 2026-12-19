@@ -1,4 +1,4 @@
-import {createLocalProfileV4, initializeLocalRuntime} from "@breditor/editor";
+import {createLocalProfileV4, createLocalProfileV6, initializeLocalRuntime} from "@breditor/editor";
 import {renderStaticDocument} from "@breditor/editor/static";
 import {mountRichPrintPreview} from "@breditor/experimental-rich-content";
 
@@ -11,11 +11,10 @@ const row = (id,label,header=false) => element("table-row",`row-${id}`,{"bredito
 const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value==="object" ?
   Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])) : value;
 
-globalThis.createMeasuredPrintFixture = async ({asset,raster,runningHeader}) => {
+globalThis.createMeasuredPrintFixture = async ({asset,raster,runningHeader,pageContent}) => {
   const bytes = await (await fetch("/fixture.wasm")).arrayBuffer();
   await initializeLocalRuntime(bytes);
   const profile = await createLocalProfileV4();
-  const {schema,schemaFingerprint} = profile.descriptor();
   const root = canonical({
     kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"print-qualification"},children:[
       paragraph("intro","BeforeForcedBreak"),
@@ -30,7 +29,8 @@ globalThis.createMeasuredPrintFixture = async ({asset,raster,runningHeader}) => 
       ]),
     ],
   });
-  const seed = JSON.stringify({format:"breditor/document",formatVersion:2,schema,schemaFingerprint,root});
+  const seedFor = descriptor => JSON.stringify({format:"breditor/document",formatVersion:2,schema:descriptor.schema,schemaFingerprint:descriptor.schemaFingerprint,root});
+  const seed = seedFor(profile.descriptor());
   let owner = profile.createEditor(seed);
   const states = {initial:owner.documentJson()};
   const initial = owner.checkpointJson();
@@ -49,6 +49,21 @@ globalThis.createMeasuredPrintFixture = async ({asset,raster,runningHeader}) => 
   owner = profile.restoreEditor(saved);
   states.reopened = owner.documentJson();
 
+  // Rich V6 slice 10: the same content in a V6 owner, with running content stored on the root by one native
+  // setPageRunningContent (one Undo step). Undo leaves nothing stored, so the host options print as the fallback.
+  const profileV6 = await createLocalProfileV6();
+  const ownerV6 = profileV6.createEditor(seedFor(profileV6.descriptor()));
+  const v6Initial = ownerV6.documentJson();
+  const v6UndoDepth = ownerV6.view().undoDepth;
+  ownerV6.execute({kind:"setPageRunningContent",data:pageContent});
+  states.stored = ownerV6.documentJson();
+  const storedProperties = JSON.parse(states.stored).root.properties;
+  const v6OneStep = ownerV6.view().undoDepth===v6UndoDepth+1;
+  ownerV6.execute({kind:"undo"});
+  states.fallback = ownerV6.documentJson();
+  const fallbackProperties = JSON.parse(states.fallback).root.properties;
+  ownerV6.dispose();
+
   let preview;
   const show = async name => {
     preview?.dispose();
@@ -66,5 +81,9 @@ globalThis.createMeasuredPrintFixture = async ({asset,raster,runningHeader}) => 
   };
   return {show, undone:states.undone===states.initial, reopened:states.reopened===states.initial,
     journalExact:owner.checkpointJson()===saved,redoPreserved:savedHistory>0&&owner.view().redoDepth===savedHistory,
-    edited:states.edited!==states.initial,resized:states.resized!==states.initial,hadHistory:initial!==saved};
+    edited:states.edited!==states.initial,resized:states.resized!==states.initial,hadHistory:initial!==saved,
+    v6Stored:storedProperties["breditor/page-header"]===pageContent.header&&storedProperties["breditor/page-footer"]===pageContent.footer&&
+      storedProperties["breditor/page-first-different"]===true&&storedProperties["breditor/page-first-header"]===pageContent.firstHeader&&
+      !("breditor/page-first-footer" in storedProperties),
+    v6OneStep,v6UndoClears:states.fallback===v6Initial&&!Object.keys(fallbackProperties).some(key=>key.startsWith("breditor/page-"))};
 };
