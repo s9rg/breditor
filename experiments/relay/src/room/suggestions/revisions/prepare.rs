@@ -25,6 +25,28 @@ pub(super) enum RevisionPreparation {
     New(Box<PreparedRevision>),
 }
 impl Room {
+    /// The stored predecessor packet a confined mirror needs to rehearse `request`'s native
+    /// decodes, or `None` when preparation refuses `request` before it decodes the revision.
+    #[cfg(feature = "server")]
+    pub(crate) fn suggestion_revision_predecessor(
+        &self,
+        principal: &str,
+        request: &SuggestionRevisionRequest,
+    ) -> Option<String> {
+        let descriptor = self.document_suggestion_revisions_descriptor(principal).ok()?;
+        if descriptor.binding != request.binding
+            || !self.suggestion_permissions(principal).ok()?.can_propose
+            || check_id(&request.previous_suggestion_id).is_err()
+        {
+            return None;
+        }
+        let state = self.suggestions_state().ok()?;
+        state.revisions.as_ref()?;
+        let previous = state.proposals.get(&request.previous_suggestion_id)?;
+        (previous.publication.suggestion.author.as_str() == principal)
+            .then(|| previous.packet.clone())
+    }
+
     pub(super) fn prepare_suggestion_revision(
         &self,
         principal: &str,

@@ -1074,25 +1074,31 @@ Without isolation it answers `{ "kind": "workers", "isolation": { "decode": fals
 `"isolation": { "decode": true, "edits": true }` also rehearses the decodes
 that need a room's live state. `edits` requires `decode` and uses its
 executable and deadline. Each served room keeps one persistent
-`room-mirror-v1` worker, started on first use. The worker holds only the
-room's replica: no log, accounts, leases or files. It gets the same open-file,
+`room-mirror-v1` worker, started on first use. At a room load the worker
+replays the room's durable records on a room with no storage; after that it
+keeps only the room's replica: no log, accounts, leases or files. It gets the same open-file,
 core, file-size, heap and Linux address-space limits and the same Linux
 seccomp filter as the one-shot workers. It has no lifetime CPU limit, because
 it serves many requests; `isolation.deadlineMillis` bounds each request.
 
 | Path | What the mirror rehearses first |
 |---|---|
-| Room load in `DocumentServer::open` | the log's seed, then every durable writer group in order, before the room replays its log |
+| Room load in `DocumentServer::open` | every durable record of the log in order, of every kind, through the relay's own replay code, before the room replays its log |
 | WebSocket `submit` | the writer group, after the lease check, before room admission |
+| WebSocket `presence` and `documentPresence` | the presence frame and its optional whiteboard sidecar, after the lease check |
+| WebSocket `suggestionPublish` | the packet's read and source proof, for an account that may propose |
+| WebSocket `suggestionRevisionPublish` | the revision's read, expansion and proof against its stored predecessor, then the replacement packet's, for the predecessor's author |
 | `POST …/versions/{id}/restore` | the stored version's restore plan and application, after the `started` audit record |
+| `GET …/versions/{id}/restore-preview` | the stored version's comparison with the current content |
 
 The relay's own code still produces every answer and durable record, so
 responses are the same as without the mirror. The mirror only has to survive.
 A worker that crashes, exceeds its heap cap or misses the deadline is killed
 and reaped, and the request is refused before the relay decodes it:
 
-- an edit answers `invalid_request`;
+- an edit, presence frame, proposal or revision answers `invalid_request`;
 - a restore is answered and audited as `failed`;
+- a restore preview answers `400 invalid_request`;
 - a room load fails, so `DocumentServer::open` refuses and leaves the log untouched.
 
 The next request starts a fresh worker. A worker that cannot start or cannot
@@ -1111,27 +1117,42 @@ causal version.
 Cost: one extra process per active room, and the room's replica held twice.
 Each rehearsed edit adds a second native preparation and one pipe round trip.
 Each reseed restores the room's replica in the worker. Each isolated room load
-replays its groups twice. Edit isolation is opt-in, so the default latency and
+replays its log twice. Each presence frame adds one pipe round trip. Edit
+isolation is opt-in, so the default latency and
 cold-start budgets are unchanged.
 
 With `edits` the workers report adds `"edits": true` to `isolation` and an
 `edits` object summed over the loaded rooms:
 `{ "rehearsed": N, "seeded": N, "timedOut": N, "failed": N }`.
 
+The single-room `serve` command has the same option as `--isolated-edits`
+(optionally `--edit-deadline-millis 100…10000`, default 10 s). It opens the
+room only after its mirror replays the whole log, rehearses the same WebSocket
+requests, and reports `edit-worker-stats` at shutdown. Embedding hosts use
+`IsolatedEdits::open` with `router_with_isolated_edits` or
+`router_with_asset_retention_and_isolated_edits`.
+
+These WebSocket requests are not rehearsed, because none of them passes
+untrusted bytes to a native decoder:
+
+- `authenticate`, `register`, `resume`, `registerObserver`, `resumeObserver`, `reviewRegister`, `reviewResume`, `reviewRegisterObserver` and `reviewResumeObserver`: credentials are compared by hash and leases are allocated by the relay;
+- `sync`, `clock`, `reviewSync`, `reviewClock`, `reviewCursorProof` and the suggestion and revision reads, pages, packets and successors: they encode the room's own state, and their cursors and identifiers are typed JSON fields with bounds;
+- `grant`, `reviewGrant` and `suggestionGrant`: a principal and a closed role;
+- `rootSetManifestEnable`, `rootSetManifestRead` and `rootSetManifestApply`: closed typed operations checked against the manifest, with no native document decode;
+- `suggestionDecide`: a reject has no document effect, and an accept applies a packet the relay already admitted, which the mirror rehearsed at publication or at load.
+
 **Not isolated**: the relay's own native decode after a rehearsal survives.
 The mirror bounds crashes, hangs and memory exhaustion in the decoders. It
 does not bound a memory-corruption exploit that behaves the same in the
 parent. Also not isolated:
 
-- the replay of log records other than the seed and writer groups;
-- WebSocket requests other than `submit` (review, suggestions, presence, observers, root-set manifests);
-- restore previews and version comparisons;
-- applying an admitted injection to the room replica and the service writer's state;
-- the `serve` command, which has no edit isolation;
+- WebSocket `reviewSubmit` comment frames: the mirror does not hold the room's review session yet;
+- applying an accepted suggestion's effect and an admitted injection to the room replica and the service writer's state;
+- the single-room HTTP version publication and recovered-discussion routes;
 - version list and get, service-access and dead-letter bodies (tiny closed schemas) and webhook delivery;
 - the parent's envelope parse, which is plain serde over a bounded body.
 
-Without `edits`, journal replay, WebSocket edit admission and version restore run in-process only.
+Without `edits`, journal replay, WebSocket admission, restore previews and version restore run in-process only.
 
 ## Tests
 
@@ -1234,12 +1255,21 @@ address-space cap and process confinement.
 Isolated edits (same file, `isolated_edits_*`, `a_failed_or_hanging_mirror_*`,
 `an_unavailable_mirror_*`, `edit_isolation_requires_*`):
 
-- The same edit, duplicate, garbage-group, injection, version-publication, second-edit, restore and third-edit sequence runs against an in-process server and an edit-isolated one using the real relay binary, with identical outcomes and final text.
-- The counters show six rehearsals and the reseeds.
-- After a restart the mirror replays the seed and the five durable groups, and the room's snapshot is unchanged.
+- The same edit, duplicate, garbage-group, injection, version-publication, second-edit, restore-preview, restore and third-edit sequence runs against an in-process server and an edit-isolated one using the real relay binary, with identical outcomes and final text.
+- The counters show seven rehearsals and the reseeds.
+- After a restart the mirror replays every durable record, not only the seed and the five writer groups, and the room's snapshot is unchanged.
 - The next edit needs no reseed.
 - An exiting or hanging mirror stub refuses the room load within the deadline without changing the log. The same directory then opens without edit isolation.
-- On a fresh server the same stubs refuse a WebSocket edit with `storage_unavailable` and leave the room unchanged.
+- On a fresh server the same stubs refuse a WebSocket edit and a restore preview with `storage_unavailable` and leave the room unchanged.
+
+Single-room isolated edits
+([`tests/edit_isolation.rs`](../experiments/relay/tests/edit_isolation.rs)):
+
+- Valid and malformed submissions, document presence frames, proposals, a repeated proposal and revisions get the same answers from an in-process `serve` router and an edit-isolated one. The documents, suggestion and revision identities match.
+- The mirror replays the seed, both suggestion activations and the registration at load, then rehearses every request without a reseed.
+- After a restart it replays every record, including the suggestion and revision records, and the log is unchanged.
+- An exiting or hanging mirror stub refuses the open within the deadline and leaves the log untouched. A relative worker path is refused.
+- With the real worker, a mirror killed with `SIGKILL` or stopped with `SIGSTOP` refuses the next submission, presence frame, proposal or revision with `invalid_request`. The log and the snapshot stay unchanged, and the failure or timeout counter grows. The next request reseeds a fresh mirror.
 - `edits` without `decode` is refused.
 [Built-in worker tests](../experiments/relay/src/worker_limits.rs)
 

@@ -10,11 +10,29 @@ pub(super) async fn publish(
     request: SuggestionRevisionRequest,
 ) -> Result<Value> {
     let assets = HttpRasterStore::of(host);
+    let edits = host.edits.clone();
     let admission = host
         .transaction(move |room| {
             state.validate(room, &principal)?;
             HttpRasterStore::with_packet_asset_check(assets.as_ref(), |check| {
-                room.revise_document_suggestion_checked(&principal, &request, check)
+                let listed = check.is_some();
+                let publish = |room: &mut crate::Room| {
+                    room.revise_document_suggestion_checked(&principal, &request, check)
+                };
+                // Without a stored predecessor the relay refuses before decoding the revision.
+                let previous = edits
+                    .as_ref()
+                    .and_then(|_| room.suggestion_revision_predecessor(&principal, &request));
+                match (edits, previous) {
+                    (Some(edits), Some(previous)) => edits.suggestion_revision(
+                        room,
+                        &previous,
+                        &request.revision_packet,
+                        listed,
+                        publish,
+                    )?,
+                    _ => publish(room),
+                }
             })
         })
         .await?;

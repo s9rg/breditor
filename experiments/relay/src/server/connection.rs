@@ -220,18 +220,28 @@ async fn presence(
         }));
     }
     let current = state.lease.clone().ok_or(Error::Lease)?;
+    let edits = host.edits.clone();
     let changed = host
         .transaction(move |room| {
             let whiteboard = whiteboard.as_deref();
-            if mode == PresenceMode::DocumentV1 {
-                room.publish_document_presence_with_whiteboard(
-                    &principal, &current, &sequence, &frame, whiteboard,
-                )
-            } else {
-                room.publish_presence_with_whiteboard(
-                    &principal, &current, &sequence, &frame, whiteboard,
-                )
-            }
+            let publish = |room: &mut Room| {
+                if mode == PresenceMode::DocumentV1 {
+                    room.publish_document_presence_with_whiteboard(
+                        &principal, &current, &sequence, &frame, whiteboard,
+                    )
+                } else {
+                    room.publish_presence_with_whiteboard(
+                        &principal, &current, &sequence, &frame, whiteboard,
+                    )
+                }
+            };
+            let Some(edits) = edits else {
+                return publish(room);
+            };
+            // As for `submit`: only a writer with a valid lease spends mirror time.
+            room.validate_lease(&principal, &current)?;
+            let document = mode == PresenceMode::DocumentV1;
+            edits.presence(room, &frame, whiteboard, document, publish)?
         })
         .await?;
     if changed {

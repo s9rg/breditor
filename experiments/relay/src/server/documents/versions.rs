@@ -154,6 +154,7 @@ pub(super) async fn preview(
         return code(StatusCode::BAD_REQUEST, "invalid_request");
     }
     let entry = room!(server, name);
+    let edits = entry.host.edits.clone();
     let found = ran!(
         server
             .run(&entry.host, &permit, move |room| {
@@ -161,7 +162,16 @@ pub(super) async fn preview(
                     return Ok(None);
                 }
                 let revision = room.document_revision()?;
-                Ok(room.document_version_restore_preview(&principal, &id)?.map(|p| (p, revision)))
+                let preview =
+                    |room: &mut crate::Room| room.document_version_restore_preview(&principal, &id);
+                // The confined mirror compares the stored version first.
+                let preview = match (&edits, room.document_version_entry(&principal, &id)?) {
+                    (Some(edits), Some((_, packet))) => {
+                        edits.compare_version(room, &packet, preview)?
+                    }
+                    _ => preview(room),
+                };
+                Ok(preview?.map(|p| (p, revision)))
             })
             .await
     );

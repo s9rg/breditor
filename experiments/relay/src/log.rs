@@ -293,6 +293,23 @@ impl Log {
             .sync_all()?;
         Ok(log)
     }
+    /// A log with no storage, for a confined room mirror that replays records it was sent.
+    /// `file` must be a read-only handle that is not a room log (the mirror passes the null
+    /// device, opened before confinement), so any append fails instead of writing.
+    #[cfg(feature = "server")]
+    pub(crate) fn detached(file: File) -> Self {
+        Self {
+            file: LockedFile::unlocked(file),
+            family: frame::Family::Original,
+            next: 0,
+            previous: [0; 32],
+            bytes: 0,
+            poisoned: false,
+            generations: None,
+            #[cfg(test)]
+            read_only_after_append: None,
+        }
+    }
     pub fn open(path: &Path) -> Result<(Self, Vec<Record>, Recovery)> {
         let mut file = lock(options().open(path)?)?;
         let length = file.metadata()?.len();

@@ -335,6 +335,48 @@ fn original_serve_arguments_operations_file_and_offline_report_work() -> Result 
     Ok(())
 }
 
+#[test]
+fn serve_isolated_edits_opens_the_room_through_its_relay_mirror_and_reports_counters() -> Result {
+    let fixture = fixture()?;
+    let events = fixture.directory.0.join("edit-events.log");
+    let ops = operations(
+        &fixture,
+        "edit-operations.json",
+        &json!({"format":"breditor/relay-operations","formatVersion":1,
+            "eventLog":{"path":events,"maxFileBytes":4096,"maxFiles":2}}),
+    )?;
+    // The relay re-executes itself as the room mirror, which replays the log before listening.
+    serve(&fixture, &["--isolated-edits", "--operations", &ops])?;
+    serve(&fixture, &["--operations", &ops, "--edit-deadline-millis", "5000", "--isolated-edits"])?;
+    let logged = fs::read_to_string(&events)?;
+    let stats: Vec<Value> = logged
+        .lines()
+        .map(serde_json::from_str::<Value>)
+        .collect::<std::result::Result<Vec<_>, _>>()?
+        .into_iter()
+        .filter(|event| event["kind"] == "edit-worker-stats")
+        .collect();
+    assert_eq!(stats.len(), 2, "{logged}");
+    for event in stats {
+        assert!(event["stats"]["rehearsed"].as_u64().is_some_and(|n| n >= 1), "{event}");
+        assert_eq!(
+            (&event["stats"]["timedOut"], &event["stats"]["failed"]),
+            (&json!(0), &json!(0))
+        );
+    }
+    for bad in [
+        vec!["--isolated-edits", "--isolated-edits"],
+        vec!["--edit-deadline-millis", "5000"],
+        vec!["--isolated-edits", "--edit-deadline-millis", "50"],
+        vec!["--isolated-edits", "--edit-deadline-millis", "soon"],
+    ] {
+        let mut args = vec!["serve", &fixture.log, &fixture.auth, "127.0.0.1:0"];
+        args.extend(bad.iter().copied());
+        assert!(!output(&args)?.status.success(), "{bad:?} must refuse");
+    }
+    Ok(())
+}
+
 /// A synchronous TLS `/health` request trusting the test CA; returns the response.
 fn tls_health(address: &str) -> Result<String> {
     use rustls::pki_types::{CertificateDer, ServerName, pem::PemObject};
