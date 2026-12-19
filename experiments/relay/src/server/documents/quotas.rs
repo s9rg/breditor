@@ -7,6 +7,12 @@
 //! request-rate, connection and room-creation quotas of its own calls; storage is always charged
 //! to the room owner's tenant, whoever writes.
 //!
+//! Rate quotas beyond requests (all token buckets, all `429 rate_limited` with `Retry-After`):
+//! socket text messages (`messagesPerMinute`/`messageBurst`), room creations
+//! (`roomCreationsPerHour`/`roomCreationBurst`) and supervised decode-worker failures
+//! (`workerFailuresPerHour`/`workerFailureBurst`; a tenant whose inputs keep crashing or hanging
+//! workers is refused further decode work until a token refills).
+//!
 //! Without a `tenants` block nothing is enforced (usage and counters are still reported), so
 //! configurations written before tenants existed keep their behaviour.
 use super::config::{bounded, principals};
@@ -26,6 +32,8 @@ use std::{
 /// One request costs this many bucket units; a tenant earns `requestsPerMinute` units per
 /// millisecond, so the bucket arithmetic stays exact in integers.
 const UNITS_PER_REQUEST: u64 = 60_000;
+const MINUTE_MILLIS: u64 = 60_000;
+const HOUR_MILLIS: u64 = 3_600_000;
 /// Fixed window behind `usage.requestsInWindow`.
 const WINDOW_MILLIS: u64 = 60_000;
 /// Tenant records kept; beyond it the least recently used records without live sockets or owned
@@ -52,6 +60,12 @@ struct RawTenantLimits {
     max_connections: Option<usize>,
     requests_per_minute: Option<u64>,
     request_burst: Option<u64>,
+    messages_per_minute: Option<u64>,
+    message_burst: Option<u64>,
+    room_creations_per_hour: Option<u64>,
+    room_creation_burst: Option<u64>,
+    worker_failures_per_hour: Option<u64>,
+    worker_failure_burst: Option<u64>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -70,6 +84,12 @@ pub(super) struct TenantLimits {
     pub max_connections: usize,
     pub requests_per_minute: u64,
     pub request_burst: u64,
+    pub messages_per_minute: u64,
+    pub message_burst: u64,
+    pub room_creations_per_hour: u64,
+    pub room_creation_burst: u64,
+    pub worker_failures_per_hour: u64,
+    pub worker_failure_burst: u64,
 }
 /// Built-in defaults once a `tenants` block exists (`max_rooms` becomes the global `maxRooms`).
 const DEFAULTS: TenantLimits = TenantLimits {
@@ -78,6 +98,12 @@ const DEFAULTS: TenantLimits = TenantLimits {
     max_connections: 256,
     requests_per_minute: 1200,
     request_burst: 600,
+    messages_per_minute: 12_000,
+    message_burst: 2_000,
+    room_creations_per_hour: 120,
+    room_creation_burst: 32,
+    worker_failures_per_hour: 60,
+    worker_failure_burst: 8,
 };
 /// The range maxima, reported (but not enforced) without a `tenants` block.
 const UNENFORCED: TenantLimits = TenantLimits {
@@ -86,6 +112,12 @@ const UNENFORCED: TenantLimits = TenantLimits {
     max_connections: 4096,
     requests_per_minute: 100_000,
     request_burst: 100_000,
+    messages_per_minute: 1_000_000,
+    message_burst: 100_000,
+    room_creations_per_hour: 100_000,
+    room_creation_burst: 256,
+    worker_failures_per_hour: 100_000,
+    worker_failure_burst: 1_000,
 };
 impl TenantLimits {
     fn compile(raw: RawTenantLimits, base: Self) -> Result<Self> {
@@ -100,12 +132,48 @@ impl TenantLimits {
                 100_000,
             )?,
             request_burst: bounded(raw.request_burst, base.request_burst, 1, 100_000)?,
+            messages_per_minute: bounded(
+                raw.messages_per_minute,
+                base.messages_per_minute,
+                1,
+                1_000_000,
+            )?,
+            message_burst: bounded(raw.message_burst, base.message_burst, 1, 100_000)?,
+            room_creations_per_hour: bounded(
+                raw.room_creations_per_hour,
+                base.room_creations_per_hour,
+                1,
+                100_000,
+            )?,
+            room_creation_burst: bounded(
+                raw.room_creation_burst,
+                base.room_creation_burst,
+                1,
+                256,
+            )?,
+            worker_failures_per_hour: bounded(
+                raw.worker_failures_per_hour,
+                base.worker_failures_per_hour,
+                1,
+                100_000,
+            )?,
+            worker_failure_burst: bounded(
+                raw.worker_failure_burst,
+                base.worker_failure_burst,
+                1,
+                1_000,
+            )?,
         })
     }
     fn json(&self) -> Value {
         json!({"maxRooms":self.max_rooms,"maxStoredBytes":self.max_stored_bytes,
             "maxConnections":self.max_connections,"requestsPerMinute":self.requests_per_minute,
-            "requestBurst":self.request_burst})
+            "requestBurst":self.request_burst,"messagesPerMinute":self.messages_per_minute,
+            "messageBurst":self.message_burst,
+            "roomCreationsPerHour":self.room_creations_per_hour,
+            "roomCreationBurst":self.room_creation_burst,
+            "workerFailuresPerHour":self.worker_failures_per_hour,
+            "workerFailureBurst":self.worker_failure_burst})
     }
 }
 
@@ -162,6 +230,9 @@ pub(super) enum Quota {
     Bytes,
     Connections,
     Requests,
+    Messages,
+    RoomCreations,
+    WorkerFailures,
 }
 impl Quota {
     fn name(self) -> &'static str {
@@ -170,7 +241,14 @@ impl Quota {
             Self::Bytes => "bytes",
             Self::Connections => "connections",
             Self::Requests => "requests",
+            Self::Messages => "messages",
+            Self::RoomCreations => "roomCreations",
+            Self::WorkerFailures => "workerFailures",
         }
+    }
+    /// Token-bucket quotas answer `429 rate_limited` with `retryAfter`.
+    fn rate(self) -> bool {
+        matches!(self, Self::Requests | Self::Messages | Self::RoomCreations | Self::WorkerFailures)
     }
 }
 /// A quota refusal: `403 quota_exceeded` or `429 rate_limited` with `Retry-After` seconds.
@@ -182,21 +260,18 @@ pub(super) struct Refusal {
 impl Refusal {
     /// The wire body, shared by REST responses and socket replies.
     pub(super) fn body(&self) -> Value {
-        if self.quota == Quota::Requests {
-            json!({"kind":"error","code":"rate_limited","quota":"requests",
+        if self.quota.rate() {
+            json!({"kind":"error","code":"rate_limited","quota":self.quota.name(),
                 "retryAfter":self.retry_after})
         } else {
             json!({"kind":"error","code":"quota_exceeded","quota":self.quota.name()})
         }
     }
     pub(super) fn response(&self) -> Response {
-        let status = if self.quota == Quota::Requests {
-            StatusCode::TOO_MANY_REQUESTS
-        } else {
-            StatusCode::FORBIDDEN
-        };
+        let status =
+            if self.quota.rate() { StatusCode::TOO_MANY_REQUESTS } else { StatusCode::FORBIDDEN };
         let mut response = super::reply(status, &self.body());
-        if self.quota == Quota::Requests {
+        if self.quota.rate() {
             response.headers_mut().insert("retry-after", HeaderValue::from(self.retry_after));
         }
         response
@@ -209,6 +284,11 @@ struct Refusals {
     bytes: u64,
     connections: u64,
     requests: u64,
+    messages: u64,
+    room_creations: u64,
+    worker_failures: u64,
+    /// Supervised decode workers that crashed or hung on this tenant's input (not refusals).
+    failed_workers: u64,
 }
 impl Refusals {
     fn count(&mut self, quota: Quota) {
@@ -217,8 +297,48 @@ impl Refusals {
             Quota::Bytes => &mut self.bytes,
             Quota::Connections => &mut self.connections,
             Quota::Requests => &mut self.requests,
+            Quota::Messages => &mut self.messages,
+            Quota::RoomCreations => &mut self.room_creations,
+            Quota::WorkerFailures => &mut self.worker_failures,
         };
         *counter = counter.saturating_add(1);
+    }
+}
+/// One token bucket: `(units, clock reading)`, `None` while full. A token is `period` units and
+/// `rate` units refill per millisecond, so `rate` tokens refill per `period`.
+#[derive(Default, Clone, Copy)]
+struct Bucket(Option<(u64, u64)>);
+impl Bucket {
+    fn units(self, burst: u64, rate: u64, period: u64, now: u64, enforced: bool) -> u64 {
+        let capacity = burst.saturating_mul(period);
+        match self.0 {
+            Some((units, at)) if enforced => {
+                units.saturating_add(now.saturating_sub(at).saturating_mul(rate)).min(capacity)
+            }
+            _ => capacity,
+        }
+    }
+    /// Check for a token (and take it when `spend`); `Err(retry_after_seconds)` when empty.
+    fn take(
+        &mut self,
+        (burst, rate, period): (u64, u64, u64),
+        now: u64,
+        enforced: bool,
+        spend: bool,
+    ) -> std::result::Result<(), u64> {
+        let units = self.units(burst, rate, period, now, enforced);
+        if units < period {
+            self.0 = Some((units, now));
+            let wait = (period - units).div_ceil(rate);
+            return Err(wait.div_ceil(1000).max(1));
+        }
+        self.0 = Some((if spend { units - period } else { units }, now));
+        Ok(())
+    }
+    /// Spend one token even when empty (the bucket floors at zero).
+    fn charge(&mut self, (burst, rate, period): (u64, u64, u64), now: u64, enforced: bool) {
+        let units = self.units(burst, rate, period, now, enforced);
+        self.0 = Some((units.saturating_sub(period), now));
     }
 }
 #[derive(Default)]
@@ -230,6 +350,9 @@ struct TenantState {
     bucket: Option<(u64, u64)>,
     window: (u64, u64),
     refusals: Refusals,
+    messages: Bucket,
+    creations: Bucket,
+    worker_failures: Bucket,
 }
 struct RoomUsage {
     /// Which reservation (or tracking) inserted this record; a reservation only ever releases
@@ -401,6 +524,11 @@ impl Quotas {
             if state.stored(&tenant) >= limits.max_stored_bytes {
                 return Err(Self::refuse(&mut state, &tenant, Quota::Bytes, 0));
             }
+            let now = self.now();
+            let shape = (limits.room_creation_burst, limits.room_creations_per_hour, HOUR_MILLIS);
+            if let Err(wait) = state.tenant(&tenant).creations.take(shape, now, true, true) {
+                return Err(Self::refuse(&mut state, &tenant, Quota::RoomCreations, wait));
+            }
         }
         state.generation += 1;
         let generation = state.generation;
@@ -509,6 +637,54 @@ impl Quotas {
         record.connections += 1;
         Ok(SocketSlot { quotas: self.clone(), tenant: Some(tenant) })
     }
+    /// One token from `principal`'s tenant socket-message bucket.
+    pub(super) fn admit_message(&self, principal: &str) -> std::result::Result<(), Refusal> {
+        if self.exempt(principal) {
+            return Ok(());
+        }
+        let tenant = self.tenant_of(principal);
+        let limits = self.limits(&tenant);
+        let now = self.now();
+        let Ok(mut state) = self.state() else { return Ok(()) };
+        let shape = (limits.message_burst, limits.messages_per_minute, MINUTE_MILLIS);
+        let enforced = self.enforced();
+        if let Err(wait) = state.tenant(&tenant).messages.take(shape, now, enforced, true) {
+            return Err(Self::refuse(&mut state, &tenant, Quota::Messages, wait));
+        }
+        Ok(())
+    }
+    fn worker_shape(limits: TenantLimits) -> (u64, u64, u64) {
+        (limits.worker_failure_burst, limits.worker_failures_per_hour, HOUR_MILLIS)
+    }
+    /// Refuse decode work for `principal`'s tenant while its worker-failure bucket is empty.
+    pub(super) fn admit_worker(&self, principal: &str) -> std::result::Result<(), Refusal> {
+        if self.exempt(principal) || !self.enforced() {
+            return Ok(());
+        }
+        let tenant = self.tenant_of(principal);
+        let shape = Self::worker_shape(self.limits(&tenant));
+        let now = self.now();
+        let Ok(mut state) = self.state() else { return Ok(()) };
+        if let Err(wait) = state.tenant(&tenant).worker_failures.take(shape, now, true, false) {
+            return Err(Self::refuse(&mut state, &tenant, Quota::WorkerFailures, wait));
+        }
+        Ok(())
+    }
+    /// A supervised decode worker crashed or hung on `principal`'s input: spend one token.
+    pub(super) fn worker_failed(&self, principal: &str) {
+        if self.exempt(principal) {
+            return;
+        }
+        let tenant = self.tenant_of(principal);
+        let shape = Self::worker_shape(self.limits(&tenant));
+        let now = self.now();
+        let enforced = self.enforced();
+        if let Ok(mut state) = self.state() {
+            let record = state.tenant(&tenant);
+            record.worker_failures.charge(shape, now, enforced);
+            record.refusals.failed_workers = record.refusals.failed_workers.saturating_add(1);
+        }
+    }
     fn usage_of(&self, state: &State, tenant: &str, now: u64) -> Value {
         let record = state.tenants.get(tenant);
         let window = record
@@ -521,7 +697,10 @@ impl Quotas {
             "usage":{"rooms":state.room_count(tenant),"storedBytes":state.stored(tenant),
                 "connections":record.map_or(0, |r| r.connections),"requestsInWindow":window},
             "refusals":{"rooms":refusals.rooms,"bytes":refusals.bytes,
-                "connections":refusals.connections,"requests":refusals.requests}})
+                "connections":refusals.connections,"requests":refusals.requests},
+            "abuse":{"refusals":{"messages":refusals.messages,
+                "roomCreations":refusals.room_creations,"workerFailures":refusals.worker_failures},
+                "failedWorkers":refusals.failed_workers}})
     }
     /// The caller's tenant usage.
     pub(super) fn usage(&self, principal: &str) -> Result<Value> {
@@ -619,6 +798,9 @@ impl crate::server::RoomQuota for RoomHandle {
     fn log_written(&self) {
         self.quotas.refresh_log(&self.room);
     }
+    fn admit_message(&self, principal: &str) -> std::result::Result<(), Value> {
+        self.quotas.admit_message(principal).map_err(|refusal| refusal.body())
+    }
 }
 
 #[cfg(test)]
@@ -665,6 +847,12 @@ mod tests {
             r#"{"defaults":{"maxConnections":4097}}"#,
             r#"{"defaults":{"requestsPerMinute":0}}"#,
             r#"{"defaults":{"requestBurst":100001}}"#,
+            r#"{"defaults":{"messageBurst":0}}"#,
+            r#"{"defaults":{"messagesPerMinute":1000001}}"#,
+            r#"{"defaults":{"roomCreationBurst":257}}"#,
+            r#"{"defaults":{"roomCreationsPerHour":0}}"#,
+            r#"{"defaults":{"workerFailureBurst":1001}}"#,
+            r#"{"defaults":{"workerFailuresPerHour":0}}"#,
         ] {
             let parsed = serde_json::from_str::<RawTenants>(bad)
                 .map_err(Error::from)

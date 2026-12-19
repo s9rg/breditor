@@ -24,6 +24,24 @@ its durable formats and Wasm transport.
   `runningHeader` and `pageNumbers`, page by page. With nothing stored, those
   options print again. Firefox and WebKit print no page-margin boxes, which is
   the recorded engine limit. See docs/PAGINATION_AND_PRINT.md.
+- Relay document server abuse controls. `serve-documents` now serves through
+  `DocumentServer::guarded_listener`, with new `limits`, which are on by
+  default. `connectionsPerAddress` (default 256) caps open connections per peer
+  IP. `requestHeadTimeoutMillis` (default 30 s) closes idle or slowly trickled
+  HTTP request heads; upgraded WebSockets are exempt. The
+  `authFailuresPerMinute`/`authFailureBurst` budget (60/30) answers every
+  request from an address that keeps presenting refused credentials with
+  `429 rate_limited`, `"quota": "authFailures"`. `socketsPerRoom` (default 64,
+  as before) sets the per-room socket budget. With a `tenants` block, three
+  new token buckets apply per tenant. Socket text messages
+  (`messagesPerMinute`/`messageBurst`) get a `rate_limited` socket reply with
+  `"quota": "messages"`. Room creations (`roomCreationsPerHour`/
+  `roomCreationBurst`; archival does not refund) get
+  `429 "quota": "roomCreations"`. Decode-worker crashes and timeouts caused by
+  the tenant's input (`workerFailuresPerHour`/`workerFailureBurst`) get
+  `429 "quota": "workerFailures"`, sent before any worker is spawned. Tenant
+  usage gains an `abuse` object, and the administrator tenant report gains an
+  aggregate `addresses` section. Existing refusal objects keep their shape.
 
 - Rich language V6 slice 10 (interchange): DOCX export writes the stored
   running header and footer as header/footer parts with `PAGE` and

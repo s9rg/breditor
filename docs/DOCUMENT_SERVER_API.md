@@ -75,7 +75,10 @@ Every capability defaults to **off**:
                 "automaticSnapshots": { "afterChanges": 50, "afterSeconds": 300 } },
   "limits": { "maxRooms": 64, "maxRequestBytes": 1048576, "maxCommands": 32,
               "concurrentOperations": 4, "deadlineMillis": 10000,
-              "concurrentSockets": 64, "concurrentAssetTransfers": 4 },
+              "concurrentSockets": 64, "concurrentAssetTransfers": 4,
+              "socketsPerRoom": 64, "connectionsPerAddress": 256,
+              "requestHeadTimeoutMillis": 30000,
+              "authFailuresPerMinute": 60, "authFailureBurst": 30 },
   "webhooks": {
     "debounceMillis": 2000, "maxAttempts": 300, "retryBaseMillis": 1000,
     "timeoutMillis": 5000, "queueCapacity": 256,
@@ -95,7 +98,9 @@ Every capability defaults to **off**:
 ```
 
 Configuration rejects values outside its explicit ranges (rooms ≤ 256, body ≤ 4 MiB,
-commands ≤ 64, REST concurrency 1–16, deadline 0.1–60 s, sockets 1–256, asset transfers 1–16,
+commands ≤ 64, REST concurrency 1–16, deadline 0.1–60 s, sockets 1–256, sockets per room
+1–64, asset transfers 1–16, connections per address 1–4096, request-head timeout 1–120 s,
+failed authentications 1–100000 per minute and per burst,
 ≤ 16 webhook endpoints, 1–1000 attempts per round (default 300),
 `queueCapacity` 1–4096 live deliveries per endpoint, `outboxMaxBytes`
 64 KiB–256 MiB, `maxAgeMillis` 1 s–30 days; `outbox` is `"durable"` (default)
@@ -314,6 +319,12 @@ override the defaults below. Out-of-range values reject, like the other limits.
 | `maxConnections` | 256 | 1–4096 | concurrent `/rooms/{room}/ws` sockets the tenant's principals hold, across rooms | socket authentication → socket error reply `quota_exceeded`, `quota: "connections"`, then close |
 | `requestsPerMinute` | 1200 | 1–100000 | token-bucket refill rate | every authenticated `/documents/v1` call, socket authentication and asset upload → `429 rate_limited`, `quota: "requests"`, `Retry-After` seconds |
 | `requestBurst` | 600 | 1–100000 | token-bucket capacity | (as above) |
+| `messagesPerMinute` | 12000 | 1–1000000 | refill rate of the tenant's socket-message bucket | every text message on an authenticated `/rooms/{room}/ws` socket (valid or not; the authentication message is not counted) → socket error reply `rate_limited`, `quota: "messages"`, `retryAfter`; the socket stays open |
+| `messageBurst` | 2000 | 1–100000 | socket-message bucket capacity | (as above) |
+| `roomCreationsPerHour` | 120 | 1–100000 | refill rate of the tenant's room-creation bucket | `POST /documents/v1/rooms`, after the room and byte quotas → `429 rate_limited`, `quota: "roomCreations"`, `Retry-After` |
+| `roomCreationBurst` | 32 | 1–256 | room-creation bucket capacity; archival does not refund it | (as above) |
+| `workerFailuresPerHour` | 60 | 1–100000 | refill rate of the tenant's worker-failure bucket | with `isolation.decode`: room creation and injection before any worker starts → `429 rate_limited`, `quota: "workerFailures"`, `Retry-After` |
+| `workerFailureBurst` | 8 | 1–1000 | supervised decode workers that may crash or hit the deadline on the tenant's input (`503 decode_unavailable`) before its decode work pauses | (as above) |
 
 The global `limits` (for example `maxRooms`, `concurrentOperations`) still
 apply on top. The service principal is exempt from the request-rate,
@@ -359,7 +370,18 @@ and restores into a tenant's rooms stay bounded by its `maxStoredBytes`.
   `requestsPerMinute`; each call takes one. `Retry-After` is the whole seconds
   until the next token (at least 1). Refused calls do not spend a token.
   Unauthenticated calls are refused before the bucket. Embedders can inject the
-  bucket's monotonic millisecond clock with `DocumentServer::set_quota_clock`.
+  bucket's monotonic millisecond clock with `DocumentServer::set_quota_clock`
+  (it also drives the message, creation, worker-failure and per-address
+  failed-authentication buckets).
+- **Messages, creations, worker failures.** The same token-bucket arithmetic.
+  A room creation takes its token once the name is reserved, so a creation that
+  later fails (for example an invalid document) still spends it, and archiving
+  does not refund it: a create-and-archive loop is bounded even though archived
+  files are kept. A worker failure token is taken only when a supervised create
+  or injection worker crashes or misses its deadline (`503 decode_unavailable`);
+  ordinary decode refusals (`400`) and admissions take none. While the bucket
+  is empty, the tenant's create and injection requests are refused before a
+  worker is spawned; other tenants are unaffected.
 
 **Usage** (`GET /documents/v1/usage`, the caller's tenant):
 
@@ -367,29 +389,90 @@ and restores into a tenant's rooms stay bounded by its `maxStoredBytes`.
 { "format": "breditor/relay-tenant-usage", "formatVersion": 1, "tenant": "acme",
   "enforced": true,
   "limits": { "maxRooms": 32, "maxStoredBytes": 268435456, "maxConnections": 64,
-              "requestsPerMinute": 1200, "requestBurst": 600 },
+              "requestsPerMinute": 1200, "requestBurst": 600,
+              "messagesPerMinute": 12000, "messageBurst": 2000,
+              "roomCreationsPerHour": 120, "roomCreationBurst": 32,
+              "workerFailuresPerHour": 60, "workerFailureBurst": 8 },
   "usage": { "rooms": 3, "storedBytes": 81234, "connections": 2, "requestsInWindow": 17 },
-  "refusals": { "rooms": 0, "bytes": 0, "connections": 1, "requests": 4 } }
+  "refusals": { "rooms": 0, "bytes": 0, "connections": 1, "requests": 4 },
+  "abuse": { "refusals": { "messages": 0, "roomCreations": 1, "workerFailures": 0 },
+             "failedWorkers": 0 } }
 ```
+
+`abuse.failedWorkers` counts supervised decode workers that crashed or hung on
+the tenant's input; `abuse.refusals` counts the requests the three newer
+buckets refused. The original `refusals` object keeps its four keys.
 
 `requestsInWindow` counts admitted calls in the current fixed 60-second window.
 Refusal counters are cumulative since the server started (not persisted).
 `GET /documents/v1/tenants/usage` (administrators) returns
-`{ "kind": "tenantUsage", "tenants": [<the object above>, …] }` for every
-configured group and every tenant with tracked state, in id order. At most
+`{ "kind": "tenantUsage", "tenants": [<the object above>, …], "addresses": {…} }`
+for every configured group and every tenant with tracked state, in id order;
+`addresses` is the per-address report of
+[Connection and address limits](#connection-and-address-limits). At most
 16384 tenant records are kept: past that, the least recently used 2048 records
 without a live socket or an owned room are forgotten (with their refusal
 counters and request bucket; room and byte usage is derived from the rooms).
 
 **Not covered.** The single-room `serve` CLI and the other single-room routers
-have no tenants. There is no per-message WebSocket byte rate, no per-socket
-message rate (each socket edit is still bounded by the relay's message size and
-the byte quota), and asset downloads and preflights under `/rooms/{room}/assets`
-are not rate-limited. Socket messages after authentication do not spend the
-request bucket. There is no unauthenticated-abuse guard (failed
-authentications per remote IP): the document router is not served with peer
-addresses, so a host should rate-limit at its reverse proxy. Quota state and
-counters are in memory and reset on restart; there is no event or metric line.
+have no tenants. There is no WebSocket byte rate (the message rate counts
+messages, each bounded by the 6 MiB message size and the byte quota), and asset
+downloads and preflights under `/rooms/{room}/assets` are not rate-limited.
+Socket messages after authentication spend the message bucket, not the request
+bucket. Raster-upload worker failures are counted in the worker report but are
+not charged to the tenant's worker-failure bucket. Quota state and counters are
+in memory and reset on restart; there is no event or metric line.
+
+## Connection and address limits
+
+These `limits` act per **peer IP address** (an IPv4-mapped IPv6 peer counts as
+its IPv4 address). They are always on, with the defaults below, but only when
+the router is served through `DocumentServer::guarded_listener` with
+`into_make_service_with_connect_info::<PeerAddress>()`. `serve-documents` does
+this for both plaintext and TLS listeners. An embedder serving
+`DocumentServer::router()` some other way gets none of them. Behind a reverse
+proxy every client shares the proxy's address, so the proxy must apply its own
+per-client limits.
+
+| Limit | Default | Range | Enforced at |
+|---|---|---|---|
+| `connectionsPerAddress` | 256 | 1–4096 | accept: a connection beyond the address's open connections (HTTP and upgraded WebSockets alike; with TLS, after the handshake) is closed without a response |
+| `requestHeadTimeoutMillis` | 30000 | 1000–120000 | every HTTP/1 request head must be complete within this time of the connection opening or of the previous response (writes of a streaming response push it back). Idle keep-alive connections and slowly trickled heads are closed without a response. Upgraded WebSockets are exempt |
+| `authFailuresPerMinute` | 60 | 1–100000 | refill rate of the address's failed-authentication bucket |
+| `authFailureBurst` | 30 | 1–100000 | refused credentials the address may present before **every** request from it, including socket upgrades and valid credentials, is refused with `429 rate_limited`, `quota: "authFailures"`, `retryAfter` and `Retry-After` until a token refills |
+| `socketsPerRoom` | 64 | 1–64 | live `/rooms/{room}/ws` sockets in one room (authenticated or still in their 5-second first-message authentication) → `503` at upgrade, as for the server-wide `concurrentSockets` |
+
+A refused credential is a `/documents/v1` call or asset request whose identity
+check refused it (`403 permission_denied` with static accounts, `401
+unauthenticated` with an adapter), or a room socket whose first-message
+authentication was refused. `503 identity_unavailable` is not charged. Socket
+refusals are charged before the socket's error reply.
+
+The `addresses` object in `GET /documents/v1/tenants/usage` (and
+`DocumentServer::address_report()`) reports aggregates only and never lists an
+address:
+
+```json
+{ "limits": { "connectionsPerAddress": 256, "requestHeadTimeoutMillis": 30000,
+              "authFailuresPerMinute": 60, "authFailureBurst": 30 },
+  "usage": { "addresses": 3, "connections": 7, "blockedAddresses": 0 },
+  "refusals": { "connectionsPerAddress": 0, "idleConnectionsClosed": 12,
+                "slowRequestHeadsClosed": 1, "authenticationFailures": 4,
+                "blockedRequests": 0, "socketsRefused": 0 } }
+```
+
+`socketsRefused` counts room socket upgrades refused with `503` for any reason
+(room or server socket budget full, or shutdown). At most 16384 failure buckets
+are kept: past that, refilled buckets are forgotten first, then the least
+recently charged eighth. Counters are in memory and reset on restart.
+
+**Not covered.** The per-address cap applies after a TLS handshake, so
+handshakes are bounded only by the listener's global connection cap and its
+10-second handshake deadline. Addresses are exact IPs: an IPv6 client with a
+whole prefix is not grouped. An authenticated socket that stays idle holds its
+slot until it closes; it is bounded by `connectionsPerAddress`,
+`socketsPerRoom`, `concurrentSockets` and the tenant `maxConnections`. The
+single-room `serve` command does not use these limits.
 
 ## Server-side content injection
 
