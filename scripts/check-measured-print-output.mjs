@@ -76,7 +76,12 @@ tr{height:80px} figure img{display:block;object-fit:fill} .breditor-page-break{m
 </style><main data-breditor-rich></main>`;
 const html = `<!doctype html><meta charset="utf-8">${style}<script type="module" src="/fixture.mjs"></script>`;
 const runningHeader = 'Release handoff "PDF" <proof>';
-const fixtureArgs = {asset:pixelAsset,raster:`data:image/png;base64,${pixel.toString("base64")}`,runningHeader};
+/**
+ * Rich V6 running content stored on the V6 fixture's root (slice 10): a header with an escaped brace pair, a footer
+ * with both page fields, and a different first page whose header counts pages and whose footer is blank.
+ */
+const pageContent = {header:"StoredHeader {{draft}}",footer:"StoredFooter {page} of {pages}",firstPageDifferent:true,firstHeader:"StoredFirstHeader of {pages}"};
+const fixtureArgs = {asset:pixelAsset,raster:`data:image/png;base64,${pixel.toString("base64")}`,runningHeader,pageContent};
 /** One scenario rendered on load, for the engines printed outside Playwright (`/print?scenario=…`). */
 const printHtml = `<!doctype html><meta charset="utf-8">${style}<script type="module">
 await import("/fixture.mjs");
@@ -97,9 +102,11 @@ const readPdfPages = `function run(args) {
   return JSON.stringify(pages);
 }`;
 const pdfText = path => JSON.parse(execFileSync("/usr/bin/osascript",["-l","JavaScript","-e",readPdfPages,path],{encoding:"utf8",timeout:10000}));
-const scenarios = ["initial","edited","undone","resized","reopened"];
+/** V4 states, then the V6 document with stored running content and after its Undo (nothing stored: host fallback). */
+const scenarios = ["initial","edited","undone","resized","reopened","stored","fallback"];
 const expectedRows = Array.from({length:16},(_,index)=>String(index+1).padStart(2,"0"));
-const expectedNative = {undone:true,reopened:true,journalExact:true,redoPreserved:true,edited:true,resized:true,hadHistory:true};
+const expectedNative = {undone:true,reopened:true,journalExact:true,redoPreserved:true,edited:true,resized:true,hadHistory:true,
+  v6Stored:true,v6OneStep:true,v6UndoClears:true};
 /**
  * What every engine must print exactly (docs/PAGINATION_AND_PRINT.md#printed-output-tolerances): the forced break
  * on its own page boundary, every table row once in order with none before the break, and the last row on the last
@@ -116,12 +123,20 @@ function analyze(engine,scenario,pages,screen){
   assert.deepEqual(rowsPerPage.flat(),expectedRows,`${label}: table rows`);
   assert.equal(rowsPerPage.at(-1).at(-1),"16",label);
   const measuredForced = screen.measured.pages.findIndex(page=>page.reason==="forced");
+  const count = (text,needle)=>flat(text).split(needle).length-1;
+  const storedFooters = text=>[...flat(text).matchAll(/StoredFooter (\d+) of (\d+)/g)].map(match=>[Number(match[1]),Number(match[2])]);
   return {
     measuredPages:screen.measured.pages.length,measuredForcedPage:measuredForced+1,pdfPages:pages.length,forcedPage:forcedIndex+1,
     rowsPerPage:rowsPerPage.map(rows=>rows.length),
     runningHeaderPages:pages.filter(text=>flat(text).split(runningHeader).length===2).length,
     numberedPages:pages.filter((text,index)=>JSON.stringify([...text.matchAll(/\b(\d+)\s*\/\s*(\d+)\b/g)].map(match=>[Number(match[1]),Number(match[2])]))===JSON.stringify([[index+1,pages.length]])).length,
     repeatedHeaderPages:pages.slice(forcedIndex).filter(text=>text.includes("RepeatFixtureHeader")).length,
+    // Stored running content, resolved as printed ({{draft}} prints as {draft}; {page} and {pages} as numbers).
+    storedHeaderPages:pages.filter(text=>count(text,"StoredHeader {draft}")===1).length,
+    storedFooterPages:pages.filter((text,index)=>JSON.stringify(storedFooters(text))===JSON.stringify([[index+1,pages.length]])).length,
+    storedFirstHeaderPages:pages.filter(text=>count(text,`StoredFirstHeader of ${pages.length}`)===1).length,
+    storedFirstPage:count(pages[0],`StoredFirstHeader of ${pages.length}`)===1&&!pages[0].includes("StoredHeader")&&!pages[0].includes("StoredFooter"),
+    storedTextPages:pages.filter(text=>/Stored(First)?(Header|Footer)/.test(text)).length,
   };
 }
 const pdfRoot = mkdtempSync(join(target,"measured-print-output-"));
@@ -178,7 +193,8 @@ try {
  * engine's PDF has exactly the measured page count and forced page; rows on a page may differ from Chromium's by at
  * most one (row-height rounding moves at most one row across an automatic boundary). Page-margin boxes print only in
  * Chromium, and WebKit does not repeat <thead> rows; those are asserted too, so an engine that adds support fails
- * here until the document is updated.
+ * here until the document is updated. Stored V6 running content prints in place of the host header and counter,
+ * with its own first page, wherever margin boxes print, and the host options print again once nothing is stored.
  */
 const features = {chromium:{marginBoxes:true,repeatedHeader:true},firefox:{marginBoxes:false,repeatedHeader:true},webkit:{marginBoxes:false,repeatedHeader:false}};
 for(const [engine,byScenario] of Object.entries(results)){
@@ -189,21 +205,30 @@ for(const [engine,byScenario] of Object.entries(results)){
     const reference = results.chromium[scenario].rowsPerPage;
     assert.equal(result.rowsPerPage.length,reference.length,label);
     assert.ok(result.rowsPerPage.every((rows,index)=>Math.abs(rows-reference[index])<=1),`${label}: rows per page within one row of Chromium`);
-    assert.equal(result.runningHeaderPages,marginBoxes?result.pdfPages:0,`${label}: running header pages`);
-    assert.equal(result.numberedPages,marginBoxes?result.pdfPages:0,`${label}: numbered pages`);
+    // Stored running content replaces the host runningHeader and pageNumbers; without it they are the fallback.
+    const stored = scenario==="stored",hostBoxes = marginBoxes&&!stored,storedBoxes = marginBoxes&&stored,rest = result.pdfPages-1;
+    assert.equal(result.runningHeaderPages,hostBoxes?result.pdfPages:0,`${label}: running header pages`);
+    assert.equal(result.numberedPages,hostBoxes?result.pdfPages:0,`${label}: numbered pages`);
+    assert.equal(result.storedFirstPage,storedBoxes,`${label}: stored first-page header, blank first-page footer`);
+    assert.equal(result.storedFirstHeaderPages,storedBoxes?1:0,`${label}: stored first-page header pages`);
+    assert.equal(result.storedHeaderPages,storedBoxes?rest:0,`${label}: stored header pages`);
+    assert.equal(result.storedFooterPages,storedBoxes?rest:0,`${label}: stored footer pages`);
+    assert.equal(result.storedTextPages,storedBoxes?result.pdfPages:0,`${label}: pages with stored running text`);
     assert.equal(result.repeatedHeaderPages,repeatedHeader?result.pdfPages-result.forcedPage+1:1,`${label}: header row pages`);
   }
   assert.deepEqual(byScenario.undone.screen,byScenario.initial.screen,`${engine}: Undo restores the measured flow`);
   assert.deepEqual(byScenario.reopened.screen,byScenario.initial.screen,`${engine}: a cold reopen restores the measured flow`);
   assert.ok(byScenario.edited.pdfPages>byScenario.initial.pdfPages,`${engine}: the edit adds pages`);
   assert.ok(byScenario.resized.rasterHeight>byScenario.initial.rasterHeight,engine);
+  assert.deepEqual(byScenario.stored.screen,byScenario.fallback.screen,`${engine}: stored running content leaves the measured flow unchanged`);
+  assert.deepEqual(byScenario.fallback.screen,byScenario.initial.screen,`${engine}: the V6 document measures like the V4 one`);
   assert.ok(byScenario.resized.screen.pages.find(page=>page.reason==="forced").topCssPx>
     byScenario.initial.screen.pages.find(page=>page.reason==="forced").topCssPx,`${engine}: the resize moves the forced boundary`);
 }
 assert.deepEqual(sourceEvidence(root),source);
-const evidence={format:"breditor/measured-print-output",formatVersion:2,source,font:"Menlo 14px/20px",paper:"A4 portrait, 25.4 mm margins",
+const evidence={format:"breditor/measured-print-output",formatVersion:3,source,font:"Menlo 14px/20px",paper:"A4 portrait, 25.4 mm margins",
   os:execFileSync("/usr/bin/sw_vers",["-productVersion"],{encoding:"utf8"}).trim(),
-  engines:{chromium:browserVersion,firefox:firefoxVersion(),webkit:webkitVersion()},features,
+  engines:{chromium:browserVersion,firefox:firefoxVersion(),webkit:webkitVersion()},features,runningHeader,pageContent,
   wasmSha256:digest(wasm),archives:archives.map(({name,sha256})=>({name,sha256})),native,results};
 const pendingReceipt = join(pdfRoot,"measured-print-output.json");
 writeFileSync(pendingReceipt,JSON.stringify(evidence,null,2)+"\n");

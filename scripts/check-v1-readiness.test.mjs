@@ -25,7 +25,10 @@ test("the checked-in audit has resolvable sources and evidence without claiming 
     result.openGates.map(row => row.id),
     audit.gates.filter(row => row.status === "open").map(row => row.id),
   );
-  assert.ok(result.featureGaps.some(row => row.id === "pagination"));
+  assert.deepEqual(
+    result.featureGaps.map(row => row.id),
+    audit.features.filter(row => row.status !== "implemented").map(row => row.id),
+  );
   assert.ok(result.openGates.some(row => row.id === "browser-reliability"));
 });
 
