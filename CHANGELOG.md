@@ -16,6 +16,14 @@ its durable formats and Wasm transport.
   a peer with its original bytes, and the native relay refuses a directly
   uploaded frame bomb. Fixtures are generated in-repo by
   `scripts/generate-gif-fixtures.mjs` (`--check` verifies them).
+- Printed output qualification now covers stored rich V6 running content.
+  `scripts/check-measured-print-output.mjs` prints a V6 document twice in
+  Chromium, Firefox and WebKit: once with a stored header, a
+  `{page}`/`{pages}` footer and a different first page, and once after Undo
+  leaves nothing stored. In Chromium the stored content replaces the host
+  `runningHeader` and `pageNumbers`, page by page. With nothing stored, those
+  options print again. Firefox and WebKit print no page-margin boxes, which is
+  the recorded engine limit. See docs/PAGINATION_AND_PRINT.md.
 
 - Rich language V6 slice 10 (interchange): DOCX export writes the stored
   running header and footer as header/footer parts with `PAGE` and
