@@ -6,6 +6,16 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Real-browser GIF runs (tests only, no API change): the clean-installed editor
+  now stores an animated GIF chosen as a file, pasted and dropped byte-exact in
+  Chromium, Firefox and WebKit, renders it, and keeps it through Undo, Redo and
+  a checkpoint reopen. Frame-bomb, composited-pixel-bomb, oversized and
+  truncated GIFs, and a GIF past the store budget, are refused with the typed
+  `RichImageIngestError` (`dimensions`, `raster`, `budget`) and the localized
+  status text, storing nothing. A shared relay room delivers an animated GIF to
+  a peer with its original bytes, and the native relay refuses a directly
+  uploaded frame bomb. Fixtures are generated in-repo by
+  `scripts/generate-gif-fixtures.mjs` (`--check` verifies them).
 - Printed output qualification now covers stored rich V6 running content.
   `scripts/check-measured-print-output.mjs` prints a V6 document twice in
   Chromium, Firefox and WebKit: once with a stored header, a
