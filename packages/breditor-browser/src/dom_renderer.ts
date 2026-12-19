@@ -1243,7 +1243,7 @@ function buildFullProjection(
 /** Text refreshes cannot change tags, list numbering or recursive topology. */
 function nestedTopologyMatches(a: NestedListRootProjection, b: NestedListRootProjection): boolean {
   if (a.kind === "textBlock" || b.kind === "textBlock") return a.kind === "textBlock" && b.kind === "textBlock" && textBlockTag(a.block) === textBlockTag(b.block);
-  return a.kind === b.kind && (a.kind !== "orderedList" || (b.kind === "orderedList" && Object.is(a.start, b.start))) &&
+  return a.kind === b.kind && (a.kind !== "orderedList" || (b.kind === "orderedList" && a.start === b.start)) &&
     a.items.length === b.items.length && a.items.every((item, index) => {
       const next = b.items[index];
       return next !== undefined && textBlockTag(item.block) === textBlockTag(next.block) &&

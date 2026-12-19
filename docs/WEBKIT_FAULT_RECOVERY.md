@@ -75,11 +75,52 @@ yet filed.
    with an int32 operand. A misread there could turn a valid `0` into a
    rejection. The new private `isNegativeZero` helper uses strict equality and
    the IEEE sign byte instead.
-3. **Editing faults are contained, not repaired.** A live editor whose update
-   validator misreads a value still faults. The user keeps the backup download
-   described below. Re-projection after a rejected update is the matching
-   mitigation. It needs a full engine projection read and a full re-render
-   inside the command adapter, and it is not implemented.
+3. **Live repair of rejected updates and selections (December 19).** When a
+   live editor's validator rejects an incremental projection update from the
+   core, the command adapter reads the complete projection once more at the
+   exact successor observation. That read goes through the same validators as
+   startup. If it validates at exactly the successor snapshot and in the same
+   projection family (base, text blocks, flat lists or nested lists), the
+   adapter fully re-renders it, restores the core selection and continues.
+   When the core selection read after a command is rejected, the adapter reads
+   the selection once more. Both repairs are bounded: one attempt per update or
+   selection read. They never run after a core error (an `error` status from
+   the command, the projection read or the selection read), after a shape or
+   ownership violation, or when the rejected handle did not release normally.
+   An engine view without the optional `projection` method keeps the original
+   fault. A second rejection faults the editor exactly as before, and the
+   fault backup below still applies. `BreditorBrowserEditor.getEngineBoundaryRepairs()`
+   reports `{projectionUpdates, selections}` counts. Any nonzero count is
+   evidence of this engine fault. Covered failure modes: the rejected
+   incremental update behind clipboard `queueUncertain` and list
+   `projection.invalid_update`/`invalid_shape` during editing, and the
+   selection-endpoint rejection. A misread that makes a wrong value *pass* a
+   validator cannot be detected here. A rejection inside the toolbar's
+   action-state read is not repaired.
+4. **Rich runtime startup retry.** `@breditor/editor` opens rich editors
+   through its own native profile, not through `@breditor/browser` bootstrap.
+   Its startup validator is the inline-presentation check of the native
+   catalog (the October 15 `invalid integer domain` startup rejection). The
+   local, local document, shared and shared document openings now validate
+   that catalog once more when the first validation rejects it with a
+   `Rich inline presentation:` error or the standard revision check. If the
+   retry passes, the opening continues and calls the optional
+   `onStartupRecovery` option with
+   `{kind: "engineBoundaryRetry", rejected: "rich_presentation.invalid_catalog"}`.
+   Otherwise the original error is thrown. The rich runtime renders full views
+   from JSON, so it has no incremental projection update to repair.
+5. **Fewer `Object.is` calls.** The nested-list topology check compares list
+   starts with `===`, the action-state value comparison uses strict equality
+   plus the IEEE sign byte for zero, and rich custom-block attribute admission
+   uses the sign byte for negative zero. None of these call `Object.is` any
+   longer. The remaining validators already used strict equality or
+   `isNegativeZero`.
+
+Unit tests inject a one-shot misread into an update, a full re-read, a
+selection and the rich catalog, and check both the repair and that a second
+rejection still faults. No real-browser WebKit test reproduces the engine
+fault for this repair: the reduced case is a 1–15% per-10,000-check shell
+event, and the editor repair has not yet been observed in a WebKit run.
 
 ### Supported environment (owner-approved 2026-12-18)
 
@@ -96,6 +137,11 @@ yet filed.
 > - it does not reproduce in Chromium or Firefox.
 >
 > Any other failure stays a product defect.
+
+The approved statement predates the December 19 live repair above. A rejected
+update or selection that one re-read repairs no longer stops editing; a second
+rejection is still contained, not repaired. The owner has not yet re-approved
+the statement's editing sentence.
 
 ## Overlapping default Wasm startup
 

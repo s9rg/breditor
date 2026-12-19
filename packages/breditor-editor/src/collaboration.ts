@@ -2,6 +2,7 @@
 export * from "@breditor/collaboration";
 export {initializeSharedRuntime,createSharedProfile,createStructuralSharedProfileV2,createLayoutSharedProfileV3,createRichSharedProfileV4,createRichSharedProfileV5,createRichSharedProfileV6,standardSharedProfileConfiguration,structuralSharedProfileConfigurationV2,layoutSharedProfileConfigurationV3,richSharedProfileConfigurationV4,richSharedProfileConfigurationV5,richSharedProfileConfigurationV6,headingCrossReferenceSharedProfileConfigurationV6,crossReferenceSharedProfileConfigurationV6,rubySharedProfileConfigurationV4,footnoteSharedProfileConfigurationV4} from "./shared_profile.js";
 export {openSharedEditor,SharedEditorOpenError,type SharedEditorRecovery,type SharedEditorSession,type SharedEditorSessionOptions,type SharedInitial} from "./shared_session.js";
+export type {RichStartupRecovery,RichStartupRecoveryListener} from "./startup_presentation.js";
 export {openSharedDocumentEditor,SharedDocumentEditorOpenError,type SharedDocumentEditorRecovery,type SharedDocumentEditorSession,type SharedDocumentEditorSessionOptions,type SharedDocumentInitial} from "./shared_document_session.js";
 export {openSharedSearchEditor,type SharedSearchInitial,type SharedSearchEditorSessionOptions} from "./shared_session.js";
 export {openSharedDocumentSearchEditor,type SharedDocumentSearchEditorSessionOptions} from "./shared_document_session.js";

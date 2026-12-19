@@ -6,6 +6,26 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- `@breditor/browser` now repairs a live editing fault caused by the WebKit
+  (JavaScriptCore) numeric misread in docs/WEBKIT_FAULT_RECOVERY.md. When a
+  validator rejects an incremental projection update from the core, the
+  editor reads the complete projection once more at the same observation,
+  validates it like startup, fully re-renders it and continues. A rejected
+  core selection is read once more. Each repair is one attempt; core errors
+  are never repaired, and a second rejection faults as before. New
+  `BreditorBrowserEditor.getEngineBoundaryRepairs()` returns
+  `{projectionUpdates, selections}` counts (type
+  `BreditorBrowserEngineBoundaryRepairs`). The advanced
+  `WasmCommandEngineView` gains an optional `projection` method; engines
+  without it keep the original fault. Additive only.
+- `@breditor/editor` local, local document, shared and shared document
+  openings validate the native inline catalog once more when the first
+  validation rejects it, and report a recovered start through the new
+  optional `onStartupRecovery` option (`RichStartupRecovery`). A second
+  rejection throws the original error.
+- Action-state value comparison, nested-list topology comparison and rich
+  custom-block attribute admission no longer call `Object.is`.
+
 - Rich language V6 slice 10 (interchange): DOCX export writes the stored
   running header and footer as header/footer parts with `PAGE` and
   `NUMPAGES` fields (and `w:titlePg` for a different first page);

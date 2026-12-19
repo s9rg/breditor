@@ -109,6 +109,7 @@ import {
   BreditorFlatListWasmCommandAdapter,
   BreditorNestedListWasmCommandAdapter,
   contentReadPortsForAdapter,
+  boundaryRepairCountsForAdapter,
   type WasmContentReadPorts,
   type WasmCommandSequenceOutcome,
 } from "./wasm_command_adapter.js";
@@ -383,6 +384,22 @@ export interface BreditorBrowserEditorOpenError {
   /** Stable nested boundary code, when one was available. */
   readonly causeCode?: string;
 }
+
+/**
+ * Live engine-boundary rejections that one independent re-read from the Rust
+ * core repaired. See {@link BreditorBrowserEditor.getEngineBoundaryRepairs}.
+ */
+export interface BreditorBrowserEngineBoundaryRepairs {
+  /** Rejected incremental projection updates replaced by a validated full re-read. */
+  readonly projectionUpdates: number;
+  /** Rejected core selections that validated on one re-read. */
+  readonly selections: number;
+}
+
+const NO_BOUNDARY_REPAIRS: BreditorBrowserEngineBoundaryRepairs = Object.freeze({
+  projectionUpdates: 0,
+  selections: 0,
+});
 
 /** All-or-nothing asynchronous startup outcome. */
 export type BreditorBrowserEditorOpenResult =
@@ -1175,6 +1192,16 @@ export class BreditorBrowserEditor {
   /** Current immutable lifecycle. */
   getStatus(): BreditorBrowserEditorStatus {
     return this.#status;
+  }
+
+  /**
+   * Live engine-boundary rejections repaired by one independent re-read from
+   * the Rust core since this editor opened. Any nonzero count is evidence of
+   * the browser-engine numeric fault in docs/WEBKIT_FAULT_RECOVERY.md; the
+   * editor state after each repair is fully valid. Counts survive disposal.
+   */
+  getEngineBoundaryRepairs(): BreditorBrowserEngineBoundaryRepairs {
+    return boundaryRepairCountsForAdapter(this.#adapter) ?? NO_BOUNDARY_REPAIRS;
   }
 
   /** Stable immutable external-store snapshot. */

@@ -5,7 +5,7 @@ import {
  type SharedDomEditor,type SharedDomOptions,type SharedRichEditor,type SharedToolbarControl,
  type SharedDispatch,type SharedSaveState,type SharedRustOwner,type SharedRangePolicy,type SharedEditorOptions as SharedCoreOptions
 } from "@breditor/collaboration";
-import {createStandardRichInlinePresentationV1} from "@breditor/experimental-rich-content";
+import {createStartupPresentation,checkStartupRecoveryListener,type RichStartupRecoveryListener} from "./startup_presentation.js";
 import type {RichSearchHost} from "@breditor/experimental-rich-content";
 import type {SharedSearchResults} from "@breditor/collaboration";
 import {supportsSharedSearchHistory,restoreSharedSearchEditor,sharedAiToolsHost,sharedAgentToolsHost} from "@breditor/collaboration";
@@ -73,6 +73,12 @@ export interface SharedEditorSessionOptions extends Omit<SharedDomOptions,"core"
   * The opening then returns a `RecoverableSharedEditorSession`. Omitted, the opening is unchanged.
   */
  crashRecovery?:SharedCrashRecoveryOptions;
+ /**
+  * Called once when startup validation rejected the native inline catalog and an independent second
+  * validation passed (docs/WEBKIT_FAULT_RECOVERY.md). Record it as browser-engine fault evidence; the
+  * opened editor is fully valid.
+  */
+ onStartupRecovery?:RichStartupRecoveryListener;
 }
 export interface SharedSearchEditorSessionOptions extends Omit<SharedEditorSessionOptions,"initial"|"history"|"rangeEditing"|"richLanguage"> {
  initial?:SharedSearchInitial;history:"explicit"|"typing-v1";rangeEditing:SharedRangePolicy;richLanguage:1|2|3|4|5|6;
@@ -282,7 +288,7 @@ async function openSharedEditorFamily(options:SharedEditorSessionOptions|SharedS
  validateMarkdownInputPolicy(options.inputRules);
  validatePlaceholderOption(options.placeholder);resolveRichUi(options.ui);if(options.toolbarContainer!==undefined&&options.host?.nodeType===1)checkRichToolbarContainer(options.toolbarContainer,options.host);
  if("searchHistory" in coreOptions&&coreOptions.searchHistory!==undefined)throw new TypeError("Use the separately named search startup factory");
- checkSharedRichLanguage(options.richLanguage);
+ checkSharedRichLanguage(options.richLanguage);checkStartupRecoveryListener(options.onStartupRecovery);
  const imageUrl=checkImageUrlOptions(options.imageUrl);
  if(options.readOnly!==undefined&&typeof options.readOnly!=="boolean")throw new TypeError("readOnly must be Boolean");
  if(options.history!==undefined&&options.history!=="explicit"&&options.history!=="typing-v1")throw new TypeError("Expected history explicit or typing-v1");
@@ -304,7 +310,7 @@ async function openSharedEditorFamily(options:SharedEditorSessionOptions|SharedS
   if(options.placeholder!==undefined&&factory.placeholder_version?.()!=="1")throw new SharedEditorError("placeholder_unavailable","Use a matching native placeholder profile before opening durable storage");
   if(ranges==="general-v1"&&!supportsSharedGeneralRanges(factory))throw new SharedEditorError("general_range_unavailable","Use matching native general-range recovery before opening a durable general session");
   if(search&&!supportsSharedSearchHistory(factory))throw new SharedEditorError("search_history_unavailable","Use matching native search recovery before opening a search session");
-  const presentation=createStandardRichInlinePresentationV1(factory.inline_catalog_json(),options.additionalInlinePresentation,language===5||language===6?2:1);
+  const presentation=createStartupPresentation(factory.inline_catalog_json(),options.additionalInlinePresentation,language,options.onStartupRecovery);
   const create=()=>{
     claim.assert();
     if(initial.kind==="resume")throw new SharedEditorError("session_missing","An exact durable shared journal is required to resume this writer");
@@ -333,7 +339,7 @@ async function openSharedEditorFamily(options:SharedEditorSessionOptions|SharedS
   },onError:error=>options.onError?.(error)}):undefined;
   const languageToolbar=language===6?createRichSharedToolbarV6(core,presentation,options.embeds?{embeds:options.embeds}:{}):language===5?createRichSharedToolbarV5(core,presentation):language===4?createRichSharedToolbarV4(core,presentation):language===3?createLayoutSharedToolbarV3(core,presentation):language===2?createStructuralSharedToolbarV2(core,presentation):createStandardSharedToolbarV1(core,presentation);
   const standard=urlControl?Object.freeze([...languageToolbar,urlControl.control]):languageToolbar,toolbar=options.toolbar?.(core,standard,presentation)??standard;
-  const {clipboardInterchange:interchangeFactory,imageUrl:_imageUrl,...domOptions}=options,interchange=clipboardInterchangeOptions(interchangeFactory,core);
+  const {clipboardInterchange:interchangeFactory,imageUrl:_imageUrl,onStartupRecovery:_onStartupRecovery,...domOptions}=options,interchange=clipboardInterchangeOptions(interchangeFactory,core);
   claim.assert();dom=mountSharedEditor(options.host,{...domOptions,typeAround:options.typeAround??true,gapCursor:options.gapCursor??true,...interchange,core,coreOwnership:"borrow",inlinePresentation:presentation,toolbar});mounted=dom;claim.assert();
   // A live peer publication refreshes the editor revision status during an image load.
   if(imageUrlStatus&&urlControl&&toolbar.some(control=>control.id===urlControl.control.id)){

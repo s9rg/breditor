@@ -5,6 +5,7 @@ export {checkImageUrlOptions,type ImageUrlOptions} from "./image_url_options.js"
 export {initializeLocalRuntime,type RuntimeInput} from "./runtime.js";
 export type {RichStarterTemplate as StarterTemplate} from "@breditor/experimental-rich-content";
 export {openLocalDocumentEditor,type LocalDocumentEditor,type LocalDocumentEditorOptions,type LocalDocumentInitial} from "./local_document.js";
+export type {RichStartupRecovery,RichStartupRecoveryListener} from "./startup_presentation.js";
 export {CrashRecoveryError,type CrashRecoveryOptions,type CrashRecoveryState,type CrashRecoveryPhase,type CrashRecoveryHost,type CrashDiagnostic,type CrashRestartedDiagnostic,type CrashFailedDiagnostic,type CrashReason,type CrashFailure,type CrashCheckpointSource} from "./crash_recovery.js";
 export type {RecoverableLocalEditor,RecoverableLocalDocumentEditor} from "./crash_recovery_owner.js";
 export {emptyDocumentJson} from "./empty_document.js";
