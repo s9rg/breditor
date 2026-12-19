@@ -72,6 +72,21 @@ export function gifFixtures(){
  ].map(fixture=>({...fixture,sha256:createHash("sha256").update(fixture.bytes).digest("hex")}));
 }
 
+/** Count image descriptors by walking the GIF blocks (a byte search would also match pixel data); -1 when malformed. */
+export function gifFrameCount(bytes){
+ const table=flags=>flags&0x80?3*(2<<(flags&7)):0;
+ let at=13+table(bytes[10]),count=0;
+ const skip=()=>{while(at<bytes.length&&bytes[at])at+=bytes[at]+1;at+=1;};
+ while(at<bytes.length){
+  const kind=bytes[at++];
+  if(kind===0x3b)return count;
+  if(kind===0x21){at+=1;skip();continue;}
+  if(kind!==0x2c)return -1;
+  count+=1;at+=9+table(bytes[at+8]);at+=1;skip();
+ }
+ return -1;
+}
+
 export function gifFixtureManifest(fixtures=gifFixtures()){
  return {format:"breditor/gif-browser-fixtures",formatVersion:1,generator:"scripts/generate-gif-fixtures.mjs",
   fixtures:fixtures.map(({bytes,...fixture})=>({...fixture,bytes:bytes.length}))};

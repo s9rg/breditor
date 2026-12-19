@@ -266,6 +266,11 @@ pub(super) trait RoomQuota: Send + Sync {
     }
     /// The socket's first-message authentication refused its credentials.
     fn authentication_failed(&self) {}
+    /// Refuse a request the room's edit-isolation mirror would rehearse while `principal`'s
+    /// tenant worker-failure bucket is empty (`rate_limited`, `"quota": "workerFailures"`).
+    fn admit_worker(&self, _principal: &str) -> std::result::Result<(), serde_json::Value> {
+        Ok(())
+    }
 }
 impl Host {
     pub async fn transaction<T: Send + 'static>(

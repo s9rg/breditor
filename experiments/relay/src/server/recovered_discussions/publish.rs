@@ -66,7 +66,7 @@ pub(in crate::server) async fn publish(
                 }
                 // A new packet is read in the confined mirror before the relay reads it.
                 if let Some(edits) = edits {
-                    edits.discussion(room, &packet, |_| ())?;
+                    edits.discussion(room, &principal, &packet, |_| ())?;
                 }
                 Ok((
                     Admission::Verify((room.recovered_discussion_source(&principal)?, packet)),

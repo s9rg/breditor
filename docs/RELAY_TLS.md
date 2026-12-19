@@ -49,6 +49,14 @@ The `listening` event reports `"tls"` and `"public"`.
 - ALPN offers `http/1.1`, the only protocol the server speaks.
 - Each client must finish its handshake within 10 seconds. Handshakes run in
   their own tasks, so a silent or slow client never delays the others.
+- `serve-documents` serves TLS through `DocumentServer::guarded_tls_listener`,
+  which applies the document server's per-address limits before each
+  handshake: a pending handshake holds one of its address group's
+  `connectionsPerAddress` slots, at most `tlsHandshakesPerAddress` (default 16)
+  may be pending per group, and the handshake deadline is
+  `tlsHandshakeTimeoutMillis` (default 10 seconds). See
+  [DOCUMENT_SERVER_API.md](DOCUMENT_SERVER_API.md#connection-and-address-limits).
+  The single-room `serve` command has no per-address limits.
 - At most 1,024 TLS connections are open at once, counting handshaking and
   established ones together. At the cap the relay stops accepting until one
   closes, and the kernel's backlog holds new clients. The cap bounds sockets

@@ -62,7 +62,7 @@ pub(super) async fn dispatch(
                         .and_then(|_| room.review_rehearsal_source(&principal, &lease));
                     match (edits, source) {
                         (Some(edits), Some(source)) => {
-                            edits.review(room, &source, &frame, admit)?
+                            edits.review(room, &principal, &source, &frame, admit)?
                         }
                         _ => admit(room),
                     }

@@ -330,12 +330,17 @@ impl Drop for Mirror {
     }
 }
 
+/// Charges one mirror crash, heap-cap kill or deadline kill to the principal whose request
+/// the mirror was rehearsing (the document server's tenant `workerFailures` bucket).
+pub(super) type FailureCharge = Arc<dyn Fn(&str) + Send + Sync>;
+
 /// One room's mirror worker and its counters.
 pub(super) struct EditIsolation {
     executable: PathBuf,
     deadline: Duration,
     mirror: Mutex<Option<Mirror>>,
     stats: Mutex<EditWorkerStats>,
+    charge: Option<FailureCharge>,
 }
 
 impl EditIsolation {
@@ -348,7 +353,15 @@ impl EditIsolation {
             deadline,
             mirror: Mutex::new(None),
             stats: Mutex::new(EditWorkerStats::default()),
+            charge: None,
         })
+    }
+
+    /// Charge each rehearsal's crash or timeout to its principal through `charge`. Load replays
+    /// (no principal) and workers that cannot start (the host's fault) are only counted.
+    pub(super) fn with_failure_charge(mut self, charge: FailureCharge) -> Self {
+        self.charge = Some(charge);
+        self
     }
 
     pub(super) fn stats(&self) -> EditWorkerStats {
@@ -364,6 +377,15 @@ impl EditIsolation {
             Failure::TimedOut => EditWorkerStats { timed_out: 1, ..EditWorkerStats::default() },
             Failure::Failed => EditWorkerStats { failed: 1, ..EditWorkerStats::default() },
         });
+    }
+
+    /// Count a mirror that crashed, was killed at its heap cap or missed the deadline while
+    /// rehearsing `principal`'s request, and charge it.
+    fn rehearsal_failed(&self, failure: &Failure, principal: &str) {
+        self.count_failure(failure);
+        if let Some(charge) = &self.charge {
+            charge(principal);
+        }
     }
 
     fn spawn(&self) -> Result<Mirror> {
@@ -414,34 +436,37 @@ impl EditIsolation {
     pub(super) fn admit<T>(
         &self,
         room: &mut Room,
+        principal: &str,
         writer: &str,
         frame: &str,
         admit: impl FnOnce(&mut Room) -> T,
     ) -> Result<T> {
-        self.guarded(room, &Outgoing::Admit { writer, frame }, admit)
+        self.guarded(room, principal, &Outgoing::Admit { writer, frame }, admit)
     }
 
     /// Rehearse one version restore, then run `restore`.
     pub(super) fn restore<T>(
         &self,
         room: &mut Room,
+        principal: &str,
         packet: &str,
         prefix: &str,
         restore: impl FnOnce(&mut Room) -> T,
     ) -> Result<T> {
-        self.guarded(room, &Outgoing::RestoreVersion { packet, prefix }, restore)
+        self.guarded(room, principal, &Outgoing::RestoreVersion { packet, prefix }, restore)
     }
 
     /// Rehearse one presence frame and its optional whiteboard sidecar, then run `publish`.
     pub(super) fn presence<T>(
         &self,
         room: &mut Room,
+        principal: &str,
         frame: &str,
         whiteboard: Option<&str>,
         document: bool,
         publish: impl FnOnce(&mut Room) -> T,
     ) -> Result<T> {
-        self.guarded(room, &Outgoing::Presence { frame, whiteboard, document }, publish)
+        self.guarded(room, principal, &Outgoing::Presence { frame, whiteboard, document }, publish)
     }
 
     /// Rehearse one suggestion packet's read and source proof, then run `publish`. `assets`
@@ -449,33 +474,41 @@ impl EditIsolation {
     pub(super) fn suggestion<T>(
         &self,
         room: &mut Room,
+        principal: &str,
         packet: &str,
         assets: bool,
         publish: impl FnOnce(&mut Room) -> T,
     ) -> Result<T> {
-        self.guarded(room, &Outgoing::Suggestion { packet, assets }, publish)
+        self.guarded(room, principal, &Outgoing::Suggestion { packet, assets }, publish)
     }
 
     /// Rehearse one suggestion revision against its stored predecessor, then run `publish`.
     pub(super) fn suggestion_revision<T>(
         &self,
         room: &mut Room,
+        principal: &str,
         previous: &str,
         revision: &str,
         assets: bool,
         publish: impl FnOnce(&mut Room) -> T,
     ) -> Result<T> {
-        self.guarded(room, &Outgoing::SuggestionRevision { previous, revision, assets }, publish)
+        self.guarded(
+            room,
+            principal,
+            &Outgoing::SuggestionRevision { previous, revision, assets },
+            publish,
+        )
     }
 
     /// Rehearse one stored version's comparison with the current content, then run `preview`.
     pub(super) fn compare_version<T>(
         &self,
         room: &mut Room,
+        principal: &str,
         packet: &str,
         preview: impl FnOnce(&mut Room) -> T,
     ) -> Result<T> {
-        self.guarded(room, &Outgoing::CompareVersion { packet }, preview)
+        self.guarded(room, principal, &Outgoing::CompareVersion { packet }, preview)
     }
 
     /// Rehearse one `reviewSubmit` comment frame from an already validated review lease, then
@@ -483,11 +516,12 @@ impl EditIsolation {
     pub(super) fn review<T>(
         &self,
         room: &mut Room,
+        principal: &str,
         source: &ReviewSource,
         frame: &str,
         admit: impl FnOnce(&mut Room) -> T,
     ) -> Result<T> {
-        self.guarded(room, &Outgoing::Review { source, frame }, admit)
+        self.guarded(room, principal, &Outgoing::Review { source, frame }, admit)
     }
 
     /// Rehearse one HTTP version packet's read and source proof for `author`, then run
@@ -500,31 +534,39 @@ impl EditIsolation {
         assets: bool,
         publish: impl FnOnce(&mut Room) -> T,
     ) -> Result<T> {
-        self.guarded(room, &Outgoing::VersionPublication { packet, author, assets }, publish)
+        // The author is the requesting principal.
+        self.guarded(
+            room,
+            author,
+            &Outgoing::VersionPublication { packet, author, assets },
+            publish,
+        )
     }
 
     /// Rehearse one recovered-discussion packet's read and thread-birth lookup, then run `next`.
     pub(super) fn discussion<T>(
         &self,
         room: &mut Room,
+        principal: &str,
         packet: &str,
         next: impl FnOnce(&mut Room) -> T,
     ) -> Result<T> {
-        self.guarded(room, &Outgoing::Discussion { packet }, next)
+        self.guarded(room, principal, &Outgoing::Discussion { packet }, next)
     }
 
     fn guarded<T>(
         &self,
         room: &mut Room,
+        principal: &str,
         request: &Outgoing<'_>,
         operation: impl FnOnce(&mut Room) -> T,
     ) -> Result<T> {
         let mut slot = self.mirror.lock().unwrap_or_else(PoisonError::into_inner);
-        let rehearsed = self.in_step(&mut slot, room)?.exchange(request, self.deadline);
+        let rehearsed = self.in_step(&mut slot, room, principal)?.exchange(request, self.deadline);
         let reported = match rehearsed {
             Ok(reply) => reply.version,
             Err(failure) => {
-                self.count_failure(&failure);
+                self.rehearsal_failed(&failure, principal);
                 *slot = None;
                 return Err(Error::Contract("isolated native decode refused"));
             }
@@ -538,7 +580,12 @@ impl EditIsolation {
     }
 
     /// A live mirror holding exactly `room`'s replica, reseeded from it when needed.
-    fn in_step<'a>(&self, slot: &'a mut Option<Mirror>, room: &Room) -> Result<&'a mut Mirror> {
+    fn in_step<'a>(
+        &self,
+        slot: &'a mut Option<Mirror>,
+        room: &Room,
+        principal: &str,
+    ) -> Result<&'a mut Mirror> {
         let current = room.mirror_version();
         if slot.as_ref().is_some_and(|mirror| mirror.synced.as_deref() == Some(current.as_str())) {
             return slot.as_mut().ok_or(Error::NeedsRecovery);
@@ -558,7 +605,7 @@ impl EditIsolation {
                 return Err(Error::NeedsRecovery);
             }
             Err(failure) => {
-                self.count_failure(&failure);
+                self.rehearsal_failed(&failure, principal);
                 return Err(Error::NeedsRecovery);
             }
         }

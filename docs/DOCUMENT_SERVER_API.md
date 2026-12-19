@@ -323,8 +323,8 @@ override the defaults below. Out-of-range values reject, like the other limits.
 | `messageBurst` | 2000 | 1–100000 | socket-message bucket capacity | (as above) |
 | `roomCreationsPerHour` | 120 | 1–100000 | refill rate of the tenant's room-creation bucket | `POST /documents/v1/rooms`, after the room and byte quotas → `429 rate_limited`, `quota: "roomCreations"`, `Retry-After` |
 | `roomCreationBurst` | 32 | 1–256 | room-creation bucket capacity; archival does not refund it | (as above) |
-| `workerFailuresPerHour` | 60 | 1–100000 | refill rate of the tenant's worker-failure bucket | with `isolation.decode`: room creation and injection before any worker starts → `429 rate_limited`, `quota: "workerFailures"`, `Retry-After` |
-| `workerFailureBurst` | 8 | 1–1000 | supervised decode workers that may crash or hit the deadline on the tenant's input (`503 decode_unavailable`) before its decode work pauses | (as above) |
+| `workerFailuresPerHour` | 60 | 1–100000 | refill rate of the tenant's worker-failure bucket | with `isolation.decode`: room creation and injection before any worker starts → `429 rate_limited`, `quota: "workerFailures"`, `Retry-After`. With `isolation.edits` also every request the room mirror rehearses: WebSocket `submit`, `presence`, `documentPresence`, `suggestionPublish`, `suggestionRevisionPublish` and `reviewSubmit` → socket error reply `rate_limited`, `quota: "workerFailures"`, `retryAfter` (the socket stays open), and version restore and restore preview → `429` as above (a refused restore is audited as `rejected`, code `rate_limited`) |
+| `workerFailureBurst` | 8 | 1–1000 | supervised decode workers that may crash or hit the deadline on the tenant's input (`503 decode_unavailable`), and room mirrors that crash, are killed at their heap cap or miss the deadline while rehearsing the tenant's request, before its decode work pauses | (as above) |
 
 The global `limits` (for example `maxRooms`, `concurrentOperations`) still
 apply on top. The service principal is exempt from the request-rate,
@@ -425,9 +425,14 @@ in memory and reset on restart; there is no event or metric line.
 
 ## Connection and address limits
 
-These `limits` act per **peer IP address** (an IPv4-mapped IPv6 peer counts as
-its IPv4 address). They are always on, with the defaults below, but only when
-the router is served through `DocumentServer::guarded_listener` with
+These `limits` act per **peer address group**: an IPv4 address (an
+IPv4-mapped IPv6 peer counts as its IPv4 address), or the leading
+`ipv6PrefixLength` bits of an IPv6 address (default /64, the usual
+allocation for one host or site), so a client cannot evade them by rotating
+through the addresses of its prefix. They are always on, with the defaults
+below, but only when the router is served through
+`DocumentServer::guarded_listener` (plaintext) or
+`DocumentServer::guarded_tls_listener` (TLS) with
 `into_make_service_with_connect_info::<PeerAddress>()`. `serve-documents` does
 this for both plaintext and TLS listeners. An embedder serving
 `DocumentServer::router()` some other way gets none of them. Behind a reverse
@@ -436,7 +441,10 @@ per-client limits.
 
 | Limit | Default | Range | Enforced at |
 |---|---|---|---|
-| `connectionsPerAddress` | 256 | 1–4096 | accept: a connection beyond the address's open connections (HTTP and upgraded WebSockets alike; with TLS, after the handshake) is closed without a response |
+| `connectionsPerAddress` | 256 | 1–4096 | accept: a connection beyond the address group's open connections (HTTP and upgraded WebSockets alike; with TLS, pending handshakes count too and the refusal comes before any handshake work) is closed without a response |
+| `ipv6PrefixLength` | 64 | 32–128 | IPv6 peers sharing this many leading bits are one address group for every limit in this table and for `authFailures`; `128` keeps exact addresses. IPv4 peers are always exact |
+| `tlsHandshakesPerAddress` | 16 | 1–4096 | `guarded_tls_listener` accept: a connection beyond the address group's TLS handshakes in progress is closed before any handshake work |
+| `tlsHandshakeTimeoutMillis` | 10000 | 1000–60000 | `guarded_tls_listener`: a handshake not finished within this time is closed, releasing its slots |
 | `requestHeadTimeoutMillis` | 30000 | 1000–120000 | every HTTP/1 request head must be complete within this time of the connection opening or of the previous response (writes of a streaming response push it back). Idle keep-alive connections and slowly trickled heads are closed without a response. Upgraded WebSockets are exempt |
 | `authFailuresPerMinute` | 60 | 1–100000 | refill rate of the address's failed-authentication bucket |
 | `authFailureBurst` | 30 | 1–100000 | refused credentials the address may present before **every** request from it, including socket upgrades and valid credentials, is refused with `429 rate_limited`, `quota: "authFailures"`, `retryAfter` and `Retry-After` until a token refills |
@@ -454,22 +462,35 @@ address:
 
 ```json
 { "limits": { "connectionsPerAddress": 256, "requestHeadTimeoutMillis": 30000,
-              "authFailuresPerMinute": 60, "authFailureBurst": 30 },
-  "usage": { "addresses": 3, "connections": 7, "blockedAddresses": 0 },
+              "authFailuresPerMinute": 60, "authFailureBurst": 30,
+              "ipv6PrefixLength": 64, "tlsHandshakesPerAddress": 16,
+              "tlsHandshakeTimeoutMillis": 10000 },
+  "usage": { "addresses": 3, "connections": 7, "blockedAddresses": 0,
+             "tlsHandshakes": 1 },
   "refusals": { "connectionsPerAddress": 0, "idleConnectionsClosed": 12,
                 "slowRequestHeadsClosed": 1, "authenticationFailures": 4,
-                "blockedRequests": 0, "socketsRefused": 0 } }
+                "blockedRequests": 0, "socketsRefused": 0,
+                "tlsHandshakesPerAddress": 0, "tlsHandshakesTimedOut": 2 } }
 ```
+
+`addresses` and `blockedAddresses` count address groups. `connections`
+includes TLS handshakes in progress, which `tlsHandshakes` also counts.
 
 `socketsRefused` counts room socket upgrades refused with `503` for any reason
 (room or server socket budget full, or shutdown). At most 16384 failure buckets
 are kept: past that, refilled buckets are forgotten first, then the least
 recently charged eighth. Counters are in memory and reset on restart.
 
-**Not covered.** The per-address cap applies after a TLS handshake, so
-handshakes are bounded only by the listener's global connection cap and its
-10-second handshake deadline. Addresses are exact IPs: an IPv6 client with a
-whole prefix is not grouped. An authenticated socket that stays idle holds its
+With `guarded_tls_listener` the listener also keeps the server-wide cap of
+1024 open TLS connections (`MAX_TLS_CONNECTIONS`): at that cap it stops
+accepting until one closes. An embedder that wraps a plain `TlsListener` with
+`guarded_listener` instead gets the per-address cap only after each handshake.
+
+**Not covered.** An IPv6 client holding more than one prefix of the configured
+length (or a wider allocation with `ipv6PrefixLength` set narrower) still gets
+one budget per prefix; IPv4 clients with several addresses get one per
+address. Proxy client headers (`X-Forwarded-For`, `Forwarded`) and the PROXY
+protocol are not read. An authenticated socket that stays idle holds its
 slot until it closes; it is bounded by `connectionsPerAddress`,
 `socketsPerRoom`, `concurrentSockets` and the tenant `maxConnections`. The
 single-room `serve` command does not use these limits.
@@ -1217,11 +1238,17 @@ cold-start budgets are unchanged.
 
 With `edits` the workers report adds `"edits": true` to `isolation` and an
 `edits` object summed over the loaded rooms:
-`{ "rehearsed": N, "seeded": N, "timedOut": N, "failed": N }`. Mirror crashes
-and timeouts are counted there only: they are not charged to the tenant's
-`workerFailures` bucket, which covers the one-shot creation and injection
-workers. The tenant message rate still applies to every rehearsed WebSocket
-request, because it is checked before dispatch.
+`{ "rehearsed": N, "seeded": N, "timedOut": N, "failed": N }`. A mirror that
+crashes, is killed at its heap cap or misses the deadline while rehearsing a
+request (or reseeding for it) is also charged to the requesting principal's
+tenant `workerFailures` bucket, like the one-shot creation and injection
+workers. Once the bucket is empty, every rehearsed request of that tenant is
+refused before any mirror work (see [Tenant quotas](#tenant-quotas)); other
+requests, and other tenants, are unaffected. A mirror that cannot start and
+a failed load replay at `DocumentServer::open` are counted only: the first is
+the host's failure, and the second has no requesting principal. The tenant
+message rate still applies to every rehearsed WebSocket request, because it
+is checked before dispatch.
 
 The single-room `serve` command has the same option as `--isolated-edits`
 (optionally `--edit-deadline-millis 100…10000`, default 10 s). It opens the

@@ -90,13 +90,13 @@ yet filed.
    The repair is available only to engines minted by browser bootstrap; an
    advanced adapter built on another engine view keeps the original fault. A second rejection faults the editor exactly as before, and the
    fault backup below still applies. `BreditorBrowserEditor.getEngineBoundaryRepairs()`
-   reports `{projectionUpdates, selections}` counts. Any nonzero count is
-   evidence of this engine fault. Covered failure modes: the rejected
+   reports `{projectionUpdates, selections, actionStates}` counts. Any nonzero
+   count is evidence of this engine fault. Covered failure modes: the rejected
    incremental update behind clipboard `queueUncertain` and list
-   `projection.invalid_update`/`invalid_shape` during editing, and the
-   selection-endpoint rejection. A misread that makes a wrong value *pass* a
-   validator cannot be detected here. A rejection inside the toolbar's
-   action-state read is not repaired.
+   `projection.invalid_update`/`invalid_shape` during editing, the
+   selection-endpoint rejection, and a rejected toolbar action-state read
+   (mitigation 6). A misread that makes a wrong value *pass* a validator cannot be
+   detected here.
 4. **Rich runtime startup retry.** `@breditor/editor` opens rich editors
    through its own native profile, not through `@breditor/browser` bootstrap.
    Its startup validator is the inline-presentation check of the native
@@ -115,12 +115,33 @@ yet filed.
    uses the sign byte for negative zero. None of these call `Object.is` any
    longer. The remaining validators already used strict equality or
    `isNegativeZero`.
+6. **Toolbar action-state re-read (December 19).** The toolbar computes each
+   button's enabled and pressed state from a complete action-state read at
+   the current observation. When a boundary validator rejects that read
+   (`action_state.invalid_wasm_view`), the adapter reads the action states
+   once more at the same observation and publishes the re-read if it
+   validates; `actionStates` counts it. This covers the startup read and every
+   read after a command. It never re-reads after a core `error` status, after
+   an ownership fault (an aliased or protected handle, or a generated handle
+   that did not release normally), or when the adapter's state changed during
+   the read. A second rejection keeps the previous containment: the toolbar
+   keeps its last good state, marked stale, and fails closed, while the editor
+   stays live; at startup, `open()` still fails with
+   `browser_editor.action_state_failed`. A later valid read makes the toolbar
+   fresh again. The re-read needs no bootstrap reader, so it also applies to
+   advanced adapters; an action-state rejection never used the fault backup.
 
 Unit tests inject a one-shot misread into an update, a full re-read, a
-selection and the rich catalog, and check both the repair and that a second
-rejection still faults. No real-browser WebKit test reproduces the engine
-fault for this repair: the reduced case is a 1–15% per-10,000-check shell
-event, and the editor repair has not yet been observed in a WebKit run.
+selection, an action-state read and the rich catalog, and check both the
+repair and that a second rejection still faults or stays contained. The
+real-browser spec `tests/browser/action-state-boundary-repair.spec.ts` runs the
+toolbar action-state re-read against the shipped Wasm engine in Chromium,
+Firefox and WebKit. It injects the misread's effect (an entry count read as
+2048) into real generated results, so it proves the repair path, not that
+WebKit produces this misread there. With the re-read disabled, its WebKit
+startup case fails with `browser_editor.action_state_failed`. No real-browser
+test reproduces the engine fault itself: the reduced case is a 1–15% per-10,000-check
+shell event, and no live repair has yet been observed in an uninjected WebKit run.
 
 ### Supported environment (owner-approved 2026-12-19, reworded after live repair)
 
@@ -142,7 +163,11 @@ event, and the editor repair has not yet been observed in a WebKit run.
 > Any other failure stays a product defect.
 
 The owner first approved this statement on 2026-12-18, when editing faults
-were contained but not repaired, and approved this rewording on 2026-12-19.
+were contained but not repaired, and approved this rewording on 2026-12-19. The
+toolbar action-state re-read (mitigation 6) did not change the wording. A
+rejected action-state read in a live editor does not fault it or offer the
+fault backup; it leaves the toolbar stale. Before mitigation 6 that happened
+after one rejection, and now it happens after two.
 
 ## Overlapping default Wasm startup
 

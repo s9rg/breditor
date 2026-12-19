@@ -155,6 +155,12 @@ pub(super) async fn preview(
     }
     let entry = room!(server, name);
     let edits = entry.host.edits.clone();
+    // A tenant whose inputs keep crashing or hanging workers gets no mirror time.
+    if edits.is_some()
+        && let Err(refusal) = server.inner.quotas.admit_worker(&principal)
+    {
+        return refusal.response();
+    }
     let found = ran!(
         server
             .run(&entry.host, &permit, move |room| {
@@ -167,7 +173,7 @@ pub(super) async fn preview(
                 // The confined mirror compares the stored version first.
                 let preview = match (&edits, room.document_version_entry(&principal, &id)?) {
                     (Some(edits), Some((_, packet))) => {
-                        edits.compare_version(room, &packet, preview)?
+                        edits.compare_version(room, &principal, &packet, preview)?
                     }
                     _ => preview(room),
                 };
@@ -411,7 +417,7 @@ fn restore_step(
         |room: &mut crate::Room| writer.restore(room, principal, assets, base, &packet, &prefix);
     let restored = match edits {
         // The confined mirror rehearses the same plan and application first.
-        Some(edits) => match edits.restore(room, &packet, &prefix, restore) {
+        Some(edits) => match edits.restore(room, principal, &packet, &prefix, restore) {
             Ok(restored) => restored,
             Err(error) => return Ok(Step::Failed(error)),
         },
@@ -501,6 +507,14 @@ pub(super) async fn restore(
     };
     if let Err(refusal) = server.inner.quotas.admit_write(&name) {
         let record = record.outcome("rejected", Some("quota_exceeded"));
+        return audited(&server, record, refusal.response()).await;
+    }
+    // With `isolation.edits` the restore needs mirror time; a tenant whose inputs keep crashing
+    // or hanging workers gets none.
+    if entry.host.edits.is_some()
+        && let Err(refusal) = server.inner.quotas.admit_worker(&principal)
+    {
+        let record = record.outcome("rejected", Some("rate_limited"));
         return audited(&server, record, refusal.response()).await;
     }
     let base = match server.read_body(request).await.map(|body| {

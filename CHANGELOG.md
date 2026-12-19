@@ -6,6 +6,17 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- `@breditor/browser` now repairs a rejected toolbar action-state read caused
+  by the same WebKit (JavaScriptCore) misread. When a boundary validator
+  rejects the action states the toolbar uses for enabled and pressed state,
+  at startup or after a command, the editor reads them once more at the same
+  observation and publishes the re-read if it validates. Core errors and
+  ownership faults are never re-read. A second rejection is contained as
+  before: the toolbar keeps its last good state marked stale while the editor
+  stays live, and a startup read still fails `open()` with
+  `browser_editor.action_state_failed`.
+  `BreditorBrowserEditor.getEngineBoundaryRepairs()` gains an `actionStates`
+  count. Additive only (new property on an output type).
 - `@breditor/browser` now repairs a live editing fault caused by the WebKit
   (JavaScriptCore) numeric misread in docs/WEBKIT_FAULT_RECOVERY.md. When a
   validator rejects an incremental projection update from the core, the
@@ -35,6 +46,16 @@ its durable formats and Wasm transport.
   a peer with its original bytes, and the native relay refuses a directly
   uploaded frame bomb. Fixtures are generated in-repo by
   `scripts/generate-gif-fixtures.mjs` (`--check` verifies them).
+- Real-browser GIF runs now cover the remaining raster paths (tests only, no
+  API change): in Chromium, Firefox and WebKit the clean-installed editor
+  inserts an animated GIF through Image from URL and the CKBox, CKFinder and
+  Uploadcare pickers, and uploads it through the HTTP and Uploadcare upload
+  adapters against a local mock service, including a failed attempt and its
+  retry. The original bytes and all three frames are kept in storage, in the
+  rendered image, through a checkpoint reopen and in static output; the HTTP
+  adapter records no service rendition for a GIF. A DOCX picture that is an
+  animated GIF imports with its exact bytes and survives DOCX export and
+  re-import.
 - Printed output qualification now covers stored rich V6 running content.
   `scripts/check-measured-print-output.mjs` prints a V6 document twice in
   Chromium, Firefox and WebKit: once with a stored header, a
@@ -43,6 +64,26 @@ its durable formats and Wasm transport.
   `runningHeader` and `pageNumbers`, page by page. With nothing stored, those
   options print again. Firefox and WebKit print no page-margin boxes, which is
   the recorded engine limit. See docs/PAGINATION_AND_PRINT.md.
+- Relay document server abuse-control follow-ups. With `isolation.edits`, a
+  room mirror that crashes, is killed at its heap cap or misses the deadline
+  while rehearsing a request is now charged to the requesting principal's
+  tenant `workerFailures` bucket. Once it is empty, that tenant's rehearsed
+  WebSocket requests (`submit`, `presence`, `documentPresence`,
+  `suggestionPublish`, `suggestionRevisionPublish`) get a `rate_limited`
+  socket reply with `"quota": "workerFailures"` (the socket stays open), and
+  its version restores and restore previews get `429` with the same quota,
+  before any mirror work. `serve-documents` with TLS now serves through the
+  new `DocumentServer::guarded_tls_listener`, which applies
+  `connectionsPerAddress` before each TLS handshake. New `limits`:
+  `tlsHandshakesPerAddress` (default 16) caps pending handshakes per address,
+  and `tlsHandshakeTimeoutMillis` (default 10 s, as before) bounds each one.
+  `ipv6PrefixLength` (default 64, range 32–128) groups IPv6 peers by prefix
+  for every per-address limit, including `authFailures`; IPv4 and
+  IPv4-mapped peers stay exact. The `addresses` report section gains these
+  limits, `usage.tlsHandshakes`, and `refusals.tlsHandshakesPerAddress` and
+  `tlsHandshakesTimedOut`. Additive only. Behaviour change: IPv6 clients in
+  one /64 now share one per-address budget; set `ipv6PrefixLength` to 128 for
+  the previous exact grouping.
 - Reference relay edit isolation covers more decodes. With `isolation.edits`
   (or the new `serve --isolated-edits [--edit-deadline-millis MILLIS]` for the
   single-room relay), the room mirror now replays every durable log record at
@@ -65,7 +106,11 @@ its durable formats and Wasm transport.
   from an author with a valid review lease before the relay does. A crashing
   or hanging mirror refuses a comment frame with `invalid_request` and an HTTP
   publication with `400 invalid_request`, and leaves the room and its log
-  untouched. Answers and durable records are unchanged. A recovered
+  untouched. On the document server a mirror failure while rehearsing a
+  comment frame is charged to the requesting tenant's `workerFailures`
+  bucket, and an empty bucket refuses `reviewSubmit` before any mirror work,
+  as for the other rehearsed requests. Answers and durable records are
+  unchanged. A recovered
   discussion's comparison with its retained original archive still runs
   in-process: only recovered segment routers hold that archive, and they have
   no edit isolation.

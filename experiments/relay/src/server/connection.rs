@@ -190,6 +190,14 @@ async fn metered(
     state: &mut ConnectionState,
     request: Request,
 ) -> Result<Value> {
+    // A tenant whose inputs keep crashing or hanging workers gets no mirror time.
+    if host.edits.is_some()
+        && request.rehearsed()
+        && let Some(quota) = &host.quota
+        && let Err(refused) = quota.admit_worker(principal)
+    {
+        return Ok(refused);
+    }
     let quota = host.quota.as_ref().filter(|_| request.grows_storage());
     if let Some(quota) = quota
         && let Err(refused) = quota.admit_write()
@@ -241,7 +249,7 @@ async fn presence(
             // As for `submit`: only a writer with a valid lease spends mirror time.
             room.validate_lease(&principal, &current)?;
             let document = mode == PresenceMode::DocumentV1;
-            edits.presence(room, &frame, whiteboard, document, publish)?
+            edits.presence(room, &principal, &frame, whiteboard, document, publish)?
         })
         .await?;
     if changed {
@@ -374,7 +382,7 @@ async fn submit(
             // Only a writer with a valid lease spends mirror time; the mirror then rehearses the
             // group before the room decodes it.
             room.validate_lease(&principal, &current)?;
-            edits.admit(room, &current.writer, &group, |room| {
+            edits.admit(room, &principal, &current.writer, &group, |room| {
                 admit_submitted(room, &principal, &current, &group, store, asset_publication_v1)
             })?
         })
