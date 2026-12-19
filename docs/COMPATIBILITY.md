@@ -127,7 +127,8 @@ The earliest combined shared input-rule and layout-journal reader whose exact
 bytes survive is the original hosted SDK of the approved V1 API candidate
 `f715175`. Its editor matrix archive (run `47455043427`) was kept before its
 hosted retention ended. The pin checks the ZIP SHA-256 and the shared Wasm
-SHA-256 (`aee9a068…`).
+SHA-256 (`aee9a068…`). On 2026-12-18 the owner accepted this reader in place
+of the unrecoverable October 18 readers.
 [Pinned input-rule journals](../crates/breditor-collaboration/tests/fixtures/shared-input-rules-f715175/README.md)
 froze two rich language 3 journals that this SDK wrote through its facade. One
 uses explicit history, starting from the first shared layout journal. The other
