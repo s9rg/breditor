@@ -523,10 +523,13 @@ impl DocumentServer {
             .executable
             .clone()
             .ok_or(Error::Contract("edit isolation requires an absolute worker executable"))?;
-        Ok(Some(Arc::new(super::edit_isolation::EditIsolation::new(
-            executable,
-            isolation.deadline,
-        )?)))
+        // A mirror crash, heap-cap kill or timeout is charged to the tenant of the principal
+        // whose request it was rehearsing, as for the one-shot decode workers.
+        let quotas = self.inner.quotas.clone();
+        Ok(Some(Arc::new(
+            super::edit_isolation::EditIsolation::new(executable, isolation.deadline)?
+                .with_failure_charge(Arc::new(move |principal| quotas.worker_failed(principal))),
+        )))
     }
     fn insert(
         &self,
@@ -657,6 +660,23 @@ impl DocumentServer {
     /// per-address failed-authentication budget.
     pub fn guarded_listener<L>(&self, listener: L) -> super::GuardedListener<L> {
         super::GuardedListener::new(listener, self.inner.address.clone())
+    }
+    /// [`Self::guarded_listener`] over TLS, with the per-address limits applied **before** each
+    /// handshake: a pending handshake holds one of its address group's
+    /// `limits.connectionsPerAddress` slots, at most `limits.tlsHandshakesPerAddress` may be
+    /// pending per group, and each must finish within `limits.tlsHandshakeTimeoutMillis`.
+    /// Clients over a limit are closed on accept. The listener keeps the
+    /// [`super::MAX_TLS_CONNECTIONS`] server-wide cap of [`super::TlsListener::new`].
+    /// # Errors
+    /// The TCP listener's address error.
+    pub fn guarded_tls_listener(
+        &self,
+        listener: tokio::net::TcpListener,
+        config: Arc<rustls::ServerConfig>,
+    ) -> std::io::Result<super::GuardedListener<super::TlsListener>> {
+        let guard = self.inner.address.clone();
+        let tls = super::TlsListener::with_address_guard(listener, config, guard.clone())?;
+        Ok(super::GuardedListener::admitted(tls, guard))
     }
     /// Rotate the restore audit log: move `ROOMS_DIR/version-audit.jsonl` to `destination` (on
     /// the same file system; an existing file is never replaced) while holding the append lock,
@@ -839,6 +859,9 @@ impl super::RoomQuota for PeerRoomQuota {
     }
     fn admit_message(&self, principal: &str) -> std::result::Result<(), Value> {
         self.room.admit_message(principal)
+    }
+    fn admit_worker(&self, principal: &str) -> std::result::Result<(), Value> {
+        self.room.admit_worker(principal)
     }
     fn authentication_failed(&self) {
         self.address.authentication_failed(self.ip);

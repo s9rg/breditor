@@ -26,6 +26,7 @@ pub(super) async fn publish(
                 match (edits, previous) {
                     (Some(edits), Some(previous)) => edits.suggestion_revision(
                         room,
+                        &principal,
                         &previous,
                         &request.revision_packet,
                         listed,

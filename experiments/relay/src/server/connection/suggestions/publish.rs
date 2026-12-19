@@ -24,7 +24,7 @@ pub(super) async fn publish(
                 // An account that may not propose is refused before any packet decode.
                 match edits {
                     Some(edits) if room.suggestion_permissions(&principal)?.can_propose => {
-                        edits.suggestion(room, &packet, listed, publish)?
+                        edits.suggestion(room, &principal, &packet, listed, publish)?
                     }
                     _ => publish(room),
                 }

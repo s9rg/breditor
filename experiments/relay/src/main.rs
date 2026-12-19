@@ -385,8 +385,8 @@ async fn serve_documents(
     // Per-address connection caps, request-head deadlines and failed-authentication budgets.
     let service = router.into_make_service_with_connect_info::<server::PeerAddress>();
     let served = if let Some(certificates) = certificates {
-        let listener = server::TlsListener::new(listener, certificates.server_config()?)?;
-        let listener = documents.guarded_listener(listener);
+        // Per-address limits apply before each TLS handshake.
+        let listener = documents.guarded_tls_listener(listener, certificates.server_config()?)?;
         axum::serve(listener, service).with_graceful_shutdown(shutdown).await
     } else {
         let listener = documents.guarded_listener(listener);

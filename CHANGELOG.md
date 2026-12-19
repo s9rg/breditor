@@ -64,6 +64,26 @@ its durable formats and Wasm transport.
   `runningHeader` and `pageNumbers`, page by page. With nothing stored, those
   options print again. Firefox and WebKit print no page-margin boxes, which is
   the recorded engine limit. See docs/PAGINATION_AND_PRINT.md.
+- Relay document server abuse-control follow-ups. With `isolation.edits`, a
+  room mirror that crashes, is killed at its heap cap or misses the deadline
+  while rehearsing a request is now charged to the requesting principal's
+  tenant `workerFailures` bucket. Once it is empty, that tenant's rehearsed
+  WebSocket requests (`submit`, `presence`, `documentPresence`,
+  `suggestionPublish`, `suggestionRevisionPublish`) get a `rate_limited`
+  socket reply with `"quota": "workerFailures"` (the socket stays open), and
+  its version restores and restore previews get `429` with the same quota,
+  before any mirror work. `serve-documents` with TLS now serves through the
+  new `DocumentServer::guarded_tls_listener`, which applies
+  `connectionsPerAddress` before each TLS handshake. New `limits`:
+  `tlsHandshakesPerAddress` (default 16) caps pending handshakes per address,
+  and `tlsHandshakeTimeoutMillis` (default 10 s, as before) bounds each one.
+  `ipv6PrefixLength` (default 64, range 32–128) groups IPv6 peers by prefix
+  for every per-address limit, including `authFailures`; IPv4 and
+  IPv4-mapped peers stay exact. The `addresses` report section gains these
+  limits, `usage.tlsHandshakes`, and `refusals.tlsHandshakesPerAddress` and
+  `tlsHandshakesTimedOut`. Additive only. Behaviour change: IPv6 clients in
+  one /64 now share one per-address budget; set `ipv6PrefixLength` to 128 for
+  the previous exact grouping.
 - Reference relay edit isolation covers more decodes. With `isolation.edits`
   (or the new `serve --isolated-edits [--edit-deadline-millis MILLIS]` for the
   single-room relay), the room mirror now replays every durable log record at

@@ -801,6 +801,9 @@ impl crate::server::RoomQuota for RoomHandle {
     fn admit_message(&self, principal: &str) -> std::result::Result<(), Value> {
         self.quotas.admit_message(principal).map_err(|refusal| refusal.body())
     }
+    fn admit_worker(&self, principal: &str) -> std::result::Result<(), Value> {
+        self.quotas.admit_worker(principal).map_err(|refusal| refusal.body())
+    }
 }
 
 #[cfg(test)]
