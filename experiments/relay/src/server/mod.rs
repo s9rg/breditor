@@ -27,7 +27,7 @@ mod connection;
 mod deployment_fence;
 mod documents;
 mod edit_isolation;
-pub use edit_isolation::{EditWorkerStats, run_room_mirror_worker};
+pub use edit_isolation::{EditWorkerStats, IsolatedEdits, run_room_mirror_worker};
 mod generation_backup;
 mod generation_recovery;
 mod http;
@@ -45,7 +45,8 @@ mod wire;
 pub use crate::log::generations::PendingNativeLogRotation;
 use crate::{Error, Result, Room};
 pub use asset_retention::{
-    AssetRetentionHandle, router_with_asset_retention, sweep_unreferenced_room_assets,
+    AssetRetentionHandle, router_with_asset_retention,
+    router_with_asset_retention_and_isolated_edits, sweep_unreferenced_room_assets,
 };
 pub use authentication::{Authentication, STATIC_ACCOUNT_ISSUER};
 use axum::{
@@ -399,6 +400,38 @@ pub fn router_with_observed_isolated_assets(
     host.asset_operations = Arc::new(assets::Operations::new(Some(worker), None));
     let monitor =
         monitor.with_transfer_slots(host.asset_operations.transfer_slots(), assets::TRANSFER_SLOTS);
+    Ok((routes(host), monitor))
+}
+/// The ordinary raster router, optionally with supervised raster workers (`isolated_raster`, as
+/// in [`router_with_observed_isolated_assets`]), whose room rehearses untrusted native decodes in
+/// the confined mirror that `edits` opened it with; see [`IsolatedEdits`].
+/// # Errors
+/// Rejects an incompatible store, a raster worker path that is not absolute and a room that
+/// `edits` did not open.
+pub fn router_with_isolated_edits(
+    room: Room,
+    authentication: Authentication,
+    assets: crate::assets::AssetStore,
+    isolated_raster: Option<std::path::PathBuf>,
+    edits: &IsolatedEdits,
+) -> Result<(Router, Option<RasterWorkerMonitor>)> {
+    if room.asset_binding() != assets.binding() {
+        return Err(Error::Contract("asset store room binding"));
+    }
+    let mut host = create_host(room, authentication, Some(assets));
+    edits.attach(&mut host)?;
+    let monitor = match isolated_raster {
+        Some(executable) => {
+            let worker = Arc::new(raster_worker::Worker::new(executable)?);
+            let monitor = worker.monitor();
+            host.asset_operations = Arc::new(assets::Operations::new(Some(worker), None));
+            Some(monitor.with_transfer_slots(
+                host.asset_operations.transfer_slots(),
+                assets::TRANSFER_SLOTS,
+            ))
+        }
+        None => None,
+    };
     Ok((routes(host), monitor))
 }
 fn build(

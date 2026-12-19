@@ -79,7 +79,7 @@ pub(crate) use log_generations::{SegmentHandoverTestFiles, segment_handover_test
 pub(crate) use materialized_checkpoint::SegmentCheckpointEncoding;
 pub use materialized_checkpoint::{RelayCheckpoint, RelayCheckpointIdentity};
 #[cfg(feature = "server")]
-pub(crate) use mirror::{MirrorReplica, MirrorSeed};
+pub(crate) use mirror::{MirrorReplay, MirrorReplica, MirrorSeed};
 #[cfg(feature = "server")]
 pub(crate) mod metadata_receipts;
 mod native_history;

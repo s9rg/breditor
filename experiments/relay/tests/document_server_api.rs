@@ -4212,6 +4212,14 @@ async fn edit_scenario(
     let current =
         client.call("GET", "/documents/v1/rooms/notes", "alice", &Value::Null).await?.1["revision"]
             .clone();
+    let preview = format!("/documents/v1/rooms/notes/versions/{version}/restore-preview");
+    let previewed = client.call("GET", &preview, "alice", &Value::Null).await?;
+    outcomes.push(json!([
+        previewed.0,
+        previewed.1["kind"],
+        previewed.1["outcome"],
+        previewed.1["identical"]
+    ]));
     let restore = format!("/documents/v1/rooms/notes/versions/{version}/restore");
     let restored = client.call("POST", &restore, "alice", &json!({"baseRevision":current})).await?;
     outcomes.push(json!([restored.0, restored.1["kind"]]));
@@ -4233,8 +4241,13 @@ async fn isolated_edits_rehearse_admission_restore_and_replay_without_changing_a
     assert_eq!(expected[2][0], "durable", "{expected:?}");
     assert_eq!(expected[3][2], "group_rejected", "{expected:?}");
     assert_eq!(
-        (&expected[5], &expected[6], &expected[7]),
-        (&json!("durable"), &json!([200, "restored"]), &json!("durable"))
+        (&expected[5], &expected[6], &expected[7], &expected[8]),
+        (
+            &json!("durable"),
+            &json!([200, "restorePreview", "restore", false]),
+            &json!([200, "restored"]),
+            &json!("durable")
+        )
     );
 
     let directory = Directory::new()?;
@@ -4249,9 +4262,10 @@ async fn isolated_edits_rehearse_admission_restore_and_replay_without_changing_a
     let client = Client { address, accounts: &accounts };
     let (_, workers) = client.call("GET", "/documents/v1/workers", "admin", &Value::Null).await?;
     assert_eq!(workers["isolation"], json!({"decode":true,"edits":true,"deadlineMillis":10_000}));
-    // Five groups and one restore were rehearsed. The mirror was seeded on first use and again
-    // after the injection, the version publication and the restore changed the room around it.
-    assert_eq!(workers["edits"]["rehearsed"], json!(6), "{workers}");
+    // Five groups, one restore preview and one restore were rehearsed. The mirror was seeded on
+    // first use and again after the injection, the version publication and the restore changed
+    // the room around it.
+    assert_eq!(workers["edits"]["rehearsed"], json!(7), "{workers}");
     assert!(workers["edits"]["seeded"].as_u64().is_some_and(|seeded| seeded >= 3), "{workers}");
     assert_eq!(
         (&workers["edits"]["timedOut"], &workers["edits"]["failed"]),
@@ -4278,14 +4292,21 @@ async fn isolated_edits_rehearse_admission_restore_and_replay_without_changing_a
         before
     );
     let (_, workers) = client.call("GET", "/documents/v1/workers", "admin", &Value::Null).await?;
-    // The seed and the five durable writer groups (three client edits, the injection, the restore).
-    assert_eq!(workers["edits"], json!({"rehearsed":6,"seeded":0,"timedOut":0,"failed":0}));
+    // Every durable record replayed in the mirror, not only the seed and the five writer groups
+    // (three client edits, the injection, the restore): grants, registrations and the version
+    // catalog records as well.
+    let replayed = workers["edits"]["rehearsed"].as_u64().ok_or("rehearsed")?;
+    assert!(replayed > 6, "{workers}");
+    assert_eq!(workers["edits"], json!({"rehearsed":replayed,"seeded":0,"timedOut":0,"failed":0}));
     let (mut socket, group) = edit_once(client.address, &accounts, "Fourth: ").await?;
     let reply = request(&mut socket, "submit", json!({"kind":"submit","group":group})).await?;
     assert_eq!(payload(&reply)["kind"], "durable");
     // The replayed mirror was already in step: no reseed was needed.
     let (_, workers) = client.call("GET", "/documents/v1/workers", "admin", &Value::Null).await?;
-    assert_eq!(workers["edits"], json!({"rehearsed":7,"seeded":0,"timedOut":0,"failed":0}));
+    assert_eq!(
+        workers["edits"],
+        json!({"rehearsed":replayed + 1,"seeded":0,"timedOut":0,"failed":0})
+    );
     Ok(())
 }
 
@@ -4329,16 +4350,17 @@ fn edit_isolation_requires_decode_isolation() -> Result {
 async fn an_unavailable_mirror_refuses_edits_and_leaves_the_room_unchanged() -> Result {
     let accounts = Accounts::new()?;
     let stubs = Directory::new()?;
-    // Admit every creation in the decode worker; the mirror mode exits or hangs.
+    // Admit every creation in the decode worker; the mirror mode exits or hangs. The creation
+    // decode shares the deadline, so the stub drains its body in blocks, not shell lines.
     for (name, mirror, deadline, counter) in
-        [("exit", "exit 70", 5_000, "failed"), ("hang", "exec /bin/sleep 30", 1_500, "timedOut")]
+        [("exit", "exit 70", 5_000, "failed"), ("hang", "exec /bin/sleep 30", 3_000, "timedOut")]
     {
         let worker = stub_worker(
             &stubs,
             name,
             &format!(
                 "if [ \"$1\" = room-mirror-v1 ]; then {mirror}; fi\n\
-                 while IFS= read -r line; do :; done\nprintf '{{\"status\":\"admitted\"}}'"
+                 /bin/cat > /dev/null\nprintf '{{\"status\":\"admitted\"}}'"
             ),
         )?;
         let directory = Directory::new()?;
@@ -4364,6 +4386,24 @@ async fn an_unavailable_mirror_refuses_edits_and_leaves_the_room_unchanged() -> 
             client.call("GET", "/documents/v1/workers", "admin", &Value::Null).await?;
         assert_eq!(workers["edits"]["rehearsed"], json!(0), "{name}: {workers}");
         assert_eq!(workers["edits"][counter], json!(1), "{name}: {workers}");
+        // A restore preview is refused the same way, before the relay compares the version.
+        let version = publish_version(&server, "notes", "Saved").await?;
+        let before =
+            client.call("GET", "/documents/v1/rooms/notes", "alice", &Value::Null).await?.1;
+        let preview = format!("/documents/v1/rooms/notes/versions/{version}/restore-preview");
+        let started = std::time::Instant::now();
+        let (status, body) = client.call("GET", &preview, "alice", &Value::Null).await?;
+        assert!(started.elapsed() < Duration::from_secs(5), "{name}: {:?}", started.elapsed());
+        assert_eq!((status, &body["code"]), (503, &json!("storage_unavailable")), "{name}: {body}");
+        assert_eq!(
+            client.call("GET", "/documents/v1/rooms/notes", "alice", &Value::Null).await?.1,
+            before,
+            "{name}"
+        );
+        let (_, workers) =
+            client.call("GET", "/documents/v1/workers", "admin", &Value::Null).await?;
+        assert_eq!(workers["edits"]["rehearsed"], json!(0), "{name}: {workers}");
+        assert_eq!(workers["edits"][counter], json!(2), "{name}: {workers}");
     }
     Ok(())
 }

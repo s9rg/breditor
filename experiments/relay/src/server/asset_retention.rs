@@ -115,12 +115,39 @@ pub struct AssetRetentionHandle {
 pub fn router_with_asset_retention(
     room: Room,
     authentication: Authentication,
+    store: AssetStore,
+    isolated_raster: Option<PathBuf>,
+) -> Result<(Router, AssetRetentionHandle, Option<RasterWorkerMonitor>)> {
+    retention_router(room, authentication, store, isolated_raster, None)
+}
+
+/// [`router_with_asset_retention`] whose room rehearses untrusted native decodes in the confined
+/// mirror that `edits` opened it with; see [`super::IsolatedEdits`].
+/// # Errors
+/// As [`router_with_asset_retention`], and a room that `edits` did not open.
+pub fn router_with_asset_retention_and_isolated_edits(
+    room: Room,
+    authentication: Authentication,
+    store: AssetStore,
+    isolated_raster: Option<PathBuf>,
+    edits: &super::IsolatedEdits,
+) -> Result<(Router, AssetRetentionHandle, Option<RasterWorkerMonitor>)> {
+    retention_router(room, authentication, store, isolated_raster, Some(edits))
+}
+
+fn retention_router(
+    room: Room,
+    authentication: Authentication,
     mut store: AssetStore,
     isolated_raster: Option<PathBuf>,
+    edits: Option<&super::IsolatedEdits>,
 ) -> Result<(Router, AssetRetentionHandle, Option<RasterWorkerMonitor>)> {
     check_retention_binding(&room, store.binding())?;
     store.record_admissions();
     let mut host = create_host(room, authentication, Some(store));
+    if let Some(edits) = edits {
+        edits.attach(&mut host)?;
+    }
     let monitor = match isolated_raster {
         Some(executable) => {
             let worker = Arc::new(raster_worker::Worker::new(executable)?);

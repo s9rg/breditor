@@ -5,18 +5,30 @@
 //! workers, without their lifetime CPU budget). The worker holds a replica-only mirror of the room
 //! and rehearses each untrusted native decode before the relay runs it in-process:
 //!
-//! * journal replay: the seed and every durable writer group, before the relay replays the log;
+//! * journal replay: every durable record of the room log, of every kind, replayed by the relay's
+//!   own replay code on a room with no storage, before the relay replays the log;
 //! * WebSocket edit admission: each `submit` group from a writer with a valid lease;
-//! * version restore: the stored version's restore plan and application.
+//! * WebSocket presence: each `presence` and `documentPresence` frame, with its whiteboard
+//!   sidecar, from a writer with a valid lease;
+//! * WebSocket suggestions: each `suggestionPublish` packet and `suggestionRevisionPublish`
+//!   revision from an account that may propose (the revision with its stored predecessor);
+//! * version restore: the stored version's restore plan and application;
+//! * restore preview: the stored version's comparison with the current content.
+//!
+//! Other WebSocket requests carry no untrusted bytes for a native decoder (typed JSON fields,
+//! credentials checked by hash, cursors) or re-decode data the relay already admitted; the
+//! relay documentation lists them. `reviewSubmit` comment frames are not rehearsed yet: the mirror
+//! does not hold the room's review session.
 //!
 //! The relay's own code still decides every outcome, so responses and durable records are exactly
 //! those of an unisolated relay. The mirror only has to survive: a worker that crashes, exceeds its
 //! heap cap or misses the per-request deadline is killed and reaped, and the request is refused
 //! before the relay decodes it (`invalid_request` for an edit, a failed restore, a refused room
-//! open). The next request starts a fresh worker. A worker that cannot start or cannot restore the
+//! open, a refused preview). The next request starts a fresh worker. A worker that cannot start or cannot restore the
 //! room's own state refuses with `storage_unavailable`.
 //!
-//! The mirror stays in step by comparing causal versions: after each rehearsed operation the relay
+//! After the load replay the mirror keeps only the replayed replica. It stays in step by comparing
+//! causal versions: after each rehearsed operation the relay
 //! keeps the mirror only if the version it reports equals the room's. Any other change to the
 //! room (an injection, a refused group the mirror adopted) makes the next rehearsal reseed the
 //! mirror from the room's exact replica checkpoint.
@@ -24,12 +36,13 @@
 //! Protocol: each request and reply is a 4-byte big-endian length and one JSON value. A reply is
 //! `{"version":V}`, `V` being the mirror's causal version or `null` before a successful seed.
 use super::super::{
-    Error, Result, Room,
-    log::{Event, Record},
-    room::{MirrorReplica, MirrorSeed},
+    Error, Recovery, Result, Room,
+    log::Record,
+    room::{MirrorReplay, MirrorReplica, MirrorSeed},
 };
 use serde::{Deserialize, Serialize};
 use std::{
+    fs::File,
     io::{self, Read, Write},
     path::{Path, PathBuf},
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
@@ -46,9 +59,13 @@ const MAX_REPLY_BYTES: u32 = 1024 * 1024;
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 enum Outgoing<'a> {
     Seed { seed: &'a MirrorSeed },
-    SeedRecord { event: &'a Event },
+    ReplayRecord { record: &'a Record },
     Admit { writer: &'a str, frame: &'a str },
     RestoreVersion { packet: &'a str, prefix: &'a str },
+    Presence { frame: &'a str, whiteboard: Option<&'a str>, document: bool },
+    Suggestion { packet: &'a str, assets: bool },
+    SuggestionRevision { previous: &'a str, revision: &'a str, assets: bool },
+    CompareVersion { packet: &'a str },
     Version,
 }
 
@@ -61,10 +78,58 @@ enum Outgoing<'a> {
 )]
 enum Incoming {
     Seed { seed: MirrorSeed },
-    SeedRecord { event: Event },
+    ReplayRecord { record: Box<Record> },
     Admit { writer: String, frame: String },
     RestoreVersion { packet: String, prefix: String },
+    Presence { frame: String, whiteboard: Option<String>, document: bool },
+    Suggestion { packet: String, assets: bool },
+    SuggestionRevision { previous: String, revision: String, assets: bool },
+    CompareVersion { packet: String },
     Version,
+}
+
+/// A worker's mirror.
+enum State {
+    Empty,
+    /// The load replay so far; it becomes a [`MirrorReplica`] at the first other request.
+    Replaying(MirrorReplay),
+    Replica(Box<MirrorReplica>),
+    /// A refused seed or replay: the mirror reports no version until it is seeded again.
+    Refused,
+}
+
+impl State {
+    fn version(&self) -> Option<String> {
+        match self {
+            Self::Replaying(replay) => Some(replay.version()),
+            Self::Replica(mirror) => Some(mirror.version()),
+            Self::Empty | Self::Refused => None,
+        }
+    }
+
+    fn replay(self, record: Record, storage: &mut Option<File>) -> Self {
+        let replayed = match self {
+            Self::Empty => storage.take().map(|storage| MirrorReplay::seed(storage, record)),
+            Self::Replaying(mut replay) => Some(replay.replay(record).map(|()| replay)),
+            Self::Replica(_) | Self::Refused => None,
+        };
+        match replayed {
+            Some(Ok(replay)) => Self::Replaying(replay),
+            _ => Self::Refused,
+        }
+    }
+
+    fn replica(&mut self) -> Option<&mut MirrorReplica> {
+        if matches!(self, Self::Replaying(_))
+            && let Self::Replaying(replay) = std::mem::replace(self, Self::Refused)
+        {
+            *self = Self::Replica(Box::new(replay.finish()));
+        }
+        match self {
+            Self::Replica(mirror) => Some(mirror.as_mut()),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -99,37 +164,56 @@ fn write_frame(output: &mut impl Write, body: &[u8], max: u32) -> io::Result<()>
     output.flush()
 }
 
-/// Worker entry point (`room-mirror-v1`): serve framed requests from stdin until it closes. No
-/// file is opened or written. A refused decode leaves the mirror as it was and still replies.
+/// Worker entry point (`room-mirror-v1`): serve framed requests from stdin until it closes.
+/// `storage` is a read-only handle to the null device, opened before confinement, that the load
+/// replay's storage-less log holds (see `Log::detached`); no file is opened or written. A refused
+/// decode leaves the mirror as it was and still replies.
 /// # Errors
 /// A malformed or over-budget frame, or a broken channel.
-pub fn run_room_mirror_worker() -> Result<()> {
+pub fn run_room_mirror_worker(storage: File) -> Result<()> {
     let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();
-    let mut mirror: Option<MirrorReplica> = None;
+    let mut storage = Some(storage);
+    let mut state = State::Empty;
     while let Some(body) = read_frame(&mut input, MAX_REQUEST_BYTES)? {
         let request: Incoming = serde_json::from_slice(&body)?;
         drop(body);
         match request {
-            Incoming::Seed { seed } => mirror = MirrorReplica::seed(seed).ok(),
-            Incoming::SeedRecord { event } => mirror = MirrorReplica::seed_record(event).ok(),
-            Incoming::Admit { writer, frame } => {
-                if let Some(mirror) = &mut mirror {
-                    let _ = mirror.admit(&writer, &frame);
-                }
+            Incoming::Seed { seed } => {
+                state = MirrorReplica::seed(seed)
+                    .map_or(State::Refused, |mirror| State::Replica(Box::new(mirror)));
             }
-            Incoming::RestoreVersion { packet, prefix } => {
-                if let Some(mirror) = &mut mirror {
-                    let _ = mirror.restore_version(&packet, &prefix);
-                }
+            Incoming::ReplayRecord { record } => {
+                state = std::mem::replace(&mut state, State::Refused).replay(*record, &mut storage);
             }
             Incoming::Version => {}
+            request => {
+                if let Some(mirror) = state.replica() {
+                    let _ = rehearse(mirror, request);
+                }
+            }
         }
-        let reply =
-            serde_json::to_vec(&Reply { version: mirror.as_ref().map(MirrorReplica::version) })?;
+        let reply = serde_json::to_vec(&Reply { version: state.version() })?;
         write_frame(&mut output, &reply, MAX_REPLY_BYTES)?;
     }
     Ok(())
+}
+
+/// Run one live decode on the mirror. Refusals are the relay's to report.
+fn rehearse(mirror: &mut MirrorReplica, request: Incoming) -> Result<()> {
+    match request {
+        Incoming::Admit { writer, frame } => mirror.admit(&writer, &frame),
+        Incoming::RestoreVersion { packet, prefix } => mirror.restore_version(&packet, &prefix),
+        Incoming::Presence { frame, whiteboard, document } => {
+            mirror.resolve_presence(&frame, whiteboard.as_deref(), document)
+        }
+        Incoming::Suggestion { packet, assets } => mirror.verify_suggestion(&packet, assets),
+        Incoming::SuggestionRevision { previous, revision, assets } => {
+            mirror.verify_suggestion_revision(&previous, &revision, assets)
+        }
+        Incoming::CompareVersion { packet } => mirror.compare_version(&packet),
+        Incoming::Seed { .. } | Incoming::ReplayRecord { .. } | Incoming::Version => Ok(()),
+    }
 }
 
 /// Aggregate outcomes of one room's mirror. No request data is retained.
@@ -272,12 +356,12 @@ impl EditIsolation {
         })
     }
 
-    /// Open a room log, replaying its seed and writer groups in a fresh mirror first. The mirror
+    /// Open a room log, replaying all of its durable records in a fresh mirror first. The mirror
     /// is kept for the room when it ends in step with the relay's own replay.
-    pub(super) fn open(&self, path: &Path) -> Result<Room> {
+    pub(super) fn open(&self, path: &Path) -> Result<(Room, Recovery)> {
         let mut slot = self.mirror.lock().unwrap_or_else(PoisonError::into_inner);
         *slot = None;
-        let (room, _) = Room::open_inspected(path, |records| {
+        let (room, recovery) = Room::open_inspected(path, |records| {
             let mut mirror = self.spawn()?;
             self.replay(&mut mirror, records)?;
             *slot = Some(mirror);
@@ -293,7 +377,7 @@ impl EditIsolation {
                 }
             }
         }
-        Ok(room)
+        Ok((room, recovery))
     }
 
     fn replay(&self, mirror: &mut Mirror, records: &[Record]) -> Result<()> {
@@ -301,21 +385,10 @@ impl EditIsolation {
             self.count_failure(&failure);
             Error::Contract("isolated journal replay refused")
         };
-        let mut records = records.iter();
-        let Some(seed) = records.next() else {
-            return Ok(());
-        };
-        mirror
-            .exchange(&Outgoing::SeedRecord { event: &seed.event }, self.deadline)
-            .map_err(refused)?;
-        self.count(EditWorkerStats { rehearsed: 1, ..EditWorkerStats::default() });
+        // One request per record, each under the deadline.
         for record in records {
-            if let Event::Commit { writer, frame, .. } = &record.event {
-                mirror
-                    .exchange(&Outgoing::Admit { writer, frame }, self.deadline)
-                    .map_err(refused)?;
-                self.count(EditWorkerStats { rehearsed: 1, ..EditWorkerStats::default() });
-            }
+            mirror.exchange(&Outgoing::ReplayRecord { record }, self.deadline).map_err(refused)?;
+            self.count(EditWorkerStats { rehearsed: 1, ..EditWorkerStats::default() });
         }
         Ok(())
     }
@@ -340,6 +413,52 @@ impl EditIsolation {
         restore: impl FnOnce(&mut Room) -> T,
     ) -> Result<T> {
         self.guarded(room, &Outgoing::RestoreVersion { packet, prefix }, restore)
+    }
+
+    /// Rehearse one presence frame and its optional whiteboard sidecar, then run `publish`.
+    pub(super) fn presence<T>(
+        &self,
+        room: &mut Room,
+        frame: &str,
+        whiteboard: Option<&str>,
+        document: bool,
+        publish: impl FnOnce(&mut Room) -> T,
+    ) -> Result<T> {
+        self.guarded(room, &Outgoing::Presence { frame, whiteboard, document }, publish)
+    }
+
+    /// Rehearse one suggestion packet's read and source proof, then run `publish`. `assets`
+    /// selects the proof that also lists raster references, as the relay's own does.
+    pub(super) fn suggestion<T>(
+        &self,
+        room: &mut Room,
+        packet: &str,
+        assets: bool,
+        publish: impl FnOnce(&mut Room) -> T,
+    ) -> Result<T> {
+        self.guarded(room, &Outgoing::Suggestion { packet, assets }, publish)
+    }
+
+    /// Rehearse one suggestion revision against its stored predecessor, then run `publish`.
+    pub(super) fn suggestion_revision<T>(
+        &self,
+        room: &mut Room,
+        previous: &str,
+        revision: &str,
+        assets: bool,
+        publish: impl FnOnce(&mut Room) -> T,
+    ) -> Result<T> {
+        self.guarded(room, &Outgoing::SuggestionRevision { previous, revision, assets }, publish)
+    }
+
+    /// Rehearse one stored version's comparison with the current content, then run `preview`.
+    pub(super) fn compare_version<T>(
+        &self,
+        room: &mut Room,
+        packet: &str,
+        preview: impl FnOnce(&mut Room) -> T,
+    ) -> Result<T> {
+        self.guarded(room, &Outgoing::CompareVersion { packet }, preview)
     }
 
     fn guarded<T>(
@@ -392,5 +511,48 @@ impl EditIsolation {
             }
         }
         Ok(slot.insert(mirror))
+    }
+}
+
+/// Opt-in edit isolation for a single served room (the `serve` command's `--isolated-edits`):
+/// the room's persistent confined mirror, as the document server's `isolation.edits` keeps one
+/// per room. Pass it to [`super::router_with_isolated_edits`] or
+/// [`super::router_with_asset_retention_and_isolated_edits`].
+pub struct IsolatedEdits {
+    mirror: Arc<EditIsolation>,
+    binding: String,
+}
+
+impl IsolatedEdits {
+    /// Open the room log at `path` after a fresh mirror worker, `executable` in its
+    /// `room-mirror-v1` mode, replays all of its durable records, each within `deadline`.
+    /// # Errors
+    /// A worker path that is not absolute; a mirror that cannot start, exits or misses the
+    /// deadline during the replay (nothing is replayed, trimmed or written then); and every
+    /// error of an ordinary room open.
+    pub fn open(
+        path: &Path,
+        executable: PathBuf,
+        deadline: Duration,
+    ) -> Result<(Room, Recovery, Self)> {
+        let mirror = Arc::new(EditIsolation::new(executable, deadline)?);
+        let (room, recovery) = mirror.open(path)?;
+        let binding = room.asset_binding().to_owned();
+        Ok((room, recovery, Self { mirror, binding }))
+    }
+
+    /// The mirror's aggregate outcomes so far.
+    #[must_use]
+    pub fn stats(&self) -> EditWorkerStats {
+        self.mirror.stats()
+    }
+
+    /// Route `host`'s rehearsals through this mirror. Refuses another room's host.
+    pub(super) fn attach(&self, host: &mut super::Host) -> Result<()> {
+        if host.room.lock().map_err(|_| Error::NeedsRecovery)?.asset_binding() != self.binding {
+            return Err(Error::Contract("isolated edits belong to another room"));
+        }
+        host.edits = Some(self.mirror.clone());
+        Ok(())
     }
 }

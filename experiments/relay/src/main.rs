@@ -47,6 +47,10 @@ struct ServeFlags<'a> {
     tls_key: Option<&'a str>,
     public: bool,
     identity: Option<&'a str>,
+    /// `serve --isolated-edits`: the room's confined mirror rehearses untrusted native decodes.
+    isolated_edits: bool,
+    /// `serve --edit-deadline-millis`: the mirror's per-request deadline (100 ms–10 s).
+    edit_deadline: Option<std::time::Duration>,
 }
 
 fn serve_flags<'a>(
@@ -83,11 +87,29 @@ fn serve_flags<'a>(
                 parsed.identity = Some(*path);
                 rest = tail;
             }
+            // `serve-documents` configures this as `isolation.edits`.
+            ["--isolated-edits", tail @ ..] if command == "serve" && !parsed.isolated_edits => {
+                parsed.isolated_edits = true;
+                rest = tail;
+            }
+            ["--edit-deadline-millis", millis, tail @ ..]
+                if command == "serve" && parsed.edit_deadline.is_none() =>
+            {
+                let millis: u64 = millis.parse()?;
+                if !(100..=10_000).contains(&millis) {
+                    return Err("--edit-deadline-millis must be 100 to 10000".into());
+                }
+                parsed.edit_deadline = Some(std::time::Duration::from_millis(millis));
+                rest = tail;
+            }
             _ => return Err(format!("unsupported {command} flag").into()),
         }
     }
     if parsed.tls_certificate.is_some() != parsed.tls_key.is_some() {
         return Err("--tls-cert and --tls-key must be given together".into());
+    }
+    if parsed.edit_deadline.is_some() && !parsed.isolated_edits {
+        return Err("--edit-deadline-millis requires --isolated-edits".into());
     }
     Ok(parsed)
 }
@@ -537,14 +559,31 @@ async fn serve(
     let auth = Authentication::from_json(&bounded(auth, 256 * 1024)?)?;
     let operations = operations_configuration(operations)?;
     let events = Events::open(operations.event_log.as_ref(), log)?;
-    let (room, recovery) = Room::open(Path::new(log))?;
+    let (room, recovery, edits) = if flags.isolated_edits {
+        let deadline = flags.edit_deadline.unwrap_or(std::time::Duration::from_secs(10));
+        let (room, recovery, edits) =
+            server::IsolatedEdits::open(Path::new(log), std::env::current_exe()?, deadline)?;
+        (room, recovery, Some(edits))
+    } else {
+        let (room, recovery) = Room::open(Path::new(log))?;
+        (room, recovery, None)
+    };
     let assets = AssetStore::open(Path::new(&format!("{log}.assets")), room.asset_binding())?;
     let executable = if isolated { Some(std::env::current_exe()?) } else { None };
     let (router, raster_monitor, retention) = match (operations.asset_retention, executable) {
         (Some(retention), executable) => {
-            let (router, handle, monitor) =
-                server::router_with_asset_retention(room, auth, assets, executable)?;
+            let (router, handle, monitor) = match &edits {
+                Some(edits) => server::router_with_asset_retention_and_isolated_edits(
+                    room, auth, assets, executable, edits,
+                )?,
+                None => server::router_with_asset_retention(room, auth, assets, executable)?,
+            };
             (router, monitor, Some((handle, retention)))
+        }
+        (None, executable) if let Some(edits) = &edits => {
+            let (router, monitor) =
+                server::router_with_isolated_edits(room, auth, assets, executable, edits)?;
+            (router, monitor, None)
         }
         (None, Some(executable)) => {
             let (router, monitor) =
@@ -583,6 +622,9 @@ async fn serve(
     if let Some(monitor) = raster_monitor {
         monitor.wait_for_idle().await;
         events.emit(&json!({"kind":"raster-worker-stats","stats":monitor.snapshot()}));
+    }
+    if let Some(edits) = &edits {
+        events.emit(&json!({"kind":"edit-worker-stats","stats":edits.stats()}));
     }
     served?;
     sockets_closed?;
@@ -640,9 +682,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Ok(());
         }
         ["room-mirror-v1"] => {
+            // The load replay's storage-less log holds this read-only handle; confinement
+            // forbids opening it later.
+            let storage = std::fs::File::open(if cfg!(unix) { "/dev/null" } else { "NUL" })?;
             #[cfg(unix)]
             worker_limits::apply_persistent()?;
-            server::run_room_mirror_worker()?;
+            server::run_room_mirror_worker(storage)?;
             return Ok(());
         }
         _ => {}
@@ -715,7 +760,7 @@ async fn run_reference_cli(args: &[&str]) -> Result<(), Box<dyn std::error::Erro
                 selection_sha256, Path::new(output),
             ).await?;
         }
-        _ => return Err("usage: breditor-collab-relay token | init|init-v2|init-standard-v2|init-v3|init-standard-v3 LOG PROFILE_JSON DOCUMENT_JSON OWNER | serve LOG AUTH_JSON ADDRESS [--tls-cert CHAIN_PEM --tls-key KEY_PEM] [--public] [--isolated-raster] [--operations OPERATIONS_JSON] | asset-retention-report LOG [OPERATIONS_JSON] | serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON ADDRESS [--tls-cert CHAIN_PEM --tls-key KEY_PEM] [--public] [--identity IDENTITY_JSON] [--isolated-raster] [--operations OPERATIONS_JSON] | inspect-sealed-room REQUEST_JSON AUTH_JSON NEW_EVIDENCE_DIR | repair-sealed-room REQUEST_JSON AUTH_JSON EVIDENCE_DIR SELECTION_SHA256 NEW_EVIDENCE_DIR".into()),
+        _ => return Err("usage: breditor-collab-relay token | init|init-v2|init-standard-v2|init-v3|init-standard-v3 LOG PROFILE_JSON DOCUMENT_JSON OWNER | serve LOG AUTH_JSON ADDRESS [--tls-cert CHAIN_PEM --tls-key KEY_PEM] [--public] [--isolated-raster] [--isolated-edits [--edit-deadline-millis MILLIS]] [--operations OPERATIONS_JSON] | asset-retention-report LOG [OPERATIONS_JSON] | serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON ADDRESS [--tls-cert CHAIN_PEM --tls-key KEY_PEM] [--public] [--identity IDENTITY_JSON] [--isolated-raster] [--operations OPERATIONS_JSON] | inspect-sealed-room REQUEST_JSON AUTH_JSON NEW_EVIDENCE_DIR | repair-sealed-room REQUEST_JSON AUTH_JSON EVIDENCE_DIR SELECTION_SHA256 NEW_EVIDENCE_DIR".into()),
     }
     Ok(())
 }

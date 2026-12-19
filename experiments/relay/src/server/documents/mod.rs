@@ -496,7 +496,7 @@ impl DocumentServer {
         for name in names {
             let edits = server.edit_isolation()?;
             let room = match &edits {
-                Some(edits) => edits.open(&server.log(&name))?,
+                Some(edits) => edits.open(&server.log(&name))?.0,
                 None => Room::open(&server.log(&name))?.0,
             };
             let assets = AssetStore::open(&server.assets(&name), room.asset_binding())?;

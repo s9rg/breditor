@@ -229,11 +229,14 @@ requires host-wide quotas, filesystem and network containment, and isolation for
 the other native import paths.
 
 `serve-documents` with `"isolation": {"decode": true, "edits": true}` also
-gives each room one persistent confined `room-mirror-v1` worker. The worker
-holds only the room's replica and rehearses journal replay, WebSocket `submit`
-admission and version restore before the relay runs them in-process. The
-relay's own answers are unchanged. A crashing or hanging mirror refuses the
-request and leaves the room untouched. [Isolated edits](../../docs/DOCUMENT_SERVER_API.md#isolated-edits)
+gives each room one persistent confined `room-mirror-v1` worker; `serve
+--isolated-edits` does the same for its one room. The worker replays every
+durable record at load, then holds only the room's replica. It rehearses
+WebSocket `submit`, presence, suggestion and revision decodes, version restore
+and restore previews before the relay runs them in-process. The relay's own
+answers are unchanged. A crashing or hanging mirror refuses the request and
+leaves the room untouched. Review comment frames are not rehearsed yet.
+[Isolated edits](../../docs/DOCUMENT_SERVER_API.md#isolated-edits)
 
 `serve-documents --isolated-raster` uses the same worker contract in its loaded
 and newly created rooms. One monitor reports the document server's aggregate

@@ -11,12 +11,23 @@ pub(super) async fn publish(
     packet: String,
 ) -> Result<Value> {
     let assets = HttpRasterStore::of(host);
+    let edits = host.edits.clone();
     let admission = host
         .transaction(move |room| {
             state.validate(room, &principal)?;
             bound(room, &principal, &binding)?;
             HttpRasterStore::with_packet_asset_check(assets.as_ref(), |check| {
-                room.publish_document_suggestion_checked(&principal, &packet, check)
+                let listed = check.is_some();
+                let publish = |room: &mut crate::Room| {
+                    room.publish_document_suggestion_checked(&principal, &packet, check)
+                };
+                // An account that may not propose is refused before any packet decode.
+                match edits {
+                    Some(edits) if room.suggestion_permissions(&principal)?.can_propose => {
+                        edits.suggestion(room, &packet, listed, publish)?
+                    }
+                    _ => publish(room),
+                }
             })
         })
         .await?;

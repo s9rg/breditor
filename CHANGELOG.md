@@ -43,6 +43,21 @@ its durable formats and Wasm transport.
   `runningHeader` and `pageNumbers`, page by page. With nothing stored, those
   options print again. Firefox and WebKit print no page-margin boxes, which is
   the recorded engine limit. See docs/PAGINATION_AND_PRINT.md.
+- Reference relay edit isolation covers more decodes. With `isolation.edits`
+  (or the new `serve --isolated-edits [--edit-deadline-millis MILLIS]` for the
+  single-room relay), the room mirror now replays every durable log record at
+  load, of every kind, through the relay's own replay code on a room with no
+  storage, instead of only the seed and writer groups. It also rehearses
+  WebSocket `presence` and `documentPresence` frames (with whiteboard
+  sidecars), `suggestionPublish` packets, `suggestionRevisionPublish`
+  revisions and document-server restore previews before the relay decodes
+  them. Answers and durable records are unchanged. A crashing or hanging
+  mirror refuses the request (`invalid_request`, or `400 invalid_request` for
+  a preview) and leaves the room untouched. Embedding hosts get
+  `server::IsolatedEdits`, `router_with_isolated_edits` and
+  `router_with_asset_retention_and_isolated_edits`; `serve` writes
+  `edit-worker-stats` at shutdown. Review comment frames (`reviewSubmit`) are
+  still decoded in-process only. Defaults are unchanged.
 - Relay document server abuse controls. `serve-documents` now serves through
   `DocumentServer::guarded_listener`, with new `limits`, which are on by
   default. `connectionsPerAddress` (default 256) caps open connections per peer
