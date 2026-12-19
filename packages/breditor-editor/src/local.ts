@@ -1,9 +1,10 @@
-import {compileStandardRichProfileV1,compileStandardStructuralRichProfileV2,compileStandardLayoutRichProfileV3,compileStandardRichProfileV4,compileStandardRichProfileV5,compileStandardRichProfileV6,createStandardRichInlinePresentationV1,createStandardRichToolbarV1,createStructuralRichToolbarV2,createLayoutRichToolbarV3,createRichToolbarV4,createRichToolbarV5,createRichToolbarV6,mountRichEditor,insertImageFiles,insertImageFromUrl,richLocalImageUrlControl,RichImageUrlError,type RichImageUrlRequest,type RichImageUrlAssetStore,type RichCheckedImageUrlPolicy,type RichCoreEditor,type RichCoreProfile,type RichDomEditor,type RichEditorOptions,type RichCommand,type RichView,type RichCommandOutcome,type RichAssetStore,type AssetInfo,type FlowPosition,type ToolbarControl,type RenderOptions} from "@breditor/experimental-rich-content";
+import {compileStandardRichProfileV1,compileStandardStructuralRichProfileV2,compileStandardLayoutRichProfileV3,compileStandardRichProfileV4,compileStandardRichProfileV5,compileStandardRichProfileV6,createStandardRichToolbarV1,createStructuralRichToolbarV2,createLayoutRichToolbarV3,createRichToolbarV4,createRichToolbarV5,createRichToolbarV6,mountRichEditor,insertImageFiles,insertImageFromUrl,richLocalImageUrlControl,RichImageUrlError,type RichImageUrlRequest,type RichImageUrlAssetStore,type RichCheckedImageUrlPolicy,type RichCoreEditor,type RichCoreProfile,type RichDomEditor,type RichEditorOptions,type RichCommand,type RichView,type RichCommandOutcome,type RichAssetStore,type AssetInfo,type FlowPosition,type ToolbarControl,type RenderOptions} from "@breditor/experimental-rich-content";
 import {validatePlaceholderOption,resolveRichUi,checkRichToolbarContainer} from "@breditor/experimental-rich-content/rendering";
 import {refreshAssets,validateMarkdownInputPolicy} from "@breditor/experimental-rich-content/rendering";
 import type {RichSearchHost} from "@breditor/experimental-rich-content";
 import {withRichRubyBootstrapV1,withRichFootnoteBootstrapV1} from "@breditor/experimental-rich-content/rendering";
 import {initializeLocalRuntime,type RuntimeInput} from "./runtime.js";
+import {createStartupPresentation,checkStartupRecoveryListener,type RichStartupRecoveryListener} from "./startup_presentation.js";
 import {checkImageUrlOptions,type ImageUrlOptions} from "./image_url_options.js";
 import {claimHost,awaitInitialization,awaitOpeningOwner} from "./host.js";
 import {emptyDocumentJson} from "./empty_document.js";
@@ -86,6 +87,12 @@ export interface LocalEditorOptions extends Omit<RichEditorOptions,"core"|"toolb
   * verified bytes. Adds the `image-url` form control to the standard toolbar. Without it, URL insertion is refused.
   */
  imageUrl?:ImageUrlOptions;
+ /**
+  * Called once when startup validation rejected the native inline catalog and an independent second
+  * validation passed (docs/WEBKIT_FAULT_RECOVERY.md). Record it as browser-engine fault evidence; the
+  * opened editor is fully valid.
+  */
+ onStartupRecovery?:RichStartupRecoveryListener;
 }
 export interface LocalEditor {
  /** Whether the local owner uses the opt-in V6 heading cross-reference profile. */
@@ -202,7 +209,7 @@ export async function openLocalEditor(options:LocalEditorOptions):Promise<LocalE
  options={...options};
  validateMarkdownInputPolicy(options.inputRules);
  validatePlaceholderOption(options.placeholder);resolveRichUi(options.ui);if(options.toolbarContainer!==undefined&&options.host?.nodeType===1)checkRichToolbarContainer(options.toolbarContainer,options.host);
- checkLocalRichLanguage(options.richLanguage);
+ checkLocalRichLanguage(options.richLanguage);checkStartupRecoveryListener(options.onStartupRecovery);
  const imageUrl=checkImageUrlOptions(options.imageUrl);
  if(options.readOnly!==undefined&&typeof options.readOnly!=="boolean")throw new TypeError("readOnly must be Boolean");
  const restricted=options.restrictedEditing;
@@ -217,7 +224,7 @@ export async function openLocalEditor(options:LocalEditorOptions):Promise<LocalE
   const language=options.richLanguage??1;
   profile=compileLocalLanguageProfile(runtime,language,options.profileBootstrapJson);
   if(options.placeholder!==undefined&&profile.supportsPlaceholder?.()!==true)throw Error("Use a matching native placeholder profile before creating an editor");
-  const presentation=createStandardRichInlinePresentationV1(profile.inlineCatalogJson(),options.additionalInlinePresentation,language===5||language===6?2:1);
+  const presentation=createStartupPresentation(profile.inlineCatalogJson(),options.additionalInlinePresentation,language,options.onStartupRecovery);
   const blockId=initial.kind==="empty"?initial.blockId??crypto.randomUUID():undefined;
   if(initial.kind==="typingCheckpoint"){
    if(profile.supportsTypingHistory?.()!==true||!profile.restoreTypingEditor)throw Error("Use matching native typing-history recovery");
@@ -239,7 +246,7 @@ export async function openLocalEditor(options:LocalEditorOptions):Promise<LocalE
   const standard=urlControl?Object.freeze([...localLanguageToolbar(core,presentation,language,options.embeds),urlControl.control]):localLanguageToolbar(core,presentation,language,options.embeds);
   const toolbar=options.toolbar?.(core,standard,presentation)??standard;
   const render:RenderOptions={inlinePresentation:presentation,...(options.resolveAsset?{resolveAsset:options.resolveAsset}:{}),...(options.embeds?{embeds:options.embeds}:{})};
-  const {clipboardInterchange:factory,imageUrl:_imageUrl,...domOptions}=options,interchange=clipboardInterchangeOptions(factory,core);
+  const {clipboardInterchange:factory,imageUrl:_imageUrl,onStartupRecovery:_onStartupRecovery,...domOptions}=options,interchange=clipboardInterchangeOptions(factory,core);
   claim.assert();dom=mountRichEditor(options.host,{...domOptions,typeAround:options.typeAround??true,gapCursor:options.gapCursor??true,...interchange,core,...render,toolbar});mounted=dom;claim.assert();
   return new LocalEditorOwner(dom,claim.release,render,imageUrl&&urlControl?{...imageUrl,open:()=>urlControl.spec.open()}:undefined);
  }catch(error){try{if(dom)dom.dispose();else core?.dispose();}finally{claim.rollback();}throw error;}

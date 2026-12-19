@@ -1,0 +1,625 @@
+//! Document-server abuse controls: per-address connection caps, request-head deadlines,
+//! failed-authentication budgets, per-room socket budgets, and the tenant socket-message,
+//! room-creation and worker-failure rates. Each control is checked at its limit, one past it,
+//! and after recovery.
+#![cfg(feature = "server")]
+#![allow(clippy::too_many_lines)]
+use breditor_collab_feasibility::rich_replica::SharedRichProfile;
+use breditor_collab_relay::{
+    Role,
+    server::{Authentication, DocumentServer, DocumentServerConfiguration, PeerAddress},
+};
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    net::SocketAddr,
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpListener, TcpStream},
+};
+use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest};
+type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
+const ORIGIN: &str = "http://127.0.0.1:49810";
+
+struct Directory(PathBuf);
+impl Directory {
+    fn new() -> Result<Self> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "breditor-document-abuse-{}-{nonce}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir(&path)?;
+        Ok(Self(path))
+    }
+}
+impl Drop for Directory {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+struct Accounts {
+    tokens: Vec<(String, String)>,
+    json: String,
+}
+impl Accounts {
+    fn new() -> Result<Self> {
+        let mut tokens = Vec::new();
+        let mut accounts = Vec::new();
+        for principal in ["alice", "bob", "admin"] {
+            let (token, hash) = Authentication::issue_token()?;
+            accounts.push(json!({"principal":principal,"tokenHash":hash}));
+            tokens.push((principal.to_owned(), token));
+        }
+        let json = json!({"format":"breditor/relay-auth","formatVersion":1,"accounts":accounts,
+            "origins":[ORIGIN]})
+        .to_string();
+        Ok(Self { tokens, json })
+    }
+    fn token(&self, principal: &str) -> &str {
+        self.tokens.iter().find(|(p, _)| p == principal).map_or("", |(_, t)| t)
+    }
+}
+
+fn config(limits: &Value, tenants: Option<&Value>) -> Value {
+    let mut config = json!({"format":"breditor/relay-document-api","formatVersion":1,
+        "servicePrincipal":"service:documents",
+        "creators":["alice","bob"],"administrators":["admin"],
+        "injection":{"enabled":true,"injectors":["alice"]},
+        "limits":{"maxRooms":8,"maxRequestBytes":65536,"maxCommands":4}});
+    if let (Some(target), Some(source)) = (config["limits"].as_object_mut(), limits.as_object()) {
+        target.extend(source.clone());
+    }
+    if let Some(tenants) = tenants {
+        config["tenants"] = tenants.clone();
+    }
+    config
+}
+
+/// Serve through the guarded listener with peer-address connect info, as `serve-documents` does.
+async fn serve(
+    directory: &Directory,
+    accounts: &Accounts,
+    config: &Value,
+    worker: Option<PathBuf>,
+) -> Result<(DocumentServer, SocketAddr, Arc<AtomicU64>)> {
+    let mut configuration = DocumentServerConfiguration::from_json(&config.to_string())?;
+    if let Some(worker) = worker {
+        configuration = configuration.with_decode_worker(worker)?;
+    }
+    let server = DocumentServer::open(
+        &directory.0,
+        Authentication::from_json(&accounts.json)?,
+        configuration,
+    )?;
+    let now = Arc::new(AtomicU64::new(0));
+    let clock = now.clone();
+    server.set_quota_clock(Arc::new(move || clock.load(Ordering::Relaxed)));
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let listener = server.guarded_listener(listener);
+    let service = server.router().into_make_service_with_connect_info::<PeerAddress>();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, service).await;
+    });
+    Ok((server, address, now))
+}
+
+/// One `connection: close` HTTP/1.1 exchange; `token` overrides the principal's real token.
+async fn call(
+    address: SocketAddr,
+    method: &str,
+    path: &str,
+    auth: Option<(&str, &str)>,
+    body: &Value,
+) -> Result<(u16, String, Value)> {
+    let mut stream = TcpStream::connect(address).await?;
+    let body = if body.is_null() { Vec::new() } else { serde_json::to_vec(body)? };
+    let auth = auth.map_or(String::new(), |(principal, token)| {
+        format!("authorization: Bearer {token}\r\nx-breditor-principal: {principal}\r\n")
+    });
+    let head = format!(
+        "{method} {path} HTTP/1.1\r\nhost: 127.0.0.1\r\nconnection: close\r\n{auth}content-type: application/json\r\ncontent-length: {}\r\n\r\n",
+        body.len()
+    );
+    stream.write_all(&[head.as_bytes(), &body].concat()).await?;
+    let mut response = Vec::new();
+    stream.read_to_end(&mut response).await?;
+    let text = String::from_utf8_lossy(&response).into_owned();
+    let status = text.split_whitespace().nth(1).ok_or("status")?.parse()?;
+    let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+    Ok((status, head.to_ascii_lowercase(), serde_json::from_str(body).unwrap_or(Value::Null)))
+}
+async fn as_user(
+    address: SocketAddr,
+    accounts: &Accounts,
+    principal: &str,
+    method: &str,
+    path: &str,
+    body: &Value,
+) -> Result<(u16, Value)> {
+    let (status, _, body) =
+        call(address, method, path, Some((principal, accounts.token(principal))), body).await?;
+    Ok((status, body))
+}
+
+fn configuration() -> String {
+    json!({"format":"breditor/shared-rich-profile","formatVersion":4,"schema":{"name":"example/document-api","version":4},"extensions":[]}).to_string()
+}
+fn create_body(name: &str) -> Result<Value> {
+    let profile = SharedRichProfile::from_configuration_json_v4(&configuration())?;
+    let paragraph = json!({"kind":"element","type":"breditor/paragraph","entityId":null,
+        "properties":{"breditor/block-id":"body"},"children":[{"kind":"text","text":"Hello","formats":[]}]});
+    let root = json!({"kind":"element","type":"breditor/document","entityId":null,
+        "properties":{"breditor/document-id":"notes"},"children":[paragraph]});
+    Ok(json!({"room":name,"languageVersion":4,
+        "configuration":serde_json::from_str::<Value>(&configuration())?,
+        "document":{"format":"breditor/document","formatVersion":2,
+            "schema":{"name":"example/document-api","version":4},
+            "schemaFingerprint":profile.schema().fingerprint().to_string(),"root":root}}))
+}
+async fn admin_report(address: SocketAddr, accounts: &Accounts) -> Result<Value> {
+    let (status, body) =
+        as_user(address, accounts, "admin", "GET", "/documents/v1/tenants/usage", &Value::Null)
+            .await?;
+    if status != 200 {
+        return Err(format!("tenants usage {status}: {body}").into());
+    }
+    Ok(body)
+}
+async fn usage(address: SocketAddr, accounts: &Accounts, principal: &str) -> Result<Value> {
+    let (status, body) =
+        as_user(address, accounts, principal, "GET", "/documents/v1/usage", &Value::Null).await?;
+    if status != 200 {
+        return Err(format!("usage {status}: {body}").into());
+    }
+    Ok(body)
+}
+
+type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<TcpStream>>;
+async fn open_socket(address: SocketAddr, room: &str) -> Result<Socket> {
+    let mut request = format!("ws://{address}/rooms/{room}/ws").into_client_request()?;
+    request.headers_mut().insert("origin", ORIGIN.parse()?);
+    Ok(tokio_tungstenite::connect_async(request).await?.0)
+}
+async fn request(socket: &mut Socket, id: &str, request: Value) -> Result<Value> {
+    let envelope = json!({"format":"breditor/relay","formatVersion":1,"id":id,"request":request});
+    socket.send(Message::Text(envelope.to_string().into())).await?;
+    loop {
+        let message = tokio::time::timeout(Duration::from_secs(10), socket.next())
+            .await?
+            .ok_or("socket closed")??;
+        if let Message::Text(text) = message {
+            let reply: Value = serde_json::from_str(&text)?;
+            if reply["id"] == json!(id) {
+                return Ok(reply["result"].clone());
+            }
+        }
+    }
+}
+async fn authenticate(socket: &mut Socket, principal: &str, token: &str) -> Result<Value> {
+    request(
+        socket,
+        "auth",
+        json!({"kind":"authenticate","principal":principal,"token":token,"capabilities":[]}),
+    )
+    .await
+}
+/// `true` when the server closed the connection (EOF or reset) within `wait`.
+async fn closed_within(stream: &mut TcpStream, wait: Duration) -> bool {
+    let mut buffer = [0_u8; 256];
+    loop {
+        match tokio::time::timeout(wait, stream.read(&mut buffer)).await {
+            Ok(Ok(0) | Err(_)) => return true,
+            Ok(Ok(_)) => {}
+            Err(_) => return false,
+        }
+    }
+}
+async fn health(stream: &mut TcpStream) -> Result<String> {
+    stream.write_all(b"GET /health HTTP/1.1\r\nhost: 127.0.0.1\r\n\r\n").await?;
+    let mut buffer = vec![0_u8; 1024];
+    let read = tokio::time::timeout(Duration::from_secs(5), stream.read(&mut buffer)).await??;
+    Ok(String::from_utf8_lossy(&buffer[..read]).into_owned())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn connections_per_address_are_capped_and_released_on_close() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let (_server, address, _) =
+        serve(&directory, &accounts, &config(&json!({"connectionsPerAddress":2}), None), None)
+            .await?;
+    // At the limit: two open connections from one address are served.
+    let mut first = TcpStream::connect(address).await?;
+    let mut second = TcpStream::connect(address).await?;
+    assert!(health(&mut first).await?.starts_with("HTTP/1.1 200"));
+    assert!(health(&mut second).await?.starts_with("HTTP/1.1 200"));
+    // One past it: the third is closed on accept without a response.
+    let mut third = TcpStream::connect(address).await?;
+    let _ = third.write_all(b"GET /health HTTP/1.1\r\nhost: 127.0.0.1\r\n\r\n").await;
+    assert!(closed_within(&mut third, Duration::from_secs(5)).await);
+    // Recovery: closing one frees its slot.
+    drop(first);
+    let mut again = None;
+    for _ in 0..100 {
+        let mut stream = TcpStream::connect(address).await?;
+        if health(&mut stream).await.is_ok_and(|reply| reply.starts_with("HTTP/1.1 200")) {
+            again = Some(stream);
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(again.is_some(), "a closed connection releases the address slot");
+    drop((second, again));
+    // The administrator report counts the refusals (the REST call needs its own slot).
+    let mut report = Value::Null;
+    for _ in 0..100 {
+        if let Ok(body) = admin_report(address, &accounts).await {
+            report = body;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let refused = report["addresses"]["refusals"]["connectionsPerAddress"].as_u64();
+    assert!(refused.is_some_and(|n| n >= 1), "{report}");
+    assert_eq!(report["addresses"]["limits"]["connectionsPerAddress"], json!(2));
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn idle_and_slow_request_heads_are_closed_at_the_deadline_but_sockets_stay_open() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let limits = json!({"requestHeadTimeoutMillis":1000});
+    let (server, address, _) = serve(&directory, &accounts, &config(&limits, None), None).await?;
+    assert_eq!(
+        as_user(address, &accounts, "alice", "POST", "/documents/v1/rooms", &create_body("notes")?)
+            .await?
+            .0,
+        201
+    );
+    // An idle connection and a trickled request head are both closed after the deadline.
+    let mut idle = TcpStream::connect(address).await?;
+    let mut slow = TcpStream::connect(address).await?;
+    slow.write_all(b"GET /health HTTP/1.1\r\nhost: 127.0.0.1\r\n").await?;
+    let started = std::time::Instant::now();
+    assert!(!closed_within(&mut slow, Duration::from_millis(600)).await, "within the deadline");
+    slow.write_all(b"x-slow: 1\r\n").await?;
+    assert!(closed_within(&mut slow, Duration::from_secs(5)).await);
+    assert!(started.elapsed() < Duration::from_secs(3), "{:?}", started.elapsed());
+    assert!(closed_within(&mut idle, Duration::from_secs(5)).await);
+    // A keep-alive client that sends each head within the deadline keeps its connection: the
+    // deadline restarts after each response.
+    let mut kept = TcpStream::connect(address).await?;
+    for _ in 0..3 {
+        assert!(health(&mut kept).await?.starts_with("HTTP/1.1 200"));
+        tokio::time::sleep(Duration::from_millis(600)).await;
+    }
+    // An authenticated WebSocket idles past the deadline and still answers.
+    let mut socket = open_socket(address, "notes").await?;
+    assert_eq!(
+        authenticate(&mut socket, "alice", accounts.token("alice")).await?["kind"],
+        json!("authenticated")
+    );
+    tokio::time::sleep(Duration::from_millis(1_500)).await;
+    assert_eq!(request(&mut socket, "s", json!({"kind":"sync"})).await?["kind"], json!("catchup"));
+    let report = server.address_report();
+    assert_eq!(report["refusals"]["slowRequestHeadsClosed"], json!(1), "{report}");
+    assert!(report["refusals"]["idleConnectionsClosed"].as_u64().is_some_and(|n| n >= 1));
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn failed_authentication_blocks_the_address_until_its_budget_refills() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let limits = json!({"authFailuresPerMinute":60,"authFailureBurst":3});
+    let (_server, address, now) =
+        serve(&directory, &accounts, &config(&limits, None), None).await?;
+    assert_eq!(
+        as_user(address, &accounts, "alice", "POST", "/documents/v1/rooms", &create_body("notes")?)
+            .await?
+            .0,
+        201
+    );
+    let zeros = "0".repeat(64);
+    let wrong = Some(("alice", zeros.as_str()));
+    // Two refused REST credentials and one refused socket authentication spend the budget of 3;
+    // until then the address is served.
+    for _ in 0..2 {
+        let (status, _, body) =
+            call(address, "GET", "/documents/v1/rooms", wrong, &Value::Null).await?;
+        assert_eq!((status, body["code"].as_str()), (403, Some("permission_denied")));
+        assert_eq!(
+            as_user(address, &accounts, "bob", "GET", "/documents/v1/rooms", &Value::Null).await?.0,
+            200
+        );
+    }
+    let mut socket = open_socket(address, "notes").await?;
+    let refused = authenticate(&mut socket, "alice", &"0".repeat(64)).await?;
+    assert_eq!(refused["kind"], json!("error"));
+    drop(socket);
+    // One past the budget: every request from the address is refused, even valid ones and
+    // socket upgrades.
+    let blocked =
+        json!({"kind":"error","code":"rate_limited","quota":"authFailures","retryAfter":1});
+    let mut answered = None;
+    for _ in 0..100 {
+        let (status, head, body) = call(
+            address,
+            "GET",
+            "/documents/v1/rooms",
+            Some(("bob", accounts.token("bob"))),
+            &Value::Null,
+        )
+        .await?;
+        if status == 429 {
+            answered = Some((head, body));
+            break;
+        }
+        // The socket's refusal is charged after its reply; wait for it.
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let (head, body) = answered.ok_or("the address was never blocked")?;
+    assert_eq!(body, blocked);
+    assert!(head.contains("\r\nretry-after: 1"), "{head}");
+    assert!(open_socket(address, "notes").await.is_err(), "upgrades are refused too");
+    // Recovery: one token refills after a second of injected time.
+    now.store(999, Ordering::Relaxed);
+    assert_eq!(
+        as_user(address, &accounts, "bob", "GET", "/documents/v1/rooms", &Value::Null).await?.0,
+        429
+    );
+    now.store(1_000, Ordering::Relaxed);
+    let report = admin_report(address, &accounts).await?;
+    let refusals = &report["addresses"]["refusals"];
+    assert_eq!(refusals["authenticationFailures"], json!(3), "{report}");
+    assert_eq!(refusals["blockedRequests"], json!(3), "{report}");
+    assert_eq!(
+        as_user(address, &accounts, "bob", "GET", "/documents/v1/rooms", &Value::Null).await?.0,
+        200
+    );
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sockets_per_room_are_capped_and_released_on_close() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let (server, address, _) =
+        serve(&directory, &accounts, &config(&json!({"socketsPerRoom":2}), None), None).await?;
+    for room in ["notes", "other"] {
+        assert_eq!(
+            as_user(
+                address,
+                &accounts,
+                "alice",
+                "POST",
+                "/documents/v1/rooms",
+                &create_body(room)?
+            )
+            .await?
+            .0,
+            201
+        );
+    }
+    let mut first = open_socket(address, "notes").await?;
+    let _second = open_socket(address, "notes").await?;
+    assert_eq!(
+        authenticate(&mut first, "alice", accounts.token("alice")).await?["kind"],
+        json!("authenticated")
+    );
+    // One past the room's budget: `503` at upgrade. Another room has its own budget.
+    assert!(open_socket(address, "notes").await.is_err());
+    let _other = open_socket(address, "other").await?;
+    first.close(None).await?;
+    drop(first);
+    let mut reopened = false;
+    for _ in 0..100 {
+        if open_socket(address, "notes").await.is_ok() {
+            reopened = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(reopened, "a closed socket releases the room slot");
+    assert!(server.address_report()["refusals"]["socketsRefused"].as_u64().is_some_and(|n| n >= 1));
+    // The default keeps the existing 64 sockets per room; the range is 1–64.
+    for bad in [
+        json!({"socketsPerRoom":0}),
+        json!({"socketsPerRoom":65}),
+        json!({"connectionsPerAddress":0}),
+        json!({"requestHeadTimeoutMillis":999}),
+        json!({"authFailureBurst":0}),
+    ] {
+        assert!(
+            DocumentServerConfiguration::from_json(&config(&bad, None).to_string()).is_err(),
+            "{bad}"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn socket_messages_are_rate_limited_per_tenant_and_recover() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let tenants = json!({"defaults":{"messagesPerMinute":60,"messageBurst":3}});
+    let (_server, address, now) =
+        serve(&directory, &accounts, &config(&json!({}), Some(&tenants)), None).await?;
+    assert_eq!(
+        as_user(address, &accounts, "alice", "POST", "/documents/v1/rooms", &create_body("notes")?)
+            .await?
+            .0,
+        201
+    );
+    let mut socket = open_socket(address, "notes").await?;
+    assert_eq!(
+        authenticate(&mut socket, "alice", accounts.token("alice")).await?["kind"],
+        json!("authenticated")
+    );
+    // At the limit: three messages (the authentication message is not counted).
+    for n in 0..3 {
+        assert_eq!(
+            request(&mut socket, &format!("s{n}"), json!({"kind":"sync"})).await?["kind"],
+            json!("catchup")
+        );
+    }
+    // One past it: the socket's error reply, and the socket stays open.
+    let limited = json!({"kind":"error","code":"rate_limited","quota":"messages","retryAfter":1});
+    assert_eq!(request(&mut socket, "s3", json!({"kind":"sync"})).await?, limited);
+    now.store(999, Ordering::Relaxed);
+    assert_eq!(request(&mut socket, "s4", json!({"kind":"sync"})).await?, limited);
+    // Recovery after a second of injected time.
+    now.store(1_000, Ordering::Relaxed);
+    assert_eq!(request(&mut socket, "s5", json!({"kind":"sync"})).await?["kind"], json!("catchup"));
+    let counted = usage(address, &accounts, "alice").await?;
+    assert_eq!(counted["abuse"]["refusals"]["messages"], json!(2), "{counted}");
+    assert_eq!(counted["limits"]["messageBurst"], json!(3));
+    // The original refusal counters keep their shape.
+    assert_eq!(counted["refusals"], json!({"rooms":0,"bytes":0,"connections":0,"requests":0}));
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn room_creation_is_rate_limited_per_tenant_across_archival() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let tenants = json!({"defaults":{"roomCreationsPerHour":1,"roomCreationBurst":2}});
+    let (_server, address, now) =
+        serve(&directory, &accounts, &config(&json!({}), Some(&tenants)), None).await?;
+    let create = |room: &'static str| {
+        let accounts = &accounts;
+        async move {
+            let (status, _, body) = call(
+                address,
+                "POST",
+                "/documents/v1/rooms",
+                Some(("alice", accounts.token("alice"))),
+                &create_body(room)?,
+            )
+            .await?;
+            Result::<(u16, Value)>::Ok((status, body))
+        }
+    };
+    // At the limit: two creations. Archiving a room frees the room count, not the rate.
+    assert_eq!(create("one").await?.0, 201);
+    assert_eq!(create("two").await?.0, 201);
+    assert_eq!(
+        as_user(address, &accounts, "alice", "DELETE", "/documents/v1/rooms/one", &Value::Null)
+            .await?
+            .0,
+        200
+    );
+    let limited =
+        json!({"kind":"error","code":"rate_limited","quota":"roomCreations","retryAfter":3600});
+    assert_eq!(create("three").await?, (429, limited));
+    // Another tenant has its own bucket.
+    assert_eq!(
+        as_user(address, &accounts, "bob", "POST", "/documents/v1/rooms", &create_body("bobs")?)
+            .await?
+            .0,
+        201
+    );
+    // Recovery: one token per hour of injected time.
+    now.store(3_599_999, Ordering::Relaxed);
+    assert_eq!(create("three").await?.0, 429);
+    now.store(3_600_000, Ordering::Relaxed);
+    assert_eq!(create("three").await?.0, 201);
+    let counted = usage(address, &accounts, "alice").await?;
+    assert_eq!(counted["abuse"]["refusals"]["roomCreations"], json!(2), "{counted}");
+    Ok(())
+}
+
+/// A stand-in worker executable that crashes after reading its input.
+#[cfg(unix)]
+fn crashing_worker(directory: &Directory) -> Result<PathBuf> {
+    use std::{io::Write, os::unix::fs::OpenOptionsExt};
+    let path = directory.0.join("crash");
+    let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o700).open(&path)?;
+    file.write_all(b"#!/bin/sh\nwhile IFS= read -r line; do :; done\nkill -SEGV $$\n")?;
+    Ok(path)
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn repeated_worker_failures_pause_a_tenants_decode_work_until_refilled() -> Result {
+    let directory = Directory::new()?;
+    let stubs = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let tenants = json!({"defaults":{"workerFailuresPerHour":1,"workerFailureBurst":2}});
+    let mut config = config(&json!({}), Some(&tenants));
+    config["isolation"] = json!({"decode":true,"deadlineMillis":5000});
+    // A room injected into directly, so it needs no worker to exist.
+    let profile = configuration();
+    let document = create_body("notes")?["document"].to_string();
+    let mut room = breditor_collab_relay::Room::create_language_v4(
+        &directory.0.join("notes.log"),
+        &profile,
+        &document,
+        "alice",
+    )?;
+    room.grant("alice", "service:documents", Some(Role::Editor))?;
+    drop(room);
+    let (_server, address, now) =
+        serve(&directory, &accounts, &config, Some(crashing_worker(&stubs)?)).await?;
+    let unavailable = (503, json!({"kind":"error","code":"decode_unavailable"}));
+    // At the limit: two crashing inputs (creation, then injection) are each answered `503`.
+    assert_eq!(
+        as_user(address, &accounts, "alice", "POST", "/documents/v1/rooms", &create_body("a")?)
+            .await?,
+        unavailable
+    );
+    let injection = json!({"baseRevision":"0","commands":[]});
+    let inject = "/documents/v1/rooms/notes/injections";
+    assert_eq!(
+        as_user(address, &accounts, "alice", "POST", inject, &injection).await?,
+        unavailable
+    );
+    // One past it: refused before any worker starts.
+    let paused =
+        json!({"kind":"error","code":"rate_limited","quota":"workerFailures","retryAfter":3600});
+    assert_eq!(
+        as_user(address, &accounts, "alice", "POST", "/documents/v1/rooms", &create_body("b")?)
+            .await?,
+        (429, paused.clone())
+    );
+    assert_eq!(
+        as_user(address, &accounts, "alice", "POST", inject, &injection).await?,
+        (429, paused)
+    );
+    let (_, workers) =
+        as_user(address, &accounts, "admin", "GET", "/documents/v1/workers", &Value::Null).await?;
+    assert_eq!(workers["create"]["failed"], json!(1), "{workers}");
+    assert_eq!(workers["inject"]["failed"], json!(1), "{workers}");
+    // Another tenant still reaches the worker.
+    assert_eq!(
+        as_user(address, &accounts, "bob", "POST", "/documents/v1/rooms", &create_body("c")?)
+            .await?,
+        unavailable
+    );
+    // Recovery: one token per hour of injected time.
+    now.store(3_600_000, Ordering::Relaxed);
+    assert_eq!(
+        as_user(address, &accounts, "alice", "POST", "/documents/v1/rooms", &create_body("d")?)
+            .await?,
+        unavailable
+    );
+    let counted = usage(address, &accounts, "alice").await?;
+    assert_eq!(counted["abuse"]["refusals"]["workerFailures"], json!(2), "{counted}");
+    assert_eq!(counted["abuse"]["failedWorkers"], json!(3), "{counted}");
+    Ok(())
+}

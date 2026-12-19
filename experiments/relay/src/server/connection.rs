@@ -457,6 +457,14 @@ async fn read_authentication_envelope(
     Envelope::decode(&input).ok()
 }
 
+/// Charge refused credentials (not an unavailable identity provider) to the document server's
+/// per-address failed-authentication budget.
+fn refused_credentials(host: &Host, unavailable: bool) {
+    if !unavailable && let Some(quota) = &host.quota {
+        quota.authentication_failed();
+    }
+}
+
 /// An adapter session (if any) and the tenant connection slot it holds until the socket ends.
 /// `run` shadows its binding with `principal.as_ref()`, which keeps the slot alive until `run`
 /// returns.
@@ -501,13 +509,17 @@ async fn handshake(
                     Ok(())
                 }
                 Err(refusal) => {
+                    refused_credentials(host, refusal.error.is_unavailable());
                     let refused = json!({"kind":"error","code":refusal.error.code()});
                     send(socket, Some(&envelope.id), refused).await;
                     return None;
                 }
             }
         }
-        None => host.authentication.authenticate(&principal, &token),
+        None => host
+            .authentication
+            .authenticate(&principal, &token)
+            .inspect_err(|_| refused_credentials(host, false)),
     };
     let tenant_slot = match &authentication {
         Ok(()) => Some(tenant_slot(host, socket, &envelope.id, &principal).await?),
@@ -639,7 +651,16 @@ pub(super) async fn run(
             message = socket.inner.recv() => {
                 match message {
                     Some(Ok(Message::Text(input))) => {
-                        let envelope = match Envelope::decode(&input) {
+                        let decoded = Envelope::decode(&input);
+                        // Document-server tenant message rate: every text message, valid or not.
+                        if let Some(quota) = &host.quota
+                            && let Err(refused) = quota.admit_message(&principal)
+                        {
+                            let id = decoded.as_ref().ok().map(|e| e.id.as_str());
+                            if !send(&mut socket, id, refused).await { break; }
+                            continue;
+                        }
+                        let envelope = match decoded {
                             Ok(e) => e,
                             Err(error) => { if !send(&mut socket, None, wire::error(&error)).await { break; } continue; }
                         };

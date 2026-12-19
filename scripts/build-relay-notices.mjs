@@ -12,8 +12,17 @@ import {assertNoArtifactHostPathLeaks,candidateRuntimePaths} from "./candidate-r
 import {assertSameStandaloneCargoGraph,stageStandaloneCargoWorkspace} from "./standalone-cargo-workspace.mjs";
 
 const packageName="breditor-collab-relay";
-const relayManifestPath="experiments/relay/Cargo.toml";
+export const relayManifestPath="experiments/relay/Cargo.toml";
 const relayWorkspace={manifestPath:relayManifestPath,sources:["crates/breditor-collaboration","experiments/collaboration","experiments/relay"]};
+/** Every in-tree crate of the selected relay graph; scripts/candidate-dependencies.test.mjs checks the manifests. */
+export function relayFirstPartyPaths(root=repository){
+ return {
+  [packageName]:resolve(root,"experiments/relay"),
+  "breditor-relay-worker-allocator":resolve(root,"experiments/relay/worker-allocator"),
+  "breditor-collab-feasibility":resolve(root,"experiments/collaboration"),
+  "breditor-core":resolve(root,"crates/breditor-core"),
+ };
+}
 export const relayNoticePaths=runtimeNoticeFiles.map(name=>`target/relay-native-notices/${name}`);
 const sha256=bytes=>createHash("sha256").update(bytes).digest("hex");
 
@@ -59,11 +68,7 @@ export function buildRelayNotices(environment=process.env){
  const cargoLock=readFileSync(resolve(repository,"experiments/relay/Cargo.lock"),"utf8");
  const result=candidateDependencyInventory(metadata,packageName,{
   cargoLock,
-  firstPartyPaths:{
-   [packageName]:resolve(repository,"experiments/relay"),
-   "breditor-collab-feasibility":resolve(repository,"experiments/collaboration"),
-   "breditor-core":resolve(repository,"crates/breditor-core"),
-  },
+  firstPartyPaths:relayFirstPartyPaths(),
   vendoredPaths:vendoredCollaborationPaths,
   upstreamNotices:upstream.entries,
  });

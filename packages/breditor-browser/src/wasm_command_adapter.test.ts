@@ -66,6 +66,8 @@ import type {
   FlatListSemanticProjectionView,
 } from "./wasm_projection_adapter.js";
 import { associateProjectionWithProfileGeneration } from "./wasm_projection_adapter.js";
+import { WASM_REPAIR_READERS } from "./wasm_repair_readers.js";
+import { readWasmRepairProjection } from "./wasm_engine_bootstrap.js";
 import type { SemanticSelectionView } from "./wasm_selection_adapter.js";
 import {
   isOwnedBrowserSessionCheckpointReadResult,
@@ -85,6 +87,7 @@ import {
   BreditorWasmCommandAdapter as RawBreditorWasmCommandAdapter,
   BreditorFlatListWasmCommandAdapter,
   MAX_WASM_CORE_COMMIT_OBSERVERS,
+  boundaryRepairCountsForAdapter,
   type BreditorWasmCommandAdapterOptions,
   type WasmCommandEngineView,
   type WasmCommandErrorView,
@@ -5375,6 +5378,323 @@ describe("BreditorWasmCommandAdapter", () => {
     expect(base.host.textContent).toBe("abc");
     expect(adapter.rendered.current).toBe(false);
     expect(initial.free).toHaveBeenCalledOnce();
+  });
+});
+
+describe("live engine-boundary repair (docs/WEBKIT_FAULT_RECOVERY.md)", () => {
+  // A one-shot misread models the JavaScriptCore fault: the Rust core produced
+  // a valid value, and the validator read a different number exactly once.
+  // Browser bootstrap registers this reader for every engine owner it mints.
+  function registerRepairReader(
+    engine: WasmCommandEngineView,
+    projection: ((expected: WasmCommandObservationView) => unknown) | undefined,
+  ): void {
+    if (projection === undefined) return;
+    WASM_REPAIR_READERS.set(engine, (generation, observation, expected, profile, mode, protectedHandles) =>
+      readWasmRepairProjection(projection, engine, generation, observation, expected, profile, mode, protectedHandles));
+  }
+
+  function misreadOnce<T>(valid: T, misread: unknown): () => T {
+    let reads = 0;
+    return () => (reads++ === 0 ? misread : valid) as T;
+  }
+
+  function misreadUpdate(base: BaseDocumentProjection, result: BaseDocumentProjection) {
+    const update = projectionUpdate(base, result);
+    const view: SemanticProjectionUpdateView = {
+      ...update.view,
+      // 0 read as the double 2048: the paragraph index is out of range.
+      affectedParagraphIndex: (index) => index === 0 ? 2048 : undefined,
+    };
+    return { view, free: update.free };
+  }
+
+  function projectionRead(input: Readonly<{
+    projection?: SemanticProjectionView;
+    error?: WasmCommandErrorView;
+  }>) {
+    let taken = false;
+    const free = vi.fn();
+    const view = {
+      status: input.error === undefined ? "projection" : "error",
+      error: input.error,
+      matchesProfileGeneration: matchesTestProfile,
+      takeProjection: () => {
+        if (taken) return undefined;
+        taken = true;
+        return input.projection;
+      },
+      free,
+    };
+    return { view, free };
+  }
+
+  function commitFixture(input: Readonly<{
+    update: Readonly<{ view: SemanticProjectionUpdateView }>;
+    selections: readonly WasmSelectionResultView[];
+    projection?: (expected: WasmCommandObservationView) => unknown;
+  }>) {
+    const base = projectionFixture(0, "a");
+    const bridge = new BreditorDomSelectionBridge();
+    const selected = selection(base.projection, 1);
+    bridge.write(base.rendered, selected);
+    const initial = observation(0);
+    const synchronized = observation(0);
+    const committed = observation(1);
+    const syncResult = commandResult({ status: "unchanged", successor: synchronized });
+    const actionResult = commandResult({
+      status: "committed",
+      eventKind: "action",
+      successor: committed,
+      update: input.update.view,
+    });
+    const engine = engineQueues({
+      setSelection: [syncResult.view],
+      stringAction: [actionResult.view],
+      selection: [...input.selections],
+    });
+    registerRepairReader(engine, input.projection);
+    const adapter = new BreditorWasmCommandAdapter(engine, initial, {
+      renderer: base.renderer,
+      rendered: base.rendered,
+      selectionBridge: bridge,
+    });
+    return { base, adapter, selected, committed, actionResult };
+  }
+
+  it("repairs a one-shot rejected update with one validated full re-read", () => {
+    const update = misreadUpdate(projection(0, "a"), projection(1, "ax"));
+    const fullView = projectionView(projection(1, "ax"));
+    const read = projectionRead({ projection: fullView });
+    const projectionMethod = vi.fn((expected: WasmCommandObservationView) => {
+      expect(expected.snapshotRevision).toBe("1");
+      return read.view;
+    });
+    const semanticSelection = selectionResult(selectionView(1, 2));
+    const f = commitFixture({
+      update,
+      selections: [semanticSelection.view],
+      projection: projectionMethod,
+    });
+    const renderUpdate = vi.spyOn(f.base.renderer, "update");
+    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 0 });
+
+    const outcome = f.adapter.execute(actionRequest(f.adapter, f.selected));
+
+    expect(outcome.status).toBe("delivered");
+    expect(outcome.command).toMatchObject({
+      status: "committed",
+      snapshot: { lineage: "adapter-tests", revision: "1" },
+      render: { mode: "full" },
+    });
+    expect(f.adapter.state).toBe("live");
+    expect(f.adapter.snapshot.revision).toBe("1");
+    expect(f.base.host.textContent).toBe("ax");
+    expect(f.adapter.rendered.current).toBe(true);
+    expect(f.adapter.rendered.projection.snapshot.revision).toBe("1");
+    expect(renderUpdate).toHaveBeenCalledTimes(0);
+    expect(projectionMethod).toHaveBeenCalledOnce();
+    expect(update.free).toHaveBeenCalledOnce();
+    expect(read.free).toHaveBeenCalledOnce();
+    expect(fullView.free).toHaveBeenCalledOnce();
+    expect(semanticSelection.free).toHaveBeenCalledOnce();
+    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 1, selections: 0 });
+    f.adapter.dispose();
+    expect(f.committed.free).toHaveBeenCalledOnce();
+    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 1, selections: 0 });
+  });
+
+  it("repairs a one-shot misread inside the full re-read's own validator only once", () => {
+    // The rejected update and the full re-read each get exactly one attempt.
+    const update = misreadUpdate(projection(0, "a"), projection(1, "ax"));
+    const fullView = projectionView(projection(1, "ax"));
+    const misreadFull: SemanticProjectionView = {
+      ...fullView,
+      childAt: (index, ordinal) => index === 0 && ordinal === 0 ? 2048 : fullView.childAt(index, ordinal),
+    };
+    const read = projectionRead({ projection: misreadFull });
+    const projectionMethod = vi.fn(() => read.view);
+    const f = commitFixture({ update, selections: [], projection: projectionMethod });
+
+    expect(() => f.adapter.execute(actionRequest(f.adapter, f.selected))).toThrow(
+      /projection update is invalid/u,
+    );
+    expect(f.adapter.state).toBe("faulted");
+    expect(f.adapter.snapshot.revision).toBe("0");
+    expect(f.base.host.textContent).toBe("a");
+    expect(projectionMethod).toHaveBeenCalledOnce();
+    expect(update.free).toHaveBeenCalledOnce();
+    expect(read.free).toHaveBeenCalledOnce();
+    expect(fullView.free).toHaveBeenCalledOnce();
+    expect(f.actionResult.free).toHaveBeenCalledOnce();
+    expect(f.committed.free).toHaveBeenCalledOnce();
+    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 0 });
+    f.adapter.dispose();
+  });
+
+  it("still faults when the full re-read disagrees with the successor snapshot", () => {
+    const update = misreadUpdate(projection(0, "a"), projection(1, "ax"));
+    const read = projectionRead({ projection: projectionView(projection(2, "ax")) });
+    const projectionMethod = vi.fn(() => read.view);
+    const f = commitFixture({ update, selections: [], projection: projectionMethod });
+
+    expect(() => f.adapter.execute(actionRequest(f.adapter, f.selected))).toThrow(
+      /projection update is invalid/u,
+    );
+    expect(f.adapter.state).toBe("faulted");
+    expect(projectionMethod).toHaveBeenCalledOnce();
+    expect(read.free).toHaveBeenCalledOnce();
+    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 0 });
+    f.adapter.dispose();
+  });
+
+  it("never repairs after a core error from the full re-read", () => {
+    const update = misreadUpdate(projection(0, "a"), projection(1, "ax"));
+    const error = commandError("engine.stale_observation").view.error as WasmCommandErrorView;
+    const read = projectionRead({ error });
+    const projectionMethod = vi.fn(() => read.view);
+    const f = commitFixture({ update, selections: [], projection: projectionMethod });
+
+    expect(() => f.adapter.execute(actionRequest(f.adapter, f.selected))).toThrow(
+      /projection update is invalid/u,
+    );
+    expect(f.adapter.state).toBe("faulted");
+    expect(projectionMethod).toHaveBeenCalledOnce();
+    expect(read.free).toHaveBeenCalledOnce();
+    expect(error.free).toHaveBeenCalledOnce();
+    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 0 });
+    f.adapter.dispose();
+  });
+
+  it("does not repair a command-level core error or re-read the projection for it", () => {
+    const base = projectionFixture(0, "a");
+    const bridge = new BreditorDomSelectionBridge();
+    const selected = selection(base.projection, 1);
+    bridge.write(base.rendered, selected);
+    const syncResult = commandResult({ status: "unchanged", successor: observation(0) });
+    const rejected = commandError("engine.action_failed");
+    const projectionMethod = vi.fn();
+    const engine = engineQueues({ setSelection: [syncResult.view], stringAction: [rejected.view] });
+    registerRepairReader(engine, projectionMethod);
+    const adapter = new BreditorWasmCommandAdapter(engine, observation(0), {
+      renderer: base.renderer,
+      rendered: base.rendered,
+      selectionBridge: bridge,
+    });
+
+    expect(() => adapter.execute(actionRequest(adapter, selected))).toThrow(
+      /engine\.action_failed/u,
+    );
+    expect(projectionMethod).not.toHaveBeenCalled();
+    expect(boundaryRepairCountsForAdapter(adapter)).toEqual({ projectionUpdates: 0, selections: 0 });
+    adapter.dispose();
+  });
+
+  it("keeps faulting on a rejected update when the engine has no bootstrap repair reader", () => {
+    const update = misreadUpdate(projection(0, "a"), projection(1, "ax"));
+    const f = commitFixture({ update, selections: [] });
+
+    expect(() => f.adapter.execute(actionRequest(f.adapter, f.selected))).toThrow(
+      /projection update is invalid/u,
+    );
+    expect(f.adapter.state).toBe("faulted");
+    expect(update.free).toHaveBeenCalledOnce();
+    f.adapter.dispose();
+  });
+
+  it("does not repair an update whose generated handle failed to release", () => {
+    const update = misreadUpdate(projection(0, "a"), projection(1, "ax"));
+    update.free.mockImplementation(() => {
+      throw new Error("free failed");
+    });
+    const projectionMethod = vi.fn();
+    const f = commitFixture({ update, selections: [], projection: projectionMethod });
+
+    expect(() => f.adapter.execute(actionRequest(f.adapter, f.selected))).toThrow(
+      /projection update is invalid/u,
+    );
+    expect(f.adapter.state).toBe("faulted");
+    expect(projectionMethod).not.toHaveBeenCalled();
+    f.adapter.dispose();
+  });
+
+  it("accepts a one-shot rejected core selection on one re-read", () => {
+    const update = projectionUpdate(projection(0, "a"), projection(1, "ax"));
+    const valid = selectionView(1, 2);
+    // 2 read as 2048 once: the offset is past the end of the text.
+    const misread = selectionResult({ ...valid, anchorOffset: 2048, free: vi.fn() });
+    const reread = selectionResult(valid);
+    const f = commitFixture({
+      update,
+      selections: [misread.view, reread.view],
+      projection: vi.fn(),
+    });
+
+    const outcome = f.adapter.execute(actionRequest(f.adapter, f.selected));
+
+    expect(outcome.status).toBe("delivered");
+    expect(outcome.command).toMatchObject({ status: "committed", render: { mode: "incremental" } });
+    expect(f.adapter.state).toBe("live");
+    expect(f.base.host.textContent).toBe("ax");
+    expect(misread.free).toHaveBeenCalledOnce();
+    expect(misread.selectionFree).toHaveBeenCalledOnce();
+    expect(reread.free).toHaveBeenCalledOnce();
+    expect(reread.selectionFree).toHaveBeenCalledOnce();
+    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 1 });
+    f.adapter.dispose();
+  });
+
+  it("re-reads a selection getter misread through a fresh generated view", () => {
+    const update = projectionUpdate(projection(0, "a"), projection(1, "ax"));
+    const valid = selectionView(1, 2);
+    const flaky = selectionView(1, 2);
+    Object.defineProperty(flaky, "focusOffset", { get: misreadOnce(2, 2048) });
+    const first = selectionResult(flaky);
+    const second = selectionResult(valid);
+    const f = commitFixture({ update, selections: [first.view, second.view], projection: vi.fn() });
+
+    expect(f.adapter.execute(actionRequest(f.adapter, f.selected)).status).toBe("delivered");
+    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 1 });
+    f.adapter.dispose();
+  });
+
+  it("still faults when the core selection is rejected twice", () => {
+    const update = projectionUpdate(projection(0, "a"), projection(1, "ax"));
+    const bad = () => selectionResult({ ...selectionView(1, 2), anchorOffset: 2048, free: vi.fn() });
+    const first = bad();
+    const second = bad();
+    const f = commitFixture({ update, selections: [first.view, second.view], projection: vi.fn() });
+
+    expect(() => f.adapter.execute(actionRequest(f.adapter, f.selected))).toThrow(
+      /semantic selection is invalid/u,
+    );
+    expect(f.adapter.state).toBe("faulted");
+    expect(first.free).toHaveBeenCalledOnce();
+    expect(second.free).toHaveBeenCalledOnce();
+    expect(boundaryRepairCountsForAdapter(f.adapter)).toEqual({ projectionUpdates: 0, selections: 0 });
+    f.adapter.dispose();
+  });
+
+  it("never re-reads a selection after a core selection error", () => {
+    const update = projectionUpdate(projection(0, "a"), projection(1, "ax"));
+    const errorFree = vi.fn();
+    const failed: WasmSelectionResultView = {
+      status: "error",
+      error: { code: "engine.selection_failed", message: "rejected", free: errorFree },
+      matchesProfileGeneration: matchesTestProfile,
+      takeSelection: () => undefined,
+      free: vi.fn(),
+    };
+    const unused = selectionResult(selectionView(1, 2));
+    const f = commitFixture({ update, selections: [failed, unused.view], projection: vi.fn() });
+
+    expect(() => f.adapter.execute(actionRequest(f.adapter, f.selected))).toThrow(
+      /exact shape/u,
+    );
+    expect(f.adapter.state).toBe("faulted");
+    expect(unused.free).not.toHaveBeenCalled();
+    expect(errorFree).toHaveBeenCalledOnce();
+    f.adapter.dispose();
   });
 });
 

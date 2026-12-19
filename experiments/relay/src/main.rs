@@ -382,11 +382,15 @@ async fn serve_documents(
     let sweeps = operations.asset_retention.map(|retention| {
         tokio::spawn(retain_document_assets(documents.clone(), retention, events.clone()))
     });
+    // Per-address connection caps, request-head deadlines and failed-authentication budgets.
+    let service = router.into_make_service_with_connect_info::<server::PeerAddress>();
     let served = if let Some(certificates) = certificates {
         let listener = server::TlsListener::new(listener, certificates.server_config()?)?;
-        axum::serve(listener, router).with_graceful_shutdown(shutdown).await
+        let listener = documents.guarded_listener(listener);
+        axum::serve(listener, service).with_graceful_shutdown(shutdown).await
     } else {
-        axum::serve(listener, router).with_graceful_shutdown(shutdown).await
+        let listener = documents.guarded_listener(listener);
+        axum::serve(listener, service).with_graceful_shutdown(shutdown).await
     };
     if let Some(reloads) = reloads {
         reloads.abort();

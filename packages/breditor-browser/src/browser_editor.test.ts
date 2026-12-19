@@ -243,6 +243,8 @@ interface ModuleFixtureOptions {
   readonly actionStateCatalogViolation?: "missing" | "extra";
   readonly actionThrows?: boolean;
   readonly intentOutcome?: "committed" | "blocked" | "unhandled" | "malformed";
+  /** Models the JavaScriptCore numeric misread on the next committed intent update. */
+  readonly misreadIntentUpdate?: "once" | "always";
   readonly enableAction?: boolean;
   readonly enableStringAction?: boolean;
   readonly selectionOffset?: number;
@@ -783,6 +785,42 @@ describe("BreditorBrowserEditor", () => {
       true,
     );
     expect(opened.editor.getSnapshot().document).toEqual(result.document);
+    opened.editor.dispose();
+  });
+
+  it("repairs a one-shot rejected intent update from a full core re-read and reports it", async () => {
+    const host = mountHost();
+    const fixture = moduleFixture({ enableAction: true, text: "before", misreadIntentUpdate: "once" });
+    const opened = await BreditorBrowserEditor.open(options(host, fixture.module));
+    if (!opened.ok) throw new Error(opened.error.code);
+    expect(opened.editor.getEngineBoundaryRepairs()).toEqual({ projectionUpdates: 0, selections: 0 });
+
+    const result = opened.editor.executeIntent(INTENT_ID);
+
+    expect(result).toEqual({
+      status: "committed",
+      intentId: INTENT_ID,
+      document: { lineage: LINEAGE, revision: "1" },
+    });
+    expect(opened.editor.getStatus()).toEqual({ phase: "live" });
+    expect(host.textContent).toBe("after");
+    const repairs = opened.editor.getEngineBoundaryRepairs();
+    expect(repairs).toEqual({ projectionUpdates: 1, selections: 0 });
+    expect(Object.isFrozen(repairs)).toBe(true);
+    opened.editor.dispose();
+    expect(opened.editor.getEngineBoundaryRepairs()).toEqual({ projectionUpdates: 1, selections: 0 });
+  });
+
+  it("faults when the full core re-read is rejected too", async () => {
+    const fixture = moduleFixture({ enableAction: true, text: "before", misreadIntentUpdate: "always" });
+    const opened = await BreditorBrowserEditor.open(options(mountHost(), fixture.module));
+    if (!opened.ok) throw new Error(opened.error.code);
+
+    const result = opened.editor.executeIntent(INTENT_ID);
+
+    expect(result.status).not.toBe("committed");
+    expect(opened.editor.getStatus()).toMatchObject({ phase: "faulted" });
+    expect(opened.editor.getEngineBoundaryRepairs()).toEqual({ projectionUpdates: 0, selections: 0 });
     opened.editor.dispose();
   });
 
@@ -4804,16 +4842,19 @@ function engineFixture(
       revision = successorRevision;
       text = nextText;
       active = true;
+      const update = projectionUpdate(
+        lineage,
+        baseRevision,
+        baseText,
+        successorRevision,
+        nextText,
+        generation,
+      );
       return committedIntentResult(
         successor,
-        projectionUpdate(
-          lineage,
-          baseRevision,
-          baseText,
-          successorRevision,
-          nextText,
-          generation,
-        ),
+        config.misreadIntentUpdate === undefined
+          ? update
+          : { ...update, affectedParagraphIndex: (index) => (index === 0 ? 2048 : undefined) },
         generation,
         closeHistoryGroupBefore,
       );
@@ -4907,7 +4948,9 @@ function engineFixture(
     observation: vi.fn(() => initialObservation),
     projection: vi.fn(() =>
       projectionReadResult(
-        projectionView(lineage, revision, text, generation),
+        config.misreadIntentUpdate === "always" && revision > initialRevision
+          ? { ...projectionView(lineage, revision, text, generation), rootIndex: 2048 }
+          : projectionView(lineage, revision, text, generation),
         generation,
       ),
     ),

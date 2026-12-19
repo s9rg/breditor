@@ -349,6 +349,13 @@ or discard. An administrator-only delivery log covers all of it, off the hot
 path.
 Every capability is off unless the `breditor/relay-document-api` V1 file names
 it; the existing `serve`, `router*` constructors and log formats are unchanged.
+`serve-documents` serves through `DocumentServer::guarded_listener`, which caps
+open connections per peer address, closes connections whose HTTP request head
+is idle or trickled past a deadline, and refuses every request from an address
+that has presented too many refused credentials. Rooms admit a configurable
+number of sockets, and a `tenants` block also rate-limits each tenant's socket
+messages, room creations and crashing or hanging decode-worker inputs. The
+administrator tenant report counts every refusal.
 See [DOCUMENT_SERVER_API.md](../../docs/DOCUMENT_SERVER_API.md).
 
 ## Room and account authority

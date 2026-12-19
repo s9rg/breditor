@@ -92,6 +92,8 @@ struct Inner {
     snapshots: Arc<snapshots::Counters>,
     /// `isolation.decode`: the supervised decode workers and their counters.
     isolation: Option<Arc<isolation::Isolation>>,
+    /// Per-peer-address connection, request-head and failed-authentication controls.
+    address: Arc<super::abuse::AddressGuard>,
 }
 
 /// Identity for [`DocumentServer::open_with_identity`]: a host [`IdentityAdapter`], an optional
@@ -453,6 +455,7 @@ impl DocumentServer {
                 operations: Arc::new(Semaphore::new(config.limits.concurrent_operations)),
                 traffic: DocumentTrafficBudget {
                     sockets: Arc::new(Semaphore::new(config.limits.concurrent_sockets)),
+                    room_sockets: config.limits.sockets_per_room,
                     asset_transfers: Arc::new(Semaphore::new(
                         config.limits.concurrent_asset_transfers as usize,
                     )),
@@ -466,6 +469,7 @@ impl DocumentServer {
                     directory,
                 )),
                 snapshots: Arc::default(),
+                address: Arc::new(super::abuse::AddressGuard::new(config.limits.address)),
                 clock,
                 config,
                 raster_worker,
@@ -636,7 +640,23 @@ impl DocumentServer {
     /// Replace the monotonic millisecond clock behind the per-tenant request-rate buckets
     /// (default: process monotonic time). Tests inject one to refill buckets without sleeping.
     pub fn set_quota_clock(&self, clock: DocumentServerClock) {
-        self.inner.quotas.set_clock(clock);
+        self.inner.quotas.set_clock(clock.clone());
+        self.inner.address.set_clock(clock);
+    }
+    /// The per-address section of `GET /documents/v1/tenants/usage`: limits, open connections,
+    /// blocked addresses and refusal counters (aggregates only; no address is listed).
+    #[must_use]
+    pub fn address_report(&self) -> Value {
+        self.inner.address.report()
+    }
+    /// Wrap a listener with this server's per-address limits: at most
+    /// `limits.connectionsPerAddress` open connections per peer address and a
+    /// `limits.requestHeadTimeoutMillis` deadline for every HTTP/1 request head. Serve
+    /// [`Self::router`] through it with
+    /// `into_make_service_with_connect_info::<PeerAddress>()` so the router can also enforce the
+    /// per-address failed-authentication budget.
+    pub fn guarded_listener<L>(&self, listener: L) -> super::GuardedListener<L> {
+        super::GuardedListener::new(listener, self.inner.address.clone())
     }
     /// Rotate the restore audit log: move `ROOMS_DIR/version-audit.jsonl` to `destination` (on
     /// the same file system; an existing file is never replaced) while holding the append lock,
@@ -712,6 +732,10 @@ impl DocumentServer {
             .route("/documents/v1/webhooks/deliveries", get(deliveries))
             .route("/documents/v1/webhooks/dead-letters", get(dead_letter_page).post(dead_letters))
             .layer(DefaultBodyLimit::max(self.inner.config.limits.max_request_bytes))
+            .layer(axum::middleware::from_fn_with_state(
+                self.inner.address.clone(),
+                super::abuse::guard_requests,
+            ))
             .with_state(self.clone())
     }
     /// Authenticate an API call: a present Origin must be allowed (no CORS is offered; this is a
@@ -749,6 +773,19 @@ impl DocumentServer {
             .map_err(|_| plain(code(StatusCode::SERVICE_UNAVAILABLE, "busy")))?;
         Ok((principal, Arc::new(permit)))
     }
+    /// Charge a crashed or timed-out decode worker (`503`) to the caller's tenant.
+    fn charge_worker(
+        &self,
+        principal: &str,
+        checked: std::result::Result<(), Response>,
+    ) -> std::result::Result<(), Response> {
+        if let Err(response) = &checked
+            && response.status() == StatusCode::SERVICE_UNAVAILABLE
+        {
+            self.inner.quotas.worker_failed(principal);
+        }
+        checked
+    }
     async fn read_body(&self, request: Request) -> std::result::Result<Bytes, Response> {
         // Keep Axum's route byte limit, and start collecting only after admission.
         match tokio::time::timeout(
@@ -777,17 +814,62 @@ impl DocumentServer {
     }
 }
 
+/// A room's tenant quotas plus the socket's peer address, so a refused first-message
+/// authentication is charged to that address.
+struct PeerRoomQuota {
+    room: Arc<dyn super::RoomQuota>,
+    address: Arc<super::abuse::AddressGuard>,
+    ip: std::net::IpAddr,
+}
+impl super::RoomQuota for PeerRoomQuota {
+    fn open_socket(&self, principal: &str) -> std::result::Result<Box<dyn Send + Sync>, Value> {
+        self.room.open_socket(principal)
+    }
+    fn admit_write(&self) -> std::result::Result<(), Value> {
+        self.room.admit_write()
+    }
+    fn admit_request(&self, principal: &str) -> std::result::Result<(), Response> {
+        self.room.admit_request(principal)
+    }
+    fn admit_upload(&self) -> std::result::Result<(), Response> {
+        self.room.admit_upload()
+    }
+    fn log_written(&self) {
+        self.room.log_written();
+    }
+    fn admit_message(&self, principal: &str) -> std::result::Result<(), Value> {
+        self.room.admit_message(principal)
+    }
+    fn authentication_failed(&self) {
+        self.address.authentication_failed(self.ip);
+    }
+}
 async fn room_socket(
     State(server): State<DocumentServer>,
     Path(room): Path<String>,
     headers: HeaderMap,
     drain: Option<axum::Extension<super::WebSocketDrain>>,
+    peer: Option<axum::Extension<axum::extract::ConnectInfo<super::PeerAddress>>>,
     ws: WebSocketUpgrade,
 ) -> Response {
-    match server.entry(&room) {
-        Some(entry) => super::upgrade(State(entry.host), headers, drain, ws).await,
-        None => StatusCode::NOT_FOUND.into_response(),
+    let Some(entry) = server.entry(&room) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let mut host = entry.host;
+    if let (Some(axum::Extension(axum::extract::ConnectInfo(peer))), Some(quota)) =
+        (peer, host.quota.clone())
+    {
+        host.quota = Some(Arc::new(PeerRoomQuota {
+            room: quota,
+            address: server.inner.address.clone(),
+            ip: peer.0.ip().to_canonical(),
+        }));
     }
+    let response = super::upgrade(State(host), headers, drain, ws).await;
+    if response.status() == StatusCode::SERVICE_UNAVAILABLE {
+        server.inner.address.socket_refused();
+    }
+    response
 }
 async fn asset_download(
     State(server): State<DocumentServer>,
@@ -1095,8 +1177,12 @@ async fn create(
     let (request, reservation, parent_decode) = if let Some(isolation) = &server.inner.isolation {
         let envelope = ran!(decode_create_request::<envelope::JsonSyntax>(&body));
         ran!(check_room_creation(&server, &envelope.room, envelope.service_access));
+        if let Err(refusal) = server.inner.quotas.admit_worker(&principal) {
+            return refusal.response();
+        }
         let reservation = ran!(reserve_room_creation(&server, &envelope.room, &principal));
-        ran!(isolation.create(&principal, body.clone(), permit.clone()).await);
+        let checked = isolation.create(&principal, body.clone(), permit.clone()).await;
+        ran!(server.charge_worker(&principal, checked));
         let parent_decode = ran!(isolation.parent_decode().await);
         (ran!(decode_request(&body)), Some(reservation), Some(parent_decode))
     } else {
@@ -1719,7 +1805,12 @@ async fn inject(
     let body = ran!(server.read_body(request).await);
     let (request, parent_decode) = if let Some(isolation) = &server.inner.isolation {
         ran!(decode_inject_request::<envelope::JsonArraySyntax>(&body));
-        ran!(isolation.inject(config.limits.max_commands, body.clone(), permit.clone()).await);
+        if let Err(refusal) = server.inner.quotas.admit_worker(&principal) {
+            return refusal.response();
+        }
+        let checked =
+            isolation.inject(config.limits.max_commands, body.clone(), permit.clone()).await;
+        ran!(server.charge_worker(&principal, checked));
         let parent_decode = ran!(isolation.parent_decode().await);
         (ran!(decode_request(&body)), Some(parent_decode))
     } else {
@@ -1911,7 +2002,10 @@ async fn tenants_usage(State(server): State<DocumentServer>, headers: HeaderMap)
         return failure(&Error::Permission);
     }
     match server.inner.quotas.all_usage() {
-        Ok(usage) => reply(StatusCode::OK, &usage),
+        Ok(mut usage) => {
+            usage["addresses"] = server.address_report();
+            reply(StatusCode::OK, &usage)
+        }
         Err(error) => failure(&error),
     }
 }

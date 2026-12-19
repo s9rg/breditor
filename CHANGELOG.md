@@ -6,6 +6,25 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- `@breditor/browser` now repairs a live editing fault caused by the WebKit
+  (JavaScriptCore) numeric misread in docs/WEBKIT_FAULT_RECOVERY.md. When a
+  validator rejects an incremental projection update from the core, the
+  editor reads the complete projection once more at the same observation,
+  validates it like startup, fully re-renders it and continues. A rejected
+  core selection is read once more. Each repair is one attempt; core errors
+  are never repaired, and a second rejection faults as before. New
+  `BreditorBrowserEditor.getEngineBoundaryRepairs()` returns
+  `{projectionUpdates, selections}` counts (type
+  `BreditorBrowserEngineBoundaryRepairs`). Advanced adapters built on an
+  engine view that did not come from browser bootstrap keep the original
+  fault. Additive only.
+- `@breditor/editor` local, local document, shared and shared document
+  openings validate the native inline catalog once more when the first
+  validation rejects it, and report a recovered start through the new
+  optional `onStartupRecovery` option (`RichStartupRecovery`). A second
+  rejection throws the original error.
+- Action-state value comparison, nested-list topology comparison and rich
+  custom-block attribute admission no longer call `Object.is`.
 - Real-browser GIF runs (tests only, no API change): the clean-installed editor
   now stores an animated GIF chosen as a file, pasted and dropped byte-exact in
   Chromium, Firefox and WebKit, renders it, and keeps it through Undo, Redo and
@@ -39,6 +58,24 @@ its durable formats and Wasm transport.
   `router_with_asset_retention_and_isolated_edits`; `serve` writes
   `edit-worker-stats` at shutdown. Review comment frames (`reviewSubmit`) are
   still decoded in-process only. Defaults are unchanged.
+- Relay document server abuse controls. `serve-documents` now serves through
+  `DocumentServer::guarded_listener`, with new `limits`, which are on by
+  default. `connectionsPerAddress` (default 256) caps open connections per peer
+  IP. `requestHeadTimeoutMillis` (default 30 s) closes idle or slowly trickled
+  HTTP request heads; upgraded WebSockets are exempt. The
+  `authFailuresPerMinute`/`authFailureBurst` budget (60/30) answers every
+  request from an address that keeps presenting refused credentials with
+  `429 rate_limited`, `"quota": "authFailures"`. `socketsPerRoom` (default 64,
+  as before) sets the per-room socket budget. With a `tenants` block, three
+  new token buckets apply per tenant. Socket text messages
+  (`messagesPerMinute`/`messageBurst`) get a `rate_limited` socket reply with
+  `"quota": "messages"`. Room creations (`roomCreationsPerHour`/
+  `roomCreationBurst`; archival does not refund) get
+  `429 "quota": "roomCreations"`. Decode-worker crashes and timeouts caused by
+  the tenant's input (`workerFailuresPerHour`/`workerFailureBurst`) get
+  `429 "quota": "workerFailures"`, sent before any worker is spawned. Tenant
+  usage gains an `abuse` object, and the administrator tenant report gains an
+  aggregate `addresses` section. Existing refusal objects keep their shape.
 
 - Rich language V6 slice 10 (interchange): DOCX export writes the stored
   running header and footer as header/footer parts with `PAGE` and

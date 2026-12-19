@@ -32,9 +32,12 @@ export function customFallbackAdmitted(text:string):boolean{
  return !fallbackControl.test(text)&&!loneSurrogate.test(text)&&bytes(text)<=richCustomBlockLimits.fallbackBytes;
 }
 const isRecord=(value:unknown):value is Record<string,unknown>=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+const zeroSign=new DataView(new ArrayBuffer(8));
+/** Negative zero by the IEEE sign byte; avoids the JavaScriptCore `Object.is` path (docs/WEBKIT_FAULT_RECOVERY.md). */
+function negativeZero(value:number):boolean{if(value!==0)return false;zeroSign.setFloat64(0,value,false);return zeroSign.getUint8(0)===0x80;}
 function valueAdmitted(value:unknown,depth:number):boolean{
  if(value===null||typeof value==="boolean")return true;
- if(typeof value==="number")return Number.isSafeInteger(value)&&!Object.is(value,-0);
+ if(typeof value==="number")return Number.isSafeInteger(value)&&!negativeZero(value);
  if(typeof value==="string")return !attributeControl.test(value)&&!loneSurrogate.test(value);
  if(Array.isArray(value))return depth<richCustomBlockLimits.depth&&value.length<=richCustomBlockLimits.entries&&value.every(item=>valueAdmitted(item,depth+1));
  return isRecord(value)&&objectAdmitted(value,depth+1);
