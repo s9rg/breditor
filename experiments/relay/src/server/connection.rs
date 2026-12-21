@@ -650,7 +650,7 @@ pub(super) async fn run(
         return Ok(());
     };
     let session = session.principal.as_ref();
-    // Document server only: this socket's inbound byte bucket.
+    // Document server and guarded single-room sockets: this socket's inbound byte and ping buckets.
     let mut bytes = host.quota.as_ref().and_then(|quota| quota.byte_meter());
     loop {
         if connections.is_some_and(Connections::is_stopped) {
@@ -662,8 +662,8 @@ pub(super) async fn run(
                 match message {
                     Some(Ok(Message::Text(input))) => {
                         let decoded = Envelope::decode(&input);
-                        // Document-server socket byte rate, then the tenant message and byte
-                        // rates: every text message, valid or not.
+                        // The socket byte rate (payload plus frame overhead), then the document
+                        // server's tenant message and byte rates: every text message, valid or not.
                         if let Some(quota) = &host.quota {
                             let admitted = match bytes.as_mut().map(|meter| meter.check(input.len())) {
                                 Some(Err(refused)) => Err(refused),
@@ -695,10 +695,32 @@ pub(super) async fn run(
                         let value = result.unwrap_or_else(|e| wire::error(&e));
                         if !send(&mut socket, Some(&envelope.id), value).await || failed_storage { break; }
                     }
+                    // Control frames count toward the socket's byte bucket, and pings toward its
+                    // ping bucket. A refused one gets no relay pong (tungstenite keeps at most one
+                    // automatic pong queued) and counts toward closing the socket.
                     Some(Ok(Message::Ping(payload))) => {
-                        if !socket.send(Message::Pong(payload)).await { break; }
+                        match bytes.as_mut().map(|meter| meter.control(true, payload.len())) {
+                            Some(abuse::ControlFrame::Close) => break,
+                            Some(abuse::ControlFrame::Refused) => {}
+                            Some(abuse::ControlFrame::Admitted) | None => {
+                                if !socket.send(Message::Pong(payload)).await { break; }
+                            }
+                        }
                     }
-                    Some(Ok(Message::Pong(_))) => {},
+                    Some(Ok(Message::Pong(payload))) => {
+                        if bytes.as_mut().map(|meter| meter.control(false, payload.len()))
+                            == Some(abuse::ControlFrame::Close) { break; }
+                    }
+                    // Binary and close frames end the socket; their bytes are still counted.
+                    Some(Ok(Message::Binary(payload))) => {
+                        if let Some(meter) = bytes.as_mut() { meter.charge(payload.len()); }
+                        break;
+                    }
+                    Some(Ok(Message::Close(frame))) => {
+                        let payload = frame.map_or(0, |frame| frame.reason.len() + 2);
+                        if let Some(meter) = bytes.as_mut() { meter.charge(payload); }
+                        break;
+                    }
                     _ => break,
                 }
             }

@@ -56,7 +56,9 @@ The `listening` event reports `"tls"` and `"public"`.
   may be pending per group, and the handshake deadline is
   `tlsHandshakeTimeoutMillis` (default 10 seconds). See
   [DOCUMENT_SERVER_API.md](DOCUMENT_SERVER_API.md#connection-and-address-limits).
-  The single-room `serve` command has no per-address limits.
+  The single-room `serve` command serves TLS the same way through
+  `ConnectionGuard::guarded_tls_listener`, with the same limits taken from the
+  `limits` object of its `--operations` file.
 - At most 1,024 TLS connections are open at once, counting handshaking and
   established ones together. At the cap the relay stops accepting until one
   closes, and the kernel's backlog holds new clients. The cap bounds sockets

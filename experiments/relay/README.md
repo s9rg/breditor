@@ -276,6 +276,18 @@ whenever that inventory is Pending or an opaque ID is unmapped. The room log
 itself is never rotated. `asset-retention-report` is an offline dry run. See
 [Relay log rotation and asset retention](../../docs/RELAY_LOG_ROTATION_AND_ASSET_RETENTION.md).
 
+`serve` applies the document server's per-address and per-socket abuse
+controls, always on with the same defaults, ranges and refusal shapes: it
+serves through the same guarded plaintext or TLS listener (connection cap per
+address group, request-head deadline, TLS handshake caps before any handshake
+work, failed-authentication budget with `429 rate_limited`, `quota:
+"authFailures"`), and every authenticated socket has its own byte and ping
+buckets plus the listener's wire throttle. The operations file's `limits`
+object tunes them with the document API's key names (no `socketsPerRoom`; the
+room keeps its 64-socket budget). `serve` reports the aggregate counters in an
+`address-limits` event when it stops. See
+[Connection and address limits](../../docs/DOCUMENT_SERVER_API.md#connection-and-address-limits).
+
 Clients may negotiate `capabilities: ["assets"]` during socket authentication.
 Only opted-in sessions receive coalesced `assetsChanged` hints after durable
 publication. The hint carries no document action or asset list. Current account
@@ -369,8 +381,12 @@ request from an address group that has presented too many refused
 credentials. The TLS listener applies the connection cap before each
 handshake and also caps pending handshakes and their time. Rooms admit a
 configurable number of sockets, and every authenticated room socket has its
-own inbound text-byte bucket (`socketBytesPerMinute`/`socketByteBurst`); a
-socket that keeps sending through 16 byte refusals in a row is closed. A
+own inbound byte bucket (`socketBytesPerMinute`/`socketByteBurst`) charged for
+every frame (text, binary, ping, pong and close payloads plus a 14-byte frame
+overhead) and its own ping bucket (`socketPingsPerMinute`/`socketPingBurst`);
+a socket that keeps sending through 16 refusals in a row is closed. Behind the
+guarded listeners every inbound WebSocket byte, fragments included, is also
+throttled at the socket byte rate (reading pauses; nothing is refused). A
 `tenants` block also rate-limits each tenant's socket messages, socket message
 bytes, room creations and crashing or hanging decode-worker and edit-mirror
 inputs. The administrator tenant report counts every refusal.

@@ -1,5 +1,7 @@
 //! Strict bounded `breditor/relay-operations` V1 host configuration. Both capabilities are off
-//! unless named, and asset retention reports only unless it explicitly selects `delete`.
+//! unless named, and asset retention reports only unless it explicitly selects `delete`. `limits`
+//! (single-room `serve` only) holds the per-address and per-socket abuse limits, with the
+//! document API's keys, defaults and ranges; absent keys take their defaults.
 use crate::{
     Error, Result,
     assets::{AssetRetentionPolicy, MAX_ASSET_RETENTION_DELETIONS, MAX_ASSET_RETENTION_PINS},
@@ -28,6 +30,8 @@ struct Raw {
     event_log: Option<RawEventLog>,
     #[serde(default)]
     asset_retention: Option<RawAssetRetention>,
+    #[serde(default)]
+    limits: Option<super::abuse::RawAddressLimits>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -74,6 +78,12 @@ pub struct RelayOperationsConfiguration {
     pub event_log: Option<EventLogConfiguration>,
     /// Absent: no sweep runs and no asset is ever removed.
     pub asset_retention: Option<AssetRetentionConfiguration>,
+    /// `limits`: the single-room relay's per-address and per-socket limits (every key defaults,
+    /// as in the document API's `limits`). `serve-documents` takes these from its document API
+    /// configuration and refuses them here.
+    pub limits: super::ConnectionLimits,
+    /// Whether `limits` was given.
+    pub limits_configured: bool,
 }
 
 impl RelayOperationsConfiguration {
@@ -105,7 +115,9 @@ impl RelayOperationsConfiguration {
             })
             .transpose()?;
         let asset_retention = raw.asset_retention.map(Self::asset_retention).transpose()?;
-        Ok(Self { event_log, asset_retention })
+        let limits_configured = raw.limits.is_some();
+        let limits = super::ConnectionLimits::from_raw(&raw.limits.unwrap_or_default())?;
+        Ok(Self { event_log, asset_retention, limits, limits_configured })
     }
 
     fn asset_retention(raw: RawAssetRetention) -> Result<AssetRetentionConfiguration> {

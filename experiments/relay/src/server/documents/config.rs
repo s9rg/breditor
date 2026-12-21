@@ -4,7 +4,6 @@ use super::super::{HOST_CONNECTIONS, assets::TRANSFER_SLOTS};
 use crate::{Error, Result, access};
 use serde::Deserialize;
 use std::collections::BTreeSet;
-const MIB: u64 = 1024 * 1024;
 
 pub(super) const EVENTS: [&str; 5] =
     ["document.changed", "comment.created", "comment.resolved", "room.created", "room.deleted"];
@@ -124,6 +123,8 @@ struct RawLimits {
     tls_handshake_timeout_millis: Option<u64>,
     socket_bytes_per_minute: Option<u64>,
     socket_byte_burst: Option<u64>,
+    socket_pings_per_minute: Option<u64>,
+    socket_ping_burst: Option<u64>,
 }
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -292,37 +293,21 @@ fn compile_limits(raw: &RawLimits) -> Result<Limits> {
             60_000,
         )?),
         sockets_per_room: bounded(raw.sockets_per_room, HOST_CONNECTIONS as usize, 1, 64)?,
-        address: super::super::abuse::AddressLimits {
-            connections_per_address: bounded(raw.connections_per_address, 256, 1, 4096)?,
-            request_head_timeout: std::time::Duration::from_millis(bounded(
-                raw.request_head_timeout_millis,
-                30_000,
-                1_000,
-                120_000,
-            )?),
-            auth_failures_per_minute: bounded(raw.auth_failures_per_minute, 60, 1, 100_000)?,
-            auth_failure_burst: bounded(raw.auth_failure_burst, 30, 1, 100_000)?,
-            ipv6_prefix_length: bounded(raw.ipv6_prefix_length, 64, 32, 128)?,
-            tls_handshakes_per_address: bounded(raw.tls_handshakes_per_address, 16, 1, 4096)?,
-            tls_handshake_timeout: std::time::Duration::from_millis(bounded(
-                raw.tls_handshake_timeout_millis,
-                10_000,
-                1_000,
-                60_000,
-            )?),
-            socket_bytes_per_minute: bounded(
-                raw.socket_bytes_per_minute,
-                64 * MIB,
-                MIB,
-                64 * 1024 * MIB,
-            )?,
-            socket_byte_burst: bounded(
-                raw.socket_byte_burst,
-                16 * MIB,
-                super::super::abuse::MIN_BYTE_BURST,
-                4 * 1024 * MIB,
-            )?,
-        },
+        address: super::super::abuse::AddressLimits::compile(
+            &super::super::abuse::RawAddressLimits {
+                connections_per_address: raw.connections_per_address,
+                request_head_timeout_millis: raw.request_head_timeout_millis,
+                auth_failures_per_minute: raw.auth_failures_per_minute,
+                auth_failure_burst: raw.auth_failure_burst,
+                ipv6_prefix_length: raw.ipv6_prefix_length,
+                tls_handshakes_per_address: raw.tls_handshakes_per_address,
+                tls_handshake_timeout_millis: raw.tls_handshake_timeout_millis,
+                socket_bytes_per_minute: raw.socket_bytes_per_minute,
+                socket_byte_burst: raw.socket_byte_burst,
+                socket_pings_per_minute: raw.socket_pings_per_minute,
+                socket_ping_burst: raw.socket_ping_burst,
+            },
+        )?,
     })
 }
 

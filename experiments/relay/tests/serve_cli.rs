@@ -190,11 +190,21 @@ fn signal_right_after_listening_stops_both_servers_cleanly(signal: &str) -> Resu
             };
             let output = drain.join().map_err(|_| "stdout drain panicked")??;
             assert!(status.success(), "{args:?} must exit cleanly on an early {signal}: {status}");
+            let events: Vec<Value> =
+                output.lines().map(serde_json::from_str).collect::<std::result::Result<_, _>>()?;
+            // `serve` reports its per-address limits first, then both report raster stats.
+            let kinds: Vec<&Value> = events.iter().map(|event| &event["kind"]).collect();
+            let expected: &[&str] = if args[0] == "serve" {
+                &["address-limits", "raster-worker-stats"]
+            } else {
+                &["raster-worker-stats"]
+            };
+            assert_eq!(kinds, expected, "{args:?} did not finish the shutdown path on {signal}");
             assert_eq!(
-                serde_json::from_str::<Value>(output.trim())?,
-                json!({"kind":"raster-worker-stats","stats":{
+                events.last(),
+                Some(&json!({"kind":"raster-worker-stats","stats":{
                     "admitted":0,"rejected":0,"timed_out":0,"failed":0
-                }}),
+                }})),
                 "{args:?} did not finish the shutdown path on {signal}"
             );
         }
@@ -289,14 +299,16 @@ fn original_serve_arguments_operations_file_and_offline_report_work() -> Result 
         .lines()
         .map(|l| serde_json::from_str::<Value>(l).map(|v| v["kind"].clone()))
         .collect::<std::result::Result<_, _>>()?;
-    assert_eq!(kinds, [json!("listening")]);
+    // `serve` reports its per-address limits and refusals at shutdown.
+    assert_eq!(kinds, [json!("listening"), json!("address-limits")]);
     // Flags are accepted in either order.
     serve(&fixture, &["--operations", &ops, "--isolated-raster"])?;
     serve(&fixture, &["--isolated-raster", "--operations", &ops])?;
-    // Two more listening lines plus each isolated run's shutdown stats.
+    // Two more listening and address-limits lines plus each isolated run's shutdown stats.
     let logged = fs::read_to_string(&events)?;
-    assert_eq!(logged.lines().count(), 5);
+    assert_eq!(logged.lines().count(), 8);
     assert_eq!(logged.matches("\"raster-worker-stats\"").count(), 2);
+    assert_eq!(logged.matches("\"address-limits\"").count(), 3);
 
     for bad in [
         vec!["--bogus"],
@@ -332,6 +344,94 @@ fn original_serve_arguments_operations_file_and_offline_report_work() -> Result 
         assert_eq!(report["report"]["refusal"], "unresolvedReference");
         assert_eq!(report["report"]["deleted"], json!([]));
     }
+    Ok(())
+}
+
+/// `GET /health` on `stream`; the status line, or `None` when the connection was closed.
+fn health_status(stream: &mut TcpStream) -> Option<String> {
+    stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
+    stream.write_all(b"GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").ok()?;
+    let mut buffer = [0_u8; 512];
+    let read = stream.read(&mut buffer).ok()?;
+    (read > 0).then(|| String::from_utf8_lossy(&buffer[..read]).lines().next().unwrap_or("").into())
+}
+
+#[test]
+fn serve_applies_operations_limits_through_the_guarded_listener() -> Result {
+    let fixture = fixture()?;
+    let ops = operations(
+        &fixture,
+        "limits.json",
+        &json!({"format":"breditor/relay-operations","formatVersion":1,
+            "limits":{"connectionsPerAddress":1}}),
+    )?;
+    let mut child = relay()
+        .args(["serve", &fixture.log, &fixture.auth, "127.0.0.1:0", "--operations", &ops])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let mut stdout = BufReader::new(child.stdout.take().ok_or("stdout")?);
+    let mut line = String::new();
+    stdout.read_line(&mut line)?;
+    let listening: Value = serde_json::from_str(&line)?;
+    let address = listening["address"].as_str().ok_or("address")?.to_owned();
+    // At the limit: the one connection the address may hold is served.
+    let mut held = TcpStream::connect(&address)?;
+    assert_eq!(health_status(&mut held).as_deref(), Some("HTTP/1.1 200 OK"));
+    // One past it: closed on accept.
+    let mut refused = TcpStream::connect(&address)?;
+    assert_eq!(health_status(&mut refused), None);
+    // Recovery: closing the held connection frees the slot.
+    drop(held);
+    let mut recovered = false;
+    for _ in 0..100 {
+        let mut stream = TcpStream::connect(&address)?;
+        if health_status(&mut stream).is_some_and(|status| status.contains(" 200 ")) {
+            recovered = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(recovered);
+    assert!(Command::new("kill").args(["-INT", &child.id().to_string()]).status()?.success());
+    let mut rest = String::new();
+    stdout.read_to_string(&mut rest)?;
+    assert!(child.wait()?.success());
+    let report = rest
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .find(|event| event["kind"] == "address-limits")
+        .ok_or("address-limits event")?;
+    assert_eq!(report["report"]["limits"]["connectionsPerAddress"], json!(1));
+    assert_eq!(report["report"]["limits"]["socketByteBurst"], json!(16 * 1024 * 1024));
+    assert!(report["report"]["refusals"]["connectionsPerAddress"].as_u64().is_some_and(|n| n >= 1));
+    // Out-of-range limits refuse to start; `serve-documents` takes its limits from the document
+    // API configuration and refuses them in the operations file.
+    let bad = operations(
+        &fixture,
+        "bad-limits.json",
+        &json!({"format":"breditor/relay-operations","formatVersion":1,
+            "limits":{"socketByteBurst":1024}}),
+    )?;
+    let started =
+        output(&["serve", &fixture.log, &fixture.auth, "127.0.0.1:0", "--operations", &bad])?;
+    assert!(!started.status.success());
+    let rooms = fixture.directory.0.join("rooms");
+    fs::create_dir(&rooms)?;
+    let api = fixture.directory.0.join("api.json");
+    fs::write(&api, json!({"format":"breditor/relay-document-api","formatVersion":1}).to_string())?;
+    let documents = output(&[
+        "serve-documents",
+        rooms.to_str().ok_or("rooms path")?,
+        &fixture.auth,
+        api.to_str().ok_or("API path")?,
+        "127.0.0.1:0",
+        "--operations",
+        &ops,
+    ])?;
+    assert!(!documents.status.success());
+    assert!(String::from_utf8_lossy(&documents.stderr).contains("document API configuration"));
     Ok(())
 }
 

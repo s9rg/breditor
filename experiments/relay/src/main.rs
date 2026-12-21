@@ -324,6 +324,9 @@ async fn serve_documents(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let flags = serve_flags("serve-documents", flags)?;
     let operations = operations_configuration(flags.operations)?;
+    if operations.limits_configured {
+        return Err("serve-documents takes its limits from the document API configuration".into());
+    }
     let address: SocketAddr = bind.parse()?;
     server::check_bind(address, flags.tls_certificate.is_some(), flags.public)?;
     let certificates = match (flags.tls_certificate, flags.tls_key) {
@@ -604,17 +607,24 @@ async fn serve(
     let router = sockets.attach(router);
     let sweeps = retention
         .map(|(handle, retention)| tokio::spawn(retain_assets(handle, retention, events.clone())));
+    // The same per-address connection caps, request-head deadlines, TLS handshake caps,
+    // failed-authentication budgets and per-socket byte and ping rates as `serve-documents`.
+    let guard = server::ConnectionGuard::new(operations.limits);
+    let service = guard.attach(router).into_make_service_with_connect_info::<server::PeerAddress>();
     let served = if let Some(certificates) = certificates {
         let signal = signal.ok_or("TLS reload signal was not registered")?;
         let reloads =
             tokio::spawn(reload_certificates(certificates.clone(), events.clone(), signal));
-        let listener = server::TlsListener::new(listener, certificates.server_config()?)?;
-        let served = axum::serve(listener, router).with_graceful_shutdown(shutdown).await;
+        // Per-address limits apply before each TLS handshake.
+        let listener = guard.guarded_tls_listener(listener, certificates.server_config()?)?;
+        let served = axum::serve(listener, service).with_graceful_shutdown(shutdown).await;
         reloads.abort();
         served
     } else {
-        axum::serve(listener, router).with_graceful_shutdown(shutdown).await
+        let listener = guard.guarded_listener(listener);
+        axum::serve(listener, service).with_graceful_shutdown(shutdown).await
     };
+    events.emit(&json!({"kind":"address-limits","report":guard.report()}));
     if let Some(sweeps) = sweeps {
         sweeps.abort();
     }
