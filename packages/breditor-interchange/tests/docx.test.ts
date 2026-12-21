@@ -310,11 +310,11 @@ describe("DOCX export (@breditor/interchange/docx)",()=>{
     const types=kids(xml("[Content_Types].xml"),"Default").map(d=>d.attributes["Extension"]);
     expect(types.filter(t=>t==="png")).toHaveLength(1);expect(types.filter(t=>t==="jpeg")).toHaveLength(1);
   });
-  it("counts a deduplicated image once toward the package image bounds",()=>{
+  it.each(["sync","async"] as const)("counts a deduplicated image once toward the package image bounds (%s loader)",async mode=>{
     const big=new Uint8Array(docxLimits.imageBytes);big.set(PNG);
     const count=Math.floor(docxLimits.totalImageBytes/docxLimits.imageBytes)+2;
     const source=doc(...Array.from({length:count},(_,i)=>el("image",{"image-id":`i${i}`,"asset-id":"big","asset-generation":`g${i}`,"decorative":false,"alt-text":"x"})));
-    const {files}=open(ok(exportDocx(source,{image:()=>big})));
+    const {files}=open(ok(mode==="sync"?exportDocx(source,{image:()=>big}):await exportDocxWithImages(source,{loadImage:()=>big})));
     expect(files.filter(file=>file.name.startsWith("word/media/")).map(file=>file.name)).toEqual(["word/media/image1.png"]);
   });
   it("reports detached image buffers and views as asset policy failures",async()=>{
@@ -340,6 +340,6 @@ describe("DOCX export (@breditor/interchange/docx)",()=>{
     const seen=new Set<string>(),visit=(path:string)=>{if(seen.has(path))return;seen.add(path);const source=readFileSync(new URL(`../src/${path}`,import.meta.url),"utf8");
       for(const m of source.matchAll(/^import\s[^;]*?from\s*"([^"]+)"/gm)){const spec=m[1]!;expect(spec.startsWith(".")).toBe(true);const dir=path.includes("/")?path.slice(0,path.lastIndexOf("/")+1):"";visit(new URL(spec.replace(/\.js$/,".ts"),`file:///${dir}`).pathname.slice(1));}};
     visit("docx.ts");
-    expect([...seen].sort()).toEqual(["bookmark.ts","budget.ts","bullet_markers.ts","docx.ts","docx/contents.ts","docx/convert.ts","docx/image.ts","docx/parts.ts","docx/quote_style.ts","docx/zip.ts","editable_range.ts","embed.ts","footnote.ts","general_html.ts","heading_cross_references.ts","image_link_href.ts","language_tag.ts","layout_table.ts","mention.ts","notes.ts","page_running.ts","root_set_limits.ts","ruby.ts","safe_link_href.ts","safe_url.ts","skip_item.ts","table_presentation.ts","templates.ts","types.ts","whiteboard.ts","whiteboard_fallback.ts","whiteboard_svg.ts","wire.ts"]);
+    expect([...seen].sort()).toEqual(["bookmark.ts","budget.ts","bullet_markers.ts","docx.ts","docx/contents.ts","docx/convert.ts","docx/image.ts","docx/parts.ts","docx/quote_style.ts","docx/zip.ts","editable_range.ts","embed.ts","footnote.ts","general_html.ts","heading_cross_references.ts","image_link_href.ts","language_tag.ts","layout_table.ts","media_content.ts","mention.ts","notes.ts","page_running.ts","root_set_limits.ts","ruby.ts","safe_link_href.ts","safe_url.ts","skip_item.ts","table_presentation.ts","templates.ts","types.ts","whiteboard.ts","whiteboard_fallback.ts","whiteboard_svg.ts","wire.ts"]);
   });
 });

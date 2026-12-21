@@ -257,6 +257,37 @@ describe("EPUB 3 export",()=>{
     const scratch=PNG.slice(),copy=exportEpub(doc(pic("a")),{...meta,image:()=>scratch});scratch.fill(0);
     expect(open(ok(copy)).part.get("EPUB/images/image-1.png")).toEqual(PNG);
   });
+  it.each(["sync","async"] as const)("packages identical image bytes once across bindings (%s loader)",async mode=>{
+    ids=0;
+    // A pasted picture placed twice gets one asset generation per placement; another asset may hold the same bytes.
+    const pic=(asset:string,generation:string)=>el("image",{"image-id":`${asset}-${generation}`,"asset-id":asset,"asset-generation":generation,"decorative":false,"alt-text":`${asset} ${generation}`});
+    const other=PNG.slice();other[other.length-5]=other[other.length-5]!^1;// same length, different bytes
+    const bytes:Record<string,Uint8Array>={gif:PNG,copy:PNG,photo:jpeg,other};
+    const source=doc(pic("gif","docx:g:0"),pic("photo","g"),pic("gif","docx:g:1"),el("page-break"),pic("copy","g"),pic("other","g"),pic("photo","g2"));
+    const calls:string[]=[];
+    const load=({asset,generation}:{asset:string;generation:string})=>{calls.push(`${asset}/${generation}`);return bytes[asset]!.slice();};
+    const result=mode==="sync"?exportEpub(source,{...meta,split:"heading-1-and-page-break",image:load}):await exportEpubWithImages(source,{...meta,split:"heading-1-and-page-break",loadImage:load});
+    expect(result.losses).toEqual([]);
+    expect(calls).toEqual(["gif/docx:g:0","photo/g","gif/docx:g:1","copy/g","other/g","photo/g2"]);
+    const {files,part,xml}=open(ok(result));
+    expect(files.filter(file=>file.name.includes("/images/")).map(file=>file.name)).toEqual(["EPUB/images/image-1.png","EPUB/images/image-2.jpg","EPUB/images/image-3.png"]);
+    expect(part.get("EPUB/images/image-1.png")).toEqual(PNG);expect(part.get("EPUB/images/image-2.jpg")).toEqual(jpeg);expect(part.get("EPUB/images/image-3.png")).toEqual(other);
+    // One manifest item per package file, with unique ids.
+    const items=all(xml("EPUB/package.opf"),"item").map(item=>item.attributes).filter(item=>item["href"]!.startsWith("images/"));
+    expect(items.map(item=>[item["id"],item["href"],item["media-type"]])).toEqual([["image-1","images/image-1.png","image/png"],["image-2","images/image-2.jpg","image/jpeg"],["image-3","images/image-3.png","image/png"]]);
+    // The images span two chapters; every reference resolves to the shared file.
+    const chapters=files.filter(file=>/^EPUB\/chapter-\d+\.xhtml$/.test(file.name)).map(file=>file.name);
+    expect(chapters).toHaveLength(2);
+    expect(chapters.flatMap(name=>all(xml(name),"img").map(img=>img.attributes["src"]))).toEqual(["images/image-1.png","images/image-2.jpg","images/image-1.png","images/image-1.png","images/image-3.png","images/image-2.jpg"]);
+  });
+  it.each(["sync","async"] as const)("counts a deduplicated image once toward the package image bounds (%s loader)",async mode=>{
+    ids=0;
+    const big=new Uint8Array(epubLimits.imageBytes);big.set(PNG);
+    const count=Math.floor(epubLimits.totalImageBytes/epubLimits.imageBytes)+2;
+    const source=doc(...Array.from({length:count},(_,i)=>el("image",{"image-id":`i${i}`,"asset-id":"big","asset-generation":`g${i}`,"decorative":false,"alt-text":"x"})));
+    const result=mode==="sync"?exportEpub(source,{...meta,image:()=>big}):await exportEpubWithImages(source,{...meta,loadImage:()=>big});
+    expect(open(ok(result)).files.filter(file=>file.name.includes("/images/")).map(file=>file.name)).toEqual(["EPUB/images/image-1.png"]);
+  });
   it("lists only images the content documents reference",()=>{
     ids=0;
     // An image record in inline position is flattened to text by the HTML exporter, so it is not packaged.
@@ -335,6 +366,6 @@ describe("EPUB 3 export",()=>{
     const seen=new Set<string>(),visit=(path:string)=>{if(seen.has(path))return;seen.add(path);const source=readFileSync(new URL(`../src/${path}`,import.meta.url),"utf8");
       for(const m of source.matchAll(/^(?:import|export)\s(?!type\s)[^;]*?from\s*"([^"]+)"|^import\s*"([^"]+)"/gm)){const spec=(m[1]??m[2])!;expect(spec.startsWith(".")).toBe(true);const dir=path.includes("/")?path.slice(0,path.lastIndexOf("/")+1):"";visit(new URL(spec.replace(/\.js$/,".ts"),`file:///${dir}`).pathname.slice(1));}};
     visit("epub.ts");
-    expect([...seen].sort()).toEqual(["bookmark.ts","budget.ts","bullet_markers.ts","custom_block.ts","docx/convert.ts","docx/image.ts","docx/parts.ts","docx/zip.ts","editable_range.ts","embed.ts","epub.ts","epub/chapters.ts","epub/parts.ts","epub/xhtml.ts","extension_marks.ts","footnote.ts","general_html.ts","heading_cross_references.ts","html_comment.ts","html_email.ts","html_export.ts","image_layout.ts","image_link_href.ts","image_reference.ts","language_tag.ts","layout_table.ts","mention.ts","notes.ts","ruby.ts","safe_link_href.ts","safe_url.ts","skip_item.ts","table_presentation.ts","templates.ts","whiteboard.ts","whiteboard_fallback.ts","whiteboard_svg.ts","wire.ts"]);
+    expect([...seen].sort()).toEqual(["bookmark.ts","budget.ts","bullet_markers.ts","custom_block.ts","docx/convert.ts","docx/image.ts","docx/parts.ts","docx/zip.ts","editable_range.ts","embed.ts","epub.ts","epub/chapters.ts","epub/parts.ts","epub/xhtml.ts","extension_marks.ts","footnote.ts","general_html.ts","heading_cross_references.ts","html_comment.ts","html_email.ts","html_export.ts","image_layout.ts","image_link_href.ts","image_reference.ts","language_tag.ts","layout_table.ts","media_content.ts","mention.ts","notes.ts","ruby.ts","safe_link_href.ts","safe_url.ts","skip_item.ts","table_presentation.ts","templates.ts","whiteboard.ts","whiteboard_fallback.ts","whiteboard_svg.ts","wire.ts"]);
   });
 });

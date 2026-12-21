@@ -4,6 +4,7 @@
  * and never loads unless a host imports it. See docs/DOCUMENT_CONVERSION.md#odt-export.
  */
 import {ConversionFailure} from "./budget.js";
+import {MediaContentIndex} from "./media_content.js";
 import {loadWhiteboardImages,type WhiteboardImageHook,type WhiteboardImageLoader} from "./whiteboard_fallback.js";
 import {isCanonicalLanguageTagV1} from "./language_tag.js";
 import {collectImageBindings,documentRoot,esc,type DocxImageBinding,type DocxLoss,type DocxLossCode} from "./docx/convert.js";
@@ -95,7 +96,7 @@ export async function exportOdtWithImages(documentJson:string,options:OdtAsyncEx
   const loaded=new Map<string,Uint8Array|undefined>();
   if(loadImage!==undefined){
     if(typeof loadImage!=="function")return failure(new ConversionFailure("asset-policy"),[]);
-    let total=0;
+    let total=0;const seen=new MediaContentIndex<{data:Uint8Array}>();
     for(const binding of bindings.value){
       let value:Uint8Array|ArrayBuffer|Blob|undefined;
       try{value=await Reflect.apply(loadImage,options,[binding]);}catch{return failure(new ConversionFailure("asset-policy"),[]);}
@@ -106,8 +107,11 @@ export async function exportOdtWithImages(documentJson:string,options:OdtAsyncEx
         else if(value instanceof ArrayBuffer)bytes=new Uint8Array(value);
         else if(typeof Blob!=="undefined"&&value instanceof Blob){if(value.size>odtLimits.imageBytes)return failure(new ConversionFailure("resource-limit"),[]);bytes=new Uint8Array(await value.arrayBuffer());}
         else return failure(new ConversionFailure("asset-policy"),[]);
-        if(bytes&&(bytes.length>odtLimits.imageBytes||(total+=bytes.length)>odtLimits.totalImageBytes))return failure(new ConversionFailure("resource-limit"),[]);
-        loaded.set(`${binding.asset}\u0000${binding.generation}`,bytes===undefined?undefined:new Uint8Array(bytes));
+        if(bytes&&bytes.length>odtLimits.imageBytes)return failure(new ConversionFailure("resource-limit"),[]);
+        // Bytes another binding already loaded count once (the writer packages them as one part).
+        const same=bytes&&seen.find(bytes);if(same){loaded.set(`${binding.asset}\u0000${binding.generation}`,same.data);continue;}
+        if(bytes&&(total+=bytes.length)>odtLimits.totalImageBytes)return failure(new ConversionFailure("resource-limit"),[]);
+        loaded.set(`${binding.asset}\u0000${binding.generation}`,bytes===undefined?undefined:seen.add({data:new Uint8Array(bytes)}).data);
       }catch{return failure(new ConversionFailure("asset-policy"),[]);}
     }
   }
