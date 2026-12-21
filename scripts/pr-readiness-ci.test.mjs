@@ -32,7 +32,7 @@ test("PR checks run the unit suites, size gate and lockfile checks without escap
  const workflow = load("pr-checks.yml");
  assert.deepEqual(workflow.on, {pull_request: {branches: ["main"]}, push: {branches: ["main"]}});
  assert.deepEqual(workflow.permissions, {contents: "read"});
- assert.deepEqual(Object.keys(workflow.jobs), ["typescript-units", "editor-units", "size-budgets", "cargo-lockfiles", "rust-checks"]);
+ assert.deepEqual(Object.keys(workflow.jobs), ["typescript-units", "editor-units", "size-budgets", "browser-action-state", "cargo-lockfiles", "rust-checks"]);
  const candidateSteps = load("candidate-qualification.yml").jobs.qualify.steps;
  const candidateCheckout = candidateSteps.find(step => step.id === "checkout");
  const candidateNode = candidateSteps.find(step => step.id === "node");
@@ -64,6 +64,16 @@ test("PR checks run the unit suites, size gate and lockfile checks without escap
  assert.match(runs("editor-units"), /^node scripts\/check-source-boundary-workspace\.mjs$/mu);
  assert.ok(runs("editor-units").indexOf("npm run check:api")<runs("editor-units").indexOf("check-source-boundary-workspace"));
  assert.match(runs("size-budgets"), /^npm run check:size$/mu);
+ // The WebKit action-state boundary repair spec (#824) runs on every PR in all three engines of
+ // playwright.config.ts, against freshly built workspaces, with no project or grep filter.
+ assert.match(runs("browser-action-state"), /^npm run build$/mu);
+ assert.match(runs("browser-action-state"), /^node node_modules\/@playwright\/test\/cli\.js install --with-deps chromium firefox webkit$/mu);
+ assert.match(runs("browser-action-state"), /^node node_modules\/@playwright\/test\/cli\.js test tests\/browser\/action-state-boundary-repair\.spec\.ts$/mu);
+ assert.doesNotMatch(runs("browser-action-state"), /--project|--grep|--config|-c |--pass-with-no-tests|--retries/u);
+ assert.equal(workflow.jobs["browser-action-state"].if, undefined, "the browser repair spec must run on every PR");
+ const browserConfig = readFileSync(new URL("../playwright.config.ts", import.meta.url), "utf8");
+ assert.match(browserConfig, /testDir: "\.\/tests\/browser"/u);
+ for (const engine of ["chromium", "firefox", "webkit"]) assert.match(browserConfig, new RegExp(`name: "${engine}"`, "u"), engine);
  for (const manifest of ["Cargo.toml", "crates/breditor-collaboration/Cargo.toml", "experiments/relay/Cargo.toml", "experiments/collaboration/Cargo.toml"]) {
   assert.ok(runs("cargo-lockfiles").includes(` ${manifest}`), manifest);
  }

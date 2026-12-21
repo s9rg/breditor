@@ -207,6 +207,83 @@
         }
       ]
     },
+    "browser-action-state": {
+      "name": "Browser action-state boundary repair (Chromium, Firefox, WebKit)",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 30,
+      "steps": [
+        {
+          "name": "Check out the proposed merge",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 1
+          }
+        },
+        {
+          "name": "Install the baseline Node toolchain",
+          "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+          "with": {
+            "node-version": "22.14.0",
+            "cache": "npm"
+          }
+        },
+        {
+          "name": "Install the paired Rust/Wasm toolchain",
+          "run": "rustup toolchain install 1.98.0 --profile minimal --component clippy --component rustfmt --target wasm32-unknown-unknown"
+        },
+        {
+          "name": "Restore the wasm-bindgen CLI the size job saved",
+          "id": "bindgen",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/bin/wasm-bindgen",
+            "key": "wasm-bindgen-cli-0.2.127-${{ runner.os }}-size"
+          }
+        },
+        {
+          "name": "Install the wasm-bindgen CLI",
+          "if": "${{ steps.bindgen.outputs.cache-hit != 'true' }}",
+          "run": "cargo install wasm-bindgen-cli --version 0.2.127 --locked --bin wasm-bindgen"
+        },
+        {
+          "name": "Restore the Cargo registry and default Wasm build cache the size job saved",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/registry/index/\n~/.cargo/registry/cache/\n~/.cargo/git/db/\ntarget/",
+            "key": "default-wasm-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}",
+            "restore-keys": "default-wasm-${{ runner.os }}-"
+          }
+        },
+        {
+          "name": "Install workspace dependencies",
+          "run": "npm ci --ignore-scripts --no-audit --no-fund"
+        },
+        {
+          "name": "Build every workspace the browser harness imports",
+          "run": "npm run build"
+        },
+        {
+          "name": "Install Chromium, Firefox and WebKit",
+          "run": "node node_modules/@playwright/test/cli.js install --with-deps chromium firefox webkit"
+        },
+        {
+          "name": "Action-state boundary repair in every engine (tests/browser, playwright.config.ts)",
+          "run": "node node_modules/@playwright/test/cli.js test tests/browser/action-state-boundary-repair.spec.ts"
+        },
+        {
+          "name": "Retain failed browser traces",
+          "if": "${{ failure() }}",
+          "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+          "with": {
+            "name": "pr-browser-action-state-failures-${{ github.run_attempt }}",
+            "path": "target/playwright-results/**/trace.zip",
+            "if-no-files-found": "ignore",
+            "retention-days": 7
+          }
+        }
+      ]
+    },
     "cargo-lockfiles": {
       "name": "Cargo lockfiles",
       "runs-on": "ubuntu-24.04",
