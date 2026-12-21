@@ -23,6 +23,7 @@ import {fieldUnits,hasMergeField,mergeFieldFormat,slotOf,templateSlotKind,type F
 import {whiteboardFallback} from "../whiteboard_fallback.js";
 import {captionSequenceMarker,captionSequences,countedSequences,hasHeadingReference,headingLabel,headingReferenceUnits,isHeadingReference,piecesForHeadingLink,referenceOf as crossReferenceOf,validHeadingId,withoutHeadingLinks,type CaptionLabel,type CaptionSequences,type HeadingReference} from "../heading_cross_references.js";
 import type {Element as WireElement,Node as WireNode,Text as WireText} from "../wire.js";
+import {MediaContentIndex} from "../media_content.js";
 export {odtLimits};
 type Literal=JsonText["formats"][number];
 interface HeadingTarget {readonly node:JsonElement;readonly ordinal:number;emitted?:{index:number;text:string;safe:boolean}}
@@ -58,7 +59,7 @@ export class OdtWriter {
   readonly losses=new LossLedger();
   readonly pictures:Picture[]=[];
   #styles:string[]=[];#styleKeys=new Map<string,string>();#listStyles:string[]=[];#listKeys=new Map<string,string>();
-  #images=new Map<string,Picture|null>();#imageBytes=0;#frames=0;#notes=0;#tables=0;#visited=0;#chars=0;
+  #images=new Map<string,Picture|null>();#picturesByContent=new MediaContentIndex<Picture>();#imageBytes=0;#frames=0;#notes=0;#tables=0;#visited=0;#chars=0;
   #bookmarks=new Set<string>();
   #headings=new Map<string,HeadingTarget|null>();
   #headingFields:HeadingField[]|undefined;
@@ -390,11 +391,14 @@ export class OdtWriter {
     let bytes:unknown;try{bytes=load();}catch{fail("asset-policy");}
     if(bytes===undefined){this.#images.set(key,null);this.losses.add("image-reference");return null;}
     if(!(bytes instanceof Uint8Array))fail("asset-policy");
-    if(bytes.length>odtLimits.imageBytes||(this.#imageBytes+=bytes.length)>odtLimits.totalImageBytes||this.pictures.length>=odtLimits.images)fail("resource-limit");
+    if(bytes.length>odtLimits.imageBytes)fail("resource-limit");
+    // Identical bytes (one picture placed twice gets one asset generation per placement) share one package part.
+    const same=this.#picturesByContent.find(bytes);if(same){this.#images.set(key,same);return same;}
+    if((this.#imageBytes+=bytes.length)>odtLimits.totalImageBytes||this.pictures.length>=odtLimits.images)fail("resource-limit");
     const image=sniffImage(bytes);
     if(!image){this.#images.set(key,null);this.losses.add("image-format");return null;}
     const picture={name:`Pictures/image${this.pictures.length+1}.${image.extension}`,data:new Uint8Array(bytes),image};
-    this.pictures.push(picture);this.#images.set(key,picture);return picture;
+    this.pictures.push(this.#picturesByContent.add(picture));this.#images.set(key,picture);return picture;
   }
   #image(node:JsonElement,ctx:Ctx,depth:number,load?:()=>unknown):string {
     const asset=prop(node,"asset-id"),generation=prop(node,"asset-generation"),alt=prop(node,"alt-text")??"",decorative=prop(node,"decorative")===true;

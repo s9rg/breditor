@@ -8,6 +8,7 @@ import {Budget,ConversionFailure,fail,limits} from "./budget.js";
 import {isCanonicalLanguageTagV1} from "./language_tag.js";
 import {collectImageBindings,documentRoot,docxLimits,esc,type JsonElement,type JsonNode} from "./docx/convert.js";
 import {sniffImage} from "./docx/image.js";
+import {MediaContentIndex} from "./media_content.js";
 import {zipStore,type ZipEntry} from "./docx/zip.js";
 import {epubSplits,renderFlow,splitFlow,type EpubSplit} from "./epub/chapters.js";
 import {containerXml,epubContentType,navBody,packageRoot,packageXml,stylesheet,xhtmlDocument,type ManifestItem} from "./epub/parts.js";
@@ -172,15 +173,19 @@ function build(documentJson:string,meta:Validated,loaded:ReadonlyMap<string,Uint
       if(!sniffed){rejected.add(bindingKey(binding));continue;}
       admitted.set(bindingKey(binding),{data:bytes,extension:sniffed.extension==="jpeg"?"jpg":sniffed.extension,mediaType:sniffed.contentType});
     }
-    const images=new Map<string,{href:string;data:Uint8Array;mediaType:string}>();
+    // Identical bytes (one picture placed twice gets one asset generation per placement) share one
+    // package file and one manifest item.
+    const images=new Map<string,{href:string;data:Uint8Array;mediaType:string}>(),parts:{href:string;data:Uint8Array;mediaType:string}[]=[];
+    const byContent=new MediaContentIndex<{href:string;data:Uint8Array;mediaType:string}>();
     let formatUses=0;
     const chapters=splitFlow(root.children as Node[],meta.split,epubLimits.chapters);
     const flow=renderFlow(chapters,budget,meta.bookmarks??sourceBookmarks(documentJson),binding=>{
       const key=bindingKey(binding),known=images.get(key);if(known)return known.href;
       const image=admitted.get(key);
       if(!image){if(rejected.has(key))formatUses++;return undefined;}
-      const href=`images/image-${images.size+1}.${image.extension}`;
-      images.set(key,{href,data:image.data,mediaType:image.mediaType});return href;
+      const same=byContent.find(image.data);if(same){images.set(key,same);return same.href;}
+      const part=byContent.add({href:`images/image-${parts.length+1}.${image.extension}`,data:image.data,mediaType:image.mediaType});
+      parts.push(part);images.set(key,part);return part.href;
     },index=>`chapter-${index+1}.xhtml`);
     // A rejected format is reported as `image-format` instead of the exporter's generic `image-reference`.
     if(formatUses){extra.set("image-format",formatUses);extra.set("image-reference",-formatUses);}
@@ -195,7 +200,7 @@ function build(documentJson:string,meta:Validated,loaded:ReadonlyMap<string,Uint
       {id:"nav",href:"nav.xhtml",mediaType:"application/xhtml+xml",properties:"nav"},
       {id:"style",href:"style.css",mediaType:"text/css"},
       ...flow.chapters.map((chapter,i)=>({id:`chapter-${i+1}`,href:chapter.file,mediaType:"application/xhtml+xml"})),
-      ...[...images.values()].map((image,i)=>({id:`image-${i+1}`,href:image.href,mediaType:image.mediaType})),
+      ...parts.map((image,i)=>({id:`image-${i+1}`,href:image.href,mediaType:image.mediaType})),
     ];
     const opf=packageXml({title,language,identifier:esc(meta.identifier),author:meta.author===undefined?undefined:esc(meta.author),modified:meta.modified},items,flow.chapters.map((_c,i)=>`chapter-${i+1}`));
     const encoder=new TextEncoder(),text=(name:string,value:string):ZipEntry=>({name,data:encoder.encode(value)});
@@ -207,7 +212,7 @@ function build(documentJson:string,meta:Validated,loaded:ReadonlyMap<string,Uint
       text(`${packageRoot}/nav.xhtml`,documents.at(-1)!.text),
       text(`${packageRoot}/style.css`,stylesheet),
       ...documents.slice(0,-1).map(d=>text(`${packageRoot}/${d.name}`,d.text)),
-      ...[...images.values()].map(image=>({name:`${packageRoot}/${image.href}`,data:image.data})),
+      ...parts.map(image=>({name:`${packageRoot}/${image.href}`,data:image.data})),
     ];
     return Object.freeze({ok:true,value:zipStore(entries),losses:losses()});
   }catch(error){return failure(error,losses());}
@@ -223,14 +228,16 @@ export function exportEpub(documentJson:string,options:EpubExportOptions):EpubRe
   const bindings=epubImageBindings(documentJson);if(!bindings.ok)return bindings;
   const image=options.image;
   if(image!==undefined&&typeof image!=="function")return failure(new ConversionFailure("asset-policy"),frozen);
-  const loaded=new Map<string,Uint8Array|undefined>();let total=0;
+  const loaded=new Map<string,Uint8Array|undefined>(),seen=new MediaContentIndex<{data:Uint8Array}>();let total=0;
   if(image!==undefined)for(const binding of bindings.value){
     let value:unknown;try{value=Reflect.apply(image,options,[Object.freeze({...binding})]);}catch{return failure(new ConversionFailure("asset-policy"),frozen);}
     if(value!==undefined&&!(value instanceof Uint8Array))return failure(new ConversionFailure("asset-policy"),frozen);
     let copy:Uint8Array|undefined;
     try{copy=value===undefined?undefined:copyBytes(value);}catch(error){return failure(error instanceof ConversionFailure?error:new ConversionFailure("asset-policy"),frozen);}
+    // Bytes another binding already loaded count once (the package stores them as one file).
+    const same=copy&&seen.find(copy);if(same){loaded.set(bindingKey(binding),same.data);continue;}
     if(copy&&(total+=copy.length)>epubLimits.totalImageBytes)return failure(new ConversionFailure("resource-limit"),frozen);
-    loaded.set(bindingKey(binding),copy);
+    loaded.set(bindingKey(binding),copy&&seen.add({data:copy}).data);
   }
   return build(documentJson,meta,loaded);
 }
@@ -241,7 +248,7 @@ export async function exportEpubWithImages(documentJson:string,options:EpubAsync
   const loadImage=options.loadImage,loaded=new Map<string,Uint8Array|undefined>();
   if(loadImage!==undefined){
     if(typeof loadImage!=="function")return failure(new ConversionFailure("asset-policy"),frozen);
-    let total=0;
+    let total=0;const seen=new MediaContentIndex<{data:Uint8Array}>();
     for(const binding of bindings.value){
       let value:unknown;
       try{value=await Reflect.apply(loadImage,options,[Object.freeze({...binding})]);}catch{return failure(new ConversionFailure("asset-policy"),frozen);}
@@ -254,8 +261,11 @@ export async function exportEpubWithImages(documentJson:string,options:EpubAsync
           bytes=new Uint8Array(await value.arrayBuffer());
         }else return failure(new ConversionFailure("asset-policy"),frozen);
       }catch(error){return failure(error instanceof ConversionFailure?error:new ConversionFailure("asset-policy"),frozen);}
-      if(bytes&&(bytes.length>epubLimits.imageBytes||(total+=bytes.length)>epubLimits.totalImageBytes))return failure(new ConversionFailure("resource-limit"),frozen);
-      loaded.set(bindingKey(binding),bytes);
+      if(bytes&&bytes.length>epubLimits.imageBytes)return failure(new ConversionFailure("resource-limit"),frozen);
+      // Bytes another binding already loaded count once (the package stores them as one file).
+      const same=bytes&&seen.find(bytes);if(same){loaded.set(bindingKey(binding),same.data);continue;}
+      if(bytes&&(total+=bytes.length)>epubLimits.totalImageBytes)return failure(new ConversionFailure("resource-limit"),frozen);
+      loaded.set(bindingKey(binding),bytes&&seen.add({data:bytes}).data);
     }
   }
   return build(documentJson,meta,loaded);

@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {deflateSync} from "node:zlib";
-import {exportOdt,exportOdtWithImages,odtContentType,odtContractV1,odtImageBindings,type OdtResult} from "../src/odt.js";
+import {exportOdt,exportOdtWithImages,odtContentType,odtContractV1,odtImageBindings,odtLimits,type OdtResult} from "../src/odt.js";
 import {crc32} from "../src/docx/zip.js";
 import {all,kids,parseXml,unzip,type XmlElement} from "./docx_support.js";
 /** ODT (ODF 1.3) export of native-shaped documents (docs/DOCUMENT_CONVERSION.md#odt-export). */
@@ -258,6 +258,37 @@ describe("ODT export",()=>{
     let calls=0;const loaded=await exportOdtWithImages(sample(),{loadImage:async()=>{calls++;return PNG.buffer.slice(0) as ArrayBuffer;}});
     expect(calls).toBe(1);expect(Buffer.from(value(loaded)).equals(Buffer.from(value(exportOdt(sample(),{image:()=>PNG}))))).toBe(true);
     const a4=value(exportOdt(sample(),{pageSize:"a4"}));expect(new TextDecoder().decode(parts(a4)["styles.xml"]!.data)).toContain('fo:page-width="8.27in"');
+  });
+  it.each(["sync","async"] as const)("packages identical image bytes once across bindings (%s loader)",async mode=>{
+    ids=0;
+    // A pasted picture placed twice gets one asset generation per placement; another asset may hold the same bytes.
+    const pic=(asset:string,generation:string)=>el("image",{"image-id":`${asset}-${generation}`,"asset-id":asset,"asset-generation":generation,"decorative":false,"alt-text":`${asset} ${generation}`});
+    const jpeg=new Uint8Array([0xff,0xd8,0xff,0xe0,0x00,0x10,0x4a,0x46,0x49,0x46,0x00,0x01,0x01,0x00,0x00,0x01,0x00,0x01,0x00,0x00,0xff,0xc0,0x00,0x11,0x08,0x00,0x30,0x00,0x40,0x03,0x01,0x22,0x00,0x02,0x11,0x01,0x03,0x11,0x01,0xff,0xd9]);
+    const other=PNG.slice();other[other.length-5]=other[other.length-5]!^1;// same length, different bytes
+    const bytes:Record<string,Uint8Array>={gif:PNG,copy:PNG,photo:jpeg,other};
+    const source=doc(p(t("x")),pic("gif","docx:g:0"),pic("photo","g"),pic("gif","docx:g:1"),pic("copy","g"),pic("other","g"),pic("photo","g2"));
+    const calls:string[]=[];
+    const load=({asset,generation}:{asset:string;generation:string})=>{calls.push(`${asset}/${generation}`);return bytes[asset]!.slice();};
+    const result=mode==="sync"?exportOdt(source,{image:load}):await exportOdtWithImages(source,{loadImage:load});
+    expect(result.losses).toEqual([]);
+    expect(calls).toEqual(["gif/docx:g:0","photo/g","gif/docx:g:1","copy/g","other/g","photo/g2"]);
+    const archive=value(result),files=parts(archive);
+    expect(Object.keys(files).filter(name=>name.startsWith("Pictures/"))).toEqual(["Pictures/image1.png","Pictures/image2.jpeg","Pictures/image3.png"]);
+    expect(files["Pictures/image1.png"]!.data).toEqual(PNG);expect(files["Pictures/image2.jpeg"]!.data).toEqual(jpeg);expect(files["Pictures/image3.png"]!.data).toEqual(other);
+    // One manifest entry per package file.
+    const entries=all(xml(archive,"META-INF/manifest.xml"),"manifest:file-entry").map(e=>e.attributes["manifest:full-path"]!).filter(path=>path.startsWith("Pictures/"));
+    expect(entries).toEqual(["Pictures/image1.png","Pictures/image2.jpeg","Pictures/image3.png"]);
+    const frames=all(all(xml(archive,"content.xml"),"office:text")[0]!,"draw:frame");
+    expect(frames.map(frame=>all(frame,"draw:image")[0]!.attributes["xlink:href"])).toEqual(["Pictures/image1.png","Pictures/image2.jpeg","Pictures/image1.png","Pictures/image1.png","Pictures/image3.png","Pictures/image2.jpeg"]);
+    expect(new Set(frames.map(frame=>frame.attributes["draw:name"])).size).toBe(6);
+  });
+  it.each(["sync","async"] as const)("counts a deduplicated image once toward the package image bounds (%s loader)",async mode=>{
+    ids=0;
+    const big=new Uint8Array(odtLimits.imageBytes);big.set(PNG);
+    const count=Math.floor(odtLimits.totalImageBytes/odtLimits.imageBytes)+2;
+    const source=doc(...Array.from({length:count},(_,i)=>el("image",{"image-id":`i${i}`,"asset-id":"big","asset-generation":`g${i}`,"decorative":false,"alt-text":"x"})));
+    const result=mode==="sync"?exportOdt(source,{image:()=>big}):await exportOdtWithImages(source,{loadImage:()=>big});
+    expect(Object.keys(parts(value(result))).filter(name=>name.startsWith("Pictures/"))).toEqual(["Pictures/image1.png"]);
   });
   it("passes xmllint well-formedness on every XML part",()=>{
     let lint:string;try{lint=execFileSync("xmllint",["--version"],{encoding:"utf8",stdio:["ignore","pipe","pipe"]});}catch{return;}void lint;

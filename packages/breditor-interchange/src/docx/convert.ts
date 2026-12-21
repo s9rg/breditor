@@ -27,6 +27,7 @@ import {docxCellPresentation,docxLayoutTableStyle,docxTableCaptionStyles,docxTab
 import type {ContentsCollector} from "./contents.js";
 import {captionSequenceMarker,captionSequences,countedSequences,hasHeadingReference,headingLabel,headingReferenceUnits,isHeadingReference,piecesForHeadingLink,referenceOf as crossReferenceOf,storedTarget,validHeadingId,withoutHeadingLinks,type CaptionLabel,type CaptionSequences,type HeadingReference} from "../heading_cross_references.js";
 import type {Element as WireElement,Node as WireNode,Text as WireText} from "../wire.js";
+import {MediaContentIndex} from "../media_content.js";
 
 /** Reused interchange codes plus DOCX-specific ones (`image-format`, `mention-entity`, and
  * `contents-entry` when an opt-in contents list's cached entry differs from what Word regenerates). */
@@ -143,14 +144,6 @@ export const esc=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replac
 export const escAttr=(s:string)=>esc(s).replace(/"/g,"&quot;").replace(/'/g,"&apos;").replace(/\t/g,"&#9;").replace(/\n/g,"&#10;").replace(/\r/g,"&#13;");
 
 interface Media {readonly relId:string;readonly name:string;readonly image:SniffedImage}
-/** Synchronous bucket key for media bytes (length and FNV-1a); equal keys are confirmed byte by byte. */
-function contentDigest(bytes:Uint8Array):string {
-  let hash=0x811c9dc5;for(let i=0;i<bytes.length;i++)hash=Math.imul(hash^bytes[i]!,0x01000193);
-  return `${bytes.length}:${(hash>>>0).toString(16)}`;
-}
-function equalBytes(a:Uint8Array,b:Uint8Array):boolean {
-  if(a.length!==b.length)return false;for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;return true;
-}
 interface Ctx {
   readonly quote:number;
   readonly listQuoteLevel?:number|undefined;
@@ -201,8 +194,8 @@ export class DocxWriter {
   /** Rich V6 notes of the root being written, and the Word note each written note became. */
   #richNotes:RichNotes|undefined;#wordNotes=new Map<string,number>();#mediaRels=new Map<string,string>();#root:readonly JsonNode[]=[];
   #links=new Map<string,string>();#images=new Map<string,Media|null>();#imageBytes=0;
-  /** Packaged media parts by {@link contentDigest} of their bytes (collisions are resolved by comparing bytes). */
-  #mediaByContent=new Map<string,{name:string;data:Uint8Array;image:SniffedImage}[]>();
+  /** Packaged media parts by their bytes. */
+  #mediaByContent=new MediaContentIndex<{name:string;data:Uint8Array;image:SniffedImage}>();
   #visited=0;#drawings=0;#chars=0;
   #listQuoteLevels=new Set<number>();
   get listQuoteLevels():ReadonlySet<number>{return this.#listQuoteLevels;}
@@ -709,14 +702,13 @@ export class DocxWriter {
     if(bytes.length>docxLimits.imageBytes)fail("resource-limit");
     // Every pasted placement carries its own asset generation, so one picture placed twice arrives as
     // two bindings with identical bytes: they share one media part (content-addressed by the bytes).
-    const digest=contentDigest(bytes),same=this.#mediaByContent.get(digest)?.find(m=>equalBytes(m.data,bytes));
+    const same=this.#mediaByContent.find(bytes);
     if(same){const media={relId:this.#mediaRel(same.name),name:same.name,image:same.image};this.#images.set(key,media);return media;}
     if((this.#imageBytes+=bytes.length)>docxLimits.totalImageBytes||this.media.length>=docxLimits.images)fail("resource-limit");
     const image=sniffImage(bytes);
     if(!image){this.#images.set(key,null);this.losses.add("image-format");return null;}
     const name=`image${this.media.length+1}.${image.extension}`,part={name,data:new Uint8Array(bytes),image};
-    this.media.push(part);
-    const bucket=this.#mediaByContent.get(digest);if(bucket)bucket.push(part);else this.#mediaByContent.set(digest,[part]);
+    this.media.push(this.#mediaByContent.add(part));
     const media={relId:this.#mediaRel(name),name,image};this.#images.set(key,media);return media;
   }
   #table(node:JsonElement,ctx:Ctx,depth:number):string {
