@@ -1491,10 +1491,21 @@ log-generation room):
 - A mirror killed with `SIGKILL` or stopped with `SIGSTOP` refuses the comparison before the relay compares anything. The room version is unchanged, the failure or timeout counter grows, and each failure is charged to the requesting principal. The next comparison starts a fresh mirror.
 - An original one byte over 128 MiB is refused before any worker starts. One at the budget goes to the worker as usual.
 
-A successful publication through an isolated mirror is not covered by a native
-test: it needs a participant archive written by the TypeScript SDK, which only
-`scripts/check-writable-relay-segment.mjs --participant-relay-discussion`
-produces, and that script still runs the relay without edit isolation.
+A successful publication through an isolated mirror needs a participant archive
+written by the TypeScript SDK, so it has no native test. `node
+scripts/check-writable-relay-segment.mjs <relay_segment_functional>
+--participant-isolated-relay-discussion` covers it: it runs the
+`--participant-relay-discussion` workflow from source twice, first in-process
+and then with the resumed router opted into isolated edits, with the fixture
+executable as its own `room-mirror-v1` worker. The isolated run requires at
+least 13 mirror rehearsals for the eight refused publications and the accepted
+one, with no failed or timed-out mirror. The two reports must be equal except
+for the isolation flag and the mirror counter, including every refusal, the
+catalog entry's thread, author and log sequence, the cold-restart read-back and
+the carried backups. The fixture's mirror runs the relay's mirror code without
+the relay executable's process limits and system-call filter, so this checks
+answers, not confinement. Candidate qualification runs it as
+`portable-relay-isolated-discussion`.
 [Built-in worker tests](../experiments/relay/src/worker_limits.rs)
 
 Identity adapters (`experiments/relay/tests/identity_adapters.rs`): the same

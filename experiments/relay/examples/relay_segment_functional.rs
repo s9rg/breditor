@@ -186,6 +186,14 @@ fn source_router(
 )]
 async fn main() -> Result {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
+    if args == ["room-mirror-v1"] {
+        // This fixture is its own room mirror when `fixture-isolated-edits` opts a resumed router
+        // into edit isolation. It runs the relay's mirror code without the relay executable's
+        // process limits and system-call filter.
+        let storage = File::open(if cfg!(unix) { "/dev/null" } else { "NUL" })?;
+        server::run_room_mirror_worker(storage)?;
+        return Ok(());
+    }
     let [parent, mode, address] = args.as_slice() else {
         return Err("expected fixture directory, mode and loopback address".into());
     };

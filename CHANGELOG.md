@@ -6,6 +6,16 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- `scripts/check-writable-relay-segment.mjs
+  --participant-isolated-relay-discussion` adds the missing evidence for a
+  successful recovered-discussion publication through an isolated room mirror.
+  It runs the relay-discussion workflow from source without and then with
+  edit isolation on the resumed recovered segment router, and requires equal
+  answers, refusals, catalog entries and cold-restart read-backs, plus at
+  least 13 mirror rehearsals with no mirror failure. Candidate qualification
+  runs it as `portable-relay-isolated-discussion`. The existing
+  `--participant-relay-discussion` run is unchanged.
+
 - PR CI now runs the toolbar action-state boundary repair browser spec
   (`tests/browser/action-state-boundary-repair.spec.ts`) in Chromium,
   Firefox and WebKit on every pull request. The reviewed
@@ -88,9 +98,9 @@ its durable formats and Wasm transport.
   opted-in hosts, because without isolation the relay compares any retained
   original. Answers and durable records are otherwise unchanged. `ServerBackupHandle::edit_worker_stats` reports the
   mirror's counters. These single-room routers have no tenants, so failures
-  are counted, not charged. A successful publication through the mirror is not
-  covered by a native test yet, because its participant archive comes from the
-  TypeScript SDK. Defaults are unchanged.
+  are counted, not charged. A successful publication through the mirror has
+  no native test, because its participant archive comes from the TypeScript
+  SDK; the qualification script covers it. Defaults are unchanged.
 
 - `@breditor/browser` now repairs a rejected toolbar action-state read caused
   by the same WebKit (JavaScriptCore) misread. When a boundary validator

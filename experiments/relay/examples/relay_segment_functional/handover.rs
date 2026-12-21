@@ -509,7 +509,11 @@ pub(super) fn resumed_router(
     let approval: RelaySegmentHandoverApproval =
         serde_json::from_str(&read(&parent.join(approval_file), 32 * 1024)?)?;
     let authority = restart_floor::open(parent, approval_file, &approval)?;
-    let target = backup.reopen(&parent.join(restore), POLICY)?;
+    let mut target = backup.reopen(&parent.join(restore), POLICY)?;
+    if parent.join("fixture-isolated-edits").is_file() {
+        target = target
+            .with_isolated_edits(std::env::current_exe()?, std::time::Duration::from_secs(10))?;
+    }
     let selected = authority.current_selection()?;
     let (router, handle, epoch) = target.resume_handover(
         authentication,
