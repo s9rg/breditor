@@ -59,9 +59,9 @@ fn mirrors_started(directory: &Path) -> TestResult<usize> {
 fn signal_mirror(directory: &Path, signal: &str) -> TestResult {
     let pids = fs::read_to_string(directory.join("mirror.pids"))?;
     let pid = pids.lines().last().ok_or("mirror pid")?.trim().to_owned();
-    let status =
-        crate::fork_barrier::status(std::process::Command::new("kill").args([signal, &pid]))?;
-    assert!(status.success(), "kill {signal} {pid}");
+    let killed =
+        crate::fork_barrier::output(std::process::Command::new("kill").args([signal, &pid]))?;
+    assert!(killed.status.success(), "kill {signal} {pid}");
     Ok(())
 }
 
