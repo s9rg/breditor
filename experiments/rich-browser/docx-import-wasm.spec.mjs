@@ -246,8 +246,17 @@ test("a DOCX picture that is an animated GIF is admitted with its original bytes
  const exported=Buffer.from(result.exported);
  expect(exported.includes(animated.bytes)).toBe(true);
  expect(exported.includes(Buffer.from(".gif"))).toBe(true);
- // Import gives each placement its own asset generation, and the writer packages one part per binding.
- expect(result.reoffered.map(image=>image.contentType)).toEqual(["image/gif","image/gif"]);
+ // The paste gives each placement its own asset generation; the writer packages the identical bytes as one
+ // media part that both drawings reference, and re-import offers it to the host once.
+ const files=fixtures.unzip(new Uint8Array(result.exported)),media=files.filter(file=>file.name.startsWith("word/media/"));
+ expect(media.map(file=>file.name)).toEqual(["word/media/image1.gif"]);expectAnimated(media[0].data);
+ const text=name=>new TextDecoder().decode(files.find(file=>file.name===name).data);
+ const imageRels=[...text("word/_rels/document.xml.rels").matchAll(/<Relationship [^>]*>/g)].map(([tag])=>tag).filter(tag=>tag.includes("/relationships/image\""));
+ expect(imageRels).toHaveLength(1);expect(imageRels[0]).toContain('Target="media/image1.gif"');
+ const relId=/Id="([^"]+)"/.exec(imageRels[0])[1];
+ expect([...text("word/document.xml").matchAll(/r:embed="([^"]+)"/g)].map(match=>match[1])).toEqual([relId,relId]);
+ expect(text("[Content_Types].xml")).toContain('<Default Extension="gif" ContentType="image/gif"/>');
+ expect(result.reoffered.map(image=>image.contentType)).toEqual(["image/gif"]);
  for(const image of result.reoffered)expectAnimated(image.bytes);
  expect(result.replaced).toEqual(result.placed);
 });
