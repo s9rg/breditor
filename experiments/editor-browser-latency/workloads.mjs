@@ -93,6 +93,67 @@ export function tablePropertyBoundary(seed){
   oneOverValues:documentPropertyCount(content.root)};
 }
 
+// Opt-in workloads at the remaining supported document and table limits in docs/SUPPORTED_LIMITS.md.
+// They are not part of the candidate input profile (installedInputWorkloads).
+export const textLeafBoundaryDimensions=Object.freeze({textLeafBytes:1024*1024});
+export const nodeBoundaryDimensions=Object.freeze({nodes:100_000,maxChildrenPerElement:10_000});
+export const tableShapeBoundaries=Object.freeze([
+ Object.freeze({rows:256,columns:9}),Object.freeze({rows:18,columns:128}),
+]);
+
+/** Count elements and text nodes, including the root, as DocumentLimits does. */
+export function documentNodeSummary(node){
+ if(node.kind==="text")return {nodes:1,maxChildrenPerElement:0};
+ let nodes=1,maxChildrenPerElement=node.children.length;
+ for(const child of node.children){
+  const summary=documentNodeSummary(child);
+  nodes+=summary.nodes;
+  maxChildrenPerElement=Math.max(maxChildrenPerElement,summary.maxChildrenPerElement);
+ }
+ return {nodes,maxChildrenPerElement};
+}
+
+function textLeafBoundary(content,{textLeafBytes}){
+ const passage="One long paragraph holds the whole chapter while the author keeps revising its opening sentence. ";
+ const text=passage.repeat(Math.ceil(textLeafBytes/passage.length)).slice(0,textLeafBytes);
+ const target=paragraph("text-leaf-boundary",text);
+ content.root.children.push(target);
+ return {block:"text-leaf-boundary",text,path:[content.root.children.length-1],
+  dimensions:{...summarizeDocumentText(content.root),textLeafBytes:Buffer.byteLength(text)}};
+}
+
+// Alternating plain and strong runs keep adjacent text nodes distinct, so every run is one node.
+function runs(count,first=0){
+ return Array.from({length:count},(_,index)=>({kind:"text",text:`run ${first+index} `,
+  formats:(first+index)%2?[{type:"breditor/strong",properties:{}}]:[]}));
+}
+
+function nodeBoundary(content,{nodes,maxChildrenPerElement}){
+ const full=[];
+ let remaining=nodes-documentNodeSummary(content.root).nodes;
+ while(remaining>maxChildrenPerElement+1){
+  full.push(maxChildrenPerElement);remaining-=maxChildrenPerElement+1;
+ }
+ const counts=[...full,remaining-1];
+ const start=content.root.children.length;
+ content.root.children.push(...counts.map((count,index)=>node("paragraph",`node-boundary-${index}`,runs(count))));
+ const middle=Math.floor(full.length/2),target=content.root.children[start+middle];
+ return {block:target.properties["breditor/block-id"],text:target.children.map(child=>child.text).join(""),
+  path:[start+middle],dimensions:{...documentNodeSummary(content.root),paragraphs:counts.length,
+   propertyValues:documentPropertyCount(content.root)}};
+}
+
+/** One-past variants: one more node anywhere, or one more child with the node count unchanged. */
+export function nodeBoundaryOverflows(atLimit){
+ const nodes=JSON.parse(atLimit),children=JSON.parse(atLimit);
+ const last=nodes.root.children.at(-1);
+ last.children.push(...runs(1,last.children.length));
+ const shorter=children.root.children.at(-1),full=children.root.children.find(block=>block.children.length===nodeBoundaryDimensions.maxChildrenPerElement);
+ shorter.children.pop();
+ full.children.push(...runs(1,full.children.length));
+ return {nodes:JSON.stringify(nodes),children:JSON.stringify(children)};
+}
+
 export const workloads={
  paragraphs:{format:"breditor/installed-input-latency",sizes:[16,128],samples:20,
   engines:["chrome"],prepare:paragraphs},
@@ -118,5 +179,21 @@ export const workloads={
  "document-envelope":{
   format:"breditor/installed-document-envelope-input-latency",sizes:[documentEnvelopeDimensions],samples:3,
   engines:candidateInputEngines,prepare:documentEnvelope,
+ },
+ "text-leaf-boundary":{
+  format:"breditor/installed-text-leaf-boundary-input-latency",sizes:[textLeafBoundaryDimensions],samples:3,
+  engines:candidateInputEngines,lengthPreserving:true,timeoutMs:600_000,prepare:textLeafBoundary,
+ },
+ "node-boundary":{
+  format:"breditor/installed-node-boundary-input-latency",sizes:[nodeBoundaryDimensions],samples:3,
+  engines:candidateInputEngines,timeoutMs:600_000,prepare:nodeBoundary,
+ },
+ "table-shape-boundary":{
+  format:"breditor/installed-table-shape-boundary-input-latency",sizes:tableShapeBoundaries,samples:12,
+  engines:candidateInputEngines,
+  prepare(content,{rows,columns}){
+   const target=table(content,rows,columns);
+   return {...target,dimensions:{...target.dimensions,propertyValues:documentPropertyCount(content.root)}};
+  },
  },
 };

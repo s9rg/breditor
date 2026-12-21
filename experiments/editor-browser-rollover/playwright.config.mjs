@@ -17,7 +17,11 @@ const firefoxRecoveryTimeout=1_200_000;
 const firefox={...installed.projects.find(project=>project.name==="firefox"),
  timeout:firefoxRecoveryTimeout+30_000,metadata:{recoveryTimeoutMs:firefoxRecoveryTimeout}};
 const webkit=installed.projects.find(project=>project.name==="webkit");
-const projects=memorySoak||limits?[chrome]:allEngines?[chrome,firefox,webkit]:[chrome];
+// The limits drill defaults to desktop Chrome; BREDITOR_EDITOR_ROLLOVER_LIMITS_ENGINE selects a pinned Playwright engine.
+const limitsEngine=process.env.BREDITOR_EDITOR_ROLLOVER_LIMITS_ENGINE;
+const limitsProject=limitsEngine===undefined?chrome:installed.projects.find(project=>project.name===limitsEngine);
+if(!limitsProject)throw new Error(`Unknown BREDITOR_EDITOR_ROLLOVER_LIMITS_ENGINE: ${limitsEngine}`);
+const projects=memorySoak?[chrome]:limits?[limitsProject]:allEngines?[chrome,firefox,webkit]:[chrome];
 if(memorySoak)projects[0]=memoryBrowser;
 const report=memorySoak?"editor-browser-generation-memory-report.json":limits?"editor-browser-history-limits-report.json":"editor-browser-rollover-report.json";
 const timeoutFor=memorySoak?memoryTimeout:limits?limitsTimeout:timeout;

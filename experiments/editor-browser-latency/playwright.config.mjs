@@ -12,6 +12,9 @@ const outputNames={
  "table-boundary":"installed-table-boundary-input-latency",
  "document-envelope":"installed-document-envelope-input-latency",
  "writing-panel":"installed-writing-panel-input-latency",
+ "text-leaf-boundary":"installed-text-leaf-boundary-input-latency",
+ "node-boundary":"installed-node-boundary-input-latency",
+ "table-shape-boundary":"installed-table-shape-boundary-input-latency",
 };
 const desktop={
  chrome:{...devices["Desktop Chrome"],channel:"chrome"},
@@ -19,7 +22,7 @@ const desktop={
  firefox:devices["Desktop Firefox"],
  webkit:devices["Desktop Safari"],
 };
-export default defineConfig({testDir:".",workers:1,retries:0,timeout:180_000,
+export default defineConfig({testDir:".",workers:1,retries:0,timeout:workloads[workload].timeoutMs??180_000,
  metadata:{workload,candidate},
  outputDir:`../../target/${outputNames[workload]}-playwright`,
  use:{baseURL:origin,trace:"retain-on-failure"},
