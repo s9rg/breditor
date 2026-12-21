@@ -116,6 +116,7 @@ test("every in-tree crate of the relay graph is classified as first-party or ven
  const local=localCargoPathDependencies(join(repository,relayManifestPath));
  local.set(realpathSync(join(repository,"experiments/relay")),"breditor-collab-relay");
  assert.ok([...local.values()].includes("breditor-relay-worker-allocator"),"Expected the relay's in-tree allocator crate");
+ assert.ok([...local.values()].includes("breditor-relay-worker-sandbox"),"Expected the relay's in-tree sandbox crate");
  for(const [directory,name] of local){
   const classified=firstParty[name]??vendoredCollaborationPaths[name];
   assert.ok(classified,`${name} (${directory}) needs a first-party or vendored classification for scripts/build-relay-notices.mjs`);

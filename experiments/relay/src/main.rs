@@ -692,6 +692,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         _ => {}
     }
+    #[cfg(unix)]
+    worker_limits::check_sandbox_setting()?;
+    #[cfg(not(unix))]
+    if std::env::var_os(server::WORKER_SANDBOX_ENV).is_some() {
+        return Err(
+            format!("{} is supported on Linux and macOS only", server::WORKER_SANDBOX_ENV).into()
+        );
+    }
     run_reference_cli(&args)
 }
 

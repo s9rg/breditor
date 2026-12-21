@@ -177,6 +177,7 @@ dependencies = [
  "breditor-collab-feasibility",
  "breditor-core",
  "breditor-relay-worker-allocator",
+ "breditor-relay-worker-sandbox",
  "flate2",
  "futures-util",
  "getrandom 0.4.3",
@@ -212,6 +213,10 @@ dependencies = [
 
 [[package]]
 name = "breditor-relay-worker-allocator"
+version = "0.1.0"
+
+[[package]]
+name = "breditor-relay-worker-sandbox"
 version = "0.1.0"
 
 [[package]]

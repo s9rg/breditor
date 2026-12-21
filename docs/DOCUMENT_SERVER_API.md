@@ -1134,8 +1134,43 @@ the workers are single-threaded. On Linux it is a second bound under
 `RLIMIT_AS`.
 
 On macOS the built-in workers use the same supervisor, CPU, descriptor,
-core, file-size and heap limits. Filesystem and network containment are
-host responsibilities. For a custom worker on any platform
+core, file-size and heap limits. Without the opt-in below, filesystem and
+network containment on macOS are host responsibilities.
+
+### Worker sandbox opt-in
+
+Start the relay (`serve` or `serve-documents`, or a host process that embeds
+the library) with the environment variable `BREDITOR_RELAY_WORKER_SANDBOX=1`
+to put every built-in decode and mirror worker in the operating system's
+process sandbox. It is **off by default**; turning it on by default is an
+owner decision that has not been made. The relay clears each worker's
+environment except for this one variable, which it passes through unchanged.
+
+| Platform | With `BREDITOR_RELAY_WORKER_SANDBOX=1` |
+|---|---|
+| macOS | Before reading stdin the worker calls `sandbox_init` with a deny-all Seatbelt profile (`(version 1)(deny default)`, in the in-tree `worker-sandbox/` crate). The sandbox denies opening, creating, listing or inspecting files, sockets and all other network use, `fork` and `exec`, Mach and XPC service lookups, IPC and signals to other processes. It cannot be lifted and is inherited by any child. |
+| Linux | No change: the seccomp filter above is always installed on little-endian x86-64 and AArch64 and already denies every file open, socket and process creation, which is stricter than a Landlock filesystem rule set. The kernel accepts an unprivileged seccomp filter only after `PR_SET_NO_NEW_PRIVS`, which `seccompiler` sets first, so the worker also cannot gain privileges through `exec`. |
+| Other Unix, Windows | Unsupported. The CLI refuses to start with the variable set. |
+
+Any value other than `1` is refused: the CLI exits at startup, and a worker
+started with it exits before reading its request, so that request is refused
+as a failed worker. A worker that cannot enter the sandbox fails the same way.
+
+Limits: Seatbelt mediates opening and naming resources, not I/O on descriptors
+a process already holds. A sandboxed macOS worker can therefore still read and
+write its stdin, stdout and stderr pipes and the read-only `/dev/null` handle
+the mirror opens before confinement, and could read any other descriptor it
+inherited. The relay spawns workers with only those three pipes, and Rust opens
+its own descriptors close-on-exec. Unlike the Linux filter, the profile does
+not restrict which system calls run, so a kernel vulnerability reachable from a
+sandboxed process is not covered. `sandbox_init` is deprecated by Apple but
+still shipped and used by system services; if a future macOS release removes
+it, the worker fails closed. The sandbox confines only the worker: the relay
+parent, which runs the relay's own decode after a mirror's rehearsal, is not
+sandboxed. Host-level confinement (a separate user, container or VM) remains
+the operator's responsibility.
+
+For a custom worker on any platform
 the relay supervises the exchange, and the embedder supplies the executable's
 resource limits and confinement. The relay parent and other host processes
 remain outside the worker filter. Production host confinement and public
@@ -1391,7 +1426,15 @@ retry on the same server succeeds once its trusted worker is available.
 `serve-documents` with `isolation.decode`, so the binary re-executes itself as
 the worker for an admitted and a refused creation. The separate built-in
 worker limit test checks the heap cap on every Unix, and the Linux
-address-space cap and process confinement.
+address-space cap and process confinement. With
+`BREDITOR_RELAY_WORKER_SANDBOX=1` a worker-limit test checks on macOS and Linux
+that the confined worker cannot open, create or list files, connect to or bind
+sockets, or start a process, and that any other value is refused. A
+`tests/serve_cli.rs` test runs the real `raster-worker-v1` under the opt-in,
+and a supervisor unit test checks that the variable is the only one a worker
+inherits. The relay's worker, isolation, upload and abuse suites also pass on
+macOS with the opt-in set; CI runs only on Linux, where the seccomp filter is
+always on.
 
 Isolated edits (same file, `isolated_edits_*`, `a_failed_or_hanging_mirror_*`,
 `an_unavailable_mirror_*`, `edit_isolation_requires_*`):

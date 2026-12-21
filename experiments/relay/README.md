@@ -228,6 +228,17 @@ publication follows a separate permission check. Public deployment still
 requires host-wide quotas, filesystem and network containment, and isolation for
 the other native import paths.
 
+Start the relay with `BREDITOR_RELAY_WORKER_SANDBOX=1` to opt every built-in
+decode and mirror worker into the operating system's process sandbox; it is
+off by default. On macOS each worker then enters a deny-all Seatbelt profile
+(`worker-sandbox/`, the crate's other unsafe code) before it reads untrusted
+bytes, so it cannot open files, use the network or start processes. On Linux
+the always-on seccomp filter already denies those, so the variable changes
+nothing there. Other platforms and any other value are refused at startup.
+Seatbelt does not restrict I/O on descriptors the worker already holds or
+which system calls it makes. See
+[Worker sandbox opt-in](../../docs/DOCUMENT_SERVER_API.md#worker-sandbox-opt-in).
+
 `serve-documents` with `"isolation": {"decode": true, "edits": true}` also
 gives each room one persistent confined `room-mirror-v1` worker; `serve
 --isolated-edits` does the same for its one room. The worker replays every
