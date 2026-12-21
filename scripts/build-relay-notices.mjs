@@ -19,6 +19,7 @@ export function relayFirstPartyPaths(root=repository){
  return {
   [packageName]:resolve(root,"experiments/relay"),
   "breditor-relay-worker-allocator":resolve(root,"experiments/relay/worker-allocator"),
+  "breditor-relay-worker-sandbox":resolve(root,"experiments/relay/worker-sandbox"),
   "breditor-collab-feasibility":resolve(root,"experiments/collaboration"),
   "breditor-core":resolve(root,"crates/breditor-core"),
  };

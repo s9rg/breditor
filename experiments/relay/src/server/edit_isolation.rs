@@ -275,6 +275,7 @@ impl Mirror {
             Command::new(executable)
                 .arg("room-mirror-v1")
                 .env_clear()
+                .envs(super::supervised_worker::forwarded_environment())
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null()),

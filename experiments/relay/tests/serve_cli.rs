@@ -568,3 +568,41 @@ fn serve_documents_isolated_decode_reexecutes_the_relay_as_its_worker() -> Resul
     assert!(rooms.join("notes.log").exists() && !rooms.join("other.log").exists());
     Ok(())
 }
+
+/// The real `raster-worker-v1` worker admits an upload under the operator's sandbox opt-in
+/// (Seatbelt on macOS, the mandatory seccomp filter on Linux), a worker given any other value
+/// refuses to run, and the CLI refuses such a value at startup.
+#[test]
+fn sandboxed_raster_worker_admits_uploads_and_bad_opt_ins_are_refused() -> Result {
+    use breditor_collab_relay::{assets::asset_id, server::WORKER_SANDBOX_ENV};
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(2, 3).write_to(&mut png, image::ImageFormat::Png)?;
+    let png = png.into_inner();
+    let asset = asset_id(&png);
+    let worker = |value: &str| -> Result<Output> {
+        let mut child = relay()
+            .args(["raster-worker-v1", &asset, "image/png"])
+            .env_clear()
+            .env(WORKER_SANDBOX_ENV, value)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        // A refusing worker exits before reading, so its closed pipe may refuse the write.
+        let _ = child.stdin.take().ok_or("stdin")?.write_all(&png);
+        Ok(child.wait_with_output()?)
+    };
+    let admitted = worker("1")?;
+    assert!(admitted.status.success(), "{}", String::from_utf8_lossy(&admitted.stderr));
+    let reply: Value = serde_json::from_slice(&admitted.stdout)?;
+    assert_eq!(reply["status"], "admitted", "{reply}");
+    for value in ["0", "on", ""] {
+        let refused = worker(value)?;
+        assert!(!refused.status.success() && refused.stdout.is_empty(), "{value:?}");
+        let startup = relay().arg("token").env(WORKER_SANDBOX_ENV, value).output()?;
+        assert!(!startup.status.success() && startup.stdout.is_empty(), "{value:?}");
+        assert!(String::from_utf8_lossy(&startup.stderr).contains(WORKER_SANDBOX_ENV));
+    }
+    assert!(relay().arg("token").env(WORKER_SANDBOX_ENV, "1").output()?.status.success());
+    Ok(())
+}

@@ -172,6 +172,7 @@ pub use serving_sessions::ServingSessions;
 mod supervised_worker;
 #[doc(hidden)]
 pub use raster_worker::{RasterWorkerMonitor, RasterWorkerStats, run_worker as run_raster_worker};
+pub use supervised_worker::WORKER_SANDBOX_ENV;
 
 struct DocumentTrafficBudget {
     sockets: Arc<Semaphore>,

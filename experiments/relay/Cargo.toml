@@ -44,6 +44,9 @@ rlimit = { version = "=0.11.0", optional = true }
 # In-tree, dependency-free global allocator: the decode workers' heap cap (the macOS stand-in for
 # Linux RLIMIT_AS). Kept in its own crate because this crate forbids unsafe code.
 breditor-relay-worker-allocator = { path = "worker-allocator", optional = true }
+# In-tree, dependency-free `sandbox_init` binding: the opt-in macOS Seatbelt worker sandbox
+# (`BREDITOR_RELAY_WORKER_SANDBOX=1`). Its own crate for the same reason as the allocator.
+breditor-relay-worker-sandbox = { path = "worker-sandbox", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = { version = "=0.2.190", optional = true }
@@ -57,7 +60,7 @@ tokio-tungstenite = "=0.29.0"
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink"] }
 
 [features]
-server = ["dep:axum", "dep:tokio", "dep:base64", "dep:rlimit", "dep:breditor-relay-worker-allocator", "dep:libc", "dep:seccompiler", "dep:ring", "dep:rustls", "dep:tokio-rustls", "dep:httparse"]
+server = ["dep:axum", "dep:tokio", "dep:base64", "dep:rlimit", "dep:breditor-relay-worker-allocator", "dep:breditor-relay-worker-sandbox", "dep:libc", "dep:seccompiler", "dep:ring", "dep:rustls", "dep:tokio-rustls", "dep:httparse"]
 
 [[bin]]
 name = "breditor-collab-relay"

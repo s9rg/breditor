@@ -13,6 +13,22 @@ its durable formats and Wasm transport.
   `dist/wasm_repair_readers.{js,d.ts}`. The package already shipped these
   files, and the nightly package smoke check failed because the list did
   not include them.
+- Relay worker sandbox opt-in. Starting the reference relay with
+  `BREDITOR_RELAY_WORKER_SANDBOX=1` puts every built-in decode and edit-mirror
+  worker (`raster-worker-v1`, `document-worker-v1`, `room-mirror-v1`) in the
+  operating system's process sandbox before it reads untrusted bytes. It is
+  off by default; making it the default needs owner approval. On macOS the
+  worker enters a deny-all Seatbelt profile through `sandbox_init` (new
+  in-tree, dependency-free crate `experiments/relay/worker-sandbox`), so it
+  cannot open, create or list files, use sockets or start processes. On Linux
+  the existing seccomp filter is always on and already denies these, so the
+  variable changes nothing there. The relay passes this one variable through
+  to workers whose environment is otherwise cleared. Any other value, or the
+  variable on a platform other than Linux and macOS, makes the CLI refuse to
+  start and a worker refuse its request. Seatbelt does not limit I/O on
+  descriptors the worker already holds or which system calls it makes, and the
+  relay parent is not sandboxed. See
+  [Worker sandbox opt-in](docs/DOCUMENT_SERVER_API.md#worker-sandbox-opt-in).
 - `@breditor/interchange/docx` now packages identical image bytes as one
   media part. A picture placed twice (for example an imported DOCX image
   pasted into the editor, where each placement gets its own asset

@@ -5,13 +5,26 @@
 //! from its stdout and waits for it to exit, all under one deadline. A worker that misses the
 //! deadline, fails the exchange or exits unsuccessfully is killed and reaped before the caller
 //! sees the outcome. The child lowers its own resource limits (`worker_limits` in the binary)
-//! before reading the request.
+//! before reading the request. The only variable a worker inherits is the operator's
+//! [`WORKER_SANDBOX_ENV`] opt-in, when the relay itself was started with it.
 use crate::Error;
-use std::{io, path::Path, process::Stdio, time::Duration};
+use std::{ffi::OsString, io, path::Path, process::Stdio, time::Duration};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     process::Command,
 };
+
+/// Environment variable that opts every decode and mirror worker into the operating system's
+/// process sandbox. `1` turns it on; it is off when unset. The relay forwards the value it was
+/// started with to each worker, whose environment is otherwise empty. A worker given any other
+/// value, or started with `1` on a platform without a supported sandbox, refuses to run, so the
+/// work it was asked to admit is refused. See `experiments/relay/README.md`.
+pub const WORKER_SANDBOX_ENV: &str = "BREDITOR_RELAY_WORKER_SANDBOX";
+
+/// The worker sandbox setting to pass to a worker whose environment is otherwise cleared.
+pub(super) fn forwarded_environment() -> Option<(&'static str, OsString)> {
+    std::env::var_os(WORKER_SANDBOX_ENV).map(|value| (WORKER_SANDBOX_ENV, value))
+}
 
 /// Why an exchange produced no usable reply.
 pub(super) enum ExchangeFailure {
@@ -40,6 +53,7 @@ pub(super) async fn exchange(
         Command::new(executable)
             .args(args)
             .env_clear()
+            .envs(forwarded_environment())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -83,4 +97,42 @@ pub(super) async fn exchange(
         return Err(ExchangeFailure::Failed(Error::NeedsRecovery));
     }
     Ok(reply)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    /// A worker's environment is empty except for the operator's sandbox opt-in, which is passed
+    /// through unchanged. The parent re-runs this test with the opt-in set to cover both cases.
+    #[test]
+    fn workers_inherit_only_the_sandbox_opt_in() -> io::Result<()> {
+        const CHILD: &str = "BREDITOR_SANDBOX_FORWARDING_TEST_CHILD";
+        const NAME: &str =
+            "server::supervised_worker::tests::workers_inherit_only_the_sandbox_opt_in";
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+        let reply = runtime.block_on(async {
+            exchange(Path::new("/usr/bin/env"), &[], b"", Duration::from_secs(10), 4096).await
+        });
+        let Ok(reply) = reply else { panic!("the env worker failed") };
+        let expected = std::env::var(WORKER_SANDBOX_ENV)
+            .map(|value| format!("{WORKER_SANDBOX_ENV}={value}\n"))
+            .unwrap_or_default();
+        assert_eq!(String::from_utf8_lossy(&reply), expected);
+        if std::env::var_os(CHILD).is_none() {
+            let output = crate::fork_barrier::output(
+                std::process::Command::new(std::env::current_exe()?)
+                    .args(["--exact", NAME, "--test-threads=1"])
+                    .env(CHILD, "1")
+                    .env(WORKER_SANDBOX_ENV, "1"),
+            )?;
+            assert!(
+                output.status.success()
+                    && String::from_utf8_lossy(&output.stdout).contains("1 passed"),
+                "forwarding child did not pass: {}",
+                String::from_utf8_lossy(&output.stdout)
+            );
+        }
+        Ok(())
+    }
 }
