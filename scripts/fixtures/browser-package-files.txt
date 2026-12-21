@@ -192,6 +192,8 @@ package/dist/wasm_projection_adapter.d.ts
 package/dist/wasm_projection_adapter.js
 package/dist/wasm_projection_word_facade.d.ts
 package/dist/wasm_projection_word_facade.js
+package/dist/wasm_repair_readers.d.ts
+package/dist/wasm_repair_readers.js
 package/dist/wasm_selection_adapter.d.ts
 package/dist/wasm_selection_adapter.js
 package/dist/wasm_session_checkpoint.d.ts

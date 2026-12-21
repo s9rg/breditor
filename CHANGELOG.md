@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- PR CI now runs the toolbar action-state boundary repair browser spec
+  (`tests/browser/action-state-boundary-repair.spec.ts`) in Chromium,
+  Firefox and WebKit on every pull request. The reviewed
+  `@breditor/browser` tarball file list now includes
+  `dist/wasm_repair_readers.{js,d.ts}`. The package already shipped these
+  files, and the nightly package smoke check failed because the list did
+  not include them.
 - `@breditor/interchange/docx` now packages identical image bytes as one
   media part. A picture placed twice (for example an imported DOCX image
   pasted into the editor, where each placement gets its own asset
