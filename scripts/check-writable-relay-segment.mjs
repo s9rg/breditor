@@ -124,7 +124,7 @@ function readRetainedClientJournals(parent, expected, directory = 'client-journa
   return originals;
 }
 
-async function run(mode, {distribution, rich}, executable, parent, journalKind, terminalReceipts, opaque, competing, carryForward, multipleAlternates, reviewRecovered, richRecovered, coldReviewReader, recoverComment, recoverCommentIntent, recoverDiscussion, relayDiscussion, portableSeal) {
+async function run(mode, {distribution, rich}, executable, parent, journalKind, terminalReceipts, opaque, competing, carryForward, multipleAlternates, reviewRecovered, richRecovered, coldReviewReader, recoverComment, recoverCommentIntent, recoverDiscussion, relayDiscussion, portableSeal, isolatedEdits) {
   const participant = journalKind === 'independentParticipant';
   const archiveImage = opaque ? proposalAlias : proposalAsset;
   const independentDelivery = journalKind !== 'pairedSession';
@@ -163,6 +163,9 @@ async function run(mode, {distribution, rich}, executable, parent, journalKind, 
   const readerToken = coldReviewReader ? randomBytes(32).toString('hex') : undefined;
   const peerDiscussionToken = recoverDiscussion ? randomBytes(32).toString('hex') : undefined;
   if (peerDiscussionToken) writeFileSync(join(parent, 'fixture-discussion-peer'), '', {flag: 'wx'});
+  // Resumed routers rehearse untrusted decodes, including the recovered discussion's archive
+  // comparison, in a room mirror (the fixture executable in its `room-mirror-v1` mode).
+  if (isolatedEdits) writeFileSync(join(parent, 'fixture-isolated-edits'), '', {flag: 'wx'});
   writeFileSync(join(parent, 'auth.json'), JSON.stringify({
     format: 'breditor/relay-auth', formatVersion: 1, origins: [origin],
     accounts: [{principal: 'owner', tokenHash: [...createHash('sha256').update(token).digest()]},
@@ -722,8 +725,10 @@ async function run(mode, {distribution, rich}, executable, parent, journalKind, 
     let restoredRoot = 'restored';
     let retainedAlternatePins = competing ? [incomingBranch] : [];
     let carryEvidence, relocationEvidence, attachedDiscussion, portableActivationLedger, maintenance;
+    let isolationEvidence;
     if (relayDiscussion) {
       const source = {file: new Blob([retainedBranches.incoming]), selection: retainedBranches.incomingSelection};
+      const statsBefore = isolatedEdits === undefined ? undefined : await host.editWorkerStats();
       attachedDiscussion = await publishAttachedDiscussion({
         api, session, review, policy: retainedBranches.readPolicy, source, original: originalDiscussion,
         directory: parent, origin, headers, binding: binding.binding, endpoint: 'http://' + address,
@@ -731,6 +736,28 @@ async function run(mode, {distribution, rich}, executable, parent, journalKind, 
         eventCount: 6 + extraDiscussionEdits,
       });
       assert.equal(visibleThreads().length, 5);
+      if (isolatedEdits !== undefined) {
+        const stats = await host.editWorkerStats();
+        if (isolatedEdits) {
+          // The five forged packets and the accepted one each pass a packet rehearsal and an
+          // archive comparison rehearsal, and the unknown archive a packet rehearsal: at least 13.
+          assert.equal(stats.failed, 0);
+          assert.equal(stats.timedOut, 0);
+          assert.ok(stats.rehearsed - statsBefore.rehearsed >= 13, JSON.stringify({statsBefore, stats}));
+        } else {
+          assert.equal(statsBefore, null);
+          assert.equal(stats, null);
+        }
+        isolationEvidence = {
+          isolatedEdits,
+          ...(isolatedEdits ? {mirrorRehearsals: stats.rehearsed - statsBefore.rehearsed} : {}),
+          // The relay's own catalog entry for the accepted attachment, which the cold restart below
+          // must read back unchanged. Its packet digest and size differ per run (the packet names
+          // this run's endpoint); its thread, author and position in the room log do not.
+          attachment: {id: attachedDiscussion.entry.link.id, principal: attachedDiscussion.entry.link.principal,
+            sequence: attachedDiscussion.entry.sequence},
+        };
+      }
       // Replay the attachment from this active WAL before carrying it into a materialized cut.
       await stopClients();
       await host.crash();
@@ -1250,6 +1277,7 @@ async function run(mode, {distribution, rich}, executable, parent, journalKind, 
       ...coldReaderEvidence,
       ...(recoveredComment ? {committedRecoveredComments: 1} : {}),
       ...(attachedDiscussion ? {committedDiscussionLinks: 1} : {}),
+      ...(isolationEvidence ? {isolation: isolationEvidence} : {}),
       ...(relayDiscussion ? {relayDiscussionAttachments: 1, attachmentHandover: 1,
         attachmentPublicationRefusals: 8, idempotentAttachmentPublication: 1, attachmentWalReplays: 1,
         archivedDiscussionEvents: attachedDiscussion.eventCount, discussionUsesNativeTranscript,
@@ -1311,7 +1339,10 @@ const opaque = option === '--participant-opaque';
 const qualifyColdStart = option === '--measure-portable-cold-start';
 const observeColdStart = qualifyColdStart || option === '--observe-portable-cold-start';
 const portableSeal = observeColdStart || option === '--participant-portable-seal';
-const relayDiscussion = portableSeal || option === '--participant-relay-discussion';
+// Runs the relay-discussion workflow from source twice, without and with edit isolation, and
+// requires the same answers from both.
+const isolatedRelayDiscussion = option === '--participant-isolated-relay-discussion';
+const relayDiscussion = portableSeal || isolatedRelayDiscussion || option === '--participant-relay-discussion';
 const recoverDiscussion = relayDiscussion || option === '--participant-recovered-discussion';
 const recoverCommentIntent = option === '--participant-recovered-comment-intent';
 const recoverComment = recoverCommentIntent || option === '--participant-recovered-comment';
@@ -1324,7 +1355,7 @@ const reviewRecovered = multipleReviewed || option === '--participant-reviewed-t
 const competing = carryForward || reviewRecovered || option === '--participant-accepted-branch';
 assert.ok(process.argv.length === 3 || process.argv.length === 4 &&
   ['--independent-delivery', '--participant-archive', '--participant-terminal-receipts', '--participant-opaque',
-    '--participant-accepted-branch', '--participant-carried-alternate', '--participant-multiple-alternates', '--participant-reviewed-text', '--participant-multiple-reviewed', '--participant-multiple-rich-review', '--participant-cold-review-reader', '--participant-recovered-comment', '--participant-recovered-comment-intent', '--participant-recovered-discussion', '--participant-relay-discussion', '--participant-portable-seal', '--measure-portable-cold-start', '--observe-portable-cold-start'].includes(option));
+    '--participant-accepted-branch', '--participant-carried-alternate', '--participant-multiple-alternates', '--participant-reviewed-text', '--participant-multiple-reviewed', '--participant-multiple-rich-review', '--participant-cold-review-reader', '--participant-recovered-comment', '--participant-recovered-comment-intent', '--participant-recovered-discussion', '--participant-relay-discussion', '--participant-isolated-relay-discussion', '--participant-portable-seal', '--measure-portable-cold-start', '--observe-portable-cold-start'].includes(option));
 if (observeColdStart) assert.ok(['darwin', 'linux'].includes(process.platform), 'Native cold-start metrics require macOS or Linux');
 const measuredHost = observeColdStart ? coldStartHost() : undefined;
 if (qualifyColdStart) assertColdStartReferenceHost(measuredHost);
@@ -1338,8 +1369,11 @@ mkdirSync(reportsDirectory, {recursive: true});
 const sandbox = mkdtempSync(join(tmpdir(), 'breditor-writable-segment-'));
 try {
   const reports = {};
-  for (const mode of ['source', 'installed']) {
-    const distribution = mode === 'source'
+  const runs = isolatedRelayDiscussion
+    ? [['source', 'source', false], ['source-isolated', 'source', true]]
+    : [['source', 'source', undefined], ['installed', 'installed', undefined]];
+  for (const [mode, kind, isolatedEdits] of runs) {
+    const distribution = kind === 'source'
       ? {distribution: join(root, 'packages/breditor-collaboration/dist'),
         rich: join(root, 'packages/breditor-experimental-rich-content/index.js'), proof: null}
       : installCollaborationConsumer(root, sandbox);
@@ -1347,11 +1381,18 @@ try {
     mkdirSync(path, {mode: 0o700});
     reports[mode] = {
       ...await run(mode, distribution, executable, path, journalKind, terminalReceipts, opaque, competing,
-        carryForward, multipleAlternates, reviewRecovered, richRecovered, coldReviewReader, recoverComment, recoverCommentIntent, recoverDiscussion, relayDiscussion, portableSeal),
+        carryForward, multipleAlternates, reviewRecovered, richRecovered, coldReviewReader, recoverComment, recoverCommentIntent, recoverDiscussion, relayDiscussion, portableSeal, isolatedEdits),
       proof: distribution.proof,
     };
   }
-  assert.equal(reports.source.runtimeSha256, reports.installed.runtimeSha256);
+  if (isolatedRelayDiscussion) {
+    // Every answer the workflow records is the same with the room mirror in front of the relay.
+    const answers = ({mode: _mode, isolation: {isolatedEdits: _isolated, mirrorRehearsals: _rehearsals, ...isolation}, ...report}) =>
+      ({...report, isolation});
+    assert.deepEqual(answers(reports['source-isolated']), answers(reports.source));
+  } else {
+    assert.equal(reports.source.runtimeSha256, reports.installed.runtimeSha256);
+  }
   assert.deepEqual(sourceEvidence(root), source);
   const relaySha256 = sha(readFileSync(executable));
   if (measuredRelaySha256) assert.equal(relaySha256, measuredRelaySha256, 'Measured native executable changed during qualification');
@@ -1365,6 +1406,7 @@ try {
   const reportFile = qualifyColdStart ? 'qualified-portable-cold-start.json'
     : observeColdStart ? 'observed-portable-cold-start.json'
     : portableSeal ? 'qualified-portable-relocation.json'
+    : isolatedRelayDiscussion ? 'qualified-isolated-relay-discussion.json'
     : relayDiscussion ? 'qualified-relay-discussion.json'
     : recoverDiscussion ? 'qualified-recovered-discussion.json'
     : recoverCommentIntent ? 'qualified-recovered-comment-intent.json'

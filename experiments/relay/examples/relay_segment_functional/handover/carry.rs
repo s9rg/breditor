@@ -352,7 +352,18 @@ impl Carry {
 pub(super) fn serve(parent: &Path, handle: ServerBackupHandle) -> tokio::task::JoinHandle<Result> {
     let parent = parent.to_owned();
     tokio::task::spawn_blocking(move || {
-        let command: Carry = serde_json::from_slice(&input()?)?;
+        // Mirror counters may be read any number of times before the carry command.
+        let command: Carry = loop {
+            let line = input()?;
+            if serde_json::from_slice::<Value>(&line)?["kind"] == "editWorkerStats" {
+                let stats = json!({"kind":"editWorkerStats","stats":handle.edit_worker_stats()});
+                let mut stdout = std::io::stdout().lock();
+                writeln!(stdout, "{stats}")?;
+                stdout.flush()?;
+                continue;
+            }
+            break serde_json::from_slice(&line)?;
+        };
         let result = command.commit(&parent, &handle)?;
         {
             let mut stdout = std::io::stdout().lock();

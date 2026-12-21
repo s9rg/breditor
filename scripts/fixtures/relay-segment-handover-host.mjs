@@ -102,6 +102,11 @@ export async function startSegmentHandoverHost(executable, args, token, exportAl
           peerUpload, journals, alternate, additionalAlternate, discussionBackup, sealPortable});
         return next('carried');
       },
+      // Room mirror counters of an edit-isolated resumed router; null without isolation.
+      async editWorkerStats() {
+        send({kind: 'editWorkerStats'});
+        return (await next('editWorkerStats')).stats;
+      },
       async crash() {
         child.kill('SIGTERM');
         const result = await closed;

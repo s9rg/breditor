@@ -53,7 +53,7 @@ const focusedStageIds = {
  ],
  "portable-relay-recovery": [
   "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build",
-  "functional-native-fixtures","portable-relay-relocation","portable-relay-legacy-handover","portable-relay-cold-start",
+  "functional-native-fixtures","portable-relay-relocation","portable-relay-isolated-discussion","portable-relay-legacy-handover","portable-relay-cold-start",
  ],
  "relay-tenant-staging": ["relay-tenant-staging"],
  "dependency-inventories": ["relay-native-dependency-notices","paired-local-runtime","paired-shared-runtime"],
@@ -835,6 +835,9 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   withSharedRuntime(stage("portable-relay-relocation",node,[
    "scripts/check-writable-relay-segment.mjs",executable("relay_segment_functional"),"--participant-portable-seal",
   ],{BREDITOR_EXPECT_DISCUSSION_TRANSCRIPT:"native",BREDITOR_NPM:npm},[{path:"target/qualified-portable-relocation.json",fresh:true,retain:true}])),
+  withSharedRuntime(stage("portable-relay-isolated-discussion",node,[
+   "scripts/check-writable-relay-segment.mjs",executable("relay_segment_functional"),"--participant-isolated-relay-discussion",
+  ],{BREDITOR_EXPECT_DISCUSSION_TRANSCRIPT:"native",BREDITOR_NPM:npm},[{path:"target/qualified-isolated-relay-discussion.json",fresh:true,retain:true}])),
   withSharedRuntime(stage("portable-relay-legacy-handover",node,[
    "scripts/check-writable-relay-segment.mjs",executable("relay_segment_functional"),"--participant-carried-alternate",
   ],{BREDITOR_NPM:npm},[{path:"target/qualified-carried-participant-alternate.json",fresh:true,retain:true}])),

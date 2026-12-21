@@ -253,6 +253,9 @@ A restored recovered segment room opts in with
 recovered discussion's comparison with the retained original archive. The relay
 reads the original, at most 128 MiB (a larger one is refused), and sends its
 bytes over the worker pipe; the mirror opens no file.
+`scripts/check-writable-relay-segment.mjs --participant-isolated-relay-discussion`
+publishes an SDK-built recovered discussion with and without the mirror and
+requires the same answers.
 [Isolated edits](../../docs/DOCUMENT_SERVER_API.md#isolated-edits)
 
 `serve-documents --isolated-raster` uses the same worker contract in its loaded

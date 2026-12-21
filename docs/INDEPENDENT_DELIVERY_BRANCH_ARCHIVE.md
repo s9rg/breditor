@@ -340,6 +340,8 @@ prepare/read APIs.
 Run `node scripts/check-writable-relay-segment.mjs <relay-executable>
 --participant-relay-discussion` for source and clean installed test coverage
 through an authenticated handover, a relay restart and a new read-only client.
+`--participant-isolated-relay-discussion` runs the same workflow from source
+with and without the relay's isolated edits and requires the same answers.
 
 Current native owners can read the selected discussion's projection and
 complete attributed timeline together. They order the retained events once and
