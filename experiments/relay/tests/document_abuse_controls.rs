@@ -1,6 +1,6 @@
 //! Document-server abuse controls: per-address connection caps, request-head deadlines,
-//! failed-authentication budgets, per-room socket budgets, and the tenant socket-message,
-//! room-creation and worker-failure rates. Each control is checked at its limit, one past it,
+//! failed-authentication budgets, per-room socket budgets, per-socket and tenant socket byte
+//! rates, and the tenant socket-message, room-creation and worker-failure rates. Each control is checked at its limit, one past it,
 //! and after recovery.
 #![cfg(feature = "server")]
 #![allow(clippy::too_many_lines)]
@@ -507,6 +507,168 @@ async fn socket_messages_are_rate_limited_per_tenant_and_recover() -> Result {
     Ok(())
 }
 
+const MIB: usize = 1024 * 1024;
+/// A `submit` envelope (refused for want of a lease, so it reaches the room cheaply) padded to
+/// exactly `bytes` bytes on the wire.
+fn padded(id: &str, bytes: usize) -> Result<String> {
+    let envelope = |group: &str| {
+        json!({"format":"breditor/relay","formatVersion":1,"id":id,
+            "request":{"kind":"submit","group":group}})
+        .to_string()
+    };
+    let base = envelope("").len();
+    let text = envelope(&"x".repeat(bytes.checked_sub(base).ok_or("padding")?));
+    assert_eq!(text.len(), bytes);
+    Ok(text)
+}
+/// Send `text` and return the result of the reply answering `id`.
+async fn send_text(socket: &mut Socket, id: &str, text: String) -> Result<Value> {
+    socket.send(Message::Text(text.into())).await?;
+    loop {
+        let message = tokio::time::timeout(Duration::from_secs(10), socket.next())
+            .await?
+            .ok_or("closed")??;
+        if let Message::Text(text) = message {
+            let reply: Value = serde_json::from_str(&text)?;
+            if reply["id"] == json!(id) {
+                return Ok(reply["result"].clone());
+            }
+        }
+    }
+}
+/// `true` once the server has closed the socket.
+async fn socket_closed(socket: &mut Socket) -> bool {
+    loop {
+        match tokio::time::timeout(Duration::from_secs(10), socket.next()).await {
+            Ok(None | Some(Err(_) | Ok(Message::Close(_)))) => return true,
+            Ok(Some(Ok(_))) => {}
+            Err(_) => return false,
+        }
+    }
+}
+fn byte_limited(retry_after: u64) -> Value {
+    json!({"kind":"error","code":"rate_limited","quota":"messageBytes","retryAfter":retry_after})
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn socket_bytes_are_rate_limited_per_socket_and_a_socket_that_keeps_sending_is_closed()
+-> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    // 6 MiB per socket, refilled at 6 MiB per minute; no tenants block.
+    let limits = json!({"socketBytesPerMinute":6 * MIB,"socketByteBurst":6 * MIB});
+    let (server, address, now) = serve(&directory, &accounts, &config(&limits, None), None).await?;
+    assert_eq!(server.address_report()["limits"]["socketByteBurst"], json!(6 * MIB));
+    assert_eq!(
+        as_user(address, &accounts, "alice", "POST", "/documents/v1/rooms", &create_body("notes")?)
+            .await?
+            .0,
+        201
+    );
+    let mut socket = open_socket(address, "notes").await?;
+    assert_eq!(
+        authenticate(&mut socket, "alice", accounts.token("alice")).await?["kind"],
+        json!("authenticated")
+    );
+    // At the limit: three 2 MiB messages (the authentication message is not counted).
+    for n in 0..3 {
+        let id = format!("big-{n}");
+        let answered = send_text(&mut socket, &id, padded(&id, 2 * MIB)?).await?;
+        assert_eq!(answered["code"], json!("lease_rejected"), "{answered}");
+    }
+    // One past it: refused before decode work, 2 MiB refill in 20 s; the socket stays open.
+    assert_eq!(send_text(&mut socket, "over", padded("over", 2 * MIB)?).await?, byte_limited(20));
+    // A second socket has its own bucket.
+    let mut other = open_socket(address, "notes").await?;
+    authenticate(&mut other, "alice", accounts.token("alice")).await?;
+    let answered = send_text(&mut other, "own", padded("own", 2 * MIB)?).await?;
+    assert_eq!(answered["code"], json!("lease_rejected"), "{answered}");
+    // Recovery: 20 s of injected time refills 2 MiB.
+    now.store(20_000, Ordering::Relaxed);
+    let answered = send_text(&mut socket, "again", padded("again", 2 * MIB)?).await?;
+    assert_eq!(answered["code"], json!("lease_rejected"), "{answered}");
+    // A socket that keeps sending through its refusals is closed at the sixteenth in a row.
+    for n in 0..15 {
+        let id = format!("flood-{n}");
+        assert_eq!(send_text(&mut socket, &id, padded(&id, 1024)?).await?, byte_limited(1));
+    }
+    assert_eq!(send_text(&mut socket, "last", padded("last", 1024)?).await?, byte_limited(1));
+    assert!(socket_closed(&mut socket).await, "the flooding socket is closed");
+    let report = server.address_report();
+    assert_eq!(report["refusals"]["socketBytes"], json!(17), "{report}");
+    assert_eq!(report["refusals"]["socketsClosedForBytes"], json!(1), "{report}");
+    // The other socket is unaffected.
+    assert_eq!(request(&mut other, "sync", json!({"kind":"sync"})).await?["kind"], "catchup");
+    for bad in [
+        json!({"socketBytesPerMinute":MIB - 1}),
+        json!({"socketBytesPerMinute":64 * 1024 * MIB + 1}),
+        json!({"socketByteBurst":6 * MIB - 1}),
+        json!({"socketByteBurst":4 * 1024 * MIB + 1}),
+    ] {
+        assert!(
+            DocumentServerConfiguration::from_json(&config(&bad, None).to_string()).is_err(),
+            "{bad}"
+        );
+    }
+    for bad in [
+        json!({"defaults":{"messageBytesPerMinute":MIB - 1}}),
+        json!({"defaults":{"messageByteBurst":6 * MIB - 1}}),
+    ] {
+        assert!(
+            DocumentServerConfiguration::from_json(&config(&json!({}), Some(&bad)).to_string())
+                .is_err(),
+            "{bad}"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn socket_bytes_are_rate_limited_per_tenant_across_sockets_and_recover() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let tenants = json!({"defaults":{"messageBytesPerMinute":6 * MIB,"messageByteBurst":6 * MIB}});
+    let (server, address, now) =
+        serve(&directory, &accounts, &config(&json!({}), Some(&tenants)), None).await?;
+    assert_eq!(
+        as_user(address, &accounts, "alice", "POST", "/documents/v1/rooms", &create_body("notes")?)
+            .await?
+            .0,
+        201
+    );
+    let mut first = open_socket(address, "notes").await?;
+    authenticate(&mut first, "alice", accounts.token("alice")).await?;
+    let mut second = open_socket(address, "notes").await?;
+    authenticate(&mut second, "alice", accounts.token("alice")).await?;
+    // At the limit across the tenant's sockets: 6 MiB in all.
+    for (n, on_first) in [true, false, true].into_iter().enumerate() {
+        let id = format!("big-{n}");
+        let socket = if on_first { &mut first } else { &mut second };
+        let answered = send_text(socket, &id, padded(&id, 2 * MIB)?).await?;
+        assert_eq!(answered["code"], json!("lease_rejected"), "{answered}");
+    }
+    // One past it, on either socket; neither socket is closed.
+    assert_eq!(send_text(&mut second, "over", padded("over", 2 * MIB)?).await?, byte_limited(20));
+    now.store(19_999, Ordering::Relaxed);
+    assert_eq!(send_text(&mut first, "early", padded("early", 2 * MIB)?).await?, byte_limited(1));
+    // Recovery.
+    now.store(20_000, Ordering::Relaxed);
+    let answered = send_text(&mut first, "again", padded("again", 2 * MIB)?).await?;
+    assert_eq!(answered["code"], json!("lease_rejected"), "{answered}");
+    // The bucket is empty again; even a small read waits for its bytes, then runs.
+    let small = request(&mut second, "small", json!({"kind":"sync"})).await?;
+    assert_eq!(small, byte_limited(1));
+    now.store(21_000, Ordering::Relaxed);
+    assert_eq!(request(&mut second, "sync", json!({"kind":"sync"})).await?["kind"], "catchup");
+    let counted = usage(address, &accounts, "alice").await?;
+    assert_eq!(counted["abuse"]["refusals"]["messageBytes"], json!(3), "{counted}");
+    assert_eq!(counted["abuse"]["refusals"]["messages"], json!(0), "{counted}");
+    assert_eq!(counted["limits"]["messageByteBurst"], json!(6 * MIB));
+    // Tenant refusals are not the per-socket meter's.
+    assert_eq!(server.address_report()["refusals"]["socketBytes"], json!(0));
+    Ok(())
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn room_creation_is_rate_limited_per_tenant_across_archival() -> Result {
     let directory = Directory::new()?;
@@ -744,6 +906,84 @@ async fn crashed_or_hung_edit_mirrors_are_charged_and_pause_the_tenants_rehearse
     // Recovery: one token per hour of injected time lets a fresh mirror rehearse again.
     now.store(3_600_000, Ordering::Relaxed);
     let answered = rehearse(&mut socket, "recovered", submit).await?;
+    assert_ne!(answered["quota"], json!("workerFailures"), "{answered}");
+    assert_eq!(spawned(&pids), before + 1);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn crashed_or_hung_review_mirrors_are_charged_and_pause_the_tenants_review_frames() -> Result
+{
+    let directory = Directory::new()?;
+    let stubs = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let tenants = json!({"defaults":{"workerFailuresPerHour":1,"workerFailureBurst":2}});
+    let mut config = config(&json!({}), Some(&tenants));
+    // Long enough for a fresh debug-build worker to start; a stopped mirror is killed then.
+    config["isolation"] = json!({"decode":true,"edits":true,"deadlineMillis":10_000});
+    let (worker, pids) = recording_worker(&stubs)?;
+    let (server, address, now) = serve(&directory, &accounts, &config, Some(worker)).await?;
+    let created =
+        as_user(address, &accounts, "alice", "POST", "/documents/v1/rooms", &create_body("notes")?)
+            .await?;
+    assert_eq!(created.0, 201, "{}", created.1);
+    server.with_room("notes", |room| room.enable_review("alice").map(|_| ())).await?;
+    let mut socket = open_socket(address, "notes").await?;
+    let authenticated = request(
+        &mut socket,
+        "auth",
+        json!({"kind":"authenticate","principal":"alice","token":accounts.token("alice"),
+            "capabilities":["reviewV1"]}),
+    )
+    .await?;
+    assert_eq!(authenticated["kind"], json!("authenticated"), "{authenticated}");
+    let registered =
+        request(&mut socket, "review", json!({"kind":"reviewRegister","actor":"alice.comments"}))
+            .await?;
+    assert_eq!(registered["kind"], "reviewRegistered", "{registered}");
+    let frame = json!({"kind":"reviewSubmit","frame":"not a frame"});
+    // A surviving rehearsal is not charged; the relay answers the bad frame itself.
+    let answered = rehearse(&mut socket, "warm", frame.clone()).await?;
+    assert_ne!(answered["quota"], json!("workerFailures"), "{answered}");
+    let mirrors = spawned(&pids);
+    // At the burst: a crashed mirror and a mirror killed at the deadline each refuse their
+    // frame and spend one token.
+    for (n, signal) in ["-KILL", "-STOP"].into_iter().enumerate() {
+        signal_latest(&pids, signal)?;
+        let refused = rehearse(&mut socket, &format!("failed-{n}"), frame.clone()).await?;
+        assert_eq!(refused["code"], json!("invalid_request"), "{signal}: {refused}");
+        if n == 0 {
+            // The next frame starts a fresh mirror and survives, uncharged.
+            let answered = rehearse(&mut socket, "fresh", frame.clone()).await?;
+            assert_ne!(answered["quota"], json!("workerFailures"), "{signal}: {answered}");
+            assert_eq!(spawned(&pids), mirrors + 1, "{signal}");
+        }
+    }
+    let (_, workers) =
+        as_user(address, &accounts, "admin", "GET", "/documents/v1/workers", &Value::Null).await?;
+    assert_eq!(
+        (&workers["edits"]["failed"], &workers["edits"]["timedOut"]),
+        (&json!(1), &json!(1))
+    );
+    // One past the burst: further review frames are refused before any mirror work.
+    let paused =
+        json!({"kind":"error","code":"rate_limited","quota":"workerFailures","retryAfter":3600});
+    let before = spawned(&pids);
+    for n in 0..2 {
+        assert_eq!(rehearse(&mut socket, &format!("paused-{n}"), frame.clone()).await?, paused);
+    }
+    // Requests the mirror does not rehearse still run; no mirror was started or charged.
+    assert_eq!(rehearse(&mut socket, "sync", json!({"kind":"sync"})).await?["kind"], "catchup");
+    let synced = rehearse(&mut socket, "review-sync", json!({"kind":"reviewSync"})).await?;
+    assert_ne!(synced["code"], json!("rate_limited"), "{synced}");
+    assert_eq!(spawned(&pids), before);
+    let counted = usage(address, &accounts, "alice").await?;
+    assert_eq!(counted["abuse"]["failedWorkers"], json!(2), "{counted}");
+    assert_eq!(counted["abuse"]["refusals"]["workerFailures"], json!(2), "{counted}");
+    // Recovery: one token per hour of injected time lets a fresh mirror rehearse again.
+    now.store(3_600_000, Ordering::Relaxed);
+    let answered = rehearse(&mut socket, "recovered", frame).await?;
     assert_ne!(answered["quota"], json!("workerFailures"), "{answered}");
     assert_eq!(spawned(&pids), before + 1);
     Ok(())

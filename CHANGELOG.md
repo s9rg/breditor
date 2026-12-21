@@ -24,6 +24,28 @@ its durable formats and Wasm transport.
   bytes are unchanged and the host loader is still called once per distinct
   binding. A deduplicated image counts once toward the image count and
   total-bytes bounds, in the synchronous and asynchronous exports.
+- Relay document server WebSocket byte rate. Every authenticated
+  `/rooms/{room}/ws` socket now has an inbound text-byte token bucket, set by
+  the new `limits` `socketBytesPerMinute` (default 64 MiB, range 1 MiB–64 GiB)
+  and `socketByteBurst` (default 16 MiB, range 6 MiB–4 GiB). It is on by
+  default, whatever listener serves the router. With a `tenants` block, each
+  tenant also gets a shared bucket across its sockets:
+  `messageBytesPerMinute` (default 256 MiB, range 1 MiB–64 GiB) and
+  `messageByteBurst` (default 64 MiB, range 6 MiB–4 GiB). A message past
+  either bucket gets the socket's `rate_limited` reply with the new quota name
+  `"messageBytes"` and `retryAfter` and is not run (only its id is read); the
+  socket stays open. A socket that keeps sending through 16 byte refusals in a
+  row is closed. Every burst holds at least one 6 MiB message, so any single
+  message fits a full bucket. The `addresses` report section gains these
+  limits and `refusals.socketBytes` and `socketsClosedForBytes`; tenant usage
+  gains the two limits and `abuse.refusals.messageBytes`. Additive on the
+  document-server wire (the `quota` field is not part of the frozen
+  TypeScript API). Behaviour change: a socket that sent more than 16 MiB in a
+  burst, or more than 64 MiB a minute, is now refused; raise the limits for
+  such clients. Also adds the missing native test that a `reviewSubmit` whose
+  room mirror crashes or misses the deadline is charged to the tenant's
+  `workerFailures` bucket.
+
 - `@breditor/browser` now repairs a rejected toolbar action-state read caused
   by the same WebKit (JavaScriptCore) misread. When a boundary validator
   rejects the action states the toolbar uses for enabled and pressed state,

@@ -321,6 +321,8 @@ override the defaults below. Out-of-range values reject, like the other limits.
 | `requestBurst` | 600 | 1–100000 | token-bucket capacity | (as above) |
 | `messagesPerMinute` | 12000 | 1–1000000 | refill rate of the tenant's socket-message bucket | every text message on an authenticated `/rooms/{room}/ws` socket (valid or not; the authentication message is not counted) → socket error reply `rate_limited`, `quota: "messages"`, `retryAfter`; the socket stays open |
 | `messageBurst` | 2000 | 1–100000 | socket-message bucket capacity | (as above) |
+| `messageBytesPerMinute` | 256 MiB | 1 MiB–64 GiB | refill rate (bytes) of the tenant's socket-byte bucket, shared by all its sockets | every text message on an authenticated `/rooms/{room}/ws` socket, by its length, after the message bucket (a byte refusal spends no message token, a message refusal no bytes) → socket error reply `rate_limited`, `quota: "messageBytes"`, `retryAfter`; the socket stays open, but counts toward the per-socket close below |
+| `messageByteBurst` | 64 MiB | 6 MiB–4 GiB | socket-byte bucket capacity; at least one 6 MiB message | (as above) |
 | `roomCreationsPerHour` | 120 | 1–100000 | refill rate of the tenant's room-creation bucket | `POST /documents/v1/rooms`, after the room and byte quotas → `429 rate_limited`, `quota: "roomCreations"`, `Retry-After` |
 | `roomCreationBurst` | 32 | 1–256 | room-creation bucket capacity; archival does not refund it | (as above) |
 | `workerFailuresPerHour` | 60 | 1–100000 | refill rate of the tenant's worker-failure bucket | with `isolation.decode`: room creation and injection before any worker starts → `429 rate_limited`, `quota: "workerFailures"`, `Retry-After`. With `isolation.edits` also every request the room mirror rehearses: WebSocket `submit`, `presence`, `documentPresence`, `suggestionPublish`, `suggestionRevisionPublish` and `reviewSubmit` → socket error reply `rate_limited`, `quota: "workerFailures"`, `retryAfter` (the socket stays open), and version restore and restore preview → `429` as above (a refused restore is audited as `rejected`, code `rate_limited`) |
@@ -371,9 +373,10 @@ and restores into a tenant's rooms stay bounded by its `maxStoredBytes`.
   until the next token (at least 1). Refused calls do not spend a token.
   Unauthenticated calls are refused before the bucket. Embedders can inject the
   bucket's monotonic millisecond clock with `DocumentServer::set_quota_clock`
-  (it also drives the message, creation, worker-failure and per-address
-  failed-authentication buckets).
-- **Messages, creations, worker failures.** The same token-bucket arithmetic.
+  (it also drives the message, byte, creation, worker-failure and per-address
+  failed-authentication buckets and the per-socket byte buckets).
+- **Messages, bytes, creations, worker failures.** The same token-bucket
+  arithmetic; a message's byte cost is its length, taken all at once.
   A room creation takes its token once the name is reserved, so a creation that
   later fails (for example an invalid document) still spends it, and archiving
   does not refund it: a create-and-archive loop is bounded even though archived
@@ -391,16 +394,18 @@ and restores into a tenant's rooms stay bounded by its `maxStoredBytes`.
   "limits": { "maxRooms": 32, "maxStoredBytes": 268435456, "maxConnections": 64,
               "requestsPerMinute": 1200, "requestBurst": 600,
               "messagesPerMinute": 12000, "messageBurst": 2000,
+              "messageBytesPerMinute": 268435456, "messageByteBurst": 67108864,
               "roomCreationsPerHour": 120, "roomCreationBurst": 32,
               "workerFailuresPerHour": 60, "workerFailureBurst": 8 },
   "usage": { "rooms": 3, "storedBytes": 81234, "connections": 2, "requestsInWindow": 17 },
   "refusals": { "rooms": 0, "bytes": 0, "connections": 1, "requests": 4 },
-  "abuse": { "refusals": { "messages": 0, "roomCreations": 1, "workerFailures": 0 },
+  "abuse": { "refusals": { "messages": 0, "messageBytes": 0, "roomCreations": 1,
+                           "workerFailures": 0 },
              "failedWorkers": 0 } }
 ```
 
 `abuse.failedWorkers` counts supervised decode workers that crashed or hung on
-the tenant's input; `abuse.refusals` counts the requests the three newer
+the tenant's input; `abuse.refusals` counts the requests the four newer
 buckets refused. The original `refusals` object keeps its four keys.
 
 `requestsInWindow` counts admitted calls in the current fixed 60-second window.
@@ -415,9 +420,11 @@ without a live socket or an owned room are forgotten (with their refusal
 counters and request bucket; room and byte usage is derived from the rooms).
 
 **Not covered.** The single-room `serve` CLI and the other single-room routers
-have no tenants. There is no WebSocket byte rate (the message rate counts
-messages, each bounded by the 6 MiB message size and the byte quota), and asset
-downloads and preflights under `/rooms/{room}/assets` are not rate-limited.
+have no tenants and no WebSocket byte rate. The byte rates count text-message
+bytes after the socket's first-message authentication (which is bounded by the
+6 MiB message size and its 5-second deadline); WebSocket frame overhead, pings
+and pongs are not counted. Asset downloads and preflights under
+`/rooms/{room}/assets` are not rate-limited.
 Socket messages after authentication spend the message bucket, not the request
 bucket. Raster-upload worker failures are counted in the worker report but are
 not charged to the tenant's worker-failure bucket. Quota state and counters are
@@ -449,6 +456,8 @@ per-client limits.
 | `authFailuresPerMinute` | 60 | 1–100000 | refill rate of the address's failed-authentication bucket |
 | `authFailureBurst` | 30 | 1–100000 | refused credentials the address may present before **every** request from it, including socket upgrades and valid credentials, is refused with `429 rate_limited`, `quota: "authFailures"`, `retryAfter` and `Retry-After` until a token refills |
 | `socketsPerRoom` | 64 | 1–64 | live `/rooms/{room}/ws` sockets in one room (authenticated or still in their 5-second first-message authentication) → `503` at upgrade, as for the server-wide `concurrentSockets` |
+| `socketBytesPerMinute` | 64 MiB | 1 MiB–64 GiB | refill rate (bytes) of each authenticated `/rooms/{room}/ws` socket's own inbound byte bucket. **Per socket, not per address, and applied whatever listener serves the router** |
+| `socketByteBurst` | 16 MiB | 6 MiB–4 GiB | that bucket's capacity (at least one 6 MiB message). Every text message after authentication spends its length, checked before the tenant buckets (a refusal spends nothing) → socket error reply `rate_limited`, `quota: "messageBytes"`, `retryAfter`; the message is not run and the socket stays open. A socket whose byte refusals (this bucket's or the tenant's) reach 16 in a row, with no admitted message between them, gets the sixteenth reply and is closed |
 
 A refused credential is a `/documents/v1` call or asset request whose identity
 check refused it (`403 permission_denied` with static accounts, `401
@@ -464,17 +473,23 @@ address:
 { "limits": { "connectionsPerAddress": 256, "requestHeadTimeoutMillis": 30000,
               "authFailuresPerMinute": 60, "authFailureBurst": 30,
               "ipv6PrefixLength": 64, "tlsHandshakesPerAddress": 16,
-              "tlsHandshakeTimeoutMillis": 10000 },
+              "tlsHandshakeTimeoutMillis": 10000,
+              "socketBytesPerMinute": 67108864, "socketByteBurst": 16777216 },
   "usage": { "addresses": 3, "connections": 7, "blockedAddresses": 0,
              "tlsHandshakes": 1 },
   "refusals": { "connectionsPerAddress": 0, "idleConnectionsClosed": 12,
                 "slowRequestHeadsClosed": 1, "authenticationFailures": 4,
                 "blockedRequests": 0, "socketsRefused": 0,
-                "tlsHandshakesPerAddress": 0, "tlsHandshakesTimedOut": 2 } }
+                "tlsHandshakesPerAddress": 0, "tlsHandshakesTimedOut": 2,
+                "socketBytes": 0, "socketsClosedForBytes": 0 } }
 ```
 
 `addresses` and `blockedAddresses` count address groups. `connections`
 includes TLS handshakes in progress, which `tlsHandshakes` also counts.
+
+`socketBytes` counts messages refused by a socket's own byte bucket (tenant
+byte refusals are counted in tenant usage) and `socketsClosedForBytes` the
+sockets closed after 16 byte refusals in a row.
 
 `socketsRefused` counts room socket upgrades refused with `503` for any reason
 (room or server socket budget full, or shutdown). At most 16384 failure buckets

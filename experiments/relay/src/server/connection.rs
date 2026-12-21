@@ -1,6 +1,6 @@
 //! Account-authenticated socket lifecycle and native transaction dispatch.
 use super::{
-    Host,
+    Host, abuse,
     continued_assets::HttpRasterStore,
     identity::AuthenticatedPrincipal,
     publication_connections::{self, Connections, WebSocketDrain},
@@ -650,6 +650,8 @@ pub(super) async fn run(
         return Ok(());
     };
     let session = session.principal.as_ref();
+    // Document server only: this socket's inbound byte bucket.
+    let mut bytes = host.quota.as_ref().and_then(|quota| quota.byte_meter());
     loop {
         if connections.is_some_and(Connections::is_stopped) {
             break;
@@ -660,13 +662,23 @@ pub(super) async fn run(
                 match message {
                     Some(Ok(Message::Text(input))) => {
                         let decoded = Envelope::decode(&input);
-                        // Document-server tenant message rate: every text message, valid or not.
-                        if let Some(quota) = &host.quota
-                            && let Err(refused) = quota.admit_message(&principal)
-                        {
-                            let id = decoded.as_ref().ok().map(|e| e.id.as_str());
-                            if !send(&mut socket, id, refused).await { break; }
-                            continue;
+                        // Document-server socket byte rate, then the tenant message and byte
+                        // rates: every text message, valid or not.
+                        if let Some(quota) = &host.quota {
+                            let admitted = match bytes.as_mut().map(|meter| meter.check(input.len())) {
+                                Some(Err(refused)) => Err(refused),
+                                _ => quota.admit_message(&principal, input.len()),
+                            };
+                            match admitted {
+                                Ok(()) => if let Some(meter) = bytes.as_mut() { meter.spend(input.len()); },
+                                Err(refused) => {
+                                    let close = refused["quota"] == abuse::MESSAGE_BYTES
+                                        && bytes.as_mut().is_some_and(abuse::SocketBytes::refused);
+                                    let id = decoded.as_ref().ok().map(|e| e.id.as_str());
+                                    if !send(&mut socket, id, refused).await || close { break; }
+                                    continue;
+                                }
+                            }
                         }
                         let envelope = match decoded {
                             Ok(e) => e,
