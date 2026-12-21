@@ -3,7 +3,8 @@ import {createHash} from "node:crypto";
 import {cpus,release,totalmem,version} from "node:os";
 import {verifyExactTableBudget} from "./table-budget.mjs";
 import {
- documentEnvelopeDimensions,documentPropertyCount,pasteText,summarizeDocumentText,tableBoundaryDimensions,workloads,
+ documentEnvelopeDimensions,documentNodeSummary,documentPropertyCount,nodeBoundaryDimensions,nodeBoundaryOverflows,pasteText,
+ summarizeDocumentText,tableBoundaryDimensions,textLeafBoundaryDimensions,workloads,
 } from "./workloads.mjs";
 
 const sha256=bytes=>createHash("sha256").update(bytes).digest("hex");
@@ -14,9 +15,10 @@ function percentiles(values){
 
 test("measure installed local typing, paste and Undo through browser input",async({page,browser,baseURL},info)=>{
  const {workload,candidate}=info.config.metadata;
- const {format,sizes,samples:sampleCount,prepare,budgetMs,maxDocumentBytes}=workloads[workload];
+ const {format,sizes,samples:sampleCount,prepare,budgetMs,maxDocumentBytes,lengthPreserving}=workloads[workload];
  const envelope=workload==="document-envelope";
- const typingSpan=envelope?1:0,pasteSpan=envelope?pasteText.length:0;
+ const typingSpan=envelope||lengthPreserving?1:0,pasteSpan=envelope||lengthPreserving?pasteText.length:0;
+ const refusals={};
  const observed=[];
  page.on("response",response=>{
   const url=new URL(response.url());
@@ -91,6 +93,27 @@ test("measure installed local typing, paste and Undo through browser input",asyn
    });
    expect(wrapped).toBe(true);
   }
+  if(workload==="text-leaf-boundary"){
+   const {root}=JSON.parse(fixture.baseline);
+   expect(summarizeDocumentText(root).maxTextLeafBytes).toBe(textLeafBoundaryDimensions.textLeafBytes);
+   const over=JSON.parse(fixture.baseline),leaf=target.path.reduce((node,index)=>node.children[index],over.root).children[0];
+   leaf.text+="x";
+   refusals[`${dimensions.textLeafBytes+1}-byte text leaf`]=JSON.stringify(over);
+  }
+  if(workload==="node-boundary"){
+   const {root}=JSON.parse(fixture.baseline);
+   expect(documentNodeSummary(root)).toEqual(nodeBoundaryDimensions);
+   const over=nodeBoundaryOverflows(fixture.baseline);
+   refusals[`${nodeBoundaryDimensions.nodes+1} nodes`]=over.nodes;
+   refusals[`${nodeBoundaryDimensions.maxChildrenPerElement+1} children of one element`]=over.children;
+  }
+  if(workload==="table-shape-boundary"){
+   const over=JSON.parse(initial);
+   const wider=size.columns>size.rows;
+   prepare(over,wider?{rows:size.rows,columns:size.columns+1}:{rows:size.rows+1,columns:size.columns});
+   expect(documentPropertyCount(over.root)).toBeLessThanOrEqual(10_000);
+   refusals[wider?`${size.columns+1} table columns`:`${size.rows+1} table rows`]=JSON.stringify(over);
+  }
   const undoKey=process.platform==="darwin"?"Meta+z":"Control+z";
   const samples={typing:[],undoTyping:[],paste:[],undoPaste:[]};
   for(let index=0;index<=sampleCount;index++){
@@ -130,6 +153,10 @@ test("measure installed local typing, paste and Undo through browser input",asyn
   })).toEqual({undoDepth:0,redoDepth:1});
   if(maxDocumentBytes!==undefined)expect(Buffer.byteLength(fixture.baseline)).toBeLessThanOrEqual(maxDocumentBytes);
   if(budgetMs!==undefined)for(const [key,values] of Object.entries(samples))expect(percentiles(values).p95,`${key} p95 (${dimensions.writingPanel?"panel on":"panel off"})`).toBeLessThanOrEqual(budgetMs);
+  if(lengthPreserving)expect(await page.evaluate(()=>{
+   const {undoDepth,redoDepth}=window.inputTiming.editor.view();
+   return {undoDepth,redoDepth};
+  })).toEqual({undoDepth:0,redoDepth:1});
   rows.push({...dimensions,documentBytes:Buffer.byteLength(fixture.baseline),documentSha256:sha256(fixture.baseline),
    openMs:fixture.openMs,metrics:Object.fromEntries(Object.entries(samples).map(([key,values])=>[key,percentiles(values)]))});
  }
@@ -142,14 +169,44 @@ test("measure installed local typing, paste and Undo through browser input",asyn
   await page.evaluate(()=>window.inputTiming.editor.dispose());
   await test.step("The table admits exactly 10,000 property values",()=>verifyExactTableBudget(page,initial));
  }
+ let limitRefusals;
+ if(Object.keys(refusals).length){
+  await page.evaluate(()=>window.inputTiming.editor.dispose());
+  limitRefusals=await test.step("Each one-past document is refused with a typed limit and leaves the host intact",
+   ()=>verifyLimitRefusals(page,refusals));
+ }
  const report={format,formatVersion:1,browser:browser.version(),platform:process.platform,arch:process.arch,
   ...(candidate||workload!=="paragraphs"?{engine:info.project.name}:{}),
   host:{cpu:cpus()[0]?.model??"unknown",logicalCpus:cpus().length,memoryBytes:totalmem(),osRelease:release(),osVersion:version()},
-  pageReadyMs,pasteBytes:Buffer.byteLength(pasteText),wasmSha256,served:await Promise.all(observed),rows};
+  pageReadyMs,pasteBytes:Buffer.byteLength(pasteText),wasmSha256,served:await Promise.all(observed),rows,
+  ...(limitRefusals?{limitRefusals}:{})};
  const body=JSON.stringify(report);
  await info.attach("installed-input-latency",{contentType:"application/json",body});
  console.log(body);
 });
+
+async function verifyLimitRefusals(page,documents){
+ const results=await page.evaluate(async documents=>{
+  const {sdk}=window,results={};
+  for(const [name,documentJson] of Object.entries(documents)){
+   const host=document.createElement("div"),sentinel=document.createElement("p");
+   sentinel.textContent="Original host contents";
+   host.append(sentinel);
+   document.body.append(host);
+   try{
+    const code=await sdk.openLocalEditor({host,history:"typing-v1",initial:{kind:"document",documentJson}})
+     .then(owner=>{owner.dispose();return null;},error=>error.code??String(error));
+    results[name]={code,hostUnchanged:host.firstChild===sentinel&&host.childNodes.length===1};
+   }finally{host.remove();}
+  }
+  return results;
+ },documents);
+ for(const [name,{code,hostUnchanged}] of Object.entries(results)){
+  expect(code,name).toBe(name.includes("table")?"breditor_rich.table_limit":"breditor_rich.document_limit");
+  expect(hostUnchanged,name).toBe(true);
+ }
+ return results;
+}
 
 async function verifyTableBudget(page,oversizedDocument){
  const proof=await page.evaluate(async ({oversizedDocument,pasteText})=>{

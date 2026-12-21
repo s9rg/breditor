@@ -1,0 +1,507 @@
+{
+ "format": "breditor/installed-table-shape-boundary-input-latency",
+ "formatVersion": 1,
+ "measuredAt": "2026-12-21T06:25:49Z",
+ "scope": [
+  "One serialized run of the two table shapes at the supported row and column ceilings that still fit the 10,000 property-value document budget in the seeded installed fixture: 256 rows x 9 columns and 18 rows x 128 columns (2,304 cells each).",
+  "Typing is a trusted key, paste uses fixture clipboard data and Undo uses the native keyboard path; each Undo must restore the exact document. After timing, a 257-row table and a 129-column table (both under the property-value budget) must be refused with breditor_rich.table_limit and leave the host untouched.",
+  "The input timer ends at the matching DOM text mutation. Twelve samples per action (nearest-rank p95 is the highest sample) describe this host and workload; other agents' builds shared the host during the run."
+ ],
+ "measurementSource": {
+  "commit": "f852a148505f47c4baf2fd5724c62f0281dc68cd",
+  "dirty": false,
+  "sha256": "d450abc5d9607e77a49c3ece3fc3eeafeff16ab8cf35b8341111f0a1cfe179b2",
+  "files": 10966,
+  "bytes": 102980105
+ },
+ "sdk": {
+  "source": {
+   "commit": "60e16fcb6172f77a5a3e28044750be9bb91297d8",
+   "dirty": false,
+   "sha256": "ebe779288bf578c098012bcd13a7cc0993bf3a126dd79ece6e8299a309c9baaa",
+   "files": 10966,
+   "bytes": 102979781
+  },
+  "localBuild": true,
+  "installed": {
+   "receiptSha256": "a82bca2fa019a076ca2c2abd7c7b4d338380795010150230695bdf09f427b773",
+   "archives": [
+    {
+     "name": "@breditor/browser",
+     "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+     "sha256": "17056ca0d4c7e1ea8ebab289af5f439c8edf94d7f82354a67c7cb181dcd99843"
+    },
+    {
+     "name": "@breditor/experimental-rich-content",
+     "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+     "sha256": "cf9ace67f7cbca88ff00a061854902ac6bac58b12ca8aaf7c84110f53fe62fa7"
+    },
+    {
+     "name": "@breditor/collaboration",
+     "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+     "sha256": "8779ee7e6b2e679e387e9d585e59cbbb9fa5bc38e5c955cf0dfb131085b53871"
+    },
+    {
+     "name": "@breditor/editor",
+     "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+     "sha256": "b3d33f97c3e59f806a6f35da0d2d0e669cc569c4b4498d69151e768ce8fbe11c"
+    }
+   ],
+   "bundleSha256": "2a269fcdb9c28ff2e596e1bbaded8f2a54202475a944dea952d54a223cb1d333",
+   "localWasmSha256": "a58a66fac4d37ee161947218df34ac0530f270d23b1cf33e11cb1dbc246be60b"
+  }
+ },
+ "host": {
+  "platform": "darwin",
+  "architecture": "arm64",
+  "cpu": "Apple M1 Pro",
+  "logicalCpus": 10,
+  "memoryBytes": 34359738368,
+  "osRelease": "25.6.0",
+  "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000",
+  "loadAverageBeforeAndAfter": [
+   "10.56 24.66 23.20",
+   "8.37 21.55 22.13"
+  ],
+  "sharedHost": "Other agents' cargo builds and browser runs shared this host; this agent held one of the two shared build slots during the run, so at most one other cargo build ran concurrently"
+ },
+ "browsers": "Playwright-managed engines pinned by node_modules/playwright-core/browsers.json, fresh contexts, no user profile",
+ "fixture": {
+  "rows": [
+   {
+    "rows": 256,
+    "columns": 9,
+    "cells": 2304,
+    "propertyValues": 9792,
+    "documentBytes": 910964,
+    "documentSha256": "1ac56c3a7053c2937aa24025172cd1b094a3292f3a34b9177634c7da43a2c943"
+   },
+   {
+    "rows": 18,
+    "columns": 128,
+    "cells": 2304,
+    "propertyValues": 9673,
+    "documentBytes": 879460,
+    "documentSha256": "3cdeba69b752fe5ba8914c200a66e74cdf88df1bee3e67a55f7b642387b821d6"
+   }
+  ],
+  "warmupPerAction": 1,
+  "samplesPerAction": 12
+ },
+ "observations": [
+  {
+   "engine": "chromium",
+   "browser": "151.0.7922.34",
+   "fixtureShellReadyMs": 310.01366599999994,
+   "rows": [
+    {
+     "rows": 256,
+     "columns": 9,
+     "cells": 2304,
+     "propertyValues": 9792,
+     "openDocumentMs": 89.90000009536743,
+     "latencyMs": {
+      "typing": {
+       "samples": 12,
+       "p50": 20.899999618530273,
+       "p95": 24.100000381469727
+      },
+      "undoTyping": {
+       "samples": 12,
+       "p50": 18.700000286102295,
+       "p95": 20
+      },
+      "paste": {
+       "samples": 12,
+       "p50": 20.300000190734863,
+       "p95": 21.40000009536743
+      },
+      "undoPaste": {
+       "samples": 12,
+       "p50": 17.90000009536743,
+       "p95": 18.90000009536743
+      }
+     }
+    },
+    {
+     "rows": 18,
+     "columns": 128,
+     "cells": 2304,
+     "propertyValues": 9673,
+     "openDocumentMs": 66.39999961853027,
+     "latencyMs": {
+      "typing": {
+       "samples": 12,
+       "p50": 21.299999713897705,
+       "p95": 21.600000381469727
+      },
+      "undoTyping": {
+       "samples": 12,
+       "p50": 18.699999809265137,
+       "p95": 19.300000190734863
+      },
+      "paste": {
+       "samples": 12,
+       "p50": 20.59999990463257,
+       "p95": 21.199999809265137
+      },
+      "undoPaste": {
+       "samples": 12,
+       "p50": 18.40000009536743,
+       "p95": 19
+      }
+     }
+    }
+   ],
+   "limitRefusals": {
+    "257 table rows": {
+     "code": "breditor_rich.table_limit",
+     "hostUnchanged": true
+    },
+    "129 table columns": {
+     "code": "breditor_rich.table_limit",
+     "hostUnchanged": true
+    }
+   }
+  },
+  {
+   "engine": "firefox",
+   "browser": "153.0",
+   "fixtureShellReadyMs": 5870.792791,
+   "rows": [
+    {
+     "rows": 256,
+     "columns": 9,
+     "cells": 2304,
+     "propertyValues": 9792,
+     "openDocumentMs": 277,
+     "latencyMs": {
+      "typing": {
+       "samples": 12,
+       "p50": 58,
+       "p95": 68
+      },
+      "undoTyping": {
+       "samples": 12,
+       "p50": 58,
+       "p95": 65
+      },
+      "paste": {
+       "samples": 12,
+       "p50": 60,
+       "p95": 64
+      },
+      "undoPaste": {
+       "samples": 12,
+       "p50": 59,
+       "p95": 59
+      }
+     }
+    },
+    {
+     "rows": 18,
+     "columns": 128,
+     "cells": 2304,
+     "propertyValues": 9673,
+     "openDocumentMs": 251,
+     "latencyMs": {
+      "typing": {
+       "samples": 12,
+       "p50": 56,
+       "p95": 68
+      },
+      "undoTyping": {
+       "samples": 12,
+       "p50": 57,
+       "p95": 68
+      },
+      "paste": {
+       "samples": 12,
+       "p50": 59,
+       "p95": 66
+      },
+      "undoPaste": {
+       "samples": 12,
+       "p50": 57,
+       "p95": 68
+      }
+     }
+    }
+   ],
+   "limitRefusals": {
+    "257 table rows": {
+     "code": "breditor_rich.table_limit",
+     "hostUnchanged": true
+    },
+    "129 table columns": {
+     "code": "breditor_rich.table_limit",
+     "hostUnchanged": true
+    }
+   }
+  },
+  {
+   "engine": "webkit",
+   "browser": "26.5",
+   "fixtureShellReadyMs": 310.6281250000002,
+   "rows": [
+    {
+     "rows": 256,
+     "columns": 9,
+     "cells": 2304,
+     "propertyValues": 9792,
+     "openDocumentMs": 95,
+     "latencyMs": {
+      "typing": {
+       "samples": 12,
+       "p50": 20,
+       "p95": 21
+      },
+      "undoTyping": {
+       "samples": 12,
+       "p50": 21,
+       "p95": 22
+      },
+      "paste": {
+       "samples": 12,
+       "p50": 22,
+       "p95": 23
+      },
+      "undoPaste": {
+       "samples": 12,
+       "p50": 22,
+       "p95": 22
+      }
+     }
+    },
+    {
+     "rows": 18,
+     "columns": 128,
+     "cells": 2304,
+     "propertyValues": 9673,
+     "openDocumentMs": 68,
+     "latencyMs": {
+      "typing": {
+       "samples": 12,
+       "p50": 20,
+       "p95": 21
+      },
+      "undoTyping": {
+       "samples": 12,
+       "p50": 21,
+       "p95": 22
+      },
+      "paste": {
+       "samples": 12,
+       "p50": 22,
+       "p95": 23
+      },
+      "undoPaste": {
+       "samples": 12,
+       "p50": 22,
+       "p95": 22
+      }
+     }
+    }
+   ],
+   "limitRefusals": {
+    "257 table rows": {
+     "code": "breditor_rich.table_limit",
+     "hostUnchanged": true
+    },
+    "129 table columns": {
+     "code": "breditor_rich.table_limit",
+     "hostUnchanged": true
+    }
+   }
+  }
+ ],
+ "budgetComparison": {
+  "applicableApprovedBudget": "none directly: the approved table budget is set for a 1,024-cell table document; these tables have 2,304 cells",
+  "referenceBudget": "reference: the 1,024-cell table typing and Undo budget, 120 ms in Chromium and 300 ms in Firefox and WebKit",
+  "rows": [
+   {
+    "engine": "chromium",
+    "browser": "151.0.7922.34",
+    "shape": "256x9",
+    "openDocumentMs": 89.9,
+    "actions": {
+     "typing": {
+      "p95Ms": 24.1,
+      "referenceBudgetMs": 120,
+      "withinReference": true
+     },
+     "undoTyping": {
+      "p95Ms": 20,
+      "referenceBudgetMs": 120,
+      "withinReference": true
+     },
+     "paste": {
+      "p95Ms": 21.4,
+      "referenceBudgetMs": 120,
+      "withinReference": true
+     },
+     "undoPaste": {
+      "p95Ms": 18.9,
+      "referenceBudgetMs": 120,
+      "withinReference": true
+     }
+    },
+    "allWithinReference": true
+   },
+   {
+    "engine": "chromium",
+    "browser": "151.0.7922.34",
+    "shape": "18x128",
+    "openDocumentMs": 66.4,
+    "actions": {
+     "typing": {
+      "p95Ms": 21.6,
+      "referenceBudgetMs": 120,
+      "withinReference": true
+     },
+     "undoTyping": {
+      "p95Ms": 19.3,
+      "referenceBudgetMs": 120,
+      "withinReference": true
+     },
+     "paste": {
+      "p95Ms": 21.2,
+      "referenceBudgetMs": 120,
+      "withinReference": true
+     },
+     "undoPaste": {
+      "p95Ms": 19,
+      "referenceBudgetMs": 120,
+      "withinReference": true
+     }
+    },
+    "allWithinReference": true
+   },
+   {
+    "engine": "firefox",
+    "browser": "153.0",
+    "shape": "256x9",
+    "openDocumentMs": 277,
+    "actions": {
+     "typing": {
+      "p95Ms": 68,
+      "referenceBudgetMs": 300,
+      "withinReference": true
+     },
+     "undoTyping": {
+      "p95Ms": 65,
+      "referenceBudgetMs": 300,
+      "withinReference": true
+     },
+     "paste": {
+      "p95Ms": 64,
+      "referenceBudgetMs": 300,
+      "withinReference": true
+     },
+     "undoPaste": {
+      "p95Ms": 59,
+      "referenceBudgetMs": 300,
+      "withinReference": true
+     }
+    },
+    "allWithinReference": true
+   },
+   {
+    "engine": "firefox",
+    "browser": "153.0",
+    "shape": "18x128",
+    "openDocumentMs": 251,
+    "actions": {
+     "typing": {
+      "p95Ms": 68,
+      "referenceBudgetMs": 300,
+      "withinReference": true
+     },
+     "undoTyping": {
+      "p95Ms": 68,
+      "referenceBudgetMs": 300,
+      "withinReference": true
+     },
+     "paste": {
+      "p95Ms": 66,
+      "referenceBudgetMs": 300,
+      "withinReference": true
+     },
+     "undoPaste": {
+      "p95Ms": 68,
+      "referenceBudgetMs": 300,
+      "withinReference": true
+     }
+    },
+    "allWithinReference": true
+   },
+   {
+    "engine": "webkit",
+    "browser": "26.5",
+    "shape": "256x9",
+    "openDocumentMs": 95,
+    "actions": {
+     "typing": {
+      "p95Ms": 21,
+      "referenceBudgetMs": 300,
+      "withinReference": true
+     },
+     "undoTyping": {
+      "p95Ms": 22,
+      "referenceBudgetMs": 300,
+      "withinReference": true
+     },
+     "paste": {
+      "p95Ms": 23,
+      "referenceBudgetMs": 300,
+      "withinReference": true
+     },
+     "undoPaste": {
+      "p95Ms": 22,
+      "referenceBudgetMs": 300,
+      "withinReference": true
+     }
+    },
+    "allWithinReference": true
+   },
+   {
+    "engine": "webkit",
+    "browser": "26.5",
+    "shape": "18x128",
+    "openDocumentMs": 68,
+    "actions": {
+     "typing": {
+      "p95Ms": 21,
+      "referenceBudgetMs": 300,
+      "withinReference": true
+     },
+     "undoTyping": {
+      "p95Ms": 22,
+      "referenceBudgetMs": 300,
+      "withinReference": true
+     },
+     "paste": {
+      "p95Ms": 23,
+      "referenceBudgetMs": 300,
+      "withinReference": true
+     },
+     "undoPaste": {
+      "p95Ms": 22,
+      "referenceBudgetMs": 300,
+      "withinReference": true
+     }
+    },
+    "allWithinReference": true
+   }
+  ]
+ },
+ "retainedReport": {
+  "playwright": "1.62.1",
+  "workers": 1,
+  "passed": 3,
+  "failed": 0,
+  "retries": 0,
+  "reportSha256": "d9f6478148287e3aca436c3feb375fbc87a175c248bda70aa80eaafd1234cab6",
+  "logSha256": "ac0f6b86b2da55c6128e492c626e912656e6d8cad8dbeb3d49a787631b0d23bc"
+ }
+}
