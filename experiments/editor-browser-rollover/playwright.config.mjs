@@ -8,7 +8,9 @@ const allEngines=process.env.BREDITOR_EDITOR_ROLLOVER_ALL_ENGINES==="1";
 const memorySoak=process.env.BREDITOR_EDITOR_ROLLOVER_MEMORY==="1";
 // The supported-limits drill runs to the native archive bound; opt in separately.
 const limits=process.env.BREDITOR_EDITOR_ROLLOVER_LIMITS==="1";
-const limitsTimeout=2_400_000;
+// The full-frame drill is much slower outside Chromium; BREDITOR_EDITOR_ROLLOVER_LIMITS_TIMEOUT_MS extends it.
+const limitsTimeout=Number(process.env.BREDITOR_EDITOR_ROLLOVER_LIMITS_TIMEOUT_MS??2_400_000);
+if(!Number.isSafeInteger(limitsTimeout)||limitsTimeout<=0)throw new Error("BREDITOR_EDITOR_ROLLOVER_LIMITS_TIMEOUT_MS must be a positive integer");
 const memoryBrowser=process.env.BREDITOR_EDITOR_ROLLOVER_CHROMIUM==="1"
  ? {...chromium,use:{...use,channel:"chromium"}} : chrome;
 const timeout=360_000;
