@@ -21,6 +21,10 @@ pub(super) use branches::compare_alternates;
 #[cfg(feature = "server")]
 pub use branches::{RelaySegmentBranchClock, RelaySegmentParticipantBranch};
 #[cfg(feature = "server")]
+pub(crate) use discussion::{
+    MirrorHistories, RecoveredDiscussionSource, rehearse_recovered_discussion,
+};
+#[cfg(feature = "server")]
 pub(super) use verify::verify_selected;
 
 pub(super) use custody::{JournalDirectory, JournalSelection, RetainedJournals};

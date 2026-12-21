@@ -65,6 +65,13 @@ impl ServerBackupHandle {
         AssetRetentionHandle { host: self.host.clone() }
     }
 
+    /// The room mirror's aggregate outcomes, when this host's edits are isolated (see
+    /// [`crate::RecoveredRelaySegmentRoom::with_isolated_edits`]).
+    #[must_use]
+    pub fn edit_worker_stats(&self) -> Option<super::EditWorkerStats> {
+        self.host.edits.as_ref().map(|edits| edits.stats())
+    }
+
     /// Capture a consistent accepted server cut under the existing room-then-assets lock order.
     /// Runs native validation and reads off async I/O threads; acknowledges no client work or upload.
     /// Dropping the future does not cancel an already running blocking capture or modify its source.

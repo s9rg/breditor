@@ -49,10 +49,15 @@ pub(crate) fn router_with_recovered_segment(
     authentication: Authentication,
     lease: RoomDeploymentLease,
 ) -> Result<(axum::Router, ServerBackupHandle)> {
+    let isolated_edits = target.isolated_edits();
     let (room, assets, custody) = target.into_deployment_parts()?;
     let mut host =
         super::deployment_fence::prepare_host(room, authentication, Some(assets), lease)?;
     host.relay_segment_custody = Some(Arc::new(custody));
+    if let Some((executable, deadline)) = isolated_edits {
+        host.edits =
+            Some(Arc::new(super::edit_isolation::EditIsolation::new(executable, deadline)?));
+    }
     let handle = ServerBackupHandle { host: host.clone() };
     Ok((routes(host), handle))
 }

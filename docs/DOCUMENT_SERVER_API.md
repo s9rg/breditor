@@ -1246,6 +1246,7 @@ it serves many requests; `isolation.deadlineMillis` bounds each request.
 | WebSocket `reviewSubmit` | the comment frame's preparation against the room's review session and replica, with the author's server-derived source, after the review lease check; a prepared batch is adopted |
 | Single-room `POST /document-versions/v1/publish` | the version packet's read and source proof, for an editor of an enabled catalog, within the packet budget |
 | Single-room `POST /recovered-discussions/v1/threads/{actor}/{counter}` | a new packet's record read and its thread's native birth lookup, after the owner, catalog and duplicate checks |
+| The same publication on a recovered segment router (`RecoveredRelaySegmentRoom::with_isolated_edits`) | also the comparison with the retained original archive: the original's restore from its exact bytes, the packet's transcript check against it and the comparison with the room's accepted replica and review session, after the packet rehearsal and before the relay restores the original |
 | `POST …/versions/{id}/restore` | the stored version's restore plan and application, after the `started` audit record |
 | `GET …/versions/{id}/restore-preview` | the stored version's comparison with the current content |
 
@@ -1255,7 +1256,7 @@ A worker that crashes, exceeds its heap cap or misses the deadline is killed
 and reaped, and the request is refused before the relay decodes it:
 
 - an edit, presence frame, proposal, revision or comment frame answers `invalid_request`;
-- a single-room version or recovered-discussion publication answers `400 invalid_request`;
+- a single-room version or recovered-discussion publication answers `400 invalid_request`, including a failed archive comparison rehearsal;
 - a restore is answered and audited as `failed`;
 - a restore preview answers `400 invalid_request`;
 - a room load fails, so `DocumentServer::open` refuses and leaves the log untouched.
@@ -1277,12 +1278,28 @@ and one JSON value each way. Requests are at most 256 MiB, because a seed
 carries the whole checkpoint. Replies are at most 1 MiB and hold the mirror's
 causal version.
 
+The mirror cannot open the retained original archive, so for an archive
+comparison the relay reads it. The relay finds the original by the
+`X-Breditor-Archive` digest among the room's retained originals, reads its
+exact bytes outside the room lock, and checks them against the retained file's
+pin. The bytes then follow the JSON request as a second frame. The mirror
+checks them against the pinned size and SHA-256 again and opens no file. An
+original over 128 MiB (`MAX_MIRRORED_ARCHIVE_BYTES`) is refused with
+`400 invalid_request` before any mirror work, even when the relay would have
+accepted it in-process. The mirror holds the original and its restored
+histories next to the room's replica, under the same 768 MiB heap cap.
+
 Cost: one extra process per active room, and the room's replica held twice.
 Each rehearsed edit adds a second native preparation and one pipe round trip.
 Each reseed restores the room's replica in the worker. Each isolated room load
 replays its log twice. Each presence frame adds one pipe round trip. Each
 comment frame adds a second native review preparation, and each reseed of a
-reviewed room also restores its review session. Edit
+reviewed room also restores its review session. Each recovered-discussion
+publication on an isolated recovered segment router reads the original into
+relay memory (at most 128 MiB, and at most two publications at once), sends it
+over the pipe, and restores it a second time in the mirror. The room lock is
+held while the mirror restores and compares, bounded by the deadline; the
+relay's own restore of the original still runs outside that lock. Edit
 isolation is opt-in, so the default latency and
 cold-start budgets are unchanged.
 
@@ -1306,7 +1323,14 @@ room only after its mirror replays the whole log, rehearses the same WebSocket
 requests and its HTTP version and recovered-discussion publications, and
 reports `edit-worker-stats` at shutdown. Embedding hosts use
 `IsolatedEdits::open` with `router_with_isolated_edits` or
-`router_with_asset_retention_and_isolated_edits`.
+`router_with_asset_retention_and_isolated_edits`. A restored recovered segment
+room opts in with `RecoveredRelaySegmentRoom::with_isolated_edits(executable,
+deadline)` before it is served or its handover is committed or resumed. Its
+mirror starts from the restored room's replica at the first rehearsal, because
+the restore itself runs before isolation attaches. It rehearses the same requests
+and the archive comparison above; `ServerBackupHandle::edit_worker_stats`
+reports its counters. These single-room routers have no tenants, so a failed
+rehearsal is counted but not charged to a `workerFailures` bucket.
 
 These WebSocket requests are not rehearsed, because none of them passes
 untrusted bytes to a native decoder:
@@ -1323,7 +1347,8 @@ does not bound a memory-corruption exploit that behaves the same in the
 parent. Also not isolated:
 
 - applying an accepted suggestion's effect and an admitted injection to the room replica and the service writer's state;
-- a recovered-discussion packet's comparison with the retained original archive. Only routers that hold retained segment custody (recovered segment rooms) run it, and they have no edit isolation; edit-isolated routers hold no custody, so after the rehearsal they refuse the publication with `400 invalid_request` before that comparison. The confined mirror cannot open the retained archive;
+- a recovered-discussion packet's comparison with the retained original archive on a recovered segment router that did not opt in with `with_isolated_edits`. Routers opened with `IsolatedEdits` hold no retained custody, so after the packet rehearsal they refuse the publication with `400 invalid_request`, as in-process routers without custody do;
+- restoring a recovered segment room from its backup, which runs before its mirror exists;
 - the single-room version catalog descriptor, list and packet download and the recovered-discussion discover and file reads, which return the room's own stored bytes;
 - version list and get, service-access and dead-letter bodies (tiny closed schemas) and webhook delivery;
 - the parent's envelope parse, which is plain serde over a bounded body.
@@ -1455,6 +1480,21 @@ Single-room isolated edits
 - An exiting or hanging mirror stub refuses the open within the deadline and leaves the log untouched. A relative worker path is refused.
 - With the real worker, a mirror killed with `SIGKILL` or stopped with `SIGSTOP` refuses the next submission, presence frame, proposal, revision or comment frame with `invalid_request`, and the next HTTP version or recovered-discussion publication with `400 invalid_request`. The log and the snapshot stay unchanged, and the failure or timeout counter grows. The next request reseeds a fresh mirror.
 - `edits` without `decode` is refused.
+
+Recovered-discussion archive comparison
+([`src/server/edit_isolation/tests.rs`](../experiments/relay/src/server/edit_isolation/tests.rs),
+with the real worker; the HTTP fixtures need client-built participant archives,
+so these call the rehearsal entry point the publication handler uses, on a
+log-generation room):
+
+- The real mirror reads the original's bytes as the second frame, refuses a non-archive original, a digest mismatch and an empty original itself, and stays in frame and in step: the next ordinary rehearsal uses the same mirror with no reseed. The relay's own operation runs after each rehearsal.
+- A mirror killed with `SIGKILL` or stopped with `SIGSTOP` refuses the comparison before the relay compares anything. The room version is unchanged, the failure or timeout counter grows, and each failure is charged to the requesting principal. The next comparison starts a fresh mirror.
+- An original one byte over 128 MiB is refused before any worker starts. One at the budget goes to the worker as usual.
+
+A successful publication through an isolated mirror is not covered by a native
+test: it needs a participant archive written by the TypeScript SDK, which only
+`scripts/check-writable-relay-segment.mjs --participant-relay-discussion`
+produces, and that script still runs the relay without edit isolation.
 [Built-in worker tests](../experiments/relay/src/worker_limits.rs)
 
 Identity adapters (`experiments/relay/tests/identity_adapters.rs`): the same

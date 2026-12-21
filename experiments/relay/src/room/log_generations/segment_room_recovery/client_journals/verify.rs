@@ -136,7 +136,7 @@ fn verify(
             let review =
                 restore_review(&local, source.row, source.family, &originals.read(source.index)?)?;
             let local_through =
-                clocks::compare_review(room, &review, &review_rows, source.row, false)?
+                clocks::compare_review(&room.into(), &review, &review_rows, source.row, false)?
                     .local_through;
             missing_reviews.remove(source.row.clock.actor.as_str());
             verified.push((
@@ -214,7 +214,7 @@ fn verify_document_source(
         return Err(Error::Contract("client journal document binding differs"));
     }
     let local_through = clocks::compare_document(
-        room,
+        &room.into(),
         &local,
         document_clocks,
         &source.row.clock,
@@ -283,7 +283,8 @@ fn verify_paired_review(
         PairedInput::Delivery(record) => record.review(),
     };
     let review = restore_review(document, owner, family, json)?;
-    let through = clocks::compare_review(room, &review, accepted, owner, false)?.local_through;
+    let through =
+        clocks::compare_review(&room.into(), &review, accepted, owner, false)?.local_through;
     let versions = match pair {
         PairedInput::Original(pair) => {
             pair.check_progress(room, &review, owner)?;

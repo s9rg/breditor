@@ -7,8 +7,26 @@ use breditor_collab_feasibility::{
 };
 use std::collections::BTreeMap;
 
+/// The serving room's accepted native histories that a client original is compared with: the
+/// room itself, or a confined mirror's exact copy of its replica and review session.
+pub(in super::super) struct AcceptedHistories<'a> {
+    pub(in super::super) atomic_transport_v2: bool,
+    pub(in super::super) replica: &'a RichReplica,
+    pub(in super::super) review: Option<&'a ReviewSession>,
+}
+
+impl<'a> From<&'a Room> for AcceptedHistories<'a> {
+    fn from(room: &'a Room) -> Self {
+        Self {
+            atomic_transport_v2: room.atomic_transport_v2,
+            replica: &room.replica,
+            review: room.review.as_ref().map(|review| &review.session),
+        }
+    }
+}
+
 pub(in super::super) fn compare_document(
-    room: &Room,
+    room: &AcceptedHistories<'_>,
     local: &RichReplica,
     accepted: &BTreeMap<&str, &RecoveryDocumentClock>,
     own: &RecoveryDocumentClock,
@@ -49,7 +67,7 @@ pub(in super::super) fn compare_document(
         let same = match order {
             std::cmp::Ordering::Equal => client.prefix_digest == server.prefix_digest,
             std::cmp::Ordering::Less => {
-                client.prefix_digest == at(&room.replica, &writer, &client.through)?.prefix_digest
+                client.prefix_digest == at(room.replica, &writer, &client.through)?.prefix_digest
             }
             std::cmp::Ordering::Greater => {
                 at(local, &writer, &server.through)?.prefix_digest == server.prefix_digest
@@ -74,14 +92,13 @@ pub(in super::super) fn compare_document(
 }
 
 pub(in super::super) fn compare_review(
-    room: &Room,
+    room: &AcceptedHistories<'_>,
     local: &ReviewSession,
     accepted: &BTreeMap<&str, &RecoveryReviewRegistration>,
     own: &RecoveryReviewRegistration,
     inspect_owned_fork: bool,
 ) -> Result<RelaySegmentBranchClock> {
-    let server_review =
-        &room.review.as_ref().ok_or(Error::Contract("room review is absent"))?.session;
+    let server_review = room.review.ok_or(Error::Contract("room review is absent"))?;
     let mut actors = local.retained_actor_ids();
     if !actors.contains(&own.clock.actor) {
         actors.push(own.clock.actor.clone());
