@@ -8,7 +8,8 @@
 //! to the room owner's tenant, whoever writes.
 //!
 //! Rate quotas beyond requests (all token buckets, all `429 rate_limited` with `Retry-After`):
-//! socket text messages (`messagesPerMinute`/`messageBurst`), room creations
+//! socket text messages (`messagesPerMinute`/`messageBurst`), socket text message bytes
+//! (`messageBytesPerMinute`/`messageByteBurst`), room creations
 //! (`roomCreationsPerHour`/`roomCreationBurst`) and supervised decode-worker failures
 //! (`workerFailuresPerHour`/`workerFailureBurst`; a tenant whose inputs keep crashing or hanging
 //! workers is refused further decode work until a token refills).
@@ -16,6 +17,7 @@
 //! Without a `tenants` block nothing is enforced (usage and counters are still reported), so
 //! configurations written before tenants existed keep their behaviour.
 use super::config::{bounded, principals};
+use crate::server::abuse::{MESSAGE_BYTES, MIN_BYTE_BURST};
 use crate::{Error, Result};
 use axum::{
     http::{HeaderValue, StatusCode},
@@ -43,6 +45,9 @@ const EVICTION_BATCH: usize = MAX_TRACKED_TENANTS / 8;
 const MAX_GROUPS: usize = 256;
 /// Asset stores are shallow; deeper entries are not walked (and not counted).
 const MAX_WALK_DEPTH: usize = 4;
+const MIB: u64 = 1024 * 1024;
+const MAX_MESSAGE_BYTES_PER_MINUTE: u64 = 64 * 1024 * MIB;
+const MAX_MESSAGE_BYTE_BURST: u64 = 4 * 1024 * MIB;
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -62,6 +67,8 @@ struct RawTenantLimits {
     request_burst: Option<u64>,
     messages_per_minute: Option<u64>,
     message_burst: Option<u64>,
+    message_bytes_per_minute: Option<u64>,
+    message_byte_burst: Option<u64>,
     room_creations_per_hour: Option<u64>,
     room_creation_burst: Option<u64>,
     worker_failures_per_hour: Option<u64>,
@@ -86,6 +93,8 @@ pub(super) struct TenantLimits {
     pub request_burst: u64,
     pub messages_per_minute: u64,
     pub message_burst: u64,
+    pub message_bytes_per_minute: u64,
+    pub message_byte_burst: u64,
     pub room_creations_per_hour: u64,
     pub room_creation_burst: u64,
     pub worker_failures_per_hour: u64,
@@ -100,6 +109,8 @@ const DEFAULTS: TenantLimits = TenantLimits {
     request_burst: 600,
     messages_per_minute: 12_000,
     message_burst: 2_000,
+    message_bytes_per_minute: 256 * MIB,
+    message_byte_burst: 64 * MIB,
     room_creations_per_hour: 120,
     room_creation_burst: 32,
     worker_failures_per_hour: 60,
@@ -114,6 +125,8 @@ const UNENFORCED: TenantLimits = TenantLimits {
     request_burst: 100_000,
     messages_per_minute: 1_000_000,
     message_burst: 100_000,
+    message_bytes_per_minute: MAX_MESSAGE_BYTES_PER_MINUTE,
+    message_byte_burst: MAX_MESSAGE_BYTE_BURST,
     room_creations_per_hour: 100_000,
     room_creation_burst: 256,
     worker_failures_per_hour: 100_000,
@@ -139,6 +152,18 @@ impl TenantLimits {
                 1_000_000,
             )?,
             message_burst: bounded(raw.message_burst, base.message_burst, 1, 100_000)?,
+            message_bytes_per_minute: bounded(
+                raw.message_bytes_per_minute,
+                base.message_bytes_per_minute,
+                MIB,
+                MAX_MESSAGE_BYTES_PER_MINUTE,
+            )?,
+            message_byte_burst: bounded(
+                raw.message_byte_burst,
+                base.message_byte_burst,
+                MIN_BYTE_BURST,
+                MAX_MESSAGE_BYTE_BURST,
+            )?,
             room_creations_per_hour: bounded(
                 raw.room_creations_per_hour,
                 base.room_creations_per_hour,
@@ -170,6 +195,8 @@ impl TenantLimits {
             "maxConnections":self.max_connections,"requestsPerMinute":self.requests_per_minute,
             "requestBurst":self.request_burst,"messagesPerMinute":self.messages_per_minute,
             "messageBurst":self.message_burst,
+            "messageBytesPerMinute":self.message_bytes_per_minute,
+            "messageByteBurst":self.message_byte_burst,
             "roomCreationsPerHour":self.room_creations_per_hour,
             "roomCreationBurst":self.room_creation_burst,
             "workerFailuresPerHour":self.worker_failures_per_hour,
@@ -231,6 +258,7 @@ pub(super) enum Quota {
     Connections,
     Requests,
     Messages,
+    MessageBytes,
     RoomCreations,
     WorkerFailures,
 }
@@ -242,13 +270,21 @@ impl Quota {
             Self::Connections => "connections",
             Self::Requests => "requests",
             Self::Messages => "messages",
+            Self::MessageBytes => MESSAGE_BYTES,
             Self::RoomCreations => "roomCreations",
             Self::WorkerFailures => "workerFailures",
         }
     }
     /// Token-bucket quotas answer `429 rate_limited` with `retryAfter`.
     fn rate(self) -> bool {
-        matches!(self, Self::Requests | Self::Messages | Self::RoomCreations | Self::WorkerFailures)
+        matches!(
+            self,
+            Self::Requests
+                | Self::Messages
+                | Self::MessageBytes
+                | Self::RoomCreations
+                | Self::WorkerFailures
+        )
     }
 }
 /// A quota refusal: `403 quota_exceeded` or `429 rate_limited` with `Retry-After` seconds.
@@ -285,6 +321,7 @@ struct Refusals {
     connections: u64,
     requests: u64,
     messages: u64,
+    message_bytes: u64,
     room_creations: u64,
     worker_failures: u64,
     /// Supervised decode workers that crashed or hung on this tenant's input (not refusals).
@@ -298,6 +335,7 @@ impl Refusals {
             Quota::Connections => &mut self.connections,
             Quota::Requests => &mut self.requests,
             Quota::Messages => &mut self.messages,
+            Quota::MessageBytes => &mut self.message_bytes,
             Quota::RoomCreations => &mut self.room_creations,
             Quota::WorkerFailures => &mut self.worker_failures,
         };
@@ -321,18 +359,30 @@ impl Bucket {
     /// Check for a token (and take it when `spend`); `Err(retry_after_seconds)` when empty.
     fn take(
         &mut self,
+        shape: (u64, u64, u64),
+        now: u64,
+        enforced: bool,
+        spend: bool,
+    ) -> std::result::Result<(), u64> {
+        self.take_many(shape, 1, now, enforced, spend)
+    }
+    /// [`Bucket::take`] for `tokens` tokens at once (all or none).
+    fn take_many(
+        &mut self,
         (burst, rate, period): (u64, u64, u64),
+        tokens: u64,
         now: u64,
         enforced: bool,
         spend: bool,
     ) -> std::result::Result<(), u64> {
         let units = self.units(burst, rate, period, now, enforced);
-        if units < period {
+        let cost = tokens.saturating_mul(period);
+        if units < cost {
             self.0 = Some((units, now));
-            let wait = (period - units).div_ceil(rate);
+            let wait = (cost - units).div_ceil(rate);
             return Err(wait.div_ceil(1000).max(1));
         }
-        self.0 = Some((if spend { units - period } else { units }, now));
+        self.0 = Some((if spend { units - cost } else { units }, now));
         Ok(())
     }
     /// Spend one token even when empty (the bucket floors at zero).
@@ -351,6 +401,7 @@ struct TenantState {
     window: (u64, u64),
     refusals: Refusals,
     messages: Bucket,
+    message_bytes: Bucket,
     creations: Bucket,
     worker_failures: Bucket,
 }
@@ -637,8 +688,13 @@ impl Quotas {
         record.connections += 1;
         Ok(SocketSlot { quotas: self.clone(), tenant: Some(tenant) })
     }
-    /// One token from `principal`'s tenant socket-message bucket.
-    pub(super) fn admit_message(&self, principal: &str) -> std::result::Result<(), Refusal> {
+    /// One token from `principal`'s tenant socket-message bucket and `bytes` tokens from its
+    /// socket-byte bucket, both or neither (the message bucket is checked first).
+    pub(super) fn admit_message(
+        &self,
+        principal: &str,
+        bytes: usize,
+    ) -> std::result::Result<(), Refusal> {
         if self.exempt(principal) {
             return Ok(());
         }
@@ -647,10 +703,18 @@ impl Quotas {
         let now = self.now();
         let Ok(mut state) = self.state() else { return Ok(()) };
         let shape = (limits.message_burst, limits.messages_per_minute, MINUTE_MILLIS);
+        let byte_shape =
+            (limits.message_byte_burst, limits.message_bytes_per_minute, MINUTE_MILLIS);
+        let bytes = u64::try_from(bytes).unwrap_or(u64::MAX);
         let enforced = self.enforced();
-        if let Err(wait) = state.tenant(&tenant).messages.take(shape, now, enforced, true) {
+        let record = state.tenant(&tenant);
+        if let Err(wait) = record.messages.take(shape, now, enforced, false) {
             return Err(Self::refuse(&mut state, &tenant, Quota::Messages, wait));
         }
+        if let Err(wait) = record.message_bytes.take_many(byte_shape, bytes, now, enforced, true) {
+            return Err(Self::refuse(&mut state, &tenant, Quota::MessageBytes, wait));
+        }
+        let _ = record.messages.take(shape, now, enforced, true);
         Ok(())
     }
     fn worker_shape(limits: TenantLimits) -> (u64, u64, u64) {
@@ -699,6 +763,7 @@ impl Quotas {
             "refusals":{"rooms":refusals.rooms,"bytes":refusals.bytes,
                 "connections":refusals.connections,"requests":refusals.requests},
             "abuse":{"refusals":{"messages":refusals.messages,
+                "messageBytes":refusals.message_bytes,
                 "roomCreations":refusals.room_creations,"workerFailures":refusals.worker_failures},
                 "failedWorkers":refusals.failed_workers}})
     }
@@ -798,8 +863,8 @@ impl crate::server::RoomQuota for RoomHandle {
     fn log_written(&self) {
         self.quotas.refresh_log(&self.room);
     }
-    fn admit_message(&self, principal: &str) -> std::result::Result<(), Value> {
-        self.quotas.admit_message(principal).map_err(|refusal| refusal.body())
+    fn admit_message(&self, principal: &str, bytes: usize) -> std::result::Result<(), Value> {
+        self.quotas.admit_message(principal, bytes).map_err(|refusal| refusal.body())
     }
     fn admit_worker(&self, principal: &str) -> std::result::Result<(), Value> {
         self.quotas.admit_worker(principal).map_err(|refusal| refusal.body())
@@ -856,6 +921,10 @@ mod tests {
             r#"{"defaults":{"roomCreationsPerHour":0}}"#,
             r#"{"defaults":{"workerFailureBurst":1001}}"#,
             r#"{"defaults":{"workerFailuresPerHour":0}}"#,
+            r#"{"defaults":{"messageBytesPerMinute":1048575}}"#,
+            r#"{"defaults":{"messageBytesPerMinute":68719476737}}"#,
+            r#"{"defaults":{"messageByteBurst":6291455}}"#,
+            r#"{"defaults":{"messageByteBurst":4294967297}}"#,
         ] {
             let parsed = serde_json::from_str::<RawTenants>(bad)
                 .map_err(Error::from)
@@ -883,6 +952,50 @@ mod tests {
         let usage = quotas.usage("alice")?;
         assert_eq!(usage["refusals"]["requests"], json!(2));
         assert_eq!(usage["usage"]["requestsInWindow"], json!(3));
+        Ok(())
+    }
+    #[test]
+    fn message_byte_bucket_refuses_without_spending_messages_and_refills() -> Result<()> {
+        let mib = 1024 * 1024;
+        let quotas = quotas(&format!(
+            r#"{{"defaults":{{"messageBytesPerMinute":{},"messageByteBurst":{}}}}}"#,
+            6 * mib,
+            6 * mib
+        ))?;
+        let now = Arc::new(AtomicU64::new(0));
+        let clock = now.clone();
+        quotas.set_clock(Arc::new(move || clock.load(Ordering::Relaxed)));
+        let six = usize::try_from(6 * mib).map_err(|_| Error::Permission)?;
+        // Under the limit: the whole burst in two messages; an empty message costs nothing.
+        assert!(quotas.admit_message("alice", six - 10).is_ok());
+        assert!(quotas.admit_message("alice", 10).is_ok());
+        assert!(quotas.admit_message("alice", 0).is_ok());
+        // Over it: refused with the whole seconds until the message fits (1 MiB refills in 10 s).
+        let refused = quotas.admit_message("alice", usize::try_from(mib).unwrap_or(0));
+        let body = refused.err().ok_or(Error::Permission)?.body();
+        assert_eq!(
+            body,
+            json!({"kind":"error","code":"rate_limited","quota":"messageBytes","retryAfter":10})
+        );
+        // Another tenant and the service principal are unaffected.
+        assert!(quotas.admit_message("bob", six).is_ok());
+        assert!(quotas.admit_message("service:documents", six).is_ok());
+        // Recovery on the injected clock.
+        now.store(9_999, Ordering::Relaxed);
+        assert!(quotas.admit_message("alice", usize::try_from(mib).unwrap_or(0)).is_err());
+        now.store(10_000, Ordering::Relaxed);
+        assert!(quotas.admit_message("alice", usize::try_from(mib).unwrap_or(0)).is_ok());
+        let usage = quotas.usage("alice")?;
+        assert_eq!(usage["abuse"]["refusals"]["messageBytes"], json!(2));
+        assert_eq!(usage["abuse"]["refusals"]["messages"], json!(0));
+        assert_eq!(usage["limits"]["messageByteBurst"], json!(6 * mib));
+        // A byte refusal does not spend a message token, and a message refusal no bytes.
+        let strict = self::quotas(r#"{"defaults":{"messageBurst":1}}"#)?;
+        strict.set_clock(Arc::new(|| 0));
+        assert!(strict.admit_message("alice", usize::MAX).is_err());
+        assert!(strict.admit_message("alice", 1).is_ok());
+        let refused = strict.admit_message("alice", 1).err().ok_or(Error::Permission)?;
+        assert_eq!(refused.body()["quota"], json!("messages"));
         Ok(())
     }
     #[test]

@@ -834,12 +834,13 @@ impl DocumentServer {
     }
 }
 
-/// A room's tenant quotas plus the socket's peer address, so a refused first-message
-/// authentication is charged to that address.
+/// A room's tenant quotas plus the socket's per-socket byte meter and, when the router is served
+/// with peer connect info, its peer address, so a refused first-message authentication is
+/// charged to that address.
 struct PeerRoomQuota {
     room: Arc<dyn super::RoomQuota>,
     address: Arc<super::abuse::AddressGuard>,
-    ip: std::net::IpAddr,
+    ip: Option<std::net::IpAddr>,
 }
 impl super::RoomQuota for PeerRoomQuota {
     fn open_socket(&self, principal: &str) -> std::result::Result<Box<dyn Send + Sync>, Value> {
@@ -857,14 +858,19 @@ impl super::RoomQuota for PeerRoomQuota {
     fn log_written(&self) {
         self.room.log_written();
     }
-    fn admit_message(&self, principal: &str) -> std::result::Result<(), Value> {
-        self.room.admit_message(principal)
+    fn admit_message(&self, principal: &str, bytes: usize) -> std::result::Result<(), Value> {
+        self.room.admit_message(principal, bytes)
+    }
+    fn byte_meter(&self) -> Option<super::abuse::SocketBytes> {
+        Some(self.address.byte_meter())
     }
     fn admit_worker(&self, principal: &str) -> std::result::Result<(), Value> {
         self.room.admit_worker(principal)
     }
     fn authentication_failed(&self) {
-        self.address.authentication_failed(self.ip);
+        if let Some(ip) = self.ip {
+            self.address.authentication_failed(ip);
+        }
     }
 }
 async fn room_socket(
@@ -879,13 +885,13 @@ async fn room_socket(
         return StatusCode::NOT_FOUND.into_response();
     };
     let mut host = entry.host;
-    if let (Some(axum::Extension(axum::extract::ConnectInfo(peer))), Some(quota)) =
-        (peer, host.quota.clone())
-    {
+    if let Some(quota) = host.quota.clone() {
         host.quota = Some(Arc::new(PeerRoomQuota {
             room: quota,
             address: server.inner.address.clone(),
-            ip: peer.0.ip().to_canonical(),
+            ip: peer.map(|axum::Extension(axum::extract::ConnectInfo(peer))| {
+                peer.0.ip().to_canonical()
+            }),
         }));
     }
     let response = super::upgrade(State(host), headers, drain, ws).await;

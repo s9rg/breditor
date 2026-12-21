@@ -357,10 +357,12 @@ HTTP request head is idle or trickled past a deadline, and refuse every
 request from an address group that has presented too many refused
 credentials. The TLS listener applies the connection cap before each
 handshake and also caps pending handshakes and their time. Rooms admit a
-configurable number of sockets, and a `tenants` block also rate-limits each
-tenant's socket messages, room creations and crashing or hanging decode-worker
-and edit-mirror inputs. The
-administrator tenant report counts every refusal.
+configurable number of sockets, and every authenticated room socket has its
+own inbound text-byte bucket (`socketBytesPerMinute`/`socketByteBurst`); a
+socket that keeps sending through 16 byte refusals in a row is closed. A
+`tenants` block also rate-limits each tenant's socket messages, socket message
+bytes, room creations and crashing or hanging decode-worker and edit-mirror
+inputs. The administrator tenant report counts every refusal.
 See [DOCUMENT_SERVER_API.md](../../docs/DOCUMENT_SERVER_API.md).
 
 ## Room and account authority

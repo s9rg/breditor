@@ -16,7 +16,12 @@
 //!   authentication budget (`authFailureBurst`, refilled at `authFailuresPerMinute`) with
 //!   `429 rate_limited`, `"quota": "authFailures"` and `Retry-After`.
 //!
-//! Both act only when the router is served through a [`GuardedListener`] with
+//! - [`SocketBytes`] meters the text-message bytes of each authenticated document room socket
+//!   (`socketBytesPerMinute`/`socketByteBurst`), whatever listener serves the router: a message
+//!   past it gets `rate_limited`, `"quota": "messageBytes"`, and a socket that keeps sending
+//!   through [`BYTE_REFUSALS_BEFORE_CLOSE`] such refusals in a row is closed.
+//!
+//! The address limits act only when the router is served through a [`GuardedListener`] with
 //! `into_make_service_with_connect_info::<PeerAddress>()`, as `serve-documents` does; behind a
 //! reverse proxy every client shares the proxy's address.
 use axum::{
@@ -58,6 +63,9 @@ pub(super) struct AddressLimits {
     /// TLS handshakes one address may have in progress (they also count as connections).
     pub tls_handshakes_per_address: usize,
     pub tls_handshake_timeout: Duration,
+    /// Refill rate (bytes per minute) and capacity of each room socket's inbound byte bucket.
+    pub socket_bytes_per_minute: u64,
+    pub socket_byte_burst: u64,
 }
 impl AddressLimits {
     fn json(&self) -> Value {
@@ -68,7 +76,9 @@ impl AddressLimits {
             "authFailureBurst":self.auth_failure_burst,
             "ipv6PrefixLength":self.ipv6_prefix_length,
             "tlsHandshakesPerAddress":self.tls_handshakes_per_address,
-            "tlsHandshakeTimeoutMillis":millis(self.tls_handshake_timeout)})
+            "tlsHandshakeTimeoutMillis":millis(self.tls_handshake_timeout),
+            "socketBytesPerMinute":self.socket_bytes_per_minute,
+            "socketByteBurst":self.socket_byte_burst})
     }
     /// The address group `ip` is limited as: IPv4 (and IPv4-mapped IPv6) exactly, IPv6 by its
     /// leading [`Self::ipv6_prefix_length`] bits.
@@ -120,6 +130,8 @@ struct Counters {
     sockets_refused: u64,
     handshakes_refused: u64,
     handshakes_timed_out: u64,
+    socket_bytes_refused: u64,
+    sockets_closed_for_bytes: u64,
 }
 #[derive(Default)]
 struct AddressState {
@@ -295,7 +307,82 @@ impl AddressGuard {
                 "authenticationFailures":c.authentication_failures,
                 "blockedRequests":c.blocked_requests,"socketsRefused":c.sockets_refused,
                 "tlsHandshakesPerAddress":c.handshakes_refused,
-                "tlsHandshakesTimedOut":c.handshakes_timed_out}})
+                "tlsHandshakesTimedOut":c.handshakes_timed_out,
+                "socketBytes":c.socket_bytes_refused,
+                "socketsClosedForBytes":c.sockets_closed_for_bytes}})
+    }
+    /// A fresh inbound byte meter for one room socket.
+    pub(super) fn byte_meter(self: &Arc<Self>) -> SocketBytes {
+        SocketBytes { guard: self.clone(), bucket: None, refused_in_row: 0 }
+    }
+}
+
+/// Consecutive byte refusals (per-socket or tenant) after which a room socket is closed: a
+/// client that honours `retryAfter` never reaches it.
+pub(super) const BYTE_REFUSALS_BEFORE_CLOSE: u32 = 16;
+const BYTE_UNITS: u64 = 60_000;
+/// The `quota` of a socket byte-rate refusal (per-socket and tenant buckets alike).
+pub(super) const MESSAGE_BYTES: &str = "messageBytes";
+/// Every byte bucket holds at least one largest socket message, so any single message is
+/// admitted once its bucket is full.
+pub(super) const MIN_BYTE_BURST: u64 = super::wire::MAX_MESSAGE as u64;
+
+/// One room socket's inbound text-byte bucket (`socketByteBurst` bytes, refilled at
+/// `socketBytesPerMinute`), on the address guard's clock and counted in its report.
+pub(crate) struct SocketBytes {
+    guard: Arc<AddressGuard>,
+    /// Units (a byte is [`BYTE_UNITS`]) and the clock reading they were computed at; `None`
+    /// while full.
+    bucket: Option<(u64, u64)>,
+    refused_in_row: u32,
+}
+impl SocketBytes {
+    fn units(&self, now: u64) -> u64 {
+        let limits = &self.guard.limits;
+        let capacity = limits.socket_byte_burst.saturating_mul(BYTE_UNITS);
+        self.bucket.map_or(capacity, |(units, at)| {
+            units
+                .saturating_add(
+                    now.saturating_sub(at).saturating_mul(limits.socket_bytes_per_minute),
+                )
+                .min(capacity)
+        })
+    }
+    /// Whether `bytes` fit the bucket now, without spending them; `Err` is the socket's
+    /// `rate_limited` reply, counted in the address report.
+    pub(super) fn check(&mut self, bytes: usize) -> Result<(), Value> {
+        let now = self.guard.now();
+        let units = self.units(now);
+        let cost = u64::try_from(bytes).unwrap_or(u64::MAX).saturating_mul(BYTE_UNITS);
+        self.bucket = Some((units, now));
+        if units >= cost {
+            return Ok(());
+        }
+        let mut state = self.guard.state();
+        state.counters.socket_bytes_refused = state.counters.socket_bytes_refused.saturating_add(1);
+        let wait = (cost - units).div_ceil(self.guard.limits.socket_bytes_per_minute);
+        Err(json!({"kind":"error","code":"rate_limited",
+            "quota":MESSAGE_BYTES,"retryAfter":wait.div_ceil(1000).max(1)}))
+    }
+    /// Spend `bytes` of an admitted message (after [`Self::check`]) and reset the refusal run.
+    pub(super) fn spend(&mut self, bytes: usize) {
+        let now = self.guard.now();
+        let units = self.units(now);
+        let cost = u64::try_from(bytes).unwrap_or(u64::MAX).saturating_mul(BYTE_UNITS);
+        self.bucket = Some((units.saturating_sub(cost), now));
+        self.refused_in_row = 0;
+    }
+    /// Note one byte refusal (from this bucket or the tenant's); `true` once the socket has
+    /// reached [`BYTE_REFUSALS_BEFORE_CLOSE`] in a row and must close (counted).
+    pub(super) fn refused(&mut self) -> bool {
+        self.refused_in_row = self.refused_in_row.saturating_add(1);
+        if self.refused_in_row < BYTE_REFUSALS_BEFORE_CLOSE {
+            return false;
+        }
+        let mut state = self.guard.state();
+        state.counters.sockets_closed_for_bytes =
+            state.counters.sockets_closed_for_bytes.saturating_add(1);
+        true
     }
 }
 
@@ -570,6 +657,8 @@ mod tests {
             ipv6_prefix_length: 64,
             tls_handshakes_per_address: per_address,
             tls_handshake_timeout: Duration::from_secs(1),
+            socket_bytes_per_minute: 60 * 1024 * 1024,
+            socket_byte_burst: 8 * 1024 * 1024,
         }
     }
     fn guard(per_address: usize, burst: u64) -> Arc<AddressGuard> {
@@ -664,6 +753,51 @@ mod tests {
             connection.observe_write(b"HTTP/1.1 200 OK\r\n\r\n");
             assert_eq!(connection.phase, Phase::Upgraded);
         });
+    }
+
+    #[test]
+    fn socket_byte_meters_refuse_past_the_burst_refill_and_close_a_socket_that_keeps_sending() {
+        let mib = 1024 * 1024;
+        // 8 MiB burst, refilled at 60 MiB per minute (1 MiB per second).
+        let guard = guard(1, 1);
+        let now = Arc::new(AtomicU64::new(0));
+        let clock = now.clone();
+        guard.set_clock(Arc::new(move || clock.load(Ordering::Relaxed)));
+        let mut meter = guard.byte_meter();
+        // Under the limit; checking alone spends nothing.
+        assert!(meter.check(8 * mib).is_ok());
+        assert!(meter.check(8 * mib).is_ok());
+        meter.spend(6 * mib);
+        assert!(meter.check(2 * mib).is_ok());
+        meter.spend(2 * mib);
+        // Over it: the socket's reply names the whole seconds until the message fits.
+        assert_eq!(
+            meter.check(3 * mib),
+            Err(json!({"kind":"error","code":"rate_limited","quota":"messageBytes",
+                "retryAfter":3}))
+        );
+        // Each socket has its own bucket.
+        assert!(guard.byte_meter().check(8 * mib).is_ok());
+        // Recovery on the injected clock.
+        now.store(2_999, Ordering::Relaxed);
+        assert!(meter.check(3 * mib).is_err());
+        now.store(3_000, Ordering::Relaxed);
+        assert!(meter.check(3 * mib).is_ok());
+        meter.spend(3 * mib);
+        // A socket that keeps sending through its refusals is closed at the threshold; an
+        // admitted message resets the run.
+        for _ in 1..BYTE_REFUSALS_BEFORE_CLOSE {
+            assert!(!meter.refused());
+        }
+        meter.spend(0);
+        for _ in 1..BYTE_REFUSALS_BEFORE_CLOSE {
+            assert!(!meter.refused());
+        }
+        assert!(meter.refused());
+        let report = guard.report();
+        assert_eq!(report["refusals"]["socketBytes"], json!(2));
+        assert_eq!(report["refusals"]["socketsClosedForBytes"], json!(1));
+        assert_eq!(report["limits"]["socketByteBurst"], json!(8 * mib));
     }
 
     #[test]

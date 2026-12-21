@@ -4,6 +4,7 @@ use super::super::{HOST_CONNECTIONS, assets::TRANSFER_SLOTS};
 use crate::{Error, Result, access};
 use serde::Deserialize;
 use std::collections::BTreeSet;
+const MIB: u64 = 1024 * 1024;
 
 pub(super) const EVENTS: [&str; 5] =
     ["document.changed", "comment.created", "comment.resolved", "room.created", "room.deleted"];
@@ -121,6 +122,8 @@ struct RawLimits {
     ipv6_prefix_length: Option<u8>,
     tls_handshakes_per_address: Option<usize>,
     tls_handshake_timeout_millis: Option<u64>,
+    socket_bytes_per_minute: Option<u64>,
+    socket_byte_burst: Option<u64>,
 }
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -307,6 +310,18 @@ fn compile_limits(raw: &RawLimits) -> Result<Limits> {
                 1_000,
                 60_000,
             )?),
+            socket_bytes_per_minute: bounded(
+                raw.socket_bytes_per_minute,
+                64 * MIB,
+                MIB,
+                64 * 1024 * MIB,
+            )?,
+            socket_byte_burst: bounded(
+                raw.socket_byte_burst,
+                16 * MIB,
+                super::super::abuse::MIN_BYTE_BURST,
+                4 * 1024 * MIB,
+            )?,
         },
     })
 }

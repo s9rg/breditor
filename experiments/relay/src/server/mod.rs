@@ -259,10 +259,19 @@ pub(super) trait RoomQuota: Send + Sync {
     fn admit_upload(&self) -> std::result::Result<(), Response>;
     /// Re-measure the room log after a durable socket edit.
     fn log_written(&self);
-    /// One token from `principal`'s tenant socket-message bucket, taken for every text message
-    /// of an authenticated socket (`rate_limited`, `"quota": "messages"` otherwise).
-    fn admit_message(&self, _principal: &str) -> std::result::Result<(), serde_json::Value> {
+    /// One token from `principal`'s tenant socket-message bucket and `bytes` from its socket-byte
+    /// bucket, taken for every text message of an authenticated socket (`rate_limited`,
+    /// `"quota": "messages"` or `"messageBytes"` otherwise).
+    fn admit_message(
+        &self,
+        _principal: &str,
+        _bytes: usize,
+    ) -> std::result::Result<(), serde_json::Value> {
         Ok(())
+    }
+    /// A fresh per-socket inbound byte meter (document server only).
+    fn byte_meter(&self) -> Option<abuse::SocketBytes> {
+        None
     }
     /// The socket's first-message authentication refused its credentials.
     fn authentication_failed(&self) {}
