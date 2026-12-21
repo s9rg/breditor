@@ -256,7 +256,7 @@ describe("DOCX export (@breditor/interchange/docx)",()=>{
     const source=doc(pic("b"),pic("a"),pic("b"),pic("c"));
     const bindings=docxImageBindings(source);expect(bindings.ok&&bindings.value).toEqual([{asset:"b",generation:"g"},{asset:"a",generation:"g"},{asset:"c",generation:"g"}]);
     const order:string[]=[];
-    const result=await exportDocxWithImages(source,{loadImage:async binding=>{order.push(binding.asset);return binding.asset==="a"?new Blob([PNG.slice()]):binding.asset==="b"?PNG.slice().buffer:undefined;}});
+    const result=await exportDocxWithImages(source,{loadImage:async binding=>{order.push(binding.asset);return binding.asset==="a"?new Blob([png(2,2) as Uint8Array<ArrayBuffer>]):binding.asset==="b"?PNG.slice().buffer:undefined;}});
     expect(order).toEqual(["b","a","c"]);expect(codes(result)).toEqual({"image-reference":1});
     const {files}=open(ok(result));expect(files.filter(file=>file.name.startsWith("word/media/")).map(file=>file.name)).toEqual(["word/media/image1.png","word/media/image2.png"]);
     expect((await exportDocxWithImages(source,{loadImage:()=>{throw Error("x");}})).ok).toBe(false);
@@ -285,6 +285,37 @@ describe("DOCX export (@breditor/interchange/docx)",()=>{
     expect(result.losses).toEqual([]);
     expect(part.get("word/media/image1.png")).toEqual(PNG);
     expect(part.get("word/media/image2.jpeg")).toEqual(jpeg);
+  });
+  it.each(["sync","async"] as const)("packages identical image bytes once across bindings (%s loader)",async mode=>{
+    // A pasted DOCX picture placed twice gets one asset generation per placement; another asset may hold the same bytes.
+    const pic=(asset:string,generation:string)=>el("image",{"image-id":`${asset}-${generation}`,"asset-id":asset,"asset-generation":generation,"decorative":false,"alt-text":`${asset} ${generation}`});
+    const other=PNG.slice();other[other.length-5]=other[other.length-5]!^1;// same length, different bytes
+    const bytes:Record<string,Uint8Array>={gif:PNG,copy:PNG,photo:jpeg,other};
+    const source=doc(pic("gif","docx:g:0"),pic("photo","g"),pic("gif","docx:g:1"),pic("copy","g"),pic("other","g"),pic("photo","g2"));
+    const calls:string[]=[];
+    const load=({asset,generation}:{asset:string;generation:string})=>{calls.push(`${asset}/${generation}`);return bytes[asset]!.slice();};
+    const result=mode==="sync"?exportDocx(source,{image:load}):await exportDocxWithImages(source,{loadImage:load});
+    expect(result.losses).toEqual([]);
+    // The host is still asked for every binding: equality is decided on the bytes it returns.
+    expect(calls).toEqual(["gif/docx:g:0","photo/g","gif/docx:g:1","copy/g","other/g","photo/g2"]);
+    const {files,part,xml}=open(ok(result));
+    expect(files.filter(file=>file.name.startsWith("word/media/")).map(file=>file.name)).toEqual(["word/media/image1.png","word/media/image2.jpeg","word/media/image3.png"]);
+    expect(part.get("word/media/image1.png")).toEqual(PNG);expect(part.get("word/media/image2.jpeg")).toEqual(jpeg);expect(part.get("word/media/image3.png")).toEqual(other);
+    const rels=kids(xml("word/_rels/document.xml.rels"),"Relationship").map(r=>r.attributes).filter(r=>r["Type"]!.endsWith("/image"));
+    expect(rels.map(r=>r["Target"])).toEqual(["media/image1.png","media/image2.jpeg","media/image3.png"]);
+    const target=new Map(rels.map(r=>[r["Id"]!,r["Target"]!]));
+    const drawings=all(xml("word/document.xml"),"w:drawing");
+    expect(drawings.map(d=>target.get(all(d,"a:blip")[0]!.attributes["r:embed"]!))).toEqual(["media/image1.png","media/image2.jpeg","media/image1.png","media/image1.png","media/image3.png","media/image2.jpeg"]);
+    expect(drawings.map(d=>all(d,"wp:docPr")[0]!.attributes["descr"])).toEqual(["gif docx:g:0","photo g","gif docx:g:1","copy g","other g","photo g2"]);
+    const types=kids(xml("[Content_Types].xml"),"Default").map(d=>d.attributes["Extension"]);
+    expect(types.filter(t=>t==="png")).toHaveLength(1);expect(types.filter(t=>t==="jpeg")).toHaveLength(1);
+  });
+  it("counts a deduplicated image once toward the package image bounds",()=>{
+    const big=new Uint8Array(docxLimits.imageBytes);big.set(PNG);
+    const count=Math.floor(docxLimits.totalImageBytes/docxLimits.imageBytes)+2;
+    const source=doc(...Array.from({length:count},(_,i)=>el("image",{"image-id":`i${i}`,"asset-id":"big","asset-generation":`g${i}`,"decorative":false,"alt-text":"x"})));
+    const {files}=open(ok(exportDocx(source,{image:()=>big})));
+    expect(files.filter(file=>file.name.startsWith("word/media/")).map(file=>file.name)).toEqual(["word/media/image1.png"]);
   });
   it("reports detached image buffers and views as asset policy failures",async()=>{
     const source=doc(el("image",{"image-id":"i","asset-id":"asset","asset-generation":"g","decorative":false,"alt-text":"Chart"}));

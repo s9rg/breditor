@@ -6,6 +6,17 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- `@breditor/interchange/docx` now packages identical image bytes as one
+  media part. A picture placed twice (for example an imported DOCX image
+  pasted into the editor, where each placement gets its own asset
+  generation, or two assets that hold the same bytes) used to export as two
+  identical `word/media` parts. Both drawings now reference one part. The
+  exported bytes are unchanged and one image relationship is written per
+  package part. The host image loader is still called once per distinct
+  asset binding. In the writer, a deduplicated image counts once toward the
+  package image count and total-bytes bounds; the pre-load bound of
+  `exportDocxWithImages` still counts the bytes of every loaded binding.
+  ODT and EPUB export are unchanged.
 - `@breditor/browser` now repairs a rejected toolbar action-state read caused
   by the same WebKit (JavaScriptCore) misread. When a boundary validator
   rejects the action states the toolbar uses for enabled and pressed state,
