@@ -66,6 +66,18 @@ limit, so the hard bound is never part of normal operation.
   automatic seal was undone and redone from the predecessor generation and
   survived an exact cold reopen; at round 328 the 64 MiB archive refused the
   next frame visibly and both writers reopened exactly at their durable cuts.
+- [`2026-12-21-installed-supported-history-limits-engines.json`](archive/qualification/2026-12-21-installed-supported-history-limits-engines.json):
+  the same drill in pinned Playwright Chromium 151, Firefox 153 and WebKit
+  26.5 on an Apple M1 Pro. All three passed with the same five automatic
+  seals (rounds 85, 154, 213, 266 and 314), predecessor Undo/Redo, exact cold
+  reopen, and the refusal at round 328. The runs took 6.0, 26.6 and
+  6.8 minutes. The author's typing p95 peaked at 87.2 ms in Chromium,
+  399 ms in Firefox and 109 ms in WebKit, and Undo p95 peaked at 92.4, 455
+  and 131 ms. The receiver's full-frame admission p95 peaked at 0.80, 3.66
+  and 1.18 s. No V1 budget covers shared typing at these entry counts.
+  Select the engine with `BREDITOR_EDITOR_ROLLOVER_LIMITS_ENGINE=chromium`
+  (or `firefox` or `webkit`). Firefox needs a longer timeout:
+  `BREDITOR_EDITOR_ROLLOVER_LIMITS_TIMEOUT_MS=7200000`.
 - `experiments/editor-browser-rollover/supported-history-limits.spec.mjs`
   (`scripts/fixtures/editor-consumer/supported-history-limits.mjs`): the
   approved policy in installed Chrome. Automatic rollover at the default

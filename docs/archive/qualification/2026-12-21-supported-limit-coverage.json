@@ -1,0 +1,438 @@
+{
+ "format": "breditor/supported-limit-coverage",
+ "formatVersion": 1,
+ "date": "2026-12-21",
+ "scope": "Every supported limit in docs/SUPPORTED_LIMITS.md and docs/SUPPORTED_HISTORY_LIMITS.md mapped to dated browser records per Playwright engine. A null engine entry is a gap. Latency results compare against the approved budgets in docs/SIZE_BUDGETS.md#approved-v1-performance-budgets; the approved latency budgets cover paragraph documents up to 64 KB and a 1,024-cell table, so the limit workloads have no directly applicable latency budget and are compared with the nearest budget for information only. Local Apple M1 Pro evidence; final candidate qualification against the approved budgets remains open.",
+ "host": {
+  "cpu": "Apple M1 Pro",
+  "os": "macOS 26.6.2 (Darwin 25.6.0)",
+  "engines": {
+   "chromium": "151.0.7922.34",
+   "firefox": "153.0",
+   "webkit": "26.5"
+  }
+ },
+ "limits": [
+  {
+   "area": "document",
+   "limit": "Encoded Document V2 JSON",
+   "value": "16 MiB",
+   "records": {
+    "chromium": null,
+    "firefox": null,
+    "webkit": null
+   },
+   "gap": "No workload opens a 16 MiB document. The largest measured documents are 8,727,792 bytes (8 MiB text) and about 6.9 MB (100,000 nodes)."
+  },
+  {
+   "area": "document",
+   "limit": "Node depth",
+   "value": 64,
+   "records": {
+    "chromium": null,
+    "firefox": null,
+    "webkit": null
+   },
+   "gap": "No latency or memory workload at depth 64; admission is covered by native tests only."
+  },
+  {
+   "area": "document",
+   "limit": "Nodes (elements and text)",
+   "value": 100000,
+   "records": {
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json",
+     "result": "passed; typing, paste and Undo p95 453-623 ms, above the 50 ms paragraph reference; one-past refused"
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json",
+     "result": "passed; typing, paste and Undo p95 453-623 ms, above the 50 ms paragraph reference; one-past refused"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json",
+     "result": "passed; typing, paste and Undo p95 453-623 ms, above the 50 ms paragraph reference; one-past refused"
+    }
+   }
+  },
+  {
+   "area": "document",
+   "limit": "Children of one element",
+   "value": 10000,
+   "records": {
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json",
+     "result": "passed in the node-limit fixture (nine 10,000-run paragraphs); one-past refused"
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json",
+     "result": "passed in the node-limit fixture (nine 10,000-run paragraphs); one-past refused"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json",
+     "result": "passed in the node-limit fixture (nine 10,000-run paragraphs); one-past refused"
+    }
+   }
+  },
+  {
+   "area": "document",
+   "limit": "UTF-8 bytes in one text leaf",
+   "value": "1 MiB",
+   "records": {
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-21-installed-text-leaf-boundary-input-latency.json",
+     "result": "passed; p95 89.5-92.9 ms, above the 50 ms paragraph reference",
+     "alsoDesktopChrome": [
+      "docs/archive/qualification/2026-12-05-integrated-chrome-near-limit-paragraph-soak.json",
+      "docs/archive/qualification/2026-12-05-integrated-chrome-near-limit-paragraph-rss-soak.json",
+      "docs/archive/qualification/2026-12-19-installed-chrome-near-limit-paragraph-rss-soak.json"
+     ]
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-21-installed-text-leaf-boundary-input-latency.json",
+     "result": "passed; p95 38-47 ms"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-21-installed-text-leaf-boundary-input-latency.json",
+     "result": "passed; p95 35 ms"
+    }
+   },
+   "gap": "The approved near-limit leaf memory budgets (Wasm linear memory <= 160 MiB, renderer RSS <= 512 MiB over 30 minutes) are measured in desktop Chrome only; scripts/record-long-session-memory.mjs and experiments/editor-browser-long-session run Chromium only (renderer RSS and performance.memory are Chromium APIs)."
+  },
+  {
+   "area": "document",
+   "limit": "UTF-8 text bytes in the document",
+   "value": "8 MiB",
+   "records": {
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-21-installed-document-envelope-input-latency.json",
+     "result": "passed; p95 31.9-43.9 ms",
+     "earlier": [
+      "docs/archive/qualification/2026-12-05-installed-document-envelope-input-latency.json"
+     ]
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-21-installed-document-envelope-input-latency.json",
+     "result": "passed; p95 233-252 ms, above the 50 ms paragraph reference",
+     "earlier": [
+      "docs/archive/qualification/2026-12-05-installed-document-envelope-input-latency.json"
+     ]
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-21-installed-document-envelope-input-latency.json",
+     "result": "passed; p95 46-48 ms",
+     "earlier": [
+      "docs/archive/qualification/2026-12-05-installed-document-envelope-input-latency.json"
+     ]
+    }
+   },
+   "hosted": "run 49331406214 (Linux, all three engines)"
+  },
+  {
+   "area": "document",
+   "limit": "Formats on one text leaf",
+   "value": 32,
+   "records": {
+    "chromium": null,
+    "firefox": null,
+    "webkit": null
+   },
+   "gap": "No browser workload."
+  },
+  {
+   "area": "document",
+   "limit": "Properties on one element or format",
+   "value": 128,
+   "records": {
+    "chromium": null,
+    "firefox": null,
+    "webkit": null
+   },
+   "gap": "No browser workload."
+  },
+  {
+   "area": "document",
+   "limit": "Property value depth",
+   "value": 32,
+   "records": {
+    "chromium": null,
+    "firefox": null,
+    "webkit": null
+   },
+   "gap": "No browser workload."
+  },
+  {
+   "area": "document",
+   "limit": "Property values in the document",
+   "value": 10000,
+   "records": {
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-21-installed-table-boundary-input-latency.json",
+     "result": "passed; p95 19.5-24.4 ms",
+     "earlier": [
+      "docs/archive/qualification/2026-12-05-installed-exact-table-input-latency.json"
+     ]
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-21-installed-table-boundary-input-latency.json",
+     "result": "passed; p95 63-67 ms",
+     "earlier": [
+      "docs/archive/qualification/2026-12-05-installed-exact-table-input-latency.json"
+     ]
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-21-installed-table-boundary-input-latency.json",
+     "result": "passed; p95 21-24 ms",
+     "earlier": [
+      "docs/archive/qualification/2026-12-05-installed-exact-table-input-latency.json"
+     ]
+    }
+   },
+   "hosted": "run 49331406214 (Linux, all three engines)"
+  },
+  {
+   "area": "document",
+   "limit": "UTF-8 bytes in one property string",
+   "value": "64 KiB",
+   "records": {
+    "chromium": null,
+    "firefox": null,
+    "webkit": null
+   },
+   "gap": "No browser workload."
+  },
+  {
+   "area": "document",
+   "limit": "UTF-8 property string bytes in the document",
+   "value": "1 MiB",
+   "records": {
+    "chromium": null,
+    "firefox": null,
+    "webkit": null
+   },
+   "gap": "No browser workload."
+  },
+  {
+   "area": "tables",
+   "limit": "Rows",
+   "value": 256,
+   "records": {
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-21-installed-table-shape-boundary-input-latency.json",
+     "result": "passed at 256 x 9; one-past refused with table_limit"
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-21-installed-table-shape-boundary-input-latency.json",
+     "result": "passed at 256 x 9; one-past refused with table_limit"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-21-installed-table-shape-boundary-input-latency.json",
+     "result": "passed at 256 x 9; one-past refused with table_limit"
+    }
+   }
+  },
+  {
+   "area": "tables",
+   "limit": "Columns",
+   "value": 128,
+   "records": {
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-21-installed-table-shape-boundary-input-latency.json",
+     "result": "passed at 18 x 128; one-past refused with table_limit"
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-21-installed-table-shape-boundary-input-latency.json",
+     "result": "passed at 18 x 128; one-past refused with table_limit"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-21-installed-table-shape-boundary-input-latency.json",
+     "result": "passed at 18 x 128; one-past refused with table_limit"
+    }
+   }
+  },
+  {
+   "area": "tables",
+   "limit": "Base cells",
+   "value": 4096,
+   "records": {
+    "chromium": null,
+    "firefox": null,
+    "webkit": null
+   },
+   "gap": "Not reachable: the 10,000 property-value budget binds first. The largest admitted table, 54 x 45 (2,430 cells), is measured in every engine."
+  },
+  {
+   "area": "tables",
+   "limit": "Merge records and retracted merges",
+   "value": 256,
+   "records": {
+    "chromium": null,
+    "firefox": null,
+    "webkit": null
+   },
+   "gap": "No browser workload; native tests only."
+  },
+  {
+   "area": "images",
+   "limit": "Image nodes in one document",
+   "value": 1024,
+   "records": {
+    "chromium": null,
+    "firefox": null,
+    "webkit": null
+   },
+   "gap": "No browser workload at 1,024 images; native tests only."
+  },
+  {
+   "area": "images",
+   "limit": "Encoded raster file",
+   "value": "10 MiB",
+   "records": {
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-05-installed-exact-raster-file-timing.json",
+     "result": "change to commit 90.4-167 ms, within the 300 ms local image admission budget (9439d340)"
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-05-installed-exact-raster-file-timing.json",
+     "result": "change to commit 90.4-167 ms, within the 300 ms local image admission budget (9439d340)"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-05-installed-exact-raster-file-timing.json",
+     "result": "change to commit 90.4-167 ms, within the 300 ms local image admission budget (9439d340)"
+    }
+   }
+  },
+  {
+   "area": "images",
+   "limit": "Decoded pixels, width or height, GIF frames, GIF composited pixels",
+   "value": "32,000,000 / 16,384 / 500 / 128,000,000",
+   "records": {
+    "chromium": null,
+    "firefox": null,
+    "webkit": null
+   },
+   "gap": "No timing workload; functional ingest tests only."
+  },
+  {
+   "area": "images",
+   "limit": "Client stored asset bytes, files per insertion",
+   "value": "100 MiB / 16",
+   "records": {
+    "chromium": null,
+    "firefox": null,
+    "webkit": null
+   },
+   "gap": "No timing workload."
+  },
+  {
+   "area": "images",
+   "limit": "Relay assets and stored bytes per room",
+   "value": "1,024 / 256 MiB",
+   "records": "not engine-specific (relay)",
+   "gap": "No timing workload."
+  },
+  {
+   "area": "history",
+   "limit": "Live local undo capacity and checkpoint history",
+   "value": "10,000 / 1,000 entries",
+   "records": {
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-05-installed-local-history-limits.json",
+     "result": "functional pass; no latency or memory measurement at the limit"
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-05-installed-local-history-limits.json",
+     "result": "functional pass; no latency or memory measurement at the limit"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-05-installed-local-history-limits.json",
+     "result": "functional pass; no latency or memory measurement at the limit"
+    }
+   }
+  },
+  {
+   "area": "history",
+   "limit": "Local checkpoint JSON",
+   "value": "16 MiB",
+   "records": {
+    "chromium": null,
+    "firefox": null,
+    "webkit": null
+   },
+   "gap": "No workload restores a 16 MiB checkpoint; the 8,746,368-byte cold reopen is desktop Chrome only."
+  },
+  {
+   "area": "history",
+   "limit": "Steps in one command group",
+   "value": 64,
+   "records": {
+    "chromium": null,
+    "firefox": null,
+    "webkit": null
+   },
+   "gap": "No browser workload."
+  },
+  {
+   "area": "history",
+   "limit": "Shared automatic rollover and 64 MiB segmented archive bound (SUPPORTED_HISTORY_LIMITS.md)",
+   "value": "12 MiB / 750 entries; 64 generations / 64 MiB",
+   "records": {
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-21-installed-supported-history-limits-engines.json",
+     "result": "passed: five automatic seals, predecessor Undo/Redo, exact cold reopen, refusal at round 328; author typing p95 up to 87.2 ms"
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-21-installed-supported-history-limits-engines.json",
+     "result": "passed: same seals and refusal at round 328 in 26.6 minutes; author typing p95 up to 399 ms and Undo up to 455 ms near 655 active entries"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-21-installed-supported-history-limits-engines.json",
+     "result": "passed: same seals and refusal at round 328; author typing p95 up to 109 ms"
+    },
+    "desktopChrome": {
+     "record": "docs/archive/qualification/2026-12-08-installed-chrome-supported-history-limits.json",
+     "result": "passed at round 328"
+    }
+   }
+  },
+  {
+   "area": "history",
+   "limit": "Original single shared journal",
+   "value": "1,000 entries / 16 MiB",
+   "records": {
+    "desktopChrome": {
+     "record": "docs/archive/qualification/2026-11-23-installed-chrome-shared-journal-boundary.json",
+     "result": "refused at round 109"
+    }
+   },
+   "gap": "Desktop Chrome only; the original family is not a supported long-lived configuration."
+  },
+  {
+   "area": "peers",
+   "limit": "Live presence peers",
+   "value": 64,
+   "records": "engine-independent: headless installed SDK in Node 22",
+   "evidence": [
+    "docs/archive/qualification/2026-12-05-installed-presence-at-capacity.json",
+    "docs/archive/qualification/2026-12-05-installed-presence-capacity-reconnect.json"
+   ]
+  },
+  {
+   "area": "peers",
+   "limit": "Relay writers, principals, presence sessions and bytes, sockets",
+   "value": "1,024 / 1,024 / 1,024 / 2 MiB / 64",
+   "records": "not engine-specific (relay)",
+   "gap": "No timing workload at these relay limits."
+  },
+  {
+   "area": "paste",
+   "limit": "execute request, pasteDocumentClipboard request, rich clipboard JSON, general inline paste",
+   "value": "1 MiB / 4 MiB / 1 MiB / 64 KiB",
+   "records": {
+    "chromium": null,
+    "firefox": null,
+    "webkit": null
+   },
+   "gap": "No browser timing workload at these paste limits."
+  }
+ ]
+}
