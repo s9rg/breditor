@@ -109,7 +109,7 @@ fn inspect_part(
 ) -> Result<RelaySegmentParticipantBranch> {
     let selected = SelectedSources::read(participants, std::slice::from_ref(pin))?;
     let source = restore_original(&room.profile, participants, &selected, archive, part)?;
-    source.compare(room, &selected, pin)
+    source.compare(&room.into(), &selected, pin)
 }
 
 /// Restored native histories and their original delivery endpoint. They remain
@@ -159,7 +159,7 @@ pub(super) fn restore_original(
 impl OriginalParticipantBranch {
     pub(super) fn compare(
         &self,
-        room: &Room,
+        room: &clocks::AcceptedHistories<'_>,
         selected: &SelectedSources<'_>,
         pin: &RelaySegmentClientJournalPin,
     ) -> Result<RelaySegmentParticipantBranch> {

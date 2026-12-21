@@ -32,6 +32,10 @@ pub use restore_retaining_client_uploads::RelaySegmentQueuedRasterRestore;
 #[cfg(feature = "server")]
 mod serving;
 #[cfg(feature = "server")]
+pub(crate) use client_journals::{
+    MirrorHistories, RecoveredDiscussionSource, rehearse_recovered_discussion,
+};
+#[cfg(feature = "server")]
 pub(crate) use serving::RelaySegmentServingCustody;
 #[cfg(test)]
 mod tests;
@@ -84,6 +88,9 @@ pub struct RecoveredRelaySegmentRoom {
     journals: Option<client_journals::RetainedJournals>,
     alternatives: Option<client_journals::RetainedJournals>,
     uploads: Option<client_uploads::RetainedUploads>,
+    /// The confined mirror worker and per-request deadline, when edits are isolated.
+    #[cfg(feature = "server")]
+    isolated_edits: Option<(std::path::PathBuf, std::time::Duration)>,
 }
 
 #[cfg(feature = "server")]

@@ -58,6 +58,11 @@ impl MirrorReview {
         marker(&self.session, self.batches)
     }
 
+    /// The restored session, as accepted-history comparisons read it.
+    pub(crate) fn session(&self) -> &ReviewSession {
+        &self.session
+    }
+
     /// Prepare one comment frame from `source` as review admission does, and adopt it if it
     /// prepared.
     pub(crate) fn admit(

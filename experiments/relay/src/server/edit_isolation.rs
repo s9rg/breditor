@@ -16,14 +16,17 @@
 //!   prepared against the mirror's copy of the room's review session;
 //! * single-room HTTP publication: each version packet from an editor, and each new
 //!   recovered-discussion packet (its record read and thread-birth lookup);
+//! * recovered-discussion archive comparison (recovered segment routers): the retained original's
+//!   restore, the packet's transcript check and the comparison with the accepted histories. The
+//!   relay reads the original's exact bytes (at most [`MAX_MIRRORED_ARCHIVE_BYTES`]) and sends
+//!   them as a second frame after the request; the mirror checks them against the pinned size
+//!   and SHA-256 and never opens a file;
 //! * version restore: the stored version's restore plan and application;
 //! * restore preview: the stored version's comparison with the current content.
 //!
 //! Other WebSocket requests carry no untrusted bytes for a native decoder (typed JSON fields,
 //! credentials checked by hash, cursors) or re-decode data the relay already admitted; the
-//! relay documentation lists them. A recovered-discussion packet's comparison with its retained
-//! original archive is not rehearsed: only routers holding retained segment custody run it, and
-//! the confined mirror cannot open that archive.
+//! relay documentation lists them.
 //!
 //! The relay's own code still decides every outcome, so responses and durable records are exactly
 //! those of an unisolated relay. The mirror only has to survive: a worker that crashes, exceeds its
@@ -40,9 +43,11 @@
 //! mirror from the room's exact replica checkpoint.
 //!
 //! Protocol: each request and reply is a 4-byte big-endian length and one JSON value. A reply is
-//! `{"version":V}`, `V` being the mirror's causal version or `null` before a successful seed.
+//! `{"version":V}`, `V` being the mirror's causal version or `null` before a successful seed. A
+//! `recoveredDiscussion` request is followed by one more frame holding the original's raw bytes.
 use super::super::{
-    Error, Recovery, Result, ReviewSource, Room,
+    Error, Recovery, RelaySegmentClientJournalPin, Result, ReviewSource, Room,
+    RoomParticipantInventoryMetadata,
     log::Record,
     room::{MirrorReplay, MirrorReplica, MirrorSeed},
 };
@@ -60,6 +65,17 @@ use std::{
 const MAX_REQUEST_BYTES: u32 = 256 * 1024 * 1024;
 /// Replies carry one causal version.
 const MAX_REPLY_BYTES: u32 = 1024 * 1024;
+/// The largest retained original a recovered segment router sends a mirror for a
+/// recovered-discussion comparison. The mirror holds these bytes and the restored original's
+/// histories next to the room's replica under its heap cap; a larger original is refused.
+pub const MAX_MIRRORED_ARCHIVE_BYTES: u64 = 128 * 1024 * 1024;
+#[allow(clippy::cast_possible_truncation)]
+const MAX_ARCHIVE_FRAME_BYTES: u32 = MAX_MIRRORED_ARCHIVE_BYTES as u32;
+
+/// A retained original's pin, as the relay selected it.
+type Pin = RelaySegmentClientJournalPin;
+/// The owner's registrations an original is selected and compared against.
+type Inventory = RoomParticipantInventoryMetadata;
 
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -75,6 +91,7 @@ enum Outgoing<'a> {
     Review { source: &'a ReviewSource, frame: &'a str },
     VersionPublication { packet: &'a str, author: &'a str, assets: bool },
     Discussion { packet: &'a str },
+    RecoveredDiscussion { packet: &'a str, pin: &'a Pin, inventory: &'a Inventory },
     Version,
 }
 
@@ -97,6 +114,7 @@ enum Incoming {
     Review { source: ReviewSource, frame: String },
     VersionPublication { packet: String, author: String, assets: bool },
     Discussion { packet: String },
+    RecoveredDiscussion { packet: String, pin: Pin, inventory: Box<Inventory> },
     Version,
 }
 
@@ -199,6 +217,14 @@ pub fn run_room_mirror_worker(storage: File) -> Result<()> {
                 state = std::mem::replace(&mut state, State::Refused).replay(*record, &mut storage);
             }
             Incoming::Version => {}
+            Incoming::RecoveredDiscussion { packet, pin, inventory } => {
+                let archive = read_frame(&mut input, MAX_ARCHIVE_FRAME_BYTES)?
+                    .ok_or_else(|| io::Error::other("mirror archive frame missing"))?;
+                if let Some(mirror) = state.replica() {
+                    let _ =
+                        mirror.compare_recovered_discussion(&packet, &pin, &inventory, &archive);
+                }
+            }
             request => {
                 if let Some(mirror) = state.replica() {
                     let _ = rehearse(mirror, request);
@@ -229,7 +255,10 @@ fn rehearse(mirror: &mut MirrorReplica, request: Incoming) -> Result<()> {
             mirror.verify_version(&packet, &author, assets)
         }
         Incoming::Discussion { packet } => mirror.read_discussion(&packet),
-        Incoming::Seed { .. } | Incoming::ReplayRecord { .. } | Incoming::Version => Ok(()),
+        Incoming::Seed { .. }
+        | Incoming::ReplayRecord { .. }
+        | Incoming::RecoveredDiscussion { .. }
+        | Incoming::Version => Ok(()),
     }
 }
 
@@ -288,8 +317,11 @@ impl Mirror {
         Ok(Self { child: Arc::new(Mutex::new(child)), stdin, stdout, synced: None })
     }
 
-    fn send(&mut self, body: &[u8]) -> io::Result<Vec<u8>> {
+    fn send(&mut self, body: &[u8], attachment: Option<&[u8]>) -> io::Result<Vec<u8>> {
         write_frame(&mut self.stdin, body, MAX_REQUEST_BYTES)?;
+        if let Some(attachment) = attachment {
+            write_frame(&mut self.stdin, attachment, MAX_ARCHIVE_FRAME_BYTES)?;
+        }
         read_frame(&mut self.stdout, MAX_REPLY_BYTES)?
             .ok_or_else(|| io::Error::other("mirror closed its reply channel"))
     }
@@ -299,6 +331,16 @@ impl Mirror {
     fn exchange(
         &mut self,
         request: &Outgoing<'_>,
+        deadline: Duration,
+    ) -> std::result::Result<Reply, Failure> {
+        self.exchange_with(request, None, deadline)
+    }
+
+    /// [`Self::exchange`] with an optional raw frame after the request.
+    fn exchange_with(
+        &mut self,
+        request: &Outgoing<'_>,
+        attachment: Option<&[u8]>,
         deadline: Duration,
     ) -> std::result::Result<Reply, Failure> {
         let body = serde_json::to_vec(request).map_err(|_| Failure::Failed)?;
@@ -314,7 +356,7 @@ impl Mirror {
                 false
             })
             .map_err(|_| Failure::Failed)?;
-        let reply = self.send(&body);
+        let reply = self.send(&body, attachment);
         let _ = finished.send(());
         if watchdog.join().unwrap_or(true) {
             return Err(Failure::TimedOut);
@@ -330,6 +372,9 @@ impl Drop for Mirror {
         let _ = child.wait();
     }
 }
+
+#[cfg(all(test, unix))]
+mod tests;
 
 /// Charges one mirror crash, heap-cap kill or deadline kill to the principal whose request
 /// the mirror was rehearsing (the document server's tenant `workerFailures` bucket).
@@ -555,6 +600,34 @@ impl EditIsolation {
         self.guarded(room, principal, &Outgoing::Discussion { packet }, next)
     }
 
+    /// Rehearse one recovered-discussion publication's archive comparison on `archive`, the
+    /// retained original's exact bytes, with the owner's registrations `inventory`, then run
+    /// `next`. An original over [`MAX_MIRRORED_ARCHIVE_BYTES`] is refused before any mirror work.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn recovered_discussion<T>(
+        &self,
+        room: &mut Room,
+        principal: &str,
+        packet: &str,
+        pin: &Pin,
+        inventory: &Inventory,
+        archive: &[u8],
+        next: impl FnOnce(&mut Room) -> T,
+    ) -> Result<T> {
+        if archive.len() as u64 > MAX_MIRRORED_ARCHIVE_BYTES {
+            return Err(Error::Contract(
+                "recovered discussion original exceeds the isolated rehearsal budget",
+            ));
+        }
+        self.guarded_with(
+            room,
+            principal,
+            &Outgoing::RecoveredDiscussion { packet, pin, inventory },
+            Some(archive),
+            next,
+        )
+    }
+
     fn guarded<T>(
         &self,
         room: &mut Room,
@@ -562,8 +635,23 @@ impl EditIsolation {
         request: &Outgoing<'_>,
         operation: impl FnOnce(&mut Room) -> T,
     ) -> Result<T> {
+        self.guarded_with(room, principal, request, None, operation)
+    }
+
+    fn guarded_with<T>(
+        &self,
+        room: &mut Room,
+        principal: &str,
+        request: &Outgoing<'_>,
+        attachment: Option<&[u8]>,
+        operation: impl FnOnce(&mut Room) -> T,
+    ) -> Result<T> {
         let mut slot = self.mirror.lock().unwrap_or_else(PoisonError::into_inner);
-        let rehearsed = self.in_step(&mut slot, room, principal)?.exchange(request, self.deadline);
+        let rehearsed = self.in_step(&mut slot, room, principal)?.exchange_with(
+            request,
+            attachment,
+            self.deadline,
+        );
         let reported = match rehearsed {
             Ok(reply) => reply.version,
             Err(failure) => {

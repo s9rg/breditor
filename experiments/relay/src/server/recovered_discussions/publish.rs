@@ -4,14 +4,22 @@ use super::{
 };
 use crate::{
     Error, Result, Room,
-    room::recovered_discussion::{DiscussionEntry, MAX_DISCUSSION_BYTES},
-    server::versions::body,
+    room::{
+        RecoveredDiscussionSource, RelaySegmentServingCustody,
+        recovered_discussion::{DiscussionEntry, MAX_DISCUSSION_BYTES},
+    },
+    server::{
+        edit_isolation::{EditIsolation, MAX_MIRRORED_ARCHIVE_BYTES},
+        versions::body,
+    },
 };
 use axum::{
     extract::{Path, Request, State},
     http::StatusCode,
     response::{IntoResponse, Response},
 };
+use std::sync::Arc;
+use tokio::sync::OwnedSemaphorePermit;
 
 #[cfg(all(test, unix))]
 mod tests;
@@ -82,6 +90,23 @@ pub(in crate::server) async fn publish(
             .relay_segment_custody
             .clone()
             .ok_or(Error::Contract("recovered discussion publication requires retained custody"))?;
+        // The archive comparison is rehearsed in the confined mirror before the relay runs it.
+        let (source, packet, permit) = match host.edits.clone() {
+            Some(edits) => {
+                rehearse_archive(
+                    &host,
+                    edits,
+                    custody.clone(),
+                    access.principal.clone(),
+                    archive,
+                    source,
+                    packet,
+                    permit,
+                )
+                .await?
+            }
+            None => (source, packet, permit),
+        };
         let entry = verify_then_commit(
             &host,
             permit,
@@ -96,6 +121,41 @@ pub(in crate::server) async fn publish(
     }
     .await;
     cors(response.unwrap_or_else(|error| failure(&error)), allowed)
+}
+
+/// Read the retained original off-lock, then rehearse the comparison in the room's mirror. The
+/// publication permit stays held throughout.
+#[allow(clippy::too_many_arguments)]
+async fn rehearse_archive(
+    host: &Host,
+    edits: Arc<EditIsolation>,
+    custody: Arc<RelaySegmentServingCustody>,
+    principal: String,
+    archive: [u8; 32],
+    source: RecoveredDiscussionSource,
+    packet: String,
+    permit: OwnedSemaphorePermit,
+) -> Result<(RecoveredDiscussionSource, String, OwnedSemaphorePermit)> {
+    let ((pin, original), packet, permit) = tokio::task::spawn_blocking(move || {
+        custody
+            .recovered_discussion_original(archive, &packet, MAX_MIRRORED_ARCHIVE_BYTES)
+            .map(|read| (read, packet, permit))
+    })
+    .await
+    .map_err(|_| Error::NeedsRecovery)??;
+    host.transaction(move |room| {
+        edits.recovered_discussion(
+            room,
+            &principal,
+            &packet,
+            &pin,
+            source.inventory(),
+            &original,
+            |_| (),
+        )?;
+        Ok((source, packet, permit))
+    })
+    .await
 }
 
 // The real worker owns its quota even if the request future is dropped. The
