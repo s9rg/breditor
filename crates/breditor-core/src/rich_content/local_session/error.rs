@@ -71,6 +71,10 @@ pub enum RichLocalSessionError {
     /// The edit would grow the document beyond its supported image count.
     #[error("rich document would exceed its supported image count")]
     ImageLimit,
+    /// The edit would grow the encoded Document V2 JSON beyond the host's
+    /// `DocumentLimits::max_json_bytes` (16 MiB by default), so it could no longer be read or saved.
+    #[error("rich document would exceed its supported encoded size")]
+    EncodedSizeLimit,
     /// The exact monotonic revision has no representable successor.
     #[error(transparent)]
     Revision(#[from] crate::state::RevisionError),

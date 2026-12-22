@@ -553,3 +553,150 @@ fn paste_flow_at_text_reports_a_document_limit_after_admission() -> TestResult {
     assert_eq!(read(editor.observe().document_json())?, before);
     Ok(())
 }
+
+/// The supported 16 MiB encoded Document V2 limit (`DocumentLimits::default().max_json_bytes`).
+const ENCODED: usize = 16 * LEAF;
+
+/// Seven 1 MiB leaves of escaped quotes (two encoded bytes each) and a shorter eighth leaf bring
+/// the encoded document to exactly 16 MiB while its text stays under the 8 MiB text limit. The
+/// returned `anchor` paragraph holds that many plain letters, so typing there adds one byte each.
+fn at_encoded_limit(profile: &BreditorRichProfile) -> TestResult<(Vec<Value>, usize)> {
+    let children = |last: usize, letters: usize| -> Vec<Value> {
+        let mut children: Vec<Value> = (0..8)
+            .map(|index| {
+                paragraph(&format!("q{index}"), &"\"".repeat(if index == 7 { last } else { LEAF }))
+            })
+            .collect();
+        children.push(paragraph("anchor", &"a".repeat(letters)));
+        children
+    };
+    let probe = document(profile, "room", children(1, 2))?.to_string().len();
+    let remaining = ENCODED.checked_sub(probe).ok_or("probe above the limit")?;
+    let letters = 2 + remaining % 2;
+    let fitted = children(1 + remaining / 2, letters);
+    assert_eq!(document(profile, "room", fitted.clone())?.to_string().len(), ENCODED);
+    Ok((fitted, letters))
+}
+
+#[test]
+fn encoded_document_limit_refuses_growth_at_commit_and_keeps_the_editor_usable() -> TestResult {
+    let profile = profile()?;
+    let (children, letters) = at_encoded_limit(&profile)?;
+    let mut editor = create(&profile, children)?;
+    let at = read(editor.observe().document_json())?;
+    assert_eq!(at.len(), ENCODED);
+    let point =
+        |offset: usize| json!({"block":"anchor","offset":offset.to_string(),"affinity":"after"});
+    let select = |editor: &mut BreditorRichEditor, anchor: usize, focus: usize| {
+        let request = json!({"kind":"setSelection",
+            "selection":{"kind":"text","anchor":point(anchor),"focus":point(focus)}});
+        editor.execute(&editor.observe(), &request.to_string()).status()
+    };
+    let type_text = |editor: &mut BreditorRichEditor, text: &str| {
+        let request = json!({"kind":"insertPlainText","text":text});
+        let result = editor.execute(&editor.observe(), &request.to_string());
+        (result.status(), result.error().map(|error| error.code()))
+    };
+    let view = |editor: &BreditorRichEditor| -> TestResult<Value> {
+        Ok(serde_json::from_str(&read(editor.observe().view_json())?)?)
+    };
+    assert_eq!(view(&editor)?["documentJson"].as_str().map(str::len), Some(ENCODED));
+    assert_eq!(select(&mut editor, letters, letters), "selection");
+
+    // A letter, an escaped quote and a one-paragraph paste are each refused, and nothing changes.
+    let clip = clipboard(&profile, "flow", vec![paragraph("clip", "x")])?;
+    for outcome in
+        [type_text(&mut editor, "x"), type_text(&mut editor, "\""), paste_flow(&mut editor, &clip)]
+    {
+        refused(outcome, DOCUMENT_LIMIT);
+        assert_eq!(read(editor.observe().document_json())?, at);
+        assert_eq!(view(&editor)?["undoDepth"], 0);
+    }
+
+    // Two letters replaced by one is one byte below; one more letter reaches exactly the limit.
+    assert_eq!(select(&mut editor, 0, 2), "selection");
+    assert_eq!(type_text(&mut editor, "b").0, "content");
+    assert_eq!(read(editor.observe().document_json())?.len(), ENCODED - 1);
+    assert_eq!(type_text(&mut editor, "c").0, "content");
+    let exact = read(editor.observe().document_json())?;
+    assert_eq!(exact.len(), ENCODED);
+    refused(type_text(&mut editor, "d"), DOCUMENT_LIMIT);
+
+    // Undo, Redo, the view and a reopen of the saved document all work afterwards.
+    assert_eq!(execute(&mut editor, "undo", Value::Null).0, "undo");
+    assert_eq!(read(editor.observe().document_json())?.len(), ENCODED - 1);
+    assert_eq!(execute(&mut editor, "redo", Value::Null).0, "redo");
+    assert_eq!(read(editor.observe().document_json())?, exact);
+    assert_eq!(view(&editor)?["undoDepth"], 2);
+    let reopened = profile.create_editor(&exact, "100").take_editor().ok_or("reopen")?;
+    assert_eq!(read(reopened.observe().document_json())?, exact);
+    Ok(())
+}
+
+/// Rich language 2, which adds blockquotes that can nest a paragraph to any depth.
+fn blockquote_profile() -> TestResult<BreditorRichProfile> {
+    let bootstrap = json!({"format":"breditor/profile-bootstrap","formatVersion":7,
+        "schema":{"name":"example/rich-depth","version":1},"extensions":[]});
+    Ok(BreditorRichProfile::from_structural_bootstrap_json_v2(&bootstrap.to_string())
+        .take_profile()
+        .ok_or("language 2 profile")?)
+}
+
+/// A paragraph whose text leaf is at node depth `depth` (the root is depth 0), wrapped in
+/// `depth - 2` blockquotes. Its text is formatted, so the deepest JSON nesting in the document
+/// is the format's property object below that leaf.
+fn text_at_depth(depth: usize) -> Value {
+    let mut value = paragraph("deep", "deep words");
+    value["children"][0]["formats"] = json!([{"type":"breditor/strong","properties":{}}]);
+    for level in (1..=depth - 2).rev() {
+        value = element(
+            "blockquote",
+            json!({"breditor/block-id":format!("quote-{level}")}),
+            vec![value],
+        );
+    }
+    value
+}
+
+/// A test-side parse of JSON nested deeper than `serde_json`'s default 128-level guard.
+fn deep_value(json: &str) -> TestResult<Value> {
+    use serde::Deserialize as _;
+    let mut deserializer = serde_json::Deserializer::from_str(json);
+    deserializer.disable_recursion_limit();
+    Ok(Value::deserialize(&mut deserializer)?)
+}
+
+#[test]
+fn node_depth_64_round_trips_through_document_json_and_65_is_a_typed_limit() -> TestResult {
+    let profile = blockquote_profile()?;
+    for depth in [62, 63, 64] {
+        let editor = create(&profile, vec![text_at_depth(depth)])?;
+        let saved = read(editor.observe().document_json())?;
+        let reopened =
+            profile.create_editor(&saved, "100").take_editor().ok_or(format!("reopen {depth}"))?;
+        assert_eq!(read(reopened.observe().document_json())?, saved, "depth {depth}");
+        // Both checkpoint forms of the deepest document restore exactly too.
+        let restored = profile
+            .restore_editor(&read(editor.checkpoint_json())?)
+            .take_editor()
+            .ok_or(format!("restore {depth}"))?;
+        assert_eq!(read(restored.observe().document_json())?, saved, "depth {depth}");
+    }
+    // One past the limit is admitted by the preflight and refused by validation; two past is
+    // refused by the preflight itself. Both are the typed document limit, never a schema error.
+    for depth in [65, 66, 200] {
+        assert_eq!(
+            create_refusal(&profile, vec![text_at_depth(depth)])?,
+            DOCUMENT_LIMIT,
+            "{depth}"
+        );
+    }
+    let editor = create(&profile, vec![text_at_depth(64)])?;
+    let mut checkpoint = deep_value(&read(editor.checkpoint_json())?)?;
+    checkpoint["baseDocument"]["root"]["children"][0] = text_at_depth(65);
+    assert_eq!(
+        profile.restore_editor(&checkpoint.to_string()).error().ok_or("restore 65")?.code(),
+        DOCUMENT_LIMIT
+    );
+    Ok(())
+}

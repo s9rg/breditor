@@ -135,6 +135,7 @@ impl RichLocalSession {
             typing_history: None,
             carried_notes: None,
             probe: super::history_probe::RichHistoryProbe::default(),
+            encoded_size: self.encoded_size.clone(),
         }
     }
 }

@@ -34,7 +34,7 @@ diagnostic text is parsed.
 
 | Code | Cause | Produced at |
 | --- | --- | --- |
-| `breditor_rich.document_limit` | A document resource limit (table below), or the 1 MiB rich clipboard byte budget | load, restore, paste (clipboard decode and post-paste admission), insert |
+| `breditor_rich.document_limit` | A document resource limit (table below), or the 1 MiB rich clipboard byte budget | load, restore, paste (clipboard decode and post-paste admission), insert, and any local edit that would grow the encoded document past 16 MiB |
 | `breditor_rich.table_limit` | A table row, column, base-cell or merge ceiling | load, restore, paste, insert |
 | `breditor_rich.image_limit` | The edit would grow the document past 1024 images | paste, insert (growth only) |
 
@@ -46,7 +46,7 @@ All three are translated in every shipped locale (`ar`, `de`, `es`, `fr`, `uk`).
 
 | Limit | Value | Where | Refusal |
 | --- | --- | --- | --- |
-| Encoded Document V2 JSON | 16 MiB | load | `breditor_rich.document_limit` (at restore, the 16 MiB checkpoint budget fires first: `checkpoint_rejected`) |
+| Encoded Document V2 JSON | 16 MiB | load; every local edit (growth only) | `breditor_rich.document_limit` (at restore, the 16 MiB checkpoint budget fires first: `checkpoint_rejected`) |
 | Node depth | 64 | load, restore, paste, insert | `breditor_rich.document_limit` |
 | Nodes (elements and text) | 100,000 | load, restore, paste, insert | `breditor_rich.document_limit` |
 | Children of one element | 10,000 | load, restore, paste, insert | `breditor_rich.document_limit` |
@@ -58,6 +58,24 @@ All three are translated in every shipped locale (`ar`, `de`, `es`, `fr`, `uk`).
 | Property values in the document | 10,000 | load, restore, paste, insert | `breditor_rich.document_limit` |
 | UTF-8 bytes in one property string | 64 KiB | load, restore, paste, insert | `breditor_rich.document_limit` |
 | UTF-8 property string bytes in the document | 1 MiB | load, restore, paste, insert | `breditor_rich.document_limit` |
+
+The encoded-size limit is also checked when each local edit is committed
+(`RichLocalSession::commit_content`), so typing, paste, insert, replace and
+command groups are all covered. An edit that would make the document's
+compact Document V2 JSON longer than 16 MiB (and longer than it was) is
+refused with `breditor_rich.document_limit`. Nothing is published: the
+document, selection, Undo and Redo stay as they were, and the editor can
+still be read, saved and edited. An edit that brings the document to exactly
+16 MiB is admitted. Like the image count, the check is growth only: an edit
+that keeps or shrinks a document already above the limit is admitted, and
+Undo, Redo and checkpoint replay are never refused for it. Each check counts
+only the branches that changed since the last check, not the whole document.
+
+Document V2 JSON is not limited by JSON nesting on its own: text at node
+depth 64, including formatted text, loads, and the editor's own
+`documentJson` at that depth reopens exactly. The preflight's node-depth and
+property-depth checks bound how deeply a load recurses. It admits at most
+property depth 128, even if a host configures more.
 
 The allocation preflight rejects input far past a limit before validation
 runs. It reports the same `document_limit` code.

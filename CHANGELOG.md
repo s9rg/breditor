@@ -6,6 +6,36 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Bug fix: Document V2 JSON now carries the supported node depth of 64.
+  Before, a load accepted flow text only down to node depth 62 (serde_json's
+  fixed 128-level nesting guard counts about two JSON levels per document
+  node), so the editor's own `view().documentJson` at depth 64 was refused on
+  reopen with `breditor_rich.document_rejected`, and a depth-65 document got
+  `document_rejected` instead of the documented `breditor_rich.document_limit`.
+  The document preflight now bounds recursion with its own node-depth and
+  property-depth checks (the property depth it admits is capped at 128 even
+  when a host configures more), and the owned decode after it relies on that
+  bound. Depth 64 round-trips through Document V2 JSON and checkpoints; depth
+  65 and deeper get `document_limit`. Document V1, rich checkpoint history
+  nodes and clipboard roots use the same bounded decode. No format, schema fingerprint
+  or wire code changes. serde_json's `unbounded_depth` feature is enabled; it
+  adds no dependency.
+
+- Bug fix: a local edit can no longer grow a rich document past the
+  supported 16 MiB encoded Document V2 limit. Before, typing one character
+  into a document of exactly 16,777,216 encoded bytes was committed, after
+  which `view()` and keyboard Undo failed with `breditor_rich.document_read`
+  and every later command with `breditor_rich.stale_observation`, so the host
+  could no longer read or save the document. The local owner now measures the
+  encoded size when each edit is committed and refuses growth past the limit
+  with `breditor_rich.document_limit`; the document, selection and history
+  are unchanged and the editor stays usable. An edit to exactly 16 MiB is
+  admitted, and an edit that keeps or shrinks a larger document still is
+  (growth only, like the image count). The check counts only changed branches.
+  Rust: `RichLocalSessionError::EncodedSizeLimit` and
+  `breditor_core::codec::DocumentV2SizeMemo` are new. No format, schema
+  fingerprint or wire code changes.
+
 - `scripts/check-writable-relay-segment.mjs
   --participant-isolated-relay-discussion` adds the missing evidence for a
   successful recovered-discussion publication through an isolated room mirror.

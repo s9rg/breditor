@@ -4,8 +4,8 @@ use serde::{
 };
 
 use crate::document::{
-    Children, Document, Format, FormatSet, NodeRef, PropertyMap, PropertyObject, PropertyValue,
-    PropertyValueInner,
+    Children, Document, ElementNode, Format, FormatSet, NodeRef, PropertyMap, PropertyObject,
+    PropertyValue, PropertyValueInner,
 };
 
 use super::{
@@ -62,14 +62,27 @@ impl Serialize for DocumentEncodingV2<'_> {
     where
         S: serde::Serializer,
     {
-        let mut record = serializer.serialize_struct("DocumentRecordV2", 5)?;
-        record.serialize_field("format", DOCUMENT_FORMAT)?;
-        record.serialize_field("formatVersion", &DOCUMENT_V2_FORMAT_VERSION)?;
-        SchemaBindingEncoding::new(self.document.schema(), self.document.schema_fingerprint())
-            .serialize_fields(&mut record)?;
-        record.serialize_field("root", &NodeEncoding(self.document.root()))?;
-        record.end()
+        serialize_v2_envelope(self.document, &NodeEncoding(self.document.root()), serializer)
     }
+}
+
+/// The Document V2 envelope around `root`; the size measurement passes a placeholder root.
+pub(super) fn serialize_v2_envelope<S, R>(
+    document: &Document,
+    root: &R,
+    serializer: S,
+) -> Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+    R: Serialize + ?Sized,
+{
+    let mut record = serializer.serialize_struct("DocumentRecordV2", 5)?;
+    record.serialize_field("format", DOCUMENT_FORMAT)?;
+    record.serialize_field("formatVersion", &DOCUMENT_V2_FORMAT_VERSION)?;
+    SchemaBindingEncoding::new(document.schema(), document.schema_fingerprint())
+        .serialize_fields(&mut record)?;
+    record.serialize_field("root", root)?;
+    record.end()
 }
 
 struct SchemaEncoding<'a>(&'a Document);
@@ -95,16 +108,7 @@ impl Serialize for NodeEncoding<'_> {
         S: serde::Serializer,
     {
         if let Some(element) = self.0.as_element() {
-            let mut record = serializer.serialize_struct("NodeRecordV1", 5)?;
-            record.serialize_field("kind", "element")?;
-            record.serialize_field("type", element.kind().as_str())?;
-            record.serialize_field(
-                "entityId",
-                &element.entity_id().map(crate::identity::EntityId::as_str),
-            )?;
-            record.serialize_field("properties", &PropertyMapEncoding(element.properties()))?;
-            record.serialize_field("children", &ChildrenEncoding(element.children()))?;
-            return record.end();
+            return serialize_element(element, &ChildrenEncoding(element.children()), serializer);
         }
         if let Some(text) = self.0.as_text() {
             let mut record = serializer.serialize_struct("NodeRecordV1", 3)?;
@@ -115,6 +119,26 @@ impl Serialize for NodeEncoding<'_> {
         }
         Err(serde::ser::Error::custom("validated document node has no runtime variant"))
     }
+}
+
+/// One element record with `children` in place of its child list; the size measurement passes `[]`.
+pub(super) fn serialize_element<S, C>(
+    element: &ElementNode,
+    children: &C,
+    serializer: S,
+) -> Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+    C: Serialize + ?Sized,
+{
+    let mut record = serializer.serialize_struct("NodeRecordV1", 5)?;
+    record.serialize_field("kind", "element")?;
+    record.serialize_field("type", element.kind().as_str())?;
+    record
+        .serialize_field("entityId", &element.entity_id().map(crate::identity::EntityId::as_str))?;
+    record.serialize_field("properties", &PropertyMapEncoding(element.properties()))?;
+    record.serialize_field("children", children)?;
+    record.end()
 }
 
 struct ChildrenEncoding<'a>(&'a Children);

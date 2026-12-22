@@ -121,7 +121,8 @@ fn required_option<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
 fn node(codec: &RichSessionJsonCodec, raw: &str) -> Result<NodeRef, RichSessionCodecError> {
     // Flag a refused resource ceiling so an over-limit history node gets the typed limit code.
     preflight_document_root_failure(raw, codec.context.limits())?;
-    let record: NodeRecordV1 = serde_json::from_str(raw).map_err(|error| json_failure(&error))?;
+    let record: NodeRecordV1 = super::document_preflight::from_preflighted_str(raw)
+        .map_err(|error| json_failure(&error))?;
     Ok(RecordBuilder::new().build_root(&record)?)
 }
 impl EntryRecord<'_> {

@@ -15,6 +15,7 @@ impl RichLocalSession {
         {
             return Err(super::RichLocalSessionError::ImageLimit);
         }
+        self.require_encoded_size(&candidate)?;
         // Only the changed part of the edited branch is retained, never whole documents.
         let entry = RichHistoryEntry::new(&self.state, &candidate);
         if let Some(history) = &mut self.typing_history {
@@ -34,5 +35,23 @@ impl RichLocalSession {
         self.probe.commits = self.probe.commits.wrapping_add(1);
         self.publish(candidate);
         Ok(RichLocalOutcome::ContentCommitted)
+    }
+
+    /// Growth-only, like the image count: the committed document must stay readable and savable
+    /// as Document V2 JSON within the host's encoded byte limit. An edit that keeps or shrinks a
+    /// document already above it is admitted. Undo, Redo and restore replay never commit here.
+    fn require_encoded_size(
+        &mut self,
+        candidate: &RichLocalState,
+    ) -> Result<(), super::RichLocalSessionError> {
+        let maximum = u64::try_from(self.context.limits().max_json_bytes()).unwrap_or(u64::MAX);
+        let current = self.encoded_size.measure(self.state.document.document());
+        let next = self.encoded_size.measure(candidate.document.document());
+        if next > maximum && next > current {
+            // Keep the memo on the published document rather than the refused one.
+            self.encoded_size.measure(self.state.document.document());
+            return Err(super::RichLocalSessionError::EncodedSizeLimit);
+        }
+        Ok(())
     }
 }
