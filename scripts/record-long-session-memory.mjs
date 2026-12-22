@@ -23,7 +23,7 @@ import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {createHash,randomUUID} from "node:crypto";
 import {closeSync,fsyncSync,linkSync,lstatSync,mkdirSync,mkdtempSync,openSync,readFileSync,readdirSync,realpathSync,rmSync} from "node:fs";
-import {cpus} from "node:os";
+import {cpus,loadavg} from "node:os";
 import {basename,dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {verifyProcessTreeRss} from "../experiments/editor-browser-long-session/process-rss.mjs";
@@ -397,6 +397,9 @@ function main(){
  const runDirectory=mkdtempSync(join(playwrightOutput,"run-"));
  console.log(`Raw Playwright output will be retained in ${runDirectory}`);
  const timeout=(options.minutes*60+900)*1000;
+ // Other agents' builds and browser runs can share this host; record the load around the run.
+ const loadAverage=()=>loadavg().map(value=>value.toFixed(2)).join(" ");
+ const loadBefore=loadAverage();
  const {status,stdout,stderr,error}=spawnSync(process.execPath,["node_modules/@playwright/test/cli.js","test","-c",
   "experiments/editor-browser-long-session/playwright.config.mjs","--reporter=line","--output",runDirectory],{cwd:root,encoding:"utf8",timeout,maxBuffer:64*1024*1024,
   env:{...process.env,FORCE_COLOR:"0",BREDITOR_EDITOR_CONSUMER:inputs.consumer,
@@ -405,6 +408,7 @@ function main(){
    BREDITOR_LONG_SESSION_PROCESS_RSS:options.processRss?"1":undefined,BREDITOR_LONG_SESSION_ENGINE:options.engine,
    BREDITOR_LONG_SESSION_PINNED_CHROMIUM:options.reference?"1":undefined,
    BREDITOR_LONG_SESSION_WORKLOAD:options.workload,BREDITOR_LONG_SESSION_PARAGRAPH_BYTES:options.paragraphBytes?.toString()}});
+ const loadAfter=loadAverage();
  if(stderr)process.stderr.write(stderr);
  if(error)throw error;
  const records=stdout.split(/\r?\n/).filter(line=>line.startsWith('{"format":"breditor/installed-long-session-memory",'));
@@ -415,13 +419,13 @@ function main(){
   assertReferenceHost({platform:measured.platform,arch:measured.arch,cpu:measured.host.cpu});
   assert.equal(measured.browser,expectedBrowserVersion,"The V1 reference run loaded a different Chromium version");
  }
- assert.equal(measured.wasmSha256,inputs.wasmSha256,"Chrome loaded different local Wasm bytes");
+ assert.equal(measured.wasmSha256,inputs.wasmSha256,"The browser loaded different local Wasm bytes");
  assert.equal(measured.workload.minutes,options.minutes,"The spec ran a different duration");
  assert.equal(measured.workload.sampleEverySeconds,options.sampleSeconds,"The spec sampled at a different interval");
  assert.ok(measured.served.some(({path})=>path==="/")&&measured.served.some(({path})=>path.endsWith(".js"))&&
   measured.served.some(({path})=>path.endsWith(".wasm")),"Missing observed installed assets");
  const files=new Map(inputs.bundle.map(({path,sha256})=>[path,sha256]));
- for(const {path,sha256} of measured.served)assert.equal(sha256,files.get(path==="/"?"/index.html":path),`Chrome loaded different bytes for ${path}`);
+ for(const {path,sha256} of measured.served)assert.equal(sha256,files.get(path==="/"?"/index.html":path),`The browser loaded different bytes for ${path}`);
  const cadence=inspectCadence(measured);
  if(cadence.issues.length){
   const diagnosticPath=`${options.out}.invalid-cadence-${randomUUID()}.json`;
@@ -443,7 +447,7 @@ function main(){
  const reference=options.reference?{browser:"chromium",version:expectedBrowserVersion,
   ...assessReferenceBudgets(options.workload,summary,measured.samples.length,rendererRss)}:undefined;
  const budgetComparison=reference?undefined:informationalBudgetComparison(options.workload,options.engine,summary,processTree);
- const record={...measured,verifiedBehavior:{...measured.verifiedBehavior,history,...(largeParagraph?{largeParagraph}:{})},cadence,
+ const record={...measured,host:{...measured.host,loadAverageBeforeAndAfter:[loadBefore,loadAfter]},verifiedBehavior:{...measured.verifiedBehavior,history,...(largeParagraph?{largeParagraph}:{})},cadence,
   recordedAt:new Date().toISOString().slice(0,10),source,
   installed:{receiptSha256:inputs.receiptSha256,archives:inputs.archives,bundleSha256:sha(JSON.stringify(inputs.bundle)),
    ...(reference?{candidateSource:inputs.candidateSource}:{})},
