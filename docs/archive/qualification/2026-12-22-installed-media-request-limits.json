@@ -1,0 +1,1640 @@
+{
+  "format": "breditor/installed-media-request-limits",
+  "formatVersion": 1,
+  "measuredAt": "2026-12-22T07:09:33Z",
+  "scope": [
+    "Three serialized runs per engine of tests/editor-browser-latency/media-limits.spec.mjs against the installed SDK consumer. Image fixtures are generated in the spec (media-fixtures.mjs) and served from a routed local URL; nothing is downloaded.",
+    "Image decode and dimension limits: a raster at each limit (32,000,000 decoded pixels, 16,384 width, 16,384 height, 500 GIF frames, 128,000,000 GIF composited pixels) is inserted with LocalEditor.insertImageFiles and must be stored and rendered; one past each limit must be refused with RichImageIngestError reason dimensions and leave the document, checkpoint and stored assets unchanged.",
+    "Store limits: 16 files in one insertion are admitted and 17 refused with reason count; ten files totalling exactly 104,857,600 stored bytes (nine of 10 MiB) are admitted and one more file is refused with reason budget.",
+    "Request limits: an execute request of exactly 1,048,576 bytes is admitted and one more byte refused with breditor_rich.command_limit; general inline paste admits 1,000 runs and 65,536 bytes and refuses 1,001 runs and 65,537 bytes with breditor_rich.command_json; rich clipboard JSON of exactly 1 MiB is admitted and one more byte refused with breditor_rich.document_limit; pasteDocumentClipboard requests: the largest admissible request (about 2 MiB, bounded by the 1 MiB clipboard), an exactly 4 MiB request (refused first by the clipboard document_limit) and 4 MiB + 1 (refused with breditor_rich.document_clipboard_request_budget).",
+    "insertMs ends when insertImageFiles resolves; decodedMs ends when every inserted image has decoded. Request timings end when the command returns (renderedMs at the matching DOM change). Single samples per run describe this host only."
+  ],
+  "measurementSource": {
+    "commit": "028286ce65603ddd540ee70ee4583b8de0e9d145",
+    "dirty": false,
+    "sha256": "9fa9fd4b851186dc3286692f3ab8d59e4513dfff33fff5128c07f98b18f9b7b9",
+    "files": 10984,
+    "bytes": 103292297,
+    "reachableFrom": "origin/claude/limit-records-media-measured (the pre-rebase branch; the PR carries the same harness rebased onto main)"
+  },
+  "sdk": {
+    "source": {
+      "commit": "028286ce65603ddd540ee70ee4583b8de0e9d145",
+      "dirty": false,
+      "sha256": "9fa9fd4b851186dc3286692f3ab8d59e4513dfff33fff5128c07f98b18f9b7b9",
+      "files": 10984,
+      "bytes": 103292297
+    },
+    "localBuild": true,
+    "installed": {
+      "receiptSha256": "91a57a566d81c228d7616c8be15e93ff812341e182e625d0bf40aed07b1ac483",
+      "archives": [
+        {
+          "name": "@breditor/browser",
+          "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+          "sha256": "17056ca0d4c7e1ea8ebab289af5f439c8edf94d7f82354a67c7cb181dcd99843"
+        },
+        {
+          "name": "@breditor/experimental-rich-content",
+          "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+          "sha256": "eb968de274deaf701b5a07c639de7ea1beaa5f7451f6e7d0df7b9902b72e4a35"
+        },
+        {
+          "name": "@breditor/collaboration",
+          "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+          "sha256": "7e3a874bcfbce2cecb101b825c9c5eeee634bb69dad3fc91cde7fe56be195b38"
+        },
+        {
+          "name": "@breditor/editor",
+          "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+          "sha256": "b3d33f97c3e59f806a6f35da0d2d0e669cc569c4b4498d69151e768ce8fbe11c"
+        }
+      ],
+      "bundleSha256": "3aef1d231f24cd11749fb6f514a8b049ff7c74771e62add5abaf836a5d7e456a",
+      "localWasmSha256": "a58a66fac4d37ee161947218df34ac0530f270d23b1cf33e11cb1dbc246be60b"
+    }
+  },
+  "host": {
+    "platform": "darwin",
+    "architecture": "arm64",
+    "cpu": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "memoryBytes": 34359738368,
+    "osRelease": "25.6.0",
+    "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000",
+    "loadAverageBeforeAndAfterPerRun": [
+      [
+        "11.67 12.79 20.30",
+        "15.10 13.45 20.32"
+      ],
+      [
+        "10.57 12.59 19.61",
+        "12.63 12.85 19.46"
+      ],
+      [
+        "16.37 13.99 19.44",
+        "12.45 13.26 19.02"
+      ]
+    ],
+    "sharedHost": "Other agents' cargo builds and browser runs shared this host. This agent held the shared measurement lock (no other agent's timing or memory run at the same time) and no build slot during the runs; other agents' cargo builds could run in the two build slots."
+  },
+  "browsers": "Playwright-managed engines pinned by node_modules/playwright-core/browsers.json, fresh contexts, no user profile",
+  "fixture": {
+    "generatedFixtures": "experiments/editor-browser-latency/media-fixtures.mjs",
+    "limits": {
+      "maxFileBytes": 10485760,
+      "maxPixels": 32000000,
+      "maxDimension": 16384,
+      "maxGifFrames": 500,
+      "maxGifCompositedPixels": 128000000,
+      "maxStoredBytes": 104857600,
+      "maxFilesPerInsertion": 16
+    }
+  },
+  "served": {
+    "files": 19,
+    "sha256": "4894c7560213df6006545c92bf5b2a750d141262057f1c599f999e39a9eb1110"
+  },
+  "observations": [
+    {
+      "engine": "chromium",
+      "browser": "151.0.7922.34",
+      "tests": {
+        "image-decode-limits": {
+          "run1": {
+            "rows": [
+              {
+                "limit": "decoded pixels",
+                "atLimit": {
+                  "mime": "image/png",
+                  "width": 16000,
+                  "height": 2000,
+                  "encodedBytes": 41587,
+                  "pixels": 32000000,
+                  "insertMs": 32.2,
+                  "decodedMs": 41.5
+                },
+                "oneOver": {
+                  "mime": "image/png",
+                  "width": 3631,
+                  "height": 8813,
+                  "encodedBytes": 51030,
+                  "pixels": 32000003,
+                  "accepted": false,
+                  "name": "RichImageIngestError",
+                  "reason": "dimensions",
+                  "code": "breditor_rich.image_ingest.dimensions",
+                  "checkpointUnchanged": true,
+                  "documentUnchanged": true,
+                  "assetsUnchanged": true
+                }
+              },
+              {
+                "limit": "width",
+                "atLimit": {
+                  "mime": "image/png",
+                  "width": 16384,
+                  "height": 1,
+                  "encodedBytes": 96,
+                  "pixels": 16384,
+                  "insertMs": 3.1,
+                  "decodedMs": 4.1
+                },
+                "oneOver": {
+                  "mime": "image/png",
+                  "width": 16385,
+                  "height": 1,
+                  "encodedBytes": 96,
+                  "pixels": 16385,
+                  "accepted": false,
+                  "name": "RichImageIngestError",
+                  "reason": "dimensions",
+                  "code": "breditor_rich.image_ingest.dimensions",
+                  "checkpointUnchanged": true,
+                  "documentUnchanged": true,
+                  "assetsUnchanged": true
+                }
+              },
+              {
+                "limit": "height",
+                "atLimit": {
+                  "mime": "image/png",
+                  "width": 1,
+                  "height": 16384,
+                  "encodedBytes": 632,
+                  "pixels": 16384,
+                  "insertMs": 3,
+                  "decodedMs": 7.2
+                },
+                "oneOver": {
+                  "mime": "image/png",
+                  "width": 1,
+                  "height": 16385,
+                  "encodedBytes": 632,
+                  "pixels": 16385,
+                  "accepted": false,
+                  "name": "RichImageIngestError",
+                  "reason": "dimensions",
+                  "code": "breditor_rich.image_ingest.dimensions",
+                  "checkpointUnchanged": true,
+                  "documentUnchanged": true,
+                  "assetsUnchanged": true
+                }
+              },
+              {
+                "limit": "GIF frames",
+                "atLimit": {
+                  "mime": "image/gif",
+                  "width": 1,
+                  "height": 1,
+                  "encodedBytes": 11520,
+                  "frames": 500,
+                  "screenPixels": 1,
+                  "compositedPixels": 500,
+                  "insertMs": 4.8,
+                  "decodedMs": 6.5
+                },
+                "oneOver": {
+                  "mime": "image/gif",
+                  "width": 1,
+                  "height": 1,
+                  "encodedBytes": 11543,
+                  "frames": 501,
+                  "screenPixels": 1,
+                  "compositedPixels": 501,
+                  "accepted": false,
+                  "name": "RichImageIngestError",
+                  "reason": "dimensions",
+                  "code": "breditor_rich.image_ingest.dimensions",
+                  "checkpointUnchanged": true,
+                  "documentUnchanged": true,
+                  "assetsUnchanged": true
+                }
+              },
+              {
+                "limit": "GIF composited pixels",
+                "atLimit": {
+                  "mime": "image/gif",
+                  "width": 640,
+                  "height": 400,
+                  "encodedBytes": 11520,
+                  "frames": 500,
+                  "screenPixels": 256000,
+                  "compositedPixels": 128000000,
+                  "insertMs": 4.7,
+                  "decodedMs": 9.7
+                },
+                "oneOver": {
+                  "mime": "image/gif",
+                  "width": 802,
+                  "height": 12277,
+                  "encodedBytes": 319,
+                  "frames": 13,
+                  "screenPixels": 9846154,
+                  "compositedPixels": 128000002,
+                  "accepted": false,
+                  "name": "RichImageIngestError",
+                  "reason": "dimensions",
+                  "code": "breditor_rich.image_ingest.dimensions",
+                  "checkpointUnchanged": true,
+                  "documentUnchanged": true,
+                  "assetsUnchanged": true
+                }
+              }
+            ]
+          },
+          "timingsMsPerRun": {
+            "rows.decoded pixels.atLimit.insertMs": [
+              32.2,
+              60.8,
+              32.9
+            ],
+            "rows.decoded pixels.atLimit.decodedMs": [
+              41.5,
+              63.4,
+              35.8
+            ],
+            "rows.width.atLimit.insertMs": [
+              3.1,
+              3.5,
+              2.8
+            ],
+            "rows.width.atLimit.decodedMs": [
+              4.1,
+              11.3,
+              4.6
+            ],
+            "rows.height.atLimit.insertMs": [
+              3,
+              4,
+              3.1
+            ],
+            "rows.height.atLimit.decodedMs": [
+              7.2,
+              9.9,
+              5
+            ],
+            "rows.GIF frames.atLimit.insertMs": [
+              4.8,
+              5.5,
+              5.2
+            ],
+            "rows.GIF frames.atLimit.decodedMs": [
+              6.5,
+              12.1,
+              14.2
+            ],
+            "rows.GIF composited pixels.atLimit.insertMs": [
+              4.7,
+              4.4,
+              4.3
+            ],
+            "rows.GIF composited pixels.atLimit.decodedMs": [
+              9.7,
+              7.7,
+              10.2
+            ]
+          },
+          "outcomesIdenticalInAllRuns": true,
+          "loadAverageBeforeAndAfterPerRun": [
+            [
+              "11.05 12.64 20.21",
+              "11.05 12.64 20.21"
+            ],
+            [
+              "10.93 12.63 19.59",
+              "10.93 12.63 19.59"
+            ],
+            [
+              "16.37 13.99 19.44",
+              "16.37 13.99 19.44"
+            ]
+          ]
+        },
+        "image-insertion-store-limits": {
+          "run1": {
+            "filesPerInsertion": {
+              "atLimit": {
+                "files": 16,
+                "encodedBytes": 1487,
+                "accepted": true,
+                "insertMs": 23.3,
+                "decodedMs": 30.4,
+                "storedBytes": 1487
+              },
+              "oneOver": {
+                "files": 17,
+                "accepted": false,
+                "name": "RichImageIngestError",
+                "reason": "count",
+                "code": "breditor_rich.image_ingest.count",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true,
+                "assetsUnchanged": true
+              }
+            },
+            "storedAssetBytes": {
+              "atLimit": {
+                "files": 10,
+                "encodedBytes": [
+                  10485760,
+                  10485760,
+                  10485760,
+                  10485760,
+                  10485760,
+                  10485760,
+                  10485760,
+                  10485760,
+                  10485760,
+                  10484273
+                ],
+                "accepted": true,
+                "insertMs": 387.7,
+                "decodedMs": 539.2,
+                "storedBytes": 104857600
+              },
+              "oneOver": {
+                "encodedBytes": 93,
+                "storedBytesBefore": 104857600,
+                "accepted": false,
+                "name": "RichImageIngestError",
+                "reason": "budget",
+                "code": "breditor_rich.image_ingest.budget",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true,
+                "assetsUnchanged": true
+              }
+            }
+          },
+          "timingsMsPerRun": {
+            "filesPerInsertion.atLimit.insertMs": [
+              23.3,
+              41.8,
+              25.6
+            ],
+            "filesPerInsertion.atLimit.decodedMs": [
+              30.4,
+              50.7,
+              30.9
+            ],
+            "storedAssetBytes.atLimit.insertMs": [
+              387.7,
+              325.8,
+              327
+            ],
+            "storedAssetBytes.atLimit.decodedMs": [
+              539.2,
+              488.1,
+              477.6
+            ]
+          },
+          "outcomesIdenticalInAllRuns": true,
+          "loadAverageBeforeAndAfterPerRun": [
+            [
+              "11.05 12.64 20.21",
+              "11.05 12.64 20.21"
+            ],
+            [
+              "10.93 12.63 19.59",
+              "11.25 12.67 19.56"
+            ],
+            [
+              "16.37 13.99 19.44",
+              "15.70 13.89 19.37"
+            ]
+          ]
+        },
+        "paste-command-request-limits": {
+          "run1": {
+            "executeRequest": {
+              "atLimit": {
+                "requestBytes": 1048576,
+                "clipboardBytes": 1048306,
+                "accepted": true,
+                "elapsedMs": 28,
+                "documentChanged": true,
+                "textInDocument": true,
+                "renderedMs": 30.4
+              },
+              "oneOver": {
+                "requestBytes": 1048577,
+                "clipboardBytes": 1048305,
+                "accepted": false,
+                "code": "breditor_rich.command_limit",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true,
+                "surfaceUnchanged": true
+              }
+            },
+            "generalInlinePaste": {
+              "atLimit": {
+                "runs": 1000,
+                "textBytes": 65536,
+                "clipboardBytes": 126082,
+                "accepted": true,
+                "elapsedMs": 12,
+                "documentChanged": true,
+                "textInDocument": true,
+                "renderedMs": 12.3,
+                "renderedTextGrowth": 65536
+              },
+              "oneMoreRun": {
+                "runs": 1001,
+                "textBytes": 65536,
+                "clipboardBytes": 126121,
+                "accepted": false,
+                "code": "breditor_rich.command_json",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true,
+                "surfaceUnchanged": true
+              },
+              "oneMoreByte": {
+                "runs": 1000,
+                "textBytes": 65537,
+                "clipboardBytes": 126083,
+                "accepted": false,
+                "code": "breditor_rich.command_json",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true,
+                "surfaceUnchanged": true
+              }
+            },
+            "richClipboardJson": {
+              "atLimit": {
+                "clipboardBytes": 1048576,
+                "requestBytes": 1048703,
+                "accepted": true,
+                "elapsedMs": 4.6,
+                "documentChanged": true,
+                "textInDocument": true
+              },
+              "oneOver": {
+                "clipboardBytes": 1048577,
+                "requestBytes": 1048706,
+                "accepted": false,
+                "code": "breditor_rich.document_limit",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true
+              }
+            },
+            "documentClipboardRequest": {
+              "largestAdmitted": {
+                "clipboardBytes": 1048576,
+                "requestBytes": 2096698,
+                "accepted": true,
+                "elapsedMs": 36,
+                "documentChanged": true,
+                "textInDocument": false
+              },
+              "exactlyAtLimit": {
+                "clipboardBytes": 2097381,
+                "requestBytes": 4194304,
+                "accepted": false,
+                "code": "breditor_rich.document_limit",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true
+              },
+              "oneOver": {
+                "clipboardBytes": 2097382,
+                "requestBytes": 4194305,
+                "accepted": false,
+                "code": "breditor_rich.document_clipboard_request_budget",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true
+              }
+            }
+          },
+          "timingsMsPerRun": {
+            "executeRequest.atLimit.elapsedMs": [
+              28,
+              28.8,
+              27.7
+            ],
+            "executeRequest.atLimit.renderedMs": [
+              30.4,
+              31.2,
+              30
+            ],
+            "generalInlinePaste.atLimit.elapsedMs": [
+              12,
+              11.7,
+              11.6
+            ],
+            "generalInlinePaste.atLimit.renderedMs": [
+              12.3,
+              12.1,
+              12
+            ],
+            "richClipboardJson.atLimit.elapsedMs": [
+              4.6,
+              4.7,
+              4.9
+            ],
+            "documentClipboardRequest.largestAdmitted.elapsedMs": [
+              36,
+              37.1,
+              36.9
+            ]
+          },
+          "outcomesIdenticalInAllRuns": true,
+          "loadAverageBeforeAndAfterPerRun": [
+            [
+              "11.05 12.64 20.21",
+              "11.05 12.64 20.21"
+            ],
+            [
+              "11.25 12.67 19.56",
+              "11.25 12.67 19.56"
+            ],
+            [
+              "15.70 13.89 19.37",
+              "15.70 13.89 19.37"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "engine": "firefox",
+      "browser": "153.0",
+      "tests": {
+        "image-decode-limits": {
+          "run1": {
+            "rows": [
+              {
+                "limit": "decoded pixels",
+                "atLimit": {
+                  "mime": "image/png",
+                  "width": 16000,
+                  "height": 2000,
+                  "encodedBytes": 41587,
+                  "pixels": 32000000,
+                  "insertMs": 42,
+                  "decodedMs": 53
+                },
+                "oneOver": {
+                  "mime": "image/png",
+                  "width": 3631,
+                  "height": 8813,
+                  "encodedBytes": 51030,
+                  "pixels": 32000003,
+                  "accepted": false,
+                  "name": "RichImageIngestError",
+                  "reason": "dimensions",
+                  "code": "breditor_rich.image_ingest.dimensions",
+                  "checkpointUnchanged": true,
+                  "documentUnchanged": true,
+                  "assetsUnchanged": true
+                }
+              },
+              {
+                "limit": "width",
+                "atLimit": {
+                  "mime": "image/png",
+                  "width": 16384,
+                  "height": 1,
+                  "encodedBytes": 96,
+                  "pixels": 16384,
+                  "insertMs": 8,
+                  "decodedMs": 22
+                },
+                "oneOver": {
+                  "mime": "image/png",
+                  "width": 16385,
+                  "height": 1,
+                  "encodedBytes": 96,
+                  "pixels": 16385,
+                  "accepted": false,
+                  "name": "RichImageIngestError",
+                  "reason": "dimensions",
+                  "code": "breditor_rich.image_ingest.dimensions",
+                  "checkpointUnchanged": true,
+                  "documentUnchanged": true,
+                  "assetsUnchanged": true
+                }
+              },
+              {
+                "limit": "height",
+                "atLimit": {
+                  "mime": "image/png",
+                  "width": 1,
+                  "height": 16384,
+                  "encodedBytes": 632,
+                  "pixels": 16384,
+                  "insertMs": 5,
+                  "decodedMs": 15
+                },
+                "oneOver": {
+                  "mime": "image/png",
+                  "width": 1,
+                  "height": 16385,
+                  "encodedBytes": 632,
+                  "pixels": 16385,
+                  "accepted": false,
+                  "name": "RichImageIngestError",
+                  "reason": "dimensions",
+                  "code": "breditor_rich.image_ingest.dimensions",
+                  "checkpointUnchanged": true,
+                  "documentUnchanged": true,
+                  "assetsUnchanged": true
+                }
+              },
+              {
+                "limit": "GIF frames",
+                "atLimit": {
+                  "mime": "image/gif",
+                  "width": 1,
+                  "height": 1,
+                  "encodedBytes": 11520,
+                  "frames": 500,
+                  "screenPixels": 1,
+                  "compositedPixels": 500,
+                  "insertMs": 6,
+                  "decodedMs": 27
+                },
+                "oneOver": {
+                  "mime": "image/gif",
+                  "width": 1,
+                  "height": 1,
+                  "encodedBytes": 11543,
+                  "frames": 501,
+                  "screenPixels": 1,
+                  "compositedPixels": 501,
+                  "accepted": false,
+                  "name": "RichImageIngestError",
+                  "reason": "dimensions",
+                  "code": "breditor_rich.image_ingest.dimensions",
+                  "checkpointUnchanged": true,
+                  "documentUnchanged": true,
+                  "assetsUnchanged": true
+                }
+              },
+              {
+                "limit": "GIF composited pixels",
+                "atLimit": {
+                  "mime": "image/gif",
+                  "width": 640,
+                  "height": 400,
+                  "encodedBytes": 11520,
+                  "frames": 500,
+                  "screenPixels": 256000,
+                  "compositedPixels": 128000000,
+                  "insertMs": 6,
+                  "decodedMs": 16
+                },
+                "oneOver": {
+                  "mime": "image/gif",
+                  "width": 802,
+                  "height": 12277,
+                  "encodedBytes": 319,
+                  "frames": 13,
+                  "screenPixels": 9846154,
+                  "compositedPixels": 128000002,
+                  "accepted": false,
+                  "name": "RichImageIngestError",
+                  "reason": "dimensions",
+                  "code": "breditor_rich.image_ingest.dimensions",
+                  "checkpointUnchanged": true,
+                  "documentUnchanged": true,
+                  "assetsUnchanged": true
+                }
+              }
+            ]
+          },
+          "timingsMsPerRun": {
+            "rows.decoded pixels.atLimit.insertMs": [
+              42,
+              44,
+              43
+            ],
+            "rows.decoded pixels.atLimit.decodedMs": [
+              53,
+              50,
+              47
+            ],
+            "rows.width.atLimit.insertMs": [
+              8,
+              5,
+              6
+            ],
+            "rows.width.atLimit.decodedMs": [
+              22,
+              18,
+              13
+            ],
+            "rows.height.atLimit.insertMs": [
+              5,
+              6,
+              5
+            ],
+            "rows.height.atLimit.decodedMs": [
+              15,
+              25,
+              20
+            ],
+            "rows.GIF frames.atLimit.insertMs": [
+              6,
+              6,
+              5
+            ],
+            "rows.GIF frames.atLimit.decodedMs": [
+              27,
+              21,
+              22
+            ],
+            "rows.GIF composited pixels.atLimit.insertMs": [
+              6,
+              6,
+              5
+            ],
+            "rows.GIF composited pixels.atLimit.decodedMs": [
+              16,
+              12,
+              13
+            ]
+          },
+          "outcomesIdenticalInAllRuns": true,
+          "loadAverageBeforeAndAfterPerRun": [
+            [
+              "11.37 12.68 20.18",
+              "11.37 12.68 20.18"
+            ],
+            [
+              "11.25 12.67 19.56",
+              "11.25 12.67 19.56"
+            ],
+            [
+              "15.70 13.89 19.37",
+              "14.76 13.72 19.28"
+            ]
+          ]
+        },
+        "image-insertion-store-limits": {
+          "run1": {
+            "filesPerInsertion": {
+              "atLimit": {
+                "files": 16,
+                "encodedBytes": 1487,
+                "accepted": true,
+                "insertMs": 26,
+                "decodedMs": 37,
+                "storedBytes": 1487
+              },
+              "oneOver": {
+                "files": 17,
+                "accepted": false,
+                "name": "RichImageIngestError",
+                "reason": "count",
+                "code": "breditor_rich.image_ingest.count",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true,
+                "assetsUnchanged": true
+              }
+            },
+            "storedAssetBytes": {
+              "atLimit": {
+                "files": 10,
+                "encodedBytes": [
+                  10485760,
+                  10485760,
+                  10485760,
+                  10485760,
+                  10485760,
+                  10485760,
+                  10485760,
+                  10485760,
+                  10485760,
+                  10484273
+                ],
+                "accepted": true,
+                "insertMs": 852,
+                "decodedMs": 1320,
+                "storedBytes": 104857600
+              },
+              "oneOver": {
+                "encodedBytes": 93,
+                "storedBytesBefore": 104857600,
+                "accepted": false,
+                "name": "RichImageIngestError",
+                "reason": "budget",
+                "code": "breditor_rich.image_ingest.budget",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true,
+                "assetsUnchanged": true
+              }
+            }
+          },
+          "timingsMsPerRun": {
+            "filesPerInsertion.atLimit.insertMs": [
+              26,
+              20,
+              23
+            ],
+            "filesPerInsertion.atLimit.decodedMs": [
+              37,
+              32,
+              39
+            ],
+            "storedAssetBytes.atLimit.insertMs": [
+              852,
+              937,
+              999
+            ],
+            "storedAssetBytes.atLimit.decodedMs": [
+              1320,
+              1406,
+              1488
+            ]
+          },
+          "outcomesIdenticalInAllRuns": true,
+          "loadAverageBeforeAndAfterPerRun": [
+            [
+              "11.37 12.68 20.18",
+              "10.78 12.54 20.08"
+            ],
+            [
+              "10.83 12.56 19.48",
+              "10.83 12.56 19.48"
+            ],
+            [
+              "14.76 13.72 19.28",
+              "13.90 13.56 19.19"
+            ]
+          ]
+        },
+        "paste-command-request-limits": {
+          "run1": {
+            "executeRequest": {
+              "atLimit": {
+                "requestBytes": 1048576,
+                "clipboardBytes": 1048306,
+                "accepted": true,
+                "elapsedMs": 56,
+                "documentChanged": true,
+                "textInDocument": true,
+                "renderedMs": 58
+              },
+              "oneOver": {
+                "requestBytes": 1048577,
+                "clipboardBytes": 1048305,
+                "accepted": false,
+                "code": "breditor_rich.command_limit",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true,
+                "surfaceUnchanged": true
+              }
+            },
+            "generalInlinePaste": {
+              "atLimit": {
+                "runs": 1000,
+                "textBytes": 65536,
+                "clipboardBytes": 126082,
+                "accepted": true,
+                "elapsedMs": 26,
+                "documentChanged": true,
+                "textInDocument": true,
+                "renderedMs": 26,
+                "renderedTextGrowth": 65536
+              },
+              "oneMoreRun": {
+                "runs": 1001,
+                "textBytes": 65536,
+                "clipboardBytes": 126121,
+                "accepted": false,
+                "code": "breditor_rich.command_json",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true,
+                "surfaceUnchanged": true
+              },
+              "oneMoreByte": {
+                "runs": 1000,
+                "textBytes": 65537,
+                "clipboardBytes": 126083,
+                "accepted": false,
+                "code": "breditor_rich.command_json",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true,
+                "surfaceUnchanged": true
+              }
+            },
+            "richClipboardJson": {
+              "atLimit": {
+                "clipboardBytes": 1048576,
+                "requestBytes": 1048703,
+                "accepted": true,
+                "elapsedMs": 25,
+                "documentChanged": true,
+                "textInDocument": true
+              },
+              "oneOver": {
+                "clipboardBytes": 1048577,
+                "requestBytes": 1048706,
+                "accepted": false,
+                "code": "breditor_rich.document_limit",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true
+              }
+            },
+            "documentClipboardRequest": {
+              "largestAdmitted": {
+                "clipboardBytes": 1048576,
+                "requestBytes": 2096698,
+                "accepted": true,
+                "elapsedMs": 145,
+                "documentChanged": true,
+                "textInDocument": false
+              },
+              "exactlyAtLimit": {
+                "clipboardBytes": 2097381,
+                "requestBytes": 4194304,
+                "accepted": false,
+                "code": "breditor_rich.document_limit",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true
+              },
+              "oneOver": {
+                "clipboardBytes": 2097382,
+                "requestBytes": 4194305,
+                "accepted": false,
+                "code": "breditor_rich.document_clipboard_request_budget",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true
+              }
+            }
+          },
+          "timingsMsPerRun": {
+            "executeRequest.atLimit.elapsedMs": [
+              56,
+              53,
+              52
+            ],
+            "executeRequest.atLimit.renderedMs": [
+              58,
+              54,
+              55
+            ],
+            "generalInlinePaste.atLimit.elapsedMs": [
+              26,
+              28,
+              27
+            ],
+            "generalInlinePaste.atLimit.renderedMs": [
+              26,
+              28,
+              27
+            ],
+            "richClipboardJson.atLimit.elapsedMs": [
+              25,
+              23,
+              22
+            ],
+            "documentClipboardRequest.largestAdmitted.elapsedMs": [
+              145,
+              144,
+              142
+            ]
+          },
+          "outcomesIdenticalInAllRuns": true,
+          "loadAverageBeforeAndAfterPerRun": [
+            [
+              "10.78 12.54 20.08",
+              "10.78 12.54 20.08"
+            ],
+            [
+              "10.83 12.56 19.48",
+              "10.37 12.43 19.39"
+            ],
+            [
+              "13.90 13.56 19.19",
+              "13.90 13.56 19.19"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "engine": "webkit",
+      "browser": "26.5",
+      "tests": {
+        "image-decode-limits": {
+          "run1": {
+            "rows": [
+              {
+                "limit": "decoded pixels",
+                "atLimit": {
+                  "mime": "image/png",
+                  "width": 16000,
+                  "height": 2000,
+                  "encodedBytes": 41587,
+                  "pixels": 32000000,
+                  "insertMs": 27,
+                  "decodedMs": 47
+                },
+                "oneOver": {
+                  "mime": "image/png",
+                  "width": 3631,
+                  "height": 8813,
+                  "encodedBytes": 51030,
+                  "pixels": 32000003,
+                  "accepted": false,
+                  "name": "RichImageIngestError",
+                  "reason": "dimensions",
+                  "code": "breditor_rich.image_ingest.dimensions",
+                  "checkpointUnchanged": true,
+                  "documentUnchanged": true,
+                  "assetsUnchanged": true
+                }
+              },
+              {
+                "limit": "width",
+                "atLimit": {
+                  "mime": "image/png",
+                  "width": 16384,
+                  "height": 1,
+                  "encodedBytes": 96,
+                  "pixels": 16384,
+                  "insertMs": 5,
+                  "decodedMs": 28
+                },
+                "oneOver": {
+                  "mime": "image/png",
+                  "width": 16385,
+                  "height": 1,
+                  "encodedBytes": 96,
+                  "pixels": 16385,
+                  "accepted": false,
+                  "name": "RichImageIngestError",
+                  "reason": "dimensions",
+                  "code": "breditor_rich.image_ingest.dimensions",
+                  "checkpointUnchanged": true,
+                  "documentUnchanged": true,
+                  "assetsUnchanged": true
+                }
+              },
+              {
+                "limit": "height",
+                "atLimit": {
+                  "mime": "image/png",
+                  "width": 1,
+                  "height": 16384,
+                  "encodedBytes": 632,
+                  "pixels": 16384,
+                  "insertMs": 6,
+                  "decodedMs": 22
+                },
+                "oneOver": {
+                  "mime": "image/png",
+                  "width": 1,
+                  "height": 16385,
+                  "encodedBytes": 632,
+                  "pixels": 16385,
+                  "accepted": false,
+                  "name": "RichImageIngestError",
+                  "reason": "dimensions",
+                  "code": "breditor_rich.image_ingest.dimensions",
+                  "checkpointUnchanged": true,
+                  "documentUnchanged": true,
+                  "assetsUnchanged": true
+                }
+              },
+              {
+                "limit": "GIF frames",
+                "atLimit": {
+                  "mime": "image/gif",
+                  "width": 1,
+                  "height": 1,
+                  "encodedBytes": 11520,
+                  "frames": 500,
+                  "screenPixels": 1,
+                  "compositedPixels": 500,
+                  "insertMs": 13,
+                  "decodedMs": 29
+                },
+                "oneOver": {
+                  "mime": "image/gif",
+                  "width": 1,
+                  "height": 1,
+                  "encodedBytes": 11543,
+                  "frames": 501,
+                  "screenPixels": 1,
+                  "compositedPixels": 501,
+                  "accepted": false,
+                  "name": "RichImageIngestError",
+                  "reason": "dimensions",
+                  "code": "breditor_rich.image_ingest.dimensions",
+                  "checkpointUnchanged": true,
+                  "documentUnchanged": true,
+                  "assetsUnchanged": true
+                }
+              },
+              {
+                "limit": "GIF composited pixels",
+                "atLimit": {
+                  "mime": "image/gif",
+                  "width": 640,
+                  "height": 400,
+                  "encodedBytes": 11520,
+                  "frames": 500,
+                  "screenPixels": 256000,
+                  "compositedPixels": 128000000,
+                  "insertMs": 13,
+                  "decodedMs": 28
+                },
+                "oneOver": {
+                  "mime": "image/gif",
+                  "width": 802,
+                  "height": 12277,
+                  "encodedBytes": 319,
+                  "frames": 13,
+                  "screenPixels": 9846154,
+                  "compositedPixels": 128000002,
+                  "accepted": false,
+                  "name": "RichImageIngestError",
+                  "reason": "dimensions",
+                  "code": "breditor_rich.image_ingest.dimensions",
+                  "checkpointUnchanged": true,
+                  "documentUnchanged": true,
+                  "assetsUnchanged": true
+                }
+              }
+            ]
+          },
+          "timingsMsPerRun": {
+            "rows.decoded pixels.atLimit.insertMs": [
+              27,
+              31,
+              29
+            ],
+            "rows.decoded pixels.atLimit.decodedMs": [
+              47,
+              43,
+              42
+            ],
+            "rows.width.atLimit.insertMs": [
+              5,
+              9,
+              5
+            ],
+            "rows.width.atLimit.decodedMs": [
+              28,
+              23,
+              25
+            ],
+            "rows.height.atLimit.insertMs": [
+              6,
+              30,
+              5
+            ],
+            "rows.height.atLimit.decodedMs": [
+              22,
+              44,
+              11
+            ],
+            "rows.GIF frames.atLimit.insertMs": [
+              13,
+              81,
+              13
+            ],
+            "rows.GIF frames.atLimit.decodedMs": [
+              29,
+              139,
+              22
+            ],
+            "rows.GIF composited pixels.atLimit.insertMs": [
+              13,
+              24,
+              11
+            ],
+            "rows.GIF composited pixels.atLimit.decodedMs": [
+              28,
+              42,
+              24
+            ]
+          },
+          "outcomesIdenticalInAllRuns": true,
+          "loadAverageBeforeAndAfterPerRun": [
+            [
+              "16.24 13.64 20.43",
+              "16.24 13.64 20.43"
+            ],
+            [
+              "10.37 12.43 19.39",
+              "10.37 12.43 19.39"
+            ],
+            [
+              "13.90 13.56 19.19",
+              "13.90 13.56 19.19"
+            ]
+          ]
+        },
+        "image-insertion-store-limits": {
+          "run1": {
+            "filesPerInsertion": {
+              "atLimit": {
+                "files": 16,
+                "encodedBytes": 1487,
+                "accepted": true,
+                "insertMs": 58,
+                "decodedMs": 75,
+                "storedBytes": 1487
+              },
+              "oneOver": {
+                "files": 17,
+                "accepted": false,
+                "name": "RichImageIngestError",
+                "reason": "count",
+                "code": "breditor_rich.image_ingest.count",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true,
+                "assetsUnchanged": true
+              }
+            },
+            "storedAssetBytes": {
+              "atLimit": {
+                "files": 10,
+                "encodedBytes": [
+                  10485760,
+                  10485760,
+                  10485760,
+                  10485760,
+                  10485760,
+                  10485760,
+                  10485760,
+                  10485760,
+                  10485760,
+                  10484273
+                ],
+                "accepted": true,
+                "insertMs": 1877,
+                "decodedMs": 2012,
+                "storedBytes": 104857600
+              },
+              "oneOver": {
+                "encodedBytes": 93,
+                "storedBytesBefore": 104857600,
+                "accepted": false,
+                "name": "RichImageIngestError",
+                "reason": "budget",
+                "code": "breditor_rich.image_ingest.budget",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true,
+                "assetsUnchanged": true
+              }
+            }
+          },
+          "timingsMsPerRun": {
+            "filesPerInsertion.atLimit.insertMs": [
+              58,
+              85,
+              55
+            ],
+            "filesPerInsertion.atLimit.decodedMs": [
+              75,
+              104,
+              66
+            ],
+            "storedAssetBytes.atLimit.insertMs": [
+              1877,
+              5136,
+              1864
+            ],
+            "storedAssetBytes.atLimit.decodedMs": [
+              2012,
+              5293,
+              2046
+            ]
+          },
+          "outcomesIdenticalInAllRuns": true,
+          "loadAverageBeforeAndAfterPerRun": [
+            [
+              "16.24 13.64 20.43",
+              "15.10 13.45 20.32"
+            ],
+            [
+              "10.37 12.43 19.39",
+              "12.63 12.85 19.46"
+            ],
+            [
+              "13.90 13.56 19.19",
+              "13.27 13.44 19.11"
+            ]
+          ]
+        },
+        "paste-command-request-limits": {
+          "run1": {
+            "executeRequest": {
+              "atLimit": {
+                "requestBytes": 1048576,
+                "clipboardBytes": 1048306,
+                "accepted": true,
+                "elapsedMs": 24,
+                "documentChanged": true,
+                "textInDocument": true,
+                "renderedMs": 24
+              },
+              "oneOver": {
+                "requestBytes": 1048577,
+                "clipboardBytes": 1048305,
+                "accepted": false,
+                "code": "breditor_rich.command_limit",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true,
+                "surfaceUnchanged": true
+              }
+            },
+            "generalInlinePaste": {
+              "atLimit": {
+                "runs": 1000,
+                "textBytes": 65536,
+                "clipboardBytes": 126082,
+                "accepted": true,
+                "elapsedMs": 12,
+                "documentChanged": true,
+                "textInDocument": true,
+                "renderedMs": 12,
+                "renderedTextGrowth": 65536
+              },
+              "oneMoreRun": {
+                "runs": 1001,
+                "textBytes": 65536,
+                "clipboardBytes": 126121,
+                "accepted": false,
+                "code": "breditor_rich.command_json",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true,
+                "surfaceUnchanged": true
+              },
+              "oneMoreByte": {
+                "runs": 1000,
+                "textBytes": 65537,
+                "clipboardBytes": 126083,
+                "accepted": false,
+                "code": "breditor_rich.command_json",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true,
+                "surfaceUnchanged": true
+              }
+            },
+            "richClipboardJson": {
+              "atLimit": {
+                "clipboardBytes": 1048576,
+                "requestBytes": 1048703,
+                "accepted": true,
+                "elapsedMs": 4,
+                "documentChanged": true,
+                "textInDocument": true
+              },
+              "oneOver": {
+                "clipboardBytes": 1048577,
+                "requestBytes": 1048706,
+                "accepted": false,
+                "code": "breditor_rich.document_limit",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true
+              }
+            },
+            "documentClipboardRequest": {
+              "largestAdmitted": {
+                "clipboardBytes": 1048576,
+                "requestBytes": 2096698,
+                "accepted": true,
+                "elapsedMs": 23,
+                "documentChanged": true,
+                "textInDocument": false
+              },
+              "exactlyAtLimit": {
+                "clipboardBytes": 2097381,
+                "requestBytes": 4194304,
+                "accepted": false,
+                "code": "breditor_rich.document_limit",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true
+              },
+              "oneOver": {
+                "clipboardBytes": 2097382,
+                "requestBytes": 4194305,
+                "accepted": false,
+                "code": "breditor_rich.document_clipboard_request_budget",
+                "checkpointUnchanged": true,
+                "documentUnchanged": true
+              }
+            }
+          },
+          "timingsMsPerRun": {
+            "executeRequest.atLimit.elapsedMs": [
+              24,
+              24,
+              23
+            ],
+            "executeRequest.atLimit.renderedMs": [
+              24,
+              25,
+              24
+            ],
+            "generalInlinePaste.atLimit.elapsedMs": [
+              12,
+              12,
+              11
+            ],
+            "generalInlinePaste.atLimit.renderedMs": [
+              12,
+              12,
+              12
+            ],
+            "richClipboardJson.atLimit.elapsedMs": [
+              4,
+              5,
+              4
+            ],
+            "documentClipboardRequest.largestAdmitted.elapsedMs": [
+              23,
+              23,
+              22
+            ]
+          },
+          "outcomesIdenticalInAllRuns": true,
+          "loadAverageBeforeAndAfterPerRun": [
+            [
+              "15.10 13.45 20.32",
+              "15.10 13.45 20.32"
+            ],
+            [
+              "12.63 12.85 19.46",
+              "12.63 12.85 19.46"
+            ],
+            [
+              "13.27 13.44 19.11",
+              "12.45 13.26 19.02"
+            ]
+          ]
+        }
+      }
+    }
+  ],
+  "budgetComparison": {
+    "informationOnly": true,
+    "applicableApprovedBudget": "none directly: the approved image admission budget (300 ms) covers one raster up to 10 MiB through the IndexedDB flush; these timings end at insertImageFiles resolution and image decode in the page",
+    "referenceBudget": "reference: local image admission 300 ms",
+    "rows": [
+      {
+        "engine": "chromium",
+        "case": "decoded pixels",
+        "worstDecodedMs": 63.4,
+        "referenceBudgetMs": 300,
+        "withinReference": true
+      },
+      {
+        "engine": "chromium",
+        "case": "width",
+        "worstDecodedMs": 11.3,
+        "referenceBudgetMs": 300,
+        "withinReference": true
+      },
+      {
+        "engine": "chromium",
+        "case": "height",
+        "worstDecodedMs": 9.9,
+        "referenceBudgetMs": 300,
+        "withinReference": true
+      },
+      {
+        "engine": "chromium",
+        "case": "GIF frames",
+        "worstDecodedMs": 14.2,
+        "referenceBudgetMs": 300,
+        "withinReference": true
+      },
+      {
+        "engine": "chromium",
+        "case": "GIF composited pixels",
+        "worstDecodedMs": 10.2,
+        "referenceBudgetMs": 300,
+        "withinReference": true
+      },
+      {
+        "engine": "chromium",
+        "case": "ten files totalling 100 MiB in one insertion",
+        "worstDecodedMs": 539.2,
+        "referenceBudgetMs": 300,
+        "withinReference": null,
+        "averagePerRasterMs": 53.9,
+        "note": "ten rasters of about 10 MiB in one call; the reference budget is per raster, so only the per-raster average is comparable, and it is not the IndexedDB flush the budget measures"
+      },
+      {
+        "engine": "firefox",
+        "case": "decoded pixels",
+        "worstDecodedMs": 53,
+        "referenceBudgetMs": 300,
+        "withinReference": true
+      },
+      {
+        "engine": "firefox",
+        "case": "width",
+        "worstDecodedMs": 22,
+        "referenceBudgetMs": 300,
+        "withinReference": true
+      },
+      {
+        "engine": "firefox",
+        "case": "height",
+        "worstDecodedMs": 25,
+        "referenceBudgetMs": 300,
+        "withinReference": true
+      },
+      {
+        "engine": "firefox",
+        "case": "GIF frames",
+        "worstDecodedMs": 27,
+        "referenceBudgetMs": 300,
+        "withinReference": true
+      },
+      {
+        "engine": "firefox",
+        "case": "GIF composited pixels",
+        "worstDecodedMs": 16,
+        "referenceBudgetMs": 300,
+        "withinReference": true
+      },
+      {
+        "engine": "firefox",
+        "case": "ten files totalling 100 MiB in one insertion",
+        "worstDecodedMs": 1488,
+        "referenceBudgetMs": 300,
+        "withinReference": null,
+        "averagePerRasterMs": 148.8,
+        "note": "ten rasters of about 10 MiB in one call; the reference budget is per raster, so only the per-raster average is comparable, and it is not the IndexedDB flush the budget measures"
+      },
+      {
+        "engine": "webkit",
+        "case": "decoded pixels",
+        "worstDecodedMs": 47,
+        "referenceBudgetMs": 300,
+        "withinReference": true
+      },
+      {
+        "engine": "webkit",
+        "case": "width",
+        "worstDecodedMs": 28,
+        "referenceBudgetMs": 300,
+        "withinReference": true
+      },
+      {
+        "engine": "webkit",
+        "case": "height",
+        "worstDecodedMs": 44,
+        "referenceBudgetMs": 300,
+        "withinReference": true
+      },
+      {
+        "engine": "webkit",
+        "case": "GIF frames",
+        "worstDecodedMs": 139,
+        "referenceBudgetMs": 300,
+        "withinReference": true
+      },
+      {
+        "engine": "webkit",
+        "case": "GIF composited pixels",
+        "worstDecodedMs": 42,
+        "referenceBudgetMs": 300,
+        "withinReference": true
+      },
+      {
+        "engine": "webkit",
+        "case": "ten files totalling 100 MiB in one insertion",
+        "worstDecodedMs": 5293,
+        "referenceBudgetMs": 300,
+        "withinReference": null,
+        "averagePerRasterMs": 529.3,
+        "note": "ten rasters of about 10 MiB in one call; the reference budget is per raster, so only the per-raster average is comparable, and it is not the IndexedDB flush the budget measures"
+      }
+    ]
+  },
+  "retainedReport": {
+    "playwright": "1.62.1",
+    "workers": 1,
+    "runs": [
+      {
+        "startedAt": "2026-12-22T07:06:27Z",
+        "endedAt": "2026-12-22T07:06:50Z",
+        "passed": 9,
+        "failed": 0,
+        "logSha256": "76cea835b277ea930c7e5f70481562f09ac3f7652710c2388f50013771ea1aba"
+      },
+      {
+        "startedAt": "2026-12-22T07:07:40Z",
+        "endedAt": "2026-12-22T07:08:12Z",
+        "passed": 9,
+        "failed": 0,
+        "logSha256": "74e1d578171bcb40f5dfcf5d6bc299a728219001378411c7454fb7f54e1a5438"
+      },
+      {
+        "startedAt": "2026-12-22T07:09:10Z",
+        "endedAt": "2026-12-22T07:09:33Z",
+        "passed": 9,
+        "failed": 0,
+        "logSha256": "dbc89d3475bf253e8b9c7796e1a805e636acfae0019870669ef31b87e95ff0a2"
+      }
+    ]
+  }
+}

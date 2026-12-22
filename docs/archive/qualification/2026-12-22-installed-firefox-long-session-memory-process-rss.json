@@ -1,0 +1,2317 @@
+{
+  "format": "breditor/installed-long-session-memory",
+  "formatVersion": 1,
+  "browser": "153.0",
+  "engine": "firefox",
+  "platform": "darwin",
+  "arch": "arm64",
+  "metrics": {
+    "wasmMemoryBytes": "WebAssembly.Memory buffer byteLength of every exported memory, read in the page (same quantity in every engine)",
+    "heap": null,
+    "domNodes": null,
+    "pageElements": "document.getElementsByTagName('*').length in the page",
+    "garbageCollection": "not forced; the engine exposes no collection control to automation",
+    "userAgentSpecificMemory": {
+      "api": false,
+      "crossOriginIsolated": false
+    },
+    "processTreeRss": "macOS ps RSS summed over the attributed browser processes, with a per-process breakdown; shared pages count in every process"
+  },
+  "host": {
+    "cpu": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "memoryBytes": 34359738368,
+    "osRelease": "25.6.0",
+    "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000",
+    "loadAverageBeforeAndAfter": [
+      "7.19 7.15 8.14",
+      "3.72 3.48 4.27"
+    ]
+  },
+  "workload": {
+    "minutes": 30,
+    "sampleEverySeconds": 60,
+    "history": "typing-v1, SDK default capacity",
+    "initialDocumentBytes": 24315,
+    "sentenceBytes": 43,
+    "pasteBytes": 928,
+    "cycle": "select the start of paragraph (cycle mod 64), type sentence, paste block, Undo paste; every fourth cycle also Undo the sentence"
+  },
+  "wasmSha256": "a58a66fac4d37ee161947218df34ac0530f270d23b1cf33e11cb1dbc246be60b",
+  "served": [
+    {
+      "path": "/",
+      "sha256": "c22d89644e45038b048c56575cc211361c7a262cfa652a32e8c837aa53e55fc6"
+    },
+    {
+      "path": "/assets/local-CUHSdYlW.js",
+      "sha256": "a77f051f2d0c04b7c69ab28c93fb5608a3cb7fee1de257a9a1af0e186a1e32ce"
+    },
+    {
+      "path": "/assets/store-CMueVZ0I.js",
+      "sha256": "16f6baca997a6305296c58bc5f3b8a75ca6f2a86c897cfc82d0732d0cb4e33ca"
+    },
+    {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+    },
+    {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+    },
+    {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+    },
+    {
+      "path": "/assets/crash_watch-HYmwUD5J.js",
+      "sha256": "6b7e1eb87eb349a42f26adef16a24f4e32db1990316f212115849b190ea45adf"
+    },
+    {
+      "path": "/assets/local_document-CFJSaTQU.js",
+      "sha256": "bc58dc72f28c23a8b2bf59fdacdb408a038ed5aff013479070c11bf28ee3f78f"
+    },
+    {
+      "path": "/assets/local-M0CwTp74.js",
+      "sha256": "eb8cba9b4218b011fff59cb4f4c6b4c853b9073dea8b32dd2cc6ab0f0161872e"
+    },
+    {
+      "path": "/assets/shared_session-BKR-kgHy.js",
+      "sha256": "dea7fb97653627d82fc5e386ae97e582d7a5f547075f3297b6e8486bcbb56ea7"
+    },
+    {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+    },
+    {
+      "path": "/assets/inspect_raster-D9c5ejR6.js",
+      "sha256": "1c71331fe303f7d8da0cebb13f111021f78cde1e39cb7a5b81334227148eb760"
+    },
+    {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+    },
+    {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+    },
+    {
+      "path": "/assets/collaboration-BK8stX1W.js",
+      "sha256": "4b769443c52d33971a9c848cbea9390a753632beeeaa30cc0753d4a0acbd7b09"
+    },
+    {
+      "path": "/assets/consumer-BKb2s1vC.js",
+      "sha256": "bdfebe356be7989b0ce2a5aa515871c24f4777a07fbeb3dbcb06cad83a0d4029"
+    },
+    {
+      "path": "/assets/breditor_wasm-Cq3OTLVM.js",
+      "sha256": "a6b5c8a256ec7318ed7b6f56c7687b3c649e838836023a0ad439589301247b37"
+    },
+    {
+      "path": "/assets/breditor_wasm-DMIn_MJS.js",
+      "sha256": "626e5d7a7b58a63da0b1b733d45bb4e19370c1db831d65f220f05dadf2282eca"
+    },
+    {
+      "path": "/assets/breditor_wasm_bg-D56c55ZI.wasm",
+      "sha256": "a58a66fac4d37ee161947218df34ac0530f270d23b1cf33e11cb1dbc246be60b"
+    }
+  ],
+  "counts": {
+    "typedCharacters": 233017,
+    "pastes": 5419,
+    "undos": 6773,
+    "cycles": 5419
+  },
+  "samples": [
+    {
+      "elapsedSeconds": 0,
+      "wallElapsedSeconds": 0,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1308213248,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 556630016
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 44761088
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 245579776
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 76185600
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 338444288
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 46612480
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 24315,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 0,
+      "undoDepth": 0,
+      "redoDepth": 0,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2031616,
+      "typedCharacters": 0,
+      "pastes": 0,
+      "undos": 0,
+      "cycles": 0
+    },
+    {
+      "elapsedSeconds": 60.322983542,
+      "wallElapsedSeconds": 60.323,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1319534592,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 474300416
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 33243136
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214827008
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 64389120
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 497188864
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 35586048
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 30335,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2162688,
+      "typedCharacters": 7998,
+      "pastes": 186,
+      "undos": 232,
+      "cycles": 186
+    },
+    {
+      "elapsedSeconds": 120.58355274999998,
+      "wallElapsedSeconds": 120.584,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1331560448,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 480903168
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 33243136
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 218873856
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 64389120
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 498565120
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 35586048
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 36011,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2162688,
+      "typedCharacters": 15566,
+      "pastes": 362,
+      "undos": 452,
+      "cycles": 362
+    },
+    {
+      "elapsedSeconds": 180.693408708,
+      "wallElapsedSeconds": 180.695,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1353793536,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 486899712
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 33243136
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 218857472
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 64389120
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 514801664
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 35602432
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 41386,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2162688,
+      "typedCharacters": 22747,
+      "pastes": 529,
+      "undos": 661,
+      "cycles": 529
+    },
+    {
+      "elapsedSeconds": 240.80306762499998,
+      "wallElapsedSeconds": 240.805,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1366753280,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 483721216
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 33243136
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 218890240
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 64389120
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 530907136
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 35602432
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 46761,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2162688,
+      "typedCharacters": 29885,
+      "pastes": 695,
+      "undos": 868,
+      "cycles": 695
+    },
+    {
+      "elapsedSeconds": 301.01158887500003,
+      "wallElapsedSeconds": 301.014,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1372782592,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 487587840
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 33636352
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 218923008
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 64389120
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 532643840
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 35602432
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 52050,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 2,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2162688,
+      "typedCharacters": 36980,
+      "pastes": 860,
+      "undos": 1075,
+      "cycles": 860
+    },
+    {
+      "elapsedSeconds": 361.29900958300004,
+      "wallElapsedSeconds": 361.302,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1283883008,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 418496512
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 215810048
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 528007168
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 57339,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2162688,
+      "typedCharacters": 43989,
+      "pastes": 1023,
+      "undos": 1278,
+      "cycles": 1023
+    },
+    {
+      "elapsedSeconds": 421.375820292,
+      "wallElapsedSeconds": 421.38,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1279852544,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 421003264
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 215793664
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 521486336
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 62456,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2162688,
+      "typedCharacters": 50826,
+      "pastes": 1182,
+      "undos": 1477,
+      "cycles": 1182
+    },
+    {
+      "elapsedSeconds": 481.772868,
+      "wallElapsedSeconds": 481.778,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1213415424,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 417726464
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214745088
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 459374592
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 67358,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2359296,
+      "typedCharacters": 57362,
+      "pastes": 1334,
+      "undos": 1667,
+      "cycles": 1334
+    },
+    {
+      "elapsedSeconds": 541.875614833,
+      "wallElapsedSeconds": 541.873,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1198080000,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 415809536
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 445972480
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 72604,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2359296,
+      "typedCharacters": 64371,
+      "pastes": 1497,
+      "undos": 1871,
+      "cycles": 1497
+    },
+    {
+      "elapsedSeconds": 602.0240404169999,
+      "wallElapsedSeconds": 602.022,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1192820736,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 415989760
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 440532992
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 80258,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2359296,
+      "typedCharacters": 74562,
+      "pastes": 1734,
+      "undos": 2167,
+      "cycles": 1734
+    },
+    {
+      "elapsedSeconds": 662.1986180829999,
+      "wallElapsedSeconds": 662.197,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1307525120,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 420741120
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 550486016
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 87869,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2359296,
+      "typedCharacters": 84710,
+      "pastes": 1970,
+      "undos": 2462,
+      "cycles": 1970
+    },
+    {
+      "elapsedSeconds": 722.300876875,
+      "wallElapsedSeconds": 722.3,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1244364800,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 422559744
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 485507072
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 95222,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2359296,
+      "typedCharacters": 94514,
+      "pastes": 2198,
+      "undos": 2747,
+      "cycles": 2198
+    },
+    {
+      "elapsedSeconds": 782.4634992079999,
+      "wallElapsedSeconds": 782.463,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1234550784,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 424427520
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 473825280
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 102360,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2359296,
+      "typedCharacters": 104017,
+      "pastes": 2419,
+      "undos": 3023,
+      "cycles": 2419
+    },
+    {
+      "elapsedSeconds": 842.632389625,
+      "wallElapsedSeconds": 842.632,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1364131840,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 423952384
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 603881472
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 109240,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2359296,
+      "typedCharacters": 113219,
+      "pastes": 2633,
+      "undos": 3291,
+      "cycles": 2633
+    },
+    {
+      "elapsedSeconds": 902.8361325,
+      "wallElapsedSeconds": 902.836,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1282965504,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 428425216
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 518242304
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 115948,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2359296,
+      "typedCharacters": 122163,
+      "pastes": 2841,
+      "undos": 3551,
+      "cycles": 2841
+    },
+    {
+      "elapsedSeconds": 962.889889292,
+      "wallElapsedSeconds": 962.891,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1266745344,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 427638784
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 502808576
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 122484,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2359296,
+      "typedCharacters": 130849,
+      "pastes": 3043,
+      "undos": 3803,
+      "cycles": 3043
+    },
+    {
+      "elapsedSeconds": 1023.1245782079999,
+      "wallElapsedSeconds": 1023.126,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1372323840,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 432013312
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 604012544
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 128805,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 2,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2686976,
+      "typedCharacters": 139320,
+      "pastes": 3240,
+      "undos": 4050,
+      "cycles": 3240
+    },
+    {
+      "elapsedSeconds": 1083.284664417,
+      "wallElapsedSeconds": 1083.286,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1291403264,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 433733632
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 521371648
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 134997,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2686976,
+      "typedCharacters": 147533,
+      "pastes": 3431,
+      "undos": 4288,
+      "cycles": 3431
+    },
+    {
+      "elapsedSeconds": 1143.5118703330002,
+      "wallElapsedSeconds": 1143.514,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1217986560,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 430538752
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 451149824
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 141017,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2686976,
+      "typedCharacters": 155574,
+      "pastes": 3618,
+      "undos": 4522,
+      "cycles": 3618
+    },
+    {
+      "elapsedSeconds": 1203.573806875,
+      "wallElapsedSeconds": 1203.577,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1187692544,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 432259072
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 419135488
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 146865,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 2,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2686976,
+      "typedCharacters": 163400,
+      "pastes": 3800,
+      "undos": 4750,
+      "cycles": 3800
+    },
+    {
+      "elapsedSeconds": 1263.7809623750002,
+      "wallElapsedSeconds": 1263.784,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1340948480,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 433897472
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 570753024
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 152627,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2686976,
+      "typedCharacters": 171054,
+      "pastes": 3978,
+      "undos": 4972,
+      "cycles": 3978
+    },
+    {
+      "elapsedSeconds": 1324.010524125,
+      "wallElapsedSeconds": 1324.014,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1265876992,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 438239232
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 491339776
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 158260,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2686976,
+      "typedCharacters": 178579,
+      "pastes": 4153,
+      "undos": 5191,
+      "cycles": 4153
+    },
+    {
+      "elapsedSeconds": 1384.091314125,
+      "wallElapsedSeconds": 1384.096,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1258323968,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 437321728
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 484704256
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 163764,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 2,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2686976,
+      "typedCharacters": 185932,
+      "pastes": 4324,
+      "undos": 5405,
+      "cycles": 4324
+    },
+    {
+      "elapsedSeconds": 1444.2054130830002,
+      "wallElapsedSeconds": 1444.21,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1405583360,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 441499648
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 627785728
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 169182,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 2,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2686976,
+      "typedCharacters": 193156,
+      "pastes": 4492,
+      "undos": 5615,
+      "cycles": 4492
+    },
+    {
+      "elapsedSeconds": 1504.6085153750003,
+      "wallElapsedSeconds": 1504.614,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1340063744,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 442990592
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 560775168
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 174471,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 2,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2686976,
+      "typedCharacters": 200208,
+      "pastes": 4656,
+      "undos": 5820,
+      "cycles": 4656
+    },
+    {
+      "elapsedSeconds": 1564.768512458,
+      "wallElapsedSeconds": 1564.774,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1333395456,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 441843712
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 555253760
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 179674,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2686976,
+      "typedCharacters": 207131,
+      "pastes": 4817,
+      "undos": 6021,
+      "cycles": 4817
+    },
+    {
+      "elapsedSeconds": 1624.962337958,
+      "wallElapsedSeconds": 1624.969,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1382875136,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 445939712
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 600637440
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 184791,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2686976,
+      "typedCharacters": 213925,
+      "pastes": 4975,
+      "undos": 6218,
+      "cycles": 4975
+    },
+    {
+      "elapsedSeconds": 1685.185851375,
+      "wallElapsedSeconds": 1685.193,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1394376704,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 447365120
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 610713600
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 189822,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2686976,
+      "typedCharacters": 220633,
+      "pastes": 5131,
+      "undos": 6413,
+      "cycles": 5131
+    },
+    {
+      "elapsedSeconds": 1745.5757075830002,
+      "wallElapsedSeconds": 1745.583,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1423736832,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 446119936
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 641318912
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 194681,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2686976,
+      "typedCharacters": 227126,
+      "pastes": 5282,
+      "undos": 6602,
+      "cycles": 5282
+    },
+    {
+      "elapsedSeconds": 1800.351733,
+      "wallElapsedSeconds": 1800.359,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1341718528,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 451313664
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 554106880
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 199110,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2686976,
+      "typedCharacters": 233017,
+      "pastes": 5419,
+      "undos": 6773,
+      "cycles": 5419
+    }
+  ],
+  "afterClose": {
+    "usedHeapBytes": null,
+    "backingStorageBytes": null,
+    "domNodes": null,
+    "documents": null,
+    "wasmMemoryBytes": 2686976,
+    "errors": 0,
+    "processTreeRss": {
+      "bytes": 1340456960,
+      "processes": [
+        {
+          "pid": 48484,
+          "role": "browser",
+          "bytes": 451313664
+        },
+        {
+          "pid": 48487,
+          "role": "content:socket",
+          "bytes": 30982144
+        },
+        {
+          "pid": 48494,
+          "role": "content:tab",
+          "bytes": 214728704
+        },
+        {
+          "pid": 48495,
+          "role": "content:rdd",
+          "bytes": 59850752
+        },
+        {
+          "pid": 48496,
+          "role": "content:tab",
+          "bytes": 552845312
+        },
+        {
+          "pid": 48501,
+          "role": "content:utility",
+          "bytes": 30736384
+        }
+      ],
+      "reason": null
+    }
+  },
+  "verifiedBehavior": {
+    "probedCycles": [
+      1,
+      4,
+      187,
+      363,
+      530,
+      696,
+      861,
+      1024,
+      1183,
+      1335,
+      1498,
+      1735,
+      1971,
+      2199,
+      2420,
+      2634,
+      2842,
+      3044,
+      3241,
+      3432,
+      3619,
+      3801,
+      3979,
+      4154,
+      4325,
+      4493,
+      4657,
+      4818,
+      4976,
+      5132,
+      5283
+    ],
+    "documentSamples": 31,
+    "history": {
+      "capacity": 100,
+      "peakRetainedSteps": 100,
+      "capacityReached": true
+    }
+  },
+  "processTreeRss": {
+    "scope": "playwright-browser-process-tree",
+    "method": "macos-ps-rss-sum",
+    "engine": "firefox",
+    "processes": [
+      {
+        "pid": 48484,
+        "role": "browser",
+        "startedAt": "Tue Dec 22 02:47:18 2026"
+      },
+      {
+        "pid": 48487,
+        "role": "content:socket",
+        "startedAt": "Tue Dec 22 02:47:19 2026"
+      },
+      {
+        "pid": 48494,
+        "role": "content:tab",
+        "startedAt": "Tue Dec 22 02:47:19 2026"
+      },
+      {
+        "pid": 48495,
+        "role": "content:rdd",
+        "startedAt": "Tue Dec 22 02:47:19 2026"
+      },
+      {
+        "pid": 48496,
+        "role": "content:tab",
+        "startedAt": "Tue Dec 22 02:47:19 2026"
+      },
+      {
+        "pid": 48501,
+        "role": "content:utility",
+        "startedAt": "Tue Dec 22 02:47:20 2026"
+      }
+    ],
+    "identity": "48484@Tue Dec 22 02:47:18 2026,48487@Tue Dec 22 02:47:19 2026,48494@Tue Dec 22 02:47:19 2026,48495@Tue Dec 22 02:47:19 2026,48496@Tue Dec 22 02:47:19 2026,48501@Tue Dec 22 02:47:20 2026",
+    "reason": null,
+    "summary": {
+      "availableSamples": 31,
+      "missingSamples": 0,
+      "peakTotalBytes": 1423736832,
+      "peakLargestContentProcessBytes": 641318912,
+      "afterCloseTotalBytes": 1340456960
+    }
+  },
+  "compositionWaits": 0,
+  "compositionsStarted": 0,
+  "cadence": {
+    "durationSeconds": 1800,
+    "intervalSeconds": 60,
+    "toleranceSeconds": 30,
+    "maxGapSeconds": 90,
+    "issues": []
+  },
+  "recordedAt": "2026-12-22",
+  "source": {
+    "commit": "282ea912d52f5473f87b5e533266c9c71555dd9d",
+    "dirty": false,
+    "sha256": "5d674221e226304c1b77a0faf4ea5fb4991e992a4755ff63d98ca427a642d791",
+    "files": 10984,
+    "bytes": 103293490
+  },
+  "installed": {
+    "receiptSha256": "91a57a566d81c228d7616c8be15e93ff812341e182e625d0bf40aed07b1ac483",
+    "archives": [
+      {
+        "name": "@breditor/browser",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "sha256": "17056ca0d4c7e1ea8ebab289af5f439c8edf94d7f82354a67c7cb181dcd99843"
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "sha256": "eb968de274deaf701b5a07c639de7ea1beaa5f7451f6e7d0df7b9902b72e4a35"
+      },
+      {
+        "name": "@breditor/collaboration",
+        "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+        "sha256": "7e3a874bcfbce2cecb101b825c9c5eeee634bb69dad3fc91cde7fe56be195b38"
+      },
+      {
+        "name": "@breditor/editor",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "sha256": "b3d33f97c3e59f806a6f35da0d2d0e669cc569c4b4498d69151e768ce8fbe11c"
+      }
+    ],
+    "bundleSha256": "3aef1d231f24cd11749fb6f514a8b049ff7c74771e62add5abaf836a5d7e456a"
+  },
+  "summary": {
+    "warmupSeconds": 300,
+    "steadySamples": 26,
+    "usedHeapBytesPerMinute": null,
+    "backingStorageBytesPerMinute": null,
+    "wasmMemoryBytesPerMinute": 23413,
+    "domNodesPerMinute": null,
+    "documentBytesPerMinute": 6075,
+    "peak": {
+      "usedHeapBytes": null,
+      "backingStorageBytes": null,
+      "wasmMemoryBytes": 2686976,
+      "domNodes": null
+    },
+    "start": {
+      "usedHeapBytes": null,
+      "backingStorageBytes": null,
+      "wasmMemoryBytes": 2031616,
+      "domNodes": null,
+      "documentBytes": 24315
+    },
+    "end": {
+      "usedHeapBytes": null,
+      "backingStorageBytes": null,
+      "wasmMemoryBytes": 2686976,
+      "domNodes": null,
+      "documentBytes": 199110
+    },
+    "afterClose": {
+      "usedHeapBytes": null,
+      "backingStorageBytes": null,
+      "domNodes": null,
+      "documents": null,
+      "wasmMemoryBytes": 2686976,
+      "errors": 0,
+      "processTreeRss": {
+        "bytes": 1340456960,
+        "processes": [
+          {
+            "pid": 48484,
+            "role": "browser",
+            "bytes": 451313664
+          },
+          {
+            "pid": 48487,
+            "role": "content:socket",
+            "bytes": 30982144
+          },
+          {
+            "pid": 48494,
+            "role": "content:tab",
+            "bytes": 214728704
+          },
+          {
+            "pid": 48495,
+            "role": "content:rdd",
+            "bytes": 59850752
+          },
+          {
+            "pid": 48496,
+            "role": "content:tab",
+            "bytes": 552845312
+          },
+          {
+            "pid": 48501,
+            "role": "content:utility",
+            "bytes": 30736384
+          }
+        ],
+        "reason": null
+      }
+    }
+  },
+  "budgetComparison": {
+    "informationOnly": true,
+    "engine": "firefox",
+    "rows": [
+      {
+        "metric": "wasmMemoryBytes",
+        "peakBytes": 2686976,
+        "limitBytes": 16777216,
+        "comparable": true,
+        "withinLimit": true
+      },
+      {
+        "metric": "usedHeapBytes",
+        "peakBytes": null,
+        "limitBytes": 16777216,
+        "comparable": false,
+        "withinLimit": null
+      }
+    ]
+  },
+  "scope": "Installed local editor in Playwright-managed firefox (fresh profile). The engine exposes no heap, DOM counter, garbage collection or renderer binding to automation, so heap and DOM fields are null and samples are taken without forced collection. Wasm linear memory is the same quantity as in Chromium; process RSS is summed over attributed browser processes and is not comparable with Chromium's renderer RSS. Compared with the approved budgets for information only; sets no budget."
+}

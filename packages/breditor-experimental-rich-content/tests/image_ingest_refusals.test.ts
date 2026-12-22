@@ -100,6 +100,28 @@ describe("typed raster ingest refusals",()=>{
   await expect(insertSharedImageFiles(core as never,store,Array.from({length:17},()=>file),{parent:null,before:null},"1")).rejects.toMatchObject(shared);
   expect(store.ingest).not.toHaveBeenCalled();expect(editor.execute).not.toHaveBeenCalled();
  });
+ it("inserts admitted rasters past 4,096 pixels per side at a display size inside the 1–4,096 domain",async()=>{
+  // Ingest admits up to 16,384 pixels per side and 32,000,000 pixels; the native display size admits 1–4,096 per side.
+  const rasters=[[16_000,2_000],[16_384,1],[1,16_384],[4_096,4_096],[640,400]] as const;
+  const expected=[{width:4096,height:512},{width:4096,height:1},{width:1,height:4096},{width:4096,height:4096},{width:640,height:400}];
+  const sizes=(execute:ReturnType<typeof vi.fn>)=>execute.mock.calls.map(([command])=>(command as {data:{blocks?:{size:unknown}[]}}).data.blocks?.[0]?.size);
+  const editor={view:vi.fn(()=>({readOnly:false,readOnlyRevision:"0"})),execute:vi.fn()};
+  const position={parent:{kind:"document"},before:null} as never;
+  for(const [width,height] of rasters){
+   const store={ingest:vi.fn(async()=>({asset:"sha256:"+"0".repeat(64),width,height}))};
+   await insertImageFiles(editor as never,store as never,[new File([stillGif()],"wide.gif",{type:"image/gif"})],position);
+  }
+  expect(sizes(editor.execute)).toEqual(expected);
+  const dispatched:unknown[]=[];
+  const core={view:()=>({revision:"1",readOnly:false}),holdRemotes:()=>()=>{},dispatch:(intent:{commands:{data:{nodes:{properties:Record<string,unknown>}[]}}[]})=>{
+   const properties=intent.commands[0]!.data.nodes[0]!.properties;dispatched.push({width:properties["breditor/width"],height:properties["breditor/height"]});
+  }};
+  for(const [width,height] of rasters){
+   const store={ingest:vi.fn(async()=>({asset:"sha256:"+"0".repeat(64),width,height}))};
+   await insertSharedImageFiles(core as never,store,[new File([stillGif()],"wide.gif",{type:"image/gif"})],{parent:null,before:null},"1");
+  }
+  expect(dispatched).toEqual(expected);
+ });
  it("keeps size and type meaning when an image URL insertion fails at ingest",()=>{
   expect(richImageUrlIngestRefusal(new RichImageIngestError("size","x"))).toBe("size");
   expect(richImageUrlIngestRefusal(new RichImageIngestError("type","x"))).toBe("type");

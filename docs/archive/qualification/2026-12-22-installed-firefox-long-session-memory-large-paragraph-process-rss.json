@@ -1,0 +1,3309 @@
+{
+  "format": "breditor/installed-long-session-memory",
+  "formatVersion": 1,
+  "browser": "153.0",
+  "engine": "firefox",
+  "platform": "darwin",
+  "arch": "arm64",
+  "metrics": {
+    "wasmMemoryBytes": "WebAssembly.Memory buffer byteLength of every exported memory, read in the page (same quantity in every engine)",
+    "heap": null,
+    "domNodes": null,
+    "pageElements": "document.getElementsByTagName('*').length in the page",
+    "garbageCollection": "not forced; the engine exposes no collection control to automation",
+    "userAgentSpecificMemory": {
+      "api": false,
+      "crossOriginIsolated": false
+    },
+    "processTreeRss": "macOS ps RSS summed over the attributed browser processes, with a per-process breakdown; shared pages count in every process"
+  },
+  "host": {
+    "cpu": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "memoryBytes": 34359738368,
+    "osRelease": "25.6.0",
+    "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000",
+    "loadAverageBeforeAndAfter": [
+      "7.82 11.30 16.10",
+      "7.85 7.28 8.20"
+    ]
+  },
+  "workload": {
+    "minutes": 30,
+    "sampleEverySeconds": 60,
+    "history": "typing-v1, SDK default capacity",
+    "initialDocumentBytes": 1040877,
+    "sentenceBytes": 43,
+    "pasteBytes": 928,
+    "cycle": "replace a fixed-width prefix with one browser text input, paste block, Undo paste, then Undo replacement every fourth cycle",
+    "profile": "large-paragraph",
+    "largeParagraph": {
+      "initialTextBytes": 1040384,
+      "textLeafLimitBytes": 1048576,
+      "selectedPrefixBytes": 43
+    }
+  },
+  "wasmSha256": "a58a66fac4d37ee161947218df34ac0530f270d23b1cf33e11cb1dbc246be60b",
+  "served": [
+    {
+      "path": "/",
+      "sha256": "c22d89644e45038b048c56575cc211361c7a262cfa652a32e8c837aa53e55fc6"
+    },
+    {
+      "path": "/assets/local-CUHSdYlW.js",
+      "sha256": "a77f051f2d0c04b7c69ab28c93fb5608a3cb7fee1de257a9a1af0e186a1e32ce"
+    },
+    {
+      "path": "/assets/store-CMueVZ0I.js",
+      "sha256": "16f6baca997a6305296c58bc5f3b8a75ca6f2a86c897cfc82d0732d0cb4e33ca"
+    },
+    {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+    },
+    {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+    },
+    {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+    },
+    {
+      "path": "/assets/crash_watch-HYmwUD5J.js",
+      "sha256": "6b7e1eb87eb349a42f26adef16a24f4e32db1990316f212115849b190ea45adf"
+    },
+    {
+      "path": "/assets/local-M0CwTp74.js",
+      "sha256": "eb8cba9b4218b011fff59cb4f4c6b4c853b9073dea8b32dd2cc6ab0f0161872e"
+    },
+    {
+      "path": "/assets/shared_session-BKR-kgHy.js",
+      "sha256": "dea7fb97653627d82fc5e386ae97e582d7a5f547075f3297b6e8486bcbb56ea7"
+    },
+    {
+      "path": "/assets/local_document-CFJSaTQU.js",
+      "sha256": "bc58dc72f28c23a8b2bf59fdacdb408a038ed5aff013479070c11bf28ee3f78f"
+    },
+    {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+    },
+    {
+      "path": "/assets/collaboration-BK8stX1W.js",
+      "sha256": "4b769443c52d33971a9c848cbea9390a753632beeeaa30cc0753d4a0acbd7b09"
+    },
+    {
+      "path": "/assets/inspect_raster-D9c5ejR6.js",
+      "sha256": "1c71331fe303f7d8da0cebb13f111021f78cde1e39cb7a5b81334227148eb760"
+    },
+    {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+    },
+    {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+    },
+    {
+      "path": "/assets/consumer-BKb2s1vC.js",
+      "sha256": "bdfebe356be7989b0ce2a5aa515871c24f4777a07fbeb3dbcb06cad83a0d4029"
+    },
+    {
+      "path": "/assets/breditor_wasm-DMIn_MJS.js",
+      "sha256": "626e5d7a7b58a63da0b1b733d45bb4e19370c1db831d65f220f05dadf2282eca"
+    },
+    {
+      "path": "/assets/breditor_wasm-Cq3OTLVM.js",
+      "sha256": "a6b5c8a256ec7318ed7b6f56c7687b3c649e838836023a0ad439589301247b37"
+    },
+    {
+      "path": "/assets/breditor_wasm_bg-D56c55ZI.wasm",
+      "sha256": "a58a66fac4d37ee161947218df34ac0530f270d23b1cf33e11cb1dbc246be60b"
+    }
+  ],
+  "counts": {
+    "typedCharacters": 247551,
+    "pastes": 5757,
+    "undos": 7196,
+    "cycles": 5757
+  },
+  "samples": [
+    {
+      "elapsedSeconds": 0,
+      "wallElapsedSeconds": 0,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1349550080,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 573325312
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 44761088
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 248348672
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 76038144
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 360448000
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 46628864
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 0,
+      "undoDepth": 0,
+      "redoDepth": 0,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "23459dc97ec2d6016443bbdc0be95550813c01b9c431b61a149c4c9bf98865ce"
+      },
+      "typedCharacters": 0,
+      "pastes": 0,
+      "undos": 0,
+      "cycles": 0
+    },
+    {
+      "elapsedSeconds": 60.218579792,
+      "wallElapsedSeconds": 60.219,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1675722752,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 552583168
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 45449216
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 246022144
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 76709888
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 707674112
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 47284224
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 99,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+      },
+      "typedCharacters": 8901,
+      "pastes": 207,
+      "undos": 258,
+      "cycles": 207
+    },
+    {
+      "elapsedSeconds": 120.523994375,
+      "wallElapsedSeconds": 120.526,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1872052224,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 547471360
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 45449216
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 243957760
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 76709888
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 911179776
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 47284224
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 99,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+      },
+      "typedCharacters": 17802,
+      "pastes": 414,
+      "undos": 517,
+      "cycles": 414
+    },
+    {
+      "elapsedSeconds": 180.77241112500002,
+      "wallElapsedSeconds": 180.775,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1948794880,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 530743296
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 42352640
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 237486080
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 68583424
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1027833856
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 41795584
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 99,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+      },
+      "typedCharacters": 25542,
+      "pastes": 594,
+      "undos": 742,
+      "cycles": 594
+    },
+    {
+      "elapsedSeconds": 240.910609084,
+      "wallElapsedSeconds": 240.914,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 2115600384,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 532086784
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 42352640
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 235601920
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 68583424
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1195180032
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 41795584
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 98,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+      },
+      "typedCharacters": 33712,
+      "pastes": 784,
+      "undos": 980,
+      "cycles": 784
+    },
+    {
+      "elapsedSeconds": 300.952896542,
+      "wallElapsedSeconds": 300.957,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 2360279040,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 533512192
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 42369024
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 235585536
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 68583424
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1438433280
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 41795584
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 98,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+      },
+      "typedCharacters": 41624,
+      "pastes": 968,
+      "undos": 1210,
+      "cycles": 968
+    },
+    {
+      "elapsedSeconds": 361.028186584,
+      "wallElapsedSeconds": 361.033,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 2628272128,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 533282816
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 42369024
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 236552192
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 68583424
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1705689088
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 41795584
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 99,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+      },
+      "typedCharacters": 50353,
+      "pastes": 1171,
+      "undos": 1463,
+      "cycles": 1171
+    },
+    {
+      "elapsedSeconds": 421.10388912499997,
+      "wallElapsedSeconds": 421.109,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 2272575488,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 474087424
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 33898496
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 222232576
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 66650112
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1439940608
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 35766272
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 98,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+      },
+      "typedCharacters": 58996,
+      "pastes": 1372,
+      "undos": 1715,
+      "cycles": 1372
+    },
+    {
+      "elapsedSeconds": 481.423930709,
+      "wallElapsedSeconds": 481.43,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 2508521472,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 474660864
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 33898496
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 222232576
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 66650112
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1675313152
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 35766272
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 99,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+      },
+      "typedCharacters": 68026,
+      "pastes": 1582,
+      "undos": 1977,
+      "cycles": 1582
+    },
+    {
+      "elapsedSeconds": 541.492874375,
+      "wallElapsedSeconds": 541.499,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 2671755264,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 469942272
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 33898496
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 222183424
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 66650112
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1843314688
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 35766272
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 98,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+      },
+      "typedCharacters": 76712,
+      "pastes": 1784,
+      "undos": 2230,
+      "cycles": 1784
+    },
+    {
+      "elapsedSeconds": 601.6843371670001,
+      "wallElapsedSeconds": 601.692,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 2078654464,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 369704960
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29605888
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193314816
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 59899904
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1395343360
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30785536
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 99,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+      },
+      "typedCharacters": 85226,
+      "pastes": 1982,
+      "undos": 2477,
+      "cycles": 1982
+    },
+    {
+      "elapsedSeconds": 662.017359334,
+      "wallElapsedSeconds": 662.025,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1795227648,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 381337600
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29605888
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193314816
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 59899904
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1100283904
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30785536
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 98,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+      },
+      "typedCharacters": 93912,
+      "pastes": 2184,
+      "undos": 2730,
+      "cycles": 2184
+    },
+    {
+      "elapsedSeconds": 722.3194600840001,
+      "wallElapsedSeconds": 722.328,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 2026340352,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 385204224
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29605888
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193314816
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 59899904
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1327529984
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30785536
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 98,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+      },
+      "typedCharacters": 102856,
+      "pastes": 2392,
+      "undos": 2990,
+      "cycles": 2392
+    },
+    {
+      "elapsedSeconds": 782.671722209,
+      "wallElapsedSeconds": 782.681,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1916829696,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 387989504
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29605888
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193314816
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 59899904
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1215234048
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30785536
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 99,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+      },
+      "typedCharacters": 110166,
+      "pastes": 2562,
+      "undos": 3202,
+      "cycles": 2562
+    },
+    {
+      "elapsedSeconds": 842.7608030000001,
+      "wallElapsedSeconds": 842.771,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 2185543680,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 390447104
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29605888
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193314816
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 59899904
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1481490432
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30785536
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 99,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+      },
+      "typedCharacters": 118250,
+      "pastes": 2750,
+      "undos": 3437,
+      "cycles": 2750
+    },
+    {
+      "elapsedSeconds": 902.879601167,
+      "wallElapsedSeconds": 902.887,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 2388180992,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 392511488
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29605888
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193314816
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 59899904
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1682063360
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30785536
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 98,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+      },
+      "typedCharacters": 126248,
+      "pastes": 2936,
+      "undos": 3670,
+      "cycles": 2936
+    },
+    {
+      "elapsedSeconds": 963.208576,
+      "wallElapsedSeconds": 963.215,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 2326708224,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 394362880
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29605888
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193314816
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 59899904
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1618739200
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30785536
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 99,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+      },
+      "typedCharacters": 134375,
+      "pastes": 3125,
+      "undos": 3906,
+      "cycles": 3125
+    },
+    {
+      "elapsedSeconds": 1023.470870709,
+      "wallElapsedSeconds": 1023.478,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 2581086208,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 396591104
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29605888
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193314816
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 59899904
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1870888960
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30785536
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 99,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+      },
+      "typedCharacters": 142373,
+      "pastes": 3311,
+      "undos": 4138,
+      "cycles": 3311
+    },
+    {
+      "elapsedSeconds": 1083.531333875,
+      "wallElapsedSeconds": 1083.539,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 2133360640,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 383926272
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29605888
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193298432
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 59899904
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1435844608
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30785536
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 99,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+      },
+      "typedCharacters": 150371,
+      "pastes": 3497,
+      "undos": 4371,
+      "cycles": 3497
+    },
+    {
+      "elapsedSeconds": 1143.6668355,
+      "wallElapsedSeconds": 1143.675,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 2230747136,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 391692288
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29605888
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193298432
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 59899904
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1525465088
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30785536
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 98,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+      },
+      "typedCharacters": 158756,
+      "pastes": 3692,
+      "undos": 4615,
+      "cycles": 3692
+    },
+    {
+      "elapsedSeconds": 1204.033011625,
+      "wallElapsedSeconds": 1204.042,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 2393210880,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 392822784
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29605888
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193298432
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 59899904
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1686798336
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30785536
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 98,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+      },
+      "typedCharacters": 167184,
+      "pastes": 3888,
+      "undos": 4860,
+      "cycles": 3888
+    },
+    {
+      "elapsedSeconds": 1264.1931954589998,
+      "wallElapsedSeconds": 1264.202,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 2337570816,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 391069696
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29605888
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193298432
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 59899904
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1632911360
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30785536
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 98,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 9175040,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+      },
+      "typedCharacters": 175612,
+      "pastes": 4084,
+      "undos": 5105,
+      "cycles": 4084
+    },
+    {
+      "elapsedSeconds": 1324.4733147499999,
+      "wallElapsedSeconds": 1324.483,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 2056699904,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 386433024
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29605888
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193298432
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 59899904
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1356677120
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30785536
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 99,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 11272192,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+      },
+      "typedCharacters": 183954,
+      "pastes": 4278,
+      "undos": 5347,
+      "cycles": 4278
+    },
+    {
+      "elapsedSeconds": 1384.77342375,
+      "wallElapsedSeconds": 1384.784,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1797128192,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 384106496
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29605888
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193298432
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 59899904
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1099431936
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30785536
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 98,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 11272192,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+      },
+      "typedCharacters": 192296,
+      "pastes": 4472,
+      "undos": 5590,
+      "cycles": 4472
+    },
+    {
+      "elapsedSeconds": 1444.888049834,
+      "wallElapsedSeconds": 1444.899,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1784479744,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 382173184
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29605888
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193298432
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 59899904
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 1088716800
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30785536
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 98,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 11272192,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+      },
+      "typedCharacters": 200552,
+      "pastes": 4664,
+      "undos": 5830,
+      "cycles": 4664
+    },
+    {
+      "elapsedSeconds": 1505.066118667,
+      "wallElapsedSeconds": 1505.078,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1443692544,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 369016832
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29605888
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193298432
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 59899904
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 761085952
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30785536
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 99,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 11272192,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+      },
+      "typedCharacters": 208765,
+      "pastes": 4855,
+      "undos": 6068,
+      "cycles": 4855
+    },
+    {
+      "elapsedSeconds": 1565.385482292,
+      "wallElapsedSeconds": 1565.398,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1401634816,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 379060224
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29605888
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193298432
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 59899904
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 708984832
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30785536
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 99,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 11272192,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+      },
+      "typedCharacters": 216978,
+      "pastes": 5046,
+      "undos": 6307,
+      "cycles": 5046
+    },
+    {
+      "elapsedSeconds": 1625.7074667499999,
+      "wallElapsedSeconds": 1625.72,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1259585536,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 362938368
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29605888
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193298432
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 61128704
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 581828608
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30785536
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 99,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 11272192,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+      },
+      "typedCharacters": 224847,
+      "pastes": 5229,
+      "undos": 6536,
+      "cycles": 5229
+    },
+    {
+      "elapsedSeconds": 1686.0552780839998,
+      "wallElapsedSeconds": 1686.069,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1098907648,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 373719040
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29605888
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193282048
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 59899904
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 411615232
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30785536
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 98,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 11272192,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+      },
+      "typedCharacters": 232716,
+      "pastes": 5412,
+      "undos": 6765,
+      "cycles": 5412
+    },
+    {
+      "elapsedSeconds": 1746.27917725,
+      "wallElapsedSeconds": 1746.293,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1108262912,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 361791488
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29589504
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193232896
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 59867136
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 433012736
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30769152
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 99,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 11272192,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+      },
+      "typedCharacters": 240499,
+      "pastes": 5593,
+      "undos": 6991,
+      "cycles": 5593
+    },
+    {
+      "elapsedSeconds": 1800.174079292,
+      "wallElapsedSeconds": 1800.189,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1076002816,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 361971712
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29573120
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193183744
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 61603840
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 398917632
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30752768
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 1040877,
+      "rootChildren": 1,
+      "errors": 0,
+      "pageElements": 174,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 99,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 11272192,
+      "largeParagraph": {
+        "paragraphBytes": 1040384,
+        "textLeafBytes": 1040384,
+        "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+      },
+      "typedCharacters": 247551,
+      "pastes": 5757,
+      "undos": 7196,
+      "cycles": 5757
+    }
+  ],
+  "afterClose": {
+    "usedHeapBytes": null,
+    "backingStorageBytes": null,
+    "domNodes": null,
+    "documents": null,
+    "wasmMemoryBytes": 11272192,
+    "errors": 0,
+    "processTreeRss": {
+      "bytes": 1065549824,
+      "processes": [
+        {
+          "pid": 36240,
+          "role": "browser",
+          "bytes": 359907328
+        },
+        {
+          "pid": 36241,
+          "role": "content:socket",
+          "bytes": 29589504
+        },
+        {
+          "pid": 36243,
+          "role": "content:tab",
+          "bytes": 193200128
+        },
+        {
+          "pid": 36244,
+          "role": "content:rdd",
+          "bytes": 61620224
+        },
+        {
+          "pid": 36245,
+          "role": "content:tab",
+          "bytes": 390463488
+        },
+        {
+          "pid": 36254,
+          "role": "content:utility",
+          "bytes": 30769152
+        }
+      ],
+      "reason": null
+    }
+  },
+  "verifiedBehavior": {
+    "probedCycles": [
+      1,
+      4,
+      208,
+      415,
+      595,
+      785,
+      969,
+      1172,
+      1373,
+      1583,
+      1785,
+      1983,
+      2185,
+      2393,
+      2563,
+      2751,
+      2937,
+      3126,
+      3312,
+      3498,
+      3693,
+      3889,
+      4085,
+      4279,
+      4473,
+      4665,
+      4856,
+      5047,
+      5230,
+      5413,
+      5594
+    ],
+    "documentSamples": 31,
+    "largeParagraphProbes": [
+      {
+        "cycle": 1,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "23459dc97ec2d6016443bbdc0be95550813c01b9c431b61a149c4c9bf98865ce"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "079d28c760c573ca1631a20ea6653af5c2d6f280fc2906e77f3fb88866ba10bf"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          }
+        }
+      },
+      {
+        "cycle": 4,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "9e5552e33af852513939d3cbbd8329a4eaa58bb34e65344d43df20061afc558d"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "0b2cff81758dafb66adfd93e7e0ceb51d79625bbc5416bc8b3110926cb2a2d4f"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "9e5552e33af852513939d3cbbd8329a4eaa58bb34e65344d43df20061afc558d"
+          },
+          "typingUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          }
+        }
+      },
+      {
+        "cycle": 208,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "9e5552e33af852513939d3cbbd8329a4eaa58bb34e65344d43df20061afc558d"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "0b2cff81758dafb66adfd93e7e0ceb51d79625bbc5416bc8b3110926cb2a2d4f"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "9e5552e33af852513939d3cbbd8329a4eaa58bb34e65344d43df20061afc558d"
+          },
+          "typingUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          }
+        }
+      },
+      {
+        "cycle": 415,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "f19dd25320b2bd2de7d2e41579b15bc990cd4fd268d571ef943e9196b684b9b3"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          }
+        }
+      },
+      {
+        "cycle": 595,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "f19dd25320b2bd2de7d2e41579b15bc990cd4fd268d571ef943e9196b684b9b3"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          }
+        }
+      },
+      {
+        "cycle": 785,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "079d28c760c573ca1631a20ea6653af5c2d6f280fc2906e77f3fb88866ba10bf"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          }
+        }
+      },
+      {
+        "cycle": 969,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "079d28c760c573ca1631a20ea6653af5c2d6f280fc2906e77f3fb88866ba10bf"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          }
+        }
+      },
+      {
+        "cycle": 1172,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "9e5552e33af852513939d3cbbd8329a4eaa58bb34e65344d43df20061afc558d"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "0b2cff81758dafb66adfd93e7e0ceb51d79625bbc5416bc8b3110926cb2a2d4f"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "9e5552e33af852513939d3cbbd8329a4eaa58bb34e65344d43df20061afc558d"
+          },
+          "typingUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          }
+        }
+      },
+      {
+        "cycle": 1373,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "079d28c760c573ca1631a20ea6653af5c2d6f280fc2906e77f3fb88866ba10bf"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          }
+        }
+      },
+      {
+        "cycle": 1583,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "f19dd25320b2bd2de7d2e41579b15bc990cd4fd268d571ef943e9196b684b9b3"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          }
+        }
+      },
+      {
+        "cycle": 1785,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "079d28c760c573ca1631a20ea6653af5c2d6f280fc2906e77f3fb88866ba10bf"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          }
+        }
+      },
+      {
+        "cycle": 1983,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "f19dd25320b2bd2de7d2e41579b15bc990cd4fd268d571ef943e9196b684b9b3"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          }
+        }
+      },
+      {
+        "cycle": 2185,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "079d28c760c573ca1631a20ea6653af5c2d6f280fc2906e77f3fb88866ba10bf"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          }
+        }
+      },
+      {
+        "cycle": 2393,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "079d28c760c573ca1631a20ea6653af5c2d6f280fc2906e77f3fb88866ba10bf"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          }
+        }
+      },
+      {
+        "cycle": 2563,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "f19dd25320b2bd2de7d2e41579b15bc990cd4fd268d571ef943e9196b684b9b3"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          }
+        }
+      },
+      {
+        "cycle": 2751,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "f19dd25320b2bd2de7d2e41579b15bc990cd4fd268d571ef943e9196b684b9b3"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          }
+        }
+      },
+      {
+        "cycle": 2937,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "079d28c760c573ca1631a20ea6653af5c2d6f280fc2906e77f3fb88866ba10bf"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          }
+        }
+      },
+      {
+        "cycle": 3126,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "ac6ff0beb54bf7038ce38526411aca133d4f69d334e080aa90f6399e8852d922"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+          }
+        }
+      },
+      {
+        "cycle": 3312,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "9e5552e33af852513939d3cbbd8329a4eaa58bb34e65344d43df20061afc558d"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "0b2cff81758dafb66adfd93e7e0ceb51d79625bbc5416bc8b3110926cb2a2d4f"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "9e5552e33af852513939d3cbbd8329a4eaa58bb34e65344d43df20061afc558d"
+          },
+          "typingUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          }
+        }
+      },
+      {
+        "cycle": 3498,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "ac6ff0beb54bf7038ce38526411aca133d4f69d334e080aa90f6399e8852d922"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+          }
+        }
+      },
+      {
+        "cycle": 3693,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "079d28c760c573ca1631a20ea6653af5c2d6f280fc2906e77f3fb88866ba10bf"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          }
+        }
+      },
+      {
+        "cycle": 3889,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "079d28c760c573ca1631a20ea6653af5c2d6f280fc2906e77f3fb88866ba10bf"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          }
+        }
+      },
+      {
+        "cycle": 4085,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "079d28c760c573ca1631a20ea6653af5c2d6f280fc2906e77f3fb88866ba10bf"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          }
+        }
+      },
+      {
+        "cycle": 4279,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "f19dd25320b2bd2de7d2e41579b15bc990cd4fd268d571ef943e9196b684b9b3"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          }
+        }
+      },
+      {
+        "cycle": 4473,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "079d28c760c573ca1631a20ea6653af5c2d6f280fc2906e77f3fb88866ba10bf"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          }
+        }
+      },
+      {
+        "cycle": 4665,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "079d28c760c573ca1631a20ea6653af5c2d6f280fc2906e77f3fb88866ba10bf"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          }
+        }
+      },
+      {
+        "cycle": 4856,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "9e5552e33af852513939d3cbbd8329a4eaa58bb34e65344d43df20061afc558d"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "0b2cff81758dafb66adfd93e7e0ceb51d79625bbc5416bc8b3110926cb2a2d4f"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "9e5552e33af852513939d3cbbd8329a4eaa58bb34e65344d43df20061afc558d"
+          },
+          "typingUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          }
+        }
+      },
+      {
+        "cycle": 5047,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "f19dd25320b2bd2de7d2e41579b15bc990cd4fd268d571ef943e9196b684b9b3"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          }
+        }
+      },
+      {
+        "cycle": 5230,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "ac6ff0beb54bf7038ce38526411aca133d4f69d334e080aa90f6399e8852d922"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+          }
+        }
+      },
+      {
+        "cycle": 5413,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "db4d309110ba67f7398b0ba476417221b4cdae41be1bbad38f4292da80ade3d6"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "079d28c760c573ca1631a20ea6653af5c2d6f280fc2906e77f3fb88866ba10bf"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          }
+        }
+      },
+      {
+        "cycle": 5594,
+        "operations": {
+          "beforeTyping": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "8b973b3cb817248f46ff9514d392f8d0dac418b0aff7a08d1218c7052f0ced6e"
+          },
+          "typing": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+          },
+          "paste": {
+            "paragraphBytes": 1041312,
+            "textLeafBytes": 1041312,
+            "sha256": "ac6ff0beb54bf7038ce38526411aca133d4f69d334e080aa90f6399e8852d922"
+          },
+          "pasteUndo": {
+            "paragraphBytes": 1040384,
+            "textLeafBytes": 1040384,
+            "sha256": "5f74deba122926ce8df865924641a64e90a0afccb9c0e56b9f7bed7f6de21114"
+          }
+        }
+      }
+    ],
+    "history": {
+      "capacity": 100,
+      "peakRetainedSteps": 100,
+      "capacityReached": true
+    },
+    "largeParagraph": {
+      "initialTextBytes": 1040384,
+      "peakTextLeafBytes": 1041312,
+      "headroomAtPeakBytes": 7264
+    }
+  },
+  "processTreeRss": {
+    "scope": "playwright-browser-process-tree",
+    "method": "macos-ps-rss-sum",
+    "engine": "firefox",
+    "processes": [
+      {
+        "pid": 36240,
+        "role": "browser",
+        "startedAt": "Tue Dec 22 02:17:09 2026"
+      },
+      {
+        "pid": 36241,
+        "role": "content:socket",
+        "startedAt": "Tue Dec 22 02:17:09 2026"
+      },
+      {
+        "pid": 36243,
+        "role": "content:tab",
+        "startedAt": "Tue Dec 22 02:17:10 2026"
+      },
+      {
+        "pid": 36244,
+        "role": "content:rdd",
+        "startedAt": "Tue Dec 22 02:17:10 2026"
+      },
+      {
+        "pid": 36245,
+        "role": "content:tab",
+        "startedAt": "Tue Dec 22 02:17:10 2026"
+      },
+      {
+        "pid": 36254,
+        "role": "content:utility",
+        "startedAt": "Tue Dec 22 02:17:11 2026"
+      }
+    ],
+    "identity": "36240@Tue Dec 22 02:17:09 2026,36241@Tue Dec 22 02:17:09 2026,36243@Tue Dec 22 02:17:10 2026,36244@Tue Dec 22 02:17:10 2026,36245@Tue Dec 22 02:17:10 2026,36254@Tue Dec 22 02:17:11 2026",
+    "reason": null,
+    "summary": {
+      "availableSamples": 31,
+      "missingSamples": 0,
+      "peakTotalBytes": 2671755264,
+      "peakLargestContentProcessBytes": 1870888960,
+      "afterCloseTotalBytes": 1065549824
+    }
+  },
+  "foregroundOperations": {
+    "typing": {
+      "count": 5757,
+      "totalMs": 114959.83513899668,
+      "maxMs": 109.60720800000126
+    },
+    "paste": {
+      "count": 5757,
+      "totalMs": 263361.0386870056,
+      "maxMs": 248.0460829999938
+    },
+    "pasteUndo": {
+      "count": 5757,
+      "totalMs": 527153.8076129982,
+      "maxMs": 409.58641600003466
+    },
+    "typingUndo": {
+      "count": 1439,
+      "totalMs": 98883.13478799595,
+      "maxMs": 213.1770419999957
+    }
+  },
+  "caretCorrections": 5757,
+  "compositionWaits": 0,
+  "compositionsStarted": 5757,
+  "cadence": {
+    "durationSeconds": 1800,
+    "intervalSeconds": 60,
+    "toleranceSeconds": 30,
+    "maxGapSeconds": 90,
+    "issues": []
+  },
+  "recordedAt": "2026-12-22",
+  "source": {
+    "commit": "282ea912d52f5473f87b5e533266c9c71555dd9d",
+    "dirty": false,
+    "sha256": "5d674221e226304c1b77a0faf4ea5fb4991e992a4755ff63d98ca427a642d791",
+    "files": 10984,
+    "bytes": 103293490
+  },
+  "installed": {
+    "receiptSha256": "91a57a566d81c228d7616c8be15e93ff812341e182e625d0bf40aed07b1ac483",
+    "archives": [
+      {
+        "name": "@breditor/browser",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "sha256": "17056ca0d4c7e1ea8ebab289af5f439c8edf94d7f82354a67c7cb181dcd99843"
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "sha256": "eb968de274deaf701b5a07c639de7ea1beaa5f7451f6e7d0df7b9902b72e4a35"
+      },
+      {
+        "name": "@breditor/collaboration",
+        "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+        "sha256": "7e3a874bcfbce2cecb101b825c9c5eeee634bb69dad3fc91cde7fe56be195b38"
+      },
+      {
+        "name": "@breditor/editor",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "sha256": "b3d33f97c3e59f806a6f35da0d2d0e669cc569c4b4498d69151e768ce8fbe11c"
+      }
+    ],
+    "bundleSha256": "3aef1d231f24cd11749fb6f514a8b049ff7c74771e62add5abaf836a5d7e456a"
+  },
+  "summary": {
+    "warmupSeconds": 300,
+    "steadySamples": 26,
+    "usedHeapBytesPerMinute": null,
+    "backingStorageBytesPerMinute": null,
+    "wasmMemoryBytesPerMinute": 109388,
+    "domNodesPerMinute": null,
+    "documentBytesPerMinute": 0,
+    "peak": {
+      "usedHeapBytes": null,
+      "backingStorageBytes": null,
+      "wasmMemoryBytes": 11272192,
+      "domNodes": null
+    },
+    "start": {
+      "usedHeapBytes": null,
+      "backingStorageBytes": null,
+      "wasmMemoryBytes": 9175040,
+      "domNodes": null,
+      "documentBytes": 1040877
+    },
+    "end": {
+      "usedHeapBytes": null,
+      "backingStorageBytes": null,
+      "wasmMemoryBytes": 11272192,
+      "domNodes": null,
+      "documentBytes": 1040877
+    },
+    "afterClose": {
+      "usedHeapBytes": null,
+      "backingStorageBytes": null,
+      "domNodes": null,
+      "documents": null,
+      "wasmMemoryBytes": 11272192,
+      "errors": 0,
+      "processTreeRss": {
+        "bytes": 1065549824,
+        "processes": [
+          {
+            "pid": 36240,
+            "role": "browser",
+            "bytes": 359907328
+          },
+          {
+            "pid": 36241,
+            "role": "content:socket",
+            "bytes": 29589504
+          },
+          {
+            "pid": 36243,
+            "role": "content:tab",
+            "bytes": 193200128
+          },
+          {
+            "pid": 36244,
+            "role": "content:rdd",
+            "bytes": 61620224
+          },
+          {
+            "pid": 36245,
+            "role": "content:tab",
+            "bytes": 390463488
+          },
+          {
+            "pid": 36254,
+            "role": "content:utility",
+            "bytes": 30769152
+          }
+        ],
+        "reason": null
+      }
+    }
+  },
+  "budgetComparison": {
+    "informationOnly": true,
+    "engine": "firefox",
+    "rows": [
+      {
+        "metric": "wasmMemoryBytes",
+        "peakBytes": 11272192,
+        "limitBytes": 167772160,
+        "comparable": true,
+        "withinLimit": true
+      },
+      {
+        "metric": "rendererRssBytes",
+        "limitBytes": 536870912,
+        "comparable": false,
+        "processTreePeakTotalBytes": 2671755264,
+        "largestContentProcessPeakBytes": 1870888960,
+        "note": "Summed or per-process RSS from ps is a different quantity from Chromium's frame-bound renderer RSS; no pass or fail is implied"
+      }
+    ]
+  },
+  "scope": "Installed local editor in Playwright-managed firefox (fresh profile). The engine exposes no heap, DOM counter, garbage collection or renderer binding to automation, so heap and DOM fields are null and samples are taken without forced collection. Wasm linear memory is the same quantity as in Chromium; process RSS is summed over attributed browser processes and is not comparable with Chromium's renderer RSS. Compared with the approved budgets for information only; sets no budget."
+}

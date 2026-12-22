@@ -1120,6 +1120,142 @@ with `document_rejected` (a schema error), and every one-past document gets
 [16 MiB checkpoint](archive/qualification/2026-12-22-installed-checkpoint-boundary-input-latency.json)
 [64-step command group](archive/qualification/2026-12-22-installed-command-group-boundary-latency.json)
 
+Three more opt-in workloads cover the table merge, image and paste limits.
+All three ran three times in each engine on 2026-12-22, on an Apple M1 Pro
+with macOS 26.6.2. The engines were the pinned Playwright Chromium
+151.0.7922.34, Firefox 153.0 and WebKit 26.5, in fresh contexts. The
+installed SDK was built locally from `028286ce`, and the image fixtures are
+generated in the harness. The runs held the shared measurement lock, but
+other agents' builds still loaded the host (load averages 10.6–16.4). Each
+record keeps the load averages.
+
+- `table-merge-boundary` opens an 8 × 8 table with 256 merge records. In
+  the first document 255 are retracted and one 1 × 2 merge is active; in
+  the second all 256 are retracted. Documents with 257 records are refused
+  on open with `table_limit`. After timing, `mergeTableCells` on the
+  256-record table is refused with `table_limit`, and the checkpoint and
+  surface are unchanged.
+- `image-count-boundary` grows the seeded fixture to exactly 1,024 image
+  nodes. Every figure renders and every host-resolved image decodes before
+  timing. After timing, `insertImage` and a one-image paste are each
+  refused with `image_limit`, and a saved 1,025-image document still opens,
+  because the limit applies only when a document grows.
+- `media-limits` (`media-limits.spec.mjs`) inserts rasters at each decode
+  limit through `insertImageFiles`: 32,000,000 pixels, a width or height of
+  16,384, 500 GIF frames and 128,000,000 composited GIF pixels. One past
+  each limit is refused with `image_ingest.dimensions`, and the document,
+  checkpoint and stored assets are unchanged. One insertion admits 16
+  files, and 17 are refused with `count`. The store admits exactly
+  104,857,600 bytes, and one more file is refused with `budget`. The paste
+  and request limits are covered too. An execute request of 1,048,576
+  bytes is admitted and one more byte gets `command_limit`. General inline
+  paste admits 1,000 runs and 65,536 bytes, and one more of either gets
+  `command_json`. Rich clipboard JSON of 1 MiB is admitted and one more
+  byte gets `document_limit`. A `pasteDocumentClipboard` request of
+  4 MiB + 1 gets `document_clipboard_request_budget`.
+
+| Limit workload | Chromium | Firefox | WebKit | Against the nearest budget |
+|---|---|---|---|---|
+| 256 merge records, typing, paste and Undo p95 | 2.8–5.2 ms | 14–39 ms | 4–8 ms | within the table budget |
+| 1,024 images, typing, paste and Undo p95 | 57–72.5 ms | 67–146 ms | 42–61 ms | over 50 ms in every engine |
+| Raster at each decode limit, insertion to decoded | 4.1–63.4 ms | 12–53 ms | 11–139 ms | within 300 ms |
+| 16 files in one insertion | 30.4–50.7 ms | 32–39 ms | 66–104 ms | within 300 ms |
+| Ten files totalling 100 MiB in one insertion | 478–539 ms | 1,320–1,488 ms | 2,012–5,293 ms | per file about 54, 149 and 529 ms |
+| 1 MiB execute request, to render | 30–31.2 ms | 54–58 ms | 24–25 ms | no budget |
+| 1,000-run, 64 KiB inline paste, to render | 12–12.3 ms | 26–28 ms | 12 ms | no budget |
+| 1 MiB rich clipboard JSON | 4.6–4.9 ms | 22–25 ms | 4–5 ms | no budget |
+| Largest admissible document-clipboard request (2,096,698 bytes) | 36–37.1 ms | 142–145 ms | 22–23 ms | no budget |
+
+The approved latency budgets cover paragraph documents up to 64 KB and a
+1,024-cell table, so none applies at these limits. The 50 ms paragraph
+budget and the table budget are references only. The image admission
+budget, 300 ms per raster up to 10 MiB, ends at the IndexedDB flush. These
+timings end when `insertImageFiles` resolves and the images decode, so
+they are also only a reference. In WebKit the 100 MiB insertion averaged
+about 529 ms per 10 MiB file, with a wide spread across runs.
+
+Two things here are not plain passes:
+
+- **Images wider or taller than 4,096 pixels.** Ingest admits up to 16,384
+  pixels per side. On the main branch, inserting such a raster stored its
+  bytes and then failed with `command_rejected`, because the display size
+  was set to the decoded size and the native display size admits only
+  1–4,096. This change fits the initial display size into that range and
+  keeps the aspect ratio, so 16,000 × 2,000 is shown at 4,096 × 512. The
+  local and shared file and URL insertion paths are fixed (see the
+  changelog). The decode-limit records were measured with this fix.
+- **An exactly 4 MiB `pasteDocumentClipboard` request cannot be admitted.**
+  Its clipboard JSON would be about 2 MiB, over the 1 MiB clipboard limit,
+  so `document_limit` refuses it first. The largest admissible request is
+  about 2 MiB. One byte past 4 MiB still gets
+  `document_clipboard_request_budget`.
+
+[256 merge records](archive/qualification/2026-12-22-installed-table-merge-boundary-input-latency.json)
+[1,024 images](archive/qualification/2026-12-22-installed-image-count-boundary-input-latency.json)
+[Image decode, store and request limits](archive/qualification/2026-12-22-installed-media-request-limits.json)
+
+The long-session memory harness now also runs in Firefox and WebKit.
+`scripts/record-long-session-memory.mjs --engine chromium|firefox|webkit
+--process-rss` uses a Playwright-managed engine with a fresh profile. Each
+engine exposes different metrics:
+
+| Metric | Chromium | Firefox | WebKit |
+|---|---|---|---|
+| Wasm linear memory (`memory.buffer.byteLength`) | yes | yes | yes |
+| Used JavaScript heap, DOM counters, forced garbage collection | DevTools | no | no |
+| Renderer RSS bound to the editor frame | yes | no | no |
+| `performance.measureUserAgentSpecificMemory` | not available | not available | not available |
+| Process RSS from `ps` (browser tree, with per-process roles) | yes | yes | yes |
+
+`measureUserAgentSpecificMemory` needs a cross-origin-isolated page, which
+the fixture is not, so no engine provided it. Only Wasm linear memory is the
+same quantity in every engine. Process RSS sums every attributed browser
+process: the Firefox parent and its content, socket, RDD and utility
+processes, or the WebKit UI process and its WebContent, GPU and networking
+services. Shared pages count once per process. This sum is not Chromium's
+frame-bound renderer RSS and is not judged against that budget. The
+largest content process (Firefox `tab` or WebKit `WebContent`) is the
+closest analogue, but it is still not the same measurement. Firefox
+delivers Playwright's `insertText` as an IME composition and leaves the
+caret before the trailing space. The harness counts these and restores the
+caret outside the timed operations.
+
+These runs used the same installed SDK as the limit workloads above
+(harness at `282ea912`), with the load averages in each record:
+
+| 30-minute session | Chromium | Firefox | WebKit | Budget (information only) |
+|---|---|---|---|---|
+| Near-limit 1 MiB leaf: peak Wasm memory | 12.75 MiB | 10.75 MiB | 12.75 MiB (10 minutes) | ≤ 160 MiB |
+| Near-limit leaf: renderer RSS / largest content process | 379.7 / 380 MiB | — / 1,784 MiB | — / 584 MiB | renderer ≤ 512 MiB |
+| Near-limit leaf: process-tree RSS peak | 1,075 MiB | 2,548 MiB | 2,321 MiB | not comparable |
+| Ordinary document: peak Wasm memory | not rerun | 2.56 MiB | 3.75 MiB | ≤ 16 MiB |
+| Ordinary document: process-tree RSS peak / largest content | not rerun | 1,358 / 612 MiB | 1,557 / 1,053 MiB | not comparable |
+| Edit cycles, editor errors | 9,454, 0 | 5,757 and 5,419, 0 | 3,603 (10 minutes) and 10,618, 0 | errors 0 |
+
+The Chromium run is a reference on the same SDK. It is not the locked
+`--v1-reference` run, so it does not replace the approved measurement. Its
+peak Wasm memory of 12.75 MiB is far below the 114.69 MiB that Chrome
+recorded on `f715175d` for the same workload. This is a different SDK, and
+the difference is not traced. Firefox's largest content process swung
+between about 870 and 1,784 MiB from minute 2 to minute 20. It peaked at
+about 17 minutes and ended at 380 MiB. No collection was forced.
+
+The 30-minute near-limit run in WebKit did not finish. It hit the
+40-minute test timeout, and the recorder's 45-minute limit stopped it with
+no record. In every WebKit near-limit run the Playwright UI process
+(`Playwright.app`, outside the page) grew to 1.5–2 GB within minutes, while
+WebContent stayed between 290 and 590 MiB. The record therefore covers 10
+minutes. A 3-minute probe showed the same pattern. The cause is not traced.
+The UI process is the automation host, not the editor page, so this is
+recorded as a harness limitation, not an editor finding. No budget or
+supported size was changed.
+
+[Firefox near-limit leaf](archive/qualification/2026-12-22-installed-firefox-long-session-memory-large-paragraph-process-rss.json)
+[Firefox ordinary document](archive/qualification/2026-12-22-installed-firefox-long-session-memory-process-rss.json)
+[WebKit near-limit leaf, 10 minutes](archive/qualification/2026-12-22-installed-webkit-long-session-memory-large-paragraph-10-minute-process-rss.json)
+[WebKit ordinary document](archive/qualification/2026-12-22-installed-webkit-long-session-memory-process-rss.json)
+[Chromium near-limit reference](archive/qualification/2026-12-22-installed-chromium-long-session-memory-large-paragraph-renderer-rss-process-rss.json)
+
 ### Cold Chrome process reopen from IndexedDB
 
 The installed `9439d340` SDK saved an 8 MiB text document with 2,048 paragraphs

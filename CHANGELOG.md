@@ -35,6 +35,26 @@ its durable formats and Wasm transport.
   Rust: `RichLocalSessionError::EncodedSizeLimit` and
   `breditor_core::codec::DocumentV2SizeMemo` are new. No format, schema
   fingerprint or wire code changes.
+- Inserting an image file, or an image from a URL, that is wider or taller
+  than 4,096 pixels no longer fails. Ingest admits rasters up to 16,384
+  pixels per side and 32,000,000 pixels, but the insertion set the display
+  size to the decoded size, and the native display size admits only 1–4,096
+  per side. The insertion was refused with `breditor_rich.command_rejected`
+  after the bytes were already stored. The local and shared insert paths
+  (`insertImageFiles`, Image from URL, `insertSharedImageFiles`, shared Image
+  from URL) now scale the initial display size down with its aspect ratio
+  into that range, for example 16,000 × 2,000 is shown at 4,096 × 512. The
+  stored raster is unchanged.
+
+- `scripts/record-long-session-memory.mjs --engine chromium|firefox|webkit`
+  runs the long-session memory workload in a Playwright-managed engine with a
+  fresh profile, and `--process-rss` adds the summed `ps` RSS of the
+  attributed browser processes with a per-process breakdown. Firefox and
+  WebKit expose no heap, DOM counter or renderer binding, so those fields are
+  null and only Wasm linear memory is compared with the approved budgets;
+  process RSS is reported beside the renderer RSS budget and is not judged
+  against it. Records now keep the host load averages. The default Chrome
+  run and `--v1-reference` are unchanged.
 
 - `scripts/check-writable-relay-segment.mjs
   --participant-isolated-relay-discussion` adds the missing evidence for a

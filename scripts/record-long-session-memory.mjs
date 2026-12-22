@@ -3,7 +3,13 @@
  *
  *   node scripts/record-long-session-memory.mjs [--minutes 30] [--sample-seconds 60]
  *     [--workload standard|large-paragraph] [--paragraph-bytes N] [--renderer-rss]
+ *     [--engine chrome|chromium|firefox|webkit] [--process-rss]
  *     [--v1-reference] [--out path.json] [installed-sdk-receipt.json]
+ *
+ * --engine runs Playwright-managed Chromium, Firefox or WebKit with a fresh profile instead of Google Chrome.
+ * Firefox and WebKit expose no heap, DOM counter, garbage collection or renderer binding to automation; their
+ * records carry Wasm linear memory (the same quantity in every engine) and, with --process-rss, the summed RSS of
+ * the attributed browser processes, which is not comparable with Chromium's single renderer RSS.
  *
  * Runs experiments/editor-browser-long-session (scripted typing, paste and Undo for the given
  * elapsed minutes, sampling heap, backing storage and DOM counters after explicit garbage
@@ -17,9 +23,10 @@ import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {createHash,randomUUID} from "node:crypto";
 import {closeSync,fsyncSync,linkSync,lstatSync,mkdirSync,mkdtempSync,openSync,readFileSync,readdirSync,realpathSync,rmSync} from "node:fs";
-import {cpus} from "node:os";
+import {cpus,loadavg} from "node:os";
 import {basename,dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
+import {verifyProcessTreeRss} from "../experiments/editor-browser-long-session/process-rss.mjs";
 import {verifyRendererRss} from "../experiments/editor-browser-long-session/renderer-rss.mjs";
 import {expectedLargeParagraphObservation,foregroundOperations,largeParagraphCycle,largeParagraphTextAfter,paste,selectLongSessionWorkload,sentence} from "../experiments/editor-browser-long-session/workload.mjs";
 import {saveEvidence,sourceEvidence} from "./candidate-release/evidence.mjs";
@@ -35,7 +42,7 @@ const referenceBudgets={
 };
 
 export function parseArguments(args,today=new Date().toISOString().slice(0,10)){
- const options={minutes:30,sampleSeconds:60,out:undefined,receipt:undefined,rendererRss:false};
+ const options={minutes:30,sampleSeconds:60,out:undefined,receipt:undefined,rendererRss:false,processRss:false,engine:undefined};
  for(let index=0;index<args.length;index++){
   const arg=args[index];
   if(arg==="--minutes"||arg==="--sample-seconds"){
@@ -48,6 +55,13 @@ export function parseArguments(args,today=new Date().toISOString().slice(0,10)){
   }else if(arg==="--renderer-rss"){
    assert.ok(!options.rendererRss,"Only one --renderer-rss may be supplied");
    options.rendererRss=true;
+  }else if(arg==="--process-rss"){
+   assert.ok(!options.processRss,"Only one --process-rss may be supplied");
+   options.processRss=true;
+  }else if(arg==="--engine"){
+   assert.equal(options.engine,undefined,"Only one --engine may be supplied");
+   options.engine=args[++index];
+   assert.ok(longSessionEngines.includes(options.engine),`--engine must be one of ${longSessionEngines.join(", ")}`);
   }else if(arg==="--v1-reference"){
    assert.ok(!options.reference,"Only one --v1-reference may be supplied");
    options.reference=true;
@@ -62,10 +76,13 @@ export function parseArguments(args,today=new Date().toISOString().slice(0,10)){
    options.receipt=arg;
   }
  }
+ options.engine??="chrome";
+ assert.ok(!options.rendererRss||devtoolsEngines.has(options.engine),"--renderer-rss needs chrome or chromium; use --process-rss");
  const {name,largeParagraph}=selectLongSessionWorkload(options.workload,options.paragraphBytes);
  options.workload=name;
  options.paragraphBytes=largeParagraph?.initialTextBytes;
  if(options.reference){
+  assert.ok(devtoolsEngines.has(options.engine),"V1 reference measurement runs in locked Chromium");
   assert.equal(options.minutes,30,"V1 reference measurement requires 30 minutes");
   assert.equal(options.sampleSeconds,60,"V1 reference measurement requires a 60-second sample interval");
   if(largeParagraph){
@@ -74,11 +91,31 @@ export function parseArguments(args,today=new Date().toISOString().slice(0,10)){
    options.rendererRss=true;
   }
  }
- const suffix=(largeParagraph?"-large-paragraph":"")+(options.rendererRss?"-renderer-rss":"");
- const browser=options.reference?"chromium-v1-reference":"chrome";
+ const suffix=(largeParagraph?"-large-paragraph":"")+(options.rendererRss?"-renderer-rss":"")+(options.processRss?"-process-rss":"");
+ const browser=options.reference?"chromium-v1-reference":options.engine;
  options.out=resolve(root,options.out??`target/qualification/${today}-installed-${browser}-long-session-memory${suffix}.json`);
  options.receipt=resolve(options.receipt??join(root,"target/editor-installed-consumer.json"));
  return options;
+}
+
+export const longSessionEngines=Object.freeze(["chrome","chromium","firefox","webkit"]);
+const devtoolsEngines=new Set(["chrome","chromium"]);
+
+/**
+ * Compare a non-reference run with the approved budgets for information only. Wasm linear memory is the same
+ * quantity in every engine. Process RSS is not Chromium's renderer RSS, so it is reported beside the renderer
+ * budget and never judged against it.
+ */
+export function informationalBudgetComparison(profile,engine,summary,processTree){
+ const limits=referenceBudgets[profile],rows=[];
+ rows.push({metric:"wasmMemoryBytes",peakBytes:summary.peak.wasmMemoryBytes,limitBytes:limits.wasmMemoryBytes,
+  comparable:true,withinLimit:summary.peak.wasmMemoryBytes<=limits.wasmMemoryBytes});
+ if(limits.usedHeapBytes)rows.push({metric:"usedHeapBytes",peakBytes:summary.peak.usedHeapBytes,limitBytes:limits.usedHeapBytes,
+  comparable:devtoolsEngines.has(engine),withinLimit:summary.peak.usedHeapBytes===null?null:summary.peak.usedHeapBytes<=limits.usedHeapBytes});
+ if(limits.rendererRssBytes&&processTree)rows.push({metric:"rendererRssBytes",limitBytes:limits.rendererRssBytes,comparable:false,
+  processTreePeakTotalBytes:processTree.peakTotalBytes,largestContentProcessPeakBytes:processTree.peakLargestContentProcessBytes,
+  note:"Summed or per-process RSS from ps is a different quantity from Chromium's frame-bound renderer RSS; no pass or fail is implied"});
+ return {informationOnly:true,engine,rows};
 }
 
 export function assertReferenceHost({platform,arch,cpu}){
@@ -166,15 +203,22 @@ export function slopePerMinute(points){
 export function summarize(samples,afterClose,warmupSeconds){
  const steady=samples.filter(sample=>sample.elapsedSeconds>=warmupSeconds);
  const use=steady.length>=2?steady:samples;
+ // Engines without Chrome DevTools counters record null heap and DOM fields; their slopes and peaks stay null.
+ const available=field=>samples.every(sample=>Number.isFinite(sample[field]));
  const series=field=>use.map(sample=>[sample.elapsedSeconds,sample[field]]);
- const peak=field=>Math.max(...samples.map(sample=>sample[field]));
+ const slope=(field,digits)=>{
+  if(!available(field))return null;
+  const value=slopePerMinute(series(field));
+  return digits===undefined?Math.round(value):Number(value.toFixed(digits));
+ };
+ const peak=field=>available(field)?Math.max(...samples.map(sample=>sample[field])):null;
  const first=samples[0],last=samples.at(-1);
  return {warmupSeconds,steadySamples:use.length,
-  usedHeapBytesPerMinute:Math.round(slopePerMinute(series("usedHeapBytes"))),
-  backingStorageBytesPerMinute:Math.round(slopePerMinute(series("backingStorageBytes"))),
-  wasmMemoryBytesPerMinute:Math.round(slopePerMinute(series("wasmMemoryBytes"))),
-  domNodesPerMinute:Number(slopePerMinute(series("domNodes")).toFixed(2)),
-  documentBytesPerMinute:Math.round(slopePerMinute(series("documentBytes"))),
+  usedHeapBytesPerMinute:slope("usedHeapBytes"),
+  backingStorageBytesPerMinute:slope("backingStorageBytes"),
+  wasmMemoryBytesPerMinute:slope("wasmMemoryBytes"),
+  domNodesPerMinute:slope("domNodes",2),
+  documentBytesPerMinute:slope("documentBytes"),
   peak:{usedHeapBytes:peak("usedHeapBytes"),backingStorageBytes:peak("backingStorageBytes"),wasmMemoryBytes:peak("wasmMemoryBytes"),domNodes:peak("domNodes")},
   start:{usedHeapBytes:first.usedHeapBytes,backingStorageBytes:first.backingStorageBytes,wasmMemoryBytes:first.wasmMemoryBytes,domNodes:first.domNodes,documentBytes:first.documentBytes},
   end:{usedHeapBytes:last.usedHeapBytes,backingStorageBytes:last.backingStorageBytes,wasmMemoryBytes:last.wasmMemoryBytes,domNodes:last.domNodes,documentBytes:last.documentBytes},
@@ -353,13 +397,18 @@ function main(){
  const runDirectory=mkdtempSync(join(playwrightOutput,"run-"));
  console.log(`Raw Playwright output will be retained in ${runDirectory}`);
  const timeout=(options.minutes*60+900)*1000;
+ // Other agents' builds and browser runs can share this host; record the load around the run.
+ const loadAverage=()=>loadavg().map(value=>value.toFixed(2)).join(" ");
+ const loadBefore=loadAverage();
  const {status,stdout,stderr,error}=spawnSync(process.execPath,["node_modules/@playwright/test/cli.js","test","-c",
   "experiments/editor-browser-long-session/playwright.config.mjs","--reporter=line","--output",runDirectory],{cwd:root,encoding:"utf8",timeout,maxBuffer:64*1024*1024,
   env:{...process.env,FORCE_COLOR:"0",BREDITOR_EDITOR_CONSUMER:inputs.consumer,
    BREDITOR_LONG_SESSION_MINUTES:String(options.minutes),BREDITOR_LONG_SESSION_SAMPLE_SECONDS:String(options.sampleSeconds),
    BREDITOR_LONG_SESSION_RENDERER_RSS:options.rendererRss?"1":undefined,
+   BREDITOR_LONG_SESSION_PROCESS_RSS:options.processRss?"1":undefined,BREDITOR_LONG_SESSION_ENGINE:options.engine,
    BREDITOR_LONG_SESSION_PINNED_CHROMIUM:options.reference?"1":undefined,
    BREDITOR_LONG_SESSION_WORKLOAD:options.workload,BREDITOR_LONG_SESSION_PARAGRAPH_BYTES:options.paragraphBytes?.toString()}});
+ const loadAfter=loadAverage();
  if(stderr)process.stderr.write(stderr);
  if(error)throw error;
  const records=stdout.split(/\r?\n/).filter(line=>line.startsWith('{"format":"breditor/installed-long-session-memory",'));
@@ -370,13 +419,13 @@ function main(){
   assertReferenceHost({platform:measured.platform,arch:measured.arch,cpu:measured.host.cpu});
   assert.equal(measured.browser,expectedBrowserVersion,"The V1 reference run loaded a different Chromium version");
  }
- assert.equal(measured.wasmSha256,inputs.wasmSha256,"Chrome loaded different local Wasm bytes");
+ assert.equal(measured.wasmSha256,inputs.wasmSha256,"The browser loaded different local Wasm bytes");
  assert.equal(measured.workload.minutes,options.minutes,"The spec ran a different duration");
  assert.equal(measured.workload.sampleEverySeconds,options.sampleSeconds,"The spec sampled at a different interval");
  assert.ok(measured.served.some(({path})=>path==="/")&&measured.served.some(({path})=>path.endsWith(".js"))&&
   measured.served.some(({path})=>path.endsWith(".wasm")),"Missing observed installed assets");
  const files=new Map(inputs.bundle.map(({path,sha256})=>[path,sha256]));
- for(const {path,sha256} of measured.served)assert.equal(sha256,files.get(path==="/"?"/index.html":path),`Chrome loaded different bytes for ${path}`);
+ for(const {path,sha256} of measured.served)assert.equal(sha256,files.get(path==="/"?"/index.html":path),`The browser loaded different bytes for ${path}`);
  const cadence=inspectCadence(measured);
  if(cadence.issues.length){
   const diagnosticPath=`${options.out}.invalid-cadence-${randomUUID()}.json`;
@@ -389,19 +438,24 @@ function main(){
  const history=verifyBehavior(measured);
  const largeParagraph=verifyWorkload(measured,selectedWorkload);
  const rendererRss=verifyRendererRss(measured,options.rendererRss);
+ const processTree=verifyProcessTreeRss(measured,options.processRss);
+ assert.equal(measured.engine??"chrome",options.engine,"The spec ran a different engine");
  assert.deepEqual(installedInput(options.receipt,options.reference),inputs,"Installed inputs changed during the measurement");
  assert.deepEqual(sourceEvidence(root),source,"Source changed during the measurement");
  const warmup=Math.min(300,Math.floor(options.minutes*60/6));
  const summary=summarize(measured.samples,measured.afterClose,warmup);
  const reference=options.reference?{browser:"chromium",version:expectedBrowserVersion,
   ...assessReferenceBudgets(options.workload,summary,measured.samples.length,rendererRss)}:undefined;
- const record={...measured,verifiedBehavior:{...measured.verifiedBehavior,history,...(largeParagraph?{largeParagraph}:{})},cadence,
+ const budgetComparison=reference?undefined:informationalBudgetComparison(options.workload,options.engine,summary,processTree);
+ const record={...measured,host:{...measured.host,loadAverageBeforeAndAfter:[loadBefore,loadAfter]},verifiedBehavior:{...measured.verifiedBehavior,history,...(largeParagraph?{largeParagraph}:{})},cadence,
   recordedAt:new Date().toISOString().slice(0,10),source,
   installed:{receiptSha256:inputs.receiptSha256,archives:inputs.archives,bundleSha256:sha(JSON.stringify(inputs.bundle)),
    ...(reference?{candidateSource:inputs.candidateSource}:{})},
-  summary,...(reference?{reference}:{}),
+  summary,...(reference?{reference}:{}),...(budgetComparison?{budgetComparison}:{}),
   ...(rendererRss?{rendererRss:{...measured.rendererRss,summary:rendererRss}}:{}),
-  scope:reference?"Installed local editor in locked Chromium on an Apple M1 Pro for the approved V1 30-minute memory workload.":largeParagraph?
+  ...(processTree?{processTreeRss:{...measured.processTreeRss,summary:processTree}}:{}),
+  scope:reference?"Installed local editor in locked Chromium on an Apple M1 Pro for the approved V1 30-minute memory workload.":
+   !devtoolsEngines.has(options.engine)?`Installed local editor in Playwright-managed ${options.engine} (fresh profile). The engine exposes no heap, DOM counter, garbage collection or renderer binding to automation, so heap and DOM fields are null and samples are taken without forced collection. Wasm linear memory is the same quantity as in Chromium; process RSS is summed over attributed browser processes and is not comparable with Chromium's renderer RSS. Compared with the approved budgets for information only; sets no budget.`:largeParagraph?
    "Additional installed Chrome workload with one bounded text leaf, scripted prefix replacement, paste and Undo. Foreground timings are browser automation round trips. This observation sets no memory, throughput or product budget.":
    "One installed local rich editor in Google Chrome under a scripted typing, paste and Undo loop. Counters are Chrome's after explicit garbage collection. This records growth for review; it sets no memory budget and changes no size budget."};
  if(reference&&!reference.passed){

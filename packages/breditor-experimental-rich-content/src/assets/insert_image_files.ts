@@ -3,6 +3,7 @@ import type {RichDomEditor} from "../controller.js";
 import type {RichAssetStore} from "./store.js";
 import type {AssetInfo} from "./types.js";
 import {RichImageIngestError} from "./ingest_error.js";
+import {insertedImageDisplaySize} from "./display_size.js";
 
 /** Store all selected files before one atomic document insertion at the captured stable parent. */
 export async function insertImageFiles(editor: RichDomEditor, store: RichAssetStore,
@@ -16,7 +17,7 @@ export async function insertImageFiles(editor: RichDomEditor, store: RichAssetSt
     const admitted = await store.ingest(file); assets.push(admitted);
     blocks.push({kind: "image", block: `${prefix}:block:${index}`, image: `${prefix}:image:${index}`,
       asset: admitted.asset, generation: `${prefix}:generation:${index}`,
-      alt: {kind: "description", text: file.name || "Image"}, size: {width: admitted.width, height: admitted.height}, caption: null});
+      alt: {kind: "description", text: file.name || "Image"}, size: insertedImageDisplaySize(admitted.width, admitted.height), caption: null});
   }
   // Rust revalidates the stable position against the current admitted document.
   // An invalid/deleted target fails without partial insertion; durable files remain exportable.
