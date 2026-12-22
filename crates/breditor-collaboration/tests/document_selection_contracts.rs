@@ -717,3 +717,28 @@ fn document_rich_paste_has_no_sixty_four_root_block_ceiling() -> Result {
     assert_eq!(save(&restored)?, bytes);
     Ok(())
 }
+
+#[test]
+fn document_rich_paste_request_limit_is_two_mib() -> Result {
+    const REQUEST: usize = 2 * 1024 * 1024;
+    let clip = rich_clips()?.remove(1);
+    let padded = |prefix: &str, target: usize| -> Result<String> {
+        let mut request = json!({"clipboardJson":clip,"prefix":prefix}).to_string();
+        request.push_str(&" ".repeat(target.checked_sub(request.len()).ok_or("target")?));
+        assert_eq!(request.len(), target);
+        Ok(request)
+    };
+    let (_, mut a) = setup(false)?;
+    enable(&mut a, false)?;
+    a.select_document_guarded(&a.observe_document()?)?;
+    let exact = save(&a)?;
+    let over = padded("over", REQUEST + 1)?;
+    assert!(matches!(
+        a.paste_document_clipboard_namespace_json_guarded(&a.observe_document()?, &over),
+        Err(breditor_collaboration::Error::Limit("document clipboard request bytes"))
+    ));
+    assert_eq!(save(&a)?, exact);
+    let at = padded("at", REQUEST)?;
+    assert!(a.paste_document_clipboard_namespace_json_guarded(&a.observe_document()?, &at)?);
+    Ok(())
+}

@@ -6,6 +6,9 @@ use super::{
 use crate::{Error, register::Stamp};
 use breditor_core::codec::RichClipboardJsonCodec;
 use serde::Deserialize;
+/// The whole document paste/replace request, as in the local editor (`docs/SUPPORTED_LIMITS.md`).
+/// It is bounded by the 1 MiB clipboard: a 1 MiB clipboard of escaped text is about 2 MiB of request.
+pub(super) const MAX_DOCUMENT_CLIPBOARD_REQUEST_BYTES: usize = 2 * 1024 * 1024;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Record {
@@ -29,7 +32,7 @@ impl RichReplica {
         if !self.document_selection_enabled() || !self.document_selected() {
             return Err(Error::Contract("document clipboard requires explicit scope/family"));
         }
-        if input.len() > 4 * 1024 * 1024 {
+        if input.len() > MAX_DOCUMENT_CLIPBOARD_REQUEST_BYTES {
             return Err(Error::Limit("document clipboard request bytes"));
         }
         let r: Record = serde_json::from_str(input)?;

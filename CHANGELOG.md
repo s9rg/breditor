@@ -6,6 +6,19 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Behaviour change: the `pasteDocumentClipboard` and
+  `replaceDocumentClipboard` request limit is now 2 MiB (2,097,152 bytes),
+  down from 4 MiB, in the local editor and the shared owner. The 4 MiB limit
+  could not be reached: the 1 MiB rich clipboard limit refused any request
+  above about 2 MiB first with `breditor_rich.document_limit`. A request
+  larger than 2 MiB and up to 4 MiB now gets
+  `breditor_rich.document_clipboard_request_budget` in the local editor, and
+  the request-bytes limit refusal in the shared owner, instead of the
+  clipboard's `document_limit`. A request of exactly 2 MiB passes the
+  request check; it pastes if its clipboard fits 1 MiB and otherwise still
+  gets `document_limit`. The 1 MiB clipboard limit is unchanged. No format,
+  schema fingerprint or wire code changes.
+
 - Bug fix: Document V2 JSON now carries the supported node depth of 64.
   Before, a load accepted flow text only down to node depth 62 (serde_json's
   fixed 128-level nesting guard counts about two JSON levels per document

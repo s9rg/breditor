@@ -218,7 +218,7 @@ test("paste and command request limits are admitted at the limit and refused one
    owner.dispose();
   }
 
-  // 3. The rich clipboard JSON (1 MiB) and the pasteDocumentClipboard request (4 MiB), on the native document owner.
+  // 3. The rich clipboard JSON (1 MiB) and the pasteDocumentClipboard request (2 MiB), on the native document owner.
   // The installed fixture exposes no DOM document-scope owner, so these run on the headless document editor created
   // by the same installed profile; the Wasm request is the one LocalDocumentEditor.pasteDocumentClipboard sends.
   {
@@ -265,7 +265,7 @@ test("paste and command request limits are admitted at the limit and refused one
    profile.dispose();
   }
   return results;
- },{command:mib,clipboard:mib,request:4*mib,inlineRuns:1000,inlineBytes:64*1024});
+ },{command:mib,clipboard:mib,request:2*mib,inlineRuns:1000,inlineBytes:64*1024});
 
  const {executeRequest,generalInlinePaste,richClipboardJson,documentClipboardRequest}=result;
  expect(executeRequest.atLimit).toMatchObject({requestBytes:mib,accepted:true,documentChanged:true,textInDocument:true});
@@ -280,11 +280,12 @@ test("paste and command request limits are admitted at the limit and refused one
  expect(richClipboardJson.oneOver).toMatchObject({clipboardBytes:mib+1,accepted:false,code:"breditor_rich.document_limit",
   checkpointUnchanged:true,documentUnchanged:true});
  expect(documentClipboardRequest.largestAdmitted).toMatchObject({clipboardBytes:mib,accepted:true,documentChanged:true});
- expect(documentClipboardRequest.largestAdmitted.requestBytes).toBeLessThan(4*mib);
- // A 4 MiB request cannot carry an admissible clipboard: the 1 MiB clipboard budget refuses it first.
- expect(documentClipboardRequest.exactlyAtLimit).toMatchObject({requestBytes:4*mib,accepted:false,code:"breditor_rich.document_limit",
+ expect(documentClipboardRequest.largestAdmitted.requestBytes).toBeLessThan(2*mib);
+ // The request limit is bounded by the clipboard: a 2 MiB request of escaped text carries just over 1 MiB of
+ // clipboard JSON, which the 1 MiB clipboard budget refuses first; one byte more is the request budget's refusal.
+ expect(documentClipboardRequest.exactlyAtLimit).toMatchObject({requestBytes:2*mib,accepted:false,code:"breditor_rich.document_limit",
   checkpointUnchanged:true,documentUnchanged:true});
- expect(documentClipboardRequest.oneOver).toMatchObject({requestBytes:4*mib+1,accepted:false,
+ expect(documentClipboardRequest.oneOver).toMatchObject({requestBytes:2*mib+1,accepted:false,
   code:"breditor_rich.document_clipboard_request_budget",checkpointUnchanged:true,documentUnchanged:true});
  await report(info,browser,observed,"paste-command-request-limits",{loadAverageBeforeAndAfter:[loadAverageBefore,loadavg()],...result});
 });

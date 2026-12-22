@@ -595,7 +595,8 @@
      "result": "same outcomes; execute 24-25 ms, inline 12 ms, clipboard JSON 4-5 ms, document-clipboard request 22-23 ms"
     }
    },
-   "note": "An exactly 4 MiB pasteDocumentClipboard request cannot be admitted: its clipboard JSON would be about 2 MiB, over the 1 MiB clipboard limit, so it is refused first with document_limit. The largest admissible request is about 2 MiB."
+   "note": "An exactly 4 MiB pasteDocumentClipboard request cannot be admitted: its clipboard JSON would be about 2 MiB, over the 1 MiB clipboard limit, so it is refused first with document_limit. The largest admissible request is about 2 MiB.",
+   "resolution": "Resolved after these records: the pasteDocumentClipboard and replaceDocumentClipboard request limit is now 2 MiB (2,097,152 bytes), bounded by the 1 MiB clipboard. The recorded results above were measured against the earlier 4 MiB limit."
   }
  ]
 }
