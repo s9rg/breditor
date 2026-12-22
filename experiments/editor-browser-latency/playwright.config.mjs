@@ -20,6 +20,9 @@ const outputNames={
  "property-boundary":"installed-property-boundary-input-latency",
  "checkpoint-boundary":"installed-checkpoint-boundary-input-latency",
  "command-group-boundary":"installed-command-group-boundary-latency",
+ "table-merge-boundary":"installed-table-merge-boundary-input-latency",
+ "image-count-boundary":"installed-image-count-boundary-input-latency",
+ "media-limits":"installed-media-request-limits",
 };
 const desktop={
  chrome:{...devices["Desktop Chrome"],channel:"chrome"},

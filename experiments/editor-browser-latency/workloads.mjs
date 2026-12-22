@@ -346,6 +346,60 @@ function commandGroupBoundary(content,{steps,paragraphs:count}){
   dimensions:{...target.dimensions,steps}};
 }
 
+// Table merge records and retractions (RichTableLimits: 256 each). The records capture the whole table
+// context, as mergeTableCells writes them (8 x 8 here), and repeat one merge over the first two header cells: the saved
+// result of repeated merge and split. The first variant keeps the last merge active.
+export const mergeBoundaryDimensions=Object.freeze([
+ Object.freeze({mergeRecords:256,retractedMerges:255}),Object.freeze({mergeRecords:256,retractedMerges:256}),
+]);
+const mergeTableSize=8;
+
+export function mergeRecord(index,rows=mergeTableSize,columns=mergeTableSize){
+ // Canonical documents keep object keys sorted, as mergeTableCells writes them.
+ return {columns:Array.from({length:columns},(_,column)=>`probe-col-${column}`),counter:String(index),
+  "first-column":"probe-col-0","first-row":"probe-row-0",id:`merge-${String(index).padStart(3,"0")}`,lamport:String(index+1),
+  "last-column":"probe-col-1","last-row":"probe-row-0",rows:Array.from({length:rows},(_,row)=>`probe-row-${row}`),writer:"1"};
+}
+
+/** Set the merge records and retractions of the probe table; retractions are the oldest records. */
+export function setMerges(content,records,retracted){
+ const grid=content.root.children.find(block=>block.properties["breditor/table-id"]==="probe-grid");
+ grid.properties["breditor/merges"]=Array.from({length:records},(_,index)=>mergeRecord(index));
+ grid.properties["breditor/retracted-merges"]=Array.from({length:retracted},(_,index)=>mergeRecord(index).id);
+}
+
+function mergeBoundary(content,{mergeRecords,retractedMerges}){
+ const target=table(content,mergeTableSize,mergeTableSize);
+ setMerges(content,mergeRecords,retractedMerges);
+ return {...target,mergeBoundary:true,dimensions:{...target.dimensions,mergeRecords,retractedMerges,
+  activeMerges:mergeRecords-retractedMerges,propertyValues:documentPropertyCount(content.root)}};
+}
+
+// Image nodes in one document (RICH_MAX_DOCUMENT_IMAGES = 1,024, enforced on growth only). The seed holds one
+// image in its table; the workload adds top-level images bound to one host-resolved raster up to the limit.
+export const imageCountDimensions=Object.freeze({images:1024});
+
+export function countImages(node){
+ if(node.kind==="text")return 0;
+ return node.children.reduce((count,child)=>count+countImages(child),node.type==="breditor/image"?1:0);
+}
+
+export function imageNode(index,asset){
+ return node("image",`image-count-${index}`,[],{"breditor/image-id":`image-count-image-${index}`,"breditor/asset-id":asset,
+  "breditor/asset-generation":`image-count-generation-${index}`,"breditor/decorative":false,"breditor/alt-text":`Figure ${index+1}`});
+}
+
+export const imageCountAsset="sha256:image-count-fixture";
+function imageCountBoundary(content,{images}){
+ const existing=countImages(content.root);
+ content.root.children.push(...Array.from({length:images-existing},(_,index)=>imageNode(index,imageCountAsset)));
+ const target=paragraph("image-count-text",paragraphText);
+ content.root.children.push(target);
+ return {block:"image-count-text",text:paragraphText,path:[content.root.children.length-1],imageBoundary:true,
+  dimensions:{images:countImages(content.root),hostResolvedImages:images-existing,topLevelBlocks:content.root.children.length,
+   propertyValues:documentPropertyCount(content.root)}};
+}
+
 export const workloads={
  paragraphs:{format:"breditor/installed-input-latency",sizes:[16,128],samples:20,
   engines:["chrome"],prepare:paragraphs},
@@ -408,4 +462,14 @@ export const workloads={
   format:"breditor/installed-command-group-boundary-latency",sizes:[commandGroupBoundaryDimensions],samples:3,
   engines:candidateInputEngines,timeoutMs:600_000,prepare:commandGroupBoundary,
  },
+ "table-merge-boundary":{
+  format:"breditor/installed-table-merge-boundary-input-latency",sizes:mergeBoundaryDimensions,samples:12,
+  engines:candidateInputEngines,prepare:mergeBoundary,
+ },
+ "image-count-boundary":{
+  format:"breditor/installed-image-count-boundary-input-latency",sizes:[imageCountDimensions],samples:12,
+  engines:candidateInputEngines,timeoutMs:600_000,prepare:imageCountBoundary,
+ },
+ // Image decode, stored-byte and per-insertion limits, and paste and command request limits (media-limits.spec.mjs).
+ "media-limits":{format:"breditor/installed-media-request-limits",engines:candidateInputEngines,timeoutMs:900_000},
 };
