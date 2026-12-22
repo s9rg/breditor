@@ -265,6 +265,32 @@ impl RecoveredRelaySegmentRoom {
         self
     }
 
+    /// Rehearse the served room's untrusted native decodes in one persistent confined mirror
+    /// worker, `executable` in its `room-mirror-v1` mode, each within `deadline`, as
+    /// [`crate::server::IsolatedEdits`] does for a single served room. The mirror starts from the
+    /// restored room's replica at its first rehearsal. It also rehearses a recovered-discussion
+    /// publication's comparison with its retained original archive: the relay reads the
+    /// original (at most [`crate::server::MAX_MIRRORED_ARCHIVE_BYTES`]; a larger one is refused)
+    /// and passes its bytes to the mirror, which opens no file. Applies to every router this room
+    /// is later served through.
+    /// # Errors
+    /// A worker path that is not absolute.
+    pub fn with_isolated_edits(
+        mut self,
+        executable: std::path::PathBuf,
+        deadline: std::time::Duration,
+    ) -> Result<Self> {
+        if !executable.is_absolute() {
+            return Err(Error::Contract("absolute mirror worker executable required"));
+        }
+        self.isolated_edits = Some((executable, deadline));
+        Ok(self)
+    }
+
+    pub(crate) fn isolated_edits(&self) -> Option<(std::path::PathBuf, std::time::Duration)> {
+        self.isolated_edits.clone()
+    }
+
     /// Serve the restored room and rasters behind the existing deployment epoch and
     /// ordinary account/Origin authentication. Supply a fresh lease from the same
     /// authority all participating hosts use. Obtain approval for the exact backup cut

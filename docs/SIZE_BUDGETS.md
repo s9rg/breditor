@@ -50,7 +50,10 @@ A measurement that only exists in one engine does not establish the budget in
 the others. The release-candidate tier must measure each budget on the exact
 candidate artifacts. Workloads at the remaining supported limits (for example
 8 MiB of text and the 10,000 property-value table in every engine) need
-recorded runs before the `performance-and-size` gate passes.
+recorded runs before the `performance-and-size` gate passes. The
+[coverage map](archive/qualification/2026-12-21-supported-limit-coverage.json)
+lists each supported limit with its records per engine and the limits that
+still have none. See [Remaining supported limits by engine](#remaining-supported-limits-by-engine).
 
 The reference application had grown to 228,193 gzip bytes, over its 225,000
 budget. Language direction tables (#420) added 2,394 bytes and the shared
@@ -951,6 +954,83 @@ Undo. In the matched four-run Firefox comparison of `b52cc4bc` and `9439d340`,
 the two `9439d340` runs peaked at 274 and 250 ms for typing and 291 and 248 ms
 for typing Undo. Each run restored the canonical document and retained Redo.
 [Main SDK replay and matched Firefox observations](archive/qualification/2026-12-05-installed-main-document-envelope-input.json)
+
+### Remaining supported limits by engine
+
+Three opt-in workloads in the same harness open a document at a remaining
+[supported limit](SUPPORTED_LIMITS.md). They time typing, paste and each
+keyboard Undo, and check that every Undo restores the exact document. After
+timing, each workload opens the one-past documents and expects the typed
+refusal, with the host left unchanged. None of them is part of the candidate
+input profile.
+
+- `text-leaf-boundary` opens one paragraph whose text leaf is exactly
+  1,048,576 bytes. Typing replaces 1 byte and paste replaces 1,000 bytes, so
+  the leaf stays at the limit. A leaf one byte longer is refused with
+  `document_limit`.
+- `node-boundary` opens exactly 100,000 nodes, counting the root and text
+  nodes. Nine paragraphs each hold exactly 10,000 alternating plain and
+  strong runs. Typing and paste go to the start of a 10,000-run paragraph.
+  Two documents are refused with `document_limit`: one with an extra node,
+  and one with an extra child at the same node count.
+- `table-shape-boundary` opens 256 rows × 9 columns and 18 rows × 128
+  columns. These are the row and column ceilings that still fit the
+  10,000-value property budget in this fixture, at 9,792 and 9,673 values.
+  A 257-row table and a 129-column table, both under the property budget,
+  are refused with `table_limit`.
+
+```sh
+BREDITOR_INPUT_LATENCY_WORKLOAD=node-boundary BREDITOR_INPUT_LATENCY_CANDIDATE=1 \
+  PLAYWRIGHT_JSON_OUTPUT_FILE=target/installed-node-boundary-input-playwright.json \
+  node node_modules/@playwright/test/cli.js test \
+    -c experiments/editor-browser-latency/playwright.config.mjs input.spec.mjs \
+    --workers=1 --reporter=line,json
+```
+
+On 2026-12-21, an installed SDK built locally from `60e16fcb` ran all three
+workloads on an Apple M1 Pro with macOS 26.6.2. The harness reruns of the
+exact table and the 8 MiB text document were in the same batch. The engines
+were the pinned Playwright Chromium 151.0.7922.34, Firefox 153.0 and
+WebKit 26.5, in fresh contexts. The batch held one of the two shared build
+slots, but other agents' builds still loaded the host. Each record keeps the
+load averages.
+
+Every workload passed in every engine, and every one-past document got its
+typed refusal. The approved latency budgets cover paragraph documents up to
+64 KB and a 1,024-cell table, so none applies at these limits. The table
+below compares each result with the nearest budget for information only:
+50 ms for paragraph documents, and the 1,024-cell table budget of 120 ms in
+Chromium and 300 ms in Firefox and WebKit.
+
+| Limit workload | Chromium p95 | Firefox p95 | WebKit p95 | Against the nearest budget |
+|---|---|---|---|---|
+| 1 MiB text leaf | 89.5–92.9 ms | 38–47 ms | 35 ms | over 50 ms in Chromium only |
+| 100,000 nodes, 10,000 children | 453–515 ms | 588–623 ms | 495–523 ms | over 50 ms in every engine |
+| 256 × 9 and 18 × 128 table | 18.9–24.1 ms | 59–68 ms | 21–23 ms | within the table budget |
+| 54 × 45 table, 10,000 values (rerun) | 19.5–24.4 ms | 63–67 ms | 21–24 ms | within the table budget |
+| 8 MiB text, 2,048 paragraphs (rerun) | 31.9–43.9 ms | 233–252 ms | 46–48 ms | over 50 ms in Firefox only |
+
+Opening the documents took 400, 1,203 and 409 ms at the node limit, and 22,
+52 and 24 ms for the 1 MiB leaf, in Chromium, Firefox and WebKit
+respectively. The reruns are close to the `f715175` observations above.
+Firefox measured 66 and 67 ms for table typing and typing Undo, and 233 and
+250 ms at 8 MiB of text.
+
+At the node limit every edit costs about half a second in every engine. A
+diagnostic Chromium CPU profile of three typed characters spent over 40%
+of the edit time in `Selection.setBaseAndExtent`, which forces layout of
+the 10,000-span paragraph. It spent a quarter re-rendering that paragraph
+and about 34 ms per edit encoding the full view JSON. There is no small,
+safe fix, so this is recorded as a finding and no budget was changed.
+The supported shared history drill (automatic rollover through the 64 MiB
+archive bound) also passed in all three pinned engines. Its timings are in
+[SUPPORTED_HISTORY_LIMITS.md](SUPPORTED_HISTORY_LIMITS.md#evidence).
+[1 MiB text leaf](archive/qualification/2026-12-21-installed-text-leaf-boundary-input-latency.json)
+[Node and children limits](archive/qualification/2026-12-21-installed-node-boundary-input-latency.json)
+[Table row and column ceilings](archive/qualification/2026-12-21-installed-table-shape-boundary-input-latency.json)
+[Exact table rerun](archive/qualification/2026-12-21-installed-table-boundary-input-latency.json)
+[8 MiB text rerun](archive/qualification/2026-12-21-installed-document-envelope-input-latency.json)
+[Coverage of every supported limit by engine](archive/qualification/2026-12-21-supported-limit-coverage.json)
 
 ### Cold Chrome process reopen from IndexedDB
 

@@ -241,6 +241,7 @@ test("portable relay recovery keeps the smoke stages and adds a focused cold-sta
   assert.ok(build.check.artifacts.some(entry=>entry.path===artifact));
   const stages=[
    ["portable-relay-relocation","--participant-portable-seal","qualified-portable-relocation.json"],
+   ["portable-relay-isolated-discussion","--participant-isolated-relay-discussion","qualified-isolated-relay-discussion.json"],
    ["portable-relay-legacy-handover","--participant-carried-alternate","qualified-carried-participant-alternate.json"],
   ];
   if(profile==="portable-relay-recovery"){
@@ -258,6 +259,7 @@ test("portable relay recovery keeps the smoke stages and adds a focused cold-sta
    }
   }
   assert.equal(locate("portable-relay-relocation").check.env.BREDITOR_EXPECT_DISCUSSION_TRANSCRIPT,"native");
+  assert.equal(locate("portable-relay-isolated-discussion").check.env.BREDITOR_EXPECT_DISCUSSION_TRANSCRIPT,"native");
  }
 });
 
@@ -695,7 +697,7 @@ test("isolated release matrices preserve the full plan's commands and report the
   ]],
   ["portable-relay-recovery",[
    "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build",
-   "functional-native-fixtures","portable-relay-relocation","portable-relay-legacy-handover","portable-relay-cold-start",
+   "functional-native-fixtures","portable-relay-relocation","portable-relay-isolated-discussion","portable-relay-legacy-handover","portable-relay-cold-start",
   ]],
   ["relay-tenant-staging",["relay-tenant-staging"]],
   ["dependency-inventories",["relay-native-dependency-notices","paired-local-runtime","paired-shared-runtime"]],

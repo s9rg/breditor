@@ -540,6 +540,8 @@ fn recovered(
         journals: clients.journals,
         alternatives: clients.alternatives,
         uploads: clients.uploads,
+        #[cfg(feature = "server")]
+        isolated_edits: None,
     }
 }
 

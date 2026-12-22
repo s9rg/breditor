@@ -11,10 +11,12 @@ use super::{
     review::{MirrorReview, MirrorReviewSeed, ReviewSource},
 };
 use crate::{
-    Recovery, Result,
+    Recovery, RelaySegmentClientJournalPin, Result, RoomParticipantInventoryMetadata,
     log::{Log, Record},
 };
-use breditor_collab_feasibility::rich_replica::{RichReplica, WriterGroupPreparation};
+use breditor_collab_feasibility::rich_replica::{
+    RichReplica, SharedRichProfile, WriterGroupPreparation,
+};
 use serde::{Deserialize, Serialize};
 use std::{fs::File, path::Path};
 
@@ -34,6 +36,7 @@ pub(crate) struct MirrorSeed {
 /// A room replica, and its review session if any, with no storage, used only to rehearse
 /// native decodes.
 pub(crate) struct MirrorReplica {
+    profile: SharedRichProfile,
     replica: RichReplica,
     atomic_transport_v2: bool,
     review: Option<MirrorReview>,
@@ -59,7 +62,7 @@ impl MirrorReplica {
             .as_ref()
             .map(|review| MirrorReview::restore(&replica, review))
             .transpose()?;
-        Ok(Self { replica, atomic_transport_v2: seed.atomic_transport_v2, review })
+        Ok(Self { profile, replica, atomic_transport_v2: seed.atomic_transport_v2, review })
     }
 
     /// Prepare one writer group as room admission and replay do, and adopt it if it prepared.
@@ -171,6 +174,27 @@ impl MirrorReplica {
         Ok(())
     }
 
+    /// Restore a retained original from its exact bytes, check the recovered-discussion packet's
+    /// transcript against it and compare it with this replica and review session, as
+    /// recovered-discussion publication does. Nothing changes.
+    pub(crate) fn compare_recovered_discussion(
+        &self,
+        packet: &str,
+        pin: &RelaySegmentClientJournalPin,
+        inventory: &RoomParticipantInventoryMetadata,
+        archive: &[u8],
+    ) -> Result<()> {
+        let accepted = super::log_generations::MirrorHistories {
+            profile: &self.profile,
+            atomic_transport_v2: self.atomic_transport_v2,
+            replica: &self.replica,
+            review: self.review.as_ref().map(MirrorReview::session),
+        };
+        super::log_generations::rehearse_recovered_discussion(
+            &accepted, inventory, pin, archive, packet,
+        )
+    }
+
     /// The version the serving room compares with its own; see [`Room::mirror_version`].
     pub(crate) fn version(&self) -> String {
         mirror_version(&self.replica, self.review.as_ref().map(MirrorReview::marker))
@@ -200,8 +224,9 @@ impl MirrorReplay {
 
     /// Keep only the replayed replica and review session.
     pub(crate) fn finish(self) -> MirrorReplica {
-        let Room { replica, atomic_transport_v2, review, .. } = *self.0;
+        let Room { profile, replica, atomic_transport_v2, review, .. } = *self.0;
         MirrorReplica {
+            profile,
             replica,
             atomic_transport_v2,
             review: review.map(super::review::ReviewState::into_mirror),

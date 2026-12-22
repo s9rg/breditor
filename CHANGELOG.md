@@ -6,6 +6,16 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- `scripts/check-writable-relay-segment.mjs
+  --participant-isolated-relay-discussion` adds the missing evidence for a
+  successful recovered-discussion publication through an isolated room mirror.
+  It runs the relay-discussion workflow from source without and then with
+  edit isolation on the resumed recovered segment router, and requires equal
+  answers, refusals, catalog entries and cold-restart read-backs, plus at
+  least 13 mirror rehearsals with no mirror failure. Candidate qualification
+  runs it as `portable-relay-isolated-discussion`. The existing
+  `--participant-relay-discussion` run is unchanged.
+
 - PR CI now runs the toolbar action-state boundary repair browser spec
   (`tests/browser/action-state-boundary-repair.spec.ts`) in Chromium,
   Firefox and WebKit on every pull request. The reviewed
@@ -64,8 +74,8 @@ its durable formats and Wasm transport.
   frame overhead each (a message's charge is capped at the bucket, so a full
   bucket still admits any single 6 MiB message). Pings also take a token of
   a new per-socket ping bucket, `socketPingsPerMinute` (default 60, range
-  1–60000) and `socketPingBurst` (default 16, range 1–10000; owner approval
-  pending for these defaults). A ping or pong past either bucket gets no
+  1–60000) and `socketPingBurst` (default 16, range 1–10000; defaults
+  owner-approved 2026-12-22). A ping or pong past either bucket gets no
   relay pong and counts toward the existing close after 16 refusals in a row
   (the WebSocket library still keeps at most one automatic pong queued).
   Behind the guarded listeners every inbound WebSocket byte, fragments of
@@ -96,6 +106,29 @@ its durable formats and Wasm transport.
   such clients. Also adds the missing native test that a `reviewSubmit` whose
   room mirror crashes or misses the deadline is charged to the tenant's
   `workerFailures` bucket.
+- Reference relay edit isolation now covers recovered segment rooms and a
+  recovered discussion's comparison with its retained original archive.
+  `RecoveredRelaySegmentRoom::with_isolated_edits(executable, deadline)` gives
+  the served room the same persistent confined `room-mirror-v1` worker as
+  `serve --isolated-edits`, for every router it is later served through
+  (`into_serving_router*`, handover commit and resume, portable activation).
+  The mirror starts from the restored room's replica at its first rehearsal.
+  For `POST /recovered-discussions/v1/threads/…` the relay reads the retained
+  original (selected by `X-Breditor-Archive`) outside the room lock and sends
+  its exact bytes to the mirror as a second frame after the request. The mirror
+  checks them against the pinned size and SHA-256, restores the original,
+  checks the packet's transcript and compares it with the room's accepted
+  replica and review session, all before the relay runs the same code. It opens
+  no file. A crashing, hanging or heap-exhausted mirror refuses the publication
+  with `400 invalid_request` and leaves the room and its log untouched. An
+  original over 128 MiB (`server::MAX_MIRRORED_ARCHIVE_BYTES`) is refused with
+  `400 invalid_request` before any mirror work; this is a behaviour change for
+  opted-in hosts, because without isolation the relay compares any retained
+  original. Answers and durable records are otherwise unchanged. `ServerBackupHandle::edit_worker_stats` reports the
+  mirror's counters. These single-room routers have no tenants, so failures
+  are counted, not charged. A successful publication through the mirror has
+  no native test, because its participant archive comes from the TypeScript
+  SDK; the qualification script covers it. Defaults are unchanged.
 
 - `@breditor/browser` now repairs a rejected toolbar action-state read caused
   by the same WebKit (JavaScriptCore) misread. When a boundary validator

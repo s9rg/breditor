@@ -39,7 +39,8 @@ mod materialized_checkpoint;
 mod mirror;
 #[cfg(feature = "server")]
 pub(crate) use log_generations::{
-    ContinuedServingCustody, GenerationOperationCustody, HostOrigin, RelaySegmentServingCustody,
+    ContinuedServingCustody, GenerationOperationCustody, HostOrigin, RecoveredDiscussionSource,
+    RelaySegmentServingCustody,
 };
 pub use log_generations::{
     GenerationRecoveryRegistrationCoverage, MAX_GENERATION_PARTICIPANT_INVENTORY_BYTES,

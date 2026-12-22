@@ -29,7 +29,9 @@ mod connection;
 mod deployment_fence;
 mod documents;
 mod edit_isolation;
-pub use edit_isolation::{EditWorkerStats, IsolatedEdits, run_room_mirror_worker};
+pub use edit_isolation::{
+    EditWorkerStats, IsolatedEdits, MAX_MIRRORED_ARCHIVE_BYTES, run_room_mirror_worker,
+};
 mod generation_backup;
 mod generation_recovery;
 mod http;
