@@ -1,6 +1,6 @@
 /** Hosted qualification tiers: which full-plan shards and focused profiles one dispatch runs.
  * The candidate workflow reads these sets through candidateDispatchMatrix; it never lists them itself. */
-import {candidateCheckProfiles,candidateReleasePlan} from "./plan.mjs";
+import {candidateCheckProfiles,candidateReleasePlan,pinnedHistoricalReadersStage} from "./plan.mjs";
 import {candidateShardIds,candidateShardPlan,candidateShardSelectionIds} from "./shards.mjs";
 import {supportsHostedArm64} from "./hosted-context.mjs";
 
@@ -9,7 +9,7 @@ const browserMatrices = ["default-matrix","editor-browser-matrix","rich-browser-
 const releaseProfiles = [
  ...browserMatrices,
  "installed-application-network","installed-feature-browser","installed-generation-performance","installed-input-performance",
- "portable-relay-recovery",
+ "portable-relay-recovery",pinnedHistoricalReadersStage,
 ];
 const numberedScriptContracts = candidateShardIds.filter(id=>/^script-contracts-[0-9]+$/u.test(id));
 /** Native-held suggestion and revision delivery (docs/NATIVE_SUGGESTION_DELIVERY.md): run nightly as well. */
@@ -19,7 +19,8 @@ export const candidateTiers = Object.freeze({
  // Daily on main: Rust format/lint/tests with the relay suite, the packed workspace script tests, the browser
  // matrices and the native-held suggestion and revision delivery qualifications (tracked-changes evidence on
  // every main commit, not only a manual release candidate; the delivery path itself stays private).
- nightly:Object.freeze({shards:Object.freeze(["native",...numberedScriptContracts,...nativeDelivery]),profiles:Object.freeze(browserMatrices)}),
+ // The pinned hosted SDK upgrade and rollback probe also runs nightly.
+ nightly:Object.freeze({shards:Object.freeze(["native",...numberedScriptContracts,...nativeDelivery]),profiles:Object.freeze([...browserMatrices,pinnedHistoricalReadersStage])}),
  // Manual before a release candidate: the whole sharded full plan and every browser/performance profile.
  "release-candidate":Object.freeze({shards:candidateShardIds,profiles:Object.freeze(releaseProfiles)}),
 });

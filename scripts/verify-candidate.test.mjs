@@ -552,7 +552,12 @@ test("both candidate profiles require portable input rules without reusing or in
   assert.deepEqual(find("input-rules-borrowed-controls").args,["scripts/probe-input-rules-ui.mjs","--current-runtime-only","target/rich-browser-web","target/promoted-shared-web"]);
   assert.deepEqual(find("input-rules-managed-startup").args,["scripts/probe-input-rules-root-sdk.mjs","target/rich-browser-web","target/promoted-shared-web"]);
   const installed=find("installed-input-rule-workflows");assert.deepEqual(installed.args,["scripts/check-input-rules-installed.mjs","--current-runtime-only"]);assert.deepEqual(installed.artifacts,[{path:"target/input-rules-current-installed-consumer.json",fresh:true,retain:true}]);
-  assert.ok(!installed.args.includes("--reuse-runtimes"));assert.ok(plan.deferred.includes("pinned-input-rule-historical-readers"));
+  assert.ok(!installed.args.includes("--reuse-runtimes"));
+  // Functional defers the pinned original hosted readers; full runs them from SHA-pinned archives only.
+  const historical=plan.checks.find(c=>c.id==="pinned-input-rule-historical-readers");
+  if(profile==="functional"){assert.ok(plan.deferred.includes("pinned-input-rule-historical-readers"));assert.equal(historical,undefined);}
+  else{assert.ok(!plan.deferred.includes("pinned-input-rule-historical-readers"));assert.deepEqual(historical.args,["scripts/check-pinned-historical-readers.mjs"]);
+   assert.deepEqual(historical.artifacts,[{path:"target/pinned-input-rule-historical-readers.json",fresh:true,retain:true}]);}
   const index=id=>plan.checks.findIndex(c=>c.id===id);assert.ok(index("paired-local-runtime")<index("input-rules-borrowed-controls"));assert.ok(index("paired-shared-runtime")<index("input-rules-managed-startup"));assert.ok(index("installed-input-rule-workflows")<index("readiness-inventory"));
   assert.ok(plan.checks.every(c=>c.args.every(arg=>!arg.includes("input-rule-old-readers-")&&!arg.includes("input-rules-runtime-"))),"CI has no dependency on untracked historical caches");
  }

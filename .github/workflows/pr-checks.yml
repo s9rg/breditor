@@ -316,6 +316,52 @@
         }
       ]
     },
+    "pinned-historical-readers": {
+      "name": "Pinned hosted SDK readers",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 15,
+      "steps": [
+        {
+          "name": "Check out the proposed merge",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 1
+          }
+        },
+        {
+          "name": "Install the baseline Node toolchain",
+          "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+          "with": {
+            "node-version": "22.14.0",
+            "package-manager-cache": false
+          }
+        },
+        {
+          "name": "Restore the SHA-keyed pinned hosted SDK archives",
+          "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "target/pinned-hosted-archives",
+            "key": "pinned-hosted-archives-${{ hashFiles('scripts/pinned-hosted-sdk.mjs') }}"
+          }
+        },
+        {
+          "name": "Fetch and verify the pinned hosted SDK archives",
+          "env": {
+            "GH_TOKEN": "${{ github.token }}"
+          },
+          "run": "node scripts/pinned-hosted-archives.mjs"
+        },
+        {
+          "name": "Pinned archive resolution contracts",
+          "run": "node --test scripts/pinned-hosted-archives.test.mjs"
+        },
+        {
+          "name": "Shared input-rule upgrade and rollback between the pinned f715175 reader and the d7349e41 writer",
+          "run": "node scripts/check-pinned-historical-readers.mjs"
+        }
+      ]
+    },
     "rust-checks": {
       "name": "Rust fmt, clippy and tests (${{ matrix.workspace }})",
       "runs-on": "ubuntu-24.04",

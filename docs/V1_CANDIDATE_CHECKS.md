@@ -30,8 +30,9 @@ the workflow file lists no shard or profile names.
   `-f tier=nightly`. It runs the `native` shard (Rust format, lint, tests and
   docs for every workspace, including the relay suite), the numbered
   `script-contracts-NN` groups, and the `default-matrix` (which contains the
-  strict CSP checks), `editor-browser-matrix`, `rich-browser-matrix` and
-  `shared-browser-matrix` profiles.
+  strict CSP checks), `editor-browser-matrix`, `rich-browser-matrix`,
+  `shared-browser-matrix` and `pinned-input-rule-historical-readers`
+  profiles.
 - **release-candidate** is manual only. The `plan` job runs
   `check-v1-readiness.mjs --require-pre-rc` before any build or qualification
   job starts. This tier runs all 144 shards of the full
@@ -40,8 +41,9 @@ the workflow file lists no shard or profile names.
   cases. It also
   runs the four browser matrices and the `installed-application-network`,
   `installed-feature-browser`, `installed-generation-performance` and
-  `installed-input-performance` profiles. The `portable-relay-recovery`
-  profile adds the Linux cold-start budget check. Together these cover the
+  `installed-input-performance` profiles and the pinned historical readers.
+  The `portable-relay-recovery` profile adds the Linux cold-start budget
+  check. Together these cover the
   full engineering plan and the focused cold-start stage. The reviewed
   readiness ledger is a separate approval step.
 
@@ -368,6 +370,31 @@ default packages and the promoted dependencies first, including the local and
 shared Wasm declarations the editor imports. Use
 `node scripts/verify-candidate.mjs --sdk-types` to run the same stages locally.
 Installed workflows and browser behavior have their own qualification profiles.
+
+## Pinned hosted SDK readers
+
+The original hosted editor matrix SDK archives that historical-reader checks
+use are kept as test fixtures on the `pinned-sdk-archives` prerelease, because
+their Actions artifacts expired. `scripts/pinned-hosted-sdk.mjs` pins each
+file's SHA-256. `node scripts/pinned-hosted-archives.mjs` resolves each one
+from the SHA-keyed cache `target/pinned-hosted-archives/<sha256>/`, then from
+a copy in `$BREDITOR_PINNED_ARCHIVES`, `~/breditor-pinned-archives` or
+`target/pinned-hosted-archives`, and only then downloads it from the release
+with `GH_TOKEN` or `GITHUB_TOKEN`. It refuses any copy whose SHA-256 differs
+from the pin. `--offline` never downloads.
+
+The `pinned-input-rule-historical-readers` stage runs the shared input-rule
+upgrade and rollback probe between the original f715175 reader and the hosted
+d7349e41 writer, offline, and writes
+`target/pinned-input-rule-historical-readers.json`. The full profile and the
+focused profile of the same name include it, and the nightly tier runs it.
+Before qualification, hosted jobs whose selection includes it restore the
+archive cache and fetch any missing archive with the read-only job token.
+Run it locally with
+`node scripts/verify-candidate.mjs --pinned-input-rule-historical-readers`.
+The ordinary shared journal probe
+(`probe-pinned-shared-sdk-compatibility.mjs`) is not wired: its older e7957392
+archive is not among the retained files.
 
 ## Candidate shards
 

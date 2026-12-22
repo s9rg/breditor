@@ -37,6 +37,8 @@ export const deferredFunctionalGates=Object.freeze([
  "dependency-license-review","catalog-parity-and-final-rc-approval",
  "pinned-input-rule-historical-readers",
 ]);
+/** Stage and focused profile of the pinned original hosted SDK upgrade and rollback probe. */
+export const pinnedHistoricalReadersStage="pinned-input-rule-historical-readers";
 const focusedStageIds = {
  "default-matrix": ["default-package-release-matrix"],
  "editor-browser-matrix": ["relay-native-dependency-notices","default-typescript-build","installed-editor-browser-matrix"],
@@ -78,6 +80,7 @@ const focusedStageIds = {
   "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build","editor-build",
   "workspace-types","rich-browser-types","collaboration-types","editor-types","v1-api-snapshot",
  ],
+ [pinnedHistoricalReadersStage]: [pinnedHistoricalReadersStage],
  "typescript-workspace": [
   "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build","editor-build",
   "typescript-workspace-tests",
@@ -916,6 +919,10 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   script(installedGenerationStage,"record-installed-generation-memory.mjs",[],
    [installedGenerationMemoryReport,installedEditorReceiptPath,installedGenerationPlaywrightReport]
     .map(path=>({path,fresh:true,retain:true})),3600000),
+  // Original hosted f715175 reader against the hosted d7349e41 writer; the workflow fetches both
+  // SHA-pinned archives first (scripts/pinned-hosted-archives.mjs), and the stage itself stays offline.
+  script(pinnedHistoricalReadersStage,"check-pinned-historical-readers.mjs",[],
+   [{path:"target/pinned-input-rule-historical-readers.json",fresh:true,retain:true}],900000),
   script("reviewed-v1-readiness","check-v1-readiness.mjs",["--require-ready"]),
  );
  const selectedIds=focusedStageIds[profile];
@@ -927,7 +934,7 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   return Object.freeze({profile,qualification:"candidate-checks-not-release-approval",v1Ready:false,
    deferred:Object.freeze(["full-candidate-qualification"]),checks:Object.freeze(selected)});
  }
- return Object.freeze({profile,qualification:"candidate-checks-not-release-approval",v1Ready:false,deferred:profile==="functional"?deferredFunctionalGates:Object.freeze(deferredFunctionalGates.filter(id=>!["default-package-release-matrix","installed-editor-browser-matrix","shared-browser-matrix"].includes(id))),checks:Object.freeze(checks)});
+ return Object.freeze({profile,qualification:"candidate-checks-not-release-approval",v1Ready:false,deferred:profile==="functional"?deferredFunctionalGates:Object.freeze(deferredFunctionalGates.filter(id=>!["default-package-release-matrix","installed-editor-browser-matrix","shared-browser-matrix",pinnedHistoricalReadersStage].includes(id))),checks:Object.freeze(checks)});
 }
 
 /** Workspace test files that a dedicated (non-group) node --test stage runs. */

@@ -14,14 +14,14 @@ import {runCandidateChecks} from "./verify-candidate.mjs";
 const full=candidateReleasePlan({profile:"full",environment:{}});
 const workflow=JSON.parse(readFileSync(new URL("../.github/workflows/candidate-qualification.yml",import.meta.url),"utf8"));
 
-test("nightly runs native, the numbered script contracts, native suggestion/revision delivery and the browser matrices",()=>{
+test("nightly runs native, the numbered script contracts, native suggestion/revision delivery, the browser matrices and the pinned historical readers",()=>{
  const numbered=candidateShardIds.filter(id=>/^script-contracts-[0-9]+$/u.test(id));
  assert.ok(numbered.length>=1);
  const delivery=["native-suggestion-delivery","native-revision-delivery"];
  assert.deepEqual(candidateTiers.nightly.shards,["native",...numbered,...delivery]);
  // Both delivery shards stay in the release candidate too.
  assert.ok(delivery.every(id=>candidateTiers["release-candidate"].shards.includes(id)));
- assert.deepEqual(candidateTiers.nightly.profiles,["default-matrix","editor-browser-matrix","rich-browser-matrix","shared-browser-matrix"]);
+ assert.deepEqual(candidateTiers.nightly.profiles,["default-matrix","editor-browser-matrix","rich-browser-matrix","shared-browser-matrix","pinned-input-rule-historical-readers"]);
  const nightly=candidateDispatchMatrix({event:"schedule"});
  assert.equal(nightly.tier,"nightly");
  assert.deepEqual(nightly.direct.map(row=>[row.profile,row.shard]),[["full","native"],...candidateTiers.nightly.profiles.map(profile=>[profile,"none"])]);

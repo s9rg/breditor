@@ -38,6 +38,7 @@
             "installed-generation-performance",
             "installed-input-performance",
             "sdk-types",
+            "pinned-input-rule-historical-readers",
             "typescript-workspace",
             "strict-csp",
             "default-editor-smoke"
@@ -297,7 +298,7 @@
             "CANDIDATE_SHARD": "${{ matrix.shard }}",
             "CANDIDATE_ARCHITECTURE": "${{ matrix.architecture }}"
           },
-          "run": "node --input-type=module -e '\n  import {candidateCheckProfiles,candidateReleasePlan} from \"./scripts/candidate-release/plan.mjs\";\n  import {candidateShardPlan,candidateShardSelectionIds} from \"./scripts/candidate-release/shards.mjs\";\n  import {supportsHostedArm64} from \"./scripts/candidate-release/hosted-context.mjs\";\n  const profile = process.env.CANDIDATE_PROFILE;\n  const shard = process.env.CANDIDATE_SHARD || \"none\";\n  if (!candidateCheckProfiles.includes(profile)) {\n    console.error(\"Choose a known candidate profile\");\n    process.exit(2);\n  }\n  if (shard !== \"none\" && (profile !== \"full\" || !candidateShardSelectionIds(shard).length)) {\n    console.error(\"Choose a known shard or forward shard range of the full candidate profile\");\n    process.exit(2);\n  }\n  const base = candidateReleasePlan({profile,environment:{}});\n  const plan = shard === \"none\" ? base : candidateShardPlan(base,shard);\n  const architecture = process.env.CANDIDATE_ARCHITECTURE || \"x64\";\n  if (![\"x64\",\"arm64\"].includes(architecture)) {\n    console.error(\"Choose a known candidate runner architecture\");\n    process.exit(2);\n  }\n  if (architecture === \"arm64\" && !supportsHostedArm64({profile,shard,event:process.env.GITHUB_EVENT_NAME},plan)) {\n    console.error(\"ARM64 is available only for the unsharded relay-tenant-staging dispatch\");\n    process.exit(2);\n  }\n  if (process.env.RUNNER_OS !== \"Linux\" || process.env.RUNNER_ARCH !== architecture.toUpperCase()) {\n    console.error(\"Candidate runner does not match the selected Linux architecture\");\n    process.exit(2);\n  }\n  const xml = plan.checks.some(({id})=>id===\"typescript-workspace-tests\"||id===\"default-package-release-matrix\");\n  console.log(\"shard=\"+shard);\n  console.log(\"xmllint=\"+xml);\n' >> \"$GITHUB_OUTPUT\"",
+          "run": "node --input-type=module -e '\n  import {candidateCheckProfiles,candidateReleasePlan} from \"./scripts/candidate-release/plan.mjs\";\n  import {candidateShardPlan,candidateShardSelectionIds} from \"./scripts/candidate-release/shards.mjs\";\n  import {supportsHostedArm64} from \"./scripts/candidate-release/hosted-context.mjs\";\n  const profile = process.env.CANDIDATE_PROFILE;\n  const shard = process.env.CANDIDATE_SHARD || \"none\";\n  if (!candidateCheckProfiles.includes(profile)) {\n    console.error(\"Choose a known candidate profile\");\n    process.exit(2);\n  }\n  if (shard !== \"none\" && (profile !== \"full\" || !candidateShardSelectionIds(shard).length)) {\n    console.error(\"Choose a known shard or forward shard range of the full candidate profile\");\n    process.exit(2);\n  }\n  const base = candidateReleasePlan({profile,environment:{}});\n  const plan = shard === \"none\" ? base : candidateShardPlan(base,shard);\n  const architecture = process.env.CANDIDATE_ARCHITECTURE || \"x64\";\n  if (![\"x64\",\"arm64\"].includes(architecture)) {\n    console.error(\"Choose a known candidate runner architecture\");\n    process.exit(2);\n  }\n  if (architecture === \"arm64\" && !supportsHostedArm64({profile,shard,event:process.env.GITHUB_EVENT_NAME},plan)) {\n    console.error(\"ARM64 is available only for the unsharded relay-tenant-staging dispatch\");\n    process.exit(2);\n  }\n  if (process.env.RUNNER_OS !== \"Linux\" || process.env.RUNNER_ARCH !== architecture.toUpperCase()) {\n    console.error(\"Candidate runner does not match the selected Linux architecture\");\n    process.exit(2);\n  }\n  const xml = plan.checks.some(({id})=>id===\"typescript-workspace-tests\"||id===\"default-package-release-matrix\");\n  console.log(\"shard=\"+shard);\n  console.log(\"xmllint=\"+xml);\n  console.log(\"pinned=\"+plan.checks.some(({id})=>id===\"pinned-input-rule-historical-readers\"));\n' >> \"$GITHUB_OUTPUT\"",
           "id": "selection"
         },
         {
@@ -365,13 +366,30 @@
           }
         },
         {
+          "name": "Restore the SHA-keyed pinned hosted SDK archives",
+          "if": "${{ steps.selection.outputs.pinned == 'true' }}",
+          "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "target/pinned-hosted-archives",
+            "key": "pinned-hosted-archives-${{ hashFiles('scripts/pinned-hosted-sdk.mjs') }}"
+          }
+        },
+        {
+          "name": "Fetch and verify the pinned hosted SDK archives",
+          "if": "${{ steps.selection.outputs.pinned == 'true' }}",
+          "env": {
+            "GH_TOKEN": "${{ github.token }}"
+          },
+          "run": "node scripts/pinned-hosted-archives.mjs"
+        },
+        {
           "name": "Qualify the selected candidate profile",
           "env": {
             "CANDIDATE_PROFILE": "${{ matrix.profile }}",
             "CARGO_NET_OFFLINE": "true",
             "CANDIDATE_SHARD": "${{ steps.selection.outputs.shard }}"
           },
-          "run": "case \"$CANDIDATE_PROFILE\" in\n  full) args=() ;;\n  functional|default-matrix|editor-browser-matrix|editor-four-peer-performance|rich-browser-matrix|shared-browser-matrix|installed-application-network|portable-relay-recovery|relay-tenant-staging|dependency-inventories|installed-distribution-workflows|input-writing-workflows|installed-feature-browser|installed-generation-performance|installed-input-performance|sdk-types|typescript-workspace|strict-csp|default-editor-smoke) args=(\"--$CANDIDATE_PROFILE\") ;;\n  *) echo \"Unsupported candidate qualification profile\" >&2; exit 2 ;;\nesac\nif [[ -n ${CANDIDATE_SHARD:-} && $CANDIDATE_SHARD != none ]]; then\n  args+=(--shard \"$CANDIDATE_SHARD\")\nfi\nif [[ -n ${BREDITOR_PREBUILT_SHA256:-} ]]; then\n  args+=(--prebuilt target/candidate-prebuilt)\nfi\nif [[ ! ${CANDIDATE_EVIDENCE_DEADLINE:-} =~ ^[1-9][0-9]{0,11}$ ]]; then\n  echo \"Missing or invalid candidate evidence deadline\" >&2\n  exit 2\nfi\nremaining=$(( CANDIDATE_EVIDENCE_DEADLINE - $(date +%s) ))\nif (( remaining <= 0 )); then\n  echo \"Candidate deadline elapsed during setup\" >&2\n  exit 124\nfi\ntimeout --signal=TERM --kill-after=2m \"${remaining}s\" node scripts/verify-candidate.mjs \"${args[@]}\"",
+          "run": "case \"$CANDIDATE_PROFILE\" in\n  full) args=() ;;\n  functional|default-matrix|editor-browser-matrix|editor-four-peer-performance|rich-browser-matrix|shared-browser-matrix|installed-application-network|portable-relay-recovery|relay-tenant-staging|dependency-inventories|installed-distribution-workflows|input-writing-workflows|installed-feature-browser|installed-generation-performance|installed-input-performance|sdk-types|pinned-input-rule-historical-readers|typescript-workspace|strict-csp|default-editor-smoke) args=(\"--$CANDIDATE_PROFILE\") ;;\n  *) echo \"Unsupported candidate qualification profile\" >&2; exit 2 ;;\nesac\nif [[ -n ${CANDIDATE_SHARD:-} && $CANDIDATE_SHARD != none ]]; then\n  args+=(--shard \"$CANDIDATE_SHARD\")\nfi\nif [[ -n ${BREDITOR_PREBUILT_SHA256:-} ]]; then\n  args+=(--prebuilt target/candidate-prebuilt)\nfi\nif [[ ! ${CANDIDATE_EVIDENCE_DEADLINE:-} =~ ^[1-9][0-9]{0,11}$ ]]; then\n  echo \"Missing or invalid candidate evidence deadline\" >&2\n  exit 2\nfi\nremaining=$(( CANDIDATE_EVIDENCE_DEADLINE - $(date +%s) ))\nif (( remaining <= 0 )); then\n  echo \"Candidate deadline elapsed during setup\" >&2\n  exit 124\nfi\ntimeout --signal=TERM --kill-after=2m \"${remaining}s\" node scripts/verify-candidate.mjs \"${args[@]}\"",
           "id": "candidate"
         },
         {
@@ -485,7 +503,7 @@
             "CANDIDATE_SHARD": "${{ matrix.shard }}",
             "CANDIDATE_ARCHITECTURE": "${{ matrix.architecture }}"
           },
-          "run": "node --input-type=module -e '\n  import {candidateCheckProfiles,candidateReleasePlan} from \"./scripts/candidate-release/plan.mjs\";\n  import {candidateShardPlan,candidateShardSelectionIds} from \"./scripts/candidate-release/shards.mjs\";\n  import {supportsHostedArm64} from \"./scripts/candidate-release/hosted-context.mjs\";\n  const profile = process.env.CANDIDATE_PROFILE;\n  const shard = process.env.CANDIDATE_SHARD || \"none\";\n  if (!candidateCheckProfiles.includes(profile)) {\n    console.error(\"Choose a known candidate profile\");\n    process.exit(2);\n  }\n  if (shard !== \"none\" && (profile !== \"full\" || !candidateShardSelectionIds(shard).length)) {\n    console.error(\"Choose a known shard or forward shard range of the full candidate profile\");\n    process.exit(2);\n  }\n  const base = candidateReleasePlan({profile,environment:{}});\n  const plan = shard === \"none\" ? base : candidateShardPlan(base,shard);\n  const architecture = process.env.CANDIDATE_ARCHITECTURE || \"x64\";\n  if (![\"x64\",\"arm64\"].includes(architecture)) {\n    console.error(\"Choose a known candidate runner architecture\");\n    process.exit(2);\n  }\n  if (architecture === \"arm64\" && !supportsHostedArm64({profile,shard,event:process.env.GITHUB_EVENT_NAME},plan)) {\n    console.error(\"ARM64 is available only for the unsharded relay-tenant-staging dispatch\");\n    process.exit(2);\n  }\n  if (process.env.RUNNER_OS !== \"Linux\" || process.env.RUNNER_ARCH !== architecture.toUpperCase()) {\n    console.error(\"Candidate runner does not match the selected Linux architecture\");\n    process.exit(2);\n  }\n  const xml = plan.checks.some(({id})=>id===\"typescript-workspace-tests\"||id===\"default-package-release-matrix\");\n  console.log(\"shard=\"+shard);\n  console.log(\"xmllint=\"+xml);\n' >> \"$GITHUB_OUTPUT\"",
+          "run": "node --input-type=module -e '\n  import {candidateCheckProfiles,candidateReleasePlan} from \"./scripts/candidate-release/plan.mjs\";\n  import {candidateShardPlan,candidateShardSelectionIds} from \"./scripts/candidate-release/shards.mjs\";\n  import {supportsHostedArm64} from \"./scripts/candidate-release/hosted-context.mjs\";\n  const profile = process.env.CANDIDATE_PROFILE;\n  const shard = process.env.CANDIDATE_SHARD || \"none\";\n  if (!candidateCheckProfiles.includes(profile)) {\n    console.error(\"Choose a known candidate profile\");\n    process.exit(2);\n  }\n  if (shard !== \"none\" && (profile !== \"full\" || !candidateShardSelectionIds(shard).length)) {\n    console.error(\"Choose a known shard or forward shard range of the full candidate profile\");\n    process.exit(2);\n  }\n  const base = candidateReleasePlan({profile,environment:{}});\n  const plan = shard === \"none\" ? base : candidateShardPlan(base,shard);\n  const architecture = process.env.CANDIDATE_ARCHITECTURE || \"x64\";\n  if (![\"x64\",\"arm64\"].includes(architecture)) {\n    console.error(\"Choose a known candidate runner architecture\");\n    process.exit(2);\n  }\n  if (architecture === \"arm64\" && !supportsHostedArm64({profile,shard,event:process.env.GITHUB_EVENT_NAME},plan)) {\n    console.error(\"ARM64 is available only for the unsharded relay-tenant-staging dispatch\");\n    process.exit(2);\n  }\n  if (process.env.RUNNER_OS !== \"Linux\" || process.env.RUNNER_ARCH !== architecture.toUpperCase()) {\n    console.error(\"Candidate runner does not match the selected Linux architecture\");\n    process.exit(2);\n  }\n  const xml = plan.checks.some(({id})=>id===\"typescript-workspace-tests\"||id===\"default-package-release-matrix\");\n  console.log(\"shard=\"+shard);\n  console.log(\"xmllint=\"+xml);\n  console.log(\"pinned=\"+plan.checks.some(({id})=>id===\"pinned-input-rule-historical-readers\"));\n' >> \"$GITHUB_OUTPUT\"",
           "id": "selection"
         },
         {
@@ -553,13 +571,30 @@
           }
         },
         {
+          "name": "Restore the SHA-keyed pinned hosted SDK archives",
+          "if": "${{ steps.selection.outputs.pinned == 'true' }}",
+          "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "target/pinned-hosted-archives",
+            "key": "pinned-hosted-archives-${{ hashFiles('scripts/pinned-hosted-sdk.mjs') }}"
+          }
+        },
+        {
+          "name": "Fetch and verify the pinned hosted SDK archives",
+          "if": "${{ steps.selection.outputs.pinned == 'true' }}",
+          "env": {
+            "GH_TOKEN": "${{ github.token }}"
+          },
+          "run": "node scripts/pinned-hosted-archives.mjs"
+        },
+        {
           "name": "Qualify the selected candidate profile",
           "env": {
             "CANDIDATE_PROFILE": "${{ matrix.profile }}",
             "CARGO_NET_OFFLINE": "true",
             "CANDIDATE_SHARD": "${{ steps.selection.outputs.shard }}"
           },
-          "run": "case \"$CANDIDATE_PROFILE\" in\n  full) args=() ;;\n  functional|default-matrix|editor-browser-matrix|editor-four-peer-performance|rich-browser-matrix|shared-browser-matrix|installed-application-network|portable-relay-recovery|relay-tenant-staging|dependency-inventories|installed-distribution-workflows|input-writing-workflows|installed-feature-browser|installed-generation-performance|installed-input-performance|sdk-types|typescript-workspace|strict-csp|default-editor-smoke) args=(\"--$CANDIDATE_PROFILE\") ;;\n  *) echo \"Unsupported candidate qualification profile\" >&2; exit 2 ;;\nesac\nif [[ -n ${CANDIDATE_SHARD:-} && $CANDIDATE_SHARD != none ]]; then\n  args+=(--shard \"$CANDIDATE_SHARD\")\nfi\nif [[ -n ${BREDITOR_PREBUILT_SHA256:-} ]]; then\n  args+=(--prebuilt target/candidate-prebuilt)\nfi\nif [[ ! ${CANDIDATE_EVIDENCE_DEADLINE:-} =~ ^[1-9][0-9]{0,11}$ ]]; then\n  echo \"Missing or invalid candidate evidence deadline\" >&2\n  exit 2\nfi\nremaining=$(( CANDIDATE_EVIDENCE_DEADLINE - $(date +%s) ))\nif (( remaining <= 0 )); then\n  echo \"Candidate deadline elapsed during setup\" >&2\n  exit 124\nfi\ntimeout --signal=TERM --kill-after=2m \"${remaining}s\" node scripts/verify-candidate.mjs \"${args[@]}\"",
+          "run": "case \"$CANDIDATE_PROFILE\" in\n  full) args=() ;;\n  functional|default-matrix|editor-browser-matrix|editor-four-peer-performance|rich-browser-matrix|shared-browser-matrix|installed-application-network|portable-relay-recovery|relay-tenant-staging|dependency-inventories|installed-distribution-workflows|input-writing-workflows|installed-feature-browser|installed-generation-performance|installed-input-performance|sdk-types|pinned-input-rule-historical-readers|typescript-workspace|strict-csp|default-editor-smoke) args=(\"--$CANDIDATE_PROFILE\") ;;\n  *) echo \"Unsupported candidate qualification profile\" >&2; exit 2 ;;\nesac\nif [[ -n ${CANDIDATE_SHARD:-} && $CANDIDATE_SHARD != none ]]; then\n  args+=(--shard \"$CANDIDATE_SHARD\")\nfi\nif [[ -n ${BREDITOR_PREBUILT_SHA256:-} ]]; then\n  args+=(--prebuilt target/candidate-prebuilt)\nfi\nif [[ ! ${CANDIDATE_EVIDENCE_DEADLINE:-} =~ ^[1-9][0-9]{0,11}$ ]]; then\n  echo \"Missing or invalid candidate evidence deadline\" >&2\n  exit 2\nfi\nremaining=$(( CANDIDATE_EVIDENCE_DEADLINE - $(date +%s) ))\nif (( remaining <= 0 )); then\n  echo \"Candidate deadline elapsed during setup\" >&2\n  exit 124\nfi\ntimeout --signal=TERM --kill-after=2m \"${remaining}s\" node scripts/verify-candidate.mjs \"${args[@]}\"",
           "id": "candidate"
         },
         {

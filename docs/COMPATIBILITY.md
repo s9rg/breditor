@@ -163,6 +163,11 @@ archive. It first reproduces the fixture byte-for-byte from the pinned bytes:
 node scripts/probe-pinned-shared-input-rules.mjs /path/to/f715175-artifact.zip /path/to/current-artifact.zip
 ```
 
+The candidate stage `pinned-input-rule-historical-readers` runs this probe
+with the SHA-pinned f715175 and d7349e41 archives from the `pinned-sdk-archives`
+prerelease, in the full profile and nightly
+(see [Pinned hosted SDK readers](V1_CANDIDATE_CHECKS.md#pinned-hosted-sdk-readers)).
+
 [Pinned input-rule reader evidence](archive/qualification/2026-12-18-pinned-shared-input-rule-reader.json)
 
 ### Default distributed profile

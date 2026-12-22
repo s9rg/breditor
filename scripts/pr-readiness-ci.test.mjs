@@ -32,7 +32,7 @@ test("PR checks run the unit suites, size gate and lockfile checks without escap
  const workflow = load("pr-checks.yml");
  assert.deepEqual(workflow.on, {pull_request: {branches: ["main"]}, push: {branches: ["main"]}});
  assert.deepEqual(workflow.permissions, {contents: "read"});
- assert.deepEqual(Object.keys(workflow.jobs), ["typescript-units", "editor-units", "size-budgets", "browser-action-state", "cargo-lockfiles", "rust-checks"]);
+ assert.deepEqual(Object.keys(workflow.jobs), ["typescript-units", "editor-units", "size-budgets", "browser-action-state", "cargo-lockfiles", "pinned-historical-readers", "rust-checks"]);
  const candidateSteps = load("candidate-qualification.yml").jobs.qualify.steps;
  const candidateCheckout = candidateSteps.find(step => step.id === "checkout");
  const candidateNode = candidateSteps.find(step => step.id === "node");
@@ -79,6 +79,14 @@ test("PR checks run the unit suites, size gate and lockfile checks without escap
  }
  assert.match(runs("cargo-lockfiles"), /cargo metadata --locked/u);
  assert.match(runs("cargo-lockfiles"), /cargo tree --locked/u);
+ // The pinned original hosted SDKs come from the SHA-pinned release fixtures; only the fetch step sees the token.
+ const pinned = workflow.jobs["pinned-historical-readers"];
+ assert.equal(pinned.if, undefined, "the pinned historical readers run on every PR");
+ assert.deepEqual(pinned.steps.filter(step => step.env).map(step => [step.run, step.env]),
+  [["node scripts/pinned-hosted-archives.mjs", {GH_TOKEN: "${{ github.token }}"}]]);
+ assert.match(runs("pinned-historical-readers"), /^node --test scripts\/pinned-hosted-archives\.test\.mjs$/mu);
+ assert.match(runs("pinned-historical-readers"), /^node scripts\/check-pinned-historical-readers\.mjs$/mu);
+ assert.ok(runs("pinned-historical-readers").indexOf("pinned-hosted-archives.mjs")<runs("pinned-historical-readers").indexOf("check-pinned-historical-readers"));
  // Rust fmt, clippy and tests run for every Cargo workspace through the same script as the commit hook.
  const rust = workflow.jobs["rust-checks"];
  assert.deepEqual(rust.strategy.matrix.workspace, rustWorkspaces.map(workspace => workspace.id));

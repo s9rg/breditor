@@ -6,18 +6,13 @@ import {mkdirSync,mkdtempSync,readFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
+import {pinnedInputRuleReader,pinnedSharedReader9439d340} from "./pinned-hosted-sdk.mjs";
 
 const olderArchive={runId:"46675965853",artifactId:"15510759870",commit:"e795739211f2f053043b81230e460ec5fe86f8c5",
  zipSha256:"283a58f074ed08c1cc0b2c13f2999f8b08df9203cf84b07a89c6c57a8c62676f",
  wasmSha256:"7b4991a6e0079b47d23ca9097608dddc6277ff36999db70692876b3a627423c3"};
-const currentArchives=[
- {runId:"47455043427",artifactId:"15906807072",commit:"f715175d97f20d5fa1048f8303c7199215038d81",
-  zipSha256:"6302563ff0192e6ff985f68ee86bbe9fd6c34348e335d0e03195904a70ee0f9b",
-  wasmSha256:"aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead"},
- {runId:"47551160828",artifactId:"15948256184",commit:"9439d3400240f4e58af8adcd481a3f0e3d089d9a",
-  zipSha256:"1c50d9feb07549e3600156bca04f8582d25e23b00330d5a283aacd04fdd9a7f5",
-  wasmSha256:"aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead"},
-];
+// The current archives are the shared fixture pins (scripts/pinned-hosted-sdk.mjs).
+const currentArchives=[pinnedInputRuleReader,pinnedSharedReader9439d340];
 const packages=["browser","experimental-rich-content","collaboration","editor"];
 const sha=bytes=>createHash("sha256").update(bytes).digest("hex");
 const tools={timeout:15000,maxBuffer:32*1024*1024};
