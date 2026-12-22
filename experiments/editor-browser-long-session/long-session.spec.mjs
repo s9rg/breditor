@@ -94,7 +94,11 @@ test("measure installed local editor memory during a long scripted session",asyn
    const singlePlainLeaf=leaves.length===1&&leaves[0].formats?.length===0;
    return {paragraphBytes:bytes.byteLength,textLeafBytes:singlePlainLeaf?bytes.byteLength:null,sha256};
   };
-  window.longSession={editor,errors,paragraphText,observeLargeParagraph,hasOriginalStructure:document=>documentStructure(document)===initialStructure,select:(cycle,caret)=>{
+  // Track IME composition on the surface: a paste during an open composition is left to the browser.
+  const composition={open:false,started:0};
+  editor.surface.addEventListener("compositionstart",()=>{composition.open=true;composition.started++;});
+  editor.surface.addEventListener("compositionend",()=>{composition.open=false;});
+  window.longSession={composition,editor,errors,paragraphText,observeLargeParagraph,hasOriginalStructure:document=>documentStructure(document)===initialStructure,select:(cycle,caret)=>{
    const block=`long-session-${cycle%paragraphCount}`;
    editor.focus();editor.execute({kind:"setSelection",selection:caret===undefined?sdk.range(block,0,selectedPrefixBytes):sdk.range(block,caret)});
   }};
@@ -105,7 +109,7 @@ test("measure installed local editor memory during a long scripted session",asyn
  const processTreeRss=process.env.BREDITOR_LONG_SESSION_PROCESS_RSS==="1"?openProcessTreeRss(devtools?"chromium":engine):null;
  const undoKey=process.platform==="darwin"?"Meta+z":"Control+z";
  const counts={typedCharacters:0,pastes:0,undos:0,cycles:0};
- let caretCorrections=0;
+ let caretCorrections=0,compositionWaits=0;
  const samples=[],probedCycles=[];
  const largeProbes=[];
  const timing=largeParagraph?Object.fromEntries(foregroundOperations.map(name=>[name,{count:0,totalMs:0,maxMs:0}])):null;
@@ -239,6 +243,11 @@ test("measure installed local editor memory during a long scripted session",asyn
    window.longSession.select(cycle,width);
    return true;
   },{cycle,width:typed.length}))caretCorrections++;
+  // Firefox can deliver keyboard.insertText as a composition; wait (untimed) until it has ended before pasting.
+  if(!devtools&&await page.evaluate(()=>window.longSession.composition.open)){
+   compositionWaits++;
+   await page.waitForFunction(()=>!window.longSession.composition.open,undefined,{timeout:10_000});
+  }
   await foreground("paste",()=>page.evaluate(text=>{
    const {editor}=window.longSession;
    const event=new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData:new DataTransfer()});
@@ -313,7 +322,8 @@ test("measure installed local editor memory during a long scripted session",asyn
   wasmSha256,served:await Promise.all(observed),counts,samples,afterClose,
   verifiedBehavior:{probedCycles,documentSamples:samples.length,...(largeParagraph?{largeParagraphProbes:largeProbes}:{})},
   ...(rssBinding?{rendererRss:rssBinding}:{}),...(treeBinding?{processTreeRss:treeBinding}:{}),
-  ...(timing?{foregroundOperations:timing}:{}),...(largeParagraph&&!devtools?{caretCorrections}:{})};
+  ...(timing?{foregroundOperations:timing}:{}),...(largeParagraph&&!devtools?{caretCorrections}:{}),
+  ...(!devtools?{compositionWaits,compositionsStarted:await page.evaluate(()=>window.longSession.composition.started)}:{})};
  const body=JSON.stringify(report);
  const measurement=info.outputPath("measurement.json");
  writeFileSync(measurement,body,{flag:"wx",mode:0o600,flush:true});
