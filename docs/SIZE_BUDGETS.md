@@ -1240,7 +1240,11 @@ Two things here are not plain passes:
   Its clipboard JSON would be about 2 MiB, over the 1 MiB clipboard limit,
   so `document_limit` refuses it first. The largest admissible request is
   about 2 MiB. One byte past 4 MiB still gets
-  `document_clipboard_request_budget`.
+  `document_clipboard_request_budget`. *Resolved after these records:* the
+  request limit is now 2 MiB (2,097,152 bytes) for `pasteDocumentClipboard`
+  and `replaceDocumentClipboard`, which the 1 MiB clipboard bounds. The
+  timings above were measured against the earlier 4 MiB limit and are kept
+  as recorded.
 
 [256 merge records](archive/qualification/2026-12-22-installed-table-merge-boundary-input-latency.json)
 [1,024 images](archive/qualification/2026-12-22-installed-image-count-boundary-input-latency.json)

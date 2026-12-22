@@ -3,6 +3,7 @@
 use super::{
     Command, PendingFormatsUpdate, RichReplica, SelectionUpdate, SharedObservation,
     actions::{DeleteBlock, PasteBlocks},
+    paste_document_clipboard::MAX_DOCUMENT_CLIPBOARD_REQUEST_BYTES,
 };
 use crate::{Error, register::Stamp};
 use breditor_core::{
@@ -41,7 +42,7 @@ impl RichReplica {
     ) -> Result<bool, Error> {
         self.check(observation)?;
         self.require_writable()?;
-        if input.len() > 4 * 1024 * 1024 {
+        if input.len() > MAX_DOCUMENT_CLIPBOARD_REQUEST_BYTES {
             return Err(Error::Limit("document clipboard request bytes"));
         }
         let r: Record = serde_json::from_str(input)?;

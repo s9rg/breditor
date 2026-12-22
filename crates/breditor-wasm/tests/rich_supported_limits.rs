@@ -700,3 +700,64 @@ fn node_depth_64_round_trips_through_document_json_and_65_is_a_typed_limit() -> 
     );
     Ok(())
 }
+
+/// The supported 2 MiB `pasteDocumentClipboard`/`replaceDocumentClipboard` request limit.
+const REQUEST: usize = 2 * LEAF;
+
+/// A whole-document request of exactly `target` bytes: a small clipboard and trailing JSON space.
+fn padded_request(clipboard: &str, prefix: &str, target: usize) -> TestResult<String> {
+    let mut request = json!({"clipboardJson":clipboard,"prefix":prefix}).to_string();
+    let padding = target.checked_sub(request.len()).ok_or("request longer than its target")?;
+    request.push_str(&" ".repeat(padding));
+    assert_eq!(request.len(), target);
+    Ok(request)
+}
+
+/// A request of exactly `target` bytes whose clipboard carries escaped backslashes: each one is two
+/// clipboard bytes and four request bytes, so a 2 MiB request carries just over a 1 MiB clipboard.
+fn escaped_request(profile: &BreditorRichProfile, target: usize) -> TestResult<String> {
+    let with = |plain: usize, escaped: usize| -> TestResult<String> {
+        let text = format!("{}{}", "P".repeat(plain), "\\".repeat(escaped));
+        let clip = clipboard(profile, "flow", vec![paragraph("clip", &text)])?;
+        Ok(json!({"clipboardJson":clip,"prefix":"escaped"}).to_string())
+    };
+    // An empty paragraph has no text child, so measure the overhead around one plain byte.
+    let overhead = with(1, 0)?.len() - 1;
+    let escaped = (target - overhead) / 4;
+    let request = with(target - overhead - 4 * escaped, escaped)?;
+    assert_eq!(request.len(), target);
+    Ok(request)
+}
+
+#[test]
+fn document_clipboard_request_limit_is_two_mib_for_paste_and_replace() -> TestResult {
+    let profile = profile()?;
+    let clip = clipboard(&profile, "flow", vec![paragraph("clip", "x")])?;
+    for replace in [false, true] {
+        let run = |editor: &mut BreditorRichEditor, input: &str| -> TestResult<_> {
+            let observation = select_document(editor)?;
+            let result = if replace {
+                editor.replace_document_clipboard(&observation, input)
+            } else {
+                editor.paste_document_clipboard(&observation, input)
+            };
+            Ok((result.status(), result.error().map(|error| error.code())))
+        };
+        // Exactly 2 MiB is admitted by the request budget and, with a small clipboard, pastes.
+        let mut editor = create(&profile, vec![paragraph("p", "")])?;
+        let at = padded_request(&clip, "at", REQUEST)?;
+        assert_eq!(run(&mut editor, &at)?, ("content".to_owned(), None));
+        // One byte more is refused by the request budget before parsing, leaving the document.
+        let mut editor = create(&profile, vec![paragraph("p", "")])?;
+        let before = read(editor.observe().document_json())?;
+        let over = padded_request(&clip, "over", REQUEST + 1)?;
+        refused(run(&mut editor, &over)?, "breditor_rich.document_clipboard_request_budget");
+        assert_eq!(read(editor.observe().document_json())?, before);
+        // A 2 MiB request filled with escaped text carries a clipboard over 1 MiB, which the
+        // clipboard limit refuses: no admissible clipboard needs a larger request.
+        let escaped = escaped_request(&profile, REQUEST)?;
+        refused(run(&mut editor, &escaped)?, DOCUMENT_LIMIT);
+        assert_eq!(read(editor.observe().document_json())?, before);
+    }
+    Ok(())
+}

@@ -211,10 +211,14 @@ and [Tenant quotas](DOCUMENT_SERVER_API.md#tenant-quotas).
 | Limit | Value | Where | Refusal |
 | --- | --- | --- | --- |
 | One `execute` command request (includes the `paste*Clipboard` commands) | 1 MiB | insert, paste | `breditor_rich.command_limit` |
-| `pasteDocumentClipboard` request | 4 MiB | paste | `breditor_rich.document_clipboard_request_budget` |
+| `pasteDocumentClipboard` and `replaceDocumentClipboard` request | 2 MiB | paste | `breditor_rich.document_clipboard_request_budget` |
 | Rich clipboard JSON (`RichClipboardJsonCodec`) | 1 MiB | paste | `breditor_rich.document_limit` |
 | General inline paste payload | 1,000 runs or 64 KiB | paste (`pasteGeneralInlineClipboard`) | `breditor_rich.command_json` (not yet a typed limit code) |
 | Content after paste | every document, table and image limit above | paste | the matching typed code |
+
+The whole-document request is bounded by the 1 MiB clipboard: a 1 MiB
+clipboard of escaped text needs about 2 MiB of request, so a full 2 MiB
+request can still get `document_limit` from the clipboard budget.
 
 Through `execute`, the 1 MiB command request ceiling applies before the
 clipboard's own 1 MiB budget, so oversized command pastes report

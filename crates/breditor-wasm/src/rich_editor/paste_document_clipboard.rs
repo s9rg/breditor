@@ -8,6 +8,10 @@ use breditor_core::{
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
+/// The whole `pasteDocumentClipboard`/`replaceDocumentClipboard` request (`docs/SUPPORTED_LIMITS.md`).
+/// It is bounded by the 1 MiB clipboard: a 1 MiB clipboard of escaped text is about 2 MiB of request.
+const MAX_DOCUMENT_CLIPBOARD_REQUEST_BYTES: usize = 2 * 1024 * 1024;
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Record {
@@ -71,7 +75,7 @@ impl BreditorRichEditor {
                 return Err(error::session(&RichLocalSessionError::ReadOnly));
             }
             // An escaped clipboard is independently bounded by its native 1 MiB semantic codec.
-            if input.len() > 4 * 1024 * 1024 {
+            if input.len() > MAX_DOCUMENT_CLIPBOARD_REQUEST_BYTES {
                 return Err(error::rejected("breditor_rich.document_clipboard_request_budget"));
             }
             let r: Record = serde_json::from_str(input)

@@ -307,3 +307,30 @@ fn replacement_respects_the_existing_sixty_four_step_group_budget() -> Result {
     assert_eq!(b.checkpoint()?, exact);
     Ok(())
 }
+
+/// The supported 2 MiB whole-document request: a small clipboard padded with trailing JSON space.
+fn padded_request(clip: &str, prefix: &str, target: usize) -> Result<String> {
+    let mut request = json!({"clipboardJson":clip,"prefix":prefix}).to_string();
+    request.push_str(&" ".repeat(target.checked_sub(request.len()).ok_or("target")?));
+    assert_eq!(request.len(), target);
+    Ok(request)
+}
+
+#[test]
+fn replacement_request_limit_is_two_mib() -> Result {
+    const REQUEST: usize = 2 * 1024 * 1024;
+    let clip = clips()?.remove(1);
+    for family in FAMILIES {
+        let (_, mut a) = setup(family)?;
+        let exact = save(family, &a)?;
+        let over = padded_request(&clip, "over", REQUEST + 1)?;
+        assert!(matches!(
+            a.replace_document_clipboard_namespace_json_guarded(&a.observe()?, &over),
+            Err(breditor_collaboration::Error::Limit("document clipboard request bytes"))
+        ));
+        assert_eq!(save(family, &a)?, exact);
+        let at = padded_request(&clip, "at", REQUEST)?;
+        assert!(a.replace_document_clipboard_namespace_json_guarded(&a.observe()?, &at)?);
+    }
+    Ok(())
+}
