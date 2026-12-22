@@ -4,7 +4,8 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {test} from "node:test";
 import {expectedLargeParagraphObservation,largeParagraphCycle,largeParagraphTextAfter,paste,selectLongSessionWorkload,sentence,textLeafLimitBytes} from "../experiments/editor-browser-long-session/workload.mjs";
-import {assessReferenceBudgets,assertReferenceHost,inspectCadence,parseArguments,prepareReportDestination,publishVerifiedReport,readRawMeasurement,referenceChromiumVersion,slopePerMinute,summarize,verifyBehavior,verifyWorkload} from "./record-long-session-memory.mjs";
+import {attributeBrowserProcesses,openProcessTreeRss,parseProcessTable,processRole,verifyProcessTreeRss} from "../experiments/editor-browser-long-session/process-rss.mjs";
+import {assessReferenceBudgets,assertReferenceHost,informationalBudgetComparison,inspectCadence,parseArguments,prepareReportDestination,publishVerifiedReport,readRawMeasurement,referenceChromiumVersion,slopePerMinute,summarize,verifyBehavior,verifyWorkload} from "./record-long-session-memory.mjs";
 
 test("arguments default to a dated record and reject malformed options",()=>{
  const options=parseArguments([],"2026-12-02");
@@ -172,6 +173,77 @@ test("the summary excludes the warm-up and reports peaks, ends and the close rel
  assert.equal(summary.start.usedHeapBytes,1000);assert.equal(summary.end.usedHeapBytes,5000);
  assert.equal(summary.documentBytesPerMinute,60);
  assert.deepEqual(summary.afterClose,{usedHeapBytes:900});
+});
+
+test("Firefox and WebKit runs select their engine and process RSS, never the Chromium renderer binding",()=>{
+ const firefox=parseArguments(["--engine","firefox","--process-rss","--workload","large-paragraph"],"2026-12-22");
+ assert.equal(firefox.engine,"firefox");assert.equal(firefox.processRss,true);assert.equal(firefox.rendererRss,false);
+ assert.ok(firefox.out.endsWith("2026-12-22-installed-firefox-long-session-memory-large-paragraph-process-rss.json"));
+ assert.equal(parseArguments([],"2026-12-22").engine,"chrome");
+ assert.throws(()=>parseArguments(["--engine","webkit","--renderer-rss"]),/--renderer-rss needs chrome or chromium/);
+ assert.throws(()=>parseArguments(["--engine","safari"]),/--engine must be one of/);
+ assert.throws(()=>parseArguments(["--engine","webkit","--v1-reference"]),/locked Chromium/);
+ assert.throws(()=>parseArguments(["--process-rss","--process-rss"]),/Only one --process-rss/);
+});
+
+test("without heap and DOM counters the summary keeps those slopes and peaks null",()=>{
+ const sample=(elapsedSeconds,wasm)=>({elapsedSeconds,usedHeapBytes:null,backingStorageBytes:null,wasmMemoryBytes:wasm,domNodes:null,documentBytes:1000});
+ const summary=summarize([sample(0,8),sample(60,16),sample(120,16)],{wasmMemoryBytes:16},0);
+ assert.equal(summary.usedHeapBytesPerMinute,null);assert.equal(summary.domNodesPerMinute,null);
+ assert.equal(summary.peak.usedHeapBytes,null);assert.equal(summary.peak.wasmMemoryBytes,16);
+ const mib=1024*1024;
+ const comparison=informationalBudgetComparison("large-paragraph","webkit",{peak:{wasmMemoryBytes:13*mib,usedHeapBytes:null}},
+  {peakTotalBytes:1300*mib,peakLargestContentProcessBytes:580*mib});
+ assert.deepEqual(comparison.rows.map(({metric,comparable,withinLimit})=>({metric,comparable,withinLimit})),
+  [{metric:"wasmMemoryBytes",comparable:true,withinLimit:true},{metric:"rendererRssBytes",comparable:false,withinLimit:undefined}]);
+ const standard=informationalBudgetComparison("standard","firefox",{peak:{wasmMemoryBytes:5*mib,usedHeapBytes:null}});
+ assert.deepEqual(standard.rows[1],{metric:"usedHeapBytes",peakBytes:null,limitBytes:16*mib,comparable:false,withinLimit:null});
+});
+
+test("process RSS attributes the worker's browser tree and WebKit's launchd services by build and start time",()=>{
+ const table=[
+  " 100     1  2048 Tue Dec 22 00:53:30 2026 node worker",
+  " 200   100  1024 Tue Dec 22 00:53:38 2026 /bin/bash /cache/webkit-2336/pw_run.sh",
+  " 201   200 409600 Tue Dec 22 00:53:38 2026 /cache/webkit-2336/Playwright.app/Contents/MacOS/Playwright --inspector-pipe",
+  " 202     1 51200 Tue Dec 22 00:53:39 2026 /cache/webkit-2336/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent.Development",
+  " 203     1 20480 Tue Dec 22 00:53:39 2026 /cache/webkit-2336/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU.Development",
+  " 204     1 10240 Tue Dec 22 00:53:39 2026 /cache/webkit-2336/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking.Development",
+  " 205     1 99999 Tue Dec 22 00:40:00 2026 /cache/webkit-2336/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent.Development",
+  " 206   100  1500 Tue Dec 22 00:53:40 2026 /bin/ps -axo pid=,ppid=,rss=,lstart=,command=",
+ ].join("\n");
+ const rows=parseProcessTable(table);
+ assert.equal(rows.length,8);assert.equal(rows[2].bytes,409600*1024);
+ const attributed=attributeBrowserProcesses(rows,"webkit",100);
+ assert.deepEqual(attributed.map(({pid})=>pid),[200,201,202,203,204]);
+ assert.deepEqual(attributed.map(({command})=>processRole("webkit",command)),["launcher","UIProcess","WebContent","GPU","Networking"]);
+ // A second WebContent process from the same build in the window makes attribution ambiguous.
+ const ambiguous=parseProcessTable(`${table}\n 207     1 1 Tue Dec 22 00:53:50 2026 /cache/webkit-2336/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent.Development`);
+ assert.equal(attributeBrowserProcesses(ambiguous,"webkit",100),null);
+ assert.equal(processRole("firefox","/x/plugin-container.app/Contents/MacOS/plugin-container -profile /p org.mozilla.machname.1 4 tab"),"content:tab");
+ assert.equal(processRole("chromium","/c/Google Chrome for Testing Helper (Renderer).app/Contents/MacOS/Google Chrome for Testing Helper (Renderer) --type=renderer --lang=en"),"renderer");
+ assert.equal(processRole("chromium","/c/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing --headless"),"browser");
+});
+
+test("process RSS readings stay bound to the first processes and are summarized without renderer claims",()=>{
+ const original=process.platform;
+ Object.defineProperty(process,"platform",{value:"darwin"});
+ try{
+  const row=(pid,ppid,kib,command)=>({pid,ppid,bytes:kib*1024,startedAt:"Tue Dec 22 00:53:38 2026",command});
+  let rows=[row(10,1,1,"node"),row(11,10,100,"/f/firefox -no-remote"),row(12,11,50,"/f/plugin-container -p x 2 tab")];
+  const tree=openProcessTreeRss("firefox",{worker:10,read:()=>rows});
+  const first=tree.read();
+  assert.deepEqual(first,{bytes:150*1024,processes:[{pid:11,role:"browser",bytes:100*1024},{pid:12,role:"content:tab",bytes:50*1024}],reason:null});
+  const samples=[{processTreeRss:first}];
+  rows=[...rows.slice(0,2),{...rows[2],startedAt:"Tue Dec 22 01:00:00 2026"}];
+  const afterClose={processTreeRss:tree.read()};
+  assert.deepEqual(afterClose.processTreeRss,{bytes:null,reason:"identity-changed"});
+  const binding=tree.finish([...samples,afterClose]);
+  assert.equal(binding.reason,"identity-changed");
+  assert.deepEqual(samples[0].processTreeRss,{bytes:null,reason:"identity-changed"});
+  assert.deepEqual(verifyProcessTreeRss({processTreeRss:binding,samples,afterClose},true),
+   {availableSamples:0,missingSamples:1,peakTotalBytes:null,peakLargestContentProcessBytes:null,afterCloseTotalBytes:null});
+  assert.equal(verifyProcessTreeRss({samples:[{}],afterClose:{}},false),undefined);
+ }finally{Object.defineProperty(process,"platform",{value:original});}
 });
 
 test("regular observations and a shorter terminal interval qualify",()=>{
