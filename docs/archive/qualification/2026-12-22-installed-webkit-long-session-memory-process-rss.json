@@ -1,0 +1,2147 @@
+{
+  "format": "breditor/installed-long-session-memory",
+  "formatVersion": 1,
+  "browser": "26.5",
+  "engine": "webkit",
+  "platform": "darwin",
+  "arch": "arm64",
+  "metrics": {
+    "wasmMemoryBytes": "WebAssembly.Memory buffer byteLength of every exported memory, read in the page (same quantity in every engine)",
+    "heap": null,
+    "domNodes": null,
+    "pageElements": "document.getElementsByTagName('*').length in the page",
+    "garbageCollection": "not forced; the engine exposes no collection control to automation",
+    "userAgentSpecificMemory": {
+      "api": false,
+      "crossOriginIsolated": false
+    },
+    "processTreeRss": "macOS ps RSS summed over the attributed browser processes, with a per-process breakdown; shared pages count in every process"
+  },
+  "host": {
+    "cpu": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "memoryBytes": 34359738368,
+    "osRelease": "25.6.0",
+    "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000",
+    "loadAverageBeforeAndAfter": [
+      "3.37 3.26 3.81",
+      "5.10 5.29 4.73"
+    ]
+  },
+  "workload": {
+    "minutes": 30,
+    "sampleEverySeconds": 60,
+    "history": "typing-v1, SDK default capacity",
+    "initialDocumentBytes": 24315,
+    "sentenceBytes": 43,
+    "pasteBytes": 928,
+    "cycle": "select the start of paragraph (cycle mod 64), type sentence, paste block, Undo paste; every fourth cycle also Undo the sentence"
+  },
+  "wasmSha256": "a58a66fac4d37ee161947218df34ac0530f270d23b1cf33e11cb1dbc246be60b",
+  "served": [
+    {
+      "path": "/",
+      "sha256": "c22d89644e45038b048c56575cc211361c7a262cfa652a32e8c837aa53e55fc6"
+    },
+    {
+      "path": "/assets/local-CUHSdYlW.js",
+      "sha256": "a77f051f2d0c04b7c69ab28c93fb5608a3cb7fee1de257a9a1af0e186a1e32ce"
+    },
+    {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+    },
+    {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+    },
+    {
+      "path": "/assets/shared_session-BKR-kgHy.js",
+      "sha256": "dea7fb97653627d82fc5e386ae97e582d7a5f547075f3297b6e8486bcbb56ea7"
+    },
+    {
+      "path": "/assets/store-CMueVZ0I.js",
+      "sha256": "16f6baca997a6305296c58bc5f3b8a75ca6f2a86c897cfc82d0732d0cb4e33ca"
+    },
+    {
+      "path": "/assets/collaboration-BK8stX1W.js",
+      "sha256": "4b769443c52d33971a9c848cbea9390a753632beeeaa30cc0753d4a0acbd7b09"
+    },
+    {
+      "path": "/assets/inspect_raster-D9c5ejR6.js",
+      "sha256": "1c71331fe303f7d8da0cebb13f111021f78cde1e39cb7a5b81334227148eb760"
+    },
+    {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+    },
+    {
+      "path": "/assets/local-M0CwTp74.js",
+      "sha256": "eb8cba9b4218b011fff59cb4f4c6b4c853b9073dea8b32dd2cc6ab0f0161872e"
+    },
+    {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+    },
+    {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+    },
+    {
+      "path": "/assets/crash_watch-HYmwUD5J.js",
+      "sha256": "6b7e1eb87eb349a42f26adef16a24f4e32db1990316f212115849b190ea45adf"
+    },
+    {
+      "path": "/assets/local_document-CFJSaTQU.js",
+      "sha256": "bc58dc72f28c23a8b2bf59fdacdb408a038ed5aff013479070c11bf28ee3f78f"
+    },
+    {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+    },
+    {
+      "path": "/assets/consumer-BKb2s1vC.js",
+      "sha256": "bdfebe356be7989b0ce2a5aa515871c24f4777a07fbeb3dbcb06cad83a0d4029"
+    },
+    {
+      "path": "/assets/breditor_wasm-DMIn_MJS.js",
+      "sha256": "626e5d7a7b58a63da0b1b733d45bb4e19370c1db831d65f220f05dadf2282eca"
+    },
+    {
+      "path": "/assets/breditor_wasm-Cq3OTLVM.js",
+      "sha256": "a6b5c8a256ec7318ed7b6f56c7687b3c649e838836023a0ad439589301247b37"
+    },
+    {
+      "path": "/assets/breditor_wasm_bg-D56c55ZI.wasm",
+      "sha256": "a58a66fac4d37ee161947218df34ac0530f270d23b1cf33e11cb1dbc246be60b"
+    }
+  ],
+  "counts": {
+    "typedCharacters": 456574,
+    "pastes": 10618,
+    "undos": 13272,
+    "cycles": 10618
+  },
+  "samples": [
+    {
+      "elapsedSeconds": 0,
+      "wallElapsedSeconds": 0,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 612597760,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 2015232
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 196018176
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 46891008
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 80314368
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 287358976
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 24315,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 0,
+      "undoDepth": 0,
+      "redoDepth": 0,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2031616,
+      "typedCharacters": 0,
+      "pastes": 0,
+      "undos": 0,
+      "cycles": 0
+    },
+    {
+      "elapsedSeconds": 60.153444625,
+      "wallElapsedSeconds": 60.153,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 846249984,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 2015232
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 210305024
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 46825472
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 90980352
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 496123904
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 35538,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 2,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2162688,
+      "typedCharacters": 14964,
+      "pastes": 348,
+      "undos": 435,
+      "cycles": 348
+    },
+    {
+      "elapsedSeconds": 120.370705167,
+      "wallElapsedSeconds": 120.371,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 888602624,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 2015232
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 212844544
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 46825472
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 94027776
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 532889600
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 45901,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2162688,
+      "typedCharacters": 28767,
+      "pastes": 669,
+      "undos": 836,
+      "cycles": 669
+    },
+    {
+      "elapsedSeconds": 180.444762583,
+      "wallElapsedSeconds": 180.445,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 973799424,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 2015232
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 223985664
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 46825472
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 95715328
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 605257728
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 55533,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2162688,
+      "typedCharacters": 41581,
+      "pastes": 967,
+      "undos": 1208,
+      "cycles": 967
+    },
+    {
+      "elapsedSeconds": 240.578050125,
+      "wallElapsedSeconds": 240.579,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 982892544,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 2015232
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 226770944
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 46825472
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 95535104
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 611745792
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 64649,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2359296,
+      "typedCharacters": 53750,
+      "pastes": 1250,
+      "undos": 1562,
+      "cycles": 1250
+    },
+    {
+      "elapsedSeconds": 300.69028441700004,
+      "wallElapsedSeconds": 300.692,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1069678592,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 2015232
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 256016384
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 46825472
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 97845248
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 666976256
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 83139,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 2,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2359296,
+      "typedCharacters": 78432,
+      "pastes": 1824,
+      "undos": 2280,
+      "cycles": 1824
+    },
+    {
+      "elapsedSeconds": 360.823206458,
+      "wallElapsedSeconds": 360.825,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1108262912,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 2015232
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 269926400
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 46825472
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 97878016
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 691617792
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 101242,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2359296,
+      "typedCharacters": 102555,
+      "pastes": 2385,
+      "undos": 2981,
+      "cycles": 2385
+    },
+    {
+      "elapsedSeconds": 420.94320295800003,
+      "wallElapsedSeconds": 420.945,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1472839680,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 2015232
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 318160896
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 46825472
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 98107392
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 1007730688
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 118141,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2359296,
+      "typedCharacters": 125087,
+      "pastes": 2909,
+      "undos": 3636,
+      "cycles": 2909
+    },
+    {
+      "elapsedSeconds": 481.043462917,
+      "wallElapsedSeconds": 481.046,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1491075072,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 2015232
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 334299136
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 46825472
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 98467840
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 1009467392
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 133965,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 2,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2686976,
+      "typedCharacters": 146200,
+      "pastes": 3400,
+      "undos": 4250,
+      "cycles": 3400
+    },
+    {
+      "elapsedSeconds": 541.098238792,
+      "wallElapsedSeconds": 541.101,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1574223872,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 2015232
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 350896128
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 46825472
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 99008512
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 1075478528
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 148929,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 2,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2686976,
+      "typedCharacters": 166152,
+      "pastes": 3864,
+      "undos": 4830,
+      "cycles": 3864
+    },
+    {
+      "elapsedSeconds": 601.1499905,
+      "wallElapsedSeconds": 601.153,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1620131840,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 2015232
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 368394240
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 46825472
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 99139584
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 1103757312
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 163205,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2686976,
+      "typedCharacters": 185158,
+      "pastes": 4306,
+      "undos": 5382,
+      "cycles": 4306
+    },
+    {
+      "elapsedSeconds": 661.2105822919999,
+      "wallElapsedSeconds": 661.214,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1413152768,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 1785856
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 314572800
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 42614784
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 91750400
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 962428928
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 176621,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2686976,
+      "typedCharacters": 203046,
+      "pastes": 4722,
+      "undos": 5902,
+      "cycles": 4722
+    },
+    {
+      "elapsedSeconds": 721.2641470829999,
+      "wallElapsedSeconds": 721.268,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1454505984,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 1785856
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 334610432
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 42614784
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 92323840
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 983171072
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 189650,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2686976,
+      "typedCharacters": 220418,
+      "pastes": 5126,
+      "undos": 6407,
+      "cycles": 5126
+    },
+    {
+      "elapsedSeconds": 781.352959208,
+      "wallElapsedSeconds": 781.358,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1538981888,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 1785856
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 354336768
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 42614784
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 91537408
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 1048707072
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 202206,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 2686976,
+      "typedCharacters": 237145,
+      "pastes": 5515,
+      "undos": 6893,
+      "cycles": 5515
+    },
+    {
+      "elapsedSeconds": 841.409105667,
+      "wallElapsedSeconds": 841.414,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1632550912,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 1785856
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 423608320
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 42614784
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 90554368
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 1073987584
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 214332,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 3014656,
+      "typedCharacters": 253313,
+      "pastes": 5891,
+      "undos": 7363,
+      "cycles": 5891
+    },
+    {
+      "elapsedSeconds": 901.5926784579999,
+      "wallElapsedSeconds": 901.598,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1306099712,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 1785856
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 382533632
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 42614784
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 90390528
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 788774912
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 226071,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 3014656,
+      "typedCharacters": 268965,
+      "pastes": 6255,
+      "undos": 7818,
+      "cycles": 6255
+    },
+    {
+      "elapsedSeconds": 961.6796852919999,
+      "wallElapsedSeconds": 961.685,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1146896384,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 1785856
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 356515840
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 42237952
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 90079232
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 656277504
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 237509,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 3014656,
+      "typedCharacters": 284230,
+      "pastes": 6610,
+      "undos": 8262,
+      "cycles": 6610
+    },
+    {
+      "elapsedSeconds": 1021.725242958,
+      "wallElapsedSeconds": 1021.731,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1270382592,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 1196032
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 343687168
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 34799616
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 85344256
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 805355520
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 248259,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 2,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 3014656,
+      "typedCharacters": 298592,
+      "pastes": 6944,
+      "undos": 8680,
+      "cycles": 6944
+    },
+    {
+      "elapsedSeconds": 1081.870499542,
+      "wallElapsedSeconds": 1081.874,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1306738688,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 1196032
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 367099904
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 34799616
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 85770240
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 817872896
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 259138,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 3014656,
+      "typedCharacters": 313083,
+      "pastes": 7281,
+      "undos": 9101,
+      "cycles": 7281
+    },
+    {
+      "elapsedSeconds": 1141.9915202920001,
+      "wallElapsedSeconds": 1141.994,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1390641152,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 1196032
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 392478720
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 34799616
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 85950464
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 876216320
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 269673,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 2,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 3342336,
+      "typedCharacters": 327144,
+      "pastes": 7608,
+      "undos": 9510,
+      "cycles": 7608
+    },
+    {
+      "elapsedSeconds": 1202.059313542,
+      "wallElapsedSeconds": 1202.062,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1426030592,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 1196032
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 418758656
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 34799616
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 86622208
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 884654080
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 279993,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 3342336,
+      "typedCharacters": 340861,
+      "pastes": 7927,
+      "undos": 9908,
+      "cycles": 7927
+    },
+    {
+      "elapsedSeconds": 1262.22922775,
+      "wallElapsedSeconds": 1262.232,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1453113344,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 1196032
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 444891136
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 34799616
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 86818816
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 885407744
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 290055,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 3932160,
+      "typedCharacters": 354277,
+      "pastes": 8239,
+      "undos": 10298,
+      "cycles": 8239
+    },
+    {
+      "elapsedSeconds": 1322.296909542,
+      "wallElapsedSeconds": 1322.3,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1491927040,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 1196032
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 406945792
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 34799616
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 86966272
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 962019328
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 299816,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 3932160,
+      "typedCharacters": 367306,
+      "pastes": 8542,
+      "undos": 10677,
+      "cycles": 8542
+    },
+    {
+      "elapsedSeconds": 1382.514200542,
+      "wallElapsedSeconds": 1382.517,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1431175168,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 1196032
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 396820480
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 34799616
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 86245376
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 912113664
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 309405,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 2,
+      "redoDepth": 2,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 3932160,
+      "typedCharacters": 380120,
+      "pastes": 8840,
+      "undos": 11050,
+      "cycles": 8840
+    },
+    {
+      "elapsedSeconds": 1442.844367083,
+      "wallElapsedSeconds": 1442.848,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1109606400,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 1097728
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 233979904
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 32931840
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 76513280
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 765083648
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 316371,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 3932160,
+      "typedCharacters": 389365,
+      "pastes": 9055,
+      "undos": 11318,
+      "cycles": 9055
+    },
+    {
+      "elapsedSeconds": 1502.951066458,
+      "wallElapsedSeconds": 1502.955,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1163902976,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 1097728
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 261603328
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 32931840
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 77447168
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 790822912
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 323982,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 3932160,
+      "typedCharacters": 399513,
+      "pastes": 9291,
+      "undos": 11613,
+      "cycles": 9291
+    },
+    {
+      "elapsedSeconds": 1563.079578708,
+      "wallElapsedSeconds": 1563.084,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1111080960,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 1097728
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 217923584
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 32931840
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 76939264
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 782188544
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 332324,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 3932160,
+      "typedCharacters": 410650,
+      "pastes": 9550,
+      "undos": 11937,
+      "cycles": 9550
+    },
+    {
+      "elapsedSeconds": 1623.240207625,
+      "wallElapsedSeconds": 1623.245,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1167392768,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 1097728
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 246579200
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 32931840
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 77955072
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 808828928
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 341354,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 3932160,
+      "typedCharacters": 422690,
+      "pastes": 9830,
+      "undos": 12287,
+      "cycles": 9830
+    },
+    {
+      "elapsedSeconds": 1683.362969125,
+      "wallElapsedSeconds": 1683.368,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1199243264,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 1097728
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 275021824
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 32931840
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 78266368
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 811925504
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 350169,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 3932160,
+      "typedCharacters": 434429,
+      "pastes": 10103,
+      "undos": 12628,
+      "cycles": 10103
+    },
+    {
+      "elapsedSeconds": 1743.4865442080002,
+      "wallElapsedSeconds": 1743.492,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1229684736,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 1097728
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 303513600
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 32931840
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 78413824
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 813727744
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 358769,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 3932160,
+      "typedCharacters": 445910,
+      "pastes": 10370,
+      "undos": 12962,
+      "cycles": 10370
+    },
+    {
+      "elapsedSeconds": 1800.1106744580002,
+      "wallElapsedSeconds": 1800.116,
+      "usedHeapBytes": null,
+      "totalHeapBytes": null,
+      "backingStorageBytes": null,
+      "embedderHeapUsedBytes": null,
+      "processTreeRss": {
+        "bytes": 1259028480,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 1097728
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 332267520
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 32931840
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 78479360
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 814252032
+          }
+        ],
+        "reason": null
+      },
+      "domNodes": null,
+      "documents": null,
+      "jsEventListeners": null,
+      "documentBytes": 366767,
+      "rootChildren": 67,
+      "errors": 0,
+      "pageElements": 261,
+      "historyGrouping": "typing-v1",
+      "historyCapacity": 100,
+      "historyStepCount": 100,
+      "undoDepth": 3,
+      "redoDepth": 1,
+      "wasmMemories": 1,
+      "wasmMemoryBytes": 3932160,
+      "typedCharacters": 456574,
+      "pastes": 10618,
+      "undos": 13272,
+      "cycles": 10618
+    }
+  ],
+  "afterClose": {
+    "usedHeapBytes": null,
+    "backingStorageBytes": null,
+    "domNodes": null,
+    "documents": null,
+    "wasmMemoryBytes": 3932160,
+    "errors": 0,
+    "processTreeRss": {
+      "bytes": 1263091712,
+      "processes": [
+        {
+          "pid": 59097,
+          "role": "launcher",
+          "bytes": 1097728
+        },
+        {
+          "pid": 59103,
+          "role": "UIProcess",
+          "bytes": 332300288
+        },
+        {
+          "pid": 59104,
+          "role": "Networking",
+          "bytes": 32931840
+        },
+        {
+          "pid": 59105,
+          "role": "GPU",
+          "bytes": 78479360
+        },
+        {
+          "pid": 59106,
+          "role": "WebContent",
+          "bytes": 818282496
+        }
+      ],
+      "reason": null
+    }
+  },
+  "verifiedBehavior": {
+    "probedCycles": [
+      1,
+      4,
+      349,
+      670,
+      968,
+      1251,
+      1825,
+      2386,
+      2910,
+      3401,
+      3865,
+      4307,
+      4723,
+      5127,
+      5516,
+      5892,
+      6256,
+      6611,
+      6945,
+      7282,
+      7609,
+      7928,
+      8240,
+      8543,
+      8841,
+      9056,
+      9292,
+      9551,
+      9831,
+      10104,
+      10371
+    ],
+    "documentSamples": 31,
+    "history": {
+      "capacity": 100,
+      "peakRetainedSteps": 100,
+      "capacityReached": true
+    }
+  },
+  "processTreeRss": {
+    "scope": "playwright-browser-process-tree",
+    "method": "macos-ps-rss-sum",
+    "engine": "webkit",
+    "processes": [
+      {
+        "pid": 59097,
+        "role": "launcher",
+        "startedAt": "Tue Dec 22 03:24:28 2026"
+      },
+      {
+        "pid": 59103,
+        "role": "UIProcess",
+        "startedAt": "Tue Dec 22 03:24:28 2026"
+      },
+      {
+        "pid": 59104,
+        "role": "Networking",
+        "startedAt": "Tue Dec 22 03:24:28 2026"
+      },
+      {
+        "pid": 59105,
+        "role": "GPU",
+        "startedAt": "Tue Dec 22 03:24:28 2026"
+      },
+      {
+        "pid": 59106,
+        "role": "WebContent",
+        "startedAt": "Tue Dec 22 03:24:28 2026"
+      }
+    ],
+    "identity": "59097@Tue Dec 22 03:24:28 2026,59103@Tue Dec 22 03:24:28 2026,59104@Tue Dec 22 03:24:28 2026,59105@Tue Dec 22 03:24:28 2026,59106@Tue Dec 22 03:24:28 2026",
+    "reason": null,
+    "summary": {
+      "availableSamples": 31,
+      "missingSamples": 0,
+      "peakTotalBytes": 1632550912,
+      "peakLargestContentProcessBytes": 1103757312,
+      "afterCloseTotalBytes": 1263091712
+    }
+  },
+  "compositionWaits": 0,
+  "compositionsStarted": 0,
+  "cadence": {
+    "durationSeconds": 1800,
+    "intervalSeconds": 60,
+    "toleranceSeconds": 30,
+    "maxGapSeconds": 90,
+    "issues": []
+  },
+  "recordedAt": "2026-12-22",
+  "source": {
+    "commit": "282ea912d52f5473f87b5e533266c9c71555dd9d",
+    "dirty": false,
+    "sha256": "5d674221e226304c1b77a0faf4ea5fb4991e992a4755ff63d98ca427a642d791",
+    "files": 10984,
+    "bytes": 103293490
+  },
+  "installed": {
+    "receiptSha256": "91a57a566d81c228d7616c8be15e93ff812341e182e625d0bf40aed07b1ac483",
+    "archives": [
+      {
+        "name": "@breditor/browser",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "sha256": "17056ca0d4c7e1ea8ebab289af5f439c8edf94d7f82354a67c7cb181dcd99843"
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "sha256": "eb968de274deaf701b5a07c639de7ea1beaa5f7451f6e7d0df7b9902b72e4a35"
+      },
+      {
+        "name": "@breditor/collaboration",
+        "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+        "sha256": "7e3a874bcfbce2cecb101b825c9c5eeee634bb69dad3fc91cde7fe56be195b38"
+      },
+      {
+        "name": "@breditor/editor",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "sha256": "b3d33f97c3e59f806a6f35da0d2d0e669cc569c4b4498d69151e768ce8fbe11c"
+      }
+    ],
+    "bundleSha256": "3aef1d231f24cd11749fb6f514a8b049ff7c74771e62add5abaf836a5d7e456a"
+  },
+  "summary": {
+    "warmupSeconds": 300,
+    "steadySamples": 26,
+    "usedHeapBytesPerMinute": null,
+    "backingStorageBytesPerMinute": null,
+    "wasmMemoryBytesPerMinute": 75855,
+    "domNodesPerMinute": null,
+    "documentBytesPerMinute": 11019,
+    "peak": {
+      "usedHeapBytes": null,
+      "backingStorageBytes": null,
+      "wasmMemoryBytes": 3932160,
+      "domNodes": null
+    },
+    "start": {
+      "usedHeapBytes": null,
+      "backingStorageBytes": null,
+      "wasmMemoryBytes": 2031616,
+      "domNodes": null,
+      "documentBytes": 24315
+    },
+    "end": {
+      "usedHeapBytes": null,
+      "backingStorageBytes": null,
+      "wasmMemoryBytes": 3932160,
+      "domNodes": null,
+      "documentBytes": 366767
+    },
+    "afterClose": {
+      "usedHeapBytes": null,
+      "backingStorageBytes": null,
+      "domNodes": null,
+      "documents": null,
+      "wasmMemoryBytes": 3932160,
+      "errors": 0,
+      "processTreeRss": {
+        "bytes": 1263091712,
+        "processes": [
+          {
+            "pid": 59097,
+            "role": "launcher",
+            "bytes": 1097728
+          },
+          {
+            "pid": 59103,
+            "role": "UIProcess",
+            "bytes": 332300288
+          },
+          {
+            "pid": 59104,
+            "role": "Networking",
+            "bytes": 32931840
+          },
+          {
+            "pid": 59105,
+            "role": "GPU",
+            "bytes": 78479360
+          },
+          {
+            "pid": 59106,
+            "role": "WebContent",
+            "bytes": 818282496
+          }
+        ],
+        "reason": null
+      }
+    }
+  },
+  "budgetComparison": {
+    "informationOnly": true,
+    "engine": "webkit",
+    "rows": [
+      {
+        "metric": "wasmMemoryBytes",
+        "peakBytes": 3932160,
+        "limitBytes": 16777216,
+        "comparable": true,
+        "withinLimit": true
+      },
+      {
+        "metric": "usedHeapBytes",
+        "peakBytes": null,
+        "limitBytes": 16777216,
+        "comparable": false,
+        "withinLimit": null
+      }
+    ]
+  },
+  "scope": "Installed local editor in Playwright-managed webkit (fresh profile). The engine exposes no heap, DOM counter, garbage collection or renderer binding to automation, so heap and DOM fields are null and samples are taken without forced collection. Wasm linear memory is the same quantity as in Chromium; process RSS is summed over attributed browser processes and is not comparable with Chromium's renderer RSS. Compared with the approved budgets for information only; sets no budget."
+}

@@ -2,7 +2,7 @@
  "format": "breditor/supported-limit-coverage",
  "formatVersion": 1,
  "date": "2026-12-21",
- "updated": "2026-12-22: records for the encoded document, depth, format, property, property-string, checkpoint and command-group limits added in every engine",
+ "updated": "2026-12-22: records for the encoded document, depth, format, property, property-string, checkpoint and command-group limits added in every engine; records for the table merge, image count, image decode and store, and paste and request limits added in every engine",
  "scope": "Every supported limit in docs/SUPPORTED_LIMITS.md and docs/SUPPORTED_HISTORY_LIMITS.md mapped to dated browser records per Playwright engine. A null engine entry is a gap. Latency results compare against the approved budgets in docs/SIZE_BUDGETS.md#approved-v1-performance-budgets; the approved latency budgets cover paragraph documents up to 64 KB and a 1,024-cell table, so the limit workloads have no directly applicable latency budget and are compared with the nearest budget for information only. Local Apple M1 Pro evidence; final candidate qualification against the approved budgets remains open.",
  "host": {
   "cpu": "Apple M1 Pro",
@@ -104,18 +104,30 @@
       "docs/archive/qualification/2026-12-05-integrated-chrome-near-limit-paragraph-soak.json",
       "docs/archive/qualification/2026-12-05-integrated-chrome-near-limit-paragraph-rss-soak.json",
       "docs/archive/qualification/2026-12-19-installed-chrome-near-limit-paragraph-rss-soak.json"
-     ]
+     ],
+     "memory": {
+      "record": "docs/archive/qualification/2026-12-22-installed-chromium-long-session-memory-large-paragraph-renderer-rss-process-rss.json",
+      "result": "30-minute near-limit session, same SDK, reference only: peak Wasm 12.75 MiB, renderer RSS 379.7 MiB, 0 errors"
+     }
     },
     "firefox": {
      "record": "docs/archive/qualification/2026-12-21-installed-text-leaf-boundary-input-latency.json",
-     "result": "passed; p95 38-47 ms"
+     "result": "passed; p95 38-47 ms",
+     "memory": {
+      "record": "docs/archive/qualification/2026-12-22-installed-firefox-long-session-memory-large-paragraph-process-rss.json",
+      "result": "30 minutes, 5,757 cycles, 0 errors: peak Wasm 10.75 MiB (comparable, within 160 MiB); no renderer RSS in Firefox; process-tree RSS peak 2,548 MiB, largest content process 1,784 MiB (not comparable with the 512 MiB renderer budget)"
+     }
     },
     "webkit": {
      "record": "docs/archive/qualification/2026-12-21-installed-text-leaf-boundary-input-latency.json",
-     "result": "passed; p95 35 ms"
+     "result": "passed; p95 35 ms",
+     "memory": {
+      "record": "docs/archive/qualification/2026-12-22-installed-webkit-long-session-memory-large-paragraph-10-minute-process-rss.json",
+      "result": "10 minutes only, 3,603 cycles, 0 errors: peak Wasm 12.75 MiB (comparable); WebContent peak 584 MiB, process-tree RSS peak 2,321 MiB (not comparable). The 30-minute run timed out while the Playwright UI process grew past 1.5 GB"
+     }
     }
    },
-   "gap": "The approved near-limit leaf memory budgets (Wasm linear memory <= 160 MiB, renderer RSS <= 512 MiB over 30 minutes) are measured in desktop Chrome only; scripts/record-long-session-memory.mjs and experiments/editor-browser-long-session run Chromium only (renderer RSS and performance.memory are Chromium APIs)."
+   "gap": "The approved near-limit leaf memory budgets are measured against the locked reference in Chromium only. Firefox and WebKit expose no renderer RSS or heap to automation: their records carry Wasm linear memory (comparable, far within 160 MiB) and ps process RSS (not comparable with the 512 MiB renderer budget). WebKit has a 10-minute near-limit record only; its 30-minute run timed out in the automation host."
   },
   {
    "area": "document",
@@ -328,22 +340,38 @@
    "limit": "Merge records and retracted merges",
    "value": 256,
    "records": {
-    "chromium": null,
-    "firefox": null,
-    "webkit": null
-   },
-   "gap": "No browser workload; native tests only."
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-22-installed-table-merge-boundary-input-latency.json",
+     "result": "passed at 256 records (255 and 256 retracted) in an 8 x 8 table; p95 2.8-5.2 ms; 257 records refused on open and mergeTableCells at 256 refused, both with table_limit"
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-22-installed-table-merge-boundary-input-latency.json",
+     "result": "passed; p95 14-39 ms; same table_limit refusals"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-22-installed-table-merge-boundary-input-latency.json",
+     "result": "passed; p95 4-8 ms; same table_limit refusals"
+    }
+   }
   },
   {
    "area": "images",
    "limit": "Image nodes in one document",
    "value": 1024,
    "records": {
-    "chromium": null,
-    "firefox": null,
-    "webkit": null
-   },
-   "gap": "No browser workload at 1,024 images; native tests only."
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-22-installed-image-count-boundary-input-latency.json",
+     "result": "passed at 1,024 images (all rendered and decoded); typing, paste and Undo p95 57-72.5 ms, above the 50 ms paragraph reference; insertImage and a one-image paste refused with image_limit; a saved 1,025-image document opens"
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-22-installed-image-count-boundary-input-latency.json",
+     "result": "passed; p95 67-146 ms, above the 50 ms paragraph reference; same image_limit refusals and 1,025-image open"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-22-installed-image-count-boundary-input-latency.json",
+     "result": "passed; p95 42-61 ms, typing and Undo above the 50 ms paragraph reference; same image_limit refusals and 1,025-image open"
+    }
+   }
   },
   {
    "area": "images",
@@ -369,22 +397,39 @@
    "limit": "Decoded pixels, width or height, GIF frames, GIF composited pixels",
    "value": "32,000,000 / 16,384 / 500 / 128,000,000",
    "records": {
-    "chromium": null,
-    "firefox": null,
-    "webkit": null
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-22-installed-media-request-limits.json",
+     "result": "each at-limit raster stored and decoded in 4.1-63.4 ms; each one-past refused with image_ingest.dimensions, nothing stored"
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-22-installed-media-request-limits.json",
+     "result": "at-limit decoded in 12-53 ms; one-past refused with image_ingest.dimensions"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-22-installed-media-request-limits.json",
+     "result": "at-limit decoded in 11-139 ms; one-past refused with image_ingest.dimensions"
+    }
    },
-   "gap": "No timing workload; functional ingest tests only."
+   "finding": "Before this change an admitted raster wider or taller than 4,096 pixels was stored and then refused with command_rejected, because the inserted display size exceeded the 1-4,096 native range; fixed by fitting the initial display size (CHANGELOG Unreleased)."
   },
   {
    "area": "images",
    "limit": "Client stored asset bytes, files per insertion",
    "value": "100 MiB / 16",
    "records": {
-    "chromium": null,
-    "firefox": null,
-    "webkit": null
-   },
-   "gap": "No timing workload."
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-22-installed-media-request-limits.json",
+     "result": "16 files admitted in 30.4-50.7 ms, 17 refused with image_ingest.count; ten files to exactly 104,857,600 stored bytes in 477.6-539.2 ms, one more refused with image_ingest.budget"
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-22-installed-media-request-limits.json",
+     "result": "16 files in 32-39 ms, 17 refused (count); 100 MiB in 1,320-1,488 ms, one more refused (budget)"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-22-installed-media-request-limits.json",
+     "result": "16 files in 66-104 ms, 17 refused (count); 100 MiB in 2,012-5,293 ms, one more refused (budget)"
+    }
+   }
   },
   {
    "area": "images",
@@ -507,11 +552,20 @@
    "limit": "execute request, pasteDocumentClipboard request, rich clipboard JSON, general inline paste",
    "value": "1 MiB / 4 MiB / 1 MiB / 64 KiB",
    "records": {
-    "chromium": null,
-    "firefox": null,
-    "webkit": null
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-22-installed-media-request-limits.json",
+     "result": "all admitted at the limit and refused one past with the typed code: execute 1 MiB rendered in 30-31.2 ms (command_limit); inline 1,000 runs / 64 KiB in 12-12.3 ms (command_json); clipboard JSON 1 MiB in 4.6-4.9 ms (document_limit); largest admissible document-clipboard request 2,096,698 bytes in 36-37.1 ms, 4 MiB + 1 refused with document_clipboard_request_budget"
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-22-installed-media-request-limits.json",
+     "result": "same outcomes; execute 54-58 ms, inline 26-28 ms, clipboard JSON 22-25 ms, document-clipboard request 142-145 ms"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-22-installed-media-request-limits.json",
+     "result": "same outcomes; execute 24-25 ms, inline 12 ms, clipboard JSON 4-5 ms, document-clipboard request 22-23 ms"
+    }
    },
-   "gap": "No browser timing workload at these paste limits."
+   "note": "An exactly 4 MiB pasteDocumentClipboard request cannot be admitted: its clipboard JSON would be about 2 MiB, over the 1 MiB clipboard limit, so it is refused first with document_limit. The largest admissible request is about 2 MiB."
   }
  ]
 }

@@ -1,0 +1,524 @@
+{
+  "format": "breditor/installed-image-count-boundary-input-latency",
+  "formatVersion": 1,
+  "measuredAt": "2026-12-22T07:09:09Z",
+  "scope": [
+    "Three serialized runs per engine of the seeded installed fixture grown to exactly 1,024 image nodes (1,023 top-level figures plus the seeded table image) that all resolve to one locally generated 96 x 64 PNG through resolveAsset; every figure must render and every top-level image must decode before timing.",
+    "Typing, paste and native-keyboard Undo run in a paragraph after the images; each Undo must restore the exact document. After timing, insertImage and a one-image flow-clipboard paste must each be refused with breditor_rich.image_limit with the checkpoint and surface unchanged, and a saved 1,025-image document must still open (the limit is enforced on growth only).",
+    "The input timer ends at the matching DOM text mutation. Twelve samples per action per run (nearest-rank p95 is the highest sample) describe this host and workload."
+  ],
+  "measurementSource": {
+    "commit": "028286ce65603ddd540ee70ee4583b8de0e9d145",
+    "dirty": false,
+    "sha256": "9fa9fd4b851186dc3286692f3ab8d59e4513dfff33fff5128c07f98b18f9b7b9",
+    "files": 10984,
+    "bytes": 103292297,
+    "reachableFrom": "origin/claude/limit-records-media-measured (the pre-rebase branch; the PR carries the same harness rebased onto main)"
+  },
+  "sdk": {
+    "source": {
+      "commit": "028286ce65603ddd540ee70ee4583b8de0e9d145",
+      "dirty": false,
+      "sha256": "9fa9fd4b851186dc3286692f3ab8d59e4513dfff33fff5128c07f98b18f9b7b9",
+      "files": 10984,
+      "bytes": 103292297
+    },
+    "localBuild": true,
+    "installed": {
+      "receiptSha256": "91a57a566d81c228d7616c8be15e93ff812341e182e625d0bf40aed07b1ac483",
+      "archives": [
+        {
+          "name": "@breditor/browser",
+          "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+          "sha256": "17056ca0d4c7e1ea8ebab289af5f439c8edf94d7f82354a67c7cb181dcd99843"
+        },
+        {
+          "name": "@breditor/experimental-rich-content",
+          "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+          "sha256": "eb968de274deaf701b5a07c639de7ea1beaa5f7451f6e7d0df7b9902b72e4a35"
+        },
+        {
+          "name": "@breditor/collaboration",
+          "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+          "sha256": "7e3a874bcfbce2cecb101b825c9c5eeee634bb69dad3fc91cde7fe56be195b38"
+        },
+        {
+          "name": "@breditor/editor",
+          "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+          "sha256": "b3d33f97c3e59f806a6f35da0d2d0e669cc569c4b4498d69151e768ce8fbe11c"
+        }
+      ],
+      "bundleSha256": "3aef1d231f24cd11749fb6f514a8b049ff7c74771e62add5abaf836a5d7e456a",
+      "localWasmSha256": "a58a66fac4d37ee161947218df34ac0530f270d23b1cf33e11cb1dbc246be60b"
+    }
+  },
+  "host": {
+    "platform": "darwin",
+    "architecture": "arm64",
+    "cpu": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "memoryBytes": 34359738368,
+    "osRelease": "25.6.0",
+    "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000",
+    "loadAverageBeforeAndAfterPerRun": [
+      [
+        "11.15 12.89 20.61",
+        "11.67 12.79 20.30"
+      ],
+      [
+        "14.86 13.50 20.18",
+        "10.57 12.59 19.61"
+      ],
+      [
+        "15.75 13.54 19.52",
+        "16.37 13.99 19.44"
+      ]
+    ],
+    "sharedHost": "Other agents' cargo builds and browser runs shared this host. This agent held the shared measurement lock (no other agent's timing or memory run at the same time) and no build slot during the runs; other agents' cargo builds could run in the two build slots."
+  },
+  "browsers": "Playwright-managed engines pinned by node_modules/playwright-core/browsers.json, fresh contexts, no user profile",
+  "fixture": {
+    "rows": [
+      {
+        "images": 1024,
+        "hostResolvedImages": 1023,
+        "topLevelBlocks": 1027,
+        "propertyValues": 6171,
+        "renderedImageFigures": 1024,
+        "decodedImages": 1023,
+        "documentBytes": 347648,
+        "documentSha256": "b3f5a4f57dfd1dcf270c5814bdde5d229313444d92e8825de6caa1ab70bc20a2"
+      }
+    ],
+    "pasteBytes": 1000,
+    "warmupPerAction": 1,
+    "samplesPerAction": 12
+  },
+  "served": {
+    "files": 19,
+    "sha256": "4894c7560213df6006545c92bf5b2a750d141262057f1c599f999e39a9eb1110"
+  },
+  "observations": [
+    {
+      "engine": "chromium",
+      "browser": "151.0.7922.34",
+      "pageReadyMsPerRun": [
+        305.9,
+        299.9,
+        269.9
+      ],
+      "rows": [
+        {
+          "images": 1024,
+          "hostResolvedImages": 1023,
+          "topLevelBlocks": 1027,
+          "propertyValues": 6171,
+          "renderedImageFigures": 1024,
+          "decodedImages": 1023,
+          "openDocumentMs": [
+            68.4,
+            68.2,
+            66.4
+          ],
+          "latencyMs": {
+            "typing": {
+              "samplesPerRun": 12,
+              "p50PerRun": [
+                66.5,
+                67.8,
+                67.5
+              ],
+              "p95PerRun": [
+                72.2,
+                72.5,
+                70.2
+              ]
+            },
+            "undoTyping": {
+              "samplesPerRun": 12,
+              "p50PerRun": [
+                65.5,
+                63.3,
+                63.2
+              ],
+              "p95PerRun": [
+                71.1,
+                64.5,
+                65
+              ]
+            },
+            "paste": {
+              "samplesPerRun": 12,
+              "p50PerRun": [
+                56,
+                56.3,
+                56.1
+              ],
+              "p95PerRun": [
+                58.9,
+                58.2,
+                57
+              ]
+            },
+            "undoPaste": {
+              "samplesPerRun": 12,
+              "p50PerRun": [
+                66.6,
+                63.1,
+                63
+              ],
+              "p95PerRun": [
+                72.5,
+                66.1,
+                66.2
+              ]
+            }
+          }
+        }
+      ],
+      "growthRefusals": {
+        "insertImage at 1,024 images": {
+          "code": "breditor_rich.image_limit",
+          "checkpointUnchanged": true,
+          "surfaceUnchanged": true
+        },
+        "pasteFlowClipboard of one image at 1,024 images": {
+          "code": "breditor_rich.image_limit",
+          "checkpointUnchanged": true,
+          "surfaceUnchanged": true
+        },
+        "open a saved 1,025-image document": {
+          "opened": true,
+          "topLevelImages": 1024,
+          "renderedFigures": 1025
+        },
+        "rasterSha256": "331467acaa38154d7c10e6082cd907fab222b2fc8fadd14d0ce872bd07ae9927"
+      },
+      "refusalsIdenticalInAllRuns": true
+    },
+    {
+      "engine": "firefox",
+      "browser": "153.0",
+      "pageReadyMsPerRun": [
+        542.1,
+        412.8,
+        931.2
+      ],
+      "rows": [
+        {
+          "images": 1024,
+          "hostResolvedImages": 1023,
+          "topLevelBlocks": 1027,
+          "propertyValues": 6171,
+          "renderedImageFigures": 1024,
+          "decodedImages": 1023,
+          "openDocumentMs": [
+            113,
+            113,
+            121
+          ],
+          "latencyMs": {
+            "typing": {
+              "samplesPerRun": 12,
+              "p50PerRun": [
+                75,
+                73,
+                74
+              ],
+              "p95PerRun": [
+                110,
+                108,
+                146
+              ]
+            },
+            "undoTyping": {
+              "samplesPerRun": 12,
+              "p50PerRun": [
+                77,
+                72,
+                76
+              ],
+              "p95PerRun": [
+                92,
+                82,
+                144
+              ]
+            },
+            "paste": {
+              "samplesPerRun": 12,
+              "p50PerRun": [
+                64,
+                61,
+                63
+              ],
+              "p95PerRun": [
+                73,
+                67,
+                95
+              ]
+            },
+            "undoPaste": {
+              "samplesPerRun": 12,
+              "p50PerRun": [
+                78,
+                73,
+                82
+              ],
+              "p95PerRun": [
+                106,
+                76,
+                144
+              ]
+            }
+          }
+        }
+      ],
+      "growthRefusals": {
+        "insertImage at 1,024 images": {
+          "code": "breditor_rich.image_limit",
+          "checkpointUnchanged": true,
+          "surfaceUnchanged": true
+        },
+        "pasteFlowClipboard of one image at 1,024 images": {
+          "code": "breditor_rich.image_limit",
+          "checkpointUnchanged": true,
+          "surfaceUnchanged": true
+        },
+        "open a saved 1,025-image document": {
+          "opened": true,
+          "topLevelImages": 1024,
+          "renderedFigures": 1025
+        },
+        "rasterSha256": "331467acaa38154d7c10e6082cd907fab222b2fc8fadd14d0ce872bd07ae9927"
+      },
+      "refusalsIdenticalInAllRuns": true
+    },
+    {
+      "engine": "webkit",
+      "browser": "26.5",
+      "pageReadyMsPerRun": [
+        307.2,
+        293.3,
+        383.8
+      ],
+      "rows": [
+        {
+          "images": 1024,
+          "hostResolvedImages": 1023,
+          "topLevelBlocks": 1027,
+          "propertyValues": 6171,
+          "renderedImageFigures": 1024,
+          "decodedImages": 1023,
+          "openDocumentMs": [
+            40,
+            39,
+            40
+          ],
+          "latencyMs": {
+            "typing": {
+              "samplesPerRun": 12,
+              "p50PerRun": [
+                52,
+                52,
+                52
+              ],
+              "p95PerRun": [
+                61,
+                59,
+                59
+              ]
+            },
+            "undoTyping": {
+              "samplesPerRun": 12,
+              "p50PerRun": [
+                52,
+                52,
+                52
+              ],
+              "p95PerRun": [
+                57,
+                57,
+                58
+              ]
+            },
+            "paste": {
+              "samplesPerRun": 12,
+              "p50PerRun": [
+                41,
+                40,
+                41
+              ],
+              "p95PerRun": [
+                42,
+                43,
+                44
+              ]
+            },
+            "undoPaste": {
+              "samplesPerRun": 12,
+              "p50PerRun": [
+                52,
+                52,
+                52
+              ],
+              "p95PerRun": [
+                55,
+                54,
+                55
+              ]
+            }
+          }
+        }
+      ],
+      "growthRefusals": {
+        "insertImage at 1,024 images": {
+          "code": "breditor_rich.image_limit",
+          "checkpointUnchanged": true,
+          "surfaceUnchanged": true
+        },
+        "pasteFlowClipboard of one image at 1,024 images": {
+          "code": "breditor_rich.image_limit",
+          "checkpointUnchanged": true,
+          "surfaceUnchanged": true
+        },
+        "open a saved 1,025-image document": {
+          "opened": true,
+          "topLevelImages": 1024,
+          "renderedFigures": 1025
+        },
+        "rasterSha256": "331467acaa38154d7c10e6082cd907fab222b2fc8fadd14d0ce872bd07ae9927"
+      },
+      "refusalsIdenticalInAllRuns": true
+    }
+  ],
+  "budgetComparison": {
+    "informationOnly": true,
+    "applicableApprovedBudget": "none directly: the approved paragraph budget is set for a paragraph document up to 64 KB without images",
+    "referenceBudget": "reference: the paragraph typing, paste and Undo budget, 50 ms in all engines",
+    "rows": [
+      {
+        "engine": "chromium",
+        "browser": "151.0.7922.34",
+        "images": 1024,
+        "actions": {
+          "typing": {
+            "worstP95Ms": 72.5,
+            "medianP95Ms": 72.2,
+            "referenceBudgetMs": 50,
+            "withinReference": false
+          },
+          "undoTyping": {
+            "worstP95Ms": 71.1,
+            "medianP95Ms": 65,
+            "referenceBudgetMs": 50,
+            "withinReference": false
+          },
+          "paste": {
+            "worstP95Ms": 58.9,
+            "medianP95Ms": 58.2,
+            "referenceBudgetMs": 50,
+            "withinReference": false
+          },
+          "undoPaste": {
+            "worstP95Ms": 72.5,
+            "medianP95Ms": 66.2,
+            "referenceBudgetMs": 50,
+            "withinReference": false
+          }
+        },
+        "allWithinReference": false
+      },
+      {
+        "engine": "firefox",
+        "browser": "153.0",
+        "images": 1024,
+        "actions": {
+          "typing": {
+            "worstP95Ms": 146,
+            "medianP95Ms": 110,
+            "referenceBudgetMs": 50,
+            "withinReference": false
+          },
+          "undoTyping": {
+            "worstP95Ms": 144,
+            "medianP95Ms": 92,
+            "referenceBudgetMs": 50,
+            "withinReference": false
+          },
+          "paste": {
+            "worstP95Ms": 95,
+            "medianP95Ms": 73,
+            "referenceBudgetMs": 50,
+            "withinReference": false
+          },
+          "undoPaste": {
+            "worstP95Ms": 144,
+            "medianP95Ms": 106,
+            "referenceBudgetMs": 50,
+            "withinReference": false
+          }
+        },
+        "allWithinReference": false
+      },
+      {
+        "engine": "webkit",
+        "browser": "26.5",
+        "images": 1024,
+        "actions": {
+          "typing": {
+            "worstP95Ms": 61,
+            "medianP95Ms": 59,
+            "referenceBudgetMs": 50,
+            "withinReference": false
+          },
+          "undoTyping": {
+            "worstP95Ms": 58,
+            "medianP95Ms": 57,
+            "referenceBudgetMs": 50,
+            "withinReference": false
+          },
+          "paste": {
+            "worstP95Ms": 44,
+            "medianP95Ms": 43,
+            "referenceBudgetMs": 50,
+            "withinReference": true
+          },
+          "undoPaste": {
+            "worstP95Ms": 55,
+            "medianP95Ms": 55,
+            "referenceBudgetMs": 50,
+            "withinReference": false
+          }
+        },
+        "allWithinReference": false
+      }
+    ]
+  },
+  "retainedReport": {
+    "playwright": "1.62.1",
+    "workers": 1,
+    "runs": [
+      {
+        "startedAt": "2026-12-22T07:05:55Z",
+        "endedAt": "2026-12-22T07:06:26Z",
+        "passed": 3,
+        "failed": 0,
+        "logSha256": "23971f38b4826f4d839d0d7ed6838b66bab69c477fc141670e8ec6f1bbe16e1d"
+      },
+      {
+        "startedAt": "2026-12-22T07:07:10Z",
+        "endedAt": "2026-12-22T07:07:38Z",
+        "passed": 3,
+        "failed": 0,
+        "logSha256": "36a85f6dbefda06046fb17ad6110b040bb78dfc37660c4755c97f8dbb2249075"
+      },
+      {
+        "startedAt": "2026-12-22T07:08:35Z",
+        "endedAt": "2026-12-22T07:09:09Z",
+        "passed": 3,
+        "failed": 0,
+        "logSha256": "f3805116bb0fe46b1e4755ebce57d8b2a0584d73d1caeb9b7afa90cee3c2ad41"
+      }
+    ]
+  }
+}
