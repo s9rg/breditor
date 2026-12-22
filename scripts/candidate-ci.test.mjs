@@ -133,6 +133,7 @@ test("every external action has an exact upstream commit and checkout retains no
   "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
   "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0",
   "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+  "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
   "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
   "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
  ];
@@ -239,13 +240,14 @@ test("hosted selection validates shards and runner architecture before dependenc
    }});
    return {status:result.status,stderr:result.stderr,output:readFileSync(output,"utf8")};
   };
-  for(const [profile,shard,expected,xml] of [
-   ["functional","","none",true],["default-matrix","none","none",true],["full","none","none",true],
+  for(const [profile,shard,expected,xml,pinned=false] of [
+   ["functional","","none",true],["default-matrix","none","none",true],["full","none","none",true,true],
    ["editor-browser-matrix","none","none",false],["typescript-workspace","none","none",true],["full","native","native",false],
    ["full","restored-history","restored-history",false],["full","typescript-contracts","typescript-contracts",true],
    ["full","installed-distribution..script-contract-native-fixtures","installed-distribution..script-contract-native-fixtures",true],
    ["full","local-history..record-readers","local-history..record-readers",false],
-  ])assert.deepEqual(run(profile,shard),{status:0,stderr:"",output:`shard=${expected}\nxmllint=${xml}\n`});
+   ["pinned-input-rule-historical-readers","none","none",false,true],
+  ])assert.deepEqual(run(profile,shard),{status:0,stderr:"",output:`shard=${expected}\nxmllint=${xml}\npinned=${pinned}\n`});
   for(const [profile,shard] of [
    ["functional","typescript-contracts"],["full","unknown"],["full","typescript-contracts\nshard=none"],
    ["full","record-readers..local-history"],["full","local-history..local-history"],
@@ -256,10 +258,10 @@ test("hosted selection validates shards and runner architecture before dependenc
   });
   const arm64={CANDIDATE_ARCHITECTURE:"arm64",RUNNER_ARCH:"ARM64"};
   for(const shard of ["","none"])assert.deepEqual(run("relay-tenant-staging",shard,arm64),{
-   status:0,stderr:"",output:"shard=none\nxmllint=false\n",
+   status:0,stderr:"",output:"shard=none\nxmllint=false\npinned=false\n",
   });
   assert.deepEqual(run("default-matrix","",{GITHUB_EVENT_NAME:"schedule"}),{
-   status:0,stderr:"",output:"shard=none\nxmllint=true\n",
+   status:0,stderr:"",output:"shard=none\nxmllint=true\npinned=false\n",
   });
   for(const [profile,shard,extra,message] of [
    ["full","none",arm64,/ARM64 is available only for/],
@@ -278,6 +280,25 @@ test("hosted selection validates shards and runner architecture before dependenc
    assert.match(invalid.stderr,message);
   }
  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+test("only selections with the pinned historical-reader stage fetch the SHA-pinned hosted SDK archives",()=>{
+ for(const row of [workflow.jobs.qualify,workflow.jobs["qualify-prebuilt"]]){
+  const find=name=>{const found=row.steps.filter(step=>step.name===name);assert.equal(found.length,1);return found[0];};
+  const cache=find("Restore the SHA-keyed pinned hosted SDK archives"),fetch=find("Fetch and verify the pinned hosted SDK archives");
+  const candidate=find("Qualify the selected candidate profile");
+  assert.deepEqual([row.steps.indexOf(cache)+1,row.steps.indexOf(fetch)+1],[row.steps.indexOf(fetch),row.steps.indexOf(candidate)]);
+  for(const step of [cache,fetch])assert.equal(step.if,"${{ steps.selection.outputs.pinned == 'true' }}");
+  assert.deepEqual(cache.with,{path:"target/pinned-hosted-archives",key:"pinned-hosted-archives-${{ hashFiles('scripts/pinned-hosted-sdk.mjs') }}"});
+  // Only the fetch step sees the read-only job token; qualification itself stays offline.
+  assert.deepEqual(fetch.env,{GH_TOKEN:"${{ github.token }}"});
+  assert.equal(fetch.run,"node scripts/pinned-hosted-archives.mjs");
+  assert.ok(!JSON.stringify(candidate).includes("token"));
+ }
+ const stage=candidateReleasePlan({profile:"full"}).checks.find(check=>check.id==="pinned-input-rule-historical-readers");
+ assert.deepEqual(stage.args,["scripts/check-pinned-historical-readers.mjs"]);
+ assert.deepEqual(candidateReleasePlan({profile:"pinned-input-rule-historical-readers"}).checks,[stage]);
+ assert.ok(!candidateReleasePlan({profile:"functional"}).checks.some(check=>check.id===stage.id));
 });
 
 test("candidate logs are retained on failure without uploading unrelated target data or hidden files",()=>{
@@ -784,6 +805,7 @@ test("profile dispatch honors the deadline and preserves the verifier's exit sta
   ["installed-distribution-workflows",["--installed-distribution-workflows"]],
   ["input-writing-workflows",["--input-writing-workflows"]],["installed-generation-performance",["--installed-generation-performance"]],
   ["installed-input-performance",["--installed-input-performance"]],["sdk-types",["--sdk-types"]],
+  ["pinned-input-rule-historical-readers",["--pinned-input-rule-historical-readers"]],
   ["typescript-workspace",["--typescript-workspace"]]]){
   const result=run(profile,"2080");
   assert.equal(result.status,0,result.stderr);
