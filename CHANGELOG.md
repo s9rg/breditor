@@ -6,6 +6,21 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Bug fix: Document V2 JSON now carries the supported node depth of 64.
+  Before, a load accepted flow text only down to node depth 62 (serde_json's
+  fixed 128-level nesting guard counts about two JSON levels per document
+  node), so the editor's own `view().documentJson` at depth 64 was refused on
+  reopen with `breditor_rich.document_rejected`, and a depth-65 document got
+  `document_rejected` instead of the documented `breditor_rich.document_limit`.
+  The document preflight now bounds recursion with its own node-depth and
+  property-depth checks (the property depth it admits is capped at 128 even
+  when a host configures more), and the owned decode after it relies on that
+  bound. Depth 64 round-trips through Document V2 JSON and checkpoints; depth
+  65 and deeper get `document_limit`. Document V1, rich checkpoint history
+  nodes and clipboard roots use the same bounded decode. No format, schema fingerprint
+  or wire code changes. serde_json's `unbounded_depth` feature is enabled; it
+  adds no dependency.
+
 - Bug fix: a local edit can no longer grow a rich document past the
   supported 16 MiB encoded Document V2 limit. Before, typing one character
   into a document of exactly 16,777,216 encoded bytes was committed, after

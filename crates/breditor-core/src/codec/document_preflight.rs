@@ -35,9 +35,21 @@ pub(crate) fn preflight_document_root_failure(
     })
 }
 
+/// Property-value depth the preflight ever admits, whatever the host configures.
+///
+/// With the node depth's [`MAX_PATH_DEPTH`] it bounds how deeply a preflight (and the owned
+/// decode after it) can recurse. `serde_json`'s fixed 128-level guard used to stand in for this
+/// bound, but it counted two JSON levels per document node and so refused supported documents
+/// with text at node depth 63 and 64.
+pub(crate) const MAX_PREFLIGHT_PROPERTY_DEPTH: usize = 128;
+
 fn preflight(json: &str, limits: &DocumentLimits) -> Result<(), (serde_json::Error, bool)> {
     let mut budget = DocumentBudget::new(limits, as_u64(json.len()));
     let mut deserializer = serde_json::Deserializer::from_str(json);
+    // Every container is entered through a seed that first checks the clamped node or
+    // property-value depth, and unknown fields are refused rather than skipped, so these
+    // explicit checks bound the recursion instead of serde_json's 128-level guard.
+    deserializer.disable_recursion_limit();
     NodeSeed { budget: &mut budget, depth: 0 }
         .deserialize(&mut deserializer)
         .and_then(|()| deserializer.end())
@@ -80,7 +92,10 @@ impl PreflightLimits {
                 as_u64(limits.max_properties_per_owner()),
                 raw_bytes,
             ),
-            property_depth: admitted_excess(as_u64(limits.max_property_depth()), raw_bytes),
+            property_depth: admitted_excess(
+                as_u64(limits.max_property_depth()).min(as_u64(MAX_PREFLIGHT_PROPERTY_DEPTH)),
+                raw_bytes,
+            ),
             property_values: admitted_excess(as_u64(limits.max_property_values()), raw_bytes),
             property_string_bytes: admitted_excess(
                 as_u64(limits.max_property_string_bytes()),
@@ -98,6 +113,23 @@ impl PreflightLimits {
             ),
         }
     }
+}
+
+/// Deserializes `json` that [`preflight_document_root`] (or its `_failure` variant) has admitted.
+///
+/// The preflight proved the node and property-value depths are within their clamped limits, so
+/// the owned decode can recurse as deeply as the supported depth needs without `serde_json`'s
+/// fixed 128-level guard. Never call this on input that has not passed the preflight: only a
+/// document root, or an envelope whose only nested member is that root.
+pub(crate) fn from_preflighted_str<'a, T>(json: &'a str) -> Result<T, serde_json::Error>
+where
+    T: serde::Deserialize<'a>,
+{
+    let mut deserializer = serde_json::Deserializer::from_str(json);
+    deserializer.disable_recursion_limit();
+    let value = T::deserialize(&mut deserializer)?;
+    deserializer.end()?;
+    Ok(value)
 }
 
 fn admitted_excess(maximum: u64, raw_bytes: u64) -> u64 {

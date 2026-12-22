@@ -226,7 +226,7 @@ test("measure installed local typing, paste and Undo through browser input",asyn
   if(target.blocks)checks.commandGroup=await test.step("A 65-step group is refused and changes nothing",
    ()=>verifyCommandGroupOverflow(page,target.blocks));
   if(workload==="encoded-document-boundary")checks.growth=await test.step("Typing one more byte at the encoded limit",
-   ()=>observeEncodedGrowth(page,undoKey));
+   ()=>observeEncodedGrowth(page,undoKey,encodedDocumentBoundaryDimensions.encodedBytes));
   rows.push({...dimensions,documentBytes:Buffer.byteLength(fixture.baseline),documentSha256:sha256(fixture.baseline),
    openMs:fixture.openMs,metrics:Object.fromEntries(Object.entries(samples).map(([key,values])=>[key,percentiles(values)])),
    ...(Object.keys(checks).length?{boundaryChecks:checks}:{})});
@@ -369,8 +369,8 @@ async function verifyCommandGroupOverflow(page,blocks){
 
 /**
  * A third wrap would put text at depth 65: it must be refused and change nothing. The depth-64 document
- * is then saved both ways and reopened; a document with text at depth 65 is loaded. Reopen and load
- * codes are recorded as observed (see the record's findings), not asserted.
+ * is then saved both ways and reopens exactly; a document with text at depth 65 is refused with the
+ * typed document limit.
  */
 async function verifyDepthBoundary(page,overflowCommand,overflowDocument){
  const proof=await page.evaluate(async ({overflowCommand,overflowDocument})=>{
@@ -392,6 +392,8 @@ async function verifyDepthBoundary(page,overflowCommand,overflowDocument){
  },{overflowCommand,overflowDocument});
  expect({wrapCode:proof.wrapCode,unchanged:proof.unchanged,checkpointReopen:proof.checkpointReopen})
   .toEqual({wrapCode:"breditor_rich.document_limit",unchanged:true,checkpointReopen:"exact"});
+ expect({documentJsonReopen:proof.documentJsonReopen,depth65DocumentLoad:proof.depth65DocumentLoad})
+  .toEqual({documentJsonReopen:"exact",depth65DocumentLoad:"breditor_rich.document_limit"});
  return proof;
 }
 
@@ -410,10 +412,10 @@ async function verifyCheckpointHistory(page,baseDocument,entries){
 }
 
 /**
- * Type one more character into the document at exactly 16 MiB. Records what the editor reports; the
- * typed growth past the encoded budget is a finding in the record, so nothing here is asserted.
+ * Type one more character into the document at exactly 16 MiB. The keystroke is refused with the typed
+ * document limit and changes nothing; the view, keyboard Undo and a later command keep working.
  */
-async function observeEncodedGrowth(page,undoKey){
+async function observeEncodedGrowth(page,undoKey,encodedBytes){
  await page.evaluate(()=>{const timing=window.inputTiming;timing.errors.length=0;timing.select(0);});
  await page.keyboard.press("y");
  await page.waitForTimeout(1000);
@@ -426,6 +428,11 @@ async function observeEncodedGrowth(page,undoKey){
   try{editor.execute({kind:"replaceTextRange",data:{selection:window.sdk.range(block,0,1),text:"Z"}},false);return "admitted";}
   catch(error){return error.code??String(error);}
  });
+ const limit=["breditor_rich.document_limit"];
+ expect(afterTyping).toEqual({errors:limit,viewBytes:encodedBytes,undoDepth:afterTyping.undoDepth,surface:"unchanged"});
+ expect({errors:afterUndo.errors,viewCode:afterUndo.viewCode,viewBytes:afterUndo.viewBytes,undoDepth:afterUndo.undoDepth})
+  .toEqual({errors:limit,viewCode:undefined,viewBytes:encodedBytes,undoDepth:Math.max(0,afterTyping.undoDepth-1)});
+ expect(afterCommand).toBe("admitted");
  return {afterTyping,afterUndo,afterCommand};
 }
 

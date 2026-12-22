@@ -114,7 +114,8 @@ impl DocumentJsonCodec {
 
         preflight_document_root_failure(envelope.root.get(), &self.limits)
             .map_err(DocumentCodecError::InvalidJson)?;
-        let record: DocumentRecordV1 = serde_json::from_str(json)
+        // The root was preflighted above; the other envelope members are flat.
+        let record: DocumentRecordV1 = super::document_preflight::from_preflighted_str(json)
             .map_err(|error| JsonFailure::from_serde(&error))
             .map_err(DocumentCodecError::InvalidJson)?;
 

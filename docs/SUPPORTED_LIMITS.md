@@ -71,6 +71,12 @@ that keeps or shrinks a document already above the limit is admitted, and
 Undo, Redo and checkpoint replay are never refused for it. Each check counts
 only the branches that changed since the last check, not the whole document.
 
+Document V2 JSON is not limited by JSON nesting on its own: text at node
+depth 64, including formatted text, loads, and the editor's own
+`documentJson` at that depth reopens exactly. The preflight's node-depth and
+property-depth checks bound how deeply a load recurses. It admits at most
+property depth 128, even if a host configures more.
+
 The allocation preflight rejects input far past a limit before validation
 runs. It reports the same `document_limit` code.
 

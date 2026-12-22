@@ -13,7 +13,9 @@ license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = { version = "=1.0.151", features = ["raw_value"] }
+# `unbounded_depth` only adds `Deserializer::disable_recursion_limit`; the document
+# preflight uses it under its own explicit node- and property-depth bounds.
+serde_json = { version = "=1.0.151", features = ["raw_value", "unbounded_depth"] }
 sha2 = { version = "=0.11.0", default-features = false }
 thiserror = "2.0.20"
 unicode-segmentation = "=1.13.3"

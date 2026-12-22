@@ -632,3 +632,71 @@ fn encoded_document_limit_refuses_growth_at_commit_and_keeps_the_editor_usable()
     assert_eq!(read(reopened.observe().document_json())?, exact);
     Ok(())
 }
+
+/// Rich language 2, which adds blockquotes that can nest a paragraph to any depth.
+fn blockquote_profile() -> TestResult<BreditorRichProfile> {
+    let bootstrap = json!({"format":"breditor/profile-bootstrap","formatVersion":7,
+        "schema":{"name":"example/rich-depth","version":1},"extensions":[]});
+    Ok(BreditorRichProfile::from_structural_bootstrap_json_v2(&bootstrap.to_string())
+        .take_profile()
+        .ok_or("language 2 profile")?)
+}
+
+/// A paragraph whose text leaf is at node depth `depth` (the root is depth 0), wrapped in
+/// `depth - 2` blockquotes. Its text is formatted, so the deepest JSON nesting in the document
+/// is the format's property object below that leaf.
+fn text_at_depth(depth: usize) -> Value {
+    let mut value = paragraph("deep", "deep words");
+    value["children"][0]["formats"] = json!([{"type":"breditor/strong","properties":{}}]);
+    for level in (1..=depth - 2).rev() {
+        value = element(
+            "blockquote",
+            json!({"breditor/block-id":format!("quote-{level}")}),
+            vec![value],
+        );
+    }
+    value
+}
+
+/// A test-side parse of JSON nested deeper than `serde_json`'s default 128-level guard.
+fn deep_value(json: &str) -> TestResult<Value> {
+    use serde::Deserialize as _;
+    let mut deserializer = serde_json::Deserializer::from_str(json);
+    deserializer.disable_recursion_limit();
+    Ok(Value::deserialize(&mut deserializer)?)
+}
+
+#[test]
+fn node_depth_64_round_trips_through_document_json_and_65_is_a_typed_limit() -> TestResult {
+    let profile = blockquote_profile()?;
+    for depth in [62, 63, 64] {
+        let editor = create(&profile, vec![text_at_depth(depth)])?;
+        let saved = read(editor.observe().document_json())?;
+        let reopened =
+            profile.create_editor(&saved, "100").take_editor().ok_or(format!("reopen {depth}"))?;
+        assert_eq!(read(reopened.observe().document_json())?, saved, "depth {depth}");
+        // Both checkpoint forms of the deepest document restore exactly too.
+        let restored = profile
+            .restore_editor(&read(editor.checkpoint_json())?)
+            .take_editor()
+            .ok_or(format!("restore {depth}"))?;
+        assert_eq!(read(restored.observe().document_json())?, saved, "depth {depth}");
+    }
+    // One past the limit is admitted by the preflight and refused by validation; two past is
+    // refused by the preflight itself. Both are the typed document limit, never a schema error.
+    for depth in [65, 66, 200] {
+        assert_eq!(
+            create_refusal(&profile, vec![text_at_depth(depth)])?,
+            DOCUMENT_LIMIT,
+            "{depth}"
+        );
+    }
+    let editor = create(&profile, vec![text_at_depth(64)])?;
+    let mut checkpoint = deep_value(&read(editor.checkpoint_json())?)?;
+    checkpoint["baseDocument"]["root"]["children"][0] = text_at_depth(65);
+    assert_eq!(
+        profile.restore_editor(&checkpoint.to_string()).error().ok_or("restore 65")?.code(),
+        DOCUMENT_LIMIT
+    );
+    Ok(())
+}

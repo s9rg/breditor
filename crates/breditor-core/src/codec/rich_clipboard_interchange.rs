@@ -25,12 +25,12 @@ pub(super) fn admit_root(
     if root_json.len() > maximum || root_json.len() > context.limits().max_json_bytes() {
         return Err(RichClipboardCodecError::Limit);
     }
-    // Perform allocation preflight before deserializing owned strings/vectors.
-    // Keep serde's unchanged recursion ceiling as another independent limit.
+    // Perform allocation preflight before deserializing owned strings/vectors. Its explicit
+    // node and property depth bounds also bound the owned decode's recursion.
     preflight_document_root(root_json, context.limits())
         .map_err(|error| JsonFailure::from_serde(&error))?;
-    let record: NodeRecordV1 =
-        serde_json::from_str(root_json).map_err(|error| JsonFailure::from_serde(&error))?;
+    let record: NodeRecordV1 = super::document_preflight::from_preflighted_str(root_json)
+        .map_err(|error| JsonFailure::from_serde(&error))?;
     let root = RecordBuilder::new().build_root(&record).map_err(DocumentV2CodecError::from)?;
     let document = Document::try_new(context.schema(), root, context.limits())
         .map_err(DocumentV2CodecError::from)?;

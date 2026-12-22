@@ -229,9 +229,10 @@ function blockquotes(levels,inner){
 }
 
 /**
- * The deepest flow Document V2 JSON admits: 60 nested blockquotes around a paragraph whose text is at
- * node depth 62. The workload then wraps the paragraph twice with `wrapBlockquote`, so the measured text
- * leaf is at the supported depth of 64 (62 blockquotes).
+ * 60 nested blockquotes around a paragraph whose text is at node depth 62 (the deepest a Document V2
+ * load admitted when the workload was first recorded). The workload then wraps the paragraph twice with
+ * `wrapBlockquote`, so the measured text leaf is at the supported depth of 64 (62 blockquotes), and
+ * checks that this depth-64 document reopens from its own Document V2 JSON.
  */
 function nodeDepthBoundary(content){
  const block="depth-target",text="The deepest paragraph keeps its words while the quotes around it nest further. ";

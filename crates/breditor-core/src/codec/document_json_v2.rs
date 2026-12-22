@@ -5,8 +5,9 @@ use serde_json::value::RawValue;
 
 use crate::{
     codec::{
-        BoundedDiagnostic, JsonFailure, document_encoding::DocumentEncodingV2,
-        document_preflight::preflight_document_root_failure,
+        BoundedDiagnostic, JsonFailure,
+        document_encoding::DocumentEncodingV2,
+        document_preflight::{from_preflighted_str, preflight_document_root_failure},
     },
     document::Document,
     identity::QualifiedName,
@@ -106,7 +107,8 @@ impl DocumentJsonCodecV2 {
 
         preflight_document_root_failure(envelope.root.get(), &self.limits)
             .map_err(DocumentV2CodecError::InvalidJson)?;
-        let record: DocumentRecordV2 = serde_json::from_str(json)
+        // The root was preflighted above; the other envelope members are flat.
+        let record: DocumentRecordV2 = from_preflighted_str(json)
             .map_err(|error| JsonFailure::from_serde(&error))
             .map_err(DocumentV2CodecError::InvalidJson)?;
 
@@ -266,5 +268,81 @@ mod tests {
             ))
         ));
         Ok(())
+    }
+
+    /// A Document V2 envelope for `breditor/base` around `root`.
+    fn envelope(root: &str) -> String {
+        let fingerprint = CompiledSchema::breditor_base().fingerprint().to_string();
+        format!(
+            r#"{{"format":"breditor/document","formatVersion":2,"schema":{{"name":"breditor/base","version":1}},"schemaFingerprint":"{fingerprint}","root":{root}}}"#
+        )
+    }
+
+    /// Paragraph elements nested `depth` deep below the root, the innermost holding text.
+    fn nested_nodes(depth: usize) -> String {
+        let open = r#"{"kind":"element","type":"breditor/paragraph","entityId":null,"properties":{},"children":["#;
+        let text =
+            r#"{"kind":"text","text":"x","formats":[{"type":"breditor/strong","properties":{}}]}"#;
+        let mut json = String::from(
+            r#"{"kind":"element","type":"breditor/document","entityId":null,"properties":{},"children":["#,
+        );
+        for _ in 1..depth {
+            json.push_str(open);
+        }
+        json.push_str(text);
+        for _ in 0..depth {
+            json.push_str("]}");
+        }
+        json
+    }
+
+    fn nested_property(depth: usize) -> String {
+        let value = format!("{}1{}", "[".repeat(depth), "]".repeat(depth));
+        format!(
+            r#"{{"kind":"element","type":"breditor/document","entityId":null,"properties":{{"example/deep":{value}}},"children":[{{"kind":"element","type":"breditor/paragraph","entityId":null,"properties":{{}},"children":[]}}]}}"#
+        )
+    }
+
+    #[test]
+    fn supported_node_depth_is_not_cut_short_by_json_nesting() {
+        // Text at node depth 64 nests 130 JSON levels inside the root and its format 132; that
+        // was past serde_json's fixed 128-level guard. The base schema refuses nested
+        // paragraphs, so a schema error (not a JSON one) proves the whole tree was read.
+        let codec = DocumentJsonCodecV2::new(CompiledSchema::breditor_base());
+        for depth in [63, 64, 65] {
+            let error = codec.decode(&envelope(&nested_nodes(depth))).err();
+            assert!(
+                matches!(error, Some(DocumentV2CodecError::Validation(_))),
+                "{depth}: {error:?}"
+            );
+        }
+        assert_resource_limit(&codec, &nested_nodes(66));
+    }
+
+    fn assert_resource_limit(codec: &DocumentJsonCodecV2, root: &str) {
+        let error = codec.decode(&envelope(root)).err();
+        assert!(
+            matches!(&error, Some(DocumentV2CodecError::InvalidJson(failure)) if failure.is_resource_limit()),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn nesting_far_past_every_bound_is_refused_without_deep_recursion() {
+        // A small stack proves the preflight stops at its explicit bounds, even when a host
+        // configures unbounded node and property depths.
+        let worker = std::thread::Builder::new().stack_size(1024 * 1024).spawn(|| {
+            let unbounded = DocumentLimits::default()
+                .with_max_node_depth(usize::MAX)
+                .with_max_property_depth(usize::MAX);
+            for limits in [DocumentLimits::default(), unbounded] {
+                let codec =
+                    DocumentJsonCodecV2::new(CompiledSchema::breditor_base()).with_limits(limits);
+                for root in [nested_nodes(100_000), nested_property(1_000_000)] {
+                    assert_resource_limit(&codec, &root);
+                }
+            }
+        });
+        assert!(worker.is_ok_and(|handle| handle.join().is_ok()));
     }
 }
