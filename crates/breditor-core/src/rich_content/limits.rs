@@ -128,6 +128,7 @@ impl RichLimitCause for RichLocalSessionError {
     fn limit_cause(&self) -> Option<RichLimit> {
         match self {
             Self::ImageLimit => Some(RichLimit::Image),
+            Self::EncodedSizeLimit => Some(RichLimit::Document),
             Self::Clipboard(error) => error.limit_cause(),
             Self::Validation(report) => report.limit_cause(),
             Self::Document(error) => error.limit_cause(),

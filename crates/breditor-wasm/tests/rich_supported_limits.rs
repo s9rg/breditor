@@ -553,3 +553,82 @@ fn paste_flow_at_text_reports_a_document_limit_after_admission() -> TestResult {
     assert_eq!(read(editor.observe().document_json())?, before);
     Ok(())
 }
+
+/// The supported 16 MiB encoded Document V2 limit (`DocumentLimits::default().max_json_bytes`).
+const ENCODED: usize = 16 * LEAF;
+
+/// Seven 1 MiB leaves of escaped quotes (two encoded bytes each) and a shorter eighth leaf bring
+/// the encoded document to exactly 16 MiB while its text stays under the 8 MiB text limit. The
+/// returned `anchor` paragraph holds that many plain letters, so typing there adds one byte each.
+fn at_encoded_limit(profile: &BreditorRichProfile) -> TestResult<(Vec<Value>, usize)> {
+    let children = |last: usize, letters: usize| -> Vec<Value> {
+        let mut children: Vec<Value> = (0..8)
+            .map(|index| {
+                paragraph(&format!("q{index}"), &"\"".repeat(if index == 7 { last } else { LEAF }))
+            })
+            .collect();
+        children.push(paragraph("anchor", &"a".repeat(letters)));
+        children
+    };
+    let probe = document(profile, "room", children(1, 2))?.to_string().len();
+    let remaining = ENCODED.checked_sub(probe).ok_or("probe above the limit")?;
+    let letters = 2 + remaining % 2;
+    let fitted = children(1 + remaining / 2, letters);
+    assert_eq!(document(profile, "room", fitted.clone())?.to_string().len(), ENCODED);
+    Ok((fitted, letters))
+}
+
+#[test]
+fn encoded_document_limit_refuses_growth_at_commit_and_keeps_the_editor_usable() -> TestResult {
+    let profile = profile()?;
+    let (children, letters) = at_encoded_limit(&profile)?;
+    let mut editor = create(&profile, children)?;
+    let at = read(editor.observe().document_json())?;
+    assert_eq!(at.len(), ENCODED);
+    let point =
+        |offset: usize| json!({"block":"anchor","offset":offset.to_string(),"affinity":"after"});
+    let select = |editor: &mut BreditorRichEditor, anchor: usize, focus: usize| {
+        let request = json!({"kind":"setSelection",
+            "selection":{"kind":"text","anchor":point(anchor),"focus":point(focus)}});
+        editor.execute(&editor.observe(), &request.to_string()).status()
+    };
+    let type_text = |editor: &mut BreditorRichEditor, text: &str| {
+        let request = json!({"kind":"insertPlainText","text":text});
+        let result = editor.execute(&editor.observe(), &request.to_string());
+        (result.status(), result.error().map(|error| error.code()))
+    };
+    let view = |editor: &BreditorRichEditor| -> TestResult<Value> {
+        Ok(serde_json::from_str(&read(editor.observe().view_json())?)?)
+    };
+    assert_eq!(view(&editor)?["documentJson"].as_str().map(str::len), Some(ENCODED));
+    assert_eq!(select(&mut editor, letters, letters), "selection");
+
+    // A letter, an escaped quote and a one-paragraph paste are each refused, and nothing changes.
+    let clip = clipboard(&profile, "flow", vec![paragraph("clip", "x")])?;
+    for outcome in
+        [type_text(&mut editor, "x"), type_text(&mut editor, "\""), paste_flow(&mut editor, &clip)]
+    {
+        refused(outcome, DOCUMENT_LIMIT);
+        assert_eq!(read(editor.observe().document_json())?, at);
+        assert_eq!(view(&editor)?["undoDepth"], 0);
+    }
+
+    // Two letters replaced by one is one byte below; one more letter reaches exactly the limit.
+    assert_eq!(select(&mut editor, 0, 2), "selection");
+    assert_eq!(type_text(&mut editor, "b").0, "content");
+    assert_eq!(read(editor.observe().document_json())?.len(), ENCODED - 1);
+    assert_eq!(type_text(&mut editor, "c").0, "content");
+    let exact = read(editor.observe().document_json())?;
+    assert_eq!(exact.len(), ENCODED);
+    refused(type_text(&mut editor, "d"), DOCUMENT_LIMIT);
+
+    // Undo, Redo, the view and a reopen of the saved document all work afterwards.
+    assert_eq!(execute(&mut editor, "undo", Value::Null).0, "undo");
+    assert_eq!(read(editor.observe().document_json())?.len(), ENCODED - 1);
+    assert_eq!(execute(&mut editor, "redo", Value::Null).0, "redo");
+    assert_eq!(read(editor.observe().document_json())?, exact);
+    assert_eq!(view(&editor)?["undoDepth"], 2);
+    let reopened = profile.create_editor(&exact, "100").take_editor().ok_or("reopen")?;
+    assert_eq!(read(reopened.observe().document_json())?, exact);
+    Ok(())
+}

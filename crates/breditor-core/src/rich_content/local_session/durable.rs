@@ -211,6 +211,7 @@ impl RichLocalSession {
             typing_history: None,
             carried_notes: None,
             probe: super::history_probe::RichHistoryProbe::default(),
+            encoded_size: crate::codec::DocumentV2SizeMemo::default(),
         })
     }
 }

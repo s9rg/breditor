@@ -54,7 +54,7 @@ impl NodeRef {
         Self(Arc::new(Node::Text(text)))
     }
 
-    #[cfg(test)]
+    /// Whether both references share one immutable allocation (and so equal content).
     pub(crate) fn shares_allocation_with(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
     }

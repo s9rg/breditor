@@ -175,6 +175,8 @@ pub struct RichLocalSession {
     carried_notes: Option<super::clipboard::PendingCarriedNotes>,
     // Process-local monotonic history event counters; never persisted or compared.
     probe: history_probe::RichHistoryProbe,
+    // Process-local encoded-size memo for the commit-time byte limit; never persisted.
+    encoded_size: crate::codec::DocumentV2SizeMemo,
 }
 
 impl std::fmt::Debug for RichLocalSession {
@@ -216,6 +218,7 @@ impl RichLocalSession {
             typing_history: None,
             carried_notes: None,
             probe: history_probe::RichHistoryProbe::default(),
+            encoded_size: crate::codec::DocumentV2SizeMemo::default(),
         })
     }
     /// Current admitted immutable document, selection and publication revision.

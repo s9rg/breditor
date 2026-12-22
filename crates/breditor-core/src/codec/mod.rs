@@ -207,6 +207,7 @@ mod document_json;
 mod document_json_v2;
 mod document_preflight;
 mod document_v2_error;
+mod document_v2_size;
 mod editor_state_encoding;
 mod editor_state_encoding_v2;
 mod editor_state_encoding_v3;
@@ -773,6 +774,7 @@ pub use diagnostic::{BoundedDiagnostic, MAX_DIAGNOSTIC_PREVIEW_BYTES};
 pub use document_json::{DOCUMENT_FORMAT, DOCUMENT_FORMAT_VERSION, DocumentJsonCodec};
 pub use document_json_v2::{DOCUMENT_V2_FORMAT_VERSION, DocumentJsonCodecV2};
 pub use document_v2_error::DocumentV2CodecError;
+pub use document_v2_size::DocumentV2SizeMemo;
 pub use editor_state_error::{
     EditorStateCodecError, EditorStateRecordError, EditorStateRecordErrorCode,
     EditorStateRecordLocation,
