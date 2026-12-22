@@ -154,6 +154,197 @@ export function nodeBoundaryOverflows(atLimit){
  return {nodes:JSON.stringify(nodes),children:JSON.stringify(children)};
 }
 
+// Opt-in workloads at the document, property and history limits that had no browser record
+// (docs/archive/qualification/2026-12-21-supported-limit-coverage.json).
+const MiB=1024*1024;
+export const encodedDocumentBoundaryDimensions=Object.freeze({encodedBytes:16*MiB});
+export const nodeDepthBoundaryDimensions=Object.freeze({nodeDepth:64,loadedTextDepth:62,blockquoteLevels:62});
+export const propertyBoundaryDimensions=Object.freeze({propertyStringBytes:MiB,formatsOnTargetLeaf:12,identityBytes:120});
+export const checkpointBoundaryDimensions=Object.freeze({checkpointBytes:16*MiB,historyEntries:8});
+export const commandGroupBoundaryDimensions=Object.freeze({steps:64,paragraphs:128});
+// Every property-free standard inline format except superscript, which conflicts with subscript.
+const plainFormats=["breditor/strong","breditor-inline/italic","breditor-inline/underline","breditor-inline/strike",
+ "breditor-inline/code","breditor-inline/subscript"].sort().map(type=>({type,properties:{}}));
+// All twelve standard inline formats: the most distinct format kinds one leaf can carry in the rich schema.
+export const allStandardFormats=Object.freeze([
+ ["breditor-inline/background-color",{"breditor-inline/rgb24":0xfff3b0}],["breditor-inline/code",{}],
+ ["breditor-inline/font-family",{"breditor-inline/family":2}],["breditor-inline/italic",{}],
+ ["breditor-inline/link",{"breditor-inline/href":"https://example.com/limits","breditor-inline/new-window":false}],
+ ["breditor-inline/strike",{}],["breditor-inline/subscript",{}],["breditor-inline/superscript",{}],
+ ["breditor-inline/text-color",{"breditor-inline/rgb24":0x1f3a5f}],["breditor-inline/text-size",{"breditor-inline/pixels":16}],
+ ["breditor-inline/underline",{}],["breditor/strong",{}],
+].map(([type,properties])=>Object.freeze({type,properties})));
+const prose="The editor keeps the working copy open while the author revises a paragraph. ";
+
+/** Encoded bytes of a Document V2 envelope, as the editor reads and writes it (compact JSON). */
+export const encodedBytes=content=>Buffer.byteLength(JSON.stringify(content));
+
+/**
+ * Formatted prose of `paragraphs` paragraphs, alternating plain and six-format runs, then filled with
+ * plain letters until the encoded envelope is exactly `targetBytes`. The fill goes to the first run of
+ * each filler paragraph, at most `fillPerRun` bytes each, so no text leaf nears its own limit.
+ */
+function formattedProse(content,{targetBytes,paragraphs:count=512,runs=88,fillPerRun=4096,prefix="encoded"}){
+ const start=content.root.children.length;
+ const target=paragraph(`${prefix}-target`,"Opening run. ".repeat(160));
+ target.children.push({kind:"text",text:"formatted",formats:plainFormats},{kind:"text",text:" tail",formats:[]});
+ content.root.children.push(target);
+ for(let index=0;index<count;index++){
+  content.root.children.push(node("paragraph",`${prefix}-${index}`,Array.from({length:runs},(_,run)=>({kind:"text",
+   text:`${prose.repeat(2).slice(0,150)} ${index}.${run} `,formats:run%2?plainFormats:[]}))));
+ }
+ const filler=content.root.children.slice(start+1);
+ fill(filler,targetBytes-encodedBytes(content),fillPerRun);
+ return {block:`${prefix}-target`,text:target.children.map(child=>child.text).join(""),path:[start],filler};
+}
+
+/** Append `bytes` ASCII letters across the first runs of `blocks`; each letter adds one encoded byte. */
+export function fill(blocks,bytes,perRun=4096){
+ if(bytes<0)throw Error(`The workload is already ${-bytes} bytes over its target`);
+ for(const block of blocks){
+  if(bytes===0)return;
+  const add=Math.min(bytes,perRun);
+  block.children[0].text+="x".repeat(add);bytes-=add;
+ }
+ if(bytes)throw Error("Not enough filler paragraphs");
+}
+
+function encodedDocumentBoundary(content,{encodedBytes:targetBytes}){
+ const {filler,...target}=formattedProse(content,{targetBytes});
+ return {...target,dimensions:{encodedBytes:encodedBytes(content),...documentNodeSummary(content.root),
+  ...summarizeDocumentText(content.root),propertyValues:documentPropertyCount(content.root)}};
+}
+
+/** One letter past the encoded limit, in a filler run away from the measured paragraph. */
+export function encodedDocumentOverflow(atLimit){
+ const content=JSON.parse(atLimit);
+ content.root.children.at(-1).children[0].text+="x";
+ return JSON.stringify(content);
+}
+
+function blockquotes(levels,inner){
+ let value=inner;
+ for(let level=levels;level>=1;level--)value=node("blockquote",`depth-quote-${level}`,[value]);
+ return value;
+}
+
+/**
+ * The deepest flow Document V2 JSON admits: 60 nested blockquotes around a paragraph whose text is at
+ * node depth 62. The workload then wraps the paragraph twice with `wrapBlockquote`, so the measured text
+ * leaf is at the supported depth of 64 (62 blockquotes).
+ */
+function nodeDepthBoundary(content){
+ const block="depth-target",text="The deepest paragraph keeps its words while the quotes around it nest further. ";
+ content.root.children.push(blockquotes(60,paragraph(block,text)));
+ return {block,text,
+  commands:[0,1].map(index=>({kind:"wrapBlockquote",data:{first:block,last:block,wrapper:`depth-wrap-${index}`}})),
+  overflowCommand:{kind:"wrapBlockquote",data:{first:block,last:block,wrapper:"depth-wrap-2"}},
+  dimensions:{loadedTextDepth:maxDepth(content.root),blockquoteLevelsLoaded:60,blockquoteLevelsMeasured:62}};
+}
+
+export function maxDepth(node,depth=0){
+ return node.kind==="text"?depth:node.children.reduce((deepest,child)=>Math.max(deepest,maxDepth(child,depth+1)),depth);
+}
+
+/** Path of the element whose block identity is `block`. */
+export function blockPath(node,block,path=[]){
+ if(node.kind!=="element")return null;
+ if(node.properties["breditor/block-id"]===block)return path;
+ for(const [index,child] of node.children.entries()){
+  const found=blockPath(child,block,[...path,index]);
+  if(found)return found;
+ }
+ return null;
+}
+
+/** One-past depth: three more blockquotes around the loaded 60 put a text leaf at depth 65. */
+export function nodeDepthOverflow(loadedContent){
+ const content=structuredClone(loadedContent);
+ const index=content.root.children.findIndex(child=>child.properties["breditor/block-id"]==="depth-quote-1");
+ content.root.children[index]=blockquotes(3,content.root.children[index]);
+ for(const [level,quote] of [content.root.children[index],content.root.children[index].children[0],
+  content.root.children[index].children[0].children[0]].entries())quote.properties["breditor/block-id"]=`depth-outer-${level}`;
+ return content;
+}
+
+function stringBytes(value){
+ if(typeof value==="string")return Buffer.byteLength(value);
+ return value!==null&&typeof value==="object"?Object.values(value).reduce((total,child)=>total+stringBytes(child),0):0;
+}
+
+/** UTF-8 property string bytes of every element and format property, as DocumentLimits counts them. */
+export function documentPropertyStringBytes(node){
+ if(node.kind==="text")return node.formats.reduce((total,format)=>total+stringBytes(format.properties),0);
+ return node.children.reduce((total,child)=>total+documentPropertyStringBytes(child),stringBytes(node.properties));
+}
+
+const identity=(index,bytes)=>{
+ const head=`identity-${index}-`;
+ return (head+"0123456789abcdefghijklmnopqrstuvwxyz".repeat(4)).slice(0,bytes);
+};
+
+/**
+ * A leaf carrying all twelve standard inline formats, and long host block identities until the
+ * document's property strings total exactly 1 MiB. Identities are 120 bytes; the last one is shorter.
+ */
+function propertyBoundary(content,{propertyStringBytes:target,identityBytes}){
+ const block="property-target",text="Every standard inline format applies to this run of text at once. ";
+ content.root.children.push(node("paragraph",block,[{kind:"text",text,formats:allStandardFormats.map(format=>structuredClone(format))}]));
+ const path=[content.root.children.length-1];
+ const needed=target-documentPropertyStringBytes(content.root);
+ const full=Math.ceil(needed/identityBytes)-1,last=needed-full*identityBytes;
+ for(let index=0;index<=full;index++){
+  content.root.children.push(paragraph(identity(index,index<full?identityBytes:last),`Identity-heavy paragraph ${index+1}.`));
+ }
+ return {block,text,path,dimensions:{propertyStringBytes:documentPropertyStringBytes(content.root),
+  propertyValues:documentPropertyCount(content.root),identityParagraphs:full+1,lastIdentityBytes:last,
+  formatsOnTargetLeaf:allStandardFormats.length,...documentNodeSummary(content.root)}};
+}
+
+/**
+ * Refusal documents for the property and format limits. The aggregate one-past document lengthens one
+ * identity of the at-limit document by a byte. The others add one extra paragraph to the seed document,
+ * so only the named limit is exceeded. The at-limit documents show the limit itself is not
+ * reachable through the closed rich schema (unknown format kinds or properties): they are refused as
+ * schema errors, not as limits.
+ */
+export function propertyBoundaryDocuments(atLimit,seed){
+ const make=(mutate,base=seed)=>{const content=JSON.parse(base);mutate(content.root);return JSON.stringify(content);};
+ const extra=(properties={},formats=[])=>node("paragraph","property-extra",[{kind:"text",text:"extra",formats}],properties);
+ const formats=count=>Array.from({length:count},(_,index)=>({type:`example/format-${String(index).padStart(2,"0")}`,properties:{}}));
+ const properties=count=>Object.fromEntries(Array.from({length:count},(_,index)=>[`example/property-${String(index).padStart(3,"0")}`,index]));
+ const nested=depth=>{let value="leaf";for(let level=0;level<depth;level++)value=[value];return value;};
+ const lastIdentity=root=>root.children.findLast(child=>String(child.properties["breditor/block-id"]).startsWith("identity-"));
+ return {
+  limit:{
+   "1048577 property string bytes":make(root=>{const last=lastIdentity(root);last.properties["breditor/block-id"]+="x";},atLimit),
+   "33 formats on one text leaf":make(root=>root.children.push(extra({},formats(33)))),
+   "129 properties on one element":make(root=>root.children.push(extra(properties(128)))),
+   "property value depth 33":make(root=>root.children.push(extra({"example/nested":nested(33)}))),
+   "65537-byte property string":make(root=>root.children.push(extra({"example/text":"x".repeat(65_537)}))),
+  },
+  schema:{
+   "32 formats on one text leaf":make(root=>root.children.push(extra({},formats(32)))),
+   "128 properties on one element":make(root=>root.children.push(extra(properties(127)))),
+   "property value depth 32":make(root=>root.children.push(extra({"example/nested":nested(32)}))),
+   "65536-byte property string":make(root=>root.children.push(extra({"example/text":"x".repeat(65_536)}))),
+  },
+ };
+}
+
+/** The checkpoint base: formatted prose sized so that, after the history edits, the checkpoint is ~16 MiB. */
+function checkpointBoundary(content,{checkpointBytes}){
+ // The typing checkpoint wraps the base document and its history; 300 KiB below the budget leaves room.
+ const {filler,...target}=formattedProse(content,{targetBytes:checkpointBytes-300*1024,prefix:"checkpoint"});
+ return {...target,checkpoint:true,dimensions:{...documentNodeSummary(content.root),propertyValues:documentPropertyCount(content.root)}};
+}
+
+function commandGroupBoundary(content,{steps,paragraphs:count}){
+ const target=paragraphs(content,count);
+ return {...target,blocks:Array.from({length:steps},(_,index)=>`input-latency-${index}`),
+  dimensions:{...target.dimensions,steps}};
+}
+
 export const workloads={
  paragraphs:{format:"breditor/installed-input-latency",sizes:[16,128],samples:20,
   engines:["chrome"],prepare:paragraphs},
@@ -195,5 +386,25 @@ export const workloads={
    const target=table(content,rows,columns);
    return {...target,dimensions:{...target.dimensions,propertyValues:documentPropertyCount(content.root)}};
   },
+ },
+ "encoded-document-boundary":{
+  format:"breditor/installed-encoded-document-boundary-input-latency",sizes:[encodedDocumentBoundaryDimensions],samples:3,
+  engines:candidateInputEngines,lengthPreserving:true,timeoutMs:900_000,prepare:encodedDocumentBoundary,
+ },
+ "node-depth-boundary":{
+  format:"breditor/installed-node-depth-boundary-input-latency",sizes:[nodeDepthBoundaryDimensions],samples:3,
+  engines:candidateInputEngines,richLanguage:2,timeoutMs:600_000,prepare:nodeDepthBoundary,
+ },
+ "property-boundary":{
+  format:"breditor/installed-property-boundary-input-latency",sizes:[propertyBoundaryDimensions],samples:3,
+  engines:candidateInputEngines,timeoutMs:600_000,prepare:propertyBoundary,
+ },
+ "checkpoint-boundary":{
+  format:"breditor/installed-checkpoint-boundary-input-latency",sizes:[checkpointBoundaryDimensions],samples:3,
+  engines:candidateInputEngines,timeoutMs:900_000,prepare:checkpointBoundary,
+ },
+ "command-group-boundary":{
+  format:"breditor/installed-command-group-boundary-latency",sizes:[commandGroupBoundaryDimensions],samples:3,
+  engines:candidateInputEngines,timeoutMs:600_000,prepare:commandGroupBoundary,
  },
 };

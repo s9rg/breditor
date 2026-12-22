@@ -2,6 +2,7 @@
  "format": "breditor/supported-limit-coverage",
  "formatVersion": 1,
  "date": "2026-12-21",
+ "updated": "2026-12-22: records for the encoded document, depth, format, property, property-string, checkpoint and command-group limits added in every engine",
  "scope": "Every supported limit in docs/SUPPORTED_LIMITS.md and docs/SUPPORTED_HISTORY_LIMITS.md mapped to dated browser records per Playwright engine. A null engine entry is a gap. Latency results compare against the approved budgets in docs/SIZE_BUDGETS.md#approved-v1-performance-budgets; the approved latency budgets cover paragraph documents up to 64 KB and a 1,024-cell table, so the limit workloads have no directly applicable latency budget and are compared with the nearest budget for information only. Local Apple M1 Pro evidence; final candidate qualification against the approved budgets remains open.",
  "host": {
   "cpu": "Apple M1 Pro",
@@ -18,22 +19,40 @@
    "limit": "Encoded Document V2 JSON",
    "value": "16 MiB",
    "records": {
-    "chromium": null,
-    "firefox": null,
-    "webkit": null
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-22-installed-encoded-document-boundary-input-latency.json",
+     "result": "failed functionally: a typed character past exactly 16,777,216 bytes wedges the editor (document_read, then stale_observation); length-preserving typing, paste and Undo p95 1,021-1,137 ms, open 620 ms; one-past load refused with document_limit"
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-22-installed-encoded-document-boundary-input-latency.json",
+     "result": "failed functionally: a typed character past exactly 16,777,216 bytes wedges the editor (document_read, then stale_observation); length-preserving typing, paste and Undo p95 1,140-1,265 ms, open 1,785 ms; one-past load refused with document_limit"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-22-installed-encoded-document-boundary-input-latency.json",
+     "result": "failed functionally: a typed character past exactly 16,777,216 bytes wedges the editor (document_read, then stale_observation); length-preserving typing, paste and Undo p95 1,875-2,001 ms, open 665 ms; one-past load refused with document_limit"
+    }
    },
-   "gap": "No workload opens a 16 MiB document. The largest measured documents are 8,727,792 bytes (8 MiB text) and about 6.9 MB (100,000 nodes)."
+   "gap": "Opening and length-preserving edits at exactly 16 MiB pass in every engine, but growing the document past 16 MiB by typing is not refused with a typed limit: the editor stops publishing (view() throws breditor_rich.document_read) and every later command fails with stale_observation. Edits cost about 1-2 s per action."
   },
   {
    "area": "document",
    "limit": "Node depth",
    "value": 64,
    "records": {
-    "chromium": null,
-    "firefox": null,
-    "webkit": null
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-22-installed-node-depth-boundary-input-latency.json",
+     "result": "failed functionally: depth 64 is reachable only by editing (load admits text at depth 62); its Document V2 JSON does not reopen and a depth-65 document is refused with document_rejected, not document_limit; typing, paste and Undo p95 1.9-2.9 ms at depth 64; the 65th level by command is refused with document_limit"
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-22-installed-node-depth-boundary-input-latency.json",
+     "result": "failed functionally: depth 64 is reachable only by editing (load admits text at depth 62); its Document V2 JSON does not reopen and a depth-65 document is refused with document_rejected, not document_limit; typing, paste and Undo p95 5-6 ms at depth 64; the 65th level by command is refused with document_limit"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-22-installed-node-depth-boundary-input-latency.json",
+     "result": "failed functionally: depth 64 is reachable only by editing (load admits text at depth 62); its Document V2 JSON does not reopen and a depth-65 document is refused with document_rejected, not document_limit; typing, paste and Undo p95 2-3 ms at depth 64; the 65th level by command is refused with document_limit"
+    }
    },
-   "gap": "No latency or memory workload at depth 64; admission is covered by native tests only."
+   "gap": "Document V2 JSON loads flow text only to node depth 62 (consistent with serde_json's 128-level recursion limit), so a document the editor produces at depth 63-64 cannot be reopened from its JSON (its typing checkpoint does reopen), and one-past documents get document_rejected instead of document_limit."
   },
   {
    "area": "document",
@@ -132,33 +151,60 @@
    "limit": "Formats on one text leaf",
    "value": 32,
    "records": {
-    "chromium": null,
-    "firefox": null,
-    "webkit": null
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-22-installed-property-boundary-input-latency.json",
+     "result": "one-past (33 formats) refused with document_limit; 32 is not reachable in the rich schema (at most the twelve standard kinds, once each); typing, paste and Undo p95 108-124 ms on a twelve-format leaf in the 1 MiB property-string document"
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-22-installed-property-boundary-input-latency.json",
+     "result": "one-past (33 formats) refused with document_limit; 32 is not reachable in the rich schema (at most the twelve standard kinds, once each); typing, paste and Undo p95 255-271 ms on a twelve-format leaf in the 1 MiB property-string document"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-22-installed-property-boundary-input-latency.json",
+     "result": "one-past (33 formats) refused with document_limit; 32 is not reachable in the rich schema (at most the twelve standard kinds, once each); typing, paste and Undo p95 154-162 ms on a twelve-format leaf in the 1 MiB property-string document"
+    }
    },
-   "gap": "No browser workload."
+   "gap": "Not reachable: the rich schema admits each of its twelve standard format kinds at most once per leaf, and a leaf with 32 unknown format kinds is refused with document_rejected. The twelve-format leaf is measured in every engine."
   },
   {
    "area": "document",
    "limit": "Properties on one element or format",
    "value": 128,
    "records": {
-    "chromium": null,
-    "firefox": null,
-    "webkit": null
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-22-installed-property-boundary-input-latency.json",
+     "result": "one-past (129 properties) refused with document_limit; 128 is not reachable in the closed rich schema (refused with document_rejected)"
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-22-installed-property-boundary-input-latency.json",
+     "result": "one-past (129 properties) refused with document_limit; 128 is not reachable in the closed rich schema (refused with document_rejected)"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-22-installed-property-boundary-input-latency.json",
+     "result": "one-past (129 properties) refused with document_limit; 128 is not reachable in the closed rich schema (refused with document_rejected)"
+    }
    },
-   "gap": "No browser workload."
+   "gap": "Not reachable: rich elements and formats admit only their own fixed properties. No timing workload applies."
   },
   {
    "area": "document",
    "limit": "Property value depth",
    "value": 32,
    "records": {
-    "chromium": null,
-    "firefox": null,
-    "webkit": null
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-22-installed-property-boundary-input-latency.json",
+     "result": "one-past (depth 33) refused with document_limit; depth 32 is not reachable in the closed rich schema (refused with document_rejected)"
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-22-installed-property-boundary-input-latency.json",
+     "result": "one-past (depth 33) refused with document_limit; depth 32 is not reachable in the closed rich schema (refused with document_rejected)"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-22-installed-property-boundary-input-latency.json",
+     "result": "one-past (depth 33) refused with document_limit; depth 32 is not reachable in the closed rich schema (refused with document_rejected)"
+    }
    },
-   "gap": "No browser workload."
+   "gap": "Not reachable: no rich property admits a value nested 32 deep. No timing workload applies."
   },
   {
    "area": "document",
@@ -194,22 +240,39 @@
    "limit": "UTF-8 bytes in one property string",
    "value": "64 KiB",
    "records": {
-    "chromium": null,
-    "firefox": null,
-    "webkit": null
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-22-installed-property-boundary-input-latency.json",
+     "result": "one-past (65,537 bytes) refused with document_limit; 64 KiB is not reachable in the closed rich schema (refused with document_rejected)"
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-22-installed-property-boundary-input-latency.json",
+     "result": "one-past (65,537 bytes) refused with document_limit; 64 KiB is not reachable in the closed rich schema (refused with document_rejected)"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-22-installed-property-boundary-input-latency.json",
+     "result": "one-past (65,537 bytes) refused with document_limit; 64 KiB is not reachable in the closed rich schema (refused with document_rejected)"
+    }
    },
-   "gap": "No browser workload."
+   "gap": "Not reachable: rich string properties are bounded well below 64 KiB (identities at 128 bytes, alt text at 4,096). No timing workload applies."
   },
   {
    "area": "document",
    "limit": "UTF-8 property string bytes in the document",
    "value": "1 MiB",
    "records": {
-    "chromium": null,
-    "firefox": null,
-    "webkit": null
-   },
-   "gap": "No browser workload."
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-22-installed-property-boundary-input-latency.json",
+     "result": "passed at exactly 1,048,576 bytes (8,737 paragraphs with 120-byte identities); typing, paste and Undo p95 108-124 ms, above the 50 ms paragraph reference; one-past refused with document_limit"
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-22-installed-property-boundary-input-latency.json",
+     "result": "passed at exactly 1,048,576 bytes (8,737 paragraphs with 120-byte identities); typing, paste and Undo p95 255-271 ms, above the 50 ms paragraph reference; one-past refused with document_limit"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-22-installed-property-boundary-input-latency.json",
+     "result": "passed at exactly 1,048,576 bytes (8,737 paragraphs with 120-byte identities); typing, paste and Undo p95 154-162 ms, above the 50 ms paragraph reference; one-past refused with document_limit"
+    }
+   }
   },
   {
    "area": "tables",
@@ -354,22 +417,38 @@
    "limit": "Local checkpoint JSON",
    "value": "16 MiB",
    "records": {
-    "chromium": null,
-    "firefox": null,
-    "webkit": null
-   },
-   "gap": "No workload restores a 16 MiB checkpoint; the 8,746,368-byte cold reopen is desktop Chrome only."
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-22-installed-checkpoint-boundary-input-latency.json",
+     "result": "passed: exactly 16,777,216-byte typing checkpoint restored in 764 ms, eight restored Undo steps exact; typing, paste and Undo p95 1,086-1,354 ms; one-past refused with checkpoint_rejected"
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-22-installed-checkpoint-boundary-input-latency.json",
+     "result": "passed: exactly 16,777,216-byte typing checkpoint restored in 5,173 ms, eight restored Undo steps exact; typing, paste and Undo p95 1,113-1,149 ms; one-past refused with checkpoint_rejected"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-22-installed-checkpoint-boundary-input-latency.json",
+     "result": "passed: exactly 16,777,216-byte typing checkpoint restored in 825 ms, eight restored Undo steps exact; typing, paste and Undo p95 2,894-2,948 ms; one-past refused with checkpoint_rejected"
+    }
+   }
   },
   {
    "area": "history",
    "limit": "Steps in one command group",
    "value": 64,
    "records": {
-    "chromium": null,
-    "firefox": null,
-    "webkit": null
-   },
-   "gap": "No browser workload."
+    "chromium": {
+     "record": "docs/archive/qualification/2026-12-22-installed-command-group-boundary-latency.json",
+     "result": "passed: a 64-step group in a 56 KB paragraph document took p95 15.3 ms and its keyboard Undo 6.4 ms; a 65-step group refused with command_group, nothing changed"
+    },
+    "firefox": {
+     "record": "docs/archive/qualification/2026-12-22-installed-command-group-boundary-latency.json",
+     "result": "passed: a 64-step group in a 56 KB paragraph document took p95 86 ms and its keyboard Undo 7 ms; a 65-step group refused with command_group, nothing changed"
+    },
+    "webkit": {
+     "record": "docs/archive/qualification/2026-12-22-installed-command-group-boundary-latency.json",
+     "result": "passed: a 64-step group in a 56 KB paragraph document took p95 15 ms and its keyboard Undo 4 ms; a 65-step group refused with command_group, nothing changed"
+    }
+   }
   },
   {
    "area": "history",

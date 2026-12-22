@@ -15,6 +15,11 @@ const outputNames={
  "text-leaf-boundary":"installed-text-leaf-boundary-input-latency",
  "node-boundary":"installed-node-boundary-input-latency",
  "table-shape-boundary":"installed-table-shape-boundary-input-latency",
+ "encoded-document-boundary":"installed-encoded-document-boundary-input-latency",
+ "node-depth-boundary":"installed-node-depth-boundary-input-latency",
+ "property-boundary":"installed-property-boundary-input-latency",
+ "checkpoint-boundary":"installed-checkpoint-boundary-input-latency",
+ "command-group-boundary":"installed-command-group-boundary-latency",
 };
 const desktop={
  chrome:{...devices["Desktop Chrome"],channel:"chrome"},
