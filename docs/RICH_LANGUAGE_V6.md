@@ -549,6 +549,10 @@ provides host-supplied running text and page counters.
 
 The fingerprint change is accepted under "Durable identity while slices land":
 V6 is unfrozen, so no reopening path is kept for earlier V6 fingerprints.
+The owner accepted the resulting stock V6 fingerprint
+(`sha256:85abecf89b92a6863e7018543bb2467fae9a5a30bd9e3d5fdc7397b86406e53f`,
+from `breditor/document` revision 2) on 2026-12-22; the installed
+cross-reference browser test pins it.
 
 Implemented:
 
