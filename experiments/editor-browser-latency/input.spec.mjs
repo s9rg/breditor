@@ -39,12 +39,14 @@ test("measure installed local typing, paste and Undo through browser input",asyn
   sdk.dispose();
   return documentJson;
  });
- // A workload in another rich language starts from that language's empty document, not the seed.
+ // A workload in another rich language starts from that language's empty document, not the seed. Fixed
+ // identities keep its bytes equal across engines.
  const {richLanguage}=workloads[workload];
  const start=richLanguage===undefined?initial:await page.evaluate(async language=>{
   const host=document.createElement("div");
   document.body.append(host);
-  const editor=await window.sdk.openLocalEditor({host,history:"typing-v1",richLanguage:language,initial:{kind:"empty"}});
+  const editor=await window.sdk.openLocalEditor({host,history:"typing-v1",richLanguage:language,
+   initial:{kind:"empty",documentId:"language-base",blockId:"language-base-paragraph"}});
   try{return editor.view().documentJson;}finally{editor.dispose();host.remove();}
  },richLanguage);
  const rows=[];
