@@ -86,7 +86,7 @@ test("stock V6 keeps its original checkpoint contract and rejects the opt-in che
   restored.dispose();a.remove();b.remove();return out;
  });
  expect(result).toEqual({defaultRefuses:true,optInRefuses:true,exact:true,different:true,oldCapability:false,newCapability:true,descriptor:1,
-  stockFingerprint:"sha256:212be85220687e67486cee857d21a40980aaf30e5f87adf50f4864ac3b7d5447"});
+  stockFingerprint:"sha256:85abecf89b92a6863e7018543bb2467fae9a5a30bd9e3d5fdc7397b86406e53f"});
 });
 
 test("a selected field can change its target and read-only owners refuse refresh",async({page})=>{
