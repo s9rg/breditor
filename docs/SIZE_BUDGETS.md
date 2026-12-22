@@ -1032,6 +1032,83 @@ archive bound) also passed in all three pinned engines. Its timings are in
 [8 MiB text rerun](archive/qualification/2026-12-21-installed-document-envelope-input-latency.json)
 [Coverage of every supported limit by engine](archive/qualification/2026-12-21-supported-limit-coverage.json)
 
+On 2026-12-22, five more opt-in workloads in the same harness covered the
+document, property and history limits that had no browser record. They ran
+on the same Apple M1 Pro (macOS 26.6.2) in the same pinned engines, with an
+installed SDK built locally from `32091edc`. The batch held the shared
+measurement lock but no build slot; each record keeps the load averages.
+Each action has one warm-up and three timed samples.
+
+- `encoded-document-boundary` opens a document whose compact Document V2
+  JSON is exactly 16,777,216 bytes: 512 paragraphs of 88 runs that alternate
+  plain text and six property-free formats. Typing replaces 1 byte and paste
+  replaces 1,000 bytes, so the size stays at the limit. A document one byte
+  larger is refused with `document_limit`.
+- `node-depth-boundary` (rich language 2) loads 60 nested blockquotes, with
+  text at node depth 62. Two `wrapBlockquote` commands then move the measured
+  text to depth 64. A third wrap is refused with `document_limit` and
+  changes nothing.
+- `property-boundary` opens a document whose property strings total exactly
+  1,048,576 bytes: 8,737 paragraphs with 120-byte block identities. The
+  measured leaf carries all twelve standard inline formats. Five one-past
+  documents are refused with `document_limit`: 1,048,577 string bytes,
+  33 formats, 129 properties, value depth 33 and a 65,537-byte string.
+- `checkpoint-boundary` restores a typing checkpoint of exactly
+  16,777,216 bytes with eight history entries. Undo walks it back to the
+  exact base document and Redo returns. A checkpoint one byte longer is
+  refused with `checkpoint_rejected`.
+- `command-group-boundary` runs one `commandGroup` of 64 `replaceTextRange`
+  steps over 64 paragraphs of a 56,219-byte document, then a keyboard Undo
+  restores all of them in one step. A 65-step group is refused with
+  `command_group`, and the checkpoint, surface and Undo depth are unchanged.
+
+| Limit workload | Chromium p95 | Firefox p95 | WebKit p95 | Against the nearest budget |
+|---|---|---|---|---|
+| 16 MiB encoded document | 1,021–1,137 ms | 1,140–1,265 ms | 1,875–2,001 ms | over 50 ms in every engine |
+| Text at node depth 64 | 1.9–2.9 ms | 5–6 ms | 2–3 ms | within 50 ms |
+| 1 MiB property strings, 12-format leaf | 108–124 ms | 255–271 ms | 154–162 ms | over 50 ms in every engine |
+| 16 MiB typing checkpoint, after restore | 1,087–1,354 ms | 1,113–1,149 ms | 2,894–2,948 ms | over 50 ms in every engine |
+| 64-step command group: group / Undo | 15.3 / 6.4 ms | 86 / 7 ms | 15 / 4 ms | Undo within 50 ms; the group is over 50 ms in Firefox |
+
+The 16 MiB document opened in 620, 1,785 and 665 ms in Chromium, Firefox
+and WebKit. The 16 MiB checkpoint restored in 764, 5,173 and 825 ms. No
+approved budget covers these sizes; the 50 ms paragraph budget is the
+reference. The command-group document is a paragraph document under 64 KB,
+so the 50 ms budget does cover its keyboard Undo. No budget covers running a
+group. The property-string cost follows the 8,741 top-level blocks needed to
+hold 1 MiB of identities, not the property bytes.
+
+Two limits fail functionally. Both are recorded as findings, and nothing
+was changed:
+
+- **16 MiB encoded document.** In every engine, typing one character into
+  the exactly 16 MiB document is not refused with a typed limit. The
+  character never appears, `onError` and `view()` report
+  `breditor_rich.document_read`, keyboard Undo reports the same error, and
+  every later command fails with `breditor_rich.stale_observation`. The host
+  can no longer read or save the document from that editor.
+- **Node depth 64.** Document V2 JSON loads flow text only down to node
+  depth 62. In a separate Chromium probe, depth 63 was refused, and so was
+  formatted text at depth 62. This matches serde_json's default 128-level
+  recursion limit, though the cause is inferred, not traced. Editing
+  reaches depth 64, but the editor's own `view().documentJson` at depth 64
+  is refused on reopen with `document_rejected` in every engine; its typing
+  checkpoint reopens exactly. A depth-65 document is refused with
+  `document_rejected`, not the documented `document_limit`.
+
+Four limits cannot be reached by any admitted document, because the closed
+rich schema admits only its own formats and properties: 32 formats on one
+leaf (at most the twelve standard kinds, once each), 128 properties on one
+owner, property value depth 32 and a 64 KiB property string. Documents at
+exactly those values, built from unknown kinds and properties, are refused
+with `document_rejected` (a schema error), and every one-past document gets
+`document_limit`.
+[16 MiB encoded document](archive/qualification/2026-12-22-installed-encoded-document-boundary-input-latency.json)
+[Node depth 64](archive/qualification/2026-12-22-installed-node-depth-boundary-input-latency.json)
+[Property and format limits](archive/qualification/2026-12-22-installed-property-boundary-input-latency.json)
+[16 MiB checkpoint](archive/qualification/2026-12-22-installed-checkpoint-boundary-input-latency.json)
+[64-step command group](archive/qualification/2026-12-22-installed-command-group-boundary-latency.json)
+
 ### Cold Chrome process reopen from IndexedDB
 
 The installed `9439d340` SDK saved an 8 MiB text document with 2,048 paragraphs

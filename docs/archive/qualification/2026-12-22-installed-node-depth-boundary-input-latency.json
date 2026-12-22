@@ -1,0 +1,316 @@
+{
+ "format": "breditor/installed-node-depth-boundary-input-latency",
+ "formatVersion": 1,
+ "measuredAt": "2026-12-22T06:07:39Z",
+ "scope": [
+  "One serialized run per engine in rich language 2. The document loads with 60 nested blockquotes around one paragraph, so its text leaf is at node depth 62, the deepest flow text Document V2 JSON admits (see findings). Two wrapBlockquote commands then put the measured text leaf at node depth 64, the supported limit, with 62 nested blockquotes.",
+  "Typing inserts one character and the fixture paste inserts 1,000 bytes at the start of the depth-64 paragraph; each keyboard Undo must restore the exact document. After timing, a third wrapBlockquote (text at depth 65) must be refused with breditor_rich.document_limit and change nothing, and the depth-64 typing checkpoint must reopen exactly. The reopen of the depth-64 view documentJson and the load of a depth-65 document are recorded as observed.",
+  "The input timer ends at the matching DOM text mutation. Exact native document checks run outside the timed interval. One warm-up and three timed samples per action (nearest-rank p95 is the highest sample) describe this host and workload."
+ ],
+ "measurementSource": {
+  "commit": "a7c42e7c3551936ace7f9292e5db15127742d88b",
+  "dirty": false,
+  "sha256": "d990e2b00b25d5170b3bacdb41be27cddb12e6a236b2dd957a1b16e075dbdd74",
+  "files": 10980,
+  "bytes": 103258959
+ },
+ "sdk": {
+  "source": {
+   "commit": "32091edc323e910cb917c5df2dfff0012f153cef",
+   "dirty": false,
+   "sha256": "667b16410e4f297647172470cfe961e0151e58ecd2620e959be9fb7f781358a9",
+   "files": 10980,
+   "bytes": 103258836
+  },
+  "localBuild": true,
+  "installed": {
+   "receiptSha256": "1133c306a4b830f1aa936948c7678b8d16f56cdddcc54e131137a47d1ce5e190",
+   "archives": [
+    {
+     "name": "@breditor/browser",
+     "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+     "sha256": "17056ca0d4c7e1ea8ebab289af5f439c8edf94d7f82354a67c7cb181dcd99843"
+    },
+    {
+     "name": "@breditor/experimental-rich-content",
+     "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+     "sha256": "cf9ace67f7cbca88ff00a061854902ac6bac58b12ca8aaf7c84110f53fe62fa7"
+    },
+    {
+     "name": "@breditor/collaboration",
+     "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+     "sha256": "8779ee7e6b2e679e387e9d585e59cbbb9fa5bc38e5c955cf0dfb131085b53871"
+    },
+    {
+     "name": "@breditor/editor",
+     "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+     "sha256": "b3d33f97c3e59f806a6f35da0d2d0e669cc569c4b4498d69151e768ce8fbe11c"
+    }
+   ],
+   "bundleSha256": "cebf4ca1014c408385a3f50b912bd10df46b770c73168fd799e672e82d675515",
+   "localWasmSha256": "a58a66fac4d37ee161947218df34ac0530f270d23b1cf33e11cb1dbc246be60b"
+  }
+ },
+ "host": {
+  "platform": "darwin",
+  "architecture": "arm64",
+  "cpu": "Apple M1 Pro",
+  "logicalCpus": 10,
+  "memoryBytes": 34359738368,
+  "osProduct": "macOS 26.6.2 (25G83)",
+  "osRelease": "25.6.0",
+  "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000",
+  "loadAverageBeforeAndAfter": [
+   "8.19 10.49 10.38",
+   "7.85 10.38 10.34"
+  ],
+  "sharedHost": "Other agents' builds and browser runs shared this host. This agent held the shared measurement lock (no other agent's timing run) and no build slot during the run, but other agents' cargo builds could still run."
+ },
+ "browsers": "Playwright-managed engines pinned by node_modules/playwright-core/browsers.json (Playwright 1.62.1), fresh contexts, no user profile",
+ "fixture": {
+  "rows": [
+   {
+    "loadedTextDepth": 62,
+    "blockquoteLevelsLoaded": 60,
+    "blockquoteLevelsMeasured": 62,
+    "nodeDepth": 64,
+    "documentBytes": 8702,
+    "documentSha256": "cdf130abf45855d963996621750a3f218b6d874eaa9317fe9a3d3934a4d522e1"
+   }
+  ],
+  "warmupPerAction": 1,
+  "samplesPerAction": 3
+ },
+ "observations": [
+  {
+   "engine": "chromium",
+   "browser": "151.0.7922.34",
+   "fixtureShellReadyMs": 274.19929199999996,
+   "rows": [
+    {
+     "wrapCommandsMs": 4,
+     "openDocumentMs": 4.5,
+     "latencyMs": {
+      "typing": {
+       "samples": 3,
+       "p50": 2,
+       "p95": 2.200000286102295
+      },
+      "undoTyping": {
+       "samples": 3,
+       "p50": 1.5999999046325684,
+       "p95": 1.9000000953674316
+      },
+      "paste": {
+       "samples": 3,
+       "p50": 2.6999998092651367,
+       "p95": 2.9000000953674316
+      },
+      "undoPaste": {
+       "samples": 3,
+       "p50": 1.6999998092651367,
+       "p95": 2.3000001907348633
+      }
+     },
+     "boundaryChecks": {
+      "depth": {
+       "wrapCode": "breditor_rich.document_limit",
+       "unchanged": true,
+       "checkpointReopen": "exact",
+       "documentJsonReopen": "breditor_rich.document_rejected",
+       "depth65DocumentLoad": "breditor_rich.document_rejected"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "engine": "firefox",
+   "browser": "153.0",
+   "fixtureShellReadyMs": 375.37808399999994,
+   "rows": [
+    {
+     "wrapCommandsMs": 6,
+     "openDocumentMs": 10,
+     "latencyMs": {
+      "typing": {
+       "samples": 3,
+       "p50": 6,
+       "p95": 6
+      },
+      "undoTyping": {
+       "samples": 3,
+       "p50": 5,
+       "p95": 5
+      },
+      "paste": {
+       "samples": 3,
+       "p50": 4,
+       "p95": 5
+      },
+      "undoPaste": {
+       "samples": 3,
+       "p50": 4,
+       "p95": 5
+      }
+     },
+     "boundaryChecks": {
+      "depth": {
+       "wrapCode": "breditor_rich.document_limit",
+       "unchanged": true,
+       "checkpointReopen": "exact",
+       "documentJsonReopen": "breditor_rich.document_rejected",
+       "depth65DocumentLoad": "breditor_rich.document_rejected"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "engine": "webkit",
+   "browser": "26.5",
+   "fixtureShellReadyMs": 301.88870900000006,
+   "rows": [
+    {
+     "wrapCommandsMs": 4,
+     "openDocumentMs": 5,
+     "latencyMs": {
+      "typing": {
+       "samples": 3,
+       "p50": 2,
+       "p95": 3
+      },
+      "undoTyping": {
+       "samples": 3,
+       "p50": 2,
+       "p95": 2
+      },
+      "paste": {
+       "samples": 3,
+       "p50": 3,
+       "p95": 3
+      },
+      "undoPaste": {
+       "samples": 3,
+       "p50": 2,
+       "p95": 3
+      }
+     },
+     "boundaryChecks": {
+      "depth": {
+       "wrapCode": "breditor_rich.document_limit",
+       "unchanged": true,
+       "checkpointReopen": "exact",
+       "documentJsonReopen": "breditor_rich.document_rejected",
+       "depth65DocumentLoad": "breditor_rich.document_rejected"
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "findings": [
+  "The depth-64 document the editor produced cannot be reopened from its own Document V2 JSON. In every engine, view().documentJson of the measured state is refused on load with breditor_rich.document_rejected, while the typing checkpoint of the same state reopens exactly. A host that saves Document V2 JSON therefore cannot reopen a document the editor itself produced within the supported limits.",
+  "A one-past document (text at depth 65) is refused with breditor_rich.document_rejected instead of the documented breditor_rich.document_limit in every engine. The third wrap command at depth 64 is correctly refused with document_limit.",
+  "Separate Chromium probe on 2026-12-22 against an installed SDK with the same Wasm (a58a66fa), not part of the timed run: flow text loads from Document V2 JSON at node depth 62 but not at 63, 30 nested list levels load but 31 do not, and text at depth 62 that carries one format is refused while the same text without a format loads. The cut-off matches serde_json's default 128-level recursion limit, since each element level adds a JSON object and a children array; this cause is inferred, not traced in the native code."
+ ],
+ "budgetComparison": {
+  "applicableApprovedBudget": "none: the approved paragraph latency budget covers ordinary paragraph documents up to 64 KB; this 8.7 KB document is 62 nested blockquotes, so the budget is compared for information",
+  "referenceBudget": "informative only: the 50 ms paragraph-document budget",
+  "rows": [
+   {
+    "engine": "chromium",
+    "browser": "151.0.7922.34",
+    "openDocumentMs": 4.5,
+    "actions": {
+     "typing": {
+      "p95Ms": 2.2,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "undoTyping": {
+      "p95Ms": 1.9,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "paste": {
+      "p95Ms": 2.9,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "undoPaste": {
+      "p95Ms": 2.3,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     }
+    },
+    "allWithinReference": true
+   },
+   {
+    "engine": "firefox",
+    "browser": "153.0",
+    "openDocumentMs": 10,
+    "actions": {
+     "typing": {
+      "p95Ms": 6,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "undoTyping": {
+      "p95Ms": 5,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "paste": {
+      "p95Ms": 5,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "undoPaste": {
+      "p95Ms": 5,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     }
+    },
+    "allWithinReference": true
+   },
+   {
+    "engine": "webkit",
+    "browser": "26.5",
+    "openDocumentMs": 5,
+    "actions": {
+     "typing": {
+      "p95Ms": 3,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "undoTyping": {
+      "p95Ms": 2,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "paste": {
+      "p95Ms": 3,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "undoPaste": {
+      "p95Ms": 3,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     }
+    },
+    "allWithinReference": true
+   }
+  ]
+ },
+ "retainedReport": {
+  "playwright": "1.62.1",
+  "workers": 1,
+  "passed": 3,
+  "failed": 0,
+  "retries": 0,
+  "reportSha256": "b9147e70523a166250189a6fc4e3cb3b9a83b7b6a82191e9eb0526b6c5da0bde",
+  "logSha256": "372d62d7458f98b39c0c4caaf170c01a52324b76e12efa77d43b0aa8df3238e3"
+ }
+}
