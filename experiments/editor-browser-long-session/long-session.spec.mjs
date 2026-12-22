@@ -5,6 +5,7 @@ import {createHash} from "node:crypto";
 import {writeFileSync} from "node:fs";
 import {cpus,release,totalmem,version} from "node:os";
 import {performance} from "node:perf_hooks";
+import {openProcessTreeRss} from "./process-rss.mjs";
 import {openRendererRss} from "./renderer-rss.mjs";
 import {expectedLargeParagraphObservation,foregroundOperations,largeParagraphCycle,largeParagraphTextAfter,largeParagraphTypedPrefix,paste,selectLongSessionWorkload,sentence} from "./workload.mjs";
 
@@ -14,10 +15,14 @@ const sampleEverySeconds=Number(process.env.BREDITOR_LONG_SESSION_SAMPLE_SECONDS
 const sha256=bytes=>createHash("sha256").update(bytes).digest("hex");
 const workload=selectLongSessionWorkload(process.env.BREDITOR_LONG_SESSION_WORKLOAD,process.env.BREDITOR_LONG_SESSION_PARAGRAPH_BYTES);
 const {paragraphCount,initialText,largeParagraph}=workload;
+// chrome and chromium expose Chrome DevTools Protocol heap, DOM and renderer counters; Firefox and WebKit do not.
+const engine=process.env.BREDITOR_LONG_SESSION_ENGINE??"chrome";
+const devtools=engine==="chrome"||engine==="chromium";
 
 test.setTimeout((minutes*60+600)*1000);
 
-test("measure installed local editor memory during a long scripted session",async({page,browser,baseURL},info)=>{
+test("measure installed local editor memory during a long scripted session",async({page,browser,baseURL,browserName},info)=>{
+ expect(browserName).toBe(devtools?"chromium":engine);
  expect(Number.isFinite(minutes)&&minutes>0).toBe(true);
  expect(Number.isFinite(sampleEverySeconds)&&sampleEverySeconds>0).toBe(true);
  const observed=[];
@@ -48,8 +53,12 @@ test("measure installed local editor memory during a long scripted session",asyn
  await page.goto("/");
  await expect(page.locator("#ready")).toHaveText("Ready");
  const wasmSha256=sha256(await (await wasmResponse).body());
- const cdp=await page.context().newCDPSession(page);
- await cdp.send("Performance.enable");
+ const cdp=devtools?await page.context().newCDPSession(page):null;
+ await cdp?.send("Performance.enable");
+ // performance.measureUserAgentSpecificMemory needs cross-origin isolation, which the installed fixture server
+ // does not enable; record whether this engine could provide it instead of assuming it.
+ const userAgentSpecificMemory=await page.evaluate(()=>({
+  api:typeof performance.measureUserAgentSpecificMemory==="function",crossOriginIsolated:globalThis.crossOriginIsolated===true}));
 
  const initialBytes=await page.evaluate(async({paragraphCount,initialText,selectedPrefixBytes})=>{
   const {sdk}=window,initial=JSON.parse(sdk.editor.view().documentJson);
@@ -85,15 +94,18 @@ test("measure installed local editor memory during a long scripted session",asyn
    const singlePlainLeaf=leaves.length===1&&leaves[0].formats?.length===0;
    return {paragraphBytes:bytes.byteLength,textLeafBytes:singlePlainLeaf?bytes.byteLength:null,sha256};
   };
-  window.longSession={editor,errors,paragraphText,observeLargeParagraph,hasOriginalStructure:document=>documentStructure(document)===initialStructure,select:cycle=>{
-   editor.focus();editor.execute({kind:"setSelection",selection:sdk.range(`long-session-${cycle%paragraphCount}`,0,selectedPrefixBytes)});
+  window.longSession={editor,errors,paragraphText,observeLargeParagraph,hasOriginalStructure:document=>documentStructure(document)===initialStructure,select:(cycle,caret)=>{
+   const block=`long-session-${cycle%paragraphCount}`;
+   editor.focus();editor.execute({kind:"setSelection",selection:caret===undefined?sdk.range(block,0,selectedPrefixBytes):sdk.range(block,caret)});
   }};
   return selectedPrefixBytes?new TextEncoder().encode(initialDocumentJson).byteLength:initialDocumentJson.length;
  },{paragraphCount,initialText,selectedPrefixBytes:largeParagraph?.selectedPrefixBytes});
 
- const rendererRss=process.env.BREDITOR_LONG_SESSION_RENDERER_RSS==="1"?await openRendererRss(browser,cdp,page):null;
+ const rendererRss=devtools&&process.env.BREDITOR_LONG_SESSION_RENDERER_RSS==="1"?await openRendererRss(browser,cdp,page):null;
+ const processTreeRss=process.env.BREDITOR_LONG_SESSION_PROCESS_RSS==="1"?openProcessTreeRss(devtools?"chromium":engine):null;
  const undoKey=process.platform==="darwin"?"Meta+z":"Control+z";
  const counts={typedCharacters:0,pastes:0,undos:0,cycles:0};
+ let caretCorrections=0;
  const samples=[],probedCycles=[];
  const largeProbes=[];
  const timing=largeParagraph?Object.fromEntries(foregroundOperations.map(name=>[name,{count:0,totalMs:0,maxMs:0}])):null;
@@ -157,11 +169,13 @@ test("measure installed local editor memory during a long scripted session",asyn
 
  let started,wallStarted;
  async function sample(){
-  await cdp.send("HeapProfiler.collectGarbage");
-  const heap=await cdp.send("Runtime.getHeapUsage");
+  // Only Chromium can force a collection from automation; other engines are sampled as they stand.
+  await cdp?.send("HeapProfiler.collectGarbage");
+  const heap=cdp?await cdp.send("Runtime.getHeapUsage"):{usedSize:null,totalSize:null,backingStorageSize:null,embedderHeapUsedSize:null};
   const rss=rendererRss&&await rendererRss.read();
-  const dom=await cdp.send("Memory.getDOMCounters");
-  const {metrics}=await cdp.send("Performance.getMetrics");
+  const treeRss=processTreeRss&&processTreeRss.read();
+  const dom=cdp?await cdp.send("Memory.getDOMCounters"):{nodes:null,documents:null};
+  const metrics=cdp?(await cdp.send("Performance.getMetrics")).metrics:[];
   const listeners=metrics.find(entry=>entry.name==="JSEventListeners")?.value??null;
   const {structureMatches,mismatch,...view}=await page.evaluate(async({cycles,paragraphCount,initialText,sentence,large})=>{
    const {editor,errors,paragraphText,observeLargeParagraph,hasOriginalStructure}=window.longSession,memories=window.__longSessionWasmMemories;
@@ -178,6 +192,7 @@ test("measure installed local editor memory during a long scripted session",asyn
     }
    }
    return {documentBytes:large?new TextEncoder().encode(documentJson).byteLength:documentJson.length,rootChildren:document.root.children.length,errors:errors.length,
+    pageElements:window.document.getElementsByTagName("*").length,
     historyGrouping,historyCapacity,historyStepCount,undoDepth,redoDepth,wasmMemories:memories.length,
     wasmMemoryBytes:memories.reduce((sum,memory)=>sum+memory.buffer.byteLength,0),structureMatches,mismatch,
     ...(large?{largeParagraph:await observeLargeParagraph(document)}:{})};
@@ -193,7 +208,7 @@ test("measure installed local editor memory during a long scripted session",asyn
   samples.push({elapsedSeconds:(sampledAt-started)/1000,wallElapsedSeconds:(wallSampledAt-wallStarted)/1000,
    usedHeapBytes:heap.usedSize,totalHeapBytes:heap.totalSize,
    backingStorageBytes:heap.backingStorageSize,embedderHeapUsedBytes:heap.embedderHeapUsedSize,
-   ...(rss?{rendererRss:rss}:{}),
+   ...(rss?{rendererRss:rss}:{}),...(treeRss?{processTreeRss:treeRss}:{}),
    domNodes:dom.nodes,documents:dom.documents,jsEventListeners:listeners,...view,...counts});
  }
 
@@ -216,10 +231,20 @@ test("measure installed local editor memory during a long scripted session",asyn
   await foreground("typing",()=>largeParagraph?page.keyboard.insertText(typed):page.keyboard.type(typed));
   counts.typedCharacters+=typed.length;
   if(expected)await probeText(expected.typing,"typing",paragraph,observations);
+  // Firefox and WebKit leave the editor caret before the trailing space after a one-event text replacement
+  // (keyboard.insertText); count each occurrence and restore the caret after the typed text, outside the timing.
+  if(largeParagraph&&!devtools&&await page.evaluate(({cycle,width})=>{
+   const {editor}=window.longSession,selection=editor.view().selection;
+   if(selection?.kind==="text"&&selection.anchor.offset===String(width)&&selection.focus.offset===String(width))return false;
+   window.longSession.select(cycle,width);
+   return true;
+  },{cycle,width:typed.length}))caretCorrections++;
   await foreground("paste",()=>page.evaluate(text=>{
-   const {editor}=window.longSession,clipboardData=new DataTransfer();
-   clipboardData.setData("text/plain",text);
-   if(editor.surface.dispatchEvent(new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData})))throw Error("Paste was not consumed");
+   const {editor}=window.longSession;
+   const event=new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData:new DataTransfer()});
+   // Firefox copies the supplied DataTransfer when constructing a ClipboardEvent, so fill the event's own copy.
+   event.clipboardData.setData("text/plain",text);
+   if(editor.surface.dispatchEvent(event))throw Error("Paste was not consumed");
   },paste));
   counts.pastes++;
   if(expected)await probeText(expected.paste,"paste",paragraph,observations);
@@ -257,16 +282,29 @@ test("measure installed local editor memory during a long scripted session",asyn
   const memories=window.__longSessionWasmMemories;
   return {errors:errors.length,wasmMemoryBytes:memories.reduce((sum,memory)=>sum+memory.buffer.byteLength,0)};
  });
- await cdp.send("HeapProfiler.collectGarbage");
- const closedHeap=await cdp.send("Runtime.getHeapUsage"),closedDom=await cdp.send("Memory.getDOMCounters");
+ await cdp?.send("HeapProfiler.collectGarbage");
+ const closedHeap=cdp?await cdp.send("Runtime.getHeapUsage"):{usedSize:null,backingStorageSize:null};
+ const closedDom=cdp?await cdp.send("Memory.getDOMCounters"):{nodes:null,documents:null};
  const afterClose={usedHeapBytes:closedHeap.usedSize,backingStorageBytes:closedHeap.backingStorageSize,
   domNodes:closedDom.nodes,documents:closedDom.documents,wasmMemoryBytes:counters.wasmMemoryBytes,errors:counters.errors};
  if(rendererRss)afterClose.rendererRss=await rendererRss.read();
+ if(processTreeRss)afterClose.processTreeRss=processTreeRss.read();
  const rssBinding=rendererRss&&await rendererRss.finish([...samples,afterClose]);
+ const treeBinding=processTreeRss&&processTreeRss.finish([...samples,afterClose]);
 
  expect(samples.every(entry=>entry.errors===0)).toBe(true);
  expect(counts.cycles).toBeGreaterThan(0);
- const report={format,formatVersion:1,browser:browser.version(),platform:process.platform,arch:process.arch,
+ const report={format,formatVersion:1,browser:browser.version(),...(engine==="chrome"?{}:{engine}),platform:process.platform,arch:process.arch,
+  metrics:{
+   wasmMemoryBytes:"WebAssembly.Memory buffer byteLength of every exported memory, read in the page (same quantity in every engine)",
+   heap:devtools?"Chrome DevTools Runtime.getHeapUsage after HeapProfiler.collectGarbage":null,
+   domNodes:devtools?"Chrome DevTools Memory.getDOMCounters":null,
+   pageElements:"document.getElementsByTagName('*').length in the page",
+   garbageCollection:devtools?"forced through Chrome DevTools before each sample":"not forced; the engine exposes no collection control to automation",
+   userAgentSpecificMemory,
+   ...(rendererRss?{rendererRss:"macOS ps RSS of the Chromium renderer bound to the editor frame"}:{}),
+   ...(processTreeRss?{processTreeRss:"macOS ps RSS summed over the attributed browser processes, with a per-process breakdown; shared pages count in every process"}:{}),
+  },
   host:{cpu:cpus()[0]?.model??"unknown",logicalCpus:cpus().length,memoryBytes:totalmem(),osRelease:release(),osVersion:version()},
   workload:{minutes,sampleEverySeconds,history:"typing-v1, SDK default capacity",initialDocumentBytes:initialBytes,sentenceBytes:sentence.length,pasteBytes:paste.length,
    cycle:largeParagraph?"replace a fixed-width prefix with one browser text input, paste block, Undo paste, then Undo replacement every fourth cycle":
@@ -274,8 +312,8 @@ test("measure installed local editor memory during a long scripted session",asyn
    ...(largeParagraph?{profile:workload.name,largeParagraph}:{})},
   wasmSha256,served:await Promise.all(observed),counts,samples,afterClose,
   verifiedBehavior:{probedCycles,documentSamples:samples.length,...(largeParagraph?{largeParagraphProbes:largeProbes}:{})},
-  ...(rssBinding?{rendererRss:rssBinding}:{}),
-  ...(timing?{foregroundOperations:timing}:{})};
+  ...(rssBinding?{rendererRss:rssBinding}:{}),...(treeBinding?{processTreeRss:treeBinding}:{}),
+  ...(timing?{foregroundOperations:timing}:{}),...(largeParagraph&&!devtools?{caretCorrections}:{})};
  const body=JSON.stringify(report);
  const measurement=info.outputPath("measurement.json");
  writeFileSync(measurement,body,{flag:"wx",mode:0o600,flush:true});
