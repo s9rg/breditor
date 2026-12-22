@@ -457,7 +457,16 @@ class RichCoreEditor {
       view.documentJson=documentJson;
       return view;
     }
-    const encoded=read(this.#selectionPolicy==="document-v1"?this.#observation.documentViewJson():this.#observation.viewJson());
+    const observation=this.#observation,documentScope=this.#selectionPolicy==="document-v1";
+    // A split read keeps the document string out of the record, so it is neither escaped nor parsed again.
+    if(typeof (documentScope?observation.documentViewMetadataJson:observation.viewMetadataJson)==="function"){
+      const metadataJson=read(documentScope?observation.documentViewMetadataJson():observation.viewMetadataJson());
+      const view=JSON.parse(metadataJson);
+      view.documentJson=read(observation.documentJson());
+      this.#viewSnapshot={documentJson:view.documentJson,metadataJson};
+      return view;
+    }
+    const encoded=read(documentScope?observation.documentViewJson():observation.viewJson());
     const view=JSON.parse(encoded);
     this.#viewSnapshot={documentJson:view.documentJson,metadataJson:JSON.stringify({...view,documentJson:null})};
     return view;

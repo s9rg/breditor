@@ -1,5 +1,6 @@
 // Read-only projection of one admitted Rust view. Never an independently mutable document.
 import type {FormatLiteral,RichCell,RichPoint,RichView,RichDocumentView,RichSelectionPolicy,RichEditorView} from "./core.js";
+import {recordModelChange,type RichModelChange} from "./model_change.js";
 export interface TextNode {kind:"text";text:string;formats:readonly FormatLiteral[]}
 export interface ElementNode {kind:"element";type:string;properties:Readonly<Record<string,unknown>>;children:readonly AstNode[]}
 export type AstNode=TextNode|ElementNode;
@@ -36,11 +37,88 @@ export function documentModel(view:RichDocumentView):RichDocumentModel {
  return presentationModel<"document-v1">(view,"document-v1");
 }
 /** Coordinators bind the selected family at construction, independently from schema language. */
-export function presentationModel<P extends RichSelectionPolicy>(view:RichEditorView<P>,policy:P):RichModel<P> {
+type ParsedDocument={root:ElementNode;schema:{name:string;version:number};schemaFingerprint:string};
+/** The parsed document of each model root, and its top-level block spans once an incremental read needs them. */
+const parsed=new WeakMap<ElementNode,{json:string;document:ParsedDocument;blocks?:{head:number;spans:number[]}|null}>();
+/** End of the JSON object or array starting at `index`, or -1. */
+function valueEnd(json:string,index:number):number {
+ let depth=0;
+ for(let at=index;at<json.length;at++){
+  const code=json.charCodeAt(at);
+  if(code===34){
+   // Jump to each quote; it closes the string unless an odd run of backslashes escapes it.
+   for(;;){
+    at=json.indexOf('"',at+1);if(at<0)return -1;
+    let slashes=0;while(json.charCodeAt(at-1-slashes)===92)slashes++;
+    if(slashes%2===0)break;
+   }
+  }
+  else if(code===123||code===91)depth++;
+  else if((code===125||code===93)&&--depth===0)return at+1;
+ }
+ return -1;
+}
+/** Push the start and end of each object in `json[from,to)`, a comma-separated run of objects. */
+function spansIn(json:string,from:number,to:number,spans:number[]):boolean {
+ for(let at=from;at<to;){
+  if(json.charCodeAt(at)!==123)return false;
+  const end=valueEnd(json,at);if(end<0||end>to)return false;
+  spans.push(at,end);at=end;
+  if(at<to&&(json.charCodeAt(at++)!==44||at===to))return false;
+ }
+ return true;
+}
+type Blocks={head:number;spans:number[]};
+function blocksOf(entry:{json:string;document:ParsedDocument;blocks?:Blocks|null}):Blocks|null {
+ if(entry.blocks!==undefined)return entry.blocks;
+ const {json,document}=entry,shell=JSON.stringify({...document,root:{...document.root,children:[]}}),spans:number[]=[];
+ const head=shell.length-3;
+ entry.blocks=shell.endsWith("[]}}")&&json.endsWith("]}}")&&json.slice(0,head)===shell.slice(0,head)&&spansIn(json,head,json.length-3,spans)&&
+  spans.length===document.root.children.length*2?{head,spans}:null;
+ return entry.blocks;
+}
+/**
+ * Reparse only the top-level blocks whose JSON changed since `previous`. Rust encodes each block canonically
+ * and independently, so equal text at the same block boundary is the same block. Anything unexpected returns
+ * undefined, and the caller parses the whole document.
+ */
+function incremental(previous:RichModel<RichSelectionPolicy>,json:string):{document:ParsedDocument;blocks:Blocks;changed?:RichModelChange}|undefined {
+ const entry=parsed.get(previous.root),blocks=entry&&blocksOf(entry);
+ if(!entry||!blocks)return;
+ const before=entry.json,{head,spans}=blocks,count=spans.length/2,delta=json.length-before.length;
+ if(json===before)return {document:entry.document,blocks};
+ if(json.slice(0,head)!==before.slice(0,head)||!json.endsWith("]}}"))return;
+ // Equal slices compare as flat memory; `startsWith` is many times slower on long strings.
+ const same=(index:number,at:number)=>{
+  const from=spans[index*2]!,to=spans[index*2+1]!;
+  return json.slice(at,at+to-from)===before.slice(from,to);
+ };
+ // Blocks before the change keep their offsets; each is still followed by another block.
+ let start=0;
+ while(start<count&&json.charCodeAt(spans[start*2+1]!)===44&&same(start,spans[start*2]!))start++;
+ const middleFrom=start?spans[start*2-1]!+1:head;
+ // Blocks after the change shift by `delta`; each is the first block or follows a comma.
+ let end=count;
+ for(;end>start;end--){
+  const at=spans[end*2-2]!+delta;
+  if(at<middleFrom||at!==head&&json.charCodeAt(at-1)!==44||!same(end-1,at))break;
+ }
+ const middleTo=end<count?Math.max(middleFrom,spans[end*2]!+delta-1):json.length-3,middle:number[]=[];
+ if(!spansIn(json,middleFrom,middleTo,middle))return;
+ let added:unknown[];
+ try{added=JSON.parse(`[${json.slice(middleFrom,middleTo)}]`) as unknown[];}catch{return;}
+ if(added.length*2!==middle.length||added.some(node=>(node as AstNode|null)?.kind!=="element"))return;
+ const children=previous.root.children,root={...previous.root,children:[...children.slice(0,start),...added as AstNode[],...children.slice(end)]};
+ return {document:{...entry.document,root},changed:{from:previous.root,start,removed:end-start,added:added.length},
+  blocks:{head,spans:[...spans.slice(0,start*2),...middle,...spans.slice(end*2).map(offset=>offset+delta)]}};
+}
+export function presentationModel<P extends RichSelectionPolicy>(view:RichEditorView<P>,policy:P,previous?:RichModel<P>):RichModel<P> {
  if(policy!=="original"&&policy!=="document-v1")throw Error("Unknown rich presentation selection policy");
  if(view.format!==(policy==="document-v1"?"breditor/rich-document-view":"breditor/rich-view")||view.formatVersion!==1)throw Error("Use the explicitly selected native rich view family");
  if(policy==="original"&&view.selection?.kind==="document")throw Error("Original rich presentation does not admit document scope");
- const document=JSON.parse(view.documentJson) as {root:ElementNode;schema:{name:string;version:number};schemaFingerprint:string},root=document.root;
+ const next=previous&&incremental(previous as RichModel<RichSelectionPolicy>,view.documentJson);
+ const document=next?.document??JSON.parse(view.documentJson) as ParsedDocument,root=document.root;
+ if(!parsed.has(root))parsed.set(root,{json:view.documentJson,document,...(next?{blocks:next.blocks}:{})});
  const nodes=new Map<string,ElementNode>(),parents=new Map<string,ElementNode>(),textBlocks:ElementNode[]=[];
  const walk=(node:ElementNode,parent?:ElementNode):void=>{
   if(node!==root){nodes.set(id(node),node);if(parent)parents.set(id(node),parent);}
@@ -48,7 +126,9 @@ export function presentationModel<P extends RichSelectionPolicy>(view:RichEditor
   for(const child of node.children)if(child.kind==="element")walk(child,node);
  };
  walk(root);
- return {view,schema:{...document.schema,fingerprint:document.schemaFingerprint},root,nodes,parents,textBlocks};
+ const result={view,schema:{...document.schema,fingerprint:document.schemaFingerprint},root,nodes,parents,textBlocks};
+ if(next?.changed)recordModelChange(result,next.changed);
+ return result;
 }
 export function textTargets(value:RichPresentationModel,selection=value.view.selection):{block:string;start:string;end:string}[] {
  if(selection?.kind!=="text")return [];

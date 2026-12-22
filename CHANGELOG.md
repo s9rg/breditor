@@ -55,6 +55,27 @@ its durable formats and Wasm transport.
   process RSS is reported beside the renderer RSS budget and is not judged
   against it. Records now keep the host load averages. The default Chrome
   run and `--v1-reference` are unchanged.
+- Rich editing in very large paragraphs and documents is much faster. An
+  edit now costs roughly the size of the edit, not the size of the paragraph
+  or document. In a table cell, or at the root of a document of at least
+  64 KB, only the runs that changed are re-rendered; this now includes
+  formatted runs, and a text-only change updates the text node in place.
+  A native selection that already has the exact endpoints is not placed
+  again, which avoids a forced layout. The native core reuses the JSON of
+  unchanged top-level blocks, the view record is read without its document,
+  and the presentation model reparses only the blocks that changed. Output
+  and behaviour are unchanged, and every other shape still takes the full
+  path. In the installed input harness at the 100,000-node limit (nine
+  paragraphs of 10,000 runs), typing, paste and Undo p95 went from
+  425–526 ms to 21.4–59 ms in Chromium, 569–661 ms to 91–119 ms in Firefox
+  and 480–492 ms to 23–42 ms in WebKit, against a same-session baseline.
+  At 8 MiB of text, Firefox went from 224–240 ms to 31–48 ms. These are
+  local Apple M1 Pro observations. No budget or supported size changed.
+  The additions are non-breaking: `DocumentJsonCodecV2::encode_cached` and
+  `DocumentJsonCache` in `breditor-core`, and `viewMetadataJson()` and
+  `documentViewMetadataJson()` on the experimental rich Wasm observation.
+  An older Wasm runtime without them keeps the previous read path. See
+  [SIZE_BUDGETS.md](docs/SIZE_BUDGETS.md#remaining-supported-limits-by-engine).
 
 - `scripts/check-writable-relay-segment.mjs
   --participant-isolated-relay-discussion` adds the missing evidence for a

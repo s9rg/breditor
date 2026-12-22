@@ -107,7 +107,10 @@ export function restoreNative(surface:HTMLElement,selection:RichSelection|null,m
  if(selection?.kind==="gap"&&model&&placeGapInput(surface,selection,native,model))return;
  if(selection?.kind!=="text"){native.removeAllRanges();return;}
  const anchor=endpoint(surface,selection.anchor),focus=endpoint(surface,selection.focus);
- if(anchor&&focus)native.setBaseAndExtent(anchor[0],anchor[1],focus[0],focus[1]);
+ if(!anchor||!focus)return;
+ // Placing a selection forces layout. Keep a native range that already has these exact endpoints.
+ if(native.rangeCount===1&&native.anchorNode===anchor[0]&&native.anchorOffset===anchor[1]&&native.focusNode===focus[0]&&native.focusOffset===focus[1])return;
+ native.setBaseAndExtent(anchor[0],anchor[1],focus[0],focus[1]);
 }
 /** The gap cursor's provisional input: a presentation-only, zero-height paragraph at the gap. */
 export const gapInputAttribute="data-breditor-gap-input";

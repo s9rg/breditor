@@ -58,6 +58,11 @@ impl NodeRef {
     pub(crate) fn shares_allocation_with(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
     }
+
+    /// Process-local identity of the shared allocation; meaningful only while a clone is held.
+    pub(crate) fn allocation_address(&self) -> usize {
+        Arc::as_ptr(&self.0) as usize
+    }
 }
 
 #[derive(Debug, Eq, PartialEq)]

@@ -8,7 +8,8 @@ import {anchorOf,bookmarkOf,isBookmarkName} from "./bookmark.js";
 import {isRichNoteId,noteOf,noteReferenceOf,richNoteNumbering} from "./notes.js";
 import {tableCaptionOf} from "./table_caption.js";
 
-const format="breditor/cross-reference";
+export const richCrossReferenceFormat="breditor/cross-reference";
+const format=richCrossReferenceFormat;
 const invalid=/[\u0000-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E\u2066-\u2069]/u;
 const encoder=new TextEncoder();
 const displays:readonly RichCrossReferenceDisplay[]=["text","ordinal","page","relative"];

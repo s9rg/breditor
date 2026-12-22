@@ -2,7 +2,7 @@
  "format": "breditor/supported-limit-coverage",
  "formatVersion": 1,
  "date": "2026-12-21",
- "updated": "2026-12-22: records for the encoded document, depth, format, property, property-string, checkpoint and command-group limits added in every engine; records for the table merge, image count, image decode and store, and paste and request limits added in every engine",
+ "updated": "2026-12-22: records for the encoded document, depth, format, property, property-string, checkpoint and command-group limits added in every engine; records for the table merge, image count, image decode and store, and paste and request limits added in every engine; node, children, 1 MiB leaf and 8 MiB text records rerun on bbc4617d after incremental rich view reads and in-place run patching",
  "scope": "Every supported limit in docs/SUPPORTED_LIMITS.md and docs/SUPPORTED_HISTORY_LIMITS.md mapped to dated browser records per Playwright engine. A null engine entry is a gap. Latency results compare against the approved budgets in docs/SIZE_BUDGETS.md#approved-v1-performance-budgets; the approved latency budgets cover paragraph documents up to 64 KB and a 1,024-cell table, so the limit workloads have no directly applicable latency budget and are compared with the nearest budget for information only. Local Apple M1 Pro evidence; final candidate qualification against the approved budgets remains open.",
  "host": {
   "cpu": "Apple M1 Pro",
@@ -60,16 +60,25 @@
    "value": 100000,
    "records": {
     "chromium": {
-     "record": "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json",
-     "result": "passed; typing, paste and Undo p95 453-623 ms, above the 50 ms paragraph reference; one-past refused"
+     "record": "docs/archive/qualification/2026-12-22-installed-node-boundary-input-latency.json",
+     "result": "passed; typing, paste and Undo p95 21.4-59 ms after in-place run patching and incremental view reads (same-session baseline 425.3-525.7 ms); typing is above the 50 ms paragraph reference; one-past refused",
+     "earlier": [
+      "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json"
+     ]
     },
     "firefox": {
-     "record": "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json",
-     "result": "passed; typing, paste and Undo p95 453-623 ms, above the 50 ms paragraph reference; one-past refused"
+     "record": "docs/archive/qualification/2026-12-22-installed-node-boundary-input-latency.json",
+     "result": "passed; p95 91-119 ms after in-place run patching and incremental view reads (same-session baseline 569-661 ms), above the 50 ms paragraph reference; one-past refused",
+     "earlier": [
+      "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json"
+     ]
     },
     "webkit": {
-     "record": "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json",
-     "result": "passed; typing, paste and Undo p95 453-623 ms, above the 50 ms paragraph reference; one-past refused"
+     "record": "docs/archive/qualification/2026-12-22-installed-node-boundary-input-latency.json",
+     "result": "passed; p95 23-42 ms after in-place run patching and incremental view reads (same-session baseline 480-492 ms); one-past refused",
+     "earlier": [
+      "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json"
+     ]
     }
    }
   },
@@ -79,16 +88,25 @@
    "value": 10000,
    "records": {
     "chromium": {
-     "record": "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json",
-     "result": "passed in the node-limit fixture (nine 10,000-run paragraphs); one-past refused"
+     "record": "docs/archive/qualification/2026-12-22-installed-node-boundary-input-latency.json",
+     "result": "passed in the node-limit fixture (nine 10,000-run paragraphs); one-past refused",
+     "earlier": [
+      "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json"
+     ]
     },
     "firefox": {
-     "record": "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json",
-     "result": "passed in the node-limit fixture (nine 10,000-run paragraphs); one-past refused"
+     "record": "docs/archive/qualification/2026-12-22-installed-node-boundary-input-latency.json",
+     "result": "passed in the node-limit fixture (nine 10,000-run paragraphs); one-past refused",
+     "earlier": [
+      "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json"
+     ]
     },
     "webkit": {
-     "record": "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json",
-     "result": "passed in the node-limit fixture (nine 10,000-run paragraphs); one-past refused"
+     "record": "docs/archive/qualification/2026-12-22-installed-node-boundary-input-latency.json",
+     "result": "passed in the node-limit fixture (nine 10,000-run paragraphs); one-past refused",
+     "earlier": [
+      "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json"
+     ]
     }
    }
   },
@@ -98,8 +116,8 @@
    "value": "1 MiB",
    "records": {
     "chromium": {
-     "record": "docs/archive/qualification/2026-12-21-installed-text-leaf-boundary-input-latency.json",
-     "result": "passed; p95 89.5-92.9 ms, above the 50 ms paragraph reference",
+     "record": "docs/archive/qualification/2026-12-22-installed-text-leaf-boundary-input-latency.json",
+     "result": "passed; p95 87.7-96.5 ms (same-session baseline 88-91.4 ms), above the 50 ms paragraph reference",
      "alsoDesktopChrome": [
       "docs/archive/qualification/2026-12-05-integrated-chrome-near-limit-paragraph-soak.json",
       "docs/archive/qualification/2026-12-05-integrated-chrome-near-limit-paragraph-rss-soak.json",
@@ -108,23 +126,32 @@
      "memory": {
       "record": "docs/archive/qualification/2026-12-22-installed-chromium-long-session-memory-large-paragraph-renderer-rss-process-rss.json",
       "result": "30-minute near-limit session, same SDK, reference only: peak Wasm 12.75 MiB, renderer RSS 379.7 MiB, 0 errors"
-     }
+     },
+     "earlier": [
+      "docs/archive/qualification/2026-12-21-installed-text-leaf-boundary-input-latency.json"
+     ]
     },
     "firefox": {
-     "record": "docs/archive/qualification/2026-12-21-installed-text-leaf-boundary-input-latency.json",
-     "result": "passed; p95 38-47 ms",
+     "record": "docs/archive/qualification/2026-12-22-installed-text-leaf-boundary-input-latency.json",
+     "result": "passed; p95 21-57 ms (same-session baseline 37-71 ms); typing and paste above the 50 ms paragraph reference",
      "memory": {
       "record": "docs/archive/qualification/2026-12-22-installed-firefox-long-session-memory-large-paragraph-process-rss.json",
       "result": "30 minutes, 5,757 cycles, 0 errors: peak Wasm 10.75 MiB (comparable, within 160 MiB); no renderer RSS in Firefox; process-tree RSS peak 2,548 MiB, largest content process 1,784 MiB (not comparable with the 512 MiB renderer budget)"
-     }
+     },
+     "earlier": [
+      "docs/archive/qualification/2026-12-21-installed-text-leaf-boundary-input-latency.json"
+     ]
     },
     "webkit": {
-     "record": "docs/archive/qualification/2026-12-21-installed-text-leaf-boundary-input-latency.json",
-     "result": "passed; p95 35 ms",
+     "record": "docs/archive/qualification/2026-12-22-installed-text-leaf-boundary-input-latency.json",
+     "result": "passed; p95 28-31 ms",
      "memory": {
       "record": "docs/archive/qualification/2026-12-22-installed-webkit-long-session-memory-large-paragraph-10-minute-process-rss.json",
       "result": "10 minutes only, 3,603 cycles, 0 errors: peak Wasm 12.75 MiB (comparable); WebContent peak 584 MiB, process-tree RSS peak 2,321 MiB (not comparable). The 30-minute run timed out while the Playwright UI process grew past 1.5 GB"
-     }
+     },
+     "earlier": [
+      "docs/archive/qualification/2026-12-21-installed-text-leaf-boundary-input-latency.json"
+     ]
     }
    },
    "gap": "The approved near-limit leaf memory budgets are measured against the locked reference in Chromium only. Firefox and WebKit expose no renderer RSS or heap to automation: their records carry Wasm linear memory (comparable, far within 160 MiB) and ps process RSS (not comparable with the 512 MiB renderer budget). WebKit has a 10-minute near-limit record only; its 30-minute run timed out in the automation host."
@@ -135,23 +162,26 @@
    "value": "8 MiB",
    "records": {
     "chromium": {
-     "record": "docs/archive/qualification/2026-12-21-installed-document-envelope-input-latency.json",
-     "result": "passed; p95 31.9-43.9 ms",
+     "record": "docs/archive/qualification/2026-12-22-installed-document-envelope-input-latency.json",
+     "result": "passed; p95 12.4-24.5 ms (same-session baseline 32.2-42.7 ms)",
      "earlier": [
+      "docs/archive/qualification/2026-12-21-installed-document-envelope-input-latency.json",
       "docs/archive/qualification/2026-12-05-installed-document-envelope-input-latency.json"
      ]
     },
     "firefox": {
-     "record": "docs/archive/qualification/2026-12-21-installed-document-envelope-input-latency.json",
-     "result": "passed; p95 233-252 ms, above the 50 ms paragraph reference",
+     "record": "docs/archive/qualification/2026-12-22-installed-document-envelope-input-latency.json",
+     "result": "passed; p95 31-48 ms (same-session baseline 224-240 ms)",
      "earlier": [
+      "docs/archive/qualification/2026-12-21-installed-document-envelope-input-latency.json",
       "docs/archive/qualification/2026-12-05-installed-document-envelope-input-latency.json"
      ]
     },
     "webkit": {
-     "record": "docs/archive/qualification/2026-12-21-installed-document-envelope-input-latency.json",
-     "result": "passed; p95 46-48 ms",
+     "record": "docs/archive/qualification/2026-12-22-installed-document-envelope-input-latency.json",
+     "result": "passed; p95 10-12 ms",
      "earlier": [
+      "docs/archive/qualification/2026-12-21-installed-document-envelope-input-latency.json",
       "docs/archive/qualification/2026-12-05-installed-document-envelope-input-latency.json"
      ]
     }

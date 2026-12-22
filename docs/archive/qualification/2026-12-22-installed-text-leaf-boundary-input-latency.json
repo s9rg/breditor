@@ -1,0 +1,395 @@
+{
+ "format": "breditor/installed-text-leaf-boundary-input-latency",
+ "formatVersion": 1,
+ "measuredAt": "2026-12-22T09:49:05Z",
+ "scope": [
+  "One serialized run of a single paragraph whose text leaf is exactly the 1 MiB (1,048,576-byte) supported limit, opened in the installed local SDK built from the measurement source, which adds incremental rich view reads and in-place paragraph patching. This is a regression check against the 2026-12-21 record on 60e16fcb.",
+  "Typing replaces one ASCII byte and the fixture paste replaces 1,000 ASCII bytes, so the leaf stays at the limit. Each keyboard Undo must restore the exact full document. After timing, a document whose leaf is one byte longer must be refused with breditor_rich.document_limit and leave the host untouched.",
+  "The input timer ends at the matching DOM text mutation. Exact native document checks run outside the timed interval. Three samples per action (nearest-rank p95 is the highest sample) describe this host and workload; other agents' builds shared the host during the run."
+ ],
+ "measurementSource": {
+  "commit": "bbc4617deef3a4a9ca8caa2bc7e7865ee0338a7f",
+  "dirty": false,
+  "sha256": "b4e99f1fa2374511872aa6d0c950f49e3fa9df639510d8452368b97097e13be6",
+  "files": 10992,
+  "bytes": 103400802
+ },
+ "sdk": {
+  "source": {
+   "commit": "bbc4617deef3a4a9ca8caa2bc7e7865ee0338a7f",
+   "dirty": false,
+   "sha256": "b4e99f1fa2374511872aa6d0c950f49e3fa9df639510d8452368b97097e13be6",
+   "files": 10992,
+   "bytes": 103400802
+  },
+  "localBuild": true,
+  "installed": {
+   "receiptSha256": "2950a94b87d6a56b53a36d95884446d00a37e2eb674b280f011a42bc0f2ce3f8",
+   "archives": [
+    {
+     "name": "@breditor/browser",
+     "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+     "sha256": "17056ca0d4c7e1ea8ebab289af5f439c8edf94d7f82354a67c7cb181dcd99843"
+    },
+    {
+     "name": "@breditor/experimental-rich-content",
+     "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+     "sha256": "ff1722e09cd83d6f929d180e20249061ccfd45cd2d8fa77d73868e9477cfa52c"
+    },
+    {
+     "name": "@breditor/collaboration",
+     "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+     "sha256": "c0677ac836bf2e7f33cb3ce6a6cc632a2e3fc340c590a7a98bd75e035394b862"
+    },
+    {
+     "name": "@breditor/editor",
+     "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+     "sha256": "b3d33f97c3e59f806a6f35da0d2d0e669cc569c4b4498d69151e768ce8fbe11c"
+    }
+   ],
+   "bundleSha256": "801b7c08b9af3a191fb2330bb42ff82b0b3c7336d0e4e7b2c6cbd970697d36dc",
+   "localWasmSha256": "e2c7bed02679bdbe9e9f9cfaa23f5c32f0503ae63e46fb393548e3fb7dcd663a"
+  }
+ },
+ "host": {
+  "platform": "darwin",
+  "architecture": "arm64",
+  "cpu": "Apple M1 Pro",
+  "logicalCpus": 10,
+  "memoryBytes": 34359738368,
+  "osRelease": "25.6.0",
+  "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000",
+  "loadAverageBeforeAndAfter": [
+   "4.66 6.51 6.90",
+   "4.40 6.39 6.85"
+  ],
+  "sharedHost": "Other agents' cargo builds and browser runs shared this host. This agent held the shared measurement lock and no build slot during the run, so at most two other cargo builds could run concurrently"
+ },
+ "browsers": "Playwright-managed engines pinned by node_modules/playwright-core/browsers.json, fresh contexts, no user profile",
+ "fixture": {
+  "rows": [
+   {
+    "aggregateTextBytes": 1048631,
+    "maxTextLeafBytes": 1048576,
+    "textLeafBytes": 1048576,
+    "documentBytes": 1051572,
+    "documentSha256": "aee4d0c7e6bbdfcaeac3939b9b25643547728a0d2c722bc7fca5e005aa019a98"
+   }
+  ],
+  "warmupPerAction": 1,
+  "samplesPerAction": 3,
+  "typingReplacementBytes": 1,
+  "pasteReplacementBytes": 1000,
+  "endingUndoDepth": 0,
+  "endingRedoDepth": 1
+ },
+ "observations": [
+  {
+   "engine": "chromium",
+   "browser": "151.0.7922.34",
+   "fixtureShellReadyMs": 279.69195900000005,
+   "rows": [
+    {
+     "aggregateTextBytes": 1048631,
+     "maxTextLeafBytes": 1048576,
+     "textLeafBytes": 1048576,
+     "openDocumentMs": 16.199999809265137,
+     "latencyMs": {
+      "typing": {
+       "samples": 3,
+       "p50": 88.40000009536743,
+       "p95": 88.59999990463257
+      },
+      "undoTyping": {
+       "samples": 3,
+       "p50": 87.2000002861023,
+       "p95": 88.19999980926514
+      },
+      "paste": {
+       "samples": 3,
+       "p50": 87.60000038146973,
+       "p95": 96.5
+      },
+      "undoPaste": {
+       "samples": 3,
+       "p50": 85.59999990463257,
+       "p95": 87.69999980926514
+      }
+     }
+    }
+   ],
+   "limitRefusals": {
+    "1048577-byte text leaf": {
+     "code": "breditor_rich.document_limit",
+     "hostUnchanged": true
+    }
+   }
+  },
+  {
+   "engine": "firefox",
+   "browser": "153.0",
+   "fixtureShellReadyMs": 524.764375,
+   "rows": [
+    {
+     "aggregateTextBytes": 1048631,
+     "maxTextLeafBytes": 1048576,
+     "textLeafBytes": 1048576,
+     "openDocumentMs": 33,
+     "latencyMs": {
+      "typing": {
+       "samples": 3,
+       "p50": 53,
+       "p95": 53
+      },
+      "undoTyping": {
+       "samples": 3,
+       "p50": 20,
+       "p95": 21
+      },
+      "paste": {
+       "samples": 3,
+       "p50": 53,
+       "p95": 57
+      },
+      "undoPaste": {
+       "samples": 3,
+       "p50": 20,
+       "p95": 21
+      }
+     }
+    }
+   ],
+   "limitRefusals": {
+    "1048577-byte text leaf": {
+     "code": "breditor_rich.document_limit",
+     "hostUnchanged": true
+    }
+   }
+  },
+  {
+   "engine": "webkit",
+   "browser": "26.5",
+   "fixtureShellReadyMs": 300.6059999999999,
+   "rows": [
+    {
+     "aggregateTextBytes": 1048631,
+     "maxTextLeafBytes": 1048576,
+     "textLeafBytes": 1048576,
+     "openDocumentMs": 17,
+     "latencyMs": {
+      "typing": {
+       "samples": 3,
+       "p50": 31,
+       "p95": 31
+      },
+      "undoTyping": {
+       "samples": 3,
+       "p50": 27,
+       "p95": 28
+      },
+      "paste": {
+       "samples": 3,
+       "p50": 30,
+       "p95": 30
+      },
+      "undoPaste": {
+       "samples": 3,
+       "p50": 28,
+       "p95": 28
+      }
+     }
+    }
+   ],
+   "limitRefusals": {
+    "1048577-byte text leaf": {
+     "code": "breditor_rich.document_limit",
+     "hostUnchanged": true
+    }
+   }
+  }
+ ],
+ "budgetComparison": {
+  "applicableApprovedBudget": "none: the approved paragraph latency budget covers documents up to 64 KB and no latency budget is approved at the 1 MiB leaf; the near-limit leaf memory budgets are 30-minute Chrome soaks and are not measured here",
+  "referenceBudget": "informative only: the 50 ms paragraph-document budget",
+  "rows": [
+   {
+    "engine": "chromium",
+    "browser": "151.0.7922.34",
+    "openDocumentMs": 16.2,
+    "actions": {
+     "typing": {
+      "p95Ms": 88.6,
+      "referenceBudgetMs": 50,
+      "withinReference": false
+     },
+     "undoTyping": {
+      "p95Ms": 88.2,
+      "referenceBudgetMs": 50,
+      "withinReference": false
+     },
+     "paste": {
+      "p95Ms": 96.5,
+      "referenceBudgetMs": 50,
+      "withinReference": false
+     },
+     "undoPaste": {
+      "p95Ms": 87.7,
+      "referenceBudgetMs": 50,
+      "withinReference": false
+     }
+    },
+    "allWithinReference": false
+   },
+   {
+    "engine": "firefox",
+    "browser": "153.0",
+    "openDocumentMs": 33,
+    "actions": {
+     "typing": {
+      "p95Ms": 53,
+      "referenceBudgetMs": 50,
+      "withinReference": false
+     },
+     "undoTyping": {
+      "p95Ms": 21,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "paste": {
+      "p95Ms": 57,
+      "referenceBudgetMs": 50,
+      "withinReference": false
+     },
+     "undoPaste": {
+      "p95Ms": 21,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     }
+    },
+    "allWithinReference": false
+   },
+   {
+    "engine": "webkit",
+    "browser": "26.5",
+    "openDocumentMs": 17,
+    "actions": {
+     "typing": {
+      "p95Ms": 31,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "undoTyping": {
+      "p95Ms": 28,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "paste": {
+      "p95Ms": 30,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "undoPaste": {
+      "p95Ms": 28,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     }
+    },
+    "allWithinReference": true
+   }
+  ]
+ },
+ "retainedReport": {
+  "playwright": "1.62.1",
+  "workers": 1,
+  "passed": 3,
+  "failed": 0,
+  "retries": 0,
+  "reportSha256": "3801b7dcefe18e6daaccde808442e79d3651795300107e0cec07946c44c7d57b",
+  "logSha256": "d6f16c5d66130ac285534f9a53b8fd4ea208f3dc3003c1837e0f7f49d167d734"
+ },
+ "comparison": {
+  "previousRecord": "archive/qualification/2026-12-21-installed-text-leaf-boundary-input-latency.json",
+  "previousSdkCommit": "60e16fcb6172f77a5a3e28044750be9bb91297d8",
+  "previousP95Ms": [
+   {
+    "engine": "chromium",
+    "typing": 89.5,
+    "undoTyping": 91.1,
+    "paste": 92.9,
+    "undoPaste": 90.4
+   },
+   {
+    "engine": "firefox",
+    "typing": 47,
+    "undoTyping": 40,
+    "paste": 45,
+    "undoPaste": 38
+   },
+   {
+    "engine": "webkit",
+    "typing": 35,
+    "undoTyping": 35,
+    "paste": 35,
+    "undoPaste": 35
+   }
+  ],
+  "currentP95Ms": [
+   {
+    "engine": "chromium",
+    "typing": 88.6,
+    "undoTyping": 88.2,
+    "paste": 96.5,
+    "undoPaste": 87.7
+   },
+   {
+    "engine": "firefox",
+    "typing": 53,
+    "undoTyping": 21,
+    "paste": 57,
+    "undoPaste": 21
+   },
+   {
+    "engine": "webkit",
+    "typing": 31,
+    "undoTyping": 28,
+    "paste": 30,
+    "undoPaste": 28
+   }
+  ],
+  "sameSessionMainBaseline": {
+   "description": "Run in the same measurement-lock session, immediately after this record, with the same harness and pinned engines. The baseline installed consumer serves the rich JavaScript of main before this change and Wasm built from main at 79776bdc (the base of this change), so it separates the change from host and harness drift. It is a local A/B observation, not a dated SDK record.",
+   "measuredAt": "2026-12-22T09:50:48Z",
+   "loadAverageBeforeAndAfter": [
+    "4.24 5.77 6.56",
+    "4.05 5.68 6.52"
+   ],
+   "p95Ms": [
+    {
+     "engine": "chromium",
+     "typing": 90.3,
+     "undoTyping": 91.4,
+     "paste": 90,
+     "undoPaste": 88,
+     "openDocumentMs": 22.8
+    },
+    {
+     "engine": "firefox",
+     "typing": 70,
+     "undoTyping": 38,
+     "paste": 71,
+     "undoPaste": 37,
+     "openDocumentMs": 49
+    },
+    {
+     "engine": "webkit",
+     "typing": 38,
+     "undoTyping": 35,
+     "paste": 37,
+     "undoPaste": 35,
+     "openDocumentMs": 23
+    }
+   ],
+   "reportSha256": "00df68c2a2ce073a812900c5c0a53eccc75d0466afe3fa30d9800af6b1692b5b"
+  }
+ }
+}

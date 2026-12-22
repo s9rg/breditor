@@ -1,0 +1,407 @@
+{
+ "format": "breditor/installed-node-boundary-input-latency",
+ "formatVersion": 1,
+ "measuredAt": "2026-12-22T09:48:30Z",
+ "scope": [
+  "One serialized run of a document at exactly 100,000 nodes (the supported node limit, root and text nodes included), in which nine paragraphs each hold exactly 10,000 children (the supported children-of-one-element limit) as alternating plain and strong runs. The installed SDK is built from the measurement source, which patches the edited runs in place, keeps an already-matching native selection, encodes and parses only the changed top-level blocks, and reads the view record without re-escaping the document. Compare with the 2026-12-21 record on 60e16fcb.",
+  "Typing inserts one character and the fixture paste inserts 1,000 bytes at the start of a 10,000-run paragraph without adding nodes; each keyboard Undo must restore the exact full document. After timing, a document with one more node and a document with one more child (same node count) must each be refused with breditor_rich.document_limit and leave the host untouched.",
+  "The input timer ends at the matching DOM text mutation. Exact native document checks run outside the timed interval. Three samples per action (nearest-rank p95 is the highest sample) describe this host and workload; other agents' builds shared the host during the run."
+ ],
+ "measurementSource": {
+  "commit": "bbc4617deef3a4a9ca8caa2bc7e7865ee0338a7f",
+  "dirty": false,
+  "sha256": "b4e99f1fa2374511872aa6d0c950f49e3fa9df639510d8452368b97097e13be6",
+  "files": 10992,
+  "bytes": 103400802
+ },
+ "sdk": {
+  "source": {
+   "commit": "bbc4617deef3a4a9ca8caa2bc7e7865ee0338a7f",
+   "dirty": false,
+   "sha256": "b4e99f1fa2374511872aa6d0c950f49e3fa9df639510d8452368b97097e13be6",
+   "files": 10992,
+   "bytes": 103400802
+  },
+  "localBuild": true,
+  "installed": {
+   "receiptSha256": "2950a94b87d6a56b53a36d95884446d00a37e2eb674b280f011a42bc0f2ce3f8",
+   "archives": [
+    {
+     "name": "@breditor/browser",
+     "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+     "sha256": "17056ca0d4c7e1ea8ebab289af5f439c8edf94d7f82354a67c7cb181dcd99843"
+    },
+    {
+     "name": "@breditor/experimental-rich-content",
+     "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+     "sha256": "ff1722e09cd83d6f929d180e20249061ccfd45cd2d8fa77d73868e9477cfa52c"
+    },
+    {
+     "name": "@breditor/collaboration",
+     "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+     "sha256": "c0677ac836bf2e7f33cb3ce6a6cc632a2e3fc340c590a7a98bd75e035394b862"
+    },
+    {
+     "name": "@breditor/editor",
+     "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+     "sha256": "b3d33f97c3e59f806a6f35da0d2d0e669cc569c4b4498d69151e768ce8fbe11c"
+    }
+   ],
+   "bundleSha256": "801b7c08b9af3a191fb2330bb42ff82b0b3c7336d0e4e7b2c6cbd970697d36dc",
+   "localWasmSha256": "e2c7bed02679bdbe9e9f9cfaa23f5c32f0503ae63e46fb393548e3fb7dcd663a"
+  }
+ },
+ "host": {
+  "platform": "darwin",
+  "architecture": "arm64",
+  "cpu": "Apple M1 Pro",
+  "logicalCpus": 10,
+  "memoryBytes": 34359738368,
+  "osRelease": "25.6.0",
+  "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000",
+  "loadAverageBeforeAndAfter": [
+   "4.86 6.79 7.01",
+   "4.66 6.51 6.90"
+  ],
+  "sharedHost": "Other agents' cargo builds and browser runs shared this host. This agent held the shared measurement lock and no build slot during the run, so at most two other cargo builds could run concurrently"
+ },
+ "browsers": "Playwright-managed engines pinned by node_modules/playwright-core/browsers.json, fresh contexts, no user profile",
+ "fixture": {
+  "rows": [
+   {
+    "nodes": 100000,
+    "maxChildrenPerElement": 10000,
+    "paragraphs": 10,
+    "propertyValues": 42,
+    "documentBytes": 6890807,
+    "documentSha256": "1b4c32ce99b86d44638a4bb6fe6d7fc049fab02959ae6ea9e19aab6532f2b6a6"
+   }
+  ],
+  "warmupPerAction": 1,
+  "samplesPerAction": 3
+ },
+ "observations": [
+  {
+   "engine": "chromium",
+   "browser": "151.0.7922.34",
+   "fixtureShellReadyMs": 287.5335,
+   "rows": [
+    {
+     "nodes": 100000,
+     "maxChildrenPerElement": 10000,
+     "paragraphs": 10,
+     "propertyValues": 42,
+     "openDocumentMs": 352.7000002861023,
+     "latencyMs": {
+      "typing": {
+       "samples": 3,
+       "p50": 55.59999990463257,
+       "p95": 59
+      },
+      "undoTyping": {
+       "samples": 3,
+       "p50": 21.09999990463257,
+       "p95": 21.40000009536743
+      },
+      "paste": {
+       "samples": 3,
+       "p50": 31.40000009536743,
+       "p95": 31.699999809265137
+      },
+      "undoPaste": {
+       "samples": 3,
+       "p50": 21.5,
+       "p95": 22.5
+      }
+     }
+    }
+   ],
+   "limitRefusals": {
+    "100001 nodes": {
+     "code": "breditor_rich.document_limit",
+     "hostUnchanged": true
+    },
+    "10001 children of one element": {
+     "code": "breditor_rich.document_limit",
+     "hostUnchanged": true
+    }
+   }
+  },
+  {
+   "engine": "firefox",
+   "browser": "153.0",
+   "fixtureShellReadyMs": 397.215958,
+   "rows": [
+    {
+     "nodes": 100000,
+     "maxChildrenPerElement": 10000,
+     "paragraphs": 10,
+     "propertyValues": 42,
+     "openDocumentMs": 952,
+     "latencyMs": {
+      "typing": {
+       "samples": 3,
+       "p50": 117,
+       "p95": 119
+      },
+      "undoTyping": {
+       "samples": 3,
+       "p50": 91,
+       "p95": 93
+      },
+      "paste": {
+       "samples": 3,
+       "p50": 118,
+       "p95": 118
+      },
+      "undoPaste": {
+       "samples": 3,
+       "p50": 90,
+       "p95": 91
+      }
+     }
+    }
+   ],
+   "limitRefusals": {
+    "100001 nodes": {
+     "code": "breditor_rich.document_limit",
+     "hostUnchanged": true
+    },
+    "10001 children of one element": {
+     "code": "breditor_rich.document_limit",
+     "hostUnchanged": true
+    }
+   }
+  },
+  {
+   "engine": "webkit",
+   "browser": "26.5",
+   "fixtureShellReadyMs": 286.9170419999999,
+   "rows": [
+    {
+     "nodes": 100000,
+     "maxChildrenPerElement": 10000,
+     "paragraphs": 10,
+     "propertyValues": 42,
+     "openDocumentMs": 325,
+     "latencyMs": {
+      "typing": {
+       "samples": 3,
+       "p50": 40,
+       "p95": 41
+      },
+      "undoTyping": {
+       "samples": 3,
+       "p50": 23,
+       "p95": 25
+      },
+      "paste": {
+       "samples": 3,
+       "p50": 40,
+       "p95": 42
+      },
+      "undoPaste": {
+       "samples": 3,
+       "p50": 22,
+       "p95": 23
+      }
+     }
+    }
+   ],
+   "limitRefusals": {
+    "100001 nodes": {
+     "code": "breditor_rich.document_limit",
+     "hostUnchanged": true
+    },
+    "10001 children of one element": {
+     "code": "breditor_rich.document_limit",
+     "hostUnchanged": true
+    }
+   }
+  }
+ ],
+ "budgetComparison": {
+  "applicableApprovedBudget": "none: the approved paragraph latency budget covers documents up to 64 KB and no latency budget is approved at the node or children limits",
+  "referenceBudget": "informative only: the 50 ms paragraph-document budget",
+  "rows": [
+   {
+    "engine": "chromium",
+    "browser": "151.0.7922.34",
+    "openDocumentMs": 352.7,
+    "actions": {
+     "typing": {
+      "p95Ms": 59,
+      "referenceBudgetMs": 50,
+      "withinReference": false
+     },
+     "undoTyping": {
+      "p95Ms": 21.4,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "paste": {
+      "p95Ms": 31.7,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "undoPaste": {
+      "p95Ms": 22.5,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     }
+    },
+    "allWithinReference": false
+   },
+   {
+    "engine": "firefox",
+    "browser": "153.0",
+    "openDocumentMs": 952,
+    "actions": {
+     "typing": {
+      "p95Ms": 119,
+      "referenceBudgetMs": 50,
+      "withinReference": false
+     },
+     "undoTyping": {
+      "p95Ms": 93,
+      "referenceBudgetMs": 50,
+      "withinReference": false
+     },
+     "paste": {
+      "p95Ms": 118,
+      "referenceBudgetMs": 50,
+      "withinReference": false
+     },
+     "undoPaste": {
+      "p95Ms": 91,
+      "referenceBudgetMs": 50,
+      "withinReference": false
+     }
+    },
+    "allWithinReference": false
+   },
+   {
+    "engine": "webkit",
+    "browser": "26.5",
+    "openDocumentMs": 325,
+    "actions": {
+     "typing": {
+      "p95Ms": 41,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "undoTyping": {
+      "p95Ms": 25,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "paste": {
+      "p95Ms": 42,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "undoPaste": {
+      "p95Ms": 23,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     }
+    },
+    "allWithinReference": true
+   }
+  ]
+ },
+ "retainedReport": {
+  "playwright": "1.62.1",
+  "workers": 1,
+  "passed": 3,
+  "failed": 0,
+  "retries": 0,
+  "reportSha256": "ac9bbc0f48c8b8488ec1e721c4e55677c3ff8b07b7e67e77e7810abc502c85f8",
+  "logSha256": "8184c46dcd31249de33eccccfa11e60dc013228528ca1e960d5a6be7a0ad8bec"
+ },
+ "comparison": {
+  "previousRecord": "archive/qualification/2026-12-21-installed-node-boundary-input-latency.json",
+  "previousSdkCommit": "60e16fcb6172f77a5a3e28044750be9bb91297d8",
+  "previousP95Ms": [
+   {
+    "engine": "chromium",
+    "typing": 514.5,
+    "undoTyping": 468.8,
+    "paste": 452.8,
+    "undoPaste": 496.7
+   },
+   {
+    "engine": "firefox",
+    "typing": 616,
+    "undoTyping": 588,
+    "paste": 604,
+    "undoPaste": 623
+   },
+   {
+    "engine": "webkit",
+    "typing": 495,
+    "undoTyping": 508,
+    "paste": 514,
+    "undoPaste": 523
+   }
+  ],
+  "currentP95Ms": [
+   {
+    "engine": "chromium",
+    "typing": 59,
+    "undoTyping": 21.4,
+    "paste": 31.7,
+    "undoPaste": 22.5
+   },
+   {
+    "engine": "firefox",
+    "typing": 119,
+    "undoTyping": 93,
+    "paste": 118,
+    "undoPaste": 91
+   },
+   {
+    "engine": "webkit",
+    "typing": 41,
+    "undoTyping": 25,
+    "paste": 42,
+    "undoPaste": 23
+   }
+  ],
+  "sameSessionMainBaseline": {
+   "description": "Run in the same measurement-lock session, immediately after this record, with the same harness and pinned engines. The baseline installed consumer serves the rich JavaScript of main before this change and Wasm built from main at 79776bdc (the base of this change), so it separates the change from host and harness drift. It is a local A/B observation, not a dated SDK record.",
+   "measuredAt": "2026-12-22T09:49:27Z",
+   "loadAverageBeforeAndAfter": [
+    "4.49 6.35 6.83",
+    "4.24 5.77 6.56"
+   ],
+   "p95Ms": [
+    {
+     "engine": "chromium",
+     "typing": 525.7,
+     "undoTyping": 464.7,
+     "paste": 425.3,
+     "undoPaste": 462.9,
+     "openDocumentMs": 407
+    },
+    {
+     "engine": "firefox",
+     "typing": 661,
+     "undoTyping": 569,
+     "paste": 603,
+     "undoPaste": 601,
+     "openDocumentMs": 1162
+    },
+    {
+     "engine": "webkit",
+     "typing": 487,
+     "undoTyping": 492,
+     "paste": 487,
+     "undoPaste": 480,
+     "openDocumentMs": 400
+    }
+   ],
+   "reportSha256": "1ad355c99f357214ca60e07acea483abb8c9f724dd4f2cedcbd50f96d9559c10"
+  }
+ }
+}

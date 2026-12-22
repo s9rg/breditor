@@ -85,6 +85,45 @@ where
     record.end()
 }
 
+/// Document V2 with the root's children left as `[]`, so the encoding ends in `[]}}`.
+///
+/// [`super::DocumentJsonCache`] fills that array with the separately encoded top-level blocks.
+pub(super) struct DocumentShellEncodingV2<'a>(pub(super) &'a Document);
+
+impl Serialize for DocumentShellEncodingV2<'_> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        serialize_v2_envelope(self.0, &RootShellEncoding(self.0.root()), serializer)
+    }
+}
+
+struct RootShellEncoding<'a>(&'a NodeRef);
+
+impl Serialize for RootShellEncoding<'_> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        let Some(element) = self.0.as_element() else {
+            return Err(serde::ser::Error::custom("validated document root is not an element"));
+        };
+        serialize_element(element, &EmptySequence, serializer)
+    }
+}
+
+struct EmptySequence;
+
+impl Serialize for EmptySequence {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        serializer.serialize_seq(Some(0))?.end()
+    }
+}
+
 struct SchemaEncoding<'a>(&'a Document);
 
 impl Serialize for SchemaEncoding<'_> {
