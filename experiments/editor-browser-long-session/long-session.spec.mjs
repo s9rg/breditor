@@ -109,7 +109,7 @@ test("measure installed local editor memory during a long scripted session",asyn
  const processTreeRss=process.env.BREDITOR_LONG_SESSION_PROCESS_RSS==="1"?openProcessTreeRss(devtools?"chromium":engine):null;
  const undoKey=process.platform==="darwin"?"Meta+z":"Control+z";
  const counts={typedCharacters:0,pastes:0,undos:0,cycles:0};
- let caretCorrections=0,compositionWaits=0;
+ let caretCorrections=0,compositionWaits=0,compositionsStarted=0;
  const samples=[],probedCycles=[];
  const largeProbes=[];
  const timing=largeParagraph?Object.fromEntries(foregroundOperations.map(name=>[name,{count:0,totalMs:0,maxMs:0}])):null;
@@ -244,7 +244,9 @@ test("measure installed local editor memory during a long scripted session",asyn
    return true;
   },{cycle,width:typed.length}))caretCorrections++;
   // Firefox can deliver keyboard.insertText as a composition; wait (untimed) until it has ended before pasting.
-  if(!devtools&&await page.evaluate(()=>window.longSession.composition.open)){
+  const composition=devtools?null:await page.evaluate(()=>({...window.longSession.composition}));
+  if(composition)compositionsStarted=composition.started;
+  if(composition?.open){
    compositionWaits++;
    await page.waitForFunction(()=>!window.longSession.composition.open,undefined,{timeout:10_000});
   }
@@ -323,7 +325,7 @@ test("measure installed local editor memory during a long scripted session",asyn
   verifiedBehavior:{probedCycles,documentSamples:samples.length,...(largeParagraph?{largeParagraphProbes:largeProbes}:{})},
   ...(rssBinding?{rendererRss:rssBinding}:{}),...(treeBinding?{processTreeRss:treeBinding}:{}),
   ...(timing?{foregroundOperations:timing}:{}),...(largeParagraph&&!devtools?{caretCorrections}:{}),
-  ...(!devtools?{compositionWaits,compositionsStarted:await page.evaluate(()=>window.longSession.composition.started)}:{})};
+  ...(!devtools?{compositionWaits,compositionsStarted}:{})};
  const body=JSON.stringify(report);
  const measurement=info.outputPath("measurement.json");
  writeFileSync(measurement,body,{flag:"wx",mode:0o600,flush:true});
