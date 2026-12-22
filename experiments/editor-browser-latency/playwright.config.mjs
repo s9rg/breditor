@@ -15,6 +15,9 @@ const outputNames={
  "text-leaf-boundary":"installed-text-leaf-boundary-input-latency",
  "node-boundary":"installed-node-boundary-input-latency",
  "table-shape-boundary":"installed-table-shape-boundary-input-latency",
+ "table-merge-boundary":"installed-table-merge-boundary-input-latency",
+ "image-count-boundary":"installed-image-count-boundary-input-latency",
+ "media-limits":"installed-media-request-limits",
 };
 const desktop={
  chrome:{...devices["Desktop Chrome"],channel:"chrome"},

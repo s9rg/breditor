@@ -1,10 +1,12 @@
 import {expect,test} from "@playwright/test";
 import {createHash} from "node:crypto";
 import {cpus,release,totalmem,version} from "node:os";
+import {grayscalePng} from "./media-fixtures.mjs";
 import {verifyExactTableBudget} from "./table-budget.mjs";
 import {
- documentEnvelopeDimensions,documentNodeSummary,documentPropertyCount,nodeBoundaryDimensions,nodeBoundaryOverflows,pasteText,
- summarizeDocumentText,tableBoundaryDimensions,textLeafBoundaryDimensions,workloads,
+ countImages,documentEnvelopeDimensions,documentNodeSummary,documentPropertyCount,imageCountAsset,imageCountDimensions,imageNode,
+ nodeBoundaryDimensions,nodeBoundaryOverflows,pasteText,setMerges,summarizeDocumentText,tableBoundaryDimensions,
+ textLeafBoundaryDimensions,workloads,
 } from "./workloads.mjs";
 
 const sha256=bytes=>createHash("sha256").update(bytes).digest("hex");
@@ -41,12 +43,19 @@ test("measure installed local typing, paste and Undo through browser input",asyn
  for(const size of sizes){
   const content=JSON.parse(initial);
   const {dimensions,...target}=prepare(content,size);
-  const fixture=await page.evaluate(async ({documentJson,block,text,path,writingPanel})=>{
+  // One host-resolved raster backs every added image node; the seed's own image keeps its unresolved asset.
+  const raster=target.imageBoundary?{asset:imageCountAsset,base64:imageRaster.bytes.toString("base64")}:undefined;
+  const fixture=await page.evaluate(async ({documentJson,block,text,path,writingPanel,raster})=>{
    const {sdk}=window;
    window.inputTiming?.panel?.dispose();window.inputTiming?.editor.dispose();document.querySelector("#writing-panel")?.remove();
    const host=document.querySelector("#editor"),errors=[];
+   let resolveAsset;
+   if(raster){
+    const url=URL.createObjectURL(new Blob([Uint8Array.from(atob(raster.base64),character=>character.charCodeAt(0))],{type:"image/png"}));
+    resolveAsset=binding=>Promise.resolve(binding.asset===raster.asset?url:undefined);
+   }
    const start=performance.now();
-   const editor=await sdk.openLocalEditor({host,history:"typing-v1",initial:{kind:"document",documentJson},onError:error=>errors.push(String(error))})
+   const editor=await sdk.openLocalEditor({host,history:"typing-v1",initial:{kind:"document",documentJson},...(resolveAsset?{resolveAsset}:{}),onError:error=>errors.push(String(error))})
     .catch(error=>{throw Error(`Opening the input fixture at ${block}: ${error.code??error.message}`,{cause:error});});
    const openMs=performance.now()-start;
    // The vanilla writing panel reads counts and the outline from the same owner after each publication.
@@ -74,7 +83,7 @@ test("measure installed local typing, paste and Undo through browser input",asyn
     editor.focus();editor.execute({kind:"setSelection",selection:sdk.range(block,0,end)});
    }};
    return {baseline,openMs};
-  },{documentJson:JSON.stringify(content),...target});
+  },{documentJson:JSON.stringify(content),...target,raster});
   if(dimensions.cells!==undefined)await expect(page.locator('#editor [data-rich-text^="probe-text-"]')).toHaveCount(dimensions.cells);
   if(workload==="table-boundary"){
    expect(dimensions).toEqual(tableBoundaryDimensions);
@@ -106,6 +115,30 @@ test("measure installed local typing, paste and Undo through browser input",asyn
    const over=nodeBoundaryOverflows(fixture.baseline);
    refusals[`${nodeBoundaryDimensions.nodes+1} nodes`]=over.nodes;
    refusals[`${nodeBoundaryDimensions.maxChildrenPerElement+1} children of one element`]=over.children;
+  }
+  if(target.mergeBoundary){
+   const grid=JSON.parse(fixture.baseline).root.children.find(block=>block.properties["breditor/table-id"]==="probe-grid");
+   expect([grid.properties["breditor/merges"].length,grid.properties["breditor/retracted-merges"].length])
+    .toEqual([dimensions.mergeRecords,dimensions.retractedMerges]);
+   expect(dimensions.propertyValues).toBeLessThanOrEqual(10_000);
+   // The active merge renders as one cell spanning both header columns.
+   const span=await page.locator('#editor [data-rich-text="probe-text-0-0"]').evaluate(cell=>cell.closest("td,th")?.colSpan??null);
+   dimensions.renderedFirstCellColumnSpan=span;
+   expect(span).toBe(dimensions.activeMerges?2:1);
+   const over=JSON.parse(initial),records=dimensions.mergeRecords+1;
+   prepare(over,size);
+   setMerges(over,records,dimensions.retractedMerges+1);
+   refusals[`${records} table merge records with ${dimensions.retractedMerges+1} retractions`]=JSON.stringify(over);
+  }
+  if(target.imageBoundary){
+   const {root}=JSON.parse(fixture.baseline);
+   expect(countImages(root)).toBe(imageCountDimensions.images);
+   const figures=page.locator("#editor [data-rich-image]");
+   await expect(figures).toHaveCount(imageCountDimensions.images);
+   await expect.poll(()=>page.locator("#editor [data-rich-image] img").evaluateAll(images=>
+    images.filter(image=>image.complete&&image.naturalWidth>0).length),{timeout:60_000}).toBe(dimensions.hostResolvedImages);
+   dimensions.renderedImageFigures=imageCountDimensions.images;
+   dimensions.decodedImages=dimensions.hostResolvedImages;
   }
   if(workload==="table-shape-boundary"){
    const over=JSON.parse(initial);
@@ -169,6 +202,15 @@ test("measure installed local typing, paste and Undo through browser input",asyn
   await page.evaluate(()=>window.inputTiming.editor.dispose());
   await test.step("The table admits exactly 10,000 property values",()=>verifyExactTableBudget(page,initial));
  }
+ let growthRefusals;
+ if(workload==="table-merge-boundary"){
+  growthRefusals=await test.step("A merge past the record limit is refused and leaves the live table and history unchanged",
+   ()=>verifyMergeCommandRefusal(page));
+ }
+ if(workload==="image-count-boundary"){
+  growthRefusals=await test.step("Image growth past 1,024 is refused, and a saved 1,025-image document still opens",
+   ()=>verifyImageGrowthRefusals(page,imageRaster));
+ }
  let limitRefusals;
  if(Object.keys(refusals).length){
   await page.evaluate(()=>window.inputTiming.editor.dispose());
@@ -179,11 +221,66 @@ test("measure installed local typing, paste and Undo through browser input",asyn
   ...(candidate||workload!=="paragraphs"?{engine:info.project.name}:{}),
   host:{cpu:cpus()[0]?.model??"unknown",logicalCpus:cpus().length,memoryBytes:totalmem(),osRelease:release(),osVersion:version()},
   pageReadyMs,pasteBytes:Buffer.byteLength(pasteText),wasmSha256,served:await Promise.all(observed),rows,
-  ...(limitRefusals?{limitRefusals}:{})};
+  ...(limitRefusals?{limitRefusals}:{}),...(growthRefusals?{growthRefusals}:{})};
  const body=JSON.stringify(report);
  await info.attach("installed-input-latency",{contentType:"application/json",body});
  console.log(body);
 });
+
+// A small RGB-like grayscale raster that every engine decodes.
+const imageRaster=grayscalePng(96,64,row=>(row*4)%256);
+
+async function verifyMergeCommandRefusal(page){
+ const result=await page.evaluate(()=>{
+  const {editor}=window.inputTiming;
+  const cell=row=>({table:"probe-grid",row:"probe-row-1",column:`probe-col-${row}`});
+  editor.execute({kind:"setSelection",selection:{kind:"grid",anchor:cell(0),focus:cell(1)}});
+  const checkpoint=editor.checkpointJson(),surface=editor.surface.innerHTML;
+  let code=null;
+  try{editor.execute({kind:"mergeTableCells",data:{merge:"merge-overflow",replica:"1",counter:"9000",lamport:"9001"}},false);}
+  catch(error){code=error.code??String(error);}
+  return {code,checkpointUnchanged:editor.checkpointJson()===checkpoint,surfaceUnchanged:editor.surface.innerHTML===surface};
+ });
+ expect(result).toEqual({code:"breditor_rich.table_limit",checkpointUnchanged:true,surfaceUnchanged:true});
+ return {"mergeTableCells at 256 merge records":result};
+}
+
+async function verifyImageGrowthRefusals(page,raster){
+ const results=await page.evaluate(async ({asset,next})=>{
+  const {sdk,inputTiming:{editor}}=window,results={};
+  const document=JSON.parse(editor.view().documentJson);
+  const unchanged=action=>{
+   const checkpoint=editor.checkpointJson(),surface=editor.surface.innerHTML;
+   let code=null;
+   try{action();}catch(error){code=error.code??String(error);}
+   return {code,checkpointUnchanged:editor.checkpointJson()===checkpoint,surfaceUnchanged:editor.surface.innerHTML===surface};
+  };
+  results["insertImage at 1,024 images"]=unchanged(()=>editor.execute({kind:"insertImage",data:{position:{parent:{kind:"document"},before:null},
+   image:{block:"image-count-extra",image:"image-count-extra-image",asset,generation:"image-count-extra-generation",
+    alt:{kind:"decorative"},size:null,caption:null}}},false));
+  const clipboardJson=JSON.stringify({format:"breditor/rich-clipboard",formatVersion:1,kind:"flow",document:{
+   format:document.format,formatVersion:document.formatVersion,schema:document.schema,schemaFingerprint:document.schemaFingerprint,
+   root:{kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"breditor-clipboard"},children:[next]}}});
+  results["pasteFlowClipboard of one image at 1,024 images"]=unchanged(()=>editor.execute({kind:"pasteFlowClipboard",data:{clipboardJson,
+   position:{parent:{kind:"document"},before:null},allocation:{prefix:"image-count-paste",replica:"1",counter:"1",lamport:"2"}}},false));
+  // Load never refuses a saved document for its image count.
+  document.root.children.push(next);
+  const host=window.document.createElement("div");window.document.body.append(host);
+  try{
+   const owner=await sdk.openLocalEditor({host,history:"typing-v1",initial:{kind:"document",documentJson:JSON.stringify(document)}});
+   try{
+    const images=JSON.parse(owner.view().documentJson).root.children.filter(block=>block.type==="breditor/image").length;
+    results["open a saved 1,025-image document"]={opened:true,topLevelImages:images,renderedFigures:host.querySelectorAll("[data-rich-image]").length};
+   }finally{owner.dispose();}
+  }finally{host.remove();}
+  return results;
+ },{asset:imageCountAsset,next:imageNode(imageCountDimensions.images,imageCountAsset)});
+ const growth=Object.entries(results).filter(([name])=>!name.startsWith("open"));
+ for(const [name,result] of growth)expect(result,name).toEqual({code:"breditor_rich.image_limit",checkpointUnchanged:true,surfaceUnchanged:true});
+ expect(results["open a saved 1,025-image document"]).toEqual({opened:true,topLevelImages:imageCountDimensions.images,
+  renderedFigures:imageCountDimensions.images+1});
+ return {...results,rasterSha256:raster.metadata.sha256};
+}
 
 async function verifyLimitRefusals(page,documents){
  const results=await page.evaluate(async documents=>{
