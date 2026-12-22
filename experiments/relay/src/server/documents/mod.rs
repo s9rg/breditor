@@ -894,7 +894,7 @@ async fn room_socket(
             }),
         }));
     }
-    let response = super::upgrade(State(host), headers, drain, ws).await;
+    let response = super::upgrade(State(host), &headers, drain, ws);
     if response.status() == StatusCode::SERVICE_UNAVAILABLE {
         server.inner.address.socket_refused();
     }

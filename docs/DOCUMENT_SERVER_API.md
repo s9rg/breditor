@@ -2,7 +2,9 @@
 
 Status: **opt-in reference relay capability** (`experiments/relay`, feature `server`).
 Nothing here is reachable from the existing single-room routers or the `serve`
-CLI command. The `serve` CLI stays on loopback unless it is given TLS and the explicit
+CLI command, except the per-address and per-socket
+[connection and address limits](#connection-and-address-limits), which `serve`
+also applies. The `serve` CLI stays on loopback unless it is given TLS and the explicit
 `--public` flag ([Relay TLS](RELAY_TLS.md)); the public-relay hardening gate (import worker
 isolation, quotas, deployment qualification) still applies; the document
 server's own decode paths can run in a supervised worker ([Isolated decode](#isolated-decode)).
@@ -420,10 +422,12 @@ without a live socket or an owned room are forgotten (with their refusal
 counters and request bucket; room and byte usage is derived from the rooms).
 
 **Not covered.** The single-room `serve` CLI and the other single-room routers
-have no tenants and no WebSocket byte rate. The byte rates count text-message
-bytes after the socket's first-message authentication (which is bounded by the
-6 MiB message size and its 5-second deadline); WebSocket frame overhead, pings
-and pongs are not counted. Asset downloads and preflights under
+have no tenants; `serve` applies the per-address and per-socket limits of
+[Connection and address limits](#connection-and-address-limits) only. The
+tenant byte rate counts text-message payload bytes after the socket's
+first-message authentication (which is bounded by the 6 MiB message size and
+its 5-second deadline); the per-socket byte bucket below also counts frame
+overhead, binary, ping, pong and close frames. Asset downloads and preflights under
 `/rooms/{room}/assets` are not rate-limited.
 Socket messages after authentication spend the message bucket, not the request
 bucket. Raster-upload worker failures are counted in the worker report but are
@@ -442,9 +446,20 @@ below, but only when the router is served through
 `DocumentServer::guarded_tls_listener` (TLS) with
 `into_make_service_with_connect_info::<PeerAddress>()`. `serve-documents` does
 this for both plaintext and TLS listeners. An embedder serving
-`DocumentServer::router()` some other way gets none of them. Behind a reverse
-proxy every client shares the proxy's address, so the proxy must apply its own
-per-client limits.
+`DocumentServer::router()` some other way gets none of them (except the
+per-socket byte and ping buckets, which act whatever listener serves the
+router). Behind a reverse proxy every client shares the proxy's address, so the
+proxy must apply its own per-client limits; forwarded-address headers are not
+trusted.
+
+The single-room `serve` CLI applies the same limits, with the same keys,
+defaults, ranges and refusal shapes, from the `limits` object of its
+`--operations` file (`breditor/relay-operations`; absent keys take the
+defaults below, `socketsPerRoom` is not among them because `serve` keeps its
+64-socket room budget); see the relay README. Embedders do the same with
+`ConnectionGuard` (`attach`, `guarded_listener`, `guarded_tls_listener`,
+`report`). `serve-documents` refuses a `limits` object in its operations file:
+its limits come from the document API configuration.
 
 | Limit | Default | Range | Enforced at |
 |---|---|---|---|
@@ -457,7 +472,20 @@ per-client limits.
 | `authFailureBurst` | 30 | 1–100000 | refused credentials the address may present before **every** request from it, including socket upgrades and valid credentials, is refused with `429 rate_limited`, `quota: "authFailures"`, `retryAfter` and `Retry-After` until a token refills |
 | `socketsPerRoom` | 64 | 1–64 | live `/rooms/{room}/ws` sockets in one room (authenticated or still in their 5-second first-message authentication) → `503` at upgrade, as for the server-wide `concurrentSockets` |
 | `socketBytesPerMinute` | 64 MiB | 1 MiB–64 GiB | refill rate (bytes) of each authenticated `/rooms/{room}/ws` socket's own inbound byte bucket. **Per socket, not per address, and applied whatever listener serves the router** |
-| `socketByteBurst` | 16 MiB | 6 MiB–4 GiB | that bucket's capacity (at least one 6 MiB message). Every text message after authentication spends its length, checked before the tenant buckets (a refusal spends nothing) → socket error reply `rate_limited`, `quota: "messageBytes"`, `retryAfter`; the message is not run and the socket stays open. A socket whose byte refusals (this bucket's or the tenant's) reach 16 in a row, with no admitted message between them, gets the sixteenth reply and is closed |
+| `socketByteBurst` | 16 MiB | 6 MiB–4 GiB | that bucket's capacity (at least one 6 MiB message). Every inbound frame after authentication spends its payload plus a fixed 14-byte frame overhead (the largest client frame header), capped at the capacity so a full bucket admits any single message. Text messages are checked before the tenant buckets (a refusal spends nothing) → socket error reply `rate_limited`, `quota: "messageBytes"`, `retryAfter`; the message is not run and the socket stays open. A ping or pong that does not fit is refused without a reply of the relay's own. Binary and close frames are charged and end the socket, as before. A socket whose refusals (this bucket's, the ping bucket's or the tenant byte bucket's) reach 16 in a row, with no admitted text message between them, is closed (a text refusal gets the sixteenth reply first) |
+| `socketPingsPerMinute` | 60 | 1–60000 | refill rate of each authenticated socket's ping bucket (default owner-approved 2026-12-22) |
+| `socketPingBurst` | 16 | 1–10000 | that bucket's capacity: every inbound ping takes one token, and its bytes from the byte bucket. A ping past either bucket is refused (counted toward the 16-in-a-row close) and gets no pong from the relay; the WebSocket library (tungstenite) still keeps at most one automatic pong queued, so a ping flood is bounded by the byte bucket, the wire throttle and the close, not by silence (default owner-approved 2026-12-22) |
+
+Behind `guarded_listener` or `guarded_tls_listener` (as `serve-documents` and
+`serve` run), each upgraded socket's connection also throttles **every**
+inbound WebSocket byte (all frames, continuation fragments of unfinished
+messages, headers and masks, as read from the connection; with TLS, the
+decrypted bytes) at `socketBytesPerMinute`, with `socketByteBurst` plus one
+largest message (6 MiB + 14 bytes) of slack. Past it, reading pauses (TCP
+backpressure) until bytes refill; nothing is refused, so refused messages still
+reach the byte bucket above and get their `rate_limited` reply, while frames the
+message bucket never sees stay bounded. Bytes the HTTP server had already
+buffered past the upgrade request head are not throttled.
 
 A refused credential is a `/documents/v1` call or asset request whose identity
 check refused it (`403 permission_denied` with static accounts, `401
@@ -474,22 +502,28 @@ address:
               "authFailuresPerMinute": 60, "authFailureBurst": 30,
               "ipv6PrefixLength": 64, "tlsHandshakesPerAddress": 16,
               "tlsHandshakeTimeoutMillis": 10000,
-              "socketBytesPerMinute": 67108864, "socketByteBurst": 16777216 },
+              "socketBytesPerMinute": 67108864, "socketByteBurst": 16777216,
+              "socketPingsPerMinute": 60, "socketPingBurst": 16 },
   "usage": { "addresses": 3, "connections": 7, "blockedAddresses": 0,
              "tlsHandshakes": 1 },
   "refusals": { "connectionsPerAddress": 0, "idleConnectionsClosed": 12,
                 "slowRequestHeadsClosed": 1, "authenticationFailures": 4,
                 "blockedRequests": 0, "socketsRefused": 0,
                 "tlsHandshakesPerAddress": 0, "tlsHandshakesTimedOut": 2,
-                "socketBytes": 0, "socketsClosedForBytes": 0 } }
+                "socketBytes": 0, "socketsClosedForBytes": 0,
+                "socketPings": 0, "socketsClosedForPings": 0,
+                "socketReadPauses": 0 } }
 ```
 
 `addresses` and `blockedAddresses` count address groups. `connections`
 includes TLS handshakes in progress, which `tlsHandshakes` also counts.
 
-`socketBytes` counts messages refused by a socket's own byte bucket (tenant
-byte refusals are counted in tenant usage) and `socketsClosedForBytes` the
-sockets closed after 16 byte refusals in a row.
+`socketBytes` counts frames (text messages, pings and pongs) refused by a
+socket's own byte bucket (tenant byte refusals are counted in tenant usage),
+`socketPings` pings refused by the ping bucket, `socketsClosedForBytes` and
+`socketsClosedForPings` the sockets closed after 16 refusals in a row (by the
+kind of the last one), and `socketReadPauses` the times an upgraded socket's
+wire throttle paused reading.
 
 `socketsRefused` counts room socket upgrades refused with `503` for any reason
 (room or server socket budget full, or shutdown). At most 16384 failure buckets
@@ -508,7 +542,10 @@ address. Proxy client headers (`X-Forwarded-For`, `Forwarded`) and the PROXY
 protocol are not read. An authenticated socket that stays idle holds its
 slot until it closes; it is bounded by `connectionsPerAddress`,
 `socketsPerRoom`, `concurrentSockets` and the tenant `maxConnections`. The
-single-room `serve` command does not use these limits.
+single-room `serve` command uses these limits (from its operations file's
+`limits`) since the same listeners serve it; it has no `socketsPerRoom` or
+tenant limits. WebSocket fragments are throttled as wire bytes only: the byte
+bucket charges a whole message once, with one 14-byte overhead.
 
 ## Server-side content injection
 

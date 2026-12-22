@@ -57,6 +57,34 @@ its durable formats and Wasm transport.
   bytes are unchanged and the host loader is still called once per distinct
   binding. A deduplicated image counts once toward the image count and
   total-bytes bounds, in the synchronous and asynchronous exports.
+- Relay single-room `serve` abuse controls and full WebSocket frame
+  accounting. `serve` now runs through the same guarded plaintext and TLS
+  listeners as `serve-documents`, with the same always-on per-address
+  connection cap, request-head deadline, TLS handshake caps, IPv6 prefix
+  grouping, failed-authentication budget (`429 rate_limited`,
+  `quota: "authFailures"`) and per-socket byte rate (`rate_limited`,
+  `quota: "messageBytes"`), with the same defaults, ranges and refusal
+  shapes. A new `limits` object in its `breditor/relay-operations` file tunes
+  them with the document API's key names; `serve-documents` refuses that
+  object (its limits stay in the document API configuration). `serve` writes
+  an `address-limits` event with the aggregate counters when it stops.
+  Embedders use the new `server::ConnectionGuard` and `ConnectionLimits`.
+  On both commands, the per-socket byte bucket now charges every inbound
+  frame: text, binary, ping, pong and close payloads plus a fixed 14-byte
+  frame overhead each (a message's charge is capped at the bucket, so a full
+  bucket still admits any single 6 MiB message). Pings also take a token of
+  a new per-socket ping bucket, `socketPingsPerMinute` (default 60, range
+  1–60000) and `socketPingBurst` (default 16, range 1–10000; defaults
+  owner-approved 2026-12-22). A ping or pong past either bucket gets no
+  relay pong and counts toward the existing close after 16 refusals in a row
+  (the WebSocket library still keeps at most one automatic pong queued).
+  Behind the guarded listeners every inbound WebSocket byte, fragments of
+  unfinished messages included, is throttled at the socket byte rate with one
+  largest message of slack by pausing reads. The address report gains
+  `limits.socketPingsPerMinute`/`socketPingBurst` and
+  `refusals.socketPings`, `socketsClosedForPings` and `socketReadPauses`.
+  Existing clients that stay under the message limits are unaffected, but a
+  text message now costs 14 bytes more than its length.
 - Relay document server WebSocket byte rate. Every authenticated
   `/rooms/{room}/ws` socket now has an inbound text-byte token bucket, set by
   the new `limits` `socketBytesPerMinute` (default 64 MiB, range 1 MiB–64 GiB)

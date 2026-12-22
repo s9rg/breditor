@@ -2,7 +2,9 @@
 //! async I/O workers, inside the same serialized room authority. Public untrusted hosting still
 //! requires the planned resource-limited import worker, TLS and deployment qualification.
 mod abuse;
-pub use abuse::{GuardedConnection, GuardedListener, PeerAddress};
+pub use abuse::{
+    ConnectionGuard, ConnectionLimits, GuardedConnection, GuardedListener, PeerAddress,
+};
 mod asset_retention;
 mod assets;
 mod continued_assets;
@@ -517,7 +519,7 @@ fn create_shared_host(
 fn routes(host: Host) -> Router {
     Router::new()
         .route("/health", get(|| async { "breditor-relay-v1" }))
-        .route("/ws", get(upgrade))
+        .route("/ws", get(guarded_upgrade))
         .route(
             "/document-versions/v1/descriptor",
             get(versions::describe).options(versions::preflight),
@@ -550,9 +552,33 @@ fn routes(host: Host) -> Router {
         )
         .with_state(host)
 }
-async fn upgrade(
-    State(host): State<Host>,
+/// The single-room `/ws` route: behind a [`ConnectionGuard`] (as `serve` attaches one), the socket
+/// is metered and its refused credentials are charged to the peer's address, as on the document
+/// server.
+async fn guarded_upgrade(
+    State(mut host): State<Host>,
     headers: HeaderMap,
+    drain: Option<Extension<WebSocketDrain>>,
+    guard: Option<Extension<ConnectionGuard>>,
+    peer: Option<Extension<axum::extract::ConnectInfo<PeerAddress>>>,
+    ws: WebSocketUpgrade,
+) -> Response {
+    let Some(Extension(guard)) = guard else {
+        return upgrade(State(host), &headers, drain, ws);
+    };
+    if host.quota.is_none() {
+        let ip = peer.map(|Extension(axum::extract::ConnectInfo(peer))| peer.0.ip().to_canonical());
+        host.quota = Some(guard.quota(ip));
+    }
+    let response = upgrade(State(host), &headers, drain, ws);
+    if response.status() == StatusCode::SERVICE_UNAVAILABLE {
+        guard.socket_refused();
+    }
+    response
+}
+fn upgrade(
+    State(host): State<Host>,
+    headers: &HeaderMap,
     drain: Option<Extension<WebSocketDrain>>,
     ws: WebSocketUpgrade,
 ) -> Response {

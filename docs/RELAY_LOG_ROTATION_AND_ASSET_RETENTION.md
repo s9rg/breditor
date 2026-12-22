@@ -62,9 +62,22 @@ reports that would otherwise accumulate in standard-output captures.
     "intervalSeconds": 86400,
     "maxDeletionsPerSweep": 256,
     "pinnedAssets": []
-  }
+  },
+  "limits": { "connectionsPerAddress": 256, "socketByteBurst": 16777216 }
 }
 ```
+
+`limits` (single-room `serve` only) takes the per-address and per-socket keys
+of the document API's `limits`, with the same defaults and ranges
+(`connectionsPerAddress`, `requestHeadTimeoutMillis`, `authFailuresPerMinute`,
+`authFailureBurst`, `ipv6PrefixLength`, `tlsHandshakesPerAddress`,
+`tlsHandshakeTimeoutMillis`, `socketBytesPerMinute`, `socketByteBurst`,
+`socketPingsPerMinute`, `socketPingBurst`); see
+[Connection and address limits](DOCUMENT_SERVER_API.md#connection-and-address-limits).
+The limits apply with their defaults when `limits` is absent. `serve` writes
+an `address-limits` event with the aggregate report when it stops.
+`serve-documents` refuses `limits` here: its limits come from the document API
+configuration.
 
 ```text
 breditor-collab-relay serve LOG AUTH_JSON 127.0.0.1:PORT [--isolated-raster] [--operations OPERATIONS_JSON]

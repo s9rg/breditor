@@ -1,6 +1,7 @@
 //! Document-server abuse controls: per-address connection caps, request-head deadlines,
 //! failed-authentication budgets, per-room socket budgets, per-socket and tenant socket byte
-//! rates, and the tenant socket-message, room-creation and worker-failure rates. Each control is checked at its limit, one past it,
+//! rates, per-socket ping rates, and the tenant socket-message, room-creation and worker-failure
+//! rates. Each control is checked at its limit, one past it,
 //! and after recovery.
 #![cfg(feature = "server")]
 #![allow(clippy::too_many_lines)]
@@ -508,6 +509,8 @@ async fn socket_messages_are_rate_limited_per_tenant_and_recover() -> Result {
 }
 
 const MIB: usize = 1024 * 1024;
+/// Bytes each inbound frame costs on top of its payload.
+const OVERHEAD: usize = 14;
 /// A `submit` envelope (refused for want of a lease, so it reaches the room cheaply) padded to
 /// exactly `bytes` bytes on the wire.
 fn padded(id: &str, bytes: usize) -> Result<String> {
@@ -570,22 +573,26 @@ async fn socket_bytes_are_rate_limited_per_socket_and_a_socket_that_keeps_sendin
         authenticate(&mut socket, "alice", accounts.token("alice")).await?["kind"],
         json!("authenticated")
     );
-    // At the limit: three 2 MiB messages (the authentication message is not counted).
+    // At the limit: three messages of 2 MiB with their frame overhead (the authentication
+    // message is not counted).
     for n in 0..3 {
         let id = format!("big-{n}");
-        let answered = send_text(&mut socket, &id, padded(&id, 2 * MIB)?).await?;
+        let answered = send_text(&mut socket, &id, padded(&id, 2 * MIB - OVERHEAD)?).await?;
         assert_eq!(answered["code"], json!("lease_rejected"), "{answered}");
     }
     // One past it: refused before decode work, 2 MiB refill in 20 s; the socket stays open.
-    assert_eq!(send_text(&mut socket, "over", padded("over", 2 * MIB)?).await?, byte_limited(20));
+    assert_eq!(
+        send_text(&mut socket, "over", padded("over", 2 * MIB - OVERHEAD)?).await?,
+        byte_limited(20)
+    );
     // A second socket has its own bucket.
     let mut other = open_socket(address, "notes").await?;
     authenticate(&mut other, "alice", accounts.token("alice")).await?;
-    let answered = send_text(&mut other, "own", padded("own", 2 * MIB)?).await?;
+    let answered = send_text(&mut other, "own", padded("own", 2 * MIB - OVERHEAD)?).await?;
     assert_eq!(answered["code"], json!("lease_rejected"), "{answered}");
     // Recovery: 20 s of injected time refills 2 MiB.
     now.store(20_000, Ordering::Relaxed);
-    let answered = send_text(&mut socket, "again", padded("again", 2 * MIB)?).await?;
+    let answered = send_text(&mut socket, "again", padded("again", 2 * MIB - OVERHEAD)?).await?;
     assert_eq!(answered["code"], json!("lease_rejected"), "{answered}");
     // A socket that keeps sending through its refusals is closed at the sixteenth in a row.
     for n in 0..15 {
@@ -666,6 +673,78 @@ async fn socket_bytes_are_rate_limited_per_tenant_across_sockets_and_recover() -
     assert_eq!(counted["limits"]["messageByteBurst"], json!(6 * MIB));
     // Tenant refusals are not the per-socket meter's.
     assert_eq!(server.address_report()["refusals"]["socketBytes"], json!(0));
+    Ok(())
+}
+
+/// Send a ping, then a `sync` probe; `true` when the pong arrived before the probe's reply.
+async fn ping_answered(socket: &mut Socket, payload: &[u8], probe: &str) -> Result<bool> {
+    socket.send(Message::Ping(payload.to_vec().into())).await?;
+    let envelope =
+        json!({"format":"breditor/relay","formatVersion":1,"id":probe,"request":{"kind":"sync"}});
+    socket.send(Message::Text(envelope.to_string().into())).await?;
+    let mut answered = false;
+    loop {
+        let message = tokio::time::timeout(Duration::from_secs(10), socket.next())
+            .await?
+            .ok_or("closed")??;
+        match message {
+            Message::Pong(data) if data.as_ref() == payload => answered = true,
+            Message::Text(text) => {
+                let reply: Value = serde_json::from_str(&text)?;
+                if reply["id"] == json!(probe) {
+                    return Ok(answered);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn ping_floods_are_rate_limited_per_socket_and_a_flooding_socket_is_closed() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let limits = json!({"socketPingsPerMinute":60,"socketPingBurst":4});
+    let (server, address, now) = serve(&directory, &accounts, &config(&limits, None), None).await?;
+    assert_eq!(server.address_report()["limits"]["socketPingBurst"], json!(4));
+    assert_eq!(
+        as_user(address, &accounts, "alice", "POST", "/documents/v1/rooms", &create_body("notes")?)
+            .await?
+            .0,
+        201
+    );
+    let mut socket = open_socket(address, "notes").await?;
+    authenticate(&mut socket, "alice", accounts.token("alice")).await?;
+    // At the limit: four pings are answered.
+    for n in 0..4_u8 {
+        assert!(ping_answered(&mut socket, &[n], &format!("probe-{n}")).await?);
+    }
+    // One past it: refused and counted; the socket stays open and its requests still run.
+    ping_answered(&mut socket, b"over", "probe-over").await?;
+    assert_eq!(server.address_report()["refusals"]["socketPings"], json!(1));
+    // A second socket has its own ping bucket.
+    let mut other = open_socket(address, "notes").await?;
+    authenticate(&mut other, "alice", accounts.token("alice")).await?;
+    assert!(ping_answered(&mut other, b"own", "probe-own").await?);
+    // Recovery: one ping per second.
+    now.store(1_000, Ordering::Relaxed);
+    assert!(ping_answered(&mut socket, b"again", "probe-again").await?);
+    // A flood without any admitted text in between is closed at the sixteenth refusal.
+    for n in 0..16_u8 {
+        socket.send(Message::Ping(vec![n].into())).await?;
+    }
+    assert!(socket_closed(&mut socket).await, "the flooding socket is closed");
+    let report = server.address_report();
+    assert_eq!(report["refusals"]["socketPings"], json!(17), "{report}");
+    assert_eq!(report["refusals"]["socketsClosedForPings"], json!(1), "{report}");
+    assert_eq!(report["refusals"]["socketsClosedForBytes"], json!(0), "{report}");
+    assert_eq!(request(&mut other, "sync", json!({"kind":"sync"})).await?["kind"], "catchup");
+    for bad in [json!({"socketPingsPerMinute":0}), json!({"socketPingBurst":10_001})] {
+        assert!(
+            DocumentServerConfiguration::from_json(&config(&bad, None).to_string()).is_err(),
+            "{bad}"
+        );
+    }
     Ok(())
 }
 

@@ -1,29 +1,37 @@
-//! Connection-level abuse controls for the document server, keyed by the peer's address group:
-//! an IPv4 address (an IPv4-mapped IPv6 peer counts as its IPv4 address), or an IPv6 address's
-//! leading `ipv6PrefixLength` bits (default /64), so one host cannot evade the limits by rotating
-//! through the addresses of its prefix.
+//! Connection-level abuse controls for the document server (`serve-documents`) and the single-room
+//! relay (`serve`), keyed by the peer's address group: an IPv4 address (an IPv4-mapped IPv6 peer
+//! counts as its IPv4 address), or an IPv6 address's leading `ipv6PrefixLength` bits (default
+//! /64), so one host cannot evade the limits by rotating through the addresses of its prefix.
 //!
 //! - [`GuardedListener`] wraps any axum listener: at most `connectionsPerAddress` open
 //!   connections per address (extra ones are closed on accept), and every HTTP/1 request head
 //!   must arrive within `requestHeadTimeoutMillis` of the connection opening or of the previous
 //!   response, so idle and slowly trickled request heads cannot hold connections forever.
-//!   Upgraded WebSocket connections are exempt; their count is bounded by the socket budgets and quotas.
-//! - With TLS ([`super::DocumentServer::guarded_tls_listener`]) the address slot is taken before
-//!   the handshake starts: a handshake counts toward `connectionsPerAddress`, at most
-//!   `tlsHandshakesPerAddress` may be pending per address, and each must finish within
-//!   `tlsHandshakeTimeoutMillis`.
+//!   Upgraded WebSocket connections are exempt from the deadline; their count is bounded by the
+//!   socket budgets and quotas. After the upgrade the listener throttles every inbound WebSocket
+//!   byte (all frames, fragments, headers and masks) at `socketBytesPerMinute` with
+//!   `socketByteBurst` plus one largest message of slack: past it, reading pauses (TCP
+//!   backpressure) instead of refusing.
+//! - With TLS ([`super::DocumentServer::guarded_tls_listener`],
+//!   [`ConnectionGuard::guarded_tls_listener`]) the address slot is taken before the handshake
+//!   starts: a handshake counts toward `connectionsPerAddress`, at most `tlsHandshakesPerAddress`
+//!   may be pending per address, and each must finish within `tlsHandshakeTimeoutMillis`.
 //! - [`guard_requests`] refuses every request from an address that has spent its failed
 //!   authentication budget (`authFailureBurst`, refilled at `authFailuresPerMinute`) with
 //!   `429 rate_limited`, `"quota": "authFailures"` and `Retry-After`.
 //!
-//! - [`SocketBytes`] meters the text-message bytes of each authenticated document room socket
-//!   (`socketBytesPerMinute`/`socketByteBurst`), whatever listener serves the router: a message
-//!   past it gets `rate_limited`, `"quota": "messageBytes"`, and a socket that keeps sending
-//!   through [`BYTE_REFUSALS_BEFORE_CLOSE`] such refusals in a row is closed.
+//! - [`SocketBytes`] meters every inbound frame of each authenticated room socket: text, binary,
+//!   ping, pong and close frames each cost their payload plus [`FRAME_OVERHEAD`] bytes
+//!   (`socketBytesPerMinute`/`socketByteBurst`), and pings also take a token of the socket's ping
+//!   bucket (`socketPingsPerMinute`/`socketPingBurst`). A text message past the byte bucket gets
+//!   `rate_limited`, `"quota": "messageBytes"`; a ping or pong past either bucket is refused
+//!   without a reply of the relay's own (the WebSocket library still keeps at most one automatic
+//!   pong queued, whatever the rate). A socket that keeps sending through
+//!   [`BYTE_REFUSALS_BEFORE_CLOSE`] such refusals in a row is closed.
 //!
 //! The address limits act only when the router is served through a [`GuardedListener`] with
-//! `into_make_service_with_connect_info::<PeerAddress>()`, as `serve-documents` does; behind a
-//! reverse proxy every client shares the proxy's address.
+//! `into_make_service_with_connect_info::<PeerAddress>()`, as `serve-documents` and `serve` do;
+//! behind a reverse proxy every client shares the proxy's address.
 use axum::{
     extract::{ConnectInfo, Request, State, connect_info::Connected},
     http::{HeaderValue, StatusCode},
@@ -31,6 +39,7 @@ use axum::{
     response::{IntoResponse, Response},
     serve::{IncomingStream, Listener},
 };
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -66,8 +75,69 @@ pub(super) struct AddressLimits {
     /// Refill rate (bytes per minute) and capacity of each room socket's inbound byte bucket.
     pub socket_bytes_per_minute: u64,
     pub socket_byte_burst: u64,
+    /// Refill rate (pings per minute) and capacity of each room socket's ping bucket.
+    pub socket_pings_per_minute: u64,
+    pub socket_ping_burst: u64,
 }
+
+const MIB: u64 = 1024 * 1024;
+
+/// The per-address and per-socket keys of a `limits` object: the document API's `limits` and the
+/// single-room relay operations configuration's `limits` accept the same keys, defaults and ranges.
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct RawAddressLimits {
+    pub connections_per_address: Option<usize>,
+    pub request_head_timeout_millis: Option<u64>,
+    pub auth_failures_per_minute: Option<u64>,
+    pub auth_failure_burst: Option<u64>,
+    pub ipv6_prefix_length: Option<u8>,
+    pub tls_handshakes_per_address: Option<usize>,
+    pub tls_handshake_timeout_millis: Option<u64>,
+    pub socket_bytes_per_minute: Option<u64>,
+    pub socket_byte_burst: Option<u64>,
+    pub socket_pings_per_minute: Option<u64>,
+    pub socket_ping_burst: Option<u64>,
+}
+
+fn bounded<T: PartialOrd + Copy>(value: Option<T>, default: T, min: T, max: T) -> crate::Result<T> {
+    let value = value.unwrap_or(default);
+    if value < min || value > max {
+        return Err(crate::Error::Contract("address limit out of range"));
+    }
+    Ok(value)
+}
+
 impl AddressLimits {
+    /// Validate `raw` against the shared defaults and ranges.
+    pub(super) fn compile(raw: &RawAddressLimits) -> crate::Result<Self> {
+        let millis = |value, default, min, max| {
+            bounded(value, default, min, max).map(std::time::Duration::from_millis)
+        };
+        Ok(Self {
+            connections_per_address: bounded(raw.connections_per_address, 256, 1, 4096)?,
+            request_head_timeout: millis(raw.request_head_timeout_millis, 30_000, 1_000, 120_000)?,
+            auth_failures_per_minute: bounded(raw.auth_failures_per_minute, 60, 1, 100_000)?,
+            auth_failure_burst: bounded(raw.auth_failure_burst, 30, 1, 100_000)?,
+            ipv6_prefix_length: bounded(raw.ipv6_prefix_length, 64, 32, 128)?,
+            tls_handshakes_per_address: bounded(raw.tls_handshakes_per_address, 16, 1, 4096)?,
+            tls_handshake_timeout: millis(raw.tls_handshake_timeout_millis, 10_000, 1_000, 60_000)?,
+            socket_bytes_per_minute: bounded(
+                raw.socket_bytes_per_minute,
+                64 * MIB,
+                MIB,
+                64 * 1024 * MIB,
+            )?,
+            socket_byte_burst: bounded(
+                raw.socket_byte_burst,
+                16 * MIB,
+                MIN_BYTE_BURST,
+                4 * 1024 * MIB,
+            )?,
+            socket_pings_per_minute: bounded(raw.socket_pings_per_minute, 60, 1, 60_000)?,
+            socket_ping_burst: bounded(raw.socket_ping_burst, 16, 1, 10_000)?,
+        })
+    }
     fn json(&self) -> Value {
         let millis = |duration: Duration| u64::try_from(duration.as_millis()).unwrap_or(u64::MAX);
         json!({"connectionsPerAddress":self.connections_per_address,
@@ -78,7 +148,9 @@ impl AddressLimits {
             "tlsHandshakesPerAddress":self.tls_handshakes_per_address,
             "tlsHandshakeTimeoutMillis":millis(self.tls_handshake_timeout),
             "socketBytesPerMinute":self.socket_bytes_per_minute,
-            "socketByteBurst":self.socket_byte_burst})
+            "socketByteBurst":self.socket_byte_burst,
+            "socketPingsPerMinute":self.socket_pings_per_minute,
+            "socketPingBurst":self.socket_ping_burst})
     }
     /// The address group `ip` is limited as: IPv4 (and IPv4-mapped IPv6) exactly, IPv6 by its
     /// leading [`Self::ipv6_prefix_length`] bits.
@@ -132,6 +204,9 @@ struct Counters {
     handshakes_timed_out: u64,
     socket_bytes_refused: u64,
     sockets_closed_for_bytes: u64,
+    socket_pings_refused: u64,
+    sockets_closed_for_pings: u64,
+    socket_read_pauses: u64,
 }
 #[derive(Default)]
 struct AddressState {
@@ -309,51 +384,96 @@ impl AddressGuard {
                 "tlsHandshakesPerAddress":c.handshakes_refused,
                 "tlsHandshakesTimedOut":c.handshakes_timed_out,
                 "socketBytes":c.socket_bytes_refused,
-                "socketsClosedForBytes":c.sockets_closed_for_bytes}})
+                "socketsClosedForBytes":c.sockets_closed_for_bytes,
+                "socketPings":c.socket_pings_refused,
+                "socketsClosedForPings":c.sockets_closed_for_pings,
+                "socketReadPauses":c.socket_read_pauses}})
     }
     /// A fresh inbound byte meter for one room socket.
     pub(super) fn byte_meter(self: &Arc<Self>) -> SocketBytes {
-        SocketBytes { guard: self.clone(), bucket: None, refused_in_row: 0 }
+        SocketBytes { guard: self.clone(), bucket: None, pings: None, refused_in_row: 0 }
     }
 }
 
-/// Consecutive byte refusals (per-socket or tenant) after which a room socket is closed: a
-/// client that honours `retryAfter` never reaches it.
+/// Consecutive refusals (per-socket bytes or pings, or tenant bytes) after which a room socket is
+/// closed: a client that honours `retryAfter` never reaches it.
 pub(super) const BYTE_REFUSALS_BEFORE_CLOSE: u32 = 16;
 const BYTE_UNITS: u64 = 60_000;
+const PING_UNITS: u64 = 60_000;
 /// The `quota` of a socket byte-rate refusal (per-socket and tenant buckets alike).
 pub(super) const MESSAGE_BYTES: &str = "messageBytes";
 /// Every byte bucket holds at least one largest socket message, so any single message is
 /// admitted once its bucket is full.
 pub(super) const MIN_BYTE_BURST: u64 = super::wire::MAX_MESSAGE as u64;
+/// Bytes charged per inbound WebSocket frame on top of its payload: the largest client frame
+/// header (2 bytes, an 8-byte extended length and a 4-byte mask). A message's charge is capped at
+/// the bucket's capacity, so a full bucket still admits any single largest message.
+pub(super) const FRAME_OVERHEAD: u64 = 14;
 
-/// One room socket's inbound text-byte bucket (`socketByteBurst` bytes, refilled at
-/// `socketBytesPerMinute`), on the address guard's clock and counted in its report.
+/// What became of one inbound control frame (ping or pong) on a metered socket.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ControlFrame {
+    /// Charged; a ping is answered.
+    Admitted,
+    /// Past the byte or ping bucket: counted, and not answered by the relay (tungstenite keeps
+    /// one automatic pong queued regardless, so a flood is bounded by closing, not by silence).
+    Refused,
+    /// Refused, and the socket has reached [`BYTE_REFUSALS_BEFORE_CLOSE`] in a row: close it.
+    Close,
+}
+
+/// One room socket's inbound byte bucket (`socketByteBurst` bytes, refilled at
+/// `socketBytesPerMinute`) and ping bucket (`socketPingBurst`, refilled at
+/// `socketPingsPerMinute`), on the address guard's clock and counted in its report.
 pub(crate) struct SocketBytes {
     guard: Arc<AddressGuard>,
     /// Units (a byte is [`BYTE_UNITS`]) and the clock reading they were computed at; `None`
     /// while full.
     bucket: Option<(u64, u64)>,
+    /// Ping units (a ping is [`PING_UNITS`]) and their clock reading; `None` while full.
+    pings: Option<(u64, u64)>,
     refused_in_row: u32,
 }
 impl SocketBytes {
+    fn capacity(&self) -> u64 {
+        self.guard.limits.socket_byte_burst.saturating_mul(BYTE_UNITS)
+    }
     fn units(&self, now: u64) -> u64 {
         let limits = &self.guard.limits;
-        let capacity = limits.socket_byte_burst.saturating_mul(BYTE_UNITS);
-        self.bucket.map_or(capacity, |(units, at)| {
+        self.bucket.map_or(self.capacity(), |(units, at)| {
             units
                 .saturating_add(
                     now.saturating_sub(at).saturating_mul(limits.socket_bytes_per_minute),
                 )
+                .min(self.capacity())
+        })
+    }
+    fn ping_units(&self, now: u64) -> u64 {
+        let limits = &self.guard.limits;
+        let capacity = limits.socket_ping_burst.saturating_mul(PING_UNITS);
+        self.pings.map_or(capacity, |(units, at)| {
+            units
+                .saturating_add(
+                    now.saturating_sub(at).saturating_mul(limits.socket_pings_per_minute),
+                )
                 .min(capacity)
         })
     }
-    /// Whether `bytes` fit the bucket now, without spending them; `Err` is the socket's
-    /// `rate_limited` reply, counted in the address report.
+    /// The charge of one frame with `payload` bytes: payload plus [`FRAME_OVERHEAD`], at most the
+    /// bucket's capacity.
+    fn cost(&self, payload: usize) -> u64 {
+        u64::try_from(payload)
+            .unwrap_or(u64::MAX)
+            .saturating_add(FRAME_OVERHEAD)
+            .saturating_mul(BYTE_UNITS)
+            .min(self.capacity())
+    }
+    /// Whether a text message of `bytes` fits the bucket now, without spending it; `Err` is the
+    /// socket's `rate_limited` reply, counted in the address report.
     pub(super) fn check(&mut self, bytes: usize) -> Result<(), Value> {
         let now = self.guard.now();
         let units = self.units(now);
-        let cost = u64::try_from(bytes).unwrap_or(u64::MAX).saturating_mul(BYTE_UNITS);
+        let cost = self.cost(bytes);
         self.bucket = Some((units, now));
         if units >= cost {
             return Ok(());
@@ -364,24 +484,63 @@ impl SocketBytes {
         Err(json!({"kind":"error","code":"rate_limited",
             "quota":MESSAGE_BYTES,"retryAfter":wait.div_ceil(1000).max(1)}))
     }
-    /// Spend `bytes` of an admitted message (after [`Self::check`]) and reset the refusal run.
+    /// Spend an admitted text message of `bytes` (after [`Self::check`]) and reset the refusal run.
     pub(super) fn spend(&mut self, bytes: usize) {
+        self.charge(bytes);
+        self.refused_in_row = 0;
+    }
+    /// Spend a frame's bytes unconditionally (binary and close frames, which end the socket).
+    pub(super) fn charge(&mut self, payload: usize) {
         let now = self.guard.now();
         let units = self.units(now);
-        let cost = u64::try_from(bytes).unwrap_or(u64::MAX).saturating_mul(BYTE_UNITS);
-        self.bucket = Some((units.saturating_sub(cost), now));
-        self.refused_in_row = 0;
+        self.bucket = Some((units.saturating_sub(self.cost(payload)), now));
+    }
+    /// Meter one inbound ping (`ping`) or pong of `payload` bytes: a ping takes one token of the
+    /// ping bucket, and both take their bytes. A refused frame is not charged; an admitted one
+    /// does not reset the refusal run (only an admitted text message does).
+    pub(super) fn control(&mut self, ping: bool, payload: usize) -> ControlFrame {
+        let now = self.guard.now();
+        let pings = self.ping_units(now);
+        let units = self.units(now);
+        let cost = self.cost(payload);
+        let ping_refused = ping && pings < PING_UNITS;
+        if !ping_refused && units >= cost {
+            self.bucket = Some((units - cost, now));
+            if ping {
+                self.pings = Some((pings - PING_UNITS, now));
+            }
+            return ControlFrame::Admitted;
+        }
+        self.bucket = Some((units, now));
+        self.pings = Some((pings, now));
+        {
+            let mut state = self.guard.state();
+            let counter = if ping_refused {
+                &mut state.counters.socket_pings_refused
+            } else {
+                &mut state.counters.socket_bytes_refused
+            };
+            *counter = counter.saturating_add(1);
+        }
+        if self.refusal_closes(ping_refused) { ControlFrame::Close } else { ControlFrame::Refused }
     }
     /// Note one byte refusal (from this bucket or the tenant's); `true` once the socket has
     /// reached [`BYTE_REFUSALS_BEFORE_CLOSE`] in a row and must close (counted).
     pub(super) fn refused(&mut self) -> bool {
+        self.refusal_closes(false)
+    }
+    fn refusal_closes(&mut self, ping: bool) -> bool {
         self.refused_in_row = self.refused_in_row.saturating_add(1);
         if self.refused_in_row < BYTE_REFUSALS_BEFORE_CLOSE {
             return false;
         }
         let mut state = self.guard.state();
-        state.counters.sockets_closed_for_bytes =
-            state.counters.sockets_closed_for_bytes.saturating_add(1);
+        let counter = if ping {
+            &mut state.counters.sockets_closed_for_pings
+        } else {
+            &mut state.counters.sockets_closed_for_bytes
+        };
+        *counter = counter.saturating_add(1);
         true
     }
 }
@@ -453,6 +612,120 @@ pub(super) async fn guard_requests(
     response
 }
 
+/// Validated per-address and per-socket limits for the single-room relay (`serve`): the `limits`
+/// object of its `breditor/relay-operations` configuration, with the same keys, defaults and
+/// ranges as the document API's `limits` (`connectionsPerAddress`, `requestHeadTimeoutMillis`,
+/// `authFailuresPerMinute`, `authFailureBurst`, `ipv6PrefixLength`, `tlsHandshakesPerAddress`,
+/// `tlsHandshakeTimeoutMillis`, `socketBytesPerMinute`, `socketByteBurst`,
+/// `socketPingsPerMinute`, `socketPingBurst`). The default is every key's default.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConnectionLimits(pub(super) AddressLimits);
+impl Default for ConnectionLimits {
+    fn default() -> Self {
+        Self(
+            AddressLimits::compile(&RawAddressLimits::default())
+                .unwrap_or_else(|_| unreachable!("the defaults are in range")),
+        )
+    }
+}
+impl ConnectionLimits {
+    pub(super) fn from_raw(raw: &RawAddressLimits) -> crate::Result<Self> {
+        AddressLimits::compile(raw).map(Self)
+    }
+    /// The limits as reported (`limits` of [`ConnectionGuard::report`]).
+    #[must_use]
+    pub fn json(&self) -> Value {
+        self.0.json()
+    }
+}
+
+/// The per-address and per-socket controls of a router other than the document server's (the
+/// single-room `serve` router), enforced exactly as `serve-documents` enforces its own: serve the
+/// router returned by [`Self::attach`] through [`Self::guarded_listener`] or
+/// [`Self::guarded_tls_listener`] with `into_make_service_with_connect_info::<PeerAddress>()`.
+#[derive(Clone)]
+pub struct ConnectionGuard {
+    guard: Arc<AddressGuard>,
+}
+impl ConnectionGuard {
+    /// Fresh per-address state for `limits`.
+    #[must_use]
+    pub fn new(limits: ConnectionLimits) -> Self {
+        Self { guard: Arc::new(AddressGuard::new(limits.0)) }
+    }
+    /// Enforce the failed-authentication budget on every route (`429 rate_limited`,
+    /// `"quota": "authFailures"`) and meter the router's room sockets (refused credentials are
+    /// charged to the peer's address; every inbound frame to the socket's byte and ping buckets).
+    pub fn attach(&self, router: axum::Router) -> axum::Router {
+        router
+            .layer(axum::Extension(self.clone()))
+            .layer(axum::middleware::from_fn_with_state(self.guard.clone(), guard_requests))
+    }
+    /// Wrap `listener` with the per-address connection cap and request-head deadline, and the
+    /// upgraded sockets' wire throttle.
+    pub fn guarded_listener<L>(&self, listener: L) -> GuardedListener<L> {
+        GuardedListener::new(listener, self.guard.clone())
+    }
+    /// [`Self::guarded_listener`] over TLS, the per-address limits applied before each handshake
+    /// (as [`super::DocumentServer::guarded_tls_listener`]).
+    /// # Errors
+    /// The TCP listener's address error.
+    pub fn guarded_tls_listener(
+        &self,
+        listener: tokio::net::TcpListener,
+        config: Arc<rustls::ServerConfig>,
+    ) -> io::Result<GuardedListener<super::TlsListener>> {
+        let tls = super::TlsListener::with_address_guard(listener, config, self.guard.clone())?;
+        Ok(GuardedListener::admitted(tls, self.guard.clone()))
+    }
+    /// Limits, open connections, blocked addresses and refusal counters (aggregates only; no
+    /// address is listed), shaped like the document server's address report.
+    #[must_use]
+    pub fn report(&self) -> Value {
+        self.guard.report()
+    }
+    /// Replace the monotonic millisecond clock behind the buckets (tests).
+    pub fn set_clock(&self, clock: Arc<dyn Fn() -> u64 + Send + Sync>) {
+        self.guard.set_clock(clock);
+    }
+    pub(super) fn quota(&self, peer: Option<IpAddr>) -> Arc<dyn super::RoomQuota> {
+        Arc::new(AddressQuota { guard: self.guard.clone(), ip: peer })
+    }
+    pub(super) fn socket_refused(&self) {
+        self.guard.socket_refused();
+    }
+}
+
+/// A single-room socket's view of a [`ConnectionGuard`]: no tenant quotas, only the per-socket
+/// meter and the peer's failed-authentication budget.
+struct AddressQuota {
+    guard: Arc<AddressGuard>,
+    ip: Option<IpAddr>,
+}
+impl super::RoomQuota for AddressQuota {
+    fn open_socket(&self, _principal: &str) -> Result<Box<dyn Send + Sync>, Value> {
+        Ok(Box::new(()))
+    }
+    fn admit_write(&self) -> Result<(), Value> {
+        Ok(())
+    }
+    fn admit_request(&self, _principal: &str) -> Result<(), Response> {
+        Ok(())
+    }
+    fn admit_upload(&self) -> Result<(), Response> {
+        Ok(())
+    }
+    fn log_written(&self) {}
+    fn byte_meter(&self) -> Option<SocketBytes> {
+        Some(self.guard.byte_meter())
+    }
+    fn authentication_failed(&self) {
+        if let Some(ip) = self.ip {
+            self.guard.authentication_failed(ip);
+        }
+    }
+}
+
 /// An axum listener with a per-address connection cap and a request-head deadline.
 /// Build it with [`super::DocumentServer::guarded_listener`].
 pub struct GuardedListener<L> {
@@ -499,6 +772,7 @@ where
                     timeout,
                     tail: [0; 3],
                     guard: self.guard.clone(),
+                    wire: None,
                     _slot: slot,
                 },
                 address,
@@ -530,9 +804,58 @@ pub struct GuardedConnection<Io> {
     /// The last three bytes read, to find a `\r\n\r\n` split across reads.
     tail: [u8; 3],
     guard: Arc<AddressGuard>,
+    /// After the upgrade: the throttle on every inbound WebSocket byte.
+    wire: Option<WireBucket>,
     /// `None` when the inner connection holds its own slot (TLS admitted before the handshake).
     _slot: Option<AddressSlot>,
 }
+
+/// Largest single read while the wire throttle limits it.
+const THROTTLED_READ: usize = 16 * 1024;
+/// A paused read rechecks the bucket at least this often (the clock may be injected).
+const MAX_READ_PAUSE: Duration = Duration::from_millis(250);
+
+/// An upgraded connection's inbound wire bytes: every byte read (all frames, fragments, headers
+/// and masks), refilled at `socketBytesPerMinute` up to `socketByteBurst` plus one largest message
+/// of slack, so refused messages still reach the message meter and get their `rate_limited` reply
+/// while frames it never sees (fragments of an unfinished message) stay bounded.
+struct WireBucket {
+    /// Units (a byte is [`BYTE_UNITS`]) and the guard clock reading they were computed at.
+    units: u64,
+    at: u64,
+    paused: bool,
+}
+impl WireBucket {
+    fn capacity(limits: &AddressLimits) -> u64 {
+        limits
+            .socket_byte_burst
+            .saturating_add(MIN_BYTE_BURST + FRAME_OVERHEAD)
+            .saturating_mul(BYTE_UNITS)
+    }
+    fn full(guard: &AddressGuard) -> Self {
+        Self { units: Self::capacity(&guard.limits), at: guard.now(), paused: false }
+    }
+    /// Bytes that may be read at `now`.
+    fn available(&mut self, limits: &AddressLimits, now: u64) -> u64 {
+        self.units = self
+            .units
+            .saturating_add(
+                now.saturating_sub(self.at).saturating_mul(limits.socket_bytes_per_minute),
+            )
+            .min(Self::capacity(limits));
+        self.at = self.at.max(now);
+        self.units / BYTE_UNITS
+    }
+    /// Milliseconds until `bytes` more can be read.
+    fn wait(&self, limits: &AddressLimits, bytes: u64) -> u64 {
+        bytes
+            .saturating_mul(BYTE_UNITS)
+            .saturating_sub(self.units)
+            .div_ceil(limits.socket_bytes_per_minute)
+            .max(1)
+    }
+}
+
 impl<Io> GuardedConnection<Io> {
     fn rearm(&mut self) {
         self.deadline.as_mut().reset(Instant::now() + self.timeout);
@@ -565,7 +888,10 @@ impl<Io> GuardedConnection<Io> {
                     .or_else(|| bytes.strip_prefix(b"HTTP/1.0 "))
                     .and_then(|rest| rest.get(..3));
                 match status {
-                    Some(b"101") => self.phase = Phase::Upgraded,
+                    Some(b"101") => {
+                        self.phase = Phase::Upgraded;
+                        self.wire = Some(WireBucket::full(&self.guard));
+                    }
                     Some([b'1', _, _]) | None => {}
                     Some(_) => {
                         self.phase = Phase::Head { received: false };
@@ -592,6 +918,9 @@ impl<Io: AsyncRead + Unpin> AsyncRead for GuardedConnection<Io> {
             this.guard.closed(received);
             return Poll::Ready(Err(io::Error::new(io::ErrorKind::TimedOut, "request head")));
         }
+        if this.wire.is_some() {
+            return this.poll_throttled(cx, buf);
+        }
         let before = buf.filled().len();
         let result = Pin::new(&mut this.io).poll_read(cx, buf);
         if let Poll::Ready(Ok(())) = result {
@@ -599,6 +928,59 @@ impl<Io: AsyncRead + Unpin> AsyncRead for GuardedConnection<Io> {
             this.observe_read(&read);
         }
         result
+    }
+}
+impl<Io: AsyncRead + Unpin> GuardedConnection<Io> {
+    /// An upgraded read within the wire throttle: pause (counted once per pause) while the bucket
+    /// is empty, and never read more than it holds.
+    fn poll_throttled(
+        &mut self,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let limits = self.guard.limits;
+        let Some(wire) = self.wire.as_mut() else { return Poll::Ready(Ok(())) };
+        let mut available = wire.available(&limits, self.guard.now());
+        while available == 0 {
+            if !wire.paused {
+                wire.paused = true;
+                let mut state = self.guard.state();
+                state.counters.socket_read_pauses =
+                    state.counters.socket_read_pauses.saturating_add(1);
+            }
+            // Wait for a useful read, not a single byte.
+            let wanted = (THROTTLED_READ as u64).min(limits.socket_byte_burst);
+            let wait = Duration::from_millis(wire.wait(&limits, wanted)).min(MAX_READ_PAUSE);
+            self.deadline.as_mut().reset(Instant::now() + wait);
+            if self.deadline.as_mut().poll(cx).is_pending() {
+                return Poll::Pending;
+            }
+            available = wire.available(&limits, self.guard.now());
+        }
+        wire.paused = false;
+        let limit = usize::try_from(available).unwrap_or(usize::MAX);
+        let read = if limit >= buf.remaining() {
+            let before = buf.filled().len();
+            let result = Pin::new(&mut self.io).poll_read(cx, buf);
+            if let Poll::Ready(Ok(())) = result {
+                buf.filled().len() - before
+            } else {
+                return result;
+            }
+        } else {
+            let mut chunk = [0_u8; THROTTLED_READ];
+            let size = limit.min(THROTTLED_READ);
+            let mut small = ReadBuf::new(&mut chunk[..size]);
+            match Pin::new(&mut self.io).poll_read(cx, &mut small) {
+                Poll::Ready(Ok(())) => {}
+                other => return other,
+            }
+            buf.put_slice(small.filled());
+            small.filled().len()
+        };
+        let spent = u64::try_from(read).unwrap_or(u64::MAX).saturating_mul(BYTE_UNITS);
+        wire.units = wire.units.saturating_sub(spent);
+        Poll::Ready(Ok(()))
     }
 }
 impl<Io: AsyncWrite + Unpin> AsyncWrite for GuardedConnection<Io> {
@@ -659,6 +1041,8 @@ mod tests {
             tls_handshake_timeout: Duration::from_secs(1),
             socket_bytes_per_minute: 60 * 1024 * 1024,
             socket_byte_burst: 8 * 1024 * 1024,
+            socket_pings_per_minute: 60,
+            socket_ping_burst: 4,
         }
     }
     fn guard(per_address: usize, burst: u64) -> Arc<AddressGuard> {
@@ -735,6 +1119,7 @@ mod tests {
                 timeout: Duration::from_secs(1),
                 tail: [0; 3],
                 guard: guard.clone(),
+                wire: None,
                 _slot: slot,
             };
             connection.observe_read(b"GET / HTTP/1.1\r\nhost: x\r");
@@ -758,21 +1143,24 @@ mod tests {
     #[test]
     fn socket_byte_meters_refuse_past_the_burst_refill_and_close_a_socket_that_keeps_sending() {
         let mib = 1024 * 1024;
+        let overhead = usize::try_from(FRAME_OVERHEAD).unwrap_or(usize::MAX);
         // 8 MiB burst, refilled at 60 MiB per minute (1 MiB per second).
         let guard = guard(1, 1);
         let now = Arc::new(AtomicU64::new(0));
         let clock = now.clone();
         guard.set_clock(Arc::new(move || clock.load(Ordering::Relaxed)));
         let mut meter = guard.byte_meter();
-        // Under the limit; checking alone spends nothing.
+        // Under the limit; checking alone spends nothing. A message's charge (payload plus frame
+        // overhead) is capped at the capacity, so a full bucket admits any single message.
         assert!(meter.check(8 * mib).is_ok());
         assert!(meter.check(8 * mib).is_ok());
-        meter.spend(6 * mib);
-        assert!(meter.check(2 * mib).is_ok());
-        meter.spend(2 * mib);
+        meter.spend(6 * mib - overhead);
+        assert!(meter.check(2 * mib - overhead).is_ok());
+        assert!(meter.check(2 * mib - overhead + 1).is_err(), "the overhead is charged");
+        meter.spend(2 * mib - overhead);
         // Over it: the socket's reply names the whole seconds until the message fits.
         assert_eq!(
-            meter.check(3 * mib),
+            meter.check(3 * mib - overhead),
             Err(json!({"kind":"error","code":"rate_limited","quota":"messageBytes",
                 "retryAfter":3}))
         );
@@ -780,10 +1168,10 @@ mod tests {
         assert!(guard.byte_meter().check(8 * mib).is_ok());
         // Recovery on the injected clock.
         now.store(2_999, Ordering::Relaxed);
-        assert!(meter.check(3 * mib).is_err());
+        assert!(meter.check(3 * mib - overhead).is_err());
         now.store(3_000, Ordering::Relaxed);
-        assert!(meter.check(3 * mib).is_ok());
-        meter.spend(3 * mib);
+        assert!(meter.check(3 * mib - overhead).is_ok());
+        meter.spend(3 * mib - overhead);
         // A socket that keeps sending through its refusals is closed at the threshold; an
         // admitted message resets the run.
         for _ in 1..BYTE_REFUSALS_BEFORE_CLOSE {
@@ -795,9 +1183,156 @@ mod tests {
         }
         assert!(meter.refused());
         let report = guard.report();
-        assert_eq!(report["refusals"]["socketBytes"], json!(2));
+        assert_eq!(report["refusals"]["socketBytes"], json!(3));
         assert_eq!(report["refusals"]["socketsClosedForBytes"], json!(1));
         assert_eq!(report["limits"]["socketByteBurst"], json!(8 * mib));
+    }
+
+    #[test]
+    fn control_frames_cost_bytes_and_pings_have_their_own_rate() {
+        let mib = 1024 * 1024;
+        let overhead = usize::try_from(FRAME_OVERHEAD).unwrap_or(usize::MAX);
+        // 8 MiB, 1 MiB per second; 4 pings, one per second.
+        let guard = guard(1, 1);
+        let now = Arc::new(AtomicU64::new(0));
+        let clock = now.clone();
+        guard.set_clock(Arc::new(move || clock.load(Ordering::Relaxed)));
+        let mut meter = guard.byte_meter();
+        // At the ping limit: four pings; one past it is dropped, pongs still pass.
+        for _ in 0..4 {
+            assert_eq!(meter.control(true, 125), ControlFrame::Admitted);
+        }
+        assert_eq!(meter.control(true, 0), ControlFrame::Refused);
+        assert_eq!(meter.control(false, 125), ControlFrame::Admitted);
+        // Recovery: one ping per second.
+        now.store(999, Ordering::Relaxed);
+        assert_eq!(meter.control(true, 0), ControlFrame::Refused);
+        now.store(1_000, Ordering::Relaxed);
+        assert_eq!(meter.control(true, 0), ControlFrame::Admitted);
+        // Control frames spend the byte bucket: once it is empty, pings and pongs are refused
+        // too, and text needs their bytes back.
+        meter.spend(8 * mib);
+        assert_eq!(meter.control(false, 0), ControlFrame::Refused);
+        now.store(1_001, Ordering::Relaxed);
+        // One millisecond refills 1048 bytes: room for a 50-byte pong, not a 1040-byte one
+        // (1054 bytes with its frame overhead).
+        assert_eq!(meter.control(false, 1040), ControlFrame::Refused);
+        assert_eq!(meter.control(false, 50), ControlFrame::Admitted);
+        assert!(meter.check(1048 - overhead).is_err());
+        let report = guard.report();
+        assert_eq!(report["refusals"]["socketPings"], json!(2));
+        assert_eq!(report["refusals"]["socketBytes"], json!(3));
+        // A ping flood is closed at the sixteenth refusal in a row, counted as a ping close;
+        // admitted control frames do not reset the run (only admitted text does).
+        let mut flood = guard.byte_meter();
+        for _ in 0..4 {
+            assert_eq!(flood.control(true, 0), ControlFrame::Admitted);
+        }
+        for _ in 1..BYTE_REFUSALS_BEFORE_CLOSE {
+            assert_eq!(flood.control(true, 0), ControlFrame::Refused);
+        }
+        now.store(2_001, Ordering::Relaxed);
+        assert_eq!(flood.control(true, 0), ControlFrame::Admitted);
+        assert_eq!(flood.control(true, 0), ControlFrame::Close);
+        let report = guard.report();
+        assert_eq!(report["refusals"]["socketsClosedForPings"], json!(1));
+        assert_eq!(report["refusals"]["socketsClosedForBytes"], json!(0));
+        assert_eq!(report["limits"]["socketPingBurst"], json!(4));
+    }
+
+    #[test]
+    fn upgraded_reads_pause_at_the_wire_budget_and_resume_on_refill() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build();
+        let Ok(runtime) = runtime else { return };
+        runtime.block_on(async {
+            // 1000-byte burst refilled at 1000 bytes per second (one byte per millisecond).
+            let guard = Arc::new(AddressGuard::new(AddressLimits {
+                socket_byte_burst: 1000,
+                socket_bytes_per_minute: 60_000,
+                ..limits(1, 1)
+            }));
+            let now = Arc::new(AtomicU64::new(0));
+            let clock = now.clone();
+            guard.set_clock(Arc::new(move || clock.load(Ordering::Relaxed)));
+            let (mut client, server) = tokio::io::duplex(64 * 1024);
+            let mut connection = GuardedConnection {
+                io: server,
+                phase: Phase::Upgraded,
+                deadline: Box::pin(tokio::time::sleep(Duration::from_secs(1))),
+                timeout: Duration::from_secs(1),
+                tail: [0; 3],
+                guard: guard.clone(),
+                wire: Some(WireBucket::full(&guard)),
+                _slot: None,
+            };
+            // The wire budget: the burst plus one largest message and its frame overhead.
+            let capacity = usize::try_from(1000 + MIN_BYTE_BURST + FRAME_OVERHEAD).unwrap_or(0);
+            let writer = tokio::spawn(async move {
+                client.write_all(&vec![0_u8; capacity + 500]).await.map(|()| client)
+            });
+            let mut buffer = vec![0_u8; 64 * 1024];
+            let mut total = 0;
+            while total < capacity {
+                let read =
+                    tokio::time::timeout(Duration::from_secs(5), connection.read(&mut buffer))
+                        .await;
+                total += read.ok().and_then(Result::ok).unwrap_or(0);
+            }
+            // At the limit: everything up to the budget was read; one byte past it waits.
+            assert_eq!(total, capacity);
+            let paused =
+                tokio::time::timeout(Duration::from_millis(600), connection.read(&mut buffer))
+                    .await;
+            assert!(paused.is_err(), "reading pauses at the wire budget");
+            assert_eq!(guard.report()["refusals"]["socketReadPauses"], json!(1));
+            // Recovery: 500 ms of refill reads the rest.
+            now.store(500, Ordering::Relaxed);
+            let mut rest = 0;
+            while rest < 500 {
+                let read =
+                    tokio::time::timeout(Duration::from_secs(5), connection.read(&mut buffer))
+                        .await;
+                let Ok(Ok(read)) = read else { unreachable!("the refill resumes reading") };
+                rest += read;
+            }
+            assert_eq!(rest, 500);
+            assert!(writer.await.is_ok());
+        });
+    }
+
+    #[test]
+    fn connection_limits_share_the_document_api_defaults_and_ranges() {
+        let parse = |value: Value| -> crate::Result<ConnectionLimits> {
+            let raw: RawAddressLimits = serde_json::from_value(value)?;
+            ConnectionLimits::from_raw(&raw)
+        };
+        let defaults = ConnectionLimits::default().json();
+        assert_eq!(
+            defaults,
+            json!({"connectionsPerAddress":256,"requestHeadTimeoutMillis":30_000,
+                "authFailuresPerMinute":60,"authFailureBurst":30,"ipv6PrefixLength":64,
+                "tlsHandshakesPerAddress":16,"tlsHandshakeTimeoutMillis":10_000,
+                "socketBytesPerMinute":64 * MIB,"socketByteBurst":16 * MIB,
+                "socketPingsPerMinute":60,"socketPingBurst":16})
+        );
+        assert!(parse(json!({"socketByteBurst":MIN_BYTE_BURST})).is_ok());
+        for bad in [
+            json!({"connectionsPerAddress":0}),
+            json!({"connectionsPerAddress":4097}),
+            json!({"requestHeadTimeoutMillis":999}),
+            json!({"ipv6PrefixLength":31}),
+            json!({"socketBytesPerMinute":MIB - 1}),
+            json!({"socketByteBurst":MIN_BYTE_BURST - 1}),
+            json!({"socketByteBurst":4 * 1024 * MIB + 1}),
+            json!({"socketPingsPerMinute":0}),
+            json!({"socketPingsPerMinute":60_001}),
+            json!({"socketPingBurst":0}),
+            json!({"socketPingBurst":10_001}),
+            json!({"maxRooms":1}),
+        ] {
+            assert!(parse(bad.clone()).is_err(), "{bad}");
+        }
     }
 
     #[test]
