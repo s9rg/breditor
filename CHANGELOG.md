@@ -46,6 +46,16 @@ its durable formats and Wasm transport.
   into that range, for example 16,000 × 2,000 is shown at 4,096 × 512. The
   stored raster is unchanged.
 
+- `scripts/record-long-session-memory.mjs --engine chromium|firefox|webkit`
+  runs the long-session memory workload in a Playwright-managed engine with a
+  fresh profile, and `--process-rss` adds the summed `ps` RSS of the
+  attributed browser processes with a per-process breakdown. Firefox and
+  WebKit expose no heap, DOM counter or renderer binding, so those fields are
+  null and only Wasm linear memory is compared with the approved budgets;
+  process RSS is reported beside the renderer RSS budget and is not judged
+  against it. Records now keep the host load averages. The default Chrome
+  run and `--v1-reference` are unchanged.
+
 - `scripts/check-writable-relay-segment.mjs
   --participant-isolated-relay-discussion` adds the missing evidence for a
   successful recovered-discussion publication through an isolated room mirror.
