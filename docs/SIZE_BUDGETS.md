@@ -1096,6 +1096,17 @@ was changed:
   checkpoint reopens exactly. A depth-65 document is refused with
   `document_rejected`, not the documented `document_limit`.
 
+Both were fixed afterwards (PR #840): local commits refuse growth past the
+encoded limit with `document_limit`, and Document V2 loads no longer stop at
+serde_json's 128-level nesting guard. The two workloads now assert the fixed
+behaviour. A rerun on 2026-12-22 with an installed SDK built locally from
+`606d13b1` passed in Chromium, Firefox and WebKit: the typed character is
+refused with `document_limit`, the view still reads 16,777,216 bytes and a
+later command is admitted; the depth-64 `documentJson` reopens exactly and a
+depth-65 document gets `document_limit`. That rerun ran beside other agents'
+builds and is a functional check, not a new latency record; the records
+above are unchanged.
+
 Four limits cannot be reached by any admitted document, because the closed
 rich schema admits only its own formats and properties: 32 formats on one
 leaf (at most the twelve standard kinds, once each), 128 properties on one
