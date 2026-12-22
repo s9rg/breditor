@@ -188,6 +188,31 @@ function refreshTableScroll(viewport:HTMLElement,controls:HTMLElement):void {
   button.setAttribute("aria-disabled",String(Math.abs(viewport.scrollLeft-edge)<1));
  }
 }
+/** One text run's live element chain, the same for every run without a grouping literal (see `groupedInlineFormats`).
+ * `bookmarks` is the document's bookmark names (V4) and `anchored` the V6 anchor names a render pass has already given an id. */
+export function renderTextRun(document:Document,node:TextNode,options:RenderOptions,bookmarks:ReadonlySet<string>|undefined,anchored:Set<string>):Node{
+  let result:Node=document.createTextNode(node.text);
+  if(options.inlinePresentation){
+   for(const {recipe,attributes} of [...richInlineRecipes(options.inlinePresentation,node.formats)].reverse()){
+    const wrapper=document.createElement(recipe.element);wrapper.dataset["richFormat"]=recipe.formatKind;if(recipe.classes.length)wrapper.className=recipe.classes.join(" ");for(const attribute of attributes)wrapper.setAttribute(attribute.name,attribute.value);
+    // V4 internal link: the external policy emits no href for `#name`; the bookmark grammar does.
+    const internal=bookmarks&&recipe.formatKind==="breditor-inline/link"?node.formats.map(internalLinkOf).find(name=>name!==undefined):undefined;
+    if(internal!==undefined)for(const attribute of internalLinkAttributes(internal,bookmarks!.has(internal)))wrapper.setAttribute(attribute.name,attribute.value);
+    wrapper.append(result);result=wrapper;
+   }
+   // V6 inline HTML element stack: its sealed elements around the styled run (behaviour-neutral attributes only).
+   const stack=htmlInlineStack(node.formats);if(stack!==undefined)result=wrapHtmlInline(document,result,stack);
+   // V6 inline HTML comment: an inert span on the anchor (outermost); its data is never rendered.
+   if(hasHtmlCommentAnchor(node.formats))result=wrapHtmlCommentAnchor(document,result);
+  }else for(const format of node.formats.filter(format=>format.type!==richEditableRangeFormat&&format.type!==richBookmarkAnchorFormat)){const tag=options.inlineTag?.(format)??(format.type==="breditor/strong"?"strong":"span");if(!["span","strong","em","code"].includes(tag))throw new TypeError("Unsupported legacy inline tag");const wrapper=document.createElement(tag);wrapper.dataset["richFormat"]=format.type;wrapper.append(result);result=wrapper;}
+  // A rich V6 inline bookmark anchor: a structural span; the name's first stretch carries the anchor id.
+  const anchorName=anchorOf(node.formats);
+  if(anchorName!==undefined){const span=document.createElement("span");span.dataset["richBookmarkAnchor"]=anchorName;if(bookmarks&&!anchored.has(anchorName)){anchored.add(anchorName);for(const attribute of bookmarkAttributes(anchorName))span.setAttribute(attribute.name,attribute.value);}span.append(result);result=span;}
+  // A rich V6 inline editable exception: a structural span (no recipe) that restricted styles outline.
+  const range=node.formats.find(format=>format.type===richEditableRangeFormat);
+  if(range){const span=document.createElement("span");span.className="breditor-editable-range";span.dataset["richEditableRange"]=String(range.properties[richEditableRangeIdProperty]??"");span.append(result);result=span;}
+  return result;
+}
 export function render(surface:HTMLElement,value:RichPresentationModel,options:RenderOptions,whiteboard?:(node:ElementNode)=>HTMLElement,headingCrossReferences=false):void {
  requireRenderOptions(value,options);
  // Rich V6 running content is not flow: the surface carries it for print and the paged view.
@@ -304,29 +329,7 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   }
  };
  const flow=(node:AstNode):Node=>{
-  if(node.kind==="text"){
-   let result:Node=document.createTextNode(node.text);
-   if(options.inlinePresentation){
-    for(const {recipe,attributes} of [...richInlineRecipes(options.inlinePresentation,node.formats)].reverse()){
-     const wrapper=document.createElement(recipe.element);wrapper.dataset["richFormat"]=recipe.formatKind;if(recipe.classes.length)wrapper.className=recipe.classes.join(" ");for(const attribute of attributes)wrapper.setAttribute(attribute.name,attribute.value);
-     // V4 internal link: the external policy emits no href for `#name`; the bookmark grammar does.
-     const internal=bookmarks&&recipe.formatKind==="breditor-inline/link"?node.formats.map(internalLinkOf).find(name=>name!==undefined):undefined;
-     if(internal!==undefined)for(const attribute of internalLinkAttributes(internal,bookmarks!.has(internal)))wrapper.setAttribute(attribute.name,attribute.value);
-     wrapper.append(result);result=wrapper;
-    }
-    // V6 inline HTML element stack: its sealed elements around the styled run (behaviour-neutral attributes only).
-    const stack=htmlInlineStack(node.formats);if(stack!==undefined)result=wrapHtmlInline(document,result,stack);
-    // V6 inline HTML comment: an inert span on the anchor (outermost); its data is never rendered.
-    if(hasHtmlCommentAnchor(node.formats))result=wrapHtmlCommentAnchor(document,result);
-   }else for(const format of node.formats.filter(format=>format.type!==richEditableRangeFormat&&format.type!==richBookmarkAnchorFormat)){const tag=options.inlineTag?.(format)??(format.type==="breditor/strong"?"strong":"span");if(!["span","strong","em","code"].includes(tag))throw new TypeError("Unsupported legacy inline tag");const wrapper=document.createElement(tag);wrapper.dataset["richFormat"]=format.type;wrapper.append(result);result=wrapper;}
-   // A rich V6 inline bookmark anchor: a structural span; the name's first stretch carries the anchor id.
-   const anchorName=anchorOf(node.formats);
-   if(anchorName!==undefined){const span=document.createElement("span");span.dataset["richBookmarkAnchor"]=anchorName;if(bookmarks&&!anchored.has(anchorName)){anchored.add(anchorName);for(const attribute of bookmarkAttributes(anchorName))span.setAttribute(attribute.name,attribute.value);}span.append(result);result=span;}
-   // A rich V6 inline editable exception: a structural span (no recipe) that restricted styles outline.
-   const range=node.formats.find(format=>format.type===richEditableRangeFormat);
-   if(range){const span=document.createElement("span");span.className="breditor-editable-range";span.dataset["richEditableRange"]=String(range.properties[richEditableRangeIdProperty]??"");span.append(result);result=span;}
-   return result;
-  }
+  if(node.kind==="text")return renderTextRun(document,node,options,bookmarks,anchored);
   if(node.type==="breditor/table")return table(node);
   if(node.type==="breditor/image")return image(node);
   // V4 page break: a non-editable, node-selectable marker that forces a page break when printed.

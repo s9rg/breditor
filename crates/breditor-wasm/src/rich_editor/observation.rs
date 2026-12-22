@@ -3,7 +3,9 @@
 use super::{error, view};
 use crate::BreditorStringResult;
 use breditor_core::{
-    codec::DocumentJsonCodecV2, rich_content::RichLocalSnapshot, state::EditorContext,
+    codec::{DocumentJsonCache, DocumentJsonCodecV2},
+    rich_content::RichLocalSnapshot,
+    state::EditorContext,
 };
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -17,6 +19,8 @@ pub struct BreditorRichObservation {
     pub(super) capacity: u32,
     pub(super) typing_history: bool,
     pub(super) history_steps: u32,
+    /// The owner's encoded-block cache, so unchanged top-level blocks are not re-encoded.
+    pub(super) document_json: std::rc::Rc<std::cell::RefCell<DocumentJsonCache>>,
 }
 #[wasm_bindgen]
 impl BreditorRichObservation {
@@ -93,8 +97,10 @@ impl BreditorRichObservation {
     pub fn document_json(&self) -> BreditorStringResult {
         match DocumentJsonCodecV2::new(self.context.schema().clone())
             .with_limits(self.context.limits().clone())
-            .encode(self.inner.state().document().document())
-        {
+            .encode_cached(
+                self.inner.state().document().document(),
+                &mut self.document_json.borrow_mut(),
+            ) {
             Ok(value) => BreditorStringResult::from_value(value),
             Err(_) => {
                 BreditorStringResult::from_error(error::rejected("breditor_rich.document_read"))
@@ -109,5 +115,12 @@ impl BreditorRichObservation {
             Ok(value) => BreditorStringResult::from_value(value),
             Err(error) => BreditorStringResult::from_error(error),
         }
+    }
+    /// The `viewJson` record with a `null` `documentJson`; read the document with `documentJson`.
+    #[must_use]
+    #[wasm_bindgen(js_name=viewMetadataJson)]
+    pub fn view_metadata_json(&self) -> BreditorStringResult {
+        view::encode_metadata(self)
+            .map_or_else(BreditorStringResult::from_error, BreditorStringResult::from_value)
     }
 }

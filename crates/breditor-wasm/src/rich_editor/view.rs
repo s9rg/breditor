@@ -14,7 +14,7 @@ use serde_json::Value;
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct View<'a> {
-    document_json: String,
+    document_json: Option<String>,
     format: &'static str,
     format_version: u32,
     grid: Option<Grid<'a>>,
@@ -107,29 +107,51 @@ impl Serialize for CellIds<'_> {
 }
 
 pub(super) fn encode(observation: &BreditorRichObservation) -> Result<String, BreditorError> {
+    original_family(observation)?;
+    encode_scope(observation, false, true)
+}
+/// The original view without its document, which `documentJson` reads separately.
+pub(super) fn encode_metadata(
+    observation: &BreditorRichObservation,
+) -> Result<String, BreditorError> {
+    original_family(observation)?;
+    encode_scope(observation, false, false)
+}
+fn original_family(observation: &BreditorRichObservation) -> Result<(), BreditorError> {
     if matches!(
         observation.inner.state().selection().map(breditor_core::rich_content::RichSelection::kind),
         Some(breditor_core::rich_content::RichSelectionKind::Document)
     ) {
         return Err(error::rejected("breditor_rich.document_view_family_required"));
     }
-    encode_scope(observation, false)
+    Ok(())
 }
 pub(super) fn encode_document(
     observation: &BreditorRichObservation,
 ) -> Result<String, BreditorError> {
-    encode_scope(observation, true)
+    encode_scope(observation, true, true)
+}
+/// The document-family view without its document, which `documentJson` reads separately.
+pub(super) fn encode_document_metadata(
+    observation: &BreditorRichObservation,
+) -> Result<String, BreditorError> {
+    encode_scope(observation, true, false)
 }
 fn encode_scope(
     observation: &BreditorRichObservation,
     document_scope: bool,
+    with_document: bool,
 ) -> Result<String, BreditorError> {
     let state = observation.inner.state();
     let doc = state.document();
-    let document = DocumentJsonCodecV2::new(observation.context.schema().clone())
-        .with_limits(observation.context.limits().clone())
-        .encode(doc.document())
-        .map_err(|_| error::rejected("breditor_rich.document_read"))?;
+    let document = with_document
+        .then(|| {
+            DocumentJsonCodecV2::new(observation.context.schema().clone())
+                .with_limits(observation.context.limits().clone())
+                .encode_cached(doc.document(), &mut observation.document_json.borrow_mut())
+                .map_err(|_| error::rejected("breditor_rich.document_read"))
+        })
+        .transpose()?;
     let formats = RichFormatsJsonCodec::new(observation.context.clone())
         .with_max_json_bytes(16 * 1024 * 1024);
     let pending = state

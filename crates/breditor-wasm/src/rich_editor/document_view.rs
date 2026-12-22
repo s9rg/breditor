@@ -12,4 +12,11 @@ impl BreditorRichObservation {
         view::encode_document(self)
             .map_or_else(BreditorStringResult::from_error, BreditorStringResult::from_value)
     }
+    /// The `documentViewJson` record with a `null` `documentJson`; read the document with `documentJson`.
+    #[must_use]
+    #[wasm_bindgen(js_name=documentViewMetadataJson)]
+    pub fn document_view_metadata_json(&self) -> BreditorStringResult {
+        view::encode_document_metadata(self)
+            .map_or_else(BreditorStringResult::from_error, BreditorStringResult::from_value)
+    }
 }

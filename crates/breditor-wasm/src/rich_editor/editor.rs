@@ -3,7 +3,7 @@
 use super::{BreditorRichCommandResult, BreditorRichObservation, command, error};
 use crate::BreditorStringResult;
 use breditor_core::{
-    codec::{RichSessionJsonCodec, RichTypingSessionJsonCodec},
+    codec::{DocumentJsonCache, RichSessionJsonCodec, RichTypingSessionJsonCodec},
     rich_content::RichLocalSession,
 };
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -24,6 +24,8 @@ pub struct BreditorRichEditor {
     pub(super) search_owner: std::sync::Arc<()>,
     /// Per-owner segmentation memo for writing reads; never document state.
     pub(super) writing_index: std::cell::RefCell<breditor_core::rich_content::RichWritingIndex>,
+    /// Encoded top-level blocks shared by this owner's observations; never document state.
+    pub(super) document_json: std::rc::Rc<std::cell::RefCell<DocumentJsonCache>>,
 }
 impl BreditorRichEditor {
     pub(super) fn new(inner: RichLocalSession) -> Self {
@@ -31,6 +33,7 @@ impl BreditorRichEditor {
             inner,
             search_owner: std::sync::Arc::new(()),
             writing_index: std::cell::RefCell::default(),
+            document_json: std::rc::Rc::default(),
         }
     }
 }
@@ -78,6 +81,7 @@ impl BreditorRichEditor {
             capacity: self.inner.history_capacity().get(),
             typing_history: self.inner.typing_history_enabled(),
             history_steps: self.inner.history_step_count(),
+            document_json: std::rc::Rc::clone(&self.document_json),
         }
     }
     /// Execute a closed JSON command against the exact observed publication.

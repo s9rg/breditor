@@ -31,7 +31,8 @@ const local=await createLocalProfile(),shared=await createSharedProfile();try{
  const documentJson=emptyDocumentJson(local.descriptor(),"typing-policy", "p");
  for(const documentScope of [false,true]){
   const owner=documentScope?local.createDocumentEditor(documentJson):local.createEditor(documentJson);
-  const method=documentScope?"documentViewJson":"viewJson",prototype=BreditorRichObservation.prototype,read=prototype[method];
+  // The owner reads the view record without its document, then the document separately.
+  const method=documentScope?"documentViewMetadataJson":"viewMetadataJson",prototype=BreditorRichObservation.prototype,read=prototype[method];
   let reads=0;
   prototype[method]=function(){reads++;return read.call(this);};
   try{

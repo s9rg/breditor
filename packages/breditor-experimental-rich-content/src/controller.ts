@@ -8,7 +8,7 @@ import {richMentionScopedDisplayStyles} from "./mention_presentation.js";
 import type {FlowPosition,RichCommand,RichCommandOutcome,RichCoreEditor,RichSelection,RichDocumentSelection,RichSelectionPolicy,RichEditorView,RichDocumentCoreEditor,RichRestrictedPolicy} from "./core.js";
 import {bold,boundaryDelete,defaultToolbarFor,deleteSelection,enter,hiddenOnlyParagraph,listTab,positionAfter,type ActionContext,type ToolbarControl} from "./actions.js";
 import {id,presentationModel,property,selectedImage,sourceCell,text,type RichModel} from "./model.js";
-import {paintSelection,render,requireRenderOptions,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,type RenderOptions} from "./render.js";
+import {paintSelection,render,renderTextRun,requireRenderOptions,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,type RenderOptions} from "./render.js";
 import {PlainTextRender} from "./plain_text_render.js";
 import {richPageBreakStyles} from "./page_break.js";
 import {contentsKey,contentsTarget,richTableOfContentsStyles} from "./table_of_contents.js";
@@ -18,7 +18,7 @@ import {noteDeletionGuard,noteUnreferencedMessage,richNoteStyles} from "./notes.
 import {crossReferenceIssues,crossReferenceStyles,type RichCrossReferenceIssue} from "./cross_references.js";
 import {richEmbedStyles} from "./embed.js";
 import {richCustomBlockStyles} from "./custom_block.js";
-import {richBookmarkStyles} from "./bookmark.js";
+import {bookmarkNames,richBookmarkStyles} from "./bookmark.js";
 import {richLegalListStyles} from "./list_structure.js";
 import {richTablePresentationStyles} from "./table_presentation.js";
 import {richImageLayoutStylesFor} from "./image_layout.js";
@@ -326,7 +326,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  externalToolbar():RichExternalToolbar|null{return this.#external??null;}
  #live():void {if(this.#disposed)throw Error("The rich DOM editor is disposed");}
  #allocate=(kind:string):string=>`${this.#namespace}:${kind}:${this.#counter++}`;
- #read():RichModel<P>{return presentationModel<P>(this.#options.core.view(),this.#selectionPolicy);}
+ #read():RichModel<P>{return presentationModel<P>(this.#options.core.view(),this.#selectionPolicy,this.#model);}
  #logical():boolean {return ["grid","node","document"].includes(this.#model.view.selection?.kind??"");}
  #context():ActionContext<P>{return {core:this.#options.core,model:this.#model,...(this.#general?{rangeEditing:"general-v1"}:{}),allocate:this.#allocate,stamp:()=>({replica:"1",counter:String(this.#counter++),lamport:this.#model.view.revision})};}
  #attempt(work:()=>void):void {try{work();}catch(error){this.#report(error);this.#reconcile();}}
@@ -382,8 +382,9 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  /** Opt-in toolbar layout presentation state (open popup, overflowed items, aggregated group state); null without `toolbarLayout`. */
  toolbarLayoutState():RichToolbarLayoutState|null{return this.#layout?.state()??null;}
  #render(previous?:RichModel<P>):void {
-  if(previous&&this.#plainText.update(previous,this.#model))return;
-  const options=this.#renderOptions(),crossReferences=this.supportsCrossReferences();
+  const options=this.#renderOptions(),model=this.#model,document=this.surface.ownerDocument;
+  if(previous&&this.#plainText.update(previous,model,(run,links)=>renderTextRun(document,run,options,links&&options.bookmarks===true?new Set(bookmarkNames(model.root)):undefined,new Set())))return;
+  const crossReferences=this.supportsCrossReferences();
   if(this.#whiteboards&&this.#model.view.readOnly!==true){
    this.#whiteboards.render(board=>render(this.surface,this.#model,options,board,crossReferences));
   }else{
