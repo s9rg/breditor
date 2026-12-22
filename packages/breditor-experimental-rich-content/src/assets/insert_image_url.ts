@@ -1,5 +1,6 @@
 import type {FlowDraft,FlowPosition} from "../core.js";
 import type {RichDomEditor} from "../controller.js";
+import {insertedImageDisplaySize} from "./display_size.js";
 import {richImageUrlIngestRefusal,checkImageUrlSignal,checkRichImageUrl,checkRichImageUrlAlt,loadRichImageUrl,richImageUrlAnchorHolds,RichImageUrlError,type RichCheckedImageUrlPolicy,type RichImageUrlRequest} from "./image_url.js";
 
 /** The local asset port: `RichAssetStore` satisfies it. Ingestion admits (decodes) and durably stores the bytes. */
@@ -37,7 +38,7 @@ export async function insertImageFromUrl(editor:LocalImageUrlEditor,store:RichIm
  if(now.readOnly===true||now.readOnlyRevision!==before.readOnlyRevision)throw new RichImageUrlError("read_only","Editing policy changed before image insertion");
  if(!richImageUrlAnchorHolds(now.documentJson,parent,anchor))throw new RichImageUrlError("stale","The image insertion point was deleted or moved while the image loaded");
  const prefix=`url:${crypto.randomUUID()}`,block:FlowDraft={kind:"image",block:`${prefix}:block`,image:`${prefix}:image`,asset:stored.asset,
-  generation:`${prefix}:generation`,alt,size:{width:stored.width,height:stored.height},caption:null};
+  generation:`${prefix}:generation`,alt,size:insertedImageDisplaySize(stored.width,stored.height),caption:null};
  // Guarded at the revision just observed; Rust revalidates the stable position atomically.
  editor.execute({kind:"insertBlocks",data:{position:target,blocks:[block]}},false,now.revision);
  return Object.freeze({asset:stored.asset,width:stored.width,height:stored.height,url});
