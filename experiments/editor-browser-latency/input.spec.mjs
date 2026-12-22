@@ -3,8 +3,10 @@ import {createHash} from "node:crypto";
 import {cpus,release,totalmem,version} from "node:os";
 import {verifyExactTableBudget} from "./table-budget.mjs";
 import {
- documentEnvelopeDimensions,documentNodeSummary,documentPropertyCount,nodeBoundaryDimensions,nodeBoundaryOverflows,pasteText,
- summarizeDocumentText,tableBoundaryDimensions,textLeafBoundaryDimensions,workloads,
+ checkpointBoundaryDimensions,commandGroupBoundaryDimensions,documentEnvelopeDimensions,documentNodeSummary,
+ documentPropertyCount,documentPropertyStringBytes,encodedDocumentBoundaryDimensions,encodedDocumentOverflow,fill,maxDepth,
+ nodeBoundaryDimensions,nodeBoundaryOverflows,nodeDepthBoundaryDimensions,nodeDepthOverflow,pasteText,propertyBoundaryDimensions,
+ propertyBoundaryDocuments,summarizeDocumentText,tableBoundaryDimensions,textLeafBoundaryDimensions,workloads,
 } from "./workloads.mjs";
 
 const sha256=bytes=>createHash("sha256").update(bytes).digest("hex");
@@ -37,23 +39,48 @@ test("measure installed local typing, paste and Undo through browser input",asyn
   sdk.dispose();
   return documentJson;
  });
+ // A workload in another rich language starts from that language's empty document, not the seed.
+ const {richLanguage}=workloads[workload];
+ const start=richLanguage===undefined?initial:await page.evaluate(async language=>{
+  const host=document.createElement("div");
+  document.body.append(host);
+  const editor=await window.sdk.openLocalEditor({host,history:"typing-v1",richLanguage:language,initial:{kind:"empty"}});
+  try{return editor.view().documentJson;}finally{editor.dispose();host.remove();}
+ },richLanguage);
  const rows=[];
  for(const size of sizes){
-  const content=JSON.parse(initial);
+  const content=JSON.parse(start);
   const {dimensions,...target}=prepare(content,size);
-  const fixture=await page.evaluate(async ({documentJson,block,text,path,writingPanel})=>{
+  const checkpoint=target.checkpoint?await buildBoundaryCheckpoint(page,content,target.block):undefined;
+  const fixture=await page.evaluate(async ({documentJson,block,writingPanel,richLanguage,commands})=>{
    const {sdk}=window;
    window.inputTiming?.panel?.dispose();window.inputTiming?.editor.dispose();document.querySelector("#writing-panel")?.remove();
    const host=document.querySelector("#editor"),errors=[];
    const start=performance.now();
-   const editor=await sdk.openLocalEditor({host,history:"typing-v1",initial:{kind:"document",documentJson},onError:error=>errors.push(String(error))})
+   // A null document opens the boundary typing checkpoint the workload left in the page.
+   const initial=documentJson===null?{kind:"typingCheckpoint",checkpointJson:window.boundaryCheckpoint}:{kind:"document",documentJson};
+   const editor=await sdk.openLocalEditor({host,history:"typing-v1",...(richLanguage?{richLanguage}:{}),initial,onError:error=>errors.push(error?.code??String(error))})
     .catch(error=>{throw Error(`Opening the input fixture at ${block}: ${error.code??error.message}`,{cause:error});});
    const openMs=performance.now()-start;
+   // Editing commands reach shapes a document load cannot (the depth workload's last two blockquotes).
+   const commandsStart=performance.now();
+   for(const command of commands)editor.execute(command,false);
+   const commandsMs=commands.length?performance.now()-commandsStart:undefined;
    // The vanilla writing panel reads counts and the outline from the same owner after each publication.
    let panel;
    if(writingPanel){const aside=document.createElement("aside");aside.id="writing-panel";host.after(aside);panel=sdk.mountWritingTools(aside,editor.writing(),{onError:error=>errors.push(String(error))});}
    const baseline=editor.view().documentJson;
+   // Locate the measured paragraph in the published document: commands and checkpoints move or edit it.
+   const locate=(node,path)=>{
+    if(node.kind!=="element")return null;
+    if(node.properties["breditor/block-id"]===block)return {path,text:node.children.map(child=>child.text??"").join("")};
+    for(const [index,child] of node.children.entries()){const found=locate(child,[...path,index]);if(found)return found;}
+    return null;
+   };
+   const {path,text}=locate(JSON.parse(baseline).root,[]);
    const selector=`[data-rich-text="${block}"]`;
+   const makeGroup=blocks=>({kind:"commandGroup",data:{commands:blocks.map(target=>({kind:"replaceTextRange",
+    data:{selection:sdk.range(target,0,5),text:"Fixed"}}))}});
    const arm=(event,expected,trusted)=>new Promise((resolve,reject)=>{
     let began;
     const begin=value=>{
@@ -70,11 +97,15 @@ test("measure installed local typing, paste and Undo through browser input",asyn
     editor.surface.addEventListener(event,begin,true);
     observer.observe(editor.surface,{subtree:true,childList:true,characterData:true});
    });
-   window.inputTiming={editor,panel,errors,baseline,block,text,path,arm,select:(end=0)=>{
+   window.inputTiming={editor,panel,errors,baseline,block,text,path,arm,makeGroup,select:(end=0)=>{
     editor.focus();editor.execute({kind:"setSelection",selection:sdk.range(block,0,end)});
    }};
-   return {baseline,openMs};
-  },{documentJson:JSON.stringify(content),...target});
+   const {undoDepth,redoDepth}=editor.view();
+   return {baseline,openMs,commandsMs,path,text,undoDepth,redoDepth};
+  },{documentJson:checkpoint?null:JSON.stringify(content),block:target.block,writingPanel:target.writingPanel,
+   richLanguage,commands:target.commands??[]});
+  Object.assign(target,{path:fixture.path,text:fixture.text});
+  const checks={};
   if(dimensions.cells!==undefined)await expect(page.locator('#editor [data-rich-text^="probe-text-"]')).toHaveCount(dimensions.cells);
   if(workload==="table-boundary"){
    expect(dimensions).toEqual(tableBoundaryDimensions);
@@ -114,9 +145,38 @@ test("measure installed local typing, paste and Undo through browser input",asyn
    expect(documentPropertyCount(over.root)).toBeLessThanOrEqual(10_000);
    refusals[wider?`${size.columns+1} table columns`:`${size.rows+1} table rows`]=JSON.stringify(over);
   }
+  if(workload==="encoded-document-boundary"){
+   expect(Buffer.byteLength(fixture.baseline)).toBe(encodedDocumentBoundaryDimensions.encodedBytes);
+   expect(dimensions.encodedBytes).toBe(encodedDocumentBoundaryDimensions.encodedBytes);
+   refusals[`${encodedDocumentBoundaryDimensions.encodedBytes+1}-byte encoded document`]=encodedDocumentOverflow(fixture.baseline);
+  }
+  if(workload==="node-depth-boundary"){
+   expect(maxDepth(content.root)).toBe(nodeDepthBoundaryDimensions.loadedTextDepth);
+   expect(maxDepth(JSON.parse(fixture.baseline).root)).toBe(nodeDepthBoundaryDimensions.nodeDepth);
+   expect(fixture.path).toHaveLength(nodeDepthBoundaryDimensions.nodeDepth-1);
+   Object.assign(dimensions,{nodeDepth:maxDepth(JSON.parse(fixture.baseline).root),wrapCommandsMs:fixture.commandsMs});
+  }
+  if(workload==="property-boundary"){
+   const {root}=JSON.parse(fixture.baseline);
+   expect(documentPropertyStringBytes(root)).toBe(propertyBoundaryDimensions.propertyStringBytes);
+   const documents=propertyBoundaryDocuments(fixture.baseline,initial);
+   for(const [name,documentJson] of Object.entries(documents.limit))refusals[name]=documentJson;
+   for(const [name,documentJson] of Object.entries(documents.schema))refusals[name]={documentJson,code:"breditor_rich.document_rejected"};
+  }
+  if(workload==="checkpoint-boundary"){
+   expect(checkpoint.bytes).toBe(checkpointBoundaryDimensions.checkpointBytes);
+   expect(fixture.undoDepth).toBe(checkpointBoundaryDimensions.historyEntries);
+   Object.assign(dimensions,{checkpointBytes:checkpoint.bytes,baseDocumentBytes:Buffer.byteLength(checkpoint.baseDocument),
+    restoredUndoDepth:fixture.undoDepth,firstExportBytes:checkpoint.firstBytes});
+   refusals[`${checkpointBoundaryDimensions.checkpointBytes+1}-byte typing checkpoint`]={checkpointPlusOne:true,code:"breditor_rich.checkpoint_rejected"};
+  }
   const undoKey=process.platform==="darwin"?"Meta+z":"Control+z";
-  const samples={typing:[],undoTyping:[],paste:[],undoPaste:[]};
-  for(let index=0;index<=sampleCount;index++){
+  const samples=target.blocks?{group:[],undoGroup:[]}:{typing:[],undoTyping:[],paste:[],undoPaste:[]};
+  if(target.blocks)for(let index=0;index<=sampleCount;index++){
+   const {group,undoGroup}=await measureCommandGroup(page,undoKey,target.blocks);
+   if(index>0){samples.group.push(group);samples.undoGroup.push(undoGroup);}
+  }
+  else for(let index=0;index<=sampleCount;index++){
    await page.evaluate(span=>{
     const timing=window.inputTiming;timing.select(span);
     timing.pending=timing.arm("beforeinput","x"+timing.text.slice(span),true);
@@ -156,9 +216,18 @@ test("measure installed local typing, paste and Undo through browser input",asyn
   if(lengthPreserving)expect(await page.evaluate(()=>{
    const {undoDepth,redoDepth}=window.inputTiming.editor.view();
    return {undoDepth,redoDepth};
-  })).toEqual({undoDepth:0,redoDepth:1});
+  })).toEqual({undoDepth:fixture.undoDepth,redoDepth:1});
+  if(workload==="node-depth-boundary")checks.depth=await test.step("A third blockquote is refused and the saved forms reopen",
+   ()=>verifyDepthBoundary(page,target.overflowCommand,JSON.stringify(nodeDepthOverflow(content))));
+  if(workload==="checkpoint-boundary")checks.checkpoint=await test.step("Undo walks the restored history back to the base document",
+   ()=>verifyCheckpointHistory(page,checkpoint.baseDocument,fixture.undoDepth));
+  if(target.blocks)checks.commandGroup=await test.step("A 65-step group is refused and changes nothing",
+   ()=>verifyCommandGroupOverflow(page,target.blocks));
+  if(workload==="encoded-document-boundary")checks.growth=await test.step("Typing one more byte at the encoded limit",
+   ()=>observeEncodedGrowth(page,undoKey));
   rows.push({...dimensions,documentBytes:Buffer.byteLength(fixture.baseline),documentSha256:sha256(fixture.baseline),
-   openMs:fixture.openMs,metrics:Object.fromEntries(Object.entries(samples).map(([key,values])=>[key,percentiles(values)]))});
+   openMs:fixture.openMs,metrics:Object.fromEntries(Object.entries(samples).map(([key,values])=>[key,percentiles(values)])),
+   ...(Object.keys(checks).length?{boundaryChecks:checks}:{})});
  }
  if(workload==="tables"){
   await test.step("The document limit preserves the live table and its saved Redo branch",async()=>{
@@ -185,27 +254,188 @@ test("measure installed local typing, paste and Undo through browser input",asyn
  console.log(body);
 });
 
+/** Each entry is a document JSON string, or {documentJson|checkpointPlusOne, code} with its expected code. */
 async function verifyLimitRefusals(page,documents){
- const results=await page.evaluate(async documents=>{
+ const entries=Object.fromEntries(Object.entries(documents).map(([name,value])=>[name,typeof value==="string"?{documentJson:value}:value]));
+ const results=await page.evaluate(async entries=>{
   const {sdk}=window,results={};
-  for(const [name,documentJson] of Object.entries(documents)){
+  for(const [name,{documentJson,checkpointPlusOne}] of Object.entries(entries)){
+   let initial={kind:"document",documentJson},bytes;
+   if(checkpointPlusOne){
+    // One more letter inside a filler run of the exact 16 MiB checkpoint the workload restored.
+    const exact=window.boundaryCheckpoint,at=exact.indexOf("xxxxxxxxxx");
+    if(at<0)throw Error("No filler run in the boundary checkpoint");
+    initial={kind:"typingCheckpoint",checkpointJson:exact.slice(0,at)+"x"+exact.slice(at)};
+    bytes=new TextEncoder().encode(initial.checkpointJson).length;
+   }
    const host=document.createElement("div"),sentinel=document.createElement("p");
    sentinel.textContent="Original host contents";
    host.append(sentinel);
    document.body.append(host);
    try{
-    const code=await sdk.openLocalEditor({host,history:"typing-v1",initial:{kind:"document",documentJson}})
+    const code=await sdk.openLocalEditor({host,history:"typing-v1",initial})
      .then(owner=>{owner.dispose();return null;},error=>error.code??String(error));
-    results[name]={code,hostUnchanged:host.firstChild===sentinel&&host.childNodes.length===1};
+    results[name]={code,hostUnchanged:host.firstChild===sentinel&&host.childNodes.length===1,...(bytes?{bytes}:{})};
    }finally{host.remove();}
   }
   return results;
- },documents);
+ },entries);
  for(const [name,{code,hostUnchanged}] of Object.entries(results)){
-  expect(code,name).toBe(name.includes("table")?"breditor_rich.table_limit":"breditor_rich.document_limit");
+  expect(code,name).toBe(entries[name].code??(name.includes("table")?"breditor_rich.table_limit":"breditor_rich.document_limit"));
   expect(hostUnchanged,name).toBe(true);
  }
  return results;
+}
+
+/**
+ * Build a typing checkpoint of exactly 16 MiB: open the base document, make eight same-length edits in
+ * the measured paragraph, export, then grow untouched filler runs by the shortfall and export again.
+ */
+async function buildBoundaryCheckpoint(page,content,block){
+ const exportCheckpoint=documentJson=>page.evaluate(async ({documentJson,block,entries})=>{
+  const {sdk}=window,host=document.createElement("div");
+  document.body.append(host);
+  try{
+   const editor=await sdk.openLocalEditor({host,history:"typing-v1",initial:{kind:"document",documentJson}});
+   try{
+    for(let index=0;index<entries;index++){
+     editor.execute({kind:"replaceTextRange",data:{selection:sdk.range(block,index*13,index*13+7),text:"Revised"}},false);
+    }
+    window.boundaryCheckpoint=editor.checkpointJson();
+    return new TextEncoder().encode(window.boundaryCheckpoint).length;
+   }finally{editor.dispose();}
+  }finally{host.remove();}
+ },{documentJson,block,entries:checkpointBoundaryDimensions.historyEntries});
+ const firstBytes=await exportCheckpoint(JSON.stringify(content));
+ const filler=content.root.children.filter(child=>/^checkpoint-\d+$/u.test(child.properties["breditor/block-id"]??"")).reverse();
+ fill(filler,checkpointBoundaryDimensions.checkpointBytes-firstBytes);
+ const baseDocument=JSON.stringify(content);
+ const bytes=await exportCheckpoint(baseDocument);
+ return {firstBytes,bytes,baseDocument};
+}
+
+/** Time one 64-step group (first word of 64 paragraphs) to its DOM, then its keyboard Undo. */
+async function measureCommandGroup(page,undoKey,blocks){
+ const watch=(event,word)=>page.evaluate(({event,word,blocks})=>{
+  const {editor}=window.inputTiming;
+  window.inputTiming.pending=new Promise((resolve,reject)=>{
+   let began;
+   const begin=value=>{if(value.isTrusted&&value.key.toLowerCase()==="z")began=performance.now();};
+   const done=()=>{clearTimeout(timer);observer.disconnect();editor.surface.removeEventListener("keydown",begin,true);};
+   const settled=()=>blocks.every(block=>editor.surface.querySelector(`[data-rich-text="${block}"]`)?.textContent.startsWith(word));
+   const observer=new MutationObserver(()=>{
+    if(began!==undefined&&settled()){const duration=performance.now()-began;done();resolve(duration);}
+   });
+   const timer=setTimeout(()=>{done();reject(Error(`No settled ${event} mutation`));},5000);
+   if(event==="keydown")editor.surface.addEventListener("keydown",begin,true);
+   observer.observe(editor.surface,{subtree:true,childList:true,characterData:true});
+   window.inputTiming.begin=()=>{began=performance.now();};
+  });
+ },{event,word,blocks});
+ await watch("execute","Fixed");
+ await page.evaluate(blocks=>{
+  const {editor,begin}=window.inputTiming;
+  begin();
+  editor.execute(window.inputTiming.group??=window.inputTiming.makeGroup(blocks),false);
+ },blocks);
+ const group=await page.evaluate(()=>window.inputTiming.pending);
+ await page.evaluate(()=>{const {editor,block}=window.inputTiming;editor.focus();editor.execute({kind:"setSelection",selection:window.sdk.range(block,0,0)});});
+ await watch("keydown","Mixed");
+ await page.keyboard.press(undoKey);
+ const undoGroup=await page.evaluate(async()=>{
+  const timing=window.inputTiming,duration=await timing.pending;
+  if(timing.editor.view().documentJson!==timing.baseline)throw Error("Undo must restore the exact document before the group");
+  return duration;
+ });
+ return {group,undoGroup};
+}
+
+async function verifyCommandGroupOverflow(page,blocks){
+ const proof=await page.evaluate(blocks=>{
+  const {editor,makeGroup}=window.inputTiming;
+  const checkpoint=editor.checkpointJson(),surface=editor.surface.innerHTML,{undoDepth}=editor.view();
+  const group=makeGroup([...blocks,"input-latency-64"]);
+  let code=null;
+  try{editor.execute(group,false);}catch(error){code=error.code??String(error);}
+  return {steps:group.data.commands.length,code,nativeUnchanged:editor.checkpointJson()===checkpoint,
+   surfaceUnchanged:editor.surface.innerHTML===surface,undoDepthUnchanged:editor.view().undoDepth===undoDepth};
+ },blocks);
+ expect(proof).toEqual({steps:commandGroupBoundaryDimensions.steps+1,code:"breditor_rich.command_group",
+  nativeUnchanged:true,surfaceUnchanged:true,undoDepthUnchanged:true});
+ return proof;
+}
+
+/**
+ * A third wrap would put text at depth 65: it must be refused and change nothing. The depth-64 document
+ * is then saved both ways and reopened; a document with text at depth 65 is loaded. Reopen and load
+ * codes are recorded as observed (see the record's findings), not asserted.
+ */
+async function verifyDepthBoundary(page,overflowCommand,overflowDocument){
+ const proof=await page.evaluate(async ({overflowCommand,overflowDocument})=>{
+  const {sdk,inputTiming:{editor}}=window;
+  const checkpoint=editor.checkpointJson(),documentJson=editor.view().documentJson,surface=editor.surface.innerHTML;
+  let wrapCode=null;
+  try{editor.execute(overflowCommand,false);}catch(error){wrapCode=error.code??String(error);}
+  const unchanged=editor.checkpointJson()===checkpoint&&editor.surface.innerHTML===surface;
+  const host=document.createElement("div");
+  document.body.append(host);
+  const open=initial=>sdk.openLocalEditor({host,history:"typing-v1",richLanguage:2,initial})
+   .then(owner=>{const exact=owner.view().documentJson===documentJson;owner.dispose();return exact?"exact":"different";},error=>error.code??String(error));
+  try{
+   return {wrapCode,unchanged,
+    checkpointReopen:await open({kind:"typingCheckpoint",checkpointJson:checkpoint}),
+    documentJsonReopen:await open({kind:"document",documentJson}),
+    depth65DocumentLoad:await open({kind:"document",documentJson:overflowDocument})};
+  }finally{host.remove();}
+ },{overflowCommand,overflowDocument});
+ expect({wrapCode:proof.wrapCode,unchanged:proof.unchanged,checkpointReopen:proof.checkpointReopen})
+  .toEqual({wrapCode:"breditor_rich.document_limit",unchanged:true,checkpointReopen:"exact"});
+ return proof;
+}
+
+/** Undo every restored entry back to the base document, then Redo back to the restored document. */
+async function verifyCheckpointHistory(page,baseDocument,entries){
+ const proof=await page.evaluate(({baseDocument,entries})=>{
+  const {editor,baseline}=window.inputTiming;
+  for(let index=0;index<entries;index++)editor.execute({kind:"undo"},false);
+  const atBase=editor.view().documentJson===baseDocument;
+  for(let index=0;index<entries;index++)editor.execute({kind:"redo"},false);
+  const {undoDepth,documentJson}=editor.view();
+  return {atBase,backAtRestored:documentJson===baseline,undoDepth};
+ },{baseDocument,entries});
+ expect(proof).toEqual({atBase:true,backAtRestored:true,undoDepth:entries});
+ return proof;
+}
+
+/**
+ * Type one more character into the document at exactly 16 MiB. Records what the editor reports; the
+ * typed growth past the encoded budget is a finding in the record, so nothing here is asserted.
+ */
+async function observeEncodedGrowth(page,undoKey){
+ await page.evaluate(()=>{const timing=window.inputTiming;timing.errors.length=0;timing.select(0);});
+ await page.keyboard.press("y");
+ await page.waitForTimeout(1000);
+ const afterTyping=await inspectEditor(page);
+ await page.keyboard.press(undoKey);
+ await page.waitForTimeout(1000);
+ const afterUndo=await inspectEditor(page);
+ const afterCommand=await page.evaluate(()=>{
+  const {editor,block}=window.inputTiming;
+  try{editor.execute({kind:"replaceTextRange",data:{selection:window.sdk.range(block,0,1),text:"Z"}},false);return "admitted";}
+  catch(error){return error.code??String(error);}
+ });
+ return {afterTyping,afterUndo,afterCommand};
+}
+
+function inspectEditor(page){
+ return page.evaluate(()=>{
+  const {editor,errors,block,text}=window.inputTiming,result={errors:[...new Set(errors)]};
+  try{const view=editor.view();result.viewBytes=new TextEncoder().encode(view.documentJson).length;result.undoDepth=view.undoDepth;}
+  catch(error){result.viewCode=error.code??String(error);}
+  const shown=editor.surface.querySelector(`[data-rich-text="${block}"]`)?.textContent;
+  result.surface=shown===text?"unchanged":shown==="y"+text?"shows the typed character":"other";
+  return result;
+ });
 }
 
 async function verifyTableBudget(page,oversizedDocument){
