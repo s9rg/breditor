@@ -1,7 +1,12 @@
 import type {SharedRichEditor} from "./core.js";
 import {imageNode} from "./actions.js";
 import {SharedEditorError} from "./core.js";
-import {RichImageIngestError} from "@breditor/experimental-rich-content";
+import {RichImageIngestError,RICH_IMAGE_SIZE_MAX} from "@breditor/experimental-rich-content";
+/** Decoded size scaled down, keeping its aspect ratio, into the admitted 1–4096 display domain (ingest admits up to 16,384 per side). */
+export function insertedImageDisplaySize(width:number,height:number):{width:number;height:number}{
+ const factor=Math.min(1,RICH_IMAGE_SIZE_MAX/Math.max(width,height)),axis=(value:number)=>Math.min(RICH_IMAGE_SIZE_MAX,Math.max(1,Math.round(value*factor)));
+ return {width:axis(width),height:axis(height)};
+}
 export interface SharedAssetStore {ingest(file:Blob):Promise<{asset:string;width:number;height:number}>}
 /** Persist all bytes before one guarded document action; failed/stale insertion never deletes bytes. */
 export async function insertSharedImageFiles(core:SharedRichEditor,store:SharedAssetStore,files:readonly File[],position:{parent:string|null;before:string|null},revision=core.view().revision):Promise<void>{
@@ -12,7 +17,7 @@ export async function insertSharedImageFiles(core:SharedRichEditor,store:SharedA
  // behind this intent; local UI/history changes still invalidate its exact guard.
  const release=core.holdRemotes();
  try{
-  for(const[index,file]of selected.entries()){const asset=await store.ingest(file);nodes.push(imageNode(`${prefix}:b:${index}`,`${prefix}:i:${index}`,asset.asset,`${prefix}:g:${index}`,file.name||"Image",undefined,{width:asset.width,height:asset.height}));}
+  for(const[index,file]of selected.entries()){const asset=await store.ingest(file);nodes.push(imageNode(`${prefix}:b:${index}`,`${prefix}:i:${index}`,asset.asset,`${prefix}:g:${index}`,file.name||"Image",undefined,insertedImageDisplaySize(asset.width,asset.height)));}
   core.dispatch({commands:[{kind:"insert_blocks",data:{...target,nodes}}]},revision);
  }finally{release();}
 }

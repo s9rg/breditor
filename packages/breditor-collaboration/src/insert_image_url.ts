@@ -7,7 +7,7 @@ import {richImageUrlIngestRefusal,checkRichImageUrl,checkRichImageUrlAlt,loadRic
 import type {SharedRichEditor} from "./core.js";
 import {imageNode,positionAfter,type ActionContext,type SharedToolbarControl} from "./actions.js";
 import {SharedEditorError} from "./shared_editor_error.js";
-import type {SharedAssetStore} from "./insert_image_files.js";
+import {insertedImageDisplaySize,type SharedAssetStore} from "./insert_image_files.js";
 import type {SharedSelectionPolicy} from "./types.js";
 
 const signalAborted=(signal:AbortSignal|undefined)=>{if(signal?.aborted)throw new DOMException("Image URL insertion was cancelled","AbortError");};
@@ -33,7 +33,7 @@ export async function insertSharedImageFromUrl<P extends SharedSelectionPolicy>(
  const now=core.view();
  if(now.readOnly===true)throw new RichImageUrlError("read_only","The shared editor became read-only");
  if(!richImageUrlAnchorHolds(now.documentJson,target.parent,target.before))throw new RichImageUrlError("stale","The image insertion point was deleted or moved while the image loaded");
- const prefix=`url:${crypto.randomUUID()}`,described=imageNode(`${prefix}:b`,`${prefix}:i`,stored.asset,`${prefix}:g`,alt.kind==="description"?alt.text:"",undefined,{width:stored.width,height:stored.height});
+ const prefix=`url:${crypto.randomUUID()}`,described=imageNode(`${prefix}:b`,`${prefix}:i`,stored.asset,`${prefix}:g`,alt.kind==="description"?alt.text:"",undefined,insertedImageDisplaySize(stored.width,stored.height));
  const node=alt.kind==="decorative"?{...described,properties:{...described.properties,"breditor/decorative":true}}:described;
  // Synchronous: nothing can publish between this observation and the guarded dispatch.
  try{core.dispatch({commands:[{kind:"insert_blocks",data:{...target,nodes:[node]}}]},now.revision);}
