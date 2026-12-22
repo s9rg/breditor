@@ -1016,12 +1016,64 @@ respectively. The reruns are close to the `f715175` observations above.
 Firefox measured 66 and 67 ms for table typing and typing Undo, and 233 and
 250 ms at 8 MiB of text.
 
-At the node limit every edit costs about half a second in every engine. A
+At the node limit every edit cost about half a second in every engine. A
 diagnostic Chromium CPU profile of three typed characters spent over 40%
 of the edit time in `Selection.setBaseAndExtent`, which forces layout of
 the 10,000-span paragraph. It spent a quarter re-rendering that paragraph
-and about 34 ms per edit encoding the full view JSON. There is no small,
-safe fix, so this is recorded as a finding and no budget was changed.
+and about 34 ms per edit encoding the full view JSON.
+
+On 2026-12-22 the rich editor stopped paying for the whole paragraph and
+document on each edit:
+
+- In a table cell, or at the root of a document of at least 64 KB, only the
+  changed runs of a paragraph are re-rendered. Before, this applied only to
+  paragraphs of one plain run. Formatted runs are now included, and a
+  text-only change updates the text node in place. Paragraphs with grouped
+  inline literals (mentions, merge fields, cross-references, inline math,
+  ruby, footnotes, note references and bookmark anchors) still re-render
+  whole.
+- A native selection that already has the exact endpoints is not placed
+  again.
+- The native core reuses the JSON of unchanged top-level blocks
+  (`DocumentJsonCodecV2::encode_cached`, byte-identical to `encode`).
+- The view record is read without its document, so the document string is
+  not escaped and parsed again.
+- The presentation model reparses only the top-level blocks whose JSON
+  changed. Any other shape falls back to a full parse.
+
+The same three workloads were rerun on an installed SDK built locally from
+`bbc4617d` (this change on `79776bdc`, before it was rebased onto later
+`main` commits that do not touch rich editing), on the same host and pinned
+engines. The batch held the shared
+measurement lock but no build slot. In the same lock session, a baseline
+installed consumer ran the same three workloads as an A/B comparison. It
+serves the rich JavaScript of `main` before this change and Wasm built from
+`main` at `79776bdc`, the base of this change. Every workload passed in
+every engine, every Undo restored the exact document, and every one-past
+document was still refused.
+
+| Limit workload | Chromium p95 | Firefox p95 | WebKit p95 | Same-session baseline (Chromium / Firefox / WebKit) |
+|---|---|---|---|---|
+| 100,000 nodes, 10,000 children | 21.4–59 ms | 91–119 ms | 23–42 ms | 425.3–525.7 / 569–661 / 480–492 ms |
+| 1 MiB text leaf | 87.7–96.5 ms | 21–57 ms | 28–31 ms | 88–91.4 / 37–71 / 35–38 ms |
+| 8 MiB text, 2,048 paragraphs | 12.4–24.5 ms | 31–48 ms | 10–12 ms | 32.2–42.7 / 224–240 / 47–48 ms |
+
+Per-edit cost at the node limit now follows the edit rather than the
+10,000-run paragraph: a tenth of the baseline or less in Chromium and
+WebKit, and about a sixth in Firefox. Chromium typing (59 ms) and every
+Firefox action (91–119 ms) are still above the 50 ms paragraph reference.
+In a diagnostic profile, most of the remaining Chromium cost is paragraph
+layout when the caret is placed. The 1 MiB leaf is about unchanged in
+Chromium and faster in Firefox and WebKit; Firefox typing and paste there
+(53 and 57 ms) are still above 50 ms, as in the baseline. At 8 MiB of text,
+Firefox now measures 31–48 ms instead of 224–240 ms, within the 50 ms
+reference.
+These are local observations on a shared host. No approved budget covers
+these sizes, and no budget or supported size was changed.
+[Node and children limits, 2026-12-22](archive/qualification/2026-12-22-installed-node-boundary-input-latency.json)
+[1 MiB text leaf, 2026-12-22](archive/qualification/2026-12-22-installed-text-leaf-boundary-input-latency.json)
+[8 MiB text, 2026-12-22](archive/qualification/2026-12-22-installed-document-envelope-input-latency.json)
+
 The supported shared history drill (automatic rollover through the 64 MiB
 archive bound) also passed in all three pinned engines. Its timings are in
 [SUPPORTED_HISTORY_LIMITS.md](SUPPORTED_HISTORY_LIMITS.md#evidence).

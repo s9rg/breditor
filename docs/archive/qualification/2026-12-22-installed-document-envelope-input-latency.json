@@ -1,0 +1,380 @@
+{
+ "format": "breditor/installed-document-envelope-input-latency",
+ "formatVersion": 1,
+ "measuredAt": "2026-12-22T09:49:15Z",
+ "scope": [
+  "One serialized regression rerun of the existing 2,048-paragraph document at exactly 8 MiB of UTF-8 text on a local installed SDK built from the measurement source, which adds incremental rich view reads and in-place paragraph patching, to compare with the 2026-12-21 observation on 60e16fcb.",
+  "Typing replaces one ASCII byte and the fixture paste replaces 1,000 ASCII bytes; each keyboard Undo restores the full canonical document. Three samples per action (nearest-rank p95 is the highest sample) describe this host and workload."
+ ],
+ "measurementSource": {
+  "commit": "bbc4617deef3a4a9ca8caa2bc7e7865ee0338a7f",
+  "dirty": false,
+  "sha256": "b4e99f1fa2374511872aa6d0c950f49e3fa9df639510d8452368b97097e13be6",
+  "files": 10992,
+  "bytes": 103400802
+ },
+ "sdk": {
+  "source": {
+   "commit": "bbc4617deef3a4a9ca8caa2bc7e7865ee0338a7f",
+   "dirty": false,
+   "sha256": "b4e99f1fa2374511872aa6d0c950f49e3fa9df639510d8452368b97097e13be6",
+   "files": 10992,
+   "bytes": 103400802
+  },
+  "localBuild": true,
+  "installed": {
+   "receiptSha256": "2950a94b87d6a56b53a36d95884446d00a37e2eb674b280f011a42bc0f2ce3f8",
+   "archives": [
+    {
+     "name": "@breditor/browser",
+     "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+     "sha256": "17056ca0d4c7e1ea8ebab289af5f439c8edf94d7f82354a67c7cb181dcd99843"
+    },
+    {
+     "name": "@breditor/experimental-rich-content",
+     "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+     "sha256": "ff1722e09cd83d6f929d180e20249061ccfd45cd2d8fa77d73868e9477cfa52c"
+    },
+    {
+     "name": "@breditor/collaboration",
+     "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+     "sha256": "c0677ac836bf2e7f33cb3ce6a6cc632a2e3fc340c590a7a98bd75e035394b862"
+    },
+    {
+     "name": "@breditor/editor",
+     "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+     "sha256": "b3d33f97c3e59f806a6f35da0d2d0e669cc569c4b4498d69151e768ce8fbe11c"
+    }
+   ],
+   "bundleSha256": "801b7c08b9af3a191fb2330bb42ff82b0b3c7336d0e4e7b2c6cbd970697d36dc",
+   "localWasmSha256": "e2c7bed02679bdbe9e9f9cfaa23f5c32f0503ae63e46fb393548e3fb7dcd663a"
+  }
+ },
+ "host": {
+  "platform": "darwin",
+  "architecture": "arm64",
+  "cpu": "Apple M1 Pro",
+  "logicalCpus": 10,
+  "memoryBytes": 34359738368,
+  "osRelease": "25.6.0",
+  "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000",
+  "loadAverageBeforeAndAfter": [
+   "4.40 6.39 6.85",
+   "4.49 6.35 6.83"
+  ],
+  "sharedHost": "Other agents' cargo builds and browser runs shared this host. This agent held the shared measurement lock and no build slot during the run, so at most two other cargo builds could run concurrently"
+ },
+ "browsers": "Playwright-managed engines pinned by node_modules/playwright-core/browsers.json, fresh contexts, no user profile",
+ "fixture": {
+  "rows": [
+   {
+    "paragraphs": 2048,
+    "topLevelBlocks": 2048,
+    "aggregateTextBytes": 8388608,
+    "maxTextLeafBytes": 4096,
+    "documentBytes": 8727792,
+    "documentSha256": "a47e79a8b11886b08bedbaf8f0017907cba25093811b986d2caf1285b87c04f4"
+   }
+  ],
+  "warmupPerAction": 1,
+  "samplesPerAction": 3,
+  "typingReplacementBytes": 1,
+  "pasteReplacementBytes": 1000,
+  "endingUndoDepth": 0,
+  "endingRedoDepth": 1
+ },
+ "observations": [
+  {
+   "engine": "chromium",
+   "browser": "151.0.7922.34",
+   "fixtureShellReadyMs": 275.79716699999994,
+   "rows": [
+    {
+     "paragraphs": 2048,
+     "topLevelBlocks": 2048,
+     "aggregateTextBytes": 8388608,
+     "maxTextLeafBytes": 4096,
+     "openDocumentMs": 82.10000038146973,
+     "latencyMs": {
+      "typing": {
+       "samples": 3,
+       "p50": 22.300000190734863,
+       "p95": 22.300000190734863
+      },
+      "undoTyping": {
+       "samples": 3,
+       "p50": 24.200000286102295,
+       "p95": 24.5
+      },
+      "paste": {
+       "samples": 3,
+       "p50": 12.199999809265137,
+       "p95": 12.400000095367432
+      },
+      "undoPaste": {
+       "samples": 3,
+       "p50": 24,
+       "p95": 24.09999990463257
+      }
+     }
+    }
+   ]
+  },
+  {
+   "engine": "firefox",
+   "browser": "153.0",
+   "fixtureShellReadyMs": 526.8635830000001,
+   "rows": [
+    {
+     "paragraphs": 2048,
+     "topLevelBlocks": 2048,
+     "aggregateTextBytes": 8388608,
+     "maxTextLeafBytes": 4096,
+     "openDocumentMs": 309,
+     "latencyMs": {
+      "typing": {
+       "samples": 3,
+       "p50": 31,
+       "p95": 32
+      },
+      "undoTyping": {
+       "samples": 3,
+       "p50": 46,
+       "p95": 46
+      },
+      "paste": {
+       "samples": 3,
+       "p50": 30,
+       "p95": 31
+      },
+      "undoPaste": {
+       "samples": 3,
+       "p50": 48,
+       "p95": 48
+      }
+     }
+    }
+   ]
+  },
+  {
+   "engine": "webkit",
+   "browser": "26.5",
+   "fixtureShellReadyMs": 264.5699169999999,
+   "rows": [
+    {
+     "paragraphs": 2048,
+     "topLevelBlocks": 2048,
+     "aggregateTextBytes": 8388608,
+     "maxTextLeafBytes": 4096,
+     "openDocumentMs": 79,
+     "latencyMs": {
+      "typing": {
+       "samples": 3,
+       "p50": 10,
+       "p95": 10
+      },
+      "undoTyping": {
+       "samples": 3,
+       "p50": 10,
+       "p95": 11
+      },
+      "paste": {
+       "samples": 3,
+       "p50": 10,
+       "p95": 11
+      },
+      "undoPaste": {
+       "samples": 3,
+       "p50": 10,
+       "p95": 12
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "budgetComparison": {
+  "applicableApprovedBudget": "none: the approved paragraph latency budget covers documents up to 64 KB and no latency budget is approved at the 8 MiB text limit",
+  "referenceBudget": "informative only: the 50 ms paragraph-document budget",
+  "rows": [
+   {
+    "engine": "chromium",
+    "browser": "151.0.7922.34",
+    "openDocumentMs": 82.1,
+    "actions": {
+     "typing": {
+      "p95Ms": 22.3,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "undoTyping": {
+      "p95Ms": 24.5,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "paste": {
+      "p95Ms": 12.4,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "undoPaste": {
+      "p95Ms": 24.1,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     }
+    },
+    "allWithinReference": true
+   },
+   {
+    "engine": "firefox",
+    "browser": "153.0",
+    "openDocumentMs": 309,
+    "actions": {
+     "typing": {
+      "p95Ms": 32,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "undoTyping": {
+      "p95Ms": 46,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "paste": {
+      "p95Ms": 31,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "undoPaste": {
+      "p95Ms": 48,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     }
+    },
+    "allWithinReference": true
+   },
+   {
+    "engine": "webkit",
+    "browser": "26.5",
+    "openDocumentMs": 79,
+    "actions": {
+     "typing": {
+      "p95Ms": 10,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "undoTyping": {
+      "p95Ms": 11,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "paste": {
+      "p95Ms": 11,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     },
+     "undoPaste": {
+      "p95Ms": 12,
+      "referenceBudgetMs": 50,
+      "withinReference": true
+     }
+    },
+    "allWithinReference": true
+   }
+  ]
+ },
+ "retainedReport": {
+  "playwright": "1.62.1",
+  "workers": 1,
+  "passed": 3,
+  "failed": 0,
+  "retries": 0,
+  "reportSha256": "4fe041c83110b650fddb60b3fb002775c3f3f8154d59ed78e338efab26e11775",
+  "logSha256": "b75daf80519af4a017fb8cd9206c9e38d16cacfedfc4400e119a550fff2d103e"
+ },
+ "comparison": {
+  "previousRecord": "archive/qualification/2026-12-21-installed-document-envelope-input-latency.json",
+  "previousSdkCommit": "60e16fcb6172f77a5a3e28044750be9bb91297d8",
+  "previousP95Ms": [
+   {
+    "engine": "chromium",
+    "typing": 43.9,
+    "undoTyping": 43.1,
+    "paste": 31.9,
+    "undoPaste": 41.9
+   },
+   {
+    "engine": "firefox",
+    "typing": 233,
+    "undoTyping": 250,
+    "paste": 240,
+    "undoPaste": 252
+   },
+   {
+    "engine": "webkit",
+    "typing": 46,
+    "undoTyping": 47,
+    "paste": 48,
+    "undoPaste": 47
+   }
+  ],
+  "currentP95Ms": [
+   {
+    "engine": "chromium",
+    "typing": 22.3,
+    "undoTyping": 24.5,
+    "paste": 12.4,
+    "undoPaste": 24.1
+   },
+   {
+    "engine": "firefox",
+    "typing": 32,
+    "undoTyping": 46,
+    "paste": 31,
+    "undoPaste": 48
+   },
+   {
+    "engine": "webkit",
+    "typing": 10,
+    "undoTyping": 11,
+    "paste": 11,
+    "undoPaste": 12
+   }
+  ],
+  "sameSessionMainBaseline": {
+   "description": "Run in the same measurement-lock session, immediately after this record, with the same harness and pinned engines. The baseline installed consumer serves the rich JavaScript of main before this change and Wasm built from main at 79776bdc (the base of this change), so it separates the change from host and harness drift. It is a local A/B observation, not a dated SDK record.",
+   "measuredAt": "2026-12-22T09:50:59Z",
+   "loadAverageBeforeAndAfter": [
+    "4.05 5.68 6.52",
+    "4.19 5.63 6.48"
+   ],
+   "p95Ms": [
+    {
+     "engine": "chromium",
+     "typing": 42,
+     "undoTyping": 42.4,
+     "paste": 32.2,
+     "undoPaste": 42.7,
+     "openDocumentMs": 111.4
+    },
+    {
+     "engine": "firefox",
+     "typing": 224,
+     "undoTyping": 239,
+     "paste": 224,
+     "undoPaste": 240,
+     "openDocumentMs": 439
+    },
+    {
+     "engine": "webkit",
+     "typing": 48,
+     "undoTyping": 48,
+     "paste": 47,
+     "undoPaste": 47,
+     "openDocumentMs": 111
+    }
+   ],
+   "reportSha256": "2824d1aff67c13c5d2209c448b85e07fe0c8821abea96b93c5e848e4708878b2"
+  }
+ }
+}
