@@ -225,6 +225,98 @@ impl Document {
 }
 
 #[cfg(feature = "experimental-rich-content")]
+impl Document {
+    /// Reuse the exact runtime proof when only the text runs of one top-level
+    /// paragraph change. The new paragraph is validated by the complete-tree
+    /// validator in its root context; the document totals change by the
+    /// difference between the old and new paragraph. Text runs carry no
+    /// identity except inline bookmark anchors, which must stay the same set.
+    /// Anything else (or any issue or limit) falls back to full validation.
+    pub(crate) fn try_replace_root_paragraph_runs(
+        &self,
+        schema: &CompiledSchema,
+        limits: &DocumentLimits,
+        path: &NodePath,
+        replacement: &NodeRef,
+    ) -> Option<Self> {
+        let next = replacement.as_element()?;
+        if !schema.is_rich_content_profile()
+            || path.len() != 1
+            || next.kind().as_str() != "breditor/paragraph"
+            || !self.is_proven_for(schema, limits)
+        {
+            return None;
+        }
+        let root = self.root().as_element()?;
+        let original_node = root.children().get(usize::try_from(path.last_index()?).ok()?)?;
+        let original = original_node.as_element()?;
+        let text_runs = |element: &ElementNode| {
+            !element.children().is_empty()
+                && element.children().iter().all(|child| child.as_text().is_some())
+        };
+        if original.kind() != next.kind()
+            || original.entity_id() != next.entity_id()
+            || original.properties() != next.properties()
+            || !text_runs(original)
+            || !text_runs(next)
+        {
+            return None;
+        }
+        let anchors = |element| {
+            crate::rich_content::bookmark::block_anchors(element)
+                .into_iter()
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        if anchors(original) != anchors(next) {
+            return None;
+        }
+        let before = schema.validate_detached_subtree(limits, &[root], path, original_node)?;
+        let after = schema.validate_detached_subtree(limits, &[root], path, replacement)?;
+        // Both paragraphs hold text, so the deepest node of either is at the same depth.
+        if before.max_node_depth() != after.max_node_depth() {
+            return None;
+        }
+        let base = self.summary();
+        let shift = |total: u64, old: u64, new: u64, maximum: usize| {
+            total.checked_sub(old)?.checked_add(new).filter(|value| fits_limit(*value, maximum))
+        };
+        let summary = DocumentSummary::from_validation(
+            shift(base.node_count(), before.node_count(), after.node_count(), limits.max_nodes())?,
+            base.max_node_depth(),
+            shift(
+                base.total_text_bytes(),
+                before.total_text_bytes(),
+                after.total_text_bytes(),
+                limits.max_total_text_bytes(),
+            )?,
+            shift(
+                base.property_value_count(),
+                before.property_value_count(),
+                after.property_value_count(),
+                limits.max_property_values(),
+            )?,
+            shift(
+                base.total_property_string_bytes(),
+                before.total_property_string_bytes(),
+                after.total_property_string_bytes(),
+                limits.max_total_property_string_bytes(),
+            )?,
+        );
+        let root =
+            replace_element_children(self.root(), path.as_slice(), 0, next.children().to_vec())
+                .ok()?;
+        Some(Self::from_local_text_splice_proof(LocalTextSpliceProof {
+            schema: schema.id().clone(),
+            schema_fingerprint: schema.fingerprint(),
+            compiled_proof: schema.proof().clone(),
+            root,
+            summary,
+            validation_profile: limits.runtime_validation_profile(),
+        }))
+    }
+}
+
+#[cfg(feature = "experimental-rich-content")]
 fn plain_run_bytes(paragraph: &ElementNode) -> Option<u64> {
     let [node] = paragraph.children().as_slice() else { return None };
     let text = node.as_text()?;

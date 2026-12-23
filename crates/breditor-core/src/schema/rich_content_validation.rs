@@ -45,16 +45,17 @@ impl ValidationState<'_> {
             if reference && ast_properties::IMAGE_ASSET_PROPERTIES.contains(local) {
                 continue;
             }
-            let Ok(name) = QualifiedName::try_new(format!("breditor/{local}")) else { continue };
-            if element.properties().get(&name).is_none() {
-                self.element_property_issue(
-                    ValidationCode::MissingRequiredElementProperty,
-                    path,
-                    &name,
-                    ValidationDetail::None,
-                    "required rich-content property is missing",
-                );
+            if ast_properties::property(element, local).is_some() {
+                continue;
             }
+            let Ok(name) = QualifiedName::try_new(format!("breditor/{local}")) else { continue };
+            self.element_property_issue(
+                ValidationCode::MissingRequiredElementProperty,
+                path,
+                &name,
+                ValidationDetail::None,
+                "required rich-content property is missing",
+            );
         }
         for (name, _) in element.properties().iter().take(self.limits.max_properties_per_owner) {
             if self.report_is_saturated() {
