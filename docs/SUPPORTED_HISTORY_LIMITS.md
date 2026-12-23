@@ -97,3 +97,16 @@ limit, so the hard bound is never part of normal operation.
 - `docs/archive/qualification/2026-11-24-native-relay-cold-start-memory.json`
   and `experiments/relay/src/log.rs` / `log/generations/format.rs` for the
   relay bounds.
+- [`2026-12-23-native-relay-limit-costs.json`](archive/qualification/2026-12-23-native-relay-limit-costs.json):
+  an opt-in native workload (`experiments/relay/src/room/limit_costs_tests.rs`)
+  filled one generation-log room with durable records on an Apple M1 Pro.
+  Each append took p50 3.8–7.3 ms and p95 4.9–12.7 ms per 4,096-record file,
+  and a group admission took p95 15.8 ms at the start and 15.3 ms at the
+  200,000-group threshold, where the room reported 58,100 records remaining.
+  The room's first generation file holds only its seed and uses one of the 64
+  file slots, so the segment's capacity report and its refusal both came at
+  258,049 records (1 + 63 × 4,096), not 262,144. That append, and a group
+  admission, were refused with `physical rotation generation or capacity`.
+  Nothing was appended, and the segment reopened at its last durable cut in
+  294 s (measured before the relay group-staging change in PR #867). The byte thresholds were not reached: with small records the 64
+  files held about 90 MB.

@@ -145,6 +145,12 @@ writer's observed document and still bring the merged document above 1,024.
 Later authoring cannot increase that count. The relay's `MAX_ASSETS` bounds
 the number of distinct assets in a shared room.
 
+A native timing workload stores 1,024 rasters of 256 KiB (exactly 256 MiB) in
+one relay room's asset store, and separately 25 rasters of 10 MiB and one of
+6 MiB. One more raster is refused with `asset store budget` in both cases, and
+the reopened store keeps the same count and capacity.
+[Relay limit timing](archive/qualification/2026-12-23-native-relay-limit-costs.json)
+
 ## History
 
 | Limit | Value | Where | Refusal |
@@ -205,6 +211,13 @@ room creations and decode-worker failures. Their defaults, ranges and refusal
 shapes are in
 [Connection and address limits](DOCUMENT_SERVER_API.md#connection-and-address-limits)
 and [Tenant quotas](DOCUMENT_SERVER_API.md#tenant-quotas).
+
+The same native workload times every relay peer limit above at the limit and
+checks the typed refusal one past it: 1,024 principals, 32 writers for one
+principal, 1,024 writers, 64 live presence peers, 1,024 presence sessions,
+2 MiB of presence frames and a 256 KiB frame, and 64 authenticated sockets
+(the 65th upgrade gets `503`). Refusals append nothing to the room log.
+[Relay limit timing](archive/qualification/2026-12-23-native-relay-limit-costs.json)
 
 ## Paste and clipboard
 
