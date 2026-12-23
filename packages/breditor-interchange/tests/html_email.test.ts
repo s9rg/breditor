@@ -88,8 +88,9 @@ describe("email HTML export",()=>{
       '<title>News &amp; notes</title><meta name="description" content="Monthly"></head><body style="margin:0;padding:0;background-color:#eef2f7">'+
       '<div data-breditor-email="preheader" style="display:none;max-height:0;overflow:hidden;mso-hide:all">This month: &lt;highlights&gt; &amp; more</div>'+
       '<table data-breditor-email="wrapper" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eef2f7" style="background-color:#eef2f7"><tr><td align="center" style="padding:24px 12px">'+
-      '<table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:640px;max-width:100%;background-color:#ffffff"><tr><td style="padding:24px;text-align:left"><div data-breditor-email="content"')).toBe(true);
-    expect(html.endsWith("</div></td></tr></table></td></tr></table></body></html>")).toBe(true);
+      '<!--[if mso]><table role="presentation" width="640" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->'+
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:640px;background-color:#ffffff"><tr><td style="padding:24px;text-align:left"><div data-breditor-email="content"')).toBe(true);
+    expect(html.endsWith("</div></td></tr></table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>")).toBe(true);
     const imported=importHtmlPage(owner,html,options);
     expect(imported.losses).toEqual([]);
     const {metadata,body,email}=value(imported);
@@ -159,7 +160,10 @@ describe("email HTML export",()=>{
     const page={title:"Newsletter",language:"en"},html=value(exportEmailHtml(editor,source,{page,preset:{}}));
     const edits=[
       ["content cell alignment",'style="padding:24px;text-align:left"','style="padding:24px;text-align:center"'],
-      ["table width",'style="width:600px;','style="width:540px;'],
+      ["table width",'style="width:100%;max-width:600px;','style="width:100%;max-width:540px;'],
+      ["fixed table width",'style="width:100%;max-width:600px;','style="width:600px;max-width:100%;'],
+      ["Outlook column width",'<table role="presentation" width="600" align="center"','<table role="presentation" width="540" align="center"'],
+      ["missing Outlook column",'<!--[if mso]></td></tr></table><![endif]-->',''],
       ["outer cell direction",'<td align="center"','<td dir="rtl" align="center"'],
       ["row styling",'<tr><td align="center"','<tr style="color:#123456"><td align="center"'],
       ["comment",'<tr><td align="center"','<tr><!-- editorial note --><td align="center"'],
@@ -212,6 +216,28 @@ describe("email HTML direction",()=>{
     // An auto page is resolved only by the client, so inheriting blocks get no physical fallback.
     {page:"auto",root:' dir="auto"',body:p("s","text-align:start")+p("e","text-align:end")},
   ] as const;
+
+  it("aligns a block with its own direction and no alignment to its own start, and re-imports exactly",()=>{
+    const {owner,adapter,options,transfer}=staging();
+    const source=transfer('<p dir="ltr">l</p><p dir="rtl">r</p><h2 dir="ltr">h</h2><p dir="ltr" style="text-align:end">e</p><p dir="ltr" style="line-height:150%">s</p>'+
+      '<table><tbody><tr><td><p dir="rtl">c</p></td></tr></tbody></table>');
+    for(const direction of ["rtl","ltr"] as const){
+      const metadata={title:"T",direction},html=value(exportEmailHtml(owner,source,{page:metadata,preset:{}}));
+      expect(html).toContain(p("l","direction:ltr;text-align:left",' dir="ltr"')+p("r","direction:rtl;text-align:right",' dir="rtl"')+
+        '<h2 style="margin:0 0 12px;font-size:26px;line-height:1.25;font-weight:bold;white-space:pre-wrap;direction:ltr;text-align:left" dir="ltr">h</h2>'+
+        // Explicit alignment wins and gets no own-start fallback.
+        p("e","text-align:right;text-align:end;direction:ltr",' dir="ltr"')+p("s","direction:ltr;text-align:left;line-height:150%",' dir="ltr"'));
+      expect(html).toContain('<p style="margin:0;white-space:pre-wrap;direction:rtl;text-align:right" dir="rtl">c</p>');
+      const imported=importHtmlPage(owner,html,options);
+      expect(imported.losses).toEqual([]);
+      const reimported=value(imported).body.structuredJson;
+      expect(value(adapter.exportHtml(reimported))).toBe(value(adapter.exportHtml(source)));
+      expect(value(exportEmailHtml(owner,reimported,{page:metadata,preset:{}}))).toBe(html);
+    }
+    // Outside an exact email root the same declaration is an ordinary authored alignment.
+    const ordinary=adapter.importHtml('<p dir="ltr" style="white-space:pre-wrap;direction:ltr;text-align:left">x</p>',{kind:"flow"});
+    expect(value(adapter.exportHtml(value(ordinary).structuredJson))).toContain("text-align:left");
+  });
 
   for(const {page,root,body} of cases)it(`writes physical alignment fallbacks for ${page??"a fragment"} and re-imports exactly`,()=>{
     const {owner,adapter,options,transfer}=staging(),source=transfer(blocks);

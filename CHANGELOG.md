@@ -6,6 +6,22 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- `exportEmailHtml` fixes two layout bugs found while building the email
+  client corpus:
+  - **Phone width.** The preset content column is now fluid
+    (`width="100%"` with `width:100%;max-width:<preset width>px`), so it
+    shrinks to a 375 px phone screen instead of scrolling sideways at its
+    fixed width. Outlook's Word engine ignores `max-width`, so a fixed-width
+    table inside MSO conditional comments (`<!--[if mso]>`) keeps its
+    column at the preset width. Images already scale into the column.
+    `importHtmlPage` recognizes the new exact layout; the earlier
+    fixed-width layout now converts as ordinary HTML.
+  - **Own direction.** A block with its own `dir="ltr"` or `dir="rtl"` and
+    no alignment now aligns to its own start (left or right) instead of
+    inheriting the page's or a table cell's physical alignment. The export
+    writes `text-align:left` or `right` right after `direction`, and the
+    email import removes it there. An explicit alignment still wins.
+
 - Rich editing at the supported limits is faster in more cases:
   - **Top-level paragraphs.** When an edit changes only the text runs of
     one top-level paragraph, the native core validates only that

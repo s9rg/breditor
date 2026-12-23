@@ -737,8 +737,11 @@ whole-document exports write it, and the HTML and Markdown fragment exports
 
 `exportEmailHtml` writes admitted content as email HTML. Every presentation is
 an inline `style`, and there is no stylesheet, script, event handler or
-class-based styling. An optional preset adds a centered fixed-width wrapper
-table with a bounded width and backgrounds, plus a title and hidden preheader.
+class-based styling. An optional preset adds a centered wrapper table with
+backgrounds, plus a title and hidden preheader. Its content column is fluid up
+to the bounded preset width (`width:100%;max-width:<width>px`), so it shrinks
+on phones; a fixed-width table inside MSO conditional comments gives Outlook's
+Word engine, which ignores `max-width`, the preset width.
 Its notices are the ordinary HTML exporter's notices. An inline-only (`text`)
 transfer is written as one paragraph and reports `block-structure`.
 
@@ -757,7 +760,11 @@ Logical `start`/`end` alignment gets a physical `left`/`right` fallback that
 follows the block's own direction, or the page direction when the block has
 none. An `auto` direction gets no fallback, because only the client can
 resolve it. Explicit block directions and the page direction are repeated as
-`dir` attributes for clients that drop CSS `direction` or the `<html>` element.
+`dir` attributes for clients that drop CSS `direction` or the `<html>` element. A block with its own
+`ltr` or `rtl` direction and no alignment would otherwise inherit the physical
+alignment of the layout cell or a table cell, so it also gets `text-align:left`
+or `right` (its own start) right after its `direction`; only this fallback is
+written there, and the email import removes it.
 The export also checks the import depth bound (`interchangeLimits.depth`,
 counted from `<html>`), so content that the content root and preset tables
 would push past the bound fails with `resource-limit` instead of producing

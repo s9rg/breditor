@@ -9,7 +9,7 @@
  * as ordinary HTML.
  */
 import {attribute,isElement,plainText,type HtmlElement,type HtmlNode} from "./html_tree.js";
-import {emailBodyStyle,emailColor,emailDecoration,emailLayoutAttributes,emailMarker,emailMarkerValues,emailPreheader,emailPreheaderStyle,emailStyle,emailTableAttributes,emailWidth,type ResolvedEmailPreset} from "./html_email.js";
+import {emailBodyStyle,emailColor,emailDecoration,emailGhostTable,emailLayoutAttributes,emailMarker,emailMarkerValues,emailPreheader,emailPreheaderStyle,emailStyle,emailTableAttributes,emailWidth,type ResolvedEmailPreset} from "./html_email.js";
 
 const blank=(node:HtmlNode)=>node.nodeName==="#text"&&!/[^\t\n\f\r ]/.test(plainText(node));
 /** The single element child of `node` with the given tag, ignoring blank text, or undefined. */
@@ -51,11 +51,17 @@ function strip(node:HtmlElement):void {
     }
   }
 }
+/** Remove the own-start `text-align` the exporter writes right after `direction` on a block without alignment. */
+function ownStart(node:HtmlElement):void {
+  const style=attribute(node,"style"),match=style&&/^(white-space:pre-wrap;direction:(ltr|rtl));text-align:(left|right)(;.*)?$/.exec(style);
+  if(!match||attribute(node,"dir")!==match[2]||(match[2]==="ltr")!==(match[3]==="left"))return;
+  node.attrs=node.attrs.map(attr=>attr.name==="style"&&attr.namespace===undefined?{...attr,value:match[1]+(match[4]??"")}:attr);
+}
 function content(root:HtmlElement):void {
   removeAttributes(root,[emailMarker,"style","dir"]);
   for(const node of elements(root.childNodes)){
     if(attribute(node,emailMarker)!==undefined)continue;
-    strip(node);
+    strip(node);ownStart(node);
     if(node.tagName==="table"&&emailTableAttributes.every(([name,value])=>attribute(node,name)===value))removeAttributes(node,emailTableAttributes.map(([name])=>name));
   }
 }
@@ -75,10 +81,18 @@ function withinWrapper(node:HtmlElement):boolean {
   return false;
 }
 interface Wrapper {readonly preset:ResolvedEmailPreset;readonly cell:HtmlElement;readonly preheader?:HtmlElement}
+/** The content table between the exact MSO ghost-table comments of `width`, or undefined. */
+function ghosted(outer:HtmlElement):{readonly inner:HtmlElement;readonly width:number}|undefined {
+  const children=outer.childNodes.filter(child=>!blank(child)),inner=children[1];
+  if(children.length!==3||!inner||!isElement(inner)||inner.tagName!=="table")return undefined;
+  const raw=/^width:100%;max-width:(\d{3,4})px;/.exec(attribute(inner,"style")??"")?.[1],width=raw===undefined?undefined:emailWidth(Number(raw));
+  if(width===undefined)return undefined;
+  const ghost=emailGhostTable(width),comment=(node:HtmlNode,data:string)=>node.nodeName==="#comment"&&(node as {data?:string}).data===data;
+  return comment(children[0]!,ghost[0])&&comment(children[2]!,ghost[1])?{inner,width}:undefined;
+}
 function wrapper(table:HtmlElement,align:"left"|"right"):Wrapper|undefined {
-  const outer=soleCell(table),inner=outer&&only(outer,"table"),cell=inner&&soleCell(inner);
+  const outer=soleCell(table),found=outer&&ghosted(outer),inner=found?.inner,width=found?.width,cell=inner&&soleCell(inner);
   const background=emailColor(attribute(table,"bgcolor")),contentBackground=inner&&emailColor(attribute(inner,"bgcolor"));
-  const rawWidth=inner&&attribute(inner,"width"),width=rawWidth!==undefined&&/^\d{3,4}$/.test(rawWidth)?emailWidth(Number(rawWidth)):undefined;
   if(!outer||!inner||!cell||background===undefined||contentBackground===undefined||width===undefined)return undefined;
   const root=only(cell,"div");if(!root||!isContentRoot(root))return undefined;
   const layout={width,background,contentBackground},attributes=emailLayoutAttributes(layout,align);

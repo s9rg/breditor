@@ -176,10 +176,9 @@ Preset: 600 px column, preheader. Direction: rtl.
 - [ ] The Arabic paragraph renders joined Arabic letters, right-aligned
 - [ ] Table column order is mirrored (column A on the right)
 
-Known from the Chromium reference: the English paragraph is right-aligned,
-because it inherits the right alignment of the RTL content cell. That is an
-exporter issue for the agent, not a client difference; do not fail a client
-for it, but note it if a client aligns it differently from the reference.
+The English paragraph has its own `dir="ltr"` and no alignment, so the export
+aligns it left (its own start) with an inline `text-align:left`. A client that
+right-aligns it is a `fail` for the first item.
 
 ### `08-layout-preset` Narrow fixed-width layout
 
@@ -191,12 +190,13 @@ Preset: 420 px column, page #1f2937, column #fffbeb, preheader. Direction: ltr.
 - [ ] Inbox preview line reads "Dark page, cream column, 420 px wide"
 - [ ] Dark mode: note how the client inverts colors (record it; inversion alone is not a failure if text stays readable)
 
-Known from the Chromium reference: at 375 CSS pixels the preset column keeps
-its fixed width (420 px here, 600 or 640 px in the other preset messages) and
-the page scrolls sideways, because the column table's `max-width:100%` does not
-constrain a table inside an auto-width cell. Some phone clients scale the
-whole message down instead. Record what each phone client does; a sideways
-scroll is a `fail` for this item, and the agent will change the preset layout.
+The preset column is fluid: `width:100%` up to `max-width:420px` (600 or
+640 px in the other preset messages), so in the Chromium reference at 375 CSS
+pixels it fills the screen less the 12 px page margins, with no sideways
+scrolling. Outlook desktop (Word engine) ignores `max-width` and reads a
+fixed-width table inside `<!--[if mso]>` conditional comments instead, so it
+should show the column at the preset width. A sideways scroll on a phone is a
+`fail` for this item.
 
 ### `09-no-preset` Page without a layout preset
 
