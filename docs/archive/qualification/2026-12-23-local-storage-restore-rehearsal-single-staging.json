@@ -1,0 +1,862 @@
+{
+  "format": "breditor/storage-restore-rehearsal",
+  "formatVersion": 1,
+  "date": "2026-12-23",
+  "mode": "local",
+  "target": "local loopback relay",
+  "passed": true,
+  "source": {
+    "commit": "4f87b8bb3334f3d03e7f6b33c9ee1a9ca69b8337",
+    "dirty": false,
+    "sha256": "780b67ce8ab66bbf1c66b690d9888ea7e80a50e7bddc10590dfa16330ce27818",
+    "files": 11063,
+    "bytes": 105026408
+  },
+  "relay": {
+    "path": "/Users/s/code/breditor/.claude/worktrees/agent-ac0072729cbd880bb/target/storage-restore-rehearsal-native/release/breditor-collab-relay",
+    "sha256": "f00ab4141e9319d8e493f1cab5d1a8e643a93ce75d544bd25851251d81b002e9",
+    "bytes": 37192224
+  },
+  "nativeClient": {
+    "path": "/Users/s/code/breditor/.claude/worktrees/agent-ac0072729cbd880bb/target/storage-restore-rehearsal-native/release/examples/rehearsal_native_client",
+    "sha256": "2731483d1d3a7847de1ea4ef32ff5e35248e8b9ca69cc4a5f24d928b62824595",
+    "bytes": 17665072
+  },
+  "host": {
+    "platform": "darwin",
+    "release": "25.6.0",
+    "arch": "arm64",
+    "node": "v22.14.0",
+    "hostname": "local",
+    "uid": 501,
+    "gid": 20,
+    "rooms": {
+      "path": "/Users/s/code/breditor/.claude/worktrees/agent-ac0072729cbd880bb/target/storage-restore-rehearsal/r20261223e758f6-OX93KA/rooms",
+      "device": 16777231,
+      "type": 26,
+      "blockSize": 4096,
+      "freeBytes": 33344823296,
+      "totalBytes": 494384795648
+    },
+    "backup": {
+      "path": "/Users/s/code/breditor/.claude/worktrees/agent-ac0072729cbd880bb/target/storage-restore-rehearsal/r20261223e758f6-OX93KA/backup",
+      "device": 16777231,
+      "type": 26,
+      "blockSize": 4096,
+      "freeBytes": 33344823296,
+      "totalBytes": 494384795648
+    }
+  },
+  "dataSet": {
+    "rooms": {
+      "handbook": {
+        "room": "r20261223e758f6-acme-handbook",
+        "versions": 2,
+        "snapshotBytes": 2532
+      },
+      "journal": {
+        "room": "r20261223e758f6-acme-journal",
+        "versions": 0,
+        "snapshotBytes": 11289
+      },
+      "review": {
+        "room": "r20261223e758f6-acme-review",
+        "versions": 0,
+        "snapshotBytes": 917
+      },
+      "plan": {
+        "room": "r20261223e758f6-globex-plan",
+        "versions": 1,
+        "snapshotBytes": 1301
+      }
+    },
+    "tenants": {
+      "acme": [
+        "acmeOwner",
+        "acmeEditor"
+      ],
+      "globex": [
+        "globexOwner"
+      ]
+    },
+    "restoredBlockIds": {
+      "body": "restore-bdec66cf92966f9745f52667c9fa4e79:b:2",
+      "intro": "restore-bdec66cf92966f9745f52667c9fa4e79:b:1"
+    },
+    "journal": {
+      "entries": 950,
+      "historyEntryLimit": 1000,
+      "entryHeadroom": 50,
+      "lastSequence": 953,
+      "roomLogRecordCap": 4096,
+      "writerSessions": 2
+    },
+    "proposals": 2,
+    "writers": [
+      {
+        "name": "alice-handbook",
+        "room": "r20261223e758f6-acme-handbook",
+        "role": "acmeOwner",
+        "groups": 5
+      },
+      {
+        "name": "bob-handbook",
+        "room": "r20261223e758f6-acme-handbook",
+        "role": "acmeEditor",
+        "groups": 2
+      },
+      {
+        "name": "alice-journal-1",
+        "room": "r20261223e758f6-acme-journal",
+        "role": "acmeOwner",
+        "groups": 900
+      },
+      {
+        "name": "carol-plan",
+        "room": "r20261223e758f6-globex-plan",
+        "role": "globexOwner",
+        "groups": 2
+      },
+      {
+        "name": "alice-journal-2",
+        "room": "r20261223e758f6-acme-journal",
+        "role": "acmeOwner",
+        "groups": 50
+      }
+    ],
+    "assets": {
+      "r20261223e758f6-acme-handbook": [
+        {
+          "asset": "sha256:67cc697927a4bac097c8d29c3f36bdf074260dd086426b9370372f11d89b9443",
+          "bytes": 745
+        },
+        {
+          "asset": "sha256:0f2bb3b21c9196bbd9cfd81c891545de59e29b53284e96adef5cbc9c410f5192",
+          "bytes": 1628
+        }
+      ],
+      "r20261223e758f6-globex-plan": [
+        {
+          "asset": "sha256:51a21c9f1e65924f5f8d1fcc2fc2a21d157fb3d097fd0b26da120d447f85ee2d",
+          "bytes": 2869
+        }
+      ]
+    }
+  },
+  "checks": {
+    "total": 87,
+    "failed": 0,
+    "rows": [
+      {
+        "name": "relay serves /health before the rehearsal",
+        "passed": true
+      },
+      {
+        "name": "acmeOwner authenticates to the document API",
+        "passed": true,
+        "status": 200
+      },
+      {
+        "name": "acmeEditor authenticates to the document API",
+        "passed": true,
+        "status": 200
+      },
+      {
+        "name": "globexOwner authenticates to the document API",
+        "passed": true,
+        "status": 200
+      },
+      {
+        "name": "administrator authenticates to the document API",
+        "passed": true,
+        "status": 200
+      },
+      {
+        "name": "backup storage has room for a full copy of the rooms directory",
+        "passed": true,
+        "freeBytes": 33344823296
+      },
+      {
+        "name": "owner enables the relay-owned root-set manifest",
+        "passed": true,
+        "reply": {
+          "kind": "rootSetManifest",
+          "state": {
+            "canEdit": true,
+            "manifest": {
+              "descriptor": {
+                "binding": "eb63ef9a8d393110f2976721e2beff15f975e3b68d02a4755b06ba0d0e1e0928",
+                "format": "breditor/relay-root-set-manifest",
+                "formatVersion": 1,
+                "set": "handbook"
+              },
+              "detached": [],
+              "revision": "10",
+              "roots": []
+            }
+          }
+        }
+      },
+      {
+        "name": "root-set manifest applies front",
+        "passed": true,
+        "reply": {
+          "admission": {
+            "applied": true,
+            "manifest": {
+              "descriptor": {
+                "binding": "eb63ef9a8d393110f2976721e2beff15f975e3b68d02a4755b06ba0d0e1e0928",
+                "format": "breditor/relay-root-set-manifest",
+                "formatVersion": 1,
+                "set": "handbook"
+              },
+              "detached": [],
+              "revision": "11",
+              "roots": [
+                {
+                  "added": "11",
+                  "attributes": {
+                    "audience": "all"
+                  },
+                  "label": "Front matter",
+                  "root": "front"
+                }
+              ]
+            }
+          },
+          "kind": "rootSetManifestAdmission"
+        }
+      },
+      {
+        "name": "root-set manifest applies policies",
+        "passed": true,
+        "reply": {
+          "admission": {
+            "applied": true,
+            "manifest": {
+              "descriptor": {
+                "binding": "eb63ef9a8d393110f2976721e2beff15f975e3b68d02a4755b06ba0d0e1e0928",
+                "format": "breditor/relay-root-set-manifest",
+                "formatVersion": 1,
+                "set": "handbook"
+              },
+              "detached": [],
+              "revision": "12",
+              "roots": [
+                {
+                  "added": "11",
+                  "attributes": {
+                    "audience": "all"
+                  },
+                  "label": "Front matter",
+                  "root": "front"
+                },
+                {
+                  "added": "12",
+                  "attributes": {},
+                  "label": "Policies",
+                  "root": "policies"
+                }
+              ]
+            }
+          },
+          "kind": "rootSetManifestAdmission"
+        }
+      },
+      {
+        "name": "version restore is a forward edit before the backup",
+        "passed": true,
+        "reply": {
+          "author": "service:documents",
+          "fromRevision": "{\"1\":\"143\",\"2\":\"97\",\"3\":\"26\"}",
+          "kind": "restored",
+          "receipt": {
+            "duplicate": false,
+            "receipt": {
+              "from": "26",
+              "groupDigest": "sha256:21de38b26f1765be024e4c3b90e8aa83413931779b013d681266e8339c8145ca",
+              "prefixDigest": "sha256:5d4afdcc3c279b438871171b32c5aa07eafe1e795dca42ecd2cc78f84a0b625c",
+              "through": "283",
+              "writer": "3"
+            },
+            "sequence": "16"
+          },
+          "revision": "{\"1\":\"143\",\"2\":\"97\",\"3\":\"283\"}",
+          "room": "r20261223e758f6-acme-handbook",
+          "version": "sha256:f509c08603205d3f7e7d7adc13f93b2fc58cd87ab4dc25b021afea22387dd0b0"
+        }
+      },
+      {
+        "name": "owner enables the suggestion lane",
+        "passed": true,
+        "status": 201,
+        "body": "{\"enabled\":true,\"kind\":\"suggestions\"}"
+      },
+      {
+        "name": "agent proposal \"Add owner\" is published",
+        "passed": true,
+        "status": 201,
+        "body": "{\"duplicate\":false,\"kind\":\"proposed\",\"revision\":\"{\\\"1\\\":\\\"86\\\"}\",\"room\":\"r20261223e758f6-acme-review\",\"suggestion\":{\"sequence\":\"3\",\"suggestion\":{\"author\":\"alice\",\"createdAtMs\":\"1798062427001\",\"id\":\"sha256:57b36841d7dce10cd043707f08228efdf88cc82d579cca8ea42"
+      },
+      {
+        "name": "agent proposal \"Add date\" is published",
+        "passed": true,
+        "status": 201,
+        "body": "{\"duplicate\":false,\"kind\":\"proposed\",\"revision\":\"{\\\"1\\\":\\\"86\\\"}\",\"room\":\"r20261223e758f6-acme-review\",\"suggestion\":{\"sequence\":\"4\",\"suggestion\":{\"author\":\"alice\",\"createdAtMs\":\"1798062427016\",\"id\":\"sha256:8fce3f080be5cf014bd9946caa383c5ec24612ac9d6ef37dcc2"
+      },
+      {
+        "name": "source relay is fenced (stopped, /health refused) before the backup is taken",
+        "passed": true
+      },
+      {
+        "name": "backup copy matches the fenced rooms directory byte for byte, with modes and owners",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "rooms directory did not change while the relay was fenced",
+        "passed": true
+      },
+      {
+        "name": "alice resumes after the backup restart",
+        "passed": true
+      },
+      {
+        "name": "alice's post-backup group is acknowledged durably",
+        "passed": true
+      },
+      {
+        "name": "relay is fenced before the loss",
+        "passed": true
+      },
+      {
+        "name": "rooms directory is empty after the loss",
+        "passed": true
+      },
+      {
+        "name": "restored rooms directory matches the backup manifest byte for byte, with modes and owners, before serving",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "r20261223e758f6-acme-handbook: snapshot is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-handbook: html is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-handbook: markdown is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-handbook: threads is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-handbook: members is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-handbook: versions is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-handbook: versionBodies is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-handbook: catchup replays to the same revision",
+        "passed": true,
+        "before": {
+          "sha256": "ff739157ea7c474de8a2e0ee9c5537923203e48ed84a7dbcf39e43bec553e5d7",
+          "bytes": 80206,
+          "revision": "{\"1\":\"143\",\"2\":\"97\",\"3\":\"299\",\"4\":\"25\"}",
+          "matchesSnapshot": true
+        },
+        "after": {
+          "sha256": "ff739157ea7c474de8a2e0ee9c5537923203e48ed84a7dbcf39e43bec553e5d7",
+          "bytes": 80206,
+          "revision": "{\"1\":\"143\",\"2\":\"97\",\"3\":\"299\",\"4\":\"25\"}",
+          "matchesSnapshot": true
+        }
+      },
+      {
+        "name": "r20261223e758f6-acme-handbook: a replica joined from the restored catchup equals the snapshot",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-journal: snapshot is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-journal: html is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-journal: markdown is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-journal: threads is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-journal: members is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-journal: versions is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-journal: versionBodies is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-journal: catchup replays to the same revision",
+        "passed": true,
+        "before": {
+          "sha256": "d589438b229abb1be2b51e2b399c17cbe4244a7efab06c02b40887ab52620c38",
+          "bytes": 204451,
+          "revision": "{\"1\":\"83\",\"2\":\"11592\",\"3\":\"650\"}",
+          "matchesSnapshot": true
+        },
+        "after": {
+          "sha256": "d589438b229abb1be2b51e2b399c17cbe4244a7efab06c02b40887ab52620c38",
+          "bytes": 204451,
+          "revision": "{\"1\":\"83\",\"2\":\"11592\",\"3\":\"650\"}",
+          "matchesSnapshot": true
+        }
+      },
+      {
+        "name": "r20261223e758f6-acme-journal: a replica joined from the restored catchup equals the snapshot",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-review: snapshot is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-review: html is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-review: markdown is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-review: threads is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-review: members is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-review: versions is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-review: versionBodies is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-review: reviewExport is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-acme-review: catchup replays to the same revision",
+        "passed": true,
+        "before": {
+          "sha256": "bda361220ef078dd84cdf1d7c8686a4fa792d1e9a8f9999e7387be765e79f76a",
+          "bytes": 16712
+        },
+        "after": {
+          "sha256": "bda361220ef078dd84cdf1d7c8686a4fa792d1e9a8f9999e7387be765e79f76a",
+          "bytes": 16712
+        }
+      },
+      {
+        "name": "r20261223e758f6-globex-plan: snapshot is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-globex-plan: html is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-globex-plan: markdown is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-globex-plan: threads is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-globex-plan: members is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-globex-plan: versions is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-globex-plan: versionBodies is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r20261223e758f6-globex-plan: catchup replays to the same revision",
+        "passed": true,
+        "before": {
+          "sha256": "6453ab601fd5a27728a8b33a4c59b4fbd07182ab54da47f8bdfb1da05cfc93b8",
+          "bytes": 19902,
+          "revision": "{\"1\":\"83\",\"2\":\"27\",\"3\":\"9\"}",
+          "matchesSnapshot": true
+        },
+        "after": {
+          "sha256": "6453ab601fd5a27728a8b33a4c59b4fbd07182ab54da47f8bdfb1da05cfc93b8",
+          "bytes": 19902,
+          "revision": "{\"1\":\"83\",\"2\":\"27\",\"3\":\"9\"}",
+          "matchesSnapshot": true
+        }
+      },
+      {
+        "name": "r20261223e758f6-globex-plan: a replica joined from the restored catchup equals the snapshot",
+        "passed": true
+      },
+      {
+        "name": "asset r20261223e758f6-acme-handbook/sha256:67cc697927a4bac097c8d29c3f36bdf074260dd086426b9370372f11d89b9443 has its original bytes after restore",
+        "passed": true
+      },
+      {
+        "name": "asset r20261223e758f6-acme-handbook/sha256:0f2bb3b21c9196bbd9cfd81c891545de59e29b53284e96adef5cbc9c410f5192 has its original bytes after restore",
+        "passed": true
+      },
+      {
+        "name": "asset r20261223e758f6-globex-plan/sha256:51a21c9f1e65924f5f8d1fcc2fc2a21d157fb3d097fd0b26da120d447f85ee2d has its original bytes after restore",
+        "passed": true
+      },
+      {
+        "name": "writer clocks are the pre-backup clocks",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "root-set manifest is identical after restore",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "room listings are identical after restore",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "tenant room counts and stored bytes after restore equal a cold start on the backed-up files",
+        "passed": true,
+        "cold": {
+          "acme": {
+            "rooms": 3,
+            "storedBytes": 1919154
+          },
+          "globex": {
+            "rooms": 1,
+            "storedBytes": 16947
+          },
+          "principal:ops": {
+            "rooms": 0,
+            "storedBytes": 0
+          }
+        },
+        "after": {
+          "acme": {
+            "rooms": 3,
+            "storedBytes": 1919154
+          },
+          "globex": {
+            "rooms": 1,
+            "storedBytes": 16947
+          },
+          "principal:ops": {
+            "rooms": 0,
+            "storedBytes": 0
+          }
+        }
+      },
+      {
+        "name": "tenant room counts are unchanged by restore",
+        "passed": true,
+        "before": {
+          "acme": {
+            "rooms": 3,
+            "storedBytes": 1919154
+          },
+          "globex": {
+            "rooms": 1,
+            "storedBytes": 16947
+          },
+          "principal:ops": {
+            "rooms": 0,
+            "storedBytes": 0
+          }
+        },
+        "after": {
+          "acme": {
+            "rooms": 3,
+            "storedBytes": 1919154
+          },
+          "globex": {
+            "rooms": 1,
+            "storedBytes": 16947
+          },
+          "principal:ops": {
+            "rooms": 0,
+            "storedBytes": 0
+          }
+        }
+      },
+      {
+        "name": "the live relay's tenant stored bytes before the backup equal a cold start on the same files",
+        "passed": true,
+        "live": {
+          "acme": {
+            "rooms": 3,
+            "storedBytes": 1919154
+          },
+          "globex": {
+            "rooms": 1,
+            "storedBytes": 16947
+          },
+          "principal:ops": {
+            "rooms": 0,
+            "storedBytes": 0
+          }
+        },
+        "cold": {
+          "acme": {
+            "rooms": 3,
+            "storedBytes": 1919154
+          },
+          "globex": {
+            "rooms": 1,
+            "storedBytes": 16947
+          },
+          "principal:ops": {
+            "rooms": 0,
+            "storedBytes": 0
+          }
+        }
+      },
+      {
+        "name": "tenant isolation is unchanged after restore",
+        "passed": true,
+        "before": {
+          "globexReadsAcme": 403,
+          "acmeEditorReadsGlobex": 403
+        },
+        "after": {
+          "globexReadsAcme": 403,
+          "acmeEditorReadsGlobex": 403
+        }
+      },
+      {
+        "name": "the post-backup service injection is absent (inside the RPO window)",
+        "passed": true
+      },
+      {
+        "name": "the post-backup version is absent (inside the RPO window)",
+        "passed": true
+      },
+      {
+        "name": "alice resumes with her pre-backup credential",
+        "passed": true
+      },
+      {
+        "name": "alice's restored clock is her pre-backup clock",
+        "passed": true,
+        "clock": {
+          "prefixDigest": "sha256:bf99eb196cf557496a2177b397b45c86b41942a9d7369cdbf5ef06e267bf7910",
+          "through": "97",
+          "writer": "2"
+        }
+      },
+      {
+        "name": "alice's last pre-backup group is answered as a duplicate with its original sequence",
+        "passed": true,
+        "retry": {
+          "duplicate": true,
+          "kind": "durable",
+          "receipt": {
+            "from": "82",
+            "groupDigest": "sha256:08145a9fde8b4b12e24ddabb68435c333ab4d6f9c15f6f48a88860941fad0e0b",
+            "prefixDigest": "sha256:bf99eb196cf557496a2177b397b45c86b41942a9d7369cdbf5ef06e267bf7910",
+            "through": "97",
+            "writer": "2"
+          },
+          "sequence": "9"
+        },
+        "original": "9"
+      },
+      {
+        "name": "alice redelivers her acknowledged post-backup group from client state",
+        "passed": true,
+        "delivered": 1
+      },
+      {
+        "name": "bob resumes with his pre-backup credential",
+        "passed": true
+      },
+      {
+        "name": "bob's restored clock is his pre-backup clock",
+        "passed": true
+      },
+      {
+        "name": "bob's offline edit from before the backup is delivered after restore",
+        "passed": true
+      },
+      {
+        "name": "bob's Undo after restore is admitted",
+        "passed": true
+      },
+      {
+        "name": "Undo removed bob's offline edit",
+        "passed": true
+      },
+      {
+        "name": "bob's Redo after restore is admitted",
+        "passed": true
+      },
+      {
+        "name": "alice, bob and the restored relay converge on one document",
+        "passed": true
+      },
+      {
+        "name": "the converged document holds the redelivered and offline edits",
+        "passed": true
+      },
+      {
+        "name": "a new writer registers and edits in the restored room",
+        "passed": true
+      },
+      {
+        "name": "the last journal writer session resumes",
+        "passed": true
+      },
+      {
+        "name": "the near-limit journal accepts its next record after restore",
+        "passed": true,
+        "sequence": "954"
+      },
+      {
+        "name": "the restored journal reaches exactly 1000 history entries and refuses the next",
+        "passed": true,
+        "filled": 49,
+        "beyond": "alice-journal-2 submit 101 was not durable: {\"code\":\"group_rejected\",\"kind\":\"error\"}"
+      },
+      {
+        "name": "carol resumes in the other tenant",
+        "passed": true
+      },
+      {
+        "name": "carol's replica matches the restored plan room",
+        "passed": true
+      }
+    ]
+  },
+  "timings": {
+    "phases": [
+      {
+        "name": "preflight",
+        "startedAt": "2026-12-23T21:46:43.058Z",
+        "milliseconds": 36
+      },
+      {
+        "name": "seed",
+        "startedAt": "2026-12-23T21:46:43.094Z",
+        "milliseconds": 24045
+      },
+      {
+        "name": "capture-before-backup",
+        "startedAt": "2026-12-23T21:47:07.139Z",
+        "milliseconds": 73
+      },
+      {
+        "name": "backup-stop-and-fence",
+        "startedAt": "2026-12-23T21:47:07.212Z",
+        "milliseconds": 7
+      },
+      {
+        "name": "backup-copy",
+        "startedAt": "2026-12-23T21:47:07.219Z",
+        "milliseconds": 98
+      },
+      {
+        "name": "backup-restart",
+        "startedAt": "2026-12-23T21:47:07.317Z",
+        "milliseconds": 8213
+      },
+      {
+        "name": "writes-after-backup",
+        "startedAt": "2026-12-23T21:47:15.530Z",
+        "milliseconds": 61
+      },
+      {
+        "name": "loss",
+        "startedAt": "2026-12-23T21:47:15.591Z",
+        "milliseconds": 11
+      },
+      {
+        "name": "restore",
+        "startedAt": "2026-12-23T21:47:15.602Z",
+        "milliseconds": 97
+      },
+      {
+        "name": "restart",
+        "startedAt": "2026-12-23T21:47:15.699Z",
+        "milliseconds": 8170
+      },
+      {
+        "name": "verify-server-state",
+        "startedAt": "2026-12-23T21:47:23.869Z",
+        "milliseconds": 52
+      },
+      {
+        "name": "client-resume",
+        "startedAt": "2026-12-23T21:47:23.922Z",
+        "milliseconds": 2088
+      }
+    ]
+  },
+  "objectives": {
+    "rpo": {
+      "windowMilliseconds": 8375,
+      "lostServerWrites": 2,
+      "recoveredClientGroups": 1,
+      "unrecoveredClientGroups": 0,
+      "statement": "Every acknowledged client group after the backup cut was redelivered by its client; only server-side writes in the window were lost."
+    },
+    "rto": {
+      "restoreToServingMilliseconds": 8276,
+      "lossToVerifiedMilliseconds": 8329
+    }
+  },
+  "manifests": {
+    "backupMechanism": "cold-copy",
+    "source": {
+      "files": 18,
+      "bytes": 2216265,
+      "sha256": "1eec2e86f85bfc599416d6371dcea76318707cbd0e02efa669a865b102926c9f"
+    },
+    "restored": {
+      "files": 18,
+      "bytes": 2216265,
+      "sha256": "1eec2e86f85bfc599416d6371dcea76318707cbd0e02efa669a865b102926c9f"
+    }
+  },
+  "notes": [
+    "The rooms and backup directories share one device; the target layout should separate them.",
+    "Comment threads are not seeded: the document server exposes no network route that enables a room's review lane, so `threads` is compared in its disabled state. Review proposals in the suggestion lane are seeded and compared through review-export."
+  ]
+}

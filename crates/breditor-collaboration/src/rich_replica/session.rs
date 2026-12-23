@@ -252,6 +252,9 @@ pub struct RichReplica {
     pub(super) reviewed_contract: bool,
     pub(super) reviewed_history: Option<super::reviewed_history::ReviewedHistory>,
     pub(super) writer_windows: Vec<super::writer_transport::Window>,
+    /// The last admitted writer group's freshly computed author-prefix digest (derived, never
+    /// journaled): the next group by that author checks its claimed previous digest against it.
+    pub(super) writer_prefix: Option<super::writer_transport::WriterPrefix>,
     pub(super) read_only: bool,
     pub(super) read_only_revision: Option<String>,
     // Host restricted-editing policy; never replicated, journaled or checkpointed.
@@ -440,6 +443,7 @@ impl RichReplica {
             reviewed_contract: false,
             reviewed_history: None,
             writer_windows: Vec::new(),
+            writer_prefix: None,
             read_only: false,
             read_only_revision: None,
             restricted: None,
@@ -1144,14 +1148,25 @@ impl RichReplica {
     /// Adopt incoming peer or retained-branch state, which local host policy never filters.
     pub(super) fn adopt_incoming(&mut self, mut candidate: Self) -> Result<(), Error> {
         candidate.search_owner = Arc::clone(&self.search_owner);
-        candidate.note_writer_window(&self.doc.state_vv(), false)?;
-        candidate.journal.publication = publication(&self.journal.publication)?
+        candidate.finish_incoming(&self.doc.state_vv(), &self.journal.publication)?;
+        *self = candidate;
+        Ok(())
+    }
+
+    /// The adoption half of [`Self::adopt_incoming`], run on the candidate itself against the
+    /// owner's applied version and publication revision: writer window, next publication and
+    /// the complete fresh adoption validation.
+    fn finish_incoming(
+        &mut self,
+        owner_applied: &VersionVector,
+        owner_publication: &str,
+    ) -> Result<(), Error> {
+        self.note_writer_window(owner_applied, false)?;
+        self.journal.publication = publication(owner_publication)?
             .checked_add(1)
             .ok_or(Error::Limit("shared publication revision"))?
             .to_string();
-        candidate.validate_adoption()?;
-        *self = candidate;
-        Ok(())
+        self.validate_adoption()
     }
 
     /// Capture an independently disposable exact live publication, including local UI/history.
@@ -1415,30 +1430,58 @@ impl RichReplica {
     /// # Errors
     /// Rejects malformed, foreign-binding or over-budget state without partial adoption.
     pub fn receive(&mut self, bytes: Vec<u8>) -> Result<(), Error> {
-        if self.journal.entries.iter().any(
-            |entry| matches!(entry.as_ref(), Entry::Remote { bytes: prior } if *prior == bytes),
-        ) {
+        if self.retains_remote(&bytes) {
             return Ok(());
         }
         let mut candidate = self.staged()?;
-        let previous = candidate.selection_for_mapping()?;
-        let before = candidate.doc.oplog_vv();
-        let applied_before = candidate.doc.state_vv();
-        let status = candidate.import(&bytes)?;
-        let Some(bytes) = candidate.semantic_remote_record_v1(
+        if candidate.integrate_remote(bytes)? {
+            self.adopt_incoming(candidate)?;
+        }
+        Ok(())
+    }
+
+    /// [`Self::receive`] on a replica that is itself an exclusive, unpublished [`Self::staged`]
+    /// candidate. The import, semantic record, UI normalization and complete adoption validation
+    /// are the same; only the second live fork (an exact copy of this disposable candidate) is
+    /// not made. On error the caller must discard `self`, which may be partially changed.
+    pub(super) fn receive_staged(&mut self, bytes: Vec<u8>) -> Result<(), Error> {
+        if self.retains_remote(&bytes) {
+            return Ok(());
+        }
+        let applied = self.doc.state_vv();
+        let publication = self.journal.publication.clone();
+        if self.integrate_remote(bytes)? {
+            self.finish_incoming(&applied, &publication)?;
+        }
+        Ok(())
+    }
+
+    fn retains_remote(&self, bytes: &[u8]) -> bool {
+        self.journal
+            .entries
+            .iter()
+            .any(|entry| matches!(entry.as_ref(), Entry::Remote { bytes: prior } if prior == bytes))
+    }
+
+    /// Import and record one remote input on a staged candidate. `false`: nothing changed.
+    fn integrate_remote(&mut self, bytes: Vec<u8>) -> Result<bool, Error> {
+        let previous = self.selection_for_mapping()?;
+        let before = self.doc.oplog_vv();
+        let applied_before = self.doc.state_vv();
+        let status = self.import(&bytes)?;
+        let Some(bytes) = self.semantic_remote_record_v1(
             &before,
             &applied_before,
             status.pending.is_some(),
             bytes,
         )?
         else {
-            return Ok(());
+            return Ok(false);
         };
-        candidate.refresh_document()?;
-        candidate.journal.ui.normalize(&candidate.doc, &candidate.document, previous.as_ref())?;
-        candidate.journal.record(Entry::Remote { bytes });
-        self.adopt_incoming(candidate)?;
-        Ok(())
+        self.refresh_document()?;
+        self.journal.ui.normalize(&self.doc, &self.document, previous.as_ref())?;
+        self.journal.record(Entry::Remote { bytes });
+        Ok(true)
     }
     fn history(&mut self, redo: bool) -> Result<bool, Error> {
         self.require_writable()?;

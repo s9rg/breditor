@@ -99,6 +99,29 @@ its durable formats and Wasm transport.
   - Unique-local, loopback, 6to4 and Teredo peers keep grouping by prefix.
     Forwarded-address headers are still not read. See
     [DOCUMENT_SERVER_API.md](docs/DOCUMENT_SERVER_API.md#connection-and-address-limits).
+- **Faster relay writer-group admission and cold room replay.** The relay
+  admits every writer group through full native admission, both live and
+  again when it replays a room at start-up. Each group used to fork the
+  room's whole replica twice: once for the staged candidate, and once more
+  inside that candidate to receive the group. It also hashed the author's
+  whole history twice. Now the staged candidate receives the group directly.
+  The next group's claimed previous digest is compared with the prefix
+  digest that the last receipt computed fresh for the same boundary.
+  - **Unchanged checks.** Every group still runs the full semantic
+    admission and adoption validation. Its receipt is still compared with
+    the durable log record, and one prefix digest is still computed fresh
+    per group. Log, receipt and digest formats are unchanged.
+  - **Measured.** On the restore-rehearsal rooms (a journal room with 950
+    entries), relay start-up to `/health` fell from 14.1 s to 8.2 s in
+    three interleaved runs each on a quiet host. On a loaded host it fell
+    from 20.5–29.2 s to 11.0–16.5 s. All of that time was room replay
+    before `listening`; the rehearsal's `/health` wait added 20–60 ms.
+    The full local rehearsal now passes 87 of 87 checks with an 8.3 s
+    loss-to-verified RTO, and its seed phase is faster too (24 s), because
+    live admission uses the same path.
+  - **Still open.** Replay still forks and re-materializes the document
+    once per group, so start-up time still grows with the square of a
+    room's history.
 - `exportEmailHtml` fixes two layout bugs found while building the email
   client corpus:
   - **Phone width.** The preset content column is now fluid
