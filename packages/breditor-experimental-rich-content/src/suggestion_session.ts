@@ -1,3 +1,4 @@
+import {randomUuid} from "./random_uuid.js";
 /**
  * Shared opt-in typed-trigger suggestion session (slash commands, V4 mentions).
  * Browser routing and presentation only: the trigger is read from admitted Rust views, the menu
@@ -132,7 +133,7 @@ export class RichSuggestionSession<I extends {readonly id:string;readonly label:
   const state=host.searchState();if(state.closed)throw Error(messages.closed);
   this.#host=host;this.#options={...options};this.#spec=spec;this.#maxQuery=maxQuery;this.#maxItems=maxItems;
   const realm=window as unknown as {AbortController:typeof AbortController};this.#abort=new realm.AbortController();
-  const unique=globalThis.crypto.randomUUID();this.#prefix=`${spec.idPrefix}-${unique.slice(0,8)}`;this.#namespace=`br:${unique}`;
+  const unique=randomUuid();this.#prefix=`${spec.idPrefix}-${unique.slice(0,8)}`;this.#namespace=`br:${unique}`;
   this.#root=document.createElement("div");this.#root.dataset[attributes.root]="";for(const [key,value] of Object.entries(spec.rootData??{}))this.#root.dataset[key]=value;this.#ui.applyChrome(this.#root);this.#root.hidden=true;
   this.#root.style.cssText="position:fixed;z-index:20;min-width:200px;max-width:320px;max-height:280px;overflow:auto;border:1px solid #aabbb3;border-radius:6px;background:#fff;color:#173d37;box-shadow:0 4px 16px #0002;font:14px system-ui,sans-serif;padding:4px";
   this.#list=document.createElement("div");this.#list.id=`${this.#prefix}-list`;this.#list.setAttribute("role","listbox");this.#list.setAttribute("aria-label",options.label??this.#ui.text(spec.strings.label));

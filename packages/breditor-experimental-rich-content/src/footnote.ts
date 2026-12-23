@@ -1,3 +1,4 @@
+import {randomUuid} from "./random_uuid.js";
 /**
  * Footnotes: an opt-in, first-party **typed inline extension**, not a grammar change (Rust
  * `rich_content/footnote_v1.rs`, docs/FOOTNOTES.md).
@@ -255,7 +256,7 @@ function editedReference(model:RichPresentationModel):RichFootnoteReference|unde
  const target=anchorTarget(model),node=target&&model.nodes.get(target.block);
  return node?footnoteReferences(node).find(r=>r.start<target!.end&&r.end>target!.start):undefined;
 }
-const randomId=()=>`fn-${crypto.randomUUID()}`;
+const randomId=()=>`fn-${randomUuid()}`;
 /**
  * Owner-bound DOM-free controls: **Footnote** (a note field; applying edits the reference at the
  * caret, or inserts a new footnote on the grapheme before the caret) and **Remove footnote**.

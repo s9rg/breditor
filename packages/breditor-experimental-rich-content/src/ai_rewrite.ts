@@ -1,3 +1,4 @@
+import {randomUuid} from "./random_uuid.js";
 /**
  * Opt-in rewrite/generate review panel (docs/AI_AND_LANGUAGE_TOOLS.md). A host provider receives only the explicitly
  * scoped plain text; its untrusted answer is shown as text for review and applied on Accept as one ordinary guarded
@@ -164,7 +165,7 @@ class AiTools implements RichAiTools {
   }
   this.#stop=button("stop","aiStop",()=>this.cancel(),form);
   this.#review=d.createElement("div");this.#review.dataset["aiReview"]="";this.#review.setAttribute("role","region");this.#review.tabIndex=-1;
-  const reviewTitle=d.createElement("h3"),headingId=`breditor-ai-${globalThis.crypto.randomUUID().slice(0,8)}`;reviewTitle.id=headingId;reviewTitle.textContent=ui.text("aiReviewLabel");this.#review.setAttribute("aria-labelledby",headingId);
+  const reviewTitle=d.createElement("h3"),headingId=`breditor-ai-${randomUuid().slice(0,8)}`;reviewTitle.id=headingId;reviewTitle.textContent=ui.text("aiReviewLabel");this.#review.setAttribute("aria-labelledby",headingId);
   const pane=(name:string,key:RichUiStringKey)=>{const figure=d.createElement("div"),caption=d.createElement("h4"),body=d.createElement("div");figure.dataset["aiPane"]=name;caption.textContent=ui.text(key);body.dataset[name==="before"?"aiBefore":"aiAfter"]="";figure.append(caption,body);this.#review.append(figure);return body;};
   this.#review.append(reviewTitle);this.#before=pane("before","aiBefore");this.#after=pane("after","aiAfter");
   this.#losses=d.createElement("ul");this.#losses.dataset["aiLosses"]="";

@@ -1,3 +1,4 @@
+import {randomUuid} from "@breditor/experimental-rich-content/rendering";
 import {registerSessionDeliveryIO} from '../delivery_source/io.js';
 import {requireLiveActorCore}from'./stopped_actor_source.js';
 import {registerNativeActorSource}from'./native_actor_source.js';
@@ -392,7 +393,7 @@ export class SharedSegmentedPersistentSession<P extends SharedSelectionPolicy=Sh
   request.attempted=true;
   // The native seal publishes a fresh capture to the existing save queue. If
   // it refuses the seal, the already-admitted unsealed capture still saves.
-  try{core.sealHistoryGeneration(`rollover:${crypto.randomUUID()}`,view.revision);}catch(error){this.#report(error);}
+  try{core.sealHistoryGeneration(`rollover:${randomUuid()}`,view.revision);}catch(error){this.#report(error);}
  }
  #scheduleRolloverDuringWrite():void{
   const request=this.#rolloverRequest;

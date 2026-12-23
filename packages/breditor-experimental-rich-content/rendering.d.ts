@@ -92,3 +92,4 @@ export {richPageHeaderProperty,richPageFooterProperty,richPageFirstDifferentProp
 export {richImageSrcProperty,isRichImageReferenceUrl,canonicalRichImageReferenceUrl,richImageReferenceOrigin,resolveRichImageReferencePolicy,imageReferenceOf,richImageReferenceAdmitted,applyImageReference,richImageReferenceStyles,insertImageReference,type RichImageReferencePolicy,type RichCheckedImageReferencePolicy,type RichImageReferenceRequest} from "./dist/browser/image_reference.js";
 export {WhiteboardEditors,inWhiteboardEditor,whiteboardEditorStyles,type WhiteboardUiCommand} from "./dist/browser/whiteboard_editors.js";
 export {canInsertStarterTemplate,prepareRichStarterTemplates,type RichStarterTemplate} from "./dist/browser/starter_templates.js";
+export {randomUuid} from "./dist/browser/random_uuid.js";

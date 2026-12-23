@@ -1,3 +1,4 @@
+import {randomUuid} from "@breditor/experimental-rich-content/rendering";
 /** Explicit top-level document session; ordinary/general startup and durable discriminators remain closed. */
 import {validatePlaceholderOption,resolveRichUi,checkRichToolbarContainer} from "@breditor/experimental-rich-content/rendering";
 import {compileStandardSharedProfileV1,compileStandardStructuralSharedProfileV2,compileStandardLayoutSharedProfileV3,compileStandardRichSharedProfileV4,compileStandardRichSharedProfileV5,compileStandardRichSharedProfileV6,supportsSharedDocumentSelection,restoreSharedDocumentEditor,restoreSharedGeneralEditor,restoreSharedTypingEditor,SharedPersistentSession,SharedEditorError,mountSharedDocumentEditor,createStandardSharedToolbarV1,createStructuralSharedToolbarV2,createLayoutSharedToolbarV3,createRichSharedToolbarV4,createRichSharedToolbarV5,createRichSharedToolbarV6,type SharedRustProfile,type SharedProfileConfiguration,type SharedProfileConfigurationV2,type SharedProfileConfigurationV3,type SharedProfileConfigurationV4,type SharedProfileConfigurationV5,type SharedProfileConfigurationV6,type SharedProfileDescriptor,type SharedRustOwner,type SharedRichEditor,type SharedDomEditor,type SharedDocumentDomOptions,type SharedToolbarControl,type SharedEditorOptions,type SharedSaveState,type SharedDocumentView,type SharedDispatch} from "@breditor/collaboration";
@@ -213,7 +214,7 @@ async function openDocumentEditorFamily(options:SharedDocumentEditorSessionOptio
     if(initial.kind==="frame")return factory.join_frame(options.room,options.writer,initial.frame);
     if(initial.kind==="searchCheckpoint")return restoreSharedSearchEditor(factory,options.room,initial.checkpointJson);
     if(initial.kind==="documentCheckpoint"||initial.kind==="documentTypingCheckpoint")return restoreSharedDocumentEditor(factory,options.room,initial.checkpointJson,initial.kind==="documentTypingCheckpoint"?"typing-v1":"explicit");
-    const block=initial.kind==="empty"?initial.blockId??crypto.randomUUID():undefined,raw=factory.create(initial.kind==="document"?initial.documentJson:emptyDocumentJson(binding,options.room,block!),options.writer);
+    const block=initial.kind==="empty"?initial.blockId??randomUuid():undefined,raw=factory.create(initial.kind==="document"?initial.documentJson:emptyDocumentJson(binding,options.room,block!),options.writer);
     if(block)selectInitialCaret(raw,block);return raw;
    };
   const persistence={database:options.database,room:options.room,writer:options.writer,richLanguage:language,history,create,

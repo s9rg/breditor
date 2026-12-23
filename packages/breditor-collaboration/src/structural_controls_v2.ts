@@ -1,3 +1,4 @@
+import {randomUuid} from "@breditor/experimental-rich-content/rendering";
 /** Explicit shared V2 controls; prepare original native commands, never a JS document transaction. */
 import {id,isProse,property,selectedText,nearestStructuralV2 as nearest,replaceableFlowV2,structuralIntervalV2,taskContext,type ElementNode,type RichInlinePresentation} from "@breditor/experimental-rich-content/rendering";
 import {publish,positionAfter,type ActionContext,type SharedIntentContext,type SharedToolbarControl} from "./actions.js";
@@ -57,7 +58,7 @@ function noteControls<P extends SharedSelectionPolicy>():SharedToolbarControl<P>
  const field={id:"text",label:"Note text",type:"text" as const,maxLength:4096};
  const insert=(kind:1|2)=>(c:ActionContext<P>,_value?:string,fields:Readonly<Record<string,string>>={}):void=>{
   const target=noteAnchorTarget(c.model as never);if(!target)throw new TypeError("Place the caret after the text the note refers to");
-  const note=`n-${crypto.randomUUID().slice(0,8)}`;if(!isRichNoteId(note))throw new TypeError("Invalid note id");
+  const note=`n-${randomUuid().slice(0,8)}`;if(!isRichNoteId(note))throw new TypeError("Invalid note id");
   publish(c,[{kind:"insert_note",data:{block:target.block,offset:target.start,length:target.end-target.start,kind,id:note,note:c.allocate("note"),body:[paragraph(c.allocate("p"),(fields["text"]??"").trim())]}}]);
  };
  return [

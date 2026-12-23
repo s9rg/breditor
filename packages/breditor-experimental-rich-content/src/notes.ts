@@ -1,3 +1,4 @@
+import {randomUuid} from "./random_uuid.js";
 // Rich V6 footnotes and endnotes (docs/RICH_LANGUAGE_V6.md slice 18): numbering, live presentation, the
 // guarded-deletion key, the unreferenced-note announcement and owner-bound controls. Rust owns the grammar
 // (`rich_content/notes.rs`), identities, the commands and history; this module only renders and forms intents.
@@ -209,7 +210,7 @@ export function selectedNote(model:RichPresentationModel):{id:string;kind:RichNo
  for(let node=start===undefined?undefined:model.nodes.get(start);node;node=model.parents.get(id(node))){const note=noteOf(node);if(note)return note;}
  return undefined;
 }
-const randomId=()=>`n-${crypto.randomUUID().slice(0,8)}`;
+const randomId=()=>`n-${randomUuid().slice(0,8)}`;
 export interface RichNoteControlOptions {
  /** Identity of a new note. Default `n-` plus 8 random hex digits. Must satisfy `isRichNoteId`. */
  readonly newId?:()=>string;

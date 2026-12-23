@@ -1,3 +1,4 @@
+import {randomUuid} from "./random_uuid.js";
 /** Rich V6 reference ("hotlinked") images (`docs/RICH_LANGUAGE_V6.md` slice 6, Rust `image_reference.rs`). */
 import {canonicalImageLinkHrefV1,isImageLinkHrefV1} from "@breditor/browser/presentation";
 import {property,type ElementNode} from "./model.js";
@@ -98,7 +99,7 @@ export function insertImageReference(editor:ReferenceEditor,request:RichImageRef
  const {url:input,alt,size}={...request},url=canonicalRichImageReferenceUrl(input);
  if(url===null)throw new TypeError("A reference image needs a public https URL");
  if(alt?.kind!=="decorative"&&!(alt?.kind==="description"&&typeof alt.text==="string"&&alt.text.trim()&&new TextEncoder().encode(alt.text).length<=4096))throw new TypeError("Expected a nonblank image description within 4096 UTF-8 bytes, or a decorative image");
- const prefix=`ref:${crypto.randomUUID()}`;
+ const prefix=`ref:${randomUuid()}`;
  const block:FlowDraft={kind:"image",block:`${prefix}:block`,image:`${prefix}:image`,src:url,
   alt:alt.kind==="decorative"?{kind:"decorative"}:{kind:"description",text:alt.text},size:size?{width:size.width,height:size.height}:null,caption:null};
  return editor.execute({kind:"insertBlocks",data:{position:structuredClone(position),blocks:[block]}},false,editor.view().revision);

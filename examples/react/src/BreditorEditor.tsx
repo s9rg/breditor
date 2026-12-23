@@ -383,11 +383,15 @@ export const BreditorEditor = forwardRef<
                   documentJson: profile.documentJson,
                   historyCapacity: 100,
                 },
-                persistence: {
-                  indexedDB: window.indexedDB,
-                  crypto: window.crypto.subtle,
-                  scope: { kind: "slot" as const, name: profile.persistenceSlot },
-                },
+                // Plain-HTTP LAN pages have no SubtleCrypto: open with
+                // autosave off instead of failing startup.
+                ...(window.crypto.subtle && {
+                  persistence: {
+                    indexedDB: window.indexedDB,
+                    crypto: window.crypto.subtle,
+                    scope: { kind: "slot" as const, name: profile.persistenceSlot },
+                  },
+                }),
               }
             : { initialSessionCheckpointJson }),
           rendering: profile.rendering,

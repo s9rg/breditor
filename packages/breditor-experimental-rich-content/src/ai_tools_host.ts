@@ -1,3 +1,4 @@
+import {randomUuid} from "./random_uuid.js";
 /**
  * Opt-in AI rewrite and language-check contract (docs/AI_AND_LANGUAGE_TOOLS.md).
  * Provider-agnostic: the host supplies a provider function. Nothing here performs network I/O, logs, stores or
@@ -63,7 +64,7 @@ export interface RichAiEditorPort {
 }
 /** Adapt a local DOM editor (or the SDK local editor's borrowed host) to the AI port. */
 export function richAiToolsHost(editor:RichAiEditorPort):RichAiToolsHost {
- const namespace=`br:ai:${globalThis.crypto.randomUUID()}`;let counter=0n;
+ const namespace=`br:ai:${randomUuid()}`;let counter=0n;
  const allocate=(kind:string):string=>`${namespace}:${kind}:${counter++}`;
  const general=():boolean=>editor.view().rangeEditing==="general-v1";
  return Object.freeze({

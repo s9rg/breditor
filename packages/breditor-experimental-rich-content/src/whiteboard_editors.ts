@@ -1,3 +1,4 @@
+import {randomUuid} from "./random_uuid.js";
 import type {RichCommand} from "./commands.js";
 import {id,type ElementNode} from "./model.js";
 import {objectName,readWhiteboard,readingOrder} from "./whiteboard.js";
@@ -80,7 +81,7 @@ export class WhiteboardEditors{
     this.execute({kind:"setWhiteboardObjectText",data:{block,object,text}});
    },
   },{labels:{...labels,changedRemotely:"Updated: {name}"},onError:this.report,
-   createObjectId:()=>crypto.randomUUID().replaceAll("-",""),
+   createObjectId:()=>randomUuid().replaceAll("-",""),
    ...(this.select?{onSelectionChange:(ids:readonly string[])=>this.select!(block,ids)}:{})});
   const figure=view.element,frame=figure.querySelector<HTMLElement>(".breditor-whiteboard-frame")!;
   figure.setAttribute("contenteditable","false");

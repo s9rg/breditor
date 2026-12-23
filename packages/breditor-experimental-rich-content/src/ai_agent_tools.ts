@@ -1,3 +1,4 @@
+import {randomUuid} from "./random_uuid.js";
 /**
  * Provider-agnostic agent tool contract (docs/AI_AGENT_TOOLS.md). Typed tools with JSON Schemas that a host's
  * LLM agent calls to read and edit the document. Breditor bundles no model and performs no I/O: the host runs the
@@ -440,7 +441,7 @@ export function richAgentCommands(plan:RichAgentPlan,general:boolean,prefix:()=>
 /** Adapt a local DOM editor (or the SDK local editor's borrowed host) to the agent port. */
 export function richAgentToolsHost(editor:RichAgentEditorPort):RichAgentToolsHost{
  for(const name of ["searchState","subscribeSearch","view","execute"] as const)if(typeof editor?.[name]!=="function")throw new TypeError("Expected a rich DOM editor");
- const namespace=`br:agent:${globalThis.crypto.randomUUID()}`;let counter=0n;
+ const namespace=`br:agent:${randomUuid()}`;let counter=0n;
  const allocate=(kind:string):string=>`${namespace}:${kind}:${counter++}`;
  return Object.freeze({
   agentKind:"local" as const,

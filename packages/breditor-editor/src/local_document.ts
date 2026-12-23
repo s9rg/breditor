@@ -1,3 +1,4 @@
+import {randomUuid} from "@breditor/experimental-rich-content/rendering";
 /** Explicit document-family SDK owner. Original local startup and checkpoint discriminators stay closed. */
 import {validatePlaceholderOption,resolveRichUi,checkRichToolbarContainer} from "@breditor/experimental-rich-content/rendering";
 import {createStartupPresentation,checkStartupRecoveryListener} from "./startup_presentation.js";
@@ -88,13 +89,13 @@ export async function openLocalDocumentEditor(options:LocalDocumentEditorOptions
   profile=compileLocalLanguageProfile(runtime,language,options.profileBootstrapJson);
   if(options.placeholder!==undefined&&profile.supportsPlaceholder?.()!==true)throw Error("Use a matching native placeholder profile before creating an editor");
   if(profile.supportsDocumentSelection?.()!==true||!profile.createDocumentEditor||!profile.restoreDocumentEditor||!profile.restoreDocumentTypingEditor)throw Error("Use matching native document-family creation and recovery");
-  const presentation=createStartupPresentation(profile.inlineCatalogJson(),options.additionalInlinePresentation,language,options.onStartupRecovery),block=initial.kind==="empty"?initial.blockId??crypto.randomUUID():undefined;
+  const presentation=createStartupPresentation(profile.inlineCatalogJson(),options.additionalInlinePresentation,language,options.onStartupRecovery),block=initial.kind==="empty"?initial.blockId??randomUuid():undefined;
   if(initial.kind==="documentTypingCheckpoint"){
    core=profile.restoreDocumentTypingEditorAsync
     ?await awaitOpeningOwner(profile.restoreDocumentTypingEditorAsync(initial.checkpointJson,options.signal),options.signal)
     :profile.restoreDocumentTypingEditor(initial.checkpointJson);
    claim.assert();
-  }else core=initial.kind==="documentCheckpoint"?profile.restoreDocumentEditor(initial.checkpointJson):profile.createDocumentEditor(initial.kind==="document"?initial.documentJson:emptyDocumentJson(profile.descriptor(),initial.documentId??crypto.randomUUID(),block!));
+  }else core=initial.kind==="documentCheckpoint"?profile.restoreDocumentEditor(initial.checkpointJson):profile.createDocumentEditor(initial.kind==="document"?initial.documentJson:emptyDocumentJson(profile.descriptor(),initial.documentId??randomUuid(),block!));
   if(block){const point={block,offset:"0",affinity:"after" as const};core.execute({kind:"setSelection",selection:{kind:"text",anchor:point,focus:point}});}
   const history=options.history??(initial.kind==="documentTypingCheckpoint"?"typing-v1":"explicit");
   if(history==="typing-v1"){if(core.supportsTypingHistory?.()!==true||!core.enableTypingHistory)throw Error("Use matching native document typing history");core.enableTypingHistory();}

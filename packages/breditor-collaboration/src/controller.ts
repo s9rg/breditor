@@ -1,3 +1,4 @@
+import {randomUuid} from "@breditor/experimental-rich-content/rendering";
 import {sharedPasteDocumentTitle} from "./structure_v4.js";
 import {inWhiteboardEditor,WhiteboardEditors,whiteboardEditorStyles,type WhiteboardUiCommand} from "@breditor/experimental-rich-content/rendering";
 import {createRichStyleElement,isStructuralRichLanguage,richMentionScopedDisplayStyles,createDocumentSourceHost} from "@breditor/experimental-rich-content/rendering";
@@ -131,7 +132,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  #layout:RichToolbarLayoutView|undefined;
  #flatToolbar:ReturnType<typeof wireFlatRichToolbar>|undefined;
  #external:RichExternalToolbar|undefined;
- #prefix=`shared:${crypto.randomUUID()}`;#counter=0n;#controls:{control:SharedToolbarControl<P>;view:RichControlView<ActionContext<P>>}[]=[];
+ #prefix=`shared:${randomUuid()}`;#counter=0n;#controls:{control:SharedToolbarControl<P>;view:RichControlView<ActionContext<P>>}[]=[];
  readonly #borrowed=new Set<{control:SharedToolbarControl<P>;view:RichControlView<ActionContext<P>>}>();
  readonly #selectionPolicy:P;readonly #document:SharedRichEditor<"document-v1">|undefined;
  readonly #interchange:RichClipboardInterchange|undefined;readonly #markdownPaste:MarkdownPasteSession;
@@ -163,7 +164,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   if(options.toolbarContainer!==undefined)checkRichToolbarContainer(options.toolbarContainer,root);
   const d=root.ownerDocument;
   this.#whiteboards=options.core.supportsWhiteboards?.()===true?
-   new WhiteboardEditors(d,crypto.randomUUID().slice(0,8),()=>this.#allocate("whiteboard-object"),
+   new WhiteboardEditors(d,randomUuid().slice(0,8),()=>this.#allocate("whiteboard-object"),
     command=>this.#whiteboardCommand(command),error=>this.#report(error),
     (block,objects)=>this.#whiteboardSelection(block,objects)):undefined;
   const boardStyles=this.#whiteboards?whiteboardEditorStyles.replaceAll("[data-breditor-rich]","[data-breditor-shared]"):"";

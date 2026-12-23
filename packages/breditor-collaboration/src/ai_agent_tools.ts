@@ -1,3 +1,4 @@
+import {randomUuid} from "@breditor/experimental-rich-content/rendering";
 /**
  * Agent tool contract over a shared editor (docs/AI_AGENT_TOOLS.md, "Shared editors"). Same tools, validation,
  * bounds and stale rules as local editors. An applied plan is ONE guarded shared dispatch (one explicit writer-local
@@ -46,7 +47,7 @@ export function sharedAgentToolsHost(editor:SharedAgentEditorPort,options:Shared
  for(const name of ["searchState","subscribeSearch","view","execute"] as const)if(typeof editor?.[name]!=="function")throw new TypeError("Expected a shared DOM editor");
  const queue=options.proposals;if(queue!==undefined&&typeof queue?.propose!=="function")throw new TypeError("Expected a suggestion queue");
  const now=options.now??(()=>Date.now());
- const namespace=`br:agent:${globalThis.crypto.randomUUID()}`;let counter=0n;
+ const namespace=`br:agent:${randomUuid()}`;let counter=0n;
  return Object.freeze({
   agentKind:"shared" as const,
   agentState:()=>{const s=editor.searchState();return Object.freeze({revision:s.revision,closed:s.closed,busy:s.busy,composing:s.composing,readOnly:s.readOnly});},
