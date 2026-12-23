@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import AxeBuilder from "../axe-builder.mjs";
 import {test,expect} from "@playwright/test";
 // Editor shell (docs/EDITOR_SHELL.md) right-to-left chrome and automated WCAG 2.2 A/AA review. The same real Rust/Wasm
 // V4 owner is mounted with left-to-right and right-to-left chrome. In RTL, the menu bar's and the floating toolbars'

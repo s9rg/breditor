@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import AxeBuilder from "../axe-builder.mjs";
 import {test,expect} from "@playwright/test";
 import {fileURLToPath} from "node:url";
 import {rolldown} from "rolldown";

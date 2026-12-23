@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import AxeBuilder from "../axe-builder.mjs";
 import {expect} from "@playwright/test";
 
 const wcag=["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22aa"];
