@@ -10,6 +10,11 @@ const sha256=bytes=>createHash("sha256").update(bytes).digest("hex");
 const mib=1024*1024;
 const end={parent:{kind:"document"},before:null};
 
+// No Playwright trace here: the timed insertions load megabytes of image bytes, and recording a trace
+// (the config's retain-on-failure) made WebKit's 100 MiB insertion about four times slower (2,144 against
+// 476 ms on the same host), while Chromium and Firefox changed little. A failure still reports its assertion.
+test.use({trace:"off"});
+
 async function openFixture(page,baseURL,files){
  const observed=[];
  page.on("response",response=>{
