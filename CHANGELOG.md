@@ -112,10 +112,13 @@ its durable formats and Wasm transport.
     the durable log record, and one prefix digest is still computed fresh
     per group. Log, receipt and digest formats are unchanged.
   - **Measured.** On the restore-rehearsal rooms (a journal room with 950
-    entries), relay start-up to `/health` fell from 29.2, 20.5 and 22.5 s to
-    16.5, 11.0 and 12.1 s. These were three interleaved runs on a loaded
-    host. All of that time was room replay before `listening`; the
-    rehearsal's `/health` wait added 30–60 ms.
+    entries), relay start-up to `/health` fell from 14.1 s to 8.2 s in
+    three interleaved runs each on a quiet host. On a loaded host it fell
+    from 20.5–29.2 s to 11.0–16.5 s. All of that time was room replay
+    before `listening`; the rehearsal's `/health` wait added 20–60 ms.
+    The full local rehearsal now passes 87 of 87 checks with an 8.3 s
+    loss-to-verified RTO, and its seed phase is faster too (24 s), because
+    live admission uses the same path.
   - **Still open.** Replay still forks and re-materializes the document
     once per group, so start-up time still grows with the square of a
     room's history.
