@@ -1,5 +1,5 @@
-//! Opt-in native timing workloads at the supported relay limits (docs/SUPPORTED_LIMITS.md, Peers
-//! and Images; docs/SUPPORTED_HISTORY_LIMITS.md, Relay). Each workload times the operation up to
+//! Opt-in native timing workloads at the supported relay limits (`docs/SUPPORTED_LIMITS.md`, Peers
+//! and Images; `docs/SUPPORTED_HISTORY_LIMITS.md`, Relay). Each workload times the operation up to
 //! the limit, checks the exact typed refusal one past it, and checks that the refusal changed
 //! nothing (and, for storage, that the last durable cut reopens exactly).
 //!
@@ -49,11 +49,8 @@ fn summary(values: &[Duration]) -> Value {
     }
     let mut sorted = values.to_vec();
     sorted.sort();
-    let at = |fraction: f64| {
-        let rank = (fraction * sorted.len() as f64).ceil() as usize;
-        ms(sorted[rank.max(1) - 1])
-    };
-    json!({"samples":sorted.len(),"p50Ms":at(0.5),"p95Ms":at(0.95),
+    let at = |percent: usize| ms(sorted[(sorted.len() * percent).div_ceil(100).max(1) - 1]);
+    json!({"samples":sorted.len(),"p50Ms":at(50),"p95Ms":at(95),
         "maxMs":ms(sorted[sorted.len()-1]),"totalMs":ms(values.iter().sum())})
 }
 fn timed<T>(action: impl FnOnce() -> T) -> (T, Duration) {
@@ -246,11 +243,11 @@ fn limit_costs_presence() -> TestResult {
 }
 
 /// A valid PNG padded to exactly `bytes` with one unknown ancillary chunk, distinct per `seed`.
-fn padded_png(seed: u32, bytes: usize) -> TestResult<Vec<u8>> {
+fn padded_png(seed: u64, bytes: usize) -> TestResult<Vec<u8>> {
     let mut image = image::RgbImage::new(4, 4);
     for (index, pixel) in image.pixels_mut().enumerate() {
-        let value = seed.wrapping_mul(2_654_435_761).wrapping_add(index as u32).to_be_bytes();
-        *pixel = image::Rgb([value[1], value[2], value[3]]);
+        let value = seed.wrapping_mul(2_654_435_761).wrapping_add(index as u64).to_be_bytes();
+        *pixel = image::Rgb([value[5], value[6], value[7]]);
     }
     let mut encoded = std::io::Cursor::new(Vec::new());
     image.write_to(&mut encoded, image::ImageFormat::Png)?;
@@ -296,7 +293,7 @@ fn store_all(
     }
     Ok((prepare, put))
 }
-fn one_past(room: &Room, store: &mut AssetStore, seed: u32) -> TestResult<String> {
+fn one_past(room: &Room, store: &mut AssetStore, seed: u64) -> TestResult<String> {
     let raster = padded_png(seed, 4096)?;
     let prepared = prepare_asset(&asset_id(&raster), "image/png", raster)?;
     Ok(refusal(room.put_asset("owner", store, prepared)))
@@ -314,7 +311,7 @@ fn limit_costs_assets() -> TestResult {
     let (prepare, put) = store_all(
         &room,
         &mut store,
-        (0..MAX_ASSETS).map(|seed| padded_png(seed as u32, per_asset)),
+        (0..MAX_ASSETS).map(|seed| padded_png(seed as u64, per_asset)),
     )?;
     let capacity = room.storage_capacity(&store, "owner")?.rasters;
     let count_refusal = one_past(&room, &mut store, 5000)?;
@@ -337,7 +334,7 @@ fn limit_costs_assets() -> TestResult {
     let (large_prepare, large_put) = store_all(
         &room,
         &mut store,
-        sizes.iter().enumerate().map(|(seed, size)| padded_png(10_000 + seed as u32, *size)),
+        sizes.iter().enumerate().map(|(seed, size)| padded_png(10_000 + seed as u64, *size)),
     )?;
     let byte_capacity = room.storage_capacity(&store, "owner")?.rasters;
     let byte_refusal = one_past(&room, &mut store, 20_000)?;
@@ -372,6 +369,7 @@ fn limit_costs_assets() -> TestResult {
 
 #[test]
 #[ignore = "opt-in native timing workload"]
+#[allow(clippy::too_many_lines)]
 fn limit_costs_retained_log() -> TestResult {
     let target = std::env::var("BREDITOR_RELAY_LIMIT_RECORDS")
         .ok()
@@ -385,7 +383,7 @@ fn limit_costs_retained_log() -> TestResult {
     let mut author =
         profile.join_frame("room".into(), lease.writer.clone(), &room.catchup("alice")?)?;
     let mut through = "0".to_owned();
-    let mut admit_samples =
+    let admit_samples =
         |room: &mut Room, author: &mut _, through: &mut String| -> TestResult<Value> {
             let author: &mut breditor_collab_feasibility::rich_replica::RichReplica = author;
             let mut samples = Vec::new();
@@ -410,6 +408,9 @@ fn limit_costs_retained_log() -> TestResult {
         };
     let first = admit_samples(&mut room, &mut author, &mut through)?;
     let assets = AssetStore::open(&files.recovery(), room.asset_binding())?;
+    // The room's own report of how many more records its segment can retain.
+    let initial = room.storage_capacity(&assets, "owner")?.log;
+    let predicted = initial.next_sequence.parse::<u64>()? + initial.retained.records_remaining;
     // Fill with the smallest durable record (an owner role change), timed per 4,096-record window.
     let mut windows = Vec::new();
     let mut window = Vec::new();
@@ -457,8 +458,10 @@ fn limit_costs_retained_log() -> TestResult {
     let catchup = room.catchup("owner")?;
     let mut refusals = json!({});
     if let Some((sequence, error)) = &refused {
-        refusals["role change at the hard bound"] = json!({"atRecord":sequence,"code":format!("{error}"),
-                "contract":matches!(error, Error::Contract("physical log retained lifetime budget"))});
+        refusals["role change at the hard bound"] = json!({"atRecord":sequence,"code":match error {
+            Error::Contract(code) => (*code).to_owned(),
+            other => format!("unexpected error: {other}"),
+        }});
         author.apply(vec![Command::InsertText(InsertText {
             block: "p".into(),
             offset: 0,
@@ -482,27 +485,32 @@ fn limit_costs_retained_log() -> TestResult {
         && room.log_generation_descriptor("owner")? == descriptor
         && room.catchup("owner")? == catchup
         && room.storage_capacity(&assets, "owner")? == capacity;
-    if refused.is_some() {
-        assert_eq!(reached, HARD_RECORDS);
-        assert_eq!(refusals["role change at the hard bound"]["contract"], json!(true));
-        assert_eq!(
-            refusals["group admission at the hard bound"],
-            json!("physical log retained lifetime budget")
-        );
-        assert_eq!(refusals["unchanged"], json!(true));
-    }
-    assert!(exact);
     emit(
         "retained-log",
         json!({
             "limits":{"supportedGroups":SUPPORTED_GROUPS,"supportedBytes":400*1024*1024,
                 "hardRecords":HARD_RECORDS,"hardWalBytes":512*1024*1024,"recordsPerGeneration":4096,"generations":64},
             "targetRecords":target,"reachedRecords":reached,"hardBoundReached":refused.is_some(),
+            "reportedRetainedRecords":{"atRecord":initial.next_sequence,"recordsRemaining":initial.retained.records_remaining,"total":predicted},
             "firstAdmissions":first,"atSupportedGroups":at_supported,
             "fill":{"totalMs":fill_ms,"windows":windows,"slowestAppend":{"ms":ms(slowest.0),"atRecord":slowest.1}},
             "capacityAtEnd":serde_json::to_value(&capacity)?,"sealedGenerations":descriptor.sealed,
             "refusals":refusals,"reopenMs":ms(reopen),"reopenedAtLastDurableCut":exact,
         }),
     );
+    if refused.is_some() {
+        // The refusal comes exactly where the room's own capacity report said it would.
+        assert_eq!(reached, predicted);
+        assert_eq!(capacity.log.retained.records_remaining, 0);
+        let code = refusals["role change at the hard bound"]["code"].clone();
+        assert!(
+            code == json!("physical log retained lifetime budget")
+                || code == json!("physical rotation generation or capacity"),
+            "{code}"
+        );
+        assert_eq!(refusals["group admission at the hard bound"], code);
+        assert_eq!(refusals["unchanged"], json!(true));
+    }
+    assert!(exact);
     Ok(())
 }

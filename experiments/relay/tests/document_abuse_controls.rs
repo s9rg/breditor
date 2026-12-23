@@ -1507,7 +1507,7 @@ async fn real_ipv6_peers_on_two_link_local_interfaces_are_separate_groups() -> R
     Ok(())
 }
 
-/// Opt-in timing at the default 64 live sockets per room (docs/SUPPORTED_LIMITS.md, Peers): each
+/// Opt-in timing at the default 64 live sockets per room (`docs/SUPPORTED_LIMITS.md`, Peers): each
 /// upgrade and authentication up to the limit, the `503` refusal one past it, and the released slot.
 /// `cargo test --release --features server --test document_abuse_controls -- --ignored --nocapture`
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1560,9 +1560,8 @@ async fn limit_costs_sockets_per_room() -> Result {
     let refused_count = server.address_report()["refusals"]["socketsRefused"].as_u64();
     let summary = |values: &mut Vec<f64>| {
         values.sort_by(f64::total_cmp);
-        let at =
-            |fraction: f64| values[((fraction * values.len() as f64).ceil() as usize).max(1) - 1];
-        json!({"samples":values.len(),"p50Ms":at(0.5),"p95Ms":at(0.95),"maxMs":values[values.len()-1]})
+        let at = |percent: usize| values[(values.len() * percent).div_ceil(100).max(1) - 1];
+        json!({"samples":values.len(),"p50Ms":at(50),"p95Ms":at(95),"maxMs":values[values.len()-1]})
     };
     println!(
         "{}",
