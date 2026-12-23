@@ -9,9 +9,9 @@ import {test,expect} from "@playwright/test";
 const WCAG22=["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22aa"];
 test.use({viewport:{width:375,height:812},hasTouch:true,isMobile:async({browserName},use)=>{await use(browserName!=="firefox");}});
 
-async function mount(page,{compact=true,width="auto"}={}){
+async function mount(page,{compact=true,width="auto",ids=null}={}){
  await page.goto("/phone");await expect(page.locator("#status")).toHaveText("Ready");
- await page.evaluate(async({compact,width})=>{
+ await page.evaluate(async({compact,width,ids})=>{
   const api=await import("/rich.js");
   const text=value=>value?[{kind:"text",text:value,formats:[]}]:[];
   const node=(type,id,value)=>({kind:"element",type:`breditor/${type}`,entityId:null,properties:{"breditor/block-id":id},children:text(value)});
@@ -22,17 +22,18 @@ async function mount(page,{compact=true,width="auto"}={}){
    children:[node("paragraph","p","Phone toolbar text"),...Array.from({length:30},(_,index)=>node("paragraph",`f${index}`,`Filler paragraph ${index+1}`))]};
   const documentJson=JSON.stringify({format:"breditor/document",formatVersion:2,schema:binding.schema,schemaFingerprint:binding.schemaFingerprint,root:canonical(root)});
   window.errors=[];
-  const open=(options)=>{
+  // `ids` keeps only those standard controls (a small custom toolbar).
+  const open=(options,ids)=>{
    const host=document.createElement("main");host.style.cssText=`box-sizing:border-box;width:${width};margin:0;padding:0 8px`;document.body.prepend(host);
-   const core=profile.createEditor(documentJson);
-   const editor=api.mountRichEditor(host,{core,inlinePresentation:presentation,toolbar:api.createRichToolbarV6(core,presentation),...options,onError:error=>window.errors.push(String(error))});
+   const core=profile.createEditor(documentJson),all=api.createRichToolbarV6(core,presentation);
+   const editor=api.mountRichEditor(host,{core,inlinePresentation:presentation,toolbar:ids?all.filter(control=>ids.includes(control.id)):all,...options,onError:error=>window.errors.push(String(error))});
    return {host,core,editor};
   };
-  window.phone={...open(compact?{}:{compactToolbar:false}),open,
+  window.phone={...open(compact?{}:{compactToolbar:false},ids??undefined),open,
    select:(start,end)=>window.phone.editor.execute({kind:"setSelection",selection:{kind:"text",anchor:{block:"p",offset:String(start),affinity:"after"},focus:{block:"p",offset:String(end),affinity:"after"}}},true),
    state:()=>{const view=window.phone.core.view();return {documentJson:view.documentJson,selection:view.selection,undoDepth:view.undoDepth};},
   };
- },{compact,width});
+ },{compact,width,ids});
 }
 const toolbar=page=>page.locator("main [role=toolbar]").first();
 const more=page=>toolbar(page).locator("[data-breditor-toolbar-more]");
@@ -187,6 +188,51 @@ test("axe finds no WCAG 2.2 A/AA violations in the compact toolbar with its menu
  expect(await violations(page)).toEqual([]);
 });
 
+// A small custom toolbar: the primary Undo, Redo and Bold plus Underline and Strikethrough, which the compact
+// layout would move into the menu.
+const SMALL=["undo","redo","bold","underline","strike"];
+const layout=page=>page.evaluate(()=>{const bar=window.phone.editor.toolbar;return {compact:window.phone.editor.toolbarLayoutState().compact,attribute:bar.hasAttribute("data-breditor-toolbar-compact"),more:bar.querySelector("[data-breditor-toolbar-more]").checkVisibility()};});
+
+test("a small custom toolbar that fits one row stays flat at 375 px",async({page})=>{
+ await mount(page,{ids:SMALL});
+ expect(await layout(page)).toEqual({compact:false,attribute:false,more:false});
+ const row=await page.evaluate(()=>{
+  const bar=window.phone.editor.toolbar,box=bar.getBoundingClientRect();
+  return {width:box.width,controls:[...bar.querySelectorAll("[data-rich-control]")].map(element=>{const rect=element.getBoundingClientRect();return {id:element.dataset.richControl,top:Math.round(rect.top),visible:element.checkVisibility(),inside:rect.left>=box.left-0.5&&rect.right<=box.right+0.5};})};
+ });
+ expect(row.width).toBeLessThan(600);
+ expect(row.controls.map(control=>control.id)).toEqual(SMALL);
+ expect(row.controls.every(control=>control.visible&&control.inside&&control.top===row.controls[0].top)).toBe(true);
+ const overflow=await pageOverflow(page);expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.innerWidth);
+ expect(await page.evaluate(()=>window.errors)).toEqual([]);
+});
+
+test("resizing a small toolbar across its fit boundary switches layouts and keeps focus and the editor selection",async({page})=>{
+ await mount(page,{ids:SMALL,width:"375px"});
+ const resize=async(width,compact)=>{await page.evaluate(width=>{window.phone.host.style.width=width;},width);await expect.poll(async()=>(await layout(page)).compact).toBe(compact);};
+ // Keyboard focus on a primary control stays on it both ways (a text selection enables the format buttons).
+ await page.evaluate(()=>{window.phone.select(0,5);window.phone.editor.focus();});
+ await expect(toolbar(page).locator('[data-rich-action="bold"]')).toBeEnabled();
+ await toolbar(page).locator('[data-rich-action="bold"]').focus();
+ await resize("150px",true);
+ expect(await layout(page)).toEqual({compact:true,attribute:true,more:true});
+ await expect(toolbar(page).locator('[data-rich-action="bold"]')).toBeFocused();
+ await resize("375px",false);
+ await expect(toolbar(page).locator('[data-rich-action="bold"]')).toBeFocused();
+ // A focused control that moves into the menu hands focus to the menu button; widening keeps focus in the toolbar.
+ await toolbar(page).locator('[data-rich-action="strike"]').focus();
+ await resize("150px",true);await expect(more(page)).toBeFocused();
+ await resize("375px",false);
+ expect(await page.evaluate(()=>{const active=document.activeElement;return active.closest("[role=toolbar]")!==null&&active.tabIndex===0&&active.checkVisibility();})).toBe(true);
+ // With the editor focused, switching moves neither focus nor the selection.
+ await page.evaluate(()=>{window.phone.select(1,4);window.phone.editor.focus();});
+ const before=await page.evaluate(()=>window.phone.state());
+ await resize("150px",true);await resize("375px",false);
+ expect(await page.evaluate(()=>document.activeElement===window.phone.editor.surface)).toBe(true);
+ expect(await page.evaluate(()=>window.phone.state())).toEqual(before);
+ expect(await page.evaluate(()=>window.errors)).toEqual([]);
+});
+
 test("compactToolbar: false keeps the flat toolbar at phone width",async({page})=>{
  await mount(page,{compact:false});
  expect(await page.evaluate(()=>({state:window.phone.editor.toolbarLayoutState(),layout:window.phone.editor.toolbar.dataset.breditorToolbarLayout??null,more:!!window.phone.editor.toolbar.querySelector("[data-breditor-toolbar-more]")}))).toEqual({state:null,layout:null,more:false});
@@ -207,5 +253,13 @@ test.describe("desktop width",()=>{
   expect(await page.evaluate(()=>window.phone.second.editor.toolbarLayoutState().compact)).toBe(false);
   expect(await boxes("#compact [role=toolbar]")).toEqual(plain);
   expect(await page.locator("#compact [data-breditor-toolbar-more]").isVisible()).toBe(false);
+ });
+ test("a small custom toolbar keeps its flat geometry on desktop",async({page})=>{
+  await mount(page,{ids:SMALL,compact:false,width:"1200px"});
+  const boxes=selector=>page.evaluate(selector=>{const bar=document.querySelector(selector),origin=bar.getBoundingClientRect();return [...bar.querySelectorAll("[data-rich-control]")].map(element=>{const box=element.getBoundingClientRect();return [element.dataset.richControl,Math.round(box.left-origin.left),Math.round(box.top-origin.top),Math.round(box.width),Math.round(box.height)];});},selector);
+  const plain=await boxes("main [role=toolbar]");
+  await page.evaluate(ids=>{const second=window.phone.open({},ids);second.host.id="small";window.phone.second=second;},SMALL);
+  expect(await page.evaluate(()=>window.phone.second.editor.toolbarLayoutState().compact)).toBe(false);
+  expect(await boxes("#small [role=toolbar]")).toEqual(plain);
  });
 });

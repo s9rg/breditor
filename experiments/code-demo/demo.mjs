@@ -58,7 +58,8 @@ async function openLocal() {
  const core = profile.createEditor(sample(profile.descriptor(), false));
  const inlinePresentation = createStandardRichInlinePresentationV1(profile.inlineCatalogJson());
  const toolbar = api.createStructuralRichToolbarV2(core, inlinePresentation).filter(control => controls.has(control.id));
- // Three controls fit a phone, so the demo keeps the flat toolbar instead of the default compact layout.
+ // Under the default fit rule the toolbar would still turn compact at 320 px: the Code language field alone
+ // (about 261 px) is wider than the toolbar's content box there. The flat toolbar wraps it onto its own row instead.
  return [api.mountRichEditor(document.querySelector("#a"), {core, toolbar, compactToolbar: false, inlinePresentation, onError: report})];
 }
 

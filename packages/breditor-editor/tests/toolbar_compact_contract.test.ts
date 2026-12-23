@@ -31,17 +31,25 @@ describe("compact toolbar grouping",()=>{
  });
  it("filters default primary ids to admitted controls and drops empty categories",()=>{
   const plan=planRichCompactToolbar({breakpoint:480},["bold","chart","redo"]);
-  expect(plan).toEqual({breakpoint:480,primary:["redo","bold"],categories:[{id:"tools",items:["chart"]}]});
+  expect(plan).toEqual({breakpoint:480,primary:["redo","bold"],fit:true,categories:[{id:"tools",items:["chart"]}]});
   expect(RICH_COMPACT_TOOLBAR_PRIMARY).toContain("undo");expect(Object.isFrozen(RICH_COMPACT_TOOLBAR_PRIMARY)).toBe(true);
  });
  it("uses an explicit primary order",()=>{
-  expect(planRichCompactToolbar({primary:["table","bold"]},["bold","italic","table"])).toEqual({breakpoint:600,primary:["table","bold"],categories:[{id:"format",items:["italic"]}]});
+  expect(planRichCompactToolbar({primary:["table","bold"]},["bold","italic","table"])).toEqual({breakpoint:600,primary:["table","bold"],fit:true,categories:[{id:"format",items:["italic"]}]});
  });
  it("rejects malformed options with typed errors",()=>{
-  for(const option of [false,null,1,"yes",[],{breakpoint:0},{breakpoint:16385},{breakpoint:Number.NaN},{breakpoint:"600"},{other:1},{primary:"bold"},{primary:[1]},{primary:[""]},{primary:Array.from({length:33},(_,index)=>`c${index}`)}])
+  for(const option of [false,null,1,"yes",[],{breakpoint:0},{breakpoint:16385},{breakpoint:Number.NaN},{breakpoint:"600"},{other:1},{primary:"bold"},{primary:[1]},{primary:[""]},{primary:Array.from({length:33},(_,index)=>`c${index}`)},{fit:"no"},{fit:1},{fit:null}])
    expect(()=>planRichCompactToolbar(option,["bold"]),JSON.stringify(option)).toThrow(TypeError);
   expect(()=>planRichCompactToolbar({primary:["missing"]},["bold"])).toThrow(/not admitted/u);
   expect(()=>planRichCompactToolbar({primary:["bold","bold"]},["bold"])).toThrow(/more than once/u);
+ });
+ it("uses the fit rule by default and for true; fit:false compacts whenever narrower than the breakpoint",()=>{
+  expect(planRichCompactToolbar(true,["bold"]).fit).toBe(true);
+  expect(planRichCompactToolbar({breakpoint:480},["bold"]).fit).toBe(true);
+  expect(planRichCompactToolbar({fit:false},["bold"]).fit).toBe(false);
+  expect(planRichCoordinatorToolbar(undefined,undefined,["bold"])?.compact?.fit).toBe(true);
+  expect(planRichCoordinatorToolbar(undefined,{fit:false},["bold"])?.compact?.fit).toBe(false);
+  expect(()=>planRichCoordinatorToolbar({items:["bold"]},{fit:false},["bold"])).toThrow(/cannot be combined/u);
  });
  it("is the default, opts out with false, and an explicit compactToolbar is exclusive with toolbarLayout",()=>{
   expect(planRichCoordinatorToolbar(undefined,undefined,["bold"])?.compact?.primary).toEqual(["bold"]);
@@ -93,14 +101,20 @@ const group=(root:Element,id:string)=>root.querySelector<HTMLButtonElement>(`[da
 const more=(root:Element)=>root.querySelector<HTMLButtonElement>("[data-breditor-toolbar-more]")!;
 const tabStops=(toolbar:Element)=>[...toolbar.querySelectorAll<HTMLElement>("button,summary,input,select")].filter(node=>node.tabIndex===0&&!(node as HTMLButtonElement).disabled&&!node.closest("[hidden]")&&(node.tagName==="SUMMARY"||!node.closest("details:not([open])")));
 const rowOrder=(toolbar:Element)=>[...toolbar.querySelectorAll<HTMLElement>(":scope>.breditor-toolbar-row>*")].filter(child=>!child.hidden).map(child=>child.dataset["breditorToolbarGroup"]??child.dataset["richControl"]??child.dataset["sharedControl"]);
-/** The toolbar is `width` CSS px wide; everything else has no layout. */
-function stubWidth(width:{value:number}):void{
+/** The toolbar is `width` CSS px wide and each control `control.value` px (too many for 375 px by default); everything else has no layout. */
+function stubWidth(width:{value:number},control={value:80}):void{
  vi.spyOn(HTMLElement.prototype,"getBoundingClientRect").mockImplementation(function(this:HTMLElement){
-  const right=this.getAttribute("role")==="toolbar"?width.value:0;
+  const right=this.getAttribute("role")==="toolbar"?width.value:this.dataset["richControl"]!==undefined||this.dataset["sharedControl"]!==undefined?control.value:0;
   return {left:0,right,top:0,bottom:40,x:0,y:0,width:right,height:40,toJSON:()=>({})} as DOMRect;
  });
 }
-afterEach(()=>{document.getSelection()?.removeAllRanges();document.body.replaceChildren();vi.restoreAllMocks();});
+afterEach(()=>{document.getSelection()?.removeAllRanges();document.body.replaceChildren();vi.restoreAllMocks();Reflect.deleteProperty(document,"fonts");});
+const resize=(width:{value:number},value:number)=>{width.value=value;window.dispatchEvent(new Event("resize"));};
+/** One-row width of the flat toolbar: control widths plus the row's gaps (as the layout measures it). */
+const oneRow=(toolbar:HTMLElement,control:number)=>{
+ const row=toolbar.querySelector<HTMLElement>(":scope>.breditor-toolbar-row")!,px=(value:string)=>Number.parseFloat(value)||0,style=getComputedStyle(toolbar);
+ return specs.length*control+px(getComputedStyle(row).columnGap)*(specs.length-1)+px(style.paddingLeft)+px(style.paddingRight)+px(style.borderLeftWidth)+px(style.borderRightWidth);
+};
 
 describe("compact standard toolbar keeps the one control contract",()=>{
  for(const mode of ["local","shared"] as const){
@@ -206,6 +220,87 @@ describe("compact standard toolbar keeps the one control contract",()=>{
    expect(laid?.compact).toBeUndefined();expect(laid?.rows[0]?.[0]).toEqual({kind:"control",id:"bold"});
    expect(planRichCoordinatorToolbar({items:["bold"]},false,ids)?.compact).toBeUndefined();
    expect(()=>planRichCoordinatorToolbar({items:["bold"]},true,ids)).toThrow(/cannot be combined/u);
+  });
+ }
+});
+
+// jsdom's getComputedStyle is slow, and the fit rule reads it once per control on every flat-width change.
+describe("compact default only compacts toolbars that do not fit on one row",{timeout:30_000},()=>{
+ for(const mode of ["local","shared"] as const){
+  it(`${mode}: a small toolbar that fits stays flat below the breakpoint; one that overflows compacts; fit:false always compacts`,()=>{
+   const width={value:375},control={value:30};stubWidth(width,control);
+   for(const option of [undefined,true,{breakpoint:500}]){
+    const f=fixture(mode,option),toolbar=f.dom.toolbar;
+    expect(oneRow(toolbar,30)).toBeLessThan(375);
+    expect(toolbar.dataset["breditorToolbarLayout"]).toBe("compact");
+    expect(toolbar.hasAttribute("data-breditor-toolbar-compact")).toBe(false);
+    expect(f.dom.toolbarLayoutState()).toMatchObject({compact:false,overflow:[]});
+    expect(rowOrder(toolbar)).toEqual(specs.map(spec=>spec.id));
+    expect(f.errors).toEqual([]);
+    f.dom.dispose();
+   }
+   const forced=fixture(mode,{fit:false});
+   expect(forced.dom.toolbarLayoutState()).toMatchObject({compact:true,overflow:["table","strike","row","chart"]});
+   control.value=80;
+   const wide=fixture(mode,undefined);
+   expect(oneRow(wide.dom.toolbar,80)).toBeGreaterThan(375);
+   expect(wide.dom.toolbarLayoutState()).toMatchObject({compact:true});
+   // At or above the breakpoint every toolbar is flat, whether or not it fits.
+   resize(width,600);expect(wide.dom.toolbarLayoutState()).toMatchObject({compact:false});expect(forced.dom.toolbarLayoutState()).toMatchObject({compact:false});
+  });
+  it(`${mode}: hysteresis keeps the compact layout until the flat row has 16 px of spare room`,()=>{
+   const width={value:1024};stubWidth(width,{value:40});
+   const f=fixture(mode,undefined),toolbar=f.dom.toolbar,natural=oneRow(toolbar,40),compactNow=()=>f.dom.toolbarLayoutState()!.compact;
+   resize(width,Math.ceil(natural));expect(compactNow()).toBe(false);
+   resize(width,Math.floor(natural)-1);expect(compactNow()).toBe(true);
+   resize(width,Math.ceil(natural)+1);expect(compactNow()).toBe(true);
+   resize(width,Math.ceil(natural)+15);expect(compactNow()).toBe(true);
+   resize(width,Math.ceil(natural)+16);expect(compactNow()).toBe(false);
+   resize(width,Math.ceil(natural)+1);expect(compactNow()).toBe(false);
+   resize(width,Math.floor(natural)-1);expect(compactNow()).toBe(true);
+   expect(f.errors).toEqual([]);
+  });
+  it(`${mode}: crossing the fit boundary keeps keyboard focus in the toolbar and leaves the editor selection alone`,()=>{
+   const width={value:300};stubWidth(width,{value:40});
+   const f=fixture(mode,undefined),toolbar=f.dom.toolbar,natural=oneRow(toolbar,40);expect(natural).toBeGreaterThan(300);
+   expect(f.dom.toolbarLayoutState()!.compact).toBe(true);
+   // The menu button is hidden in the flat layout: focus moves to the toolbar's roving stop.
+   more(toolbar).focus();resize(width,Math.ceil(natural)+16);
+   expect(f.dom.toolbarLayoutState()!.compact).toBe(false);
+   expect(toolbar.contains(document.activeElement)).toBe(true);expect(tabStops(toolbar)).toEqual([document.activeElement]);
+   // A focused primary control keeps focus both ways; a focused control that moves into a popup hands it to the holder.
+   action(toolbar,"bold").focus();resize(width,300);
+   expect(document.activeElement).toBe(action(toolbar,"bold"));resize(width,Math.ceil(natural)+16);expect(document.activeElement).toBe(action(toolbar,"bold"));
+   action(toolbar,"chart").focus();resize(width,300);expect(document.activeElement).toBe(more(toolbar));
+   // With focus and selection in the editor, switching moves no focus.
+   f.dom.focus();const before=f.dom.view().selection;
+   resize(width,Math.ceil(natural)+16);resize(width,300);
+   expect(document.activeElement).toBe(f.dom.surface);expect(f.dom.view().selection).toEqual(before);
+   expect(f.calls).toEqual([]);expect(f.errors).toEqual([]);
+  });
+  it(`${mode}: an open popup defers the fit switch until it closes`,async()=>{
+   const width={value:300};stubWidth(width,{value:40});
+   const f=fixture(mode,undefined),toolbar=f.dom.toolbar,natural=oneRow(toolbar,40),button=more(toolbar);
+   button.focus();key(button,{key:"ArrowDown"});expect(f.dom.toolbarLayoutState()).toMatchObject({compact:true,open:"more"});
+   resize(width,Math.ceil(natural)+16);
+   expect(f.dom.toolbarLayoutState()).toMatchObject({compact:true,open:"more"});expect(toolbar.contains(document.activeElement)).toBe(true);
+   key(document.activeElement!,{key:"Escape"});expect(document.activeElement).toBe(button);
+   await new Promise(resolve=>setTimeout(resolve,0));
+   expect(f.dom.toolbarLayoutState()).toMatchObject({compact:false,open:null});expect(toolbar.contains(document.activeElement)).toBe(true);
+   expect(f.errors).toEqual([]);
+  });
+  it(`${mode}: a web font load measures the one-row width again without moving focus`,()=>{
+   const fonts=new EventTarget();Object.defineProperty(document,"fonts",{value:fonts,configurable:true});
+   const width={value:375},control={value:80};stubWidth(width,control);
+   const f=fixture(mode,undefined),toolbar=f.dom.toolbar;
+   expect(f.dom.toolbarLayoutState()!.compact).toBe(true);
+   more(toolbar).focus();
+   // Still too wide: the trial flat layout is undone within the same task and focus stays on the menu button.
+   fonts.dispatchEvent(new Event("loadingdone"));
+   expect(f.dom.toolbarLayoutState()!.compact).toBe(true);expect(document.activeElement).toBe(more(toolbar));
+   control.value=30;fonts.dispatchEvent(new Event("loadingdone"));
+   expect(f.dom.toolbarLayoutState()!.compact).toBe(false);expect(toolbar.contains(document.activeElement)).toBe(true);
+   expect(f.errors).toEqual([]);
   });
  }
 });

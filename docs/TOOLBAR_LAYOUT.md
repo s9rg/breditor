@@ -110,19 +110,25 @@ shared coordinators and the `@breditor/editor` factories that forward
 coordinator options (owner decision, 2026-12-23; before that it was opt-in
 with `compactToolbar: true`). It is meant for large toolbars such as the full
 V6 standard toolbar (116 controls), which otherwise wraps to several screens
-on a phone. At or above the breakpoint (600 CSS px of toolbar width by
-default) it looks like the flat toolbar, so desktop layouts do not change.
+on a phone. It switches to the compact arrangement only below the breakpoint
+(600 CSS px of toolbar width by default) **and** only while the flat
+toolbar's controls do not fit on one row (owner decision, 2026-12-23).
+Otherwise it looks like the flat toolbar, so desktop layouts and small
+toolbars that fit a phone do not change.
 
 ```ts
-mountRichEditor(host, {core, toolbar}); // compact below 600 px of toolbar width
+mountRichEditor(host, {core, toolbar}); // compact below 600 px, only when the controls do not fit one row
 mountRichEditor(host, {core, toolbar, compactToolbar: {breakpoint: 480, primary: ['undo', 'redo', 'bold', 'link']}});
+mountRichEditor(host, {core, toolbar, compactToolbar: {fit: false}}); // compact whenever narrower than 600 px
 mountRichEditor(host, {core, toolbar, compactToolbar: false}); // opt out: the flat toolbar at every width
 editor.toolbarLayoutState(); // {open, overflow, groups, compact}
 ```
 
 - **Options.** An omitted `compactToolbar` means `true`. `false` opts out and
   keeps the flat toolbar, whose `toolbarLayoutState()` is `null`. An options
-  object changes the breakpoint or the primary row.
+  object changes the breakpoint or the primary row. Its `fit` field (default
+  `true`) applies the fit rule below; `fit: false` compacts whenever the
+  toolbar is narrower than the breakpoint, even if its controls would fit.
 - **With `toolbarLayout`.** A host that supplies its own `toolbarLayout` and
   leaves `compactToolbar` unset gets that layout, not the compact one: the
   explicit layout implicitly opts out. Setting both `toolbarLayout` and an
@@ -133,16 +139,41 @@ editor.toolbarLayoutState(); // {open, overflow, groups, compact}
   and a hidden menu button), so host CSS or scripts that rely on the flat
   toolbar's direct children should use `compactToolbar: false`.
 - **Small custom toolbars.** The default applies to any admitted `toolbar`,
-  not only the standard one. Controls outside the primary row move into the
-  menu below the breakpoint even when they would fit, so a host with a few
-  custom controls may prefer `compactToolbar: false`.
+  not only the standard one, but a toolbar stays flat at any width where its
+  controls fit on one row. A five-control toolbar stays flat at 375 px, and
+  the full 116-control toolbar is compact there. A toolbar with one wide
+  control can still turn compact: the code demo's Code language field
+  (about 261 px) is wider than its toolbar's content box at 320 px, so that
+  demo keeps `compactToolbar: false` and lets the field wrap onto its own row.
 
 - **Activation.** A `ResizeObserver` on the toolbar's width (window `resize`
   without one) switches layouts. The compact layout applies while the toolbar
-  is narrower than `breakpoint` CSS px (default 600, `RICH_COMPACT_TOOLBAR_BREAKPOINT`).
-  No user-agent or pointer detection is involved. At or above the breakpoint
-  the toolbar shows every control in admission order and looks like the plain
-  toolbar. `toolbarLayoutState().compact` reports the current layout.
+  is narrower than `breakpoint` CSS px (default 600, `RICH_COMPACT_TOOLBAR_BREAKPOINT`)
+  and, with `fit` (the default), while the flat toolbar's one-row width does
+  not fit the toolbar's content box. No user-agent or pointer detection is
+  involved. Otherwise the toolbar shows every control in admission order and
+  looks like the plain toolbar. `toolbarLayoutState().compact` reports the
+  current layout.
+- **Fit measurement.** The one-row width is the sum of the visible flat
+  controls' border-box widths and inline margins, plus the row's column gaps.
+  It is measured from the flat layout each time the width changes while the
+  toolbar is flat, and cached while it is compact. A web font load
+  (`document.fonts` `loadingdone`) or a coordinator re-arrange (for example
+  attaching or detaching an external toolbar container) marks the cache
+  stale. A compact toolbar then re-measures by switching to the flat layout
+  and back within one task, so nothing paints in between and focus returns to
+  the same element. Width changes alone never re-measure a compact toolbar.
+- **Hysteresis.** A flat toolbar turns compact as soon as its one-row width
+  exceeds the content box. A compact toolbar turns flat again only when the
+  one-row width leaves at least 16 CSS px of spare room, so the layout does
+  not flip back and forth at the boundary.
+- **Stable switching.** While a compact popup or any toolbar form
+  (`details[open]`) is open, the fit rule never switches layouts. The
+  decision runs once it closes. Widening to the breakpoint or beyond still
+  switches to the flat layout at once, as does `fit: false` below it. When a switch moves the focused control into a closed
+  popup, focus moves to the button that now holds it. When it hides the
+  focused menu button, focus moves to the toolbar's roving stop. Focus in
+  the editor and the editor selection are never touched.
 - **Primary row.** `primary` lists the controls that stay visible, in order
   (default `RICH_COMPACT_TOOLBAR_PRIMARY`: Undo, Redo, Bold, Italic, Link,
   Paragraph, Heading, bulleted and numbered lists, filtered to the admitted
@@ -183,7 +214,9 @@ editor.toolbarLayoutState(); // {open, overflow, groups, compact}
 
 Covered by jsdom contracts for local and shared coordinators
 (`packages/breditor-editor/tests/toolbar_compact_contract.test.ts`, including
-the grouping logic) and by `experiments/rich-browser/toolbar-compact-phone.spec.mjs`.
+the grouping logic and the fit rule: fits, overflows, hysteresis, deferral
+while a popup is open, font re-measurement, `fit: false`, the opt-out and an
+explicit `toolbarLayout`) and by `experiments/rich-browser/toolbar-compact-phone.spec.mjs`.
 That spec mounts the real Rust/Wasm V6 owner with the full V6 toolbar at
 375 × 812 CSS px in Chromium, Firefox and WebKit, with touch and with mobile
 emulation in Chromium and WebKit. It checks the following:
@@ -197,7 +230,11 @@ emulation in Chromium and WebKit. It checks the following:
 - the toolbar and menu under a shrunken viewport;
 - axe WCAG 2.2 A/AA reports zero violations with the menu open;
 - at desktop width, every control has the same geometry as in the plain
-  toolbar.
+  toolbar;
+- a five-control custom toolbar stays flat at 375 px, on one row;
+- resizing that toolbar across its fit boundary switches layouts, keeps
+  keyboard focus in the toolbar, and leaves the editor focus and selection
+  unchanged.
 
 Emulation is not a physical phone or a real on-screen keyboard; those checks
 remain on the [RC device checklist](RC_DEVICE_CHECKLIST.md).

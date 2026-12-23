@@ -45,7 +45,8 @@ export interface SharedDomOptions<P extends SharedSelectionPolicy="original"> ex
  /** Opt-in rows, separators, dropdown groups and "group when full" overflow for the admitted `toolbar` (docs/TOOLBAR_LAYOUT.md). */
  toolbarLayout?:RichToolbarLayout;
  /** Compact phone toolbar, on by default: below a toolbar width (default 600 CSS px) a scrollable primary row plus
-  * grouped "Show more items" menu (docs/TOOLBAR_LAYOUT.md#compact-phone-toolbar). `false` opts out. A host
+  * grouped "Show more items" menu (docs/TOOLBAR_LAYOUT.md#compact-phone-toolbar), only while the flat controls do not
+  * fit on one row (`{fit:false}` compacts whenever narrower). `false` opts out. A host
   * `toolbarLayout` implicitly opts out; setting both explicitly throws `TypeError`. */
  compactToolbar?:boolean|RichCompactToolbarOptions;
  /** Opt-in chrome catalog and chrome `dir`/`lang`. Never changes the editing surface or content direction. */

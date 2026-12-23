@@ -15,13 +15,28 @@ its durable formats and Wasm transport.
   - **Phones.** Below 600 CSS px of toolbar width, the most used controls sit
     in one scrolling row with an Insert group, and the rest move into a
     "Show more items" (⋯) menu.
+  - **Fit rule** (owner decision, 2026-12-23). By default (`compactToolbar`
+    omitted, `true`, or an options object) the toolbar turns compact below
+    the breakpoint only while its flat controls do not fit on one row. A
+    small toolbar stays flat at any width where it fits on one row. The full
+    116-control toolbar is still compact at 375 px. The one-row width is measured from
+    the flat layout on width changes, web font loads and coordinator
+    re-arranges. Turning flat again needs 16 CSS px of spare room, so the
+    layout does not flip at the boundary. While a compact popup or toolbar
+    form is open the fit rule waits until it closes, and switching keeps
+    keyboard focus in the toolbar and never touches the editor selection.
+    The new `compactToolbar: {fit: false}` option keeps the previous rule:
+    compact whenever the toolbar is narrower than the breakpoint. The
+    optional `fit` field on `RichCompactToolbarOptions` is an additive API
+    change.
   - **Desktop.** At 600 px or wider, every control keeps the geometry it had
     in the flat toolbar. The controls now sit inside a
     `.breditor-toolbar-row` element, and `toolbarLayoutState()` returns a
     state object instead of `null`.
   - **Opt-out.** Pass `compactToolbar: false` to keep the flat toolbar at
-    every width. Small custom toolbars, and host CSS or scripts that rely on
-    the flat toolbar's direct children, may want this.
+    every width. Host CSS or scripts that rely on the flat toolbar's direct
+    children may want this. Small custom toolbars that fit one row no longer
+    need it.
   - **`toolbarLayout`.** A host that supplies its own `toolbarLayout` and
     leaves `compactToolbar` unset gets its layout, not the compact one, and
     no longer needs to opt out. Only an explicit `compactToolbar` (other than
