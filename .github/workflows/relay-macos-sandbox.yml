@@ -3,38 +3,18 @@
   "run-name": "Relay worker sandbox (macOS) / ${{ github.sha }}",
   "on": {
     "workflow_dispatch": {},
-    "pull_request": {
-      "branches": [
-        "main"
-      ],
-      "paths": [
-        ".github/workflows/relay-macos-sandbox.yml",
-        "rust-toolchain.toml",
-        "experiments/relay/Cargo.toml",
-        "experiments/relay/Cargo.lock",
-        "experiments/relay/worker-sandbox/**",
-        "experiments/relay/worker-allocator/**",
-        "experiments/relay/src/main.rs",
-        "experiments/relay/src/worker_limits.rs",
-        "experiments/relay/src/worker_limits/**",
-        "experiments/relay/src/fork_barrier.rs",
-        "experiments/relay/src/server/supervised_worker.rs",
-        "experiments/relay/src/server/raster_worker.rs",
-        "experiments/relay/src/server/edit_isolation.rs",
-        "experiments/relay/src/server/edit_isolation/**",
-        "experiments/relay/src/server/abuse.rs",
-        "experiments/relay/src/room/mirror.rs",
-        "experiments/relay/tests/serve_cli.rs",
-        "experiments/relay/tests/document_abuse_controls.rs"
-      ]
-    }
+    "schedule": [
+      {
+        "cron": "17 6 * * *"
+      }
+    ]
   },
   "permissions": {
     "contents": "read"
   },
   "concurrency": {
-    "group": "relay-macos-sandbox-${{ github.event.pull_request.number || github.ref }}",
-    "cancel-in-progress": "${{ github.event_name == 'pull_request' }}"
+    "group": "relay-macos-sandbox-${{ github.ref }}",
+    "cancel-in-progress": false
   },
   "env": {
     "CARGO_TERM_COLOR": "never",

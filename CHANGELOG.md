@@ -78,7 +78,8 @@ its durable formats and Wasm transport.
   `docs/PRIVATE_RELAY_DEPLOYMENT.md` and checked by
   `scripts/relay-deploy-examples.test.mjs`. A new native test checks the
   per-address limits' IPv6 /64 grouping from real IPv6 peers (skipped on hosts
-  without IPv6). A macOS CI workflow runs the opt-in worker sandbox tests. The
+  without IPv6). A nightly macOS CI workflow (also manually dispatchable, not a PR check) runs
+  the opt-in worker sandbox tests. The
   `relay_segment_functional` fixture's room mirror now applies the relay's own
   worker limits and confinement, so the recovered-discussion qualification
   exercises a confined mirror. Stale relay docs no longer list import-worker

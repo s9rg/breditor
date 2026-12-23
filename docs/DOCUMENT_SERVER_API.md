@@ -1510,8 +1510,9 @@ inherits. The relay's worker, isolation, upload and abuse suites also pass on
 macOS with the opt-in set. Linux PR CI runs them with the seccomp filter,
 which is always on; the `relay-macos-sandbox.yml` workflow runs the worker-limit,
 supervisor, recovered-discussion mirror, sandboxed raster-worker and real-IPv6
-tests on a macOS runner with `BREDITOR_RELAY_WORKER_SANDBOX=1`, for pull
-requests that touch those paths.
+tests on a macOS runner with `BREDITOR_RELAY_WORKER_SANDBOX=1` nightly and on
+manual dispatch. It is not a pull request check, because hosted macOS runner
+capacity is unreliable (owner decision 2026-12-23).
 
 Isolated edits (same file, `isolated_edits_*`, `a_failed_or_hanging_mirror_*`,
 `an_unavailable_mirror_*`, `edit_isolation_requires_*`):

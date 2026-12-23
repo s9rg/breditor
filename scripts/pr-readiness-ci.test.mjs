@@ -128,14 +128,13 @@ test("printed output qualification runs the three-engine print check on macOS wi
  assert.ok(job.steps.every(step => step["continue-on-error"] === undefined));
 });
 
-test("the relay worker sandbox runs on macOS for PRs that touch it, with the opt-in set", () => {
+test("the relay worker sandbox runs nightly on macOS with the opt-in set, never blocking a PR", () => {
  const workflow = load("relay-macos-sandbox.yml");
- assert.deepEqual(Object.keys(workflow.on), ["workflow_dispatch", "pull_request"]);
- assert.deepEqual(workflow.on.pull_request.branches, ["main"]);
- for (const path of [".github/workflows/relay-macos-sandbox.yml", "experiments/relay/worker-sandbox/**", "experiments/relay/src/worker_limits.rs",
-  "experiments/relay/src/server/supervised_worker.rs", "experiments/relay/src/server/edit_isolation.rs", "experiments/relay/Cargo.lock"]) {
-  assert.ok(workflow.on.pull_request.paths.includes(path), path);
- }
+ // Owner decision 2026-12-23: hosted macOS capacity is unreliable, so the job is scheduled
+ // and dispatchable only, never a pull request or push check.
+ assert.deepEqual(Object.keys(workflow.on).sort(), ["schedule", "workflow_dispatch"]);
+ assert.equal(workflow.on.schedule.length, 1);
+ assert.match(workflow.on.schedule[0].cron, /^\d+ \d+ \* \* \*$/u);
  assert.deepEqual(workflow.permissions, {contents: "read"});
  assert.deepEqual(Object.keys(workflow.jobs), ["worker-sandbox"]);
  const job = workflow.jobs["worker-sandbox"];

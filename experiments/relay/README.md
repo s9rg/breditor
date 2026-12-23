@@ -242,7 +242,8 @@ which system calls it makes. See
 [Worker sandbox opt-in](../../docs/DOCUMENT_SERVER_API.md#worker-sandbox-opt-in).
 The `Relay worker sandbox (macOS)` workflow runs the sandbox, supervisor,
 recovered-discussion mirror and opt-in raster worker tests on a macOS runner
-with the opt-in set, for pull requests that touch those paths.
+with the opt-in set nightly and on manual dispatch; it is not a pull request
+check.
 
 `deploy/` holds reference host confinement for operators: a hardened systemd
 unit (`breditor-relay.service`) and a container image and Compose service
