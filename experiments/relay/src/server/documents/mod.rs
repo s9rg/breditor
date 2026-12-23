@@ -703,6 +703,10 @@ impl DocumentServer {
             .route("/documents/v1/rooms", get(list).post(create))
             .route("/documents/v1/rooms/{room}", get(snapshot).delete(archive))
             .route("/documents/v1/rooms/{room}/threads", get(threads))
+            .route(
+                "/documents/v1/rooms/{room}/review",
+                get(review_lane::status).post(review_lane::enable),
+            )
             .route("/documents/v1/rooms/{room}/service-access", axum::routing::put(service_access))
             .route("/documents/v1/rooms/{room}/members", get(members))
             .route(
@@ -970,6 +974,7 @@ mod restore_tests;
 mod restriction_api_tests;
 #[cfg(test)]
 mod review_api_tests;
+mod review_lane;
 #[cfg(test)]
 mod version_api_tests;
 mod versions;

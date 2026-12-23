@@ -4601,3 +4601,105 @@ async fn stored_bytes_follow_host_room_transactions() -> Result {
     assert_stored_bytes_current(&server, &accounts, &directory, "a host room transaction").await?;
     Ok(())
 }
+
+// ---- The review (comment) lane over the document API ------------------------------------------
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn owners_enable_the_review_lane_once_and_review_sockets_then_see_it() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let (server, address) = serve(&directory, &accounts, &api_config(&json!({}))).await?;
+    let client = Client { address, accounts: &accounts };
+    let (status, created) =
+        client.call("POST", "/documents/v1/rooms", "alice", &create_body("notes", true)?).await?;
+    assert_eq!(status, 201, "{created}");
+    server.with_room("notes", |room| room.grant("alice", "bob", Some(Role::Editor))).await?;
+    let lane = "/documents/v1/rooms/notes/review";
+
+    // Before enabling: Readers see it off, and a review socket cannot authenticate.
+    let (status, reply) = client.call("GET", lane, "bob", &Value::Null).await?;
+    assert_eq!(status, 200, "{reply}");
+    assert_eq!((&reply["enabled"], &reply["descriptor"]), (&json!(false), &Value::Null));
+    let (_, refused) = connect_with(address, "notes", &accounts, "bob", &["reviewV1"]).await?;
+    assert_ne!(payload(&refused)["kind"], "authenticated", "{refused}");
+
+    // Only the owner enables: an Editor and a non-member are refused, and nothing is appended.
+    let before = stored_on_disk(&directory, &["notes"])?;
+    for principal in ["bob", "mallory"] {
+        let (status, reply) = client.call("POST", lane, principal, &Value::Null).await?;
+        assert_eq!((status, &reply["code"]), (403, &json!("permission_denied")), "{principal}");
+    }
+    assert_eq!(client.call("GET", lane, "mallory", &Value::Null).await?.0, 403);
+    assert_eq!(stored_on_disk(&directory, &["notes"])?, before, "a refusal appended");
+    // An unknown room is not found, for enabling and reading alike.
+    let missing = "/documents/v1/rooms/absent/review";
+    for method in ["POST", "GET"] {
+        let (status, reply) = client.call(method, missing, "alice", &Value::Null).await?;
+        assert_eq!((status, &reply["code"]), (404, &json!("not_found")), "{method}");
+    }
+
+    // Enabling appends one record and storedBytes is current at once.
+    let (status, enabled) = client.call("POST", lane, "alice", &Value::Null).await?;
+    assert_eq!(status, 201, "{enabled}");
+    assert_eq!((&enabled["kind"], &enabled["enabled"]), (&json!("reviewLane"), &json!(true)));
+    let descriptor = enabled["descriptor"].clone();
+    assert_eq!(descriptor["format"], "breditor/relay-review");
+    assert!(descriptor["binding"].as_str().is_some_and(|binding| !binding.is_empty()));
+    let after = stored_on_disk(&directory, &["notes"])?;
+    assert!(after > before, "enabling appends a record");
+    assert_stored_bytes_current(&server, &accounts, &directory, "enabling the review lane").await?;
+    // Idempotent: the same lane, no new record.
+    let (status, again) = client.call("POST", lane, "alice", &Value::Null).await?;
+    assert_eq!((status, &again["descriptor"]), (200, &descriptor), "{again}");
+    assert_eq!(stored_on_disk(&directory, &["notes"])?, after, "re-enabling appended");
+    let (status, reply) = client.call("GET", lane, "bob", &Value::Null).await?;
+    assert_eq!((status, &reply["enabled"], &reply["descriptor"]), (200, &json!(true), &descriptor));
+    // The same lane the in-process API reports.
+    let binding = server.with_room("notes", |room| room.review_descriptor("alice")).await?.binding;
+    assert_eq!(descriptor["binding"], json!(binding));
+
+    // A review socket now authenticates with that descriptor and catches up on the lane.
+    let (mut socket, reply) =
+        connect_with(address, "notes", &accounts, "bob", &["reviewV1"]).await?;
+    assert_eq!(payload(&reply)["kind"], "authenticated", "{reply}");
+    assert_eq!(payload(&reply)["reviewDescriptor"], descriptor);
+    let page = request(&mut socket, "sync", json!({"kind":"reviewSync","cursor":null})).await?;
+    assert_eq!(payload(&page)["kind"], "reviewCatchup", "{page}");
+    assert_eq!(payload(&page)["page"]["descriptor"], descriptor);
+    let (_, threads) =
+        client.call("GET", "/documents/v1/rooms/notes/threads", "bob", &Value::Null).await?;
+    assert_eq!((&threads["enabled"], &threads["threads"]), (&json!(true), &json!([])));
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn enabling_the_review_lane_is_refused_at_the_tenant_byte_quota() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let limit = 4096; // The smallest accepted `maxStoredBytes`.
+    let tenants = json!({"defaults":{"maxStoredBytes":limit}});
+    let (_server, address) = serve(&directory, &accounts, &quota_config(&tenants)).await?;
+    let client = Client { address, accounts: &accounts };
+    let (status, created) =
+        client.call("POST", "/documents/v1/rooms", "alice", &create_body("notes", true)?).await?;
+    assert_eq!(status, 201, "{created}");
+    // Grow the room past the quota with one admitted injection, unless it is already there.
+    let stored = usage(&client, "alice").await?["usage"]["storedBytes"].as_u64().ok_or("bytes")?;
+    if stored < limit {
+        let base = revision(&client, "notes").await?;
+        let text = "x".repeat(4096);
+        let body = json!({"baseRevision":base,"commands":[serde_json::to_value(Command::InsertText(InsertText{block:"body".into(),offset:0,text}))?]});
+        let path = "/documents/v1/rooms/notes/injections";
+        assert_eq!(client.call("POST", path, "alice", &body).await?.0, 200);
+    }
+    let stored = usage(&client, "alice").await?["usage"]["storedBytes"].as_u64().ok_or("bytes")?;
+    assert!(stored >= limit, "{stored}");
+    let lane = "/documents/v1/rooms/notes/review";
+    let before = stored_on_disk(&directory, &["notes"])?;
+    let (status, reply) = client.call("POST", lane, "alice", &Value::Null).await?;
+    assert_eq!((status, reply), (403, refused("bytes")));
+    assert_eq!(stored_on_disk(&directory, &["notes"])?, before, "a refused enable appended");
+    let (_, reply) = client.call("GET", lane, "alice", &Value::Null).await?;
+    assert_eq!(reply["enabled"], json!(false));
+    Ok(())
+}
