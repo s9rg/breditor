@@ -21,6 +21,21 @@ mod source;
 #[path = "participant_inventory_fixture/storage.rs"]
 #[expect(dead_code, reason = "The standalone fixture uses the other items in this shared module")]
 mod storage;
+// The relay binary's own worker limits and confinement, so this fixture's `room-mirror-v1` mode
+// runs under exactly what the relay executable's mirror does (`src/main.rs`).
+#[cfg(unix)]
+#[path = "../src/worker_limits.rs"]
+#[expect(
+    dead_code,
+    reason = "The fixture runs only the persistent mirror worker, not one-shot workers"
+)]
+mod worker_limits;
+
+/// The relay binary's capped allocator: pass-through until the mirror enables its heap cap.
+#[cfg(unix)]
+#[global_allocator]
+static ALLOCATOR: breditor_relay_worker_allocator::CappedAllocator =
+    breditor_relay_worker_allocator::CappedAllocator;
 
 use breditor_collab_relay::{
     RelaySegmentBaseFile, RelaySegmentBaseIdentity, RelaySegmentRoomBackupFiles,
@@ -179,22 +194,32 @@ fn source_router(
     Ok(server::router_with_server_backups_and_deployment_lease(room, auth, assets, epoch)?)
 }
 
+fn main() -> Result {
+    let args = std::env::args().skip(1).collect::<Vec<_>>();
+    if args == ["room-mirror-v1"] {
+        // This fixture is its own room mirror when `fixture-isolated-edits` opts a resumed router
+        // into edit isolation. Like the relay executable's mirror it runs before (and without) the
+        // Tokio runtime, opens its read-only null-device handle, then applies the relay's worker
+        // limits and confinement (rlimits, heap cap, the Linux seccomp filter and the opt-in
+        // macOS sandbox) before it reads a request.
+        let storage = File::open(if cfg!(unix) { "/dev/null" } else { "NUL" })?;
+        #[cfg(unix)]
+        worker_limits::apply_persistent()?;
+        server::run_room_mirror_worker(storage)?;
+        return Ok(());
+    }
+    #[cfg(unix)]
+    worker_limits::check_sandbox_setting()?;
+    serve_fixture(&args)
+}
+
 #[tokio::main(worker_threads = 2)]
 #[expect(
     clippy::too_many_lines,
     reason = "Keep the scenario and its assertions in chronological order"
 )]
-async fn main() -> Result {
-    let args = std::env::args().skip(1).collect::<Vec<_>>();
-    if args == ["room-mirror-v1"] {
-        // This fixture is its own room mirror when `fixture-isolated-edits` opts a resumed router
-        // into edit isolation. It runs the relay's mirror code without the relay executable's
-        // process limits and system-call filter.
-        let storage = File::open(if cfg!(unix) { "/dev/null" } else { "NUL" })?;
-        server::run_room_mirror_worker(storage)?;
-        return Ok(());
-    }
-    let [parent, mode, address] = args.as_slice() else {
+async fn serve_fixture(args: &[String]) -> Result {
+    let [parent, mode, address] = args else {
         return Err("expected fixture directory, mode and loopback address".into());
     };
     let parent = Path::new(parent);

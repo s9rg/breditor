@@ -20,7 +20,10 @@ use std::{
 };
 
 mod sealed_inspection;
+// Loaded by path, as `examples/relay_segment_functional.rs` loads it too, so its `linux`
+// submodule path resolves the same way in both crates.
 #[cfg(unix)]
+#[path = "worker_limits.rs"]
 mod worker_limits;
 
 /// Pass-through until a decode worker enables its heap cap (`worker_limits`).

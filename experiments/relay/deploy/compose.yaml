@@ -1,0 +1,38 @@
+# Reference Compose service for the Breditor document relay, run unprivileged with a read-only
+# root filesystem and no capabilities. An example to adapt: see docs/PRIVATE_RELAY_DEPLOYMENT.md
+# ("Host confinement"). Checked by scripts/relay-deploy-examples.test.mjs.
+#
+# ./config must hold auth.json, api.json, identity.json, operations.json and tls/ as described in
+# that document, readable by uid 65532 (tls/key.pem not world-readable).
+services:
+  relay:
+    build:
+      context: ../../..
+      dockerfile: experiments/relay/deploy/Dockerfile
+    image: breditor-relay:local
+    user: "65532:65532"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    pids_limit: 512
+    mem_limit: 4g
+    cpus: 2
+    ulimits:
+      nofile: 65536
+      core: 0
+    ports:
+      - "8443:8443"
+    volumes:
+      - ./config:/etc/breditor:ro
+      - rooms:/var/lib/breditor
+      - logs:/var/log/breditor
+    stop_signal: SIGTERM
+    stop_grace_period: 60s
+    restart: on-failure
+volumes:
+  rooms: {}
+  logs: {}

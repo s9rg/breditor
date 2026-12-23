@@ -15,7 +15,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use std::{
     fs,
-    net::SocketAddr,
+    net::{Ipv6Addr, SocketAddr, SocketAddrV6},
     path::PathBuf,
     sync::{
         Arc,
@@ -97,6 +97,17 @@ async fn serve(
     config: &Value,
     worker: Option<PathBuf>,
 ) -> Result<(DocumentServer, SocketAddr, Arc<AtomicU64>)> {
+    serve_on(directory, accounts, config, worker, "127.0.0.1:0").await
+}
+
+/// [`serve`] on an explicit listen address.
+async fn serve_on(
+    directory: &Directory,
+    accounts: &Accounts,
+    config: &Value,
+    worker: Option<PathBuf>,
+    bind: &str,
+) -> Result<(DocumentServer, SocketAddr, Arc<AtomicU64>)> {
     let mut configuration = DocumentServerConfiguration::from_json(&config.to_string())?;
     if let Some(worker) = worker {
         configuration = configuration.with_decode_worker(worker)?;
@@ -109,7 +120,7 @@ async fn serve(
     let now = Arc::new(AtomicU64::new(0));
     let clock = now.clone();
     server.set_quota_clock(Arc::new(move || clock.load(Ordering::Relaxed)));
-    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let listener = TcpListener::bind(bind).await?;
     let address = listener.local_addr()?;
     let listener = server.guarded_listener(listener);
     let service = server.router().into_make_service_with_connect_info::<PeerAddress>();
@@ -127,7 +138,16 @@ async fn call(
     auth: Option<(&str, &str)>,
     body: &Value,
 ) -> Result<(u16, String, Value)> {
-    let mut stream = TcpStream::connect(address).await?;
+    exchange(TcpStream::connect(address).await?, method, path, auth, body).await
+}
+/// One `connection: close` HTTP/1.1 exchange on an open connection.
+async fn exchange(
+    mut stream: TcpStream,
+    method: &str,
+    path: &str,
+    auth: Option<(&str, &str)>,
+    body: &Value,
+) -> Result<(u16, String, Value)> {
     let body = if body.is_null() { Vec::new() } else { serde_json::to_vec(body)? };
     let auth = auth.map_or(String::new(), |(principal, token)| {
         format!("authorization: Bearer {token}\r\nx-breditor-principal: {principal}\r\n")
@@ -1174,5 +1194,240 @@ async fn tls_handshakes_are_capped_per_address_before_they_start_and_time_out() 
     settled(&server, |r| r["usage"]["connections"] == json!(2)).await?;
     let mut again = tls_connect(address).await?;
     assert!(tls_health(&mut again).await?.starts_with("HTTP/1.1 200"));
+    Ok(())
+}
+
+/// How much real-IPv6 coverage the host must provide (`BREDITOR_REQUIRE_IPV6_PEERS`): unset skips
+/// whatever the host cannot provide, `loopback` requires `::1`, and `prefix` also requires two
+/// local addresses in one /64 (CI adds two ULAs to the loopback interface for this).
+fn required_ipv6_coverage() -> Result<u8> {
+    let value = match std::env::var("BREDITOR_REQUIRE_IPV6_PEERS") {
+        Err(std::env::VarError::NotPresent) => String::new(),
+        value => value?,
+    };
+    match value.as_str() {
+        "" => Ok(0),
+        "loopback" => Ok(1),
+        "prefix" => Ok(2),
+        other => {
+            Err(format!("BREDITOR_REQUIRE_IPV6_PEERS={other:?}: use loopback or prefix").into())
+        }
+    }
+}
+
+/// The host's own IPv6 addresses with their interface scope: `::1` plus whatever the kernel lists
+/// (`/proc/net/if_inet6` on Linux, `ifconfig` elsewhere). Unusable ones are filtered later.
+fn listed_ipv6_addresses() -> Vec<SocketAddrV6> {
+    let mut found = vec![SocketAddrV6::new(Ipv6Addr::LOCALHOST, 0, 0, 0)];
+    let link_local = |ip: &Ipv6Addr| ip.segments()[0] & 0xffc0 == 0xfe80;
+    if let Ok(table) = fs::read_to_string("/proc/net/if_inet6") {
+        // `<32 hex digits> <ifindex> <prefix> <scope> <flags> <name>` per address.
+        for line in table.lines() {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            let (Some(hex), Some(index)) = (fields.first(), fields.get(1)) else { continue };
+            let (Ok(bits), Ok(index)) =
+                (u128::from_str_radix(hex, 16), u32::from_str_radix(index, 16))
+            else {
+                continue;
+            };
+            let ip = Ipv6Addr::from(bits);
+            found.push(SocketAddrV6::new(ip, 0, 0, if link_local(&ip) { index } else { 0 }));
+        }
+    } else if let Ok(output) = std::process::Command::new("/sbin/ifconfig").output() {
+        // `inet6 <address>[%<interface>] prefixlen <n> ... [scopeid 0x<index>]` per address.
+        for line in String::from_utf8_lossy(&output.stdout).lines() {
+            let mut words = line.split_whitespace();
+            if words.next() != Some("inet6") {
+                continue;
+            }
+            let Some(Ok(ip)) =
+                words.next().map(|word| word.split('%').next().unwrap_or(word).parse())
+            else {
+                continue;
+            };
+            let words: Vec<&str> = line.split_whitespace().collect();
+            let scope = words
+                .iter()
+                .position(|word| *word == "scopeid")
+                .and_then(|at| words.get(at + 1))
+                .and_then(|hex| u32::from_str_radix(hex.trim_start_matches("0x"), 16).ok())
+                .unwrap_or(0);
+            found.push(SocketAddrV6::new(ip, 0, 0, if link_local(&ip) { scope } else { 0 }));
+        }
+    }
+    found.sort_by_key(|address| (u128::from(*address.ip()), address.scope_id()));
+    found.dedup_by_key(|address| *address.ip());
+    found
+}
+
+/// A real TCP connection whose peer address is `source`, to the server on `port` at `source`.
+async fn connect_from(source: SocketAddrV6, port: u16) -> Result<TcpStream> {
+    let socket = tokio::net::TcpSocket::new_v6()?;
+    socket.bind(SocketAddr::V6(SocketAddrV6::new(*source.ip(), 0, 0, source.scope_id())))?;
+    let target = SocketAddr::V6(SocketAddrV6::new(*source.ip(), port, 0, source.scope_id()));
+    Ok(tokio::time::timeout(Duration::from_secs(2), socket.connect(target)).await??)
+}
+
+/// The listed addresses this host can actually connect from and to on an `[::]` listener.
+async fn usable_ipv6_addresses() -> Vec<SocketAddrV6> {
+    let Ok(probe) = TcpListener::bind("[::]:0").await else { return Vec::new() };
+    let Ok(port) = probe.local_addr().map(|address| address.port()) else { return Vec::new() };
+    let mut usable = Vec::new();
+    for address in listed_ipv6_addresses() {
+        let accepted = async {
+            let client = connect_from(address, port).await?;
+            let (_server_side, peer) =
+                tokio::time::timeout(Duration::from_secs(2), probe.accept()).await??;
+            drop(client);
+            Result::Ok(peer)
+        };
+        if let Ok(SocketAddr::V6(peer)) = accepted.await
+            && peer.ip() == address.ip()
+        {
+            usable.push(address);
+        }
+    }
+    usable
+}
+
+fn prefix64(address: &SocketAddrV6) -> u128 {
+    u128::from(*address.ip()) >> 64
+}
+
+async fn served_from(source: SocketAddrV6, port: u16) -> Result<TcpStream> {
+    let mut stream = connect_from(source, port).await?;
+    let reply = health(&mut stream).await?;
+    if !reply.starts_with("HTTP/1.1 200") {
+        return Err(format!("{source} was not served: {reply}").into());
+    }
+    Ok(stream)
+}
+
+async fn refused_from(source: SocketAddrV6, port: u16) -> Result<bool> {
+    let Ok(mut stream) = connect_from(source, port).await else { return Ok(true) };
+    let _ = stream.write_all(b"GET /health HTTP/1.1\r\nhost: 127.0.0.1\r\n\r\n").await;
+    Ok(closed_within(&mut stream, Duration::from_secs(5)).await)
+}
+
+/// Per-address limits from real IPv6 peers rather than synthetic addresses: the server listens on
+/// `[::]` and every client binds a local IPv6 address of this host as its source, so the guarded
+/// listener sees the kernel's real peer addresses. `::1` checks the connection cap at the limit,
+/// one past it and after recovery. When the host has two addresses in one /64 (macOS link-local
+/// addresses on `lo0` and another interface, or ULAs added to Linux `lo`), they share one
+/// connection cap and one failed-authentication budget while another /64 does not, and
+/// `ipv6PrefixLength: 128` separates them. Hosts without IPv6 skip (see
+/// [`required_ipv6_coverage`]).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn real_ipv6_peers_are_grouped_by_prefix_and_capped() -> Result {
+    let required = required_ipv6_coverage()?;
+    let usable = usable_ipv6_addresses().await;
+    let loopback = SocketAddrV6::new(Ipv6Addr::LOCALHOST, 0, 0, 0);
+    if !usable.contains(&loopback) {
+        assert!(required == 0, "BREDITOR_REQUIRE_IPV6_PEERS: no usable IPv6 loopback");
+        eprintln!("skipped: this host cannot connect over IPv6 loopback");
+        return Ok(());
+    }
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+
+    // ::1 at the connection limit, one past it, and after recovery.
+    let limits = json!({"connectionsPerAddress":2});
+    let (server, address, _) =
+        serve_on(&directory, &accounts, &config(&limits, None), None, "[::]:0").await?;
+    let port = address.port();
+    let first = served_from(loopback, port).await?;
+    let second = served_from(loopback, port).await?;
+    assert!(refused_from(loopback, port).await?, "a third ::1 connection is one past the cap");
+    let report = settled(&server, |r| r["refusals"]["connectionsPerAddress"] == json!(1)).await?;
+    assert_eq!(report["usage"]["connections"], json!(2), "{report}");
+    assert_eq!(report["limits"]["ipv6PrefixLength"], json!(64), "{report}");
+    drop(first);
+    settled(&server, |r| r["usage"]["connections"] == json!(1)).await?;
+    let again = served_from(loopback, port).await?;
+    drop((second, again));
+    settled(&server, |r| r["usage"]["connections"] == json!(0)).await?;
+    drop(server);
+
+    // Two addresses of one /64, and an address in another /64.
+    let shared = usable.iter().find_map(|a| {
+        usable.iter().find(|b| b.ip() != a.ip() && prefix64(a) == prefix64(b)).map(|b| (*a, *b))
+    });
+    let Some((a, b, other)) = shared
+        .and_then(|(a, b)| usable.iter().find(|c| prefix64(c) != prefix64(&a)).map(|c| (a, b, *c)))
+    else {
+        assert!(
+            required < 2,
+            "BREDITOR_REQUIRE_IPV6_PEERS=prefix: no two usable addresses in one /64 ({usable:?})"
+        );
+        eprintln!(
+            "skipped the shared-prefix half: no two usable addresses in one /64 ({usable:?})"
+        );
+        return Ok(());
+    };
+    eprintln!("real IPv6 peers {a} and {b} share a /64; {other} does not");
+
+    let directory = Directory::new()?;
+    let limits = json!({"connectionsPerAddress":2,"authFailuresPerMinute":60,"authFailureBurst":2});
+    let (server, address, _) =
+        serve_on(&directory, &accounts, &config(&limits, None), None, "[::]:0").await?;
+    let port = address.port();
+    // At the group's limit with one connection from each address; one past it from either.
+    let held = [served_from(a, port).await?, served_from(b, port).await?];
+    assert!(refused_from(a, port).await?, "{a} shares {b}'s /64 cap");
+    assert!(refused_from(b, port).await?, "{b} shares {a}'s /64 cap");
+    let outside = served_from(other, port).await?;
+    let report = settled(&server, |r| r["refusals"]["connectionsPerAddress"] == json!(2)).await?;
+    assert_eq!(report["usage"]["connections"], json!(3), "{report}");
+    drop((held, outside));
+    settled(&server, |r| r["usage"]["connections"] == json!(0)).await?;
+    // Failed authentication from `a` spends the budget `b` shares; `other` keeps its own.
+    let zeros = "0".repeat(64);
+    for _ in 0..2 {
+        let (status, _, _) = exchange(
+            connect_from(a, port).await?,
+            "GET",
+            "/documents/v1/rooms",
+            Some(("alice", zeros.as_str())),
+            &Value::Null,
+        )
+        .await?;
+        assert_eq!(status, 403);
+    }
+    let bob = Some(("bob", accounts.token("bob")));
+    let mut blocked = false;
+    for _ in 0..100 {
+        let (status, _, _) =
+            exchange(connect_from(b, port).await?, "GET", "/documents/v1/rooms", bob, &Value::Null)
+                .await?;
+        if status == 429 {
+            blocked = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(blocked, "{b} is blocked by {a}'s refused credentials");
+    let (status, _, _) =
+        exchange(connect_from(other, port).await?, "GET", "/documents/v1/rooms", bob, &Value::Null)
+            .await?;
+    assert_eq!(status, 200, "{other} is in another /64");
+    drop(server);
+
+    // With ipv6PrefixLength 128 each address is its own group.
+    let directory = Directory::new()?;
+    let limits = json!({"connectionsPerAddress":2,"ipv6PrefixLength":128});
+    let (server, address, _) =
+        serve_on(&directory, &accounts, &config(&limits, None), None, "[::]:0").await?;
+    let port = address.port();
+    let held = [
+        served_from(a, port).await?,
+        served_from(a, port).await?,
+        served_from(b, port).await?,
+        served_from(b, port).await?,
+    ];
+    assert!(refused_from(a, port).await?);
+    let report = settled(&server, |r| r["refusals"]["connectionsPerAddress"] == json!(1)).await?;
+    assert_eq!(report["usage"]["connections"], json!(4), "{report}");
+    assert_eq!(report["limits"]["ipv6PrefixLength"], json!(128), "{report}");
+    drop(held);
     Ok(())
 }

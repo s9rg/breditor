@@ -1,0 +1,93 @@
+{
+  "name": "Relay worker sandbox (macOS)",
+  "run-name": "Relay worker sandbox (macOS) / ${{ github.sha }}",
+  "on": {
+    "workflow_dispatch": {},
+    "pull_request": {
+      "branches": [
+        "main"
+      ],
+      "paths": [
+        ".github/workflows/relay-macos-sandbox.yml",
+        "rust-toolchain.toml",
+        "experiments/relay/Cargo.toml",
+        "experiments/relay/Cargo.lock",
+        "experiments/relay/worker-sandbox/**",
+        "experiments/relay/worker-allocator/**",
+        "experiments/relay/src/main.rs",
+        "experiments/relay/src/worker_limits.rs",
+        "experiments/relay/src/worker_limits/**",
+        "experiments/relay/src/fork_barrier.rs",
+        "experiments/relay/src/server/supervised_worker.rs",
+        "experiments/relay/src/server/raster_worker.rs",
+        "experiments/relay/src/server/edit_isolation.rs",
+        "experiments/relay/src/server/edit_isolation/**",
+        "experiments/relay/src/server/abuse.rs",
+        "experiments/relay/src/room/mirror.rs",
+        "experiments/relay/tests/serve_cli.rs",
+        "experiments/relay/tests/document_abuse_controls.rs"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "relay-macos-sandbox-${{ github.event.pull_request.number || github.ref }}",
+    "cancel-in-progress": "${{ github.event_name == 'pull_request' }}"
+  },
+  "env": {
+    "CARGO_TERM_COLOR": "never",
+    "CARGO_INCREMENTAL": "0"
+  },
+  "jobs": {
+    "worker-sandbox": {
+      "name": "Opt-in Seatbelt worker sandbox, real IPv6 peers",
+      "runs-on": "macos-15",
+      "timeout-minutes": 45,
+      "defaults": {
+        "run": {
+          "shell": "bash"
+        }
+      },
+      "env": {
+        "CARGO_TARGET_DIR": "${{ github.workspace }}/target/relay-macos-sandbox"
+      },
+      "steps": [
+        {
+          "name": "Check out the proposed merge",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 1
+          }
+        },
+        {
+          "name": "Install the paired Rust toolchain",
+          "run": "rustup toolchain install 1.98.0 --profile minimal --component clippy --component rustfmt --target wasm32-unknown-unknown"
+        },
+        {
+          "name": "Restore the Cargo registry and test build cache",
+          "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/registry/index/\n~/.cargo/registry/cache/\n~/.cargo/git/db/\ntarget/relay-macos-sandbox/",
+            "key": "relay-macos-sandbox-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('experiments/relay/Cargo.lock', 'rust-toolchain.toml') }}",
+            "restore-keys": "relay-macos-sandbox-${{ runner.os }}-${{ runner.arch }}-"
+          }
+        },
+        {
+          "name": "Lint the Seatbelt binding (its macOS code compiles only here)",
+          "run": "cargo clippy --locked --manifest-path experiments/relay/Cargo.toml -p breditor-relay-worker-sandbox --all-targets -- -D warnings"
+        },
+        {
+          "name": "Worker, supervisor, mirror and raster-worker tests with the sandbox opted in",
+          "env": {
+            "BREDITOR_RELAY_WORKER_SANDBOX": "1",
+            "BREDITOR_REQUIRE_IPV6_PEERS": "loopback"
+          },
+          "run": "cargo test --locked --release --manifest-path experiments/relay/Cargo.toml --features server --lib --bin breditor-collab-relay --test serve_cli --test document_abuse_controls -- --nocapture worker_limits:: server::supervised_worker:: server::edit_isolation::tests:: sandboxed_raster_worker real_ipv6_peers"
+        }
+      ]
+    }
+  }
+}

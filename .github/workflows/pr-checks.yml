@@ -411,8 +411,16 @@
           }
         },
         {
+          "name": "Give the loopback interface two IPv6 addresses in one /64 (relay real-peer grouping test)",
+          "if": "${{ matrix.workspace == 'relay' }}",
+          "run": "set -euo pipefail\nsudo ip -6 addr add fd00:b7ed:0:1::1/128 dev lo nodad\nsudo ip -6 addr add fd00:b7ed:0:1::2/128 dev lo nodad\nip -6 addr show dev lo"
+        },
+        {
           "name": "cargo fmt --check, clippy -D warnings and cargo test (scripts/rust-commit-checks.mjs)",
-          "run": "node scripts/rust-commit-checks.mjs --workspace ${{ matrix.workspace }}"
+          "run": "node scripts/rust-commit-checks.mjs --workspace ${{ matrix.workspace }}",
+          "env": {
+            "BREDITOR_REQUIRE_IPV6_PEERS": "${{ matrix.workspace == 'relay' && 'prefix' || '' }}"
+          }
         }
       ]
     }

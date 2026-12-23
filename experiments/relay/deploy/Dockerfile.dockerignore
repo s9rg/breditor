@@ -1,0 +1,7 @@
+# Build context exclusions for experiments/relay/deploy/Dockerfile (context: repository root).
+**/target
+**/node_modules
+.git
+**/*.pem
+**/*.key
+**/.env*

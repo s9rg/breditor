@@ -5,8 +5,8 @@ Nothing here is reachable from the existing single-room routers or the `serve`
 CLI command, except the per-address and per-socket
 [connection and address limits](#connection-and-address-limits), which `serve`
 also applies. The `serve` CLI stays on loopback unless it is given TLS and the explicit
-`--public` flag ([Relay TLS](RELAY_TLS.md)); the public-relay hardening gate (import worker
-isolation, quotas, deployment qualification) still applies; the document
+`--public` flag ([Relay TLS](RELAY_TLS.md)); the public-relay hardening gate (public
+deployment, host confinement and deployment qualification) still applies; the document
 server's own decode paths can run in a supervised worker ([Isolated decode](#isolated-decode)).
 
 Comparison targets: Tiptap Document Server REST API (`/api/documents`, JSON/Yjs
@@ -538,7 +538,8 @@ accepting until one closes. An embedder that wraps a plain `TlsListener` with
 **Not covered.** An IPv6 client holding more than one prefix of the configured
 length (or a wider allocation with `ipv6PrefixLength` set narrower) still gets
 one budget per prefix; IPv4 clients with several addresses get one per
-address. Proxy client headers (`X-Forwarded-For`, `Forwarded`) and the PROXY
+address. Grouping uses the address bits only, not the interface scope, so
+link-local peers on different interfaces share `fe80::/64`. Proxy client headers (`X-Forwarded-For`, `Forwarded`) and the PROXY
 protocol are not read. An authenticated socket that stays idle holds its
 slot until it closes; it is bounded by `connectionsPerAddress`,
 `socketsPerRoom`, `concurrentSockets` and the tenant `maxConnections`. The
@@ -546,6 +547,17 @@ single-room `serve` command uses these limits (from its operations file's
 `limits`) since the same listeners serve it; it has no `socketsPerRoom` or
 tenant limits. WebSocket fragments are throttled as wire bytes only: the byte
 bucket charges a whole message once, with one 14-byte overhead.
+
+`tests/document_abuse_controls.rs`
+`real_ipv6_peers_are_grouped_by_prefix_and_capped` checks the grouping from
+real IPv6 peers: the server listens on `[::]` and each client binds one of the
+host's own IPv6 addresses. `::1` is checked at the connection cap, one past it
+and after recovery. With two host addresses in one /64 (macOS link-local
+addresses, or the two ULAs Linux PR CI adds to `lo`), they share the
+connection cap and the failed-authentication budget while another /64 keeps
+its own, and `ipv6PrefixLength: 128` separates them. The test skips what the
+host cannot provide unless `BREDITOR_REQUIRE_IPV6_PEERS` is `loopback` or
+`prefix`.
 
 ## Server-side content injection
 
@@ -1495,8 +1507,11 @@ sockets, or start a process, and that any other value is refused. A
 `tests/serve_cli.rs` test runs the real `raster-worker-v1` under the opt-in,
 and a supervisor unit test checks that the variable is the only one a worker
 inherits. The relay's worker, isolation, upload and abuse suites also pass on
-macOS with the opt-in set; CI runs only on Linux, where the seccomp filter is
-always on.
+macOS with the opt-in set. Linux PR CI runs them with the seccomp filter,
+which is always on; the `relay-macos-sandbox.yml` workflow runs the worker-limit,
+supervisor, recovered-discussion mirror, sandboxed raster-worker and real-IPv6
+tests on a macOS runner with `BREDITOR_RELAY_WORKER_SANDBOX=1`, for pull
+requests that touch those paths.
 
 Isolated edits (same file, `isolated_edits_*`, `a_failed_or_hanging_mirror_*`,
 `an_unavailable_mirror_*`, `edit_isolation_requires_*`):

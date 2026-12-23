@@ -71,6 +71,21 @@ its durable formats and Wasm transport.
   gain no list numbering. A re-imported DOCX keeps the number as plain text.
   Word-authored `REF \n` fields still import as number references. No format
   or schema fingerprint changes.
+- Reference relay hardening (no behaviour change for existing hosts):
+  `experiments/relay/deploy/` adds reference host confinement for operators, a
+  hardened systemd unit and an unprivileged, read-only-root container image
+  and Compose service, documented under "Host confinement" in
+  `docs/PRIVATE_RELAY_DEPLOYMENT.md` and checked by
+  `scripts/relay-deploy-examples.test.mjs`. A new native test checks the
+  per-address limits' IPv6 /64 grouping from real IPv6 peers (skipped on hosts
+  without IPv6). A macOS CI workflow runs the opt-in worker sandbox tests. The
+  `relay_segment_functional` fixture's room mirror now applies the relay's own
+  worker limits and confinement, so the recovered-discussion qualification
+  exercises a confined mirror. Stale relay docs no longer list import-worker
+  isolation as missing or `serve-documents` as loopback-only. The proxy
+  address trust, sandbox default and Linux-only platform decisions are still
+  open.
+
 - Behaviour change: the `pasteDocumentClipboard` and
   `replaceDocumentClipboard` request limit is now 2 MiB (2,097,152 bytes),
   down from 4 MiB, in the local editor and the shared owner. The 4 MiB limit

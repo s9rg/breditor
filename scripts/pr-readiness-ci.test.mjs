@@ -23,7 +23,7 @@ test("the fast PR check uses the proposed merge with read-only permissions", () 
  // The candidate jobs add an npm cache; the readiness check needs none.
  assert.deepEqual(node.with, {"node-version": candidateNode.with["node-version"], "package-manager-cache": false});
  assert.equal(job.steps.length, 3);
- assert.equal(contracts.run, "node --test scripts/check-v1-readiness.test.mjs scripts/candidate-ci.test.mjs scripts/verify-candidate.test.mjs scripts/activation-qualification.test.mjs scripts/pr-readiness-ci.test.mjs scripts/rust-commit-checks.test.mjs scripts/rust-test-coverage.test.mjs scripts/collaboration-promotion.test.mjs scripts/editor-browser-fixture.test.mjs scripts/candidate-plan-snapshot.test.mjs scripts/candidate-tiers.test.mjs scripts/target-storage-rehearsal.test.mjs scripts/candidate-dependencies.test.mjs scripts/*-candidate-harness.test.mjs");
+ assert.equal(contracts.run, "node --test scripts/check-v1-readiness.test.mjs scripts/candidate-ci.test.mjs scripts/verify-candidate.test.mjs scripts/activation-qualification.test.mjs scripts/pr-readiness-ci.test.mjs scripts/rust-commit-checks.test.mjs scripts/rust-test-coverage.test.mjs scripts/collaboration-promotion.test.mjs scripts/editor-browser-fixture.test.mjs scripts/candidate-plan-snapshot.test.mjs scripts/candidate-tiers.test.mjs scripts/target-storage-rehearsal.test.mjs scripts/relay-deploy-examples.test.mjs scripts/candidate-dependencies.test.mjs scripts/*-candidate-harness.test.mjs");
  assert.equal(contracts.if, undefined);
  assert.equal(contracts["continue-on-error"], undefined);
 });
@@ -126,4 +126,37 @@ test("printed output qualification runs the three-engine print check on macOS wi
   assert.ok(runs.includes(command), command);
  }
  assert.ok(job.steps.every(step => step["continue-on-error"] === undefined));
+});
+
+test("the relay worker sandbox runs on macOS for PRs that touch it, with the opt-in set", () => {
+ const workflow = load("relay-macos-sandbox.yml");
+ assert.deepEqual(Object.keys(workflow.on), ["workflow_dispatch", "pull_request"]);
+ assert.deepEqual(workflow.on.pull_request.branches, ["main"]);
+ for (const path of [".github/workflows/relay-macos-sandbox.yml", "experiments/relay/worker-sandbox/**", "experiments/relay/src/worker_limits.rs",
+  "experiments/relay/src/server/supervised_worker.rs", "experiments/relay/src/server/edit_isolation.rs", "experiments/relay/Cargo.lock"]) {
+  assert.ok(workflow.on.pull_request.paths.includes(path), path);
+ }
+ assert.deepEqual(workflow.permissions, {contents: "read"});
+ assert.deepEqual(Object.keys(workflow.jobs), ["worker-sandbox"]);
+ const job = workflow.jobs["worker-sandbox"];
+ assert.match(job["runs-on"], /^macos-\d+$/u);
+ const checkout = load("pr-checks.yml").jobs["rust-checks"].steps[0];
+ assert.equal(job.steps[0].uses, checkout.uses);
+ assert.deepEqual(job.steps[0].with, {"persist-credentials": false, "fetch-depth": 1});
+ for (const step of job.steps) {
+  assert.equal(step["continue-on-error"], undefined, step.name);
+  if (step.uses) assert.match(step.uses, /@[0-9a-f]{40}$/u, `${step.name} pins a commit`);
+ }
+ const test = job.steps.find(step => step.run?.startsWith("cargo test "));
+ assert.deepEqual(test.env, {BREDITOR_RELAY_WORKER_SANDBOX: "1", BREDITOR_REQUIRE_IPV6_PEERS: "loopback"});
+ for (const filter of ["worker_limits::", "server::supervised_worker::", "server::edit_isolation::tests::", "sandboxed_raster_worker", "real_ipv6_peers"]) {
+  assert.ok(test.run.split(" ").includes(filter), filter);
+ }
+ assert.ok(job.steps.some(step => step.run?.includes("-p breditor-relay-worker-sandbox") && step.run.includes("-D warnings")));
+ // Linux PR CI requires the real-peer IPv6 test's shared-/64 half, on two loopback ULAs.
+ const rust = load("pr-checks.yml").jobs["rust-checks"];
+ const ula = rust.steps.find(step => step.run?.includes("fd00:b7ed:0:1::2"));
+ assert.equal(ula.if, "${{ matrix.workspace == 'relay' }}");
+ assert.deepEqual(rust.steps.find(step => step.run?.startsWith("node scripts/rust-commit-checks.mjs")).env,
+  {BREDITOR_REQUIRE_IPV6_PEERS: "${{ matrix.workspace == 'relay' && 'prefix' || '' }}"});
 });
