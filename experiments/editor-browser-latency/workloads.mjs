@@ -400,6 +400,24 @@ function imageCountBoundary(content,{images}){
    propertyValues:documentPropertyCount(content.root)}};
 }
 
+// Live local Undo capacity (default 100, maximum 10,000 entries) and the 1,000-entry checkpoint history
+// (docs/SUPPORTED_LIMITS.md#history), at each limit and one past (undo-capacity.spec.mjs). A 128-paragraph
+// document of paragraph prose, plus one measured paragraph whose first five characters each edit replaces.
+export const undoCapacityDimensions=Object.freeze({paragraphs:128,defaultCapacity:100,maximumCapacity:10_000,checkpointEntries:1_000});
+export const undoCapacityBlock="undo-capacity";
+/** The five-character ordinal that edit `ordinal` writes at the start of the measured paragraph. */
+export const undoCapacityOrdinal=ordinal=>String(ordinal).padStart(5,"0");
+export function undoCapacityDocument(seed){
+ const content=JSON.parse(seed);
+ content.root.children=[];
+ paragraphs(content,undoCapacityDimensions.paragraphs);
+ const middle=Math.floor(undoCapacityDimensions.paragraphs/2);
+ content.root.children.splice(middle,0,paragraph(undoCapacityBlock,undoCapacityOrdinal(0)+" "+paragraphText));
+ return {documentJson:JSON.stringify(content),text:undoCapacityOrdinal(0)+" "+paragraphText,
+  dimensions:{paragraphs:undoCapacityDimensions.paragraphs+1,topLevelBlocks:content.root.children.length,
+   documentBytes:Buffer.byteLength(JSON.stringify(content))}};
+}
+
 export const workloads={
  paragraphs:{format:"breditor/installed-input-latency",sizes:[16,128],samples:20,
   engines:["chrome"],prepare:paragraphs},
@@ -472,4 +490,6 @@ export const workloads={
  },
  // Image decode, stored-byte and per-insertion limits, and paste and command request limits (media-limits.spec.mjs).
  "media-limits":{format:"breditor/installed-media-request-limits",engines:candidateInputEngines,timeoutMs:900_000},
+ // Live Undo capacity at 100 and 10,000 entries and the 1,000-entry checkpoint history (undo-capacity.spec.mjs).
+ "undo-capacity":{format:"breditor/installed-undo-capacity-latency",engines:candidateInputEngines,samples:12,timeoutMs:3_600_000},
 };

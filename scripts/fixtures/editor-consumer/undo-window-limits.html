@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Installed shared Undo window limits</title>
+<pre id="result">Starting</pre>
+<script type="module">
+import {verifyUndoWindowLimits} from "./undo-window-limits.mjs";
+
+const output=document.querySelector("#result");
+const result=await verifyUndoWindowLimits(phase=>{output.textContent=phase;console.info("breditor-undo-window "+phase);})
+ .catch(error=>({passed:false,reason:`${output.textContent}: ${error}`}));
+output.textContent=JSON.stringify(result);
+</script>
+</html>
