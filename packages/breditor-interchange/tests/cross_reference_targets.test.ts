@@ -68,7 +68,7 @@ it("writes REF, PAGEREF and NOTEREF fields with cached results and reads them ba
   const body=xml(exported.value,"word/document.xml");
   expect(all(body,"w:instrText").map(textContent).map(value=>value.trim().replace(/_BreditorXref\d+/u,"_X"))).toEqual([
     "REF _X \\h","PAGEREF _X \\h","REF _X \\p \\h","REF para \\h","PAGEREF para \\h",
-    "NOTEREF _X \\h","NOTEREF _X \\p \\h","REF _X \\h","PAGEREF _X \\h","REF _X \\h",
+    "NOTEREF _X \\h","REF _X \\p \\h","REF _X \\h","PAGEREF _X \\h","REF _X \\h",
     "SEQ Table \\* ARABIC",
   ]);
   // A caption's number is a REF of the bookmark around the caption's SEQ field, as Word writes it.
@@ -104,9 +104,19 @@ it("writes ODT bookmark and note references with the matching reference format",
   expect(refs).toEqual([
     ["text:bookmark-ref","_X","text","Intro"],["text:bookmark-ref","_X","page","4"],["text:bookmark-ref","_X","direction","above"],
     ["text:bookmark-ref","para","text","Bookmarked"],["text:bookmark-ref","para","page","4"],
+    ["text:bookmark-ref","_BreditorNoteRef2","direction","above"],
     ["text:bookmark-ref","_X","text","Sales"],["text:bookmark-ref","_X","page","5"],
-    ["text:note-ref","ftn1","text","1"],["text:note-ref","edn2","direction","above"],
+    ["text:note-ref","ftn1","text","1"],
   ]);
+  // Writer reads a referenced bookmark's text from a range (LibreOffice 26.8 refreshed a point bookmark to "").
+  const bookmarked=all(content,"text:p").find(node=>all(node,"text:bookmark-start").some(mark=>mark.attributes["text:name"]==="para"))!;
+  expect([textContent(bookmarked),all(bookmarked,"text:bookmark-end")[0]!.attributes["text:name"],all(content,"text:bookmark").some(mark=>mark.attributes["text:name"]==="para")]).toEqual(["Bookmarked","para",false]);
+  // Writer measures a note-ref direction from the note body at the page foot, so above/below names a place
+  // bookmark written just before the note's citation instead.
+  const place=all(content,"text:p").find(node=>all(node,"text:bookmark").some(mark=>mark.attributes["text:name"]==="_BreditorNoteRef2"))!;
+  const order=place.children.filter(node=>typeof node!=="string").map(node=>(node as {name:string;attributes:Record<string,string>}));
+  const at=order.findIndex(node=>node.name==="text:bookmark"&&node.attributes["text:name"]==="_BreditorNoteRef2");
+  expect([order[at+1]?.name,order[at+1]?.attributes["text:id"]]).toEqual(["text:note","edn2"]);
   // A caption's number is a `text:sequence-ref` to the caption's `text:sequence`.
   const sequence=all(content,"text:sequence")[0]!;
   expect([sequence.attributes["text:name"],sequence.attributes["text:formula"],textContent(sequence)]).toEqual(["Table","ooow:Table+1","1"]);

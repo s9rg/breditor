@@ -134,6 +134,8 @@ describe("rich V6 notes: DOCX, ODT and EPUB",()=>{
   expect(files.get("[Content_Types].xml")).toContain("/word/endnotes.xml");
   expect(files.get("word/_rels/document.xml.rels")).toContain('Target="endnotes.xml"');
   expect(files.get("word/settings.xml")).toContain('<w:endnotePr><w:numFmt w:val="decimal"/>');
+  // Word numbers endnotes from the section: without this it showed and referenced them as "i" (Word 16.118).
+  expect(document).toMatch(/<w:sectPr><w:endnotePr><w:numFmt w:val="decimal"\/><\/w:endnotePr><w:pgSz /u);
   const back=await importDocx(owner(),word.value);
   const {runs,bodies}=shape(rootOf(back));
   expect(runs).toEqual([[".","n1",1],["s","n2",2]]);

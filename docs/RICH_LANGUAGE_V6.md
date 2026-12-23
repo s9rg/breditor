@@ -1791,8 +1791,8 @@ reports `removed-content`.
 | Format | Heading | Bookmark | Note | Caption |
 | --- | --- | --- | --- | --- |
 | HTML link | `#xref-…`, `#toc-…` or `#bm-…` | `#bm-<name>` (block or inline anchor, with bookmarks) | `#fn-note-N` / `#fn-endnote-N` | `#xref-<block-id>` on the `<table>`, `<figure>` or the alt-text `<p>` |
-| DOCX field | text `REF \h`, number `REF \n \h` | `REF <name>` with the same switches | number `NOTEREF \h`, relative `NOTEREF \p \h` | text `REF \h`, number `REF \h` of the bookmark around its `SEQ` field |
-| ODT field | `text:bookmark-ref` | `text:bookmark-ref`, `text:ref-name` = the name | `text:note-ref`, format `text` = the citation | `text:bookmark-ref`, number `text:sequence-ref` (format `value`) |
+| DOCX field | text `REF \h`, number `REF \n \h` | `REF <name>` with the same switches | number `NOTEREF \h`, relative `REF \p \h` of the bookmark around its mark | text `REF \h`, number `REF \h` of the bookmark around its `SEQ` field |
+| ODT field | `text:bookmark-ref` | `text:bookmark-ref`, `text:ref-name` = the name | number `text:note-ref`, format `text` = the citation; relative `text:bookmark-ref` of a bookmark before the citation | `text:bookmark-ref`, number `text:sequence-ref` (format `value`) |
 
 - **HTML.** Every field is `<a href="#…" data-xref="kind:identity"
   data-xref-display="1–4">`. A captioned table or image a field links carries
@@ -1808,13 +1808,14 @@ reports `removed-content`.
   `markdown-feature` notice. Bookmarked and captioned target blocks are written
   as HTML so their ids exist. A footnote written as a GFM definition has no
   stable fragment, so a reference to it keeps its cached text.
-- **DOCX.** Page displays are `PAGEREF <bookmark> \h` and relative displays add
-  `\p` (`REF … \p \h`, `NOTEREF … \p \h`). The cached result is the stored
-  value. Headings and captions get a private `_BreditorXref` bookmark around the
+- **DOCX.** Page displays are `PAGEREF <bookmark> \h` and relative displays are
+  `REF … \p \h`, for notes too (Word updates a `NOTEREF \p` to the number and
+  the direction, "1 above"). The cached result is the stored value. Headings and captions get a private `_BreditorXref` bookmark around the
   heading or caption paragraph; a note gets one around its Word reference mark;
   a bookmark target names the written bookmark when Word can name it (letters,
   digits and `_`, at most 40). Import binds `REF`,
-  `PAGEREF` and `NOTEREF` back with `supportsCrossReferenceTargets()`: a kept
+  `PAGEREF` and `NOTEREF` (and a `REF \p` of a note's mark) back with
+  `supportsCrossReferenceTargets()`: a kept
   visible bookmark is a bookmark target, a whole-paragraph range a heading or a
   caption that conversion attaches to a table or image, and a range around one
   note reference a note. Other fields keep their result text with `field`.
@@ -1839,8 +1840,21 @@ reports `removed-content`.
   to the citation, so the reference keeps its cached text
   (`removed-content`) rather than an invented field.
 - **ODT** (export only) uses `text:reference-format` `text`, `number`, `page` or
-  `direction`. A note uses `text:note-ref` to its written `text:note`. Inline
+  `direction`. A note's number uses `text:note-ref` to its written `text:note`;
+  its above or below is a `direction` `text:bookmark-ref` of a point bookmark
+  just before the citation, because Writer measures a `text:note-ref` direction
+  from the note body at the page foot. A block bookmark that a field names is a
+  `text:bookmark-start`/`text:bookmark-end` range around the paragraph, so
+  Writer can refresh its text (a point bookmark refreshed to empty text). Inline
   anchors have no ODT bookmark, so they are not ODT targets.
+- **Live Office checks** (`scripts/check-office-cross-references.mjs`) export
+  one fixture of every target kind and display, let LibreOffice Writer (DOCX
+  and ODT) and Microsoft Word for Mac (DOCX) update every field, and compare
+  the results and caption numbers with Breditor's values. Heading number
+  references are the known exception: Breditor's ordinal counts headings, but
+  `REF \n` and ODF `number` show the target paragraph's list number, and the
+  exported headings are not list-numbered, so Word updates them to `0` and
+  Writer to empty text.
 
 A caption's identity is still the table's or image's block identity, not a
 caption key. Moving a caption to another table therefore retargets its

@@ -1,0 +1,1367 @@
+{
+  "format": "breditor/office-cross-reference-check",
+  "formatVersion": 1,
+  "source": "scripts/check-office-cross-references.mjs",
+  "fixture": "scripts/fixtures/office-cross-reference-fixture.mjs",
+  "capturedAt": "2026-12-23",
+  "os": "macOS 26.6.2",
+  "files": {
+    "docx": {
+      "file": "BreditorFixtureXref.docx",
+      "bytes": 25344,
+      "sha256": "b7b4a70c06d8a9219936b5d5c7f3f1a83ecc1ebac29005b95518cf611c83c86e",
+      "losses": []
+    },
+    "odt": {
+      "file": "BreditorFixtureXref.odt",
+      "bytes": 16287,
+      "sha256": "e505d357d1dce6bc22195534a5650eef86b677513c0dd1ecb41e64e1e8808114",
+      "losses": []
+    }
+  },
+  "expected": {
+    "probes": [
+      {
+        "probe": "R00",
+        "target": "heading:methods",
+        "display": 4,
+        "expected": "below"
+      },
+      {
+        "probe": "R01",
+        "target": "heading:methods",
+        "display": 1,
+        "expected": "Methods"
+      },
+      {
+        "probe": "R02",
+        "target": "heading:methods",
+        "display": 2,
+        "expected": "2"
+      },
+      {
+        "probe": "R03",
+        "target": "heading:intro",
+        "display": 3,
+        "expected": "1"
+      },
+      {
+        "probe": "R04",
+        "target": "heading:intro",
+        "display": 4,
+        "expected": "above"
+      },
+      {
+        "probe": "R05",
+        "target": "bookmark:para",
+        "display": 1,
+        "expected": "Bookmarked text"
+      },
+      {
+        "probe": "R06",
+        "target": "bookmark:para",
+        "display": 3,
+        "expected": "1"
+      },
+      {
+        "probe": "R07",
+        "target": "note:fn",
+        "display": 2,
+        "expected": "1"
+      },
+      {
+        "probe": "R08",
+        "target": "note:en",
+        "display": 2,
+        "expected": "1"
+      },
+      {
+        "probe": "R09",
+        "target": "note:fn",
+        "display": 4,
+        "expected": "above"
+      },
+      {
+        "probe": "R10",
+        "target": "caption:t2",
+        "display": 1,
+        "expected": "Costs"
+      },
+      {
+        "probe": "R11",
+        "target": "caption:t2",
+        "display": 2,
+        "expected": "2"
+      },
+      {
+        "probe": "R12",
+        "target": "caption:t1",
+        "display": 2,
+        "expected": "1"
+      },
+      {
+        "probe": "R13",
+        "target": "caption:pic2",
+        "display": 2,
+        "expected": "2"
+      },
+      {
+        "probe": "R14",
+        "target": "caption:pic1",
+        "display": 1,
+        "expected": "First chart"
+      },
+      {
+        "probe": "R15",
+        "target": "caption:t1",
+        "display": 4,
+        "expected": "above"
+      },
+      {
+        "probe": "R16",
+        "target": "caption:t1",
+        "display": 3,
+        "expected": "1"
+      }
+    ],
+    "captions": [
+      "Figure 1: First chart",
+      "Table 1: Sales",
+      "Table 2: Costs",
+      "Figure 2: Second chart"
+    ]
+  },
+  "applications": {
+    "writer": {
+      "application": "libreoffice-writer",
+      "version": "LibreOffice 26.8.3.1 082986e0cae7a351ff1aec9515dba3c453aec5c0",
+      "results": {
+        "docx": {
+          "fields": 21,
+          "cached": {
+            "results": [
+              {
+                "probe": "R00",
+                "target": "heading:methods",
+                "display": 4,
+                "expected": "below",
+                "observed": "below"
+              },
+              {
+                "probe": "R01",
+                "target": "heading:methods",
+                "display": 1,
+                "expected": "Methods",
+                "observed": "Methods"
+              },
+              {
+                "probe": "R02",
+                "target": "heading:methods",
+                "display": 2,
+                "expected": "2",
+                "observed": "2"
+              },
+              {
+                "probe": "R03",
+                "target": "heading:intro",
+                "display": 3,
+                "expected": "1",
+                "observed": "9"
+              },
+              {
+                "probe": "R04",
+                "target": "heading:intro",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R05",
+                "target": "bookmark:para",
+                "display": 1,
+                "expected": "Bookmarked text",
+                "observed": "Bookmarked text"
+              },
+              {
+                "probe": "R06",
+                "target": "bookmark:para",
+                "display": 3,
+                "expected": "1",
+                "observed": "9"
+              },
+              {
+                "probe": "R07",
+                "target": "note:fn",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R08",
+                "target": "note:en",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R09",
+                "target": "note:fn",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R10",
+                "target": "caption:t2",
+                "display": 1,
+                "expected": "Costs",
+                "observed": "Costs"
+              },
+              {
+                "probe": "R11",
+                "target": "caption:t2",
+                "display": 2,
+                "expected": "2",
+                "observed": "2"
+              },
+              {
+                "probe": "R12",
+                "target": "caption:t1",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R13",
+                "target": "caption:pic2",
+                "display": 2,
+                "expected": "2",
+                "observed": "2"
+              },
+              {
+                "probe": "R14",
+                "target": "caption:pic1",
+                "display": 1,
+                "expected": "First chart",
+                "observed": "First chart"
+              },
+              {
+                "probe": "R15",
+                "target": "caption:t1",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R16",
+                "target": "caption:t1",
+                "display": 3,
+                "expected": "1",
+                "observed": "9"
+              }
+            ],
+            "captions": [
+              "Figure 1: First chart",
+              "Table 1: Sales",
+              "Table 2: Costs",
+              "Figure 2: Second chart"
+            ],
+            "mismatches": [
+              {
+                "probe": "R03",
+                "target": "heading:intro",
+                "display": 3,
+                "expected": "1",
+                "observed": "9"
+              },
+              {
+                "probe": "R06",
+                "target": "bookmark:para",
+                "display": 3,
+                "expected": "1",
+                "observed": "9"
+              },
+              {
+                "probe": "R16",
+                "target": "caption:t1",
+                "display": 3,
+                "expected": "1",
+                "observed": "9"
+              }
+            ],
+            "passed": false,
+            "passedExceptOpenIssues": false
+          },
+          "updated": {
+            "results": [
+              {
+                "probe": "R00",
+                "target": "heading:methods",
+                "display": 4,
+                "expected": "below",
+                "observed": "below"
+              },
+              {
+                "probe": "R01",
+                "target": "heading:methods",
+                "display": 1,
+                "expected": "Methods",
+                "observed": "Methods"
+              },
+              {
+                "probe": "R02",
+                "target": "heading:methods",
+                "display": 2,
+                "expected": "2",
+                "observed": ""
+              },
+              {
+                "probe": "R03",
+                "target": "heading:intro",
+                "display": 3,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R04",
+                "target": "heading:intro",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R05",
+                "target": "bookmark:para",
+                "display": 1,
+                "expected": "Bookmarked text",
+                "observed": "Bookmarked text"
+              },
+              {
+                "probe": "R06",
+                "target": "bookmark:para",
+                "display": 3,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R07",
+                "target": "note:fn",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R08",
+                "target": "note:en",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R09",
+                "target": "note:fn",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R10",
+                "target": "caption:t2",
+                "display": 1,
+                "expected": "Costs",
+                "observed": "Costs"
+              },
+              {
+                "probe": "R11",
+                "target": "caption:t2",
+                "display": 2,
+                "expected": "2",
+                "observed": "2"
+              },
+              {
+                "probe": "R12",
+                "target": "caption:t1",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R13",
+                "target": "caption:pic2",
+                "display": 2,
+                "expected": "2",
+                "observed": "2"
+              },
+              {
+                "probe": "R14",
+                "target": "caption:pic1",
+                "display": 1,
+                "expected": "First chart",
+                "observed": "First chart"
+              },
+              {
+                "probe": "R15",
+                "target": "caption:t1",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R16",
+                "target": "caption:t1",
+                "display": 3,
+                "expected": "1",
+                "observed": "1"
+              }
+            ],
+            "captions": [
+              "Figure 1: First chart",
+              "Table 1: Sales",
+              "Table 2: Costs",
+              "Figure 2: Second chart"
+            ],
+            "mismatches": [
+              {
+                "probe": "R02",
+                "target": "heading:methods",
+                "display": 2,
+                "expected": "2",
+                "observed": "",
+                "openIssue": "heading-number-unnumbered"
+              }
+            ],
+            "passed": false,
+            "passedExceptOpenIssues": true
+          }
+        },
+        "odt": {
+          "fields": 21,
+          "cached": {
+            "results": [
+              {
+                "probe": "R00",
+                "target": "heading:methods",
+                "display": 4,
+                "expected": "below",
+                "observed": "below"
+              },
+              {
+                "probe": "R01",
+                "target": "heading:methods",
+                "display": 1,
+                "expected": "Methods",
+                "observed": "Methods"
+              },
+              {
+                "probe": "R02",
+                "target": "heading:methods",
+                "display": 2,
+                "expected": "2",
+                "observed": ""
+              },
+              {
+                "probe": "R03",
+                "target": "heading:intro",
+                "display": 3,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R04",
+                "target": "heading:intro",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R05",
+                "target": "bookmark:para",
+                "display": 1,
+                "expected": "Bookmarked text",
+                "observed": "Bookmarked text"
+              },
+              {
+                "probe": "R06",
+                "target": "bookmark:para",
+                "display": 3,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R07",
+                "target": "note:fn",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R08",
+                "target": "note:en",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R09",
+                "target": "note:fn",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R10",
+                "target": "caption:t2",
+                "display": 1,
+                "expected": "Costs",
+                "observed": "Costs"
+              },
+              {
+                "probe": "R11",
+                "target": "caption:t2",
+                "display": 2,
+                "expected": "2",
+                "observed": "2"
+              },
+              {
+                "probe": "R12",
+                "target": "caption:t1",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R13",
+                "target": "caption:pic2",
+                "display": 2,
+                "expected": "2",
+                "observed": "2"
+              },
+              {
+                "probe": "R14",
+                "target": "caption:pic1",
+                "display": 1,
+                "expected": "First chart",
+                "observed": "First chart"
+              },
+              {
+                "probe": "R15",
+                "target": "caption:t1",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R16",
+                "target": "caption:t1",
+                "display": 3,
+                "expected": "1",
+                "observed": "1"
+              }
+            ],
+            "captions": [
+              "Figure 1: First chart",
+              "Table 1: Sales",
+              "Table 2: Costs",
+              "Figure 2: Second chart"
+            ],
+            "mismatches": [
+              {
+                "probe": "R02",
+                "target": "heading:methods",
+                "display": 2,
+                "expected": "2",
+                "observed": "",
+                "openIssue": "heading-number-unnumbered"
+              }
+            ],
+            "passed": false,
+            "passedExceptOpenIssues": true
+          },
+          "updated": {
+            "results": [
+              {
+                "probe": "R00",
+                "target": "heading:methods",
+                "display": 4,
+                "expected": "below",
+                "observed": "below"
+              },
+              {
+                "probe": "R01",
+                "target": "heading:methods",
+                "display": 1,
+                "expected": "Methods",
+                "observed": "Methods"
+              },
+              {
+                "probe": "R02",
+                "target": "heading:methods",
+                "display": 2,
+                "expected": "2",
+                "observed": ""
+              },
+              {
+                "probe": "R03",
+                "target": "heading:intro",
+                "display": 3,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R04",
+                "target": "heading:intro",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R05",
+                "target": "bookmark:para",
+                "display": 1,
+                "expected": "Bookmarked text",
+                "observed": "Bookmarked text"
+              },
+              {
+                "probe": "R06",
+                "target": "bookmark:para",
+                "display": 3,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R07",
+                "target": "note:fn",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R08",
+                "target": "note:en",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R09",
+                "target": "note:fn",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R10",
+                "target": "caption:t2",
+                "display": 1,
+                "expected": "Costs",
+                "observed": "Costs"
+              },
+              {
+                "probe": "R11",
+                "target": "caption:t2",
+                "display": 2,
+                "expected": "2",
+                "observed": "2"
+              },
+              {
+                "probe": "R12",
+                "target": "caption:t1",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R13",
+                "target": "caption:pic2",
+                "display": 2,
+                "expected": "2",
+                "observed": "2"
+              },
+              {
+                "probe": "R14",
+                "target": "caption:pic1",
+                "display": 1,
+                "expected": "First chart",
+                "observed": "First chart"
+              },
+              {
+                "probe": "R15",
+                "target": "caption:t1",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R16",
+                "target": "caption:t1",
+                "display": 3,
+                "expected": "1",
+                "observed": "1"
+              }
+            ],
+            "captions": [
+              "Figure 1: First chart",
+              "Table 1: Sales",
+              "Table 2: Costs",
+              "Figure 2: Second chart"
+            ],
+            "mismatches": [
+              {
+                "probe": "R02",
+                "target": "heading:methods",
+                "display": 2,
+                "expected": "2",
+                "observed": "",
+                "openIssue": "heading-number-unnumbered"
+              }
+            ],
+            "passed": false,
+            "passedExceptOpenIssues": true
+          }
+        }
+      }
+    },
+    "word": {
+      "application": "microsoft-word",
+      "platform": "macos",
+      "version": "16.118",
+      "results": {
+        "docx": {
+          "fields": 21,
+          "codes": [
+            "REF _BreditorXref2 \\p \\h",
+            "SEQ Figure \\* ARABIC",
+            "SEQ Table \\* ARABIC",
+            "SEQ Table \\* ARABIC",
+            "SEQ Figure \\* ARABIC",
+            "REF _BreditorXref2 \\h",
+            "REF _BreditorXref2 \\n \\h",
+            "PAGEREF _BreditorXref3 \\h",
+            "REF _BreditorXref3 \\p \\h",
+            "REF para \\h",
+            "PAGEREF para \\h",
+            "NOTEREF _BreditorXref4 \\h",
+            "NOTEREF _BreditorXref5 \\h",
+            "REF _BreditorXref4 \\p \\h",
+            "REF _BreditorXref6 \\h",
+            "REF _BreditorXref7 \\h",
+            "REF _BreditorXref8 \\h",
+            "REF _BreditorXref9 \\h",
+            "REF _BreditorXref10 \\h",
+            "REF _BreditorXref11 \\p \\h",
+            "PAGEREF _BreditorXref11 \\h"
+          ],
+          "cached": {
+            "results": [
+              {
+                "probe": "R00",
+                "target": "heading:methods",
+                "display": 4,
+                "expected": "below",
+                "observed": "below"
+              },
+              {
+                "probe": "R01",
+                "target": "heading:methods",
+                "display": 1,
+                "expected": "Methods",
+                "observed": "Methods"
+              },
+              {
+                "probe": "R02",
+                "target": "heading:methods",
+                "display": 2,
+                "expected": "2",
+                "observed": "2"
+              },
+              {
+                "probe": "R03",
+                "target": "heading:intro",
+                "display": 3,
+                "expected": "1",
+                "observed": "9"
+              },
+              {
+                "probe": "R04",
+                "target": "heading:intro",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R05",
+                "target": "bookmark:para",
+                "display": 1,
+                "expected": "Bookmarked text",
+                "observed": "Bookmarked text"
+              },
+              {
+                "probe": "R06",
+                "target": "bookmark:para",
+                "display": 3,
+                "expected": "1",
+                "observed": "9"
+              },
+              {
+                "probe": "R07",
+                "target": "note:fn",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R08",
+                "target": "note:en",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R09",
+                "target": "note:fn",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R10",
+                "target": "caption:t2",
+                "display": 1,
+                "expected": "Costs",
+                "observed": "Costs"
+              },
+              {
+                "probe": "R11",
+                "target": "caption:t2",
+                "display": 2,
+                "expected": "2",
+                "observed": "2"
+              },
+              {
+                "probe": "R12",
+                "target": "caption:t1",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R13",
+                "target": "caption:pic2",
+                "display": 2,
+                "expected": "2",
+                "observed": "2"
+              },
+              {
+                "probe": "R14",
+                "target": "caption:pic1",
+                "display": 1,
+                "expected": "First chart",
+                "observed": "First chart"
+              },
+              {
+                "probe": "R15",
+                "target": "caption:t1",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R16",
+                "target": "caption:t1",
+                "display": 3,
+                "expected": "1",
+                "observed": "9"
+              }
+            ],
+            "captions": [
+              "Figure 1: First chart",
+              "Table 1: Sales",
+              "Table 2: Costs",
+              "Figure 2: Second chart"
+            ],
+            "mismatches": [
+              {
+                "probe": "R03",
+                "target": "heading:intro",
+                "display": 3,
+                "expected": "1",
+                "observed": "9"
+              },
+              {
+                "probe": "R06",
+                "target": "bookmark:para",
+                "display": 3,
+                "expected": "1",
+                "observed": "9"
+              },
+              {
+                "probe": "R16",
+                "target": "caption:t1",
+                "display": 3,
+                "expected": "1",
+                "observed": "9"
+              }
+            ],
+            "passed": false,
+            "passedExceptOpenIssues": false
+          },
+          "updated": {
+            "results": [
+              {
+                "probe": "R00",
+                "target": "heading:methods",
+                "display": 4,
+                "expected": "below",
+                "observed": "below"
+              },
+              {
+                "probe": "R01",
+                "target": "heading:methods",
+                "display": 1,
+                "expected": "Methods",
+                "observed": "Methods"
+              },
+              {
+                "probe": "R02",
+                "target": "heading:methods",
+                "display": 2,
+                "expected": "2",
+                "observed": "0"
+              },
+              {
+                "probe": "R03",
+                "target": "heading:intro",
+                "display": 3,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R04",
+                "target": "heading:intro",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R05",
+                "target": "bookmark:para",
+                "display": 1,
+                "expected": "Bookmarked text",
+                "observed": "Bookmarked text"
+              },
+              {
+                "probe": "R06",
+                "target": "bookmark:para",
+                "display": 3,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R07",
+                "target": "note:fn",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R08",
+                "target": "note:en",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R09",
+                "target": "note:fn",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R10",
+                "target": "caption:t2",
+                "display": 1,
+                "expected": "Costs",
+                "observed": "Costs"
+              },
+              {
+                "probe": "R11",
+                "target": "caption:t2",
+                "display": 2,
+                "expected": "2",
+                "observed": "2"
+              },
+              {
+                "probe": "R12",
+                "target": "caption:t1",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R13",
+                "target": "caption:pic2",
+                "display": 2,
+                "expected": "2",
+                "observed": "2"
+              },
+              {
+                "probe": "R14",
+                "target": "caption:pic1",
+                "display": 1,
+                "expected": "First chart",
+                "observed": "First chart"
+              },
+              {
+                "probe": "R15",
+                "target": "caption:t1",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R16",
+                "target": "caption:t1",
+                "display": 3,
+                "expected": "1",
+                "observed": "1"
+              }
+            ],
+            "captions": [
+              "Figure 1: First chart",
+              "Table 1: Sales",
+              "Table 2: Costs",
+              "Figure 2: Second chart"
+            ],
+            "mismatches": [
+              {
+                "probe": "R02",
+                "target": "heading:methods",
+                "display": 2,
+                "expected": "2",
+                "observed": "0",
+                "openIssue": "heading-number-unnumbered"
+              }
+            ],
+            "passed": false,
+            "passedExceptOpenIssues": true
+          }
+        },
+        "odtInformational": {
+          "fields": 12,
+          "codes": [
+            "REF _BreditorXref2 \\p",
+            "REF _BreditorXref2",
+            "PAGEREF _BreditorXref2",
+            "PAGEREF _BreditorXref1",
+            "REF _BreditorXref1 \\p",
+            "REF para",
+            "PAGEREF para",
+            "REF _BreditorNoteRef1 \\p",
+            "REF _BreditorXref5",
+            "REF _BreditorXref3",
+            "REF _BreditorXref4 \\p",
+            "PAGEREF _BreditorXref4"
+          ],
+          "cached": {
+            "results": [
+              {
+                "probe": "R00",
+                "target": "heading:methods",
+                "display": 4,
+                "expected": "below",
+                "observed": "below"
+              },
+              {
+                "probe": "R01",
+                "target": "heading:methods",
+                "display": 1,
+                "expected": "Methods",
+                "observed": "Methods"
+              },
+              {
+                "probe": "R02",
+                "target": "heading:methods",
+                "display": 2,
+                "expected": "2",
+                "observed": "2"
+              },
+              {
+                "probe": "R03",
+                "target": "heading:intro",
+                "display": 3,
+                "expected": "1",
+                "observed": "9"
+              },
+              {
+                "probe": "R04",
+                "target": "heading:intro",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R05",
+                "target": "bookmark:para",
+                "display": 1,
+                "expected": "Bookmarked text",
+                "observed": "Bookmarked text"
+              },
+              {
+                "probe": "R06",
+                "target": "bookmark:para",
+                "display": 3,
+                "expected": "1",
+                "observed": "9"
+              },
+              {
+                "probe": "R07",
+                "target": "note:fn",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R08",
+                "target": "note:en",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R09",
+                "target": "note:fn",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R10",
+                "target": "caption:t2",
+                "display": 1,
+                "expected": "Costs",
+                "observed": "Costs"
+              },
+              {
+                "probe": "R11",
+                "target": "caption:t2",
+                "display": 2,
+                "expected": "2",
+                "observed": "2"
+              },
+              {
+                "probe": "R12",
+                "target": "caption:t1",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R13",
+                "target": "caption:pic2",
+                "display": 2,
+                "expected": "2",
+                "observed": "2"
+              },
+              {
+                "probe": "R14",
+                "target": "caption:pic1",
+                "display": 1,
+                "expected": "First chart",
+                "observed": "First chart"
+              },
+              {
+                "probe": "R15",
+                "target": "caption:t1",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R16",
+                "target": "caption:t1",
+                "display": 3,
+                "expected": "1",
+                "observed": "9"
+              }
+            ],
+            "captions": [
+              "Figure 1: First chart",
+              "Table 1: Sales",
+              "Table 2: Costs",
+              "Figure 2: Second chart"
+            ],
+            "mismatches": [
+              {
+                "probe": "R03",
+                "target": "heading:intro",
+                "display": 3,
+                "expected": "1",
+                "observed": "9"
+              },
+              {
+                "probe": "R06",
+                "target": "bookmark:para",
+                "display": 3,
+                "expected": "1",
+                "observed": "9"
+              },
+              {
+                "probe": "R16",
+                "target": "caption:t1",
+                "display": 3,
+                "expected": "1",
+                "observed": "9"
+              }
+            ],
+            "passed": false,
+            "passedExceptOpenIssues": false
+          },
+          "updated": {
+            "results": [
+              {
+                "probe": "R00",
+                "target": "heading:methods",
+                "display": 4,
+                "expected": "below",
+                "observed": "below"
+              },
+              {
+                "probe": "R01",
+                "target": "heading:methods",
+                "display": 1,
+                "expected": "Methods",
+                "observed": "Methods"
+              },
+              {
+                "probe": "R02",
+                "target": "heading:methods",
+                "display": 2,
+                "expected": "2",
+                "observed": "1"
+              },
+              {
+                "probe": "R03",
+                "target": "heading:intro",
+                "display": 3,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R04",
+                "target": "heading:intro",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R05",
+                "target": "bookmark:para",
+                "display": 1,
+                "expected": "Bookmarked text",
+                "observed": "Bookmarked text"
+              },
+              {
+                "probe": "R06",
+                "target": "bookmark:para",
+                "display": 3,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R07",
+                "target": "note:fn",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R08",
+                "target": "note:en",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R09",
+                "target": "note:fn",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R10",
+                "target": "caption:t2",
+                "display": 1,
+                "expected": "Costs",
+                "observed": "Costs"
+              },
+              {
+                "probe": "R11",
+                "target": "caption:t2",
+                "display": 2,
+                "expected": "2",
+                "observed": "2"
+              },
+              {
+                "probe": "R12",
+                "target": "caption:t1",
+                "display": 2,
+                "expected": "1",
+                "observed": "1"
+              },
+              {
+                "probe": "R13",
+                "target": "caption:pic2",
+                "display": 2,
+                "expected": "2",
+                "observed": "2"
+              },
+              {
+                "probe": "R14",
+                "target": "caption:pic1",
+                "display": 1,
+                "expected": "First chart",
+                "observed": "First chart"
+              },
+              {
+                "probe": "R15",
+                "target": "caption:t1",
+                "display": 4,
+                "expected": "above",
+                "observed": "above"
+              },
+              {
+                "probe": "R16",
+                "target": "caption:t1",
+                "display": 3,
+                "expected": "1",
+                "observed": "1"
+              }
+            ],
+            "captions": [
+              "Figure 1: First chart",
+              "Table 1: Sales",
+              "Table 2: Costs",
+              "Figure 2: Second chart"
+            ],
+            "mismatches": [
+              {
+                "probe": "R02",
+                "target": "heading:methods",
+                "display": 2,
+                "expected": "2",
+                "observed": "1",
+                "openIssue": "heading-number-unnumbered"
+              }
+            ],
+            "passed": false,
+            "passedExceptOpenIssues": true
+          }
+        }
+      }
+    }
+  },
+  "passed": false,
+  "passedExceptOpenIssues": true
+}

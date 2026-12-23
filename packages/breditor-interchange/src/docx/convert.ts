@@ -69,12 +69,13 @@ const headingFieldMarker=/<!--BreditorXref(field|start|end|seq)([0-9]+)-->/gu;
 const wordFieldBookmark=/^[A-Za-z_][A-Za-z0-9_]{0,39}$/u;
 /** The Word field of one stored field over the bookmark `name`: REF text (`\h`), number (`\n`) and above or below
  * (`\p`), PAGEREF, and NOTEREF for a note's number. A caption's number is a `REF \h` of the bookmark around its
- * `SEQ` field, as Word's own caption references are. A note's body text has no field: Word's note references offer
- * only the number, the page and above or below. */
+ * `SEQ` field, as Word's own caption references are. A note's above or below is a `REF \p` of the bookmark around
+ * its reference mark: Word 16.118 updated a `NOTEREF \p` to the number and the direction ("1 above"). A note's body
+ * text has no field: Word's note references offer only the number, the page and above or below. */
 function wordFieldInstruction(reference:HeadingReference,name:string):string|undefined {
   const {kind,display}=reference;
   if(display===3)return `PAGEREF ${name} \\h`;
-  if(kind==="note")return display===2?`NOTEREF ${name} \\h`:display===4?`NOTEREF ${name} \\p \\h`:undefined;
+  if(kind==="note")return display===2?`NOTEREF ${name} \\h`:display===4?`REF ${name} \\p \\h`:undefined;
   if(display===4)return `REF ${name} \\p \\h`;
   if(display===2)return kind==="caption"?`REF ${name} \\h`:`REF ${name} \\n \\h`;
   return `REF ${name} \\h`;

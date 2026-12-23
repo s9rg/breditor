@@ -61,6 +61,8 @@ export class OdtWriter {
   #styles:string[]=[];#styleKeys=new Map<string,string>();#listStyles:string[]=[];#listKeys=new Map<string,string>();
   #images=new Map<string,Picture|null>();#picturesByContent=new MediaContentIndex<Picture>();#imageBytes=0;#frames=0;#notes=0;#tables=0;#visited=0;#chars=0;
   #bookmarks=new Set<string>();
+  /** Bookmarks a cross-reference field names: written as a range, so a Writer text reference reproduces their text. */
+  #referencedBookmarks=new Set<string>();
   #headings=new Map<string,HeadingTarget|null>();
   #headingFields:HeadingField[]|undefined;
   #headingDestinations=0;
@@ -71,6 +73,9 @@ export class OdtWriter {
   #headingLosses={loss:(code:"removed-content"|"style-approximation")=>this.losses.add(code)};
   /** Rich V6 notes of the document, the `text:id` of each written note, the note bodies being written, endnotes written. */
   #richNotes:RichNotes|undefined;#writtenNotes=new Map<string,string>();#noteDepth=0;#root:readonly JsonNode[]=[];endnotes=0;
+  /** Notes an above/below field names, and the bookmark written at each one's citation. Writer measures a
+   * `text:note-ref` direction from the note body (on the page foot), so the field refers to this place instead. */
+  #noteDirections=new Set<string>();#noteDirectionBookmarks=new Map<string,string>();
   constructor(readonly options:OdtConvertOptions){}
   /**
    * Rich V6 note reference: the first one of a note is a `text:note` holding its body blocks; a repeated one is a
@@ -85,9 +90,11 @@ export class OdtWriter {
     if(written!==undefined)return sup(`<text:note-ref text:note-class="${noteClass}" text:reference-format="text" text:ref-name="${written}">${n}</text:note-ref>`);
     if(this.#noteDepth){this.losses.add("style-approximation");return sup(String(n));}
     const name=`${kind===1?"ftn":"edn"}${++this.#notes}`;this.#writtenNotes.set(id,name);if(kind===2)this.endnotes++;
+    let place="";
+    if(this.#noteDirections.has(id)){const bookmark=`_BreditorNoteRef${this.#notes}`;this.#noteDirectionBookmarks.set(id,bookmark);place=`<text:bookmark text:name="${bookmark}"/>`;}
     const note=storedNotes(this.#root as never).find(stored=>stored.id===id)!.note as unknown as JsonElement;
     this.#noteDepth++;let body:string;try{body=this.blocks(note.children,rootCtx,2);}finally{this.#noteDepth--;}
-    return `<text:note text:id="${name}" text:note-class="${noteClass}"><text:note-citation>${n}</text:note-citation><text:note-body>${body}</text:note-body></text:note>`;
+    return `${place}<text:note text:id="${name}" text:note-class="${noteClass}"><text:note-citation>${n}</text:note-citation><text:note-body>${body}</text:note-body></text:note>`;
   }
   #visit(count=1):void{if((this.#visited+=count)>odtLimits.nodes)fail("resource-limit");}
   #emit(xml:string):string{this.#chars+=xml.length;if(this.#chars>odtLimits.xmlChars)fail("resource-limit");return xml;}
@@ -260,7 +267,11 @@ export class OdtWriter {
     const parent=ctx.quote&&named==="Standard"?"Quotations":named;
     const style=props?this.#style("paragraph","P",`<style:paragraph-properties${props}/>`,parent):parent;
     const name=node?prop(node,"bookmark"):undefined;
-    if(name!==undefined){if(isBookmarkName(name))content=`<text:bookmark text:name="${escAttr(name)}"/>${content}`;else this.losses.add("unsupported-attribute");}
+    if(name!==undefined){
+      if(!isBookmarkName(name))this.losses.add("unsupported-attribute");
+      else if(this.#referencedBookmarks.has(name))content=`<text:bookmark-start text:name="${escAttr(name)}"/>${content}<text:bookmark-end text:name="${escAttr(name)}"/>`;
+      else content=`<text:bookmark text:name="${escAttr(name)}"/>${content}`;
+    }
     return this.#emit(options.heading!==undefined?`<text:h text:style-name="${style}" text:outline-level="${options.heading}">${content}</text:h>`:`<text:p text:style-name="${style}">${content}</text:p>`);
   }
   blocks(nodes:readonly JsonNode[],ctx:Ctx,depth:number):string {
@@ -531,8 +542,9 @@ export class OdtWriter {
       let field:string|undefined;
       if(kind==="note"){
         // A note reference names the written `text:note`; its body text has no reference format.
-        const written=this.#writtenNotes.get(id),number=this.#richNotes?.number(id);
-        if(written!==undefined&&number&&display>1)field=`<text:note-ref text:note-class="${number[0]===1?"footnote":"endnote"}" text:reference-format="${display===2?"text":referenceFormats[display]}" text:ref-name="${written}">${value}</text:note-ref>`;
+        const written=this.#writtenNotes.get(id),number=this.#richNotes?.number(id),place=this.#noteDirectionBookmarks.get(id);
+        if(written!==undefined&&display===4&&place!==undefined)field=`<text:bookmark-ref text:ref-name="${place}" text:reference-format="direction">${value}</text:bookmark-ref>`;
+        else if(written!==undefined&&number&&display>1)field=`<text:note-ref text:note-class="${number[0]===1?"footnote":"endnote"}" text:reference-format="${display===2?"text":referenceFormats[display]}" text:ref-name="${written}">${value}</text:note-ref>`;
       }else if(kind==="bookmark"){
         if(this.#bookmarks.has(id))field=`<text:bookmark-ref text:ref-name="${escAttr(id)}" text:reference-format="${referenceFormats[display]}">${value}</text:bookmark-ref>`;
       }else if(kind==="caption"&&display===2){
@@ -582,6 +594,8 @@ export class OdtWriter {
           if(!isHeadingReference(format))continue;
           hasFields=true;const reference=crossReferenceOf(format);
           if(reference?.kind==="caption")this.#wantedCaptions.add(reference.id);
+          else if(reference?.kind==="bookmark")this.#referencedBookmarks.add(reference.id);
+          else if(reference?.kind==="note"&&reference.display===4)this.#noteDirections.add(reference.id);
         }
         return;
       }

@@ -102,9 +102,11 @@ export function numberingXml(abstracts:readonly NumAbstract[],nums:readonly NumI
 }
 export const pageSizes={letter:{width:12240,height:15840},a4:{width:11906,height:16838}} as const;
 export const pageMargin=1440;
-/** `references` are rich V6 `w:headerReference`/`w:footerReference` elements (CT_SectPr puts them first); `titlePg` follows `w:pgMar`. */
-export function documentXml(body:string,page:{width:number;height:number},references="",titlePg=false):string {
-  return `${xmlDeclaration}<w:document xmlns:w="${ns.w}" xmlns:r="${ns.r}" xmlns:wp="${ns.wp}" xmlns:a="${ns.a}" xmlns:pic="${ns.pic}"><w:body>${body}<w:sectPr>${references}<w:pgSz w:w="${page.width}" w:h="${page.height}"/><w:pgMar w:top="${pageMargin}" w:right="${pageMargin}" w:bottom="${pageMargin}" w:left="${pageMargin}" w:header="720" w:footer="720" w:gutter="0"/>${titlePg?"<w:titlePg/>":""}</w:sectPr></w:body></w:document>`;
+/** `references` are rich V6 `w:headerReference`/`w:footerReference` elements (CT_SectPr puts them first); `titlePg` follows `w:pgMar`.
+ * With `endnotes` the section also numbers endnotes 1, 2, 3: Word takes the format from the section (where its
+ * default is i, ii, iii), not from the settings-level `w:endnotePr` (Word 16.118 showed and referenced "i"). */
+export function documentXml(body:string,page:{width:number;height:number},references="",titlePg=false,endnotes=false):string {
+  return `${xmlDeclaration}<w:document xmlns:w="${ns.w}" xmlns:r="${ns.r}" xmlns:wp="${ns.wp}" xmlns:a="${ns.a}" xmlns:pic="${ns.pic}"><w:body>${body}<w:sectPr>${references}${endnotes?'<w:endnotePr><w:numFmt w:val="decimal"/></w:endnotePr>':""}<w:pgSz w:w="${page.width}" w:h="${page.height}"/><w:pgMar w:top="${pageMargin}" w:right="${pageMargin}" w:bottom="${pageMargin}" w:left="${pageMargin}" w:header="720" w:footer="720" w:gutter="0"/>${titlePg?"<w:titlePg/>":""}</w:sectPr></w:body></w:document>`;
 }
 export function documentRels(rels:readonly {id:string;type:string;target:string;external:boolean}[]):string {
   return `${xmlDeclaration}<Relationships xmlns="${ns.rel}">${rels.map(r=>`<Relationship Id="${r.id}" Type="${r.type}" Target="${r.target}"${r.external?' TargetMode="External"':""}/>`).join("")}</Relationships>`;
