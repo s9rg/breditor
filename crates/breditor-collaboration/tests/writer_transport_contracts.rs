@@ -526,3 +526,58 @@ fn atomic_v2_keeps_pending_dependencies_bounded_and_preparations_observation_fen
     assert!(author.writer_groups_v2_guarded(&author.observe()?, "1").is_err());
     Ok(())
 }
+
+#[test]
+fn consecutive_groups_check_claimed_prefixes_against_the_last_fresh_receipt_exactly() -> Result {
+    let (profile, _, mut server, mut a, mut b) = room()?;
+    let mut stale = Vec::new();
+    for round in 0..4 {
+        for (writer, author, block) in [(A, &mut a, "p"), (B, &mut b, "caption")] {
+            let from = server.writer_clock(writer)?.through;
+            author.receive_frame(&server.update_frame()?)?;
+            author.apply(vec![insert(block, &format!("{round}{writer} "))])?;
+            let group = groups(author, &from)?[0].clone();
+            let before = server.checkpoint()?;
+            let claimed: Value = serde_json::from_str(&group)?;
+            // A zero digest, an earlier boundary's digest or the other version's digest at this
+            // exact boundary never passes the claimed-prefix check.
+            let mut forged = vec![
+                json!(format!("sha256:{}", "0".repeat(64))),
+                json!(server.writer_clock_v2(writer)?.prefix_digest),
+            ];
+            forged.extend(stale.iter().cloned());
+            for digest in forged {
+                if digest == claimed["previousDigest"] {
+                    continue;
+                }
+                let mut altered = claimed.clone();
+                altered["previousDigest"] = digest;
+                let refused = server.prepare_writer_group(writer, &altered.to_string());
+                assert!(
+                    refused.as_ref().is_err_and(|e| e.to_string().contains("history fork")),
+                    "{writer} round {round}"
+                );
+                assert_eq!(server.checkpoint()?, before);
+            }
+            let WriterGroupPreparation::Prepared(prepared) =
+                server.prepare_writer_group(writer, &group)?
+            else {
+                return Err("group did not prepare".into());
+            };
+            let receipt = server.commit_writer_group(*prepared)?;
+            let fresh = server.writer_clock(writer)?;
+            assert_eq!(
+                (receipt.through.clone(), receipt.prefix_digest.clone()),
+                (fresh.through, fresh.prefix_digest)
+            );
+            stale.push(json!(receipt.prefix_digest));
+        }
+    }
+    // A cold restore recomputes every author's lineage from history alone.
+    let restored = profile.restore("room", &server.checkpoint()?)?;
+    for writer in [A, B] {
+        assert_eq!(restored.writer_clock(writer)?, server.writer_clock(writer)?);
+    }
+    assert_eq!(restored.document_json(), server.document_json());
+    Ok(())
+}

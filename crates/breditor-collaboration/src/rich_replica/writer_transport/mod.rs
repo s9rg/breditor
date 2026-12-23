@@ -8,6 +8,7 @@ mod lineage_v2;
 mod retained_receipt;
 mod version;
 mod window;
+pub(super) use admission::WriterPrefix;
 pub use admission::{PreparedWriterGroup, WriterGroupPreparation, WriterReceipt};
 pub use export::WriterClock;
 pub use frame::WriterDependency;

@@ -126,6 +126,36 @@ impl PreparedWriterGroup {
         self.candidate.document_json()
     }
 }
+/// One author's freshly computed canonical prefix digest at an integrated boundary.
+///
+/// Engine history below an integrated counter never changes, so the digest an admission
+/// computed for its receipt is the exact digest of the same prefix when that author's next
+/// group claims it as `previousDigest`. Every receipt still hashes its prefix fresh.
+#[derive(Clone)]
+pub(in crate::rich_replica) struct WriterPrefix {
+    version: u32,
+    writer: u64,
+    through: i32,
+    digest: String,
+}
+impl RichReplica {
+    /// Canonical digest of `writer`'s history before `through`, reusing the last receipt's.
+    fn writer_prefix_digest(
+        &self,
+        version: Version,
+        writer: u64,
+        through: i32,
+    ) -> Result<String, Error> {
+        if let Some(prefix) = &self.writer_prefix
+            && prefix.version == version.number()
+            && prefix.writer == writer
+            && prefix.through == through
+        {
+            return Ok(prefix.digest.clone());
+        }
+        version.operations(self, writer, 0, through)
+    }
+}
 fn receipt(
     owner: &RichReplica,
     checked: &frame::Checked,
@@ -188,7 +218,7 @@ impl RichReplica {
                 }],
             });
         }
-        if version.operations(self, checked.writer, 0, checked.from)?
+        if self.writer_prefix_digest(version, checked.writer, checked.from)?
             != checked.frame.previous_digest
         {
             return Err(Error::Contract("shared writer history fork"));
@@ -218,7 +248,8 @@ impl RichReplica {
         }
         let basis = self.observe()?;
         let mut candidate = self.staged()?;
-        candidate.receive(checked.frame.bytes.clone())?;
+        // `candidate` is already an exclusive staged fork; receiving into it forks no second copy.
+        candidate.receive_staged(checked.frame.bytes.clone())?;
         let after = candidate.doc.state_vv();
         if after.get(&checked.writer).copied().unwrap_or(0) != checked.through
             || after.iter().any(|(writer, count)| {
@@ -242,6 +273,12 @@ impl RichReplica {
             return Err(Error::Contract("shared writer group canonical digest"));
         }
         let receipt = receipt(&candidate, &checked, version)?;
+        candidate.writer_prefix = Some(WriterPrefix {
+            version: version.number(),
+            writer: checked.writer,
+            through: checked.through,
+            digest: receipt.prefix_digest.clone(),
+        });
         Ok(WriterGroupPreparation::Prepared(Box::new(PreparedWriterGroup {
             basis,
             candidate,

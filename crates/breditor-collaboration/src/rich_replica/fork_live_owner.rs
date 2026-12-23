@@ -64,6 +64,7 @@ impl RichReplica {
                 .map(super::super::reviewed_history::ReviewedHistory::fork)
                 .transpose()?,
             writer_windows: self.writer_windows.clone(),
+            writer_prefix: self.writer_prefix.clone(),
             read_only: self.read_only,
             read_only_revision: self.read_only_revision.clone(),
             restricted: self.restricted.clone(),
