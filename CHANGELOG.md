@@ -95,8 +95,10 @@ its durable formats and Wasm transport.
   large blocks and comes off when the block shrinks below the limit. The
   surface, smaller blocks and ordinary documents keep the browser and host
   default. Hosts cannot turn suggestions back on for those blocks. This
-  changes default behaviour for very large paragraphs (owner approval
-  pending). The post-fix memory probe is still to run (see
+  changes default behaviour for very large paragraphs (owner approved
+  2026-12-23). An unlocked-session re-measurement at normal host load did
+  not reproduce the memory growth on either side, but the change stops a
+  steady ~17% AppleSpell CPU load on near-limit paragraphs (see
   [docs/SIZE_BUDGETS.md](docs/SIZE_BUDGETS.md)).
 
 - Rich editing at the supported limits is faster in more cases:

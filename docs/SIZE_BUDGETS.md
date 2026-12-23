@@ -1429,7 +1429,7 @@ and AppKit text-candidate path for a focused editable element, so the rich rende
 now protects every paragraph and heading with at least 65,536 UTF-16 units
 of text. Those blocks get `writingsuggestions="false"`, and the attribute
 is removed again when the block shrinks. The surface and smaller blocks
-keep the browser default (owner approval pending). The harness attribute
+keep the browser default (owner approved 2026-12-23). The harness attribute
 stays in place, so archived and new WebKit records remain comparable.
 
 A before/after probe was attempted on 2026-12-23 without the harness
@@ -1447,7 +1447,19 @@ operations. Peak Wasm memory was 14.75 MiB in all three runs. In a WebKit
 page with the fixed SDK, a 66,000-unit paragraph reports
 `writingSuggestions === "false"`, while the surface and a short paragraph
 report `"true"`. This is the per-element state that the attribute
-controls. A before/after probe in an unlocked session remains open.
+controls. On 2026-12-23 the probe was repeated in an unlocked, awake session (no
+`CGSSessionScreenIsLocked` key in any sample, `caffeinate -d -i` held) under
+the measurement lock: four interleaved 8-minute near-limit WebKit 26.5 runs
+(main 5a5e8f77, fixed 9f6be639), harness attribute off, load averages 3.5–45.
+Main completed 3,156 and 2,807 cycles with a 23–29 MiB UI footprint and at most
+one pending `NSTextCandidateOperation`; AppleSpell ran at about 17% CPU
+throughout. The fixed SDK completed 2,873 and 2,749 cycles with a 22–25 MiB
+UI footprint, no candidate operations, and AppleSpell idle apart from one
+spike. Peak Wasm memory was 14.75 MiB in every run. So at normal host load
+the memory queue does not form on either side; the earlier growth was
+recorded at load averages of 93–648, and whether a starved spelling service
+is required was not tested. The fix removes the steady spelling-service CPU
+load, and the owner approved it on that basis.
 No budget or supported size was changed.
 
 [Firefox near-limit leaf](archive/qualification/2026-12-22-installed-firefox-long-session-memory-large-paragraph-process-rss.json)
