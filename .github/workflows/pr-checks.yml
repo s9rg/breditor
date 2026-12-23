@@ -274,7 +274,7 @@
         {
           "name": "Build and qualify the experimental heading Wasm candidate (scripts/build-experimental-heading.mjs)",
           "shell": "bash",
-          "run": "npm run test:headings:experimental | tee target/heading-qualification.log\ncandidate=\"$(sed -n 's/^Experimental candidate: //p' target/heading-qualification.log)\"\ntest -n \"$candidate\"\necho \"BREDITOR_HEADING_BINDINGS=$candidate\" >> \"$GITHUB_ENV\""
+          "run": "npm run test:headings:experimental | tee \"$RUNNER_TEMP/heading-qualification.log\"\ncandidate=\"$(sed -n 's/^Experimental candidate: //p' \"$RUNNER_TEMP/heading-qualification.log\")\"\ntest -n \"$candidate\"\necho \"BREDITOR_HEADING_BINDINGS=$candidate\" >> \"$GITHUB_ENV\""
         },
         {
           "name": "Heading demo in every engine (tests/headings, playwright.headings.config.ts)",
@@ -283,7 +283,7 @@
         {
           "name": "Build and qualify the experimental flat-list Wasm candidate (scripts/build-experimental-flat-list.mjs)",
           "shell": "bash",
-          "run": "npm run test:lists:experimental | tee target/flat-list-qualification.log\ncandidate=\"$(sed -n 's/^Experimental candidate: //p' target/flat-list-qualification.log)\"\ntest -n \"$candidate\"\necho \"BREDITOR_FLAT_LIST_BINDINGS=$candidate\" >> \"$GITHUB_ENV\""
+          "run": "npm run test:lists:experimental | tee \"$RUNNER_TEMP/flat-list-qualification.log\"\ncandidate=\"$(sed -n 's/^Experimental candidate: //p' \"$RUNNER_TEMP/flat-list-qualification.log\")\"\ntest -n \"$candidate\"\necho \"BREDITOR_FLAT_LIST_BINDINGS=$candidate\" >> \"$GITHUB_ENV\""
         },
         {
           "name": "List demo in every engine (tests/lists/demo.spec.ts, playwright.lists.config.ts)",

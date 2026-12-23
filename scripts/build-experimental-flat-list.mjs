@@ -33,7 +33,8 @@ const run = (command, args, options = {}) => {
   return result.stdout?.trim();
 };
 assert.equal(run(bindgen, ["--version"], { encoding: "utf8", stdio: "pipe" }), "wasm-bindgen 0.2.127");
-assert.equal(run(rolldown, ["--version"], { encoding: "utf8", stdio: "pipe" }), "rolldown v1.2.7");
+// With CI=true, the pinned CLI prefixes its version with its log level (as in build-wasm-package.sh).
+assert.equal(run(rolldown, ["--version"], { encoding: "utf8", stdio: "pipe" }).replace(/^\[log\] /u, ""), "rolldown v1.2.7");
 const shippingPath = join(repository, "packages/breditor-wasm/dist/breditor_wasm_bg.wasm");
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const shippingBefore = hash(await readFile(shippingPath));

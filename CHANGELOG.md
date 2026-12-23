@@ -59,7 +59,10 @@ its durable formats and Wasm transport.
   `CreateDemoProfile` signature that `tsc` checks. Both suites, axe scans
   included, now run on every PR in Chromium, Firefox and WebKit, in the
   browser action-state job, each against a freshly built and qualified
-  experimental candidate. `npm run typecheck:demo:lists` passes again.
+  experimental candidate. The experimental heading, flat-list and
+  nested-list builds now accept Rolldown's `[log] ` version prefix under
+  `CI=true`, as `build-wasm-package.sh` already does.
+  `npm run typecheck:demo:lists` passes again.
   The reference app's gzip JavaScript grows by 2 bytes (224,920 of
   225,000).
 
