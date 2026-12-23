@@ -101,9 +101,15 @@ impl RichDocument {
         path: &NodePath,
         replacement: &NodeRef,
     ) -> Result<Self, RichActionError> {
-        if let Some(document) = replacement.as_element().and_then(|element| {
-            self.document.try_replace_plain_cell_text(schema, limits, path, element)
-        }) {
+        if let Some(document) = replacement
+            .as_element()
+            .and_then(|element| {
+                self.document.try_replace_plain_cell_text(schema, limits, path, element)
+            })
+            .or_else(|| {
+                self.document.try_replace_root_paragraph_runs(schema, limits, path, replacement)
+            })
+        {
             return Ok(Self {
                 document,
                 id: self.id.clone(),
@@ -501,6 +507,159 @@ mod tests {
         assert!(!Arc::ptr_eq(&rich.directory, &rekeyed.directory));
         assert_eq!(rekeyed.block_path(&first), None);
         assert_eq!(rekeyed.block_path(&BlockId::try_new("paragraph-three")?), Some(&path));
+        Ok(())
+    }
+
+    #[test]
+    fn top_level_paragraph_runs_match_full_validation_and_fall_back_otherwise()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use serde_json::{Value, json};
+        let schema = CompiledSchema::try_compile_rich_content_profile_v6(
+            SchemaId::new(QualifiedName::try_new("example/run-proof")?, SchemaVersion::try_new(1)?),
+            &ExtensionSet::try_new(
+                vec![crate::rich_content::standard_inline_extension_v1()],
+                ExtensionLimits::default(),
+            )?,
+        )?;
+        let strong = json!({"type":"breditor/strong","properties":{}});
+        let anchor = |name: &str| json!({"type":"breditor/bookmark-anchor","properties":{"breditor/name":name}});
+        let link = json!({"type":"breditor-inline/link","properties":{"breditor-inline/href":"#x","breditor-inline/new-window":false}});
+        let run =
+            |text: &str, formats: &[&Value]| json!({"kind":"text","text":text,"formats":formats});
+        let paragraph = |id: &str, runs: Vec<Value>| json!({"kind":"element","type":"breditor/paragraph","entityId":null,"properties":{"breditor/block-id":id},"children":runs});
+        let base_runs = vec![
+            run("ab", &[]),
+            run("cd", &[&strong]),
+            run("ef", &[&anchor("x")]),
+            run("gh", &[&link]),
+        ];
+        let mut bookmarked = paragraph("p1", vec![run("tail", &[])]);
+        bookmarked["properties"]["breditor/bookmark"] = json!("bk");
+        let decode = |blocks: Vec<Value>, limits: &DocumentLimits| {
+            let value = json!({"format":"breditor/document","formatVersion":2,"schema":{"name":"example/run-proof","version":1},"schemaFingerprint":schema.fingerprint().to_string(),"root":{"kind":"element","type":"breditor/document","entityId":null,"properties":{"breditor/document-id":"room"},"children":blocks}});
+            DocumentJsonCodecV2::new(schema.clone())
+                .with_limits(limits.clone())
+                .decode(&value.to_string())
+        };
+        let limits = DocumentLimits::default();
+        let codec = DocumentJsonCodecV2::new(schema.clone());
+        let rich = RichDocument::try_admit(
+            &schema,
+            decode(vec![paragraph("p0", base_runs.clone()), bookmarked.clone()], &limits)?,
+            &limits,
+        )?;
+        let path = NodePath::try_from_indices(vec![0])?;
+        let first = |runs: Vec<Value>| -> Result<NodeRef, Box<dyn std::error::Error>> {
+            Ok(decode(vec![paragraph("p0", runs)], &limits)?
+                .root()
+                .as_element()
+                .ok_or("root")?
+                .children()
+                .as_slice()[0]
+                .clone())
+        };
+        let proves = |replacement: &NodeRef| -> Result<(), Box<dyn std::error::Error>> {
+            let proved = rich
+                .document()
+                .try_replace_root_paragraph_runs(&schema, &limits, &path, replacement)
+                .ok_or("expected the local paragraph proof")?;
+            let full = Document::try_new(&schema, proved.root().clone(), &limits)?;
+            assert_eq!(proved.summary(), full.summary());
+            assert_eq!(codec.encode(&proved)?, codec.encode(&full)?);
+            let updated = rich.try_replace_branch(&schema, &limits, &path, replacement)?;
+            assert_eq!(updated.document(), &full);
+            Ok(())
+        };
+        // Typing, a new formatted run (more nodes) and a removed link (fewer property values).
+        proves(&first(vec![
+            run("Zab", &[]),
+            run("cd", &[&strong]),
+            run("ef", &[&anchor("x")]),
+            run("gh", &[&link]),
+        ])?)?;
+        proves(&first(vec![
+            run("a", &[]),
+            run("Z", &[&strong]),
+            run("bcd", &[]),
+            run("ef", &[&anchor("x")]),
+            run("gh", &[&link]),
+        ])?)?;
+        proves(&first(vec![run("ab", &[]), run("cd", &[&strong]), run("ef", &[&anchor("x")])])?)?;
+
+        let declines = |replacement: &NodeRef, limits: &DocumentLimits| {
+            rich.document()
+                .try_replace_root_paragraph_runs(&schema, limits, &path, replacement)
+                .is_none()
+        };
+        // A changed anchor set is left to full validation, which still admits it...
+        let without_anchor = first(vec![run("abcd", &[]), run("ef", &[&strong])])?;
+        assert!(declines(&without_anchor, &limits));
+        assert!(rich.try_replace_branch(&schema, &limits, &path, &without_anchor).is_ok());
+        // ...or refuses an anchor named like a block bookmark.
+        let clash = first(vec![run("ab", &[&anchor("bk")])])?;
+        assert!(declines(&clash, &limits));
+        assert!(matches!(
+            rich.try_replace_branch(&schema, &limits, &path, &clash),
+            Err(RichActionError::Validation(_))
+        ));
+        let original = rich.document().node_at(&path)?.as_element().ok_or("paragraph")?;
+        assert!(declines(&NodeRef::element(original.try_with_children(vec![])?), &limits));
+        // Document totals stay within the active limits of a document admitted at them.
+        let grown = first(vec![
+            run("a", &[]),
+            run("Z", &[&strong]),
+            run("bcd", &[]),
+            run("ef", &[&anchor("x")]),
+            run("gh", &[&link]),
+        ])?;
+        let longer = first(vec![
+            run("Zab", &[]),
+            run("cd", &[&strong]),
+            run("ef", &[&anchor("x")]),
+            run("gh", &[&link]),
+        ])?;
+        let leaf = first(vec![run("Zabcd", &[]), run("ef", &[&anchor("x")])])?;
+        let summary = rich.document().summary();
+        for (tight, replacement) in [
+            // A leaf past the per-leaf limit fails the detached validation itself.
+            (limits.clone().with_max_text_bytes(4), &leaf),
+            (limits.clone().with_max_nodes(usize::try_from(summary.node_count())?), &grown),
+            (
+                limits
+                    .clone()
+                    .with_max_total_text_bytes(usize::try_from(summary.total_text_bytes())?),
+                &longer,
+            ),
+        ] {
+            let at_limit = RichDocument::try_admit(
+                &schema,
+                decode(vec![paragraph("p0", base_runs.clone()), bookmarked.clone()], &tight)?,
+                &tight,
+            )?;
+            assert!(at_limit.document().is_proven_for(&schema, &tight));
+            assert!(
+                at_limit
+                    .document()
+                    .try_replace_root_paragraph_runs(&schema, &tight, &path, replacement)
+                    .is_none()
+            );
+            assert!(matches!(
+                at_limit.try_replace_branch(&schema, &tight, &path, replacement),
+                Err(RichActionError::Validation(_))
+            ));
+        }
+        // Only top-level paragraphs are proved here.
+        let tail = rich.document().node_at(&NodePath::try_from_indices(vec![1])?)?.clone();
+        assert!(
+            rich.document()
+                .try_replace_root_paragraph_runs(
+                    &schema,
+                    &limits,
+                    &NodePath::try_from_indices(vec![0, 0])?,
+                    &tail
+                )
+                .is_none()
+        );
         Ok(())
     }
 }

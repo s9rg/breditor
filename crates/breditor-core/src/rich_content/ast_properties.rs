@@ -19,8 +19,14 @@ use super::{
 pub(crate) type PropertyResult<T> = Result<T, &'static str>;
 
 pub(crate) fn property<'a>(node: &'a ElementNode, local: &str) -> Option<&'a PropertyValue> {
-    let name = QualifiedName::try_new(format!("breditor/{local}")).ok()?;
-    node.properties().get(&name)
+    // Every stored name is a valid qualified name, so a scan finds exactly what a lookup by
+    // `breditor/{local}` would, without building and validating that name each time.
+    node.properties().iter().find_map(|(name, value)| is_rich_name(name, local).then_some(value))
+}
+
+/// Whether `name` is `breditor/{local}`.
+fn is_rich_name(name: &QualifiedName, local: &str) -> bool {
+    name.as_str().strip_prefix("breditor/") == Some(local)
 }
 
 pub(crate) fn string<'a>(node: &'a ElementNode, local: &str) -> PropertyResult<&'a str> {

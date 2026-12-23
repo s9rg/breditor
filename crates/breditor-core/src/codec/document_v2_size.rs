@@ -17,9 +17,10 @@ use super::{
 /// Exact encoded byte count of a document's Document V2 JSON, remembered between measurements.
 ///
 /// The count equals the length of [`DocumentJsonCodecV2::encode`] output for the same
-/// document. After the first measurement, a later one counts only the branches that do not
-/// share an allocation with the previously measured document, so measuring each edit of a
-/// large document costs about the size of the edited branch, not the whole document.
+/// document. After the first measurement, a later one counts only the children that differ from
+/// the previously measured document (shared allocations are skipped without a comparison), so
+/// measuring each edit of a large document costs about the size of the edited branch, not the
+/// whole document.
 ///
 /// The memo is process-local runtime state: it is never persisted, compared or encoded.
 ///
@@ -85,10 +86,14 @@ impl Delta {
         let new_children = new_element.children();
         let (old_len, new_len) = (old_children.len(), new_children.len());
         let shared = old_len.min(new_len);
+        // Equal children encode to equal bytes. Compare values, not only allocations: an edit that
+        // rebuilds a long run list (typing in a paragraph of formatted runs) shares no run with
+        // the old list, and counting both lists would cost the whole paragraph. `==` returns at
+        // once for a shared allocation.
         let same = |old_index: usize, new_index: usize| {
             matches!(
                 (old_children.get(old_index), new_children.get(new_index)),
-                (Some(old), Some(new)) if old.shares_allocation_with(new)
+                (Some(old), Some(new)) if old == new
             )
         };
         let mut prefix = 0;

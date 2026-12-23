@@ -488,6 +488,30 @@ impl CompiledSchema {
         state.finish()
     }
 
+    /// Validates one subtree exactly as the complete-tree proof visits it at
+    /// `path` below `ancestors` (root first), and returns the subtree's own
+    /// resource contribution. Document-wide identity maps hold only this
+    /// subtree, so a caller must prove that its identities are unchanged.
+    #[cfg(feature = "experimental-rich-content")]
+    pub(crate) fn validate_detached_subtree(
+        &self,
+        limits: &DocumentLimits,
+        ancestors: &[&crate::document::ElementNode],
+        path: &NodePath,
+        node: &NodeRef,
+    ) -> Option<DocumentSummary> {
+        let mut state = ValidationState::new(self, limits);
+        for ancestor in ancestors {
+            state.enter_rich_scope(ancestor);
+        }
+        let mut cursor = NodePathCursor::default();
+        for &index in path.as_slice() {
+            cursor.try_push(index).ok()?;
+        }
+        state.visit_node(node, &mut cursor);
+        state.finish().ok()
+    }
+
     /// Validates one complete inline-format instance against this compiled
     /// schema and the active host limits.
     ///
