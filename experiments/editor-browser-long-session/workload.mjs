@@ -8,6 +8,18 @@ const defaultLargeParagraphBytes=textLeafLimitBytes-8*1024;
 const seed="Large paragraph baseline for the installed local editor. ";
 export const foregroundOperations=["typing","paste","pasteUndo","typingUndo"];
 
+/**
+ * WebKit on macOS sends the whole paragraph around the selection to AppKit as a text-candidate (writing
+ * suggestion) request after each editor state change. In Playwright's headless WebKit the
+ * NSTextCandidateOperation objects are never released, so the UI process (Playwright.app, outside the page)
+ * retains one copy of the paragraph per request: about 1 GiB a minute with a 1 MiB paragraph, mostly in
+ * compressed pages that ps RSS does not show. The WebKit harness turns writing suggestions off on the
+ * document element; the editor surface inherits it. Chromium and Firefox runs are unchanged.
+ */
+export function longSessionWritingSuggestions(engine){
+ return engine==="webkit"?"off":undefined;
+}
+
 export function selectLongSessionWorkload(name="standard",paragraphBytes){
  if(name==="standard"){
   assert.equal(paragraphBytes,undefined,"--paragraph-bytes requires --workload large-paragraph");

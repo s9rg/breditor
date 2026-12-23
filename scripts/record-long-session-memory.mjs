@@ -28,7 +28,7 @@ import {basename,dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {verifyProcessTreeRss} from "../experiments/editor-browser-long-session/process-rss.mjs";
 import {verifyRendererRss} from "../experiments/editor-browser-long-session/renderer-rss.mjs";
-import {expectedLargeParagraphObservation,foregroundOperations,largeParagraphCycle,largeParagraphTextAfter,paste,selectLongSessionWorkload,sentence} from "../experiments/editor-browser-long-session/workload.mjs";
+import {expectedLargeParagraphObservation,foregroundOperations,largeParagraphCycle,largeParagraphTextAfter,longSessionWritingSuggestions,paste,selectLongSessionWorkload,sentence} from "../experiments/editor-browser-long-session/workload.mjs";
 import {saveEvidence,sourceEvidence} from "./candidate-release/evidence.mjs";
 
 const root=fileURLToPath(new URL("../",import.meta.url));
@@ -347,6 +347,12 @@ export function verifyWorkload(measured,selected){
  return {initialTextBytes,peakTextLeafBytes,headroomAtPeakBytes:selected.largeParagraph.textLeafLimitBytes-peakTextLeafBytes};
 }
 
+/** WebKit runs must record that writing suggestions were off; other engines must not change the page. */
+export function verifyWritingSuggestions(workload,engine){
+ assert.equal(workload.writingSuggestions,longSessionWritingSuggestions(engine),
+  `The ${engine} run recorded a different writing-suggestions setting`);
+}
+
 function servedFiles(directory,prefix=""){
  return readdirSync(directory,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name)).flatMap(entry=>{
   const path=`${prefix}/${entry.name}`,local=join(directory,entry.name);
@@ -440,6 +446,7 @@ function main(){
  const rendererRss=verifyRendererRss(measured,options.rendererRss);
  const processTree=verifyProcessTreeRss(measured,options.processRss);
  assert.equal(measured.engine??"chrome",options.engine,"The spec ran a different engine");
+ verifyWritingSuggestions(measured.workload,options.engine);
  assert.deepEqual(installedInput(options.receipt,options.reference),inputs,"Installed inputs changed during the measurement");
  assert.deepEqual(sourceEvidence(root),source,"Source changed during the measurement");
  const warmup=Math.min(300,Math.floor(options.minutes*60/6));
@@ -455,7 +462,7 @@ function main(){
   ...(rendererRss?{rendererRss:{...measured.rendererRss,summary:rendererRss}}:{}),
   ...(processTree?{processTreeRss:{...measured.processTreeRss,summary:processTree}}:{}),
   scope:reference?"Installed local editor in locked Chromium on an Apple M1 Pro for the approved V1 30-minute memory workload.":
-   !devtoolsEngines.has(options.engine)?`Installed local editor in Playwright-managed ${options.engine} (fresh profile). The engine exposes no heap, DOM counter, garbage collection or renderer binding to automation, so heap and DOM fields are null and samples are taken without forced collection. Wasm linear memory is the same quantity as in Chromium; process RSS is summed over attributed browser processes and is not comparable with Chromium's renderer RSS. Compared with the approved budgets for information only; sets no budget.`:largeParagraph?
+   !devtoolsEngines.has(options.engine)?`Installed local editor in Playwright-managed ${options.engine} (fresh profile). The engine exposes no heap, DOM counter, garbage collection or renderer binding to automation, so heap and DOM fields are null and samples are taken without forced collection. Wasm linear memory is the same quantity as in Chromium; process RSS is summed over attributed browser processes and is not comparable with Chromium's renderer RSS. Compared with the approved budgets for information only; sets no budget.${options.engine==="webkit"?" Writing suggestions are off on the document element (writingsuggestions=\"false\") because headless WebKit's UI process otherwise retains a copy of the edited paragraph for every text-candidate request.":""}`:largeParagraph?
    "Additional installed Chrome workload with one bounded text leaf, scripted prefix replacement, paste and Undo. Foreground timings are browser automation round trips. This observation sets no memory, throughput or product budget.":
    "One installed local rich editor in Google Chrome under a scripted typing, paste and Undo loop. Counters are Chrome's after explicit garbage collection. This records growth for review; it sets no memory budget and changes no size budget."};
  if(reference&&!reference.passed){
