@@ -124,7 +124,7 @@ test("systemd-analyze accepts the unit and rates its exposure low", {skip: analy
  try {
   // `verify` requires ExecStart's binary to exist; substitute one that does.
   const unit = join(directory, "breditor-relay.service");
-  writeFileSync(unit, unitText.replace("/usr/local/bin/breditor-collab-relay", "/bin/true"));
+  writeFileSync(unit, unitText.replaceAll("/usr/local/bin/breditor-collab-relay", "/bin/true"));
   const verify = spawnSync("systemd-analyze", ["verify", unit], {encoding: "utf8"});
   assert.equal(verify.status, 0, `${verify.stdout}${verify.stderr}`);
   const security = spawnSync("systemd-analyze", ["security", "--offline=true", "--no-pager", unit], {encoding: "utf8"});
