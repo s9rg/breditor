@@ -42,19 +42,19 @@ impl ValidationState<'_> {
             if self.report_is_saturated() {
                 return;
             }
-            if reference && ast_properties::IMAGE_ASSET_PROPERTIES.contains(local) {
+            if (reference && ast_properties::IMAGE_ASSET_PROPERTIES.contains(local))
+                || ast_properties::property(element, local).is_some()
+            {
                 continue;
             }
             let Ok(name) = QualifiedName::try_new(format!("breditor/{local}")) else { continue };
-            if element.properties().get(&name).is_none() {
-                self.element_property_issue(
-                    ValidationCode::MissingRequiredElementProperty,
-                    path,
-                    &name,
-                    ValidationDetail::None,
-                    "required rich-content property is missing",
-                );
-            }
+            self.element_property_issue(
+                ValidationCode::MissingRequiredElementProperty,
+                path,
+                &name,
+                ValidationDetail::None,
+                "required rich-content property is missing",
+            );
         }
         for (name, _) in element.properties().iter().take(self.limits.max_properties_per_owner) {
             if self.report_is_saturated() {

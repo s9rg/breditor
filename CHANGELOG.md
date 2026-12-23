@@ -6,6 +6,40 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich editing at the supported limits is faster in more cases:
+  - **Top-level paragraphs.** When an edit changes only the text runs of
+    one top-level paragraph, the native core validates only that
+    paragraph, not the whole document. The encoded-size count compares a
+    rebuilt run list by value.
+  - **Documents with host-resolved images.** These now keep the run
+    patch that other large documents use. An edit there no longer
+    re-renders the surface or asks the host to resolve every image again;
+    `refreshAssets()` is still how to retry them.
+  - **Just-ingested assets.** `RichAssetStore.resolve()` serves an asset
+    that the same store has just ingested from the admitted bytes,
+    instead of reading the record back from IndexedDB. A record removed
+    in the meantime still resolves to `undefined`.
+
+  Output, errors and limits are unchanged, and every other shape takes the
+  full path as before.
+
+  Measured in the installed input harness against a same-session `main`
+  baseline:
+
+  | Limit | Chromium | Firefox | WebKit |
+  |---|---|---|---|
+  | 100,000-node limit, p95 | 17.2–76.8 ms (was 23.7–85.2) | 38–60 ms (was 93–133) | 17–38 ms (was 24–47) |
+  | 1,024 images, p95 | 1.6–4.9 ms (was 54.8–70.3) | 4–6 ms (was 56–74) | 2–4 ms (was 40–58) |
+
+  Chromium typing at the node limit (55.9–76.8 ms) is still above the
+  50 ms paragraph reference. The cause is in the engine: Chromium updates
+  the text input state synchronously when the caret moves during a key
+  event. The media-limits harness now runs without Playwright tracing,
+  which had made WebKit's 100 MiB insertion about four times slower.
+  These are local Apple M1 Pro observations. No budget or supported size
+  changed. See
+  [SIZE_BUDGETS.md](docs/SIZE_BUDGETS.md#remaining-supported-limits-by-engine).
+
 - Release tooling: a release-candidate device check kit for the real-device
   checks on the RC checklist (touch, dictation, soft keyboards and IMEs).
   `npm run rc:device-check` serves a guided page with the real local document

@@ -3,7 +3,7 @@
 // replacement admit files through RichAssetStore.ingest, and every refusal is a RichImageIngestError with a stable
 // reason, a `breditor_rich.image_ingest.<reason>` code and a catalog string. Each limit is checked at the limit and
 // one past it.
-import {IDBFactory} from "fake-indexeddb";
+import {IDBFactory,IDBObjectStore} from "fake-indexeddb";
 import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
 import {admitRaster} from "../src/assets/admit_raster.js";
 import {RichImageIngestError,type RichImageIngestRefusal} from "../src/assets/ingest_error.js";
@@ -47,6 +47,26 @@ beforeEach(()=>{
  vi.stubGlobal("URL",Object.assign(class extends URL {},{createObjectURL:(value:Blob)=>{const id=`blob:ingest-test/${next++}`;urls.set(id,value);return id;},revokeObjectURL:(id:string)=>{urls.delete(id);}}));
 });
 afterEach(()=>{for(const store of stores.splice(0))store.close();vi.unstubAllGlobals();});
+
+describe("resolving a just-ingested asset",()=>{
+ it("serves the admitted bytes without reading the payload back, and nothing once the record is gone",async()=>{
+  const bytes=stillGif(),store=await RichAssetStore.open("ingest-resolve");stores.push(store);
+  const saved=await store.ingest(blob(bytes));
+  const get=vi.spyOn(IDBObjectStore.prototype,"get");
+  const url=await store.resolve(saved.asset);
+  expect(get).not.toHaveBeenCalled();
+  const image=new Image();image.src=url!;await image.decode();
+  expect([image.naturalWidth,image.naturalHeight]).toEqual([bytes[6]!|(bytes[7]!<<8),bytes[8]!|(bytes[9]!<<8)]);
+  expect(await store.resolve(saved.asset)).toBe(url);
+  get.mockRestore();
+  // The record removed by another connection: the first resolve after ingest finds nothing, as a read would.
+  const other=await RichAssetStore.open("ingest-resolve-gone");stores.push(other);
+  const gone=await other.ingest(blob(bytes));
+  await new Promise<void>((resolve,reject)=>{const open=indexedDB.open("ingest-resolve-gone");open.onerror=()=>reject(open.error);
+   open.onsuccess=()=>{const db=open.result,tx=db.transaction("assets","readwrite");tx.objectStore("assets").delete(gone.asset);tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>reject(tx.error);};});
+  expect(await other.resolve(gone.asset)).toBeUndefined();
+ });
+});
 
 describe("typed raster ingest refusals",()=>{
  it("size: an empty file or one byte past the encoded budget",async()=>{

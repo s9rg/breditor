@@ -94,6 +94,26 @@ describe("one-paragraph inline patch",()=>{
    expect(surface.innerHTML).toBe(html);
   }
  });
+ it("patches after image asset resolution but not after another attribute change",()=>{
+  const before=model(paragraph("p",[run("Hi "),run("there",[strong])])),after=model(paragraph("p",[run("Hi! "),run("there",[strong])]),{revision:"2"});
+  for(const [touch,patched] of [
+   [(figure:HTMLElement)=>{figure.dataset["assetState"]="ready";figure.querySelector("img")!.setAttribute("src","blob:resolved");},true],
+   [(figure:HTMLElement)=>figure.querySelector("img")!.setAttribute("alt","changed"),false],
+   [(figure:HTMLElement)=>figure.parentElement!.querySelector('[data-rich-text="f2"]')!.setAttribute("data-asset-state","ready"),false],
+  ] as const){
+   const surface=document.createElement("div");document.body.append(surface);render(surface,before,options);
+   // A figure the image renderer resolves later: only its src and data-asset-state change.
+   const figure=document.createElement("figure");figure.setAttribute("data-rich-image","");figure.append(document.createElement("img"));
+   surface.querySelector('[data-rich-text="f1"]')!.after(figure);
+   const patch=new PlainTextRender(surface);patch.observe(before,options);
+   touch(figure);
+   const html=surface.querySelector('[data-rich-text="p"]')!.outerHTML;
+   expect(patch.update(before,after,renderRun)).toBe(patched);
+   const expected=document.createElement("div");render(expected,after,options);
+   expect(surface.querySelector('[data-rich-text="p"]')!.outerHTML).toBe(patched?expected.querySelector('[data-rich-text="p"]')!.outerHTML:html);
+   surface.remove();
+  }
+ });
 });
 
 describe("selection restoration",()=>{
@@ -107,5 +127,13 @@ describe("selection restoration",()=>{
   expect(native.getRangeAt(0)).toBe(range);
   restoreNative(surface,caret("p",1) as never);
   expect([native.isCollapsed,native.anchorOffset]).toEqual([true,1]);
+ });
+ it("finds a block whose id needs escaping in a selector",()=>{
+  const block='q"\\]x';
+  const value=model(paragraph(block,[run("Hello")]),{selection:caret(block,3)});
+  const {surface}=mounted(value);
+  restoreNative(surface,value.view.selection);
+  const native=document.getSelection()!;
+  expect([native.anchorNode?.parentElement?.getAttribute("data-rich-text")??native.anchorNode?.parentElement?.closest("[data-rich-text]")?.getAttribute("data-rich-text"),native.anchorOffset,native.isCollapsed]).toEqual([block,3,true]);
  });
 });

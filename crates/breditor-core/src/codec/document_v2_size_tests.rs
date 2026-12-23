@@ -116,3 +116,70 @@ fn incremental_measurements_match_a_full_encode_after_every_kind_of_change() -> 
     assert_eq!(memo.measure(&first), encoded_len(&first)?);
     Ok(())
 }
+
+#[test]
+fn rebuilt_run_lists_are_counted_by_value_and_match_a_full_encode() -> TestResult {
+    // One paragraph of alternating plain and strong runs (adjacent runs never merge).
+    let runs: Vec<String> = (0..40)
+        .map(|index| {
+            let formats = if index % 2 == 1 {
+                r#"[{"type":"breditor/strong","properties":{}}]"#
+            } else {
+                "[]"
+            };
+            format!(r#"{{"kind":"text","text":"run {index} \"q\"","formats":{formats}}}"#)
+        })
+        .collect();
+    let long = format!(
+        r#"{{"kind":"element","type":"breditor/paragraph","entityId":null,"properties":{{}},"children":[{}]}}"#,
+        runs.join(",")
+    );
+    let first = decode(&source(&[paragraph("before", false), long, paragraph("after", true)])?)?;
+    let mut memo = DocumentV2SizeMemo::default();
+    assert_eq!(memo.measure(&first), encoded_len(&first)?);
+
+    let root = first.root().as_element().ok_or("root")?;
+    let old_paragraph = root.children().get(1).ok_or("paragraph")?.as_element().ok_or("element")?;
+    // Rebuild every run as a fresh allocation, as an edit that recomputes the run list does.
+    let rebuilt =
+        |edit: &dyn Fn(usize, &TextNode) -> Option<TextNode>| -> Result<Document, Box<dyn Error>> {
+            let mut children = Vec::new();
+            for (index, child) in old_paragraph.children().iter().enumerate() {
+                let text = child.as_text().ok_or("run")?;
+                if let Some(next) = edit(index, text) {
+                    children.push(NodeRef::text(next));
+                }
+            }
+            let paragraph = NodeRef::element(old_paragraph.try_with_children(children)?);
+            let mut blocks = root.children().to_vec();
+            blocks[1] = paragraph;
+            with_root_children(&first, blocks)
+        };
+    let copy = |text: &TextNode| TextNode::try_new(text.text().to_owned(), text.formats().clone());
+
+    // Typing in the first run: only that run differs by value.
+    let typed = rebuilt(&|index, text| {
+        Some(if index == 0 {
+            TextNode::try_new(format!("x\u{1}{}", text.text()), text.formats().clone()).ok()?
+        } else {
+            copy(text).ok()?
+        })
+    })?;
+    assert_eq!(memo.measure(&typed), encoded_len(&typed)?);
+    // An unchanged rebuild, then a run in the middle that grows.
+    let same = rebuilt(&|_, text| copy(text).ok())?;
+    assert_eq!(memo.measure(&same), encoded_len(&same)?);
+    let reformatted = rebuilt(&|index, text| {
+        Some(if index == 21 {
+            TextNode::try_new(format!("{}é\n", text.text()), text.formats().clone()).ok()?
+        } else {
+            copy(text).ok()?
+        })
+    })?;
+    assert_eq!(memo.measure(&reformatted), encoded_len(&reformatted)?);
+    // Runs removed from the end, then back to the first document (Undo).
+    let shortened = rebuilt(&|index, text| (index < 30).then(|| copy(text).ok()).flatten())?;
+    assert_eq!(memo.measure(&shortened), encoded_len(&shortened)?);
+    assert_eq!(memo.measure(&first), encoded_len(&first)?);
+    Ok(())
+}

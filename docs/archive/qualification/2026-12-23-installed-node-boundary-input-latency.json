@@ -1,0 +1,977 @@
+{
+  "format": "breditor/installed-node-boundary-input-latency",
+  "formatVersion": 1,
+  "measuredAt": "2026-12-23T06:25:03Z",
+  "scope": [
+    "Three serialized runs per engine of a document at exactly 100,000 nodes (root and text nodes included), in which nine paragraphs each hold exactly 10,000 children as alternating plain and strong runs. The installed SDK is built from the measurement source, which also validates only the edited top-level paragraph when its runs change (Document::try_replace_root_paragraph_runs), counts the encoded size of changed children by value, looks rich properties up without building qualified names, finds the edited block with one attribute selector and compares run formats structurally. Compare with the 2026-12-22 record on bbc4617d.",
+    "Typing inserts one character and the fixture paste inserts 1,000 bytes at the start of a 10,000-run paragraph without adding nodes; each keyboard Undo must restore the exact full document. After timing, a document with one more node and a document with one more child must each be refused with breditor_rich.document_limit and leave the host intact.",
+    "The input timer starts at the capture beforeinput, keydown or paste listener and ends at the MutationObserver callback that sees the expected text. Three samples per action per run after one warm-up; nearest-rank p95 is the highest sample.",
+    "Chromium typing remains above the 50 ms reference because of engine work: when script moves the caret while Chromium handles a key event, Editor::SyncSelection updates the text input state synchronously (WidgetBase::UpdateTextInputStateInternal, about 34-42 ms here), which scales with the editable text. The same update runs at the next frame after every edit (typing, paste and Undo alike). In a trace, Range.setStart, setBaseAndExtent and collapse all paid it inside the key event and cost under 1 ms outside it; layout of the paragraph was 4-6 ms."
+  ],
+  "measurementSource": {
+    "commit": "4f1c1e7e6492cf1257d79b94ac71e4fd08a09a1e",
+    "dirty": false,
+    "sha256": "923dc19548d636d0883b44f7961e7a4f5d1c062e495d5b11d30cc7a2c43ddea2",
+    "files": 11038,
+    "bytes": 104386983,
+    "reachableFrom": "origin/claude/limit-edit-cost-2-measured (the pre-rebase branch; the PR carries the same changes rebased onto main, plus a lint-only restructure of validate_rich_content with the same checks and issues)"
+  },
+  "sdk": {
+    "source": {
+      "commit": "4f1c1e7e6492cf1257d79b94ac71e4fd08a09a1e",
+      "dirty": false,
+      "sha256": "923dc19548d636d0883b44f7961e7a4f5d1c062e495d5b11d30cc7a2c43ddea2",
+      "files": 11038,
+      "bytes": 104386983
+    },
+    "localBuild": true,
+    "installed": {
+      "archives": [
+        {
+          "name": "@breditor/browser",
+          "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+          "sha256": "17056ca0d4c7e1ea8ebab289af5f439c8edf94d7f82354a67c7cb181dcd99843"
+        },
+        {
+          "name": "@breditor/experimental-rich-content",
+          "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+          "sha256": "1035365b8178c75fe976ead1ea90a881445e2a21967399109e9dd4fa73d4446a"
+        },
+        {
+          "name": "@breditor/collaboration",
+          "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+          "sha256": "0be97fb4ce543b4e3e628671d8a0ce2e0819f58c01e714f5f3a56d517819029d"
+        },
+        {
+          "name": "@breditor/editor",
+          "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+          "sha256": "b3d33f97c3e59f806a6f35da0d2d0e669cc569c4b4498d69151e768ce8fbe11c"
+        }
+      ],
+      "localWasmSha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94",
+      "productionBundleSha256": "0a688a6896b4f2af39f927a7b5a6c2f131b749360f7ea53b1eaa0477cf819dbc"
+    }
+  },
+  "host": {
+    "platform": "darwin",
+    "architecture": "arm64",
+    "cpu": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "memoryBytes": 34359738368,
+    "osRelease": "25.6.0",
+    "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000",
+    "loadAverageBeforeAndAfterPerRun": [
+      [
+        "13.59 38.16 128.54",
+        "13.40 34.99 123.22"
+      ],
+      [
+        "10.34 30.53 116.04",
+        "10.39 28.02 111.19"
+      ],
+      [
+        "8.57 24.35 104.16",
+        "7.73 22.39 100.23"
+      ]
+    ],
+    "sharedHost": "Other agents' cargo builds and browser runs shared this host, and the load averages were far above those of the 2026-12-22 records (which ran at loads of about 5-16). This agent held the shared measurement lock (no other agent's timing or memory run at the same time) and no build slot; other agents' cargo builds could run in the two build slots. Each lock hold ran one candidate run and then one same-session main run, so both sides saw similar load."
+  },
+  "browsers": "Playwright-managed engines pinned by node_modules/playwright-core/browsers.json, fresh contexts, no user profile",
+  "fixture": {
+    "rows": [
+      {
+        "nodes": 100000,
+        "maxChildrenPerElement": 10000,
+        "paragraphs": 10,
+        "propertyValues": 42,
+        "documentBytes": 6890807,
+        "documentSha256": "1b4c32ce99b86d44638a4bb6fe6d7fc049fab02959ae6ea9e19aab6532f2b6a6"
+      }
+    ],
+    "pasteBytes": 1000,
+    "samplesPerAction": 3
+  },
+  "served": {
+    "files": 19
+  },
+  "observations": [
+    {
+      "engine": "chromium",
+      "browser": "151.0.7922.34",
+      "pageReadyMsPerRun": [
+        396.6,
+        334.4,
+        298.7
+      ],
+      "rows": [
+        {
+          "nodes": 100000,
+          "maxChildrenPerElement": 10000,
+          "paragraphs": 10,
+          "propertyValues": 42,
+          "documentBytes": 6890807,
+          "documentSha256": "1b4c32ce99b86d44638a4bb6fe6d7fc049fab02959ae6ea9e19aab6532f2b6a6",
+          "openDocumentMs": [
+            395.5,
+            370,
+            358.5
+          ],
+          "latencyMs": {
+            "typing": {
+              "samplesPerRun": 3,
+              "p50PerRun": [
+                58.8,
+                57.3,
+                53.3
+              ],
+              "p95PerRun": [
+                59.4,
+                76.8,
+                55.9
+              ]
+            },
+            "undoTyping": {
+              "samplesPerRun": 3,
+              "p50PerRun": [
+                22,
+                18.2,
+                17.1
+              ],
+              "p95PerRun": [
+                22.1,
+                18.8,
+                17.2
+              ]
+            },
+            "paste": {
+              "samplesPerRun": 3,
+              "p50PerRun": [
+                26.5,
+                23.7,
+                23.3
+              ],
+              "p95PerRun": [
+                26.9,
+                23.8,
+                25.9
+              ]
+            },
+            "undoPaste": {
+              "samplesPerRun": 3,
+              "p50PerRun": [
+                20.8,
+                18.9,
+                17.2
+              ],
+              "p95PerRun": [
+                21.3,
+                18.9,
+                20.9
+              ]
+            }
+          }
+        }
+      ],
+      "limitRefusals": {
+        "100001 nodes": {
+          "code": "breditor_rich.document_limit",
+          "hostUnchanged": true
+        },
+        "10001 children of one element": {
+          "code": "breditor_rich.document_limit",
+          "hostUnchanged": true
+        }
+      },
+      "limitRefusalsIdenticalInAllRuns": true
+    },
+    {
+      "engine": "firefox",
+      "browser": "153.0",
+      "pageReadyMsPerRun": [
+        731.1,
+        577.1,
+        518.4
+      ],
+      "rows": [
+        {
+          "nodes": 100000,
+          "maxChildrenPerElement": 10000,
+          "paragraphs": 10,
+          "propertyValues": 42,
+          "documentBytes": 6890807,
+          "documentSha256": "1b4c32ce99b86d44638a4bb6fe6d7fc049fab02959ae6ea9e19aab6532f2b6a6",
+          "openDocumentMs": [
+            1058,
+            992,
+            976
+          ],
+          "latencyMs": {
+            "typing": {
+              "samplesPerRun": 3,
+              "p50PerRun": [
+                49,
+                45,
+                42
+              ],
+              "p95PerRun": [
+                60,
+                46,
+                43
+              ]
+            },
+            "undoTyping": {
+              "samplesPerRun": 3,
+              "p50PerRun": [
+                41,
+                38,
+                38
+              ],
+              "p95PerRun": [
+                42,
+                40,
+                40
+              ]
+            },
+            "paste": {
+              "samplesPerRun": 3,
+              "p50PerRun": [
+                47,
+                46,
+                43
+              ],
+              "p95PerRun": [
+                48,
+                50,
+                45
+              ]
+            },
+            "undoPaste": {
+              "samplesPerRun": 3,
+              "p50PerRun": [
+                40,
+                38,
+                36
+              ],
+              "p95PerRun": [
+                40,
+                39,
+                38
+              ]
+            }
+          }
+        }
+      ],
+      "limitRefusals": {
+        "100001 nodes": {
+          "code": "breditor_rich.document_limit",
+          "hostUnchanged": true
+        },
+        "10001 children of one element": {
+          "code": "breditor_rich.document_limit",
+          "hostUnchanged": true
+        }
+      },
+      "limitRefusalsIdenticalInAllRuns": true
+    },
+    {
+      "engine": "webkit",
+      "browser": "26.5",
+      "pageReadyMsPerRun": [
+        358.9,
+        366.0,
+        320.6
+      ],
+      "rows": [
+        {
+          "nodes": 100000,
+          "maxChildrenPerElement": 10000,
+          "paragraphs": 10,
+          "propertyValues": 42,
+          "documentBytes": 6890807,
+          "documentSha256": "1b4c32ce99b86d44638a4bb6fe6d7fc049fab02959ae6ea9e19aab6532f2b6a6",
+          "openDocumentMs": [
+            383,
+            345,
+            340
+          ],
+          "latencyMs": {
+            "typing": {
+              "samplesPerRun": 3,
+              "p50PerRun": [
+                36,
+                33,
+                32
+              ],
+              "p95PerRun": [
+                36,
+                38,
+                35
+              ]
+            },
+            "undoTyping": {
+              "samplesPerRun": 3,
+              "p50PerRun": [
+                22,
+                19,
+                18
+              ],
+              "p95PerRun": [
+                22,
+                22,
+                18
+              ]
+            },
+            "paste": {
+              "samplesPerRun": 3,
+              "p50PerRun": [
+                37,
+                34,
+                32
+              ],
+              "p95PerRun": [
+                38,
+                36,
+                34
+              ]
+            },
+            "undoPaste": {
+              "samplesPerRun": 3,
+              "p50PerRun": [
+                17,
+                17,
+                16
+              ],
+              "p95PerRun": [
+                18,
+                19,
+                17
+              ]
+            }
+          }
+        }
+      ],
+      "limitRefusals": {
+        "100001 nodes": {
+          "code": "breditor_rich.document_limit",
+          "hostUnchanged": true
+        },
+        "10001 children of one element": {
+          "code": "breditor_rich.document_limit",
+          "hostUnchanged": true
+        }
+      },
+      "limitRefusalsIdenticalInAllRuns": true
+    }
+  ],
+  "budgetComparison": {
+    "informationOnly": true,
+    "applicableApprovedBudget": "none: the approved paragraph latency budget covers documents up to 64 KB and no latency budget is approved at the node or children limits",
+    "referenceBudget": "reference: the 50 ms paragraph typing, paste and Undo budget",
+    "rows": [
+      {
+        "engine": "chromium",
+        "browser": "151.0.7922.34",
+        "actions": {
+          "typing": {
+            "worstP95Ms": 76.8,
+            "medianP95Ms": 59.4,
+            "referenceBudgetMs": 50,
+            "withinReference": false
+          },
+          "undoTyping": {
+            "worstP95Ms": 22.1,
+            "medianP95Ms": 18.8,
+            "referenceBudgetMs": 50,
+            "withinReference": true
+          },
+          "paste": {
+            "worstP95Ms": 26.9,
+            "medianP95Ms": 25.9,
+            "referenceBudgetMs": 50,
+            "withinReference": true
+          },
+          "undoPaste": {
+            "worstP95Ms": 21.3,
+            "medianP95Ms": 20.9,
+            "referenceBudgetMs": 50,
+            "withinReference": true
+          }
+        },
+        "allWithinReference": false
+      },
+      {
+        "engine": "firefox",
+        "browser": "153.0",
+        "actions": {
+          "typing": {
+            "worstP95Ms": 60,
+            "medianP95Ms": 46,
+            "referenceBudgetMs": 50,
+            "withinReference": false
+          },
+          "undoTyping": {
+            "worstP95Ms": 42,
+            "medianP95Ms": 40,
+            "referenceBudgetMs": 50,
+            "withinReference": true
+          },
+          "paste": {
+            "worstP95Ms": 50,
+            "medianP95Ms": 48,
+            "referenceBudgetMs": 50,
+            "withinReference": true
+          },
+          "undoPaste": {
+            "worstP95Ms": 40,
+            "medianP95Ms": 39,
+            "referenceBudgetMs": 50,
+            "withinReference": true
+          }
+        },
+        "allWithinReference": false
+      },
+      {
+        "engine": "webkit",
+        "browser": "26.5",
+        "actions": {
+          "typing": {
+            "worstP95Ms": 38,
+            "medianP95Ms": 36,
+            "referenceBudgetMs": 50,
+            "withinReference": true
+          },
+          "undoTyping": {
+            "worstP95Ms": 22,
+            "medianP95Ms": 22,
+            "referenceBudgetMs": 50,
+            "withinReference": true
+          },
+          "paste": {
+            "worstP95Ms": 38,
+            "medianP95Ms": 36,
+            "referenceBudgetMs": 50,
+            "withinReference": true
+          },
+          "undoPaste": {
+            "worstP95Ms": 19,
+            "medianP95Ms": 18,
+            "referenceBudgetMs": 50,
+            "withinReference": true
+          }
+        },
+        "allWithinReference": true
+      }
+    ]
+  },
+  "retainedReport": {
+    "workers": 1,
+    "runs": [
+      {
+        "startedAt": "2026-12-23T06:21:48Z",
+        "passed": 3,
+        "failed": 0,
+        "logSha256": "01cff176b53ff2dac22e61063d89b12a2ab4dbb04aaa13ece20acdbbf488307f"
+      },
+      {
+        "startedAt": "2026-12-23T06:23:27Z",
+        "passed": 3,
+        "failed": 0,
+        "logSha256": "b61cb2e522a9e5fc525c2e4cc241272f77c420d5b032292bfcb0b2cf18195db9"
+      },
+      {
+        "startedAt": "2026-12-23T06:25:03Z",
+        "passed": 3,
+        "failed": 0,
+        "logSha256": "31a7de550c6ce7c04bae53cbf10ca93f708129a10270bfa25ab30c0ebb10ac31"
+      }
+    ]
+  },
+  "comparison": {
+    "previousRecord": "archive/qualification/2026-12-22-installed-node-boundary-input-latency.json",
+    "previousSdkCommit": "bbc4617deef3a4a9ca8caa2bc7e7865ee0338a7f",
+    "sameSessionMainBaseline": {
+      "description": "Each candidate run was followed, in the same measurement-lock hold, by a run of the same harness and pinned engines against an installed SDK built from main at 6103c650 (clean; its editing runtime is identical to main at 8ed3942d, which differs only in breditor-interchange).",
+      "sdk": {
+        "source": {
+          "commit": "6103c6505253eb30dd98d26fd858506d31249601",
+          "dirty": false,
+          "sha256": "d596fba08ddb6eaab8a83843090dee98c4496ad6e4a77d0d063fdf20b084a638",
+          "files": 11007,
+          "bytes": 103965927
+        },
+        "localBuild": true,
+        "installed": {
+          "archives": [
+            {
+              "name": "@breditor/browser",
+              "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+              "sha256": "17056ca0d4c7e1ea8ebab289af5f439c8edf94d7f82354a67c7cb181dcd99843"
+            },
+            {
+              "name": "@breditor/experimental-rich-content",
+              "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+              "sha256": "5e03d668384ecfeef3f6b7bcc2a6747bdc1ab9ce3e4489c976effdd4c3df4e0d"
+            },
+            {
+              "name": "@breditor/collaboration",
+              "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+              "sha256": "e9de6a7593d28260c422b1a647ba5b9c39b6037866573d1dfe97cf2c3483a25f"
+            },
+            {
+              "name": "@breditor/editor",
+              "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+              "sha256": "b3d33f97c3e59f806a6f35da0d2d0e669cc569c4b4498d69151e768ce8fbe11c"
+            }
+          ],
+          "localWasmSha256": "87d93567aa2d33b828de564a00c656ef8dcd241a99a160c3f22a63268b9b3ccf",
+          "productionBundleSha256": "3e97e667e005b49902e453b9277332780a527a9b795d3d79640fcabf2ccee730"
+        }
+      },
+      "loadAverageBeforeAndAfterPerRun": [
+        [
+          "13.40 34.99 123.22",
+          "11.77 32.18 118.64"
+        ],
+        [
+          "10.39 28.02 111.19",
+          "10.05 25.71 106.52"
+        ],
+        [
+          "7.73 22.39 100.23",
+          "7.00 20.58 96.43"
+        ]
+      ],
+      "runs": [
+        {
+          "startedAt": "2026-12-23T06:22:29Z",
+          "passed": 3,
+          "failed": 0,
+          "logSha256": "4c9fe5336e43a7cf138a044ca1e534f7c2c39175bb7d734cc953cd4a80cee10f"
+        },
+        {
+          "startedAt": "2026-12-23T06:24:05Z",
+          "passed": 3,
+          "failed": 0,
+          "logSha256": "b0f68c5495314cef911b12410840056bc09ddc686cc839b582612b0c9413e378"
+        },
+        {
+          "startedAt": "2026-12-23T06:25:38Z",
+          "passed": 3,
+          "failed": 0,
+          "logSha256": "caeb52cbd5176a026815c08298d715dc9be49a7749fc51b2c3a185788d35b515"
+        }
+      ],
+      "observations": [
+        {
+          "engine": "chromium",
+          "browser": "151.0.7922.34",
+          "pageReadyMsPerRun": [
+            308.2,
+            315.8,
+            300.8
+          ],
+          "rows": [
+            {
+              "nodes": 100000,
+              "maxChildrenPerElement": 10000,
+              "paragraphs": 10,
+              "propertyValues": 42,
+              "documentBytes": 6890807,
+              "documentSha256": "1b4c32ce99b86d44638a4bb6fe6d7fc049fab02959ae6ea9e19aab6532f2b6a6",
+              "openDocumentMs": [
+                365.3,
+                366.5,
+                358
+              ],
+              "latencyMs": {
+                "typing": {
+                  "samplesPerRun": 3,
+                  "p50PerRun": [
+                    67.1,
+                    65.3,
+                    64.1
+                  ],
+                  "p95PerRun": [
+                    85.2,
+                    68.2,
+                    66.3
+                  ]
+                },
+                "undoTyping": {
+                  "samplesPerRun": 3,
+                  "p50PerRun": [
+                    25.5,
+                    23.7,
+                    24.3
+                  ],
+                  "p95PerRun": [
+                    26.7,
+                    24.3,
+                    24.8
+                  ]
+                },
+                "paste": {
+                  "samplesPerRun": 3,
+                  "p50PerRun": [
+                    34.6,
+                    33.7,
+                    33.8
+                  ],
+                  "p95PerRun": [
+                    35.1,
+                    36.8,
+                    36.4
+                  ]
+                },
+                "undoPaste": {
+                  "samplesPerRun": 3,
+                  "p50PerRun": [
+                    25.2,
+                    24.9,
+                    23.5
+                  ],
+                  "p95PerRun": [
+                    29.2,
+                    25,
+                    23.7
+                  ]
+                }
+              }
+            }
+          ],
+          "limitRefusals": {
+            "100001 nodes": {
+              "code": "breditor_rich.document_limit",
+              "hostUnchanged": true
+            },
+            "10001 children of one element": {
+              "code": "breditor_rich.document_limit",
+              "hostUnchanged": true
+            }
+          },
+          "limitRefusalsIdenticalInAllRuns": true
+        },
+        {
+          "engine": "firefox",
+          "browser": "153.0",
+          "pageReadyMsPerRun": [
+            546.9,
+            480.6,
+            482.3
+          ],
+          "rows": [
+            {
+              "nodes": 100000,
+              "maxChildrenPerElement": 10000,
+              "paragraphs": 10,
+              "propertyValues": 42,
+              "documentBytes": 6890807,
+              "documentSha256": "1b4c32ce99b86d44638a4bb6fe6d7fc049fab02959ae6ea9e19aab6532f2b6a6",
+              "openDocumentMs": [
+                1119,
+                991,
+                976
+              ],
+              "latencyMs": {
+                "typing": {
+                  "samplesPerRun": 3,
+                  "p50PerRun": [
+                    123,
+                    122,
+                    121
+                  ],
+                  "p95PerRun": [
+                    127,
+                    122,
+                    125
+                  ]
+                },
+                "undoTyping": {
+                  "samplesPerRun": 3,
+                  "p50PerRun": [
+                    97,
+                    95,
+                    95
+                  ],
+                  "p95PerRun": [
+                    97,
+                    97,
+                    100
+                  ]
+                },
+                "paste": {
+                  "samplesPerRun": 3,
+                  "p50PerRun": [
+                    125,
+                    122,
+                    125
+                  ],
+                  "p95PerRun": [
+                    133,
+                    123,
+                    126
+                  ]
+                },
+                "undoPaste": {
+                  "samplesPerRun": 3,
+                  "p50PerRun": [
+                    94,
+                    94,
+                    92
+                  ],
+                  "p95PerRun": [
+                    95,
+                    97,
+                    93
+                  ]
+                }
+              }
+            }
+          ],
+          "limitRefusals": {
+            "100001 nodes": {
+              "code": "breditor_rich.document_limit",
+              "hostUnchanged": true
+            },
+            "10001 children of one element": {
+              "code": "breditor_rich.document_limit",
+              "hostUnchanged": true
+            }
+          },
+          "limitRefusalsIdenticalInAllRuns": true
+        },
+        {
+          "engine": "webkit",
+          "browser": "26.5",
+          "pageReadyMsPerRun": [
+            329.7,
+            325.0,
+            340.3
+          ],
+          "rows": [
+            {
+              "nodes": 100000,
+              "maxChildrenPerElement": 10000,
+              "paragraphs": 10,
+              "propertyValues": 42,
+              "documentBytes": 6890807,
+              "documentSha256": "1b4c32ce99b86d44638a4bb6fe6d7fc049fab02959ae6ea9e19aab6532f2b6a6",
+              "openDocumentMs": [
+                345,
+                339,
+                337
+              ],
+              "latencyMs": {
+                "typing": {
+                  "samplesPerRun": 3,
+                  "p50PerRun": [
+                    47,
+                    42,
+                    42
+                  ],
+                  "p95PerRun": [
+                    47,
+                    43,
+                    44
+                  ]
+                },
+                "undoTyping": {
+                  "samplesPerRun": 3,
+                  "p50PerRun": [
+                    30,
+                    27,
+                    28
+                  ],
+                  "p95PerRun": [
+                    30,
+                    28,
+                    29
+                  ]
+                },
+                "paste": {
+                  "samplesPerRun": 3,
+                  "p50PerRun": [
+                    45,
+                    44,
+                    43
+                  ],
+                  "p95PerRun": [
+                    46,
+                    45,
+                    46
+                  ]
+                },
+                "undoPaste": {
+                  "samplesPerRun": 3,
+                  "p50PerRun": [
+                    25,
+                    24,
+                    24
+                  ],
+                  "p95PerRun": [
+                    26,
+                    24,
+                    24
+                  ]
+                }
+              }
+            }
+          ],
+          "limitRefusals": {
+            "100001 nodes": {
+              "code": "breditor_rich.document_limit",
+              "hostUnchanged": true
+            },
+            "10001 children of one element": {
+              "code": "breditor_rich.document_limit",
+              "hostUnchanged": true
+            }
+          },
+          "limitRefusalsIdenticalInAllRuns": true
+        }
+      ]
+    },
+    "candidateP95MsPerRun": [
+      {
+        "engine": "chromium",
+        "typing": [
+          59.4,
+          76.8,
+          55.9
+        ],
+        "undoTyping": [
+          22.1,
+          18.8,
+          17.2
+        ],
+        "paste": [
+          26.9,
+          23.8,
+          25.9
+        ],
+        "undoPaste": [
+          21.3,
+          18.9,
+          20.9
+        ]
+      },
+      {
+        "engine": "firefox",
+        "typing": [
+          60,
+          46,
+          43
+        ],
+        "undoTyping": [
+          42,
+          40,
+          40
+        ],
+        "paste": [
+          48,
+          50,
+          45
+        ],
+        "undoPaste": [
+          40,
+          39,
+          38
+        ]
+      },
+      {
+        "engine": "webkit",
+        "typing": [
+          36,
+          38,
+          35
+        ],
+        "undoTyping": [
+          22,
+          22,
+          18
+        ],
+        "paste": [
+          38,
+          36,
+          34
+        ],
+        "undoPaste": [
+          18,
+          19,
+          17
+        ]
+      }
+    ],
+    "baselineP95MsPerRun": [
+      {
+        "engine": "chromium",
+        "typing": [
+          85.2,
+          68.2,
+          66.3
+        ],
+        "undoTyping": [
+          26.7,
+          24.3,
+          24.8
+        ],
+        "paste": [
+          35.1,
+          36.8,
+          36.4
+        ],
+        "undoPaste": [
+          29.2,
+          25,
+          23.7
+        ]
+      },
+      {
+        "engine": "firefox",
+        "typing": [
+          127,
+          122,
+          125
+        ],
+        "undoTyping": [
+          97,
+          97,
+          100
+        ],
+        "paste": [
+          133,
+          123,
+          126
+        ],
+        "undoPaste": [
+          95,
+          97,
+          93
+        ]
+      },
+      {
+        "engine": "webkit",
+        "typing": [
+          47,
+          43,
+          44
+        ],
+        "undoTyping": [
+          30,
+          28,
+          29
+        ],
+        "paste": [
+          46,
+          45,
+          46
+        ],
+        "undoPaste": [
+          26,
+          24,
+          24
+        ]
+      }
+    ]
+  }
+}
