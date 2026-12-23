@@ -89,8 +89,8 @@ default chronological history, and the installed shared V4 journal. The
 reader tests exercise byte-exact restore and explicit mismatched-language
 refusal. The V1 API boundary was approved on 2026-12-07
 ([V1 source API](V1_SOURCE_API_CANDIDATE.md)). Full compatibility approval
-still requires final RC qualification. The owner must also decide whether the
-pinned f715175 shared reader replaces the October 18 shared readers named in
+still requires final RC qualification. On 2026-12-18 the owner accepted the
+pinned f715175 shared reader in place of the October 18 shared readers named in
 the candidate plan, which cannot be recovered.
 The [pinned local checkpoint probe](RICH_INPUT_RULES.md#pinned-local-checkpoint-recovery)
 exercises the original local pre-feature and programmatic-only readers against
@@ -167,6 +167,9 @@ The candidate stage `pinned-input-rule-historical-readers` runs this probe
 with the SHA-pinned f715175 and d7349e41 archives from the `pinned-sdk-archives`
 prerelease, in the full profile and nightly
 (see [Pinned hosted SDK readers](V1_CANDIDATE_CHECKS.md#pinned-hosted-sdk-readers)).
+Its first scheduled nightly run, `51073141638` on `b045fca6` (2026-12-22),
+passed this stage and the installed editor browser matrix, which runs the
+Chromium, Firefox and WebKit browser cases above.
 
 [Pinned input-rule reader evidence](archive/qualification/2026-12-18-pinned-shared-input-rule-reader.json)
 

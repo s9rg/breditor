@@ -582,8 +582,13 @@ WAL and continuation-file allowance permit it. The source directory is untouched
 Normal operational handoff, host fencing, client and provider reconciliation,
 and publication checks still apply.
 
-Remaining release work: import-worker isolation, TLS/deployment qualification,
-promotion of the optional Rust/Wasm distribution and a real pilot. The combined
+Remaining release work: TLS/deployment qualification (the
+`public-relay-hardening` gate in the
+[V1 readiness ledger](../../docs/v1-readiness.json)) and promotion of the
+optional Rust/Wasm distribution. Import decoding can
+already run in supervised, resource-limited workers (opt-in
+[isolated decode](../../docs/DOCUMENT_SERVER_API.md#isolated-decode)), and the
+real-application pilot was removed from V1 scope on 2026-11-27. The combined
 network demo now integrates the functional editor, server, images and presence.
 Exhaustive adversarial, physical IME and
 accessibility qualification remain deferred as requested.

@@ -4,7 +4,7 @@ import {cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, r
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import test from "node:test";
-import {auditPath, catalogPath, main, readCatalogs, repository, summarizeAudit, summarizeUpstreamCatalog, upstreamCatalogPath, validateAudit, validateCatalogCases} from "./check-v1-readiness.mjs";
+import {auditPath, catalogPath, finalRcManualChecks, main, readCatalogs, repository, summarizeAudit, summarizeUpstreamCatalog, upstreamCatalogPath, validateAudit, validateCatalogCases} from "./check-v1-readiness.mjs";
 
 const load = () => JSON.parse(readFileSync(auditPath, "utf8"));
 const loadCatalog = () => JSON.parse(readFileSync(catalogPath, "utf8"));
@@ -194,6 +194,16 @@ test("pre-RC review allows only final approval to remain open", () => {
   remainingGate.status = "passed";
   audit.features[0].status = "partial";
   assert.equal(summarizeAudit(audit).preRcLedgerComplete, false);
+});
+
+test("final-rc acceptance keeps naming the manual device, OS-input and native Safari checks", () => {
+  for (const check of finalRcManualChecks) {
+    const audit = load();
+    const finalRc = audit.gates.find(row => row.id === "final-rc");
+    assert.ok(finalRc.acceptance.includes(check), `checked-in final-rc acceptance names ${check}`);
+    finalRc.acceptance = finalRc.acceptance.replaceAll(check, "a device");
+    assert.throws(() => validateAudit(audit), new RegExp(`final-rc acceptance must name the manual release check: ${check}$`));
+  }
 });
 
 test("the pre-RC CLI succeeds when the strict ledger still requires final approval", () => {
