@@ -1,9 +1,11 @@
 # Standard toolbar layout: groups, separators, row breaks and overflow
 
-Status: opt-in browser presentation for the rich (`RichDomEditor`) and shared
+Status: browser presentation for the rich (`RichDomEditor`) and shared
 (`SharedDomEditor`) coordinators, including their document-selection variants
-and the `@breditor/editor` factories that forward coordinator options. It adds
-no document format, history family, command or Rust capability.
+and the `@breditor/editor` factories that forward coordinator options. A host
+`toolbarLayout` is opt-in; the [compact phone toolbar](#compact-phone-toolbar)
+is on by default. Neither adds a document format, history family, command or
+Rust capability.
 
 ## One control contract
 
@@ -38,13 +40,13 @@ mountRichEditor(host, {
     ],
   },
 });
-editor.toolbarLayoutState(); // {open, overflow, groups} or null without a layout
+editor.toolbarLayoutState(); // {open, overflow, groups}; null only for a flat toolbar
 ```
 
 The same `toolbarLayout` option exists on `SharedDomOptions` and flows through
 `openLocalEditor`/`openSharedEditor` options (and their document variants).
-The default flat SDK toolbar already provides roving focus across its direct
-widgets and keeps native field keys. Set `toolbarLayout` when the host needs
+The flat SDK toolbar (`compactToolbar: false`) already provides roving focus
+across its direct widgets and keeps native field keys. Set `toolbarLayout` when the host needs
 rows, groups, separators or overflow.
 [Installed keyboard checks](BROWSER_SUPPORT_AND_ACCESSIBILITY.md#installed-editor-surface-checks)
 
@@ -103,18 +105,37 @@ change.
 
 ## Compact phone toolbar
 
-`compactToolbar: true` (or `{breakpoint, primary}`) is an opt-in alternative to
-`toolbarLayout` for the rich and shared coordinators and the `@breditor/editor`
-factories that forward coordinator options. It is meant for large toolbars such
-as the full V6 standard toolbar (116 controls), which otherwise wraps to
-several screens on a phone. Combining it with `toolbarLayout` throws
-`TypeError` at mount.
+The compact layout is the **default** toolbar presentation of the rich and
+shared coordinators and the `@breditor/editor` factories that forward
+coordinator options (owner decision, 2026-12-23; before that it was opt-in
+with `compactToolbar: true`). It is meant for large toolbars such as the full
+V6 standard toolbar (116 controls), which otherwise wraps to several screens
+on a phone. At or above the breakpoint (600 CSS px of toolbar width by
+default) it looks like the flat toolbar, so desktop layouts do not change.
 
 ```ts
-mountRichEditor(host, {core, toolbar, compactToolbar: true});
-// or: compactToolbar: {breakpoint: 480, primary: ['undo', 'redo', 'bold', 'link']}
+mountRichEditor(host, {core, toolbar}); // compact below 600 px of toolbar width
+mountRichEditor(host, {core, toolbar, compactToolbar: {breakpoint: 480, primary: ['undo', 'redo', 'bold', 'link']}});
+mountRichEditor(host, {core, toolbar, compactToolbar: false}); // opt out: the flat toolbar at every width
 editor.toolbarLayoutState(); // {open, overflow, groups, compact}
 ```
+
+- **Options.** An omitted `compactToolbar` means `true`. `false` opts out and
+  keeps the flat toolbar, whose `toolbarLayoutState()` is `null`. An options
+  object changes the breakpoint or the primary row.
+- **With `toolbarLayout`.** A host that supplies its own `toolbarLayout` and
+  leaves `compactToolbar` unset gets that layout, not the compact one: the
+  explicit layout implicitly opts out. Setting both `toolbarLayout` and an
+  explicit `compactToolbar` other than `false` throws `TypeError` at mount.
+- **Wide toolbars.** At or above the breakpoint every control keeps the
+  geometry it has in the flat toolbar. The controls do sit inside a
+  `.breditor-toolbar-row` element (with a hidden zero-height measuring element
+  and a hidden menu button), so host CSS or scripts that rely on the flat
+  toolbar's direct children should use `compactToolbar: false`.
+- **Small custom toolbars.** The default applies to any admitted `toolbar`,
+  not only the standard one. Controls outside the primary row move into the
+  menu below the breakpoint even when they would fit, so a host with a few
+  custom controls may prefer `compactToolbar: false`.
 
 - **Activation.** A `ResizeObserver` on the toolbar's width (window `resize`
   without one) switches layouts. The compact layout applies while the toolbar
@@ -206,7 +227,8 @@ group or "Show more items" button.
 - **Left/Right** (mirrored under RTL chrome) move between top-level items,
   **Home/End** jump to the ends. When the stop is a single-field control's
   text field or select, Left/Right **and Home/End** keep their editing meaning
-  (Tab leaves the field); Enter applies it.
+  (Tab leaves the field); Enter applies it. On a top-level text field, as in
+  the flat toolbar, **Up/Down** move to the next or previous item.
 - On a group or overflow button: **Down/Alt+Down/Enter/Space** open onto the first
   enabled item, **Up/Alt+Up** onto the last, **Escape** closes an open popup (focus
   stays on the button) or otherwise returns focus to the editor.

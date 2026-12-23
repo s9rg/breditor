@@ -58,7 +58,8 @@ async function openLocal() {
  const core = profile.createEditor(sample(profile.descriptor(), false));
  const inlinePresentation = createStandardRichInlinePresentationV1(profile.inlineCatalogJson());
  const toolbar = api.createStructuralRichToolbarV2(core, inlinePresentation).filter(control => controls.has(control.id));
- return [api.mountRichEditor(document.querySelector("#a"), {core, toolbar, inlinePresentation, onError: report})];
+ // Three controls fit a phone, so the demo keeps the flat toolbar instead of the default compact layout.
+ return [api.mountRichEditor(document.querySelector("#a"), {core, toolbar, compactToolbar: false, inlinePresentation, onError: report})];
 }
 
 async function openShared() {
@@ -76,7 +77,7 @@ async function openShared() {
  return [[a, b, "a"], [b, a, "b"]].map(([core, peer, id]) => {
   const toolbar = api.createStructuralSharedToolbarV2(core, inlinePresentation).filter(control => controls.has(control.id));
   return api.mountSharedEditor(document.querySelector(`#${id}`), {
-   core, toolbar, inlinePresentation, label: `Writer ${id.toUpperCase()}`, onError: report,
+   core, toolbar, compactToolbar: false, inlinePresentation, label: `Writer ${id.toUpperCase()}`, onError: report,
    onChange(event) {
     if (event.source === "local") pending = pending.then(() => peer.receiveFrame(core.updateFrame())).catch(report);
    },

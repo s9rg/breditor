@@ -25,14 +25,14 @@ const baseSpecs:Spec[]=[
  {id:"bullet",label:"Bulleted list",enabled:()=>true},
 ];
 const group={kind:"group" as const,id:"text",label:"Text style",items:["bold","italic","link"]};
-function fixture(mode:"local"|"shared",toolbarLayout:RichToolbarLayout|undefined,host=document.createElement("div"),extra:{specs?:Spec[];toolbarContainer?:HTMLElement}={}){
+function fixture(mode:"local"|"shared",toolbarLayout:RichToolbarLayout|undefined,host=document.createElement("div"),extra:{specs?:Spec[];toolbarContainer?:HTMLElement;compactToolbar?:boolean}={}){
  const specs=extra.specs??baseSpecs;
  let revision=1,selection:RichSelection|null=range;const calls:string[]=[],errors:unknown[]=[],state={bold:false,italic:false as boolean|"mixed"};
  const view=()=>({format:"breditor/rich-view",formatVersion:1,revision:String(revision),documentJson,selection,pendingFormatsJson:null,undoDepth:0,redoDepth:0,historyCapacity:100,grid:null,tables:[]} as unknown as RichView);
  const ran=(id:string)=>{calls.push(id);if(id==="bold")state.bold=!state.bold;revision++;};
  if(!host.isConnected)document.body.append(host);
  const shape=(spec:Spec)=>({id:spec.id,label:spec.label,...(spec.shortcut?{shortcut:spec.shortcut}:{}),...(spec.type?{type:spec.type}:{}),...(spec.panel?{panel:spec.panel}:{}),...(spec.fields?{fields:spec.fields}:{}),read:()=>({kind:"unset" as const,...(spec.pressed?{pressed:spec.pressed(state)}:{})})});
- const layout={...(toolbarLayout?{toolbarLayout}:{}),...(extra.toolbarContainer?{toolbarContainer:extra.toolbarContainer}:{})};
+ const layout={...(toolbarLayout?{toolbarLayout}:{}),...(extra.toolbarContainer?{toolbarContainer:extra.toolbarContainer}:{}),...(extra.compactToolbar!==undefined?{compactToolbar:extra.compactToolbar}:{})};
  if(mode==="local"){
   const core={view,execute:vi.fn((command:RichCommand&{id?:string})=>{if(command.kind==="setSelection"){selection=command.selection;revision++;return "selection";}ran(command.id!);return "content";}),dispose:vi.fn()} as unknown as RichCoreEditor;
   const toolbar=specs.map(spec=>({...shape(spec),enabled:c=>spec.enabled(c.model.view.selection),command:()=>({kind:"layoutTest",id:spec.id}) as unknown as RichCommand}) satisfies ToolbarControl);
@@ -297,8 +297,9 @@ describe("laid-out standard toolbar keeps the one control contract",()=>{
    action(popup,"table").focus();expect(key(action(popup,"table"),{key:"End"}).defaultPrevented).toBe(true);expect(document.activeElement).toBe(details.querySelector("summary"));
    expect(f.errors).toEqual([]);
   });
-  it(`${mode}: layout is presentation only: same commands, shortcuts and borrowed controls as the default toolbar`,()=>{
-   const laid=fixture(mode,{items:[group,"table"]}),plain=fixture(mode,undefined);
+  it(`${mode}: layout is presentation only: same commands, shortcuts and borrowed controls as the flat toolbar`,()=>{
+   // The flat toolbar is the explicit `compactToolbar: false` opt-out; the compact layout is the default.
+   const laid=fixture(mode,{items:[group,"table"]}),plain=fixture(mode,undefined,undefined,{compactToolbar:false});
    for(const f of [laid,plain]){action(f.dom.toolbar,"table").click();action(f.dom.toolbar,"bold").click();}
    expect(laid.calls).toEqual(plain.calls);expect(laid.calls).toEqual(["table","bold"]);
    expect(laid.dom.contextControlIds()).toEqual(plain.dom.contextControlIds());

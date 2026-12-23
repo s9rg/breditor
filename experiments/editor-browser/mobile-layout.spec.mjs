@@ -16,7 +16,9 @@ const controlBoxes=page=>page.evaluate(()=>[...document.querySelectorAll('[role=
  // engines (content-visibility: hidden) although nobody can see or tap it.
  .filter(control=>control.checkVisibility?.({visibilityProperty:true,contentVisibilityAuto:true})??control.getClientRects().length>0)
  .map(control=>{const box=control.getBoundingClientRect();return {tag:control.tagName,
-  name:control.getAttribute("aria-label")??control.textContent.trim().slice(0,30),width:box.width,height:box.height,left:box.left,right:box.right};}));
+  name:control.getAttribute("aria-label")??control.textContent.trim().slice(0,30),width:box.width,height:box.height,left:box.left,right:box.right,
+  // The default compact toolbar keeps its primary row in one line that scrolls sideways inside the toolbar.
+  scrolled:!!control.closest("[data-breditor-toolbar-compact]>.breditor-toolbar-row")};}));
 
 test.describe("phone width",()=>{
  test.use({viewport:{width:360,height:740}});
@@ -40,11 +42,14 @@ test.describe("narrow toolbar",()=>{
   test(`${path} toolbar and editor chrome fit a 320 px viewport`,async({page})=>{
    await open(page,path);
    const boxes=await controlBoxes(page);
-   expect(boxes.filter(box=>box.left<0||box.right>320.5)).toEqual([]);
+   // Controls of a compact scrolling row may sit beyond its clipped edge; the row itself must fit.
+   expect(boxes.filter(box=>!box.scrolled&&(box.left<0||box.right>320.5))).toEqual([]);
+   expect(await page.evaluate(()=>[...document.querySelectorAll("[data-breditor-toolbar-compact]>.breditor-toolbar-row")]
+    .filter(row=>{const box=row.getBoundingClientRect();return box.left<0||box.right>320.5;}).length)).toBe(0);
    // Only document content may be wider than the viewport (a host opts into scrollable tables);
    // no toolbar, status or other editor chrome may push the page sideways.
    const overflow=await page.evaluate(()=>[...document.querySelectorAll("[data-breditor-rich] *,[data-breditor-shared] *")]
-    .filter(element=>!element.closest('[role="textbox"]')&&(element.checkVisibility?.({visibilityProperty:true,contentVisibilityAuto:true})??true)
+    .filter(element=>!element.closest('[role="textbox"]')&&!element.parentElement?.closest("[data-breditor-toolbar-compact]>.breditor-toolbar-row")&&(element.checkVisibility?.({visibilityProperty:true,contentVisibilityAuto:true})??true)
      &&element.getBoundingClientRect().right>innerWidth+0.5)
     .map(element=>`${element.tagName}.${element.className}`));
    expect(overflow).toEqual([]);

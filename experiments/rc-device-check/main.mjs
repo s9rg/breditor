@@ -12,8 +12,8 @@ const storageKey="breditor-rc-device-check-v1";
 const eventLimit=600;
 const chartUrl=new URL("sample-chart.svg",document.baseURI).href;
 // By default the page keeps the standard controls the steps use, in their standard order. The setup screen can
-// switch to the full V6 standard toolbar, which uses the compact phone layout (compactToolbar) on narrow screens.
-const compactToolbar=new Set(["undo","redo","heading","paragraph","bullet","numbered","bold","italic","underline","link"]);
+// switch to the full V6 standard toolbar. Both use the SDK's default compact phone layout on narrow screens.
+const stepControls=new Set(["undo","redo","heading","paragraph","bullet","numbered","bold","italic","underline","link"]);
 const pageErrors=[];
 addEventListener("error",event=>pageErrors.push(String(event.message??event)));
 addEventListener("unhandledrejection",event=>pageErrors.push(String(event.reason?.message??event.reason)));
@@ -98,8 +98,7 @@ async function mountEditor(stepId){
  editor=await openLocalDocumentEditor({
   host,initial:{kind:"document",documentJson},richLanguage:6,selectionEditing:"document-v1",history:"typing-v1",
   label:"Check document",resolveAsset:()=>chartUrl,
-  toolbar:(_core,standard)=>run?.toolbar==="full"?standard:standard.filter(control=>compactToolbar.has(control.id)),
-  ...(run?.toolbar==="full"?{compactToolbar:true}:{}),
+  toolbar:(_core,standard)=>run?.toolbar==="full"?standard:standard.filter(control=>stepControls.has(control.id)),
   // The editor cancels most beforeinput events and renders the change itself, so measure after each change.
   onChange:()=>{refreshAutoCheck();scheduleCaretMeasure();},
   onError:error=>{current?.errors.push(String(error?.message??error));setEditorStatus(`Editor error: ${error?.message??error}`);},

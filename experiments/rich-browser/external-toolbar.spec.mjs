@@ -34,7 +34,8 @@ test("external toolbar: same widgets and state, Alt+F10, Escape, one Undo step p
  // The editor's own toolbar is in the host container, not in the editor root, and its scoped styles still apply.
  await expect(slot.locator("[data-breditor-external-toolbar] > [role=toolbar]")).toHaveCount(1);
  await expect(page.locator("#host-a [role=toolbar]")).toHaveCount(0);
- expect(await page.evaluate(()=>{const toolbar=document.querySelector("#slot-a [role=toolbar]");return {same:toolbar===window.editors.a.editor.toolbar,display:getComputedStyle(toolbar).display};})).toEqual({same:true,display:"flex"});
+ // The default compact layout's scoped styles reach the external slot: its row is a flex row.
+ expect(await page.evaluate(()=>{const toolbar=document.querySelector("#slot-a [role=toolbar]");return {same:toolbar===window.editors.a.editor.toolbar,layout:toolbar.dataset.breditorToolbarLayout,display:getComputedStyle(toolbar.querySelector(":scope>.breditor-toolbar-row")).display};})).toEqual({same:true,layout:"compact",display:"flex"});
  const bold=slot.locator('[data-rich-action="bold"]');
  await page.evaluate(()=>window.editors.a.select(0,5));
  await expect(bold).toHaveAttribute("aria-pressed","false");

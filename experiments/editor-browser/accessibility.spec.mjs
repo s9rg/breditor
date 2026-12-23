@@ -84,7 +84,8 @@ for(const {path,kind,direction,host} of [
   await open(page,path);
   const root=page.locator(host),editor=root.locator('[role="textbox"]').first(),toolbar=root.getByRole("toolbar").first();
   await editor.locator("[data-rich-text]").first().click();
-  const buttons=toolbar.locator(":scope > .breditor-inline-control > button:not(:disabled):visible");
+  // The default compact layout keeps the top-level controls in one row element inside the toolbar.
+  const buttons=toolbar.locator(":scope > .breditor-inline-control > button:not(:disabled):visible, :scope > .breditor-toolbar-row > .breditor-inline-control > button:not(:disabled):visible");
   await expect.poll(()=>buttons.count()).toBeGreaterThan(2);
   await expect(toolbar).toHaveCSS("direction",direction);
   const available=toolbar.locator("button, input, select, summary").filter({visible:true});

@@ -44,8 +44,9 @@ export interface SharedDomOptions<P extends SharedSelectionPolicy="original"> ex
  core:SharedRichEditor<P>;toolbar?:readonly SharedToolbarControl<P>[];label?:string;image?:{asset:string;alt:string};
  /** Opt-in rows, separators, dropdown groups and "group when full" overflow for the admitted `toolbar` (docs/TOOLBAR_LAYOUT.md). */
  toolbarLayout?:RichToolbarLayout;
- /** Opt-in compact phone toolbar: below a toolbar width (default 600 CSS px) a scrollable primary row plus grouped
-  * "Show more items" menu (docs/TOOLBAR_LAYOUT.md#compact-phone-toolbar). Not combinable with `toolbarLayout`. */
+ /** Compact phone toolbar, on by default: below a toolbar width (default 600 CSS px) a scrollable primary row plus
+  * grouped "Show more items" menu (docs/TOOLBAR_LAYOUT.md#compact-phone-toolbar). `false` opts out. A host
+  * `toolbarLayout` implicitly opts out; setting both explicitly throws `TypeError`. */
  compactToolbar?:boolean|RichCompactToolbarOptions;
  /** Opt-in chrome catalog and chrome `dir`/`lang`. Never changes the editing surface or content direction. */
  ui?:RichUiOptions;
@@ -329,7 +330,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
    if(selectedFlowAtom(this.#model))this.#perform(c=>{c.core.insertParagraphAdjacent(c.allocate("p"),side,c.revision);});
   });
  }
- /** Opt-in toolbar layout presentation state (open popup, overflowed items, aggregated group state); null without `toolbarLayout`. */
+ /** Toolbar layout presentation state (open popup, overflowed items, aggregated group state, compact); null when the toolbar is flat (`compactToolbar: false` without `toolbarLayout`, or no controls). */
  toolbarLayoutState():RichToolbarLayoutState|null{return this.#layout?.state()??null;}
  /** Publish held board objects as presence. The latest board with a selection wins; clearing another board does not
   * erase it. Presence never locks: commands from every writer stay admitted. */
