@@ -270,9 +270,10 @@ export class DocxHeadingReferences {
         const owner=numbered.has(sequence)?captions.get(sequence):undefined,code=field==="PAGEREF"?3:display===1?2:display===4?4:undefined;
         return owner!==undefined&&field!=="NOTEREF"&&code!==undefined&&(code!==2||ordinalText.test(cached))?{kind:"caption",id:owner,display:code,cached}:undefined;
       }
-      // A NOTEREF (or PAGEREF) names the bookmark around a note's one reference mark.
+      // A NOTEREF (or PAGEREF, or the REF \p Breditor writes for above or below) names the bookmark around a
+      // note's one reference mark.
       const noteKey=this.#notes.get(alias);
-      if(field==="NOTEREF"||field==="PAGEREF"&&noteKey!==undefined&&!this.#destinations.has(alias)){
+      if(field==="NOTEREF"||(field==="PAGEREF"||field==="REF"&&display===4)&&noteKey!==undefined&&!this.#destinations.has(alias)){
         const id=noteKey===undefined?undefined:context.noteId(noteKey);
         return id!==undefined&&notes.has(id)&&(display!==2||ordinalText.test(cached))?{kind:"note",id,display,cached}:undefined;
       }

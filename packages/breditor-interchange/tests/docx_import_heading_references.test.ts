@@ -137,7 +137,7 @@ it("imports an editable REF \\n number with an ordinal result as a heading numbe
   expect(count(result,"field")).toBe(1);
 });
 
-it("round-trips exported heading text and number fields through DOCX",async()=>{
+it("round-trips exported heading text fields through DOCX and keeps the number as text",async()=>{
   const el=(type:string,properties:Record<string,unknown>,children:unknown[]=[])=>({kind:"element",type:`breditor/${type}`,entityId:null,
     properties:Object.fromEntries(Object.entries(properties).map(([key,value])=>[`breditor/${key}`,value])),children});
   const xref=(id:string,cached:string,display:1|2)=>({kind:"text",text:cached,formats:[headingReferenceLiteral({kind:"heading",id:id,display,cached})]});
@@ -148,14 +148,15 @@ it("round-trips exported heading text and number fields through DOCX",async()=>{
   ])});
   const exported=exportDocx(source);
   if(!exported.ok)throw Error(exported.error);
-  expect(exported.losses).toEqual([]);
+  // The heading number is linked text, not a field (owner decision 2026-12-22): a `removed-content` loss.
+  expect(exported.losses).toEqual([{code:"removed-content",count:1,effect:"loss"}]);
   const owner=stagingOwner();owner.owner.supportsCrossReferences=()=>true;
   const result=await importDocx(owner.owner,exported.value);
   const root=rootOf(result) as Element;
   const [,paragraph,beta]=root.children as Element[];
   expect(refs(paragraph!)).toEqual([
     {kind:"text",text:"Beta",formats:[headingReferenceLiteral({kind:"heading",id:blockId(beta!),display:1,cached:"Beta"})]},
-    {kind:"text",text:"2",formats:[headingReferenceLiteral({kind:"heading",id:blockId(beta!),display:2,cached:"2"})]},
   ]);
+  expect(nodeText(paragraph!)).toBe("Beta is 2");
   expect(count(result,"field")).toBe(0);
 });

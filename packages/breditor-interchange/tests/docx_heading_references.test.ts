@@ -24,7 +24,7 @@ const part=(result:DocxResult<Uint8Array>,path="word/document.xml")=>{
   return parseXml(new TextDecoder("utf-8",{fatal:true}).decode(unzip(result.value).find(entry=>entry.name===path)!.data));
 };
 
-it("writes a paired heading bookmark, a live styled REF result and an editable REF \\n ordinal",async()=>{
+it("writes a paired heading bookmark, a live styled REF result and the ordinal as linked text",async()=>{
   const strong={type:"breditor/strong",properties:{}};
   const source=doc(h("earlier","Same title"),p("refs",t("See "),t("Old",strong,field("target","Old")),
     t(" / "),ref("target","29",2),t(" / "),ref("missing","Missing <&>")),
@@ -40,14 +40,15 @@ it("writes a paired heading bookmark, a live styled REF result and an editable R
   expect(kids(headings[1]!,"w:bookmarkEnd").some(end=>end.attributes["w:id"]===mark!.attributes["w:id"])).toBe(true);
 
   const refs=all(xml,"w:p").find(node=>instructions(node).some(value=>value.startsWith(" REF ")))!;
-  expect(instructions(refs)).toEqual([` REF ${alias} \\h `,` REF ${alias} \\n \\h `]);
-  expect(chars(refs)).toEqual(["begin","separate","end","begin","separate","end"]);
+  expect(instructions(refs)).toEqual([` REF ${alias} \\h `]);
+  expect(chars(refs)).toEqual(["begin","separate","end"]);
   expect(textContent(all(refs,"w:r").find(run=>all(run,"w:b").length!==0)!)).toBe("Same title <&> 🙂");
-  // The number field's cached result is the live native ordinal, not the stale cache.
-  expect(all(refs,"w:hyperlink")).toEqual([]);
+  // A heading number is no field (Word's REF \\n shows a list number, and exported headings have none): it is the
+  // live native ordinal, not the stale cache, as text linked to the heading, with a loss.
+  expect(all(refs,"w:hyperlink").map(link=>[link.attributes["w:anchor"],textOf(link)])).toEqual([[alias,"2"]]);
   expect(textOf(refs)).toContain(" / 2 / ");
   expect(textContent(refs)).toContain("Missing <&>");
-  expect(result.losses).toEqual([{code:"removed-content",count:1,effect:"loss"}]);
+  expect(result.losses).toEqual([{code:"removed-content",count:2,effect:"loss"}]);
 });
 
 it("links both ways across the Word note parts and excludes unreferenced note destinations",()=>{
@@ -62,14 +63,14 @@ it("links both ways across the Word note parts and excludes unreferenced note de
   const result=exportDocx(source),body=part(result),endnotes=part(result,"word/endnotes.xml");
   const mainAlias=bookmark(names(body)[0]!),noteAlias=bookmark(names(endnotes)[0]!);
   expect(mainAlias).not.toBe(noteAlias);
-  expect(instructions(body)).toEqual([` REF ${noteAlias} \\h `,` REF ${noteAlias} \\n \\h `]);
+  expect(instructions(body)).toEqual([` REF ${noteAlias} \\h `]);
   expect(instructions(endnotes)).toEqual([` REF ${mainAlias} \\h `]);
-  expect(all(body,"w:hyperlink")).toEqual([]);
+  expect(all(body,"w:hyperlink").map(link=>[link.attributes["w:anchor"],textOf(link)])).toEqual([[noteAlias,"3"]]);
   expect(textOf(body)).toContain("Note heading 3");
   expect(textOf(body)).toContain("Omitted cached");
   expect(textOf(endnotes)).toContain("Main heading");
   expect(result.losses).toEqual([
-    {code:"note-unreferenced",count:1,effect:"loss"},{code:"removed-content",count:1,effect:"loss"},
+    {code:"note-unreferenced",count:1,effect:"loss"},{code:"removed-content",count:2,effect:"loss"},
   ]);
 });
 

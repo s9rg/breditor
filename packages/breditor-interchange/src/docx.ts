@@ -146,7 +146,7 @@ function writePackage(options:DocxExportOptions,read:()=>{roots:readonly JsonEle
       xml("_rels/.rels",packageRels),
       xml("docProps/core.xml",coreXml(titleXml,lang)),
       xml("docProps/app.xml",appXml),
-      xml("word/document.xml",documentXml(body,page,references.join(""),running?.firstPageDifferent===true)),
+      xml("word/document.xml",documentXml(body,page,references.join(""),running?.firstPageDifferent===true,endnotes)),
       ...runningParts.map(part=>xml(`word/${part.name}`,part.xml)),
       xml("word/styles.xml",stylesXml(lang,contents!==undefined||writer.blockContents!==undefined,listQuoteStylesXml(writer.listQuoteLevels),writer.documentTitle!==undefined,writer.tableSeparator,writer.explicitTableCaption,writer.layoutTable)),
       xml("word/numbering.xml",numberingXml(writer.abstracts,writer.nums)),

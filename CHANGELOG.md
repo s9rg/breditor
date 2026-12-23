@@ -15,6 +15,28 @@ its durable formats and Wasm transport.
   turns the results into a dated record under `docs/archive/qualification/`.
   See `docs/RC_DEVICE_CHECKLIST.md`. No package or API changes.
 
+- Fix: cross-reference fields in DOCX and ODT exports now update to Breditor's
+  values in Microsoft Word and LibreOffice Writer. A live check
+  (`scripts/check-office-cross-references.mjs`, record
+  `docs/archive/qualification/2026-12-23-office-cross-references.json`) found
+  three exporter bugs, now fixed. DOCX endnotes are numbered 1, 2, 3 in the
+  section properties as well, because Word ignored the settings-level format
+  and showed and referenced them as i, ii, iii. A note's above/below reference
+  is now `REF \p` of the bookmark around the note's mark, because Word updated
+  `NOTEREF \p` to "1 above". DOCX import reads it back as the note reference.
+  In ODT, a block bookmark that a field names is now a range, because Writer
+  updated a text reference to a point bookmark to empty text. A note's
+  above/below reference is now a `direction` bookmark reference to a point
+  just before the citation, because Writer measured `text:note-ref` direction
+  from the note body at the page foot. No format or schema fingerprint changes.
+- Behaviour change: DOCX and ODT exports write heading and bookmark number
+  references as Breditor's number in static text, linked to the target, with a
+  `removed-content` loss notice (owner decision 2026-12-22). They are no longer
+  `REF \n` or ODF `number` fields, which Word updated to `0` and Writer to
+  empty text because exported headings carry no list number. Exported headings
+  gain no list numbering. A re-imported DOCX keeps the number as plain text.
+  Word-authored `REF \n` fields still import as number references. No format
+  or schema fingerprint changes.
 - Behaviour change: the `pasteDocumentClipboard` and
   `replaceDocumentClipboard` request limit is now 2 MiB (2,097,152 bytes),
   down from 4 MiB, in the local editor and the shared owner. The 4 MiB limit
