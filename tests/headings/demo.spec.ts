@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
+import AxeBuilder from "../../experiments/axe-builder.mjs";
 import { readFile } from "node:fs/promises";
 import { expectAutosavedAction } from "../demo/autosave_observation.js";
 

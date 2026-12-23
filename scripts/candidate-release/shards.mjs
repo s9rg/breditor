@@ -19,6 +19,7 @@ const scriptContractBuilds = [
  ...localRecoveryBuilds, ...jointHandoverBuilds.slice(1), "metadata-reconciliation-root-host", ...serverPacketBuilds,
  "functional-native-fixtures", "sdk-native-publication-fixture",
 ];
+/** Fixture stages a script-contract group builds first, keyed by the workspace tests that consume them. */
 const scriptContractFixtures = [
  [sealedRestartChoicesStage, [sealedRestartChoicesTest]],
  ["sdk-native-activation-fixture", [
@@ -44,6 +45,21 @@ const scriptContractFixtures = [
   "scripts/reconciled-packet-recovery-native.test.mjs",
  ]],
 ];
+export const scriptContractFixtureConsumers = Object.freeze(Object.fromEntries(
+ scriptContractFixtures.map(([stage,consumers])=>[stage,Object.freeze([...consumers])])));
+
+/**
+ * Build prerequisites of one script-contract group, derived only from that group's own files: the shared
+ * script-contract builds plus the fixture of each consumer it holds. Moving a file between packed groups
+ * therefore changes only the fixture part of those two groups.
+ */
+export function scriptContractGroupPrerequisites(id, files) {
+ if (id==="script-contracts-record-cut-snapshot") return ["native-complete-image-cohort"];
+ return [
+  ...scriptContractBuilds,
+  ...scriptContractFixtures.filter(([,consumers])=>consumers.some(file=>files.includes(file))).map(([stage])=>stage),
+ ];
+}
 const completeHistoryPairs = [
  "complete-history-provider",
  "room-record-cut",
@@ -165,10 +181,7 @@ const boundaries = [
  ["script-contract-native-fixtures", "native-process-recovery-fixture"],
  ...candidateScriptContractGroups.map(({id,files},index)=>[
   id, index===candidateScriptContractGroups.length-1?"readiness-inventory":id,
-  id==="script-contracts-record-cut-snapshot"?["native-complete-image-cohort"]:[
-   ...scriptContractBuilds,
-   ...scriptContractFixtures.filter(([,consumers])=>consumers.some(file=>files.includes(file))).map(([stage])=>stage),
-  ],
+  scriptContractGroupPrerequisites(id,files),
  ]),
 ];
 const sdkPrerequisites = [
@@ -221,6 +234,20 @@ export function candidateShardPlan(plan, id) {
   checks:[...setup, ...checks],
   shard:{id, prerequisites:setup.map(check => check.id), stages:checks.map(check => check.id)},
  };
+}
+
+/**
+ * Prerequisites a script-contract group's shard would build for `files`, in full-plan order: the same rule
+ * candidateShardPlan applies, usable for a hypothetical packing (tests add files to check stability).
+ */
+export function scriptContractShardPrerequisites(plan, id, files) {
+ const needed = new Set([...sdkPrerequisites, ...scriptContractGroupPrerequisites(id, files)]);
+ const start = plan.checks.findIndex(check => check.id === id);
+ if (start < 0) throw Error(`Unknown script-contract group ${id}`);
+ if ([...needed].some(stage => !plan.checks.slice(0, start).some(check => check.id === stage))) {
+  throw Error(`Candidate shard ${id} is missing a preceding build prerequisite`);
+ }
+ return plan.checks.slice(0, start).filter(check => needed.has(check.id)).map(check => check.id);
 }
 
 /**

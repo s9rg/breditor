@@ -56,6 +56,19 @@ its durable formats and Wasm transport.
   changed. See
   [SIZE_BUDGETS.md](docs/SIZE_BUDGETS.md#remaining-supported-limits-by-engine).
 
+- Repository tooling: adding or removing a `scripts/*.test.mjs` file no
+  longer changes `scripts/fixtures/candidate-plan-snapshot.json`, unless it
+  changes the number of packed script-contract groups. The snapshot shows
+  the fixtures that a packed group builds as one marker. The snapshot test
+  checks that each group builds exactly the fixtures its own files need.
+  The React demo, editor, list and heading browser suites now run axe
+  through `experiments/axe-builder.mjs`, as the other browser suites
+  already do, so Firefox scans no longer hit the Playwright result
+  corruption fixed in #850. `docs/SIZE_BUDGETS.md` now gives the current
+  near-limit memory measurements (12.75 MiB of Wasm in Chromium, not the
+  114.69 MiB measured before #814) and cites merged commits for those
+  records. No package or API changes.
+
 - Release tooling: a release-candidate device check kit for the real-device
   checks on the RC checklist (touch, dictation, soft keyboards and IMEs).
   `npm run rc:device-check` serves a guided page with the real local document

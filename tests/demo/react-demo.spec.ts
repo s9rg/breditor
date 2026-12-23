@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import AxeBuilder from "../../experiments/axe-builder.mjs";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectAutosavedAction } from "./autosave_observation";
@@ -728,7 +728,6 @@ test("backup file decoding rejects invalid UTF-8 without disturbing the live edi
 
 test("the React demo edits, formats, replays, persists, and remains accessible", async ({
   page,
-  browserName,
 }) => {
   const { editor, status } = await openDemo(page);
   const toolbar = page.getByRole("toolbar", { name: "Editor controls" });
@@ -860,14 +859,9 @@ test("the React demo edits, formats, replays, persists, and remains accessible",
     "true",
   );
 
-  const audit = new AxeBuilder({ page });
-  if (browserName === "firefox") {
-    // Axe's frame aggregation can lose the related node while serializing this fixture.
-    // A single-frame document can be scanned directly with the same rule set.
-    expect(page.frames()).toHaveLength(1);
-    audit.setLegacyMode();
-  }
-  const accessibility = await audit.analyze();
+  // The shared builder scans the single document in every engine and returns the report as
+  // JSON, so Firefox no longer needs @axe-core/playwright's legacy mode here.
+  const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
 
   await page.setViewportSize({ width: 320, height: 800 });

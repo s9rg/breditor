@@ -1,5 +1,5 @@
 import { expect, test as base, type Page } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
+import AxeBuilder from "../../experiments/axe-builder.mjs";
 import { SHADOW_COUNTER_FIELDS, type ShadowCounterSnapshot } from "./harness/shadow_counter_snapshot";
 import { attachConfiguredLinkFaults } from "./diagnostics/attach_link_faults";
 
