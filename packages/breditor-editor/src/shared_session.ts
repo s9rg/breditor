@@ -1,3 +1,4 @@
+import {randomUuid} from "@breditor/experimental-rich-content/rendering";
 import {validatePlaceholderOption,resolveRichUi,checkRichToolbarContainer} from "@breditor/experimental-rich-content/rendering";
 import {
  compileStandardSharedProfileV1,compileStandardStructuralSharedProfileV2,compileStandardLayoutSharedProfileV3,compileStandardRichSharedProfileV4,compileStandardRichSharedProfileV5,compileStandardRichSharedProfileV6,restoreSharedTypingEditor,restoreSharedGeneralEditor,supportsSharedGeneralRanges,SharedPersistentSession,SharedEditorError,mountSharedEditor,createStandardSharedToolbarV1,createStructuralSharedToolbarV2,createLayoutSharedToolbarV3,createRichSharedToolbarV4,createRichSharedToolbarV5,createRichSharedToolbarV6,
@@ -319,7 +320,7 @@ async function openSharedEditorFamily(options:SharedEditorSessionOptions|SharedS
     if(initial.kind==="checkpoint")return factory.restore(options.room,initial.checkpointJson);
     if(initial.kind==="typingCheckpoint")return restoreSharedTypingEditor(factory,options.room,initial.checkpointJson);
     if(initial.kind==="generalCheckpoint"||initial.kind==="generalTypingCheckpoint")return restoreSharedGeneralEditor(factory,options.room,initial.checkpointJson,initial.kind==="generalTypingCheckpoint"?"typing-v1":"explicit");
-    const block=initial.kind==="empty"?initial.blockId??crypto.randomUUID():undefined;
+    const block=initial.kind==="empty"?initial.blockId??randomUuid():undefined;
     const raw=factory.create(initial.kind==="document"?initial.documentJson:emptyDocumentJson(binding,options.room,block!),options.writer);
     if(block)selectInitialCaret(raw,block);
     return raw;

@@ -1,3 +1,4 @@
+import {randomUuid} from "./random_uuid.js";
 import {mountRichTypeAround,type RichTypeAround} from "./type_around.js";
 import {gapAnnouncement,isGapSelection,mountRichGapCursor,proposeGapAt,type RichGapCursorPainter} from "./gap_cursor.js";
 import {gapInputIntent,gapKeyPlan,gapPlainTextBlocks,type RichGapIntent} from "./gap_routing.js";
@@ -209,7 +210,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   if(this.#document&&options.rangeEditing==="original")throw Error("Document selection requires native general-range browser routing");
   this.#general=!!this.#document||options.rangeEditing==="general-v1";
   if(this.#general&&options.core.supportsGeneralRanges?.()!==true)throw Error("Use a matching native general-range owner");
-  this.#root=root;this.#options=options;if(options.generalHtml!==undefined){if(options.core.supportsGeneralHtml?.()!==true||!options.core.setGeneralHtmlPolicy)throw Error("generalHtml requires a matching rich V6 owner with General HTML Support");options.core.setGeneralHtmlPolicy(options.generalHtml);}this.#model=this.#read();this.#namespace=`br:${crypto.randomUUID()}`;this.#footnotes=options.inlinePresentation!==undefined&&richInlinePresentationHasFootnotes(options.inlinePresentation);this.#htmlComments=(options.core as {supportsHtmlComments?():boolean}).supportsHtmlComments?.()===true;this.#notes=options.core.supportsNotes?.()===true;this.#logicalSelection=this.#logical();
+  this.#root=root;this.#options=options;if(options.generalHtml!==undefined){if(options.core.supportsGeneralHtml?.()!==true||!options.core.setGeneralHtmlPolicy)throw Error("generalHtml requires a matching rich V6 owner with General HTML Support");options.core.setGeneralHtmlPolicy(options.generalHtml);}this.#model=this.#read();this.#namespace=`br:${randomUuid()}`;this.#footnotes=options.inlinePresentation!==undefined&&richInlinePresentationHasFootnotes(options.inlinePresentation);this.#htmlComments=(options.core as {supportsHtmlComments?():boolean}).supportsHtmlComments?.()===true;this.#notes=options.core.supportsNotes?.()===true;this.#logicalSelection=this.#logical();
   requireRenderOptions(this.#model,options);
   if(this.#model.view.historyGrouping==="typing-v1"&&(options.core.supportsTypingHistory?.()!==true||!options.core.closeTypingGroup))throw Error("Use matching native natural typing history");
   const starter=prepareRichStarterTemplates(options.starterTemplates,options.core),toolbar=options.toolbar??defaultToolbarFor<P>();
@@ -224,7 +225,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   const document=root.ownerDocument;this.surface=document.createElement("div");this.surface.className="breditor-rich-surface";this.surface.contentEditable="true";this.surface.setAttribute("role","textbox");this.surface.setAttribute("aria-multiline","true");this.surface.setAttribute("aria-label",options.label??ui.text("richEditorLabel"));
   this.#plainText=new PlainTextRender(this.surface);
   this.#whiteboards=options.core.supportsWhiteboards?.()===true?
-   new WhiteboardEditors(document,crypto.randomUUID().slice(0,8),()=>this.#allocate("whiteboard-object"),
+   new WhiteboardEditors(document,randomUuid().slice(0,8),()=>this.#allocate("whiteboard-object"),
     command=>{this.execute(command,false);},error=>this.#report(error)):undefined;
   this.toolbar=document.createElement("div");this.toolbar.className="breditor-rich-toolbar";this.toolbar.setAttribute("role","toolbar");this.toolbar.setAttribute("aria-label",ui.text("richToolbarLabel"));ui.applyChrome(this.toolbar);
   // A host that supplies no controls gets no toolbar: an empty labelled toolbar is announced but has nothing to reach.

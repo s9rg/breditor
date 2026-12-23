@@ -1,3 +1,4 @@
+import {randomUuid} from "./random_uuid.js";
 /**
  * Opt-in AI chat (docs/AI_AND_LANGUAGE_TOOLS.md, "Chat"). A conversation belongs to an explicit group of editors
  * (`sources`); the user shares context excerpts from them one at a time, and only those shared excerpts and the
@@ -249,7 +250,7 @@ export function mountRichAiChat(root:HTMLElement,conversation:RichAiConversation
  const report=(error:unknown)=>{status.textContent=error instanceof Error?error.message:String(error);status.toggleAttribute("data-chat-error",true);try{options.onError?.(error);}catch{/* Reporting only. */}};
  const element=d.createElement("section");element.dataset["breditorChat"]="";const label=options.label??ui.text("chatPanelLabel");element.setAttribute("aria-label",label);ui.applyChrome(element);
  const header=d.createElement("div");header.dataset["chatHeader"]="";const title=d.createElement("h2");title.textContent=label;
- const body=d.createElement("div");body.dataset["chatBody"]="";body.id=`breditor-chat-${globalThis.crypto.randomUUID().slice(0,8)}`;
+ const body=d.createElement("div");body.dataset["chatBody"]="";body.id=`breditor-chat-${randomUuid().slice(0,8)}`;
  const toggle=d.createElement("button");toggle.type="button";toggle.dataset["chatAction"]="toggle";toggle.setAttribute("aria-controls",body.id);
  header.append(title,toggle);
  const button=(name:string,text:string,run:()=>void,parent:HTMLElement)=>{const node=d.createElement("button");node.type="button";node.dataset["chatAction"]=name;node.textContent=text;node.addEventListener("click",()=>{try{run();}catch(error){report(error);}},{signal});parent.append(node);return node;};

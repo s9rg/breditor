@@ -1,3 +1,4 @@
+import {randomUuid} from "@breditor/experimental-rich-content/rendering";
 /**
  * Agent tools over the opt-in document server (docs/AI_AGENT_TOOLS.md, "Document server"): the same nine tools,
  * validation, bounds and stale rules as editors, with reads from the server's Reader snapshot and every edit filed as
@@ -42,7 +43,7 @@ export function documentServerAgentHost(options:DocumentServerAgentHostOptions):
  if(typeof options?.request!=="function")throw new TypeError("Expected a document server request function");
  if(typeof options.room!=="string"||!roomPattern.test(options.room))throw new TypeError("Expected a document server room name");
  const {request,room}=options,base=`/documents/v1/rooms/${room}`;
- const namespace=`br:agent:${globalThis.crypto.randomUUID()}`;let counter=0n;
+ const namespace=`br:agent:${randomUuid()}`;let counter=0n;
  const listeners=new Set<()=>void>();
  let view:{revision:string;documentJson:string}|null=null,busy=0,disposed=false;
  const emit=()=>{for(const listener of [...listeners])listener();};

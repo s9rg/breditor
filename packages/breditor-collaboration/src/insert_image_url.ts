@@ -1,3 +1,4 @@
+import {randomUuid} from "@breditor/experimental-rich-content/rendering";
 /**
  * Shared "Image from URL" (docs/IMAGE_URL_INSERTION.md): the same host fetch policy and verification as the
  * local editor, then one guarded `insert_blocks` batch at the revision current when the bytes are ready. No new
@@ -33,7 +34,7 @@ export async function insertSharedImageFromUrl<P extends SharedSelectionPolicy>(
  const now=core.view();
  if(now.readOnly===true)throw new RichImageUrlError("read_only","The shared editor became read-only");
  if(!richImageUrlAnchorHolds(now.documentJson,target.parent,target.before))throw new RichImageUrlError("stale","The image insertion point was deleted or moved while the image loaded");
- const prefix=`url:${crypto.randomUUID()}`,described=imageNode(`${prefix}:b`,`${prefix}:i`,stored.asset,`${prefix}:g`,alt.kind==="description"?alt.text:"",undefined,insertedImageDisplaySize(stored.width,stored.height));
+ const prefix=`url:${randomUuid()}`,described=imageNode(`${prefix}:b`,`${prefix}:i`,stored.asset,`${prefix}:g`,alt.kind==="description"?alt.text:"",undefined,insertedImageDisplaySize(stored.width,stored.height));
  const node=alt.kind==="decorative"?{...described,properties:{...described.properties,"breditor/decorative":true}}:described;
  // Synchronous: nothing can publish between this observation and the guarded dispatch.
  try{core.dispatch({commands:[{kind:"insert_blocks",data:{...target,nodes:[node]}}]},now.revision);}

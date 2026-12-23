@@ -51,6 +51,30 @@ its durable formats and Wasm transport.
     [TOOLBAR_LAYOUT.md](docs/TOOLBAR_LAYOUT.md#compact-phone-toolbar).
   - **Device check page.** Its full-toolbar mode now uses the compact
     layout.
+- Editors now mount on pages served over plain HTTP from a LAN address (for
+  example `http://192.168.1.20:5173`). Browsers only provide
+  `crypto.randomUUID` and `crypto.subtle` in secure contexts (HTTPS,
+  `localhost` and loopback addresses):
+  - `@breditor/editor`, `@breditor/collaboration` and
+    `@breditor/experimental-rich-content` no longer call `crypto.randomUUID`
+    directly. Generated ids (empty document and block ids, command namespaces,
+    footnote and note ids, image and whiteboard ids, dialog element ids) come
+    from one helper. It uses `crypto.randomUUID` when the page has it and
+    otherwise builds the same RFC 4122 version 4 UUID from
+    `crypto.getRandomValues`. Id formats are unchanged.
+  - The React reference app opens with autosave off ("Autosave is off.")
+    when `crypto.subtle` is missing, instead of failing startup with
+    `browser_editor.setup_failed`. The `@breditor/browser` persistence option
+    still requires a `SubtleCrypto` digest.
+
+  Features that hash bytes with `crypto.subtle` still need a secure context:
+  rich image ingest, asset archives, backups, segmented shared-session
+  journals and the collaboration recovery, inventory and relay asset
+  requests. Markdown paste's explicit
+  `navigator.clipboard.readText()` request is skipped when the API is absent.
+  A new Playwright test loads the reference app from
+  `http://breditor-lan.test:8080` in Chromium, Firefox and WebKit, checks
+  that the page is not a secure context, and types into the editor.
 
 - Rich editing at the supported limits is faster in more cases:
   - **Top-level paragraphs.** When an edit changes only the text runs of

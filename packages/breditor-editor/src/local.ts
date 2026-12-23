@@ -1,3 +1,4 @@
+import {randomUuid} from "@breditor/experimental-rich-content/rendering";
 import {compileStandardRichProfileV1,compileStandardStructuralRichProfileV2,compileStandardLayoutRichProfileV3,compileStandardRichProfileV4,compileStandardRichProfileV5,compileStandardRichProfileV6,createStandardRichToolbarV1,createStructuralRichToolbarV2,createLayoutRichToolbarV3,createRichToolbarV4,createRichToolbarV5,createRichToolbarV6,mountRichEditor,insertImageFiles,insertImageFromUrl,richLocalImageUrlControl,RichImageUrlError,type RichImageUrlRequest,type RichImageUrlAssetStore,type RichCheckedImageUrlPolicy,type RichCoreEditor,type RichCoreProfile,type RichDomEditor,type RichEditorOptions,type RichCommand,type RichView,type RichCommandOutcome,type RichAssetStore,type AssetInfo,type FlowPosition,type ToolbarControl,type RenderOptions} from "@breditor/experimental-rich-content";
 import {validatePlaceholderOption,resolveRichUi,checkRichToolbarContainer} from "@breditor/experimental-rich-content/rendering";
 import {refreshAssets,validateMarkdownInputPolicy} from "@breditor/experimental-rich-content/rendering";
@@ -225,14 +226,14 @@ export async function openLocalEditor(options:LocalEditorOptions):Promise<LocalE
   profile=compileLocalLanguageProfile(runtime,language,options.profileBootstrapJson);
   if(options.placeholder!==undefined&&profile.supportsPlaceholder?.()!==true)throw Error("Use a matching native placeholder profile before creating an editor");
   const presentation=createStartupPresentation(profile.inlineCatalogJson(),options.additionalInlinePresentation,language,options.onStartupRecovery);
-  const blockId=initial.kind==="empty"?initial.blockId??crypto.randomUUID():undefined;
+  const blockId=initial.kind==="empty"?initial.blockId??randomUuid():undefined;
   if(initial.kind==="typingCheckpoint"){
    if(profile.supportsTypingHistory?.()!==true||!profile.restoreTypingEditor)throw Error("Use matching native typing-history recovery");
    core=profile.restoreTypingEditorAsync
     ?await awaitOpeningOwner(profile.restoreTypingEditorAsync(initial.checkpointJson,options.signal),options.signal)
     :profile.restoreTypingEditor(initial.checkpointJson);
    claim.assert();
-  }else core=initial.kind==="checkpoint"?profile.restoreEditor(initial.checkpointJson):profile.createEditor(initial.kind==="document"?initial.documentJson:emptyDocumentJson(profile.descriptor(),initial.documentId??crypto.randomUUID(),blockId!));
+  }else core=initial.kind==="checkpoint"?profile.restoreEditor(initial.checkpointJson):profile.createEditor(initial.kind==="document"?initial.documentJson:emptyDocumentJson(profile.descriptor(),initial.documentId??randomUuid(),blockId!));
   if(options.rangeEditing==="general-v1"&&core.supportsGeneralRanges?.()!==true)throw Error("Use a matching native general-range owner");
   if(blockId){const point={block:blockId,offset:"0",affinity:"after" as const};core.execute({kind:"setSelection",selection:{kind:"text",anchor:point,focus:point}});}
   if(options.history==="typing-v1"||initial.kind==="typingCheckpoint"){
