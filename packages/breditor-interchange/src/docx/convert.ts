@@ -77,7 +77,9 @@ function wordFieldInstruction(reference:HeadingReference,name:string):string|und
   if(display===3)return `PAGEREF ${name} \\h`;
   if(kind==="note")return display===2?`NOTEREF ${name} \\h`:display===4?`REF ${name} \\p \\h`:undefined;
   if(display===4)return `REF ${name} \\p \\h`;
-  if(display===2)return kind==="caption"?`REF ${name} \\h`:`REF ${name} \\n \\h`;
+  // A heading or bookmark number (a heading ordinal) has no field: Word's `REF \\n` shows the paragraph's list
+  // number, and exported headings have none (owner decision 2026-12-22).
+  if(display===2)return kind==="caption"?`REF ${name} \\h`:undefined;
   return `REF ${name} \\h`;
 }
 const headingFieldMarkup=/<w:(?:fldChar|fldSimple|hyperlink|bookmarkStart|footnoteReference|endnoteReference|ruby|br|tab)\b|<!--BreditorXref/u;
@@ -863,7 +865,7 @@ export class DocxWriter {
           if(!alias){const id=this.#bookmarkId++;alias={name:`_BreditorXref${id+1}`,id};seqAliases.set(index,alias);}
           name=alias.name;
         }
-      }else if(usable&&wordFieldInstruction(reference,"")!==undefined){
+      }else if(usable&&(wordFieldInstruction(reference,"")!==undefined||reference.kind==="bookmark"&&reference.display===2)||heading&&target!==undefined&&reference.display===2){
         if(reference.kind==="bookmark")name=reference.id;
         else if(target){
           let alias=aliases.get(target.index);
@@ -872,13 +874,17 @@ export class DocxWriter {
         }
       }
       const instruction=name===undefined?undefined:wordFieldInstruction(reference,name);
-      const content=instruction!==undefined&&heading&&reference.display<=2
+      const content=heading&&target&&reference.display<=2&&(instruction!==undefined||reference.display===2)
         ?piecesForHeadingLink(pieces,reference,{text:target!.text,ordinal:heading.ordinal},this.#headingLosses)
         :withoutHeadingLinks(pieces,this.#headingLosses);
       const runs=content.map(piece=>`<w:r>${this.#rPr(piece.formats,false)}${this.#runContent(piece.text)}</w:r>`).join("");
-      if(instruction===undefined){this.losses.add("removed-content");return this.#emit(runs);}
-      // A number is an editable REF \n field whose cached result is the native heading ordinal; Word recomputes
-      // every field from its bookmark when updated. Page and relative results keep the stored cached value.
+      if(instruction===undefined){
+        this.losses.add("removed-content");
+        // A heading or bookmark number is Breditor's ordinal as static text, linked to its target where it has a bookmark.
+        return this.#emit(name!==undefined&&reference.display===2&&reference.kind!=="caption"?`<w:hyperlink w:anchor="${name}" w:history="1">${runs}</w:hyperlink>`:runs);
+      }
+      // Word recomputes every field from its bookmark when updated. A heading text result is the live label;
+      // page and relative results keep the stored cached value.
       return this.#emit(`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${instruction} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${runs}<w:r><w:fldChar w:fldCharType="end"/></w:r>`);
     });
     const resolve=(markup:string):string=>markup.replace(headingFieldMarker,(_,kind:string,index:string)=>{

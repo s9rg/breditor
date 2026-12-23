@@ -32,9 +32,9 @@ export const display = Object.freeze({text: 1, number: 2, page: 3, relative: 4})
 export const probes = Object.freeze([
   {label: "R00", target: "heading:methods", display: display.relative, cached: "below", expected: "below", before: true},
   {label: "R01", target: "heading:methods", display: display.text, cached: "Methods", expected: "Methods"},
-  // Open: Breditor's heading ordinal counts headings, while Word `REF \n` and ODF `number` show the target
-  // paragraph's list number; exported headings are not list-numbered (Word updates to "0", Writer to "").
-  {label: "R02", target: "heading:methods", display: display.number, cached: "2", expected: "2", openIssue: "heading-number-unnumbered"},
+  // A heading ordinal is exported as static linked text (owner decision 2026-12-22): Word `REF \n` and ODF
+  // `number` would show the target paragraph's list number, and exported headings are not list-numbered.
+  {label: "R02", target: "heading:methods", display: display.number, cached: "2", expected: "2"},
   {label: "R03", target: "heading:intro", display: display.page, cached: "9", expected: "1"},
   {label: "R04", target: "heading:intro", display: display.relative, cached: "above", expected: "above"},
   {label: "R05", target: "bookmark:para", display: display.text, cached: "Bookmarked text", expected: "Bookmarked text"},
@@ -49,6 +49,8 @@ export const probes = Object.freeze([
   {label: "R14", target: "caption:pic1", display: display.text, cached: "First chart", expected: "First chart"},
   {label: "R15", target: "caption:t1", display: display.relative, cached: "above", expected: "above"},
   {label: "R16", target: "caption:t1", display: display.page, cached: "9", expected: "1"},
+  // A bookmark's number is the ordinal of its heading, written as static linked text too.
+  {label: "R17", target: "bookmark:para", display: display.number, cached: "1", expected: "1"},
 ]);
 
 /** Numbered captions in document order, as Breditor numbers them per label. */

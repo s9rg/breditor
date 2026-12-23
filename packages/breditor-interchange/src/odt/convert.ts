@@ -546,21 +546,24 @@ export class OdtWriter {
         if(written!==undefined&&display===4&&place!==undefined)field=`<text:bookmark-ref text:ref-name="${place}" text:reference-format="direction">${value}</text:bookmark-ref>`;
         else if(written!==undefined&&number&&display>1)field=`<text:note-ref text:note-class="${number[0]===1?"footnote":"endnote"}" text:reference-format="${display===2?"text":referenceFormats[display]}" text:ref-name="${written}">${value}</text:note-ref>`;
       }else if(kind==="bookmark"){
-        if(this.#bookmarks.has(id))field=`<text:bookmark-ref text:ref-name="${escAttr(id)}" text:reference-format="${referenceFormats[display]}">${value}</text:bookmark-ref>`;
+        if(this.#bookmarks.has(id)&&display!==2)field=`<text:bookmark-ref text:ref-name="${escAttr(id)}" text:reference-format="${referenceFormats[display]}">${value}</text:bookmark-ref>`;
       }else if(kind==="caption"&&display===2){
         // A caption's number refers to the value of its counted `text:sequence`.
         const owner=this.#sequences?.owners.get(id),seq=this.#seqs.find(entry=>entry.owner===owner);
         if(seq&&counted.has(seq.label))field=`<text:sequence-ref text:ref-name="${sequenceName(seq)}" text:reference-format="value">${value}</text:sequence-ref>`;
-      }else if(emitted&&(emitted.safe||display>2)){
-        // A text or number reference refreshes from the range; page and direction need only its place.
+      }else if(emitted&&(emitted.safe||display>2)&&!(kind==="heading"&&display===2)){
+        // A text reference refreshes from the range; page and direction need only its place. A heading number
+        // has no field: ODF `number` shows the paragraph's list number, and exported headings have none.
         const alias=`_BreditorXref${emitted.index}`;aliases.set(emitted.index,{name:alias,range:emitted.safe});
         field=`<text:bookmark-ref text:ref-name="${alias}" text:reference-format="${referenceFormats[display]}">${value}</text:bookmark-ref>`;
       }
       if(field===undefined){
         this.losses.add("removed-content");
         const state={space:true},text=content.map(piece=>this.#span(piece.text,piece.formats,state)).join("");
+        // A bookmark number (a heading ordinal) is its stored value as text linked to the bookmark.
+        if(kind==="bookmark"&&display===2&&this.#bookmarks.has(id))return this.#emit(`<text:a xlink:type="simple" xlink:href="#${escAttr(id)}">${text}</text:a>`);
         if(!emitted||kind!=="heading"||display!==2)return this.#emit(text);
-        // An ordinal can navigate to an emitted heading even when its text cannot supply a field.
+        // A heading number is Breditor's ordinal as static text, linked to the emitted heading.
         const alias=`_BreditorXref${emitted.index}`;aliases.set(emitted.index,{name:alias,range:emitted.safe});
         return this.#emit(`<text:a xlink:type="simple" xlink:href="#${alias}">${text}</text:a>`);
       }

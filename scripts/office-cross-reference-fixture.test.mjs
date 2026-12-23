@@ -38,8 +38,8 @@ test("a changed, missing or emptied field and a wrong caption number are mismatc
   assert.deepEqual(mismatches.find(item => item.captions)?.observed, ["Figure 1: First chart", "Table 1: Sales", "Table 3: Costs", "Figure 2: Second chart"]);
 });
 
-test("only probes with a recorded open issue can pass with a mismatch", () => {
-  assert.deepEqual(probes.filter(item => item.openIssue).map(item => [item.label, item.target, item.display]), [["R02", "heading:methods", display.number]]);
-  const {passed, passedExceptOpenIssues, mismatches} = compareParagraphs(expectedParagraphs().map(text => text === "R02 2" ? "R02 0" : text));
-  assert.deepEqual([passed, passedExceptOpenIssues, mismatches.map(item => item.openIssue)], [false, true, ["heading-number-unnumbered"]]);
+test("no probe has a recorded open issue, and an open issue would pass only as an open issue", () => {
+  assert.deepEqual(probes.filter(item => item.openIssue), []);
+  const {passed, passedExceptOpenIssues} = compareParagraphs(expectedParagraphs().map(text => text === "R02 2" ? "R02 0" : text));
+  assert.deepEqual([passed, passedExceptOpenIssues], [false, false]);
 });

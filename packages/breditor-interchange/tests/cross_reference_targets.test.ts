@@ -125,3 +125,30 @@ it("writes ODT bookmark and note references with the matching reference format",
   expect(all(content,"text:sequence-decl").map(node=>node.attributes["text:name"])).toEqual(["Table"]);
   expect(exported.losses).toContainEqual(expect.objectContaining({code:"removed-content",count:1}));
 });
+
+it("writes heading and bookmark numbers as linked static text with a loss, not list-number fields",()=>{
+  // Owner decision 2026-12-22: Word `REF \n` and ODF `number` show a list number, and exported headings have none.
+  const numbers=JSON.stringify({format:"breditor/document",formatVersion:2,root:el("document",{"document-id":"d"},[
+    el("heading",{"block-id":"intro",level:1},[t("Intro")]),
+    el("paragraph",{"block-id":"para",bookmark:"para"},[t("Bookmarked")]),
+    el("heading",{"block-id":"next",level:1},[t("Next")]),
+    p("refs",xref("heading:next",2,"9"),t(" "),xref("bookmark:para",2,"1")),
+  ])});
+  const docx=exportDocx(numbers);
+  if(!docx.ok)throw Error(docx.error);
+  const body=xml(docx.value,"word/document.xml");
+  expect(all(body,"w:instrText")).toEqual([]);
+  const links=all(body,"w:hyperlink").map(link=>[link.attributes["w:anchor"]!.replace(/_BreditorXref\d+/u,"_X"),textContent(link)]);
+  // The heading number is Breditor's live ordinal ("2"), not the stale cache; the bookmark number its stored value.
+  expect(links).toEqual([["_X","2"],["para","1"]]);
+  expect(all(body,"w:pStyle").map(style=>style.attributes["w:val"])).toEqual(["Heading1","Heading1"]);
+  expect(all(body,"w:numPr")).toEqual([]);
+  expect(docx.losses).toContainEqual(expect.objectContaining({code:"removed-content",count:2}));
+  const odt=exportOdt(numbers);
+  if(!odt.ok)throw Error(odt.error);
+  const content=xml(odt.value,"content.xml");
+  expect(all(content,"text:bookmark-ref")).toEqual([]);
+  expect(all(content,"text:a").map(link=>[link.attributes["xlink:href"]!.replace(/_BreditorXref\d+/u,"_X"),textContent(link)])).toEqual([["#_X","2"],["#para","1"]]);
+  expect(all(content,"text:list")).toEqual([]);
+  expect(odt.losses).toContainEqual(expect.objectContaining({code:"removed-content",count:2}));
+});

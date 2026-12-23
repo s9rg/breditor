@@ -55,7 +55,8 @@ function docxHeadingField(source,label){
  assert.ok(target);
  const targetId=target.properties["breditor/block-id"];
  const runs=children[0].children;
- assert.deepEqual(runs.flatMap(run=>run.formats.filter(mark=>mark.type==="breditor/cross-reference")),[field(targetId,label,1),field(targetId,"2",2)]);
+ // A heading number is exported as linked text (owner decision 2026-12-22), so only the text field returns.
+ assert.deepEqual(runs.flatMap(run=>run.formats.filter(mark=>mark.type==="breditor/cross-reference")),[field(targetId,label,1)]);
  assert.equal(runs.map(run=>run.text).join(""),`See ${label} number 2 Missing: Previous <&>`);
  return targetId;
 }
@@ -180,7 +181,8 @@ try{
  const odtMarkup=new TextDecoder().decode(odt.value);
  const odtAnchor=/<text:bookmark-ref text:ref-name="(_BreditorXref\d+)" text:reference-format="text">Live &lt;&amp;&gt; 🙂<\/text:bookmark-ref>/u.exec(odtMarkup)?.[1];
  assert.ok(odtAnchor,"The installed exporter writes a native ODT heading field");
- assert.ok(odtMarkup.includes(`<text:bookmark-ref text:ref-name="${odtAnchor}" text:reference-format="number">2</text:bookmark-ref>`),"The installed exporter writes an editable ODT number field");
+ assert.ok(odtMarkup.includes(`<text:a xlink:type="simple" xlink:href="#${odtAnchor}">2</text:a>`),"The installed exporter writes the ODT heading number as linked text");
+ assert.ok(!odtMarkup.includes(`text:reference-format="number"`),"The installed exporter writes no ODT number field");
  assert.ok(odtMarkup.includes(`<text:bookmark-start text:name="${odtAnchor}"/>Live &lt;&amp;&gt; 🙂<text:bookmark-end text:name="${odtAnchor}"/>`));
  const docx=exportDocx(native.documentJson());
  assert.equal(docx.ok,true,JSON.stringify(docx));
@@ -203,7 +205,7 @@ try{
  assert.equal(editor.view().documentJson,restoredDocx);
  console.log(JSON.stringify({passed:true,wasmSha256:createHash("sha256").update(wasm).digest("hex"),resolvedFields:references.length,
   exactReopen:true,oneUndoStep:true,cachedFallback:true,noteScope:true,exactNotesApplyUndoRedo:true,linkedNotes:true,
-  linkedMarkdownFields:markdown.links.length,linkedMarkdownNoteFields:headingLinks.length,docxTextFieldRoundTrip:true,docxNumberFieldRoundTrip:true,odtTextField:true,odtNumberField:true}));
+  linkedMarkdownFields:markdown.links.length,linkedMarkdownNoteFields:headingLinks.length,docxTextFieldRoundTrip:true,docxNumberText:true,odtTextField:true,odtNumberLink:true}));
 }finally{
  editor.dispose();window.close();
 }

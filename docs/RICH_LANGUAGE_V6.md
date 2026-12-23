@@ -1661,11 +1661,13 @@ from a saved field. Markdown import handles the output as ordinary markup.
 
 DOCX export writes a Word text `REF` field with the current heading label and
 a bookmark around the heading. It supports references across the body and
-emitted notes. A number reference exports as an editable `REF <bookmark> \n \h`
-field whose cached result is the native heading ordinal. Word recomputes that
-field from paragraph numbering when it updates fields, so it shows Breditor's
-number until then. A missing or omitted target keeps its cached label. An
-opted-in DOCX import restores a text field or a `\n` number field when its
+emitted notes. A number reference exports as the native heading ordinal in
+static text, a `w:hyperlink w:anchor` to the heading's bookmark, with a
+`removed-content` notice (owner decision 2026-12-22). A `REF \n` field would
+show the heading paragraph's list number when Word updates fields, and exported
+headings are not list-numbered: Word 16.118 updated it to `0`. A missing or
+omitted target keeps its cached label. An opted-in DOCX import restores a text
+field, or a Word-authored `\n` number field, when its
 bookmark is unique, covers a whole heading and survives conversion. A number
 result must be a positive decimal without leading zeros. Word's other REF
 switches keep their cached results with a `field` notice.
@@ -1677,11 +1679,11 @@ profile, refreshes its field, and verifies it after reopening and re-import.
 
 ODT export writes a text `text:bookmark-ref` field and a paired bookmark around
 the target heading, including targets in emitted notes. The field cache shows
-the current heading text. A number reference is an editable
-`text:reference-format="number"` field whose cached text is the native heading
-ordinal. Writer recomputes it from outline numbering when it updates fields.
-When an emitted heading's contents prevent a field, the number keeps its value
-and a link to a point bookmark, with a `removed-content` notice. Breditor has
+the current heading text. A number reference is the native heading ordinal as
+static text linked to the heading's bookmark, with a `removed-content` notice
+(owner decision 2026-12-22): a `text:reference-format="number"` field shows the
+outline number, and exported headings have none, so Writer refreshed it to
+empty text. Breditor has
 no ODT importer, so ODT fields do not import back. Absent or omitted
 targets keep their cached labels. Pass `odt` to the Writer probe to verify that
 the field refreshes after a heading edit and survives reopening the saved ODT.
@@ -1690,7 +1692,9 @@ emitted footnote.
 [ODF 1.3 schema, section 7.7.6](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html).
 
 Office number fields derive their values from paragraph numbering. Breditor
-ordinals use native heading order, which can include omitted note headings.
+ordinals use native heading order, which can include omitted note headings, so
+DOCX and ODT write heading and bookmark numbers as static text rather than
+number fields, and exported headings gain no list numbering.
 
 #### Shared heading references
 
@@ -1791,8 +1795,8 @@ reports `removed-content`.
 | Format | Heading | Bookmark | Note | Caption |
 | --- | --- | --- | --- | --- |
 | HTML link | `#xref-…`, `#toc-…` or `#bm-…` | `#bm-<name>` (block or inline anchor, with bookmarks) | `#fn-note-N` / `#fn-endnote-N` | `#xref-<block-id>` on the `<table>`, `<figure>` or the alt-text `<p>` |
-| DOCX field | text `REF \h`, number `REF \n \h` | `REF <name>` with the same switches | number `NOTEREF \h`, relative `REF \p \h` of the bookmark around its mark | text `REF \h`, number `REF \h` of the bookmark around its `SEQ` field |
-| ODT field | `text:bookmark-ref` | `text:bookmark-ref`, `text:ref-name` = the name | number `text:note-ref`, format `text` = the citation; relative `text:bookmark-ref` of a bookmark before the citation | `text:bookmark-ref`, number `text:sequence-ref` (format `value`) |
+| DOCX field | text `REF \h`; number as static text linked by `w:anchor` | `REF <name>` with the same switches; number as static text linked to the bookmark | number `NOTEREF \h`, relative `REF \p \h` of the bookmark around its mark | text `REF \h`, number `REF \h` of the bookmark around its `SEQ` field |
+| ODT field | `text:bookmark-ref`; number as static text in a `text:a` link | `text:bookmark-ref`, `text:ref-name` = the name; number as static text in a `text:a` link | number `text:note-ref`, format `text` = the citation; relative `text:bookmark-ref` of a bookmark before the citation | `text:bookmark-ref`, number `text:sequence-ref` (format `value`) |
 
 - **HTML.** Every field is `<a href="#…" data-xref="kind:identity"
   data-xref-display="1–4">`. A captioned table or image a field links carries
@@ -1850,15 +1854,12 @@ reports `removed-content`.
 - **Live Office checks** (`scripts/check-office-cross-references.mjs`) export
   one fixture of every target kind and display, let LibreOffice Writer (DOCX
   and ODT) and Microsoft Word for Mac (DOCX) update every field, and compare
-  the results and caption numbers with Breditor's values. Heading number
-  references are the known exception: Breditor's ordinal counts headings, but
-  `REF \n` and ODF `number` show the target paragraph's list number, and the
-  exported headings are not list-numbered, so Word updates them to `0` and
-  Writer to empty text.
+  the results and caption numbers with Breditor's values. Heading and bookmark
+  numbers are static linked text, so both applications keep Breditor's number.
 
-A caption's identity is still the table's or image's block identity, not a
-caption key. Moving a caption to another table therefore retargets its
-references, and a caption key remains a later decision.
+A caption's identity is the table's or image's block identity, not a caption
+key; the owner accepted this for V1 on 2026-12-22. Moving a caption to another
+table therefore retargets its references.
 
 ### 21. Whiteboards
 

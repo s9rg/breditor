@@ -52,7 +52,7 @@ function sample():string {
   );
 }
 describe("ODT export",()=>{
-  it("writes a styled ODF bookmark field and an editable number field for the ordinal",async()=>{
+  it("writes a styled ODF bookmark field and the ordinal as linked text",async()=>{
     const live="Current <&> 🙂";
     const source=doc(
       el("heading",{"block-id":"similar",level:1},[t(live)]),
@@ -61,7 +61,8 @@ describe("ODT export",()=>{
     );
     const result=exportOdt(source),content=xml(value(result),"content.xml");
     expect(await exportOdtWithImages(source)).toEqual(result);
-    const [unmatched,heading]=all(content,"text:h"),[field,number]=all(content,"text:bookmark-ref");
+    const [unmatched,heading]=all(content,"text:h"),[field,...others]=all(content,"text:bookmark-ref");
+    expect(others).toEqual([]);
     const alias=field!.attributes["text:ref-name"]!;
     expect(alias).toMatch(/^_BreditorXref[1-9][0-9]*$/u);
     expect(field!.attributes["text:reference-format"]).toBe("text");
@@ -72,12 +73,13 @@ describe("ODT export",()=>{
     expect(all(heading!,"text:bookmark").map(node=>node.attributes["text:name"])).toEqual(["earlier-bookmark"]);
     const paragraph=all(content,"text:p")[0]!;
     expect(text(paragraph)).toBe(`See ${live} ordinal 2 or Missing <&>  next`);
-    expect(all(paragraph,"text:a")).toEqual([]);
-    expect([number!.attributes["text:ref-name"],number!.attributes["text:reference-format"],text(number!)]).toEqual([alias,"number","2"]);
+    // A heading number is no field (ODF `number` shows a list number, and exported headings have none): the live
+    // native ordinal as text linked to the heading, with a loss.
+    expect(all(paragraph,"text:a").map(link=>[link.attributes["xlink:href"],text(link)])).toEqual([[`#${alias}`,"2"]]);
     const span=all(paragraph,"text:span").find(node=>all(node,"text:bookmark-ref").includes(field!))!;
     const style=all(content,"style:style").find(node=>node.attributes["style:name"]===span.attributes["text:style-name"])!;
     expect(all(style,"style:text-properties")[0]!.attributes["fo:font-weight"]).toBe("bold");
-    expect(result.losses).toEqual([{code:"removed-content",count:1,effect:"loss"}]);
+    expect(result.losses).toEqual([{code:"removed-content",count:2,effect:"loss"}]);
   });
 
   it("resolves live body and note headings, skipping omitted note headings as destinations",()=>{
@@ -100,10 +102,10 @@ describe("ODT export",()=>{
     expect(name(mainHeading)).not.toBe(name(noteHeading));
     expect(all(savedNote!,"text:bookmark-ref").map(field=>[field.attributes["text:ref-name"],text(field)])).toEqual([[name(mainHeading),"Main heading"]]);
     const outbound=kids(body,"text:p")[1]!;
-    expect(all(outbound,"text:bookmark-ref").map(field=>[field.attributes["text:ref-name"],field.attributes["text:reference-format"],text(field)])).toEqual([[name(noteHeading),"text","Note heading"],[name(noteHeading),"number","3"]]);
-    expect(all(outbound,"text:a")).toEqual([]);
+    expect(all(outbound,"text:bookmark-ref").map(field=>[field.attributes["text:ref-name"],field.attributes["text:reference-format"],text(field)])).toEqual([[name(noteHeading),"text","Note heading"]]);
+    expect(all(outbound,"text:a").map(link=>[link.attributes["xlink:href"],text(link)])).toEqual([[`#${name(noteHeading)}`,"3"]]);
     expect(text(outbound)).toBe("Note heading 3 Omitted cache");
-    expect(result.losses).toEqual([{code:"note-unreferenced",count:1,effect:"loss"},{code:"removed-content",count:1,effect:"loss"}]);
+    expect(result.losses).toEqual([{code:"note-unreferenced",count:1,effect:"loss"},{code:"removed-content",count:2,effect:"loss"}]);
   });
 
   it("links a live ordinal to a point bookmark when the heading cannot supply a text field",()=>{
