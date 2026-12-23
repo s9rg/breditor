@@ -26363,6 +26363,7 @@ type RichCommandOutcome = "content" | "selection" | "typing" | "undo" | "redo" |
 interface RichCompactToolbarOptions {
     readonly breakpoint?: number;
     readonly primary?: readonly string[];
+    readonly fit?: boolean;
 }
 ```
 

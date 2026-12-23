@@ -35,15 +35,21 @@ export interface RichToolbarPlan {readonly rows:readonly (readonly RichToolbarPl
 
 /**
  * Compact phone toolbar, on by default (docs/TOOLBAR_LAYOUT.md#compact-phone-toolbar). Below `breakpoint` (the toolbar's
- * own width in CSS px, not the viewport or user agent) the `primary` controls stay in one horizontally scrollable
- * row with an Insert group, and every other admitted control moves into a "Show more items" menu grouped as Edit,
- * Format, Table and Tools. At or above the breakpoint the toolbar looks like the plain toolbar.
+ * own width in CSS px, not the viewport or user agent), and only when the flat toolbar's controls do not fit on one
+ * row (unless `fit` is false), the `primary` controls stay in one horizontally scrollable row with an Insert group,
+ * and every other admitted control moves into a "Show more items" menu grouped as Edit, Format, Table and Tools.
+ * Otherwise the toolbar looks like the plain toolbar.
  */
 export interface RichCompactToolbarOptions {
- /** Toolbar width in CSS px below which the compact layout applies (default 600, 1 to 16384). */
+ /** Toolbar width in CSS px below which the compact layout may apply (default 600, 1 to 16384). */
  readonly breakpoint?:number;
  /** Control ids kept in the primary row, in this order (default `RICH_COMPACT_TOOLBAR_PRIMARY`, filtered to admitted ids). */
  readonly primary?:readonly string[];
+ /**
+  * True (the default): below the breakpoint, compact only while the flat toolbar's controls do not fit on one row
+  * of the toolbar's width. False: compact whenever the toolbar is narrower than the breakpoint.
+  */
+ readonly fit?:boolean;
 }
 /** Default primary row: history, the most used inline formats, link, block style and lists. */
 export const RICH_COMPACT_TOOLBAR_PRIMARY:readonly string[]=Object.freeze(["undo","redo","bold","italic","link","paragraph","heading","bullet","numbered"]);
@@ -53,7 +59,7 @@ export const RICH_COMPACT_TOOLBAR_BREAKPOINT=600;
 export type RichCompactToolbarCategory="insert"|"edit"|"format"|"table"|"tools";
 /** @internal Validated compact arrangement: every admitted control is in `primary` or exactly one category. */
 export interface RichCompactToolbarPlan {
- readonly breakpoint:number;readonly primary:readonly string[];
+ readonly breakpoint:number;readonly primary:readonly string[];readonly fit:boolean;
  readonly categories:readonly {readonly id:RichCompactToolbarCategory;readonly items:readonly string[]}[];
 }
 const COMPACT_ORDER:readonly RichCompactToolbarCategory[]=["insert","edit","format","table","tools"];
@@ -71,9 +77,10 @@ const COMPACT_EXTRA:Readonly<Record<string,RichCompactToolbarCategory>>=Object.f
  * Throws `TypeError` for malformed options and `Error` for unknown or repeated primary ids.
  */
 export function planRichCompactToolbar(option:unknown,admitted:readonly string[]):RichCompactToolbarPlan{
- const fields=option===true?{}:typeof option==="object"&&option!==null&&!Array.isArray(option)?ownData(option,["breakpoint","primary"],"compact toolbar"):undefined;
+ const fields=option===true?{}:typeof option==="object"&&option!==null&&!Array.isArray(option)?ownData(option,["breakpoint","primary","fit"],"compact toolbar"):undefined;
  if(!fields)throw new TypeError("Expected compactToolbar true or an options object");
- const breakpoint=fields["breakpoint"]??RICH_COMPACT_TOOLBAR_BREAKPOINT;
+ const breakpoint=fields["breakpoint"]??RICH_COMPACT_TOOLBAR_BREAKPOINT,fit=fields["fit"]===undefined?true:fields["fit"];
+ if(typeof fit!=="boolean")throw new TypeError("Expected boolean compact toolbar fit");
  if(typeof breakpoint!=="number"||!Number.isFinite(breakpoint)||breakpoint<1||breakpoint>16384)throw new TypeError("Expected a compact toolbar breakpoint from 1 to 16384 CSS px");
  const admittedSet=new Set(admitted);let primary:readonly string[];
  if(fields["primary"]===undefined)primary=RICH_COMPACT_TOOLBAR_PRIMARY.filter(id=>admittedSet.has(id));
@@ -93,7 +100,7 @@ export function planRichCompactToolbar(option:unknown,admitted:readonly string[]
  for(const entry of richStandardControlCategories)for(const id of entry.controls)category.set(id,entry.id);
  const buckets=new Map<RichCompactToolbarCategory,string[]>(COMPACT_ORDER.map(id=>[id,[]]));
  for(const id of admitted)if(!inPrimary.has(id))buckets.get(category.get(id)??(Object.hasOwn(COMPACT_EXTRA,id)?COMPACT_EXTRA[id]!:"tools"))!.push(id);
- return Object.freeze({breakpoint,primary:Object.freeze([...primary]),categories:Object.freeze(COMPACT_ORDER.filter(id=>buckets.get(id)!.length).map(id=>Object.freeze({id,items:Object.freeze(buckets.get(id)!)})))});
+ return Object.freeze({breakpoint,primary:Object.freeze([...primary]),fit,categories:Object.freeze(COMPACT_ORDER.filter(id=>buckets.get(id)!.length).map(id=>Object.freeze({id,items:Object.freeze(buckets.get(id)!)})))});
 }
 
 const GROUP_ID=/^[a-z][a-z0-9-]{0,63}$/u;
@@ -123,7 +130,7 @@ export function planRichToolbarLayout(layout:unknown,admitted:readonly string[])
 /**
  * @internal Plans the coordinator toolbar from its `toolbarLayout` and `compactToolbar` options; undefined keeps the
  * flat toolbar. The compact layout is the default (owner decision 2026-12-23): an omitted `compactToolbar` means
- * `true`, unless the host supplies its own `toolbarLayout`, which then implicitly opts out. `compactToolbar: false`
+ * `true` (compact below the breakpoint only when the flat controls do not fit on one row), unless the host supplies its own `toolbarLayout`, which then implicitly opts out. `compactToolbar: false`
  * opts out explicitly. Only an explicit `compactToolbar` together with `toolbarLayout` throws.
  */
 export function planRichCoordinatorToolbar(layout:unknown,compact:unknown,admitted:readonly string[]):RichToolbarPlan|undefined{

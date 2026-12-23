@@ -10,6 +10,8 @@ import {richChromeIsRtl,type RichUiLocale} from "./ui_locale.js";
 import type {RichControlView} from "./toolbar_control_view.js";
 import type {RichCompactToolbarCategory,RichToolbarPlan} from "./toolbar_layout.js";
 import type {RichUiStringKey} from "./ui_locale.js";
+/** Room (CSS px) a compact toolbar needs beyond its one-row width before it returns to the flat layout. */
+const FIT_SLACK=16;
 const compactCategoryLabels:Readonly<Record<RichCompactToolbarCategory,RichUiStringKey>>={insert:"menuInsert",edit:"menuEdit",format:"menuFormat",table:"menuTable",tools:"menuTools"};
 
 /** Aggregated activation of a dropdown group, derived from its members. */
@@ -20,7 +22,7 @@ export interface RichToolbarLayoutState {
  /** Top-level item keys (control ids, group ids) currently moved into the overflow menu, in order. In the
   * compact phone layout: every control id outside the primary row (Insert group and "Show more items"). */
  readonly overflow:readonly string[];
- /** True while the compact phone layout is active (default `compactToolbar`, toolbar narrower than its breakpoint). */
+ /** True while the compact phone layout is active (default `compactToolbar`: toolbar narrower than its breakpoint and its controls too wide for one row). */
  readonly compact:boolean;
  readonly groups:Readonly<Record<string,Readonly<{enabled:boolean;activation:RichToolbarGroupActivation}>>>;
 }
@@ -167,7 +169,7 @@ export function arrangeRichToolbar<C>(o:{
  const ancestors=(popup:Popup)=>popups.filter(other=>other!==popup&&other.popup.contains(popup.wrapper));
  const close=(popup:Popup,focus:"button"|"editor"|"none")=>{
   for(const inner of popups)if(inner!==popup&&popup.popup.contains(inner.wrapper)&&open.has(inner))close(inner,"none");
-  if(open.delete(popup)){for(const panel of popup.popup.querySelectorAll<HTMLDetailsElement>(":scope>details[open]"))panel.open=false;popup.popup.hidden=true;popup.button.setAttribute("aria-expanded","false");}
+  if(open.delete(popup)){for(const panel of popup.popup.querySelectorAll<HTMLDetailsElement>(":scope>details[open]"))panel.open=false;popup.popup.hidden=true;popup.button.setAttribute("aria-expanded","false");settle();}
   if(focus==="button")popup.button.focus({preventScroll:true});else if(focus==="editor")o.focusEditor();
  };
  const closeAll=()=>{for(const popup of [...open])close(popup,"none");};
@@ -210,38 +212,72 @@ export function arrangeRichToolbar<C>(o:{
   const box=row.getBoundingClientRect(),rtl=richChromeIsRtl(toolbar);
   return [...row.children].some(child=>{if((child as HTMLElement).hidden)return false;const rect=child.getBoundingClientRect();return rtl?rect.left<box.left-0.5:rect.right>box.right+0.5;});
  };
- let narrow=false;
- function arrangeCompact(layout:NonNullable<typeof compact>,menu:Popup):void{
-  const width=toolbar.getBoundingClientRect().width,next=width>0&&width<layout.breakpoint;
-  if(next!==narrow){
-   const active=d.activeElement as HTMLElement|null,inside=!!active&&toolbar.contains(active);
-   closeAll();
-   const row=rows[0]!;
-   if(next){
-    for(const id of layout.primary)row.append(elements.get(id)!);
-    for(const [index,category] of layout.categories.entries()){
-     const popup=categories[index]!;
-     if(category.id==="insert")row.append(popup.wrapper);
-     for(const id of category.items)popup.popup.append(elements.get(id)!);
-     popup.wrapper.hidden=false;
-    }
-   }else{
-    for(const item of plan.rows[0]!)if(item.kind==="control")row.append(elements.get(item.id)!);
-    for(const popup of categories)popup.wrapper.hidden=true;
-   }
-   menu.wrapper.hidden=!next||!categories.some(popup=>menu.popup.contains(popup.wrapper));
-   // Firefox makes a scrolling element a tab stop of its own; the row's roving stop already reaches its items.
-   if(next)row.tabIndex=-1;else row.removeAttribute("tabindex");
-   narrow=next;toolbar.toggleAttribute("data-breditor-toolbar-compact",next);
-   update();
-   // Moving a focused widget into a closed popup blurs it: keep keyboard users on the button that now holds it.
-   if(inside&&active){
-    const holder=popups.find(popup=>!popup.wrapper.hidden&&popup.popup.contains(active)&&!popups.some(outer=>outer!==popup&&outer.popup.contains(popup.wrapper)));
-    const target=holder?.button??(active.isConnected&&!active.closest("[hidden]")?active:undefined);
-    if(target){if(d.activeElement!==target)target.focus({preventScroll:true});current=target;update();}
+ let narrow=false,natural:number|undefined,stale=true,pending=false;
+ /** One-row width of the flat toolbar's controls; valid only while the flat layout is shown. */
+ const measureNatural=():number=>{
+  const row=rows[0]!,px=(value:string|undefined)=>Number.parseFloat(value??"")||0;
+  let sum=0,count=0;
+  for(const child of row.children){
+   if((child as HTMLElement).hidden)continue;
+   const style=realm?.getComputedStyle(child);
+   sum+=child.getBoundingClientRect().width+px(style?.marginLeft)+px(style?.marginRight);count++;
+  }
+  return sum+px(realm?.getComputedStyle(row).columnGap)*Math.max(0,count-1);
+ };
+ const contentWidth=(width:number):number=>{const style=realm?.getComputedStyle(toolbar),px=(value:string|undefined)=>Number.parseFloat(value??"")||0;return width-px(style?.paddingLeft)-px(style?.paddingRight)-px(style?.borderLeftWidth)-px(style?.borderRightWidth);};
+ // An open popup or form keeps the current layout; the deferred fit decision runs once it closes.
+ const busy=()=>open.size>0||!!toolbar.querySelector("details[open]");
+ const settle=()=>{if(!pending||busy()||signal.aborted)return;pending=false;realm?.setTimeout(()=>{if(!signal.aborted&&compact&&more)arrangeCompact(compact,more,false);},0);};
+ function arrangeCompact(layout:NonNullable<typeof compact>,menu:Popup,invalidate:boolean):void{
+  if(invalidate)stale=true;
+  const width=toolbar.getBoundingClientRect().width,below=width>0&&width<layout.breakpoint;
+  let next=below;
+  if(below&&layout.fit){
+   if(busy()){pending=true;next=narrow;}
+   else{
+    const active=d.activeElement as HTMLElement|null,scroll=rows[0]!.scrollLeft,wasNarrow=narrow;
+    // Measuring needs the flat layout: when the cached width is stale, switch to it within this task (nothing
+    // paints in between), measure, and switch back if the controls still do not fit.
+    if(narrow&&(stale||natural===undefined))switchCompact(layout,menu,false,active);
+    if(!narrow){natural=measureNatural();stale=false;}
+    // Compact to flat needs FIT_SLACK px of spare room, so the layout cannot oscillate at the boundary.
+    const room=contentWidth(width);
+    next=natural!>room+0.5||(wasNarrow&&natural!>room-FIT_SLACK);
+    if(next&&wasNarrow&&!narrow){switchCompact(layout,menu,true,active);rows[0]!.scrollLeft=scroll;}
    }
   }
+  if(next!==narrow)switchCompact(layout,menu,next,d.activeElement as HTMLElement|null);
   fitCompact();
+ }
+ function switchCompact(layout:NonNullable<typeof compact>,menu:Popup,next:boolean,active:HTMLElement|null):void{
+  if(next===narrow)return;
+  const inside=!!active&&toolbar.contains(active);
+  closeAll();
+  const row=rows[0]!;
+  if(next){
+   for(const id of layout.primary)row.append(elements.get(id)!);
+   for(const [index,category] of layout.categories.entries()){
+    const popup=categories[index]!;
+    if(category.id==="insert")row.append(popup.wrapper);
+    for(const id of category.items)popup.popup.append(elements.get(id)!);
+    popup.wrapper.hidden=false;
+   }
+  }else{
+   for(const item of plan.rows[0]!)if(item.kind==="control")row.append(elements.get(item.id)!);
+   for(const popup of categories)popup.wrapper.hidden=true;
+  }
+  menu.wrapper.hidden=!next||!categories.some(popup=>menu.popup.contains(popup.wrapper));
+  // Firefox makes a scrolling element a tab stop of its own; the row's roving stop already reaches its items.
+  if(next)row.tabIndex=-1;else row.removeAttribute("tabindex");
+  narrow=next;toolbar.toggleAttribute("data-breditor-toolbar-compact",next);
+  update();
+  // Moving a focused widget into a closed popup (or hiding the menu button) blurs it: keep keyboard users on the
+  // button that now holds it, or on the toolbar's roving stop.
+  if(inside&&active){
+   const holder=popups.find(popup=>!popup.wrapper.hidden&&popup.popup.contains(active)&&!popups.some(outer=>outer!==popup&&outer.popup.contains(popup.wrapper)));
+   const target=holder?.button??(active.isConnected&&!active.closest("[hidden]")?active:currentStop());
+   if(target){if(d.activeElement!==target)target.focus({preventScroll:true});current=target;update();}
+  }
  }
  /** Keeps open compact popups and forms inside the visual viewport, which shrinks under an on-screen keyboard. */
  function fitCompact():void{
@@ -255,9 +291,9 @@ export function arrangeRichToolbar<C>(o:{
  }
  /** Compact popups and the primary row scroll; reveal the focused item there without scrolling the page. */
  const scrollToStop=(stop:HTMLElement):void=>{if(narrow)stop.scrollIntoView?.({block:"nearest",inline:"nearest"});};
- function arrange():void{
+ function arrange(invalidate=true):void{
   if(signal.aborted||!more)return;
-  if(compact){arrangeCompact(compact,more);return;}
+  if(compact){arrangeCompact(compact,more,invalidate);return;}
   const row=rows[0]!,active=d.activeElement as HTMLElement|null,inside=!!active&&toolbar.contains(active);
   const before=[...more.popup.children],wasOpen=[...open];
   for(const element of [...more.popup.children])row.insertBefore(element,more.wrapper);
@@ -352,14 +388,16 @@ export function arrangeRichToolbar<C>(o:{
   if(Observer){
    // The zero-height sentinel changes size only with the toolbar's width, so arranging (which can change
    // the toolbar's height) never re-triggers the observer within one frame.
-   let width=-1;const observer=new Observer(entries=>{const next=entries[entries.length-1]?.contentRect.width??-1;if(next===width)return;width=next;arrange();});
+   let width=-1;const observer=new Observer(entries=>{const next=entries[entries.length-1]?.contentRect.width??-1;if(next===width)return;width=next;arrange(false);});
    observer.observe(measure);signal.addEventListener("abort",()=>observer.disconnect(),{once:true});
-  }else realm?.addEventListener("resize",arrange,{signal});
+  }else realm?.addEventListener("resize",()=>{arrange(false);},{signal});
   if(compact){
    const viewport=realm?.visualViewport;
    if(viewport){viewport.addEventListener("resize",fitCompact,{signal});viewport.addEventListener("scroll",fitCompact,{signal});}
    // A primary-row form opens below the toolbar; size it to the visible viewport too.
-   toolbar.addEventListener("toggle",fitCompact,{capture:true,signal});
+   toolbar.addEventListener("toggle",()=>{fitCompact();settle();},{capture:true,signal});
+   // Web fonts change the controls' widths, so the cached one-row width is measured again.
+   d.fonts?.addEventListener("loadingdone",()=>{arrange();},{signal});
   }
  }
  function reveal(id:string):boolean{
