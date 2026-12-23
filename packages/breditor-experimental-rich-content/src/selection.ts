@@ -50,8 +50,14 @@ export function readTarget(surface:HTMLElement,range:StaticRange):Extract<RichSe
 export function isCurrentCaretTarget(selection:RichSelection|null,target:Extract<RichSelection,{kind:"text"}>):boolean {
  return selection?.kind==="text"&&selection.anchor.block===selection.focus.block&&selection.anchor.offset===selection.focus.offset&&target.anchor.block===target.focus.block&&target.anchor.offset===target.focus.offset&&target.focus.block===selection.focus.block&&target.focus.offset===selection.focus.offset;
 }
+/** The first rendered text block with this id (`tag` narrows the element). The selector stops there, where
+ * collecting every block first costs a walk of the whole surface. */
+export function renderedTextBlock(root:ParentNode,block:string,tag=""):HTMLElement|null {
+ const quoted=globalThis.CSS?.escape?.(block)??block.replace(/["\\]/g,"\\$&");
+ return root.querySelector<HTMLElement>(`${tag}[data-rich-text="${quoted}"]`);
+}
 function endpoint(surface:HTMLElement,value:RichPoint):[Node,number]|null {
- const block=[...surface.querySelectorAll<HTMLElement>(blockSelector)].find(node=>node.dataset["richText"]===value.block);
+ const block=renderedTextBlock(surface,value.block);
  if(!block)return null;
  let remaining=Number(value.offset);const walker=surface.ownerDocument.createTreeWalker(block,4);let node=walker.nextNode();
  while(node){const length=node.textContent?.length??0;if(remaining<=length)return outsideInlineIsland(block,node,remaining);remaining-=length;node=walker.nextNode();}
@@ -106,7 +112,8 @@ export function restoreNative(surface:HTMLElement,selection:RichSelection|null,m
  surface.querySelector(`[${gapInputAttribute}]`)?.remove();
  if(selection?.kind==="gap"&&model&&placeGapInput(surface,selection,native,model))return;
  if(selection?.kind!=="text"){native.removeAllRanges();return;}
- const anchor=endpoint(surface,selection.anchor),focus=endpoint(surface,selection.focus);
+ const anchor=endpoint(surface,selection.anchor),caret=selection.anchor.block===selection.focus.block&&selection.anchor.offset===selection.focus.offset;
+ const focus=caret?anchor:endpoint(surface,selection.focus);
  if(!anchor||!focus)return;
  // Placing a selection forces layout. Keep a native range that already has these exact endpoints.
  if(native.rangeCount===1&&native.anchorNode===anchor[0]&&native.anchorOffset===anchor[1]&&native.focusNode===focus[0]&&native.focusOffset===focus[1])return;
