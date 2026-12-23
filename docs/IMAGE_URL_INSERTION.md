@@ -183,6 +183,10 @@ address, including for cropped deliveries. For a custom picker, implement
 `ImageUrlPicker` as a function from an abort signal to a promise for
 `{url, alt?}` or `null` on dismissal.
 
+These adapters have been tested against mocked services only. To check them
+against real CKBox, CKFinder 3 and Uploadcare accounts, see
+[Live image provider qualification](LIVE_IMAGE_PROVIDER_QUALIFICATION.md).
+
 ## One command, one Undo step
 
 The insertion intent is the **position's retained block identities**, captured
