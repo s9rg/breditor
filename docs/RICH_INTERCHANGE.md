@@ -765,6 +765,22 @@ resolve it. Explicit block directions and the page direction are repeated as
 alignment of the layout cell or a table cell, so it also gets `text-align:left`
 or `right` (its own start) right after its `direction`; only this fallback is
 written there, and the email import removes it.
+
+A table whose authored column widths add up to more than the content box (the
+preset width less the content cell's 24 px padding on each side; 552 px
+without a preset), and every table nested in one, is written fluid so it
+shrinks with the column instead of making the message scroll sideways:
+`width:100%;table-layout:fixed;max-width:<authored total>px` after the fixed
+table decoration, each `<col>` keeps its pixel `width` attribute and adds
+`style="width:<share>%"` (its share of the total, at most four decimals), and
+its cells use a decoration variant that adds
+`word-break:break-word;overflow-wrap:anywhere`. Tables that fit are unchanged.
+The importer removes the fluid form only when it is exact: one attribute-free
+`<colgroup>` of `<col>` elements with only `width` and `style`, a `max-width`
+equal to their sum, and each share recomputed from its width. Otherwise the
+table's style is left to ordinary conversion and its notices. Outlook's Word
+engine ignores `table-layout` and `max-width` and reads the pixel column
+widths inside its fixed-width MSO column.
 The export also checks the import depth bound (`interchangeLimits.depth`,
 counted from `<html>`), so content that the content root and preset tables
 would push past the bound fails with `resource-limit` instead of producing

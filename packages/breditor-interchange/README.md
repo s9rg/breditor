@@ -144,7 +144,12 @@ const email = exportEmailHtml(core, clipboard.structuredJson, {
   captions, sections and data tables each get one fixed decoration: margins,
   borders, cell padding, a monospace code panel or muted caption color.
   Data tables keep `border="1" cellpadding="6" cellspacing="0"`, their
-  column widths and merged cells. Ordered lists repeat an admitted marker
+  column widths and merged cells. A table wider than the content box
+  (preset width less 48 px, or 552 px without a preset), and every table
+  nested in one, is written fluid (`width:100%`, `table-layout:fixed`,
+  `max-width` at its authored total, `<col>` widths repeated as percentages,
+  wrapping cells) so it shrinks to a phone instead of scrolling the message
+  sideways. Ordered lists repeat an admitted marker
   style as `list-style-type`. Images keep `width`/`height` attributes and
   scale down with `max-width:100%`. A link keeps an authored text color in
   place of the default link color.

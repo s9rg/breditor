@@ -34,6 +34,7 @@ Date:
 | apple-mail-macos | 07-rtl |  |  |
 | apple-mail-macos | 08-layout-preset |  |  |
 | apple-mail-macos | 09-no-preset |  |  |
+| apple-mail-macos | 10-wide-table |  |  |
 | apple-mail-ios | 01-text-and-headings |  |  |
 | apple-mail-ios | 02-lists |  |  |
 | apple-mail-ios | 03-tables |  |  |
@@ -43,6 +44,7 @@ Date:
 | apple-mail-ios | 07-rtl |  |  |
 | apple-mail-ios | 08-layout-preset |  |  |
 | apple-mail-ios | 09-no-preset |  |  |
+| apple-mail-ios | 10-wide-table |  |  |
 | gmail-web | 01-text-and-headings |  |  |
 | gmail-web | 02-lists |  |  |
 | gmail-web | 03-tables |  |  |
@@ -52,6 +54,7 @@ Date:
 | gmail-web | 07-rtl |  |  |
 | gmail-web | 08-layout-preset |  |  |
 | gmail-web | 09-no-preset |  |  |
+| gmail-web | 10-wide-table |  |  |
 | gmail-mobile | 01-text-and-headings |  |  |
 | gmail-mobile | 02-lists |  |  |
 | gmail-mobile | 03-tables |  |  |
@@ -61,6 +64,7 @@ Date:
 | gmail-mobile | 07-rtl |  |  |
 | gmail-mobile | 08-layout-preset |  |  |
 | gmail-mobile | 09-no-preset |  |  |
+| gmail-mobile | 10-wide-table |  |  |
 | outlook-web | 01-text-and-headings |  |  |
 | outlook-web | 02-lists |  |  |
 | outlook-web | 03-tables |  |  |
@@ -70,6 +74,7 @@ Date:
 | outlook-web | 07-rtl |  |  |
 | outlook-web | 08-layout-preset |  |  |
 | outlook-web | 09-no-preset |  |  |
+| outlook-web | 10-wide-table |  |  |
 | outlook-desktop | 01-text-and-headings |  |  |
 | outlook-desktop | 02-lists |  |  |
 | outlook-desktop | 03-tables |  |  |
@@ -79,6 +84,7 @@ Date:
 | outlook-desktop | 07-rtl |  |  |
 | outlook-desktop | 08-layout-preset |  |  |
 | outlook-desktop | 09-no-preset |  |  |
+| outlook-desktop | 10-wide-table |  |  |
 | outlook-classic-windows | 01-text-and-headings |  |  |
 | outlook-classic-windows | 02-lists |  |  |
 | outlook-classic-windows | 03-tables |  |  |
@@ -88,3 +94,4 @@ Date:
 | outlook-classic-windows | 07-rtl |  |  |
 | outlook-classic-windows | 08-layout-preset |  |  |
 | outlook-classic-windows | 09-no-preset |  |  |
+| outlook-classic-windows | 10-wide-table |  |  |
