@@ -42,10 +42,9 @@ impl ValidationState<'_> {
             if self.report_is_saturated() {
                 return;
             }
-            if reference && ast_properties::IMAGE_ASSET_PROPERTIES.contains(local) {
-                continue;
-            }
-            if ast_properties::property(element, local).is_some() {
+            if (reference && ast_properties::IMAGE_ASSET_PROPERTIES.contains(local))
+                || ast_properties::property(element, local).is_some()
+            {
                 continue;
             }
             let Ok(name) = QualifiedName::try_new(format!("breditor/{local}")) else { continue };

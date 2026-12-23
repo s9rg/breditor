@@ -511,6 +511,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)] // Each proving and declining case beside its full-path twin.
     fn top_level_paragraph_runs_match_full_validation_and_fall_back_otherwise()
     -> Result<(), Box<dyn std::error::Error>> {
         use serde_json::{Value, json};
