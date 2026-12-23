@@ -1,0 +1,22 @@
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.45;color:#1b1b1b;background:#fff}
+body{margin:0 auto;max-width:760px;padding:12px 14px 48px}
+h1{font-size:1.25rem;margin:.2em 0}
+h2{font-size:1.1rem;margin:.6em 0 .3em}
+label{display:block;margin:.6em 0}
+input,select,textarea{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:6px;margin-top:4px}
+button{font:inherit;min-height:44px;min-width:44px;padding:6px 14px;margin:4px 4px 4px 0;border-radius:8px;border:1px solid #888;background:#f4f4f4;color:inherit}
+button.primary{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+button.pass{background:#e7f6ea;border-color:#2e7d32}
+button.fail{background:#fdecea;border-color:#c62828}
+.small{font-size:.85rem;color:#555}
+.warning{background:#fff4e5;border:1px solid #e65100;padding:8px;border-radius:6px}
+.expected{background:#eef3fb;border-left:4px solid #1d4ed8;padding:8px;margin:.5em 0}
+.paste-source{background:#eee;padding:8px;border-radius:6px;-webkit-user-select:text;user-select:text}
+#editor-frame{border:1px solid #999;border-radius:6px;padding:4px;margin:.6em 0}
+#editor figure img{max-width:100%}
+.outcomes{display:flex;flex-wrap:wrap}
+.outcomes button{flex:1 1 20%}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+td,th{border:1px solid #ccc;padding:4px;text-align:left;vertical-align:top}
+td.pass{color:#2e7d32}td.fail{color:#c62828}
+label.inline input{display:inline;width:auto;margin-right:6px}

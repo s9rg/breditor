@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breditor RC device check</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header>
+ <h1>Breditor RC device check</h1>
+ <p id="build" class="small">Loading build information</p>
+ <p id="context-warning" class="warning" hidden></p>
+</header>
+
+<section id="setup" hidden>
+ <h2>Before you start</h2>
+ <p>This page runs the real editor build. Each step tells you what to do and what you should see. Press
+  <b>Pass</b> or <b>Fail</b> after each step; the page records the editor's own document and selection. Use
+  <b>Note</b> for something odd that is not clearly a failure, and <b>Skip</b> when a step cannot be done on
+  this device (say why).</p>
+ <label>Device <select id="profile"></select></label>
+ <label>Device model and OS version <input id="device-label" autocomplete="off" placeholder="iPhone 15, iOS 26.2, Safari"></label>
+ <label>Tester (optional) <input id="tester" autocomplete="off"></label>
+ <label class="inline"><input id="full-toolbar" type="checkbox"> Use the full standard toolbar (it wraps to several screens on a phone; the default keeps the controls the steps use)</label>
+ <p class="small" id="profile-minutes"></p>
+ <button id="start" type="button" class="primary">Start</button>
+ <button id="resume" type="button" hidden>Resume the saved run</button>
+</section>
+
+<section id="step" hidden>
+ <p class="small" id="progress"></p>
+ <h2 id="step-title"></h2>
+ <p id="step-instructions"></p>
+ <div class="expected"><b>Expected:</b> <span id="step-expected"></span></div>
+ <p id="paste-source" class="paste-source" hidden>Pasted sentence with <b>bold</b> text.</p>
+ <p id="helpers"></p>
+ <div id="editor-frame"><div id="editor"></div></div>
+ <p id="editor-status" class="small" role="status"></p>
+ <p id="auto-check" class="small"></p>
+ <label>Note <textarea id="note" rows="2" placeholder="What you saw, especially for Fail, Note and Skip"></textarea></label>
+ <div class="outcomes">
+  <button type="button" data-outcome="pass" class="pass">Pass</button>
+  <button type="button" data-outcome="fail" class="fail">Fail</button>
+  <button type="button" data-outcome="note">Note</button>
+  <button type="button" data-outcome="skip">Skip</button>
+ </div>
+ <p class="small"><button id="restart-step" type="button">Restart this step</button> <button id="previous-step" type="button">Back</button></p>
+</section>
+
+<section id="finish" hidden>
+ <h2>Result</h2>
+ <table id="summary"><thead><tr><th>Step</th><th>Outcome</th><th>Editor check</th></tr></thead><tbody></tbody></table>
+ <p>Save the result in at least one way:</p>
+ <p><button id="send" type="button" class="primary">Send to the check computer</button> <span id="send-status" class="small" role="status"></span></p>
+ <p><button id="download" type="button">Download JSON</button> <button id="copy" type="button">Copy JSON</button> <span id="copy-status" class="small" role="status"></span></p>
+ <textarea id="result-json" rows="8" readonly></textarea>
+ <p><button id="start-over" type="button">Start over</button></p>
+</section>
+
+<script type="module" src="./main.mjs"></script>
+</body>
+</html>

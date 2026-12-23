@@ -137,6 +137,11 @@ Owner decision 2026-12-12:
 
   A failure is triaged like any other release-candidate finding.
 
+  Both real-device items use the [RC device checklist](RC_DEVICE_CHECKLIST.md).
+  `npm run rc:device-check` serves a guided check page to the devices, and
+  `npm run rc:device-check:record` writes the dated record that the `final-rc`
+  row cites.
+
 Native Safari (`browser-reliability`):
 
 - **Native Safari check (release checklist item).** Trusted clipboard input
