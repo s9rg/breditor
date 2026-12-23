@@ -28,13 +28,17 @@ maps to at least one case.
   - `compatibility`: the V1 source API surface was approved on 2026-12-07.
     The October 18 shared input-rule readers cannot be recovered. The original
     hosted f715175 SDK is now the pinned combined shared input-rule reader,
-    and the owner accepted it in their place on 2026-12-18. Local runs pass its
-    shared upgrade and rollback routes for input-rule journals. Hosted runs and
-    final RC qualification remain. Historical fixtures for ABI 2 to 4 and earlier
+    and the owner accepted it in their place on 2026-12-18. Its shared upgrade
+    and rollback routes for input-rule journals pass locally and hosted: the
+    scheduled nightly run 51073141638 on `b045fca6` (2026-12-22) passed the
+    pinned-reader stage and the three-engine browser cases. Final RC
+    qualification remains. Historical fixtures for ABI 2 to 4 and earlier
     languages and journals already restore or refuse on purpose.
-  - `browser-reliability`: a supported-environment policy or a fix for the
-    historical WebKit initial-projection fault, plus repeated native Safari
-    sessions.
+  - `browser-reliability`: the owner approved the WebKit supported-environment
+    statement on 2026-12-18 and its rewording on 2026-12-19
+    (section "Supported environment" of [WebKit fault recovery](WEBKIT_FAULT_RECOVERY.md)).
+    Final RC browser qualification and repeated native Safari sessions on the
+    RC build remain.
   - `accessibility-input-mobile`: the automated keyboard, accessibility-tree,
     composition and emulated-touch checks on the final integrated artifact.
   - `performance-and-size`: latency and memory budgets on named hardware were
@@ -45,7 +49,9 @@ maps to at least one case.
     containment and deployment tests for a public relay.
   - `storage-lifecycle`: a supported document lifetime, log rotation, asset
     retention and coordinated restore drills.
-  - `final-rc`: waits on every other gate.
+  - `final-rc`: waits on every other gate and on the manual physical-device,
+    OS-input and native Safari checks listed under
+    [Known risks and manual checks](#known-risks-and-manual-checks).
 
 Each ledger row's `current` field says what holds now and its `acceptance`
 field says what closes it. `npm run audit:v1` lists every partial feature.
@@ -130,6 +136,18 @@ Owner decision 2026-12-12:
   - Windows IME composition (Japanese or Chinese) doing the same.
 
   A failure is triaged like any other release-candidate finding.
+
+Native Safari (`browser-reliability`):
+
+- **Native Safari check (release checklist item).** Trusted clipboard input
+  needs real gestures, so CI cannot run it. On the RC build, a person runs the
+  three native Safari clipboard trials and the two-tab autosave trial
+  ([manual clipboard qualification](MANUAL_CLIPBOARD_QUALIFICATION.md#qualify-a-new-release-candidate-in-safari))
+  and records the report in the `final-rc` row.
+
+The `final-rc` row's acceptance names all of these checks, and
+`scripts/check-v1-readiness.mjs` refuses a ledger whose `final-rc` acceptance
+drops one.
 
 ## How evidence is recorded
 

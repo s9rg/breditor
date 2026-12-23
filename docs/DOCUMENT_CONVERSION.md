@@ -506,9 +506,15 @@ part name or asset identifier is echoed.
   adjacent bullet lists are written as one list, the 999999999 list start
   becomes 1 (LibreOffice stores 16-bit starts), and a column that every row
   merges into its neighbour becomes one grid column.
-- **Not covered:** the Google Docs-shaped fixture is still a hand-built
-  imitation; importing a DOCX saved by Google Docs needs the owner's signed-in
-  Google account.
+- `packages/breditor-interchange/tests/captured_google_docs.test.ts` imports
+  `tests/fixtures/captured/google-docs-web.docx`, a package **saved by Google
+  Docs** (File > Download > Microsoft Word) from a hand-typed throwaway document
+  in the owner's signed-in browser, deleted after capture. It imports with the
+  outline written from what was typed. Docs saves its checklist as ordinary
+  bullets with the checked item struck, so the checked state is not in the
+  package and the items stay a bullet list; the loss report is one
+  `list-numbering` and one `table-geometry` notice. The Google Docs-shaped
+  package in `docx_import_producers.test.ts` remains a hand-written imitation.
 
 ### Non-goals (this slice)
 

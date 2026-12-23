@@ -28,6 +28,11 @@ const requiredReleaseGates = [
   "integration-docs-and-support",
   "final-rc",
 ];
+/**
+ * Manual release-checklist items (V1_RELEASE_PLAN.md, owner decisions 2026-12-08 and 2026-12-12) that no CI
+ * stage covers. The final-rc acceptance must keep naming them so the audit output shows them until the RC.
+ */
+export const finalRcManualChecks = ["physical iOS", "physical Android", "macOS dictation", "Windows IME", "native Safari"];
 const identifier = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const text = value => typeof value === "string" && value.trim().length > 0;
@@ -111,6 +116,10 @@ export function validateAudit(audit) {
   for (const row of audit.gates) {
     requireValue(gateStates.has(row.status) && text(row.summary) && text(row.acceptance), `${row.id} needs a valid gate status and acceptance condition`);
     checkEvidence(row);
+  }
+  const finalRc = audit.gates.find(row => row.id === "final-rc");
+  for (const check of finalRcManualChecks) {
+    requireValue(finalRc.acceptance.includes(check), `final-rc acceptance must name the manual release check: ${check}`);
   }
   return audit;
 }
