@@ -146,15 +146,21 @@
      "record": "docs/archive/qualification/2026-12-22-installed-text-leaf-boundary-input-latency.json",
      "result": "passed; p95 28-31 ms",
      "memory": {
-      "record": "docs/archive/qualification/2026-12-22-installed-webkit-long-session-memory-large-paragraph-10-minute-process-rss.json",
-      "result": "10 minutes only, 3,603 cycles, 0 errors: peak Wasm 12.75 MiB (comparable); WebContent peak 584 MiB, process-tree RSS peak 2,321 MiB (not comparable). The 30-minute run timed out while the Playwright UI process grew past 1.5 GB"
+      "record": "docs/archive/qualification/2026-12-23-installed-webkit-long-session-memory-large-paragraph-process-rss.json",
+      "result": "30 minutes, 6,930 cycles under host load averages 93-382, 0 errors: peak Wasm 14.75 MiB (comparable, within 160 MiB); no renderer RSS in WebKit; WebContent peak 511 MiB, process-tree RSS peak 727 MiB (not comparable with the 512 MiB renderer budget). Writing suggestions off: with them on, pending AppleSpell text-candidate requests held a paragraph copy each in the UI process and the earlier 30-minute run timed out",
+      "earlier": [
+       {
+        "record": "docs/archive/qualification/2026-12-22-installed-webkit-long-session-memory-large-paragraph-10-minute-process-rss.json",
+        "result": "10 minutes only, earlier SDK, writing suggestions on, 3,603 cycles, 0 errors: peak Wasm 12.75 MiB; WebContent peak 584 MiB, process-tree RSS peak 2,321 MiB"
+       }
+      ]
      },
      "earlier": [
       "docs/archive/qualification/2026-12-21-installed-text-leaf-boundary-input-latency.json"
      ]
     }
    },
-   "gap": "The approved near-limit leaf memory budgets are measured against the locked reference in Chromium only. Firefox and WebKit expose no renderer RSS or heap to automation: their records carry Wasm linear memory (comparable, far within 160 MiB) and ps process RSS (not comparable with the 512 MiB renderer budget). WebKit has a 10-minute near-limit record only; its 30-minute run timed out in the automation host."
+   "gap": "The approved near-limit leaf memory budgets are measured against the locked reference in Chromium only. Firefox and WebKit expose no renderer RSS or heap to automation: their records carry Wasm linear memory (comparable, far within 160 MiB) and ps process RSS (not comparable with the 512 MiB renderer budget)."
   },
   {
    "area": "document",
