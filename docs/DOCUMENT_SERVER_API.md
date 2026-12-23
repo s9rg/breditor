@@ -167,6 +167,8 @@ is off by default; see [Isolated decode](#isolated-decode) and
 | GET | `/documents/v1/rooms/{room}` | Reader | canonical snapshot and `revision`; `?format=html` or `?format=markdown` exports it ([Export](#export)) |
 | DELETE | `/documents/v1/rooms/{room}` | owner | archive (retained, never deleted) |
 | GET | `/documents/v1/rooms/{room}/threads` | Reader | materialized comment threads |
+| GET | `/documents/v1/rooms/{room}/review` | Reader | whether the room's review (comment) lane is enabled, with its descriptor ([Review lane](#review-lane)) |
+| POST | `/documents/v1/rooms/{room}/review` | owner | enable the review (comment) lane; `201` when newly enabled, `200` when already enabled; metered like a role grant |
 | PUT | `/documents/v1/rooms/{room}/service-access` | owner | `{ "editor": bool }` grants/revokes the service principal |
 | GET | `/documents/v1/rooms/{room}/members` | Reader | the owner and current grants ([Members](#members)) |
 | PUT | `/documents/v1/rooms/{room}/members/{principal}` | owner | `{ "role": "editor"\|"reader"\|null }` grants, changes or revokes a role |
@@ -266,6 +268,30 @@ interrupted move. Archived files remain available to the operator.
 lane's materialized view (author, state `open`/`resolved`/`conflicted`,
 message versions with their authors, opaque anchors, `hidden`). Reading never
 needs a review lease.
+
+### Review lane
+
+The review lane carries comment threads (the socket `reviewV1` family). It is
+separate from the suggestion lane (`POST …/suggestions`). **Enable**
+`POST …/review` (owner, no body) calls the same `Room::enable_review` a host
+`with_room` call uses: it appends one durable `EnableReviewV1` record on the
+first call and nothing afterwards. Both calls answer `{ "kind": "reviewLane",
+"room", "enabled": true, "descriptor": { "format": "breditor/relay-review",
+"formatVersion": 1, "binding" } }`, with `201` the first time and `200` after
+that. The binding is the lane's public identity, not a credential. Enabling
+needs no writer transport and changes no role. Before appending, the request
+is admitted against the owner tenant's byte quota (`403 quota_exceeded`,
+`"quota": "bytes"`), and the room is measured again inside the same
+transaction, so `usage.storedBytes` is already current when the reply arrives.
+Sockets that negotiated a review capability are sent `reviewChanged`. A socket
+that asks for `reviewV1` before the lane exists is refused at authentication,
+so connect after enabling it. **Status** `GET …/review` (Reader) answers the
+same shape, with `"enabled": false, "descriptor": null` while the lane is off.
+A non-owner gets `403 permission_denied` when enabling, a non-member gets the
+same when reading, and an unknown room gets `404 not_found`. There is no
+disable: the relay's review lane cannot be turned off once enabled. Granting
+comment roles (`Room::grant_review`) is still a host or socket (`reviewGrant`)
+operation, not a REST route.
 
 ### Members
 

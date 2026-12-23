@@ -46,6 +46,14 @@ impl Room {
             accepted: BTreeMap::new(),
         })
     }
+    /// Whether the review lane is enabled, after current document-read authorization. Reads no
+    /// discussion state.
+    /// # Errors
+    /// Rejects unavailable storage or missing current read permission.
+    pub fn review_enabled(&self, principal: &str) -> Result<bool> {
+        self.reader(principal)?;
+        Ok(self.review.is_some())
+    }
     /// Read the explicit review descriptor after current document-read authorization.
     /// # Errors
     /// Rejects unavailable storage, absent lane or missing current read permission.

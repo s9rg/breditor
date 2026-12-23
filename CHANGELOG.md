@@ -66,6 +66,23 @@ its durable formats and Wasm transport.
   The reference app's gzip JavaScript grows by 2 bytes (224,920 of
   225,000).
 
+- **The document server can enable a room's review (comment) lane.** The
+  relay's reference document server adds `POST /documents/v1/rooms/{room}/review`
+  (owner only) and `GET /documents/v1/rooms/{room}/review` (Reader). Before,
+  only a host `with_room` call could turn the lane on, so REST-only hosts
+  could not use comment threads.
+  - **Enable** appends the same durable `EnableReviewV1` record as
+    `Room::enable_review`. It answers `201` the first time and `200` with the
+    same descriptor after that, without appending again.
+  - **Quota and usage.** Like a role grant, it is refused at the owner
+    tenant's byte quota (`403 quota_exceeded`). The room is measured again
+    inside the transaction, so `usage.storedBytes` is current when the reply
+    arrives.
+  - **Sockets.** Sockets that negotiated a review capability get
+    `reviewChanged`. A `reviewV1` socket can authenticate from then on.
+  - **Limits.** There is no disable route, because the relay has no way to
+    turn the lane off. Comment roles are still granted by the host or over the
+    socket. See [the review lane](docs/DOCUMENT_SERVER_API.md#review-lane).
 - `exportEmailHtml` fixes two layout bugs found while building the email
   client corpus:
   - **Phone width.** The preset content column is now fluid
