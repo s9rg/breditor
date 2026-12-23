@@ -44,6 +44,14 @@ export function readAsset(db: IDBDatabase, asset: string): Promise<AssetRecord |
   });
 }
 
+/** Whether a record exists, read by key so no payload is copied out of the store. */
+export function hasAsset(db: IDBDatabase, asset: string): Promise<boolean> {
+  return transact(db, "readonly", (tx, result) => {
+    const request = tx.objectStore("assets").getKey(asset);
+    request.onsuccess = () => result(request.result !== undefined);
+  });
+}
+
 /** Atomic compare/update for upload epochs. Undefined leaves the durable row untouched. */
 export function updateAsset(db: IDBDatabase, asset: string,
   update: (record: Readonly<AssetRecord>) => AssetRecord | undefined): Promise<AssetRecord> {

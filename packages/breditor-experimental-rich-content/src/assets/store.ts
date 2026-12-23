@@ -1,4 +1,4 @@
-import {openDatabase, readAsset, transact, updateAsset} from "./database.js";
+import {hasAsset, openDatabase, readAsset, transact, updateAsset} from "./database.js";
 import {ingestFile} from "./ingest_file.js";
 import {uploadAsset, uploadAssetBytes} from "./upload_queue.js";
 import {assetInfo, type AssetInfo, type AssetLimits, type AssetRecord, type AssetUploader} from "./types.js";
@@ -32,6 +32,9 @@ export class RichAssetStore {
   #name: string;
   #options: RichAssetOptions;
   #urls = new Map<string, string>();
+  /** Bytes this store just admitted, kept until the first resolve so it need not read them back from IndexedDB
+   * (it checks only that the record still exists). Asset ids are content hashes, so these are the stored bytes. */
+  #admitted = new Map<string, AssetRecord>();
   #active = new Map<string, AbortController>();
   #draining: Promise<void> | undefined;
   #serialUploads = Promise.resolve();
@@ -166,6 +169,7 @@ export class RichAssetStore {
   async ingest(file: Blob): Promise<AssetInfo> {
     return this.#write(async () => {
     const record = await ingestFile(this.#db, file, this.limits);
+    if (!this.#urls.has(record.asset)) this.#admitted.set(record.asset, record);
     this.#notify(record); return assetInfo(record);
     });
   }
@@ -202,7 +206,9 @@ export class RichAssetStore {
   }
   async resolve(asset: string): Promise<string | undefined> {
     this.#live(); const cached = this.#urls.get(asset); if (cached) return cached;
-    const blob = await this.blob(asset);
+    const admitted = this.#admitted.get(asset); this.#admitted.delete(asset);
+    const blob = admitted ? (await hasAsset(this.#db, asset) ? new Blob([admitted.payload], {type: admitted.mime}) : undefined)
+      : await this.blob(asset);
     if (!blob || this.#closed) return undefined;
     // Concurrent renders may resolve the same hash; retain one object URL.
     const current = this.#urls.get(asset); if (current) return current;
@@ -303,6 +309,6 @@ export class RichAssetStore {
     if(this.#custody)releaseAssetStoreCustody(this.#custody);
     for (const controller of this.#active.values()) controller.abort();
     for (const url of this.#urls.values()) URL.revokeObjectURL(url);
-    this.#urls.clear(); this.#db.close();
+    this.#urls.clear(); this.#admitted.clear(); this.#db.close();
   }
 }
