@@ -75,6 +75,24 @@ describe("one-paragraph inline patch",()=>{
   expect(patch.update(after,spaced,renderRun)).toBe(true);
   expect(surface.innerHTML).toBe(full(spaced));
  });
+ it("turns writing suggestions off only while a paragraph holds at least 64 Ki UTF-16 units of text",()=>{
+  const limit=64*1024,half=run("x ".repeat(limit/4)),rest=(units:number)=>run("y".repeat(units-half.text.length),[strong]);
+  const below=model(paragraph("p",[half,rest(limit-1)])),at=model(paragraph("p",[half,rest(limit)]),{revision:"2"});
+  const suggestions=(surface:HTMLElement)=>surface.querySelector('[data-rich-text="p"]')!.getAttribute("writingsuggestions");
+  const {surface,patch}=mounted(below);
+  expect(suggestions(surface)).toBeNull();
+  expect(patch.update(below,at,renderRun)).toBe(true);
+  expect(suggestions(surface)).toBe("false");
+  expect(surface.innerHTML).toBe(full(at));
+  expect(patch.update(at,below,renderRun)).toBe(true);
+  expect(suggestions(surface)).toBeNull();
+  expect(surface.innerHTML).toBe(full(below));
+  // Only the large block opts out; the surface and every other block keep the browser default.
+  expect(surface.querySelectorAll("[writingsuggestions]")).toHaveLength(0);
+  const heading={kind:"element",type:"breditor/heading",entityId:null,properties:{"breditor/block-id":"p","breditor/level":2},children:[run("h".repeat(limit))]};
+  const rendered=document.createElement("div");render(rendered,model(heading),options);
+  expect([...rendered.querySelectorAll("[writingsuggestions]")].map(element=>[element.tagName,element.getAttribute("writingsuggestions")])).toEqual([["H2","false"]]);
+ });
  it("leaves grouped literals, other blocks, outside DOM changes and structural edits to the full renderer",()=>{
   const plain=model(paragraph("p",[run("Hi "),run("there",[strong])]));
   const cases:[RichPresentationModel,RichPresentationModel,((surface:HTMLElement)=>void)?][]=[

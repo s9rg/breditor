@@ -29,6 +29,21 @@ export function isLongPlainAsciiToken(node:ElementNode|undefined):boolean {
  return text!==undefined&&text.length>=longTokenLength&&!/[^!-~]/u.test(text);
 }
 
+const largeTextBlockLength=64*1024;
+/**
+ * WebKit on macOS sends the whole paragraph around the selection to the system spelling service as a writing
+ * suggestion request after editor state changes. Near the 1 MiB leaf limit the service answers far more slowly
+ * than edits produce requests, and the browser's UI process keeps one paragraph copy per pending request (about
+ * 1 GiB a minute). A paragraph or heading with at least 64 Ki UTF-16 units of text therefore opts out with
+ * `writingsuggestions="false"`; smaller blocks keep the browser and host default.
+ */
+export function applyWritingSuggestions(element:HTMLElement,node:ElementNode|undefined):void {
+ let length=0;
+ for(const child of node?.children??[])if(child.kind==="text")length+=child.text.length;
+ if(length>=largeTextBlockLength)element.setAttribute("writingsuggestions","false");
+ else element.removeAttribute("writingsuggestions");
+}
+
 /**
  * Inline literals the renderer groups across runs (chips, islands, ruby, note markers) or numbers in document
  * order (bookmark anchor ids). A block without them renders each run as exactly one child node, independently.
@@ -156,6 +171,7 @@ export class PlainTextRender {
    for(const run of newRuns.slice(start,newEnd))paragraph.insertBefore(render(run,run.formats.some(format=>internalLinkOf(format)!==undefined)),following);
   }
   paragraph.toggleAttribute(longTokenAttribute,isLongPlainAsciiToken(newBlock));
+  applyWritingSuggestions(paragraph,newBlock);
   observer.takeRecords();
   this.#rendered={document,tables:frame.tables};
   return true;

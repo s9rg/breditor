@@ -30,7 +30,7 @@ import {createWhiteboardFigure} from "./whiteboard_svg.js";
 import {anchorOf,bookmarkAttributes,bookmarkNames,bookmarkOf,internalLinkAttributes,internalLinkOf,richBookmarkAnchorFormat} from "./bookmark.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {richTaskCheckLabel} from "./task_check_label.js";
-import {isLongPlainAsciiToken,longTokenAttribute} from "./plain_text_render.js";
+import {applyWritingSuggestions,isLongPlainAsciiToken,longTokenAttribute} from "./plain_text_render.js";
 import {richLinkPolicyVersionOfPresentation} from "./standard_inline_v1.js";
 export const structuralBlockStylesV2=`[data-breditor-rich] [data-rich-text]{white-space:pre-wrap;min-height:1em}
 [data-breditor-rich] p[${longTokenAttribute}]{font-kerning:none}
@@ -428,6 +428,7 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
    element.dataset["richText"]=id(node);
    applyBlockLayout(element,node);anchor(element,node);
    if(isLongPlainAsciiToken(node))element.setAttribute(longTokenAttribute,"");
+   applyWritingSuggestions(element,node);
    if(node.children.length===0)element.append(document.createElement("br"));
   }
   // V4 mentions render as inert chips grouping their styled pieces.
