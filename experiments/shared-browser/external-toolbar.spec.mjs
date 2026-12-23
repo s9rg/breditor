@@ -23,7 +23,8 @@ test("external shared toolbar: same widgets and remote state, Alt+F10, Escape, o
  // A's own toolbar is in the host container, not in its editor root, and its scoped styles still apply. B keeps its own.
  await expect(slot.locator("[data-breditor-external-toolbar] > [role=toolbar]")).toHaveCount(1);
  await expect(page.locator("#a [role=toolbar]")).toHaveCount(0);await expect(page.locator("#b > [role=toolbar]")).toHaveCount(1);
- expect(await page.evaluate(()=>{const toolbar=document.querySelector("#slot-a [role=toolbar]");return {same:toolbar===window.ext.da.toolbar,display:getComputedStyle(toolbar).display};})).toEqual({same:true,display:"flex"});
+ // The default compact layout's scoped styles reach the external slot: its row is a flex row.
+ expect(await page.evaluate(()=>{const toolbar=document.querySelector("#slot-a [role=toolbar]");return {same:toolbar===window.ext.da.toolbar,layout:toolbar.dataset.breditorToolbarLayout,display:getComputedStyle(toolbar.querySelector(":scope>.breditor-toolbar-row")).display};})).toEqual({same:true,layout:"compact",display:"flex"});
  const italic=slot.locator('[data-shared-action="italic"]');
  await page.evaluate(()=>{window.ext.select("a","p",0,1);window.ext.da.focus();});
  await expect(italic).toHaveAttribute("aria-pressed","false");

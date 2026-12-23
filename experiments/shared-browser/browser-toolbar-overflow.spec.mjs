@@ -66,7 +66,7 @@ test("priority overflow at several widths keeps declared rows, never scrolls hor
  for(const [width,overflow,rows] of expectations){
   await resize(page,width);
   await expect.poll(()=>bt(page,()=>window.bt.state().overflow),{message:`overflow at ${width}px`}).toEqual(overflow);
-  const seen=await bt(page,()=>({rows:window.bt.rows(),visible:window.bt.visible(),hidden:window.bt.hidden(),fits:window.bt.noHorizontalScroll(),tops:window.bt.rowTops(),stops:window.bt.tabStops(),canonical:window.bt.toolbar.validateCanonicalDom(),more:document.querySelector("[data-breditor-toolbar-more]").hidden}));
+  const seen=await bt(page,()=>({rows:window.bt.rows(),visible:window.bt.visible(),hidden:window.bt.hidden(),fits:window.bt.noHorizontalScroll(),tops:window.bt.rowTops(),stops:window.bt.tabStops(),canonical:window.bt.toolbar.validateCanonicalDom(),more:document.querySelector("#bt [data-breditor-toolbar-more]").hidden}));
   expect(seen.rows,`rows at ${width}px`).toEqual(rows);
   expect(seen.fits,`no horizontal scroll at ${width}px`).toBe(true);
   // Every control is mounted exactly once: in its row or in the menu.
@@ -96,7 +96,7 @@ test("More stays in the viewport and keeps roving focus visible in the scrolling
  await page.addStyleTag({content:"#bt [data-breditor-toolbar-overflow] {padding:6px} #bt [data-breditor-toolbar-overflow] [role=group] {flex-direction:column}"});
  await host.evaluate(node=>Object.assign(node.style,{position:"fixed",right:"-20px",bottom:"4px"}));
  const geometry=()=>bt(page,()=>{
-  const toolbar=window.bt.toolbar.element,button=toolbar.querySelector("[data-breditor-toolbar-more]");
+  const toolbar=window.bt.toolbar.element,button=toolbar.querySelector("#bt [data-breditor-toolbar-more]");
   const popup=toolbar.querySelector("[data-breditor-toolbar-overflow]");
   const box=popup.getBoundingClientRect(),anchor=button.getBoundingClientRect();
   const focused=document.activeElement.getBoundingClientRect(),frame=document.documentElement;
@@ -152,7 +152,7 @@ test("arrow keys cross the overflow boundary with one tab stop, and an overflowe
  expect(await bt(page,()=>window.bt.tabStops())).toEqual(["More"]);
  // Down opens the menu onto its first item; Up/Down/Home/End rove inside it and wrap.
  await page.keyboard.press("ArrowDown");
- await expect(page.locator("[data-breditor-toolbar-more]")).toHaveAttribute("aria-expanded","true");
+ await expect(page.locator("#bt [data-breditor-toolbar-more]")).toHaveAttribute("aria-expanded","true");
  expect(await active()).toBe("Bold");
  for(const next of ["Italic","Underline","Strikethrough","Code","Bold"]){await page.keyboard.press("ArrowDown");expect(await active()).toBe(next);}
  await page.keyboard.press("ArrowUp");expect(await active()).toBe("Code");
@@ -161,13 +161,13 @@ test("arrow keys cross the overflow boundary with one tab stop, and an overflowe
  expect(await bt(page,()=>({stops:window.bt.tabStops(),fits:window.bt.noHorizontalScroll(),state:window.bt.toolbar.state}))).toEqual({stops:["More"],fits:true,state:"live"});
  // Escape closes back onto More.
  await page.keyboard.press("Escape");
- await expect(page.locator("[data-breditor-toolbar-more]")).toHaveAttribute("aria-expanded","false");
+ await expect(page.locator("#bt [data-breditor-toolbar-more]")).toHaveAttribute("aria-expanded","false");
  expect(await active()).toBe("More");
  // Running an overflowed control applies one shared step, closes the menu and returns focus to More.
  const before=await bt(page,()=>({doc:window.bt.a.documentJson(),depth:window.bt.a.view().undoDepth}));
  await page.keyboard.press("ArrowUp");expect(await active()).toBe("Code");
  await page.keyboard.press("Enter");
- await expect(page.locator("[data-breditor-toolbar-more]")).toHaveAttribute("aria-expanded","false");
+ await expect(page.locator("#bt [data-breditor-toolbar-more]")).toHaveAttribute("aria-expanded","false");
  expect(await active()).toBe("More");
  const run=await bt(page,async()=>{const t=window.bt,depth=t.a.view().undoDepth;await t.synchronize();return {dispatched:t.dispatched,a:t.formats(t.a),b:t.formats(t.b),depth,equal:t.a.documentJson()===t.b.documentJson(),errors:t.errors};});
  expect(run).toEqual({dispatched:["code"],a:"a[code]|🙂b",b:"a[code]|🙂b",depth:before.depth+1,equal:true,errors:[]});
@@ -200,22 +200,22 @@ test("resizing moves focus with the controls, pointer use keeps the editor focus
  await expect.poll(()=>bt(page,()=>window.bt.state().overflow)).toEqual(["text","extra"]);
  await bt(page,()=>{const t=window.bt;t.da.select({kind:"text",anchor:{block:"p",offset:"0",affinity:"after"},focus:{block:"p",offset:"1",affinity:"after"}});t.da.focus();});
  expect(await bt(page,()=>window.bt.active())).toBe("surface");
- await page.locator("[data-breditor-toolbar-more]").click();
- await expect(page.locator("[data-breditor-toolbar-more]")).toHaveAttribute("aria-expanded","true");
+ await page.locator("#bt [data-breditor-toolbar-more]").click();
+ await expect(page.locator("#bt [data-breditor-toolbar-more]")).toHaveAttribute("aria-expanded","true");
  expect(await bt(page,()=>window.bt.active())).toBe("surface");
  await page.locator('[data-breditor-toolbar-overflow] button[aria-label="Bold"]').click();
- await expect(page.locator("[data-breditor-toolbar-more]")).toHaveAttribute("aria-expanded","false");
+ await expect(page.locator("#bt [data-breditor-toolbar-more]")).toHaveAttribute("aria-expanded","false");
  const bold=await bt(page,async()=>{const t=window.bt;await t.synchronize();return {active:t.active(),a:t.formats(t.a),b:t.formats(t.b)};});
  expect(bold).toEqual({active:"surface",a:"a[strong]|🙂b",b:"a[strong]|🙂b"});
  // An outside pointer closes an open menu.
- await page.locator("[data-breditor-toolbar-more]").click();
- await expect(page.locator("[data-breditor-toolbar-more]")).toHaveAttribute("aria-expanded","true");
+ await page.locator("#bt [data-breditor-toolbar-more]").click();
+ await expect(page.locator("#bt [data-breditor-toolbar-more]")).toHaveAttribute("aria-expanded","true");
  await page.locator("#scratch").click();
- await expect(page.locator("[data-breditor-toolbar-more]")).toHaveAttribute("aria-expanded","false");
+ await expect(page.locator("#bt [data-breditor-toolbar-more]")).toHaveAttribute("aria-expanded","false");
  // Right-to-left chrome: the rows mirror visually and Left/Right swap meaning.
  await bt(page,()=>{window.bt.host.dir="rtl";});
  await resize(page,201);
- const geometry=await bt(page,()=>{const r=s=>document.querySelector(s).getBoundingClientRect();return {more:r("[data-breditor-toolbar-more]").left,sub:r('#bt button[aria-label="Subscript"]').left,undo:r('#bt button[aria-label="Undo"]').left,redo:r('#bt button[aria-label="Redo"]').left,fits:window.bt.noHorizontalScroll()};});
+ const geometry=await bt(page,()=>{const r=s=>document.querySelector(s).getBoundingClientRect();return {more:r("#bt [data-breditor-toolbar-more]").left,sub:r('#bt button[aria-label="Subscript"]').left,undo:r('#bt button[aria-label="Undo"]').left,redo:r('#bt button[aria-label="Redo"]').left,fits:window.bt.noHorizontalScroll()};});
  expect(geometry.more).toBeLessThan(geometry.sub);expect(geometry.redo).toBeLessThan(geometry.undo);expect(geometry.fits).toBe(true);
  await page.locator('#bt button[aria-label="Undo"]').focus();
  await page.keyboard.press("ArrowLeft");expect(await bt(page,()=>window.bt.active())).toBe("Redo");
@@ -228,7 +228,7 @@ test("wrap mode wraps at group boundaries, honours the row break and hides nothi
  for(const width of [1000,200,130]){
   await resize(page,width);
   const seen=await bt(page,()=>{const t=window.bt,groups=[...t.toolbar.element.querySelectorAll("[data-breditor-toolbar-group]")].map(g=>({id:g.dataset.breditorToolbarGroup,top:g.getBoundingClientRect().top,row:[...t.toolbar.element.querySelectorAll("[data-breditor-toolbar-row]")].indexOf(g.parentElement)}));
-   return {state:t.state(),visible:t.visible().length,more:document.querySelector("[data-breditor-toolbar-more]"),fits:t.noHorizontalScroll(),groups};});
+   return {state:t.state(),visible:t.visible().length,more:document.querySelector("#bt [data-breditor-toolbar-more]"),fits:t.noHorizontalScroll(),groups};});
   expect(seen.state.overflow).toEqual([]);expect(seen.visible).toBe(9);expect(seen.more).toBeNull();expect(seen.fits,`no horizontal scroll at ${width}px`).toBe(true);
   expect(seen.groups.map(g=>[g.id,g.row])).toEqual([["history",0],["text",0],["extra",0],["position",1]]);
   const tops=Object.fromEntries(seen.groups.map(g=>[g.id,g.top]));
