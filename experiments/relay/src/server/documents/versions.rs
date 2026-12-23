@@ -236,6 +236,7 @@ pub(super) async fn publish(
     };
     let created_at = (server.inner.clock)().to_string();
     let assets = HttpRasterStore::of(&entry.host);
+    let (quotas, room_name) = (server.inner.quotas.clone(), name.clone());
     let outcome = ran!(
         server
             .run(&entry.host, &permit, move |room| {
@@ -258,6 +259,9 @@ pub(super) async fn publish(
                     });
                 Ok(match admission {
                     Ok(crate::DocumentVersionAdmission::Durable(ack)) => {
+                        if !ack.duplicate {
+                            quotas.refresh_log(&room_name);
+                        }
                         Published::Durable(ack.entry, ack.duplicate, revision)
                     }
                     Ok(crate::DocumentVersionAdmission::Pending { .. }) => {
@@ -307,11 +311,17 @@ pub(super) async fn enable(
         return code(StatusCode::NOT_FOUND, "version_publish_disabled");
     }
     let entry = room!(server, name);
+    let (quotas, room_name) = (server.inner.quotas.clone(), name.clone());
     let created = ran!(
         server
             .run(&entry.host, &permit, move |room| {
                 let enabled = room.document_versions_enabled(&principal)?;
                 room.enable_document_versions(&principal)?;
+                if !enabled {
+                    // Enabling appends a durable record: re-measure inside the transaction, so
+                    // the figure is current even if the handler deadline drops this response.
+                    quotas.refresh_log(&room_name);
+                }
                 Ok(!enabled)
             })
             .await

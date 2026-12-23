@@ -27,8 +27,11 @@ impl DocumentServer {
             .clone()
             .try_acquire_owned()
             .map_err(|_| Error::Contract("document server operation budget"))?;
-        AssetRetentionHandle { host: entry.host }
+        let report = AssetRetentionHandle { host: entry.host }
             .sweep_with_permit(provider, policy, now, Some(permit))
-            .await
+            .await;
+        // A deleting sweep shrinks the raster store: re-measure it, also after a partial failure.
+        self.inner.quotas.refresh_blocking(room).await;
+        report
     }
 }

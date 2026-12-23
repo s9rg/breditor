@@ -627,6 +627,8 @@ impl DocumentServer {
     ) -> Result<T> {
         let entry = self.entry(room).ok_or(Error::Contract("unknown room"))?;
         let result = entry.host.transaction(f).await;
+        // The host may have appended to the room log: re-measure it (one `stat`).
+        self.inner.quotas.refresh_log(room);
         entry.host.notify();
         entry.host.notify_review();
         entry.host.notify_document_versions();
