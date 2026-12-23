@@ -14,6 +14,12 @@
 //! (`workerFailuresPerHour`/`workerFailureBurst`; a tenant whose inputs keep crashing or hanging
 //! workers is refused further decode work until a token refills).
 //!
+//! Stored bytes are the room logs plus their raster stores. Every storage-changing path
+//! re-measures its room as soon as the change is durable (socket and REST writes, version catalog
+//! enabling and publication, automatic snapshots, host `with_room` transactions with one `stat` of
+//! the log; raster uploads and retention sweeps with a walk of the raster store off the async
+//! workers), so the figure always equals a cold-start measurement of the same files.
+//!
 //! Without a `tenants` block nothing is enforced (usage and counters are still reported), so
 //! configurations written before tenants existed keep their behaviour.
 use super::config::{bounded, principals};

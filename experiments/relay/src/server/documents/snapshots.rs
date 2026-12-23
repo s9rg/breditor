@@ -104,7 +104,7 @@ async fn snapshot(
     let created_at = clock().to_string();
     let assets = HttpRasterStore::of(host);
     let decided = Arc::new(AtomicBool::new(false));
-    let (inside, recorded) = (counters.clone(), decided.clone());
+    let (inside, recorded, quota) = (counters.clone(), decided.clone(), host.quota.clone());
     let result = host
         .transaction(move |room| {
             let accepted = room.accepted_document_groups()?;
@@ -121,7 +121,13 @@ async fn snapshot(
                         )
                     })?;
                 match admission {
-                    DocumentVersionAdmission::Durable(_) => Outcome::Published,
+                    DocumentVersionAdmission::Durable(_) => {
+                        // Re-measure the appended snapshot before anyone can observe it.
+                        if let Some(quota) = &quota {
+                            quota.log_written();
+                        }
+                        Outcome::Published
+                    }
                     // The room's own accepted replica cannot lack its own dependencies.
                     DocumentVersionAdmission::Pending { .. } => return Err(Error::NeedsRecovery),
                 }

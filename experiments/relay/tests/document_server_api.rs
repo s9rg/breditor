@@ -4407,3 +4407,197 @@ async fn an_unavailable_mirror_refuses_edits_and_leaves_the_room_unchanged() -> 
     }
     Ok(())
 }
+
+// ---- Stored bytes follow every storage change -------------------------------------------------
+//
+// A tenant's `usage.storedBytes` is the sum of its rooms' log files and raster stores. A cold start
+// measures exactly those files, so after every storage-changing action the live figure must
+// already equal a fresh measurement, not wait for a later write to re-measure the room.
+
+/// Sum of regular-file sizes below `path`, without following links (the relay's own measure).
+fn walked_bytes(path: &std::path::Path, depth: usize) -> u64 {
+    let Ok(entries) = fs::read_dir(path) else { return 0 };
+    let mut total = 0;
+    for entry in entries.flatten() {
+        let Ok(meta) = fs::symlink_metadata(entry.path()) else { continue };
+        if meta.is_file() {
+            total += meta.len();
+        } else if meta.is_dir() && depth < 4 {
+            total += walked_bytes(&entry.path(), depth + 1);
+        }
+    }
+    total
+}
+/// What a cold start measures for `rooms`: each room log plus its raster store.
+fn stored_on_disk(directory: &Directory, rooms: &[&str]) -> Result<u64> {
+    let mut total = 0;
+    for room in rooms {
+        total += fs::metadata(directory.0.join(format!("{room}.log")))?.len();
+        total += walked_bytes(&directory.0.join(format!("{room}.log.assets")), 0);
+    }
+    Ok(total)
+}
+async fn json_call(
+    server: &DocumentServer,
+    accounts: &Accounts,
+    method: &str,
+    path: &str,
+    principal: &str,
+    body: &Value,
+) -> Result<(u16, Value)> {
+    let body = if body.is_null() { Body::empty() } else { Body::from(body.to_string()) };
+    let request = rest_request(accounts, method, path, Some(principal), body)?;
+    let response = router_call(&mut server.router(), request).await;
+    let status = response.status().as_u16();
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20).await?;
+    Ok((status, serde_json::from_slice(&bytes).unwrap_or(Value::Null)))
+}
+async fn stored_bytes(server: &DocumentServer, accounts: &Accounts) -> Result<u64> {
+    let (status, usage) =
+        json_call(server, accounts, "GET", "/documents/v1/usage", "alice", &Value::Null).await?;
+    assert_eq!(status, 200, "{usage}");
+    Ok(usage["usage"]["storedBytes"].as_u64().ok_or("storedBytes")?)
+}
+/// The live figure equals a cold measurement right after `step`, with no other action between.
+async fn assert_stored_bytes_current(
+    server: &DocumentServer,
+    accounts: &Accounts,
+    directory: &Directory,
+    step: &str,
+) -> Result {
+    let disk = stored_on_disk(directory, &["notes"])?;
+    assert_eq!(stored_bytes(server, accounts).await?, disk, "stale storedBytes after {step}");
+    Ok(())
+}
+fn versions_config(versions: &Value) -> Value {
+    let mut config = api_config(&json!({}));
+    config["versions"] = versions.clone();
+    config
+}
+async fn open_notes(
+    directory: &Directory,
+    accounts: &Accounts,
+    config: &Value,
+    asset_retention: bool,
+) -> Result<DocumentServer> {
+    let authentication = Authentication::from_json(&accounts.json)?;
+    let config = DocumentServerConfiguration::from_json(&config.to_string())?;
+    let server = if asset_retention {
+        DocumentServer::open_with_asset_retention(&directory.0, authentication, config)?
+    } else {
+        DocumentServer::open(&directory.0, authentication, config)?
+    };
+    let (status, reply) = json_call(
+        &server,
+        accounts,
+        "POST",
+        "/documents/v1/rooms",
+        "alice",
+        &create_body("notes", true)?,
+    )
+    .await?;
+    assert_eq!(status, 201, "{reply}");
+    assert_stored_bytes_current(&server, accounts, directory, "room creation").await?;
+    Ok(server)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stored_bytes_follow_version_catalog_enabling_and_publication() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let config = versions_config(&json!({"restore":true,"publish":true}));
+    let server = open_notes(&directory, &accounts, &config, false).await?;
+    let before = stored_on_disk(&directory, &["notes"])?;
+    let catalog = "/documents/v1/rooms/notes/versions/catalog";
+    let (status, reply) =
+        json_call(&server, &accounts, "POST", catalog, "alice", &Value::Null).await?;
+    assert_eq!(status, 201, "{reply}");
+    assert!(stored_on_disk(&directory, &["notes"])? > before, "enabling appends a record");
+    assert_stored_bytes_current(&server, &accounts, &directory, "enabling the catalog").await?;
+    let before = stored_on_disk(&directory, &["notes"])?;
+    let versions = "/documents/v1/rooms/notes/versions";
+    let (status, reply) =
+        json_call(&server, &accounts, "POST", versions, "alice", &json!({"name":"Draft"})).await?;
+    assert_eq!(status, 201, "{reply}");
+    assert!(stored_on_disk(&directory, &["notes"])? > before, "publication appends a version");
+    assert_stored_bytes_current(&server, &accounts, &directory, "publishing a version").await?;
+    // A second publication of the same content (a new entry stamped with a later time) too.
+    let (status, reply) =
+        json_call(&server, &accounts, "POST", versions, "alice", &json!({"name":"Draft"})).await?;
+    assert!(matches!(status, 200 | 201), "{reply}");
+    assert_stored_bytes_current(&server, &accounts, &directory, "a second publication").await?;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stored_bytes_follow_automatic_version_snapshots() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let config = versions_config(&json!({"publish":true,"automaticSnapshots":{"afterChanges":1}}));
+    let server = open_notes(&directory, &accounts, &config, false).await?;
+    let catalog = "/documents/v1/rooms/notes/versions/catalog";
+    assert_eq!(json_call(&server, &accounts, "POST", catalog, "alice", &Value::Null).await?.0, 201);
+    let revision =
+        server.with_room("notes", |room| room.document_snapshot("alice")).await?.revision;
+    let path = "/documents/v1/rooms/notes/injections";
+    let (status, reply) =
+        json_call(&server, &accounts, "POST", path, "alice", &injection(&json!(revision))?).await?;
+    assert_eq!(status, 200, "{reply}");
+    // The snapshot lands in the background after the injection; nothing else touches the room.
+    for _ in 0..200 {
+        if server.automatic_snapshot_counters().published == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(server.automatic_snapshot_counters().published, 1);
+    // The counter is bumped inside the snapshot's transaction; allow that transaction to return.
+    let mut live = 0;
+    for _ in 0..50 {
+        live = stored_bytes(&server, &accounts).await?;
+        if live == stored_on_disk(&directory, &["notes"])? {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(live, stored_on_disk(&directory, &["notes"])?, "stale after an automatic snapshot");
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stored_bytes_drop_when_a_retention_sweep_deletes_rasters() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let server = open_notes(&directory, &accounts, &api_config(&json!({})), true).await?;
+    let (asset, bytes) = retention_raster(3)?;
+    let path = format!("/rooms/notes/assets/{asset}");
+    let upload = raster_request(&accounts, &path, Body::from(bytes))?;
+    assert_eq!(router_call(&mut server.router(), upload).await.status(), StatusCode::OK);
+    assert_stored_bytes_current(&server, &accounts, &directory, "a raster upload").await?;
+    let uploaded = stored_on_disk(&directory, &["notes"])?;
+    let policy = AssetRetentionPolicy {
+        delete: true,
+        grace: Duration::from_hours(24),
+        ..AssetRetentionPolicy::default()
+    };
+    let cutoff = SystemTime::now() + Duration::from_hours(48);
+    let report = server
+        .sweep_room_assets("notes", Arc::new(ContentAddressedServerAssets), policy, cutoff)
+        .await?;
+    assert_eq!(report.deleted.as_slice(), std::slice::from_ref(&asset));
+    assert!(stored_on_disk(&directory, &["notes"])? < uploaded, "the sweep removed the raster");
+    assert_stored_bytes_current(&server, &accounts, &directory, "a retention sweep").await?;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stored_bytes_follow_host_room_transactions() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let server = open_notes(&directory, &accounts, &api_config(&json!({})), false).await?;
+    let before = stored_on_disk(&directory, &["notes"])?;
+    publish_version(&server, "notes", "Host").await?;
+    assert!(stored_on_disk(&directory, &["notes"])? > before, "the host appended records");
+    assert_stored_bytes_current(&server, &accounts, &directory, "a host room transaction").await?;
+    Ok(())
+}

@@ -75,6 +75,16 @@ its durable formats and Wasm transport.
   A new Playwright test loads the reference app from
   `http://breditor-lan.test:8080` in Chromium, Firefox and WebKit, checks
   that the page is not a secure context, and types into the editor.
+- The document server's tenant usage (`usage.storedBytes` in
+  `GET /documents/v1/usage` and `/documents/v1/tenants/usage`) is now
+  current right after every storage change. Before, enabling a room's
+  version catalog, publishing a version over REST, an automatic version
+  snapshot, a host `with_room` transaction and an asset retention sweep
+  left the figure at its old value until a later write re-measured the
+  room, so the byte quota was also checked against that old value. These
+  paths now re-measure the room as soon as the change is durable: one
+  `stat` of the room log, or a walk of the raster store off the async
+  workers for sweeps. Socket edits are unchanged.
 
 - Rich editing at the supported limits is faster in more cases:
   - **Top-level paragraphs.** When an edit changes only the text runs of

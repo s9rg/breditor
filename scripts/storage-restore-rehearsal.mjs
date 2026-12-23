@@ -511,9 +511,8 @@ async function main() {
   check("room listings are identical after restore", jsonDifferences(before.listings, after.listings).length === 0, { differences: jsonDifferences(before.listings, after.listings) });
   check("tenant room counts and stored bytes after restore equal a cold start on the backed-up files", jsonDifferences(coldUsage, after.usage).length === 0, { cold: coldUsage, after: after.usage });
   check("tenant room counts are unchanged by restore", Object.keys(before.usage).every(tenant => before.usage[tenant].rooms === after.usage[tenant]?.rooms), { before: before.usage, after: after.usage });
-  if (jsonDifferences(before.usage, coldUsage).length) {
-    notes.push(`The live relay's tenant storedBytes before the backup (${JSON.stringify(before.usage)}) differ from a cold start on the same files (${JSON.stringify(coldUsage)}).`);
-  }
+  // Every storage-changing action re-measures its room, so the live figure needs no cold start.
+  check("the live relay's tenant stored bytes before the backup equal a cold start on the same files", jsonDifferences(before.usage, coldUsage).length === 0, { live: before.usage, cold: coldUsage });
   check("tenant isolation is unchanged after restore", jsonDifferences(before.denials, after.denials).length === 0 && before.denials.globexReadsAcme !== 200 && before.denials.acmeEditorReadsGlobex !== 200, { before: before.denials, after: after.denials });
   check("the post-backup service injection is absent (inside the RPO window)", !after.rooms[rooms.plan].snapshot.includes(expected.lostInjection));
   check("the post-backup version is absent (inside the RPO window)", !after.rooms[rooms.handbook].versions.versions.some(v => v.name === expected.lostVersion));
