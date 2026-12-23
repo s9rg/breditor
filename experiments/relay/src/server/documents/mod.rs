@@ -846,7 +846,7 @@ impl DocumentServer {
 struct PeerRoomQuota {
     room: Arc<dyn super::RoomQuota>,
     address: Arc<super::abuse::AddressGuard>,
-    ip: Option<std::net::IpAddr>,
+    ip: Option<std::net::SocketAddr>,
 }
 impl super::RoomQuota for PeerRoomQuota {
     fn open_socket(&self, principal: &str) -> std::result::Result<Box<dyn Send + Sync>, Value> {
@@ -895,9 +895,7 @@ async fn room_socket(
         host.quota = Some(Arc::new(PeerRoomQuota {
             room: quota,
             address: server.inner.address.clone(),
-            ip: peer.map(|axum::Extension(axum::extract::ConnectInfo(peer))| {
-                peer.0.ip().to_canonical()
-            }),
+            ip: peer.map(|axum::Extension(axum::extract::ConnectInfo(peer))| peer.0),
         }));
     }
     let response = super::upgrade(State(host), &headers, drain, ws);
