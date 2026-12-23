@@ -10,6 +10,7 @@ import {richRubyFormat} from "./ruby.js";
 import {richFootnoteFormat} from "./footnote.js";
 import {richNoteReferenceFormat} from "./notes.js";
 import {internalLinkOf,richBookmarkAnchorFormat} from "./bookmark.js";
+import {renderedTextBlock} from "./selection.js";
 
 // Avoid observing small non-table documents just to preserve a few DOM nodes.
 const largeDocumentLength=64*1024;
@@ -47,9 +48,17 @@ function runsOf(node:ElementNode|undefined):TextNode[]|undefined {
  }
  return runs;
 }
+/** Equal JSON values, keys compared in order (as their JSON text would be). */
+function sameJson(left:unknown,right:unknown):boolean {
+ if(left===right)return true;
+ if(typeof left!=="object"||typeof right!=="object"||left===null||right===null||Array.isArray(left)!==Array.isArray(right))return false;
+ const leftKeys=Object.keys(left),rightKeys=Object.keys(right);
+ return leftKeys.length===rightKeys.length&&leftKeys.every((key,index)=>key===rightKeys[index]&&
+  sameJson((left as Record<string,unknown>)[key],(right as Record<string,unknown>)[key]));
+}
 function sameFormats(left:readonly FormatLiteral[],right:readonly FormatLiteral[]):boolean {
  return left===right||left.length===right.length&&left.every((format,index)=>{
-  const other=right[index]!;return format.type===other.type&&JSON.stringify(format.properties)===JSON.stringify(other.properties);
+  const other=right[index]!;return format.type===other.type&&sameJson(format.properties,other.properties);
  });
 }
 const sameRun=(left:TextNode,right:TextNode):boolean=>left.text===right.text&&sameFormats(left.formats,right.formats);
@@ -73,6 +82,15 @@ function onlyBlockChanged(before:RichPresentationModel,after:RichPresentationMod
   document.endsWith(frame.slice(offset+oldBytes.length));
 }
 
+/** Image asset resolution sets only an image's `src` and its figure's `data-asset-state`, possibly after a render. */
+function assetResolution(record:MutationRecord):boolean {
+ if(record.type!=="attributes")return false;
+ const target=record.target as Element;
+ return record.attributeName==="data-asset-state"?target.matches("figure[data-rich-image]"):
+  record.attributeName==="src"&&target.localName==="img"&&!!target.parentElement?.closest("figure[data-rich-image]");
+}
+const outsideChange=(records:readonly MutationRecord[]):boolean=>!records.every(assetResolution);
+
 /** Preserve surrounding DOM when a Rust publication changes only one paragraph
  * in a table cell or at the root of a large document: only the changed runs of
  * that paragraph are replaced. Outside DOM changes and other publications go
@@ -88,8 +106,8 @@ export class PlainTextRender {
   const Observer=this.surface.ownerDocument.defaultView?.MutationObserver;
   const largeDocument=model.view.documentJson.length>=largeDocumentLength;
   if(!Observer||(!model.view.tables.length&&!largeDocument)||model.view.readOnly||model.view.restricted||
-   options.inlineTag||options.mentionPresentation||options.resolveAsset&&this.surface.querySelector("[data-rich-image]"))return;
-  this.#observer??=new Observer(()=>this.reset());
+   options.inlineTag||options.mentionPresentation)return;
+  this.#observer??=new Observer(records=>{if(outsideChange(records))this.reset();});
   this.#observer.observe(this.surface,{subtree:true,childList:true,attributes:true,characterData:true});
   this.#rendered={document:model.view.documentJson,tables:JSON.stringify(model.view.tables)};
  }
@@ -101,7 +119,7 @@ export class PlainTextRender {
 
  update(before:RichPresentationModel,after:RichPresentationModel,render:RenderTextRun):boolean {
   const frame=this.#rendered,observer=this.#observer;
-  if(!frame||!observer||observer.takeRecords().length||
+  if(!frame||!observer||outsideChange(observer.takeRecords())||
    before.view.documentJson!==frame.document||before.view.grid||after.view.grid||after.view.readOnly||after.view.restricted)return false;
   const previous=before.view.selection,next=after.view.selection;
   if(previous?.kind!=="text"||next?.kind!=="text")return false;
@@ -121,8 +139,7 @@ export class PlainTextRender {
   if(start===oldEnd&&start===newEnd)return false;
   const document=after.view.documentJson;
   if(JSON.stringify(after.view.tables)!==frame.tables||!onlyBlockChanged(before,after,oldBlock,newBlock!,frame.document))return false;
-  const paragraph=Array.from(this.surface.querySelectorAll("p[data-rich-text]"))
-   .find(node=>node.getAttribute("data-rich-text")===block);
+  const paragraph=renderedTextBlock(this.surface,block,"p");
   const children=paragraph?.childNodes;
   if(!paragraph||!children||children.length!==oldRuns.length+(oldRuns.at(-1)!.text.endsWith("\n")?1:0))return false;
   // A checkbox property may be changed without a DOM mutation record.
