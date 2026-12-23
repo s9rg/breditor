@@ -3,9 +3,11 @@
 This isolated Rust crate implements durable room authority and an optional
 loopback WebSocket reference host. It does not change the default editor
 dependency graph, private shared model 11, journal V12 or Wasm ABI 1. Do not
-expose it as a public untrusted endpoint: the resource-limited import worker,
-TLS/deployment qualification and optional distribution
-promotion remain separate integration gates.
+expose it as a public untrusted endpoint: public deployment and its
+qualification (the `public-relay-hardening` gate in `docs/v1-readiness.json`)
+and optional distribution promotion remain separate integration gates. Import,
+raster and edit decoding can already run in opt-in, resource-limited and
+confined worker processes ([Isolated decode](../../docs/DOCUMENT_SERVER_API.md#isolated-decode)).
 
 Run the reproducible functional check from the repository root:
 
@@ -203,8 +205,8 @@ operation keeps its slot through completion, including after an HTTP request is
 cancelled. Download bytes retain their slot while the HTTP transport owns them.
 Authenticated requests above this limit receive HTTP 503. These are correctness
 budgets, not a public-host memory/CPU guarantee: the decoder's allocation limit
-is [best effort](https://docs.rs/image/0.25.10/image/struct.Limits.html), and the
-resource-limited worker remains a public deployment gate.
+is [best effort](https://docs.rs/image/0.25.10/image/struct.Limits.html). The
+resource-limited, confined worker below is opt-in; public deployment remains gated.
 
 The loopback CLI can opt in to a one-shot subprocess for HTTP raster admission
 with `serve LOG AUTH_JSON LOOPBACK_ADDRESS --isolated-raster`. The child receives
@@ -238,6 +240,17 @@ nothing there. Other platforms and any other value are refused at startup.
 Seatbelt does not restrict I/O on descriptors the worker already holds or
 which system calls it makes. See
 [Worker sandbox opt-in](../../docs/DOCUMENT_SERVER_API.md#worker-sandbox-opt-in).
+The `Relay worker sandbox (macOS)` workflow runs the sandbox, supervisor,
+recovered-discussion mirror and opt-in raster worker tests on a macOS runner
+with the opt-in set nightly and on manual dispatch; it is not a pull request
+check.
+
+`deploy/` holds reference host confinement for operators: a hardened systemd
+unit (`breditor-relay.service`) and a container image and Compose service
+(`Dockerfile`, `compose.yaml`) that run the relay unprivileged with a read-only
+root filesystem and no capabilities. `scripts/relay-deploy-examples.test.mjs`
+checks them statically and with `systemd-analyze` where it is installed. See
+[Host confinement](../../docs/PRIVATE_RELAY_DEPLOYMENT.md#host-confinement).
 
 `serve-documents` with `"isolation": {"decode": true, "edits": true}` also
 gives each room one persistent confined `room-mirror-v1` worker; `serve
@@ -255,7 +268,9 @@ reads the original, at most 128 MiB (a larger one is refused), and sends its
 bytes over the worker pipe; the mirror opens no file.
 `scripts/check-writable-relay-segment.mjs --participant-isolated-relay-discussion`
 publishes an SDK-built recovered discussion with and without the mirror and
-requires the same answers.
+requires the same answers. Its fixture is its own mirror executable and applies
+the relay binary's worker limits and confinement (`src/worker_limits.rs`) before
+it reads a request, exactly as the relay's `room-mirror-v1` mode does.
 [Isolated edits](../../docs/DOCUMENT_SERVER_API.md#isolated-edits)
 
 `serve-documents --isolated-raster` uses the same worker contract in its loaded
@@ -473,7 +488,10 @@ service contracts. Structural writer groups still require matching native
 language/model/history/schema admission before durable append. Clients verify
 that exact tuple before catchup. A V1 writer group rejects without modifying a V2
 room's log. These explicit capabilities remain a private candidate, not public
-deployment qualification or a repair of the historical WebKit fault.
+deployment qualification. The historical WebKit fault is handled by the editor's
+approved supported-environment statement and repair path
+([WebKit fault recovery](../../docs/WEBKIT_FAULT_RECOVERY.md#supported-environment-owner-approved-2026-12-19-reworded-after-live-repair)),
+not by the relay.
 
 Editors register distinct server-allocated writers. Registration persists the
 account/writer binding and the SHA-256 digest of a 256-bit OS-random resume

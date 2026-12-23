@@ -18,6 +18,7 @@ use rlimit::Resource;
 use std::io;
 
 #[cfg(target_os = "linux")]
+#[path = "worker_limits/linux.rs"]
 mod linux;
 
 const CPU_SECONDS: u64 = 10;

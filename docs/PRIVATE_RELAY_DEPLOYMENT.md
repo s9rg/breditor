@@ -85,6 +85,56 @@ the relay and the identity provider restart independently:
   `cacheSeconds`. Past that, requests get `503 identity_unavailable`, never a
   false `401`, and nothing is written.
 
+## Host confinement
+
+The relay confines its own decode and mirror workers (rlimits, a heap cap, the
+Linux seccomp filter and the opt-in macOS sandbox; see
+[Isolated decode](DOCUMENT_SERVER_API.md#isolated-decode)). The relay process
+itself, which holds the TLS key, the rooms directory and the network listener,
+should run under host confinement too. `experiments/relay/deploy/` has two
+reference setups that run the command above with no privileges. They are
+examples to adapt, not published packages or images:
+
+- `breditor-relay.service`, a systemd unit: a dedicated `breditor` user,
+  `NoNewPrivileges`, an empty capability bounding set, `ProtectSystem=strict`
+  with only `/var/lib/breditor` (`StateDirectory`) and `/var/log/breditor`
+  (`LogsDirectory`) writable, `ProtectHome`, `PrivateTmp`, `PrivateDevices`,
+  the kernel, clock, hostname and `/proc` protections, `MemoryDenyWriteExecute`,
+  `RestrictNamespaces`, IP and Unix sockets only, the `@system-service`
+  system-call set minus `@privileged`, `@mount`, `@debug`, `@cpu-emulation` and
+  `@obsolete`, no core dumps, and cgroup memory, CPU and task limits. The
+  system-call filter keeps `setrlimit` and `seccomp`, which the relay's workers
+  need to confine themselves. `ExecReload` sends SIGHUP (certificate and
+  revocation reload) and stop uses the relay's graceful SIGTERM drain.
+- `Dockerfile` and `compose.yaml`: a two-stage build of the relay binary and a
+  distroless runtime image that runs as uid 65532, with a read-only root
+  filesystem, all capabilities dropped, `no-new-privileges`, a small `noexec`
+  `/tmp`, process, memory and CPU limits, the configuration mounted read-only
+  and the rooms and log directories as volumes. The base images
+  (`rust:1.98.0-slim-bookworm`, `gcr.io/distroless/cc-debian12:nonroot`) are
+  only referenced; pin them by digest in a real build. Docker's default seccomp
+  profile allows the system calls the workers use to confine themselves.
+
+Notes for both:
+
+- Bind port 1024 or above; a lower port needs `CAP_NET_BIND_SERVICE`.
+- Keep `tls/key.pem` readable by the relay's group only (for example 0640
+  `root:breditor`); the relay refuses a world-readable key.
+- Per-address limits need the clients' real addresses. A container port
+  published through Docker's userland proxy, or any reverse proxy, shows one
+  address for every client; the relay does not read proxy headers or the PROXY
+  protocol. Publish the port without the userland proxy (or use host
+  networking) so the relay sees real peers.
+
+`scripts/relay-deploy-examples.test.mjs` (run by the PR readiness check) checks
+these files statically: the hardening directives, that the unit and the image
+run the same `serve-documents` flags as the relay's usage line, the non-root
+user and read-only root, and that the system-call filter keeps what the workers
+need. Where `systemd-analyze` is installed it also runs `verify` and
+`security --offline` on the unit and requires an exposure level below 3.0. No
+CI job builds the image or boots the unit on a real host; that remains part of
+the public deployment qualification.
+
 ## Denials clients observe
 
 | Situation | REST | Socket |
