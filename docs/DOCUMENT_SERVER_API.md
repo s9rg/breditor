@@ -463,11 +463,22 @@ in memory and reset on restart; there is no event or metric line.
 ## Connection and address limits
 
 These `limits` act per **peer address group**: an IPv4 address (an
-IPv4-mapped IPv6 peer counts as its IPv4 address), or the leading
-`ipv6PrefixLength` bits of an IPv6 address (default /64, the usual
-allocation for one host or site), so a client cannot evade them by rotating
-through the addresses of its prefix. They are always on, with the defaults
-below, but only when the router is served through
+IPv4-mapped `::ffff:a.b.c.d` or NAT64 well-known-prefix `64:ff9b::a.b.c.d`
+IPv6 peer counts as its IPv4 address, so IPv4 clients behind a stateless
+NAT64 translator do not share one /64), or the leading `ipv6PrefixLength` bits
+of an IPv6 address (default /64, the usual allocation for one host or site),
+so a client cannot evade them by rotating through the addresses of its prefix.
+A link-local peer (`fe80::/10`) is grouped by those bits **and** the interface
+it arrived on (its scope id): every link-local address is in `fe80::/64`, so
+without the scope all link-local peers on every interface would share one
+group. The unit is the interface, not the full address, because any host on a
+link picks its own interface identifiers and could otherwise mint new groups;
+at the default /64 all link-local peers of one interface share one group, and
+only `ipv6PrefixLength: 128` makes each link-local address its own. Unique-local
+(`fc00::/7`), loopback, 6to4 (`2002::/16`) and Teredo (`2001::/32`) peers have
+no special case and group by prefix like global addresses.
+
+The limits are always on, with the defaults below, but only when the router is served through
 `DocumentServer::guarded_listener` (plaintext) or
 `DocumentServer::guarded_tls_listener` (TLS) with
 `into_make_service_with_connect_info::<PeerAddress>()`. `serve-documents` does
@@ -564,8 +575,11 @@ accepting until one closes. An embedder that wraps a plain `TlsListener` with
 **Not covered.** An IPv6 client holding more than one prefix of the configured
 length (or a wider allocation with `ipv6PrefixLength` set narrower) still gets
 one budget per prefix; IPv4 clients with several addresses get one per
-address. Grouping uses the address bits only, not the interface scope, so
-link-local peers on different interfaces share `fe80::/64`. Proxy client headers (`X-Forwarded-For`, `Forwarded`) and the PROXY
+address. A 6to4 site (one IPv4 address, a /48) gets one budget per /64 like a
+native /48; Teredo clients of one Teredo server share its /64. NAT64 prefixes
+other than the well-known `64:ff9b::/96` (such as `64:ff9b:1::/48` or a
+network-specific prefix) group by prefix: behind such a translator every
+translated IPv4 client shares one group unless `ipv6PrefixLength` is `128`. Proxy client headers (`X-Forwarded-For`, `Forwarded`) and the PROXY
 protocol are not read. An authenticated socket that stays idle holds its
 slot until it closes; it is bounded by `connectionsPerAddress`,
 `socketsPerRoom`, `concurrentSockets` and the tenant `maxConnections`. The
@@ -578,12 +592,18 @@ bucket charges a whole message once, with one 14-byte overhead.
 `real_ipv6_peers_are_grouped_by_prefix_and_capped` checks the grouping from
 real IPv6 peers: the server listens on `[::]` and each client binds one of the
 host's own IPv6 addresses. `::1` is checked at the connection cap, one past it
-and after recovery. With two host addresses in one /64 (macOS link-local
-addresses, or the two ULAs Linux PR CI adds to `lo`), they share the
-connection cap and the failed-authentication budget while another /64 keeps
-its own, and `ipv6PrefixLength: 128` separates them. The test skips what the
-host cannot provide unless `BREDITOR_REQUIRE_IPV6_PEERS` is `loopback` or
-`prefix`.
+and after recovery. With two host addresses in one group (one /64 and, for
+link-local addresses, one interface: the two ULAs Linux PR CI adds to `lo`),
+they share the connection cap and the failed-authentication budget while
+another group keeps its own, and `ipv6PrefixLength: 128` separates them. The
+test skips what the host cannot provide unless `BREDITOR_REQUIRE_IPV6_PEERS`
+is `loopback` or `prefix`.
+`real_ipv6_peers_on_two_link_local_interfaces_are_separate_groups` connects from
+two link-local addresses on different interfaces (macOS has `fe80::1%lo0` and
+one per up interface) and checks each keeps its own connection cap and
+failed-authentication budget; it skips, with the reason, on hosts without two
+usable link-local scopes, including Linux PR CI. The nightly macOS workflow's
+`real_ipv6_peers` test filter selects both tests.
 
 ## Server-side content injection
 

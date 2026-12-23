@@ -83,6 +83,22 @@ its durable formats and Wasm transport.
   - **Limits.** There is no disable route, because the relay has no way to
     turn the lane off. Comment roles are still granted by the host or over the
     socket. See [the review lane](docs/DOCUMENT_SERVER_API.md#review-lane).
+- **Relay address groups for special IPv6 ranges.** The per-address limits of
+  `serve` and `serve-documents` (connection cap, TLS handshake caps,
+  failed-authentication budget) no longer put every link-local peer into one
+  `fe80::/64` group:
+  - **Link-local** (`fe80::/10`) peers are grouped by their /64 and the
+    interface they arrived on (the kernel's scope id). All link-local peers
+    of one interface still share one group, because any host on the link
+    chooses its own interface identifiers; peers on another interface have
+    their own. `ipv6PrefixLength: 128` still makes every address its own
+    group.
+  - **NAT64** well-known-prefix peers (`64:ff9b::/96`) now count as their
+    embedded IPv4 address, as IPv4-mapped peers already did. Before, every
+    IPv4 client behind a stateless translator shared one /64.
+  - Unique-local, loopback, 6to4 and Teredo peers keep grouping by prefix.
+    Forwarded-address headers are still not read. See
+    [DOCUMENT_SERVER_API.md](docs/DOCUMENT_SERVER_API.md#connection-and-address-limits).
 - `exportEmailHtml` fixes two layout bugs found while building the email
   client corpus:
   - **Phone width.** The preset content column is now fluid

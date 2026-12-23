@@ -398,7 +398,9 @@ Every capability is off unless the `breditor/relay-document-api` V1 file names
 it; the existing `serve`, `router*` constructors and log formats are unchanged.
 `serve-documents` serves through `DocumentServer::guarded_listener`, or
 `guarded_tls_listener` with TLS. Both cap open connections per peer address
-group (an IPv4 address, or an IPv6 /64 by default), close connections whose
+group (an IPv4 address, IPv4-mapped and NAT64 `64:ff9b::/96` peers
+counting as their IPv4 address, or an IPv6 /64 by default, link-local
+`fe80::/10` peers per /64 and interface), close connections whose
 HTTP request head is idle or trickled past a deadline, and refuse every
 request from an address group that has presented too many refused
 credentials. The TLS listener applies the connection cap before each

@@ -313,7 +313,7 @@ impl TlsListener {
                 };
                 // Per-address limits before any handshake work: refused clients are closed now.
                 let (address, handshake) = match &guard {
-                    Some(guard) => match guard.enter_handshake(peer.ip()) {
+                    Some(guard) => match guard.enter_handshake(peer) {
                         Some((address, handshake)) => (Some(address), Some(handshake)),
                         None => continue,
                     },

@@ -1290,8 +1290,11 @@ async fn usable_ipv6_addresses() -> Vec<SocketAddrV6> {
     usable
 }
 
-fn prefix64(address: &SocketAddrV6) -> u128 {
-    u128::from(*address.ip()) >> 64
+/// The relay's default address group of `address`: its /64 and, for link-local addresses only,
+/// its interface scope.
+fn group64(address: &SocketAddrV6) -> (u128, u32) {
+    let link_local = address.ip().is_unicast_link_local();
+    (u128::from(*address.ip()) >> 64, if link_local { address.scope_id() } else { 0 })
 }
 
 async fn served_from(source: SocketAddrV6, port: u16) -> Result<TcpStream> {
@@ -1312,11 +1315,11 @@ async fn refused_from(source: SocketAddrV6, port: u16) -> Result<bool> {
 /// Per-address limits from real IPv6 peers rather than synthetic addresses: the server listens on
 /// `[::]` and every client binds a local IPv6 address of this host as its source, so the guarded
 /// listener sees the kernel's real peer addresses. `::1` checks the connection cap at the limit,
-/// one past it and after recovery. When the host has two addresses in one /64 (macOS link-local
-/// addresses on `lo0` and another interface, or ULAs added to Linux `lo`), they share one
-/// connection cap and one failed-authentication budget while another /64 does not, and
-/// `ipv6PrefixLength: 128` separates them. Hosts without IPv6 skip (see
-/// [`required_ipv6_coverage`]).
+/// one past it and after recovery. When the host has two addresses in one group (one /64, and
+/// for link-local addresses one interface: the ULAs Linux PR CI adds to `lo`, or a global address
+/// with its temporary addresses), they share one connection cap and one failed-authentication
+/// budget while another group does not, and `ipv6PrefixLength: 128` separates them. Hosts
+/// without IPv6 skip (see [`required_ipv6_coverage`]).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn real_ipv6_peers_are_grouped_by_prefix_and_capped() -> Result {
     let required = required_ipv6_coverage()?;
@@ -1348,23 +1351,24 @@ async fn real_ipv6_peers_are_grouped_by_prefix_and_capped() -> Result {
     settled(&server, |r| r["usage"]["connections"] == json!(0)).await?;
     drop(server);
 
-    // Two addresses of one /64, and an address in another /64.
+    // Two addresses of one group, and an address in another group.
     let shared = usable.iter().find_map(|a| {
-        usable.iter().find(|b| b.ip() != a.ip() && prefix64(a) == prefix64(b)).map(|b| (*a, *b))
+        usable.iter().find(|b| b.ip() != a.ip() && group64(a) == group64(b)).map(|b| (*a, *b))
     });
     let Some((a, b, other)) = shared
-        .and_then(|(a, b)| usable.iter().find(|c| prefix64(c) != prefix64(&a)).map(|c| (a, b, *c)))
+        .and_then(|(a, b)| usable.iter().find(|c| group64(c) != group64(&a)).map(|c| (a, b, *c)))
     else {
         assert!(
             required < 2,
-            "BREDITOR_REQUIRE_IPV6_PEERS=prefix: no two usable addresses in one /64 ({usable:?})"
+            "BREDITOR_REQUIRE_IPV6_PEERS=prefix: no two usable addresses in one group ({usable:?})"
         );
         eprintln!(
-            "skipped the shared-prefix half: no two usable addresses in one /64 ({usable:?})"
+            "skipped the shared-prefix half: no two usable addresses in one /64 on one interface \
+             ({usable:?})"
         );
         return Ok(());
     };
-    eprintln!("real IPv6 peers {a} and {b} share a /64; {other} does not");
+    eprintln!("real IPv6 peers {a} and {b} share a group; {other} does not");
 
     let directory = Directory::new()?;
     let limits = json!({"connectionsPerAddress":2,"authFailuresPerMinute":60,"authFailureBurst":2});
@@ -1429,5 +1433,76 @@ async fn real_ipv6_peers_are_grouped_by_prefix_and_capped() -> Result {
     assert_eq!(report["usage"]["connections"], json!(4), "{report}");
     assert_eq!(report["limits"]["ipv6PrefixLength"], json!(128), "{report}");
     drop(held);
+    Ok(())
+}
+
+/// Link-local peers are grouped per interface: every link-local address is in `fe80::/64`, so
+/// without the scope all of them (on every interface) would share one connection cap and one
+/// failed-authentication budget. With real peers from two link-local addresses on different
+/// interfaces of this host (macOS has `fe80::1%lo0` and one on each up interface), each gets its
+/// own cap and budget. Skips, with the reason, on hosts without two usable link-local scopes
+/// (Linux PR CI has no link-local address on `lo`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn real_ipv6_peers_on_two_link_local_interfaces_are_separate_groups() -> Result {
+    let usable = usable_ipv6_addresses().await;
+    let link_local: Vec<SocketAddrV6> = usable
+        .iter()
+        .filter(|a| a.ip().is_unicast_link_local() && a.scope_id() != 0)
+        .copied()
+        .collect();
+    let pair = link_local
+        .iter()
+        .find_map(|a| link_local.iter().find(|b| b.scope_id() != a.scope_id()).map(|b| (*a, *b)));
+    let Some((a, b)) = pair else {
+        eprintln!(
+            "skipped: this host has no two usable link-local addresses on different interfaces \
+             ({usable:?})"
+        );
+        return Ok(());
+    };
+    eprintln!("real link-local peers {a} and {b} are on different interfaces");
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let limits = json!({"connectionsPerAddress":1,"authFailuresPerMinute":60,"authFailureBurst":1});
+    let (server, address, _) =
+        serve_on(&directory, &accounts, &config(&limits, None), None, "[::]:0").await?;
+    let port = address.port();
+    // One connection from each interface is at each group's cap; a second from either is past it.
+    let held = [served_from(a, port).await?, served_from(b, port).await?];
+    assert!(refused_from(a, port).await?, "{a} is one past its interface's cap");
+    assert!(refused_from(b, port).await?, "{b} is one past its interface's cap");
+    let report = settled(&server, |r| r["refusals"]["connectionsPerAddress"] == json!(2)).await?;
+    assert_eq!(report["usage"]["connections"], json!(2), "{report}");
+    drop(held);
+    settled(&server, |r| r["usage"]["connections"] == json!(0)).await?;
+    // Failed authentication from `a` spends only its interface's budget.
+    let zeros = "0".repeat(64);
+    let (status, _, _) = exchange(
+        connect_from(a, port).await?,
+        "GET",
+        "/documents/v1/rooms",
+        Some(("alice", zeros.as_str())),
+        &Value::Null,
+    )
+    .await?;
+    assert_eq!(status, 403);
+    let bob = Some(("bob", accounts.token("bob")));
+    let mut blocked = false;
+    for _ in 0..100 {
+        let (status, _, _) =
+            exchange(connect_from(a, port).await?, "GET", "/documents/v1/rooms", bob, &Value::Null)
+                .await?;
+        if status == 429 {
+            blocked = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(blocked, "{a} is blocked by its own refused credentials");
+    let (status, _, _) =
+        exchange(connect_from(b, port).await?, "GET", "/documents/v1/rooms", bob, &Value::Null)
+            .await?;
+    assert_eq!(status, 200, "{b} is on another interface");
+    drop(server);
     Ok(())
 }

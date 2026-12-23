@@ -1,7 +1,9 @@
 //! Connection-level abuse controls for the document server (`serve-documents`) and the single-room
-//! relay (`serve`), keyed by the peer's address group: an IPv4 address (an IPv4-mapped IPv6 peer
-//! counts as its IPv4 address), or an IPv6 address's leading `ipv6PrefixLength` bits (default
-//! /64), so one host cannot evade the limits by rotating through the addresses of its prefix.
+//! relay (`serve`), keyed by the peer's address group (see [`AddressLimits::group`]): an IPv4
+//! address (an IPv4-mapped or NAT64 `64:ff9b::/96` peer counts as its IPv4 address), or an IPv6
+//! address's leading `ipv6PrefixLength` bits (default /64), so one host cannot evade the limits by
+//! rotating through the addresses of its prefix. Link-local peers are also keyed by the interface
+//! they arrived on.
 //!
 //! - [`GuardedListener`] wraps any axum listener: at most `connectionsPerAddress` open
 //!   connections per address (extra ones are closed on accept), and every HTTP/1 request head
@@ -45,7 +47,7 @@ use std::{
     collections::BTreeMap,
     future::Future,
     io,
-    net::{IpAddr, SocketAddr},
+    net::{IpAddr, Ipv4Addr, SocketAddr},
     pin::Pin,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     task::{Context, Poll},
@@ -152,28 +154,54 @@ impl AddressLimits {
             "socketPingsPerMinute":self.socket_pings_per_minute,
             "socketPingBurst":self.socket_ping_burst})
     }
-    /// The address group `ip` is limited as: IPv4 (and IPv4-mapped IPv6) exactly, IPv6 by its
-    /// leading [`Self::ipv6_prefix_length`] bits.
-    pub(super) fn group(&self, ip: IpAddr) -> IpAddr {
-        match ip.to_canonical() {
-            IpAddr::V4(v4) => IpAddr::V4(v4),
-            IpAddr::V6(v6) => {
-                let bits = u32::from(self.ipv6_prefix_length.min(128));
-                let mask = u128::MAX.checked_shl(128 - bits).unwrap_or(0);
-                IpAddr::V6((u128::from(v6) & mask).into())
-            }
+    /// The address group `peer` is limited as.
+    ///
+    /// - IPv4 peers are exact. So are IPv4-mapped (`::ffff:0:0/96`) and NAT64 well-known-prefix
+    ///   (`64:ff9b::/96`, RFC 6052) peers, which count as the IPv4 address in their low 32 bits:
+    ///   behind a stateless translator (SIIT) every IPv4 client would otherwise share one /64.
+    /// - Other IPv6 peers are grouped by their leading [`Self::ipv6_prefix_length`] bits.
+    /// - Link-local peers (`fe80::/10`) are grouped by those bits *and* the interface scope the
+    ///   kernel received them on. Every link-local address is in `fe80::/64`, so without the scope
+    ///   all link-local peers on every interface would share one group. Their interface
+    ///   identifiers are chosen freely by any host on the link, so the scope (not the full
+    ///   address) is the unit: at the default /64 all link-local peers of one interface share one
+    ///   group, and an attacker on a link cannot mint new groups by rotating identifiers. Only
+    ///   `ipv6PrefixLength: 128` makes each link-local address its own group, as for every range.
+    ///
+    /// Unique-local (`fc00::/7`), loopback (`::1`), 6to4 (`2002::/16`) and Teredo (`2001::/32`)
+    /// peers have no special case: they group by prefix like global addresses.
+    pub(super) fn group(&self, peer: SocketAddr) -> AddressGroup {
+        let v6 = match peer {
+            SocketAddr::V4(v4) => return AddressGroup { ip: IpAddr::V4(*v4.ip()), scope: 0 },
+            SocketAddr::V6(v6) => v6,
+        };
+        let octets = v6.ip().octets();
+        let embedded = Ipv4Addr::new(octets[12], octets[13], octets[14], octets[15]);
+        if v6.ip().to_ipv4_mapped().is_some() || octets[..12] == NAT64_WELL_KNOWN_PREFIX {
+            return AddressGroup { ip: IpAddr::V4(embedded), scope: 0 };
         }
+        let bits = u32::from(self.ipv6_prefix_length.min(128));
+        let mask = u128::MAX.checked_shl(128 - bits).unwrap_or(0);
+        let scope = if v6.ip().is_unicast_link_local() { v6.scope_id() } else { 0 };
+        AddressGroup { ip: IpAddr::V6((u128::from(*v6.ip()) & mask).into()), scope }
     }
+}
+
+/// The leading 96 bits of the NAT64 well-known prefix `64:ff9b::/96` (RFC 6052).
+const NAT64_WELL_KNOWN_PREFIX: [u8; 12] = [0, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0];
+
+/// The key of one peer address group (see [`AddressLimits::group`]): the grouped address bits and,
+/// for link-local IPv6 peers only, the interface scope they arrived on (otherwise 0). Never
+/// reported or logged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct AddressGroup {
+    ip: IpAddr,
+    scope: u32,
 }
 
 /// The peer of one connection accepted by a [`GuardedListener`]; the router's connect info.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PeerAddress(pub SocketAddr);
-impl PeerAddress {
-    fn ip(self) -> IpAddr {
-        self.0.ip().to_canonical()
-    }
-}
 impl<L> Connected<IncomingStream<'_, GuardedListener<L>>> for PeerAddress
 where
     L: Listener<Addr = SocketAddr>,
@@ -211,11 +239,11 @@ struct Counters {
 #[derive(Default)]
 struct AddressState {
     /// Open connections (and TLS handshakes in progress) per address group.
-    open: BTreeMap<IpAddr, usize>,
+    open: BTreeMap<AddressGroup, usize>,
     /// TLS handshakes in progress per address group.
-    handshaking: BTreeMap<IpAddr, usize>,
+    handshaking: BTreeMap<AddressGroup, usize>,
     /// Failure bucket units and the clock reading they were computed at.
-    failures: BTreeMap<IpAddr, (u64, u64)>,
+    failures: BTreeMap<AddressGroup, (u64, u64)>,
     counters: Counters,
 }
 
@@ -248,7 +276,7 @@ impl AddressGuard {
         self.limits.auth_failure_burst.saturating_mul(UNITS_PER_FAILURE)
     }
     /// Refilled units of `ip`'s failure bucket at `now`.
-    fn units(&self, state: &AddressState, ip: IpAddr, now: u64) -> u64 {
+    fn units(&self, state: &AddressState, ip: AddressGroup, now: u64) -> u64 {
         let capacity = self.capacity();
         state.failures.get(&ip).map_or(capacity, |&(units, at)| {
             units
@@ -259,8 +287,8 @@ impl AddressGuard {
         })
     }
     /// `Err(retry_after_seconds)` while `ip` has no failed-authentication token left.
-    pub(super) fn admit(&self, ip: IpAddr) -> Result<(), u64> {
-        let ip = self.limits.group(ip);
+    pub(super) fn admit(&self, peer: SocketAddr) -> Result<(), u64> {
+        let ip = self.limits.group(peer);
         let now = self.now();
         let mut state = self.state();
         let units = self.units(&state, ip, now);
@@ -271,9 +299,9 @@ impl AddressGuard {
         let wait = (UNITS_PER_FAILURE - units).div_ceil(self.limits.auth_failures_per_minute);
         Err(wait.div_ceil(1000).max(1))
     }
-    /// Spend one failed-authentication token of `ip`.
-    pub(super) fn authentication_failed(&self, ip: IpAddr) {
-        let ip = self.limits.group(ip);
+    /// Spend one failed-authentication token of `peer`'s address group.
+    pub(super) fn authentication_failed(&self, peer: SocketAddr) {
+        let ip = self.limits.group(peer);
         let now = self.now();
         let mut state = self.state();
         let units = self.units(&state, ip, now);
@@ -287,14 +315,14 @@ impl AddressGuard {
     /// Forget refilled buckets, then (if none) the least recently charged eighth.
     fn evict(&self, state: &mut AddressState, now: u64) {
         let capacity = self.capacity();
-        let full: Vec<IpAddr> = state
+        let full: Vec<AddressGroup> = state
             .failures
             .keys()
             .copied()
             .filter(|ip| self.units(state, *ip, now) >= capacity)
             .collect();
         if full.is_empty() {
-            let mut by_age: Vec<(u64, IpAddr)> =
+            let mut by_age: Vec<(u64, AddressGroup)> =
                 state.failures.iter().map(|(ip, (_, at))| (*at, *ip)).collect();
             by_age.sort_unstable();
             for (_, ip) in by_age.into_iter().take(MAX_TRACKED_ADDRESSES / 8) {
@@ -306,9 +334,9 @@ impl AddressGuard {
             }
         }
     }
-    /// Open one connection for `ip`'s address group, or count the refusal.
-    fn enter(self: &Arc<Self>, ip: IpAddr) -> Option<AddressSlot> {
-        let ip = self.limits.group(ip);
+    /// Open one connection for `peer`'s address group, or count the refusal.
+    fn enter(self: &Arc<Self>, peer: SocketAddr) -> Option<AddressSlot> {
+        let ip = self.limits.group(peer);
         let mut state = self.state();
         if state.open.get(&ip).copied().unwrap_or(0) >= self.limits.connections_per_address {
             state.counters.connections_refused =
@@ -318,13 +346,13 @@ impl AddressGuard {
         *state.open.entry(ip).or_default() += 1;
         Some(AddressSlot { guard: self.clone(), ip })
     }
-    /// Before a TLS handshake: one connection slot and one handshake slot for `ip`'s address
+    /// Before a TLS handshake: one connection slot and one handshake slot for `peer`'s address
     /// group, or the refusal counted (`connectionsPerAddress` or `tlsHandshakesPerAddress`).
     pub(super) fn enter_handshake(
         self: &Arc<Self>,
-        ip: IpAddr,
+        peer: SocketAddr,
     ) -> Option<(AddressSlot, HandshakeSlot)> {
-        let group = self.limits.group(ip);
+        let group = self.limits.group(peer);
         {
             let mut state = self.state();
             if state.handshaking.get(&group).copied().unwrap_or(0)
@@ -335,7 +363,7 @@ impl AddressGuard {
                 return None;
             }
         }
-        let slot = self.enter(ip)?;
+        let slot = self.enter(peer)?;
         let mut state = self.state();
         *state.handshaking.entry(group).or_default() += 1;
         Some((slot, HandshakeSlot { guard: self.clone(), ip: group }))
@@ -545,7 +573,7 @@ impl SocketBytes {
     }
 }
 
-fn release(counts: &mut BTreeMap<IpAddr, usize>, ip: IpAddr) {
+fn release(counts: &mut BTreeMap<AddressGroup, usize>, ip: AddressGroup) {
     if let Some(open) = counts.get_mut(&ip) {
         *open = open.saturating_sub(1);
         if *open == 0 {
@@ -557,7 +585,7 @@ fn release(counts: &mut BTreeMap<IpAddr, usize>, ip: IpAddr) {
 /// One open connection of an address group; dropping it releases the slot.
 pub(super) struct AddressSlot {
     guard: Arc<AddressGuard>,
-    ip: IpAddr,
+    ip: AddressGroup,
 }
 impl Drop for AddressSlot {
     fn drop(&mut self) {
@@ -574,7 +602,7 @@ impl std::fmt::Debug for AddressSlot {
 /// One TLS handshake in progress for an address group; dropping it releases the slot.
 pub(super) struct HandshakeSlot {
     guard: Arc<AddressGuard>,
-    ip: IpAddr,
+    ip: AddressGroup,
 }
 impl Drop for HandshakeSlot {
     fn drop(&mut self) {
@@ -589,7 +617,7 @@ pub(super) async fn guard_requests(
     request: Request,
     next: Next,
 ) -> Response {
-    let Some(ip) = request.extensions().get::<ConnectInfo<PeerAddress>>().map(|info| info.0.ip())
+    let Some(ip) = request.extensions().get::<ConnectInfo<PeerAddress>>().map(|info| info.0.0)
     else {
         return next.run(request).await;
     };
@@ -688,7 +716,7 @@ impl ConnectionGuard {
     pub fn set_clock(&self, clock: Arc<dyn Fn() -> u64 + Send + Sync>) {
         self.guard.set_clock(clock);
     }
-    pub(super) fn quota(&self, peer: Option<IpAddr>) -> Arc<dyn super::RoomQuota> {
+    pub(super) fn quota(&self, peer: Option<SocketAddr>) -> Arc<dyn super::RoomQuota> {
         Arc::new(AddressQuota { guard: self.guard.clone(), ip: peer })
     }
     pub(super) fn socket_refused(&self) {
@@ -700,7 +728,7 @@ impl ConnectionGuard {
 /// meter and the peer's failed-authentication budget.
 struct AddressQuota {
     guard: Arc<AddressGuard>,
-    ip: Option<IpAddr>,
+    ip: Option<SocketAddr>,
 }
 impl super::RoomQuota for AddressQuota {
     fn open_socket(&self, _principal: &str) -> Result<Box<dyn Send + Sync>, Value> {
@@ -757,7 +785,7 @@ where
             let slot = if self.admitted {
                 None
             } else {
-                let Some(slot) = self.guard.enter(PeerAddress(address).ip()) else {
+                let Some(slot) = self.guard.enter(address) else {
                     drop(io);
                     continue;
                 };
@@ -1048,8 +1076,18 @@ mod tests {
     fn guard(per_address: usize, burst: u64) -> Arc<AddressGuard> {
         Arc::new(AddressGuard::new(limits(per_address, burst)))
     }
-    fn ip(text: &str) -> IpAddr {
-        text.parse().unwrap_or_else(|_| unreachable!())
+    /// A peer at `text` (an IP address), with no interface scope.
+    fn ip(text: &str) -> SocketAddr {
+        SocketAddr::new(text.parse().unwrap_or_else(|_| unreachable!()), 1)
+    }
+    /// A link-local (or other) IPv6 peer at `text` received on interface `scope`.
+    fn scoped(text: &str, scope: u32) -> SocketAddr {
+        let ip = text.parse().unwrap_or_else(|_| unreachable!());
+        SocketAddr::V6(std::net::SocketAddrV6::new(ip, 1, 0, scope))
+    }
+    /// The group key of the grouped bits `text` and interface `scope`.
+    fn key(text: &str, scope: u32) -> AddressGroup {
+        AddressGroup { ip: text.parse().unwrap_or_else(|_| unreachable!()), scope }
     }
 
     #[test]
@@ -1058,7 +1096,7 @@ mod tests {
         let now = Arc::new(AtomicU64::new(0));
         let clock = now.clone();
         guard.set_clock(Arc::new(move || clock.load(Ordering::Relaxed)));
-        let (a, b): (IpAddr, IpAddr) = ([10, 0, 0, 1].into(), [10, 0, 0, 2].into());
+        let (a, b) = (ip("10.0.0.1"), ip("10.0.0.2"));
         for _ in 0..2 {
             guard.authentication_failed(a);
             assert_eq!(guard.admit(a), Ok(()));
@@ -1080,17 +1118,16 @@ mod tests {
     #[test]
     fn the_per_address_cap_refuses_one_past_the_limit_and_releases_on_close() {
         let guard = guard(2, 1);
-        let ip: IpAddr = [10, 0, 0, 1].into();
-        let first = guard.enter(ip);
-        let second = guard.enter(ip);
+        let peer = ip("10.0.0.1");
+        let first = guard.enter(peer);
+        let second = guard.enter(peer);
         assert!(first.is_some() && second.is_some());
-        assert!(guard.enter(ip).is_none());
-        assert!(guard.enter([10, 0, 0, 2].into()).is_some(), "other addresses are separate");
+        assert!(guard.enter(peer).is_none());
+        assert!(guard.enter(ip("10.0.0.2")).is_some(), "other addresses are separate");
         // IPv4-mapped IPv6 peers count as the same address.
-        let mapped = PeerAddress("[::ffff:10.0.0.1]:1".parse().unwrap_or_else(|_| unreachable!()));
-        assert!(guard.enter(mapped.ip()).is_none());
+        assert!(guard.enter(ip("::ffff:10.0.0.1")).is_none());
         drop(first);
-        assert!(guard.enter(ip).is_some());
+        assert!(guard.enter(peer).is_some());
         assert_eq!(guard.report()["refusals"]["connectionsPerAddress"], json!(2));
     }
 
@@ -1099,7 +1136,7 @@ mod tests {
         let guard = guard(1, 1);
         guard.set_clock(Arc::new(|| 0));
         for n in 0..u32::try_from(MAX_TRACKED_ADDRESSES + 10).unwrap_or(u32::MAX) {
-            guard.authentication_failed(IpAddr::from(n.to_be_bytes()));
+            guard.authentication_failed(SocketAddr::new(IpAddr::from(n.to_be_bytes()), 1));
         }
         assert!(guard.state().failures.len() <= MAX_TRACKED_ADDRESSES);
     }
@@ -1110,7 +1147,7 @@ mod tests {
         let Ok(runtime) = runtime else { return };
         runtime.block_on(async {
             let guard = guard(1, 1);
-            let slot = guard.enter([10, 0, 0, 1].into());
+            let slot = guard.enter(ip("10.0.0.1"));
             assert!(slot.is_some());
             let mut connection = GuardedConnection {
                 io: (),
@@ -1339,20 +1376,78 @@ mod tests {
     fn ipv6_peers_are_grouped_by_the_configured_prefix() {
         let groups = limits(1, 1);
         // IPv4 is exact, and an IPv4-mapped IPv6 peer is its IPv4 address.
-        assert_eq!(groups.group(ip("10.0.0.1")), ip("10.0.0.1"));
+        assert_eq!(groups.group(ip("10.0.0.1")), key("10.0.0.1", 0));
         assert_ne!(groups.group(ip("10.0.0.1")), groups.group(ip("10.0.0.2")));
-        assert_eq!(groups.group(ip("::ffff:10.0.0.1")), ip("10.0.0.1"));
+        assert_eq!(groups.group(ip("::ffff:10.0.0.1")), key("10.0.0.1", 0));
         // IPv6 keeps the leading 64 bits by default.
-        assert_eq!(groups.group(ip("2001:db8:1:2:aaaa:bbbb:cccc:dddd")), ip("2001:db8:1:2::"));
+        assert_eq!(groups.group(ip("2001:db8:1:2:aaaa:bbbb:cccc:dddd")), key("2001:db8:1:2::", 0));
         assert_ne!(groups.group(ip("2001:db8:1:2::1")), groups.group(ip("2001:db8:1:3::1")));
         let wide = AddressLimits { ipv6_prefix_length: 48, ..groups };
-        assert_eq!(wide.group(ip("2001:db8:1:ffff::1")), ip("2001:db8:1::"));
+        assert_eq!(wide.group(ip("2001:db8:1:ffff::1")), key("2001:db8:1::", 0));
         let exact = AddressLimits { ipv6_prefix_length: 128, ..groups };
-        assert_eq!(exact.group(ip("2001:db8::1")), ip("2001:db8::1"));
+        assert_eq!(exact.group(ip("2001:db8::1")), key("2001:db8::1", 0));
         assert_ne!(exact.group(ip("2001:db8::1")), exact.group(ip("2001:db8::2")));
         // Mapped peers are never masked as IPv6, whatever the prefix.
         let narrow = AddressLimits { ipv6_prefix_length: 32, ..groups };
-        assert_eq!(narrow.group(ip("::ffff:192.0.2.7")), ip("192.0.2.7"));
+        assert_eq!(narrow.group(ip("::ffff:192.0.2.7")), key("192.0.2.7", 0));
+    }
+
+    #[test]
+    fn special_ipv6_ranges_group_by_what_identifies_the_peer() {
+        let groups = limits(1, 1);
+        // IPv4 peers never carry a scope.
+        assert_eq!(groups.group(ip("192.0.2.1")), key("192.0.2.1", 0));
+        // Link-local: the /64 and the interface the peer arrived on. Rotating the interface
+        // identifier stays in one group; another interface is another group.
+        assert_eq!(groups.group(scoped("fe80::1", 7)), key("fe80::", 7));
+        assert_eq!(groups.group(scoped("fe80::1", 7)), groups.group(scoped("fe80::abcd:1", 7)));
+        assert_ne!(groups.group(scoped("fe80::1", 7)), groups.group(scoped("fe80::1", 8)));
+        // The whole fe80::/10 range is link-local (bits past /10 are never routed).
+        assert_eq!(groups.group(scoped("febf::1", 7)), key("febf::", 7));
+        // A link-local peer with no scope (a platform that reports none) still groups.
+        assert_eq!(groups.group(scoped("fe80::1", 0)), key("fe80::", 0));
+        // At /128 each link-local address on each interface is its own group.
+        let exact = AddressLimits { ipv6_prefix_length: 128, ..groups };
+        assert_eq!(exact.group(scoped("fe80::1", 7)), key("fe80::1", 7));
+        assert_ne!(exact.group(scoped("fe80::1", 7)), exact.group(scoped("fe80::2", 7)));
+        // Scope ids on non-link-local peers are ignored, so they cannot split a group.
+        assert_eq!(groups.group(scoped("2001:db8:1:2::1", 7)), key("2001:db8:1:2::", 0));
+        assert_eq!(groups.group(scoped("fd00:1:2:3::1", 9)), key("fd00:1:2:3::", 0));
+        // IPv4-mapped and NAT64 well-known-prefix peers are their embedded IPv4 address, at any
+        // prefix length, and share that address's group with a direct IPv4 peer.
+        assert_eq!(groups.group(ip("::ffff:198.51.100.9")), key("198.51.100.9", 0));
+        assert_eq!(groups.group(ip("64:ff9b::198.51.100.9")), key("198.51.100.9", 0));
+        assert_ne!(
+            groups.group(ip("64:ff9b::198.51.100.9")),
+            groups.group(ip("64:ff9b::c000:201"))
+        );
+        assert_eq!(exact.group(ip("64:ff9b::198.51.100.9")), key("198.51.100.9", 0));
+        // Only the /96 is NAT64's well-known prefix: its neighbours are ordinary IPv6.
+        assert_eq!(groups.group(ip("64:ff9b:0:0:1::1")), key("64:ff9b::", 0));
+        assert_eq!(groups.group(ip("64:ff9b:1::1")), key("64:ff9b:1::", 0));
+        // Unique-local, loopback, 6to4 and Teredo have no special case: by prefix.
+        assert_eq!(groups.group(ip("fd12:3456:789a:1::5")), key("fd12:3456:789a:1::", 0));
+        assert_ne!(
+            groups.group(ip("fd12:3456:789a:1::5")),
+            groups.group(ip("fd12:3456:789a:2::5"))
+        );
+        assert_eq!(groups.group(ip("::1")), key("::", 0));
+        assert_eq!(groups.group(ip("2002:c000:201:1::1")), key("2002:c000:201:1::", 0));
+        assert_eq!(groups.group(ip("2001:0:4136:e378::1")), key("2001:0:4136:e378::", 0));
+    }
+
+    #[test]
+    fn link_local_peers_share_limits_per_interface() {
+        let guard = guard(1, 1);
+        guard.set_clock(Arc::new(|| 0));
+        let held = guard.enter(scoped("fe80::1", 3));
+        assert!(held.is_some());
+        assert!(guard.enter(scoped("fe80::2", 3)).is_none(), "one interface's peers share a cap");
+        assert!(guard.enter(scoped("fe80::1", 4)).is_some(), "another interface has its own");
+        guard.authentication_failed(scoped("fe80::9", 3));
+        assert!(guard.admit(scoped("fe80::a", 3)).is_err());
+        assert_eq!(guard.admit(scoped("fe80::9", 4)), Ok(()));
+        assert_eq!(guard.report()["refusals"]["connectionsPerAddress"], json!(1));
     }
 
     #[test]

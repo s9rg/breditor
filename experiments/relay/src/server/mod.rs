@@ -567,7 +567,7 @@ async fn guarded_upgrade(
         return upgrade(State(host), &headers, drain, ws);
     };
     if host.quota.is_none() {
-        let ip = peer.map(|Extension(axum::extract::ConnectInfo(peer))| peer.0.ip().to_canonical());
+        let ip = peer.map(|Extension(axum::extract::ConnectInfo(peer))| peer.0);
         host.quota = Some(guard.quota(ip));
     }
     let response = upgrade(State(host), &headers, drain, ws);
