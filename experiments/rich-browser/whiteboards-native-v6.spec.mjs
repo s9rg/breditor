@@ -1,7 +1,7 @@
 import {test,expect} from "@playwright/test";
 import {fileURLToPath} from "node:url";
 import {rolldown} from "rolldown";
-import {axeForSingleDocument} from "./axe-single-document.mjs";
+import AxeBuilder from "../axe-builder.mjs";
 // Exercise native admission, editing and exact recovery through the local Rust/Wasm owner.
 const BOARD={kind:"element",type:"breditor/whiteboard",entityId:null,properties:{"breditor/block-id":"wb","breditor/board-height":360,"breditor/title":"Release plan"},children:[
  {kind:"element",type:"breditor/whiteboard-object",entityId:null,properties:{"breditor/block-id":"o-a","breditor/geometry":[0,0,160,120,0],"breditor/object-id":"idea","breditor/object-kind":"sticky","breditor/z":"h"},children:[{kind:"text",text:"Idea",formats:[]}]},
@@ -150,7 +150,7 @@ test("the toolbar and drawing surface author a board and keep native Undo focus"
  await board.getByRole("combobox",{name:"To",exact:true}).selectOption(objects[0].properties["breditor/object-id"]);
  await board.getByRole("button",{name:"Add arrow"}).press("Enter");
  expect(await page.evaluate(()=>window.t.core.view().undoDepth)).toBe(8);
- const axe=await axeForSingleDocument(page).include(".breditor-whiteboard").analyze();
+ const axe=await new AxeBuilder({page}).include(".breditor-whiteboard").analyze();
  expect(axe.violations.map(({id})=>id)).toEqual([]);
  expect(await page.evaluate(()=>window.t.errors)).toEqual([]);
 });

@@ -1,5 +1,5 @@
 import {test,expect} from "@playwright/test";
-import {axeForSingleDocument} from "../rich-browser/axe-single-document.mjs";
+import AxeBuilder from "../axe-builder.mjs";
 
 const board=(page,writer)=>page.locator(`#${writer} .breditor-whiteboard`);
 const frame=(page,writer)=>board(page,writer).getByRole("group",{name:"Release board"});
@@ -76,7 +76,7 @@ test("two shared V6 writers author and reconnect a board with selective Undo and
  await page.evaluate(()=>window.t.sync());
  expect(await page.evaluate(()=>window.t.b.documentJson())).toBe(connected);
  expect(await page.evaluate(()=>window.t.reopen())).toBe(true);
- expect((await axeForSingleDocument(page).include("#a .breditor-whiteboard").analyze()).violations).toEqual([]);
+ expect((await new AxeBuilder({page}).include("#a .breditor-whiteboard").analyze()).violations).toEqual([]);
 
  // A read-only peer still receives and renders the next committed edit.
  await page.evaluate(()=>window.t.b.setReadOnly(true));

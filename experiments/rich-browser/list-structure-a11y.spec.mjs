@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import AxeBuilder from "../axe-builder.mjs";
 import {test,expect} from "@playwright/test";
 // Advanced list structure (docs/LIST_STRUCTURE.md, docs/RICH_LANGUAGE_V6.md slices 2 and 3): keyboard and assistive
 // technology qualification over a real rich V6 owner holding a multi-block item, a skip-level item and stored legal

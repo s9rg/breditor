@@ -298,7 +298,7 @@ covers shared title editing.
   `renderStaticDocument`, interchange HTML and Markdown export of the whole
   document, and Undo/Redo results. Zero-width, soft-hyphen and separator glyphs
   sit on their characters without changing the document, surface or history.
-  Accessibility: axe-core (`@axe-core/playwright`) reports the same violations
+  Accessibility: axe-core (`experiments/axe-builder.mjs`) reports the same violations
   with show blocks, invisible characters and focus on as with them off, the
   page's ARIA snapshot is identical apart from the buttons' pressed state, and
   the layer has no roles or focusable elements. Contrast: in an emulated light

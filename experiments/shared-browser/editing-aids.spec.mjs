@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import AxeBuilder from "../axe-builder.mjs";
 import {test,expect} from "@playwright/test";
 // Opt-in editing aids (docs/EDITING_AIDS.md) on one writer of a real two-writer shared rich V4 room. The aids are
 // presentation only: they never produce a frame, a publication or an Undo step, the peer's view is unaffected, and

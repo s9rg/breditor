@@ -1,6 +1,6 @@
 import {test,expect} from "@playwright/test";
 import {chromiumCdpTag} from "../../scripts/browser-spec-scope.mjs";
-import {axeForSingleDocument} from "./axe-single-document.mjs";
+import AxeBuilder from "../axe-builder.mjs";
 // Rich V6 slice 21 whiteboards (docs/RICH_LANGUAGE_V6.md): the live board view in real engines over the TypeScript
 // command semantics (`whiteboard_commands.ts`) with host history. The catalog scenario: create sticky notes, a shape,
 // an arrow and a pen stroke; move and edit; pan and zoom; Undo/Redo; reopen the stored board; export SVG. The native
@@ -112,7 +112,7 @@ test("the keyboard-only path places, connects, moves, restacks, edits and delete
  expect(shape).toMatchObject({text:"Typed"});
  expect(board.objects.find(o=>o.kind==="arrow").end).toMatchObject({object:second});
  expect(await page.evaluate(()=>window.wb.commands)).toEqual(["add","add","add","update","update","update","text"]);
- const violations=(await axeForSingleDocument(page).include(".breditor-whiteboard").analyze()).violations.map(v=>`${v.id}: ${v.nodes.map(n=>n.target).join(", ")}`);
+ const violations=(await new AxeBuilder({page}).include(".breditor-whiteboard").analyze()).violations.map(v=>`${v.id}: ${v.nodes.map(n=>n.target).join(", ")}`);
  expect(violations).toEqual([]);
  await page.keyboard.press("Delete");
  expect(await page.evaluate(id=>window.wb.board().objects.some(o=>o.id===id),second)).toBe(false);
