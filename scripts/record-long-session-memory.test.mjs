@@ -3,9 +3,9 @@ import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync,symlink
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {test} from "node:test";
-import {expectedLargeParagraphObservation,largeParagraphCycle,largeParagraphTextAfter,paste,selectLongSessionWorkload,sentence,textLeafLimitBytes} from "../experiments/editor-browser-long-session/workload.mjs";
+import {expectedLargeParagraphObservation,largeParagraphCycle,largeParagraphTextAfter,longSessionWritingSuggestions,paste,selectLongSessionWorkload,sentence,textLeafLimitBytes} from "../experiments/editor-browser-long-session/workload.mjs";
 import {attributeBrowserProcesses,openProcessTreeRss,parseProcessTable,processRole,verifyProcessTreeRss} from "../experiments/editor-browser-long-session/process-rss.mjs";
-import {assessReferenceBudgets,assertReferenceHost,informationalBudgetComparison,inspectCadence,parseArguments,prepareReportDestination,publishVerifiedReport,readRawMeasurement,referenceChromiumVersion,slopePerMinute,summarize,verifyBehavior,verifyWorkload} from "./record-long-session-memory.mjs";
+import {assessReferenceBudgets,assertReferenceHost,informationalBudgetComparison,inspectCadence,parseArguments,prepareReportDestination,publishVerifiedReport,readRawMeasurement,referenceChromiumVersion,slopePerMinute,summarize,verifyBehavior,verifyWorkload,verifyWritingSuggestions} from "./record-long-session-memory.mjs";
 
 test("arguments default to a dated record and reject malformed options",()=>{
  const options=parseArguments([],"2026-12-02");
@@ -356,4 +356,13 @@ test("large paragraph evidence requires the selected bytes, observed text and fo
   /Wrong count for typingUndo timing/);
  assert.throws(()=>verifyWorkload({...measured,foregroundOperations:{...measured.foregroundOperations,typing:{count:cycles,totalMs:0,maxMs:0}}},selected),
   /Invalid typing timing/);
+});
+
+test("only WebKit runs turn writing suggestions off, and the recorder requires the matching record",()=>{
+ assert.equal(longSessionWritingSuggestions("webkit"),"off");
+ for(const engine of ["chrome","chromium","firefox"])assert.equal(longSessionWritingSuggestions(engine),undefined);
+ verifyWritingSuggestions({writingSuggestions:"off"},"webkit");
+ verifyWritingSuggestions({},"firefox");
+ assert.throws(()=>verifyWritingSuggestions({},"webkit"),/different writing-suggestions setting/);
+ assert.throws(()=>verifyWritingSuggestions({writingSuggestions:"off"},"chromium"),/different writing-suggestions setting/);
 });

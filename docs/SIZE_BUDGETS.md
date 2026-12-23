@@ -1281,12 +1281,12 @@ These runs used the same installed SDK as the limit workloads above
 
 | 30-minute session | Chromium | Firefox | WebKit | Budget (information only) |
 |---|---|---|---|---|
-| Near-limit 1 MiB leaf: peak Wasm memory | 12.75 MiB | 10.75 MiB | 12.75 MiB (10 minutes) | ≤ 160 MiB |
-| Near-limit leaf: renderer RSS / largest content process | 379.7 / 380 MiB | — / 1,784 MiB | — / 584 MiB | renderer ≤ 512 MiB |
-| Near-limit leaf: process-tree RSS peak | 1,075 MiB | 2,548 MiB | 2,321 MiB | not comparable |
+| Near-limit 1 MiB leaf: peak Wasm memory | 12.75 MiB | 10.75 MiB | 14.75 MiB (12.75 MiB in the 10-minute record) | ≤ 160 MiB |
+| Near-limit leaf: renderer RSS / largest content process | 379.7 / 380 MiB | — / 1,784 MiB | — / 511 MiB (584 MiB in 10 minutes) | renderer ≤ 512 MiB |
+| Near-limit leaf: process-tree RSS peak | 1,075 MiB | 2,548 MiB | 727 MiB (2,321 MiB in 10 minutes) | not comparable |
 | Ordinary document: peak Wasm memory | not rerun | 2.56 MiB | 3.75 MiB | ≤ 16 MiB |
 | Ordinary document: process-tree RSS peak / largest content | not rerun | 1,358 / 612 MiB | 1,557 / 1,053 MiB | not comparable |
-| Edit cycles, editor errors | 9,454, 0 | 5,757 and 5,419, 0 | 3,603 (10 minutes) and 10,618, 0 | errors 0 |
+| Edit cycles, editor errors | 9,454, 0 | 5,757 and 5,419, 0 | 6,930 (3,603 in 10 minutes) and 10,618, 0 | errors 0 |
 
 The Chromium run is a reference on the same SDK. It is not the locked
 `--v1-reference` run, so it does not replace the approved measurement. Its
@@ -1296,18 +1296,62 @@ the difference is not traced. Firefox's largest content process swung
 between about 870 and 1,784 MiB from minute 2 to minute 20. It peaked at
 about 17 minutes and ended at 380 MiB. No collection was forced.
 
-The 30-minute near-limit run in WebKit did not finish. It hit the
+The first 30-minute near-limit run in WebKit did not finish. It hit the
 40-minute test timeout, and the recorder's 45-minute limit stopped it with
-no record. In every WebKit near-limit run the Playwright UI process
-(`Playwright.app`, outside the page) grew to 1.5–2 GB within minutes, while
-WebContent stayed between 290 and 590 MiB. The record therefore covers 10
-minutes. A 3-minute probe showed the same pattern. The cause is not traced.
-The UI process is the automation host, not the editor page, so this is
-recorded as a harness limitation, not an editor finding. No budget or
+no record, so a 10-minute record was kept. In every WebKit near-limit run
+the Playwright UI process (`Playwright.app`, outside the page) grew to
+1.5–2 GB of RSS within minutes.
+
+The cause is WebKit's writing suggestions, not the editor or Playwright's
+Node process. After editor state changes, WebKit on macOS sends the whole
+paragraph around the selection to the system spelling service (AppleSpell)
+as a text-candidate request. AppleSpell answers these one at a time, far
+more slowly than a 1 MiB paragraph produces them. The UI process keeps
+every pending request together with its copy of the paragraph:
+
+- A 3-minute probe on the current SDK held 2,554 `NSTextCandidateOperation`
+  objects and 8,336 strings totalling 2.49 GiB.
+- The UI process footprint grew by about 0.9 GiB a minute.
+- Most of it was compressed, so ps RSS showed only 100–200 MiB. ps RSS
+  therefore understates this process.
+- The same probe on the `282ea912` SDK of the earlier records grew in
+  the same way.
+- AppleSpell was still at 100% CPU in candidate generation after the runs
+  ended.
+- Over 30 minutes this exhausts the host's memory, which explains the
+  timeout. The Node test process stayed near 100 MiB.
+
+The harness now sets `writingsuggestions="false"` on the document element
+in WebKit runs. It checks that the editing surface inherits the setting
+and records `workload.writingSuggestions: "off"`. The recorder requires
+this field for WebKit and its absence for Chromium and Firefox, whose runs
+are unchanged. With suggestions off, the same 3-minute probe held no
+candidate operations and a 25 MiB UI process footprint.
+
+The full 30-minute WebKit near-limit run then finished on its first try,
+in about 31 minutes. A side monitor using `top`, not part of the record,
+read a 21–30 MiB UI process footprint throughout. The host was heavily
+shared, with load averages of 93 before and 382 after the run. That load
+explains the lower cycle count of 6,930. Peak Wasm memory was 14.75 MiB.
+The 10-minute record, on the earlier SDK, peaked at 12.75 MiB. Both are
+far within the 160 MiB budget. WebContent, the largest content process,
+peaked at 511 MiB of RSS. That is a different quantity from Chromium's
+renderer RSS and is not judged against the 512 MiB budget.
+
+The WebKit ordinary-document record was made before this change, with
+writing suggestions on. Its paragraphs stay below 8 KiB. A 5-minute
+sanity run with suggestions off, which was not archived, peaked at
+2.00 MiB of Wasm memory, against 2.25 MiB over the same five minutes of
+the archived run. It completed fewer cycles (719, against 1,824 by that
+point) because the host load averages were 442–648.
+
+Whether Safari users would hit the same queue in a near-limit paragraph
+was not tested. The editor does not set `writingsuggestions`. No budget or
 supported size was changed.
 
 [Firefox near-limit leaf](archive/qualification/2026-12-22-installed-firefox-long-session-memory-large-paragraph-process-rss.json)
 [Firefox ordinary document](archive/qualification/2026-12-22-installed-firefox-long-session-memory-process-rss.json)
+[WebKit near-limit leaf, 30 minutes](archive/qualification/2026-12-23-installed-webkit-long-session-memory-large-paragraph-process-rss.json)
 [WebKit near-limit leaf, 10 minutes](archive/qualification/2026-12-22-installed-webkit-long-session-memory-large-paragraph-10-minute-process-rss.json)
 [WebKit ordinary document](archive/qualification/2026-12-22-installed-webkit-long-session-memory-process-rss.json)
 [Chromium near-limit reference](archive/qualification/2026-12-22-installed-chromium-long-session-memory-large-paragraph-renderer-rss-process-rss.json)

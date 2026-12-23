@@ -97,8 +97,11 @@ its durable formats and Wasm transport.
   WebKit expose no heap, DOM counter or renderer binding, so those fields are
   null and only Wasm linear memory is compared with the approved budgets;
   process RSS is reported beside the renderer RSS budget and is not judged
-  against it. Records now keep the host load averages. The default Chrome
-  run and `--v1-reference` are unchanged.
+  against it. Records now keep the host load averages. WebKit runs set
+  `writingsuggestions="false"` on the document element and record it, because
+  otherwise WebKit's UI process keeps a paragraph copy for every pending
+  text-candidate request. The default Chrome run and `--v1-reference` are
+  unchanged.
 - Rich editing in very large paragraphs and documents is much faster. An
   edit now costs roughly the size of the edit, not the size of the paragraph
   or document. In a table cell, or at the root of a document of at least

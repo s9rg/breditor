@@ -7,7 +7,7 @@ import {cpus,release,totalmem,version} from "node:os";
 import {performance} from "node:perf_hooks";
 import {openProcessTreeRss} from "./process-rss.mjs";
 import {openRendererRss} from "./renderer-rss.mjs";
-import {expectedLargeParagraphObservation,foregroundOperations,largeParagraphCycle,largeParagraphTextAfter,largeParagraphTypedPrefix,paste,selectLongSessionWorkload,sentence} from "./workload.mjs";
+import {expectedLargeParagraphObservation,foregroundOperations,largeParagraphCycle,largeParagraphTextAfter,largeParagraphTypedPrefix,longSessionWritingSuggestions,paste,selectLongSessionWorkload,sentence} from "./workload.mjs";
 
 const format="breditor/installed-long-session-memory";
 const minutes=Number(process.env.BREDITOR_LONG_SESSION_MINUTES??"30");
@@ -18,6 +18,7 @@ const {paragraphCount,initialText,largeParagraph}=workload;
 // chrome and chromium expose Chrome DevTools Protocol heap, DOM and renderer counters; Firefox and WebKit do not.
 const engine=process.env.BREDITOR_LONG_SESSION_ENGINE??"chrome";
 const devtools=engine==="chrome"||engine==="chromium";
+const writingSuggestions=longSessionWritingSuggestions(engine);
 
 test.setTimeout((minutes*60+600)*1000);
 
@@ -60,9 +61,11 @@ test("measure installed local editor memory during a long scripted session",asyn
  const userAgentSpecificMemory=await page.evaluate(()=>({
   api:typeof performance.measureUserAgentSpecificMemory==="function",crossOriginIsolated:globalThis.crossOriginIsolated===true}));
 
- const initialBytes=await page.evaluate(async({paragraphCount,initialText,selectedPrefixBytes})=>{
+ const initialBytes=await page.evaluate(async({paragraphCount,initialText,selectedPrefixBytes,writingSuggestions})=>{
   const {sdk}=window,initial=JSON.parse(sdk.editor.view().documentJson);
   sdk.dispose();
+  // See longSessionWritingSuggestions: set on the document element, outside the editor's own attributes.
+  if(writingSuggestions==="off")window.document.documentElement.setAttribute("writingsuggestions","false");
   if(selectedPrefixBytes)initial.root.children=[];
   const first=initial.root.children.length;
   initial.root.children.push(...Array.from({length:paragraphCount},(_,index)=>({kind:"element",type:"breditor/paragraph",entityId:null,
@@ -103,7 +106,9 @@ test("measure installed local editor memory during a long scripted session",asyn
    editor.focus();editor.execute({kind:"setSelection",selection:caret===undefined?sdk.range(block,0,selectedPrefixBytes):sdk.range(block,caret)});
   }};
   return selectedPrefixBytes?new TextEncoder().encode(initialDocumentJson).byteLength:initialDocumentJson.length;
- },{paragraphCount,initialText,selectedPrefixBytes:largeParagraph?.selectedPrefixBytes});
+ },{paragraphCount,initialText,selectedPrefixBytes:largeParagraph?.selectedPrefixBytes,writingSuggestions});
+ // The editing surface must inherit the setting, or the UI process keeps retaining paragraph copies.
+ if(writingSuggestions)expect(await page.evaluate(()=>window.longSession.editor.surface.writingSuggestions)).toBe("false");
 
  const rendererRss=devtools&&process.env.BREDITOR_LONG_SESSION_RENDERER_RSS==="1"?await openRendererRss(browser,cdp,page):null;
  const processTreeRss=process.env.BREDITOR_LONG_SESSION_PROCESS_RSS==="1"?openProcessTreeRss(devtools?"chromium":engine):null;
@@ -318,6 +323,7 @@ test("measure installed local editor memory during a long scripted session",asyn
   },
   host:{cpu:cpus()[0]?.model??"unknown",logicalCpus:cpus().length,memoryBytes:totalmem(),osRelease:release(),osVersion:version()},
   workload:{minutes,sampleEverySeconds,history:"typing-v1, SDK default capacity",initialDocumentBytes:initialBytes,sentenceBytes:sentence.length,pasteBytes:paste.length,
+   ...(writingSuggestions?{writingSuggestions}:{}),
    cycle:largeParagraph?"replace a fixed-width prefix with one browser text input, paste block, Undo paste, then Undo replacement every fourth cycle":
     "select the start of paragraph (cycle mod 64), type sentence, paste block, Undo paste; every fourth cycle also Undo the sentence",
    ...(largeParagraph?{profile:workload.name,largeParagraph}:{})},
