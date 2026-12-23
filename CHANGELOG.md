@@ -64,6 +64,21 @@ its durable formats and Wasm transport.
     inheriting the page's or a table cell's physical alignment. The export
     writes `text-align:left` or `right` right after `direction`, and the
     email import removes it there. An explicit alignment still wins.
+- `exportEmailHtml` no longer lets a wide table make the whole message
+  scroll sideways. A table whose authored columns add up to more than the
+  content box (the preset width less the 24 px padding on each side, or
+  552 px without a preset), and every table nested in one, is written fluid:
+  `width:100%;max-width:<authored total>px;table-layout:fixed`, each `<col>`
+  keeps its `width` attribute and repeats it as a CSS percentage of the
+  total, and its cells add `word-break:break-word;overflow-wrap:anywhere`.
+  An 8 x 200 px table now fills a 375 px phone's 303 px content box and a
+  600 px column's 552 px one. Tables that fit are written exactly as before.
+  Outlook's Word engine ignores `table-layout` and `max-width` and keeps the
+  pixel column widths inside its fixed-width MSO column; real-client
+  rendering is unverified and is the new corpus document `10-wide-table`.
+  `importHtml` and `importHtmlPage` recognize the exact fluid form and
+  re-import it with the same widths and no notices; an edited one converts
+  as ordinary HTML with notices.
 - **Compact phone toolbar (opt-in).** The rich and shared coordinators, and
   the `@breditor/editor` local and shared factories, accept
   `compactToolbar: true` or `{breakpoint, primary}`. It makes large toolbars,

@@ -358,3 +358,107 @@ describe("email HTML depth",()=>{
     expect(deepest).toEqual({fragment:interchangeLimits.depth-5,preset:interchangeLimits.depth-13});
   });
 });
+
+describe("email HTML wide tables",()=>{
+  const cols=(widths:readonly number[])=>`<colgroup>${widths.map(width=>`<col width="${width}">`).join("")}</colgroup>`;
+  const row=(cells:number,text:(c:number)=>string)=>`<tr>${Array.from({length:cells},(_,c)=>`<td><p>${text(c)}</p></td>`).join("")}</tr>`;
+  const wide=`<table>${cols(Array(8).fill(200))}<tbody><tr>${Array.from({length:8},(_,c)=>`<th><p>H${c}</p></th>`).join("")}</tr>${row(8,c=>`Cell ${c}`)}</tbody></table>`;
+  const fluidTable=(total:number,semantic="")=>`<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px;width:100%;table-layout:fixed;max-width:${total}px${semantic}">`;
+  const cell=`border:1px solid #d0d7de;padding:6px 8px;vertical-align:top;text-align:left`,wrap="word-break:break-word;overflow-wrap:anywhere";
+  /** Export, re-import (fragment and page) and re-export: exact both ways, without notices. */
+  function roundTrip(html:string,preset:Record<string,unknown>={}){
+    // Nested tables need the V6 layout-table capability.
+    const staged=staging(),options=staged.options,owner={...staged.owner,supportsLayoutTables:()=>true},adapter=createRichInterchange(owner,options);
+    const admitted=adapter.importHtml(html,{kind:"flow"});expect(admitted.losses).toEqual([]);
+    const source=value(admitted).structuredJson;
+    const fragment=value(exportEmailHtml(owner,source,{exportImage:options.exportImage}));
+    const again=adapter.importHtml(fragment);
+    expect(again.losses).toEqual([]);
+    expect(value(adapter.exportHtml(value(again).structuredJson))).toBe(value(adapter.exportHtml(source)));
+    expect(value(exportEmailHtml(owner,value(again).structuredJson,{exportImage:options.exportImage}))).toBe(fragment);
+    const page=value(exportEmailHtml(owner,source,{exportImage:options.exportImage,page:{title:"T"},preset}));
+    const imported=importHtmlPage(owner,page,options);
+    expect(imported.losses).toEqual([]);
+    const {body,email}=value(imported);
+    expect(value(adapter.exportHtml(body.structuredJson))).toBe(value(adapter.exportHtml(source)));
+    expect(value(exportEmailHtml(owner,body.structuredJson,{exportImage:options.exportImage,page:{title:"T"},preset:email!}))).toBe(page);
+    return {fragment,page};
+  }
+
+  it("writes a table wider than the content column fluid, with percentage columns and wrapping cells",()=>{
+    const {fragment,page}=roundTrip(wide);
+    for(const html of [fragment,page]){
+      expect(html).toContain(fluidTable(1600)+"<colgroup>"+'<col width="200" style="width:12.5%">'.repeat(8)+"</colgroup>");
+      expect(html).toContain(`<th style="${cell};font-weight:bold;background-color:#f6f8fa;${wrap}">`);
+      expect(html).toContain(`<td style="${cell};${wrap}">`);
+    }
+    // Uneven widths keep at most four decimals; the importer recomputes them from the pixel widths.
+    const uneven=roundTrip(`<table>${cols([300,333,1000])}<tbody>${row(3,c=>`${c}`)}</tbody></table>`).fragment;
+    expect(uneven).toContain(fluidTable(1633)+'<colgroup><col width="300" style="width:18.3711%"><col width="333" style="width:20.3919%"><col width="1000" style="width:61.237%">');
+  });
+
+  it("leaves a table that fits the content column unchanged, and follows the preset width",()=>{
+    const narrow=`<table>${cols([120,200,80])}<tbody>${row(3,c=>`N${c}`)}</tbody></table>`;
+    const ordinary='<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px"><colgroup><col width="120"><col width="200"><col width="80"></colgroup>';
+    const {fragment,page}=roundTrip(narrow);
+    for(const html of [fragment,page]){expect(html).toContain(ordinary);expect(html).toContain(`<td style="${cell}">`);expect(html).not.toContain(wrap);}
+    // A 400 px preset leaves a 352 px content column, so the same 400 px table is fluid there.
+    const small=roundTrip(narrow,{width:400}).page;
+    expect(small).toContain(fluidTable(400)+'<colgroup><col width="120" style="width:30%"><col width="200" style="width:50%"><col width="80" style="width:20%">');
+    // Exactly the column width still fits.
+    expect(roundTrip(`<table>${cols([276,276])}<tbody>${row(2,c=>`${c}`)}</tbody></table>`).fragment).toContain(ordinary.slice(0,ordinary.indexOf("<colgroup>")));
+  });
+
+  it("keeps merged cells exact in a fluid table",()=>{
+    const part=(r:number,c:number,text:string)=>`<div data-breditor-cell-partition="1" data-breditor-cell-row="${r}" data-breditor-cell-column="${c}" data-breditor-cell-header="0"><p>${text}</p></div>`;
+    const merged=`<table>${cols([240,240,240])}<tbody><tr><td rowspan="2" colspan="2">${part(0,0,"Merged")}${part(0,1,"")}${part(1,0,"")}${part(1,1,"Hidden")}</td><td><p>A</p></td></tr>`+
+      `<tr><td><p>B</p></td></tr>${row(3,c=>`R${c}`)}</tbody></table>`;
+    const {fragment}=roundTrip(merged);
+    expect(fragment).toContain(fluidTable(720));
+    expect(fragment).toContain(`<td rowspan="2" colspan="2" style="${cell};${wrap}">`);
+  });
+
+  it("writes every table nested in a fluid table fluid, and nested content stays exact",()=>{
+    const inner=`<table>${cols([100,100])}<tbody>${row(2,c=>`Inner ${c}`)}</tbody></table>`;
+    const nested=`<table><caption><p>Wide caption</p></caption>${cols([400,400])}<tbody><tr><td>${inner}<p>After inner</p></td>`+
+      `<td><ul><li><p>Item</p></li></ul><figure><img src="https://cdn.example.test/hero" alt="Hero" width="640" height="320"></figure><pre><code>long_line()</code></pre></td></tr></tbody></table>`+
+      `<p>Between</p>${inner}`;
+    const {fragment}=roundTrip(nested);
+    expect(fragment).toContain(fluidTable(800));
+    expect(fragment).toContain(fluidTable(200)+'<colgroup><col width="100" style="width:50%"><col width="100" style="width:50%">');
+    // The same 200 px table outside the fluid one keeps its ordinary form.
+    expect(fragment).toContain('<p style="margin:0 0 16px;white-space:pre-wrap">Between</p><table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px"><colgroup><col width="100"><col width="100">');
+  });
+
+  it("keeps table presentation after the fluid form and re-imports it exactly",()=>{
+    const {owner}=staging(),editor={...owner,supportsTablePresentation:()=>true,supportsLayoutTables:()=>true},adapter=createRichInterchange(editor);
+    const source=value(adapter.importHtml(`<table style="width:100%;background-color:#dbe8fb">${cols([400,400])}<tbody>${row(2,c=>`${c}`)}</tbody></table>`,{kind:"flow"})).structuredJson;
+    const html=value(exportEmailHtml(editor,source));
+    expect(html).toContain(fluidTable(800,";background-color:#dbe8fb;width:100%"));
+    // A wide layout table is fluid too (its `border="0"` keeps the legacy attributes for ordinary conversion, as before).
+    const layout=value(adapter.importHtml(`<table role="presentation">${cols([400,400])}<tbody>${row(2,c=>`L${c}`)}</tbody></table>`,{kind:"flow"})).structuredJson;
+    expect(value(exportEmailHtml(editor,layout))).toContain('<table role="presentation" border="0" cellpadding="6" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px;width:100%;table-layout:fixed;max-width:800px">');
+    const again=adapter.importHtml(html,{kind:"flow"});
+    expect(again.losses).toEqual([]);
+    expect(value(adapter.exportHtml(value(again).structuredJson))).toBe(value(adapter.exportHtml(source)));
+  });
+
+  it("imports an edited fluid table as ordinary HTML with notices",()=>{
+    const {owner,adapter,transfer}=staging(),html=value(exportEmailHtml(owner,transfer(wide)));
+    const edits=[
+      ["column share",'<col width="200" style="width:12.5%">','<col width="200" style="width:20%">'],
+      ["column pixels",'<col width="200" style="width:12.5%">','<col width="250" style="width:12.5%">'],
+      ["max width","max-width:1600px","max-width:1500px"],
+      ["extra column attribute",'<col width="200" style="width:12.5%">','<col width="200" span="1" style="width:12.5%">'],
+      ["colgroup attribute","<colgroup>",'<colgroup span="8">'],
+    ] as const;
+    for(const [label,before,after] of edits){
+      const edited=html.replace(before,after);
+      expect(edited,label).not.toBe(html);
+      const imported=adapter.importHtml(edited);
+      expect(imported.ok,label).toBe(true);
+      expect(imported.losses.length,label).toBeGreaterThan(0);
+      expect(imported.losses.map(notice=>notice.code),label).toContain("unsupported-style");
+    }
+  });
+});

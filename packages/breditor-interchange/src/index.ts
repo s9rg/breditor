@@ -20,7 +20,7 @@ import {projectHeadingReferences} from "./heading_cross_references.js";
 import {responsiveImageSourceSet} from "./responsive_images.js";
 import type {ResolvedInterchangeOptions} from "./safe_url.js";
 import type {GeneralHtmlImportPolicy} from "./html_import.js";
-import {emailBodyStyle,emailContent,emailLayout,emailViewport,resolveEmailPreset,type EmailHtmlOptions} from "./html_email.js";
+import {emailBodyStyle,emailColumnWidth,emailContent,emailLayout,emailViewport,resolveEmailPreset,type EmailHtmlOptions} from "./html_email.js";
 import {unwrapEmailPresentation} from "./html_email_import.js";
 import {htmlPageOpening,readHtmlPageMetadata,type HtmlPageMetadata,type ImportedHtmlPage} from "./html_page.js";
 import {exportMarkdownRoot,markdownHtml} from "./markdown.js";
@@ -143,7 +143,7 @@ export function exportEmailHtml(owner:InterchangeOwner,clipboardJson:string,opti
     const admitted=validate.call(owner,clipboardJson),record=JSON.parse(admitted.structuredJson) as {document:{root:{children:Node[]}}};
     // The page direction (validated by `htmlPageOpening`) is the base direction of every block.
     const raw=page?.direction,direction=raw==="ltr"||raw==="rtl"||raw==="auto"?raw:undefined;
-    const body=emailContent(exportEmailRoot(record.document.root.children.map(withoutEditableRanges),budget,Object.freeze({...(exportImage?{exportImage}:{}),linkPolicyVersion:owner.linkPolicyVersion?.()===2?2:1} as ResolvedInterchangeOptions),admitted.kind,owner.supportsBookmarks?.()===true,direction??"ltr",generalHtml===true),direction);
+    const body=emailContent(exportEmailRoot(record.document.root.children.map(withoutEditableRanges),budget,Object.freeze({...(exportImage?{exportImage}:{}),linkPolicyVersion:owner.linkPolicyVersion?.()===2?2:1} as ResolvedInterchangeOptions),admitted.kind,owner.supportsBookmarks?.()===true,direction??"ltr",generalHtml===true,emailColumnWidth(layout)),direction);
     const value=page===undefined?body:opening+(layout?emailLayout(layout,body,direction==="rtl"?"right":"left"):body)+"</body></html>";
     if(value.length>limits.outputBytes||bytes(value)>limits.outputBytes)fail("resource-limit");
     // Import depth bound only: the content root and preset tables add element levels, so

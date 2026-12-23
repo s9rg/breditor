@@ -55,7 +55,7 @@ images. All other markup is byte-identical to `exported/<id>.html`.
 
 ## 2. Open the messages in each client (owner)
 
-Each client needs the nine messages from `target/email-corpus/messages/`. Use
+Each client needs the ten messages from `target/email-corpus/messages/`. Use
 whichever route below suits you, and record it in the sheet's `how opened`
 column. None of these routes sends mail.
 
@@ -65,7 +65,7 @@ column. None of these routes sends mail.
   `.eml` files.
 - **`imap-copy`**: in Apple Mail on macOS (or another desktop client) with
   the target account already added, create a mailbox such as
-  `Breditor corpus` in that account and drag the nine `.eml` files into it.
+  `Breditor corpus` in that account and drag the ten `.eml` files into it.
   The client uploads the messages over IMAP without sending them. They then
   appear in that account's other clients: Gmail on the web and in the Gmail
   app (as a label), Outlook on the web, and Apple Mail on iPhone or iPad. This
@@ -204,6 +204,27 @@ No layout preset. Direction: ltr.
 
 - [ ] Content starts at the client's default margin with no colored background or centered column
 - [ ] Text, heading and list render as in the other messages
+
+### `10-wide-table` Table wider than the column
+
+Preset: 600 px column. Direction: ltr.
+
+- [ ] On a phone the message does not scroll sideways: the table shrinks to the screen width (columns get narrow and words wrap)
+- [ ] On desktop the table fills the 600 px column and does not overflow it
+- [ ] All eight columns, the header row, the merged cell and the nested two-cell table are shown with thin gray borders
+- [ ] Long words and the long address wrap inside their cells instead of widening the table
+- [ ] Caption "Weekly schedule" is shown
+
+The authored columns add up to 1,600 px, more than the 552 px content box, so
+the export writes the table fluid: `width:100%;max-width:1600px;table-layout:fixed`,
+each `<col>` keeps its `width="200"` attribute and repeats it as
+`style="width:12.5%"`, and every cell adds
+`word-break:break-word;overflow-wrap:anywhere`. Tables nested in a fluid table
+are fluid too. Tables that fit the content box are written exactly as before.
+Classic Outlook (Word engine) ignores `table-layout` and `max-width`; there the
+table sits in the fixed 600 px MSO column, so note whether it stays inside it
+or is cut off, and record what you see. Columns as narrow as about 38 px on a
+375 px phone are expected; a sideways scroll of the whole message is a `fail`.
 
 ## 4. Record the results (owner, then agent)
 

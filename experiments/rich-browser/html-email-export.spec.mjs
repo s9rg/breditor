@@ -125,3 +125,43 @@ test("a preset column shrinks to a 375 px phone and own-direction blocks align t
  const align=["right","left","end","right"];
  expect(result).toEqual({phone:{scroll:true,column:351,imageInside:true,imageWidth:303,align},desktop:{scroll:true,column:600,imageInside:true,imageWidth:552,align}});
 });
+
+test("a table wider than the column shrinks with it at 375 and 800 px without page-level horizontal scroll",async({page})=>{
+ await loadEmailModules(page);
+ const result=await page.evaluate(async()=>{
+  const [api,{createRichInterchange,exportEmailHtml,importHtmlPage}]=window.emailModules;
+  const profile=api.compileStandardRichProfileV6(window.rich.wasm,JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:11,schema:{name:"example/email-wide-table",version:1},extensions:[]}));
+  const {schema,schemaFingerprint}=profile.descriptor();
+  const root={kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children:[{kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":"original"},children:[]}]};
+  const owner=profile.createDocumentEditor(JSON.stringify({format:"breditor/document",formatVersion:2,schema,schemaFingerprint,root}));
+  const value=result=>{if(!result.ok)throw Error(result.error);return result.value;};
+  try{
+   const adapter=createRichInterchange(owner);
+   // Eight 200 px columns: a header row, a long unbroken word and URL, a merged cell and a nested table.
+   const part=(r,c,text)=>`<div data-breditor-cell-partition="1" data-breditor-cell-row="${r}" data-breditor-cell-column="${c}" data-breditor-cell-header="0"><p>${text}</p></div>`;
+   const cells=(from,text)=>Array.from({length:8-from},(_,i)=>`<td><p>${text(i+from)}</p></td>`).join("");
+   const source=value(adapter.importHtml(`<table><colgroup>${'<col width="200">'.repeat(8)}</colgroup><tbody>`+
+    `<tr>${Array.from({length:8},(_,c)=>`<th><p>Heading ${c+1}</p></th>`).join("")}</tr>`+
+    `<tr><td><p>Supercalifragilisticexpialidocious</p></td><td><p>https://www.example.com/a/long/path/without/spaces</p></td>${cells(2,c=>`Cell ${c+1}`)}</tr>`+
+    `<tr><td colspan="2">${part(0,0,"Merged across two columns")}${part(0,1,"")}</td>`+
+    `<td><table><colgroup><col width="150"><col width="150"></colgroup><tbody><tr><td><p>Inner A</p></td><td><p>Inner B</p></td></tr></tbody></table></td>${cells(3,c=>`Cell ${c+1}`)}</tr>`+
+    `</tbody></table><p>Text after the table.</p>`,{kind:"flow"}));
+   const html=value(exportEmailHtml(owner,source.structuredJson,{page:{title:"Wide"},preset:{width:600}}));
+   const render=async width=>{
+    const frame=document.createElement("iframe");frame.setAttribute("sandbox","allow-same-origin");frame.style.width=`${width}px`;frame.style.height="900px";frame.style.border="0";
+    const loaded=new Promise(resolve=>frame.addEventListener("load",resolve,{once:true}));frame.srcdoc=html;document.body.append(frame);await loaded;
+    const doc=frame.contentDocument,column=doc.querySelector('table[role="presentation"] table').getBoundingClientRect();
+    const [outer,inner]=[...doc.querySelectorAll('[data-breditor-email="content"] table')].map(table=>table.getBoundingClientRect());
+    const out={scroll:doc.documentElement.scrollWidth<=width,column:Math.round(column.width),table:Math.round(outer.width),
+     inside:outer.left>=column.left-0.5&&outer.right<=column.right+0.5&&inner.left>=outer.left-0.5&&inner.right<=outer.right+0.5};
+    frame.remove();return out;
+   };
+   const imported=importHtmlPage(owner,html),canonical=json=>value(adapter.exportHtml(json));
+   return {phone:await render(375),desktop:await render(800),fluid:(html.match(/table-layout:fixed/gu)??[]).length,
+    losses:imported.losses.map(notice=>notice.code),same:canonical(value(imported).body.structuredJson)===canonical(source.structuredJson),
+    stable:value(exportEmailHtml(owner,value(imported).body.structuredJson,{page:{title:"Wide"},preset:value(imported).email}))===html};
+  }finally{owner.dispose();profile.dispose();}
+ });
+ // The 1600 px table fills the 303 px phone content box (375 less 2 x 12 px page margin and 2 x 24 px padding) and the 552 px desktop one.
+ expect(result).toEqual({phone:{scroll:true,column:351,table:303,inside:true},desktop:{scroll:true,column:600,table:552,inside:true},fluid:2,losses:[],same:true,stable:true});
+});

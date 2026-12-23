@@ -9,7 +9,7 @@
  * as ordinary HTML.
  */
 import {attribute,isElement,plainText,type HtmlElement,type HtmlNode} from "./html_tree.js";
-import {emailBodyStyle,emailColor,emailDecoration,emailGhostTable,emailLayoutAttributes,emailMarker,emailMarkerValues,emailPreheader,emailPreheaderStyle,emailStyle,emailTableAttributes,emailWidth,type ResolvedEmailPreset} from "./html_email.js";
+import {emailBodyStyle,emailColor,emailDecoration,emailFluidColumnStyle,emailFluidTableDecoration,emailGhostTable,emailLayoutAttributes,emailMarker,emailMarkerValues,emailPreheader,emailPreheaderStyle,emailStyle,emailTableAttributes,emailWidth,type ResolvedEmailPreset} from "./html_email.js";
 
 const blank=(node:HtmlNode)=>node.nodeName==="#text"&&!/[^\t\n\f\r ]/.test(plainText(node));
 /** The single element child of `node` with the given tag, ignoring blank text, or undefined. */
@@ -43,7 +43,8 @@ function elements(nodes:readonly HtmlNode[]):HtmlElement[] {
 function strip(node:HtmlElement):void {
   const style=attribute(node,"style"),choices=emailDecoration[node.tagName];
   if(style===undefined||!choices)return;
-  for(const decoration of choices){
+  // Longest first: a fluid cell's decoration extends the ordinary one.
+  for(const decoration of [...choices].sort((a,b)=>b.length-a.length)){
     if(style===decoration){removeAttributes(node,["style"]);return;}
     if(style.startsWith(decoration+";")){
       const rest=style.slice(decoration.length+1);
@@ -57,11 +58,37 @@ function ownStart(node:HtmlElement):void {
   if(!match||attribute(node,"dir")!==match[2]||(match[2]==="ltr")!==(match[3]==="left"))return;
   node.attrs=node.attrs.map(attr=>attr.name==="style"&&attr.namespace===undefined?{...attr,value:match[1]+(match[4]??"")}:attr);
 }
+function setStyle(node:HtmlElement,value:string):void {
+  if(!value){removeAttributes(node,["style"]);return;}
+  node.attrs=node.attrs.map(attr=>attr.name==="style"&&attr.namespace===undefined?{...attr,value}:attr);
+}
+/**
+ * Remove an exact fluid table form (`emailFluidTableStyle`): the fixed decoration, `max-width` equal to
+ * the sum of the pixel `<col width>` attributes of its one plain `<colgroup>`, and on every `<col>` exactly
+ * `emailFluidColumnStyle` of its width. Returns whether the table started with the fluid decoration; an
+ * inexact one is then left untouched for ordinary conversion.
+ */
+function fluidTable(table:HtmlElement):boolean {
+  const style=attribute(table,"style");if(style===undefined||!style.startsWith(emailFluidTableDecoration+";"))return false;
+  const match=/^max-width:(\d{1,6})px(?:;(.*))?$/.exec(style.slice(emailFluidTableDecoration.length+1));
+  const groups=table.childNodes.filter(child=>isElement(child)&&child.tagName==="colgroup") as HtmlElement[],group=groups.length===1?groups[0]!:undefined;
+  if(!match||!group||group.attrs.length!==0||group.childNodes.some(child=>!isElement(child)&&!blank(child)))return true;
+  const cols=group.childNodes.filter(isElement),widths=cols.map(col=>{
+    const raw=attribute(col,"width"),width=raw===undefined?NaN:Number(raw);
+    return col.tagName==="col"&&col.attrs.length===2&&Number.isInteger(width)&&width>=32&&width<=4096&&String(width)===raw?width:NaN;
+  });
+  const total=widths.reduce((sum,width)=>sum+width,0);
+  if(!cols.length||!Number.isInteger(total)||Number(match[1])!==total||cols.some((col,i)=>attribute(col,"style")!==emailFluidColumnStyle(widths[i]!,total)))return true;
+  setStyle(table,match[2]??"");
+  for(const col of cols)removeAttributes(col,["style"]);
+  return true;
+}
 function content(root:HtmlElement):void {
   removeAttributes(root,[emailMarker,"style","dir"]);
   for(const node of elements(root.childNodes)){
     if(attribute(node,emailMarker)!==undefined)continue;
-    strip(node);ownStart(node);
+    if(node.tagName!=="table"||!fluidTable(node))strip(node);
+    ownStart(node);
     if(node.tagName==="table"&&emailTableAttributes.every(([name,value])=>attribute(node,name)===value))removeAttributes(node,emailTableAttributes.map(([name])=>name));
   }
 }

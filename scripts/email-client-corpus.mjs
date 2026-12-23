@@ -97,6 +97,18 @@ export const corpusDocuments=Object.freeze([
  {id:"09-no-preset",title:"Page without a layout preset",language:"en",direction:"ltr",
   html:`<h2>No preset</h2><p>${lorem}</p><ul><li><p>The content root is the page body.</p></li></ul>`,
   lookFor:["Content starts at the client's default margin with no colored background or centered column","Text, heading and list render as in the other messages"]},
+ {id:"10-wide-table",title:"Table wider than the column",language:"en",direction:"ltr",preset:{width:600},
+  html:'<p>Eight 200 px columns: 1,600 px authored, in a 600 px column.</p>'+
+   '<table><caption><p>Weekly schedule</p></caption><colgroup>'+'<col width="200">'.repeat(8)+'</colgroup><tbody>'+
+   '<tr>'+["Team","Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(day=>`<th><p>${day}</p></th>`).join("")+'</tr>'+
+   '<tr><td><p>Support</p></td><td><p>https://www.example.com/rota/without/any/spaces</p></td><td><p>Supercalifragilisticexpialidocious</p></td>'+
+   ["9-17","9-17","9-15","Off","Off"].map(hours=>`<td><p style="text-align:right">${hours}</p></td>`).join("")+'</tr>'+
+   '<tr><td colspan="2"><div data-breditor-cell-partition="1" data-breditor-cell-row="0" data-breditor-cell-column="0" data-breditor-cell-header="0"><p>Merged across two columns</p></div>'+
+   '<div data-breditor-cell-partition="1" data-breditor-cell-row="0" data-breditor-cell-column="1" data-breditor-cell-header="0"><p></p></div></td>'+
+   '<td><table><colgroup><col width="150"><col width="150"></colgroup><tbody><tr><td><p>Nested A</p></td><td><p>Nested B</p></td></tr></tbody></table></td>'+
+   ["8-16","8-16","8-12","Off","Off"].map(hours=>`<td><p style="text-align:right">${hours}</p></td>`).join("")+'</tr>'+
+   '</tbody></table><p>Text after the table.</p>',
+  lookFor:["On a phone the message does not scroll sideways: the table shrinks to the screen width (columns get narrow and words wrap)","On desktop the table fills the 600 px column and does not overflow it","All eight columns, the header row, the merged cell and the nested two-cell table are shown with thin gray borders","Long words and the long address wrap inside their cells instead of widening the table","Caption \"Weekly schedule\" is shown"]},
 ].map(document=>Object.freeze({...document,lookFor:Object.freeze(document.lookFor)})));
 
 export const sha256=bytes=>createHash("sha256").update(bytes).digest("hex");

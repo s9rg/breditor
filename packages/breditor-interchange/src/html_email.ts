@@ -20,6 +20,7 @@ const font="font-family:Arial,Helvetica,sans-serif";
 const monospace="font-family:Consolas,'Courier New',monospace";
 const muted="color:#57606a",rule="#d0d7de",panel="background-color:#f6f8fa";
 const headingSizes=[32,26,22,18,16,14] as const;
+const wrap="word-break:break-word;overflow-wrap:anywhere";
 const cell=`border:1px solid ${rule};padding:6px 8px;vertical-align:top;text-align:left`;
 
 /**
@@ -45,10 +46,31 @@ export const emailDecoration:Readonly<Record<string,readonly string[]>>=Object.f
   figcaption:[`margin:8px 0 0;font-size:14px;${muted}`],
   table:["border-collapse:collapse;margin:0 0 16px"],
   caption:[`padding:6px 0;font-size:14px;${muted}`],
-  td:[cell],
-  th:[`${cell};font-weight:bold;${panel}`],
+  // Index 1: a cell of a fluid table, which also wraps long words instead of widening the column.
+  td:[cell,`${cell};${wrap}`],
+  th:[`${cell};font-weight:bold;${panel}`,`${cell};font-weight:bold;${panel};${wrap}`],
   a:["color:#0969da;text-decoration:underline"],
 });
+/**
+ * Fluid tables. A table whose authored column widths add up to more than the content column (and every
+ * table nested in one) is written with `table-layout:fixed` at `width:100%` up to its authored total, its
+ * `<col>` widths repeated as CSS percentages of that total, and wrapping cells, so it shrinks to a phone
+ * column instead of making the whole message scroll sideways. The pixel `<col width>` attributes stay:
+ * Outlook's Word engine, which ignores `max-width` and `table-layout`, reads them inside its fixed-width
+ * MSO column. The importer removes exactly this form (see `emailFluidColumnStyle`).
+ */
+export const emailFluidTableDecoration=`${emailDecoration["table"]![0]};width:100%;table-layout:fixed`;
+/** The fluid table's own `style`: fixed decoration, the authored total as `max-width`, then semantic declarations. */
+export function emailFluidTableStyle(total:number,semantic:readonly string[]=[]):string {
+  return [emailFluidTableDecoration,`max-width:${total}px`,...semantic].join(";");
+}
+/** One `<col>`'s CSS width in a fluid table: its share of the authored total, at most four decimals. */
+export function emailFluidColumnStyle(width:number,total:number):string {
+  return `width:${Number((width*100/total).toFixed(4))}%`;
+}
+/** Content column width of a preset (or of the default 600 px preset when there is none): the
+ * preset width less the content cell's 24 px padding on both sides. Wider tables are written fluid. */
+export function emailColumnWidth(preset?:ResolvedEmailPreset):number {return (preset?.width??600)-48;}
 /** Fixed legacy data-table attributes for clients that ignore CSS borders. */
 export const emailTableAttributes=Object.freeze([["border","1"],["cellpadding","6"],["cellspacing","0"]] as const);
 export const emailPreheaderStyle="display:none;max-height:0;overflow:hidden;mso-hide:all";
