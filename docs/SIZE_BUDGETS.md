@@ -1074,6 +1074,73 @@ these sizes, and no budget or supported size was changed.
 [1 MiB text leaf, 2026-12-22](archive/qualification/2026-12-22-installed-text-leaf-boundary-input-latency.json)
 [8 MiB text, 2026-12-22](archive/qualification/2026-12-22-installed-document-envelope-input-latency.json)
 
+On 2026-12-23 four remaining costs were profiled and three were reduced:
+
+- **Firefox at the node limit.** A Gecko profile put about 99% of each
+  edit in the native `execute` call, which revalidated the whole document
+  on every edit. Firefox runs this Wasm about 10 to 20 times slower than
+  Chromium. The native core now validates only the edited top-level
+  paragraph when only its text runs change, and shifts the document
+  totals by the difference. Anything else still takes the full
+  validation. The encoded-size count compares the rebuilt run list by
+  value instead of serializing it again. These changes are exact: tests
+  compare each proof and count with a full validation and a full encode.
+- **1,024 images.** The one-paragraph run patch was turned off whenever
+  the host resolved image assets. Every edit re-rendered the whole surface
+  and resolved every image again. The patch now ignores the only DOM
+  changes that asset resolution makes after a render (an image's `src` and
+  its figure's `data-asset-state`).
+- **Chromium typing at the node limit.** This cost is in the engine and is
+  not fixed. When script moves the caret while Chromium handles a key
+  event, `Editor::SyncSelection` updates the text input state
+  synchronously (`WidgetBase::UpdateTextInputStateInternal`, 34–42 ms
+  here). That update grows with the amount of editable text. Chromium
+  repeats it at the next frame after every edit, including paste and Undo,
+  which do not move the caret during a key event. `Range.setStart`,
+  `setBaseAndExtent` and `collapse` each paid it inside the key event and
+  took under 1 ms outside it. Layout of the paragraph took 4–6 ms.
+  Placing the caret after the key event would only move the cost to the
+  next frame, and would leave a stale native selection for the next
+  keystroke, so it was not done.
+- **WebKit storing 100 MiB.** Most of this was the harness. The latency
+  config records a Playwright trace for every test (`retain-on-failure`).
+  With tracing on, WebKit took 2,144 ms to insert the ten files; with it
+  off, 476 ms on the same SDK in the same lock hold. Chromium (358 and
+  337 ms) and Firefox (973 and 888 ms) changed little. The media spec now
+  runs without tracing. Separately, `RichAssetStore.resolve()` no longer
+  reads a just-ingested 10 MiB record back from IndexedDB. It uses the
+  admitted bytes after a key-only existence check.
+
+The three workloads were rerun from an installed SDK built locally from
+`4f1c1e7e`, three runs per engine, under the shared measurement lock with
+no build slot held. Load averages were 5.4–13.6. In each lock hold a
+baseline installed SDK built from `main` at `6103c650` ran next. Its
+editing runtime is identical to `main` at `8ed3942d`, which differs only
+in `breditor-interchange`. Every run passed with exact Undo and the
+expected refusals.
+
+| Workload (p95 or time to decoded) | Chromium | Firefox | WebKit | Same-session baseline (Chromium / Firefox / WebKit) |
+|---|---|---|---|---|
+| 100,000 nodes, typing | 55.9–76.8 ms | 43–60 ms | 35–38 ms | 66.3–85.2 / 122–127 / 43–47 ms |
+| 100,000 nodes, Undo, paste and paste Undo | 17.2–26.9 ms | 38–50 ms | 17–38 ms | 23.7–36.8 / 93–133 / 24–46 ms |
+| 1,024 images, typing, paste and Undo | 1.6–4.9 ms | 4–6 ms | 2–4 ms | 54.8–70.3 / 56–74 / 40–58 ms |
+| Ten files totalling 100 MiB, to decoded | 410–440 ms | 1,001–1,172 ms | 464–664 ms | 463–496 / 1,274–1,492 / 469–521 ms |
+
+At the node limit, Firefox edits now take less than half the baseline.
+Only Firefox typing (43–60 ms) and Chromium typing (55.9–76.8 ms) are
+still above the 50 ms paragraph reference. In Firefox, the remaining time
+is mostly validating the old and new 10,000-run paragraph in Wasm. In
+Chromium it is the text input state update above. Edits at 1,024 images
+are now well under the reference in every engine. The 100 MiB insertion,
+without tracing, takes about 41–117 ms per 10 MiB file, under the 300 ms
+image admission reference in every engine. In WebKit it is no faster than
+the baseline: removing the read-back saves little there. These are local
+Apple M1 Pro observations on a shared host. No budget or supported size
+changed.
+[Node and children limits, 2026-12-23](archive/qualification/2026-12-23-installed-node-boundary-input-latency.json)
+[1,024 images, 2026-12-23](archive/qualification/2026-12-23-installed-image-count-boundary-input-latency.json)
+[Image decode, store and request limits, 2026-12-23](archive/qualification/2026-12-23-installed-media-request-limits.json)
+
 The supported shared history drill (automatic rollover through the 64 MiB
 archive bound) also passed in all three pinned engines. Its timings are in
 [SUPPORTED_HISTORY_LIMITS.md](SUPPORTED_HISTORY_LIMITS.md#evidence).
@@ -1224,7 +1291,10 @@ budget and the table budget are references only. The image admission
 budget, 300 ms per raster up to 10 MiB, ends at the IndexedDB flush. These
 timings end when `insertImageFiles` resolves and the images decode, so
 they are also only a reference. In WebKit the 100 MiB insertion averaged
-about 529 ms per 10 MiB file, with a wide spread across runs.
+about 529 ms per 10 MiB file, with a wide spread across runs. *Later
+finding (2026-12-23):* most of that was the harness's Playwright trace
+recording. Without it, the same insertion took 464–664 ms in WebKit, about
+46–66 ms per file (see the 2026-12-23 rerun above).
 
 Two things here are not plain passes:
 

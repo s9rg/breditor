@@ -2,7 +2,7 @@
  "format": "breditor/supported-limit-coverage",
  "formatVersion": 1,
  "date": "2026-12-21",
- "updated": "2026-12-22: records for the encoded document, depth, format, property, property-string, checkpoint and command-group limits added in every engine; records for the table merge, image count, image decode and store, and paste and request limits added in every engine; node, children, 1 MiB leaf and 8 MiB text records rerun on bbc4617d after incremental rich view reads and in-place run patching",
+ "updated": "2026-12-23: node, children, image count, image decode and store, and paste and request limits rerun on 4f1c1e7e after validating only the edited top-level paragraph, keeping the run patch with resolved images and resolving just-ingested assets from memory; the media spec now runs without Playwright tracing. 2026-12-22: records for the encoded document, depth, format, property, property-string, checkpoint and command-group limits added in every engine; records for the table merge, image count, image decode and store, and paste and request limits added in every engine; node, children, 1 MiB leaf and 8 MiB text records rerun on bbc4617d after incremental rich view reads and in-place run patching",
  "scope": "Every supported limit in docs/SUPPORTED_LIMITS.md and docs/SUPPORTED_HISTORY_LIMITS.md mapped to dated browser records per Playwright engine. A null engine entry is a gap. Latency results compare against the approved budgets in docs/SIZE_BUDGETS.md#approved-v1-performance-budgets; the approved latency budgets cover paragraph documents up to 64 KB and a 1,024-cell table, so the limit workloads have no directly applicable latency budget and are compared with the nearest budget for information only. Local Apple M1 Pro evidence; final candidate qualification against the approved budgets remains open.",
  "host": {
   "cpu": "Apple M1 Pro",
@@ -60,23 +60,26 @@
    "value": 100000,
    "records": {
     "chromium": {
-     "record": "docs/archive/qualification/2026-12-22-installed-node-boundary-input-latency.json",
-     "result": "passed; typing, paste and Undo p95 21.4-59 ms after in-place run patching and incremental view reads (same-session baseline 425.3-525.7 ms); typing is above the 50 ms paragraph reference; one-past refused",
+     "record": "docs/archive/qualification/2026-12-23-installed-node-boundary-input-latency.json",
+     "result": "passed; typing p95 55.9-76.8 ms, Undo and paste 17.2-26.9 ms (same-session baseline 23.7-85.2 ms); typing is above the 50 ms paragraph reference because Chromium updates the text input state synchronously when the caret moves during a key event (engine cost, SIZE_BUDGETS.md); one-past refused",
      "earlier": [
+      "docs/archive/qualification/2026-12-22-installed-node-boundary-input-latency.json",
       "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json"
      ]
     },
     "firefox": {
-     "record": "docs/archive/qualification/2026-12-22-installed-node-boundary-input-latency.json",
-     "result": "passed; p95 91-119 ms after in-place run patching and incremental view reads (same-session baseline 569-661 ms), above the 50 ms paragraph reference; one-past refused",
+     "record": "docs/archive/qualification/2026-12-23-installed-node-boundary-input-latency.json",
+     "result": "passed; p95 38-60 ms after validating only the edited paragraph (same-session baseline 93-133 ms); typing 43-60 ms is above the 50 ms paragraph reference; one-past refused",
      "earlier": [
+      "docs/archive/qualification/2026-12-22-installed-node-boundary-input-latency.json",
       "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json"
      ]
     },
     "webkit": {
-     "record": "docs/archive/qualification/2026-12-22-installed-node-boundary-input-latency.json",
-     "result": "passed; p95 23-42 ms after in-place run patching and incremental view reads (same-session baseline 480-492 ms); one-past refused",
+     "record": "docs/archive/qualification/2026-12-23-installed-node-boundary-input-latency.json",
+     "result": "passed; p95 17-38 ms (same-session baseline 24-47 ms); one-past refused",
      "earlier": [
+      "docs/archive/qualification/2026-12-22-installed-node-boundary-input-latency.json",
       "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json"
      ]
     }
@@ -88,23 +91,26 @@
    "value": 10000,
    "records": {
     "chromium": {
-     "record": "docs/archive/qualification/2026-12-22-installed-node-boundary-input-latency.json",
+     "record": "docs/archive/qualification/2026-12-23-installed-node-boundary-input-latency.json",
      "result": "passed in the node-limit fixture (nine 10,000-run paragraphs); one-past refused",
      "earlier": [
+      "docs/archive/qualification/2026-12-22-installed-node-boundary-input-latency.json",
       "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json"
      ]
     },
     "firefox": {
-     "record": "docs/archive/qualification/2026-12-22-installed-node-boundary-input-latency.json",
+     "record": "docs/archive/qualification/2026-12-23-installed-node-boundary-input-latency.json",
      "result": "passed in the node-limit fixture (nine 10,000-run paragraphs); one-past refused",
      "earlier": [
+      "docs/archive/qualification/2026-12-22-installed-node-boundary-input-latency.json",
       "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json"
      ]
     },
     "webkit": {
-     "record": "docs/archive/qualification/2026-12-22-installed-node-boundary-input-latency.json",
+     "record": "docs/archive/qualification/2026-12-23-installed-node-boundary-input-latency.json",
      "result": "passed in the node-limit fixture (nine 10,000-run paragraphs); one-past refused",
      "earlier": [
+      "docs/archive/qualification/2026-12-22-installed-node-boundary-input-latency.json",
       "docs/archive/qualification/2026-12-21-installed-node-boundary-input-latency.json"
      ]
     }
@@ -396,16 +402,25 @@
    "value": 1024,
    "records": {
     "chromium": {
-     "record": "docs/archive/qualification/2026-12-22-installed-image-count-boundary-input-latency.json",
-     "result": "passed at 1,024 images (all rendered and decoded); typing, paste and Undo p95 57-72.5 ms, above the 50 ms paragraph reference; insertImage and a one-image paste refused with image_limit; a saved 1,025-image document opens"
+     "record": "docs/archive/qualification/2026-12-23-installed-image-count-boundary-input-latency.json",
+     "result": "passed at 1,024 images (all rendered and decoded); typing, paste and Undo p95 1.6-4.9 ms now that the run patch stays on with resolved images (same-session baseline 54.8-70.3 ms); insertImage and a one-image paste refused with image_limit; a saved 1,025-image document opens",
+     "earlier": [
+      "docs/archive/qualification/2026-12-22-installed-image-count-boundary-input-latency.json"
+     ]
     },
     "firefox": {
-     "record": "docs/archive/qualification/2026-12-22-installed-image-count-boundary-input-latency.json",
-     "result": "passed; p95 67-146 ms, above the 50 ms paragraph reference; same image_limit refusals and 1,025-image open"
+     "record": "docs/archive/qualification/2026-12-23-installed-image-count-boundary-input-latency.json",
+     "result": "passed; p95 4-6 ms (same-session baseline 56-74 ms); same image_limit refusals and 1,025-image open",
+     "earlier": [
+      "docs/archive/qualification/2026-12-22-installed-image-count-boundary-input-latency.json"
+     ]
     },
     "webkit": {
-     "record": "docs/archive/qualification/2026-12-22-installed-image-count-boundary-input-latency.json",
-     "result": "passed; p95 42-61 ms, typing and Undo above the 50 ms paragraph reference; same image_limit refusals and 1,025-image open"
+     "record": "docs/archive/qualification/2026-12-23-installed-image-count-boundary-input-latency.json",
+     "result": "passed; p95 2-4 ms (same-session baseline 40-58 ms); same image_limit refusals and 1,025-image open",
+     "earlier": [
+      "docs/archive/qualification/2026-12-22-installed-image-count-boundary-input-latency.json"
+     ]
     }
    }
   },
@@ -434,16 +449,25 @@
    "value": "32,000,000 / 16,384 / 500 / 128,000,000",
    "records": {
     "chromium": {
-     "record": "docs/archive/qualification/2026-12-22-installed-media-request-limits.json",
-     "result": "each at-limit raster stored and decoded in 4.1-63.4 ms; each one-past refused with image_ingest.dimensions, nothing stored"
+     "record": "docs/archive/qualification/2026-12-23-installed-media-request-limits.json",
+     "result": "each at-limit raster stored and decoded in 3.8-39.1 ms; each one-past refused with image_ingest.dimensions, nothing stored",
+     "earlier": [
+      "docs/archive/qualification/2026-12-22-installed-media-request-limits.json"
+     ]
     },
     "firefox": {
-     "record": "docs/archive/qualification/2026-12-22-installed-media-request-limits.json",
-     "result": "at-limit decoded in 12-53 ms; one-past refused with image_ingest.dimensions"
+     "record": "docs/archive/qualification/2026-12-23-installed-media-request-limits.json",
+     "result": "at-limit decoded in 11-57 ms; one-past refused with image_ingest.dimensions",
+     "earlier": [
+      "docs/archive/qualification/2026-12-22-installed-media-request-limits.json"
+     ]
     },
     "webkit": {
-     "record": "docs/archive/qualification/2026-12-22-installed-media-request-limits.json",
-     "result": "at-limit decoded in 11-139 ms; one-past refused with image_ingest.dimensions"
+     "record": "docs/archive/qualification/2026-12-23-installed-media-request-limits.json",
+     "result": "at-limit decoded in 13-48 ms; one-past refused with image_ingest.dimensions",
+     "earlier": [
+      "docs/archive/qualification/2026-12-22-installed-media-request-limits.json"
+     ]
     }
    },
    "finding": "Before this change an admitted raster wider or taller than 4,096 pixels was stored and then refused with command_rejected, because the inserted display size exceeded the 1-4,096 native range; fixed by fitting the initial display size (CHANGELOG Unreleased)."
@@ -454,18 +478,28 @@
    "value": "100 MiB / 16",
    "records": {
     "chromium": {
-     "record": "docs/archive/qualification/2026-12-22-installed-media-request-limits.json",
-     "result": "16 files admitted in 30.4-50.7 ms, 17 refused with image_ingest.count; ten files to exactly 104,857,600 stored bytes in 477.6-539.2 ms, one more refused with image_ingest.budget"
+     "record": "docs/archive/qualification/2026-12-23-installed-media-request-limits.json",
+     "result": "16 files decoded in 32.9-34.8 ms, 17 refused with image_ingest.count; ten files to exactly 104,857,600 stored bytes decoded in 410-440 ms (same-session baseline 463-496 ms), one more refused with image_ingest.budget",
+     "earlier": [
+      "docs/archive/qualification/2026-12-22-installed-media-request-limits.json"
+     ]
     },
     "firefox": {
-     "record": "docs/archive/qualification/2026-12-22-installed-media-request-limits.json",
-     "result": "16 files in 32-39 ms, 17 refused (count); 100 MiB in 1,320-1,488 ms, one more refused (budget)"
+     "record": "docs/archive/qualification/2026-12-23-installed-media-request-limits.json",
+     "result": "16 files in 45-120 ms, 17 refused (count); 100 MiB in 1,001-1,172 ms (baseline 1,274-1,492 ms), one more refused (budget)",
+     "earlier": [
+      "docs/archive/qualification/2026-12-22-installed-media-request-limits.json"
+     ]
     },
     "webkit": {
-     "record": "docs/archive/qualification/2026-12-22-installed-media-request-limits.json",
-     "result": "16 files in 66-104 ms, 17 refused (count); 100 MiB in 2,012-5,293 ms, one more refused (budget)"
+     "record": "docs/archive/qualification/2026-12-23-installed-media-request-limits.json",
+     "result": "16 files in 82-83 ms, 17 refused (count); 100 MiB in 464-664 ms (baseline 469-521 ms), one more refused (budget)",
+     "earlier": [
+      "docs/archive/qualification/2026-12-22-installed-media-request-limits.json"
+     ]
     }
-   }
+   },
+   "finding": "The 2026-12-22 WebKit timings (2,012-5,293 ms for 100 MiB) were mostly the latency config's Playwright trace recording: with tracing on, the same insertion took 2,144 ms in WebKit against 476 ms with it off (Chromium and Firefox changed little). The media spec now runs without tracing."
   },
   {
    "area": "images",
@@ -586,22 +620,31 @@
   {
    "area": "paste",
    "limit": "execute request, pasteDocumentClipboard request, rich clipboard JSON, general inline paste",
-   "value": "1 MiB / 4 MiB / 1 MiB / 64 KiB",
+   "value": "1 MiB / 2 MiB / 1 MiB / 64 KiB",
    "records": {
     "chromium": {
-     "record": "docs/archive/qualification/2026-12-22-installed-media-request-limits.json",
-     "result": "all admitted at the limit and refused one past with the typed code: execute 1 MiB rendered in 30-31.2 ms (command_limit); inline 1,000 runs / 64 KiB in 12-12.3 ms (command_json); clipboard JSON 1 MiB in 4.6-4.9 ms (document_limit); largest admissible document-clipboard request 2,096,698 bytes in 36-37.1 ms, 4 MiB + 1 refused with document_clipboard_request_budget"
+     "record": "docs/archive/qualification/2026-12-23-installed-media-request-limits.json",
+     "result": "all admitted at the limit and refused one past with the typed code: execute 1 MiB rendered in 28.3-29 ms (command_limit); inline 1,000 runs / 64 KiB in 11.4-11.7 ms (command_json); clipboard JSON 1 MiB in 5.1-5.4 ms (document_limit); largest admissible document-clipboard request 2,096,698 bytes in 38.4-39 ms, exactly 2 MiB refused first with document_limit and 2 MiB + 1 with document_clipboard_request_budget",
+     "earlier": [
+      "docs/archive/qualification/2026-12-22-installed-media-request-limits.json"
+     ]
     },
     "firefox": {
-     "record": "docs/archive/qualification/2026-12-22-installed-media-request-limits.json",
-     "result": "same outcomes; execute 54-58 ms, inline 26-28 ms, clipboard JSON 22-25 ms, document-clipboard request 142-145 ms"
+     "record": "docs/archive/qualification/2026-12-23-installed-media-request-limits.json",
+     "result": "same outcomes; execute 47-48 ms, inline 27-28 ms, clipboard JSON 30 ms, document-clipboard request 157-158 ms",
+     "earlier": [
+      "docs/archive/qualification/2026-12-22-installed-media-request-limits.json"
+     ]
     },
     "webkit": {
-     "record": "docs/archive/qualification/2026-12-22-installed-media-request-limits.json",
-     "result": "same outcomes; execute 24-25 ms, inline 12 ms, clipboard JSON 4-5 ms, document-clipboard request 22-23 ms"
+     "record": "docs/archive/qualification/2026-12-23-installed-media-request-limits.json",
+     "result": "same outcomes; execute 21-22 ms, inline 13 ms, clipboard JSON 6 ms, document-clipboard request 25 ms",
+     "earlier": [
+      "docs/archive/qualification/2026-12-22-installed-media-request-limits.json"
+     ]
     }
    },
-   "note": "An exactly 4 MiB pasteDocumentClipboard request cannot be admitted: its clipboard JSON would be about 2 MiB, over the 1 MiB clipboard limit, so it is refused first with document_limit. The largest admissible request is about 2 MiB.",
+   "note": "The pasteDocumentClipboard request limit is 2 MiB (2,097,152 bytes) since PR #843; the 2026-12-22 record measured the earlier 4 MiB limit, where an exactly 4 MiB request could not be admitted. At 2 MiB the largest admissible request is 2,096,698 bytes: an exactly 2,097,152-byte request carries clipboard JSON just over 1 MiB and is refused first with document_limit, and 2 MiB + 1 gets document_clipboard_request_budget.",
    "resolution": "Resolved after these records: the pasteDocumentClipboard and replaceDocumentClipboard request limit is now 2 MiB (2,097,152 bytes), bounded by the 1 MiB clipboard. The recorded results above were measured against the earlier 4 MiB limit."
   }
  ]
