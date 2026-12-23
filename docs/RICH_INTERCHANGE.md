@@ -359,9 +359,13 @@ their source content. A third desktop Word capture,
 colour, sizes and families. `tests/captured_word_inline.test.ts` compares its
 import with that same source document, run by run. By owner decision
 (2026-12-12) it replaces the planned Word for the web sample, which needs a
-Microsoft online account. Word for the web and Google Sheets need a signed-in
-browser account; until they are captured, the reconstructed fixtures above stand
-in for them.
+Microsoft online account. On 2026-12-22 the owner extended that decision to
+Office paste as a whole: no Word for the web capture is required, and the
+captured desktop Word payloads above (`word-desktop-macos.json` for lists,
+tables and images, `word-desktop-inline-macos.json` for inline formatting) are
+the Word evidence. The reconstructed Word for the web fixture stays as a
+regression input. Google Sheets still needs a signed-in browser account; until
+it is captured, the reconstructed Sheets fixture above stands in for it.
 
 `tests/producer_fixtures.test.ts` asserts each fixture's exact native outline,
 marks, host image-registry calls and complete `{code, count, effect}` notices
