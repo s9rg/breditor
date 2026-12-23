@@ -119,7 +119,7 @@ test("the deployment guide documents the reference files", () => {
 });
 
 const analyze = spawnSync("systemd-analyze", ["--version"], {encoding: "utf8"});
-test("systemd-analyze accepts the unit and rates its exposure low", {skip: analyze.status === 0 ? false : "systemd-analyze is not installed"}, () => {
+test("systemd-analyze accepts the unit and rates its exposure low", {skip: analyze.status === 0 ? false : "systemd-analyze is not installed"}, t => {
  const directory = mkdtempSync(join(tmpdir(), "breditor-relay-unit-"));
  try {
   // `verify` requires ExecStart's binary to exist; substitute one that does.
@@ -132,6 +132,7 @@ test("systemd-analyze accepts the unit and rates its exposure low", {skip: analy
   const level = output.match(/Overall exposure level for \S+: (\d+(?:\.\d+)?)/u);
   assert.ok(level, output);
   assert.ok(Number(level[1]) < 3, `exposure ${level[1]}\n${output}`);
+  t.diagnostic(`systemd-analyze verify passed; security --offline exposure ${level[1]} (< 3.0)`);
  } finally {
   rmSync(directory, {recursive: true, force: true});
  }
