@@ -371,7 +371,7 @@ export const BreditorEditor = forwardRef<
           return;
         }
         setMountsRetiring(editorHost, toolbarHost, false);
-        const profile = createDemoProfile();
+        const profile = createDemoProfile(breditorWasm);
         const open = () => profile.openEditor({
           host: editorHost,
           label,

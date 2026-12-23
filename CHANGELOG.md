@@ -49,6 +49,20 @@ its durable formats and Wasm transport.
 
 ### Other changes
 
+- Repository tooling: the experimental heading and flat-list demos open
+  again. Since the reference demo stopped passing the Wasm view to
+  `createDemoProfile` (late November), the heading and list profiles,
+  which the demo builds swap in, threw on their semantic-profile
+  preflight, and every test in `tests/headings/demo.spec.ts` and
+  `tests/lists/demo.spec.ts` failed with `browser_editor.setup_failed`.
+  The demo passes the view again, and all three profiles now share one
+  `CreateDemoProfile` signature that `tsc` checks. Both suites, axe scans
+  included, now run on every PR in Chromium, Firefox and WebKit, in the
+  browser action-state job, each against a freshly built and qualified
+  experimental candidate. `npm run typecheck:demo:lists` passes again.
+  The reference app's gzip JavaScript grows by 2 bytes (224,920 of
+  225,000).
+
 - `exportEmailHtml` fixes two layout bugs found while building the email
   client corpus:
   - **Phone width.** The preset content column is now fluid

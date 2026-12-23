@@ -8,7 +8,7 @@ import {
   REFERENCE_SIZE_SHOWCASE_KEYBOARD_SHORTCUT_MANIFEST,
   REFERENCE_SIZE_SHOWCASE_TOOLBAR_MANIFEST,
 } from "@breditor/reference-highlight";
-import type { DemoProfile } from "../react/src/demoProfile.js";
+import type { CreateDemoProfile, DemoProfile } from "../react/src/demoProfile.js";
 
 const schema = Object.freeze({name: "example/flat-list-showcase", version: 1});
 const semanticProfile = Object.freeze({formatVersion: 4 as const, bootstrapJson: JSON.stringify({
@@ -45,3 +45,6 @@ export function createDemoProfile(wasm: WasmEngineBootstrapModuleView): DemoProf
     }),
   };
 }
+
+// BreditorEditor calls the aliased ./demoProfile.js; keep the signatures identical.
+createDemoProfile satisfies CreateDemoProfile;
