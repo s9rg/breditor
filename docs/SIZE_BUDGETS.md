@@ -39,8 +39,8 @@ Reference hardware and browsers:
 | Native relay cold start with the saturated 129-file WAL fixture | ≤ 250 ms | 60.7 ms |
 | 30-minute local session, ordinary multi-paragraph document: peak Wasm linear memory | ≤ 16 MiB | 5.19 MiB |
 | 30-minute local session, ordinary document: peak used JavaScript heap | ≤ 16 MiB | 6.84 MiB |
-| 30-minute local session, near-limit (1 MiB) single text leaf: Wasm linear memory | ≤ 160 MiB | 114.69 MiB |
-| 30-minute local session, near-limit single text leaf: peak renderer RSS | ≤ 512 MiB | 404.31 MiB |
+| 30-minute local session, near-limit (1 MiB) single text leaf: Wasm linear memory | ≤ 160 MiB | 12.75 MiB Chromium (Dec 19 and 22), 10.75 MiB Firefox, 14.75 MiB WebKit; 114.69 MiB before #814 |
+| 30-minute local session, near-limit single text leaf: peak renderer RSS | ≤ 512 MiB | 302.41–379.72 MiB Chromium (Dec 19 and 22); 404.31 MiB before #814 |
 | Shared 160-cycle generation soak: peak sampled renderer RSS | ≤ 1,024 MiB | 632–839 MiB |
 | Shared 160-cycle generation soak: Wasm linear memory after close | ≤ 256 MiB | 218–224.9 MiB |
 | Shared 160-cycle generation soak with ten exact reopens, hosted runner | ≤ 480 s | 289.6–346.2 s |
@@ -1346,8 +1346,15 @@ delivers Playwright's `insertText` as an IME composition and leaves the
 caret before the trailing space. The harness counts these and restores the
 caret outside the timed operations.
 
-These runs used the same installed SDK as the limit workloads above
-(harness at `282ea912`), with the load averages in each record:
+These runs used the same installed SDK as the limit workloads above, with
+the load averages in each record. Except for the 30-minute WebKit run, the
+records name source commit `282ea912`. That is the head of PR #841 before
+it was rebased onto PR #840, and it is not on `main`. Its long-session
+harness files are byte-identical to merged commit `4b893e175`. The SDK
+sources differ from that commit by PR #840 (the encoded-size and depth
+limit fixes). Each record carries the exact source digest. The 30-minute
+WebKit record names `6b4dd524`, the head of PR #849 before its rebase.
+Its harness files are byte-identical to merged commit `6401c47eb`.
 
 | 30-minute session | Chromium | Firefox | WebKit | Budget (information only) |
 |---|---|---|---|---|
@@ -1360,9 +1367,11 @@ These runs used the same installed SDK as the limit workloads above
 
 The Chromium run is a reference on the same SDK. It is not the locked
 `--v1-reference` run, so it does not replace the approved measurement. Its
-peak Wasm memory of 12.75 MiB is far below the 114.69 MiB that Chrome
-recorded on `f715175d` for the same workload. This is a different SDK, and
-the difference is not traced. Firefox's largest content process swung
+peak Wasm memory of 12.75 MiB matches the
+[December 19 Chrome record](archive/qualification/2026-12-19-installed-chrome-near-limit-paragraph-rss-soak.json)
+for the same workload. That record traces the drop from the 114.69 MiB that
+Chrome recorded on `f715175d` to PR #814, which made local history entries
+keep only the changed part of the edited block. Firefox's largest content process swung
 between about 870 and 1,784 MiB from minute 2 to minute 20. It peaked at
 about 17 minutes and ended at 380 MiB. No collection was forced.
 
@@ -1384,8 +1393,7 @@ every pending request together with its copy of the paragraph:
 - The UI process footprint grew by about 0.9 GiB a minute.
 - Most of it was compressed, so ps RSS showed only 100–200 MiB. ps RSS
   therefore understates this process.
-- The same probe on the `282ea912` SDK of the earlier records grew in
-  the same way.
+- The same probe on the SDK of the earlier records grew in the same way.
 - AppleSpell was still at 100% CPU in candidate generation after the runs
   ended.
 - Over 30 minutes this exhausts the host's memory, which explains the
@@ -1591,6 +1599,17 @@ with the page still open. Wasm linear memory held at 114.69 MiB after the
 history filled. The observation supplies measured process memory for this
 host and workload. Process budgets and final RC performance remain open.
 [Renderer RSS observation and raw measurements](archive/qualification/2026-12-05-integrated-chrome-near-limit-paragraph-rss-soak.json)
+
+These December 5 numbers predate PR #814, which made local history entries
+keep only the changed part of the edited block. The same 30-minute workload
+on Chrome 159 reached 12.75 MiB of Wasm linear memory at the first sample
+and stayed there. The record names source `3d370f5f`, which is not on
+`main`. Its SDK and harness files are byte-identical to merged commit
+`001a6d1e8`, and the record itself was merged in PR #820. Peak renderer RSS
+fell from 404.31 to 302.41 MiB, and from 360.67 to 262.78 MiB after editor
+disposal. The host was shared with parallel builds, so the cycle counts
+(8,825 against 9,943) are not a like-for-like comparison.
+[Near-limit soak after PR #814](archive/qualification/2026-12-19-installed-chrome-near-limit-paragraph-rss-soak.json)
 
 The matching native history test counted 101 unique text buffers across the
 current document and saved boundaries at 100 retained steps. They held
