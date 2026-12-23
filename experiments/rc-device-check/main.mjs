@@ -11,8 +11,8 @@ const $=selector=>{const found=document.querySelector(selector);if(!found)throw 
 const storageKey="breditor-rc-device-check-v1";
 const eventLimit=600;
 const chartUrl=new URL("sample-chart.svg",document.baseURI).href;
-// The full V6 standard toolbar wraps to several screens on a phone. By default the page keeps the standard
-// controls the steps use, in their standard order; the setup screen can switch to the full toolbar.
+// By default the page keeps the standard controls the steps use, in their standard order. The setup screen can
+// switch to the full V6 standard toolbar, which uses the compact phone layout (compactToolbar) on narrow screens.
 const compactToolbar=new Set(["undo","redo","heading","paragraph","bullet","numbered","bold","italic","underline","link"]);
 const pageErrors=[];
 addEventListener("error",event=>pageErrors.push(String(event.message??event)));
@@ -99,6 +99,7 @@ async function mountEditor(stepId){
   host,initial:{kind:"document",documentJson},richLanguage:6,selectionEditing:"document-v1",history:"typing-v1",
   label:"Check document",resolveAsset:()=>chartUrl,
   toolbar:(_core,standard)=>run?.toolbar==="full"?standard:standard.filter(control=>compactToolbar.has(control.id)),
+  ...(run?.toolbar==="full"?{compactToolbar:true}:{}),
   // The editor cancels most beforeinput events and renders the change itself, so measure after each change.
   onChange:()=>{refreshAutoCheck();scheduleCaretMeasure();},
   onError:error=>{current?.errors.push(String(error?.message??error));setEditorStatus(`Editor error: ${error?.message??error}`);},

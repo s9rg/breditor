@@ -1,0 +1,204 @@
+import AxeBuilder from "../axe-builder.mjs";
+import {test,expect} from "@playwright/test";
+// Compact phone toolbar (docs/TOOLBAR_LAYOUT.md#compact-phone-toolbar) over the real Rust/Wasm V6 owner with the full
+// V6 standard toolbar, at 375 x 812 CSS px with touch (and mobile emulation where the engine has it; Firefox has none).
+// It checks that the page never scrolls sideways, every admitted control is reachable from the primary row or the
+// grouped menu with 44 px targets, the menu's keyboard behavior, that taps keep the editor focus and selection,
+// the menu under a shrunken (on-screen keyboard) viewport, and axe WCAG 2.2 A/AA with the menu open.
+// Emulation is not a physical phone; real devices stay on the RC device checklist.
+const WCAG22=["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22aa"];
+test.use({viewport:{width:375,height:812},hasTouch:true,isMobile:async({browserName},use)=>{await use(browserName!=="firefox");}});
+
+async function mount(page,{compact=true,width="auto"}={}){
+ await page.goto("/phone");await expect(page.locator("#status")).toHaveText("Ready");
+ await page.evaluate(async({compact,width})=>{
+  const api=await import("/rich.js");
+  const text=value=>value?[{kind:"text",text:value,formats:[]}]:[];
+  const node=(type,id,value)=>({kind:"element",type:`breditor/${type}`,entityId:null,properties:{"breditor/block-id":id},children:text(value)});
+  const canonical=value=>Array.isArray(value)?value.map(canonical):value!==null&&typeof value==="object"?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
+  const profile=api.compileStandardRichProfileV6(window.rich.wasm,JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:11,schema:{name:"example/phone-toolbar",version:6},extensions:[]}));
+  const presentation=api.createStandardRichInlinePresentationV1(profile.inlineCatalogJson(),undefined,2),binding=profile.descriptor();
+  const root={kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"phone"},
+   children:[node("paragraph","p","Phone toolbar text"),...Array.from({length:30},(_,index)=>node("paragraph",`f${index}`,`Filler paragraph ${index+1}`))]};
+  const documentJson=JSON.stringify({format:"breditor/document",formatVersion:2,schema:binding.schema,schemaFingerprint:binding.schemaFingerprint,root:canonical(root)});
+  window.errors=[];
+  const open=(options)=>{
+   const host=document.createElement("main");host.style.cssText=`box-sizing:border-box;width:${width};margin:0;padding:0 8px`;document.body.prepend(host);
+   const core=profile.createEditor(documentJson);
+   const editor=api.mountRichEditor(host,{core,inlinePresentation:presentation,toolbar:api.createRichToolbarV6(core,presentation),...options,onError:error=>window.errors.push(String(error))});
+   return {host,core,editor};
+  };
+  window.phone={...open(compact?{compactToolbar:true}:{}),open,
+   select:(start,end)=>window.phone.editor.execute({kind:"setSelection",selection:{kind:"text",anchor:{block:"p",offset:String(start),affinity:"after"},focus:{block:"p",offset:String(end),affinity:"after"}}},true),
+   state:()=>{const view=window.phone.core.view();return {documentJson:view.documentJson,selection:view.selection,undoDepth:view.undoDepth};},
+  };
+ },{compact,width});
+}
+const toolbar=page=>page.locator("main [role=toolbar]").first();
+const more=page=>toolbar(page).locator("[data-breditor-toolbar-more]");
+const section=(page,id)=>toolbar(page).locator(`[data-breditor-toolbar-group-button="compact-${id}"]`);
+/** Visible toolbar targets narrower or shorter than 44 CSS px, and any that leave the 375 px viewport sideways. */
+const badTargets=page=>page.evaluate(()=>[...document.querySelectorAll("main [role=toolbar] :is(button,summary,select,input,textarea)")]
+ .filter(element=>element.checkVisibility({visibilityProperty:true,contentVisibilityAuto:true})&&(element.closest(".breditor-toolbar-popup")||!element.closest(".breditor-toolbar-row")))
+ .map(element=>{const box=element.getBoundingClientRect();return {name:element.getAttribute("aria-label")??element.textContent.trim().slice(0,30),width:box.width,height:box.height,left:box.left,right:box.right};})
+ .filter(box=>box.width<44||box.height<44||box.left<-0.5||box.right>innerWidth+0.5));
+const pageOverflow=page=>page.evaluate(()=>({scrollWidth:document.documentElement.scrollWidth,innerWidth}));
+const violations=async page=>(await new AxeBuilder({page}).include("main").withTags(WCAG22).analyze()).violations.flatMap(violation=>violation.nodes.map(node=>`${violation.id}: ${node.target.join(" ")}`)).sort();
+
+test("the full V6 toolbar fits a 375 px phone and every control is reachable",async({page})=>{
+ await mount(page);
+ await page.evaluate(()=>{window.phone.select(0,5);window.phone.editor.focus();});
+ const ids=await page.evaluate(()=>window.phone.editor.contextControlIds());
+ expect(ids.length).toBeGreaterThan(100);
+ const state=await page.evaluate(()=>window.phone.editor.toolbarLayoutState());
+ expect(state.compact).toBe(true);
+ const overflow=await pageOverflow(page);expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.innerWidth);
+ // Toolbar height stays one row (plus padding), not several screens.
+ expect((await toolbar(page).boundingBox()).height).toBeLessThan(100);
+ // Primary row: scrolls sideways inside the toolbar; every item can be scrolled into view at 44 px.
+ const primary=await page.evaluate(()=>{
+  const row=document.querySelector("main [role=toolbar]>.breditor-toolbar-row"),out=[];
+  for(const item of row.children){
+   if(item.hidden)continue;
+   const target=item.querySelector(":scope>button:not([hidden]),:scope>summary")??item;target.scrollIntoView({block:"nearest",inline:"nearest"});
+   const box=target.getBoundingClientRect();out.push({id:item.dataset.richControl??item.dataset.breditorToolbarGroup,width:box.width,height:box.height,left:box.left,right:box.right});
+  }
+  return {items:out,scrollable:row.scrollWidth>row.clientWidth};
+ });
+ expect(primary.items.map(item=>item.id)).toEqual(["undo","redo","bold","italic","link","paragraph","heading","bullet","numbered","compact-insert"]);
+ expect(primary.scrollable).toBe(true);
+ expect(primary.items.filter(box=>box.width<44||box.height<44||box.left<-0.5||box.right>375.5)).toEqual([]);
+ expect(await pageOverflow(page)).toEqual(overflow);
+ // The pinned menu button is always visible, after the row.
+ const button=await more(page).boundingBox();expect([button.x>=0,button.x+button.width<=375.5,button.width>=44,button.height>=44]).toEqual([true,true,true,true]);
+ // Open every section (Insert in the row, the others in the menu) and collect the controls shown.
+ const reached=new Set(primary.items.map(item=>item.id));
+ const shown=async()=>(await page.evaluate(()=>[...document.querySelectorAll("main [role=toolbar] .breditor-toolbar-popup [data-rich-control]")]
+  .filter(element=>element.checkVisibility({visibilityProperty:true})).map(element=>element.dataset.richControl)));
+ await section(page,"insert").tap();
+ for(const id of await shown())reached.add(id);
+ expect(await badTargets(page)).toEqual([]);
+ const categories=await page.evaluate(()=>[...document.querySelectorAll("main [data-breditor-toolbar-more]+.breditor-toolbar-popup>.breditor-toolbar-group>button")].map(button=>button.dataset.breditorToolbarGroupButton.slice(8)));
+ expect(categories).toEqual(["edit","format","table","tools"]);
+ for(const id of categories){
+  if(!await more(page).getAttribute("aria-expanded").then(value=>value==="true"))await more(page).tap();
+  const button=section(page,id);
+  if(await button.getAttribute("aria-disabled")==="true"){
+   // A section whose controls are all disabled here (Table outside a table) still lists them in the DOM.
+   for(const control of await page.evaluate(id=>[...document.querySelectorAll(`[data-breditor-toolbar-group="compact-${id}"] [data-rich-control]`)].map(element=>element.dataset.richControl),id))reached.add(control);
+   continue;
+  }
+  await button.scrollIntoViewIfNeeded();await button.tap();
+  await expect(button).toHaveAttribute("aria-expanded","true");
+  for(const control of await shown())reached.add(control);
+  expect(await badTargets(page)).toEqual([]);
+  expect(await pageOverflow(page)).toEqual(overflow);
+ }
+ const controls=[...reached].filter(id=>!id.startsWith("compact-"));
+ expect(controls.sort()).toEqual([...ids].sort());
+ expect(await page.evaluate(()=>window.errors)).toEqual([]);
+});
+
+test("the menu button: arrows, Escape and focus return, with the editor state unchanged",async({page})=>{
+ await mount(page);
+ await page.evaluate(()=>{window.phone.select(0,5);window.phone.editor.focus();});
+ const before=await page.evaluate(()=>window.phone.state());
+ // One tab stop: Tab from before the editor lands on one toolbar item.
+ await page.evaluate(()=>{const start=document.createElement("button");start.textContent="Before";start.id="before";document.body.prepend(start);start.focus();});
+ await page.keyboard.press("Tab");
+ // One tab stop: a toolbar control (the scrolling row itself is not a stop), and the next Tab leaves the toolbar.
+ const stop=await page.evaluate(()=>{const active=document.activeElement;return {inside:active.closest("[role=toolbar]")!==null,row:active.classList.contains("breditor-toolbar-row")};});
+ expect(stop).toEqual({inside:true,row:false});
+ await page.keyboard.press("End");await expect(more(page)).toBeFocused();
+ await expect(more(page)).toHaveAttribute("aria-haspopup","dialog");await expect(more(page)).toHaveAttribute("aria-expanded","false");
+ await page.keyboard.press("Enter");
+ await expect(more(page)).toHaveAttribute("aria-expanded","true");
+ const menu=page.getByRole("dialog",{name:"Show more items"});await expect(menu).toBeVisible();
+ const first=await page.evaluate(()=>document.activeElement.dataset.breditorToolbarGroupButton);expect(first).toMatch(/^compact-/u);
+ await page.keyboard.press("ArrowDown");
+ const second=await page.evaluate(()=>document.activeElement.dataset.breditorToolbarGroupButton);expect(second).not.toBe(first);
+ await page.keyboard.press("ArrowUp");expect(await page.evaluate(()=>document.activeElement.dataset.breditorToolbarGroupButton)).toBe(first);
+ // Format: open with the forward arrow, rove its items, Escape back to the section, then out of the menu.
+ await section(page,"format").focus();await page.keyboard.press("ArrowRight");
+ await expect(section(page,"format")).toHaveAttribute("aria-expanded","true");
+ const item=await page.evaluate(()=>document.activeElement.dataset.richAction??document.activeElement.tagName);expect(item).toBeTruthy();
+ await page.keyboard.press("ArrowDown");expect(await page.evaluate(()=>document.activeElement.closest("[data-breditor-toolbar-group=compact-format]")!==null)).toBe(true);
+ await page.keyboard.press("Escape");await expect(section(page,"format")).toBeFocused();await expect(section(page,"format")).toHaveAttribute("aria-expanded","false");
+ await page.keyboard.press("Escape");await expect(more(page)).toBeFocused();await expect(more(page)).toHaveAttribute("aria-expanded","false");await expect(menu).toBeHidden();
+ await page.keyboard.press("Escape");
+ expect(await page.evaluate(()=>document.activeElement===window.phone.editor.surface)).toBe(true);
+ expect(await page.evaluate(()=>window.phone.state())).toEqual(before);
+ expect(await page.evaluate(()=>window.errors)).toEqual([]);
+});
+
+test("taps keep the editor focus and selection; a grouped control runs as one Undo step",async({page})=>{
+ await mount(page);
+ await page.evaluate(()=>{window.phone.select(0,5);window.phone.editor.focus();});
+ const before=await page.evaluate(()=>window.phone.state());
+ const focused=()=>page.evaluate(()=>document.activeElement===window.phone.editor.surface);
+ await more(page).tap();await expect(more(page)).toHaveAttribute("aria-expanded","true");
+ expect(await focused()).toBe(true);
+ await section(page,"format").tap();await expect(section(page,"format")).toHaveAttribute("aria-expanded","true");
+ expect(await focused()).toBe(true);expect(await page.evaluate(()=>window.phone.state())).toEqual(before);
+ const strike=toolbar(page).locator('[data-rich-action="strike"]');await strike.scrollIntoViewIfNeeded();await strike.tap();
+ await expect(more(page)).toHaveAttribute("aria-expanded","false");
+ expect(await focused()).toBe(true);
+ const after=await page.evaluate(()=>window.phone.state());
+ expect(after.selection).toEqual(before.selection);expect(after.undoDepth).toBe(before.undoDepth+1);expect(after.documentJson).not.toBe(before.documentJson);
+ // A primary-row tap also keeps the selection.
+ await toolbar(page).locator('[data-rich-action="bold"]').tap();
+ expect(await focused()).toBe(true);expect((await page.evaluate(()=>window.phone.state())).undoDepth).toBe(before.undoDepth+2);
+ expect(await page.evaluate(()=>window.errors)).toEqual([]);
+});
+
+test("under a shrunken viewport (on-screen keyboard) the toolbar stays in view and the menu fits and scrolls",async({page})=>{
+ await mount(page);
+ await page.evaluate(()=>{window.phone.select(0,0);window.phone.editor.focus();});
+ await page.setViewportSize({width:375,height:420});
+ // Scrolling the document keeps the sticky compact toolbar at the top of the visible viewport.
+ await page.evaluate(()=>scrollTo(0,600));
+ await expect.poll(async()=>(await toolbar(page).boundingBox()).y).toBeGreaterThanOrEqual(-0.5);
+ expect((await toolbar(page).boundingBox()).y).toBeLessThan(1);
+ await more(page).tap();await section(page,"format").tap();
+ const geometry=await page.evaluate(()=>{
+  const popup=document.querySelector("main [data-breditor-toolbar-more]+.breditor-toolbar-popup"),box=popup.getBoundingClientRect(),viewport=visualViewport;
+  return {top:box.top,bottom:box.bottom,visibleBottom:viewport.offsetTop+viewport.height,scrollable:popup.scrollHeight>popup.clientHeight};
+ });
+ expect(geometry.bottom).toBeLessThanOrEqual(geometry.visibleBottom+0.5);expect(geometry.scrollable).toBe(true);
+ // Keyboard focus moved to the last item scrolls the menu, not the page.
+ await section(page,"format").focus();await page.keyboard.press("ArrowRight");await page.keyboard.press("End");
+ const last=await page.evaluate(()=>{const box=document.activeElement.getBoundingClientRect();return {top:box.top,bottom:box.bottom,visibleBottom:visualViewport.offsetTop+visualViewport.height,scrollY};});
+ expect(last.bottom).toBeLessThanOrEqual(last.visibleBottom+0.5);expect(last.scrollY).toBe(600);
+ expect(await page.evaluate(()=>window.errors)).toEqual([]);
+});
+
+test("axe finds no WCAG 2.2 A/AA violations in the compact toolbar with its menu open",async({page})=>{
+ await mount(page);
+ await page.evaluate(()=>{window.phone.select(0,5);window.phone.editor.focus();});
+ expect(await violations(page)).toEqual([]);
+ await more(page).tap();await section(page,"format").tap();
+ await expect(section(page,"format")).toHaveAttribute("aria-expanded","true");
+ expect(await violations(page)).toEqual([]);
+ await section(page,"insert").tap();await expect(section(page,"insert")).toHaveAttribute("aria-expanded","true");
+ expect(await violations(page)).toEqual([]);
+ // With the roving stop on the menu button, outside the scrolling row.
+ await toolbar(page).locator('[data-rich-action="bold"]').focus();await page.keyboard.press("End");
+ await expect(more(page)).toBeFocused();await expect(more(page)).toHaveAttribute("tabindex","0");
+ expect(await violations(page)).toEqual([]);
+});
+
+test.describe("desktop width",()=>{
+ test.use({viewport:{width:1280,height:900},hasTouch:false,isMobile:false});
+ test("the compact option leaves the wide toolbar exactly as the plain toolbar",async({page})=>{
+  await mount(page,{compact:false,width:"1200px"});
+  const boxes=selector=>page.evaluate(selector=>{
+   const bar=document.querySelector(selector),origin=bar.getBoundingClientRect();
+   return {height:origin.height,controls:[...bar.querySelectorAll("[data-rich-control]")].map(element=>{const box=element.getBoundingClientRect();return [element.dataset.richControl,Math.round(box.left-origin.left),Math.round(box.top-origin.top),Math.round(box.width),Math.round(box.height)];})};
+  },selector);
+  const plain=await boxes("main [role=toolbar]");
+  await page.evaluate(()=>{const second=window.phone.open({compactToolbar:true});window.phone.second=second;second.host.id="compact";});
+  expect(await page.evaluate(()=>window.phone.second.editor.toolbarLayoutState().compact)).toBe(false);
+  expect(await boxes("#compact [role=toolbar]")).toEqual(plain);
+  expect(await page.locator("#compact [data-breditor-toolbar-more]").isVisible()).toBe(false);
+ });
+});

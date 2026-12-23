@@ -121,7 +121,7 @@ describe("laid-out standard toolbar keeps the one control contract",()=>{
    expect([...toolbar.querySelectorAll("[role=separator]")].map(node=>node.getAttribute("aria-orientation"))).toEqual(["vertical","vertical"]);
    // One roving tab stop: disabled Undo is skipped, so Redo carries it.
    expect(tabStops(toolbar)).toEqual([action(toolbar,"redo")]);
-   expect(f.dom.toolbarLayoutState()).toEqual({open:null,overflow:[],groups:{text:{enabled:true,activation:"inactive"}}});
+   expect(f.dom.toolbarLayoutState()).toEqual({open:null,overflow:[],groups:{text:{enabled:true,activation:"inactive"}},compact:false});
    expect(f.errors).toEqual([]);
   });
   it(`${mode}: arrows rove the single tab stop, RTL mirrors them, Escape returns to the editor`,()=>{

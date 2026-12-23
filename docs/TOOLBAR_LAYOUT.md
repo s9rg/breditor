@@ -101,6 +101,86 @@ overflow menu (with any open nested group or field form) stays open across a
 width change that leaves the same items in it; it closes when its contents
 change.
 
+## Compact phone toolbar
+
+`compactToolbar: true` (or `{breakpoint, primary}`) is an opt-in alternative to
+`toolbarLayout` for the rich and shared coordinators and the `@breditor/editor`
+factories that forward coordinator options. It is meant for large toolbars such
+as the full V6 standard toolbar (116 controls), which otherwise wraps to
+several screens on a phone. Combining it with `toolbarLayout` throws
+`TypeError` at mount.
+
+```ts
+mountRichEditor(host, {core, toolbar, compactToolbar: true});
+// or: compactToolbar: {breakpoint: 480, primary: ['undo', 'redo', 'bold', 'link']}
+editor.toolbarLayoutState(); // {open, overflow, groups, compact}
+```
+
+- **Activation.** A `ResizeObserver` on the toolbar's width (window `resize`
+  without one) switches layouts. The compact layout applies while the toolbar
+  is narrower than `breakpoint` CSS px (default 600, `RICH_COMPACT_TOOLBAR_BREAKPOINT`).
+  No user-agent or pointer detection is involved. At or above the breakpoint
+  the toolbar shows every control in admission order and looks like the plain
+  toolbar. `toolbarLayoutState().compact` reports the current layout.
+- **Primary row.** `primary` lists the controls that stay visible, in order
+  (default `RICH_COMPACT_TOOLBAR_PRIMARY`: Undo, Redo, Bold, Italic, Link,
+  Paragraph, Heading, bulleted and numbered lists, filtered to the admitted
+  controls). They sit in one row that scrolls sideways inside the toolbar,
+  followed by an **Insert** group. The page itself never scrolls sideways.
+- **Show more items.** A menu button pinned after the row (an ellipsis whose
+  accessible name is the `toolbarShowMoreItems` label) opens sections for
+  **Edit**, **Format**, **Table** and **Tools** (catalog keys `menuEdit`,
+  `menuFormat`, `menuTable`, `menuTools`). Sections follow the menu bar's
+  `richMenuBarDefaults`, plus a fixed placement for the other standard V4 to V6
+  controls (`planRichCompactToolbar`). Controls no category lists go to Tools,
+  and a section whose controls are all disabled is skipped like a disabled
+  group. `toolbarLayoutState().overflow` lists every control outside the
+  primary row.
+- **Semantics.** The toolbar keeps `role="toolbar"` and one roving tab stop.
+  The Insert and menu buttons have `aria-haspopup="dialog"`, `aria-expanded`
+  and `aria-controls`. Their popups are non-modal `role="dialog"` popups
+  labelled by the button, because they also hold form fields, which a
+  `role="menu"` may not contain. Sections inside the menu are disclosure
+  buttons.
+- **Keyboard.** Left/Right (mirrored in RTL), Home and End move along the row
+  and the menu button. Down, Enter or Space opens a popup onto its first item.
+  Up opens it onto its last item. Inside the menu, Up, Down, Home and End move
+  between sections. Enter, Space or the forward arrow opens a section, and Up
+  and Down then move within it. Escape closes the innermost section or popup
+  and returns focus to its button. Escape on a closed menu button returns focus
+  to the editor. While a compact popup is open, Tab also walks its items.
+  Focus moves scroll the row or the popup, not the page.
+- **Touch and pointer.** Every control, field and button in the compact
+  toolbar is at least 44 by 44 CSS px. Pressing a button cancels the pointer
+  default, as plain toolbar buttons do, so tapping never moves the editor focus
+  or native selection. Tapping a different section never shifts the menu under
+  the finger. Popups and an open primary-row form span the toolbar's width
+  below it.
+- **On-screen keyboard.** The compact toolbar is `position: sticky` and follows
+  `visualViewport.offsetTop`. Open popups are capped to the visible viewport
+  height (`visualViewport`) and scroll inside it.
+
+Covered by jsdom contracts for local and shared coordinators
+(`packages/breditor-editor/tests/toolbar_compact_contract.test.ts`, including
+the grouping logic) and by `experiments/rich-browser/toolbar-compact-phone.spec.mjs`.
+That spec mounts the real Rust/Wasm V6 owner with the full V6 toolbar at
+375 × 812 CSS px in Chromium, Firefox and WebKit, with touch and with mobile
+emulation in Chromium and WebKit. It checks the following:
+
+- the page has no horizontal overflow;
+- all 116 controls are reachable through the primary row or a popup, with
+  44 px targets;
+- the menu's keyboard behavior and focus return;
+- taps keep the editor focus and selection, and a grouped command is one Undo
+  step;
+- the toolbar and menu under a shrunken viewport;
+- axe WCAG 2.2 A/AA reports zero violations with the menu open;
+- at desktop width, every control has the same geometry as in the plain
+  toolbar.
+
+Emulation is not a physical phone or a real on-screen keyboard; those checks
+remain on the [RC device checklist](RC_DEVICE_CHECKLIST.md).
+
 ## Shortcuts and hidden controls
 
 A coordinator keyboard shortcut (for example Mod+K on `link`) or a surface
