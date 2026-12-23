@@ -5,6 +5,7 @@
  * copies selection or format state, or publishes; the shell only shows, positions and focuses presentation.
  */
 import {createRichStyleElement} from "./style_element.js";
+import {richStandardControlCategories} from "./toolbar_categories.js";
 import {defaultRichUi,richChromeIsRtl,type RichUiLocale,type RichUiStringKey} from "./ui_locale.js";
 import {contextUiMounted,enabledView,itemOf,liveRange,owned,prepare,rove,mountRichSelectionToolbar,richMenuItemRole} from "./context_ui.js";
 import type {RichContextControlView,RichContextUiHost,RichSelectionToolbar} from "./context_ui_types.js";
@@ -12,12 +13,7 @@ import {detectRichShortcutPlatform,formatRichShortcut,matchesRichShellShortcut,p
 import type {RichBalloonBlockLayout,RichBalloonBlockLayoutOptions,RichBlockToolbar,RichBlockToolbarOptions,RichFloatingMenu,RichFloatingMenuOptions,RichMenuBar,RichMenuBarMenu,RichMenuBarOptions,RichShortcutHelp,RichShortcutHelpOptions} from "./editor_shell_types.js";
 
 /** Standard menus, filtered to what the editor's toolbar admits; empty menus are dropped. */
-export const richMenuBarDefaults:readonly RichMenuBarMenu[]=Object.freeze([
- {id:"edit",controls:["undo","redo","edit-inside","delete-node","remove-node"]},
- {id:"insert",controls:["link","unlink","table","horizontal-rule","page-break","details","table-caption","bookmark","link-bookmark","remove-bookmark"]},
- {id:"format",controls:["bold","italic","underline","strike","code","subscript","superscript","highlight","text-color","background-color","text-size","font-family","clear-inline","paragraph","heading","h1","h2","h3","blockquote","unquote","code-block","bullet","numbered","tasks","unlist","indent","outdent","list-numbering","block-alignment","block-direction","block-indent","block-line-height","reset-block-layout"]},
- {id:"table",controls:["row","add-row","row-up","row-down","column","add-column","column-left","column-right","delete-row","delete-column","merge","split","header","column-width"]},
-].map(menu=>Object.freeze({...menu,controls:Object.freeze(menu.controls)})));
+export const richMenuBarDefaults:readonly RichMenuBarMenu[]=richStandardControlCategories;
 /** Block insert controls offered at an empty paragraph, when admitted. */
 export const richFloatingMenuDefaults:readonly string[]=Object.freeze(["heading","h1","h2","h3","bullet","numbered","tasks","blockquote","code-block","table","horizontal-rule","page-break","details"]);
 const menuLabels:Readonly<Record<string,RichUiStringKey>>={edit:"menuEdit",insert:"menuInsert",format:"menuFormat",table:"menuTable",tools:"menuTools",help:"menuHelp"};

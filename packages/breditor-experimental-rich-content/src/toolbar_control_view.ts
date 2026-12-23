@@ -175,7 +175,10 @@ export function mountToolbarControlWithSnapshot<C>(toolbar:HTMLElement,source:Ri
   const values=Object.freeze(Object.fromEntries([...fields].map(([id,input])=>[id,input.value])));
   hooks.run(fields.get("value")?.value,values);draft=undefined;if(lastContext!==undefined)lastReading=control.read?.(lastContext);write();closePanel();if(!hooks.signal.aborted)hooks.focus();
  });
- container.addEventListener("pointerdown",event=>hooks.attempt(()=>{if(!definitions.length)event.preventDefault();hooks.sync();}),{signal:hooks.signal});
+ // Pressing a plain button keeps the editor focus and selection. A touch pointerdown is not cancelled (WebKit then
+ // drops the tap's click); its compatibility mousedown is, which keeps focus and selection in every engine.
+ container.addEventListener("pointerdown",event=>hooks.attempt(()=>{if(!definitions.length&&event.pointerType!=="touch")event.preventDefault();hooks.sync();}),{signal:hooks.signal});
+ container.addEventListener("mousedown",event=>{if(!definitions.length&&event.button===0)event.preventDefault();},{signal:hooks.signal});
  summary?.addEventListener("click",event=>{if(!enabled)event.preventDefault();},{signal:hooks.signal});
  panel?.addEventListener("toggle",()=>{if(panel.open){renderPreview();openAssist();}else closeAssist();},{signal:hooks.signal});
  button.addEventListener("click",submit,{signal:hooks.signal});

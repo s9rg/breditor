@@ -34,7 +34,7 @@ import {richRubyStyles} from "./ruby.js";
 import {richInlinePresentationHasFootnotes,richInlinePresentationHasRuby} from "./inline_presentation.js";
 import {footnoteDeletionGuard,footnoteRemovalMessage,richFootnoteStyles} from "./footnote.js";
 import {mountToolbarControlWithSnapshot,snapshotToolbarView,toolbarControlStyles,type LocalRichControlView} from "./toolbar_control_view.js";
-import {planRichToolbarLayout,type RichToolbarLayout} from "./toolbar_layout.js";
+import {planRichCoordinatorToolbar,type RichCompactToolbarOptions,type RichToolbarLayout} from "./toolbar_layout.js";
 import {arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles,type RichToolbarLayoutState,type RichToolbarLayoutView} from "./toolbar_layout_view.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {taskTab} from "./task_actions_v2.js";
@@ -82,6 +82,9 @@ export interface RichEditorOptions<P extends RichSelectionPolicy="original"> ext
  toolbar?:readonly ToolbarControl<P>[];
  /** Opt-in rows, separators, dropdown groups and "group when full" overflow for the admitted `toolbar` (docs/TOOLBAR_LAYOUT.md). */
  toolbarLayout?:RichToolbarLayout;
+ /** Opt-in compact phone toolbar: below a toolbar width (default 600 CSS px) a scrollable primary row plus grouped
+  * "Show more items" menu (docs/TOOLBAR_LAYOUT.md#compact-phone-toolbar). Not combinable with `toolbarLayout`. */
+ compactToolbar?:boolean|RichCompactToolbarOptions;
  label?:string;
  /** Opt-in chrome catalog and chrome `dir`/`lang`. Never changes the editing surface or content direction. */
  ui?:RichUiOptions;
@@ -216,7 +219,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   const ui=resolveRichUi(options.ui);ui.checkControls(admitted);this.#ui=ui;
   for(const control of admitted){if(seen.has(control.id))throw Error(`Duplicate rich toolbar control identity ${JSON.stringify(control.id)}`);seen.add(control.id);}
   admitRichControlShortcuts(admitted);
-  const layout=options.toolbarLayout===undefined?undefined:planRichToolbarLayout(options.toolbarLayout,[...seen]);
+  const layout=planRichCoordinatorToolbar(options.toolbarLayout,options.compactToolbar,[...seen]);
   if(options.toolbarContainer!==undefined)checkRichToolbarContainer(options.toolbarContainer,root);
   const document=root.ownerDocument;this.surface=document.createElement("div");this.surface.className="breditor-rich-surface";this.surface.contentEditable="true";this.surface.setAttribute("role","textbox");this.surface.setAttribute("aria-multiline","true");this.surface.setAttribute("aria-label",options.label??ui.text("richEditorLabel"));
   this.#plainText=new PlainTextRender(this.surface);

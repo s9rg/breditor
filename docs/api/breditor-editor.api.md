@@ -12047,6 +12047,7 @@ interface SharedDomOptions<P extends SharedSelectionPolicy = "original"> extends
         alt: string;
     };
     toolbarLayout?: RichToolbarLayout;
+    compactToolbar?: boolean | RichCompactToolbarOptions;
     ui?: RichUiOptions;
     imageLayoutBreakpoint?: number;
     placeholder?: string;
@@ -26356,6 +26357,15 @@ type RichCommandGroupStep = Extract<RichCommand, {
 type RichCommandOutcome = "content" | "selection" | "typing" | "undo" | "redo" | "unchanged";
 ```
 
+### RichCompactToolbarOptions
+
+```ts
+interface RichCompactToolbarOptions {
+    readonly breakpoint?: number;
+    readonly primary?: readonly string[];
+}
+```
+
 ### RichControlAssistPort
 
 ```ts
@@ -26618,6 +26628,7 @@ interface RichEditorOptions<P extends RichSelectionPolicy = "original"> extends 
     onInputRuleRefused?: () => void;
     toolbar?: readonly ToolbarControl<P>[];
     toolbarLayout?: RichToolbarLayout;
+    compactToolbar?: boolean | RichCompactToolbarOptions;
     label?: string;
     ui?: RichUiOptions;
     placeholder?: string;
@@ -27739,6 +27750,7 @@ type RichToolbarLayoutEntry = string | RichToolbarSeparator | RichToolbarRowBrea
 interface RichToolbarLayoutState {
     readonly open: string | null;
     readonly overflow: readonly string[];
+    readonly compact: boolean;
     readonly groups: Readonly<Record<string, Readonly<{
         enabled: boolean;
         activation: RichToolbarGroupActivation;

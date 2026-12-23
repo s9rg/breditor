@@ -17,7 +17,7 @@ import {flowEdgeEligible,selectedFlowAtom,hiddenOnlyDocument,isHiddenTable,mount
 import {gapAnnouncement,gapInputIntent,gapKeyPlan,isGapSelection,mountRichGapCursor,proposeGapAt,type RichGapCursorPainter,type RichGapIntent,type RichGapSelection} from "@breditor/experimental-rich-content/rendering";
 import {atomArrowPlan,atomKeyCommands,atomShiftVerticalPlan,shouldApplyDeferred,atomEditEntry,atomEditExit,caretProbe,captionArrowCommands,selectedAtomAnnouncement,type AtomArrowPlan} from "@breditor/experimental-rich-content/rendering";
 import {mountToolbarControl,toolbarControlStyles,isCurrentCaretTarget,mergeFieldShiftCommand,crossReferenceShiftCommand,crossReferenceStyles,crossReferenceIssues,revealCaretAfterInput,type RichControlView} from "@breditor/experimental-rich-content/rendering";
-import {planRichToolbarLayout,arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles,type RichToolbarLayout,type RichToolbarLayoutState,type RichToolbarLayoutView} from "@breditor/experimental-rich-content/rendering";
+import {planRichCoordinatorToolbar,arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles,type RichToolbarLayout,type RichCompactToolbarOptions,type RichToolbarLayoutState,type RichToolbarLayoutView} from "@breditor/experimental-rich-content/rendering";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "@breditor/experimental-rich-content/rendering";
 import {standardSelectionInlineControls,selectionFormatChanges} from "@breditor/experimental-rich-content/rendering";
 import {richRubyStyles,richInlinePresentationHasRuby,richFootnoteStyles,richInlinePresentationHasFootnotes,footnoteDeletionGuard,footnoteRemovalMessage,htmlCommentRemovalMessage,noteDeletionGuard,noteUnreferencedMessage,richNoteStyles} from "@breditor/experimental-rich-content/rendering";
@@ -43,6 +43,9 @@ export interface SharedDomOptions<P extends SharedSelectionPolicy="original"> ex
  core:SharedRichEditor<P>;toolbar?:readonly SharedToolbarControl<P>[];label?:string;image?:{asset:string;alt:string};
  /** Opt-in rows, separators, dropdown groups and "group when full" overflow for the admitted `toolbar` (docs/TOOLBAR_LAYOUT.md). */
  toolbarLayout?:RichToolbarLayout;
+ /** Opt-in compact phone toolbar: below a toolbar width (default 600 CSS px) a scrollable primary row plus grouped
+  * "Show more items" menu (docs/TOOLBAR_LAYOUT.md#compact-phone-toolbar). Not combinable with `toolbarLayout`. */
+ compactToolbar?:boolean|RichCompactToolbarOptions;
  /** Opt-in chrome catalog and chrome `dir`/`lang`. Never changes the editing surface or content direction. */
  ui?:RichUiOptions;
  /** Rich V6 image layout: below this viewport width (CSS px, default 480; 0 never) wrapped and inline images show as blocks. */
@@ -156,7 +159,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   const ui=resolveRichUi(options.ui);ui.checkControls(admitted);this.#footnotes=options.inlinePresentation!==undefined&&richInlinePresentationHasFootnotes(options.inlinePresentation);this.#htmlComments=options.core.supportsHtmlComments();this.#notes=(options.core as {supportsNotes?():boolean}).supportsNotes?.()===true;this.#ui=ui;
   for(const control of admitted){if(seen.has(control.id))throw Error(`Duplicate shared toolbar control ${JSON.stringify(control.id)}`);seen.add(control.id);}
   admitRichControlShortcuts(admitted);
-  const layout=options.toolbarLayout===undefined?undefined:planRichToolbarLayout(options.toolbarLayout,[...seen]);
+  const layout=planRichCoordinatorToolbar(options.toolbarLayout,options.compactToolbar,[...seen]);
   if(options.toolbarContainer!==undefined)checkRichToolbarContainer(options.toolbarContainer,root);
   const d=root.ownerDocument;
   this.#whiteboards=options.core.supportsWhiteboards?.()===true?

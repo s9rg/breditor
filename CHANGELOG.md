@@ -21,6 +21,36 @@ its durable formats and Wasm transport.
     inheriting the page's or a table cell's physical alignment. The export
     writes `text-align:left` or `right` right after `direction`, and the
     email import removes it there. An explicit alignment still wins.
+- **Compact phone toolbar (opt-in).** The rich and shared coordinators, and
+  the `@breditor/editor` local and shared factories, accept
+  `compactToolbar: true` or `{breakpoint, primary}`. It makes large toolbars,
+  such as the full V6 standard toolbar (116 controls), usable at phone width.
+  - **Narrow toolbars.** Below a toolbar width of 600 CSS px by default, the
+    most used controls stay in one horizontally scrolling row with an Insert
+    group. Every other control moves into a "Show more items" menu button,
+    grouped as Edit, Format, Table and Tools.
+  - **Wide toolbars.** These look exactly like the plain toolbar.
+  - **Activation.** Measured on the toolbar's own width, without user-agent
+    sniffing.
+  - **Keyboard and screen readers.** The toolbar keeps `role="toolbar"` and
+    one roving tab stop. The menu button has `aria-haspopup="dialog"` and
+    `aria-expanded`. Arrow keys move through it, and Escape closes it and
+    returns focus to the button.
+  - **Touch.** Targets are at least 44 × 44 CSS px. Taps keep the editor
+    focus and selection. Open popups fit the visual viewport when an
+    on-screen keyboard is up.
+  - **API.** Additive: a new option and `toolbarLayoutState().compact`. The
+    experimental rich-content package also exports `planRichCompactToolbar`,
+    `RICH_COMPACT_TOOLBAR_PRIMARY` and `RICH_COMPACT_TOOLBAR_BREAKPOINT`.
+    Combining `compactToolbar` with `toolbarLayout` throws `TypeError`.
+  - **Behavior fixes.** Clicking a group button nested in a toolbar overflow
+    menu now opens that group instead of closing the menu. A pointer press
+    on a disclosure button no longer closes the open popups before its own
+    click runs.
+  - **Docs.** See
+    [TOOLBAR_LAYOUT.md](docs/TOOLBAR_LAYOUT.md#compact-phone-toolbar).
+  - **Device check page.** Its full-toolbar mode now uses the compact
+    layout.
 
 - Rich editing at the supported limits is faster in more cases:
   - **Top-level paragraphs.** When an edit changes only the text runs of

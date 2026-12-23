@@ -78,7 +78,7 @@ export {richInlinePresentationHasFootnotes} from "./dist/browser/inline_presenta
 export {richInlinePresentationHasRuby} from "./dist/browser/inline_presentation.js";
 export {createRichStyleElement,richDocumentCspNonce,richCspNonceSelector} from "./dist/browser/style_element.js";
 export {requireRichMentionRenderer,isRichMentionChipAttributeName,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionDisplayStyles,richMentionDisplayStylesWithin,richMentionScopedDisplayStyles,richMentionTextAttribute,richMentionDisplayAttribute} from "./dist/browser/mention_presentation.js";
-export {planRichToolbarLayout,RICH_TOOLBAR_LAYOUT_MAX_ENTRIES,RICH_TOOLBAR_GROUP_MAX_ITEMS} from "./dist/browser/toolbar_layout.js";
+export {planRichToolbarLayout,planRichCoordinatorToolbar,planRichCompactToolbar,RICH_TOOLBAR_LAYOUT_MAX_ENTRIES,RICH_TOOLBAR_GROUP_MAX_ITEMS,RICH_COMPACT_TOOLBAR_PRIMARY,RICH_COMPACT_TOOLBAR_BREAKPOINT} from "./dist/browser/toolbar_layout.js";
 export {arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles} from "./dist/browser/toolbar_layout_view.js";
 export * from "./dist/browser/standard_inline_value_policy.js";
 export {revealCaretAfterInput} from "./dist/browser/fullscreen_scroll.js";
