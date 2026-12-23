@@ -12,7 +12,8 @@
     "dirty": false,
     "sha256": "923dc19548d636d0883b44f7961e7a4f5d1c062e495d5b11d30cc7a2c43ddea2",
     "files": 11038,
-    "bytes": 104386983
+    "bytes": 104386983,
+    "reachableFrom": "origin/claude/limit-edit-cost-2-measured (the pre-rebase branch; the PR carries the same changes rebased onto main, plus a lint-only restructure of validate_rich_content with the same checks and issues)"
   },
   "sdk": {
     "source": {
