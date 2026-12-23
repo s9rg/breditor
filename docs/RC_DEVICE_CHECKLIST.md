@@ -1,0 +1,188 @@
+# Release-candidate device checklist
+
+Automated tests cover touch, IME, dictation and soft-keyboard input with simulated input and
+Playwright device emulation (owner decisions 2026-12-08 and 2026-12-12). Before an RC is tagged, a
+person repeats the parts that only real hardware can show. This page lists those checks, the exact
+steps and how long they take. The
+[V1 release plan](V1_RELEASE_PLAN.md#known-risks-and-manual-checks) lists them as RC checklist items:
+
+| Checklist item | Device | Kit steps |
+|---|---|---|
+| Long-press block drag | one physical iPhone or iPad, one physical Android phone | `block-drag`, `block-drag-undo` |
+| Soft keyboard replaces a selected image and types at a gap | the same two phones | `image-replace`, `image-undo`, `gap-typing` |
+| macOS dictation replaces a selected image and types at a gap | a Mac | `image-replace`, `image-undo`, `gap-typing` |
+| Windows IME (Japanese or Chinese) replaces a selected image and types at a gap | a Windows PC or VM, **or an owner waiver** | `image-replace`, `image-undo`, `gap-typing` |
+| Native Safari clipboard and two-tab autosave | the Mac, in Safari | separate: `scripts/qualify-native-safari.mjs` ([manual clipboard qualification](MANUAL_CLIPBOARD_QUALIFICATION.md)) |
+
+The phone profiles also walk through caret placement, selection handles, autocorrect and predictive
+text, dictation, Japanese, Chinese and Korean IMEs, paste, the toolbar, Undo/Redo, zoom and scroll,
+and the on-screen keyboard covering the editor. Those steps are not RC checklist items by themselves.
+A failure in any step is triaged like any other RC finding.
+
+## The kit
+
+- `experiments/rc-device-check/`: the check page. It mounts the real local document editor from
+  `@breditor/editor` (rich language 6, document selection, typing history, the standard toolbar,
+  the gap cursor and the opt-in block drag handle) on a fixed seed document. Every step remounts that
+  seed, except the Undo steps, which continue from the step before. For each step the page shows the
+  instructions and the expected result. It has Pass, Fail, Note and Skip buttons. When you press one,
+  it records the editor's own state: the Rust document JSON, the Rust selection, the Undo/Redo
+  depths, an input-event log (event and input types, composition flags, short data) and, while
+  typing, whether the caret stayed inside the visible viewport. It also shows an "Editor check" line
+  that reads the same state. That check is a hint; your Pass or Fail is the result.
+- `npm run rc:device-check` (`scripts/rc-device-check.mjs`): serves the built page on this computer
+  and on the local network, and saves results that the page sends back.
+- `npm run rc:device-check:record` (`scripts/record-rc-device-check.mjs`): turns the result files
+  into one dated record, `docs/archive/qualification/<date>-rc-device-check.json`.
+
+The page needs a secure context, because the editor uses `crypto.randomUUID()`. So other devices
+use the `https://` address with a certificate made for this run, and this computer can use
+`http://127.0.0.1`.
+
+## Once per RC (agent or owner, about 10 minutes, mostly build time)
+
+1. Check out the exact RC commit with a clean tree.
+2. Build and start the kit:
+
+   ```sh
+   npm ci
+   npm run rc:device-check -- --build
+   ```
+
+   `--build` runs `npm run rc:device-check:build`: the browser package, the rich Wasm runtime
+   (a release `cargo` build), the editor packages and the page. Later starts can skip `--build`.
+3. The script prints the build commit and two kinds of address:
+
+   ```text
+   This computer:      http://127.0.0.1:4191/
+   Phones and others:  https://192.168.1.20:4190/
+   ```
+
+   It warns if the build is not from the checked-out commit. Keep it running until every device is
+   done. Use `--port` and `--local-port` to change the ports, or `--cert`/`--key` to use your own
+   certificate (for example one from `mkcert`, which avoids the warning on devices that trust it).
+4. Put the phones and the Windows machine on the same Wi-Fi as this computer. On macOS, allow
+   incoming connections for `node` if the firewall asks.
+
+## On each device
+
+Common steps on every device (1 to 2 minutes):
+
+1. Open the address. On a phone or the Windows machine, use the `https://` address. Accept the
+   certificate warning for this address only:
+   - **iOS Safari:** Show Details, then "visit this website", then Visit Website.
+   - **Android Chrome, Edge or Chrome on Windows:** Advanced, then "Proceed to 192.168.… (unsafe)".
+2. Check that the build line under the title shows the RC commit and no warning.
+3. Pick the device profile (the page guesses it). Type the exact model, OS version and browser, for
+   example "iPhone 15, iOS 26.2, Safari". Press **Start**.
+4. For each step, do what it says and compare with **Expected**. Press **Pass** or **Fail**. Add a
+   note for anything odd, and for every Fail. **Note** records an observation that needs triage, and
+   **Skip** records a step this device cannot do; both need a note. **Restart this step** reloads
+   the seed document. **Back** returns to the previous step. If the page reloads, **Resume the saved
+   run** continues where you were.
+5. At the end, press **Send to the check computer**. The page shows the saved file name. If sending
+   fails, use **Download JSON** or **Copy JSON** and put the file in
+   `target/rc-device-check/results/` on the check computer.
+
+The "Select the image for me" and "Place the gap cursor for me" buttons set the selection and focus
+the editor. Use them only if a tap does not select the image or place the gap. The record notes
+that you used them.
+
+### iPhone or iPad: Safari (about 20 minutes)
+
+Before you start, add the Japanese (Romaji or Kana), Chinese Simplified (Pinyin) and Korean
+keyboards in Settings > General > Keyboard > Keyboards, and turn on Enable Dictation. These are
+system changes you can remove afterwards. Keep Auto-Correction and Predictive on.
+
+Steps, in order: tap to place the caret; long-press and drag the selection handles; type with
+autocorrect and predictive text; dictate a sentence; Japanese, Chinese and Korean IME composition;
+on-screen keyboard replaces the selected image; one Undo restores the image; typing at the gap
+between the image and the line; paste; Bold from the toolbar; Undo and Redo; long-press block drag;
+one Undo reverses the move; pinch zoom and scroll; the keyboard does not cover the caret.
+
+The block drag handle appears at the side of the block that holds the caret or that you touch. Long-
+press the handle itself, not the text.
+
+### Android phone: Chrome (about 20 minutes)
+
+Before you start, add Japanese, Chinese Pinyin and Korean in Gboard (Settings > Languages), and turn
+on voice typing. Keep auto-correction and suggestions on. The steps are the same as on the iPhone.
+If you have a second Android keyboard (for example Samsung Keyboard), a second run with it is useful
+but not required.
+
+### Mac: dictation (about 8 minutes)
+
+Use Safari; Chrome is also accepted. Turn on Dictation in System Settings > Keyboard. Open
+`http://127.0.0.1:4191/` on the check computer, or the `https://` address on another Mac, and pick
+**Mac: dictation**.
+
+Steps: dictate a sentence; dictation replaces the selected image; one Undo restores the image;
+dictation at the gap; paste; Bold from the toolbar; Undo and Redo. To dictate, press the dictation
+key (or Fn twice), say the word, then press it again or Escape to stop.
+
+The native Safari clipboard and autosave trials are a separate RC step with their own script. See
+[manual clipboard qualification](MANUAL_CLIPBOARD_QUALIFICATION.md) (about 15 minutes).
+
+### Windows: IME (about 10 minutes)
+
+This needs a Windows 11 PC or VM on the same network, with Microsoft Japanese IME and Microsoft
+Pinyin added in Settings > Time & language > Language & region. Use Edge or Chrome, open the
+`https://` address, and pick **Windows: IME**.
+
+Steps: Japanese, Chinese and Korean IME composition; an IME commit replaces the selected image; one
+Undo restores the image; an IME commit at the gap; Undo and Redo. The release checklist needs
+Japanese or Chinese for the image and gap steps; Korean is optional, so Skip it with a note if the
+Korean IME is not installed.
+
+**If no Windows machine is available**, the owner decides whether to waive this item for the RC.
+Record the decision with the waiver option below; the record then says "waived", with the reason.
+
+## Record the results (about 2 minutes)
+
+On the check computer, after every device has sent its result:
+
+```sh
+npm run rc:device-check:record -- target/rc-device-check/results
+# with an owner waiver for Windows:
+npm run rc:device-check:record -- target/rc-device-check/results \
+  --waive os-input-windows-ime="Owner decision 2027-01-04: no Windows machine for this RC"
+```
+
+The script validates each result. It re-runs the editor checks on the recorded state, then writes
+`docs/archive/qualification/<date>-rc-device-check.json`. The date is that of the latest result, or
+pass `--date`. It will not replace an existing record unless you pass `--force`. The record has:
+
+- `verdict`: `passed` only if every checklist item passed or was waived, and all results come from
+  one clean build. `failed` if any checklist step failed. Otherwise `open`.
+- `checklist`: each RC item, with the devices that passed or failed it, or the waiver.
+- `issues`: every failure, note, editor error, page error, and step where the tester's outcome and
+  the editor check disagree. Also mixed or dirty builds.
+- `devices`: per device, the user agent, the build, the counts and every step. Each step has its
+  outcome, note, recomputed editor check, the document SHA-256, the selection, the Undo/Redo depths
+  and an input-event summary. Failed, noted and disagreeing steps keep the whole document.
+
+Commit the record, and cite it in the `final-rc` row of `docs/v1-readiness.json` with the RC
+commit. Triage every issue before the RC is tagged.
+
+## Time
+
+| Who | What | Minutes |
+|---|---|---|
+| Agent or owner | Build and start the kit at the RC commit | 10 (mostly the Wasm build) |
+| Owner | iPhone or iPad | 20, plus 5 to add keyboards the first time |
+| Owner | Android phone | 20, plus 5 to add keyboards the first time |
+| Owner | Mac dictation | 8 |
+| Owner | Windows IME | 10, if a Windows machine is available |
+| Owner | Native Safari trials (separate script) | 15 |
+| Agent or owner | Record and commit | 5 |
+
+About 75 minutes of owner time in all, or about 65 without Windows.
+
+## What emulation does and does not show
+
+`npm run test:rc-device-check` (`tests/rc-device-check/`, after `npm run rc:device-check:build`)
+runs the same page in Playwright with iPhone 15 (WebKit) and Pixel 7 (Chromium) device emulation. It checks that the page and editor start, that every step can be recorded, and
+that the result passes the record script's validation. It uses synthetic input, like the rest of the
+automated suites. It is **not** a substitute for real devices. Emulation has no real soft keyboard,
+autocorrect, dictation, IME candidate window, system selection handles, long-press callout or
+visual-viewport resize. Those are exactly what this checklist is for.

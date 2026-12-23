@@ -6,6 +6,15 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Release tooling: a release-candidate device check kit for the real-device
+  checks on the RC checklist (touch, dictation, soft keyboards and IMEs).
+  `npm run rc:device-check` serves a guided page with the real local document
+  editor to phones and other computers on the local network. For each step the
+  page records the tester's Pass, Fail, Note or Skip together with the editor's
+  document, selection and an input-event log. `npm run rc:device-check:record`
+  turns the results into a dated record under `docs/archive/qualification/`.
+  See `docs/RC_DEVICE_CHECKLIST.md`. No package or API changes.
+
 - Behaviour change: the `pasteDocumentClipboard` and
   `replaceDocumentClipboard` request limit is now 2 MiB (2,097,152 bytes),
   down from 4 MiB, in the local editor and the shared owner. The 4 MiB limit
