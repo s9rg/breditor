@@ -283,8 +283,10 @@ Verification checks the selected candidate, account, scratch roots and executabl
 digests against the result. It checks the retained log and receipt digests and
 requires the receipt to match the native test's successful transcript byte for
 byte. This evidence covers the filesystem fixture with the selected settings.
-The coordinated rehearsal still needs the running relay's identity, effective
-quotas, source fence and current routing and provider checks.
+The coordinated rehearsal of a running document server (fence, backup, loss,
+exact restore before serving and verified client resume) is the
+[storage restore rehearsal](STORAGE_RESTORE_REHEARSAL.md); its run on the
+deployment target remains with the owner.
 [Accepted handover barrier](SERVER_HANDOVER_BARRIER.md) and
 [current recovery checks](CONTINUED_SERVER_RECOVERY_STATE.md)
 

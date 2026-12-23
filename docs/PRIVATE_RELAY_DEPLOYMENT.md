@@ -166,6 +166,16 @@ credential in the relay's output or the rooms directory.
 
 ## Restore rehearsal on the staging host
 
+Run the [coordinated storage restore rehearsal](STORAGE_RESTORE_REHEARSAL.md)
+on the relay host before serving real documents. One command seeds tenants,
+rooms, rasters, versions, proposals and the root-set manifest, takes a fenced
+backup of the rooms directory, wipes and restores it, proves the restored
+bytes before restart and verifies the restored service and client resume. It
+writes a dated record with RPO and RTO figures.
+
+The native filesystem fixture below covers interrupted joined restores of the
+generation-family rooms:
+
 Provision dedicated scratch directories on the intended room-data and backup
 filesystems with the staging service's ownership and quota policy. Use the
 [target restore rehearsal](SERVER_ROOM_RECOVERY.md#rehearse-on-selected-filesystems)

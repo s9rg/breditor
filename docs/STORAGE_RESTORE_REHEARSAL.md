@@ -1,0 +1,257 @@
+# Coordinated storage restore rehearsal
+
+This runbook rehearses losing and restoring a document server's rooms directory
+(`breditor-collab-relay serve-documents`). One command seeds a realistic data
+set, takes a fenced backup, writes into the recovery-point window, wipes the
+rooms directory, restores it, proves the restored bytes before the relay serves
+again, then verifies the restored service through its public API and through
+clients that resume from state they held before the backup. It writes a dated
+qualification record with timings and RPO/RTO figures.
+
+The same driver runs against a disposable local relay and against the real
+deployment target. The local run is the agent's evidence that the procedure
+works. The run on the target is the owner's release evidence for the
+`storage-lifecycle` gate.
+
+Driver: [`scripts/storage-restore-rehearsal.mjs`](../scripts/storage-restore-rehearsal.mjs).
+Native client: [`experiments/relay/examples/rehearsal_native_client.rs`](../experiments/relay/examples/rehearsal_native_client.rs).
+
+## What the rehearsal does
+
+1. **Preflight.** `/health` answers. Each of the four roles authenticates to
+   the document API. The driver records both filesystems (device, type, free
+   space) and checks the backup filesystem has room for a full copy.
+2. **Seed.** Four rooms, named `<run>-…` so they never collide with real rooms:
+   - `acme-handbook` (tenant A): a rich document with headings, bold text and
+     two uploaded PNG rasters placed as image blocks. The owner grants an editor.
+     Two writers author over WebSockets. Service injections, two named
+     versions and an audited version restore are added. The relay-owned
+     root-set manifest is enabled with two roots and attributes. The editor then
+     authors one more edit **offline**; the relay never sees it before the loss.
+   - `acme-journal` (tenant A): writer sessions fill the room's original
+     document history to 950 entries by default (`--journal-entries N`),
+     against its 1,000-entry limit. That limit is the first one an editing
+     room reaches, well before the room log's 4,096-record cap, and a
+     single-file document-server room has no rollover past it
+     ([compatibility limits](COMPATIBILITY.md)). A client replica also
+     authors at most 1,000 entries, so each session stops at 900 groups and
+     a new session joins from the current catchup.
+   - `acme-review` (tenant A): a writer-transport V2 room with the suggestion
+     lane enabled and two agent proposals.
+   - `globex-plan` (tenant B): a second tenant's room with a raster, a
+     WebSocket writer, a service injection and a named version.
+3. **Capture.** Through the public API, as each room's owner: the snapshot,
+   HTML and Markdown exports, threads, members, the version list and every
+   version body, review export, root-set manifest, catchup revision, every
+   writer's clock, every raster's bytes, room listings per principal, tenant
+   room counts and stored bytes, and two cross-tenant denials.
+4. **Backup.** Stop the relay, then prove the fence: the process has exited
+   and `/health` is refused. This is the **backup cut**. Inventory the rooms
+   directory (path, kind, mode, owner, size and SHA-256 of every file). Copy
+   it to `BACKUP_DIR/<run>/rooms` with every file and directory synced. Check
+   the copy against the inventory, and check the rooms directory did not change
+   while fenced. Restart the relay.
+5. **RPO window.** After the cut, one writer submits an acknowledged edit,
+   the service injects into the other tenant's room and the owner publishes a
+   version. Those two server-side writes are expected to be lost.
+6. **Loss.** Stop and fence the relay, then delete everything inside the rooms
+   directory.
+7. **Restore.** Copy the backup back. Before starting the relay, require the
+   restored tree to match the backup-time inventory exactly: bytes, modes,
+   owners and links. This is the proof of exact state before serving.
+8. **Restart and verify.** Start the relay. Repeat the capture and require
+   every item from step 3 to be identical. The post-cut injection and version
+   must be absent.
+9. **Clients resume.**
+   - The writer with the lost acknowledged edit resumes with its pre-backup
+     credential. Its clock equals the pre-backup clock. Resending its last
+     pre-backup group returns the original durable sequence as a duplicate,
+     and it redelivers the lost group from its own state.
+   - The offline editor resumes, delivers its offline edit, then Undoes and
+     Redoes it.
+   - Both clients and the relay converge on one document and revision.
+   - A brand-new writer registers and edits.
+   - The near-limit journal accepts exactly its next sequence, fills to
+     exactly 1,000 history entries and refuses the entry after that, so the
+     restored room counts its history exactly as before.
+   - The other tenant's writer resumes and matches its room.
+
+**RPO** is the wall time from the backup cut to the loss, with the number of
+lost server-side writes and the client groups redelivered from client state.
+**RTO** is the wall time from the loss to the restored relay serving, and to
+the end of server-state verification.
+
+## What it does not cover
+
+- **Comment threads.** The document server has no network route that enables a
+  room's review lane, so the rehearsal cannot create comment threads through
+  the API. It compares `threads` in its disabled state. Review discussion is
+  covered by the suggestion-lane proposals.
+- **Hot backup.** The relay offers no backup endpoint, so the supported
+  backup of a document server is a cold copy of a fenced rooms directory.
+  Writes are unavailable from the cut until the relay restarts: the
+  `backup-stop-and-fence`, `backup-copy` and `backup-restart` phases.
+- **Webhook delivery.** The local configuration has no webhooks. On a target
+  with webhooks, the durable outbox in `webhook-outbox/` is part of the
+  byte-for-byte inventory, but delivery after restore is not exercised.
+- **Generation-family rooms.** Rotated and sealed WAL generations (served by
+  the single-room routers) have their own joined-restore fixtures in
+  [Server room recovery](SERVER_ROOM_RECOVERY.md#rehearse-on-selected-filesystems).
+
+## Local run
+
+Prerequisites: a Rust toolchain, Node.js 22 and about 1 GB of free disk.
+Build the relay and the native client once, then run the driver:
+
+```sh
+CARGO_TARGET_DIR=target/storage-restore-rehearsal-native cargo build \
+  --manifest-path experiments/relay/Cargo.toml --locked --release --features server \
+  --bin breditor-collab-relay --example rehearsal_native_client
+node scripts/storage-restore-rehearsal.mjs --local \
+  --out docs/archive/qualification/$(date +%F)-local-storage-restore-rehearsal.json
+```
+
+The local mode creates its own tokens, configuration, rooms directory and
+backup directory under `target/storage-restore-rehearsal/`. It starts the
+relay on a loopback port and deletes the scratch directory at the end unless
+`--keep` is given. The local rooms and backup directories normally share one
+device; the record notes this.
+
+## Run on the deployment target (owner)
+
+Run the driver **on the relay host** as the relay's service account, from a
+checkout of the release candidate. It reads and writes the rooms directory
+directly and controls the relay through your service manager.
+
+### Prerequisites
+
+1. **A target you can wipe.** The rehearsal deletes every file in the rooms
+   directory and restores it from its own backup. Use the release target
+   before it holds real documents, or accept that live rooms are offline for
+   the rehearsal and restored to the backup cut.
+2. **The relay running under its service manager**, with the configuration
+   you will ship. The document API file must:
+   - list the two owners in `creators` and `injection.injectors`;
+   - list the administrator in `administrators`;
+   - put the two acme principals in one tenant group and the globex owner in
+     another;
+   - enable `versions.publish`, `versions.restore` and `review.export`;
+   - allow at least 4 more rooms per tenant.
+3. **Backup storage** mounted at the directory you name below. It should be
+   the real backup filesystem or mount, not a directory on the rooms
+   filesystem.
+4. **A tokens file** readable only by you (`chmod 600`), outside both
+   directories, with four distinct principals:
+
+   ```json
+   { "authentication": "accounts",
+     "roles": {
+       "acmeOwner":     { "principal": "alice", "token": "…" },
+       "acmeEditor":    { "principal": "bob",   "token": "…" },
+       "globexOwner":   { "principal": "carol", "token": "…" },
+       "administrator": { "principal": "ops",   "token": "…" } } }
+   ```
+
+   Use `"accounts"` for `breditor/relay-auth` account tokens (the driver
+   sends `X-Breditor-Principal`). Use `"identity"` for an OIDC/JWT or
+   introspection deployment, with access tokens valid for at least 30
+   minutes. The driver never prints or records the tokens.
+5. **Built binaries** from the candidate checkout: the `cargo build` command
+   above. Set `BREDITOR_REHEARSAL_RELAY_BINARY` to the installed relay so
+   the record binds its SHA-256.
+6. For a private CA, export `NODE_EXTRA_CA_CERTS=/path/to/ca.pem`.
+
+### The command
+
+```sh
+BREDITOR_REHEARSAL_ENDPOINT=https://relay.example.com:8443 \
+BREDITOR_REHEARSAL_ORIGIN=https://app.example.com \
+BREDITOR_REHEARSAL_ROOMS_DIR=/var/lib/breditor/rooms \
+BREDITOR_REHEARSAL_BACKUP_DIR=/srv/backup/breditor \
+BREDITOR_REHEARSAL_TOKENS=$HOME/rehearsal-tokens.json \
+BREDITOR_REHEARSAL_STOP_COMMAND='sudo systemctl stop breditor-relay' \
+BREDITOR_REHEARSAL_START_COMMAND='sudo systemctl start breditor-relay' \
+BREDITOR_REHEARSAL_RELAY_BINARY=/usr/local/bin/breditor-collab-relay \
+BREDITOR_REHEARSAL_TARGET_LABEL='prod-eu-1 (ext4 rooms, nfs backup)' \
+BREDITOR_REHEARSAL_CONFIRM_WIPE=/var/lib/breditor/rooms \
+node scripts/storage-restore-rehearsal.mjs --remote \
+  --out ~/$(date +%F)-target-storage-restore-rehearsal.json
+```
+
+- `BREDITOR_REHEARSAL_CONFIRM_WIPE` must equal the rooms directory's real path.
+- The stop command must return only after the process has exited. The driver
+  then requires `/health` to be refused before it copies anything. The start
+  command may return immediately; the driver waits up to three minutes for
+  `/health`.
+- To rehearse your own backup tooling instead of the built-in synced copy, set
+  both `BREDITOR_REHEARSAL_BACKUP_COMMAND` and
+  `BREDITOR_REHEARSAL_RESTORE_COMMAND`. They run under `/bin/sh` with
+  `BREDITOR_REHEARSAL_ROOMS_DIR` and `BREDITOR_REHEARSAL_BACKUP_TARGET` (a fresh
+  directory for this run) in the environment. For example, a snapshot tool or
+  `restic backup "$BREDITOR_REHEARSAL_ROOMS_DIR"` with a matching
+  `restic restore`. The restored tree must still match the backup-time inventory
+  exactly, including file owners and modes.
+
+### What pass looks like
+
+The driver exits 0 and prints:
+
+```text
+Storage restore rehearsal (remote) PASSED: N/N checks
+RPO window … ms; lost server writes 2; client groups redelivered 1
+RTO loss-to-serving … ms; loss-to-verified … ms
+Record: /home/ops/2026-…-target-storage-restore-rehearsal.json
+Record SHA-256: …
+```
+
+In the record, `passed` is `true` and `checks.failed` is `0`. `manifests.source`
+and `manifests.restored` have the same `sha256`. `relay.sha256` is the
+installed binary's digest and `source.commit` is the candidate.
+
+Keep the record and its SHA-256 separately from the backup directory. Hand both
+to the agent to archive under `docs/archive/qualification/` and cite in the
+ledger. `BACKUP_DIR/<run>/` keeps the backup and its `manifest.json`; delete it
+when you no longer need it. After a pass, the target's rooms directory holds
+the restored data plus the rehearsal's post-restore edits in the `<run>-…`
+rooms. Archive those rooms with the owner's `DELETE` if you do not want them
+listed.
+
+### On failure
+
+- **Read the first `FAILED:` line.** The record lists every check with its
+  details. A failure before the loss leaves the rooms directory untouched apart
+  from the rehearsal rooms.
+- **Fence failures** (`source relay is fenced…`, `relay is fenced before the
+  loss`): the stop command returned while the relay still answered. Fix the
+  service unit so stop waits for exit, and do not copy the directory of a
+  running relay.
+- **Inventory mismatch** (`backup copy matches…` or `restored rooms directory
+  matches…`): the details list paths and fields. A `uid`/`gid` difference
+  means the driver or the restore tool ran as the wrong account. A `sha256`
+  difference means the backup storage altered data. Do not start the relay on
+  that tree. Restore again from `BACKUP_DIR/<run>/rooms` and investigate the
+  storage.
+- **The driver stopped after the wipe**: the rooms directory may be empty or
+  partly restored. Restore by hand before starting the relay:
+
+  ```sh
+  sudo systemctl stop breditor-relay
+  cp -a /srv/backup/breditor/<run>/rooms/. /var/lib/breditor/rooms/
+  node scripts/storage-restore-rehearsal.mjs --check-restore \
+    /srv/backup/breditor/<run>/manifest.json /var/lib/breditor/rooms
+  sudo systemctl start breditor-relay
+  ```
+
+  Start the relay only when the check prints that the directory matches the
+  backup manifest exactly (exit status 0).
+- **State differences after restart** (`…is identical after restore`): keep
+  the relay running read-only for investigation, save the record, and report
+  the failing check and the relay's event log. This is a restore defect, not
+  an operator error.
+- **Client resume failures**: report the record. Clients that cannot resume
+  keep their local journals; nothing on the relay needs to be rolled back.
+
+## Evidence
+
+- [Local rehearsal record](archive/qualification/2026-12-23-local-storage-restore-rehearsal.json)
+- Unit tests for the driver logic: `node --test scripts/storage-restore-rehearsal.test.mjs`
