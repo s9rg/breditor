@@ -1,6 +1,7 @@
 import {test,expect} from "@playwright/test";
 import {fileURLToPath} from "node:url";
 import {rolldown} from "rolldown";
+import {makeTestPng} from "../../scripts/test-raster.mjs";
 
 async function loadEmailModules(page){
  const bundle=await rolldown({input:fileURLToPath(new URL("../../packages/breditor-interchange/src/index.ts",import.meta.url)),platform:"browser",logLevel:"silent"});
@@ -85,4 +86,42 @@ test("re-imports an edited preset layout as native V6 presentation tables",async
   }finally{owner.dispose();profile.dispose();}
  });
  expect(result).toMatchObject({edited:true,metadata:{title:"Newsletter"},preset:null,losses:expect.arrayContaining(["unsupported-attribute"]),layouts:2,alignment:true,text:true});
+});
+
+test("a preset column shrinks to a 375 px phone and own-direction blocks align to their own start",async({page})=>{
+ await loadEmailModules(page);
+ const png=Buffer.from(makeTestPng(560,200,"email phone width"));
+ await page.route("https://images.example.test/**",route=>route.fulfill({body:png,contentType:"image/png"}));
+ const result=await page.evaluate(async()=>{
+  const [api,{createRichInterchange,exportEmailHtml}]=window.emailModules;
+  const profile=api.compileStandardRichProfileV6(window.rich.wasm,JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:11,schema:{name:"example/email-phone",version:1},extensions:[]}));
+  const {schema,schemaFingerprint}=profile.descriptor();
+  const root={kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children:[{kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":"original"},children:[]}]};
+  const owner=profile.createDocumentEditor(JSON.stringify({format:"breditor/document",formatVersion:2,schema,schemaFingerprint,root}));
+  const value=result=>{if(!result.ok)throw Error(result.error);return result.value;};
+  const asset="sha256:"+"a".repeat(64),src="https://images.example.test/hero.png";
+  const options={resolveImage:image=>image.src===src?{asset,generation:"1"}:undefined,exportImage:image=>image.asset===asset?src:undefined};
+  try{
+   const adapter=createRichInterchange(owner,options);
+   const source=value(adapter.importHtml('<p>Inherited right-to-left paragraph.</p><p dir="ltr">An embedded left-to-right paragraph.</p>'+
+    '<p dir="ltr" style="text-align:end">Explicit end.</p><p dir="rtl">Own right-to-left.</p>'+
+    `<figure><img src="${src}" alt="Banner" width="560" height="200"></figure>`,{kind:"flow"}));
+   const html=value(exportEmailHtml(owner,source.structuredJson,{exportImage:options.exportImage,page:{title:"Phone",language:"he",direction:"rtl"},preset:{width:600}}));
+   const render=async width=>{
+    const frame=document.createElement("iframe");frame.setAttribute("sandbox","allow-same-origin");frame.style.width=`${width}px`;frame.style.height="900px";frame.style.border="0";
+    const loaded=new Promise(resolve=>frame.addEventListener("load",resolve,{once:true}));frame.srcdoc=html;document.body.append(frame);await loaded;
+    const doc=frame.contentDocument,image=doc.querySelector("img");
+    if(!image.complete)await new Promise(resolve=>image.addEventListener("load",resolve,{once:true}));
+    const column=doc.querySelector('table[role="presentation"] table').getBoundingClientRect(),picture=image.getBoundingClientRect();
+    const align=[...doc.querySelectorAll("p")].map(p=>frame.contentWindow.getComputedStyle(p).textAlign);
+    const out={scroll:doc.documentElement.scrollWidth<=width,column:Math.round(column.width),
+     imageInside:picture.left>=column.left-0.5&&picture.right<=column.right+0.5,imageWidth:Math.round(picture.width),align};
+    frame.remove();return out;
+   };
+   return {phone:await render(375),desktop:await render(800)};
+  }finally{owner.dispose();profile.dispose();}
+ });
+ // A 375 px viewport: wrapper padding 12 px per side leaves a 351 px column, and the 560 px image scales into its 303 px content box.
+ const align=["right","left","end","right"];
+ expect(result).toEqual({phone:{scroll:true,column:351,imageInside:true,imageWidth:303,align},desktop:{scroll:true,column:600,imageInside:true,imageWidth:552,align}});
 });

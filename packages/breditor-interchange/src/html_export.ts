@@ -293,7 +293,11 @@ export class HtmlExport {
       if(this.email&&(align===1||align===3)&&direction!=="auto")style.push(`text-align:${(align===1)===(direction==="ltr")?"left":"right"}`);
       style.push(`text-align:${["","start","center","end","justify","left","right"][align]}`);
     }
-    if(typeof dir==="number"&&Number.isInteger(dir)&&dir>=1&&dir<=3){if(dir!==3)style.push(`direction:${dir===1?"ltr":"rtl"}`);}
+    if(typeof dir==="number"&&Number.isInteger(dir)&&dir>=1&&dir<=3){if(dir!==3)style.push(`direction:${dir===1?"ltr":"rtl"}`);
+      // Email: `text-align` is inherited (the layout cell and table cells align physically), so a block with
+      // its own direction and no alignment repeats its own start right after `direction`, where only this
+      // fallback is written; the email importer removes it there.
+      if(this.email&&dir!==3&&style.length===2)style.push(`text-align:${dir===1?"left":"right"}`);}
     if(typeof indent==="number"&&Number.isInteger(indent)&&indent>=0&&indent<=12)style.push(`margin-inline-start:${indent*2}em`);
     if(typeof height==="number"&&Number.isInteger(height)&&height>=100&&height<=300)style.push(`line-height:${height}%`);
     // Email also repeats an explicit direction as `dir`, which clients that drop CSS `direction` keep.

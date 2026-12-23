@@ -60,9 +60,9 @@ export function emailStyle(tag:string,semantic:readonly string[]=[],variant=0):s
   return [decoration,...semantic].join(";");
 }
 
-/** Optional centered fixed-width email layout around the content root. */
+/** Optional centered email layout around the content root: a column up to `width` that shrinks on narrow screens. */
 export interface EmailHtmlPreset {
-  /** Content column width in CSS pixels, 320–1200. Default 600. */
+  /** Maximum content column width in CSS pixels, 320–1200. Default 600. */
   readonly width?:number;
   /** Page background as `#rrggbb`. Default `#f4f4f5`. */
   readonly background?:string;
@@ -118,16 +118,24 @@ export function emailContent(body:string,direction?:"ltr"|"rtl"|"auto"):string {
 }
 export function emailBodyStyle(preset:ResolvedEmailPreset):string {return `margin:0;padding:0;background-color:${preset.background}`;}
 
-/** Attributes of the four layout elements the exact email import removes. */
+/**
+ * Attributes of the four layout elements the exact email import removes. The content column is fluid
+ * (`width:100%` up to the preset width) so it shrinks on narrow screens; Outlook's Word engine ignores
+ * `max-width`, so `emailGhostTable` fixes its width inside MSO conditional comments around the column.
+ */
 export function emailLayoutAttributes(preset:ResolvedEmailPreset,align:"left"|"right") {
   const {width,background,contentBackground}=preset;
-  const table=(width:string,color:string,style:string)=>({role:"presentation",width,cellpadding:"0",cellspacing:"0",border:"0",bgcolor:color,style});
+  const table=(color:string,style:string)=>({role:"presentation",width:"100%",cellpadding:"0",cellspacing:"0",border:"0",bgcolor:color,style});
   return {
-    wrapper:{[emailMarker]:emailMarkerValues.wrapper,...table("100%",background,`background-color:${background}`)},
+    wrapper:{[emailMarker]:emailMarkerValues.wrapper,...table(background,`background-color:${background}`)},
     outerCell:{align:"center",style:"padding:24px 12px"},
-    contentTable:table(String(width),contentBackground,`width:${width}px;max-width:100%;background-color:${contentBackground}`),
+    contentTable:table(contentBackground,`width:100%;max-width:${width}px;background-color:${contentBackground}`),
     contentCell:{style:`padding:24px;text-align:${align}`},
   };
+}
+/** The data of the two MSO conditional comments that give Outlook a fixed-width column around the fluid one. */
+export function emailGhostTable(width:number):readonly [string,string] {
+  return [`[if mso]><table role="presentation" width="${width}" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]`,"[if mso]></td></tr></table><![endif]"];
 }
 
 function layoutAttributes(attributes:Readonly<Record<string,string>>):string {
@@ -138,6 +146,7 @@ function layoutAttributes(attributes:Readonly<Record<string,string>>):string {
 export function emailLayout(preset:ResolvedEmailPreset,content:string,align:"left"|"right"):string {
   const {preheader}=preset,{wrapper,outerCell,contentTable,contentCell}=emailLayoutAttributes(preset,align);
   const hidden=preheader===undefined?"":`<div ${emailMarker}="${emailMarkerValues.preheader}" style="${emailPreheaderStyle}">${escapeText(preheader)}</div>`;
-  return hidden+`<table${layoutAttributes(wrapper)}><tr><td${layoutAttributes(outerCell)}>`+
-    `<table${layoutAttributes(contentTable)}><tr><td${layoutAttributes(contentCell)}>${content}</td></tr></table></td></tr></table>`;
+  const [open,close]=emailGhostTable(preset.width);
+  return hidden+`<table${layoutAttributes(wrapper)}><tr><td${layoutAttributes(outerCell)}><!--${open}-->`+
+    `<table${layoutAttributes(contentTable)}><tr><td${layoutAttributes(contentCell)}>${content}</td></tr></table><!--${close}--></td></tr></table>`;
 }
