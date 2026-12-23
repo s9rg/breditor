@@ -1,7 +1,7 @@
 import AxeBuilder from "../axe-builder.mjs";
 import {test,expect} from "@playwright/test";
-// Compact phone toolbar (docs/TOOLBAR_LAYOUT.md#compact-phone-toolbar) over the real Rust/Wasm V6 owner with the full
-// V6 standard toolbar, at 375 x 812 CSS px with touch (and mobile emulation where the engine has it; Firefox has none).
+// Compact phone toolbar (docs/TOOLBAR_LAYOUT.md#compact-phone-toolbar), the default since 2026-12-23, over the real
+// Rust/Wasm V6 owner with the full V6 standard toolbar and no compactToolbar option, at 375 x 812 CSS px with touch (and mobile emulation where the engine has it; Firefox has none).
 // It checks that the page never scrolls sideways, every admitted control is reachable from the primary row or the
 // grouped menu with 44 px targets, the menu's keyboard behavior, that taps keep the editor focus and selection,
 // the menu under a shrunken (on-screen keyboard) viewport, and axe WCAG 2.2 A/AA with the menu open.
@@ -28,7 +28,7 @@ async function mount(page,{compact=true,width="auto"}={}){
    const editor=api.mountRichEditor(host,{core,inlinePresentation:presentation,toolbar:api.createRichToolbarV6(core,presentation),...options,onError:error=>window.errors.push(String(error))});
    return {host,core,editor};
   };
-  window.phone={...open(compact?{compactToolbar:true}:{}),open,
+  window.phone={...open(compact?{}:{compactToolbar:false}),open,
    select:(start,end)=>window.phone.editor.execute({kind:"setSelection",selection:{kind:"text",anchor:{block:"p",offset:String(start),affinity:"after"},focus:{block:"p",offset:String(end),affinity:"after"}}},true),
    state:()=>{const view=window.phone.core.view();return {documentJson:view.documentJson,selection:view.selection,undoDepth:view.undoDepth};},
   };
@@ -187,16 +187,23 @@ test("axe finds no WCAG 2.2 A/AA violations in the compact toolbar with its menu
  expect(await violations(page)).toEqual([]);
 });
 
+test("compactToolbar: false keeps the flat toolbar at phone width",async({page})=>{
+ await mount(page,{compact:false});
+ expect(await page.evaluate(()=>({state:window.phone.editor.toolbarLayoutState(),layout:window.phone.editor.toolbar.dataset.breditorToolbarLayout??null,more:!!window.phone.editor.toolbar.querySelector("[data-breditor-toolbar-more]")}))).toEqual({state:null,layout:null,more:false});
+ await expect(page.locator('main [role=toolbar] [data-rich-action="underline"]')).toBeVisible();
+ expect(await page.evaluate(()=>window.errors)).toEqual([]);
+});
+
 test.describe("desktop width",()=>{
  test.use({viewport:{width:1280,height:900},hasTouch:false,isMobile:false});
- test("the compact option leaves the wide toolbar exactly as the plain toolbar",async({page})=>{
+ test("the default compact layout leaves the wide toolbar exactly as the flat (compactToolbar: false) toolbar",async({page})=>{
   await mount(page,{compact:false,width:"1200px"});
   const boxes=selector=>page.evaluate(selector=>{
    const bar=document.querySelector(selector),origin=bar.getBoundingClientRect();
    return {height:origin.height,controls:[...bar.querySelectorAll("[data-rich-control]")].map(element=>{const box=element.getBoundingClientRect();return [element.dataset.richControl,Math.round(box.left-origin.left),Math.round(box.top-origin.top),Math.round(box.width),Math.round(box.height)];})};
   },selector);
   const plain=await boxes("main [role=toolbar]");
-  await page.evaluate(()=>{const second=window.phone.open({compactToolbar:true});window.phone.second=second;second.host.id="compact";});
+  await page.evaluate(()=>{const second=window.phone.open({});window.phone.second=second;second.host.id="compact";});
   expect(await page.evaluate(()=>window.phone.second.editor.toolbarLayoutState().compact)).toBe(false);
   expect(await boxes("#compact [role=toolbar]")).toEqual(plain);
   expect(await page.locator("#compact [data-breditor-toolbar-more]").isVisible()).toBe(false);

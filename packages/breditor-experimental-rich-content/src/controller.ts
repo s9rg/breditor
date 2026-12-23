@@ -83,8 +83,9 @@ export interface RichEditorOptions<P extends RichSelectionPolicy="original"> ext
  toolbar?:readonly ToolbarControl<P>[];
  /** Opt-in rows, separators, dropdown groups and "group when full" overflow for the admitted `toolbar` (docs/TOOLBAR_LAYOUT.md). */
  toolbarLayout?:RichToolbarLayout;
- /** Opt-in compact phone toolbar: below a toolbar width (default 600 CSS px) a scrollable primary row plus grouped
-  * "Show more items" menu (docs/TOOLBAR_LAYOUT.md#compact-phone-toolbar). Not combinable with `toolbarLayout`. */
+ /** Compact phone toolbar, on by default: below a toolbar width (default 600 CSS px) a scrollable primary row plus
+  * grouped "Show more items" menu (docs/TOOLBAR_LAYOUT.md#compact-phone-toolbar). `false` opts out. A host
+  * `toolbarLayout` implicitly opts out; setting both explicitly throws `TypeError`. */
  compactToolbar?:boolean|RichCompactToolbarOptions;
  label?:string;
  /** Opt-in chrome catalog and chrome `dir`/`lang`. Never changes the editing surface or content direction. */
@@ -383,7 +384,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    if(selectedFlowAtom(this.#model))this.execute({kind:"insertParagraphAdjacent",data:{paragraph:this.#context().allocate("p"),side}},true);
   });
  }
- /** Opt-in toolbar layout presentation state (open popup, overflowed items, aggregated group state); null without `toolbarLayout`. */
+ /** Toolbar layout presentation state (open popup, overflowed items, aggregated group state, compact); null when the toolbar is flat (`compactToolbar: false` without `toolbarLayout`, or no controls). */
  toolbarLayoutState():RichToolbarLayoutState|null{return this.#layout?.state()??null;}
  #render(previous?:RichModel<P>):void {
   const options=this.#renderOptions(),model=this.#model,document=this.surface.ownerDocument;

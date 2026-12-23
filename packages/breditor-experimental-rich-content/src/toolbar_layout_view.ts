@@ -20,7 +20,7 @@ export interface RichToolbarLayoutState {
  /** Top-level item keys (control ids, group ids) currently moved into the overflow menu, in order. In the
   * compact phone layout: every control id outside the primary row (Insert group and "Show more items"). */
  readonly overflow:readonly string[];
- /** True while the opt-in compact phone layout is active (`compactToolbar`, toolbar narrower than its breakpoint). */
+ /** True while the compact phone layout is active (default `compactToolbar`, toolbar narrower than its breakpoint). */
  readonly compact:boolean;
  readonly groups:Readonly<Record<string,Readonly<{enabled:boolean;activation:RichToolbarGroupActivation}>>>;
 }
@@ -299,6 +299,12 @@ export function arrangeRichToolbar<C>(o:{
    const list=stopsIn(owner.popup).filter(enabled),index=list.indexOf(target);if(index<0)return;
    if(event.key==="ArrowDown")go(list[(index+1)%list.length]);else if(event.key==="ArrowUp")go(list[(index-1+list.length)%list.length]);
    else if(event.key==="Home")go(list[0]);else if(event.key==="End")go(list[list.length-1]);
+   return;
+  }
+  // As in the flat toolbar, a top-level text field keeps Left/Right for its caret, and Up/Down continue along the row.
+  if(target.tagName==="INPUT"&&(target as HTMLInputElement).type==="text"&&(event.key==="ArrowDown"||event.key==="ArrowUp")){
+   const list=topStops().filter(enabled),index=list.indexOf(target);
+   if(index>=0)go(event.key==="ArrowDown"?list[(index+1)%list.length]:list[(index-1+list.length)%list.length]);
    return;
   }
   if(target.tagName==="INPUT"||target.tagName==="SELECT")return;

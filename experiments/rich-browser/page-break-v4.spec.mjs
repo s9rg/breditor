@@ -172,7 +172,8 @@ test("a print preview inside a closed shadow root applies screen and print style
    toolbar:getComputedStyle(editor.toolbar).display,unchanged:core.checkpointJson()===before};
  });
  const screen=await read();
- expect(screen).toMatchObject({width:190.5,padding:12.7,guide:true,toolbar:"flex",unchanged:true});
+ // The default compact toolbar layout is a block that holds a flex row; print hides it like the flat toolbar.
+ expect(screen).toMatchObject({width:190.5,padding:12.7,guide:true,toolbar:"block",unchanged:true});
  expect(screen.marker).toBeGreaterThan(10);
  await page.emulateMedia({media:"print"});
  expect(await read()).toMatchObject({padding:0,guide:false,marker:0,toolbar:"none",unchanged:true});

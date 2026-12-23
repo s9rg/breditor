@@ -43,9 +43,10 @@ describe("compact toolbar grouping",()=>{
   expect(()=>planRichCompactToolbar({primary:["missing"]},["bold"])).toThrow(/not admitted/u);
   expect(()=>planRichCompactToolbar({primary:["bold","bold"]},["bold"])).toThrow(/more than once/u);
  });
- it("is opt-in and exclusive with toolbarLayout",()=>{
-  expect(planRichCoordinatorToolbar(undefined,undefined,["bold"])).toBeUndefined();
+ it("is the default, opts out with false, and an explicit compactToolbar is exclusive with toolbarLayout",()=>{
+  expect(planRichCoordinatorToolbar(undefined,undefined,["bold"])?.compact?.primary).toEqual(["bold"]);
   expect(planRichCoordinatorToolbar(undefined,false,["bold"])).toBeUndefined();
+  expect(planRichCoordinatorToolbar({items:["bold"]},undefined,["bold"])?.compact).toBeUndefined();
   expect(planRichCoordinatorToolbar(undefined,true,[])).toBeUndefined();
   expect(planRichCoordinatorToolbar({items:["bold"]},false,["bold"])?.compact).toBeUndefined();
   expect(()=>planRichCoordinatorToolbar({items:["bold"]},true,["bold"])).toThrow(TypeError);
@@ -188,6 +189,23 @@ describe("compact standard toolbar keeps the one control contract",()=>{
    if(mode==="local")expect(()=>new RichDomEditor(host,{core,toolbar:[{id:"bold",label:"Bold",enabled:()=>true,command:()=>null}],toolbarLayout:{items:["bold"]},compactToolbar:true})).toThrow(TypeError);
    else expect(()=>planRichCoordinatorToolbar({items:["bold"]},{},["bold"])).toThrow(/cannot be combined/u);
    expect(host.childElementCount).toBe(0);
+  });
+  it(`${mode}: compact is the default, false opts out, and a host toolbarLayout implicitly opts out`,()=>{
+   const width={value:375};stubWidth(width);
+   const byDefault=fixture(mode,undefined);
+   expect(byDefault.dom.toolbar.dataset["breditorToolbarLayout"]).toBe("compact");
+   expect(byDefault.dom.toolbarLayoutState()).toMatchObject({compact:true});
+   const off=fixture(mode,false);
+   expect(off.dom.toolbar.dataset["breditorToolbarLayout"]).toBeUndefined();expect(off.dom.toolbarLayoutState()).toBeNull();
+   expect(byDefault.errors).toEqual([]);expect(off.errors).toEqual([]);
+   const ids=specs.map(spec=>spec.id);
+   expect(planRichCoordinatorToolbar(undefined,undefined,ids)?.compact?.breakpoint).toBe(600);
+   expect(planRichCoordinatorToolbar(undefined,false,ids)).toBeUndefined();
+   expect(planRichCoordinatorToolbar(undefined,undefined,[])).toBeUndefined();
+   const laid=planRichCoordinatorToolbar({items:["bold"]},undefined,ids);
+   expect(laid?.compact).toBeUndefined();expect(laid?.rows[0]?.[0]).toEqual({kind:"control",id:"bold"});
+   expect(planRichCoordinatorToolbar({items:["bold"]},false,ids)?.compact).toBeUndefined();
+   expect(()=>planRichCoordinatorToolbar({items:["bold"]},true,ids)).toThrow(/cannot be combined/u);
   });
  }
 });

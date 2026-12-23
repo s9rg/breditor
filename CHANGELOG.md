@@ -6,6 +6,34 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+### Changed
+
+- **The compact phone toolbar is now the default** (owner decision,
+  2026-12-23). The rich and shared coordinators, and the `@breditor/editor`
+  local and shared factories, use the compact toolbar layout unless the host
+  opts out. Before, it was opt-in with `compactToolbar: true`.
+  - **Phones.** Below 600 CSS px of toolbar width, the most used controls sit
+    in one scrolling row with an Insert group, and the rest move into a
+    "Show more items" (⋯) menu.
+  - **Desktop.** At 600 px or wider, every control keeps the geometry it had
+    in the flat toolbar. The controls now sit inside a
+    `.breditor-toolbar-row` element, and `toolbarLayoutState()` returns a
+    state object instead of `null`.
+  - **Opt-out.** Pass `compactToolbar: false` to keep the flat toolbar at
+    every width. Small custom toolbars, and host CSS or scripts that rely on
+    the flat toolbar's direct children, may want this.
+  - **`toolbarLayout`.** A host that supplies its own `toolbarLayout` and
+    leaves `compactToolbar` unset gets its layout, not the compact one, and
+    no longer needs to opt out. Only an explicit `compactToolbar` (other than
+    `false`) together with `toolbarLayout` still throws `TypeError`.
+  - **Keyboard fix.** In every laid-out toolbar, Up and Down on a top-level
+    text field (such as the image alt field) now move to the next or
+    previous item, as they do in the flat toolbar. Before, they did nothing.
+  - **Docs.** See
+    [TOOLBAR_LAYOUT.md](docs/TOOLBAR_LAYOUT.md#compact-phone-toolbar).
+
+### Other changes
+
 - `exportEmailHtml` fixes two layout bugs found while building the email
   client corpus:
   - **Phone width.** The preset content column is now fluid

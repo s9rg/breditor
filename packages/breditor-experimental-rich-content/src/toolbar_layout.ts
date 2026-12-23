@@ -34,7 +34,7 @@ export type RichToolbarPlanItem=
 export interface RichToolbarPlan {readonly rows:readonly (readonly RichToolbarPlanItem[])[];readonly groupWhenFull:boolean;readonly compact?:RichCompactToolbarPlan}
 
 /**
- * Opt-in compact phone toolbar (docs/TOOLBAR_LAYOUT.md#compact-phone-toolbar). Below `breakpoint` (the toolbar's
+ * Compact phone toolbar, on by default (docs/TOOLBAR_LAYOUT.md#compact-phone-toolbar). Below `breakpoint` (the toolbar's
  * own width in CSS px, not the viewport or user agent) the `primary` controls stay in one horizontally scrollable
  * row with an Insert group, and every other admitted control moves into a "Show more items" menu grouped as Edit,
  * Format, Table and Tools. At or above the breakpoint the toolbar looks like the plain toolbar.
@@ -120,10 +120,16 @@ function list(value:unknown,max:number,what:string):readonly unknown[]{
 export function planRichToolbarLayout(layout:unknown,admitted:readonly string[]):RichToolbarPlan{
  return planToolbarLayout(layout,admitted);
 }
-/** @internal Plans the coordinator toolbar from its `toolbarLayout` and `compactToolbar` options; undefined keeps the flat toolbar. */
+/**
+ * @internal Plans the coordinator toolbar from its `toolbarLayout` and `compactToolbar` options; undefined keeps the
+ * flat toolbar. The compact layout is the default (owner decision 2026-12-23): an omitted `compactToolbar` means
+ * `true`, unless the host supplies its own `toolbarLayout`, which then implicitly opts out. `compactToolbar: false`
+ * opts out explicitly. Only an explicit `compactToolbar` together with `toolbarLayout` throws.
+ */
 export function planRichCoordinatorToolbar(layout:unknown,compact:unknown,admitted:readonly string[]):RichToolbarPlan|undefined{
- if(compact===undefined||compact===false)return layout===undefined?undefined:planToolbarLayout(layout,admitted);
+ if(compact===false||(compact===undefined&&layout!==undefined))return layout===undefined?undefined:planToolbarLayout(layout,admitted);
  if(layout!==undefined)throw new TypeError("compactToolbar cannot be combined with toolbarLayout");
+ compact??=true;
  if(!admitted.length)return undefined;
  const plan=planRichCompactToolbar(compact,admitted);
  return Object.freeze({rows:Object.freeze([Object.freeze(admitted.map(id=>Object.freeze({kind:"control" as const,id})))]),groupWhenFull:false,compact:plan});
