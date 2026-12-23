@@ -85,6 +85,19 @@ its durable formats and Wasm transport.
   paths now re-measure the room as soon as the change is durable: one
   `stat` of the room log, or a walk of the raster store off the async
   workers for sweeps. Socket edits are unchanged.
+- Rich paragraphs and headings with at least 65,536 UTF-16 units of text now
+  render with `writingsuggestions="false"`, in local and shared editors. WebKit
+  on macOS sends the whole paragraph around the selection to the system
+  spelling service as a writing-suggestion request after each edit. Near the
+  1 MiB text-leaf limit the service falls behind, and the browser UI process
+  keeps a paragraph copy for each pending request; a Playwright WebKit probe
+  recorded about 0.9 GiB of growth a minute. The attribute is only on those
+  large blocks and comes off when the block shrinks below the limit. The
+  surface, smaller blocks and ordinary documents keep the browser and host
+  default. Hosts cannot turn suggestions back on for those blocks. This
+  changes default behaviour for very large paragraphs (owner approval
+  pending). The post-fix memory probe is still to run (see
+  [docs/SIZE_BUDGETS.md](docs/SIZE_BUDGETS.md)).
 
 - Rich editing at the supported limits is faster in more cases:
   - **Top-level paragraphs.** When an edit changes only the text runs of

@@ -1423,9 +1423,32 @@ sanity run with suggestions off, which was not archived, peaked at
 the archived run. It completed fewer cycles (719, against 1,824 by that
 point) because the host load averages were 442–648.
 
-Whether Safari users would hit the same queue in a near-limit paragraph
-was not tested. The editor does not set `writingsuggestions`. No budget or
-supported size was changed.
+Native Safari cannot be driven on this host, so whether Safari users hit the
+same queue was not measured. Safari is expected to use the same WebKit
+and AppKit text-candidate path for a focused editable element, so the rich renderer
+now protects every paragraph and heading with at least 65,536 UTF-16 units
+of text. Those blocks get `writingsuggestions="false"`, and the attribute
+is removed again when the block shrinks. The surface and smaller blocks
+keep the browser default (owner approval pending). The harness attribute
+stays in place, so archived and new WebKit records remain comparable.
+
+A before/after probe was attempted on 2026-12-23 without the harness
+attribute: 3-minute near-limit WebKit 26.5 runs, under the measurement
+lock. The two runs on the unfixed SDK completed 882 and 867 cycles. The UI
+process footprint stayed at 23–30 MiB, with 0 `NSTextCandidateOperation`
+objects in `heap`, and AppleSpell stayed idle. The console session was
+locked during those runs (display off since 04:39, screen locked at
+04:44). The earlier probes that reproduced the growth ran in an unlocked
+session. So the request queue probably needs an active, unlocked session,
+and the locked-session runs cannot tell the unfixed SDK from the fixed
+one. The same probe on the fixed SDK, also in the locked session, completed
+919 cycles. Its UI process footprint was 23–24 MiB, with no candidate
+operations. Peak Wasm memory was 14.75 MiB in all three runs. In a WebKit
+page with the fixed SDK, a 66,000-unit paragraph reports
+`writingSuggestions === "false"`, while the surface and a short paragraph
+report `"true"`. This is the per-element state that the attribute
+controls. A before/after probe in an unlocked session remains open.
+No budget or supported size was changed.
 
 [Firefox near-limit leaf](archive/qualification/2026-12-22-installed-firefox-long-session-memory-large-paragraph-process-rss.json)
 [Firefox ordinary document](archive/qualification/2026-12-22-installed-firefox-long-session-memory-process-rss.json)
