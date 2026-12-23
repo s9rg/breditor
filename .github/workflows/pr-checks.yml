@@ -357,7 +357,7 @@
           "run": "node --test scripts/pinned-hosted-archives.test.mjs"
         },
         {
-          "name": "Shared input-rule upgrade and rollback between the pinned f715175 reader and the d7349e41 writer",
+          "name": "Shared input-rule and ordinary V3 journal readers between the pinned f715175 reader and the d7349e41 writer",
           "run": "node scripts/check-pinned-historical-readers.mjs"
         }
       ]
