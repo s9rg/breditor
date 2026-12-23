@@ -71,6 +71,21 @@ test("PR checks run the unit suites, size gate and lockfile checks without escap
  assert.match(runs("browser-action-state"), /^node node_modules\/@playwright\/test\/cli\.js test tests\/browser\/action-state-boundary-repair\.spec\.ts$/mu);
  assert.doesNotMatch(runs("browser-action-state"), /--project|--grep|--config|-c |--pass-with-no-tests|--retries/u);
  assert.equal(workflow.jobs["browser-action-state"].if, undefined, "the browser repair spec must run on every PR");
+ // The heading and list demo suites run in the same job, each against a freshly built and qualified
+ // experimental candidate whose directory the qualification step exports (vite.*.config.ts read it).
+ const browserRuns = runs("browser-action-state");
+ for (const [qualify, variable, suite] of [
+  ["npm run test:headings:experimental", "BREDITOR_HEADING_BINDINGS", /^npm run test:demo:headings$/mu],
+  ["npm run test:lists:experimental", "BREDITOR_FLAT_LIST_BINDINGS", /^npm run test:demo:lists -- tests\/lists\/demo\.spec\.ts$/mu],
+ ]) {
+  const step = workflow.jobs["browser-action-state"].steps.find(candidate => candidate.run?.startsWith(qualify));
+  assert.ok(step, qualify);
+  assert.equal(step.shell, "bash", `${qualify} needs pipefail so a failed qualification fails the step`);
+  assert.match(step.run, new RegExp(`>> "\\$GITHUB_ENV"$`, "u"));
+  assert.ok(step.run.includes(`${variable}=`), variable);
+  assert.match(browserRuns, suite);
+  assert.ok(browserRuns.indexOf(qualify) < browserRuns.search(suite), `${qualify} runs before its suite`);
+ }
  const browserConfig = readFileSync(new URL("../playwright.config.ts", import.meta.url), "utf8");
  assert.match(browserConfig, /testDir: "\.\/tests\/browser"/u);
  for (const engine of ["chromium", "firefox", "webkit"]) assert.match(browserConfig, new RegExp(`name: "${engine}"`, "u"), engine);

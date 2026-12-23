@@ -319,7 +319,7 @@ class ToolbarLayoutView implements ToolbarLayoutController {
   #moreWidth = 0;
   #lastAvailable: number | undefined;
   #observer: ResizeObserver | undefined;
-  #focusTimer: ReturnType<typeof setTimeout> | undefined;
+  #focusTimer: number | undefined;
   #frame: number | undefined;
   #popupFrame: number | undefined;
   #popupViewport: VisualViewport | undefined;
