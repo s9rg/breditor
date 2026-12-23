@@ -190,7 +190,11 @@ runs the release ledger, candidate runner and workflow contract tests. It needs
 no package installation. It also compares the candidate qualification plan with
 `scripts/fixtures/candidate-plan-snapshot.json`. After an intended change to
 the plan, run `node scripts/check-candidate-plan-snapshot.mjs --update` and
-commit the updated snapshot.
+commit the updated snapshot. Adding or removing a `scripts/*.test.mjs` file
+does not change the snapshot unless it changes the number of packed
+`script-contracts-NN` groups: the snapshot lists the fixtures those groups
+build as one marker, and `scripts/candidate-plan-snapshot.test.mjs` checks
+that each group builds exactly the fixtures its own files need.
 
 [`pr-checks.yml`](.github/workflows/pr-checks.yml) runs five parallel jobs:
 

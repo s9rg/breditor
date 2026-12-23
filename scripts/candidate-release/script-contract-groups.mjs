@@ -65,10 +65,13 @@ function pack(files, count) {
  return groups.map(group=>group.files.sort(slowestFirst));
 }
 
-/** Every workspace test outside `dedicated` (repository-relative paths) runs in exactly one group. */
-export function packScriptContractGroups(dedicated) {
+/**
+ * Every workspace test outside `dedicated` (repository-relative paths) runs in exactly one group.
+ * `names` defaults to the `scripts/*.test.mjs` file names on disk; tests pass a changed set to check stability.
+ */
+export function packScriptContractGroups(dedicated, names=readdirSync(new URL("../",import.meta.url))) {
  const isolatedFiles = new Set(Object.values(isolated));
- const remaining = readdirSync(new URL("../",import.meta.url))
+ const remaining = [...names]
   .filter(name=>name.endsWith(".test.mjs")&&!isolatedFiles.has(name)&&!dedicated.has("scripts/"+name)).sort();
  const total = remaining.reduce((sum,name)=>sum+scriptContractSeconds(name),0)+
   (remaining.includes(consumer)?scriptContractConcurrency*scriptContractProducerSeconds:0);

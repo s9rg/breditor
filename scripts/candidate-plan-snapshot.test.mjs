@@ -4,10 +4,13 @@ import assert from "node:assert/strict";
 import {existsSync,readFileSync,readdirSync} from "node:fs";
 import {dirname,join,resolve} from "node:path";
 import test from "node:test";
-import {candidatePlanSnapshot,candidatePlanSnapshotPath,formatCandidatePlanSnapshot} from "./check-candidate-plan-snapshot.mjs";
-import {candidateReleasePlan,candidateScriptContractGroups,dedicatedScriptTests,repository} from "./candidate-release/plan.mjs";
 import {
- scriptContractGroupSeconds,scriptContractHostedScale,scriptContractProducerSeconds,scriptContractSeconds,
+ candidatePlanSnapshot,candidatePlanSnapshotPath,formatCandidatePlanSnapshot,isPackedScriptContractGroup,snapshotShardPrerequisites,
+} from "./check-candidate-plan-snapshot.mjs";
+import {candidateReleasePlan,candidateScriptContractGroups,dedicatedScriptTests,repository} from "./candidate-release/plan.mjs";
+import {candidateShardPlan,scriptContractFixtureConsumers,scriptContractShardPrerequisites} from "./candidate-release/shards.mjs";
+import {
+ packScriptContractGroups,scriptContractGroupSeconds,scriptContractHostedScale,scriptContractProducerSeconds,scriptContractSeconds,
  scriptContractTargetSeconds,scriptContractWallSeconds,
 } from "./candidate-release/script-contract-groups.mjs";
 import {sealedRestartChoicesTest} from "./candidate-release/sealed-restart-choices.mjs";
@@ -19,6 +22,63 @@ test("the candidate plan matches its committed snapshot",()=>{
  const committed=readFileSync(join(repository,candidatePlanSnapshotPath),"utf8");
  assert.ok(committed===formatCandidatePlanSnapshot(candidatePlanSnapshot()),
   `The candidate plan differs from ${candidatePlanSnapshotPath}; run node scripts/check-candidate-plan-snapshot.mjs to see the change and --update to accept it`);
+});
+
+// The snapshot shows packed groups' fixtures as one marker, so this test checks them exactly instead.
+test("packed script-contract groups build exactly the fixtures their own files consume",()=>{
+ const full=candidateReleasePlan({profile:"full",environment:{}});
+ const workspace=new Set(readdirSync(join(repository,"scripts")).filter(name=>name.endsWith(".test.mjs")).map(name=>"scripts/"+name));
+ const fixtures=Object.entries(scriptContractFixtureConsumers);
+ for(const [stage,consumers] of fixtures){
+  assert.ok(full.checks.some(check=>check.id===stage),stage);
+  for(const file of consumers)assert.ok(workspace.has(file),`${stage} consumer ${file} is not a workspace test`);
+ }
+ const packed=candidateScriptContractGroups.filter(({id})=>isPackedScriptContractGroup(id));
+ assert.ok(packed.length>=1);
+ const shared=new Set();
+ for(const {id,files} of packed){
+  const {prerequisites}=candidateShardPlan(full,id).shard;
+  assert.deepEqual(scriptContractShardPrerequisites(full,id,files),prerequisites,id);
+  const fixtureStages=prerequisites.filter(stage=>Object.hasOwn(scriptContractFixtureConsumers,stage));
+  assert.deepEqual(fixtureStages.sort(),fixtures.filter(([,consumers])=>consumers.some(file=>files.includes(file))).map(([stage])=>stage).sort(),id);
+  shared.add(JSON.stringify(prerequisites.filter(stage=>!fixtureStages.includes(stage))));
+ }
+ // Every packed group shares the same builds, so the snapshot rows differ only in what the marker hides.
+ assert.equal(shared.size,1);
+ // A packed consumer always finds its fixture in its own group's shard.
+ for(const [stage,consumers] of fixtures){
+  for(const file of consumers){
+   const group=packed.find(({files})=>files.includes(file));
+   if(group)assert.ok(candidateShardPlan(full,group.id).shard.prerequisites.includes(stage),`${group.id} runs ${file} without ${stage}`);
+  }
+ }
+});
+
+test("adding an unrelated workspace test leaves the committed plan snapshot unchanged",()=>{
+ const full=candidateReleasePlan({profile:"full",environment:{}});
+ const groupIds=new Set(candidateScriptContractGroups.map(group=>group.id));
+ const dedicated=dedicatedScriptTests(full.checks.filter(check=>!groupIds.has(check.id)));
+ const names=readdirSync(join(repository,"scripts"));
+ const committed=JSON.parse(readFileSync(join(repository,candidatePlanSnapshotPath),"utf8"));
+ const rows=new Map(committed.shards.map(row=>[row.id,row]));
+ const exact=groups=>JSON.stringify(groups.map(({id,files})=>scriptContractShardPrerequisites(full,id,files)));
+ let reshuffled=0;
+ for(const extra of [["aaa-unrelated-fake.test.mjs"],["zzz-unrelated-fake.test.mjs"],["aaa-unrelated-fake.test.mjs","mmm-unrelated-fake.test.mjs"]]){
+  const groups=packScriptContractGroups(dedicated,[...names,...extra]);
+  // Still the same jobs, and every test (the new ones included) in exactly one of them.
+  assert.deepEqual(groups.map(({id})=>id),candidateScriptContractGroups.map(({id})=>id),extra.join());
+  const files=groups.flatMap(group=>group.files);
+  assert.equal(new Set(files).size,files.length);
+  assert.deepEqual([...files].sort(),[...candidateScriptContractGroups.flatMap(group=>group.files),...extra.map(name=>"scripts/"+name)].sort());
+  for(const {files:names} of groups)assert.ok(scriptContractGroupSeconds(names.map(file=>file.slice("scripts/".length)))<=Math.max(14400,scriptContractTargetSeconds));
+  if(exact(groups)!==exact(candidateScriptContractGroups))reshuffled++;
+  for(const {id,files:groupFiles} of groups){
+   if(!isPackedScriptContractGroup(id))continue;
+   assert.deepEqual(snapshotShardPrerequisites(id,scriptContractShardPrerequisites(full,id,groupFiles)),rows.get(id).prerequisites,`${extra.join()}: ${id}`);
+  }
+ }
+ // At least one added file moves a fixture consumer between groups, the case that used to need --update.
+ assert.ok(reshuffled>0);
 });
 
 test("candidate native fixtures use the executable budget without reclassifying reports",()=>{
