@@ -1,0 +1,531 @@
+{
+  "name": "Nightly browser suites (not run by PR CI)",
+  "run-name": "Nightly browser suites / ${{ github.sha }}",
+  "on": {
+    "workflow_dispatch": {},
+    "schedule": [
+      {
+        "cron": "40 6 * * *"
+      }
+    ]
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "nightly-browser-suites-${{ github.ref }}",
+    "cancel-in-progress": false
+  },
+  "env": {
+    "CARGO_TERM_COLOR": "never",
+    "CARGO_INCREMENTAL": "0"
+  },
+  "jobs": {
+    "list-demo-suites": {
+      "name": "Flat-list demo suites (tests/lists, every engine)",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 45,
+      "defaults": {
+        "run": {
+          "shell": "bash"
+        }
+      },
+      "steps": [
+        {
+          "name": "Check out the selected source",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 1
+          }
+        },
+        {
+          "name": "Install the baseline Node toolchain",
+          "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+          "with": {
+            "node-version": "22.14.0",
+            "cache": "npm"
+          }
+        },
+        {
+          "name": "Install the paired Rust/Wasm toolchain",
+          "run": "rustup toolchain install 1.98.0 --profile minimal --component clippy --component rustfmt --target wasm32-unknown-unknown"
+        },
+        {
+          "name": "Restore the wasm-bindgen CLI",
+          "id": "bindgen",
+          "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/bin/wasm-bindgen",
+            "key": "wasm-bindgen-cli-0.2.127-${{ runner.os }}-nightly-lists"
+          }
+        },
+        {
+          "name": "Install the wasm-bindgen CLI",
+          "if": "${{ steps.bindgen.outputs.cache-hit != 'true' }}",
+          "run": "cargo install wasm-bindgen-cli --version 0.2.127 --locked --bin wasm-bindgen"
+        },
+        {
+          "name": "Install workspace dependencies",
+          "run": "npm ci --ignore-scripts --no-audit --no-fund"
+        },
+        {
+          "name": "Build every workspace the list demo imports",
+          "run": "npm run build"
+        },
+        {
+          "name": "Install chromium, firefox, webkit",
+          "run": "node node_modules/@playwright/test/cli.js install --with-deps chromium firefox webkit"
+        },
+        {
+          "name": "Build and qualify the experimental flat-list Wasm candidate (scripts/build-experimental-flat-list.mjs)",
+          "run": "npm run test:lists:experimental | tee \"$RUNNER_TEMP/flat-list-qualification.log\"\ncandidate=\"$(sed -n 's/^Experimental candidate: //p' \"$RUNNER_TEMP/flat-list-qualification.log\")\"\ntest -n \"$candidate\"\necho \"BREDITOR_FLAT_LIST_BINDINGS=$candidate\" >> \"$GITHUB_ENV\""
+        },
+        {
+          "name": "Every list spec in chromium (playwright.lists.config.ts)",
+          "run": "npm run test:demo:lists -- --project=chromium"
+        },
+        {
+          "name": "Every list spec in firefox (playwright.lists.config.ts)",
+          "run": "npm run test:demo:lists -- --project=firefox"
+        },
+        {
+          "name": "Every list spec in webkit (playwright.lists.config.ts)",
+          "run": "npm run test:demo:lists -- --project=webkit"
+        },
+        {
+          "name": "Retain failed browser traces and reports",
+          "if": "${{ failure() }}",
+          "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+          "with": {
+            "name": "nightly-lists-${{ github.run_attempt }}",
+            "path": "target/playwright-list-demo-results/**/trace.zip",
+            "if-no-files-found": "ignore",
+            "retention-days": 7
+          }
+        }
+      ]
+    },
+    "rc-device-check-emulation": {
+      "name": "RC device check kit in phone emulation (tests/rc-device-check)",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 45,
+      "defaults": {
+        "run": {
+          "shell": "bash"
+        }
+      },
+      "steps": [
+        {
+          "name": "Check out the selected source",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 1
+          }
+        },
+        {
+          "name": "Install the baseline Node toolchain",
+          "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+          "with": {
+            "node-version": "22.14.0",
+            "cache": "npm"
+          }
+        },
+        {
+          "name": "Install the paired Rust/Wasm toolchain",
+          "run": "rustup toolchain install 1.98.0 --profile minimal --component clippy --component rustfmt --target wasm32-unknown-unknown"
+        },
+        {
+          "name": "Restore the wasm-bindgen CLI",
+          "id": "bindgen",
+          "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/bin/wasm-bindgen",
+            "key": "wasm-bindgen-cli-0.2.127-${{ runner.os }}-nightly-rc-device-check"
+          }
+        },
+        {
+          "name": "Install the wasm-bindgen CLI",
+          "if": "${{ steps.bindgen.outputs.cache-hit != 'true' }}",
+          "run": "cargo install wasm-bindgen-cli --version 0.2.127 --locked --bin wasm-bindgen"
+        },
+        {
+          "name": "Install workspace dependencies",
+          "run": "npm ci --ignore-scripts --no-audit --no-fund"
+        },
+        {
+          "name": "Build the RC device check page (npm run rc:device-check:build)",
+          "run": "npm run rc:device-check:build"
+        },
+        {
+          "name": "Install chromium, webkit",
+          "run": "node node_modules/@playwright/test/cli.js install --with-deps chromium webkit"
+        },
+        {
+          "name": "Phone emulation smoke test (playwright.rc-device-check.config.ts)",
+          "run": "npm run test:rc-device-check"
+        },
+        {
+          "name": "Retain failed browser traces and reports",
+          "if": "${{ failure() }}",
+          "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+          "with": {
+            "name": "nightly-rc-device-check-${{ github.run_attempt }}",
+            "path": "target/playwright-rc-device-check-results/**",
+            "if-no-files-found": "ignore",
+            "retention-days": 7
+          }
+        }
+      ]
+    },
+    "collaboration-browser-contracts": {
+      "name": "Rust/Wasm collaboration contracts (experiments/collaboration/browser)",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 60,
+      "defaults": {
+        "run": {
+          "shell": "bash"
+        }
+      },
+      "steps": [
+        {
+          "name": "Check out the selected source",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 1
+          }
+        },
+        {
+          "name": "Install the baseline Node toolchain",
+          "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+          "with": {
+            "node-version": "22.14.0",
+            "cache": "npm"
+          }
+        },
+        {
+          "name": "Install the paired Rust/Wasm toolchain",
+          "run": "rustup toolchain install 1.98.0 --profile minimal --component clippy --component rustfmt --target wasm32-unknown-unknown"
+        },
+        {
+          "name": "Restore the wasm-bindgen CLI",
+          "id": "bindgen",
+          "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/bin/wasm-bindgen",
+            "key": "wasm-bindgen-cli-0.2.127-${{ runner.os }}-nightly-collaboration"
+          }
+        },
+        {
+          "name": "Install the wasm-bindgen CLI",
+          "if": "${{ steps.bindgen.outputs.cache-hit != 'true' }}",
+          "run": "cargo install wasm-bindgen-cli --version 0.2.127 --locked --bin wasm-bindgen"
+        },
+        {
+          "name": "Install workspace dependencies",
+          "run": "npm ci --ignore-scripts --no-audit --no-fund"
+        },
+        {
+          "name": "Build the collaboration feasibility Wasm, its native vector and the native comparison examples",
+          "run": "CARGO_TARGET_DIR=\"$PWD/target/collaboration-feasibility\" cargo build --manifest-path experiments/collaboration/Cargo.toml --locked --target wasm32-unknown-unknown --release\nwasm-bindgen --target web --out-dir target/collaboration-feasibility-web target/collaboration-feasibility/wasm32-unknown-unknown/release/breditor_collab_feasibility.wasm\nCARGO_TARGET_DIR=\"$PWD/target/collaboration-native\" CARGO_PROFILE_DEV_DEBUG=0 node scripts/build-shared-browser-vector.mjs\nCARGO_TARGET_DIR=\"$PWD/target/collaboration-native\" CARGO_PROFILE_DEV_DEBUG=0 cargo build --manifest-path experiments/collaboration/Cargo.toml --locked --example relay_contract_driver --example compare_engine_exports"
+        },
+        {
+          "name": "Install chromium, firefox, webkit",
+          "run": "node node_modules/@playwright/test/cli.js install --with-deps chromium firefox webkit"
+        },
+        {
+          "name": "Collaboration contract specs, WebKit in fresh per-file processes (scripts/check-collaboration-browser.mjs)",
+          "run": "node scripts/check-collaboration-browser.mjs"
+        },
+        {
+          "name": "Retain failed browser traces and reports",
+          "if": "${{ failure() }}",
+          "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+          "with": {
+            "name": "nightly-collaboration-${{ github.run_attempt }}",
+            "path": "target/collaboration-browser-results/**",
+            "if-no-files-found": "ignore",
+            "retention-days": 7
+          }
+        }
+      ]
+    },
+    "webkit-diagnostics": {
+      "name": "WebKit investigation diagnostics (tests/browser/diagnostics)",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 120,
+      "defaults": {
+        "run": {
+          "shell": "bash"
+        }
+      },
+      "steps": [
+        {
+          "name": "Check out the selected source",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 1
+          }
+        },
+        {
+          "name": "Install the baseline Node toolchain",
+          "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+          "with": {
+            "node-version": "22.14.0",
+            "cache": "npm"
+          }
+        },
+        {
+          "name": "Install the paired Rust/Wasm toolchain",
+          "run": "rustup toolchain install 1.98.0 --profile minimal --component clippy --component rustfmt --target wasm32-unknown-unknown"
+        },
+        {
+          "name": "Restore the wasm-bindgen CLI",
+          "id": "bindgen",
+          "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/bin/wasm-bindgen",
+            "key": "wasm-bindgen-cli-0.2.127-${{ runner.os }}-nightly-diagnostics"
+          }
+        },
+        {
+          "name": "Install the wasm-bindgen CLI",
+          "if": "${{ steps.bindgen.outputs.cache-hit != 'true' }}",
+          "run": "cargo install wasm-bindgen-cli --version 0.2.127 --locked --bin wasm-bindgen"
+        },
+        {
+          "name": "Install workspace dependencies",
+          "run": "npm ci --ignore-scripts --no-audit --no-fund"
+        },
+        {
+          "name": "Build every workspace the diagnostic hosts import",
+          "run": "npm run build"
+        },
+        {
+          "name": "Build the selection-input diagnostic Wasm (scripts/build-selection-input-diagnostic.sh)",
+          "run": "bash scripts/build-selection-input-diagnostic.sh"
+        },
+        {
+          "name": "Install chromium, firefox, webkit",
+          "run": "node node_modules/@playwright/test/cli.js install --with-deps chromium firefox webkit"
+        },
+        {
+          "name": "Every diagnostic config in its engines (scripts/run-browser-diagnostics.mjs)",
+          "run": "node scripts/run-browser-diagnostics.mjs"
+        },
+        {
+          "name": "Retain failed browser traces and reports",
+          "if": "${{ failure() }}",
+          "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+          "with": {
+            "name": "nightly-diagnostics-${{ github.run_attempt }}",
+            "path": "target/playwright-*/**/trace.zip\ntarget/numeric-range-static-*/**",
+            "if-no-files-found": "ignore",
+            "retention-days": 7
+          }
+        }
+      ]
+    },
+    "installed-editor-limits": {
+      "name": "Installed editor limits: raster, media, table, input and history rollover (experiments/editor-browser-*)",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 150,
+      "defaults": {
+        "run": {
+          "shell": "bash"
+        }
+      },
+      "steps": [
+        {
+          "name": "Check out the selected source",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 1
+          }
+        },
+        {
+          "name": "Install the baseline Node toolchain",
+          "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+          "with": {
+            "node-version": "22.14.0",
+            "cache": "npm"
+          }
+        },
+        {
+          "name": "Install the paired Rust/Wasm toolchain",
+          "run": "rustup toolchain install 1.98.0 --profile minimal --component clippy --component rustfmt --target wasm32-unknown-unknown"
+        },
+        {
+          "name": "Restore the wasm-bindgen CLI",
+          "id": "bindgen",
+          "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/bin/wasm-bindgen",
+            "key": "wasm-bindgen-cli-0.2.127-${{ runner.os }}-nightly-installed-limits"
+          }
+        },
+        {
+          "name": "Install the wasm-bindgen CLI",
+          "if": "${{ steps.bindgen.outputs.cache-hit != 'true' }}",
+          "run": "cargo install wasm-bindgen-cli --version 0.2.127 --locked --bin wasm-bindgen"
+        },
+        {
+          "name": "Install workspace dependencies",
+          "run": "npm ci --ignore-scripts --no-audit --no-fund"
+        },
+        {
+          "name": "Build and verify the installed editor consumer with the rollover and paired-memory pages (scripts/check-editor-package.mjs)",
+          "env": {
+            "BREDITOR_EDITOR_ROLLOVER": "1",
+            "BREDITOR_EDITOR_PAIRED_MEMORY": "1"
+          },
+          "run": "npm run build\nnode scripts/check-editor-package.mjs"
+        },
+        {
+          "name": "Install chromium, firefox, webkit",
+          "run": "node node_modules/@playwright/test/cli.js install --with-deps chromium firefox webkit"
+        },
+        {
+          "name": "Exact raster file boundary in every engine (experiments/editor-browser-raster-boundary)",
+          "run": "node node_modules/@playwright/test/cli.js test -c experiments/editor-browser-raster-boundary/playwright.config.mjs"
+        },
+        {
+          "name": "Image, paste and request limits in every engine (media-limits.spec.mjs)",
+          "env": {
+            "BREDITOR_INPUT_LATENCY_WORKLOAD": "media-limits"
+          },
+          "run": "node node_modules/@playwright/test/cli.js test -c experiments/editor-browser-latency/playwright.config.mjs media-limits.spec.mjs"
+        },
+        {
+          "name": "Exact-budget table admission in every engine (table-budget.spec.mjs)",
+          "env": {
+            "BREDITOR_INPUT_LATENCY_WORKLOAD": "tables",
+            "BREDITOR_INPUT_LATENCY_CANDIDATE": "1"
+          },
+          "run": "node node_modules/@playwright/test/cli.js test -c experiments/editor-browser-latency/playwright.config.mjs table-budget.spec.mjs"
+        },
+        {
+          "name": "Paragraph typing, paste and Undo through browser input in Chrome (input.spec.mjs)",
+          "run": "node node_modules/@playwright/test/cli.js test -c experiments/editor-browser-latency/playwright.config.mjs input.spec.mjs"
+        },
+        {
+          "name": "Shared generation rollover, prefix reads and file occupancy in Chrome (experiments/editor-browser-rollover)",
+          "run": "node node_modules/@playwright/test/cli.js test -c experiments/editor-browser-rollover/playwright.config.mjs shared-generation-rollover.spec.mjs continued-prefix-reads.spec.mjs generation-file-occupancy.spec.mjs"
+        },
+        {
+          "name": "Supported history limits drill in Chrome (supported-history-limits.spec.mjs)",
+          "env": {
+            "BREDITOR_EDITOR_ROLLOVER_LIMITS": "1"
+          },
+          "run": "node node_modules/@playwright/test/cli.js test -c experiments/editor-browser-rollover/playwright.config.mjs"
+        },
+        {
+          "name": "Retain failed browser traces and reports",
+          "if": "${{ failure() }}",
+          "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+          "with": {
+            "name": "nightly-installed-limits-${{ github.run_attempt }}",
+            "path": "target/installed-*-playwright/**/trace.zip\ntarget/editor-browser-*-results/**/trace.zip\ntarget/editor-browser-*.json",
+            "if-no-files-found": "ignore",
+            "retention-days": 7
+          }
+        }
+      ]
+    },
+    "installed-editor-memory": {
+      "name": "Installed editor memory: shared and paired memory, generation soak, long session (experiments/editor-browser-*)",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 150,
+      "defaults": {
+        "run": {
+          "shell": "bash"
+        }
+      },
+      "steps": [
+        {
+          "name": "Check out the selected source",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 1
+          }
+        },
+        {
+          "name": "Install the baseline Node toolchain",
+          "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+          "with": {
+            "node-version": "22.14.0",
+            "cache": "npm"
+          }
+        },
+        {
+          "name": "Install the paired Rust/Wasm toolchain",
+          "run": "rustup toolchain install 1.98.0 --profile minimal --component clippy --component rustfmt --target wasm32-unknown-unknown"
+        },
+        {
+          "name": "Restore the wasm-bindgen CLI",
+          "id": "bindgen",
+          "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/bin/wasm-bindgen",
+            "key": "wasm-bindgen-cli-0.2.127-${{ runner.os }}-nightly-installed-memory"
+          }
+        },
+        {
+          "name": "Install the wasm-bindgen CLI",
+          "if": "${{ steps.bindgen.outputs.cache-hit != 'true' }}",
+          "run": "cargo install wasm-bindgen-cli --version 0.2.127 --locked --bin wasm-bindgen"
+        },
+        {
+          "name": "Install workspace dependencies",
+          "run": "npm ci --ignore-scripts --no-audit --no-fund"
+        },
+        {
+          "name": "Build and verify the installed editor consumer with the rollover and paired-memory pages (scripts/check-editor-package.mjs)",
+          "env": {
+            "BREDITOR_EDITOR_ROLLOVER": "1",
+            "BREDITOR_EDITOR_PAIRED_MEMORY": "1"
+          },
+          "run": "npm run build\nnode scripts/check-editor-package.mjs"
+        },
+        {
+          "name": "Install chromium",
+          "run": "node node_modules/@playwright/test/cli.js install --with-deps chromium"
+        },
+        {
+          "name": "Shared, journal-boundary and paired memory in Chrome (experiments/editor-browser-memory)",
+          "env": {
+            "BREDITOR_EDITOR_PAIRED_MEMORY": "1"
+          },
+          "run": "node node_modules/@playwright/test/cli.js test -c experiments/editor-browser-memory/playwright.config.mjs shared-memory.spec.mjs shared-journal-boundary.spec.mjs paired-memory.spec.mjs"
+        },
+        {
+          "name": "Shared generation memory soak in Chrome (shared-generation-memory.spec.mjs)",
+          "env": {
+            "BREDITOR_EDITOR_ROLLOVER_MEMORY": "1"
+          },
+          "run": "node node_modules/@playwright/test/cli.js test -c experiments/editor-browser-rollover/playwright.config.mjs"
+        },
+        {
+          "name": "Thirty-minute long-session memory record in Chrome (scripts/record-long-session-memory.mjs, long-session.spec.mjs)",
+          "run": "node scripts/record-long-session-memory.mjs --out \"$RUNNER_TEMP/long-session-memory.json\""
+        },
+        {
+          "name": "Retain failed browser traces and reports",
+          "if": "${{ failure() }}",
+          "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+          "with": {
+            "name": "nightly-installed-memory-${{ github.run_attempt }}",
+            "path": "target/editor-browser-*-results/**/trace.zip\ntarget/installed-long-session-playwright/**\ntarget/editor-browser-*.json",
+            "if-no-files-found": "ignore",
+            "retention-days": 7
+          }
+        }
+      ]
+    }
+  }
+}

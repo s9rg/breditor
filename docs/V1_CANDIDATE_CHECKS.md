@@ -118,6 +118,55 @@ in the readiness ledger. The CSP evidence is the `default-package-release-matrix
 or standalone `strict-csp` stage passing `csp-test-types`, `csp-runtimes`,
 `csp-build` and `csp-matrix` in Chromium, Firefox and WebKit.
 
+## Nightly browser suites outside the candidate plan
+
+Every Playwright spec file runs in PR CI or a nightly schedule.
+[`scripts/check-suite-coverage.mjs`](../scripts/check-suite-coverage.mjs)
+enforces this; the PR readiness job runs it through
+`scripts/suite-coverage.test.mjs`. It starts from the `run` steps of
+workflows triggered by a pull request, push or schedule, and from the stage
+commands of the nightly candidate tier (release-candidate-only stages do not
+count). It follows `npm run` scripts, repository paths and imports to the
+Playwright configs and spec files those commands reach. A spec is covered when
+a reached text names it, or when a reached config selects it with a
+directory-wide pattern. A config reached only through
+`npm run <script> -- <spec files>` covers only those files. Node test files are
+not followed, because importing a recorder or config does not run a browser.
+`node scripts/check-suite-coverage.mjs --list` shows what reaches each spec,
+and `--why <file>` prints the chain that reaches a file.
+
+The check has an explicit allowlist, only for specs that need manual hardware,
+with a reason for each entry. A stale entry fails the check. The allowlist is
+empty. A spec that needs an uncommitted local artifact does not qualify; the
+September 2026 comparison capture was deleted for that reason, and its result
+stays in
+[the archived comparison evidence](archive/qualification/2026-09-26-captured-comparison.json).
+
+Suites that are too slow for a PR, or need builds no PR job makes, run in
+[`nightly-browser-suites.yml`](../.github/workflows/nightly-browser-suites.yml).
+It is scheduled daily at 06:40 UTC, can be dispatched by hand and never blocks a
+PR. Each job builds its own inputs:
+
+| Job | Suites |
+| --- | --- |
+| `list-demo-suites` | every `tests/lists` spec, one engine per run (the config's 4-minute global timeout fits one engine) |
+| `rc-device-check-emulation` | `tests/rc-device-check` in iPhone 15 (WebKit) and Pixel 7 (Chromium) emulation |
+| `collaboration-browser-contracts` | `experiments/collaboration/browser` through `check-collaboration-browser.mjs` |
+| `webkit-diagnostics` | every `tests/browser/diagnostics` config through `run-browser-diagnostics.mjs` |
+| `installed-editor-limits` | raster file boundary, media and request limits, exact-budget table, paragraph input, default rollover drills and the supported-history-limits drill |
+| `installed-editor-memory` | shared, journal-boundary and paired memory, the shared-generation memory soak and the 30-minute long-session record |
+
+The JavaScriptCore fault reproductions (`impact-contract`, `native-number`,
+`number-transport` and `property-isolation`) fail by design in WebKit at a
+varying round ([WebKit fault recovery](WEBKIT_FAULT_RECOVERY.md)). The nightly
+job runs them in Chromium and Firefox (`property-isolation` in Chromium only, as
+Firefox does not finish its 60 repeated cases inside the config's 8-minute global
+timeout), where any mismatch is a Breditor bug. The owner accepted this engine
+scope on 2026-12-24. Every
+other diagnostic config runs in WebKit, the engine it was written for. The installed-editor jobs keep
+every assertion and budget of their suites. They run on hosted Linux runners, so
+their timings are not comparable with the Apple M1 Pro reference records.
+
 ## Standalone strict CSP qualification
 
 Dispatch `strict-csp` on the candidate revision to run those four checks in

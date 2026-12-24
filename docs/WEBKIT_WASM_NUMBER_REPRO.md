@@ -1301,15 +1301,13 @@ not a verified match to the installed revision's failing machine code. Sources:
 [ObjectConstructor.cpp](https://github.com/WebKit/WebKit/blob/main/Source/JavaScriptCore/runtime/ObjectConstructor.cpp),
 [JSCJSValueInlines.h](https://github.com/WebKit/WebKit/blob/main/Source/JavaScriptCore/runtime/JSCJSValueInlines.h).
 
-Reproduce the source-level capture after generating the preserved build:
+The browser capture spec (`playwright.comparison-capture.config.ts`) was
+deleted on 2026-12-24. It replayed the exact preserved `js-cold-minimal` bundle,
+whose bytes were never committed and which no current build reproduces. Its
+results remain in the archived evidence below.
 
-```sh
-BREDITOR_NUMBER_VARIANT=js-cold-minimal BREDITOR_COMPARISON=captured \
-  npx playwright test -c playwright.comparison-capture.config.ts --project=webkit --repeat-each=10
-```
-
-Allowed comparison controls are `original`, `captured`, `strict`, `same-value-js`
-and `result-only`. The standalone command accepts the same choice as an optional
+Allowed comparison controls for the standalone command are `original`,
+`captured`, `strict`, `same-value-js` and `result-only`, given as an optional
 sixth argument after the case count. It generates a temporary diagnostic module,
 records its distinct hash and removes only that generated module/directory on
 completion; the original file is never overwritten. Do not run two browser jobs
