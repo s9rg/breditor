@@ -14,6 +14,7 @@ import {registerNativePendingWork} from '../native_pending_work.js';
 import {freeUnclaimedSharedRustOwner} from '../raw_owner_lifetime.js';
 import {managedCoreRetainedRevisions,checkManagedCore} from '../managed_custody.js';
 import {SharedRichEditor,SharedEditorError,createSharedDocumentEditor} from "../core.js";
+import {sharedNativeError} from "../shared_native_error.js";
 import type {SharedRustOwner,SharedSelectionPolicy,SharedRangePolicy,SharedHistoryPolicy,SharedEditorOptions} from "../types.js";
 import type {SharedReviewPolicy} from "../review_types.js";
 import type {SharedDocumentVersionInfo} from "../version_types.js";
@@ -189,7 +190,7 @@ export class SharedReviewPersistentSession<P extends SharedSelectionPolicy=Share
    session.save();try{await session.flush();}catch(error){await session.discardAndClose();throw error;}return session;
   }catch(error){
    try{if(core)disposeOwnedCore(core);}finally{try{if(raw)freeUnclaimedSharedRustOwner(raw);}finally{db?.close();try{await reviewLease?.close();}finally{await documentLease.close();}}}
-   if(nativeBackupAdmission&&!(error instanceof SharedEditorError&&error.code==="review_open_versionchange"))throw new SharedEditorError("backup_native_replay","Matching native paired replay rejected the backup");throw error;
+   if(nativeBackupAdmission&&!(error instanceof SharedEditorError&&error.code==="review_open_versionchange"))throw new SharedEditorError("backup_native_replay","Matching native paired replay rejected the backup");throw sharedNativeError(error);
   }
  }
  #live():void{if(this.#closed)throw new SharedEditorError("review_session_closed","The paired review session is closed");this.#documentLease.assertLive();this.#reviewLease.assertLive();}

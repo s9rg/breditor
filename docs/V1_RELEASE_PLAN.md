@@ -177,6 +177,23 @@ Owner decisions 2026-12-23:
   on by default there; macOS is a development platform
   ([private relay deployment](PRIVATE_RELAY_DEPLOYMENT.md#host-confinement)).
 
+Owner decision 2026-12-24:
+
+- **Chromium renderer crash near 10,000 Undo entries (known risk).** The
+  installed `undo-capacity` workload crashed the Chromium renderer once, just
+  after reaching the 10,000-entry local Undo limit. That was one of the first
+  seven Chromium runs, and none of 23 later runs crashed. The crash report
+  traces it to a failed V8 background-compiler check on a worker thread while
+  the host was under memory pressure, with no out-of-memory handler, Wasm
+  trap or Breditor code on its stack. This is treated as an engine fault, not
+  a Breditor defect. Memory-after-GC checks show retained memory stays
+  bounded past the limit: after garbage collection the JS heap grew by
+  0.21–0.22 MiB, the DOM stayed at 4,271–4,272 nodes and Wasm memory stayed
+  at 10.2 MiB once the Undo walks had finished. The 10,000-entry Undo limit
+  is unchanged. See the `crashInvestigation` section of the
+  [qualification record](archive/qualification/2026-12-23-installed-undo-capacity-latency.json)
+  and [Local Undo capacity](SIZE_BUDGETS.md#local-undo-capacity-and-shared-undo-window).
+
 ## How evidence is recorded
 
 During the alpha, a CI result is cited in the ledger as a GitHub Actions run
