@@ -1,0 +1,1181 @@
+{
+  "format": "breditor/storage-restore-rehearsal",
+  "formatVersion": 1,
+  "date": "2026-12-24",
+  "mode": "local",
+  "target": "local loopback relay",
+  "passed": true,
+  "source": {
+    "commit": "1875d62e9676350d43b7fc4bf6a7d557a0e3c861",
+    "dirty": false,
+    "sha256": "11389fd544e31a2d83755370a3a852ecfcfc3e82da1cc456db103226f0face35",
+    "files": 11084,
+    "bytes": 105807940
+  },
+  "relay": {
+    "path": "/Users/s/code/breditor/.claude/worktrees/agent-a0aef667ab0cec527/target/storage-restore-rehearsal-native/release/breditor-collab-relay",
+    "sha256": "d156c3ab0156026a1e5c0d19f2ed6e580d07a757d8373ec785bf6464b246091c",
+    "bytes": 37338368
+  },
+  "nativeClient": {
+    "path": "/Users/s/code/breditor/.claude/worktrees/agent-a0aef667ab0cec527/target/storage-restore-rehearsal-native/release/examples/rehearsal_native_client",
+    "sha256": "75b6be7f4c528443cc25e8bdb6f443bd27dcb1302f3b76b1986e303e05f9d8c9",
+    "bytes": 18342656
+  },
+  "host": {
+    "platform": "darwin",
+    "release": "25.6.0",
+    "arch": "arm64",
+    "node": "v22.14.0",
+    "hostname": "local",
+    "uid": 501,
+    "gid": 20,
+    "rooms": {
+      "path": "/Users/s/code/breditor/.claude/worktrees/agent-a0aef667ab0cec527/target/storage-restore-rehearsal/r2026122419f7c8-lVuMHY/rooms",
+      "device": 16777231,
+      "type": 26,
+      "blockSize": 4096,
+      "freeBytes": 16611475456,
+      "totalBytes": 494384795648
+    },
+    "backup": {
+      "path": "/Users/s/code/breditor/.claude/worktrees/agent-a0aef667ab0cec527/target/storage-restore-rehearsal/r2026122419f7c8-lVuMHY/backup",
+      "device": 16777231,
+      "type": 26,
+      "blockSize": 4096,
+      "freeBytes": 16611475456,
+      "totalBytes": 494384795648
+    }
+  },
+  "dataSet": {
+    "rooms": {
+      "handbook": {
+        "room": "r2026122419f7c8-acme-handbook",
+        "versions": 2,
+        "snapshotBytes": 2748
+      },
+      "journal": {
+        "room": "r2026122419f7c8-acme-journal",
+        "versions": 0,
+        "snapshotBytes": 11289
+      },
+      "review": {
+        "room": "r2026122419f7c8-acme-review",
+        "versions": 0,
+        "snapshotBytes": 917
+      },
+      "plan": {
+        "room": "r2026122419f7c8-globex-plan",
+        "versions": 1,
+        "snapshotBytes": 1301
+      }
+    },
+    "tenants": {
+      "acme": [
+        "acmeOwner",
+        "acmeEditor"
+      ],
+      "globex": [
+        "globexOwner"
+      ]
+    },
+    "restoredBlockIds": {
+      "body": "restore-df46294abf36a019ccaa87aa303d53b2:b:2",
+      "intro": "restore-df46294abf36a019ccaa87aa303d53b2:b:1"
+    },
+    "anchoredComments": {
+      "leaveBlock": "leave-policy",
+      "benefitsBlock": "restore-df46294abf36a019ccaa87aa303d53b2:b:3",
+      "seeded": "Leave policy: twenty days per year.",
+      "edited": "Annual Leave policy: twenty working days per year.",
+      "expected": {
+        "{\"actor\":\"alice.handbook.comments\",\"counter\":\"5\"}": {
+          "block": "leave-policy",
+          "from": 21,
+          "to": 40,
+          "quote": "twenty days",
+          "text": "twenty working days"
+        },
+        "{\"actor\":\"bob.handbook.comments\",\"counter\":\"3\"}": {
+          "block": "restore-df46294abf36a019ccaa87aa303d53b2:b:3",
+          "quote": "Benefits overview",
+          "text": "Benefits overview"
+        }
+      },
+      "resolvedBeforeBackup": {
+        "{\"actor\":\"alice.handbook.comments\",\"counter\":\"1\"}": [
+          {
+            "quote": {
+              "kind": "document"
+            },
+            "resolution": {
+              "kind": "resolved",
+              "target": {
+                "kind": "document"
+              }
+            },
+            "text": null
+          }
+        ],
+        "{\"actor\":\"alice.handbook.comments\",\"counter\":\"5\"}": [
+          {
+            "quote": {
+              "kind": "quoted",
+              "plainText": "twenty days"
+            },
+            "resolution": {
+              "kind": "resolved",
+              "target": {
+                "kind": "selection",
+                "selection": {
+                  "anchor": {
+                    "affinity": "after",
+                    "block": "leave-policy",
+                    "offset": "21"
+                  },
+                  "focus": {
+                    "affinity": "before",
+                    "block": "leave-policy",
+                    "offset": "40"
+                  },
+                  "kind": "text"
+                }
+              }
+            },
+            "text": "twenty working days"
+          }
+        ],
+        "{\"actor\":\"bob.handbook.comments\",\"counter\":\"2\"}": [
+          {
+            "quote": {
+              "kind": "document"
+            },
+            "resolution": {
+              "kind": "resolved",
+              "target": {
+                "kind": "document"
+              }
+            },
+            "text": null
+          }
+        ],
+        "{\"actor\":\"bob.handbook.comments\",\"counter\":\"3\"}": [
+          {
+            "quote": {
+              "kind": "quoted",
+              "plainText": "Benefits overview"
+            },
+            "resolution": {
+              "kind": "resolved",
+              "target": {
+                "kind": "selection",
+                "selection": {
+                  "block": "restore-df46294abf36a019ccaa87aa303d53b2:b:3",
+                  "kind": "node"
+                }
+              }
+            },
+            "text": "Benefits overview"
+          }
+        ]
+      }
+    },
+    "comments": {
+      "room": "r2026122419f7c8-acme-handbook",
+      "threads": 4,
+      "resolved": 1,
+      "messages": 8,
+      "authors": [
+        {
+          "name": "alice-review",
+          "role": "acmeOwner",
+          "actor": "alice.handbook.comments",
+          "frames": 3
+        },
+        {
+          "name": "bob-review",
+          "role": "acmeEditor",
+          "actor": "bob.handbook.comments",
+          "frames": 3
+        }
+      ]
+    },
+    "journal": {
+      "entries": 950,
+      "historyEntryLimit": 1000,
+      "entryHeadroom": 50,
+      "lastSequence": 953,
+      "roomLogRecordCap": 4096,
+      "writerSessions": 2
+    },
+    "proposals": 2,
+    "writers": [
+      {
+        "name": "alice-handbook",
+        "room": "r2026122419f7c8-acme-handbook",
+        "role": "acmeOwner",
+        "groups": 8
+      },
+      {
+        "name": "bob-handbook",
+        "room": "r2026122419f7c8-acme-handbook",
+        "role": "acmeEditor",
+        "groups": 2
+      },
+      {
+        "name": "alice-journal-1",
+        "room": "r2026122419f7c8-acme-journal",
+        "role": "acmeOwner",
+        "groups": 900
+      },
+      {
+        "name": "carol-plan",
+        "room": "r2026122419f7c8-globex-plan",
+        "role": "globexOwner",
+        "groups": 2
+      },
+      {
+        "name": "alice-journal-2",
+        "room": "r2026122419f7c8-acme-journal",
+        "role": "acmeOwner",
+        "groups": 50
+      }
+    ],
+    "assets": {
+      "r2026122419f7c8-acme-handbook": [
+        {
+          "asset": "sha256:67cc697927a4bac097c8d29c3f36bdf074260dd086426b9370372f11d89b9443",
+          "bytes": 745
+        },
+        {
+          "asset": "sha256:0f2bb3b21c9196bbd9cfd81c891545de59e29b53284e96adef5cbc9c410f5192",
+          "bytes": 1628
+        }
+      ],
+      "r2026122419f7c8-globex-plan": [
+        {
+          "asset": "sha256:51a21c9f1e65924f5f8d1fcc2fc2a21d157fb3d097fd0b26da120d447f85ee2d",
+          "bytes": 2869
+        }
+      ]
+    }
+  },
+  "checks": {
+    "total": 118,
+    "failed": 0,
+    "rows": [
+      {
+        "name": "relay serves /health before the rehearsal",
+        "passed": true
+      },
+      {
+        "name": "acmeOwner authenticates to the document API",
+        "passed": true,
+        "status": 200
+      },
+      {
+        "name": "acmeEditor authenticates to the document API",
+        "passed": true,
+        "status": 200
+      },
+      {
+        "name": "globexOwner authenticates to the document API",
+        "passed": true,
+        "status": 200
+      },
+      {
+        "name": "administrator authenticates to the document API",
+        "passed": true,
+        "status": 200
+      },
+      {
+        "name": "backup storage has room for a full copy of the rooms directory",
+        "passed": true,
+        "freeBytes": 16611475456
+      },
+      {
+        "name": "owner enables the relay-owned root-set manifest",
+        "passed": true,
+        "reply": {
+          "kind": "rootSetManifest",
+          "state": {
+            "canEdit": true,
+            "manifest": {
+              "descriptor": {
+                "binding": "34b749a163046a332c12c05854ed7cb818b6cef82ab79d2aab359e88e89a79aa",
+                "format": "breditor/relay-root-set-manifest",
+                "formatVersion": 1,
+                "set": "handbook"
+              },
+              "detached": [],
+              "revision": "10",
+              "roots": []
+            }
+          }
+        }
+      },
+      {
+        "name": "root-set manifest applies front",
+        "passed": true,
+        "reply": {
+          "admission": {
+            "applied": true,
+            "manifest": {
+              "descriptor": {
+                "binding": "34b749a163046a332c12c05854ed7cb818b6cef82ab79d2aab359e88e89a79aa",
+                "format": "breditor/relay-root-set-manifest",
+                "formatVersion": 1,
+                "set": "handbook"
+              },
+              "detached": [],
+              "revision": "11",
+              "roots": [
+                {
+                  "added": "11",
+                  "attributes": {
+                    "audience": "all"
+                  },
+                  "label": "Front matter",
+                  "root": "front"
+                }
+              ]
+            }
+          },
+          "kind": "rootSetManifestAdmission"
+        }
+      },
+      {
+        "name": "root-set manifest applies policies",
+        "passed": true,
+        "reply": {
+          "admission": {
+            "applied": true,
+            "manifest": {
+              "descriptor": {
+                "binding": "34b749a163046a332c12c05854ed7cb818b6cef82ab79d2aab359e88e89a79aa",
+                "format": "breditor/relay-root-set-manifest",
+                "formatVersion": 1,
+                "set": "handbook"
+              },
+              "detached": [],
+              "revision": "12",
+              "roots": [
+                {
+                  "added": "11",
+                  "attributes": {
+                    "audience": "all"
+                  },
+                  "label": "Front matter",
+                  "root": "front"
+                },
+                {
+                  "added": "12",
+                  "attributes": {},
+                  "label": "Policies",
+                  "root": "policies"
+                }
+              ]
+            }
+          },
+          "kind": "rootSetManifestAdmission"
+        }
+      },
+      {
+        "name": "version restore is a forward edit before the backup",
+        "passed": true,
+        "reply": {
+          "author": "service:documents",
+          "fromRevision": "{\"1\":\"143\",\"2\":\"97\",\"3\":\"26\"}",
+          "kind": "restored",
+          "receipt": {
+            "duplicate": false,
+            "receipt": {
+              "from": "26",
+              "groupDigest": "sha256:9fe31081dcec4efc0c2f805ab4df393c8630870ba596258faebd7f1042456edb",
+              "prefixDigest": "sha256:411f61f899fef9a9a815fcd6da6765c463b0adcf014509040bd126f2c3657f07",
+              "through": "283",
+              "writer": "3"
+            },
+            "sequence": "16"
+          },
+          "revision": "{\"1\":\"143\",\"2\":\"97\",\"3\":\"283\"}",
+          "room": "r2026122419f7c8-acme-handbook",
+          "version": "sha256:67ae66e33e9dab6eec589938229935f5a9875892c3ece5d15f9fa022226f29aa"
+        }
+      },
+      {
+        "name": "owner enables the review (comment) lane over REST",
+        "passed": true,
+        "reply": {
+          "descriptor": {
+            "binding": "21b6f985b19927fbfca43ae116261425f69d36a951c9744755a33719255cbc9f",
+            "format": "breditor/relay-review",
+            "formatVersion": 1
+          },
+          "enabled": true,
+          "kind": "reviewLane",
+          "room": "r2026122419f7c8-acme-handbook"
+        }
+      },
+      {
+        "name": "owner grants the editor a comment role over REST",
+        "passed": true,
+        "reply": {
+          "kind": "reviewRole",
+          "principal": "bob",
+          "role": "comment",
+          "room": "r2026122419f7c8-acme-handbook"
+        }
+      },
+      {
+        "name": "the edited leave paragraph reads as expected",
+        "passed": true,
+        "edited": "Annual Leave policy: twenty working days per year."
+      },
+      {
+        "name": "the relay materializes the seeded comment threads, replies and resolution",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "owner enables the suggestion lane",
+        "passed": true,
+        "status": 201,
+        "body": "{\"enabled\":true,\"kind\":\"suggestions\"}"
+      },
+      {
+        "name": "agent proposal \"Add owner\" is published",
+        "passed": true,
+        "status": 201,
+        "body": "{\"duplicate\":false,\"kind\":\"proposed\",\"revision\":\"{\\\"1\\\":\\\"86\\\"}\",\"room\":\"r2026122419f7c8-acme-review\",\"suggestion\":{\"sequence\":\"3\",\"suggestion\":{\"author\":\"alice\",\"createdAtMs\":\"1798098600378\",\"id\":\"sha256:811f1a005787e8d83f6957f5078899aab92891eaf9185bd08d3"
+      },
+      {
+        "name": "agent proposal \"Add date\" is published",
+        "passed": true,
+        "status": 201,
+        "body": "{\"duplicate\":false,\"kind\":\"proposed\",\"revision\":\"{\\\"1\\\":\\\"86\\\"}\",\"room\":\"r2026122419f7c8-acme-review\",\"suggestion\":{\"sequence\":\"4\",\"suggestion\":{\"author\":\"alice\",\"createdAtMs\":\"1798098600438\",\"id\":\"sha256:e3e60c4cb43cd693bc6e8d645475b6ca1cf39c64211192d4442"
+      },
+      {
+        "name": "before the backup the relay's anchors resolve to the commented block, the tracked range and the document threads",
+        "passed": true,
+        "mismatches": []
+      },
+      {
+        "name": "before the backup alice-review's replica resolves every anchor exactly as the relay does",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "before the backup bob-review's replica resolves every anchor exactly as the relay does",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "source relay is fenced (stopped, /health refused) before the backup is taken",
+        "passed": true
+      },
+      {
+        "name": "backup copy matches the fenced rooms directory byte for byte, with modes and owners",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "rooms directory did not change while the relay was fenced",
+        "passed": true
+      },
+      {
+        "name": "alice resumes after the backup restart",
+        "passed": true
+      },
+      {
+        "name": "alice's post-backup group is acknowledged durably",
+        "passed": true
+      },
+      {
+        "name": "the post-backup comment frame is acknowledged durably",
+        "passed": true
+      },
+      {
+        "name": "relay is fenced before the loss",
+        "passed": true
+      },
+      {
+        "name": "rooms directory is empty after the loss",
+        "passed": true
+      },
+      {
+        "name": "restored rooms directory matches the backup manifest byte for byte, with modes and owners, before serving",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "r2026122419f7c8-acme-handbook: snapshot is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-handbook: html is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-handbook: markdown is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-handbook: threads is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-handbook: members is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-handbook: reviewLane is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-handbook: versions is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-handbook: versionBodies is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-handbook: catchup replays to the same revision",
+        "passed": true,
+        "before": {
+          "sha256": "8eb31bc17b239efaaeae5ebd1f93a8b7b326067ca5aa29e3cda289d7eeead2c3",
+          "bytes": 87593,
+          "revision": "{\"1\":\"143\",\"2\":\"184\",\"3\":\"299\",\"4\":\"25\"}",
+          "matchesSnapshot": true
+        },
+        "after": {
+          "sha256": "8eb31bc17b239efaaeae5ebd1f93a8b7b326067ca5aa29e3cda289d7eeead2c3",
+          "bytes": 87593,
+          "revision": "{\"1\":\"143\",\"2\":\"184\",\"3\":\"299\",\"4\":\"25\"}",
+          "matchesSnapshot": true
+        }
+      },
+      {
+        "name": "r2026122419f7c8-acme-handbook: a replica joined from the restored catchup equals the snapshot",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-journal: snapshot is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-journal: html is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-journal: markdown is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-journal: threads is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-journal: members is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-journal: reviewLane is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-journal: versions is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-journal: versionBodies is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-journal: catchup replays to the same revision",
+        "passed": true,
+        "before": {
+          "sha256": "4549a987fab507aa9e0ef1ac52eebeb6a1831fa2768ef589dae4573f0b368da6",
+          "bytes": 204449,
+          "revision": "{\"1\":\"83\",\"2\":\"11592\",\"3\":\"650\"}",
+          "matchesSnapshot": true
+        },
+        "after": {
+          "sha256": "4549a987fab507aa9e0ef1ac52eebeb6a1831fa2768ef589dae4573f0b368da6",
+          "bytes": 204449,
+          "revision": "{\"1\":\"83\",\"2\":\"11592\",\"3\":\"650\"}",
+          "matchesSnapshot": true
+        }
+      },
+      {
+        "name": "r2026122419f7c8-acme-journal: a replica joined from the restored catchup equals the snapshot",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-review: snapshot is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-review: html is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-review: markdown is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-review: threads is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-review: members is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-review: reviewLane is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-review: versions is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-review: versionBodies is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-review: reviewExport is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-acme-review: catchup replays to the same revision",
+        "passed": true,
+        "before": {
+          "sha256": "62b69254981ae5527bdbd05b784378e5bdb9fa0d9098f422789293832e1ef25f",
+          "bytes": 16711
+        },
+        "after": {
+          "sha256": "62b69254981ae5527bdbd05b784378e5bdb9fa0d9098f422789293832e1ef25f",
+          "bytes": 16711
+        }
+      },
+      {
+        "name": "r2026122419f7c8-globex-plan: snapshot is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-globex-plan: html is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-globex-plan: markdown is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-globex-plan: threads is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-globex-plan: members is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-globex-plan: reviewLane is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-globex-plan: versions is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-globex-plan: versionBodies is identical after restore",
+        "passed": true
+      },
+      {
+        "name": "r2026122419f7c8-globex-plan: catchup replays to the same revision",
+        "passed": true,
+        "before": {
+          "sha256": "a1c986b16e3a3b7ea7e60cda38c8a9bf66a329aa7e7646e62443c43e788a5499",
+          "bytes": 19903,
+          "revision": "{\"1\":\"83\",\"2\":\"27\",\"3\":\"9\"}",
+          "matchesSnapshot": true
+        },
+        "after": {
+          "sha256": "a1c986b16e3a3b7ea7e60cda38c8a9bf66a329aa7e7646e62443c43e788a5499",
+          "bytes": 19903,
+          "revision": "{\"1\":\"83\",\"2\":\"27\",\"3\":\"9\"}",
+          "matchesSnapshot": true
+        }
+      },
+      {
+        "name": "r2026122419f7c8-globex-plan: a replica joined from the restored catchup equals the snapshot",
+        "passed": true
+      },
+      {
+        "name": "asset r2026122419f7c8-acme-handbook/sha256:67cc697927a4bac097c8d29c3f36bdf074260dd086426b9370372f11d89b9443 has its original bytes after restore",
+        "passed": true
+      },
+      {
+        "name": "asset r2026122419f7c8-acme-handbook/sha256:0f2bb3b21c9196bbd9cfd81c891545de59e29b53284e96adef5cbc9c410f5192 has its original bytes after restore",
+        "passed": true
+      },
+      {
+        "name": "asset r2026122419f7c8-globex-plan/sha256:51a21c9f1e65924f5f8d1fcc2fc2a21d157fb3d097fd0b26da120d447f85ee2d has its original bytes after restore",
+        "passed": true
+      },
+      {
+        "name": "writer clocks are the pre-backup clocks",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "root-set manifest is identical after restore",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "room listings are identical after restore",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "tenant room counts and stored bytes after restore equal a cold start on the backed-up files",
+        "passed": true,
+        "cold": {
+          "acme": {
+            "rooms": 3,
+            "storedBytes": 1947492
+          },
+          "globex": {
+            "rooms": 1,
+            "storedBytes": 16960
+          },
+          "principal:ops": {
+            "rooms": 0,
+            "storedBytes": 0
+          }
+        },
+        "after": {
+          "acme": {
+            "rooms": 3,
+            "storedBytes": 1947492
+          },
+          "globex": {
+            "rooms": 1,
+            "storedBytes": 16960
+          },
+          "principal:ops": {
+            "rooms": 0,
+            "storedBytes": 0
+          }
+        }
+      },
+      {
+        "name": "tenant room counts are unchanged by restore",
+        "passed": true,
+        "before": {
+          "acme": {
+            "rooms": 3,
+            "storedBytes": 1947492
+          },
+          "globex": {
+            "rooms": 1,
+            "storedBytes": 16960
+          },
+          "principal:ops": {
+            "rooms": 0,
+            "storedBytes": 0
+          }
+        },
+        "after": {
+          "acme": {
+            "rooms": 3,
+            "storedBytes": 1947492
+          },
+          "globex": {
+            "rooms": 1,
+            "storedBytes": 16960
+          },
+          "principal:ops": {
+            "rooms": 0,
+            "storedBytes": 0
+          }
+        }
+      },
+      {
+        "name": "the live relay's tenant stored bytes before the backup equal a cold start on the same files",
+        "passed": true,
+        "live": {
+          "acme": {
+            "rooms": 3,
+            "storedBytes": 1947492
+          },
+          "globex": {
+            "rooms": 1,
+            "storedBytes": 16960
+          },
+          "principal:ops": {
+            "rooms": 0,
+            "storedBytes": 0
+          }
+        },
+        "cold": {
+          "acme": {
+            "rooms": 3,
+            "storedBytes": 1947492
+          },
+          "globex": {
+            "rooms": 1,
+            "storedBytes": 16960
+          },
+          "principal:ops": {
+            "rooms": 0,
+            "storedBytes": 0
+          }
+        }
+      },
+      {
+        "name": "tenant isolation is unchanged after restore",
+        "passed": true,
+        "before": {
+          "globexReadsAcme": 403,
+          "acmeEditorReadsGlobex": 403
+        },
+        "after": {
+          "globexReadsAcme": 403,
+          "acmeEditorReadsGlobex": 403
+        }
+      },
+      {
+        "name": "the post-backup service injection is absent (inside the RPO window)",
+        "passed": true
+      },
+      {
+        "name": "the post-backup version is absent (inside the RPO window)",
+        "passed": true
+      },
+      {
+        "name": "comment threads, replies, authors and resolved state are exactly the seeded ones after restore",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "the post-backup reopen and reply are absent (inside the RPO window)",
+        "passed": true
+      },
+      {
+        "name": "the post-backup anchored thread is absent (inside the RPO window)",
+        "passed": true
+      },
+      {
+        "name": "after restore the relay's anchors resolve to exactly the pre-backup blocks, ranges, quotes and covered text",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "the review lane's accepted history (order, sources and frames) is identical after restore",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "comment authors' review clocks are the pre-backup clocks",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "alice resumes with her pre-backup credential",
+        "passed": true
+      },
+      {
+        "name": "alice's restored clock is her pre-backup clock",
+        "passed": true,
+        "clock": {
+          "prefixDigest": "sha256:75a74d4f57510c0f51efe27b73c6860033c71d6b38d2c1b7f76415ae6c66b557",
+          "through": "184",
+          "writer": "2"
+        }
+      },
+      {
+        "name": "alice's last pre-backup group is answered as a duplicate with its original sequence",
+        "passed": true,
+        "retry": {
+          "duplicate": true,
+          "kind": "durable",
+          "receipt": {
+            "from": "174",
+            "groupDigest": "sha256:da43bd3abbacefdfe828976e667a573a05825dc5e2527ed501ac025713b94e4f",
+            "prefixDigest": "sha256:75a74d4f57510c0f51efe27b73c6860033c71d6b38d2c1b7f76415ae6c66b557",
+            "through": "184",
+            "writer": "2"
+          },
+          "sequence": "33"
+        },
+        "original": "33"
+      },
+      {
+        "name": "alice redelivers her acknowledged post-backup group from client state",
+        "passed": true,
+        "delivered": 1
+      },
+      {
+        "name": "bob resumes with his pre-backup credential",
+        "passed": true
+      },
+      {
+        "name": "bob's restored clock is his pre-backup clock",
+        "passed": true
+      },
+      {
+        "name": "bob's offline edit from before the backup is delivered after restore",
+        "passed": true
+      },
+      {
+        "name": "bob's Undo after restore is admitted",
+        "passed": true
+      },
+      {
+        "name": "Undo removed bob's offline edit",
+        "passed": true
+      },
+      {
+        "name": "bob's Redo after restore is admitted",
+        "passed": true
+      },
+      {
+        "name": "alice, bob and the restored relay converge on one document",
+        "passed": true
+      },
+      {
+        "name": "the converged document holds the redelivered and offline edits",
+        "passed": true
+      },
+      {
+        "name": "a new writer registers and edits in the restored room",
+        "passed": true
+      },
+      {
+        "name": "the last journal writer session resumes",
+        "passed": true
+      },
+      {
+        "name": "the near-limit journal accepts its next record after restore",
+        "passed": true,
+        "sequence": "954"
+      },
+      {
+        "name": "the restored journal reaches exactly 1000 history entries and refuses the next",
+        "passed": true,
+        "filled": 49,
+        "beyond": "alice-journal-2 submit 101 was not durable: {\"code\":\"group_rejected\",\"kind\":\"error\"}"
+      },
+      {
+        "name": "bob's comment author resumes with its pre-backup review credential",
+        "passed": true
+      },
+      {
+        "name": "bob's last pre-backup comment frame is answered as a duplicate with its original sequence",
+        "passed": true,
+        "retried": {
+          "admission": {
+            "duplicate": true,
+            "kind": "durable",
+            "receipt": {
+              "actor": "bob.handbook.comments",
+              "batchDigest": "sha256:e98f9a45cae7a645ff1406e036ffea8e0cd4b02c34a82528854f8e1455c42f7f",
+              "from": "4",
+              "prefixDigest": "sha256:7695d12ca17a528e1a7f96e05ea093fa25d514aabc6721dd13c656b7c04827f7",
+              "through": "4"
+            },
+            "sequence": "34"
+          },
+          "kind": "reviewAdmission"
+        },
+        "original": "34"
+      },
+      {
+        "name": "alice's comment author resumes with its pre-backup review credential",
+        "passed": true
+      },
+      {
+        "name": "after restore alice-review's replica resolves every pre-backup anchor to the same block, range, quote and text",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "after restore bob-review's replica resolves every pre-backup anchor to the same block, range, quote and text",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "bob replies and creates a range-anchored thread in the restored lane with his pre-backup comment role",
+        "passed": true,
+        "replied": {
+          "frame": "{\"format\":\"breditor/review-events\",\"formatVersion\":1,\"binding\":{\"document\":\"r2026122419f7c8-acme-handbook\",\"schemaFingerprint\":\"sha256:ee2318d61bd2b39ca83c7cb7d12cb10fe3efb309e2544284d64bec6f06fba726\"},\"events\":[{\"id\":{\"actor\":\"bob.handbook.comments\",\"counter\":\"5\"},\"principal\":\"bob\",\"dependencies\":{\"alice.handbook.comments\":\"5\",\"bob.handbook.comments\":\"4\"},\"previousDigest\":\"sha256:7695d12ca17a528e1a7f96e05ea093fa25d514aabc6721dd13c656b7c04827f7\",\"payload\":{\"kind\":\"action\",\"data\":{\"kind\":\"reply\",\"data\":{\"thread\":{\"actor\":\"bob.handbook.comments\",\"counter\":\"2\"},\"body\":\"Calendar added after restore.\"}}}},{\"id\":{\"actor\":\"bob.handbook.comments\",\"counter\":\"6\"},\"principal\":\"bob\",\"dependencies\":{\"alice.handbook.comments\":\"5\",\"bob.handbook.comments\":\"5\"},\"previousDigest\":\"sha256:dcfdbeb86f8e44fdd9b1136c8480f1c2a5207974c56bf1e6ffed8815a8656a87\",\"payload\":{\"kind\":\"action\",\"data\":{\"kind\":\"create_thread\",\"data\":{\"anchorJson\":\"{\\\"format\\\":\\\"breditor/shared-review-anchor\\\",\\\"formatVersion\\\":1,\\\"document\\\":\\\"r2026122419f7c8-acme-handbook\\\",\\\"modelVersion\\\":14,\\\"engine\\\":\\\"loro/1.16.2+breditor.deterministic-history.1\\\",\\\"schemaFingerprint\\\":\\\"sha256:ee2318d61bd2b39ca83c7cb7d12cb10fe3efb309e2544284d64bec6f06fba726\\\",\\\"clocks\\\":[{\\\"writer\\\":\\\"1\\\",\\\"counter\\\":\\\"143\\\"},{\\\"writer\\\":\\\"2\\\",\\\"counter\\\":\\\"213\\\"},{\\\"writer\\\":\\\"3\\\",\\\"counter\\\":\\\"299\\\"},{\\\"writer\\\":\\\"4\\\",\\\"counter\\\":\\\"92\\\"},{\\\"writer\\\":\\\"5\\\",\\\"counter\\\":\\\"30\\\"}],\\\"anchors\\\":{\\\"kind\\\":\\\"text\\\",\\\"anchor\\\":{\\\"point\\\":{\\\"block\\\":\\\"leave-policy\\\",\\\"source\\\":\\\"leave-policy\\\",\\\"offset\\\":41,\\\"fragment\\\":\\\"breditor-virtual:text-birth:63ba98e3f5d7babc1596827adb632844702117bd4876d71b71c6f89b4d78829f\\\",\\\"affinity\\\":\\\"after\\\",\\\"empty\\\":false},\\\"anchor\\\":{\\\"cursor\\\":[1,2,178,2,0,24,240,159,164,157,58,36,116,101,120,116,115,62,108,101,97,118,101,45,112,111,108,105,99,121,0,1,41],\\\"origin_unicode\\\":41},\\\"end_binding\\\":null,\\\"seen\\\":{\\\"1\\\":\\\"143\\\",\\\"2\\\":\\\"213\\\",\\\"3\\\":\\\"299\\\",\\\"4\\\":\\\"92\\\",\\\"5\\\":\\\"30\\\"}},\\\"focus\\\":{\\\"point\\\":{\\\"block\\\":\\\"leave-policy\\\",\\\"source\\\":\\\"leave-policy\\\",\\\"offset\\\":49,\\\"fragment\\\":\\\"breditor-virtual:text-birth:63ba98e3f5d7babc1596827adb632844702117bd4876d71b71c6f89b4d78829f\\\",\\\"affinity\\\":\\\"before\\\",\\\"empty\\\":false},\\\"anchor\\\":{\\\"cursor\\\":[1,2,192,2,0,24,240,159,164,157,58,36,116,101,120,116,115,62,108,101,97,118,101,45,112,111,108,105,99,121,0,2,48],\\\"origin_unicode\\\":48},\\\"end_binding\\\":null,\\\"seen\\\":{\\\"1\\\":\\\"143\\\",\\\"2\\\":\\\"213\\\",\\\"3\\\":\\\"299\\\",\\\"4\\\":\\\"92\\\",\\\"5\\\":\\\"30\\\"}},\\\"was_range\\\":true}}\",\"body\":\"Per year or per calendar year?\"}}}}]}",
+          "sequence": "41",
+          "duplicate": false
+        }
+      },
+      {
+        "name": "alice reopens the restored resolved thread",
+        "passed": true
+      },
+      {
+        "name": "both comment authors and the restored relay materialize the same threads",
+        "passed": true,
+        "alice": [],
+        "bob": []
+      },
+      {
+        "name": "after restore the reopened thread is open with the new reply on the other",
+        "passed": true
+      },
+      {
+        "name": "the new range-anchored thread after restore resolves on the relay to its range and quote",
+        "passed": true,
+        "newAnchor": {
+          "quote": {
+            "kind": "quoted",
+            "plainText": "per year"
+          },
+          "resolution": {
+            "kind": "resolved",
+            "target": {
+              "kind": "selection",
+              "selection": {
+                "anchor": {
+                  "affinity": "after",
+                  "block": "leave-policy",
+                  "offset": "41"
+                },
+                "focus": {
+                  "affinity": "before",
+                  "block": "leave-policy",
+                  "offset": "49"
+                },
+                "kind": "text"
+              }
+            }
+          },
+          "text": "per year"
+        }
+      },
+      {
+        "name": "after resume the relay still resolves every pre-backup anchor exactly as before the backup",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "after resume alice-review's replica resolves every anchor, including the new one, as the relay does",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "after resume bob-review's replica resolves every anchor, including the new one, as the relay does",
+        "passed": true,
+        "differences": []
+      },
+      {
+        "name": "carol resumes in the other tenant",
+        "passed": true
+      },
+      {
+        "name": "carol's replica matches the restored plan room",
+        "passed": true
+      }
+    ]
+  },
+  "timings": {
+    "phases": [
+      {
+        "name": "preflight",
+        "startedAt": "2026-12-24T07:49:08.644Z",
+        "milliseconds": 33
+      },
+      {
+        "name": "seed",
+        "startedAt": "2026-12-24T07:49:08.677Z",
+        "milliseconds": 52276
+      },
+      {
+        "name": "capture-before-backup",
+        "startedAt": "2026-12-24T07:50:00.953Z",
+        "milliseconds": 81
+      },
+      {
+        "name": "backup-stop-and-fence",
+        "startedAt": "2026-12-24T07:50:01.055Z",
+        "milliseconds": 10
+      },
+      {
+        "name": "backup-copy",
+        "startedAt": "2026-12-24T07:50:01.065Z",
+        "milliseconds": 1189
+      },
+      {
+        "name": "backup-restart",
+        "startedAt": "2026-12-24T07:50:02.254Z",
+        "milliseconds": 6116
+      },
+      {
+        "name": "writes-after-backup",
+        "startedAt": "2026-12-24T07:50:08.370Z",
+        "milliseconds": 346
+      },
+      {
+        "name": "loss",
+        "startedAt": "2026-12-24T07:50:08.716Z",
+        "milliseconds": 138
+      },
+      {
+        "name": "restore",
+        "startedAt": "2026-12-24T07:50:08.854Z",
+        "milliseconds": 658
+      },
+      {
+        "name": "restart",
+        "startedAt": "2026-12-24T07:50:09.512Z",
+        "milliseconds": 6466
+      },
+      {
+        "name": "verify-server-state",
+        "startedAt": "2026-12-24T07:50:15.978Z",
+        "milliseconds": 166
+      },
+      {
+        "name": "client-resume",
+        "startedAt": "2026-12-24T07:50:16.146Z",
+        "milliseconds": 4270
+      }
+    ]
+  },
+  "objectives": {
+    "rpo": {
+      "windowMilliseconds": 7664,
+      "lostServerWrites": 4,
+      "recoveredClientGroups": 1,
+      "unrecoveredClientGroups": 0,
+      "statement": "Every acknowledged client group after the backup cut was redelivered by its client; only server-side writes in the window were lost."
+    },
+    "rto": {
+      "restoreToServingMilliseconds": 7250,
+      "lossToVerifiedMilliseconds": 7418
+    }
+  },
+  "manifests": {
+    "backupMechanism": "cold-copy",
+    "source": {
+      "files": 18,
+      "bytes": 2244388,
+      "sha256": "9dbf22f519f80a8e78a7a90ef5ef73697d51bbdb6c158479cbd6d76a359e557f"
+    },
+    "restored": {
+      "files": 18,
+      "bytes": 2244388,
+      "sha256": "9dbf22f519f80a8e78a7a90ef5ef73697d51bbdb6c158479cbd6d76a359e557f"
+    }
+  },
+  "notes": [
+    "The rooms and backup directories share one device; the target layout should separate them."
+  ]
+}
