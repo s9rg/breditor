@@ -25,10 +25,13 @@ const headingSizes=[32,26,22,18,16,14] as const;
 // inherited 16 px at a 600 px viewport and up; a client without `clamp` keeps the earlier `padding` and 16 px.
 const wrap="word-break:break-word;overflow-wrap:anywhere;padding:clamp(2px,1vw,6px) clamp(2px,1vw,8px);font-size:clamp(12px,3.4vw,16px)";
 const cell=`border:1px solid ${rule};padding:6px 8px;vertical-align:top;text-align:left`;
+// A layout table's cell (V6 slice 5): the same box without the grid line, since a layout table draws no grid.
+const layoutCell="padding:6px 8px;vertical-align:top;text-align:left";
 
 /**
  * Per-tag decoration prefixes. Index 0 is the default; `p` index 1 is the compact paragraph used
- * inside list items, table cells and captions; `ul` index 1 is the task list without markers.
+ * inside list items, table cells and captions; `ul` index 1 is the task list without markers; `td`
+ * indexes 2 and 3 are the cells of a layout table (see `emailCellVariant`).
  */
 export const emailDecoration:Readonly<Record<string,readonly string[]>>=Object.freeze({
   div:[`${font};font-size:16px;line-height:1.5;color:#1f2328`],
@@ -50,7 +53,8 @@ export const emailDecoration:Readonly<Record<string,readonly string[]>>=Object.f
   table:["border-collapse:collapse;margin:0 0 16px"],
   caption:[`padding:6px 0;font-size:14px;${muted}`],
   // Index 1: a cell of a fluid table, which also wraps long words instead of widening the column.
-  td:[cell,`${cell};${wrap}`],
+  // Index 2 and 3: the same two for a layout table's cell, without the grid line.
+  td:[cell,`${cell};${wrap}`,layoutCell,`${layoutCell};${wrap}`],
   th:[`${cell};font-weight:bold;${panel}`,`${cell};font-weight:bold;${panel};${wrap}`],
   a:["color:#0969da;text-decoration:underline"],
 });
@@ -74,6 +78,18 @@ export function emailFluidColumnStyle(width:number,total:number):string {
 /** Content column width of a preset (or of the default 600 px preset when there is none): the
  * preset width less the content cell's 24 px padding on both sides. Wider tables are written fluid. */
 export function emailColumnWidth(preset?:ResolvedEmailPreset):number {return (preset?.width??600)-48;}
+/** The `td` decoration index of a cell: fluid cells wrap long words, layout-table cells draw no grid line. */
+export function emailCellVariant(fluid:boolean,layout:boolean):number {return (layout?2:0)+(fluid?1:0);}
+/**
+ * The `style` of an email `<img>`. An image with a known size also repeats its `width` attribute as CSS
+ * pixels: Apple Mail ignores the attribute and draws a small image at its intrinsic size. `max-width:100%`
+ * still shrinks a wide image to a phone column, and `height:auto` keeps its aspect ratio. The importer
+ * removes exactly this form when the width equals the `width` attribute (see `html_email_import.ts`).
+ */
+export function emailImageStyle(width?:number):string {
+  const decoration=emailDecoration["img"]![0]!;
+  return width===undefined?decoration:`${decoration};width:${width}px`;
+}
 /** Fixed legacy data-table attributes for clients that ignore CSS borders. */
 export const emailTableAttributes=Object.freeze([["border","1"],["cellpadding","6"],["cellspacing","0"]] as const);
 export const emailPreheaderStyle="display:none;max-height:0;overflow:hidden;mso-hide:all";

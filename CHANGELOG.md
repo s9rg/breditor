@@ -38,6 +38,23 @@ readiness audit, while the strict `--require-pre-rc` check still guards the tag
 
 ### Changed
 
+- **Email HTML images carry their width as CSS too.** `exportEmailHtml` now
+  writes an image with a known size as
+  `<img ... width="64" height="64" style="display:block;max-width:100%;height:auto;border:0;width:64px">`:
+  Apple Mail 16 ignores the `width` attribute and drew a small image (the
+  email client corpus's 4 x 4 px GIF) at its intrinsic size. `max-width:100%`
+  and `height:auto` stay, so wide images still shrink to a phone column. An
+  image without a known size is unchanged. Re-import removes exactly this
+  `width` when it equals the attribute, so the round trip stays exact and
+  notice-free; a CSS width that differs is read as before (CSS wins).
+
+- **Email HTML layout tables draw no grid lines.** The cells of a layout table
+  (`role="presentation"`, V6 slice 5) were written with the data-table cell
+  decoration, including `border:1px solid #d0d7de`, so every client drew thin
+  lines around them even though the table itself has `border="0"`. They now
+  get the same padding and alignment without the border; data-table cells are
+  unchanged. Re-import accepts the new form without notices.
+
 - **Outlook is waived from the V1 email client qualification.** By owner
   decision on 2026-12-23, Outlook on the web, the new Outlook desktop app and
   classic Outlook for Windows are not required for V1. The email client kit's

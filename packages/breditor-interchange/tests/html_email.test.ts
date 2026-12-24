@@ -56,7 +56,7 @@ describe("email HTML export",()=>{
       expect(html,tag).toMatch(new RegExp(`<${tag}\\b[^>]*style="`));
     expect(html).toContain('<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px">');
     expect(html).toContain('<td rowspan="2" colspan="2" style="border:1px solid #d0d7de;');
-    expect(html).toContain('<img src="https://cdn.example.test/hero" alt="Hero" width="640" height="320" style="display:block;max-width:100%;height:auto;border:0">');
+    expect(html).toContain('<img src="https://cdn.example.test/hero" alt="Hero" width="640" height="320" style="display:block;max-width:100%;height:auto;border:0;width:640px">');
     expect(html).toContain(' type="a" style="margin:0 0 16px;padding:0 0 0 28px;list-style-type:lower-alpha">');
     expect(html).toContain(' reversed style="margin:0 0 16px;padding:0 0 0 28px;list-style-type:upper-roman">');
     // Logical alignment carries a physical fallback for clients without logical values.
@@ -461,6 +461,42 @@ describe("email HTML wide tables",()=>{
     // A layout table edited to draw a grid is not this library's form: ordinary conversion reports the legacy attributes.
     const edited=adapter.importHtml(email.replace('role="presentation" border="0"','role="presentation" border="1"'));
     expect(edited.losses.map(notice=>notice.code)).toContain("unsupported-attribute");
+  });
+
+  it("draws no grid line on a layout table's cells and re-imports them without notices",()=>{
+    const {owner}=staging(),editor={...owner,supportsLayoutTables:()=>true},adapter=createRichInterchange(editor);
+    const ordinary="padding:6px 8px;vertical-align:top;text-align:left",fluid=`${ordinary};word-break:break-word;overflow-wrap:anywhere;padding:clamp(2px,1vw,6px) clamp(2px,1vw,8px);font-size:clamp(12px,3.4vw,16px)`;
+    expect([emailDecoration["td"]![2],emailDecoration["td"]![3]]).toEqual([ordinary,fluid]);
+    for(const [widths,cell] of [[[120,200],ordinary],[[400,400],fluid]] as const){
+      const layout=value(adapter.importHtml(`<table role="presentation">${cols([...widths])}<tbody>${row(2,c=>`L${c}`)}</tbody></table>`,{kind:"flow"})).structuredJson;
+      const email=value(exportEmailHtml(editor,layout));
+      expect(email).toContain(`<td style="${cell}"><p style="margin:0;white-space:pre-wrap">L0</p></td>`);
+      expect(email).not.toContain("border:1px");
+      const back=adapter.importHtml(email);
+      expect(back.losses).toEqual([]);
+      expect(value(exportEmailHtml(editor,value(back).structuredJson))).toBe(email);
+    }
+    // A data table keeps its grid line.
+    const data=value(adapter.importHtml(`<table>${cols([120,200])}<tbody>${row(2,c=>`D${c}`)}</tbody></table>`,{kind:"flow"})).structuredJson;
+    expect(value(exportEmailHtml(editor,data))).toContain('<td style="border:1px solid #d0d7de;padding:6px 8px;vertical-align:top;text-align:left">');
+  });
+
+  it("repeats a known image width as CSS pixels and reads it back from the attribute form",()=>{
+    const {owner,adapter,options,transfer}=staging();
+    const image=(size:string)=>transfer(`<figure><img src="https://cdn.example.test/dot" alt="Dot"${size}></figure>`);
+    const sized=value(exportEmailHtml(owner,image(' width="64" height="64"'),{exportImage:options.exportImage}));
+    expect(sized).toContain('<img src="https://cdn.example.test/dot" alt="Dot" width="64" height="64" style="display:block;max-width:100%;height:auto;border:0;width:64px">');
+    const back=adapter.importHtml(sized);
+    expect(back.losses).toEqual([]);
+    const props=JSON.parse(value(back).structuredJson).document.root.children[0].properties;
+    expect([props["breditor/width"],props["breditor/height"]]).toEqual([64,64]);
+    expect(value(exportEmailHtml(owner,value(back).structuredJson,{exportImage:options.exportImage}))).toBe(sized);
+    // Without a known size the style is the fixed decoration alone.
+    expect(value(exportEmailHtml(owner,image(""),{exportImage:options.exportImage}))).toContain('alt="Dot" style="display:block;max-width:100%;height:auto;border:0">');
+    // A CSS width that differs from the attribute is not this library's form: ordinary conversion reads the CSS width.
+    const edited=adapter.importHtml(sized.replace("width:64px","width:80px"));
+    expect(edited.ok).toBe(true);
+    expect(JSON.parse(value(edited).structuredJson).document.root.children[0].properties["breditor/width"]).toBe(80);
   });
 
   it("accepts a received table border that parses as zero silently, as if it were absent",()=>{

@@ -9,7 +9,7 @@
  * as ordinary HTML.
  */
 import {attribute,isElement,plainText,type HtmlElement,type HtmlNode} from "./html_tree.js";
-import {emailBodyStyle,emailColor,emailDecoration,emailFluidColumnStyle,emailFluidTableDecoration,emailGhostTable,emailLayoutAttributes,emailMarker,emailMarkerValues,emailPreheader,emailPreheaderStyle,emailStyle,emailTableAttributes,emailWidth,type ResolvedEmailPreset} from "./html_email.js";
+import {emailBodyStyle,emailColor,emailDecoration,emailFluidColumnStyle,emailFluidTableDecoration,emailGhostTable,emailImageStyle,emailLayoutAttributes,emailMarker,emailMarkerValues,emailPreheader,emailPreheaderStyle,emailStyle,emailTableAttributes,emailWidth,type ResolvedEmailPreset} from "./html_email.js";
 
 const blank=(node:HtmlNode)=>node.nodeName==="#text"&&!/[^\t\n\f\r ]/.test(plainText(node));
 /** The single element child of `node` with the given tag, ignoring blank text, or undefined. */
@@ -83,11 +83,17 @@ function fluidTable(table:HtmlElement):boolean {
   for(const col of cols)removeAttributes(col,["style"]);
   return true;
 }
+/** Whether an `<img>` has exactly the sized email form (`emailImageStyle`): its CSS width equals its `width` attribute. */
+function sizedImage(image:HtmlElement):boolean {
+  const raw=attribute(image,"width"),width=raw===undefined?NaN:Number(raw);
+  return Number.isInteger(width)&&width>=1&&width<=4096&&String(width)===raw&&attribute(image,"style")===emailImageStyle(width);
+}
 function content(root:HtmlElement):void {
   removeAttributes(root,[emailMarker,"style","dir"]);
   for(const node of elements(root.childNodes)){
     if(attribute(node,emailMarker)!==undefined)continue;
-    if(node.tagName!=="table"||!fluidTable(node))strip(node);
+    if(node.tagName==="img"&&sizedImage(node))removeAttributes(node,["style"]);
+    else if(node.tagName!=="table"||!fluidTable(node))strip(node);
     ownStart(node);
     // A layout table (`role="presentation"`) is written with `border="0"`: it draws no grid.
     if(node.tagName==="table"&&emailTableAttributes.every(([name,value])=>attribute(node,name)===(name==="border"&&attribute(node,"role")==="presentation"?"0":value)))removeAttributes(node,emailTableAttributes.map(([name])=>name));

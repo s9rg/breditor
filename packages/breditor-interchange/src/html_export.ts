@@ -20,7 +20,7 @@ import {rubyFormat,rubyUnits} from "./ruby.js";
 import {hasHtmlCommentAnchors,htmlCommentKind,htmlCommentMarkup,htmlCommentUnits,isHtmlCommentText} from "./html_comment.js";
 import {footnoteNoteId,footnoteRefId,footnoteUnits,hasFootnotes,type Footnote} from "./footnote.js";
 import {anchorUnits,bookmarkIdPrefix,hasBookmarkAnchor,internalLinkOf,isBookmarkName} from "./bookmark.js";
-import {emailColumnWidth,emailFluidColumnStyle,emailFluidTableStyle,emailStyle,emailTableAttributes} from "./html_email.js";
+import {emailCellVariant,emailColumnWidth,emailFluidColumnStyle,emailFluidTableStyle,emailImageStyle,emailStyle,emailTableAttributes} from "./html_email.js";
 import {captionAbove,presentationDeclarations} from "./table_presentation.js";
 import {imageLayoutDeclarations} from "./image_layout.js";
 import {isLayoutTable} from "./layout_table.js";
@@ -487,7 +487,8 @@ export class HtmlExport {
     const sources=this.imageSourceSet&&imageReferenceOf(node.properties)===undefined
       ?this.imageSourceSet(imageBinding(node),width):undefined;
     const responsive=sources?` srcset="${a(sources.srcset)}" sizes="${a(sources.sizes)}"`:"";
-    const image=`<img src="${a(src)}" alt="${a(alt)}"${size}${responsive}${this.#style("img")}>`;
+    const imageStyle=this.email?` style="${emailImageStyle(size?width as number:undefined)}"`:this.#style("img");
+    const image=`<img src="${a(src)}" alt="${a(alt)}"${size}${responsive}${imageStyle}>`;
     return `<figure${target}${this.#style("figure",imageLayoutDeclarations(node,this.email?this.emailDirection==="rtl"?"rtl":"ltr":undefined))}>${link?`${link.open}${image}</a>`:image}${caption?`<figcaption${this.#style("figcaption")}>${caption}</figcaption>`:""}</figure>`;
   }
   #table(node:Element,depth:number):string {
@@ -506,6 +507,8 @@ export class HtmlExport {
     const caption=captionNode?`<caption${this.#style("caption",[`caption-side:${captionAbove(node)?"top":"bottom"}`])}>${this.#compactly(()=>this.blocks([captionNode],depth+1))}</caption>`:"";
     const occupied=new Map<string,{r:number;c:number;rs:number;cs:number}>(),rowIds=rows.map(r=>stringProperty(r,"row-id")),columnIds=columns.map(c=>c.id);
     for(const merge of merges){const r=rowIds.indexOf(String(merge["first-row"])),endR=rowIds.indexOf(String(merge["last-row"])),c=columnIds.indexOf(String(merge["first-column"])),endC=columnIds.indexOf(String(merge["last-column"]));if(r<0||c<0||endR<r||endC<c)fail("native-admission");const bounds={r,c,rs:endR-r+1,cs:endC-c+1};for(let y=r;y<=endR;y++)for(let x=c;x<=endC;x++)occupied.set(`${y}:${x}`,bounds);}
+    // V6 slice 5: an email layout table draws no grid (its cells drop the grid line, the table writes `border="0"`).
+    const layout=isLayoutTable(node);
     const cells=rows.map(row=>columnIds.map(column=>row.children.find((n):n is Element=>n.kind==="element"&&property(n,"column-id")===column)??fail("native-admission")));
     const body=rows.map((_row,r)=>`<tr>${columnIds.map((_column,c)=>{
       const merge=occupied.get(`${r}:${c}`);if(merge&&(merge.r!==r||merge.c!==c))return"";
@@ -518,13 +521,12 @@ export class HtmlExport {
       const look=presentationDeclarations(cell,true);
       // Email clients that ignore CSS on cells still read the legacy attributes.
       const legacyLook=this.email?look.map(d=>d.startsWith("vertical-align:")?` valign="${d.slice(15)}"`:d.startsWith("background-color:")?` bgcolor="${d.slice(17)}"`:"").join(""):"";
-      const markup=`<${tag}${merge?` rowspan="${merge.rs}" colspan="${merge.cs}"`:""}${legacyLook}${this.#style(tag,[...(align?[`text-align:${align}`]:[]),...look],fluid?1:0)}>${content}</${tag}>`;
+      const markup=`<${tag}${merge?` rowspan="${merge.rs}" colspan="${merge.cs}"`:""}${legacyLook}${this.#style(tag,[...(align?[`text-align:${align}`]:[]),...look],tag==="td"?emailCellVariant(fluid,layout):fluid?1:0)}>${content}</${tag}>`;
       // V6 slice 17: the anchor cell's stored attributes; a covered source's are lost.
       for(const source of sources)if(source!==cell&&property(source,"html-attributes")!==undefined)this.b.loss("html-feature");
       return this.#generalAttributes(markup,tag,"td",cell);
     }).join("")}</tr>`).join("");
-    // V6 slice 5: an email layout table draws no grid.
-    const layout=isLayoutTable(node),legacy=this.email?emailTableAttributes.map(([name,value])=>` ${name}="${layout&&name==="border"?"0":value}"`).join(""):"";
+    const legacy=this.email?emailTableAttributes.map(([name,value])=>` ${name}="${layout&&name==="border"?"0":value}"`).join(""):"";
     const look=presentationDeclarations(node,false),style=fluid?` style="${emailFluidTableStyle(total,look)}"`:this.#style("table",look);
     const cols=columns.map(c=>`<col width="${c.width}"${fluid?` style="${emailFluidColumnStyle(c.width,total)}"`:""}>`).join("");
     return `<table${this.headingReferences?.captionAnchor(property(node,"block-id"))??""}${layout?' role="presentation"':""}${legacy}${style}>${caption}<colgroup>${cols}</colgroup><tbody>${body}</tbody></table>`;

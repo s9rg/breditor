@@ -154,6 +154,11 @@ Preset: 600 px column, page #e8eef5. Direction: ltr.
 - [ ] The small animation (scaled to 64 px) cycles through three colors, or note that the client shows only the first frame
 - [ ] No image overflows the content column
 
+Each image with a known size repeats its `width` attribute as CSS pixels
+(`style="...;max-width:100%;height:auto;border:0;width:64px"`): Apple Mail
+16 ignores the attribute and drew the 4 x 4 px GIF at its intrinsic size.
+`max-width:100%` still scales the 560 px banner down to a phone column.
+
 ### `05-links-code-quotes` Links, code and quotes
 
 Preset: 600 px column. Direction: ltr.
@@ -201,9 +206,10 @@ Preset: 420 px column, page #1f2937, column #fffbeb, preheader. Direction: ltr.
 - [ ] The layout table shows "Left column" and "Right column" side by side with no grid lines
 - [ ] Dark mode: note how the client inverts colors (record it; inversion alone is not a failure if text stays readable)
 
-The two-column table is a layout table (`role="presentation"`), written with
+The two-column table is a layout table (`role="presentation"`). Its cells
+carry no CSS border (data-table cells do), and the table is written with
 `border="0"` so clients that ignore CSS borders draw no grid either; the
-importer accepts that `border="0"` without a notice.
+importer accepts both without a notice.
 
 The preset column is fluid: `width:100%` up to `max-width:420px` (600 or
 640 px in the other preset messages), so in the Chromium reference at 375 CSS
