@@ -90,3 +90,71 @@ describe("captured Microsoft Office for Mac clipboards",()=>{
     expect(codes["list-numbering"]).toBeGreaterThan(0);
   });
 });
+/**
+ * Google Sheets (web) clipboard, captured by hand from one throwaway spreadsheet in a signed-in Chrome (trashed
+ * after capture; there is no capture script, as for Google Docs): fixtures/captured/google-sheets-web.json holds
+ * Sheets' own HTML and text pasteboard flavors for A1:C7. The expected outline is written from what the sheet held.
+ */
+type SheetsCapture=Capture&{format:string;producer:Capture["producer"]&{method:string}};
+const sheets:SheetsCapture=JSON.parse(readFileSync(new URL("./fixtures/captured/google-sheets-web.json",import.meta.url),"utf8"));
+const sheetMarks=new Map([...marks,["breditor-inline/strike","s"],["breditor-inline/background-color","bg"]]);
+function sheetRuns(node:any):string{return (node.children??[]).map((c:any)=>{const m=c.formats.map((f:any)=>{const k=sheetMarks.get(f.type);return k==="a"?`a=${f.properties["breditor-inline/href"]}`:k==="color"||k==="bg"?`${k}=${f.properties["breditor-inline/rgb24"].toString(16)}`:k;}).filter(Boolean).sort();return m.length?`${c.text}{${m.join(",")}}`:c.text;}).join("|");}
+function importSheets(presentation:boolean){
+  const base=owner(true),result=createRichInterchange((presentation?{...base,supportsTablePresentation:()=>true}:base) as InterchangeOwner).importHtml(sheets.html);
+  if(!result.ok)throw Error(result.error);
+  const root=JSON.parse(result.value.structuredJson).document.root;expect(root.children).toHaveLength(1);
+  const table=root.children[0],rows=table.children,p=table.properties;
+  const merges=p["breditor/merges"].map((m:any)=>`${m.rows.indexOf(m["first-row"])}-${m.rows.indexOf(m["last-row"])}x${m.columns.indexOf(m["first-column"])}-${m.columns.indexOf(m["last-column"])}`);
+  const lines=[`table ${rows.length}x${p["breditor/columns"].length} widths ${p["breditor/columns"].map((c:any)=>c.width).join(",")} merges ${merges.join(" ")}`,
+    ...rows.map((r:any)=>`| ${r.children.map((c:any)=>(c.properties["breditor/header"]?"*":"")+c.children.map(sheetRuns).join(" / ")).join(" | ")} |`)];
+  const align=rows.map((r:any)=>r.children.map((c:any)=>c.children[0].properties["breditor/block-align"]??"-").join(""));
+  const look=(key:string)=>rows.map((r:any)=>r.children.map((c:any)=>c.properties[key]??"-").join(""));
+  return {table,lines,align,look,codes:Object.fromEntries(result.losses.map(l=>[l.code,l.count]))};
+}
+describe("captured Google Sheets (web) clipboard",()=>{
+  it("records Sheets' own clipboard with provenance and no account identity",()=>{
+    expect(sheets.format).toBe("breditor/captured-clipboard");
+    expect(sheets.producer.application).toBe("google-sheets");expect(sheets.producer.version).toBe("web");
+    expect(sheets.types).toEqual(expect.arrayContaining(["HTML","utf8"]));
+    // Real Sheets markup: the origin wrapper (left unclosed), a td/br stylesheet and a data-sheets-root table. Unlike
+    // the reconstructed fixture, the copy carries no per-cell data-sheets-value/numberformat/formula/hyperlink metadata.
+    expect(sheets.html).toMatch(/^<meta charset='utf-8'><google-sheets-html-origin><style type="text\/css">/);
+    expect(sheets.html).toContain('data-sheets-root="1"');expect(sheets.html).not.toMatch(/data-sheets-(value|numberformat|formula|hyperlink)|<\/google-sheets-html-origin>/);
+    expect(sheets.text.split("\r")[0]).toBe("Breditor fixture report\t\t");
+    expect(JSON.stringify(sheets)).not.toMatch(/@gmail\.com|\/Users\/|docs\.google\.com\/spreadsheets\/d\//);
+  });
+  it("merged header, number formats as displayed, an empty cell, a same-cell break, a formula result, a link and run marks",()=>{
+    const {lines,align,look,codes}=importSheets(false);
+    expect(lines).toEqual([
+      "table 7x3 widths 100,100,100 merges 0-0x0-2",
+      "| Breditor fixture report{b} |  |  |",
+      // The shaded header row is plain <td>s (no <thead>/<th>): its fill stays as a highlight on a V4 owner.
+      "| Item{b,bg=d8eaff} | Count{b,bg=d8eaff} | Price{b,bg=d8eaff} |",
+      "| Apples | 12 | $1.50 |",
+      "| Pears |  | $2.25 |",
+      "| Two-line\ncell text | 3 | $0.75 |",
+      // The SUM result is pasted as its displayed value; no formula is in the payload.
+      "| Total{i} | 15{b} | 12.5% |",
+      // HYPERLINK's cell-level underline and #1155cc colour stay on the link text, as Excel's link styling does.
+      "| Example site{a=https://example.com/,color=1155cc,u} | mixed |bold{b} | red text{color=cc0000,s} |",
+    ]);
+    // Centered merged header; Sheets right-aligns numbers with text-align on the cell.
+    expect(align).toEqual(["2--","---","-66","--6","-66","-66","---"]);
+    expect(look("breditor/cell-fill")).toEqual(Array(7).fill("---"));
+    // Per-cell 1px borders, overflow, wrap-strategy and word-wrap are unsupported-style; bottom vertical alignment
+    // (19 cells) and the three header fills are table-cell-style; 10pt/14pt sizes and Arial approximate; the
+    // table's cellspacing, cellpadding, nonzero border, data-sheets-root and data-sheets-baot attributes are unsupported-attribute.
+    expect(codes).toEqual({"style-approximation":7,"table-cell-style":22,"unsupported-attribute":5,"unsupported-style":103});
+  });
+  it("keeps cell fill, bottom alignment and compact padding for a table-presentation owner",()=>{
+    const {table,lines,look,codes}=importSheets(true);
+    expect(lines[2]).toBe("| Item{b} | Count{b} | Price{b} |");
+    // Sheets writes `border:none` on the table: the table border is none; its per-cell borders still drop.
+    expect(table.properties["breditor/table-border"]).toBe(1);
+    expect(look("breditor/cell-fill")).toEqual(["---","666","---","---","---","---","---"]);
+    expect(new Set(look("breditor/cell-vertical-align"))).toEqual(new Set(["333"]));
+    expect(new Set(look("breditor/cell-padding"))).toEqual(new Set(["111"]));
+    // #d8eaff is the nearest palette fill, not exact (table-cell-style x3); 2px 3px padding approximates compact.
+    expect(codes).toEqual({"style-approximation":26,"table-cell-style":3,"unsupported-attribute":5,"unsupported-style":84});
+  });
+});

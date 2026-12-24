@@ -364,8 +364,37 @@ Office paste as a whole: no Word for the web capture is required, and the
 captured desktop Word payloads above (`word-desktop-macos.json` for lists,
 tables and images, `word-desktop-inline-macos.json` for inline formatting) are
 the Word evidence. The reconstructed Word for the web fixture stays as a
-regression input. Google Sheets still needs a signed-in browser account; until
-it is captured, the reconstructed Sheets fixture above stands in for it.
+regression input.
+
+Google Sheets (web) is captured too: `google-sheets-web.json` holds the HTML
+and text pasteboard flavors Sheets in a signed-in Chrome wrote for range A1:C7
+of a throwaway spreadsheet (trashed afterwards). Like the Google Docs capture,
+it was copied by hand; there is no capture script. The sheet has a merged bold
+centered 14pt header, a shaded bold header row, currency and percent values, an
+empty cell, a wrapped two-line cell, a `SUM` result, an in-cell `HYPERLINK`, a
+mixed-bold run, red strikethrough text and solid per-cell borders.
+`tests/captured_office_fixtures.test.ts` compares its import with an outline
+written from the sheet: the 7x3 table with its merged header, the blank cell,
+displayed values (no formula reaches the payload), the same-cell `<br>` line
+break, the link and the bold, italic, underline, strike and colour runs import
+exactly. Sheets writes the header row as ordinary `<td>` cells, so it is not a
+header row. Exact notices cover what is dropped: the per-cell borders and
+Sheets' `overflow`, `wrap-strategy` and `word-wrap` CSS are `unsupported-style`;
+on a V4 owner the stylesheet's bottom vertical alignment and the header fills
+are `table-cell-style` (the fill stays as a text highlight); a
+table-presentation (V6) owner keeps the fill as the nearest palette token, the
+bottom alignment and compact padding, and the table's `border:none`. The
+table's `cellspacing`, `cellpadding`, non-zero `border` and `data-sheets-root`/
+`data-sheets-baot` attributes are `unsupported-attribute`.
+`experiments/rich-browser/captured-producer-paste.spec.mjs` admits, pastes,
+restores and re-exports it through the native V4 Wasm owner in Chromium,
+Firefox and WebKit, as it does the other captured payloads. The real payload
+differs from the reconstructed Sheets fixture: it has no per-cell
+`data-sheets-value`/`-numberformat`/`-formula`/`-hyperlink` metadata, it never
+closes `<google-sheets-html-origin>`, and padding and vertical alignment sit in
+its `td` stylesheet rather than on each cell. None of these needed an importer
+change. The reconstructed fixture stays as a regression input for the metadata
+attributes.
 
 `tests/producer_fixtures.test.ts` asserts each fixture's exact native outline,
 marks, host image-registry calls and complete `{code, count, effect}` notices

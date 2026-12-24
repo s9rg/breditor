@@ -8,6 +8,17 @@ its durable formats and Wasm transport.
 
 ### Changed
 
+- **A captured Google Sheets (web) clipboard joins the office-paste corpus.**
+  `packages/breditor-interchange/tests/fixtures/captured/google-sheets-web.json`
+  is Sheets' own HTML and text clipboard for a throwaway spreadsheet (merged
+  header, shaded header row, number formats, an empty cell, a two-line cell,
+  a formula result, a link, mixed bold, red strikethrough and cell borders).
+  Its import is compared with an outline written from the sheet, with exact
+  loss notices for owners with and without table presentation, and it is
+  pasted, restored and re-exported through the native Wasm owner in Chromium,
+  Firefox and WebKit. It replaces the reconstructed Sheets fixture as the
+  Sheets evidence; import behaviour is unchanged.
+
 - **Email tables at phone width and `border="0"` re-import.**
   - Cells of a fluid email table (one wider than the content column) now
     also shrink their padding and text with a narrow viewport:

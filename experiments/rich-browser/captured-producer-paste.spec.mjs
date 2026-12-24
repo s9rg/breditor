@@ -3,11 +3,12 @@ import {readFileSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {rolldown} from "rolldown";
 /**
- * The captured (real) Chromium, Firefox, WebKit, Cocoa HTML Writer, Word and Excel for Mac clipboard payloads of
- * packages/breditor-interchange/tests/fixtures/captured/ through real native V4 Wasm admission: import,
+ * The captured (real) Chromium, Firefox, WebKit, Cocoa HTML Writer, Word and Excel for Mac and Google Sheets (web)
+ * clipboard payloads of packages/breditor-interchange/tests/fixtures/captured/ through real native V4 Wasm admission: import,
  * one guarded paste, checkpoint restore, semantic HTML export and re-import of the restored document.
  */
-const captures=Object.fromEntries(["chromium","firefox","webkit","cocoa","word-desktop","excel-desktop"].map(name=>[name,JSON.parse(readFileSync(new URL(`../../packages/breditor-interchange/tests/fixtures/captured/${name}-macos.json`,import.meta.url),"utf8")).html]));
+const captured=file=>JSON.parse(readFileSync(new URL(`../../packages/breditor-interchange/tests/fixtures/captured/${file}.json`,import.meta.url),"utf8")).html;
+const captures={...Object.fromEntries(["chromium","firefox","webkit","cocoa","word-desktop","excel-desktop"].map(name=>[name,captured(`${name}-macos`)])),"google-sheets-web":captured("google-sheets-web")};
 test("admits, pastes, restores and re-exports every captured producer payload natively",async({page})=>{
  const graph=await rolldown({input:fileURLToPath(new URL("../../packages/breditor-interchange/src/index.ts",import.meta.url)),platform:"browser",logLevel:"silent"});
  const js=(await graph.generate({format:"esm"})).output[0].code;await graph.close();
@@ -21,6 +22,7 @@ test("admits, pastes, restores and re-exports every captured producer payload na
    children:[{kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":"base"},children:[]}]}});
   const text=node=>node.kind==="text"?node.text:(node.children??[]).map(text).join("");
   const outline=root=>root.children.map(node=>`${node.type.slice(9)}:${text(node)}`);
+  const formats=node=>node.kind==="text"?node.formats.map(f=>f.type):(node.children??[]).flatMap(formats);
   const out={};
   try{
    for(const [name,html] of Object.entries(captures)){
@@ -39,7 +41,7 @@ test("admits, pastes, restores and re-exports every captured producer payload na
      if(!exported.ok)throw Error(`${name} export: ${exported.error}`);
      const again=createRichInterchange(reopened).importHtml(exported.value);
      if(!again.ok)throw Error(`${name} reimport: ${again.error}`);
-     out[name]={imported,restored,reimported:outline(JSON.parse(again.value.structuredJson).document.root),exact,
+     out[name]={imported,restored,formats:[...new Set(formats(JSON.parse(reopened.documentJson()).root))].sort(),reimported:outline(JSON.parse(again.value.structuredJson).document.root),exact,
       changed:owner.view().revision!==history,losses:admitted.losses.map(l=>l.code)};
     }finally{reopened?.dispose();owner.dispose();}
    }
@@ -51,7 +53,7 @@ test("admits, pastes, restores and re-exports every captured producer payload na
   // The guarded document paste keeps a terminal caret paragraph after flow content.
   expect(result.restored.slice(0,result.imported.length),name).toEqual(result.imported);
   expect(result.reimported.slice(0,result.imported.length),name).toEqual(result.imported);
-  expect(result.imported.length,name).toBeGreaterThan(name==="excel-desktop"?0:5);
+  expect(result.imported.length,name).toBeGreaterThan(name==="excel-desktop"||name==="google-sheets-web"?0:5);
  }
  expect(results.chromium.imported).toContain("heading:Field notes\nRiver survey, week 3");
  expect(results.firefox.imported).toContain("blockquote:Rivers are the arteries of the landscape.— Survey handbook");
@@ -59,4 +61,7 @@ test("admits, pastes, restores and re-exports every captured producer payload na
  expect(results.cocoa.imported).toContain("paragraph:River survey, week 3");
  expect(results["word-desktop"].imported).toContain("ordered-list:Alpha itemFirst romanSecond romanBeta item");
  expect(results["excel-desktop"].imported[0]).toMatch(/^table:Regional summary/);
+ // Sheets' merged header, same-cell break, displayed numbers and run marks survive native admission and restore.
+ expect(results["google-sheets-web"].imported[0]).toBe("table:Breditor fixture reportItemCountPriceApples12$1.50Pears$2.25Two-line\ncell text3$0.75Total1512.5%Example sitemixed boldred text");
+ expect(results["google-sheets-web"].formats).toEqual(expect.arrayContaining(["breditor-inline/background-color","breditor-inline/italic","breditor-inline/link","breditor-inline/strike","breditor-inline/text-color","breditor-inline/underline","breditor/strong"]));
 });
