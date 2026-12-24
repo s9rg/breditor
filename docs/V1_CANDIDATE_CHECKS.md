@@ -383,18 +383,23 @@ a copy in `$BREDITOR_PINNED_ARCHIVES`, `~/breditor-pinned-archives` or
 with `GH_TOKEN` or `GITHUB_TOKEN`. It refuses any copy whose SHA-256 differs
 from the pin. `--offline` never downloads.
 
-The `pinned-input-rule-historical-readers` stage runs the shared input-rule
-upgrade and rollback probe between the original f715175 reader and the hosted
-d7349e41 writer, offline, and writes
-`target/pinned-input-rule-historical-readers.json`. The full profile and the
+The `pinned-input-rule-historical-readers` stage runs, offline, between the
+original f715175 reader and the hosted d7349e41 writer: the shared input-rule
+upgrade and rollback probe, written to
+`target/pinned-input-rule-historical-readers.json`, and the three modes of the
+ordinary shared V3 journal probe (`probe-pinned-shared-sdk-compatibility.mjs`),
+each of which must reproduce the retained
+`docs/archive/qualification/2026-12-23-pinned-shared-ordinary-journal-readers.json`
+report byte-for-byte, written to
+`target/pinned-shared-journal-historical-readers.json`. The full profile and the
 focused profile of the same name include it, and the nightly tier runs it.
 Before qualification, hosted jobs whose selection includes it restore the
 archive cache and fetch any missing archive with the read-only job token.
 Run it locally with
 `node scripts/verify-candidate.mjs --pinned-input-rule-historical-readers`.
-The ordinary shared journal probe
-(`probe-pinned-shared-sdk-compatibility.mjs`) is not wired: its older e7957392
-archive is not among the retained files.
+The ordinary shared journal probe originally ran against an e7957392 archive
+that was not retained; it now uses the retained f715175 archive as its older
+side.
 
 ## Candidate shards
 

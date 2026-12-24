@@ -268,36 +268,49 @@ installed historical layout reader:
   `invalid JSON envelope`, which is how pre-marker readers refuse `lowering`
   entries. A refusal never poisons the profile.
 
-Two original hosted SDK archive sets from `e7957392` and `f715175d` passed a
-bounded replay of ordinary text edits in the same explicit V3 room. The
-older SDK reopened a checkpoint written by the newer SDK with exact Undo
-and Redo. The two writers exchanged frames directly, converged, retained
-the peer's edit through selective Undo, and reopened their own journals
-byte-for-byte. The older V3 reader refused a current V4 journal, and the
-valid V3 checkpoints still reopened after refusal.
-[Packaged shared reader evidence](archive/qualification/2026-12-05-pinned-shared-sdk-compatibility.json)
+Two original hosted SDK archive sets, the retained `f715175d` reader and the
+retained `d7349e41` writer, pass a bounded replay of ordinary text edits in
+the same explicit V3 room. Their runtimes differ (`9439d340`, also retained,
+ships the same Wasm as `f715175d`, so it is not a runtime change). The older
+SDK reopens a checkpoint written by the newer SDK with exact Undo and Redo.
+The two writers exchange frames directly, converge, retain the peer's edit
+through selective Undo, and reopen their own journals byte-for-byte. The
+older V3 reader refuses a current V4 journal, and the valid V3 checkpoints
+still reopen after refusal. The same probe ran on 2026-12-05 with an
+`e7957392` older side, whose archive was not retained; the `d7349e41` writer
+needed no change to any assertion.
 
-To replay the qualification, pass the original downloaded ZIP bytes from
-the two hosted editor matrix runs to the Node probe. The probe checks
-both artifact hashes before extracting the packages into disposable
-directories. The runtime rollback and profile restrictions above govern
-the supported routes. Input-rule journals have their own
+The same pair also passes an offline writer handoff in both version
+directions. The writer closes with an unsent edit and both history branches.
+The other SDK reopens its journal byte-for-byte, redoes and undoes a second
+edit before delivery, and converges when exchanging frames with the peer.
+Selective Undo preserves the peer's concurrent text and layout. Both
+writers' saved journals reopen exactly. The case uses direct frame exchange
+in the original V3 room. A third mode re-seeds compatible visible content
+into new V3 and V4 rooms with fresh history.
+
+The probe fixes its clock, so each mode's report is a deterministic function
+of the archive bytes. The `pinned-input-rule-historical-readers` candidate
+stage and the pull-request job `pinned-historical-readers` rerun all three
+modes from the SHA-pinned archives on the `pinned-sdk-archives` prerelease
+and require each report to equal the retained record byte-for-byte, as the
+generation qualification checks its retained browser report. They write
+`target/pinned-shared-journal-historical-readers.json`.
+[Retained ordinary-journal record](archive/qualification/2026-12-23-pinned-shared-ordinary-journal-readers.json)
+[Earlier e7957392 evidence](archive/qualification/2026-12-05-pinned-shared-sdk-compatibility.json)
+[Earlier offline V3 handoff evidence](archive/qualification/2026-12-05-pinned-shared-v3-offline-handoff.json)
+
+To replay one mode by hand, pass the two archive ZIPs (fetched and verified
+by `node scripts/pinned-hosted-archives.mjs`) to the Node probe. It checks
+both archive and Wasm hashes before extracting the packages into disposable
+directories. The runtime rollback and profile restrictions above govern the
+supported routes. Input-rule journals have their own
 [pinned reader qualification](#pinned-f715175-shared-input-rule-reader).
-[Older archive run](https://github.com/s9rg/breditor/actions/runs/46675965853)
-[Current archive run](https://github.com/s9rg/breditor/actions/runs/47455043427)
 
 ```sh
-node scripts/probe-pinned-shared-sdk-compatibility.mjs /path/to/older-artifact.zip /path/to/current-artifact.zip
+node scripts/probe-pinned-shared-sdk-compatibility.mjs /path/to/f715175d-editor-matrix-15906807072.zip /path/to/d7349e41-editor-matrix-17230365184.zip [--profile-reseed | --offline-v3-handoff]
+node scripts/check-pinned-historical-readers.mjs
 ```
-
-The same V3 archive pair also passed an offline writer handoff in both version
-directions. The writer closed with an unsent edit and both history branches.
-The other SDK reopened its journal byte-for-byte, redid and undid a second edit
-before delivery, and converged when exchanging frames with the peer. Selective
-Undo preserved the peer's concurrent text and layout. Both writers' saved
-journals reopened exactly. The case uses direct frame exchange in the original
-V3 room.
-[Offline V3 handoff evidence](archive/qualification/2026-12-05-pinned-shared-v3-offline-handoff.json)
 
 ```sh
 node scripts/probe-pinned-shared-sdk-compatibility.mjs /path/to/older-artifact.zip /path/to/current-artifact.zip --offline-v3-handoff

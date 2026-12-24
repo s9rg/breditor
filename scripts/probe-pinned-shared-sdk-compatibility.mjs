@@ -1,21 +1,17 @@
 /** Replay ordinary shared journals using pinned original hosted archives. */
 import assert from "node:assert/strict";
-import {execFileSync} from "node:child_process";
-import {createHash} from "node:crypto";
-import {mkdirSync,mkdtempSync,readFileSync,rmSync} from "node:fs";
+import {mkdtempSync,readFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
-import {pathToFileURL} from "node:url";
-import {pinnedInputRuleReader,pinnedSharedReader9439d340} from "./pinned-hosted-sdk.mjs";
+import {installHostedSdk,pinnedInputRuleReader,pinnedInputRuleWriter,sha256 as sha} from "./pinned-hosted-sdk.mjs";
 
-const olderArchive={runId:"46675965853",artifactId:"15510759870",commit:"e795739211f2f053043b81230e460ec5fe86f8c5",
- zipSha256:"283a58f074ed08c1cc0b2c13f2999f8b08df9203cf84b07a89c6c57a8c62676f",
- wasmSha256:"7b4991a6e0079b47d23ca9097608dddc6277ff36999db70692876b3a627423c3"};
-// The current archives are the shared fixture pins (scripts/pinned-hosted-sdk.mjs).
-const currentArchives=[pinnedInputRuleReader,pinnedSharedReader9439d340];
-const packages=["browser","experimental-rich-content","collaboration","editor"];
-const sha=bytes=>createHash("sha256").update(bytes).digest("hex");
-const tools={timeout:15000,maxBuffer:32*1024*1024};
+// Both sides are retained original hosted archives (scripts/pinned-hosted-sdk.mjs). The older side is the
+// earliest retained shared reader (f715175); the e7957392 archive used on 2026-12-05 was not retained.
+// The current side is the d7349e41 writer, whose Wasm differs. The 9439d340 archive shares f715175's Wasm,
+// so it is not a runtime change and is not a current side here.
+export const ordinaryJournalOlder=pinnedInputRuleReader;
+export const ordinaryJournalCurrent=pinnedInputRuleWriter;
+export const ordinaryJournalModes=Object.freeze(["default","--profile-reseed","--offline-v3-handoff"]);
 const fixtureRoot="../crates/breditor-collaboration/tests/fixtures/";
 function fixture(name,expected){
  const directory=new URL(fixtureRoot+name+"/",import.meta.url);
@@ -23,45 +19,6 @@ function fixture(name,expected){
  assert.equal(sha(raw),expected);
  const configuration=readFileSync(new URL("profile.json",directory));
  return {raw,configuration:JSON.parse(configuration),configurationSha256:sha(configuration),sha256:expected};
-}
-function unzip(path,entry){return execFileSync("unzip",["-p",path,entry],tools);}
-
-async function install(path,pin,root){
- const entries=execFileSync("unzip",["-Z","-1",path],{...tools,encoding:"utf8"}).trim().split("\n");
- const manifests=entries.filter(entry=>/^run-[^/]+\/result\.json$/u.test(entry));
- assert.equal(manifests.length,1);
- const [manifestPath]=manifests;
- const raw=unzip(path,manifestPath);
- const manifest=JSON.parse(raw);
- assert.equal(manifest.source.commit,pin.commit);
- assert.equal(manifest.source.dirty,false);
- assert.equal(manifest.profile,"editor-browser-matrix");
- assert.equal(manifest.status,"passed");
- assert.equal(String(manifest.hostedRun.runId),pin.runId);
- assert.equal(String(manifest.hostedRun.runAttempt),"1");
- const stage=manifest.stages.find(stage=>stage.id==="installed-editor-browser-matrix");
- assert.equal(stage.status,"passed");
- const packageDigests={};
- for(const name of packages){
-  const filename=`breditor-${name}.tgz`;
-  const entry=stage.artifacts.find(artifact=>artifact.path===`target/installed-editor-archives/${filename}`);
-  assert.ok(entry,`Missing archived ${filename}`);
-  const bytes=unzip(path,`${manifestPath.split("/")[0]}/${entry.retainedPath}`);
-  assert.equal(bytes.length,entry.bytes);
-  assert.equal(sha(bytes),entry.sha256,`Hosted ${filename} changed`);
-  packageDigests[filename]=entry.sha256;
-  const destination=join(root,"node_modules","@breditor",name);
-  mkdirSync(destination,{recursive:true});
-  execFileSync("tar",["-xzf","-","-C",destination,"--strip-components=1"],{...tools,input:bytes});
- }
- const shared=join(root,"node_modules","@breditor","collaboration");
- const {exports}=JSON.parse(readFileSync(join(shared,"package.json")));
- const wasmBinary=readFileSync(resolve(shared,exports["./wasm-binary"]));
- assert.equal(sha(wasmBinary),pin.wasmSha256);
- const wasm=await import(pathToFileURL(resolve(shared,exports["./wasm"].import)));
- wasm.initSync({module:wasmBinary});
- const sdk=await import(pathToFileURL(resolve(shared,exports["."].import)));
- return {sdk,wasm,evidence:{...pin,source:manifest.source,manifestSha256:sha(raw),packageDigests}};
 }
 
 function block(owner,id){
@@ -313,17 +270,20 @@ async function probe(older,current,mode){
  }
 }
 
-const [olderPath,currentPath,mode,...extra]=process.argv.slice(2);
-assert.ok(olderPath&&currentPath&&(mode===undefined||mode==="--profile-reseed"||mode==="--offline-v3-handoff")&&extra.length===0,
- "Usage: node scripts/probe-pinned-shared-sdk-compatibility.mjs <older-artifact.zip> <current-artifact.zip> [--profile-reseed | --offline-v3-handoff]");
-const inputs=[olderPath,currentPath].map(path=>resolve(path));
-const [olderDigest,currentDigest]=inputs.map(path=>sha(readFileSync(path)));
-assert.equal(olderDigest,olderArchive.zipSha256,`Expected exact hosted run ${olderArchive.runId} artifact`);
-const currentArchive=currentArchives.find(pin=>pin.zipSha256===currentDigest);
-assert.ok(currentArchive,"Expected an exact pinned current hosted artifact");
-const directory=mkdtempSync(join(tmpdir(),"breditor-pinned-shared-sdk-"));
-try{
- const older=await install(inputs[0],olderArchive,join(directory,"older"));
- const current=await install(inputs[1],currentArchive,join(directory,"current"));
- console.log(JSON.stringify(await probe(older,current,mode),null,2));
-}finally{rmSync(directory,{recursive:true,force:true});}
+/** Run one probe mode between the two archive ZIPs and return its JSON report. */
+export async function probeOrdinaryJournals(olderPath,currentPath,mode="default"){
+ assert.ok(ordinaryJournalModes.includes(mode),`Unknown probe mode ${mode}`);
+ const directory=mkdtempSync(join(tmpdir(),"breditor-pinned-shared-sdk-"));
+ try{
+  const older=await installHostedSdk(resolve(olderPath),ordinaryJournalOlder,join(directory,"older"));
+  const current=await installHostedSdk(resolve(currentPath),ordinaryJournalCurrent,join(directory,"current"));
+  return await probe(older,current,mode==="default"?undefined:mode);
+ }finally{rmSync(directory,{recursive:true,force:true});}
+}
+
+if(process.argv[1]&&resolve(process.argv[1])===resolve(new URL(import.meta.url).pathname)){
+ const [olderPath,currentPath,mode,...extra]=process.argv.slice(2);
+ assert.ok(olderPath&&currentPath&&(mode===undefined||mode==="--profile-reseed"||mode==="--offline-v3-handoff")&&extra.length===0,
+  "Usage: node scripts/probe-pinned-shared-sdk-compatibility.mjs <f715175-artifact.zip> <d7349e41-artifact.zip> [--profile-reseed | --offline-v3-handoff]");
+ console.log(JSON.stringify(await probeOrdinaryJournals(olderPath,currentPath,mode??"default"),null,2));
+}

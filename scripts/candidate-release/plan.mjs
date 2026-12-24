@@ -919,10 +919,12 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   script(installedGenerationStage,"record-installed-generation-memory.mjs",[],
    [installedGenerationMemoryReport,installedEditorReceiptPath,installedGenerationPlaywrightReport]
     .map(path=>({path,fresh:true,retain:true})),3600000),
-  // Original hosted f715175 reader against the hosted d7349e41 writer; the workflow fetches both
-  // SHA-pinned archives first (scripts/pinned-hosted-archives.mjs), and the stage itself stays offline.
+  // Original hosted f715175 reader against the hosted d7349e41 writer: shared input rules, and ordinary
+  // V3 journals compared with their retained record. The workflow fetches both SHA-pinned archives first
+  // (scripts/pinned-hosted-archives.mjs), and the stage itself stays offline.
   script(pinnedHistoricalReadersStage,"check-pinned-historical-readers.mjs",[],
-   [{path:"target/pinned-input-rule-historical-readers.json",fresh:true,retain:true}],900000),
+   ["target/pinned-input-rule-historical-readers.json","target/pinned-shared-journal-historical-readers.json"]
+    .map(path=>({path,fresh:true,retain:true})),900000),
   script("reviewed-v1-readiness","check-v1-readiness.mjs",["--require-ready"]),
  );
  const selectedIds=focusedStageIds[profile];

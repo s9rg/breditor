@@ -557,7 +557,8 @@ test("both candidate profiles require portable input rules without reusing or in
   const historical=plan.checks.find(c=>c.id==="pinned-input-rule-historical-readers");
   if(profile==="functional"){assert.ok(plan.deferred.includes("pinned-input-rule-historical-readers"));assert.equal(historical,undefined);}
   else{assert.ok(!plan.deferred.includes("pinned-input-rule-historical-readers"));assert.deepEqual(historical.args,["scripts/check-pinned-historical-readers.mjs"]);
-   assert.deepEqual(historical.artifacts,[{path:"target/pinned-input-rule-historical-readers.json",fresh:true,retain:true}]);}
+   assert.deepEqual(historical.artifacts,[{path:"target/pinned-input-rule-historical-readers.json",fresh:true,retain:true},
+    {path:"target/pinned-shared-journal-historical-readers.json",fresh:true,retain:true}]);}
   const index=id=>plan.checks.findIndex(c=>c.id===id);assert.ok(index("paired-local-runtime")<index("input-rules-borrowed-controls"));assert.ok(index("paired-shared-runtime")<index("input-rules-managed-startup"));assert.ok(index("installed-input-rule-workflows")<index("readiness-inventory"));
   assert.ok(plan.checks.every(c=>c.args.every(arg=>!arg.includes("input-rule-old-readers-")&&!arg.includes("input-rules-runtime-"))),"CI has no dependency on untracked historical caches");
  }
