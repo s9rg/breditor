@@ -2,7 +2,38 @@
 use super::{ReviewRole, Room};
 use crate::{Error, Result, access, log::Event};
 
+/// What an owner's review-role change would meet, read before it is attempted.
+#[cfg(feature = "server")]
+pub(crate) struct ReviewGrantState {
+    /// The principal's stored review role (independent of its current document access).
+    pub(crate) current: Option<ReviewRole>,
+    /// The principal currently holds document Reader access or above.
+    pub(crate) member: bool,
+    /// Granting a new principal would exceed the review account budget.
+    pub(crate) budget_full: bool,
+}
+
 impl Room {
+    /// Owner-only read of a principal's review grant state, for the document server's typed
+    /// refusals. Rejects non-owners, an absent lane and unavailable storage.
+    #[cfg(feature = "server")]
+    pub(crate) fn review_grant_state(
+        &self,
+        actor: &str,
+        principal: &str,
+    ) -> Result<ReviewGrantState> {
+        self.reader(actor)?;
+        if actor != self.owner {
+            return Err(Error::Permission);
+        }
+        let state = self.review_state()?;
+        let current = state.roles.get(principal).copied();
+        Ok(ReviewGrantState {
+            current,
+            member: self.reader(principal).is_ok(),
+            budget_full: current.is_none() && state.roles.len() >= super::super::MAX_PRINCIPALS,
+        })
+    }
     pub(super) fn check_review_grant(
         &self,
         actor: &str,

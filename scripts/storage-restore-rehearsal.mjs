@@ -4,8 +4,8 @@
  *
  * Seeds a realistic multi-tenant data set, takes a fenced cold backup, writes into the RPO window,
  * wipes the rooms directory, restores it, proves the restored bytes before serving, restarts and
- * verifies documents, assets, history, review proposals, versions, the root-set manifest, quotas
- * and writer resume from pre-backup client state. Runbook: docs/STORAGE_RESTORE_REHEARSAL.md.
+ * verifies documents, assets, history, comment threads, review proposals, versions, the root-set
+ * manifest, quotas and writer and comment-author resume from pre-backup client state. Runbook: docs/STORAGE_RESTORE_REHEARSAL.md.
  *
  *   node scripts/storage-restore-rehearsal.mjs --local [--out RECORD.json] [--keep]
  *   node scripts/storage-restore-rehearsal.mjs --remote --out RECORD.json   (BREDITOR_REHEARSAL_* env)
@@ -20,9 +20,10 @@ import { saveEvidence, sourceEvidence } from "./candidate-release/evidence.mjs";
 import { NativeClients, Rest, RoomSocket } from "./storage-restore-rehearsal/clients.mjs";
 import {
   buildRecord, compareManifests, jsonDifferences, parseArguments, parseTokens, recoveryObjectives,
-  DOCUMENT_HISTORY_ENTRIES, remoteConfiguration, ROOM_LOG_RECORDS, roomNames, runIdentity, sha256, summaryLines, Timeline, treeManifest,
+  DOCUMENT_HISTORY_ENTRIES, remoteConfiguration, ROOM_LOG_RECORDS, roomNames, runIdentity, sha256, summaryLines, threadSummary, Timeline, treeManifest,
 } from "./storage-restore-rehearsal/lib.mjs";
 import { backupStorage, filesystem, LocalTarget, RemoteTarget, wipeDirectory } from "./storage-restore-rehearsal/target.mjs";
+import { Reviewer } from "./storage-restore-rehearsal/reviewer.mjs";
 import { Writer } from "./storage-restore-rehearsal/writer.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -173,8 +174,8 @@ async function setUp() {
 }
 
 /** Everything the restored server must reproduce, read through the public API. */
-async function capture(rest, writers, assets, serviceWriters) {
-  const state = { rooms: {}, listings: {}, assets: {}, usage: {}, clocks: {}, rootSet: null, catchup: {}, denials: {} };
+async function capture(rest, writers, assets, serviceWriters, reviewers) {
+  const state = { rooms: {}, listings: {}, assets: {}, usage: {}, clocks: {}, rootSet: null, catchup: {}, denials: {}, review: null, reviewClocks: {} };
   const owners = { [rooms.handbook]: "acmeOwner", [rooms.journal]: "acmeOwner", [rooms.review]: "acmeOwner", [rooms.plan]: "globexOwner" };
   for (const [room, role] of Object.entries(owners)) {
     const base = `/documents/v1/rooms/${room}`;
@@ -185,6 +186,7 @@ async function capture(rest, writers, assets, serviceWriters) {
       markdown: await read(`${base}?format=markdown`),
       threads: await read(`${base}/threads`),
       members: await read(`${base}/members`),
+      reviewLane: await read(`${base}/review`),
     };
     const versions = (await rest.expect(role, "GET", `${base}/versions`, 200)).json;
     entry.versions = { enabled: versions.enabled, versions: versions.versions };
@@ -192,9 +194,32 @@ async function capture(rest, writers, assets, serviceWriters) {
     for (const version of versions.versions) entry.versionBodies[version.id] = await read(`${base}/versions/${encodeURIComponent(version.id)}`);
     if (room === rooms.review) entry.reviewExport = await read(`${base}/review-export`);
     state.rooms[room] = entry;
-    const socket = await RoomSocket.open(rest, room, role, room === rooms.handbook ? ["rootSetManifestV1"] : room === rooms.review ? ["writerTransportV2"] : []);
+    const socket = await RoomSocket.open(rest, room, role, room === rooms.handbook ? ["rootSetManifestV1", "reviewV1"] : room === rooms.review ? ["writerTransportV2"] : []);
     try {
-      if (room === rooms.handbook) state.rootSet = (await socket.request({ kind: "rootSetManifestRead" })).state;
+      if (room === rooms.handbook) {
+        state.rootSet = (await socket.request({ kind: "rootSetManifestRead" })).state;
+        // The review lane's whole accepted history, in original acceptance order with each batch's
+        // relay-verified source, and every comment author's clock.
+        const batches = [];
+        let cursor = null;
+        for (;;) {
+          const reply = await socket.request({ kind: "reviewSync", cursor });
+          if (reply?.kind !== "reviewCatchup") throw Error(`Review catchup failed: ${JSON.stringify(reply)}`);
+          batches.push(...reply.page.batches);
+          cursor = reply.page.cursor;
+          if (!reply.page.more) break;
+        }
+        state.review = {
+          descriptor: socket.authenticated.reviewDescriptor, cursor, batches: batches.length,
+          sources: batches.map(batch => ({ sequence: batch.sequence, ...batch.source })),
+          sha256: sha256(JSON.stringify(batches)),
+        };
+        for (const reviewer of reviewers) {
+          const reply = await socket.request({ kind: "reviewClock", actor: reviewer.actor });
+          if (reply?.kind !== "reviewClock") throw Error(`Review clock of ${reviewer.actor} failed: ${JSON.stringify(reply)}`);
+          state.reviewClocks[reviewer.actor] = reply.clock;
+        }
+      }
       const catchup = await socket.request({ kind: "sync" });
       state.catchup[room] = { sha256: sha256(catchup.frame), bytes: catchup.frame.length };
       if (room !== rooms.review) {
@@ -260,6 +285,12 @@ async function main() {
     writers.push(value);
     return value;
   };
+  const reviewers = [];
+  const reviewer = (name, room, role, nativeWriter) => {
+    const value = new Reviewer({ name, rest, native, room, role, configuration, writer: nativeWriter });
+    reviewers.push(value);
+    return value;
+  };
   const assets = { [rooms.handbook]: [], [rooms.plan]: [] };
   const serviceWriters = {};
   const host = {
@@ -308,7 +339,37 @@ async function main() {
   const bob = writer("bob-handbook", rooms.handbook, "acmeEditor");
   let journal = writer("alice-journal-1", rooms.journal, "acmeOwner");
   const carol = writer("carol-plan", rooms.plan, "globexOwner");
-  const expected = { bobOffline: "Offline note by bob. ", alicePostCut: "Post-backup note by alice. ", lostInjection: "Lost service note. ", lostVersion: "Lost version" };
+  const expected = { bobOffline: "Offline note by bob. ", alicePostCut: "Post-backup note by alice. ", lostInjection: "Lost service note. ", lostVersion: "Lost version", lostComment: "Lost post-backup reply." };
+  // Comment threads seeded through the review lane: the restored relay must reproduce them exactly.
+  const aliceReview = reviewer("alice-review", rooms.handbook, "acmeOwner", "4243");
+  const bobReview = reviewer("bob-review", rooms.handbook, "acmeEditor", "4244");
+  const threads = {};
+  let lastBobReview;
+  const alicePrincipal = rest.roles.acmeOwner.principal;
+  const bobPrincipal = rest.roles.acmeEditor.principal;
+  const comment = {
+    leave: "Please confirm the leave policy before we publish.", confirmed: "Confirmed with HR.", thanks: "Thanks, resolving.",
+    calendar: "Should the handbook list the holiday calendar?", nextQuarter: "Yes, next quarter.",
+  };
+  // The relay materializes messages in native event-identity order (actor, then counter), not in
+  // arrival order: alice's actor sorts before bob's.
+  const expectedThreads = [
+    {
+      author: alicePrincipal, state: "resolved", hidden: false, anchors: 1,
+      messages: [
+        { author: alicePrincipal, text: [comment.leave] },
+        { author: alicePrincipal, text: [comment.thanks] },
+        { author: bobPrincipal, text: [comment.confirmed] },
+      ],
+    },
+    {
+      author: bobPrincipal, state: "open", hidden: false, anchors: 1,
+      messages: [
+        { author: alicePrincipal, text: [comment.nextQuarter] },
+        { author: bobPrincipal, text: [comment.calendar] },
+      ],
+    },
+  ];
   const blocks = {};
   const dataSet = { rooms, tenants: { acme: ["acmeOwner", "acmeEditor"], globex: ["globexOwner"] } };
 
@@ -371,6 +432,37 @@ async function main() {
     await bob.edit([insertText(blocks.intro, 0, expected.bobOffline)]);
     await bob.disconnect();
 
+    // Comment threads through the review lane: the owner enables it and grants the editor a
+    // comment role over REST, then both author threads, replies and a resolution over sockets.
+    const lane = await rest.expect("acmeOwner", "POST", `/documents/v1/rooms/${rooms.handbook}/review`, 201);
+    require("owner enables the review (comment) lane over REST", lane.json?.enabled === true, { reply: lane.json });
+    const granted = await rest.expect("acmeOwner", "PUT", `/documents/v1/rooms/${rooms.handbook}/members/${bobPrincipal}/review-role`, 200, { json: { role: "comment" } });
+    require("owner grants the editor a comment role over REST", granted.json?.role === "comment", { reply: granted.json });
+    await aliceReview.connect();
+    await aliceReview.register("alice.handbook.comments", "moderator");
+    await bobReview.connect();
+    await bobReview.register("bob.handbook.comments", "comment");
+    threads.leave = await aliceReview.act({ kind: "create", body: comment.leave });
+    await aliceReview.deliver();
+    await bobReview.sync();
+    await bobReview.act({ kind: "reply", thread: threads.leave, body: comment.confirmed });
+    threads.calendar = await bobReview.act({ kind: "create", body: comment.calendar });
+    lastBobReview = await bobReview.deliver();
+    await aliceReview.sync();
+    await aliceReview.act({ kind: "reply", thread: threads.leave, body: comment.thanks });
+    await aliceReview.act({ kind: "resolve", thread: threads.leave });
+    await aliceReview.act({ kind: "reply", thread: threads.calendar, body: comment.nextQuarter });
+    await aliceReview.deliver();
+    await bobReview.sync();
+    const seeded = (await rest.expect("acmeOwner", "GET", `/documents/v1/rooms/${rooms.handbook}/threads`, 200)).json;
+    require("the relay materializes the seeded comment threads, replies and resolution", jsonDifferences(expectedThreads, threadSummary(seeded.threads)).length === 0,
+      { differences: jsonDifferences(expectedThreads, threadSummary(seeded.threads)) });
+    dataSet.comments = {
+      room: rooms.handbook, threads: expectedThreads.length, resolved: expectedThreads.filter(thread => thread.state === "resolved").length,
+      messages: expectedThreads.reduce((sum, thread) => sum + thread.messages.length, 0),
+      authors: reviewers.map(item => ({ name: item.name, role: item.role, actor: item.actor, frames: item.submitted.length })),
+    };
+
     // The near-limit journal: writer groups fill the room's original document history close to its
     // 1,000-entry limit (the first limit an editing room reaches; a single-file room has no rollover).
     await create("acmeOwner", rooms.journal, [heading("title", "Operations journal", 1), text("paragraph", "body", "Log.")]);
@@ -419,7 +511,7 @@ async function main() {
   });
 
   // ---------------------------------------------------------------- backup
-  const before = await timeline.phase("capture-before-backup", () => capture(rest, writers, assets, serviceWriters));
+  const before = await timeline.phase("capture-before-backup", () => capture(rest, writers, assets, serviceWriters, reviewers));
   dataSet.rooms = Object.fromEntries(Object.entries(rooms).map(([key, room]) => [key, {
     room, versions: before.rooms[room].versions.versions.length, snapshotBytes: before.rooms[room].snapshot.length,
   }]));
@@ -430,6 +522,8 @@ async function main() {
     await alice.disconnect();
     await journal.disconnect();
     await carol.disconnect();
+    await aliceReview.disconnect();
+    await bobReview.disconnect();
     await target.stop();
     timeline.mark("backupCut");
     require("source relay is fenced (stopped, /health refused) before the backup is taken", await target.fenced());
@@ -467,6 +561,15 @@ async function main() {
     await alice.disconnect();
     await inject("globexOwner", rooms.plan, [insertText("body", 0, expected.lostInjection)]);
     await publish("acmeOwner", rooms.handbook, expected.lostVersion);
+    // A comment author that exists only after the cut reopens the resolved thread and replies.
+    const late = new Reviewer({ name: "alice-review-late", rest, native, room: rooms.handbook, role: "acmeOwner", configuration, writer: "4245" });
+    await late.connect();
+    await late.register("alice.handbook.late", "moderator");
+    await late.sync();
+    await late.act({ kind: "reopen", thread: threads.leave });
+    await late.act({ kind: "reply", thread: threads.leave, body: expected.lostComment });
+    require("the post-backup comment frame is acknowledged durably", (await late.deliver())?.duplicate === false);
+    await late.disconnect();
   });
 
   // ---------------------------------------------------------------- loss and restore
@@ -491,7 +594,7 @@ async function main() {
   });
 
   // ---------------------------------------------------------------- verification
-  const after = await timeline.phase("verify-server-state", () => capture(rest, writers, assets, serviceWriters));
+  const after = await timeline.phase("verify-server-state", () => capture(rest, writers, assets, serviceWriters, reviewers));
   for (const room of Object.values(rooms)) {
     for (const key of Object.keys(before.rooms[room])) {
       const left = before.rooms[room][key];
@@ -516,6 +619,13 @@ async function main() {
   check("tenant isolation is unchanged after restore", jsonDifferences(before.denials, after.denials).length === 0 && before.denials.globexReadsAcme !== 200 && before.denials.acmeEditorReadsGlobex !== 200, { before: before.denials, after: after.denials });
   check("the post-backup service injection is absent (inside the RPO window)", !after.rooms[rooms.plan].snapshot.includes(expected.lostInjection));
   check("the post-backup version is absent (inside the RPO window)", !after.rooms[rooms.handbook].versions.versions.some(v => v.name === expected.lostVersion));
+  const restoredThreads = JSON.parse(after.rooms[rooms.handbook].threads);
+  check("comment threads, replies, authors and resolved state are exactly the seeded ones after restore",
+    restoredThreads.enabled === true && jsonDifferences(expectedThreads, threadSummary(restoredThreads.threads)).length === 0,
+    { differences: jsonDifferences(expectedThreads, threadSummary(restoredThreads.threads ?? [])) });
+  check("the post-backup reopen and reply are absent (inside the RPO window)", !after.rooms[rooms.handbook].threads.includes(expected.lostComment));
+  check("the review lane's accepted history (order, sources and frames) is identical after restore", jsonDifferences(before.review, after.review).length === 0, { differences: jsonDifferences(before.review, after.review) });
+  check("comment authors' review clocks are the pre-backup clocks", jsonDifferences(before.reviewClocks, after.reviewClocks).length === 0, { differences: jsonDifferences(before.reviewClocks, after.reviewClocks) });
   timeline.mark("verifiedServing");
 
   // ---------------------------------------------------------------- clients resume
@@ -581,6 +691,33 @@ async function main() {
       filled.length === DOCUMENT_HISTORY_ENTRIES - dataSet.journal.entries - 1 && /group_rejected/.test(beyond ?? ""), { filled: filled.length, beyond });
     await journal.disconnect();
 
+    // Comment authors resume with their pre-backup review credentials.
+    await bobReview.connect();
+    require("bob's comment author resumes with its pre-backup review credential", (await bobReview.resume())?.kind === "reviewResumed");
+    const retried = await bobReview.socket.request({ kind: "reviewSubmit", frame: lastBobReview.frame });
+    check("bob's last pre-backup comment frame is answered as a duplicate with its original sequence",
+      retried?.admission?.kind === "durable" && retried.admission.duplicate === true && retried.admission.sequence === lastBobReview.sequence, { retried, original: lastBobReview.sequence });
+    await bobReview.sync();
+    await bobReview.act({ kind: "reply", thread: threads.calendar, body: "Calendar added after restore." });
+    const replied = await bobReview.deliver();
+    check("bob replies in the restored lane with his pre-backup comment role", replied?.duplicate === false, { replied });
+    await aliceReview.connect();
+    require("alice's comment author resumes with its pre-backup review credential", (await aliceReview.resume())?.kind === "reviewResumed");
+    await aliceReview.sync();
+    await aliceReview.act({ kind: "reopen", thread: threads.leave });
+    check("alice reopens the restored resolved thread", (await aliceReview.deliver())?.duplicate === false);
+    const relayThreads = (await rest.expect("acmeOwner", "GET", `/documents/v1/rooms/${rooms.handbook}/threads`, 200)).json.threads;
+    await bobReview.sync();
+    const aliceView = await aliceReview.view();
+    const bobView = await bobReview.view();
+    check("both comment authors and the restored relay materialize the same threads",
+      jsonDifferences(relayThreads, aliceView).length === 0 && jsonDifferences(relayThreads, bobView).length === 0,
+      { alice: jsonDifferences(relayThreads, aliceView).slice(0, 8), bob: jsonDifferences(relayThreads, bobView).slice(0, 8) });
+    check("after restore the reopened thread is open with the new reply on the other",
+      relayThreads[0]?.state === "open" && relayThreads[1]?.messages.length === expectedThreads[1].messages.length + 1);
+    await aliceReview.disconnect();
+    await bobReview.disconnect();
+
     await carol.connect();
     require("carol resumes in the other tenant", (await carol.resume())?.kind === "resumed");
     await carol.sync();
@@ -591,7 +728,7 @@ async function main() {
     await bob.disconnect();
   });
 
-  const objectives = recoveryObjectives(timeline.marks, { lostServerWrites: 2, recoveredClientGroups, unrecoveredClientGroups });
+  const objectives = recoveryObjectives(timeline.marks, { lostServerWrites: 4, recoveredClientGroups, unrecoveredClientGroups });
   record = buildRecord({
     date, mode: options.mode, target: setup.label,
     source: sourceEvidence(root),
@@ -603,10 +740,7 @@ async function main() {
       source: { files: sourceManifest.files, bytes: sourceManifest.bytes, sha256: sourceManifest.sha256 },
       restored: { files: restoredManifest.files, bytes: restoredManifest.bytes, sha256: restoredManifest.sha256 },
     },
-    notes: [
-      ...notes,
-      "Comment threads are not seeded: the document server exposes no network route that enables a room's review lane, so `threads` is compared in its disabled state. Review proposals in the suggestion lane are seeded and compared through review-export.",
-    ],
+    notes,
   });
   if (options.mode === "local") await target.stop();
 }

@@ -6,9 +6,10 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   buildRecord, compareManifests, DEFAULT_JOURNAL_ENTRIES, DOCUMENT_HISTORY_ENTRIES, jsonDifferences, parseArguments, parseTokens,
-  recoveryObjectives, remoteConfiguration, roomNames, runIdentity, summaryLines, Timeline, treeManifest,
+  recoveryObjectives, remoteConfiguration, roomNames, runIdentity, summaryLines, threadSummary, Timeline, treeManifest,
 } from "./storage-restore-rehearsal/lib.mjs";
 import { backupStorage, copyTree, wipeDirectory } from "./storage-restore-rehearsal/target.mjs";
+import { Reviewer } from "./storage-restore-rehearsal/reviewer.mjs";
 import { Writer } from "./storage-restore-rehearsal/writer.mjs";
 
 function scratch(t) {
@@ -243,4 +244,42 @@ test("a writer delivers from its acknowledged boundary and retries out-of-order 
   const refusing = new Writer({ name: "x", native, room: "r", role: "acmeOwner" });
   refusing.socket = { request: async () => ({ kind: "error", code: "permission_denied" }) };
   await assert.rejects(refusing.deliver(), /not durable/);
+});
+
+test("a comment author submits only events after its acknowledged counter and needs a durable answer", async () => {
+  const frames = [];
+  const native = {
+    async request(value) {
+      if (value.op === "reviewAct") return { event: { actor: "a", counter: String(frames.length + 1) }, counter: String(frames.length + 1) };
+      assert.equal(value.op, "reviewFrame");
+      frames.push(value.after);
+      return `frame-after-${value.after}`;
+    },
+  };
+  const reviewer = new Reviewer({ name: "r", native, room: "r", role: "acmeOwner", rest: {}, writer: "1" });
+  reviewer.socket = { request: async request => ({ kind: "reviewAdmission", admission: { kind: "durable", sequence: "9", duplicate: false, frame: request.frame } }) };
+  assert.equal(await reviewer.deliver(), null);
+  assert.deepEqual(await reviewer.act({ kind: "create", body: "x" }), { actor: "a", counter: "1" });
+  assert.deepEqual(await reviewer.deliver(), { frame: "frame-after-0", sequence: "9", duplicate: false });
+  assert.equal(reviewer.acknowledged, "1");
+  assert.equal(await reviewer.deliver(), null);
+  await reviewer.act({ kind: "reply", thread: {}, body: "y" });
+  reviewer.socket = { request: async () => ({ kind: "reviewAdmission", admission: { kind: "pending", missing: [] } }) };
+  await assert.rejects(reviewer.deliver(), /not durable/);
+  assert.equal(reviewer.acknowledged, "1");
+  assert.deepEqual(frames, ["0", "1"]);
+});
+
+test("thread summaries keep authors, state, anchor counts and every message version", () => {
+  const view = [{
+    id: { actor: "a", counter: "1" }, author: "alice", anchors: ["opaque"], state: "resolved", hidden: false,
+    messages: [
+      { id: { actor: "a", counter: "1" }, author: "alice", versions: [{ event: {}, principal: "alice", text: "Hi" }] },
+      { id: { actor: "b", counter: "1" }, author: "bob", versions: [{ event: {}, principal: "bob", text: null }] },
+    ],
+  }];
+  assert.deepEqual(threadSummary(view), [{
+    author: "alice", state: "resolved", hidden: false, anchors: 1,
+    messages: [{ author: "alice", text: ["Hi"] }, { author: "bob", text: [null] }],
+  }]);
 });
