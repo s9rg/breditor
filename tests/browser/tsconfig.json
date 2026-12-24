@@ -49,7 +49,6 @@
     "../../vite.numeric-normalization.config.ts",
     "../../playwright.native-number.config.ts",
     "../../playwright.number-tiers.config.ts",
-    "../../playwright.comparison-capture.config.ts",
     "../../playwright.boundary-qualification.config.ts",
     "../../playwright.clipboard-boundary.config.ts",
     "../../vite.clipboard-boundary.config.ts",

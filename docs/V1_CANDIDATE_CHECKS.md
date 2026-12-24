@@ -135,11 +135,12 @@ not followed, because importing a recorder or config does not run a browser.
 `node scripts/check-suite-coverage.mjs --list` shows what reaches each spec,
 and `--why <file>` prints the chain that reaches a file.
 
-The check has an explicit allowlist with a reason for each entry. A stale
-entry fails the check. The only entry is
-`tests/browser/diagnostics/comparison-capture.spec.ts`. It replays an exact
-September 2026 bundle that was never committed, and no current build
-reproduces it.
+The check has an explicit allowlist, only for specs that need manual hardware,
+with a reason for each entry. A stale entry fails the check. The allowlist is
+empty. A spec that needs an uncommitted local artifact does not qualify; the
+September 2026 comparison capture was deleted for that reason, and its result
+stays in
+[the archived comparison evidence](archive/qualification/2026-09-26-captured-comparison.json).
 
 Suites that are too slow for a PR, or need builds no PR job makes, run in
 [`nightly-browser-suites.yml`](../.github/workflows/nightly-browser-suites.yml).
@@ -160,7 +161,8 @@ The JavaScriptCore fault reproductions (`impact-contract`, `native-number`,
 varying round ([WebKit fault recovery](WEBKIT_FAULT_RECOVERY.md)). The nightly
 job runs them in Chromium and Firefox (`property-isolation` in Chromium only, as
 Firefox does not finish its 60 repeated cases inside the config's 8-minute global
-timeout), where any mismatch is a Breditor bug. Every
+timeout), where any mismatch is a Breditor bug. The owner accepted this engine
+scope on 2026-12-24. Every
 other diagnostic config runs in WebKit, the engine it was written for. The installed-editor jobs keep
 every assertion and budget of their suites. They run on hosted Linux runners, so
 their timings are not comparable with the Apple M1 Pro reference records.

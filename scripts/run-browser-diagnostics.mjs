@@ -23,7 +23,8 @@ const queueAdapterControls = {
 // These reproduce the JavaScriptCore fault in docs/WEBKIT_FAULT_RECOVERY.md: Playwright WebKit (and Safari's
 // system JavaScriptCore) can report equal numbers as unequal in a JIT-compiled loop. In WebKit they fail by
 // design, at a varying round, so they run nightly in Chromium and Firefox, where any mismatch is a Breditor bug.
-// Run them in WebKit by hand with --projects=webkit to observe the engine fault.
+// Run them in WebKit by hand with --projects=webkit to observe the engine fault. The owner accepted this
+// engine scope on 2026-12-24 (docs/V1_CANDIDATE_CHECKS.md).
 const engineFaultReproductions = ["chromium", "firefox"];
 const viteBuild = config => ["vite", "build", "--config", config];
 // The static range host serves this module compiled from the checked-in probe (docs/WEBKIT_CLIPBOARD_INVESTIGATION.md).

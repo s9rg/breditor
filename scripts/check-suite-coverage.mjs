@@ -33,15 +33,11 @@ import {fileURLToPath} from "node:url";
 export const repository = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
- * Specs that need hardware, a person or a preserved local artifact CI cannot provide. Each entry names the
- * reason; an entry whose spec is missing or is reachable from CI fails the check, so the list cannot go stale.
+ * Specs that need manual hardware CI cannot provide, each with {spec, reason}. An entry whose spec is missing
+ * or is reachable from CI fails the check, so the list cannot go stale. A spec that needs an uncommitted local
+ * artifact does not qualify: commit or rebuild its input, or delete the spec.
  */
-export const manualSuiteAllowlist = Object.freeze([
-  {spec: "tests/browser/diagnostics/comparison-capture.spec.ts",
-    reason: "Replays the preserved September 2026 js-cold-minimal bundle (sha256 bb0387bf…, " +
-      "tests/browser/diagnostics/jsc_comparison_variants.mjs) through playwright.number-tiers.config.ts. " +
-      "Those bytes were never committed and no current build reproduces them, so only a host that kept them can run it."},
-]);
+export const manualSuiteAllowlist = Object.freeze([]);
 
 const automaticTriggers = new Set(["pull_request", "push", "merge_group", "schedule"]);
 const specPattern = /\.spec\.(?:[cm]?[jt]s|tsx)$/u;
