@@ -59,7 +59,8 @@ export async function clipboard(){
    sdk=installed.sdk;
    expect(sdk.editor.checkpointJson()===checkpoint,"Reload changed the saved checkpoint");
    expect(JSON.stringify(view(sdk))===JSON.stringify(removed),"Reload changed the document or history");
-   expect(JSON.stringify(await wasmEvidence(installed))===JSON.stringify(wasm),"Reload used different local Wasm");
+   const reloaded=JSON.stringify(await wasmEvidence(installed));
+   expect(reloaded===JSON.stringify(wasm),`Reload used different local Wasm: ${reloaded}`);
    const checkpointSha256=await hashText(checkpoint);
    button("Focus editor for Undo and Redo",async()=>{
     sdk.editor.focus();

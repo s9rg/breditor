@@ -70,7 +70,8 @@ async function reader(){
    sdk=installed.autosaveSdk;
    expect(await checkpoint(sdk)===redoneCheckpointSha256,"The final reload changed the exact checkpoint");
    expect(JSON.stringify(state(sdk.editor))===JSON.stringify(draft.after),"The final reload changed the draft or history");
-   expect(JSON.stringify(await wasmEvidence(installed))===JSON.stringify(wasm),"Final reload used different Wasm");
+   const reloaded=JSON.stringify(await wasmEvidence(installed));
+   expect(reloaded===JSON.stringify(wasm),`Final reload used different Wasm: ${reloaded}`);
    await record({...wasm,checkpointSha256:draft.checkpointSha256,redoneCheckpointSha256,
     excludedConcurrentWriter:true,writerTabClosed:true,trustedTyping:true,
     history:["undo","redo"],exactReopen:true,exactSecondReload:true,exactUndoRedo:true});

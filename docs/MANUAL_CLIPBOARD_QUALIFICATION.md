@@ -58,6 +58,47 @@ the installed local Wasm before opening a port. Run the same three Safari
 clipboard trials and two-tab autosave trial described above. Retain their
 reports with the candidate evidence.
 
+## Run the Safari trials automatically
+
+When Safari's "Allow remote automation" setting is on (Develop menu,
+enabled by the owner; the script never changes it), the same fixtures can
+run without an operator:
+
+```sh
+node scripts/qualify-native-safari-webdriver.mjs target/editor-installed-consumer.json \
+  --candidate "$candidate_commit" --receipt-sha256 "$retained_receipt_sha256" --rounds 5 \
+  [--record docs/archive/qualification/<date>-native-safari-webdriver-<label>.json --scope "<what this run is>"]
+```
+
+The script verifies the installation in the same way. It then starts
+`safaridriver` on a free loopback port and uses the plain W3C WebDriver HTTP
+API. Each round opens a new WebDriver session. The clipboard trial runs in
+its first tab. A second tab runs the autosave writer, which opens the
+competing third tab itself. The driver clicks each fixture control and sends
+Command-C, Command-V, Command-X, Command-Z, Command-Shift-Z and the typed
+`x` as native key chords. The fixtures check, as in a manual run, that the
+clipboard events and typing are trusted. The same server validators accept
+each trial. The script deletes every session it creates and stops only the
+`safaridriver` process it started.
+
+The run replaces the system pasteboard. After each clipboard trial the
+script checks that the macOS general pasteboard holds the cut text, and
+afterwards it restores only the plain text that was there before. Safari
+drops input to an automation window that another window has hidden, so the
+script brings its own window to the front before each click and key chord.
+Do not use the Mac during the run, which takes about 25 seconds for five
+rounds. The report counts window reactivations and repeated clicks.
+
+These steps remain manual or uncovered: enabling remote automation,
+cross-tab handoff in a person's own standard window with persistent website
+data (each automation session starts with a fresh data store that does not
+outlive it), clipboard exchange with other applications, Safari's Paste
+permission callout (the fixtures never trigger it), and mouse or
+context-menu Copy, Cut and Paste. The
+[2026-12-24 pre-qualification run on main](archive/qualification/2026-12-24-native-safari-webdriver-prequalification.json)
+is not the release-candidate run. The final run uses the frozen pre-tag
+commit.
+
 ## Start a disposable run
 
 ```sh
