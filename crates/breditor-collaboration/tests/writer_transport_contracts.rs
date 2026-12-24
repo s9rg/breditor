@@ -2,7 +2,8 @@
 use breditor_collaboration::{
     anchor::Affinity,
     rich_replica::{
-        Command, RichReplica, SharedRichProfile, WriterGroupPreparation,
+        Command, RichReplica, SharedRichProfile, WriterClock, WriterGroupPreparation,
+        WriterReceipt,
         actions::{InsertText, ResizeColumn, SetImageAlt},
         selection::{Selection, TextPoint},
     },
@@ -579,5 +580,127 @@ fn consecutive_groups_check_claimed_prefixes_against_the_last_fresh_receipt_exac
         assert_eq!(restored.writer_clock(writer)?, server.writer_clock(writer)?);
     }
     assert_eq!(restored.document_json(), server.document_json());
+    Ok(())
+}
+
+fn prepare_any(owner: &RichReplica, atomic: bool, writer: &str, group: &str) -> Result {
+    let prepared = if atomic {
+        owner.prepare_writer_group_v2(writer, group)
+    } else {
+        owner.prepare_writer_group(writer, group)
+    };
+    match prepared {
+        Ok(WriterGroupPreparation::Prepared(_)) => Ok(()),
+        Ok(_) => Err("group did not prepare".into()),
+        Err(error) => Err(error.into()),
+    }
+}
+fn replay_any(
+    owner: &mut RichReplica,
+    atomic: bool,
+    writer: &str,
+    group: &str,
+) -> std::result::Result<WriterReceipt, breditor_collaboration::Error> {
+    if atomic {
+        owner.replay_durable_writer_group_v2(writer, group)
+    } else {
+        owner.replay_durable_writer_group(writer, group)
+    }
+}
+fn clock_any(owner: &RichReplica, v2: bool, writer: &str) -> Result<WriterClock> {
+    Ok(if v2 { owner.writer_clock_v2(writer)? } else { owner.writer_clock(writer)? })
+}
+fn group_any(author: &RichReplica, atomic: bool, from: &str) -> Result<String> {
+    Ok(if atomic { groups_v2(author, from)? } else { groups(author, from)? }[0].clone())
+}
+fn commit_any(
+    owner: &mut RichReplica,
+    atomic: bool,
+    writer: &str,
+    group: &str,
+) -> Result<WriterReceipt> {
+    let prepared = if atomic {
+        owner.prepare_writer_group_v2(writer, group)?
+    } else {
+        owner.prepare_writer_group(writer, group)?
+    };
+    let WriterGroupPreparation::Prepared(prepared) = prepared else {
+        return Err("live group did not prepare".into());
+    };
+    Ok(owner.commit_writer_group(*prepared)?)
+}
+fn snapshot_of(owner: &RichReplica) -> Result<(String, String)> {
+    Ok((owner.checkpoint()?, owner.document_json().to_owned()))
+}
+
+/// Cold replay admits each durable group into the restored owner in place, with no staging fork.
+/// It must refuse exactly what live admission refuses and end byte-for-byte equal to the live owner.
+#[test]
+fn durable_replay_in_place_refuses_the_same_forgeries_and_equals_the_live_owner() -> Result {
+    for atomic in [false, true] {
+        let (profile, _, mut server, mut a, mut b) = room()?;
+        let seed = server.checkpoint()?;
+        // Live admission: two interleaved authors over four rounds, as the relay journals them.
+        let mut durable = Vec::new();
+        for round in 0..4 {
+            for (writer, author, block) in [(A, &mut a, "p"), (B, &mut b, "caption")] {
+                let from = clock_any(&server, atomic, writer)?.through;
+                author.apply(vec![insert(block, &format!("{round}{writer} "))])?;
+                let group = group_any(author, atomic, &from)?;
+                let receipt = commit_any(&mut server, atomic, writer, &group)?;
+                durable.push((writer, group, receipt));
+            }
+        }
+        // Cold replay of the same durable records into a restored seed.
+        let mut replayed = profile.restore("room", &seed)?;
+        let mut stale: Vec<Value> = Vec::new();
+        for (index, (writer, group, receipt)) in durable.iter().enumerate() {
+            let claimed: Value = serde_json::from_str(group)?;
+            let before = snapshot_of(&replayed)?;
+            let mut forged = vec![
+                json!(format!("sha256:{}", "0".repeat(64))),
+                json!(clock_any(&replayed, !atomic, writer)?.prefix_digest),
+            ];
+            forged.extend(stale.iter().cloned());
+            for digest in forged.into_iter().filter(|digest| *digest != claimed["previousDigest"]) {
+                let mut altered = claimed.clone();
+                altered["previousDigest"] = digest;
+                let altered = altered.to_string();
+                // Live admission and in-place replay refuse the same forged prefix, before any
+                // change to the owner.
+                let live = prepare_any(&replayed, atomic, writer, &altered);
+                assert!(live.is_err_and(|e| e.to_string().contains("history fork")), "{index}");
+                let cold = replay_any(&mut replayed, atomic, writer, &altered);
+                assert!(cold.is_err_and(|e| e.to_string().contains("history fork")), "{index}");
+                assert_eq!(snapshot_of(&replayed)?, before);
+            }
+            // A later group by the same author (an own-stream gap) is pending, never replayed.
+            if let Some((_, later, _)) = durable[index + 1..].iter().find(|(w, _, _)| w == writer) {
+                let gap = replay_any(&mut replayed, atomic, writer, later);
+                assert!(gap.is_err_and(|e| e.to_string().contains("did not prepare")));
+                assert_eq!(snapshot_of(&replayed)?, before);
+            }
+            assert_eq!(&replay_any(&mut replayed, atomic, writer, group)?, receipt);
+            // The same record again is a duplicate, which no durable acceptance record can be.
+            let again = replay_any(&mut replayed, atomic, writer, group);
+            assert!(again.is_err_and(|e| e.to_string().contains("did not prepare")));
+            stale.push(json!(receipt.prefix_digest));
+        }
+        // Byte-for-byte the live owner: journal, frame, document and every author's lineage.
+        assert_eq!(snapshot_of(&replayed)?, snapshot_of(&server)?);
+        assert_eq!(replayed.update_frame()?, server.update_frame()?);
+        for writer in [A, B] {
+            for v2 in [false, true] {
+                assert_eq!(clock_any(&replayed, v2, writer)?, clock_any(&server, v2, writer)?);
+            }
+        }
+        // Live admission continues from the replayed owner exactly as from the live one.
+        let from = clock_any(&server, atomic, A)?.through;
+        a.apply(vec![insert("p", "after restart ")])?;
+        let group = group_any(&a, atomic, &from)?;
+        let live = commit_any(&mut server, atomic, A, &group)?;
+        assert_eq!(commit_any(&mut replayed, atomic, A, &group)?, live);
+        assert_eq!(snapshot_of(&replayed)?, snapshot_of(&server)?);
+    }
     Ok(())
 }

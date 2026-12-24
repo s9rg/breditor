@@ -160,6 +160,8 @@ pub use versions::{
 mod layout_v3_tests;
 #[cfg(test)]
 mod limit_costs_tests;
+#[cfg(test)]
+mod restart_scaling_tests;
 
 /// Durable seed tags select their exact compiler; configuration content never selects a grammar.
 #[derive(Clone, Copy)]
@@ -664,15 +666,16 @@ impl Room {
             }
             Event::Commit { principal, writer, frame, receipt } => {
                 self.owns(&principal, &writer)?;
-                let WriterGroupPreparation::Prepared(prepared) =
-                    self.prepare_writer_group(&writer, &frame)?
-                else {
-                    return Err(Error::Contract("durable group did not prepare"));
+                // The replaying room is private and discarded on any error, so the group is
+                // admitted with every live check directly into its replica: no staging fork.
+                let replayed = if self.atomic_transport_v2 {
+                    self.replica.replay_durable_writer_group_v2(&writer, &frame)?
+                } else {
+                    self.replica.replay_durable_writer_group(&writer, &frame)?
                 };
-                if Receipt::from(prepared.receipt().clone()) != receipt {
+                if Receipt::from(replayed) != receipt {
                     return Err(Error::Contract("durable receipt replay differs"));
                 }
-                self.replica.commit_writer_group(*prepared)?;
                 self.remember(record.sequence, receipt);
             }
             Event::RegisterObserverV1 { principal, writer, resume_hash } => {

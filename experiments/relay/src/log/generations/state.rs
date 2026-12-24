@@ -43,6 +43,9 @@ pub(in crate::log) struct Generations {
     pub(super) ready_bytes: Vec<u8>,
     pub(super) ready_identity: FileIdentity,
     pub(super) fenced: AtomicBool,
+    /// Set only while a cold log is replayed into a private room ([`Log::open_generation_replay`]
+    /// until [`Log::check_generation_replay`]); see [`Generations::replay_ready`].
+    pub(super) replaying: AtomicBool,
     #[cfg(test)]
     pub(super) stop_after: Option<super::RotationPoint>,
     #[cfg(test)]
@@ -64,6 +67,17 @@ impl Generations {
     }
     pub(in crate::log) fn remaining_rotation_slots(&self) -> usize {
         super::format::MAX_GENERATIONS - (self.current().value.closed_count() + 1)
+    }
+    /// Readiness while a cold log is replayed into a private room, which appends, publishes and
+    /// acknowledges nothing. Every record is read through handles that the full custody guard
+    /// checked when replay opened, and [`Log::check_generation_replay`] runs that same full guard
+    /// and the complete inventory again before the room can be used, so repeating the
+    /// O(generations) file checks for every replayed record adds nothing. `None`: not replaying.
+    pub(in crate::log) fn replay_ready(&self) -> Option<Result<()>> {
+        if !self.replaying.load(Ordering::Acquire) || self.opening_length.is_none() {
+            return None;
+        }
+        Some(if self.fenced.load(Ordering::Acquire) { Err(Error::NeedsRecovery) } else { Ok(()) })
     }
     pub(in crate::log) fn guard(&self, active: &File, bytes: u64) -> Result<()> {
         if self.fenced.load(Ordering::Acquire) {

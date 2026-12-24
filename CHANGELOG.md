@@ -215,6 +215,49 @@ its durable formats and Wasm transport.
   - **Still open.** Replay still forks and re-materializes the document
     once per group, so start-up time still grows with the square of a
     room's history.
+- **Relay cold start no longer re-checks every log file for every replayed
+  record, and replays writer groups without a staging fork.** Cold start of a
+  generation-log room (`Room::open_log_generations` and the recovery paths
+  built on the same replay) used to run the log's full custody guard before
+  every replayed role change, registration, restriction, review or
+  suggestion record. That guard checks every sealed generation and manifest,
+  so its cost grew with the room's history and start-up grew with its
+  square.
+  - **Custody.** Replay now runs that full guard when it opens the log and
+    again, with the complete inventory check, before the room can be used.
+    Between those two checks it reads only through the already checked
+    handles, and the room is private: it appends and publishes nothing.
+  - **Writer groups.** Each durable writer group is now admitted directly
+    into the private replica that replay is rebuilding
+    (`RichReplica::replay_durable_writer_group` and `_v2`). It is no longer
+    staged on a full copy of that replica first. All checks of live admission
+    still run: decode and authority, the claimed previous digest, the
+    integrated boundary and dependencies, import, the semantic record, full
+    adoption validation, complete integration, the group digest and a freshly
+    hashed receipt compared with the durable record. A failed replay
+    discards the room, as before.
+  - **Prefix memo per author.** Each author's last fresh receipt digest is
+    now kept separately, so interleaved authors no longer hash their whole
+    history again to check a claimed previous digest. It is derived state
+    that is never journaled, and cold replay rebuilds it.
+  - **Unchanged.** No log, receipt, digest, wire or fingerprint format
+    changed, and live admission still stages and fences every group.
+  - **Measured.** See
+    [2026-12-24-native-relay-restart-scaling.json](docs/archive/qualification/2026-12-24-native-relay-restart-scaling.json).
+    The measurements were interleaved under the measurement lock on a shared,
+    loaded Apple M1 Pro, and each figure is the minimum cold reopen. Rooms
+    of role changes reopened in 0.14, 0.06, 0.11 and 0.27 s at 10,000,
+    20,000, 40,000 and 80,000 records, where they took 0.86, 2.03, 7.82 and
+    27.99 s before. That is 0.1–0.7 µs per record instead of 88–415 µs.
+    Writer-group rooms of 900 groups reopened about 1.6 to 3 times faster:
+    9.44 s → 4.39 s (original transport, one author), 9.46 s → 3.55 s
+    (two authors), 17.5 s → 9.4 s and 17.6 s → 6.2 s (atomic V2).
+  - **Still open.** A writer group's replay still costs time in proportion
+    to the document and the author's history, so writer-group replay still
+    grows faster than linearly. Every group re-materializes and validates the
+    whole document, as live admission does. Its receipt also hashes the
+    author's whole history, because the receipt digest format covers the
+    whole prefix.
 - `exportEmailHtml` fixes two layout bugs found while building the email
   client corpus:
   - **Phone width.** The preset content column is now fluid

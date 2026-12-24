@@ -34,6 +34,8 @@ impl Log {
         if state.closed.len() != manifest.closed_count() {
             return Err(Error::Contract("generation replay owner count differs"));
         }
+        // Custody was fully guarded just above; check_generation_replay guards it fully again.
+        state.replaying.store(true, std::sync::atomic::Ordering::Release);
         Ok(OpenGenerationReplay {
             manifest: manifest.clone(),
             closed: state.closed.clone(),
@@ -46,6 +48,9 @@ impl Log {
     }
 
     pub(crate) fn check_generation_replay(&self) -> Result<()> {
+        if let Some(state) = &self.generations {
+            state.replaying.store(false, std::sync::atomic::Ordering::Release);
+        }
         self.ready()?;
         self.generations
             .as_ref()

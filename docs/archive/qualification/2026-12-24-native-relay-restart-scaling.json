@@ -1,0 +1,2139 @@
+{
+ "format": "breditor/native-relay-restart-scaling",
+ "formatVersion": 1,
+ "measuredAt": "2026-12-24T03:13:12Z",
+ "scope": [
+  "Opt-in native scaling series for a cold relay restart: experiments/relay/src/room/restart_scaling_tests.rs (two ignored in-crate tests, restart_scaling_role_changes and restart_scaling_writer_groups). Each builds generation-log rooms (layout V3 standard profile) once, keeps them under BREDITOR_RELAY_RESTART_FIXTURES, and times Room::open_log_generations on a fresh copy, then the same replay with its phases timed separately.",
+  "Every reopen, by both builds, must equal the live room that built it: next sequence, terminal digest, SHA-256 of the owner catch-up frame and of the document JSON. All 16 measured test runs passed that check.",
+  "Role-change rooms grow to 10,000/20,000/40,000/80,000 durable records with owner role changes (the smallest record), rotating every 4,096 records (3 to 20 generation files). Writer-group rooms hold 125/250/500/900 groups of one short text insert each, in the original transport (the document server's default) and the atomic V2 transport, from one author or two alternating authors on separate blocks. A flat relay replica journal holds at most 1,000 entries, so 900 groups is near the bound of an ordinary room.",
+  "before = origin/main (3c37f9fd9; experiments/relay/src and crates/breditor-collaboration/src unchanged through fe78da67d) with only the harness added; after = this change. Both builds reopen the same fixture bytes. Runs were interleaved before/after under the shared measurement lock.",
+  "No budget applies; these are informational measurements. No limit, log, receipt, digest, wire or fingerprint format changes."
+ ],
+ "measurementSource": {
+  "before": {
+   "base": "3c37f9fd9",
+   "cratesBreditorCollaborationSrcTree": "9b9fbcb6dca91aa2aac815f46234a3b771a6f490",
+   "experimentsRelaySrcTree": "7ec213e057fd875ecd3a97e444a4f49cea942b67",
+   "harness": "restart_scaling_tests.rs as in this change (sessions A and B used an earlier harness revision that measured only the atomic V2 groups and used fixture names groups1-N/groups2-N; its measurement code is identical)"
+  },
+  "after": {
+   "cratesBreditorCollaborationSrcTree": "0a12c37c5e1f3e66449ab0e6c4512bf50f2a76cb",
+   "note": "this change's production code; the harness was reformatted with cargo fmt after the timed binary was built"
+  },
+  "build": "cargo test --release --lib restart_scaling --no-run (experiments/relay), CARGO_INCREMENTAL=0"
+ },
+ "host": {
+  "platform": "darwin",
+  "architecture": "arm64",
+  "cpu": "Apple M1 Pro",
+  "logicalCpus": 10,
+  "memoryBytes": 34359738368,
+  "osProduct": "macOS 26.6.2 (25G83)",
+  "osRelease": "25.6.0",
+  "storage": "internal APFS SSD (system temporary directory)",
+  "sharedHost": "Other agents' builds and browser runs shared this host (load averages 15 to 90 during the runs; see runs). This agent held the shared measurement lock and no build slot during every timed run. Writer-group timings varied by up to 3x between runs of the same build, so each row reports the minimum (least interference) and the median."
+ },
+ "runs": [
+  {
+   "session": "A",
+   "run": 1,
+   "side": "before",
+   "startedAt": "2026-12-24T02:36:39Z",
+   "loadAverage": "29.76 87.60 89.07",
+   "finishedAt": "2026-12-24T02:38:05Z",
+   "loadAverageAtEnd": "25.79 72.21 83.03"
+  },
+  {
+   "session": "A",
+   "run": 1,
+   "side": "after",
+   "startedAt": "2026-12-24T02:38:05Z",
+   "loadAverage": "25.79 72.21 83.03",
+   "finishedAt": "2026-12-24T02:38:08Z",
+   "loadAverageAtEnd": "24.60 71.19 82.61"
+  },
+  {
+   "session": "A",
+   "run": 2,
+   "side": "before",
+   "startedAt": "2026-12-24T02:38:08Z",
+   "loadAverage": "24.60 71.19 82.61",
+   "finishedAt": "2026-12-24T02:39:41Z",
+   "loadAverageAtEnd": "23.55 58.88 76.72"
+  },
+  {
+   "session": "A",
+   "run": 2,
+   "side": "after",
+   "startedAt": "2026-12-24T02:39:41Z",
+   "loadAverage": "23.55 58.88 76.72",
+   "finishedAt": "2026-12-24T02:39:45Z",
+   "loadAverageAtEnd": "23.58 58.30 76.41"
+  },
+  {
+   "session": "B",
+   "run": 1,
+   "side": "before",
+   "startedAt": "2026-12-24T02:40:25Z",
+   "loadAverage": "24.01 53.99 73.99",
+   "finishedAt": "2026-12-24T02:42:48Z",
+   "loadAverageAtEnd": "20.95 41.30 65.79"
+  },
+  {
+   "session": "B",
+   "run": 1,
+   "side": "after",
+   "startedAt": "2026-12-24T02:42:48Z",
+   "loadAverage": "20.95 41.30 65.79",
+   "finishedAt": "2026-12-24T02:44:43Z",
+   "loadAverageAtEnd": "24.95 36.73 60.91"
+  },
+  {
+   "session": "B",
+   "run": 2,
+   "side": "before",
+   "startedAt": "2026-12-24T02:44:43Z",
+   "loadAverage": "24.07 36.35 60.64",
+   "finishedAt": "2026-12-24T02:47:07Z",
+   "loadAverageAtEnd": "29.16 33.24 55.65"
+  },
+  {
+   "session": "B",
+   "run": 2,
+   "side": "after",
+   "startedAt": "2026-12-24T02:47:07Z",
+   "loadAverage": "29.16 33.24 55.65",
+   "finishedAt": "2026-12-24T02:49:52Z",
+   "loadAverageAtEnd": "35.24 34.84 52.34"
+  },
+  {
+   "session": "C",
+   "run": 1,
+   "side": "before",
+   "startedAt": "2026-12-24T02:53:20Z",
+   "loadAverage": "15.50 24.71 44.11",
+   "finishedAt": "2026-12-24T02:54:46Z",
+   "loadAverageAtEnd": "23.36 24.88 42.32"
+  },
+  {
+   "session": "C",
+   "run": 1,
+   "side": "before",
+   "startedAt": "2026-12-24T02:54:46Z",
+   "loadAverage": "23.36 24.88 42.32",
+   "finishedAt": "2026-12-24T02:58:35Z",
+   "loadAverageAtEnd": "34.51 30.18 40.49"
+  },
+  {
+   "session": "C",
+   "run": 1,
+   "side": "after",
+   "startedAt": "2026-12-24T02:58:35Z",
+   "loadAverage": "34.51 30.18 40.49",
+   "finishedAt": "2026-12-24T02:58:38Z",
+   "loadAverageAtEnd": "34.51 30.18 40.49"
+  },
+  {
+   "session": "C",
+   "run": 1,
+   "side": "after",
+   "startedAt": "2026-12-24T02:58:38Z",
+   "loadAverage": "34.51 30.18 40.49",
+   "finishedAt": "2026-12-24T03:00:27Z",
+   "loadAverageAtEnd": "32.32 30.48 39.35"
+  },
+  {
+   "session": "C",
+   "run": 2,
+   "side": "before",
+   "startedAt": "2026-12-24T03:00:27Z",
+   "loadAverage": "32.32 30.48 39.35",
+   "finishedAt": "2026-12-24T03:03:31Z",
+   "loadAverageAtEnd": "24.47 27.98 36.58"
+  },
+  {
+   "session": "C",
+   "run": 2,
+   "side": "after",
+   "startedAt": "2026-12-24T03:03:31Z",
+   "loadAverage": "24.47 27.98 36.58",
+   "finishedAt": "2026-12-24T03:07:22Z",
+   "loadAverageAtEnd": "72.89 50.12 43.79"
+  },
+  {
+   "session": "C",
+   "run": 3,
+   "side": "before",
+   "startedAt": "2026-12-24T03:07:22Z",
+   "loadAverage": "72.89 50.12 43.79",
+   "finishedAt": "2026-12-24T03:11:56Z",
+   "loadAverageAtEnd": "46.52 51.20 46.69"
+  },
+  {
+   "session": "C",
+   "run": 3,
+   "side": "after",
+   "startedAt": "2026-12-24T03:11:56Z",
+   "loadAverage": "46.52 51.20 46.69",
+   "finishedAt": "2026-12-24T03:13:12Z",
+   "loadAverageAtEnd": "26.89 43.91 44.29"
+  }
+ ],
+ "series": {
+  "role-changes": [
+   {
+    "records": 10000,
+    "before": {
+     "reopenMsMin": 863.542,
+     "reopenMsMedian": 985.7,
+     "runs": [
+      {
+       "session": "A",
+       "reopenMs": 985.742,
+       "replayMeanUs": 100.3,
+       "replayTotalMs": 1002.93,
+       "readAndDecodeMs": 33.592,
+       "logOpenMs": 51.472,
+       "inventoryAndFinishMs": 0.75
+      },
+      {
+       "session": "A",
+       "reopenMs": 1210.791,
+       "replayMeanUs": 97.3,
+       "replayTotalMs": 972.808,
+       "readAndDecodeMs": 38.129,
+       "logOpenMs": 11.109,
+       "inventoryAndFinishMs": 0.797
+      },
+      {
+       "session": "C",
+       "reopenMs": 863.542,
+       "replayMeanUs": 88.0,
+       "replayTotalMs": 879.821,
+       "readAndDecodeMs": 32.071,
+       "logOpenMs": 8.466,
+       "inventoryAndFinishMs": 0.424
+      }
+     ]
+    },
+    "after": {
+     "reopenMsMin": 137.793,
+     "reopenMsMedian": 213.2,
+     "runs": [
+      {
+       "session": "A",
+       "reopenMs": 241.257,
+       "replayMeanUs": 0.1,
+       "replayTotalMs": 1.186,
+       "readAndDecodeMs": 19.786,
+       "logOpenMs": 58.851,
+       "inventoryAndFinishMs": 9.018
+      },
+      {
+       "session": "A",
+       "reopenMs": 213.192,
+       "replayMeanUs": 0.1,
+       "replayTotalMs": 0.955,
+       "readAndDecodeMs": 15.684,
+       "logOpenMs": 10.009,
+       "inventoryAndFinishMs": 0.457
+      },
+      {
+       "session": "C",
+       "reopenMs": 137.793,
+       "replayMeanUs": 0.1,
+       "replayTotalMs": 0.876,
+       "readAndDecodeMs": 14.427,
+       "logOpenMs": 15.221,
+       "inventoryAndFinishMs": 1.183
+      }
+     ]
+    }
+   },
+   {
+    "records": 20000,
+    "before": {
+     "reopenMsMin": 2032.959,
+     "reopenMsMedian": 2361.7,
+     "runs": [
+      {
+       "session": "A",
+       "reopenMs": 2602.96,
+       "replayMeanUs": 147.6,
+       "replayTotalMs": 2951.096,
+       "readAndDecodeMs": 159.008,
+       "logOpenMs": 49.498,
+       "inventoryAndFinishMs": 0.863
+      },
+      {
+       "session": "A",
+       "reopenMs": 2032.959,
+       "replayMeanUs": 102.4,
+       "replayTotalMs": 2048.339,
+       "readAndDecodeMs": 65.291,
+       "logOpenMs": 7.971,
+       "inventoryAndFinishMs": 0.809
+      },
+      {
+       "session": "C",
+       "reopenMs": 2361.664,
+       "replayMeanUs": 121.8,
+       "replayTotalMs": 2434.927,
+       "readAndDecodeMs": 71.692,
+       "logOpenMs": 11.702,
+       "inventoryAndFinishMs": 0.572
+      }
+     ]
+    },
+    "after": {
+     "reopenMsMin": 62.061,
+     "reopenMsMedian": 77.4,
+     "runs": [
+      {
+       "session": "A",
+       "reopenMs": 139.391,
+       "replayMeanUs": 0.1,
+       "replayTotalMs": 2.161,
+       "readAndDecodeMs": 40.157,
+       "logOpenMs": 14.873,
+       "inventoryAndFinishMs": 0.731
+      },
+      {
+       "session": "A",
+       "reopenMs": 77.396,
+       "replayMeanUs": 0.1,
+       "replayTotalMs": 1.784,
+       "readAndDecodeMs": 34.988,
+       "logOpenMs": 32.377,
+       "inventoryAndFinishMs": 0.573
+      },
+      {
+       "session": "C",
+       "reopenMs": 62.061,
+       "replayMeanUs": 0.1,
+       "replayTotalMs": 1.687,
+       "readAndDecodeMs": 27.102,
+       "logOpenMs": 12.311,
+       "inventoryAndFinishMs": 0.586
+      }
+     ]
+    }
+   },
+   {
+    "records": 40000,
+    "before": {
+     "reopenMsMin": 7816.699,
+     "reopenMsMedian": 7959.8,
+     "runs": [
+      {
+       "session": "A",
+       "reopenMs": 7816.699,
+       "replayMeanUs": 235.5,
+       "replayTotalMs": 9420.735,
+       "readAndDecodeMs": 223.127,
+       "logOpenMs": 54.647,
+       "inventoryAndFinishMs": 4.044
+      },
+      {
+       "session": "A",
+       "reopenMs": 9852.34,
+       "replayMeanUs": 228.0,
+       "replayTotalMs": 9118.761,
+       "readAndDecodeMs": 268.893,
+       "logOpenMs": 16.751,
+       "inventoryAndFinishMs": 1.104
+      },
+      {
+       "session": "C",
+       "reopenMs": 7959.781,
+       "replayMeanUs": 214.2,
+       "replayTotalMs": 8568.856,
+       "readAndDecodeMs": 197.876,
+       "logOpenMs": 36.19,
+       "inventoryAndFinishMs": 5.717
+      }
+     ]
+    },
+    "after": {
+     "reopenMsMin": 113.475,
+     "reopenMsMedian": 175.6,
+     "runs": [
+      {
+       "session": "A",
+       "reopenMs": 175.555,
+       "replayMeanUs": 0.1,
+       "replayTotalMs": 5.007,
+       "readAndDecodeMs": 76.813,
+       "logOpenMs": 52.123,
+       "inventoryAndFinishMs": 0.99
+      },
+      {
+       "session": "A",
+       "reopenMs": 205.763,
+       "replayMeanUs": 0.2,
+       "replayTotalMs": 7.115,
+       "readAndDecodeMs": 117.889,
+       "logOpenMs": 14.163,
+       "inventoryAndFinishMs": 0.967
+      },
+      {
+       "session": "C",
+       "reopenMs": 113.475,
+       "replayMeanUs": 0.1,
+       "replayTotalMs": 3.7,
+       "readAndDecodeMs": 65.142,
+       "logOpenMs": 66.499,
+       "inventoryAndFinishMs": 1.195
+      }
+     ]
+    }
+   },
+   {
+    "records": 80000,
+    "before": {
+     "reopenMsMin": 27985.533,
+     "reopenMsMedian": 29158.3,
+     "runs": [
+      {
+       "session": "A",
+       "reopenMs": 27985.533,
+       "replayMeanUs": 387.2,
+       "replayTotalMs": 30973.86,
+       "readAndDecodeMs": 454.692,
+       "logOpenMs": 33.303,
+       "inventoryAndFinishMs": 3.227
+      },
+      {
+       "session": "A",
+       "reopenMs": 31562.4,
+       "replayMeanUs": 414.6,
+       "replayTotalMs": 33169.607,
+       "readAndDecodeMs": 467.568,
+       "logOpenMs": 94.293,
+       "inventoryAndFinishMs": 7.115
+      },
+      {
+       "session": "C",
+       "reopenMs": 29158.318,
+       "replayMeanUs": 392.5,
+       "replayTotalMs": 31398.057,
+       "readAndDecodeMs": 481.552,
+       "logOpenMs": 26.732,
+       "inventoryAndFinishMs": 1.869
+      }
+     ]
+    },
+    "after": {
+     "reopenMsMin": 269.915,
+     "reopenMsMedian": 315.1,
+     "runs": [
+      {
+       "session": "A",
+       "reopenMs": 419.633,
+       "replayMeanUs": 0.1,
+       "replayTotalMs": 9.908,
+       "readAndDecodeMs": 161.785,
+       "logOpenMs": 23.494,
+       "inventoryAndFinishMs": 4.523
+      },
+      {
+       "session": "A",
+       "reopenMs": 269.915,
+       "replayMeanUs": 0.7,
+       "replayTotalMs": 58.447,
+       "readAndDecodeMs": 651.296,
+       "logOpenMs": 24.192,
+       "inventoryAndFinishMs": 2.194
+      },
+      {
+       "session": "C",
+       "reopenMs": 315.091,
+       "replayMeanUs": 0.1,
+       "replayTotalMs": 9.656,
+       "readAndDecodeMs": 357.217,
+       "logOpenMs": 23.955,
+       "inventoryAndFinishMs": 6.033
+      }
+     ]
+    }
+   }
+  ],
+  "writer-groups-atomic-v2-1-author": [
+   {
+    "records": 125,
+    "before": {
+     "reopenMsMin": 675.806,
+     "reopenMsMedian": 924.5,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 1204.506,
+       "replayMeanUs": 7693.5,
+       "replayTotalMs": 961.687,
+       "readAndDecodeMs": 4.919,
+       "logOpenMs": 12.902,
+       "inventoryAndFinishMs": 0.713
+      },
+      {
+       "session": "B",
+       "reopenMs": 924.48,
+       "replayMeanUs": 7173.3,
+       "replayTotalMs": 896.662,
+       "readAndDecodeMs": 2.662,
+       "logOpenMs": 49.338,
+       "inventoryAndFinishMs": 1.213
+      },
+      {
+       "session": "C",
+       "reopenMs": 909.669,
+       "replayMeanUs": 7826.7,
+       "replayTotalMs": 978.34,
+       "readAndDecodeMs": 2.728,
+       "logOpenMs": 4.019,
+       "inventoryAndFinishMs": 0.331
+      },
+      {
+       "session": "C",
+       "reopenMs": 675.806,
+       "replayMeanUs": 5889.3,
+       "replayTotalMs": 736.164,
+       "readAndDecodeMs": 2.178,
+       "logOpenMs": 1.055,
+       "inventoryAndFinishMs": 0.449
+      },
+      {
+       "session": "C",
+       "reopenMs": 1592.054,
+       "replayMeanUs": 13818.6,
+       "replayTotalMs": 1727.327,
+       "readAndDecodeMs": 67.551,
+       "logOpenMs": 46.54,
+       "inventoryAndFinishMs": 1.488
+      }
+     ]
+    },
+    "after": {
+     "reopenMsMin": 346.604,
+     "reopenMsMedian": 491.6,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 491.602,
+       "replayMeanUs": 4285.6,
+       "replayTotalMs": 535.701,
+       "readAndDecodeMs": 13.415,
+       "logOpenMs": 12.992,
+       "inventoryAndFinishMs": 1.02
+      },
+      {
+       "session": "B",
+       "reopenMs": 359.232,
+       "replayMeanUs": 3695.1,
+       "replayTotalMs": 461.882,
+       "readAndDecodeMs": 2.494,
+       "logOpenMs": 25.572,
+       "inventoryAndFinishMs": 0.443
+      },
+      {
+       "session": "C",
+       "reopenMs": 794.84,
+       "replayMeanUs": 4988.1,
+       "replayTotalMs": 623.506,
+       "readAndDecodeMs": 2.107,
+       "logOpenMs": 15.023,
+       "inventoryAndFinishMs": 0.427
+      },
+      {
+       "session": "C",
+       "reopenMs": 995.578,
+       "replayMeanUs": 6393.1,
+       "replayTotalMs": 799.143,
+       "readAndDecodeMs": 19.095,
+       "logOpenMs": 22.051,
+       "inventoryAndFinishMs": 0.4
+      },
+      {
+       "session": "C",
+       "reopenMs": 346.604,
+       "replayMeanUs": 3778.1,
+       "replayTotalMs": 472.261,
+       "readAndDecodeMs": 1.891,
+       "logOpenMs": 39.784,
+       "inventoryAndFinishMs": 0.375
+      }
+     ]
+    }
+   },
+   {
+    "records": 250,
+    "before": {
+     "reopenMsMin": 1495.948,
+     "reopenMsMedian": 2044.6,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 3436.185,
+       "replayMeanUs": 9438.3,
+       "replayTotalMs": 2359.587,
+       "readAndDecodeMs": 6.99,
+       "logOpenMs": 8.32,
+       "inventoryAndFinishMs": 4.54
+      },
+      {
+       "session": "B",
+       "reopenMs": 2902.845,
+       "replayMeanUs": 8768.8,
+       "replayTotalMs": 2192.207,
+       "readAndDecodeMs": 6.805,
+       "logOpenMs": 8.148,
+       "inventoryAndFinishMs": 0.394
+      },
+      {
+       "session": "C",
+       "reopenMs": 1701.748,
+       "replayMeanUs": 7006.0,
+       "replayTotalMs": 1751.505,
+       "readAndDecodeMs": 5.257,
+       "logOpenMs": 7.621,
+       "inventoryAndFinishMs": 0.361
+      },
+      {
+       "session": "C",
+       "reopenMs": 1495.948,
+       "replayMeanUs": 6950.4,
+       "replayTotalMs": 1737.593,
+       "readAndDecodeMs": 6.498,
+       "logOpenMs": 59.48,
+       "inventoryAndFinishMs": 0.409
+      },
+      {
+       "session": "C",
+       "reopenMs": 2044.566,
+       "replayMeanUs": 10914.3,
+       "replayTotalMs": 2728.58,
+       "readAndDecodeMs": 4.871,
+       "logOpenMs": 15.188,
+       "inventoryAndFinishMs": 0.767
+      }
+     ]
+    },
+    "after": {
+     "reopenMsMin": 971.48,
+     "reopenMsMedian": 2064.7,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 2800.085,
+       "replayMeanUs": 8571.2,
+       "replayTotalMs": 2142.802,
+       "readAndDecodeMs": 6.987,
+       "logOpenMs": 13.387,
+       "inventoryAndFinishMs": 0.434
+      },
+      {
+       "session": "B",
+       "reopenMs": 1398.02,
+       "replayMeanUs": 6640.9,
+       "replayTotalMs": 1660.23,
+       "readAndDecodeMs": 8.562,
+       "logOpenMs": 9.856,
+       "inventoryAndFinishMs": 0.424
+      },
+      {
+       "session": "C",
+       "reopenMs": 2238.677,
+       "replayMeanUs": 6915.7,
+       "replayTotalMs": 1728.917,
+       "readAndDecodeMs": 4.798,
+       "logOpenMs": 8.49,
+       "inventoryAndFinishMs": 3.45
+      },
+      {
+       "session": "C",
+       "reopenMs": 2064.702,
+       "replayMeanUs": 7943.5,
+       "replayTotalMs": 1985.878,
+       "readAndDecodeMs": 11.853,
+       "logOpenMs": 21.35,
+       "inventoryAndFinishMs": 0.495
+      },
+      {
+       "session": "C",
+       "reopenMs": 971.48,
+       "replayMeanUs": 3446.6,
+       "replayTotalMs": 861.657,
+       "readAndDecodeMs": 3.598,
+       "logOpenMs": 22.642,
+       "inventoryAndFinishMs": 0.376
+      }
+     ]
+    }
+   },
+   {
+    "records": 500,
+    "before": {
+     "reopenMsMin": 5125.448,
+     "reopenMsMedian": 7707.5,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 7707.542,
+       "replayMeanUs": 16071.6,
+       "replayTotalMs": 8035.814,
+       "readAndDecodeMs": 12.658,
+       "logOpenMs": 4.858,
+       "inventoryAndFinishMs": 0.394
+      },
+      {
+       "session": "B",
+       "reopenMs": 9358.025,
+       "replayMeanUs": 15683.0,
+       "replayTotalMs": 7841.52,
+       "readAndDecodeMs": 18.006,
+       "logOpenMs": 29.425,
+       "inventoryAndFinishMs": 0.44
+      },
+      {
+       "session": "C",
+       "reopenMs": 8373.573,
+       "replayMeanUs": 16460.5,
+       "replayTotalMs": 8230.235,
+       "readAndDecodeMs": 9.464,
+       "logOpenMs": 17.853,
+       "inventoryAndFinishMs": 0.436
+      },
+      {
+       "session": "C",
+       "reopenMs": 5125.448,
+       "replayMeanUs": 11030.4,
+       "replayTotalMs": 5515.176,
+       "readAndDecodeMs": 12.153,
+       "logOpenMs": 66.416,
+       "inventoryAndFinishMs": 0.466
+      },
+      {
+       "session": "C",
+       "reopenMs": 6616.893,
+       "replayMeanUs": 18089.8,
+       "replayTotalMs": 9044.915,
+       "readAndDecodeMs": 31.961,
+       "logOpenMs": 30.55,
+       "inventoryAndFinishMs": 0.503
+      }
+     ]
+    },
+    "after": {
+     "reopenMsMin": 3263.89,
+     "reopenMsMedian": 4239.3,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 7145.097,
+       "replayMeanUs": 11088.4,
+       "replayTotalMs": 5544.197,
+       "readAndDecodeMs": 20.564,
+       "logOpenMs": 12.201,
+       "inventoryAndFinishMs": 1.22
+      },
+      {
+       "session": "B",
+       "reopenMs": 4239.285,
+       "replayMeanUs": 12385.7,
+       "replayTotalMs": 6192.847,
+       "readAndDecodeMs": 59.333,
+       "logOpenMs": 9.486,
+       "inventoryAndFinishMs": 0.504
+      },
+      {
+       "session": "C",
+       "reopenMs": 3338.598,
+       "replayMeanUs": 6234.9,
+       "replayTotalMs": 3117.431,
+       "readAndDecodeMs": 8.747,
+       "logOpenMs": 9.101,
+       "inventoryAndFinishMs": 0.454
+      },
+      {
+       "session": "C",
+       "reopenMs": 8869.944,
+       "replayMeanUs": 14189.9,
+       "replayTotalMs": 7094.961,
+       "readAndDecodeMs": 15.765,
+       "logOpenMs": 80.982,
+       "inventoryAndFinishMs": 1.352
+      },
+      {
+       "session": "C",
+       "reopenMs": 3263.89,
+       "replayMeanUs": 6747.2,
+       "replayTotalMs": 3373.607,
+       "readAndDecodeMs": 11.885,
+       "logOpenMs": 13.821,
+       "inventoryAndFinishMs": 0.432
+      }
+     ]
+    }
+   },
+   {
+    "records": 900,
+    "before": {
+     "reopenMsMin": 17539.173,
+     "reopenMsMedian": 23367.3,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 20213.569,
+       "replayMeanUs": 24452.6,
+       "replayTotalMs": 22007.301,
+       "readAndDecodeMs": 28.204,
+       "logOpenMs": 25.365,
+       "inventoryAndFinishMs": 0.421
+      },
+      {
+       "session": "B",
+       "reopenMs": 26285.528,
+       "replayMeanUs": 25798.6,
+       "replayTotalMs": 23218.776,
+       "readAndDecodeMs": 51.689,
+       "logOpenMs": 17.103,
+       "inventoryAndFinishMs": 0.534
+      },
+      {
+       "session": "C",
+       "reopenMs": 23367.335,
+       "replayMeanUs": 44178.5,
+       "replayTotalMs": 39760.679,
+       "readAndDecodeMs": 40.968,
+       "logOpenMs": 45.584,
+       "inventoryAndFinishMs": 0.407
+      },
+      {
+       "session": "C",
+       "reopenMs": 17539.173,
+       "replayMeanUs": 18970.0,
+       "replayTotalMs": 17072.973,
+       "readAndDecodeMs": 20.425,
+       "logOpenMs": 14.292,
+       "inventoryAndFinishMs": 0.492
+      },
+      {
+       "session": "C",
+       "reopenMs": 27260.847,
+       "replayMeanUs": 25012.2,
+       "replayTotalMs": 22511.008,
+       "readAndDecodeMs": 28.922,
+       "logOpenMs": 34.323,
+       "inventoryAndFinishMs": 0.467
+      }
+     ]
+    },
+    "after": {
+     "reopenMsMin": 9370.323,
+     "reopenMsMedian": 17192.6,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 13257.78,
+       "replayMeanUs": 13587.2,
+       "replayTotalMs": 12228.505,
+       "readAndDecodeMs": 31.852,
+       "logOpenMs": 32.25,
+       "inventoryAndFinishMs": 14.376
+      },
+      {
+       "session": "B",
+       "reopenMs": 28020.972,
+       "replayMeanUs": 29109.3,
+       "replayTotalMs": 26198.351,
+       "readAndDecodeMs": 37.974,
+       "logOpenMs": 16.297,
+       "inventoryAndFinishMs": 0.766
+      },
+      {
+       "session": "C",
+       "reopenMs": 17192.636,
+       "replayMeanUs": 14604.7,
+       "replayTotalMs": 13144.217,
+       "readAndDecodeMs": 27.737,
+       "logOpenMs": 21.167,
+       "inventoryAndFinishMs": 0.497
+      },
+      {
+       "session": "C",
+       "reopenMs": 37787.641,
+       "replayMeanUs": 18584.1,
+       "replayTotalMs": 16725.678,
+       "readAndDecodeMs": 48.727,
+       "logOpenMs": 61.507,
+       "inventoryAndFinishMs": 0.476
+      },
+      {
+       "session": "C",
+       "reopenMs": 9370.323,
+       "replayMeanUs": 10930.1,
+       "replayTotalMs": 9837.087,
+       "readAndDecodeMs": 28.207,
+       "logOpenMs": 14.607,
+       "inventoryAndFinishMs": 1.007
+      }
+     ]
+    }
+   }
+  ],
+  "writer-groups-atomic-v2-2-author": [
+   {
+    "records": 125,
+    "before": {
+     "reopenMsMin": 569.081,
+     "reopenMsMedian": 1074.0,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 785.053,
+       "replayMeanUs": 7029.1,
+       "replayTotalMs": 878.638,
+       "readAndDecodeMs": 3.856,
+       "logOpenMs": 33.002,
+       "inventoryAndFinishMs": 0.294
+      },
+      {
+       "session": "B",
+       "reopenMs": 1322.435,
+       "replayMeanUs": 7570.2,
+       "replayTotalMs": 946.272,
+       "readAndDecodeMs": 2.648,
+       "logOpenMs": 27.581,
+       "inventoryAndFinishMs": 0.412
+      },
+      {
+       "session": "C",
+       "reopenMs": 569.081,
+       "replayMeanUs": 4632.9,
+       "replayTotalMs": 579.115,
+       "readAndDecodeMs": 2.569,
+       "logOpenMs": 5.423,
+       "inventoryAndFinishMs": 0.341
+      },
+      {
+       "session": "C",
+       "reopenMs": 1074.05,
+       "replayMeanUs": 7542.0,
+       "replayTotalMs": 942.745,
+       "readAndDecodeMs": 4.755,
+       "logOpenMs": 12.382,
+       "inventoryAndFinishMs": 0.512
+      },
+      {
+       "session": "C",
+       "reopenMs": 2325.542,
+       "replayMeanUs": 18653.2,
+       "replayTotalMs": 2331.649,
+       "readAndDecodeMs": 2.489,
+       "logOpenMs": 40.572,
+       "inventoryAndFinishMs": 0.566
+      }
+     ]
+    },
+    "after": {
+     "reopenMsMin": 249.666,
+     "reopenMsMedian": 312.4,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 312.355,
+       "replayMeanUs": 2556.5,
+       "replayTotalMs": 319.557,
+       "readAndDecodeMs": 1.903,
+       "logOpenMs": 33.5,
+       "inventoryAndFinishMs": 0.672
+      },
+      {
+       "session": "B",
+       "reopenMs": 264.196,
+       "replayMeanUs": 1817.0,
+       "replayTotalMs": 227.123,
+       "readAndDecodeMs": 1.792,
+       "logOpenMs": 12.415,
+       "inventoryAndFinishMs": 1.619
+      },
+      {
+       "session": "C",
+       "reopenMs": 484.176,
+       "replayMeanUs": 3767.3,
+       "replayTotalMs": 470.914,
+       "readAndDecodeMs": 1.889,
+       "logOpenMs": 18.57,
+       "inventoryAndFinishMs": 0.952
+      },
+      {
+       "session": "C",
+       "reopenMs": 677.392,
+       "replayMeanUs": 6169.8,
+       "replayTotalMs": 771.221,
+       "readAndDecodeMs": 4.847,
+       "logOpenMs": 13.718,
+       "inventoryAndFinishMs": 0.463
+      },
+      {
+       "session": "C",
+       "reopenMs": 249.666,
+       "replayMeanUs": 1539.2,
+       "replayTotalMs": 192.395,
+       "readAndDecodeMs": 1.408,
+       "logOpenMs": 13.254,
+       "inventoryAndFinishMs": 0.348
+      }
+     ]
+    }
+   },
+   {
+    "records": 250,
+    "before": {
+     "reopenMsMin": 1640.079,
+     "reopenMsMedian": 2243.9,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 2243.941,
+       "replayMeanUs": 9026.8,
+       "replayTotalMs": 2256.711,
+       "readAndDecodeMs": 5.719,
+       "logOpenMs": 7.797,
+       "inventoryAndFinishMs": 0.651
+      },
+      {
+       "session": "B",
+       "reopenMs": 2405.252,
+       "replayMeanUs": 9944.0,
+       "replayTotalMs": 2485.993,
+       "readAndDecodeMs": 5.926,
+       "logOpenMs": 10.203,
+       "inventoryAndFinishMs": 2.943
+      },
+      {
+       "session": "C",
+       "reopenMs": 2065.806,
+       "replayMeanUs": 9044.5,
+       "replayTotalMs": 2261.13,
+       "readAndDecodeMs": 8.359,
+       "logOpenMs": 10.495,
+       "inventoryAndFinishMs": 0.657
+      },
+      {
+       "session": "C",
+       "reopenMs": 1640.079,
+       "replayMeanUs": 6350.6,
+       "replayTotalMs": 1587.639,
+       "readAndDecodeMs": 4.493,
+       "logOpenMs": 7.623,
+       "inventoryAndFinishMs": 0.488
+      },
+      {
+       "session": "C",
+       "reopenMs": 2512.044,
+       "replayMeanUs": 8501.7,
+       "replayTotalMs": 2125.429,
+       "readAndDecodeMs": 4.671,
+       "logOpenMs": 33.734,
+       "inventoryAndFinishMs": 0.378
+      }
+     ]
+    },
+    "after": {
+     "reopenMsMin": 750.704,
+     "reopenMsMedian": 1030.6,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 1025.111,
+       "replayMeanUs": 3828.9,
+       "replayTotalMs": 957.237,
+       "readAndDecodeMs": 5.194,
+       "logOpenMs": 24.985,
+       "inventoryAndFinishMs": 0.455
+      },
+      {
+       "session": "B",
+       "reopenMs": 1068.029,
+       "replayMeanUs": 3708.5,
+       "replayTotalMs": 927.125,
+       "readAndDecodeMs": 11.981,
+       "logOpenMs": 7.22,
+       "inventoryAndFinishMs": 0.498
+      },
+      {
+       "session": "C",
+       "reopenMs": 1030.572,
+       "replayMeanUs": 4480.2,
+       "replayTotalMs": 1120.054,
+       "readAndDecodeMs": 4.642,
+       "logOpenMs": 25.028,
+       "inventoryAndFinishMs": 0.574
+      },
+      {
+       "session": "C",
+       "reopenMs": 1732.148,
+       "replayMeanUs": 4798.9,
+       "replayTotalMs": 1199.736,
+       "readAndDecodeMs": 5.078,
+       "logOpenMs": 20.683,
+       "inventoryAndFinishMs": 0.604
+      },
+      {
+       "session": "C",
+       "reopenMs": 750.704,
+       "replayMeanUs": 3236.2,
+       "replayTotalMs": 809.055,
+       "readAndDecodeMs": 9.6,
+       "logOpenMs": 12.651,
+       "inventoryAndFinishMs": 0.487
+      }
+     ]
+    }
+   },
+   {
+    "records": 500,
+    "before": {
+     "reopenMsMin": 6356.898,
+     "reopenMsMedian": 8329.9,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 6356.898,
+       "replayMeanUs": 15536.3,
+       "replayTotalMs": 7768.143,
+       "readAndDecodeMs": 12.98,
+       "logOpenMs": 13.932,
+       "inventoryAndFinishMs": 0.62
+      },
+      {
+       "session": "B",
+       "reopenMs": 8329.884,
+       "replayMeanUs": 15404.3,
+       "replayTotalMs": 7702.159,
+       "readAndDecodeMs": 22.745,
+       "logOpenMs": 37.804,
+       "inventoryAndFinishMs": 0.705
+      },
+      {
+       "session": "C",
+       "reopenMs": 8610.486,
+       "replayMeanUs": 10107.6,
+       "replayTotalMs": 5053.806,
+       "readAndDecodeMs": 9.079,
+       "logOpenMs": 34.26,
+       "inventoryAndFinishMs": 0.363
+      },
+      {
+       "session": "C",
+       "reopenMs": 6437.19,
+       "replayMeanUs": 11467.9,
+       "replayTotalMs": 5733.926,
+       "readAndDecodeMs": 9.777,
+       "logOpenMs": 18.364,
+       "inventoryAndFinishMs": 0.41
+      },
+      {
+       "session": "C",
+       "reopenMs": 9224.56,
+       "replayMeanUs": 20364.6,
+       "replayTotalMs": 10182.297,
+       "readAndDecodeMs": 11.722,
+       "logOpenMs": 33.028,
+       "inventoryAndFinishMs": 0.456
+      }
+     ]
+    },
+    "after": {
+     "reopenMsMin": 2090.487,
+     "reopenMsMedian": 3130.9,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 3130.865,
+       "replayMeanUs": 9071.0,
+       "replayTotalMs": 4535.501,
+       "readAndDecodeMs": 13.613,
+       "logOpenMs": 23.44,
+       "inventoryAndFinishMs": 0.504
+      },
+      {
+       "session": "B",
+       "reopenMs": 3191.372,
+       "replayMeanUs": 4875.0,
+       "replayTotalMs": 2437.506,
+       "readAndDecodeMs": 13.81,
+       "logOpenMs": 16.862,
+       "inventoryAndFinishMs": 0.361
+      },
+      {
+       "session": "C",
+       "reopenMs": 2090.487,
+       "replayMeanUs": 4197.3,
+       "replayTotalMs": 2098.643,
+       "readAndDecodeMs": 8.689,
+       "logOpenMs": 12.641,
+       "inventoryAndFinishMs": 0.592
+      },
+      {
+       "session": "C",
+       "reopenMs": 12917.443,
+       "replayMeanUs": 19186.0,
+       "replayTotalMs": 9593.004,
+       "readAndDecodeMs": 60.087,
+       "logOpenMs": 91.325,
+       "inventoryAndFinishMs": 0.446
+      },
+      {
+       "session": "C",
+       "reopenMs": 2136.119,
+       "replayMeanUs": 4601.3,
+       "replayTotalMs": 2300.674,
+       "readAndDecodeMs": 12.141,
+       "logOpenMs": 15.492,
+       "inventoryAndFinishMs": 0.485
+      }
+     ]
+    }
+   },
+   {
+    "records": 900,
+    "before": {
+     "reopenMsMin": 17606.721,
+     "reopenMsMedian": 26039.2,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 27998.369,
+       "replayMeanUs": 29763.0,
+       "replayTotalMs": 26786.659,
+       "readAndDecodeMs": 50.977,
+       "logOpenMs": 57.454,
+       "inventoryAndFinishMs": 0.998
+      },
+      {
+       "session": "B",
+       "reopenMs": 22138.1,
+       "replayMeanUs": 26039.2,
+       "replayTotalMs": 23435.3,
+       "readAndDecodeMs": 28.349,
+       "logOpenMs": 8.003,
+       "inventoryAndFinishMs": 0.723
+      },
+      {
+       "session": "C",
+       "reopenMs": 26642.447,
+       "replayMeanUs": 38211.1,
+       "replayTotalMs": 34389.974,
+       "readAndDecodeMs": 38.927,
+       "logOpenMs": 20.54,
+       "inventoryAndFinishMs": 0.5
+      },
+      {
+       "session": "C",
+       "reopenMs": 17606.721,
+       "replayMeanUs": 26125.8,
+       "replayTotalMs": 23513.233,
+       "readAndDecodeMs": 31.497,
+       "logOpenMs": 9.638,
+       "inventoryAndFinishMs": 0.702
+      },
+      {
+       "session": "C",
+       "reopenMs": 26039.193,
+       "replayMeanUs": 27106.3,
+       "replayTotalMs": 24395.704,
+       "readAndDecodeMs": 26.65,
+       "logOpenMs": 44.897,
+       "inventoryAndFinishMs": 0.433
+      }
+     ]
+    },
+    "after": {
+     "reopenMsMin": 6246.664,
+     "reopenMsMedian": 12831.2,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 8393.361,
+       "replayMeanUs": 9458.5,
+       "replayTotalMs": 8512.649,
+       "readAndDecodeMs": 26.772,
+       "logOpenMs": 17.939,
+       "inventoryAndFinishMs": 0.474
+      },
+      {
+       "session": "B",
+       "reopenMs": 13578.321,
+       "replayMeanUs": 14960.4,
+       "replayTotalMs": 13464.338,
+       "readAndDecodeMs": 30.644,
+       "logOpenMs": 30.691,
+       "inventoryAndFinishMs": 1.301
+      },
+      {
+       "session": "C",
+       "reopenMs": 12831.222,
+       "replayMeanUs": 8931.3,
+       "replayTotalMs": 8038.215,
+       "readAndDecodeMs": 20.097,
+       "logOpenMs": 40.45,
+       "inventoryAndFinishMs": 0.389
+      },
+      {
+       "session": "C",
+       "reopenMs": 13644.746,
+       "replayMeanUs": 26662.6,
+       "replayTotalMs": 23996.305,
+       "readAndDecodeMs": 34.029,
+       "logOpenMs": 13.316,
+       "inventoryAndFinishMs": 0.461
+      },
+      {
+       "session": "C",
+       "reopenMs": 6246.664,
+       "replayMeanUs": 6534.3,
+       "replayTotalMs": 5880.872,
+       "readAndDecodeMs": 16.793,
+       "logOpenMs": 15.127,
+       "inventoryAndFinishMs": 0.42
+      }
+     ]
+    }
+   }
+  ],
+  "writer-groups-original-1-author": [
+   {
+    "records": 125,
+    "before": {
+     "reopenMsMin": 781.12,
+     "reopenMsMedian": 1116.2,
+     "runs": [
+      {
+       "session": "C",
+       "reopenMs": 1116.207,
+       "replayMeanUs": 7243.1,
+       "replayTotalMs": 905.386,
+       "readAndDecodeMs": 2.565,
+       "logOpenMs": 5.84,
+       "inventoryAndFinishMs": 0.366
+      },
+      {
+       "session": "C",
+       "reopenMs": 781.12,
+       "replayMeanUs": 5435.9,
+       "replayTotalMs": 679.49,
+       "readAndDecodeMs": 3.629,
+       "logOpenMs": 1.669,
+       "inventoryAndFinishMs": 0.528
+      },
+      {
+       "session": "C",
+       "reopenMs": 1237.917,
+       "replayMeanUs": 7115.4,
+       "replayTotalMs": 889.43,
+       "readAndDecodeMs": 3.236,
+       "logOpenMs": 17.539,
+       "inventoryAndFinishMs": 0.421
+      }
+     ]
+    },
+    "after": {
+     "reopenMsMin": 348.63,
+     "reopenMsMedian": 436.2,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 436.248,
+       "replayMeanUs": 1923.5,
+       "replayTotalMs": 240.442,
+       "readAndDecodeMs": 2.716,
+       "logOpenMs": 28.627,
+       "inventoryAndFinishMs": 1.217
+      },
+      {
+       "session": "B",
+       "reopenMs": 348.63,
+       "replayMeanUs": 1612.4,
+       "replayTotalMs": 201.549,
+       "readAndDecodeMs": 1.895,
+       "logOpenMs": 5.508,
+       "inventoryAndFinishMs": 0.43
+      },
+      {
+       "session": "C",
+       "reopenMs": 423.335,
+       "replayMeanUs": 3422.5,
+       "replayTotalMs": 427.813,
+       "readAndDecodeMs": 1.742,
+       "logOpenMs": 9.068,
+       "inventoryAndFinishMs": 0.998
+      },
+      {
+       "session": "C",
+       "reopenMs": 628.802,
+       "replayMeanUs": 5051.2,
+       "replayTotalMs": 631.396,
+       "readAndDecodeMs": 2.298,
+       "logOpenMs": 9.297,
+       "inventoryAndFinishMs": 2.411
+      },
+      {
+       "session": "C",
+       "reopenMs": 485.743,
+       "replayMeanUs": 2306.6,
+       "replayTotalMs": 288.325,
+       "readAndDecodeMs": 2.452,
+       "logOpenMs": 12.938,
+       "inventoryAndFinishMs": 0.499
+      }
+     ]
+    }
+   },
+   {
+    "records": 250,
+    "before": {
+     "reopenMsMin": 1216.042,
+     "reopenMsMedian": 1339.1,
+     "runs": [
+      {
+       "session": "C",
+       "reopenMs": 1339.069,
+       "replayMeanUs": 6452.5,
+       "replayTotalMs": 1613.119,
+       "readAndDecodeMs": 7.391,
+       "logOpenMs": 6.368,
+       "inventoryAndFinishMs": 0.583
+      },
+      {
+       "session": "C",
+       "reopenMs": 1216.042,
+       "replayMeanUs": 4996.1,
+       "replayTotalMs": 1249.029,
+       "readAndDecodeMs": 5.746,
+       "logOpenMs": 9.193,
+       "inventoryAndFinishMs": 0.4
+      },
+      {
+       "session": "C",
+       "reopenMs": 6132.813,
+       "replayMeanUs": 19278.1,
+       "replayTotalMs": 4819.513,
+       "readAndDecodeMs": 15.399,
+       "logOpenMs": 48.667,
+       "inventoryAndFinishMs": 0.43
+      }
+     ]
+    },
+    "after": {
+     "reopenMsMin": 613.28,
+     "reopenMsMedian": 891.8,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 817.331,
+       "replayMeanUs": 4323.6,
+       "replayTotalMs": 1080.905,
+       "readAndDecodeMs": 12.9,
+       "logOpenMs": 13.038,
+       "inventoryAndFinishMs": 1.102
+      },
+      {
+       "session": "B",
+       "reopenMs": 613.28,
+       "replayMeanUs": 3082.1,
+       "replayTotalMs": 770.522,
+       "readAndDecodeMs": 7.726,
+       "logOpenMs": 29.732,
+       "inventoryAndFinishMs": 0.39
+      },
+      {
+       "session": "C",
+       "reopenMs": 1246.165,
+       "replayMeanUs": 4603.8,
+       "replayTotalMs": 1150.962,
+       "readAndDecodeMs": 18.432,
+       "logOpenMs": 8.765,
+       "inventoryAndFinishMs": 0.433
+      },
+      {
+       "session": "C",
+       "reopenMs": 2275.798,
+       "replayMeanUs": 8442.7,
+       "replayTotalMs": 2110.682,
+       "readAndDecodeMs": 9.095,
+       "logOpenMs": 9.197,
+       "inventoryAndFinishMs": 0.392
+      },
+      {
+       "session": "C",
+       "reopenMs": 891.835,
+       "replayMeanUs": 3698.0,
+       "replayTotalMs": 924.492,
+       "readAndDecodeMs": 4.435,
+       "logOpenMs": 24.458,
+       "inventoryAndFinishMs": 0.521
+      }
+     ]
+    }
+   },
+   {
+    "records": 500,
+    "before": {
+     "reopenMsMin": 3879.84,
+     "reopenMsMedian": 5086.5,
+     "runs": [
+      {
+       "session": "C",
+       "reopenMs": 5086.537,
+       "replayMeanUs": 7050.4,
+       "replayTotalMs": 3525.182,
+       "readAndDecodeMs": 17.423,
+       "logOpenMs": 8.514,
+       "inventoryAndFinishMs": 0.744
+      },
+      {
+       "session": "C",
+       "reopenMs": 3879.84,
+       "replayMeanUs": 8372.1,
+       "replayTotalMs": 4186.043,
+       "readAndDecodeMs": 10.752,
+       "logOpenMs": 10.822,
+       "inventoryAndFinishMs": 0.5
+      },
+      {
+       "session": "C",
+       "reopenMs": 6790.176,
+       "replayMeanUs": 11964.7,
+       "replayTotalMs": 5982.37,
+       "readAndDecodeMs": 19.492,
+       "logOpenMs": 15.658,
+       "inventoryAndFinishMs": 0.497
+      }
+     ]
+    },
+    "after": {
+     "reopenMsMin": 1821.922,
+     "reopenMsMedian": 2252.5,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 3229.539,
+       "replayMeanUs": 4464.5,
+       "replayTotalMs": 2232.249,
+       "readAndDecodeMs": 20.522,
+       "logOpenMs": 7.954,
+       "inventoryAndFinishMs": 0.419
+      },
+      {
+       "session": "B",
+       "reopenMs": 2528.793,
+       "replayMeanUs": 4782.6,
+       "replayTotalMs": 2391.32,
+       "readAndDecodeMs": 12.119,
+       "logOpenMs": 9.182,
+       "inventoryAndFinishMs": 0.476
+      },
+      {
+       "session": "C",
+       "reopenMs": 1828.112,
+       "replayMeanUs": 3306.2,
+       "replayTotalMs": 1653.092,
+       "readAndDecodeMs": 9.581,
+       "logOpenMs": 9.249,
+       "inventoryAndFinishMs": 0.508
+      },
+      {
+       "session": "C",
+       "reopenMs": 2252.522,
+       "replayMeanUs": 4985.0,
+       "replayTotalMs": 2492.503,
+       "readAndDecodeMs": 30.605,
+       "logOpenMs": 45.878,
+       "inventoryAndFinishMs": 1.161
+      },
+      {
+       "session": "C",
+       "reopenMs": 1821.922,
+       "replayMeanUs": 3259.3,
+       "replayTotalMs": 1629.656,
+       "readAndDecodeMs": 8.736,
+       "logOpenMs": 10.601,
+       "inventoryAndFinishMs": 0.395
+      }
+     ]
+    }
+   },
+   {
+    "records": 900,
+    "before": {
+     "reopenMsMin": 9439.674,
+     "reopenMsMedian": 10483.8,
+     "runs": [
+      {
+       "session": "C",
+       "reopenMs": 9439.674,
+       "replayMeanUs": 9683.6,
+       "replayTotalMs": 8715.206,
+       "readAndDecodeMs": 19.113,
+       "logOpenMs": 10.329,
+       "inventoryAndFinishMs": 0.452
+      },
+      {
+       "session": "C",
+       "reopenMs": 10483.763,
+       "replayMeanUs": 12072.0,
+       "replayTotalMs": 10864.804,
+       "readAndDecodeMs": 19.045,
+       "logOpenMs": 22.883,
+       "inventoryAndFinishMs": 0.405
+      },
+      {
+       "session": "C",
+       "reopenMs": 14861.587,
+       "replayMeanUs": 17688.0,
+       "replayTotalMs": 15919.166,
+       "readAndDecodeMs": 37.336,
+       "logOpenMs": 24.564,
+       "inventoryAndFinishMs": 0.6
+      }
+     ]
+    },
+    "after": {
+     "reopenMsMin": 4385.595,
+     "reopenMsMedian": 6494.4,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 8070.944,
+       "replayMeanUs": 7362.2,
+       "replayTotalMs": 6625.985,
+       "readAndDecodeMs": 27.553,
+       "logOpenMs": 102.536,
+       "inventoryAndFinishMs": 0.556
+      },
+      {
+       "session": "B",
+       "reopenMs": 6494.4,
+       "replayMeanUs": 9722.7,
+       "replayTotalMs": 8750.473,
+       "readAndDecodeMs": 67.21,
+       "logOpenMs": 14.625,
+       "inventoryAndFinishMs": 0.492
+      },
+      {
+       "session": "C",
+       "reopenMs": 4572.148,
+       "replayMeanUs": 5150.2,
+       "replayTotalMs": 4635.2,
+       "readAndDecodeMs": 17.463,
+       "logOpenMs": 25.372,
+       "inventoryAndFinishMs": 0.845
+      },
+      {
+       "session": "C",
+       "reopenMs": 25795.138,
+       "replayMeanUs": 12777.8,
+       "replayTotalMs": 11500.065,
+       "readAndDecodeMs": 66.897,
+       "logOpenMs": 30.665,
+       "inventoryAndFinishMs": 0.438
+      },
+      {
+       "session": "C",
+       "reopenMs": 4385.595,
+       "replayMeanUs": 4621.3,
+       "replayTotalMs": 4159.167,
+       "readAndDecodeMs": 19.543,
+       "logOpenMs": 13.607,
+       "inventoryAndFinishMs": 0.444
+      }
+     ]
+    }
+   }
+  ],
+  "writer-groups-original-2-author": [
+   {
+    "records": 125,
+    "before": {
+     "reopenMsMin": 735.964,
+     "reopenMsMedian": 802.4,
+     "runs": [
+      {
+       "session": "C",
+       "reopenMs": 802.38,
+       "replayMeanUs": 6729.7,
+       "replayTotalMs": 841.213,
+       "readAndDecodeMs": 2.407,
+       "logOpenMs": 6.451,
+       "inventoryAndFinishMs": 0.302
+      },
+      {
+       "session": "C",
+       "reopenMs": 735.964,
+       "replayMeanUs": 5390.7,
+       "replayTotalMs": 673.836,
+       "readAndDecodeMs": 2.901,
+       "logOpenMs": 47.372,
+       "inventoryAndFinishMs": 11.662
+      },
+      {
+       "session": "C",
+       "reopenMs": 940.42,
+       "replayMeanUs": 9901.2,
+       "replayTotalMs": 1237.649,
+       "readAndDecodeMs": 9.584,
+       "logOpenMs": 23.778,
+       "inventoryAndFinishMs": 0.472
+      }
+     ]
+    },
+    "after": {
+     "reopenMsMin": 219.901,
+     "reopenMsMedian": 299.4,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 295.846,
+       "replayMeanUs": 2975.9,
+       "replayTotalMs": 371.992,
+       "readAndDecodeMs": 4.815,
+       "logOpenMs": 16.963,
+       "inventoryAndFinishMs": 0.475
+      },
+      {
+       "session": "B",
+       "reopenMs": 299.352,
+       "replayMeanUs": 1341.6,
+       "replayTotalMs": 167.698,
+       "readAndDecodeMs": 1.626,
+       "logOpenMs": 4.551,
+       "inventoryAndFinishMs": 0.68
+      },
+      {
+       "session": "C",
+       "reopenMs": 406.452,
+       "replayMeanUs": 3443.9,
+       "replayTotalMs": 430.485,
+       "readAndDecodeMs": 3.815,
+       "logOpenMs": 9.22,
+       "inventoryAndFinishMs": 0.333
+      },
+      {
+       "session": "C",
+       "reopenMs": 640.715,
+       "replayMeanUs": 5002.0,
+       "replayTotalMs": 625.248,
+       "readAndDecodeMs": 6.095,
+       "logOpenMs": 31.444,
+       "inventoryAndFinishMs": 0.389
+      },
+      {
+       "session": "C",
+       "reopenMs": 219.901,
+       "replayMeanUs": 3272.8,
+       "replayTotalMs": 409.097,
+       "readAndDecodeMs": 2.482,
+       "logOpenMs": 26.956,
+       "inventoryAndFinishMs": 0.513
+      }
+     ]
+    }
+   },
+   {
+    "records": 250,
+    "before": {
+     "reopenMsMin": 1372.315,
+     "reopenMsMedian": 1514.8,
+     "runs": [
+      {
+       "session": "C",
+       "reopenMs": 1514.82,
+       "replayMeanUs": 5079.2,
+       "replayTotalMs": 1269.794,
+       "readAndDecodeMs": 4.648,
+       "logOpenMs": 10.176,
+       "inventoryAndFinishMs": 0.367
+      },
+      {
+       "session": "C",
+       "reopenMs": 1372.315,
+       "replayMeanUs": 5010.7,
+       "replayTotalMs": 1252.681,
+       "readAndDecodeMs": 4.445,
+       "logOpenMs": 15.009,
+       "inventoryAndFinishMs": 0.424
+      },
+      {
+       "session": "C",
+       "reopenMs": 4295.823,
+       "replayMeanUs": 11288.0,
+       "replayTotalMs": 2822.01,
+       "readAndDecodeMs": 12.222,
+       "logOpenMs": 11.506,
+       "inventoryAndFinishMs": 0.369
+      }
+     ]
+    },
+    "after": {
+     "reopenMsMin": 622.82,
+     "reopenMsMedian": 913.1,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 995.548,
+       "replayMeanUs": 3491.2,
+       "replayTotalMs": 872.789,
+       "readAndDecodeMs": 4.934,
+       "logOpenMs": 28.023,
+       "inventoryAndFinishMs": 0.389
+      },
+      {
+       "session": "B",
+       "reopenMs": 913.141,
+       "replayMeanUs": 3150.1,
+       "replayTotalMs": 787.531,
+       "readAndDecodeMs": 6.934,
+       "logOpenMs": 6.758,
+       "inventoryAndFinishMs": 0.604
+      },
+      {
+       "session": "C",
+       "reopenMs": 1079.731,
+       "replayMeanUs": 4505.7,
+       "replayTotalMs": 1126.415,
+       "readAndDecodeMs": 34.703,
+       "logOpenMs": 10.163,
+       "inventoryAndFinishMs": 0.43
+      },
+      {
+       "session": "C",
+       "reopenMs": 631.441,
+       "replayMeanUs": 2847.6,
+       "replayTotalMs": 711.896,
+       "readAndDecodeMs": 7.458,
+       "logOpenMs": 67.293,
+       "inventoryAndFinishMs": 0.415
+      },
+      {
+       "session": "C",
+       "reopenMs": 622.82,
+       "replayMeanUs": 1578.5,
+       "replayTotalMs": 394.628,
+       "readAndDecodeMs": 3.397,
+       "logOpenMs": 17.987,
+       "inventoryAndFinishMs": 0.39
+      }
+     ]
+    }
+   },
+   {
+    "records": 500,
+    "before": {
+     "reopenMsMin": 3611.692,
+     "reopenMsMedian": 6477.5,
+     "runs": [
+      {
+       "session": "C",
+       "reopenMs": 3611.692,
+       "replayMeanUs": 7380.6,
+       "replayTotalMs": 3690.305,
+       "readAndDecodeMs": 8.881,
+       "logOpenMs": 8.265,
+       "inventoryAndFinishMs": 0.377
+      },
+      {
+       "session": "C",
+       "reopenMs": 6477.494,
+       "replayMeanUs": 7613.1,
+       "replayTotalMs": 3806.527,
+       "readAndDecodeMs": 10.309,
+       "logOpenMs": 8.96,
+       "inventoryAndFinishMs": 0.418
+      },
+      {
+       "session": "C",
+       "reopenMs": 13034.258,
+       "replayMeanUs": 9487.8,
+       "replayTotalMs": 4743.907,
+       "readAndDecodeMs": 11.237,
+       "logOpenMs": 17.475,
+       "inventoryAndFinishMs": 0.399
+      }
+     ]
+    },
+    "after": {
+     "reopenMsMin": 1316.59,
+     "reopenMsMedian": 2113.0,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 3049.406,
+       "replayMeanUs": 3132.6,
+       "replayTotalMs": 1566.293,
+       "readAndDecodeMs": 12.487,
+       "logOpenMs": 24.733,
+       "inventoryAndFinishMs": 0.459
+      },
+      {
+       "session": "B",
+       "reopenMs": 2112.978,
+       "replayMeanUs": 3708.9,
+       "replayTotalMs": 1854.474,
+       "readAndDecodeMs": 37.592,
+       "logOpenMs": 10.835,
+       "inventoryAndFinishMs": 0.483
+      },
+      {
+       "session": "C",
+       "reopenMs": 1391.547,
+       "replayMeanUs": 3107.5,
+       "replayTotalMs": 1553.753,
+       "readAndDecodeMs": 17.232,
+       "logOpenMs": 35.216,
+       "inventoryAndFinishMs": 0.435
+      },
+      {
+       "session": "C",
+       "reopenMs": 2985.998,
+       "replayMeanUs": 6788.7,
+       "replayTotalMs": 3394.352,
+       "readAndDecodeMs": 34.2,
+       "logOpenMs": 8.354,
+       "inventoryAndFinishMs": 0.554
+      },
+      {
+       "session": "C",
+       "reopenMs": 1316.59,
+       "replayMeanUs": 2796.3,
+       "replayTotalMs": 1398.157,
+       "readAndDecodeMs": 9.55,
+       "logOpenMs": 12.17,
+       "inventoryAndFinishMs": 2.833
+      }
+     ]
+    }
+   },
+   {
+    "records": 900,
+    "before": {
+     "reopenMsMin": 9464.306,
+     "reopenMsMedian": 12394.6,
+     "runs": [
+      {
+       "session": "C",
+       "reopenMs": 9464.306,
+       "replayMeanUs": 11291.3,
+       "replayTotalMs": 10162.214,
+       "readAndDecodeMs": 19.971,
+       "logOpenMs": 9.331,
+       "inventoryAndFinishMs": 1.675
+      },
+      {
+       "session": "C",
+       "reopenMs": 12394.596,
+       "replayMeanUs": 14078.7,
+       "replayTotalMs": 12670.811,
+       "readAndDecodeMs": 28.826,
+       "logOpenMs": 15.665,
+       "inventoryAndFinishMs": 0.465
+      },
+      {
+       "session": "C",
+       "reopenMs": 16424.702,
+       "replayMeanUs": 20675.0,
+       "replayTotalMs": 18607.468,
+       "readAndDecodeMs": 37.725,
+       "logOpenMs": 17.948,
+       "inventoryAndFinishMs": 0.519
+      }
+     ]
+    },
+    "after": {
+     "reopenMsMin": 3546.342,
+     "reopenMsMedian": 8236.1,
+     "runs": [
+      {
+       "session": "B",
+       "reopenMs": 5216.794,
+       "replayMeanUs": 6891.2,
+       "replayTotalMs": 6202.06,
+       "readAndDecodeMs": 27.521,
+       "logOpenMs": 34.419,
+       "inventoryAndFinishMs": 1.037
+      },
+      {
+       "session": "B",
+       "reopenMs": 12865.088,
+       "replayMeanUs": 21720.8,
+       "replayTotalMs": 19548.737,
+       "readAndDecodeMs": 77.965,
+       "logOpenMs": 14.938,
+       "inventoryAndFinishMs": 0.489
+      },
+      {
+       "session": "C",
+       "reopenMs": 8236.084,
+       "replayMeanUs": 6441.7,
+       "replayTotalMs": 5797.487,
+       "readAndDecodeMs": 35.813,
+       "logOpenMs": 26.296,
+       "inventoryAndFinishMs": 0.401
+      },
+      {
+       "session": "C",
+       "reopenMs": 11824.86,
+       "replayMeanUs": 19416.8,
+       "replayTotalMs": 17475.09,
+       "readAndDecodeMs": 88.168,
+       "logOpenMs": 24.474,
+       "inventoryAndFinishMs": 0.547
+      },
+      {
+       "session": "C",
+       "reopenMs": 3546.342,
+       "replayMeanUs": 4283.4,
+       "replayTotalMs": 3855.061,
+       "readAndDecodeMs": 16.266,
+       "logOpenMs": 22.239,
+       "inventoryAndFinishMs": 0.46
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "summaryMinimumReopenMs": {
+  "role-changes": [
+   {
+    "records": 10000,
+    "before": 863.542,
+    "after": 137.793
+   },
+   {
+    "records": 20000,
+    "before": 2032.959,
+    "after": 62.061
+   },
+   {
+    "records": 40000,
+    "before": 7816.699,
+    "after": 113.475
+   },
+   {
+    "records": 80000,
+    "before": 27985.533,
+    "after": 269.915
+   }
+  ],
+  "writer-groups-atomic-v2-1-author": [
+   {
+    "records": 125,
+    "before": 675.806,
+    "after": 346.604
+   },
+   {
+    "records": 250,
+    "before": 1495.948,
+    "after": 971.48
+   },
+   {
+    "records": 500,
+    "before": 5125.448,
+    "after": 3263.89
+   },
+   {
+    "records": 900,
+    "before": 17539.173,
+    "after": 9370.323
+   }
+  ],
+  "writer-groups-atomic-v2-2-author": [
+   {
+    "records": 125,
+    "before": 569.081,
+    "after": 249.666
+   },
+   {
+    "records": 250,
+    "before": 1640.079,
+    "after": 750.704
+   },
+   {
+    "records": 500,
+    "before": 6356.898,
+    "after": 2090.487
+   },
+   {
+    "records": 900,
+    "before": 17606.721,
+    "after": 6246.664
+   }
+  ],
+  "writer-groups-original-1-author": [
+   {
+    "records": 125,
+    "before": 781.12,
+    "after": 348.63
+   },
+   {
+    "records": 250,
+    "before": 1216.042,
+    "after": 613.28
+   },
+   {
+    "records": 500,
+    "before": 3879.84,
+    "after": 1821.922
+   },
+   {
+    "records": 900,
+    "before": 9439.674,
+    "after": 4385.595
+   }
+  ],
+  "writer-groups-original-2-author": [
+   {
+    "records": 125,
+    "before": 735.964,
+    "after": 219.901
+   },
+   {
+    "records": 250,
+    "before": 1372.315,
+    "after": 622.82
+   },
+   {
+    "records": 500,
+    "before": 3611.692,
+    "after": 1316.59
+   },
+   {
+    "records": 900,
+    "before": 9464.306,
+    "after": 3546.342
+   }
+  ]
+ },
+ "profile": {
+  "tool": "macOS sample on the after build's release test binary, reopening the 900-group fixtures",
+  "before": "Role-change replay before this change spent its time in Log::ready -> Generations::guard_inner, called by check_grant for every record; the mean replay cost per role change grew with the number of generation files: 88-100 us at 10,000 records (3 files), 102-148 us at 20,000, 214-236 us at 40,000 and 387-415 us at 80,000 (20 files).",
+  "afterWriterGroupsOriginal": "900 one-author original-transport groups: about a third of replay in the receipt's fresh whole-prefix digest and most of the rest in re-materializing and validating the whole document (refresh_document after import, validate_adoption); the claimed-prefix check (now a per-author memo hit) was under 2%.",
+  "afterWriterGroupsAtomicV2": "900 one-author atomic V2 groups, in-place replay before the per-author memo: about two thirds in the receipt's fresh whole-prefix V2 lineage digest (per-atom canonical JSON), a quarter in import and re-materialization, 7% in validate_adoption."
+ },
+ "findings": [
+  "Role-change replay is now linear: per record it costs 0.1-0.7 us instead of 88-415 us, and the minimum cold reopen fell from 0.86/2.03/7.82/27.99 s to 0.14/0.06/0.11/0.27 s at 10k/20k/40k/80k records. The remaining time is reading and decoding the log (about 2 us per record) and the fixed open and finish checks.",
+  "The super-linear cost was the generation log's full custody guard (Log::ready), which replay ran for every role change, registration, restriction, review, suggestion and native-history record and which checks every sealed generation and manifest. Cold replay now runs it when replay opens and again, with the complete inventory, before the room can be used.",
+  "Writer-group replay is about 1.6 to 3 times faster at 500 and 900 groups (minimum reopen, original transport: 9.44 s to 4.39 s with one author and 9.46 s to 3.55 s with two at 900 groups; atomic V2: 17.5 s to 9.4 s and 17.6 s to 6.2 s), because each group is admitted into the private replica in place instead of on a full staging fork, and interleaved authors reuse their own last fresh receipt digest.",
+  "Writer-group replay still grows faster than linearly (after, minimum, original one author: 0.35/0.61/1.82/4.39 s at 125/250/500/900 groups). Every group re-materializes and validates the whole document, as live admission does, and every receipt hashes the author's whole history fresh because the V1 and V2 lineage digests begin with the boundary they end at."
+ ],
+ "open": [
+  "Linear writer-group replay needs either an incremental receipt digest (for example a new transport version whose prefix digest chains the previous prefix digest and the group digest), which changes the receipt and lineage format and needs owner approval, or incremental document validation.",
+  "Segmented relay rooms, version, review and suggestion records were not part of this series."
+ ],
+ "retainedLogs": {
+  "session-A-roles.log": "28cc7df1ad66ffb4289882156be79b5a932cc500ada678a29ea8474b22861c3b",
+  "session-B-groups.log": "9a605fe18e9bae41e6f93646dad467cff6659644fe35419f23cc4f27c6b1b153",
+  "session-C-all.log": "be866ddc066cadf4bfca32ad4925b411ac96129dff4c3e5c7e1127cad8c4f60d"
+ }
+}
