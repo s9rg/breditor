@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
-  buildRecord, compareManifests, DEFAULT_JOURNAL_ENTRIES, DOCUMENT_HISTORY_ENTRIES, jsonDifferences, parseArguments, parseTokens,
-  recoveryObjectives, remoteConfiguration, roomNames, runIdentity, summaryLines, threadSummary, Timeline, treeManifest,
+  anchorText, blockText, buildRecord, compareManifests, DEFAULT_JOURNAL_ENTRIES, DOCUMENT_HISTORY_ENTRIES, jsonDifferences, parseArguments, parseTokens,
+  recoveryObjectives, remoteConfiguration, roomNames, runIdentity, summaryLines, threadSummary, Timeline, treeManifest, withAnchorText,
 } from "./storage-restore-rehearsal/lib.mjs";
 import { backupStorage, copyTree, wipeDirectory } from "./storage-restore-rehearsal/target.mjs";
 import { Reviewer } from "./storage-restore-rehearsal/reviewer.mjs";
@@ -282,4 +282,46 @@ test("thread summaries keep authors, state, anchor counts and every message vers
     author: "alice", state: "resolved", hidden: false, anchors: 1,
     messages: [{ author: "alice", text: ["Hi"] }, { author: "bob", text: [null] }],
   }]);
+});
+
+test("anchor text reads a resolved range's UTF-16 slice or a node's text, never a guess", async () => {
+  const run = (value, formats = []) => ({ kind: "text", text: value, formats });
+  const document = {
+    root: {
+      kind: "element", type: "breditor/document", properties: {}, children: [
+        { kind: "element", type: "breditor/heading", properties: { "breditor/block-id": "h" }, children: [run("Bene", ["strong"]), run("fits")] },
+        { kind: "element", type: "breditor/paragraph", properties: { "breditor/block-id": "p" }, children: [run("A 🙂 twenty working days")] },
+      ],
+    },
+  };
+  assert.equal(blockText(document, "h"), "Benefits");
+  assert.equal(blockText(document, "missing"), null);
+  const range = (anchor, focus, block = "p", other = block) => ({
+    kind: "resolved",
+    target: { kind: "selection", selection: { kind: "text", anchor: { block, offset: String(anchor), affinity: "after" }, focus: { block: other, offset: String(focus), affinity: "before" } } },
+  });
+  assert.equal(anchorText(document, range(5, 24)), "twenty working days");
+  assert.equal(anchorText(document, range(24, 5)), "twenty working days", "a backward range covers the same text");
+  assert.equal(anchorText(document, range(0, 4)), "A 🙂", "offsets are UTF-16");
+  assert.equal(anchorText(document, range(0, 2, "p", "h")), null, "a cross-block range is not sliced");
+  assert.equal(anchorText(document, { kind: "resolved", target: { kind: "selection", selection: { kind: "node", block: "h" } } }), "Benefits");
+  assert.equal(anchorText(document, { kind: "resolved", target: { kind: "document" } }), null);
+  assert.equal(anchorText(document, { kind: "orphaned", reason: "target_deleted" }), null);
+  assert.equal(anchorText(document, { kind: "pending" }), null);
+  assert.deepEqual(withAnchorText(document, [{ resolution: range(5, 11), quote: { kind: "quoted", plainText: "twenty" } }]),
+    [{ resolution: range(5, 11), quote: { kind: "quoted", plainText: "twenty" }, text: "twenty" }]);
+
+  const requests = [];
+  const native = {
+    async request(value) {
+      requests.push(value.op);
+      if (value.op === "state") return { document };
+      assert.equal(value.op, "anchorRead");
+      assert.deepEqual(value.anchors, ["opaque"]);
+      return [{ resolution: range(5, 11), quote: { kind: "quoted", plainText: "twenty" } }];
+    },
+  };
+  const reviewer = new Reviewer({ name: "r", native, room: "r", role: "acmeOwner", rest: {}, writer: "1" });
+  assert.equal((await reviewer.anchors(["opaque"]))[0].text, "twenty");
+  assert.deepEqual(requests, ["state", "anchorRead"]);
 });

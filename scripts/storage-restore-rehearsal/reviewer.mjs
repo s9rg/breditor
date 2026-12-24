@@ -3,6 +3,7 @@
  * that keep the author's own review events, so they survive the relay's loss like a browser tab's.
  */
 import { RoomSocket } from "./clients.mjs";
+import { withAnchorText } from "./lib.mjs";
 
 export class Reviewer {
   /**
@@ -68,6 +69,18 @@ export class Reviewer {
     const { event, counter } = await this.native.request({ op: "reviewAct", session: this.name, action });
     this.authored = counter;
     return event;
+  }
+  /** Bring the native document replica to the relay's current state, as an open editor tab would. */
+  async syncDocument() {
+    const reply = await this.socket.request({ kind: "sync" });
+    if (reply?.kind !== "catchup") throw Error(`${this.name} document sync failed: ${JSON.stringify(reply)}`);
+    return this.native.request({ op: "receive", client: this.name, frame: reply.frame });
+  }
+  /** Resolve opaque anchors against this author's current document and read their original quotes. */
+  async anchors(anchors) {
+    const state = await this.native.request({ op: "state", client: this.name });
+    const read = await this.native.request({ op: "anchorRead", client: this.name, anchors });
+    return withAnchorText(state.document, read);
   }
   async view() {
     return this.native.request({ op: "reviewView", session: this.name });

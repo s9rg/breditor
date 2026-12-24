@@ -20,7 +20,8 @@ import { saveEvidence, sourceEvidence } from "./candidate-release/evidence.mjs";
 import { NativeClients, Rest, RoomSocket } from "./storage-restore-rehearsal/clients.mjs";
 import {
   buildRecord, compareManifests, jsonDifferences, parseArguments, parseTokens, recoveryObjectives,
-  DOCUMENT_HISTORY_ENTRIES, remoteConfiguration, ROOM_LOG_RECORDS, roomNames, runIdentity, sha256, summaryLines, threadSummary, Timeline, treeManifest,
+  blockText, DOCUMENT_HISTORY_ENTRIES, remoteConfiguration, ROOM_LOG_RECORDS, roomNames, runIdentity, sha256, summaryLines, threadSummary, Timeline, treeManifest,
+  withAnchorText,
 } from "./storage-restore-rehearsal/lib.mjs";
 import { backupStorage, filesystem, LocalTarget, RemoteTarget, wipeDirectory } from "./storage-restore-rehearsal/target.mjs";
 import { Reviewer } from "./storage-restore-rehearsal/reviewer.mjs";
@@ -54,6 +55,18 @@ const image = (id, asset, alt) => ({
   children: [],
 });
 const insertText = (block, offset, value) => ({ kind: "insert_text", data: { block, offset, text: value } });
+/** Native `ReviewAnchorTarget`s: a directional text range inside one block, and one block node. */
+const textRangeTarget = (block, from, to) => ({
+  kind: "selection",
+  selection: { kind: "text", anchor: { block, offset: String(from), affinity: "after" }, focus: { block, offset: String(to), affinity: "before" } },
+});
+const nodeTarget = block => ({ kind: "selection", selection: { kind: "node", block } });
+/** Each thread's anchors read through `read` (resolution, original quote, covered text), keyed by thread identity. */
+async function anchorsOf(threads, read) {
+  const out = {};
+  for (const thread of threads) out[JSON.stringify(thread.id)] = await read(thread.anchors);
+  return out;
+}
 
 /** A small valid RGB PNG whose bytes depend on `seed`. */
 function png(seed, size = 8) {
@@ -175,7 +188,7 @@ async function setUp() {
 
 /** Everything the restored server must reproduce, read through the public API. */
 async function capture(rest, writers, assets, serviceWriters, reviewers) {
-  const state = { rooms: {}, listings: {}, assets: {}, usage: {}, clocks: {}, rootSet: null, catchup: {}, denials: {}, review: null, reviewClocks: {} };
+  const state = { rooms: {}, listings: {}, assets: {}, usage: {}, clocks: {}, rootSet: null, catchup: {}, denials: {}, review: null, reviewClocks: {}, anchors: null };
   const owners = { [rooms.handbook]: "acmeOwner", [rooms.journal]: "acmeOwner", [rooms.review]: "acmeOwner", [rooms.plan]: "globexOwner" };
   for (const [room, role] of Object.entries(owners)) {
     const base = `/documents/v1/rooms/${room}`;
@@ -224,10 +237,17 @@ async function capture(rest, writers, assets, serviceWriters, reviewers) {
       state.catchup[room] = { sha256: sha256(catchup.frame), bytes: catchup.frame.length };
       if (room !== rooms.review) {
         // An independent replica joined from the catchup alone reaches the REST revision.
-        const replica = await native.request({ op: "join", client: `verify-${room}-${verifications += 1}`, configuration, room, writer: "4242", frame: catchup.frame });
+        const client = `verify-${room}-${verifications += 1}`;
+        const replica = await native.request({ op: "join", client, configuration, room, writer: "4242", frame: catchup.frame });
         state.catchup[room].revision = replica.causalVersion;
         state.catchup[room].matchesSnapshot = replica.causalVersion === JSON.parse(entry.snapshot).revision &&
           jsonDifferences(JSON.parse(entry.snapshot).document, replica.document).length === 0;
+        if (room === rooms.handbook) {
+          // The relay's stored opaque anchors, resolved against a replica joined from the relay's
+          // own catchup: current block and range positions, the original quote and the covered text.
+          state.anchors = await anchorsOf(JSON.parse(entry.threads).threads, async anchors =>
+            withAnchorText(replica.document, await native.request({ op: "anchorRead", client, anchors })));
+        }
       }
       for (const writer of [...writers.filter(w => w.room === room).map(w => w.writer), ...(serviceWriters[room] ? [serviceWriters[room]] : [])]) {
         const reply = await socket.request({ kind: "clock", writer });
@@ -339,7 +359,7 @@ async function main() {
   const bob = writer("bob-handbook", rooms.handbook, "acmeEditor");
   let journal = writer("alice-journal-1", rooms.journal, "acmeOwner");
   const carol = writer("carol-plan", rooms.plan, "globexOwner");
-  const expected = { bobOffline: "Offline note by bob. ", alicePostCut: "Post-backup note by alice. ", lostInjection: "Lost service note. ", lostVersion: "Lost version", lostComment: "Lost post-backup reply." };
+  const expected = { bobOffline: "Offline note by bob. ", alicePostCut: "Post-backup note by alice. ", lostInjection: "Lost service note. ", lostVersion: "Lost version", lostComment: "Lost post-backup reply.", lostAnchored: "Lost post-backup anchored comment." };
   // Comment threads seeded through the review lane: the restored relay must reproduce them exactly.
   const aliceReview = reviewer("alice-review", rooms.handbook, "acmeOwner", "4243");
   const bobReview = reviewer("bob-review", rooms.handbook, "acmeEditor", "4244");
@@ -350,7 +370,14 @@ async function main() {
   const comment = {
     leave: "Please confirm the leave policy before we publish.", confirmed: "Confirmed with HR.", thanks: "Thanks, resolving.",
     calendar: "Should the handbook list the holiday calendar?", nextQuarter: "Yes, next quarter.",
+    days: "Is twenty days right for part-time staff?", proRata: "Part-time staff get it pro rata.",
+    pension: "This section needs the pension details.",
   };
+  // Anchored threads: a text range inside the leave paragraph (whose text is then edited around and
+  // inside the range) and the benefits heading as a block. The leave paragraph and the heading are
+  // not edited after the backup, so their anchors must resolve to the same positions throughout.
+  const leaveBlock = "leave-policy";
+  const leaveText = { seeded: "Leave policy: twenty days per year.", prefix: "Annual ", inside: "working " };
   // The relay materializes messages in native event-identity order (actor, then counter), not in
   // arrival order: alice's actor sorts before bob's.
   const expectedThreads = [
@@ -363,11 +390,22 @@ async function main() {
       ],
     },
     {
+      author: alicePrincipal, state: "open", hidden: false, anchors: 1,
+      messages: [
+        { author: alicePrincipal, text: [comment.days] },
+        { author: bobPrincipal, text: [comment.proRata] },
+      ],
+    },
+    {
       author: bobPrincipal, state: "open", hidden: false, anchors: 1,
       messages: [
         { author: alicePrincipal, text: [comment.nextQuarter] },
         { author: bobPrincipal, text: [comment.calendar] },
       ],
+    },
+    {
+      author: bobPrincipal, state: "open", hidden: false, anchors: 1,
+      messages: [{ author: bobPrincipal, text: [comment.pension] }],
     },
   ];
   const blocks = {};
@@ -454,6 +492,39 @@ async function main() {
     await aliceReview.act({ kind: "reply", thread: threads.calendar, body: comment.nextQuarter });
     await aliceReview.deliver();
     await bobReview.sync();
+
+    // Anchored threads. Alice adds the leave paragraph; both authors' replicas follow the document.
+    await alice.edit([{ kind: "insert_blocks", data: { parent: null, before: null, nodes: [text("paragraph", leaveBlock, leaveText.seeded)] } }]);
+    await alice.deliver();
+    blocks.benefits = await blockOf("Benefits");
+    await aliceReview.syncDocument();
+    await bobReview.syncDocument();
+    const range = { from: leaveText.seeded.indexOf("twenty days") };
+    range.to = range.from + "twenty days".length;
+    threads.days = await aliceReview.act({ kind: "create", body: comment.days, target: textRangeTarget(leaveBlock, range.from, range.to) });
+    await aliceReview.deliver();
+    threads.pension = await bobReview.act({ kind: "create", body: comment.pension, target: nodeTarget(blocks.benefits) });
+    lastBobReview = await bobReview.deliver();
+    // The commented text is then edited before and inside the range: the anchor has to track both.
+    await alice.edit([insertText(leaveBlock, 0, leaveText.prefix)]);
+    await alice.edit([insertText(leaveBlock, leaveText.prefix.length + leaveText.seeded.indexOf("days"), leaveText.inside)]);
+    await alice.deliver();
+    await aliceReview.syncDocument();
+    await bobReview.syncDocument();
+    await bobReview.sync();
+    await bobReview.act({ kind: "reply", thread: threads.days, body: comment.proRata });
+    lastBobReview = await bobReview.deliver();
+    await aliceReview.sync();
+    const edited = leaveText.prefix + leaveText.seeded.replace("days", `${leaveText.inside}days`);
+    const expectedAnchors = {
+      [JSON.stringify(threads.days)]: {
+        block: leaveBlock, from: range.from + leaveText.prefix.length, to: range.to + leaveText.prefix.length + leaveText.inside.length,
+        quote: "twenty days", text: "twenty working days",
+      },
+      [JSON.stringify(threads.pension)]: { block: blocks.benefits, quote: "Benefits overview", text: "Benefits overview" },
+    };
+    require("the edited leave paragraph reads as expected", blockText((await alice.sync()).document, leaveBlock) === edited, { edited });
+    dataSet.anchoredComments = { leaveBlock, benefitsBlock: blocks.benefits, seeded: leaveText.seeded, edited, expected: expectedAnchors };
     const seeded = (await rest.expect("acmeOwner", "GET", `/documents/v1/rooms/${rooms.handbook}/threads`, 200)).json;
     require("the relay materializes the seeded comment threads, replies and resolution", jsonDifferences(expectedThreads, threadSummary(seeded.threads)).length === 0,
       { differences: jsonDifferences(expectedThreads, threadSummary(seeded.threads)) });
@@ -512,6 +583,31 @@ async function main() {
 
   // ---------------------------------------------------------------- backup
   const before = await timeline.phase("capture-before-backup", () => capture(rest, writers, assets, serviceWriters, reviewers));
+  // Every thread's anchors as each comment author's own replica resolves them.
+  const clientAnchors = async author => anchorsOf(await author.view(), anchors => author.anchors(anchors));
+  const anchorMismatches = (anchors, expected) => Object.entries(anchors).flatMap(([thread, read]) => {
+    const want = expected[thread];
+    const entry = read[0];
+    const target = entry?.resolution?.target;
+    const ok = read.length === 1 && entry.resolution.kind === "resolved" && (want
+      ? target?.kind === "selection" && entry.quote?.kind === "quoted" && entry.quote.plainText === want.quote && entry.text === want.text &&
+        (want.from === undefined
+          ? target.selection.kind === "node" && target.selection.block === want.block
+          : target.selection.kind === "text" && target.selection.anchor.block === want.block && target.selection.focus.block === want.block &&
+            Number(target.selection.anchor.offset) === want.from && Number(target.selection.focus.offset) === want.to)
+      : target?.kind === "document" && entry.quote?.kind === "document" && entry.text === null);
+    return ok ? [] : [{ thread, read, expected: want ?? "document" }];
+  });
+  check("before the backup the relay's anchors resolve to the commented block, the tracked range and the document threads",
+    Object.keys(before.anchors).length === expectedThreads.length && anchorMismatches(before.anchors, dataSet.anchoredComments.expected).length === 0,
+    { mismatches: anchorMismatches(before.anchors, dataSet.anchoredComments.expected) });
+  // The resolutions (not the opaque packets) go into the record as evidence.
+  dataSet.anchoredComments.resolvedBeforeBackup = before.anchors;
+  for (const author of [aliceReview, bobReview]) {
+    const anchors = await clientAnchors(author);
+    check(`before the backup ${author.name}'s replica resolves every anchor exactly as the relay does`, jsonDifferences(before.anchors, anchors).length === 0,
+      { differences: jsonDifferences(before.anchors, anchors) });
+  }
   dataSet.rooms = Object.fromEntries(Object.entries(rooms).map(([key, room]) => [key, {
     room, versions: before.rooms[room].versions.versions.length, snapshotBytes: before.rooms[room].snapshot.length,
   }]));
@@ -568,6 +664,9 @@ async function main() {
     await late.sync();
     await late.act({ kind: "reopen", thread: threads.leave });
     await late.act({ kind: "reply", thread: threads.leave, body: expected.lostComment });
+    const lateLeave = blockText((await native.request({ op: "state", client: late.name })).document, leaveBlock);
+    const perYear = lateLeave.indexOf("per year");
+    threads.lost = await late.act({ kind: "create", body: expected.lostAnchored, target: textRangeTarget(leaveBlock, perYear, perYear + "per year".length) });
     require("the post-backup comment frame is acknowledged durably", (await late.deliver())?.duplicate === false);
     await late.disconnect();
   });
@@ -624,6 +723,11 @@ async function main() {
     restoredThreads.enabled === true && jsonDifferences(expectedThreads, threadSummary(restoredThreads.threads)).length === 0,
     { differences: jsonDifferences(expectedThreads, threadSummary(restoredThreads.threads ?? [])) });
   check("the post-backup reopen and reply are absent (inside the RPO window)", !after.rooms[rooms.handbook].threads.includes(expected.lostComment));
+  check("the post-backup anchored thread is absent (inside the RPO window)",
+    !after.rooms[rooms.handbook].threads.includes(expected.lostAnchored) && !(JSON.stringify(threads.lost) in after.anchors) && restoredThreads.threads?.length === expectedThreads.length);
+  check("after restore the relay's anchors resolve to exactly the pre-backup blocks, ranges, quotes and covered text",
+    jsonDifferences(before.anchors, after.anchors).length === 0 && anchorMismatches(after.anchors, dataSet.anchoredComments.expected).length === 0,
+    { differences: jsonDifferences(before.anchors, after.anchors) });
   check("the review lane's accepted history (order, sources and frames) is identical after restore", jsonDifferences(before.review, after.review).length === 0, { differences: jsonDifferences(before.review, after.review) });
   check("comment authors' review clocks are the pre-backup clocks", jsonDifferences(before.reviewClocks, after.reviewClocks).length === 0, { differences: jsonDifferences(before.reviewClocks, after.reviewClocks) });
   timeline.mark("verifiedServing");
@@ -698,11 +802,24 @@ async function main() {
     check("bob's last pre-backup comment frame is answered as a duplicate with its original sequence",
       retried?.admission?.kind === "durable" && retried.admission.duplicate === true && retried.admission.sequence === lastBobReview.sequence, { retried, original: lastBobReview.sequence });
     await bobReview.sync();
-    await bobReview.act({ kind: "reply", thread: threads.calendar, body: "Calendar added after restore." });
-    const replied = await bobReview.deliver();
-    check("bob replies in the restored lane with his pre-backup comment role", replied?.duplicate === false, { replied });
+    await bobReview.syncDocument();
     await aliceReview.connect();
     require("alice's comment author resumes with its pre-backup review credential", (await aliceReview.resume())?.kind === "reviewResumed");
+    await aliceReview.sync();
+    await aliceReview.syncDocument();
+    // Both authors now hold the restored document plus every post-restore edit (none touches the
+    // commented paragraph or heading): their anchors must still resolve exactly as before the backup.
+    for (const author of [aliceReview, bobReview]) {
+      const anchors = await clientAnchors(author);
+      check(`after restore ${author.name}'s replica resolves every pre-backup anchor to the same block, range, quote and text`,
+        jsonDifferences(before.anchors, anchors).length === 0, { differences: jsonDifferences(before.anchors, anchors) });
+    }
+    await bobReview.act({ kind: "reply", thread: threads.calendar, body: "Calendar added after restore." });
+    const restoredLeave = blockText((await native.request({ op: "state", client: bobReview.name })).document, leaveBlock);
+    const perYear = restoredLeave.indexOf("per year");
+    threads.perYear = await bobReview.act({ kind: "create", body: "Per year or per calendar year?", target: textRangeTarget(leaveBlock, perYear, perYear + "per year".length) });
+    const replied = await bobReview.deliver();
+    check("bob replies and creates a range-anchored thread in the restored lane with his pre-backup comment role", replied?.duplicate === false, { replied });
     await aliceReview.sync();
     await aliceReview.act({ kind: "reopen", thread: threads.leave });
     check("alice reopens the restored resolved thread", (await aliceReview.deliver())?.duplicate === false);
@@ -713,8 +830,29 @@ async function main() {
     check("both comment authors and the restored relay materialize the same threads",
       jsonDifferences(relayThreads, aliceView).length === 0 && jsonDifferences(relayThreads, bobView).length === 0,
       { alice: jsonDifferences(relayThreads, aliceView).slice(0, 8), bob: jsonDifferences(relayThreads, bobView).slice(0, 8) });
+    const byId = thread => relayThreads.find(item => JSON.stringify(item.id) === JSON.stringify(thread));
     check("after restore the reopened thread is open with the new reply on the other",
-      relayThreads[0]?.state === "open" && relayThreads[1]?.messages.length === expectedThreads[1].messages.length + 1);
+      byId(threads.leave)?.state === "open" && byId(threads.calendar)?.messages.length === expectedThreads.find(item => item.messages.some(m => m.text[0] === comment.calendar)).messages.length + 1);
+    // The new anchored thread resolves identically on the relay (a replica joined from its catchup)
+    // and in both authors' replicas, and every older anchor still resolves as before the backup.
+    const catchup = await bobReview.socket.request({ kind: "sync" });
+    const verifier = `verify-resumed-${verifications += 1}`;
+    const resumed = await native.request({ op: "join", client: verifier, configuration, room: rooms.handbook, writer: "4242", frame: catchup.frame });
+    const relayAnchors = await anchorsOf(relayThreads, async anchors => withAnchorText(resumed.document, await native.request({ op: "anchorRead", client: verifier, anchors })));
+    const newAnchor = relayAnchors[JSON.stringify(threads.perYear)]?.[0];
+    check("the new range-anchored thread after restore resolves on the relay to its range and quote",
+      newAnchor?.resolution?.target?.selection?.anchor?.block === leaveBlock && Number(newAnchor.resolution.target.selection.anchor.offset) === perYear &&
+      newAnchor.quote?.plainText === "per year" && newAnchor.text === "per year", { newAnchor });
+    const older = Object.fromEntries(Object.keys(before.anchors).map(key => [key, relayAnchors[key]]));
+    check("after resume the relay still resolves every pre-backup anchor exactly as before the backup", jsonDifferences(before.anchors, older).length === 0,
+      { differences: jsonDifferences(before.anchors, older) });
+    await aliceReview.syncDocument();
+    await bobReview.syncDocument();
+    for (const author of [aliceReview, bobReview]) {
+      const anchors = await clientAnchors(author);
+      check(`after resume ${author.name}'s replica resolves every anchor, including the new one, as the relay does`,
+        jsonDifferences(relayAnchors, anchors).length === 0, { differences: jsonDifferences(relayAnchors, anchors) });
+    }
     await aliceReview.disconnect();
     await bobReview.disconnect();
 

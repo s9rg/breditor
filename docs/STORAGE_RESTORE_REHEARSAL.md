@@ -34,8 +34,17 @@ Native client: [`experiments/relay/examples/rehearsal_native_client.rs`](../expe
      review actors over `reviewV1` sockets and author two comment threads with
      five messages: the owner's thread gets the editor's reply and the owner's
      reply and is **resolved**; the editor's thread gets the owner's reply and
-     stays open. The relay must materialize exactly those threads before the
-     backup.
+     stays open. Both are anchored to the whole document.
+     Then come two **anchored** threads, captured with the native review
+     anchor API (`ReviewAnchorTarget`, the same opaque anchor the editor
+     stores). The owner adds a paragraph, "Leave policy: twenty days per
+     year.", and comments on the text range "twenty days" inside it. The
+     editor comments on the "Benefits overview" heading as a block (a node
+     anchor). The owner then edits the commented paragraph before and inside
+     the range ("Annual Leave policy: twenty working days per year."), so the
+     range anchor has to track both edits, and the editor replies on the
+     range thread. The relay must materialize exactly the four threads before
+     the backup.
    - `acme-journal` (tenant A): writer sessions fill the room's original
      document history to 950 entries by default (`--journal-entries N`),
      against its 1,000-entry limit. That limit is the first one an editing
@@ -56,6 +65,14 @@ Native client: [`experiments/relay/examples/rehearsal_native_client.rs`](../expe
    bytes, and the final cursor), every comment author's review clock, every
    raster's bytes, room listings per principal, tenant
    room counts and stored bytes, and two cross-tenant denials.
+   Every thread's anchors are also resolved against a replica joined from
+   the relay's own catchup (`resolve_review_anchor` and `read_review_quote`):
+   the current block, the range's offsets and affinities, the original quote
+   and the text the anchor now covers. Before the backup the range must
+   resolve to "twenty working days" at its shifted offsets, with the quote
+   "twenty days"; the block to the heading; the two document threads to the
+   document. Both comment authors' own replicas must resolve every anchor
+   exactly as the relay does.
 4. **Backup.** Stop the relay, then prove the fence: the process has exited
    and `/health` is refused. This is the **backup cut**. Inventory the rooms
    directory (path, kind, mode, owner, size and SHA-256 of every file). Copy
@@ -64,8 +81,9 @@ Native client: [`experiments/relay/examples/rehearsal_native_client.rs`](../expe
    while fenced. Restart the relay.
 5. **RPO window.** After the cut, one writer submits an acknowledged edit,
    the service injects into the other tenant's room and the owner publishes a
-   version. A new comment author registers, reopens the resolved thread and
-   replies in one acknowledged frame. The injection, the version, the comment
+   version. A new comment author registers, reopens the resolved thread,
+   replies and creates a thread anchored to the range "per year" in one
+   acknowledged frame. The injection, the version, the comment
    registration and the comment frame (four server-side writes) are expected
    to be lost.
 6. **Loss.** Stop and fence the relay, then delete everything inside the rooms
@@ -75,9 +93,11 @@ Native client: [`experiments/relay/examples/rehearsal_native_client.rs`](../expe
    owners and links. This is the proof of exact state before serving.
 8. **Restart and verify.** Start the relay. Repeat the capture and require
    every item from step 3 to be identical. The post-cut injection, version,
-   reopen and reply must be absent. The comment threads must again be exactly
-   the seeded ones: authors, message texts, the resolved thread resolved and
-   the other open.
+   reopen, reply and anchored thread must be absent. The comment threads must
+   again be exactly the seeded ones: authors, message texts, the resolved
+   thread resolved and the others open. Every anchor must resolve against the
+   restored relay's catchup to exactly the pre-backup block, offsets, quote
+   and covered text.
 9. **Clients resume.**
    - The writer with the lost acknowledged edit resumes with its pre-backup
      credential. Its clock equals the pre-backup clock. Resending its last
@@ -94,8 +114,14 @@ Native client: [`experiments/relay/examples/rehearsal_native_client.rs`](../expe
      Resending the editor's last pre-backup comment frame returns its original
      durable sequence as a duplicate. The editor replies on the open thread
      (its `comment` role survived), and the owner reopens the resolved
-     thread. Both authors' native review sessions and the relay then
-     materialize identical threads.
+     thread. After both authors sync the restored document, including every
+     post-restore edit (none touches the commented paragraph or heading),
+     their replicas resolve every pre-backup anchor exactly as before the
+     backup. The editor creates a new thread anchored to the range "per
+     year". It resolves to that range and quote on the relay (a replica
+     joined from its catchup) and in both authors' replicas, and the older
+     anchors are unchanged. Both authors' native review sessions and the
+     relay then materialize identical threads.
    - The other tenant's writer resumes and matches its room.
 
 **RPO** is the wall time from the backup cut to the loss, with the number of
@@ -105,10 +131,14 @@ the end of server-state verification.
 
 ## What it does not cover
 
-- **Block and text-range comment anchors.** Both seeded threads are anchored
-  to the whole document. Their anchors come back byte for byte, but no thread
-  is anchored to a block or text range, so resolving such an anchor against
-  the restored document is not exercised.
+- **Orphaned and table anchors.** Every anchored thread's target survives,
+  so orphaning (a deleted or collapsed target) after restore and grid (table
+  cell) anchors are not exercised; the review-anchor contract tests cover
+  them without a restore.
+- **Anchor resolution on the relay itself.** The relay stores anchors as
+  opaque packets and never resolves them. "On the relay" means a native
+  replica joined from the relay's catchup resolves the relay's stored
+  anchors.
 - **Hot backup.** The relay offers no backup endpoint, so the supported
   backup of a document server is a cold copy of a fenced rooms directory.
   Writes are unavailable from the cut until the relay restarts: the
