@@ -10,6 +10,9 @@
 // - Checkpoint history (1,000 entries): export and mounted restore are timed at exactly 1,000 entries, the restored
 //   owner undoes back to the exact original document, and export at 1,001 entries is refused with checkpoint_read
 //   and changes nothing.
+// - Chromium only: retained JS heap, DOM nodes and Wasm memory after a forced garbage collection at each phase
+//   boundary; past the 10,000 limit they must not grow beyond allocator noise. A renderer crash is annotated with
+//   its phase.
 import {expect,test} from "@playwright/test";
 import {createHash} from "node:crypto";
 import {cpus,loadavg,release,totalmem,version} from "node:os";
@@ -49,6 +52,23 @@ test("measure installed local Undo capacity and checkpoint history at their limi
   WebAssembly.Instance=function(...args){return keep(new Instance(...args));};
   WebAssembly.Instance.prototype=Instance.prototype;
  });
+ // A renderer crash fails the run; record the phase it happened in. In Chromium, retained memory after a
+ // forced garbage collection is sampled at each phase boundary, so growth at or past the limit shows in the record.
+ let phase="load";
+ page.on("crash",()=>{
+  info.annotations.push({type:"renderer crash",description:phase});
+  console.error(`Renderer crashed during phase: ${phase}`);
+ });
+ const cdp=["chromium","chrome"].includes(info.project.name)?await page.context().newCDPSession(page):null;
+ const memory=[];
+ async function memoryAt(label){
+  phase=label;
+  if(!cdp)return;
+  await cdp.send("HeapProfiler.collectGarbage");
+  const heap=await cdp.send("Runtime.getHeapUsage"),dom=await cdp.send("Memory.getDOMCounters");
+  memory.push({label,jsHeapBytes:heap.usedSize+(heap.backingStorageSize??0),domNodes:dom.nodes,jsEventListeners:dom.jsEventListeners,
+   wasmBytes:await page.evaluate(()=>window.undoCapacity.wasmBytes())});
+ }
  const loadBefore=loadavg().map(value=>value.toFixed(2)).join(" ");
  await page.goto("/");
  await expect(page.locator("#ready")).toHaveText("Ready");
@@ -184,6 +204,7 @@ test("measure installed local Undo capacity and checkpoint history at their limi
    return {openMs,historyCapacity,undoDepth,redoDepth,edits,documentBytes:new TextEncoder().encode(original).length};
   },{documentJson:fixture.documentJson,capacity:undoCapacityDimensions.defaultCapacity});
   expect(setup).toMatchObject({historyCapacity:100,undoDepth:100,redoDepth:0});
+  await memoryAt("default: 100 entries");
   const keyboard=await keyboardUndoRedo("defaultEditor",100);
   const atLimit=await page.evaluate(async()=>{
    const timing=window.undoCapacity,editor=timing.defaultEditor;
@@ -210,12 +231,14 @@ test("measure installed local Undo capacity and checkpoint history at their limi
   expect(onePast).toMatchObject({depthsAfterEdit:[100,0],exactFirstEdit:true,depthsAtOldest:[0,100],exactTop:true});
   expect(onePast.undoPastOldest.unchanged).toBe(true);
   const typing=await typingAtFullHistory("defaultEditor",101);
+  await memoryAt("default: after one past and typing");
   const {edits,...opened}=setup;
   return {...opened,edit:percentiles(edits),keyboardAtFullDepth:keyboard,atLimit,onePast,typingAtFullHistory:typing};
  });
 
  // Maximum capacity: 10,000 entries, with the 1,000-entry checkpoint history measured on the way.
  const maximumCapacity=await test.step("Maximum capacity: 10,000 entries, the 1,000-entry checkpoint, exact walks and eviction",async()=>{
+  phase="maximum: building 10,000 entries";
   const setup=await page.evaluate(async({documentJson,capacity,entries})=>{
    const timing=window.undoCapacity,{sdk}=timing;
    timing.defaultEditor.dispose();
@@ -273,7 +296,9 @@ test("measure installed local Undo capacity and checkpoint history at their limi
   expect(setup).toMatchObject({refusedCapacity:{code:"breditor_rich.capacity_rejected"},historyCapacity:10_000,undoDepth:10_000,redoDepth:0,
    checkpointAtLimit:{exactCheckpoint:true,exactDocument:true,restoredDepths:[10_000,1_000,0],restoredExactOriginal:true},
    checkpointOnePast:{code:"breditor_rich.checkpoint_read",viewUnchanged:true}});
+  await memoryAt("maximum: 10,000 entries");
   const keyboard=await keyboardUndoRedo("maximumEditor",10_000);
+  phase="maximum: 10,000-step Undo and Redo walks";
   const atLimit=await page.evaluate(async()=>{
    const timing=window.undoCapacity,editor=timing.maximumEditor;
    let code=null;
@@ -287,6 +312,8 @@ test("measure installed local Undo capacity and checkpoint history at their limi
   });
   expect(atLimit).toMatchObject({checkpointExportCode:"breditor_rich.checkpoint_read",exactOriginal:true,depthsAtOriginal:[0,10_000],exactTop:true});
   expect(atLimit.undoPastOriginal.unchanged).toBe(true);
+  await memoryAt("maximum: after the 10,000-step walks");
+  phase="maximum: edit 10,001 and 10,000-step walks";
   const onePast=await page.evaluate(async()=>{
    const timing=window.undoCapacity,editor=timing.maximumEditor;
    const at=performance.now();timing.edit(editor,10_001);const editMs=performance.now()-at;
@@ -300,7 +327,17 @@ test("measure installed local Undo capacity and checkpoint history at their limi
   });
   expect(onePast).toMatchObject({depthsAfterEdit:[10_000,0],exactFirstEdit:true,depthsAtOldest:[0,10_000],exactTop:true});
   expect(onePast.undoPastOldest.unchanged).toBe(true);
+  await memoryAt("maximum: after one past");
   const typing=await typingAtFullHistory("maximumEditor",10_001);
+  await memoryAt("maximum: after typing at full history");
+  if(cdp){
+   // Retained memory is bounded at the limit: two full walks, the evicting edit and typing at full history add
+   // no lasting JS heap, DOM or Wasm growth beyond allocator noise.
+   const at=memory.find(entry=>entry.label==="maximum: 10,000 entries"),walked=memory.find(entry=>entry.label==="maximum: after the 10,000-step walks"),end=memory.at(-1);
+   expect(end.jsHeapBytes-at.jsHeapBytes).toBeLessThan(2*1024*1024);
+   expect(Math.abs(end.domNodes-at.domNodes)).toBeLessThanOrEqual(16);
+   expect(end.wasmBytes-walked.wasmBytes).toBeLessThanOrEqual(1024*1024);
+  }
   const {windows,...rest}=setup;
   return {...rest,edit:percentiles(windows.flat()),editByRetainedEntries:windows.map((values,index)=>({entries:`${index*1000+1}-${index*1000+values.length}`,...percentiles(values)})),
    keyboardAtFullDepth:keyboard,atLimit,onePast,typingAtFullHistory:typing};
@@ -311,7 +348,7 @@ test("measure installed local Undo capacity and checkpoint history at their limi
    loadAverageBeforeAndAfter:[loadBefore,loadavg().map(value=>value.toFixed(2)).join(" ")]},
   fixture:{...fixture.dimensions,documentSha256:sha256(fixture.documentJson),measuredBlock:undoCapacityBlock,
    warmupPerAction:1,samplesPerAction:sampleCount},
-  served:await Promise.all(observed),defaultCapacity,maximumCapacity};
+  served:await Promise.all(observed),defaultCapacity,maximumCapacity,retainedMemoryAfterGc:cdp?memory:null};
  const body=JSON.stringify(record);
  await info.attach("installed-undo-capacity-latency",{contentType:"application/json",body});
  console.log(body);

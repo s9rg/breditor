@@ -1509,7 +1509,23 @@ and other agents' builds shared the host. No budget applies to either one.
   - In Firefox, Undo after typing at 10,000 entries measured 89 ms p95 in
     one of three runs.
   - One additional Chromium run crashed the renderer as the one-past phase
-    at 10,000 began; six other Chromium runs passed. The cause is not traced.
+    at 10,000 began; six other Chromium runs passed. The macOS crash report
+    puts the fault on a V8 background compiler thread, not on the thread
+    running the editor and its Wasm. It stopped at a failed check in V8
+    code that builds a number type. An earlier branch in the same function
+    rules that failure out for every input. No out-of-memory handler, Wasm
+    trap or editor code is on that stack. The host was under memory
+    pressure ("warning") at the time.
+  - On 2026-12-24, 23 more Chromium runs passed, with no crash, on an
+    installed SDK built from 67a5736c. Eighteen sampled the renderer every
+    2 seconds. Renderer RSS peaked at 364–446 MiB per run and ended at
+    330–394 MiB, no higher than when the 10,000-step walks began. Five
+    runs of the updated spec measured memory after garbage collection.
+    From 10,000 entries through both walks, the evicting edit and typing,
+    the JS heap grew by 0.21–0.22 MiB and the DOM stayed at 4,271–4,272
+    nodes. Wasm memory stayed at 10.2 MiB once the walks had finished. The
+    spec now fails on growth past the limit and labels a crash with its
+    phase.
 - **Shared Undo window** (`BREDITOR_EDITOR_ROLLOVER_UNDO_WINDOW=1`,
   [spec](../experiments/editor-browser-rollover/undo-window-limits.spec.mjs)).
   A peer's edit was undone and redone exactly in the current generation and

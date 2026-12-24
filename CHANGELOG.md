@@ -117,6 +117,10 @@ its durable formats and Wasm transport.
   the newest supported-limit coverage map covers every row in
   `docs/SUPPORTED_LIMITS.md` and `docs/SUPPORTED_HISTORY_LIMITS.md`. With
   `--list-gaps` it also lists the limits that have no record yet.
+  In Chromium, the `undo-capacity` workload now records the JS heap, DOM
+  nodes and Wasm memory left after garbage collection at each phase. It
+  fails if they grow past the 10,000-entry limit, and it labels a renderer
+  crash with the phase it happened in.
 
 - Repository tooling: the experimental heading and flat-list demos open
   again. Since the reference demo stopped passing the Wasm view to
