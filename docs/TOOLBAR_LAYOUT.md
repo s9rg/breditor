@@ -140,8 +140,13 @@ editor.toolbarLayoutState(); // {open, overflow, groups, compact}
   toolbar's direct children should use `compactToolbar: false`.
 - **Small custom toolbars.** The default applies to any admitted `toolbar`,
   not only the standard one, but a toolbar stays flat at any width where its
-  controls fit on one row. A five-control toolbar stays flat at 375 px, and
-  the full 116-control toolbar is compact there. A toolbar with one wide
+  controls fit on one row. Whether a small toolbar fits depends on its labels
+  and the platform's button font: in the rich phone spec's 375 px host (a
+  333 px content box), Undo, Redo, Bold, Underline and Strike measure about
+  306 px in Chromium and 312 px in Firefox on macOS and stay flat, but Linux
+  Firefox's button font makes the same five controls compact. Bold, Underline
+  and Strike stay flat at 375 px in every engine, and the full 116-control
+  toolbar is compact there. A toolbar with one wide
   control can still turn compact: the code demo's Code language field
   (about 261 px) is wider than its toolbar's content box at 320 px, so that
   demo keeps `compactToolbar: false` and lets the field wrap onto its own row.
@@ -231,7 +236,8 @@ emulation in Chromium and WebKit. It checks the following:
 - axe WCAG 2.2 A/AA reports zero violations with the menu open;
 - at desktop width, every control has the same geometry as in the plain
   toolbar;
-- a five-control custom toolbar stays flat at 375 px, on one row;
+- a three-control custom toolbar stays flat at 375 px, on one row, after
+  checking that its flat row leaves 16 px of the content box free;
 - resizing that toolbar across its fit boundary switches layouts, keeps
   keyboard focus in the toolbar, and leaves the editor focus and selection
   unchanged.
