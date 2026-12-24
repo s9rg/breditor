@@ -167,6 +167,12 @@ other diagnostic config runs in WebKit, the engine it was written for. The insta
 every assertion and budget of their suites. They run on hosted Linux runners, so
 their timings are not comparable with the Apple M1 Pro reference records.
 
+[`nightly-relay-checked.yml`](../.github/workflows/nightly-relay-checked.yml)
+runs the relay server-feature suite (capacity soak skipped, as in PR CI) under
+the relay's test-only `checked` Cargo profile: release optimisation with
+overflow checks and debug assertions on. It is scheduled daily at 06:55 UTC,
+can be dispatched by hand and never blocks a PR.
+
 ## Standalone strict CSP qualification
 
 Dispatch `strict-csp` on the candidate revision to run those four checks in

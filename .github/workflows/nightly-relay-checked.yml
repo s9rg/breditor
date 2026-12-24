@@ -1,0 +1,72 @@
+{
+  "name": "Nightly relay tests with overflow checks (not run by PR CI)",
+  "run-name": "Nightly relay checked-profile tests / ${{ github.sha }}",
+  "on": {
+    "workflow_dispatch": {},
+    "schedule": [
+      {
+        "cron": "55 6 * * *"
+      }
+    ]
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "nightly-relay-checked-${{ github.ref }}",
+    "cancel-in-progress": false
+  },
+  "env": {
+    "CARGO_TERM_COLOR": "never",
+    "CARGO_INCREMENTAL": "0"
+  },
+  "jobs": {
+    "relay-checked-tests": {
+      "name": "Relay tests, release optimisation with overflow checks and debug assertions",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 90,
+      "defaults": {
+        "run": {
+          "shell": "bash"
+        }
+      },
+      "env": {
+        "CARGO_TARGET_DIR": "${{ github.workspace }}/target/relay-checked"
+      },
+      "steps": [
+        {
+          "name": "Check out the selected source",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 1
+          }
+        },
+        {
+          "name": "Install the paired Rust toolchain",
+          "run": "rustup toolchain install 1.98.0 --profile minimal --component clippy --component rustfmt --target wasm32-unknown-unknown"
+        },
+        {
+          "name": "Restore the Cargo registry and test build cache",
+          "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/registry/index/\n~/.cargo/registry/cache/\n~/.cargo/git/db/\ntarget/relay-checked/",
+            "key": "relay-checked-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('experiments/relay/Cargo.lock', 'rust-toolchain.toml') }}",
+            "restore-keys": "relay-checked-${{ runner.os }}-${{ runner.arch }}-"
+          }
+        },
+        {
+          "name": "Give the loopback interface two IPv6 addresses in one /64 (relay real-peer grouping test)",
+          "run": "set -euo pipefail\nsudo ip -6 addr add fd00:b7ed:0:1::1/128 dev lo nodad\nsudo ip -6 addr add fd00:b7ed:0:1::2/128 dev lo nodad\nip -6 addr show dev lo"
+        },
+        {
+          "name": "Relay test suite under the checked profile (capacity soak stays in candidate qualification)",
+          "env": {
+            "BREDITOR_REQUIRE_IPV6_PEERS": "prefix"
+          },
+          "run": "cargo test --locked --manifest-path experiments/relay/Cargo.toml --features server --profile checked --no-fail-fast -- --skip capacity::"
+        }
+      ]
+    }
+  }
+}

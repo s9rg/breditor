@@ -150,6 +150,15 @@ name = "generation_assets_functional"
 path = "examples/generation_assets_functional.rs"
 required-features = ["server"]
 
+# Test-only profile: release optimisation with overflow checks and debug assertions on, so the
+# nightly `nightly-relay-checked.yml` job catches arithmetic overflow and failed `debug_assert!`s
+# in the relay and every crate it builds. Nothing shipped is built with it; `release` is unchanged.
+# Run with `cargo test --profile checked --features server -- --skip capacity::`.
+[profile.checked]
+inherits = "release"
+overflow-checks = true
+debug-assertions = true
+
 [lints.rust]
 unsafe_code = "forbid"
 missing_docs = "deny"

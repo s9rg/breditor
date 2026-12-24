@@ -175,6 +175,38 @@ test("the relay worker sandbox runs nightly on macOS with the opt-in set, never 
   {BREDITOR_REQUIRE_IPV6_PEERS: "${{ matrix.workspace == 'relay' && 'prefix' || '' }}"});
 });
 
+test("the relay checked-profile tests run nightly with overflow checks, never blocking a PR", () => {
+ const workflow = load("nightly-relay-checked.yml");
+ assert.deepEqual(Object.keys(workflow.on).sort(), ["schedule", "workflow_dispatch"]);
+ assert.equal(workflow.on.schedule.length, 1);
+ assert.match(workflow.on.schedule[0].cron, /^\d+ \d+ \* \* \*$/u);
+ assert.deepEqual(workflow.permissions, {contents: "read"});
+ assert.deepEqual(Object.keys(workflow.jobs), ["relay-checked-tests"]);
+ const job = workflow.jobs["relay-checked-tests"];
+ assert.equal(job["runs-on"], "ubuntu-24.04");
+ const checkout = load("pr-checks.yml").jobs["rust-checks"].steps[0];
+ assert.equal(job.steps[0].uses, checkout.uses);
+ assert.deepEqual(job.steps[0].with, {"persist-credentials": false, "fetch-depth": 1});
+ for (const step of job.steps) {
+  assert.equal(step["continue-on-error"], undefined, step.name);
+  if (step.uses) assert.match(step.uses, /@[0-9a-f]{40}$/u, `${step.name} pins a commit`);
+ }
+ const test = job.steps.find(step => step.run?.startsWith("cargo test "));
+ const args = test.run.split(" ");
+ assert.ok(args.includes("--profile") && args[args.indexOf("--profile") + 1] === "checked");
+ assert.ok(!args.includes("--release"));
+ // Same selection as the PR relay workspace: server feature, capacity soak skipped.
+ const relay = rustWorkspaces.find(workspace => workspace.id === "relay");
+ assert.ok(args.includes(relay.manifest));
+ for (const arg of [...relay.test.filter(arg => arg !== "--release"), ...relay.testArgs]) assert.ok(args.includes(arg), arg);
+ assert.deepEqual(test.env, {BREDITOR_REQUIRE_IPV6_PEERS: "prefix"});
+ const manifest = readFileSync(new URL(`../${relay.manifest}`, import.meta.url), "utf8");
+ const profile = manifest.match(/^\[profile\.checked\]\n((?:[^\n[]+\n)+)/mu)?.[1];
+ assert.equal(profile, 'inherits = "release"\noverflow-checks = true\ndebug-assertions = true\n');
+ // The shipped release profile stays the Cargo default for the relay workspace.
+ assert.doesNotMatch(manifest, /^\[profile\.release\]/mu);
+});
+
 test("the nightly browser suites run on a schedule, never block a PR, and pin their actions", () => {
  const workflow = load("nightly-browser-suites.yml");
  assert.deepEqual(Object.keys(workflow.on).sort(), ["schedule", "workflow_dispatch"]);
