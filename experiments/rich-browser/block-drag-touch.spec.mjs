@@ -51,7 +51,11 @@ test("a long press on the handle drags one block as one retained-ID Undo step",a
  const intro=page.locator('[data-rich-block="demo-intro"]'),heading=page.locator('[data-rich-block="demo-heading"]');
  await intro.tap({position:{x:20,y:8}});
  const handle=page.locator(".breditor-block-drag-handle");await expect(handle).toBeVisible();
- const box=await handle.boundingBox();expect(box.width).toBeGreaterThanOrEqual(44);expect(box.height).toBeGreaterThanOrEqual(44);
+ // Size from the element's own DOMRect: in Firefox, locator.boundingBox() subtracts single-precision quad corners
+ // (Page.getContentQuads), so a 44 px handle can read 44 - 2^-14. boundingBox() still gives the touch position.
+ const size=await handle.evaluate(element=>{const rect=element.getBoundingClientRect();return {width:rect.width,height:rect.height};});
+ expect(size.width).toBeGreaterThanOrEqual(44);expect(size.height).toBeGreaterThanOrEqual(44);
+ const box=await handle.boundingBox();
  const to=await heading.boundingBox(),drag=await touchDrag(page,browserName,centre(box),{x:to.x+to.width/2,y:to.y+4});
  await expect(page.locator(".breditor-block-drag")).toHaveAttribute("data-dragging","");
  await expect(page.locator(".breditor-block-drop-indicator")).toHaveAttribute("data-state","valid");

@@ -69,7 +69,7 @@ test(".eml messages are deterministic CRLF MIME with inline cid images and examp
 const manifestSha256="a".repeat(64);
 function filled(fill){
  const lines=resultsTemplate(manifestSha256).split("\n").map(line=>{
-  const client=/^\| ([a-z-]+) \| (yes|optional) \|  \|  \|$/u.exec(line);
+  const client=/^\| ([a-z-]+) \| (yes|optional|waived) \|  \|  \|$/u.exec(line);
   if(client)return fill.client?.(client[1])??line;
   const row=/^\| ([a-z-]+) \| ([0-9a-z-]+) \|  \|  \|$/u.exec(line);
   if(row&&fill.row)return fill.row(row[1],row[2])??line;
@@ -85,6 +85,10 @@ test("results parse into a qualification record with a strict verdict",()=>{
  const all=parseResults(filled({client:allClients,row:(client,document)=>client==="outlook-classic-windows"?`| ${client} | ${document} | n/a | No Windows machine available |`:`| ${client} | ${document} | pass |  |`}),{manifestSha256});
  assert.deepEqual([all.verdict,all.problems,all.checkedBy,all.date],["qualified",[],"SR","2026-12-23"]);
  assert.deepEqual(all.summary,{pass:6*corpusDocuments.length,fail:0,na:corpusDocuments.length,pending:0});
+ // Outlook is waived for V1 (owner decision 2026-12-23): Apple Mail and Gmail alone qualify.
+ assert.deepEqual(emailClients.filter(client=>client.required).map(client=>client.id),["apple-mail-macos","apple-mail-ios","gmail-web","gmail-mobile"]);
+ const outlookWaived=parseResults(filled({client:allClients,row:(client,document)=>client.startsWith("outlook-")?`| ${client} | ${document} | n/a | Waived for V1 |`:`| ${client} | ${document} | pass |  |`}),{manifestSha256});
+ assert.deepEqual([outlookWaived.verdict,outlookWaived.problems],["qualified",[]]);
  const failed=parseResults(filled({client:allClients,row:(client,document)=>`| ${client} | ${document} | ${document==="03-tables"&&client==="outlook-classic-windows"?"fail":"pass"} | ${document==="03-tables"&&client==="outlook-classic-windows"?"Borders doubled":""} |`}),{manifestSha256});
  assert.equal(failed.verdict,"failed");
  assert.deepEqual(failed.results.find(row=>row.result==="fail"),{client:"outlook-classic-windows",document:"03-tables",result:"fail",notes:"Borders doubled"});

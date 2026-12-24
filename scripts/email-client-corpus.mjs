@@ -13,15 +13,18 @@ export const corpusTo="Email client check <inbox@example.org>";
 /** Fixed so regenerated corpora from the same build are byte-identical. */
 export const corpusDate="Tue, 22 Dec 2026 09:00:00 +0000";
 
-/** Clients the owner checks. `required: false` may be marked n/a with a reason. */
+/**
+ * Clients the owner checks. `required: false` may be marked n/a with a reason. `waived` clients are
+ * not required for V1 by owner decision; the sheet labels them `waived` instead of `optional`.
+ */
 export const emailClients=Object.freeze([
  {id:"apple-mail-macos",name:"Apple Mail on macOS",required:true},
  {id:"apple-mail-ios",name:"Apple Mail on iPhone or iPad",required:true},
  {id:"gmail-web",name:"Gmail in a desktop browser",required:true},
  {id:"gmail-mobile",name:"Gmail app on iOS or Android",required:true},
- {id:"outlook-web",name:"Outlook on the web (outlook.com or Microsoft 365)",required:true},
- {id:"outlook-desktop",name:"New Outlook for Windows or Outlook for Mac",required:true},
- {id:"outlook-classic-windows",name:"Classic Outlook for Windows (Word rendering engine)",required:false},
+ {id:"outlook-web",name:"Outlook on the web (outlook.com or Microsoft 365)",required:false,waived:"Owner decision 2026-12-23: Outlook is waived for V1"},
+ {id:"outlook-desktop",name:"New Outlook for Windows or Outlook for Mac",required:false,waived:"Owner decision 2026-12-23: Outlook is waived for V1"},
+ {id:"outlook-classic-windows",name:"Classic Outlook for Windows (Word rendering engine)",required:false,waived:"Owner decision 2026-12-23: Outlook is waived for V1"},
 ].map(Object.freeze));
 
 /** Images the corpus embeds. `source` names the generator; bytes are produced by the build script. */
@@ -166,10 +169,11 @@ export function resultsTemplate(manifestSha256="<filled in by scripts/build-emai
  const rows=[];
  rows.push("# Email client results","",
   "Fill in every `result` cell with `pass`, `fail` or `n/a`. `fail` and `n/a` need a note. `n/a` is only",
-  "allowed for clients marked optional. Keep the table structure; the parser reads it.","",
+  "allowed for clients marked optional or waived. Outlook (web, desktop and classic) is waived for V1 by",
+  "owner decision 2026-12-23; check it only if convenient. Keep the table structure; the parser reads it.","",
   `Corpus manifest: sha256:${manifestSha256}`,"Checked by:","Date:","",
   "## Clients","","| client | required | version (app and OS) | how opened |","|---|---|---|---|");
- for(const client of emailClients)rows.push(`| ${client.id} | ${client.required?"yes":"optional"} |  |  |`);
+ for(const client of emailClients)rows.push(`| ${client.id} | ${client.required?"yes":client.waived?"waived":"optional"} |  |  |`);
  rows.push("","`how opened`: `eml-open` (double-clicked the .eml), `imap-copy` (copied the .eml into a mailbox), or `sent-to-self`.","",
   "## Results","","| client | document | result | notes |","|---|---|---|---|");
  for(const client of emailClients)for(const document of corpusDocuments)rows.push(`| ${client.id} | ${document.id} |  |  |`);

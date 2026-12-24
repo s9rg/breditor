@@ -2,9 +2,17 @@
 
 The `html-source-and-email` feature is qualified for generation and re-import
 (see `docs/v1-readiness.json`). What remains is how real mail clients render
-the output of `exportEmailHtml`: Outlook, Gmail and Apple Mail. This page is
-the owner kit for that check. It is built so that the owner only opens
-messages, looks, and ticks boxes; the agent does the rest.
+the output of `exportEmailHtml`: Gmail and Apple Mail. This page is the owner
+kit for that check. It is built so that the owner only opens messages, looks,
+and ticks boxes; the agent does the rest.
+
+**Outlook is waived for V1 (owner decision, 2026-12-23).** Outlook on the web,
+the new Outlook desktop app (Windows and Mac) and classic Outlook for Windows
+are not required for the V1 release. The kit still lists them as `waived`
+clients, so they can be checked if convenient; otherwise mark their rows `n/a`
+with a note such as "Waived for V1". The required owner-run checks are Apple
+Mail (macOS and iOS) and Gmail (web and app), and the feature stays `partial`
+in `docs/v1-readiness.json` until those are done.
 
 Nothing in this kit sends mail or configures an account. The messages carry
 only reserved example addresses (`corpus@example.com`, `inbox@example.org`).
@@ -83,13 +91,15 @@ Clients to check (the `client` ids in the results sheet):
 | `apple-mail-ios` | Apple Mail on iPhone or iPad | `imap-copy` into an iCloud or Gmail mailbox |
 | `gmail-web` | Gmail in a desktop browser | `imap-copy` into a Gmail label |
 | `gmail-mobile` | Gmail app on iOS or Android | the same Gmail label |
-| `outlook-web` | Outlook on the web (outlook.com or Microsoft 365) | `imap-copy` into an Outlook.com folder |
-| `outlook-desktop` | New Outlook for Windows or Outlook for Mac | `eml-open`, or the same folder |
-| `outlook-classic-windows` | Classic Outlook for Windows (Word rendering engine), optional | `eml-open` |
+| `outlook-web` | Outlook on the web (outlook.com or Microsoft 365), waived for V1 | `imap-copy` into an Outlook.com folder |
+| `outlook-desktop` | New Outlook for Windows or Outlook for Mac, waived for V1 | `eml-open`, or the same folder |
+| `outlook-classic-windows` | Classic Outlook for Windows (Word rendering engine), waived for V1 | `eml-open` |
 
-Classic Outlook for Windows renders HTML with Word and is the client most
-likely to differ. It is marked optional only because it needs a Windows
-machine; if one is available, check it. Mark it `n/a` with a reason otherwise.
+The four Apple Mail and Gmail clients are required. The three Outlook clients
+are waived for V1 (owner decision, 2026-12-23): mark them `n/a` with a note
+unless you choose to check them. Classic Outlook for Windows renders HTML with
+Word and is the client most likely to differ; the exporter still writes its
+MSO conditional table, but no V1 gate depends on it.
 
 For each client, also look at one message (for example `08-layout-preset`) in
 dark mode if the client has one, and note what it does.

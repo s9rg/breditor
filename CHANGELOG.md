@@ -26,6 +26,14 @@ its durable formats and Wasm transport.
 
 ### Changed
 
+- **Outlook is waived from the V1 email client qualification.** By owner
+  decision on 2026-12-23, Outlook on the web, the new Outlook desktop app and
+  classic Outlook for Windows are not required for V1. The email client kit's
+  results sheet now lists them as `waived` (mark them `n/a` with a note), and
+  its `qualified` verdict needs only Apple Mail (macOS and iOS) and Gmail (web
+  and app), which remain owner-run checks. `exportEmailHtml` output is
+  unchanged. See [Email client qualification](docs/EMAIL_CLIENT_QUALIFICATION.md).
+
 - **A room mirror that fails to start is no longer charged to the caller.**
   With document-server edit isolation, a mirror that crashed or missed the
   deadline while being seeded with the room's replica (a fresh worker's first
