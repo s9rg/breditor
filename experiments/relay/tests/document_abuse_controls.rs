@@ -1506,3 +1506,70 @@ async fn real_ipv6_peers_on_two_link_local_interfaces_are_separate_groups() -> R
     drop(server);
     Ok(())
 }
+
+/// Opt-in timing at the default 64 live sockets per room (`docs/SUPPORTED_LIMITS.md`, Peers): each
+/// upgrade and authentication up to the limit, the `503` refusal one past it, and the released slot.
+/// `cargo test --release --features server --test document_abuse_controls -- --ignored --nocapture`
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "opt-in native timing workload"]
+async fn limit_costs_sockets_per_room() -> Result {
+    const SOCKETS: usize = 64;
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let (server, address, _) =
+        serve(&directory, &accounts, &config(&json!({}), None), None).await?;
+    let created =
+        as_user(address, &accounts, "alice", "POST", "/documents/v1/rooms", &create_body("notes")?)
+            .await?;
+    assert_eq!(created.0, 201);
+    let millis = |started: std::time::Instant| started.elapsed().as_secs_f64() * 1000.0;
+    let (mut upgrades, mut authentications, mut sockets) = (Vec::new(), Vec::new(), Vec::new());
+    for _ in 0..SOCKETS {
+        let started = std::time::Instant::now();
+        let mut socket = open_socket(address, "notes").await?;
+        upgrades.push(millis(started));
+        let started = std::time::Instant::now();
+        let reply = authenticate(&mut socket, "alice", accounts.token("alice")).await?;
+        authentications.push(millis(started));
+        assert_eq!(reply["kind"], json!("authenticated"), "{reply}");
+        sockets.push(socket);
+    }
+    // One past the room's budget: the upgrade is refused with `503`, and the open sockets still work.
+    let started = std::time::Instant::now();
+    let refused = open_socket(address, "notes").await;
+    let refusal_ms = millis(started);
+    let refusal =
+        refused.err().map(|error| error.to_string()).ok_or("the 65th upgrade must be refused")?;
+    assert!(refusal.contains("503"), "{refusal}");
+    let sync = request(&mut sockets[SOCKETS - 1], "s", json!({"kind":"sync"})).await?;
+    assert_eq!(sync["kind"], json!("catchup"));
+    let mut first = sockets.remove(0);
+    first.close(None).await?;
+    drop(first);
+    let started = std::time::Instant::now();
+    let mut released = None;
+    for _ in 0..200 {
+        if let Ok(socket) = open_socket(address, "notes").await {
+            released = Some(socket);
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let release_ms = millis(started);
+    assert!(released.is_some(), "a closed socket releases the room slot");
+    let refused_count = server.address_report()["refusals"]["socketsRefused"].as_u64();
+    let summary = |values: &mut Vec<f64>| {
+        values.sort_by(f64::total_cmp);
+        let at = |percent: usize| values[(values.len() * percent).div_ceil(100).max(1) - 1];
+        json!({"samples":values.len(),"p50Ms":at(50),"p95Ms":at(95),"maxMs":values[values.len()-1]})
+    };
+    println!(
+        "{}",
+        json!({"format":"breditor/native-relay-limit-cost","formatVersion":1,"workload":"sockets-per-room",
+            "limits":{"socketsPerRoom":SOCKETS},"upgrade":summary(&mut upgrades),
+            "authenticate":summary(&mut authentications),
+            "refusal":{"65th upgrade":refusal,"ms":refusal_ms,"socketsRefused":refused_count},
+            "openSocketsStillServe":true,"releasedSlotReopenMs":release_ms})
+    );
+    Ok(())
+}

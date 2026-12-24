@@ -158,6 +158,8 @@ pub use versions::{
 };
 #[cfg(test)]
 mod layout_v3_tests;
+#[cfg(test)]
+mod limit_costs_tests;
 
 /// Durable seed tags select their exact compiler; configuration content never selects a grammar.
 #[derive(Clone, Copy)]

@@ -1,0 +1,2378 @@
+{
+ "format": "breditor/native-relay-limit-costs",
+ "formatVersion": 1,
+ "measuredAt": "2026-12-23T22:46:54Z",
+ "scope": [
+  "Opt-in native timing workloads at the relay limits in docs/SUPPORTED_LIMITS.md (Peers, Images) and docs/SUPPORTED_HISTORY_LIMITS.md (Relay): experiments/relay/src/room/limit_costs_tests.rs (four ignored in-crate tests on the production Room, AssetStore and presence owner) and limit_costs_sockets_per_room in experiments/relay/tests/document_abuse_controls.rs (the document server with default limits).",
+  "Each workload times the operation up to the limit, checks the exact typed refusal one past it, and checks that the refusal changed nothing; storage workloads also reopen and compare the last durable cut. Rooms are generation-log rooms (Room::create_log_generations, layout V3 standard profile) on the internal APFS SSD under the system temporary directory; every durable append is a real sync_all (F_FULLFSYNC on macOS).",
+  "Presence sessions and bytes run on the crate's presence owner with synthetic instants and opaque frames, because reaching 1,024 sessions through a Room needs 16 expiry periods of 30 seconds and native presence frames are about 318 bytes; the 64 live peers run through Room with real native frames.",
+  "Relay rasters are 4 x 4 PNGs padded to their exact size with one unknown ancillary chunk, so decoding is trivial and the timings are dominated by digest, record write, hard link and directory syncs.",
+  "The retained-log fill uses the smallest durable record (an owner role change, about 350 framed bytes); real group admissions are sampled at the start and at the 200,000-group threshold. Three sampled runs stop at 12,288 records (three generation files); one separate full run fills the segment to its refusal.",
+  "No budget applies: docs/SIZE_BUDGETS.md has no approved relay-limit latency budget. These are informational measurements. Limits and budgets are unchanged."
+ ],
+ "measurementSource": {
+  "sampledRuns": {
+   "commit": "1f536b204df71d83f261f293c21a879cf6135480",
+   "dirty": false,
+   "tree": "3b1ad92d17040c8d1c83ea396bafffbdab1a2bb2",
+   "experimentsRelayTree": "0eb1abf8ebe42bb7b12fbb116d7e95bf90eb5afe"
+  },
+  "fullRetainedLogRun": {
+   "commit": "66cb3ccd81651f9ece0c0a8172689c6ee8f411ca",
+   "dirty": false,
+   "tree": "1c8a8dde070bdde87b306de54bed083e605fff94",
+   "experimentsRelayTree": "9b7fbb03b24f8056582d6286c300362e8e891159"
+  },
+  "sharedTrees": {
+   "cratesBreditorCollaboration": "3b394bef768288338fcc11a1c281e9976c77ed9b",
+   "experimentsCollaboration": "4c4940d2d52220208ae2b0a6ffd6bcbd50e20160",
+   "cratesBreditorCore": "22a19b91e1ee946d6236eb0dba34fdf40f5d3c6b"
+  },
+  "note": "Both measured commits sat on top of main 2ecac4139 and were rebased afterwards onto main a1b17dfc6 (PR #867), so their SHAs are not on the final branch; the experiments/relay subtree hashes above identify the measured trees. The rebased equivalents are the commits 'Add opt-in native timing workloads at the relay limits' and 'Expect the retained-log refusal where the room's capacity report puts it' on branch claude/relay-limit-timing, with identical workload code. The full-run commit changes only the retained-log test's assertions and emits its record before asserting (the first full attempt refused at the same record but failed an assertion that expected 262,144 records, so its record was not emitted); the fill and the other workloads are identical. PR #867 changes relay group staging and replay; these measurements predate it.",
+  "build": "cargo test --release (CARGO_INCREMENTAL=0), rustc 1.98.0 (88d9e12ae 2026-08-18)",
+  "commands": [
+   "cd experiments/relay && BREDITOR_RELAY_LIMIT_RECORDS=12288 cargo test --release --lib limit_costs -- --ignored --nocapture --test-threads=1",
+   "cargo test --release --features server --test document_abuse_controls limit_costs_sockets_per_room -- --ignored --nocapture",
+   "cargo test --release --lib limit_costs_retained_log -- --ignored --nocapture"
+  ]
+ },
+ "host": {
+  "platform": "darwin",
+  "architecture": "arm64",
+  "cpu": "Apple M1 Pro",
+  "logicalCpus": 10,
+  "memoryBytes": 34359738368,
+  "osProduct": "macOS 26.6.2 (25G83)",
+  "osRelease": "25.6.0",
+  "storage": "internal APFS SSD (system temporary directory)",
+  "sharedHost": "Other agents' builds and browser runs shared this host (load averages 9.8 to 33.6). This agent held the shared measurement lock during every run and no build slot, but other agents' cargo builds could still run; fsync-bound timings varied by up to 5x between runs."
+ },
+ "runs": [
+  {
+   "run": 1,
+   "startedAt": "2026-12-23T20:23:19Z",
+   "loadAverageBeforeAndAfter": [
+    "24.94 22.22 25.65",
+    "28.93 23.73 24.44"
+   ],
+   "testsPassed": 5,
+   "workloads": {
+    "relay-assets": {
+     "bytesOnly": {
+      "largestRasterBytes": 10485760,
+      "lastRasterBytes": 6291456,
+      "prepare": {
+       "maxMs": 15.14,
+       "p50Ms": 5.765,
+       "p95Ms": 9.52,
+       "samples": 26,
+       "totalMs": 171.485
+      },
+      "put": {
+       "maxMs": 675.746,
+       "p50Ms": 297.002,
+       "p95Ms": 579.752,
+       "samples": 26,
+       "totalMs": 8000.347
+      },
+      "rasters": 26,
+      "refusal": {
+       "one 4,096-byte raster past 256 MiB": "asset store budget"
+      },
+      "remainingAtLimit": {
+       "assets": 998,
+       "payloadBytes": 0
+      },
+      "reopenedAssets": 26,
+      "reopenedCapacityUnchanged": true
+     },
+     "countAndBytes": {
+      "prepare": {
+       "maxMs": 3.945,
+       "p50Ms": 0.144,
+       "p95Ms": 0.277,
+       "samples": 1024,
+       "totalMs": 184.365
+      },
+      "put": {
+       "maxMs": 490.224,
+       "p50Ms": 95.042,
+       "p95Ms": 204.755,
+       "samples": 1024,
+       "totalMs": 110461.661
+      },
+      "rasterBytes": 262144,
+      "refusal": {
+       "1,025th asset": "asset store budget"
+      },
+      "remainingAtLimit": {
+       "assets": 0,
+       "payloadBytes": 0
+      },
+      "reopenMs": 1873.671,
+      "reopenedAssets": 1024,
+      "reopenedCapacityUnchanged": true
+     },
+     "limits": {
+      "assetBytes": 10485760,
+      "assets": 1024,
+      "storedBytes": 268435456
+     },
+     "rasterNote": "Each raster is a 4 x 4 PNG padded to its exact size with one unknown ancillary chunk, so decode is trivial and the timings are dominated by digest, record write, hard link and directory syncs."
+    },
+    "presence": {
+     "limits": {
+      "bytes": 2097152,
+      "frameBytes": 262144,
+      "livePeers": 64,
+      "sessions": 1024
+     },
+     "owner": {
+      "publishToByteLimit": {
+       "maxMs": 0.01,
+       "p50Ms": 0.007,
+       "p95Ms": 0.01,
+       "samples": 8,
+       "totalMs": 0.06
+      },
+      "publishToSessionLimit": {
+       "maxMs": 0.007,
+       "p50Ms": 0.003,
+       "p95Ms": 0.005,
+       "samples": 1024,
+       "totalMs": 2.834
+      },
+      "refusalLeftBytesUnchanged": true,
+      "refusals": {
+       "1,025th session": "presence session budget",
+       "256 KiB + 1 frame": "presence frame budget",
+       "one byte past 2 MiB": "presence byte budget"
+      },
+      "snapshotAtByteLimitMs": 0.209
+     },
+     "room": {
+      "frameBytes": 318,
+      "publishToLivePeerLimit": {
+       "maxMs": 0.665,
+       "p50Ms": 0.029,
+       "p95Ms": 0.035,
+       "samples": 64,
+       "totalMs": 2.568
+      },
+      "refusal": {
+       "65th live peer": "presence peer budget"
+      },
+      "refusalLeftPeersUnchanged": true,
+      "replaceAtLimitMs": 0.04,
+      "snapshotAtLimitMs": 0.046
+     }
+    },
+    "retained-log": {
+     "atSupportedGroups": {
+      "admissions": {
+       "admit": {
+        "maxMs": 168.326,
+        "p50Ms": 39.685,
+        "p95Ms": 113.128,
+        "samples": 50,
+        "totalMs": 2407.04
+       },
+       "atRecord": 12287
+      },
+      "capacityAfter": {
+       "format": "breditor/relay-room-storage-capacity",
+       "formatVersion": 1,
+       "log": {
+        "active": {
+         "framedBytesRemaining": 266928574,
+         "recordsRemaining": 2
+        },
+        "maxRecordPayloadBytes": 20971520,
+        "nextSequence": "12287",
+        "retained": {
+         "framedBytesRemaining": 532426688,
+         "recordsRemaining": 245762
+        },
+        "rotation": {
+         "canRotate": true,
+         "continuationFilesRemaining": 60,
+         "stagingAvailable": true,
+         "unpublishedStages": 0
+        },
+        "terminalDigest": [
+         110,
+         180,
+         168,
+         2,
+         6,
+         80,
+         113,
+         130,
+         235,
+         116,
+         191,
+         224,
+         53,
+         114,
+         129,
+         222,
+         157,
+         113,
+         99,
+         126,
+         157,
+         78,
+         43,
+         187,
+         107,
+         58,
+         193,
+         48,
+         91,
+         206,
+         197,
+         238
+        ]
+       },
+       "rasters": {
+        "assetsRemaining": 1024,
+        "maxAssetPayloadBytes": 10485760,
+        "payloadBytesRemaining": 268435456
+       }
+      },
+      "capacityBefore": {
+       "format": "breditor/relay-room-storage-capacity",
+       "formatVersion": 1,
+       "log": {
+        "active": {
+         "framedBytesRemaining": 267020913,
+         "recordsRemaining": 52
+        },
+        "maxRecordPayloadBytes": 20971520,
+        "nextSequence": "12237",
+        "retained": {
+         "framedBytesRemaining": 532519027,
+         "recordsRemaining": 245812
+        },
+        "rotation": {
+         "canRotate": true,
+         "continuationFilesRemaining": 60,
+         "stagingAvailable": true,
+         "unpublishedStages": 0
+        },
+        "terminalDigest": [
+         63,
+         72,
+         252,
+         218,
+         111,
+         101,
+         44,
+         229,
+         154,
+         65,
+         172,
+         81,
+         106,
+         199,
+         208,
+         195,
+         226,
+         237,
+         184,
+         70,
+         207,
+         116,
+         115,
+         82,
+         124,
+         252,
+         137,
+         255,
+         66,
+         195,
+         114,
+         181
+        ]
+       },
+       "rasters": {
+        "assetsRemaining": 1024,
+        "maxAssetPayloadBytes": 10485760,
+        "payloadBytesRemaining": 268435456
+       }
+      }
+     },
+     "capacityAtEnd": {
+      "format": "breditor/relay-room-storage-capacity",
+      "formatVersion": 1,
+      "log": {
+       "active": {
+        "framedBytesRemaining": 266928222,
+        "recordsRemaining": 1
+       },
+       "maxRecordPayloadBytes": 20971520,
+       "nextSequence": "12288",
+       "retained": {
+        "framedBytesRemaining": 532426336,
+        "recordsRemaining": 245761
+       },
+       "rotation": {
+        "canRotate": true,
+        "continuationFilesRemaining": 60,
+        "stagingAvailable": true,
+        "unpublishedStages": 0
+       },
+       "terminalDigest": [
+        14,
+        115,
+        150,
+        165,
+        108,
+        114,
+        172,
+        35,
+        235,
+        164,
+        175,
+        62,
+        3,
+        107,
+        235,
+        90,
+        93,
+        77,
+        147,
+        158,
+        206,
+        135,
+        34,
+        73,
+        120,
+        198,
+        250,
+        181,
+        107,
+        50,
+        52,
+        63
+       ]
+      },
+      "rasters": {
+       "assetsRemaining": 1024,
+       "maxAssetPayloadBytes": 10485760,
+       "payloadBytesRemaining": 268435456
+      }
+     },
+     "fill": {
+      "slowestAppend": {
+       "atRecord": 8193,
+       "ms": 385.112
+      },
+      "totalMs": 326930.891,
+      "windows": [
+       {
+        "append": {
+         "maxMs": 362.011,
+         "p50Ms": 22.861,
+         "p95Ms": 62.053,
+         "samples": 4043,
+         "totalMs": 111854.924
+        },
+        "throughRecord": 4096
+       },
+       {
+        "append": {
+         "maxMs": 316.151,
+         "p50Ms": 20.029,
+         "p95Ms": 56.573,
+         "samples": 4096,
+         "totalMs": 102419.649
+        },
+        "throughRecord": 8192
+       },
+       {
+        "append": {
+         "maxMs": 385.112,
+         "p50Ms": 21.347,
+         "p95Ms": 60.439,
+         "samples": 4046,
+         "totalMs": 106359.433
+        },
+        "throughRecord": 12288
+       }
+      ]
+     },
+     "firstAdmissions": {
+      "admit": {
+       "maxMs": 125.322,
+       "p50Ms": 30.062,
+       "p95Ms": 107.303,
+       "samples": 50,
+       "totalMs": 1987.57
+      },
+      "atRecord": 53
+     },
+     "hardBoundReached": false,
+     "limits": {
+      "generations": 64,
+      "hardRecords": 262144,
+      "hardWalBytes": 536870912,
+      "recordsPerGeneration": 4096,
+      "supportedBytes": 419430400,
+      "supportedGroups": 200000
+     },
+     "reachedRecords": 12288,
+     "refusals": {},
+     "reopenMs": 2484.669,
+     "reopenedAtLastDurableCut": true,
+     "sealedGenerations": 2,
+     "targetRecords": 12288
+    },
+    "writers-and-principals": {
+     "grantToLimit": {
+      "maxMs": 111.898,
+      "p50Ms": 15.882,
+      "p95Ms": 36.343,
+      "samples": 1024,
+      "totalMs": 18683.018
+     },
+     "limits": {
+      "principals": 1024,
+      "writers": 1024,
+      "writersPerPrincipal": 32
+     },
+     "refusals": {
+      "1,025th principal": "room account budget",
+      "1,025th writer in the room": "room writer budget",
+      "33rd writer of one principal": "account writer budget"
+     },
+     "refusalsAfterReopen": {
+      "1,025th principal": "room account budget",
+      "1,025th writer in the room": "room writer budget",
+      "33rd writer of one principal": "account writer budget"
+     },
+     "refusalsAppendedNothing": true,
+     "registerFirstPrincipal": {
+      "maxMs": 47.176,
+      "p50Ms": 13.785,
+      "p95Ms": 41.631,
+      "samples": 32,
+      "totalMs": 584.583
+     },
+     "registerLastPrincipal": {
+      "maxMs": 70.747,
+      "p50Ms": 11.366,
+      "p95Ms": 37.839,
+      "samples": 32,
+      "totalMs": 488.945
+     },
+     "registerToLimit": {
+      "maxMs": 95.361,
+      "p50Ms": 15.946,
+      "p95Ms": 40.767,
+      "samples": 1024,
+      "totalMs": 19202.841
+     },
+     "regrantOfExistingPrincipalAdmitted": true,
+     "reopenMs": 123.357,
+     "reopenedAtLastDurableCut": true
+    },
+    "sockets-per-room": {
+     "authenticate": {
+      "maxMs": 4.837541,
+      "p50Ms": 0.322708,
+      "p95Ms": 0.681666,
+      "samples": 64
+     },
+     "limits": {
+      "socketsPerRoom": 64
+     },
+     "openSocketsStillServe": true,
+     "refusal": {
+      "65th upgrade": "HTTP error: 503 Service Unavailable",
+      "ms": 0.27754100000000004,
+      "socketsRefused": 1
+     },
+     "releasedSlotReopenMs": 0.321666,
+     "upgrade": {
+      "maxMs": 1.0194169999999998,
+      "p50Ms": 0.28525,
+      "p95Ms": 0.640875,
+      "samples": 64
+     }
+    }
+   }
+  },
+  {
+   "run": 2,
+   "startedAt": "2026-12-23T20:31:53Z",
+   "loadAverageBeforeAndAfter": [
+    "28.93 23.73 24.44",
+    "12.78 19.62 22.66"
+   ],
+   "testsPassed": 5,
+   "workloads": {
+    "relay-assets": {
+     "bytesOnly": {
+      "largestRasterBytes": 10485760,
+      "lastRasterBytes": 6291456,
+      "prepare": {
+       "maxMs": 11.825,
+       "p50Ms": 5.08,
+       "p95Ms": 8.181,
+       "samples": 26,
+       "totalMs": 145.032
+      },
+      "put": {
+       "maxMs": 395.943,
+       "p50Ms": 109.383,
+       "p95Ms": 344.961,
+       "samples": 26,
+       "totalMs": 3784.476
+      },
+      "rasters": 26,
+      "refusal": {
+       "one 4,096-byte raster past 256 MiB": "asset store budget"
+      },
+      "remainingAtLimit": {
+       "assets": 998,
+       "payloadBytes": 0
+      },
+      "reopenedAssets": 26,
+      "reopenedCapacityUnchanged": true
+     },
+     "countAndBytes": {
+      "prepare": {
+       "maxMs": 3.499,
+       "p50Ms": 0.144,
+       "p95Ms": 0.25,
+       "samples": 1024,
+       "totalMs": 185.912
+      },
+      "put": {
+       "maxMs": 1300.757,
+       "p50Ms": 72.786,
+       "p95Ms": 197.833,
+       "samples": 1024,
+       "totalMs": 88556.414
+      },
+      "rasterBytes": 262144,
+      "refusal": {
+       "1,025th asset": "asset store budget"
+      },
+      "remainingAtLimit": {
+       "assets": 0,
+       "payloadBytes": 0
+      },
+      "reopenMs": 1301.274,
+      "reopenedAssets": 1024,
+      "reopenedCapacityUnchanged": true
+     },
+     "limits": {
+      "assetBytes": 10485760,
+      "assets": 1024,
+      "storedBytes": 268435456
+     },
+     "rasterNote": "Each raster is a 4 x 4 PNG padded to its exact size with one unknown ancillary chunk, so decode is trivial and the timings are dominated by digest, record write, hard link and directory syncs."
+    },
+    "presence": {
+     "limits": {
+      "bytes": 2097152,
+      "frameBytes": 262144,
+      "livePeers": 64,
+      "sessions": 1024
+     },
+     "owner": {
+      "publishToByteLimit": {
+       "maxMs": 0.01,
+       "p50Ms": 0.007,
+       "p95Ms": 0.01,
+       "samples": 8,
+       "totalMs": 0.061
+      },
+      "publishToSessionLimit": {
+       "maxMs": 0.167,
+       "p50Ms": 0.003,
+       "p95Ms": 0.005,
+       "samples": 1024,
+       "totalMs": 2.981
+      },
+      "refusalLeftBytesUnchanged": true,
+      "refusals": {
+       "1,025th session": "presence session budget",
+       "256 KiB + 1 frame": "presence frame budget",
+       "one byte past 2 MiB": "presence byte budget"
+      },
+      "snapshotAtByteLimitMs": 0.223
+     },
+     "room": {
+      "frameBytes": 318,
+      "publishToLivePeerLimit": {
+       "maxMs": 0.067,
+       "p50Ms": 0.03,
+       "p95Ms": 0.032,
+       "samples": 64,
+       "totalMs": 1.961
+      },
+      "refusal": {
+       "65th live peer": "presence peer budget"
+      },
+      "refusalLeftPeersUnchanged": true,
+      "replaceAtLimitMs": 0.031,
+      "snapshotAtLimitMs": 0.044
+     }
+    },
+    "retained-log": {
+     "atSupportedGroups": {
+      "admissions": {
+       "admit": {
+        "maxMs": 20.782,
+        "p50Ms": 10.436,
+        "p95Ms": 14.35,
+        "samples": 50,
+        "totalMs": 545.046
+       },
+       "atRecord": 12287
+      },
+      "capacityAfter": {
+       "format": "breditor/relay-room-storage-capacity",
+       "formatVersion": 1,
+       "log": {
+        "active": {
+         "framedBytesRemaining": 266928430,
+         "recordsRemaining": 2
+        },
+        "maxRecordPayloadBytes": 20971520,
+        "nextSequence": "12287",
+        "retained": {
+         "framedBytesRemaining": 532426082,
+         "recordsRemaining": 245762
+        },
+        "rotation": {
+         "canRotate": true,
+         "continuationFilesRemaining": 60,
+         "stagingAvailable": true,
+         "unpublishedStages": 0
+        },
+        "terminalDigest": [
+         49,
+         239,
+         245,
+         24,
+         227,
+         151,
+         122,
+         117,
+         126,
+         115,
+         113,
+         173,
+         129,
+         180,
+         85,
+         240,
+         241,
+         140,
+         132,
+         18,
+         163,
+         243,
+         89,
+         36,
+         65,
+         125,
+         65,
+         149,
+         206,
+         110,
+         223,
+         102
+        ]
+       },
+       "rasters": {
+        "assetsRemaining": 1024,
+        "maxAssetPayloadBytes": 10485760,
+        "payloadBytesRemaining": 268435456
+       }
+      },
+      "capacityBefore": {
+       "format": "breditor/relay-room-storage-capacity",
+       "formatVersion": 1,
+       "log": {
+        "active": {
+         "framedBytesRemaining": 267020816,
+         "recordsRemaining": 52
+        },
+        "maxRecordPayloadBytes": 20971520,
+        "nextSequence": "12237",
+        "retained": {
+         "framedBytesRemaining": 532518468,
+         "recordsRemaining": 245812
+        },
+        "rotation": {
+         "canRotate": true,
+         "continuationFilesRemaining": 60,
+         "stagingAvailable": true,
+         "unpublishedStages": 0
+        },
+        "terminalDigest": [
+         77,
+         104,
+         225,
+         208,
+         130,
+         73,
+         216,
+         154,
+         112,
+         198,
+         48,
+         246,
+         71,
+         134,
+         34,
+         80,
+         165,
+         51,
+         172,
+         74,
+         241,
+         13,
+         113,
+         77,
+         65,
+         155,
+         236,
+         229,
+         186,
+         185,
+         20,
+         138
+        ]
+       },
+       "rasters": {
+        "assetsRemaining": 1024,
+        "maxAssetPayloadBytes": 10485760,
+        "payloadBytesRemaining": 268435456
+       }
+      }
+     },
+     "capacityAtEnd": {
+      "format": "breditor/relay-room-storage-capacity",
+      "formatVersion": 1,
+      "log": {
+       "active": {
+        "framedBytesRemaining": 266928074,
+        "recordsRemaining": 1
+       },
+       "maxRecordPayloadBytes": 20971520,
+       "nextSequence": "12288",
+       "retained": {
+        "framedBytesRemaining": 532425726,
+        "recordsRemaining": 245761
+       },
+       "rotation": {
+        "canRotate": true,
+        "continuationFilesRemaining": 60,
+        "stagingAvailable": true,
+        "unpublishedStages": 0
+       },
+       "terminalDigest": [
+        106,
+        149,
+        254,
+        181,
+        235,
+        68,
+        162,
+        189,
+        109,
+        202,
+        200,
+        171,
+        213,
+        138,
+        14,
+        26,
+        194,
+        224,
+        171,
+        193,
+        41,
+        114,
+        13,
+        46,
+        64,
+        110,
+        253,
+        142,
+        171,
+        77,
+        13,
+        134
+       ]
+      },
+      "rasters": {
+       "assetsRemaining": 1024,
+       "maxAssetPayloadBytes": 10485760,
+       "payloadBytesRemaining": 268435456
+      }
+     },
+     "fill": {
+      "slowestAppend": {
+       "atRecord": 8193,
+       "ms": 135.697
+      },
+      "totalMs": 104410.135,
+      "windows": [
+       {
+        "append": {
+         "maxMs": 63.764,
+         "p50Ms": 10.223,
+         "p95Ms": 19.242,
+         "samples": 4043,
+         "totalMs": 44582.641
+        },
+        "throughRecord": 4096
+       },
+       {
+        "append": {
+         "maxMs": 135.352,
+         "p50Ms": 8.053,
+         "p95Ms": 11.932,
+         "samples": 4096,
+         "totalMs": 32333.344
+        },
+        "throughRecord": 8192
+       },
+       {
+        "append": {
+         "maxMs": 135.697,
+         "p50Ms": 4.876,
+         "p95Ms": 12.173,
+         "samples": 4046,
+         "totalMs": 24992.995
+        },
+        "throughRecord": 12288
+       }
+      ]
+     },
+     "firstAdmissions": {
+      "admit": {
+       "maxMs": 40.737,
+       "p50Ms": 17.755,
+       "p95Ms": 35.876,
+       "samples": 50,
+       "totalMs": 965.738
+      },
+      "atRecord": 53
+     },
+     "hardBoundReached": false,
+     "limits": {
+      "generations": 64,
+      "hardRecords": 262144,
+      "hardWalBytes": 536870912,
+      "recordsPerGeneration": 4096,
+      "supportedBytes": 419430400,
+      "supportedGroups": 200000
+     },
+     "reachedRecords": 12288,
+     "refusals": {},
+     "reopenMs": 1774.6,
+     "reopenedAtLastDurableCut": true,
+     "sealedGenerations": 2,
+     "targetRecords": 12288
+    },
+    "writers-and-principals": {
+     "grantToLimit": {
+      "maxMs": 17.705,
+      "p50Ms": 4.03,
+      "p95Ms": 7.82,
+      "samples": 1024,
+      "totalMs": 4658.127
+     },
+     "limits": {
+      "principals": 1024,
+      "writers": 1024,
+      "writersPerPrincipal": 32
+     },
+     "refusals": {
+      "1,025th principal": "room account budget",
+      "1,025th writer in the room": "room writer budget",
+      "33rd writer of one principal": "account writer budget"
+     },
+     "refusalsAfterReopen": {
+      "1,025th principal": "room account budget",
+      "1,025th writer in the room": "room writer budget",
+      "33rd writer of one principal": "account writer budget"
+     },
+     "refusalsAppendedNothing": true,
+     "registerFirstPrincipal": {
+      "maxMs": 9.455,
+      "p50Ms": 3.052,
+      "p95Ms": 4.454,
+      "samples": 32,
+      "totalMs": 110.958
+     },
+     "registerLastPrincipal": {
+      "maxMs": 8.747,
+      "p50Ms": 3.972,
+      "p95Ms": 6.882,
+      "samples": 32,
+      "totalMs": 131.624
+     },
+     "registerToLimit": {
+      "maxMs": 14.957,
+      "p50Ms": 4.045,
+      "p95Ms": 7.169,
+      "samples": 1024,
+      "totalMs": 4612.462
+     },
+     "regrantOfExistingPrincipalAdmitted": true,
+     "reopenMs": 87.499,
+     "reopenedAtLastDurableCut": true
+    },
+    "sockets-per-room": {
+     "authenticate": {
+      "maxMs": 8.92925,
+      "p50Ms": 0.31645799999999996,
+      "p95Ms": 0.9928330000000001,
+      "samples": 64
+     },
+     "limits": {
+      "socketsPerRoom": 64
+     },
+     "openSocketsStillServe": true,
+     "refusal": {
+      "65th upgrade": "HTTP error: 503 Service Unavailable",
+      "ms": 0.200917,
+      "socketsRefused": 1
+     },
+     "releasedSlotReopenMs": 0.405667,
+     "upgrade": {
+      "maxMs": 1.6887079999999999,
+      "p50Ms": 0.31833300000000003,
+      "p95Ms": 1.1278329999999999,
+      "samples": 64
+     }
+    }
+   }
+  },
+  {
+   "run": 3,
+   "startedAt": "2026-12-23T20:35:35Z",
+   "loadAverageBeforeAndAfter": [
+    "12.78 19.62 22.66",
+    "23.75 20.62 22.59"
+   ],
+   "testsPassed": 5,
+   "workloads": {
+    "relay-assets": {
+     "bytesOnly": {
+      "largestRasterBytes": 10485760,
+      "lastRasterBytes": 6291456,
+      "prepare": {
+       "maxMs": 14.091,
+       "p50Ms": 5.07,
+       "p95Ms": 13.008,
+       "samples": 26,
+       "totalMs": 166.697
+      },
+      "put": {
+       "maxMs": 65.34,
+       "p50Ms": 23.404,
+       "p95Ms": 35.43,
+       "samples": 26,
+       "totalMs": 651.907
+      },
+      "rasters": 26,
+      "refusal": {
+       "one 4,096-byte raster past 256 MiB": "asset store budget"
+      },
+      "remainingAtLimit": {
+       "assets": 998,
+       "payloadBytes": 0
+      },
+      "reopenedAssets": 26,
+      "reopenedCapacityUnchanged": true
+     },
+     "countAndBytes": {
+      "prepare": {
+       "maxMs": 11.471,
+       "p50Ms": 0.147,
+       "p95Ms": 0.295,
+       "samples": 1024,
+       "totalMs": 218.025
+      },
+      "put": {
+       "maxMs": 106.008,
+       "p50Ms": 16.083,
+       "p95Ms": 26.938,
+       "samples": 1024,
+       "totalMs": 18325.255
+      },
+      "rasterBytes": 262144,
+      "refusal": {
+       "1,025th asset": "asset store budget"
+      },
+      "remainingAtLimit": {
+       "assets": 0,
+       "payloadBytes": 0
+      },
+      "reopenMs": 735.107,
+      "reopenedAssets": 1024,
+      "reopenedCapacityUnchanged": true
+     },
+     "limits": {
+      "assetBytes": 10485760,
+      "assets": 1024,
+      "storedBytes": 268435456
+     },
+     "rasterNote": "Each raster is a 4 x 4 PNG padded to its exact size with one unknown ancillary chunk, so decode is trivial and the timings are dominated by digest, record write, hard link and directory syncs."
+    },
+    "presence": {
+     "limits": {
+      "bytes": 2097152,
+      "frameBytes": 262144,
+      "livePeers": 64,
+      "sessions": 1024
+     },
+     "owner": {
+      "publishToByteLimit": {
+       "maxMs": 0.008,
+       "p50Ms": 0.007,
+       "p95Ms": 0.008,
+       "samples": 8,
+       "totalMs": 0.056
+      },
+      "publishToSessionLimit": {
+       "maxMs": 0.007,
+       "p50Ms": 0.003,
+       "p95Ms": 0.005,
+       "samples": 1024,
+       "totalMs": 2.836
+      },
+      "refusalLeftBytesUnchanged": true,
+      "refusals": {
+       "1,025th session": "presence session budget",
+       "256 KiB + 1 frame": "presence frame budget",
+       "one byte past 2 MiB": "presence byte budget"
+      },
+      "snapshotAtByteLimitMs": 0.227
+     },
+     "room": {
+      "frameBytes": 318,
+      "publishToLivePeerLimit": {
+       "maxMs": 0.449,
+       "p50Ms": 0.079,
+       "p95Ms": 0.182,
+       "samples": 64,
+       "totalMs": 5.59
+      },
+      "refusal": {
+       "65th live peer": "presence peer budget"
+      },
+      "refusalLeftPeersUnchanged": true,
+      "replaceAtLimitMs": 0.032,
+      "snapshotAtLimitMs": 0.044
+     }
+    },
+    "retained-log": {
+     "atSupportedGroups": {
+      "admissions": {
+       "admit": {
+        "maxMs": 129.982,
+        "p50Ms": 17.707,
+        "p95Ms": 84.777,
+        "samples": 50,
+        "totalMs": 1445.264
+       },
+       "atRecord": 12287
+      },
+      "capacityAfter": {
+       "format": "breditor/relay-room-storage-capacity",
+       "formatVersion": 1,
+       "log": {
+        "active": {
+         "framedBytesRemaining": 266928403,
+         "recordsRemaining": 2
+        },
+        "maxRecordPayloadBytes": 20971520,
+        "nextSequence": "12287",
+        "retained": {
+         "framedBytesRemaining": 532426193,
+         "recordsRemaining": 245762
+        },
+        "rotation": {
+         "canRotate": true,
+         "continuationFilesRemaining": 60,
+         "stagingAvailable": true,
+         "unpublishedStages": 0
+        },
+        "terminalDigest": [
+         69,
+         206,
+         88,
+         252,
+         10,
+         40,
+         53,
+         108,
+         96,
+         137,
+         67,
+         106,
+         236,
+         96,
+         196,
+         119,
+         253,
+         170,
+         88,
+         157,
+         192,
+         166,
+         171,
+         195,
+         58,
+         201,
+         7,
+         214,
+         242,
+         12,
+         32,
+         146
+        ]
+       },
+       "rasters": {
+        "assetsRemaining": 1024,
+        "maxAssetPayloadBytes": 10485760,
+        "payloadBytesRemaining": 268435456
+       }
+      },
+      "capacityBefore": {
+       "format": "breditor/relay-room-storage-capacity",
+       "formatVersion": 1,
+       "log": {
+        "active": {
+         "framedBytesRemaining": 267020760,
+         "recordsRemaining": 52
+        },
+        "maxRecordPayloadBytes": 20971520,
+        "nextSequence": "12237",
+        "retained": {
+         "framedBytesRemaining": 532518550,
+         "recordsRemaining": 245812
+        },
+        "rotation": {
+         "canRotate": true,
+         "continuationFilesRemaining": 60,
+         "stagingAvailable": true,
+         "unpublishedStages": 0
+        },
+        "terminalDigest": [
+         236,
+         203,
+         156,
+         120,
+         98,
+         249,
+         132,
+         244,
+         137,
+         253,
+         45,
+         239,
+         14,
+         194,
+         201,
+         131,
+         153,
+         72,
+         174,
+         39,
+         174,
+         162,
+         80,
+         18,
+         54,
+         6,
+         228,
+         53,
+         192,
+         143,
+         120,
+         26
+        ]
+       },
+       "rasters": {
+        "assetsRemaining": 1024,
+        "maxAssetPayloadBytes": 10485760,
+        "payloadBytesRemaining": 268435456
+       }
+      }
+     },
+     "capacityAtEnd": {
+      "format": "breditor/relay-room-storage-capacity",
+      "formatVersion": 1,
+      "log": {
+       "active": {
+        "framedBytesRemaining": 266928053,
+        "recordsRemaining": 1
+       },
+       "maxRecordPayloadBytes": 20971520,
+       "nextSequence": "12288",
+       "retained": {
+        "framedBytesRemaining": 532425843,
+        "recordsRemaining": 245761
+       },
+       "rotation": {
+        "canRotate": true,
+        "continuationFilesRemaining": 60,
+        "stagingAvailable": true,
+        "unpublishedStages": 0
+       },
+       "terminalDigest": [
+        85,
+        46,
+        60,
+        242,
+        177,
+        96,
+        196,
+        140,
+        255,
+        109,
+        152,
+        213,
+        20,
+        47,
+        84,
+        16,
+        50,
+        155,
+        59,
+        9,
+        16,
+        45,
+        69,
+        78,
+        89,
+        224,
+        38,
+        250,
+        158,
+        162,
+        50,
+        159
+       ]
+      },
+      "rasters": {
+       "assetsRemaining": 1024,
+       "maxAssetPayloadBytes": 10485760,
+       "payloadBytesRemaining": 268435456
+      }
+     },
+     "fill": {
+      "slowestAppend": {
+       "atRecord": 7729,
+       "ms": 132.608
+      },
+      "totalMs": 74820.976,
+      "windows": [
+       {
+        "append": {
+         "maxMs": 25.495,
+         "p50Ms": 4.7,
+         "p95Ms": 8.099,
+         "samples": 4043,
+         "totalMs": 20144.877
+        },
+        "throughRecord": 4096
+       },
+       {
+        "append": {
+         "maxMs": 132.608,
+         "p50Ms": 4.918,
+         "p95Ms": 11.207,
+         "samples": 4096,
+         "totalMs": 24267.033
+        },
+        "throughRecord": 8192
+       },
+       {
+        "append": {
+         "maxMs": 102.777,
+         "p50Ms": 5.121,
+         "p95Ms": 12.568,
+         "samples": 4046,
+         "totalMs": 25155.92
+        },
+        "throughRecord": 12288
+       }
+      ]
+     },
+     "firstAdmissions": {
+      "admit": {
+       "maxMs": 27.332,
+       "p50Ms": 9.538,
+       "p95Ms": 15.59,
+       "samples": 50,
+       "totalMs": 524.27
+      },
+      "atRecord": 53
+     },
+     "hardBoundReached": false,
+     "limits": {
+      "generations": 64,
+      "hardRecords": 262144,
+      "hardWalBytes": 536870912,
+      "recordsPerGeneration": 4096,
+      "supportedBytes": 419430400,
+      "supportedGroups": 200000
+     },
+     "reachedRecords": 12288,
+     "refusals": {},
+     "reopenMs": 2964.28,
+     "reopenedAtLastDurableCut": true,
+     "sealedGenerations": 2,
+     "targetRecords": 12288
+    },
+    "writers-and-principals": {
+     "grantToLimit": {
+      "maxMs": 26.018,
+      "p50Ms": 5.426,
+      "p95Ms": 13.845,
+      "samples": 1024,
+      "totalMs": 6732.936
+     },
+     "limits": {
+      "principals": 1024,
+      "writers": 1024,
+      "writersPerPrincipal": 32
+     },
+     "refusals": {
+      "1,025th principal": "room account budget",
+      "1,025th writer in the room": "room writer budget",
+      "33rd writer of one principal": "account writer budget"
+     },
+     "refusalsAfterReopen": {
+      "1,025th principal": "room account budget",
+      "1,025th writer in the room": "room writer budget",
+      "33rd writer of one principal": "account writer budget"
+     },
+     "refusalsAppendedNothing": true,
+     "registerFirstPrincipal": {
+      "maxMs": 18.095,
+      "p50Ms": 4.803,
+      "p95Ms": 17.927,
+      "samples": 32,
+      "totalMs": 193.766
+     },
+     "registerLastPrincipal": {
+      "maxMs": 16.575,
+      "p50Ms": 5.022,
+      "p95Ms": 11.04,
+      "samples": 32,
+      "totalMs": 205.053
+     },
+     "registerToLimit": {
+      "maxMs": 24.999,
+      "p50Ms": 4.584,
+      "p95Ms": 9.916,
+      "samples": 1024,
+      "totalMs": 5314.718
+     },
+     "regrantOfExistingPrincipalAdmitted": true,
+     "reopenMs": 193.881,
+     "reopenedAtLastDurableCut": true
+    },
+    "sockets-per-room": {
+     "authenticate": {
+      "maxMs": 5.0736669999999995,
+      "p50Ms": 0.340208,
+      "p95Ms": 0.863208,
+      "samples": 64
+     },
+     "limits": {
+      "socketsPerRoom": 64
+     },
+     "openSocketsStillServe": true,
+     "refusal": {
+      "65th upgrade": "HTTP error: 503 Service Unavailable",
+      "ms": 3.1665,
+      "socketsRefused": 1
+     },
+     "releasedSlotReopenMs": 0.565083,
+     "upgrade": {
+      "maxMs": 2.490416,
+      "p50Ms": 0.341458,
+      "p95Ms": 0.7705000000000001,
+      "samples": 64
+     }
+    }
+   }
+  }
+ ],
+ "fullRetainedLogRun": {
+  "startedAt": "2026-12-23T22:12:59Z",
+  "finishedAt": "2026-12-23T22:46:54Z",
+  "loadAverageBeforeAndAfter": [
+   "17.05 10.63 9.76",
+   "14.85 13.92 12.45"
+  ],
+  "testsPassed": 1,
+  "result": {
+   "atSupportedGroups": {
+    "admissions": {
+     "admit": {
+      "maxMs": 17.594,
+      "p50Ms": 12.274,
+      "p95Ms": 15.256,
+      "samples": 50,
+      "totalMs": 620.956
+     },
+     "atRecord": 199999
+    },
+    "capacityAfter": {
+     "format": "breditor/relay-room-storage-capacity",
+     "formatVersion": 1,
+     "log": {
+      "active": {
+       "framedBytesRemaining": 267169986,
+       "recordsRemaining": 706
+      },
+      "maxRecordPayloadBytes": 20971520,
+      "nextSequence": "199999",
+      "retained": {
+       "framedBytesRemaining": 466582240,
+       "recordsRemaining": 58050
+      },
+      "rotation": {
+       "canRotate": true,
+       "continuationFilesRemaining": 14,
+       "stagingAvailable": true,
+       "unpublishedStages": 0
+      },
+      "terminalDigest": [
+       212,
+       219,
+       229,
+       39,
+       209,
+       65,
+       153,
+       6,
+       210,
+       119,
+       37,
+       251,
+       107,
+       214,
+       103,
+       131,
+       111,
+       186,
+       61,
+       2,
+       126,
+       101,
+       53,
+       166,
+       159,
+       245,
+       16,
+       211,
+       117,
+       4,
+       234,
+       56
+      ]
+     },
+     "rasters": {
+      "assetsRemaining": 1024,
+      "maxAssetPayloadBytes": 10485760,
+      "payloadBytesRemaining": 268435456
+     }
+    },
+    "capacityBefore": {
+     "format": "breditor/relay-room-storage-capacity",
+     "formatVersion": 1,
+     "log": {
+      "active": {
+       "framedBytesRemaining": 267262424,
+       "recordsRemaining": 756
+      },
+      "maxRecordPayloadBytes": 20971520,
+      "nextSequence": "199949",
+      "retained": {
+       "framedBytesRemaining": 466674678,
+       "recordsRemaining": 58100
+      },
+      "rotation": {
+       "canRotate": true,
+       "continuationFilesRemaining": 14,
+       "stagingAvailable": true,
+       "unpublishedStages": 0
+      },
+      "terminalDigest": [
+       120,
+       56,
+       255,
+       116,
+       140,
+       16,
+       129,
+       249,
+       113,
+       58,
+       72,
+       167,
+       239,
+       13,
+       217,
+       169,
+       68,
+       190,
+       188,
+       198,
+       205,
+       218,
+       127,
+       103,
+       124,
+       63,
+       130,
+       164,
+       126,
+       172,
+       234,
+       20
+      ]
+     },
+     "rasters": {
+      "assetsRemaining": 1024,
+      "maxAssetPayloadBytes": 10485760,
+      "payloadBytesRemaining": 268435456
+     }
+    }
+   },
+   "capacityAtEnd": {
+    "format": "breditor/relay-room-storage-capacity",
+    "formatVersion": 1,
+    "log": {
+     "active": {
+      "framedBytesRemaining": 266996464,
+      "recordsRemaining": 0
+     },
+     "maxRecordPayloadBytes": 20971520,
+     "nextSequence": "258049",
+     "retained": {
+      "framedBytesRemaining": 266996464,
+      "recordsRemaining": 0
+     },
+     "rotation": {
+      "canRotate": false,
+      "continuationFilesRemaining": 0,
+      "stagingAvailable": true,
+      "unpublishedStages": 0
+     },
+     "terminalDigest": [
+      92,
+      81,
+      199,
+      230,
+      1,
+      122,
+      119,
+      165,
+      108,
+      50,
+      219,
+      3,
+      216,
+      28,
+      58,
+      75,
+      247,
+      168,
+      174,
+      82,
+      7,
+      146,
+      241,
+      58,
+      181,
+      56,
+      227,
+      60,
+      82,
+      118,
+      98,
+      27
+     ]
+    },
+    "rasters": {
+     "assetsRemaining": 1024,
+     "maxAssetPayloadBytes": 10485760,
+     "payloadBytesRemaining": 268435456
+    }
+   },
+   "fill": {
+    "slowestAppend": {
+     "atRecord": 225096,
+     "ms": 431.697
+    },
+    "totalMs": 1738995.965,
+    "windows": [
+     {
+      "append": {
+       "maxMs": 209.994,
+       "p50Ms": 3.897,
+       "p95Ms": 6.665,
+       "samples": 4043,
+       "totalMs": 16693.285
+      },
+      "throughRecord": 4096
+     },
+     {
+      "append": {
+       "maxMs": 61.713,
+       "p50Ms": 3.773,
+       "p95Ms": 4.987,
+       "samples": 4096,
+       "totalMs": 15072.69
+      },
+      "throughRecord": 8192
+     },
+     {
+      "append": {
+       "maxMs": 63.989,
+       "p50Ms": 3.819,
+       "p95Ms": 4.959,
+       "samples": 4096,
+       "totalMs": 15242.857
+      },
+      "throughRecord": 12288
+     },
+     {
+      "append": {
+       "maxMs": 87.903,
+       "p50Ms": 3.78,
+       "p95Ms": 4.929,
+       "samples": 4096,
+       "totalMs": 15029.335
+      },
+      "throughRecord": 16384
+     },
+     {
+      "append": {
+       "maxMs": 76.682,
+       "p50Ms": 3.836,
+       "p95Ms": 5.048,
+       "samples": 4096,
+       "totalMs": 16173.891
+      },
+      "throughRecord": 20480
+     },
+     {
+      "append": {
+       "maxMs": 72.897,
+       "p50Ms": 3.837,
+       "p95Ms": 4.999,
+       "samples": 4096,
+       "totalMs": 16678.212
+      },
+      "throughRecord": 24576
+     },
+     {
+      "append": {
+       "maxMs": 70.645,
+       "p50Ms": 3.835,
+       "p95Ms": 6.765,
+       "samples": 4096,
+       "totalMs": 17724.133
+      },
+      "throughRecord": 28672
+     },
+     {
+      "append": {
+       "maxMs": 84.305,
+       "p50Ms": 3.835,
+       "p95Ms": 5.653,
+       "samples": 4096,
+       "totalMs": 17418.256
+      },
+      "throughRecord": 32768
+     },
+     {
+      "append": {
+       "maxMs": 98.729,
+       "p50Ms": 4.217,
+       "p95Ms": 6.752,
+       "samples": 4096,
+       "totalMs": 18452.726
+      },
+      "throughRecord": 36864
+     },
+     {
+      "append": {
+       "maxMs": 77.751,
+       "p50Ms": 3.988,
+       "p95Ms": 5.59,
+       "samples": 4096,
+       "totalMs": 17692.847
+      },
+      "throughRecord": 40960
+     },
+     {
+      "append": {
+       "maxMs": 77.789,
+       "p50Ms": 4.408,
+       "p95Ms": 6.535,
+       "samples": 4096,
+       "totalMs": 18399.312
+      },
+      "throughRecord": 45056
+     },
+     {
+      "append": {
+       "maxMs": 77.718,
+       "p50Ms": 3.777,
+       "p95Ms": 5.195,
+       "samples": 4096,
+       "totalMs": 17289.101
+      },
+      "throughRecord": 49152
+     },
+     {
+      "append": {
+       "maxMs": 82.827,
+       "p50Ms": 4.486,
+       "p95Ms": 7.385,
+       "samples": 4096,
+       "totalMs": 19006.788
+      },
+      "throughRecord": 53248
+     },
+     {
+      "append": {
+       "maxMs": 85.881,
+       "p50Ms": 3.806,
+       "p95Ms": 5.995,
+       "samples": 4096,
+       "totalMs": 17566.475
+      },
+      "throughRecord": 57344
+     },
+     {
+      "append": {
+       "maxMs": 86.521,
+       "p50Ms": 3.822,
+       "p95Ms": 5.524,
+       "samples": 4096,
+       "totalMs": 17224.625
+      },
+      "throughRecord": 61440
+     },
+     {
+      "append": {
+       "maxMs": 80.792,
+       "p50Ms": 4.085,
+       "p95Ms": 6.502,
+       "samples": 4096,
+       "totalMs": 17905.001
+      },
+      "throughRecord": 65536
+     },
+     {
+      "append": {
+       "maxMs": 108.623,
+       "p50Ms": 4.358,
+       "p95Ms": 6.091,
+       "samples": 4096,
+       "totalMs": 17901.466
+      },
+      "throughRecord": 69632
+     },
+     {
+      "append": {
+       "maxMs": 93.571,
+       "p50Ms": 4.68,
+       "p95Ms": 8.831,
+       "samples": 4096,
+       "totalMs": 21592.186
+      },
+      "throughRecord": 73728
+     },
+     {
+      "append": {
+       "maxMs": 152.37,
+       "p50Ms": 5.136,
+       "p95Ms": 8.919,
+       "samples": 4096,
+       "totalMs": 22693.552
+      },
+      "throughRecord": 77824
+     },
+     {
+      "append": {
+       "maxMs": 92.567,
+       "p50Ms": 5.099,
+       "p95Ms": 9.443,
+       "samples": 4096,
+       "totalMs": 23114.801
+      },
+      "throughRecord": 81920
+     },
+     {
+      "append": {
+       "maxMs": 144.819,
+       "p50Ms": 5.02,
+       "p95Ms": 7.571,
+       "samples": 4096,
+       "totalMs": 21664.301
+      },
+      "throughRecord": 86016
+     },
+     {
+      "append": {
+       "maxMs": 113.931,
+       "p50Ms": 5.073,
+       "p95Ms": 7.863,
+       "samples": 4096,
+       "totalMs": 21676.34
+      },
+      "throughRecord": 90112
+     },
+     {
+      "append": {
+       "maxMs": 114.512,
+       "p50Ms": 5.244,
+       "p95Ms": 8.2,
+       "samples": 4096,
+       "totalMs": 22463.861
+      },
+      "throughRecord": 94208
+     },
+     {
+      "append": {
+       "maxMs": 101.416,
+       "p50Ms": 4.633,
+       "p95Ms": 7.42,
+       "samples": 4096,
+       "totalMs": 20851.074
+      },
+      "throughRecord": 98304
+     },
+     {
+      "append": {
+       "maxMs": 96.932,
+       "p50Ms": 5.095,
+       "p95Ms": 8.099,
+       "samples": 4096,
+       "totalMs": 21973.254
+      },
+      "throughRecord": 102400
+     },
+     {
+      "append": {
+       "maxMs": 102.895,
+       "p50Ms": 5.088,
+       "p95Ms": 7.97,
+       "samples": 4096,
+       "totalMs": 21801.56
+      },
+      "throughRecord": 106496
+     },
+     {
+      "append": {
+       "maxMs": 106.742,
+       "p50Ms": 4.882,
+       "p95Ms": 7.961,
+       "samples": 4096,
+       "totalMs": 21039.069
+      },
+      "throughRecord": 110592
+     },
+     {
+      "append": {
+       "maxMs": 106.826,
+       "p50Ms": 5.104,
+       "p95Ms": 7.022,
+       "samples": 4096,
+       "totalMs": 21116.419
+      },
+      "throughRecord": 114688
+     },
+     {
+      "append": {
+       "maxMs": 105.033,
+       "p50Ms": 5.185,
+       "p95Ms": 8.375,
+       "samples": 4096,
+       "totalMs": 22769.839
+      },
+      "throughRecord": 118784
+     },
+     {
+      "append": {
+       "maxMs": 109.53,
+       "p50Ms": 5.086,
+       "p95Ms": 7.733,
+       "samples": 4096,
+       "totalMs": 21769.788
+      },
+      "throughRecord": 122880
+     },
+     {
+      "append": {
+       "maxMs": 116.304,
+       "p50Ms": 5.198,
+       "p95Ms": 9.191,
+       "samples": 4096,
+       "totalMs": 23911.442
+      },
+      "throughRecord": 126976
+     },
+     {
+      "append": {
+       "maxMs": 163.947,
+       "p50Ms": 5.155,
+       "p95Ms": 8.015,
+       "samples": 4096,
+       "totalMs": 22748.6
+      },
+      "throughRecord": 131072
+     },
+     {
+      "append": {
+       "maxMs": 136.321,
+       "p50Ms": 5.363,
+       "p95Ms": 8.949,
+       "samples": 4096,
+       "totalMs": 24215.029
+      },
+      "throughRecord": 135168
+     },
+     {
+      "append": {
+       "maxMs": 149.585,
+       "p50Ms": 5.633,
+       "p95Ms": 9.266,
+       "samples": 4096,
+       "totalMs": 24939.044
+      },
+      "throughRecord": 139264
+     },
+     {
+      "append": {
+       "maxMs": 123.761,
+       "p50Ms": 5.831,
+       "p95Ms": 8.756,
+       "samples": 4096,
+       "totalMs": 24555.543
+      },
+      "throughRecord": 143360
+     },
+     {
+      "append": {
+       "maxMs": 146.752,
+       "p50Ms": 5.476,
+       "p95Ms": 8.535,
+       "samples": 4096,
+       "totalMs": 23939.789
+      },
+      "throughRecord": 147456
+     },
+     {
+      "append": {
+       "maxMs": 113.251,
+       "p50Ms": 5.15,
+       "p95Ms": 7.023,
+       "samples": 4096,
+       "totalMs": 22829.871
+      },
+      "throughRecord": 151552
+     },
+     {
+      "append": {
+       "maxMs": 115.083,
+       "p50Ms": 5.161,
+       "p95Ms": 6.917,
+       "samples": 4096,
+       "totalMs": 22708.736
+      },
+      "throughRecord": 155648
+     },
+     {
+      "append": {
+       "maxMs": 117.849,
+       "p50Ms": 5.144,
+       "p95Ms": 6.835,
+       "samples": 4096,
+       "totalMs": 22654.165
+      },
+      "throughRecord": 159744
+     },
+     {
+      "append": {
+       "maxMs": 115.661,
+       "p50Ms": 5.013,
+       "p95Ms": 6.782,
+       "samples": 4096,
+       "totalMs": 22201.754
+      },
+      "throughRecord": 163840
+     },
+     {
+      "append": {
+       "maxMs": 130.184,
+       "p50Ms": 5.582,
+       "p95Ms": 7.065,
+       "samples": 4096,
+       "totalMs": 23199.054
+      },
+      "throughRecord": 167936
+     },
+     {
+      "append": {
+       "maxMs": 130.039,
+       "p50Ms": 5.653,
+       "p95Ms": 7.662,
+       "samples": 4096,
+       "totalMs": 23611.131
+      },
+      "throughRecord": 172032
+     },
+     {
+      "append": {
+       "maxMs": 127.184,
+       "p50Ms": 5.792,
+       "p95Ms": 9.159,
+       "samples": 4096,
+       "totalMs": 25283.85
+      },
+      "throughRecord": 176128
+     },
+     {
+      "append": {
+       "maxMs": 136.8,
+       "p50Ms": 5.913,
+       "p95Ms": 9.494,
+       "samples": 4096,
+       "totalMs": 26276.165
+      },
+      "throughRecord": 180224
+     },
+     {
+      "append": {
+       "maxMs": 151.698,
+       "p50Ms": 5.861,
+       "p95Ms": 9.519,
+       "samples": 4096,
+       "totalMs": 26322.194
+      },
+      "throughRecord": 184320
+     },
+     {
+      "append": {
+       "maxMs": 142.704,
+       "p50Ms": 5.879,
+       "p95Ms": 9.007,
+       "samples": 4096,
+       "totalMs": 25801.283
+      },
+      "throughRecord": 188416
+     },
+     {
+      "append": {
+       "maxMs": 185.657,
+       "p50Ms": 6.284,
+       "p95Ms": 9.716,
+       "samples": 4096,
+       "totalMs": 27377.049
+      },
+      "throughRecord": 192512
+     },
+     {
+      "append": {
+       "maxMs": 162.856,
+       "p50Ms": 5.984,
+       "p95Ms": 9.42,
+       "samples": 4096,
+       "totalMs": 26690.2
+      },
+      "throughRecord": 196608
+     },
+     {
+      "append": {
+       "maxMs": 207.849,
+       "p50Ms": 6.279,
+       "p95Ms": 9.802,
+       "samples": 4046,
+       "totalMs": 27398.252
+      },
+      "throughRecord": 200704
+     },
+     {
+      "append": {
+       "maxMs": 136.419,
+       "p50Ms": 6.357,
+       "p95Ms": 10.023,
+       "samples": 4096,
+       "totalMs": 27956.375
+      },
+      "throughRecord": 204800
+     },
+     {
+      "append": {
+       "maxMs": 171.189,
+       "p50Ms": 6.418,
+       "p95Ms": 9.529,
+       "samples": 4096,
+       "totalMs": 27798.496
+      },
+      "throughRecord": 208896
+     },
+     {
+      "append": {
+       "maxMs": 177.263,
+       "p50Ms": 6.3,
+       "p95Ms": 9.946,
+       "samples": 4096,
+       "totalMs": 27700.876
+      },
+      "throughRecord": 212992
+     },
+     {
+      "append": {
+       "maxMs": 157.459,
+       "p50Ms": 6.502,
+       "p95Ms": 10.214,
+       "samples": 4096,
+       "totalMs": 28391.29
+      },
+      "throughRecord": 217088
+     },
+     {
+      "append": {
+       "maxMs": 152.729,
+       "p50Ms": 6.431,
+       "p95Ms": 10.088,
+       "samples": 4096,
+       "totalMs": 28108.374
+      },
+      "throughRecord": 221184
+     },
+     {
+      "append": {
+       "maxMs": 431.697,
+       "p50Ms": 6.612,
+       "p95Ms": 11.345,
+       "samples": 4096,
+       "totalMs": 30743.15
+      },
+      "throughRecord": 225280
+     },
+     {
+      "append": {
+       "maxMs": 158.353,
+       "p50Ms": 6.476,
+       "p95Ms": 10.537,
+       "samples": 4096,
+       "totalMs": 28942.056
+      },
+      "throughRecord": 229376
+     },
+     {
+      "append": {
+       "maxMs": 154.889,
+       "p50Ms": 6.546,
+       "p95Ms": 10.58,
+       "samples": 4096,
+       "totalMs": 29234.497
+      },
+      "throughRecord": 233472
+     },
+     {
+      "append": {
+       "maxMs": 176.535,
+       "p50Ms": 6.564,
+       "p95Ms": 9.75,
+       "samples": 4096,
+       "totalMs": 28727.072
+      },
+      "throughRecord": 237568
+     },
+     {
+      "append": {
+       "maxMs": 182.961,
+       "p50Ms": 6.815,
+       "p95Ms": 12.16,
+       "samples": 4096,
+       "totalMs": 30943.063
+      },
+      "throughRecord": 241664
+     },
+     {
+      "append": {
+       "maxMs": 155.611,
+       "p50Ms": 6.397,
+       "p95Ms": 8.218,
+       "samples": 4096,
+       "totalMs": 27381.355
+      },
+      "throughRecord": 245760
+     },
+     {
+      "append": {
+       "maxMs": 165.052,
+       "p50Ms": 6.503,
+       "p95Ms": 8.322,
+       "samples": 4096,
+       "totalMs": 27950.926
+      },
+      "throughRecord": 249856
+     },
+     {
+      "append": {
+       "maxMs": 183.953,
+       "p50Ms": 7.054,
+       "p95Ms": 10.343,
+       "samples": 4096,
+       "totalMs": 30385.901
+      },
+      "throughRecord": 253952
+     },
+     {
+      "append": {
+       "maxMs": 218.054,
+       "p50Ms": 7.318,
+       "p95Ms": 12.696,
+       "samples": 4096,
+       "totalMs": 33324.608
+      },
+      "throughRecord": 258048
+     }
+    ]
+   },
+   "firstAdmissions": {
+    "admit": {
+     "maxMs": 17.323,
+     "p50Ms": 10.192,
+     "p95Ms": 15.844,
+     "samples": 50,
+     "totalMs": 537.958
+    },
+    "atRecord": 53
+   },
+   "hardBoundReached": true,
+   "limits": {
+    "generations": 64,
+    "hardRecords": 262144,
+    "hardWalBytes": 536870912,
+    "recordsPerGeneration": 4096,
+    "supportedBytes": 419430400,
+    "supportedGroups": 200000
+   },
+   "reachedRecords": 258049,
+   "refusals": {
+    "group admission at the hard bound": "physical rotation generation or capacity",
+    "role change at the hard bound": {
+     "atRecord": 258049,
+     "code": "physical rotation generation or capacity"
+    },
+    "unchanged": true
+   },
+   "reopenMs": 294076.709,
+   "reopenedAtLastDurableCut": true,
+   "reportedRetainedRecords": {
+    "atRecord": "53",
+    "recordsRemaining": 257996,
+    "total": 258049
+   },
+   "sealedGenerations": 62,
+   "targetRecords": 262144
+  }
+ },
+ "results": [
+  {
+   "limit": "Principals in one room",
+   "value": 1024,
+   "atLimit": "1,024 owner grants: p50 4.03–15.9 ms, p95 7.82–36.3 ms per grant (each one durable log append)",
+   "onePast": "room account budget; a regrant of an existing principal is still admitted"
+  },
+  {
+   "limit": "Writers per principal",
+   "value": 32,
+   "atLimit": "32 registrations per principal: p95 4.45–41.6 ms (first principal), 6.88–37.8 ms (last)",
+   "onePast": "account writer budget"
+  },
+  {
+   "limit": "Writers in one relay room",
+   "value": 1024,
+   "atLimit": "1,024 registrations: p50 4.04–15.9 ms, p95 7.17–40.8 ms; reopen 87.5–193.9 ms",
+   "onePast": "room writer budget (a granted principal with no writers); refusals append nothing and repeat identically after reopen"
+  },
+  {
+   "limit": "Live presence peers",
+   "value": 64,
+   "atLimit": "64 publishes of real 318-byte native frames through Room: p95 0.032–0.182 ms; snapshot at the limit 0.044–0.046 ms",
+   "onePast": "presence peer budget; the 64 peers are unchanged and a live peer still replaces its own selection"
+  },
+  {
+   "limit": "Presence sessions",
+   "value": 1024,
+   "atLimit": "1,024 sessions (16 batches of 64 with synthetic 31-second expiry on the presence owner): p95 0.005 ms",
+   "onePast": "presence session budget"
+  },
+  {
+   "limit": "Presence bytes, frame",
+   "value": "2 MiB, 256 KiB",
+   "atLimit": "eight 256 KiB frames (exactly 2 MiB) on the presence owner: p95 0.008–0.01 ms",
+   "onePast": "presence byte budget (one more byte), presence frame budget (256 KiB + 1); bytes unchanged"
+  },
+  {
+   "limit": "Live sockets in one relay room",
+   "value": 64,
+   "atLimit": "64 WebSocket upgrades: p95 0.641–1.13 ms; authentication p95 0.682–0.993 ms",
+   "onePast": "HTTP 503 at the 65th upgrade; the open sockets still serve sync, and a closed socket's slot reopens in under 1 ms"
+  },
+  {
+   "limit": "Assets in one relay room and stored bytes",
+   "value": "1,024 / 256 MiB",
+   "atLimit": "1,024 rasters of 256 KiB (exactly 256 MiB): put p50 16.1–95.0 ms, p95 26.9–204.8 ms, total 18.3–110.5 s; reopen 735.1–1,873.7 ms. Bytes only, 25 x 10 MiB + 6 MiB: put p95 35.4–579.8 ms",
+   "onePast": "asset store budget for the 1,025th asset and for one raster past 256 MiB; reopened stores keep the same count and capacity"
+  },
+  {
+   "limit": "Retained log per segment (sampled runs)",
+   "value": "first 12,288 records (3 generations)",
+   "atLimit": "per-record append p50 4.7–22.9 ms, p95 8.1–62.1 ms per 4,096-record window; 50 group admissions p95 15.6–107.3 ms at record 53 and 14.3–113.1 ms at record 12,287; reopen 1,774.6–2,964.3 ms",
+   "onePast": "not reached in the sampled runs (BREDITOR_RELAY_LIMIT_RECORDS=12288)"
+  },
+  {
+   "limit": "Retained log per segment (one full run)",
+   "value": "200,000 groups supported; 64 generation files",
+   "atLimit": "258,049 records filled in 29.0 minutes: per-window append p50 3.77–7.32 ms, p95 4.93–12.7 ms, slowest 431.697 ms; 50 group admissions p95 15.844 ms at record 53 and 15.256 ms at record 199,999 (58,100 records reported remaining at 199,949); cold reopen of the full segment 294.1 s",
+   "onePast": "physical rotation generation or capacity for both an owner role change and a group admission at record 258,049, exactly the retained allowance the room reported at record 53; nothing appended, and the reopened segment matched descriptor, catch-up and capacity"
+  }
+ ],
+ "findings": [
+  "The hard bound in docs/SUPPORTED_HISTORY_LIMITS.md is stated as 64 physical generations (262,144 records) refused with physical log retained lifetime budget. A room created with Room::create_log_generations keeps its seed in its own first generation file, which uses one of the 64 file slots, so this room reported and reached 258,049 retained records (1 + 63 x 4,096) and the next append was refused at rotation with physical rotation generation or capacity. The refusal is visible, appends nothing and keeps the last durable cut; only the record count and refusal text differ from the table. The 200,000-group supported threshold is below it, with 58,100 records reported remaining at record 199,949.",
+  "The byte bounds (400 MiB supported, 512 MiB WAL) were not reached: with ~350-byte records the 64 files held about 90 MB when the record bound refused. Reaching 400 MiB within 258,049 records needs an average record of about 1.6 KiB.",
+  "A cold reopen of the full segment replays every retained record and took 294 s. This was measured before PR #867 (stage each relay writer group once), which changed relay replay; most records here are owner role changes, not groups. The operator's segment handover before the supported threshold bounds this in normal operation.",
+  "Group admission cost did not grow with retained records: p95 15.8 ms at record 53 and 15.3 ms at record 199,999 in the full run."
+ ],
+ "notReached": [
+  "512 MiB WAL and 400 MiB supported byte thresholds (record bound binds first with small records)",
+  "the 262,144-record figure (see findings)",
+  "the relay version catalog (1,024 versions / 64 MiB): no workload added"
+ ],
+ "retainedLogs": {
+  "run-1.log": "6a5c59d0c6b4b9993a9687dc9bbdff12fd66bda21e6d72d4e8428d9c6acf4ad5",
+  "run-2.log": "b4f032598b9bfa59080885b64d3db7730b7568b27f200fc4a0e5b7a298060e4b",
+  "run-3.log": "6bc16bc89a0af74e65c6b7c5c6d2da4afb978be76ac8f467b28fa0ae86377d36",
+  "full.log": "e5356a6f5717879f5478ad1123c0830600d68ff43bb2650962b5d3925f630683"
+ }
+}
