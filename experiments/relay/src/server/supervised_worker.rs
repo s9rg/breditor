@@ -6,7 +6,7 @@
 //! deadline, fails the exchange or exits unsuccessfully is killed and reaped before the caller
 //! sees the outcome. The child lowers its own resource limits (`worker_limits` in the binary)
 //! before reading the request. The only variable a worker inherits is the operator's
-//! [`WORKER_SANDBOX_ENV`] opt-in, when the relay itself was started with it.
+//! [`WORKER_SANDBOX_ENV`] setting, when the relay itself was started with it.
 use crate::Error;
 use std::{ffi::OsString, io, path::Path, process::Stdio, time::Duration};
 use tokio::{
@@ -14,11 +14,15 @@ use tokio::{
     process::Command,
 };
 
-/// Environment variable that opts every decode and mirror worker into the operating system's
-/// process sandbox. `1` turns it on; it is off when unset. The relay forwards the value it was
-/// started with to each worker, whose environment is otherwise empty. A worker given any other
-/// value, or started with `1` on a platform without a supported sandbox, refuses to run, so the
-/// work it was asked to admit is refused. See `experiments/relay/README.md`.
+/// Environment variable that sets the operating-system process sandbox of every decode and
+/// mirror worker. Unset (the default since owner decision 2026-12-23): confined on Linux, the
+/// supported public platform, and unconfined on macOS, a development platform. `1`: confined on
+/// Linux and macOS (Seatbelt). `0`: a development opt-out that leaves workers unconfined; the
+/// reference CLI refuses it with `--public`. The relay forwards the value it was started with to
+/// each worker, whose environment is otherwise empty. A worker given any other value, started
+/// with `1` on a platform without a supported sandbox, or unable to establish its sandbox refuses
+/// to run, so the work it was asked to admit is refused; it never falls back to running
+/// unconfined. See `experiments/relay/README.md`.
 pub const WORKER_SANDBOX_ENV: &str = "BREDITOR_RELAY_WORKER_SANDBOX";
 
 /// The worker sandbox setting to pass to a worker whose environment is otherwise cleared.

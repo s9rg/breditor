@@ -326,6 +326,7 @@ async fn serve_documents(
     flags: &[&str],
 ) -> Result<(), Box<dyn std::error::Error>> {
     let flags = serve_flags("serve-documents", flags)?;
+    check_worker_confinement(flags.public)?;
     let operations = operations_configuration(flags.operations)?;
     if operations.limits_configured {
         return Err("serve-documents takes its limits from the document API configuration".into());
@@ -555,6 +556,7 @@ async fn serve(
     flags: &[&str],
 ) -> Result<(), Box<dyn std::error::Error>> {
     let flags = serve_flags("serve", flags)?;
+    check_worker_confinement(flags.public)?;
     let (isolated, operations) = (flags.isolated, flags.operations);
     let address: SocketAddr = bind.parse()?;
     server::check_bind(address, flags.tls_certificate.is_some(), flags.public)?;
@@ -676,6 +678,35 @@ fn report_asset_retention(
     Ok(())
 }
 
+/// A worker that cannot apply its limits or establish its sandbox refuses its job: it exits with
+/// the typed error's status before reading a byte of its request.
+#[cfg(unix)]
+fn enter_worker(setup: Result<(), worker_limits::WorkerSetupError>) {
+    if let Err(error) = setup {
+        eprintln!("breditor-collab-relay worker refused its job: {error}");
+        std::process::exit(error.exit_code());
+    }
+}
+
+/// The `serve` and `serve-documents` worker confinement policy (owner decision 2026-12-23):
+/// `--public` refuses the development opt-out, and public serving is supported on Linux only.
+fn check_worker_confinement(public: bool) -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(unix)]
+    let setting = worker_limits::sandbox_setting()?;
+    #[cfg(unix)]
+    let checked = worker_limits::check_serving(setting, public, cfg!(target_os = "linux"));
+    #[cfg(not(unix))]
+    let checked: Result<Option<String>, String> = Ok(public.then(|| {
+        "WARNING: public serving is supported on Linux only; on this platform the relay is for \
+         development and its workers are not confined."
+            .to_owned()
+    }));
+    if let Some(warning) = checked? {
+        eprintln!("{warning}");
+    }
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -684,13 +715,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     match args.as_slice() {
         ["raster-worker-v1", asset, mime] => {
             #[cfg(unix)]
-            worker_limits::apply()?;
+            enter_worker(worker_limits::apply());
             server::run_raster_worker(asset, mime)?;
             return Ok(());
         }
         ["document-worker-v1", kind] => {
             #[cfg(unix)]
-            worker_limits::apply()?;
+            enter_worker(worker_limits::apply());
             server::run_document_worker(kind)?;
             return Ok(());
         }
@@ -699,7 +730,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // forbids opening it later.
             let storage = std::fs::File::open(if cfg!(unix) { "/dev/null" } else { "NUL" })?;
             #[cfg(unix)]
-            worker_limits::apply_persistent()?;
+            enter_worker(worker_limits::apply_persistent());
             server::run_room_mirror_worker(storage)?;
             return Ok(());
         }
@@ -708,10 +739,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(unix)]
     worker_limits::check_sandbox_setting()?;
     #[cfg(not(unix))]
-    if std::env::var_os(server::WORKER_SANDBOX_ENV).is_some() {
-        return Err(
-            format!("{} is supported on Linux and macOS only", server::WORKER_SANDBOX_ENV).into()
-        );
+    if std::env::var_os(server::WORKER_SANDBOX_ENV).is_some_and(|value| value != "0") {
+        return Err(format!(
+            "{}=1 is supported on Linux and macOS only; it may only be unset or 0 here",
+            server::WORKER_SANDBOX_ENV
+        )
+        .into());
     }
     run_reference_cli(&args)
 }

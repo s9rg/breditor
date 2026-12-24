@@ -87,9 +87,21 @@ the relay and the identity provider restart independently:
 
 ## Host confinement
 
+**Supported platform (owner decision 2026-12-23).** Public serving is
+supported on Linux only. macOS is a development platform, and other operating
+systems are unsupported for public serving; `--public` on them starts with a
+warning. The V1 deployment target is one Linux x64 VM running the reference
+systemd unit below, with the rooms directory on local SSD (ext4 or xfs) and
+backups sent to S3-compatible object storage
+([Server room backups](SERVER_ROOM_BACKUPS.md)).
+
 The relay confines its own decode and mirror workers (rlimits, a heap cap, the
-Linux seccomp filter and the opt-in macOS sandbox; see
-[Isolated decode](DOCUMENT_SERVER_API.md#isolated-decode)). The relay process
+Linux seccomp filter, on by default, and the opt-in macOS sandbox; see
+[Worker sandbox](DOCUMENT_SERVER_API.md#worker-sandbox)). On Linux a
+worker that cannot install its filter refuses its job rather than run
+unconfined. `BREDITOR_RELAY_WORKER_SANDBOX=0` turns worker confinement off for
+development only: the relay prints a warning at startup and refuses to start
+with `--public`, so leave the variable unset in a deployment. The relay process
 itself, which holds the TLS key, the rooms directory and the network listener,
 should run under host confinement too. `experiments/relay/deploy/` has two
 reference setups that run the command above with no privileges. They are
