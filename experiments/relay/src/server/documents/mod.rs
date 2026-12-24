@@ -714,6 +714,10 @@ impl DocumentServer {
                 axum::routing::put(set_member_role),
             )
             .route(
+                "/documents/v1/rooms/{room}/members/{principal}/review-role",
+                axum::routing::put(review_lane::set_member_role),
+            )
+            .route(
                 "/documents/v1/rooms/{room}/members/{principal}/suggestion-role",
                 axum::routing::put(set_member_suggestion_role),
             )

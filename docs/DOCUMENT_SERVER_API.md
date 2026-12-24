@@ -176,6 +176,7 @@ is off by default; see [Isolated decode](#isolated-decode) and
 | PUT | `/documents/v1/rooms/{room}/members/{principal}/restriction` | owner | `{ "policy": {...}\|null }` restricts the member to editable regions or lifts it; fences its live leases ([Restricted editing](RESTRICTED_EDITING.md#room-authority-relay-enforcement)) |
 | POST | `/documents/v1/rooms/{room}/suggestions` | owner | enable the room's suggestion lane; `201` when newly enabled, `200` when already enabled, `409 writer_transport_v2_required` for a room created without `writerTransport: "atomic-v2"`; metered like a role grant |
 | GET | `/documents/v1/rooms/{room}/suggestions/permissions` | member | the caller's own `{role, canPropose, canAccept, canReject}`; `409 suggestions_not_enabled` before the lane exists |
+| PUT | `/documents/v1/rooms/{room}/members/{principal}/review-role` | owner | `{ "role": "comment"\|"moderator"\|null }` grants, changes or revokes a member's review (comment) role ([Review roles](#review-roles)); a grant is metered like a role grant |
 | PUT | `/documents/v1/rooms/{room}/members/{principal}/suggestion-role` | owner | `{ "role": "propose"\|"review"\|null }`; Accept also needs the member's current Editor role, Reject only `review`. Setting a role is metered like a role grant |
 | GET | `/documents/v1/rooms/{room}/review-export` | Reader | opt-in (`review.export`) review-aware export: the accepted document and every proposal with its status (see [Review-aware export](#review-aware-export)) |
 | POST | `/documents/v1/rooms/{room}/injections` | injector + Editor | server-side content injection |
@@ -289,9 +290,47 @@ so connect after enabling it. **Status** `GET …/review` (Reader) answers the
 same shape, with `"enabled": false, "descriptor": null` while the lane is off.
 A non-owner gets `403 permission_denied` when enabling, a non-member gets the
 same when reading, and an unknown room gets `404 not_found`. There is no
-disable: the relay's review lane cannot be turned off once enabled. Granting
-comment roles (`Room::grant_review`) is still a host or socket (`reviewGrant`)
-operation, not a REST route.
+disable: the relay's review lane cannot be turned off once enabled. Comment
+roles are granted with `PUT …/members/{principal}/review-role` below.
+
+### Review roles
+
+`PUT /documents/v1/rooms/{room}/members/{principal}/review-role` (owner only)
+grants, changes or revokes a member's review role. It calls the same
+`Room::grant_review` as a host `with_room` call or a socket `reviewGrant`, and
+appends the same durable `GrantReviewV1` record. The body
+`{ "role": "comment" | "moderator" | null }` is required: `null` revokes.
+`comment` may create threads, reply, edit its own messages and resolve or
+reopen threads. `moderator` may also edit or retract other authors' messages
+and reanchor their threads. A review role is independent of the document
+role: an Editor is not a comment author until granted, and a comment author
+needs only Reader access. The owner is always a moderator. The answer is
+`200 { "kind": "reviewRole", "room", "principal", "role" }`.
+
+Setting the role a principal already holds appends nothing. A change fences
+the principal's review leases, so its review sockets must resume, and review
+sockets are sent `reviewChanged`. Refusals, in the order they are checked:
+
+| Refusal | When |
+|---|---|
+| `400 invalid_request` | unknown fields, a missing `role`, another value, or an invalid principal |
+| `409 service_principal` | the principal is the configured service principal |
+| `404 not_found` | the room does not exist or is archived |
+| `403 permission_denied` | the caller is not the room owner (Editors and non-members alike; they learn nothing about the lane, members or quota) |
+| `409 owner_role` | the principal is the room owner |
+| `409 review_not_enabled` | the review lane is not enabled (`POST …/review` first) |
+| `404 unknown_principal` | a grant to a principal without current document access (Reader or above) |
+| `409 review_account_budget` | a grant to a principal with no review role while 1,024 principals already hold one |
+| `403 quota_exceeded` (`"quota": "bytes"`) | a grant or change at the owner tenant's byte quota |
+
+A revoke needs no document access, so an owner can withdraw the role of a
+former member. A revoke or a no-op is never refused by the budget or the byte
+quota. A changed grant counts against the byte quota like a role grant, and
+the room is measured again inside the same transaction, so
+`usage.storedBytes` is current when the reply arrives. The 1,024-principal
+review budget is the room's existing `review account budget`: revoking a
+review role frees one place, and changing an existing holder's role does not
+need one. Bodies above `maxRequestBytes` get `413`, as for every write.
 
 ### Members
 

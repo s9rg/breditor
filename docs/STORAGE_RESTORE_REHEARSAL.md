@@ -28,6 +28,14 @@ Native client: [`experiments/relay/examples/rehearsal_native_client.rs`](../expe
      versions and an audited version restore are added. The relay-owned
      root-set manifest is enabled with two roots and attributes. The editor then
      authors one more edit **offline**; the relay never sees it before the loss.
+     Then the owner enables the review (comment) lane (`POST …/review`) and
+     grants the editor a `comment` role (`PUT …/members/{editor}/review-role`).
+     Two comment authors (the owner as moderator and the editor) register
+     review actors over `reviewV1` sockets and author two comment threads with
+     five messages: the owner's thread gets the editor's reply and the owner's
+     reply and is **resolved**; the editor's thread gets the owner's reply and
+     stays open. The relay must materialize exactly those threads before the
+     backup.
    - `acme-journal` (tenant A): writer sessions fill the room's original
      document history to 950 entries by default (`--journal-entries N`),
      against its 1,000-entry limit. That limit is the first one an editing
@@ -41,9 +49,12 @@ Native client: [`experiments/relay/examples/rehearsal_native_client.rs`](../expe
    - `globex-plan` (tenant B): a second tenant's room with a raster, a
      WebSocket writer, a service injection and a named version.
 3. **Capture.** Through the public API, as each room's owner: the snapshot,
-   HTML and Markdown exports, threads, members, the version list and every
-   version body, review export, root-set manifest, catchup revision, every
-   writer's clock, every raster's bytes, room listings per principal, tenant
+   HTML and Markdown exports, comment threads, the review lane's status,
+   members, the version list and every version body, review export, root-set
+   manifest, catchup revision, every writer's clock, the review lane's whole
+   accepted history (each batch's sequence, relay-verified source and frame
+   bytes, and the final cursor), every comment author's review clock, every
+   raster's bytes, room listings per principal, tenant
    room counts and stored bytes, and two cross-tenant denials.
 4. **Backup.** Stop the relay, then prove the fence: the process has exited
    and `/health` is refused. This is the **backup cut**. Inventory the rooms
@@ -53,15 +64,20 @@ Native client: [`experiments/relay/examples/rehearsal_native_client.rs`](../expe
    while fenced. Restart the relay.
 5. **RPO window.** After the cut, one writer submits an acknowledged edit,
    the service injects into the other tenant's room and the owner publishes a
-   version. Those two server-side writes are expected to be lost.
+   version. A new comment author registers, reopens the resolved thread and
+   replies in one acknowledged frame. The injection, the version, the comment
+   registration and the comment frame (four server-side writes) are expected
+   to be lost.
 6. **Loss.** Stop and fence the relay, then delete everything inside the rooms
    directory.
 7. **Restore.** Copy the backup back. Before starting the relay, require the
    restored tree to match the backup-time inventory exactly: bytes, modes,
    owners and links. This is the proof of exact state before serving.
 8. **Restart and verify.** Start the relay. Repeat the capture and require
-   every item from step 3 to be identical. The post-cut injection and version
-   must be absent.
+   every item from step 3 to be identical. The post-cut injection, version,
+   reopen and reply must be absent. The comment threads must again be exactly
+   the seeded ones: authors, message texts, the resolved thread resolved and
+   the other open.
 9. **Clients resume.**
    - The writer with the lost acknowledged edit resumes with its pre-backup
      credential. Its clock equals the pre-backup clock. Resending its last
@@ -74,6 +90,12 @@ Native client: [`experiments/relay/examples/rehearsal_native_client.rs`](../expe
    - The near-limit journal accepts exactly its next sequence, fills to
      exactly 1,000 history entries and refuses the entry after that, so the
      restored room counts its history exactly as before.
+   - Both comment authors resume with their pre-backup review credentials.
+     Resending the editor's last pre-backup comment frame returns its original
+     durable sequence as a duplicate. The editor replies on the open thread
+     (its `comment` role survived), and the owner reopens the resolved
+     thread. Both authors' native review sessions and the relay then
+     materialize identical threads.
    - The other tenant's writer resumes and matches its room.
 
 **RPO** is the wall time from the backup cut to the loss, with the number of
@@ -83,10 +105,10 @@ the end of server-state verification.
 
 ## What it does not cover
 
-- **Comment threads.** The document server has no network route that enables a
-  room's review lane, so the rehearsal cannot create comment threads through
-  the API. It compares `threads` in its disabled state. Review discussion is
-  covered by the suggestion-lane proposals.
+- **Block and text-range comment anchors.** Both seeded threads are anchored
+  to the whole document. Their anchors come back byte for byte, but no thread
+  is anchored to a block or text range, so resolving such an anchor against
+  the restored document is not exercised.
 - **Hot backup.** The relay offers no backup endpoint, so the supported
   backup of a document server is a cold copy of a fenced rooms directory.
   Writes are unavailable from the cut until the relay restarts: the
@@ -136,6 +158,8 @@ directly and controls the relay through your service manager.
    - put the two acme principals in one tenant group and the globex owner in
      another;
    - enable `versions.publish`, `versions.restore` and `review.export`;
+   - run a relay build that serves `POST …/review` and
+     `PUT …/members/{principal}/review-role` (this commit or later);
    - allow at least 4 more rooms per tenant.
 3. **Backup storage** mounted at the directory you name below. It should be
    the real backup filesystem or mount, not a directory on the rooms
@@ -198,7 +222,7 @@ The driver exits 0 and prints:
 
 ```text
 Storage restore rehearsal (remote) PASSED: N/N checks
-RPO window … ms; lost server writes 2; client groups redelivered 1
+RPO window … ms; lost server writes 4; client groups redelivered 1
 RTO loss-to-serving … ms; loss-to-verified … ms
 Record: /home/ops/2026-…-target-storage-restore-rehearsal.json
 Record SHA-256: …
@@ -254,4 +278,5 @@ listed.
 ## Evidence
 
 - [Local rehearsal record](archive/qualification/2026-12-23-local-storage-restore-rehearsal.json)
+- [Local rehearsal record with comment threads](archive/qualification/2026-12-24-local-storage-restore-rehearsal-comment-threads.json)
 - Unit tests for the driver logic: `node --test scripts/storage-restore-rehearsal.test.mjs`

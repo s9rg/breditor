@@ -4703,3 +4703,219 @@ async fn enabling_the_review_lane_is_refused_at_the_tenant_byte_quota() -> Resul
     assert_eq!(reply["enabled"], json!(false));
     Ok(())
 }
+
+// ---- Review (comment) roles over the document API ---------------------------------------------
+
+/// Create `notes` (owner alice, service access as given) with bob as Editor, served over HTTP.
+async fn review_role_room(
+    directory: &Directory,
+    accounts: &Accounts,
+    config: &Value,
+    service_access: bool,
+) -> Result<(DocumentServer, SocketAddr)> {
+    let (server, address) = serve(directory, accounts, config).await?;
+    let client = Client { address, accounts };
+    let (status, created) = client
+        .call("POST", "/documents/v1/rooms", "alice", &create_body("notes", service_access)?)
+        .await?;
+    assert_eq!(status, 201, "{created}");
+    server.with_room("notes", |room| room.grant("alice", "bob", Some(Role::Editor))).await?;
+    Ok((server, address))
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn owners_grant_and_revoke_review_roles_with_typed_refusals() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let (server, address) =
+        review_role_room(&directory, &accounts, &api_config(&json!({})), false).await?;
+    let client = Client { address, accounts: &accounts };
+    let bob = "/documents/v1/rooms/notes/members/bob/review-role";
+    let comment = json!({"role":"comment"});
+
+    // Before the lane exists the owner is told so; nothing is appended.
+    let before = stored_on_disk(&directory, &["notes"])?;
+    let (status, reply) = client.call("PUT", bob, "alice", &comment).await?;
+    assert_eq!((status, &reply["code"]), (409, &json!("review_not_enabled")), "{reply}");
+    assert_eq!(
+        client.call("POST", "/documents/v1/rooms/notes/review", "alice", &Value::Null).await?.0,
+        201
+    );
+    let enabled = stored_on_disk(&directory, &["notes"])?;
+    assert!(enabled > before);
+
+    // Unauthorised callers: an Editor and a non-member get a plain permission denial.
+    for principal in ["bob", "mallory"] {
+        let (status, reply) = client.call("PUT", bob, principal, &comment).await?;
+        assert_eq!((status, &reply["code"]), (403, &json!("permission_denied")), "{principal}");
+    }
+    // Malformed requests, the owner, the service principal and unknown rooms.
+    for body in [json!({}), json!({"role":"owner"}), json!({"role":"comment","extra":1})] {
+        let (status, reply) = client.call("PUT", bob, "alice", &body).await?;
+        assert_eq!((status, &reply["code"]), (400, &json!("invalid_request")), "{body}");
+    }
+    let path =
+        |principal: &str| format!("/documents/v1/rooms/notes/members/{principal}/review-role");
+    let (status, reply) = client.call("PUT", &path("alice"), "alice", &comment).await?;
+    assert_eq!((status, &reply["code"]), (409, &json!("owner_role")));
+    let (status, reply) = client.call("PUT", &path("service:documents"), "alice", &comment).await?;
+    assert_eq!((status, &reply["code"]), (409, &json!("service_principal")));
+    let missing = "/documents/v1/rooms/absent/members/bob/review-role";
+    let (status, reply) = client.call("PUT", missing, "alice", &comment).await?;
+    assert_eq!((status, &reply["code"]), (404, &json!("not_found")));
+    // A principal without document access cannot be granted a review role.
+    let (status, reply) = client.call("PUT", &path("mallory"), "alice", &comment).await?;
+    assert_eq!((status, &reply["code"]), (404, &json!("unknown_principal")), "{reply}");
+    assert_eq!(stored_on_disk(&directory, &["notes"])?, enabled, "a refusal appended");
+    // Revoking a role nobody holds is a no-op, even for a non-member.
+    let (status, reply) =
+        client.call("PUT", &path("mallory"), "alice", &json!({"role":null})).await?;
+    assert_eq!((status, &reply["role"]), (200, &Value::Null), "{reply}");
+    assert_eq!(stored_on_disk(&directory, &["notes"])?, enabled, "a no-op revoke appended");
+
+    // Bob cannot author comments until granted.
+    let (mut socket, reply) =
+        connect_with(address, "notes", &accounts, "bob", &["reviewV1"]).await?;
+    assert_eq!(payload(&reply)["kind"], "authenticated", "{reply}");
+    let refused =
+        request(&mut socket, "r1", json!({"kind":"reviewRegister","actor":"bob.comments"})).await?;
+    assert_ne!(payload(&refused)["kind"], "reviewRegistered", "{refused}");
+
+    // The grant appends one record; storedBytes is current; a repeat appends nothing.
+    let (status, reply) = client.call("PUT", bob, "alice", &comment).await?;
+    assert_eq!(status, 200, "{reply}");
+    assert_eq!(
+        reply,
+        json!({"kind":"reviewRole","room":"notes","principal":"bob","role":"comment"})
+    );
+    let granted = stored_on_disk(&directory, &["notes"])?;
+    assert!(granted > enabled);
+    assert_stored_bytes_current(&server, &accounts, &directory, "a review grant").await?;
+    assert_eq!(client.call("PUT", bob, "alice", &comment).await?.0, 200);
+    assert_eq!(stored_on_disk(&directory, &["notes"])?, granted, "a repeated grant appended");
+    let role = server.with_room("notes", |room| room.review_permissions("bob")).await?;
+    assert_eq!(role, Some(breditor_collab_relay::ReviewRole::Comment));
+    let registered =
+        request(&mut socket, "r2", json!({"kind":"reviewRegister","actor":"bob.comments"})).await?;
+    assert_eq!(payload(&registered)["kind"], "reviewRegistered", "{registered}");
+
+    // Moderator, then revoke: each is the owner-authored durable grant the socket path appends.
+    let (status, reply) = client.call("PUT", bob, "alice", &json!({"role":"moderator"})).await?;
+    assert_eq!((status, &reply["role"]), (200, &json!("moderator")), "{reply}");
+    let (status, reply) = client.call("PUT", bob, "alice", &json!({"role":null})).await?;
+    assert_eq!((status, &reply["role"]), (200, &Value::Null), "{reply}");
+    assert_eq!(server.with_room("notes", |room| room.review_permissions("bob")).await?, None);
+    // A former member's review role can still be revoked after their document access is gone.
+    assert_eq!(client.call("PUT", bob, "alice", &comment).await?.0, 200);
+    let members = "/documents/v1/rooms/notes/members/bob";
+    assert_eq!(client.call("PUT", members, "alice", &json!({"role":null})).await?.0, 200);
+    let (status, reply) = client.call("PUT", bob, "alice", &comment).await?;
+    assert_eq!((status, &reply["code"]), (404, &json!("unknown_principal")));
+    let (status, reply) = client.call("PUT", bob, "alice", &json!({"role":null})).await?;
+    assert_eq!((status, &reply["role"]), (200, &Value::Null), "{reply}");
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn review_role_grants_stop_at_the_review_account_budget() -> Result {
+    const BUDGET: usize = 1024; // The room's per-lane principal budget.
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let (server, address) =
+        review_role_room(&directory, &accounts, &api_config(&json!({})), false).await?;
+    let client = Client { address, accounts: &accounts };
+    assert_eq!(
+        client.call("POST", "/documents/v1/rooms/notes/review", "alice", &Value::Null).await?.0,
+        201
+    );
+    // Members member-0 … member-1022 hold comment roles, with bob as the 1,024th member.
+    server
+        .with_room("notes", |room| {
+            for index in 0..BUDGET - 1 {
+                let member = format!("member-{index}");
+                room.grant("alice", &member, Some(Role::Reader))?;
+                room.grant_review(
+                    "alice",
+                    &member,
+                    Some(breditor_collab_relay::ReviewRole::Comment),
+                )?;
+            }
+            Ok(())
+        })
+        .await?;
+    let path =
+        |principal: &str| format!("/documents/v1/rooms/notes/members/{principal}/review-role");
+    let comment = json!({"role":"comment"});
+    // At the budget: the 1,024th review principal is admitted.
+    let (status, reply) = client.call("PUT", &path("bob"), "alice", &comment).await?;
+    assert_eq!((status, &reply["role"]), (200, &json!("comment")), "{reply}");
+    // One past: free a document seat (member-0 keeps its review role) for a new member.
+    let seat = "/documents/v1/rooms/notes/members/member-0";
+    assert_eq!(client.call("PUT", seat, "alice", &json!({"role":null})).await?.0, 200);
+    let extra = "/documents/v1/rooms/notes/members/member-extra";
+    assert_eq!(client.call("PUT", extra, "alice", &json!({"role":"reader"})).await?.0, 200);
+    let before = stored_on_disk(&directory, &["notes"])?;
+    let (status, reply) = client.call("PUT", &path("member-extra"), "alice", &comment).await?;
+    assert_eq!((status, &reply["code"]), (409, &json!("review_account_budget")), "{reply}");
+    assert_eq!(stored_on_disk(&directory, &["notes"])?, before, "a refused grant appended");
+    // A role change for a principal already in the budget is not a new account.
+    let (status, reply) =
+        client.call("PUT", &path("member-1"), "alice", &json!({"role":"moderator"})).await?;
+    assert_eq!((status, &reply["role"]), (200, &json!("moderator")), "{reply}");
+    // Revoking one frees exactly one place.
+    assert_eq!(client.call("PUT", &path("member-0"), "alice", &json!({"role":null})).await?.0, 200);
+    let (status, reply) = client.call("PUT", &path("member-extra"), "alice", &comment).await?;
+    assert_eq!((status, &reply["role"]), (200, &json!("comment")), "{reply}");
+    let (status, reply) =
+        client.call("PUT", &path("member-2"), "alice", &json!({"role":null})).await?;
+    assert_eq!((status, &reply["role"]), (200, &Value::Null), "{reply}");
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn review_role_grants_meet_the_byte_quota_and_the_request_size_limit() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let limit = 4096; // The smallest accepted `maxStoredBytes`.
+    let tenants = json!({"defaults":{"maxStoredBytes":limit}});
+    let (_server, address) =
+        review_role_room(&directory, &accounts, &quota_config(&tenants), true).await?;
+    let client = Client { address, accounts: &accounts };
+    let bob = "/documents/v1/rooms/notes/members/bob/review-role";
+    // The request body limit (`maxRequestBytes`, 65,536 here): at it, and one byte past it.
+    let body = |size: usize| {
+        let mut bytes = br#"{"role":null}"#.to_vec();
+        bytes.resize(size, b' ');
+        bytes
+    };
+    assert_eq!(
+        client.call("POST", "/documents/v1/rooms/notes/review", "alice", &Value::Null).await?.0,
+        201
+    );
+    assert_eq!(client.raw("PUT", bob, Some("alice"), "", &body(65_536)).await?.0, 200);
+    assert_eq!(client.raw("PUT", bob, Some("alice"), "", &body(65_537)).await?.0, 413);
+    assert_eq!(client.call("PUT", bob, "alice", &json!({"role":"comment"})).await?.0, 200);
+    // Grow the room past the quota with one admitted injection, unless it is already there.
+    let stored = usage(&client, "alice").await?["usage"]["storedBytes"].as_u64().ok_or("bytes")?;
+    if stored < limit {
+        let base = revision(&client, "notes").await?;
+        let text = "x".repeat(4096);
+        let body = json!({"baseRevision":base,"commands":[serde_json::to_value(Command::InsertText(InsertText{block:"body".into(),offset:0,text}))?]});
+        let path = "/documents/v1/rooms/notes/injections";
+        assert_eq!(client.call("POST", path, "alice", &body).await?.0, 200);
+    }
+    let stored = usage(&client, "alice").await?["usage"]["storedBytes"].as_u64().ok_or("bytes")?;
+    assert!(stored >= limit, "{stored}");
+    let before = stored_on_disk(&directory, &["notes"])?;
+    // A non-owner learns nothing about the quota; the owner's grant is refused; no-op and revoke
+    // are never blocked by storage.
+    let (status, reply) = client.call("PUT", bob, "bob", &json!({"role":"moderator"})).await?;
+    assert_eq!((status, &reply["code"]), (403, &json!("permission_denied")));
+    let (status, reply) = client.call("PUT", bob, "alice", &json!({"role":"moderator"})).await?;
+    assert_eq!((status, reply), (403, refused("bytes")));
+    assert_eq!(stored_on_disk(&directory, &["notes"])?, before, "a refused grant appended");
+    assert_eq!(client.call("PUT", bob, "alice", &json!({"role":"comment"})).await?.0, 200);
+    let (status, reply) = client.call("PUT", bob, "alice", &json!({"role":null})).await?;
+    assert_eq!((status, &reply["role"]), (200, &Value::Null), "{reply}");
+    Ok(())
+}

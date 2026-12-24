@@ -120,8 +120,32 @@ its durable formats and Wasm transport.
   - **Sockets.** Sockets that negotiated a review capability get
     `reviewChanged`. A `reviewV1` socket can authenticate from then on.
   - **Limits.** There is no disable route, because the relay has no way to
-    turn the lane off. Comment roles are still granted by the host or over the
-    socket. See [the review lane](docs/DOCUMENT_SERVER_API.md#review-lane).
+    turn the lane off. See [the review lane](docs/DOCUMENT_SERVER_API.md#review-lane).
+- **The document server can grant comment roles.** The relay's reference
+  document server adds `PUT /documents/v1/rooms/{room}/members/{principal}/review-role`
+  (owner only) with `{ "role": "comment" | "moderator" | null }`. It appends
+  the same durable `GrantReviewV1` record as `Room::grant_review` and the
+  socket `reviewGrant`, fences the principal's review leases and sends
+  `reviewChanged`. Before, only the host or a socket could grant comment
+  roles.
+  - **Typed refusals.** `403 permission_denied` for anyone but the owner,
+    `409 owner_role`, `409 service_principal`, `409 review_not_enabled`,
+    `404 unknown_principal` for a grant to a principal without document
+    access, `409 review_account_budget` past the existing 1,024-principal
+    review budget, and `403 quota_exceeded` at the owner tenant's byte quota.
+  - **Metering.** Only a changed grant is metered; a revoke or no-op is never
+    refused by the budget or quota, and a former member's role can still be
+    revoked. See [Review roles](docs/DOCUMENT_SERVER_API.md#review-roles).
+- **The storage restore rehearsal seeds and verifies comment threads.**
+  `scripts/storage-restore-rehearsal.mjs` now enables the handbook room's
+  review lane and grants the editor a comment role over REST, then two
+  comment authors write two threads with five messages, one thread
+  resolved. After restore it requires the threads, replies, authors and
+  resolved state, the lane's whole accepted history and every author's review
+  clock to be identical. A post-backup reopen and reply must be absent. Both
+  authors resume with their pre-backup review credentials, an exact frame
+  retry returns its original sequence, and new comments are admitted. The
+  native rehearsal client gains review-session operations.
 - **Relay address groups for special IPv6 ranges.** The per-address limits of
   `serve` and `serve-documents` (connection cap, TLS handshake caps,
   failed-authentication budget) no longer put every link-local peer into one

@@ -285,6 +285,14 @@ export class Timeline {
   }
 }
 
+/** A comment thread as the seed authored it: author, state and each message's author and text. */
+export function threadSummary(threads) {
+  return threads.map(thread => ({
+    author: thread.author, state: thread.state, hidden: thread.hidden, anchors: thread.anchors.length,
+    messages: thread.messages.map(message => ({ author: message.author, text: message.versions.map(version => version.text) })),
+  }));
+}
+
 /**
  * Recovery objectives from the run's marks.
  * - RPO: wall time between the consistent backup cut and the loss. Acknowledged server writes in
