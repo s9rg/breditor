@@ -209,7 +209,7 @@ fn main() -> Result {
         return Ok(());
     }
     #[cfg(unix)]
-    worker_limits::check_sandbox_setting()?;
+    worker_limits::check_sandbox_setting().map_err(|error| error.to_string())?;
     serve_fixture(&args)
 }
 

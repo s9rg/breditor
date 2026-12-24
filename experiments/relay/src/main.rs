@@ -692,7 +692,7 @@ fn enter_worker(setup: Result<(), worker_limits::WorkerSetupError>) {
 /// `--public` refuses the development opt-out, and public serving is supported on Linux only.
 fn check_worker_confinement(public: bool) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(unix)]
-    let setting = worker_limits::sandbox_setting()?;
+    let setting = worker_limits::sandbox_setting().map_err(|error| error.to_string())?;
     #[cfg(unix)]
     let checked = worker_limits::check_serving(setting, public, cfg!(target_os = "linux"));
     #[cfg(not(unix))]
@@ -736,8 +736,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         _ => {}
     }
+    // `to_string`: `main` reports an error with `Debug`, which would drop the variable's name.
     #[cfg(unix)]
-    worker_limits::check_sandbox_setting()?;
+    worker_limits::check_sandbox_setting().map_err(|error| error.to_string())?;
     #[cfg(not(unix))]
     if std::env::var_os(server::WORKER_SANDBOX_ENV).is_some_and(|value| value != "0") {
         return Err(format!(
