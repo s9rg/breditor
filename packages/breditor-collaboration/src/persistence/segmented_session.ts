@@ -13,6 +13,7 @@ import {inheritActorLeaseInput,takeActorDocumentLease,takeActorReviewLease}from'
 import {retireOwnedCore,disposeOwnedCore} from '../owned_core_lifetime.js';
 import {registerNativePendingWork} from '../native_pending_work.js';
 import {SharedEditorError,SharedRichEditor,createSharedDocumentEditor} from "../core.js";
+import {sharedNativeError} from "../shared_native_error.js";
 import {initializeSharedReadOnly} from "../initialize_read_only.js";
 import {freeUnclaimedSharedRustOwner} from '../raw_owner_lifetime.js';
 import type {SharedRustOwner,SharedSelectionPolicy,SharedEditorOptions} from "../types.js";
@@ -328,7 +329,7 @@ export class SharedSegmentedPersistentSession<P extends SharedSelectionPolicy=Sh
    operation?.verifyCore(core as unknown as SharedRichEditor<SharedSelectionPolicy>,saved!.record.versions,companion);
    opening.assertCurrent();const session=new SharedSegmentedPersistentSession(constructionKey,db,lease,reviewLease,core,options,identity,saved?.head??null,saved?.record.versions??recovery?.versions??[],source!==undefined,companion,undefined,bootstrap);
    session.save();try{await session.flush();bootstrap?.check();session.#recoveryBootstrap=undefined;}catch(error){await session.discardAndClose();throw error;}return session;
-  }catch(error){try{if(core)disposeOwnedCore(core);}finally{try{if(raw)freeUnclaimedSharedRustOwner(raw);}finally{db?.close();try{await reviewLease?.close();}finally{await lease.close();}}}throw error;}
+  }catch(error){try{if(core)disposeOwnedCore(core);}finally{try{if(raw)freeUnclaimedSharedRustOwner(raw);}finally{db?.close();try{await reviewLease?.close();}finally{await lease.close();}}}throw sharedNativeError(error);}
  }
  #live():void{if(this.#closed)throw new SharedEditorError("segmented_session_closed","The generation session is closed");this.#documentLease.assertLive();this.#reviewLease?.assertLive();}
  /** A public facade property is not native custody. Never invoke a replacement accessor. */

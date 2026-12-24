@@ -278,6 +278,14 @@ patches, search, selection and pending formats) admit through errors that carry
 no limit cause and still report their contract message. Owners opened directly by the host throw the plain message, so a host
 can pass it to `sharedNativeErrorCode`.
 
+The persistent sessions (`SharedPersistentSession`,
+`SharedReviewPersistentSession` and `SharedSegmentedPersistentSession`) code
+a native refusal while they open or restore, including one thrown by the
+host's `create` or `restore` callback. For example, a document whose shared
+causal view passes the 4 MiB bound (`rich causal view bytes`) is refused at
+open with `breditor_shared.document_limit`. A backup import still reports
+`backup_native_replay` for any native rejection.
+
 Every limit name the shared Rust source can report is pinned with its code in
 `crates/breditor-collaboration/tests/fixtures/shared-error-messages.json`.
 The Rust test scans the source for that list and the JavaScript test checks

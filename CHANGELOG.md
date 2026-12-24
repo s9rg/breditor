@@ -35,6 +35,30 @@ its durable formats and Wasm transport.
     same message and its `breditor_shared.*` code, like every other shared
     owner refusal. Messages are unchanged.
 
+- **Shared owner refusals while a persistent session opens carry their typed
+  codes.** `SharedPersistentSession`, `SharedReviewPersistentSession` and
+  `SharedSegmentedPersistentSession` passed a native refusal string thrown
+  while opening or restoring (by the owner, or by the host's `create` /
+  `restore` callback) straight through, without a code. For example, a
+  document whose shared causal view passes 4 MiB (`feasibility budget
+  exceeded: rich causal view bytes`) was refused at
+  `SharedReviewPersistentSession.open` with no `code`. These sessions now
+  throw a `SharedEditorError` with the same message and its
+  `breditor_shared.*` code (`breditor_shared.document_limit` for the causal
+  view), as
+  [Shared owner refusals](docs/SUPPORTED_LIMITS.md#shared-owner-refusals)
+  describes. Errors that are not strings pass through unchanged, and backup
+  imports still report `backup_native_replay`. Hosts that compared the
+  thrown value to a string should read `error.message`.
+
+- **Known risk: a Chromium renderer crash near 10,000 Undo entries.** Owner
+  decision 2026-12-24: the one renderer crash seen at the 10,000-entry local
+  Undo limit (one of the first seven Chromium runs; none in 23 later runs),
+  traced to a V8 background-compiler check under host memory pressure, is
+  listed as a known risk in
+  [V1 release plan](docs/V1_RELEASE_PLAN.md#known-risks-and-manual-checks).
+  The Undo limit is unchanged.
+
 - **A captured Google Sheets (web) clipboard joins the office-paste corpus.**
   `packages/breditor-interchange/tests/fixtures/captured/google-sheets-web.json`
   is Sheets' own HTML and text clipboard for a throwaway spreadsheet (merged
