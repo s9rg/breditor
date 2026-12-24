@@ -31,7 +31,7 @@
         },
         {
           "name": "Validate readiness and qualification contracts",
-          "run": "node --test scripts/check-v1-readiness.test.mjs scripts/candidate-ci.test.mjs scripts/verify-candidate.test.mjs scripts/activation-qualification.test.mjs scripts/pr-readiness-ci.test.mjs scripts/rust-commit-checks.test.mjs scripts/rust-test-coverage.test.mjs scripts/collaboration-promotion.test.mjs scripts/editor-browser-fixture.test.mjs scripts/candidate-plan-snapshot.test.mjs scripts/candidate-tiers.test.mjs scripts/target-storage-rehearsal.test.mjs scripts/storage-restore-rehearsal.test.mjs scripts/relay-deploy-examples.test.mjs scripts/candidate-dependencies.test.mjs scripts/check-supported-limit-coverage.test.mjs scripts/suite-coverage.test.mjs scripts/*-candidate-harness.test.mjs"
+          "run": "node --test scripts/check-v1-readiness.test.mjs scripts/candidate-ci.test.mjs scripts/verify-candidate.test.mjs scripts/activation-qualification.test.mjs scripts/pr-readiness-ci.test.mjs scripts/rust-commit-checks.test.mjs scripts/rust-test-coverage.test.mjs scripts/collaboration-promotion.test.mjs scripts/editor-browser-fixture.test.mjs scripts/candidate-plan-snapshot.test.mjs scripts/candidate-tiers.test.mjs scripts/target-storage-rehearsal.test.mjs scripts/storage-restore-rehearsal.test.mjs scripts/relay-deploy-examples.test.mjs scripts/candidate-dependencies.test.mjs scripts/check-supported-limit-coverage.test.mjs scripts/suite-coverage.test.mjs scripts/qualify-native-safari.test.mjs scripts/qualify-native-safari-webdriver.test.mjs scripts/*-candidate-harness.test.mjs"
         }
       ]
     }

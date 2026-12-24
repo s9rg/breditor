@@ -4,12 +4,14 @@ const controls=document.querySelector("#controls");
 const mode=new URLSearchParams(location.search).get("mode")??"clipboard";
 const pageErrors=[];
 let busy=false;
+let steps=0;
 
 export function expect(condition,message){
  if(!condition)throw Error(message);
 }
 
-export function update(text){status.textContent=text;}
+// Each instruction gets a new step number so an automated driver can tell repeated text apart.
+export function update(text){status.textContent=text;status.dataset.step=String(++steps);}
 
 export function fail(error){
  busy=true;
