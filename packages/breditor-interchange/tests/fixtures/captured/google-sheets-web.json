@@ -1,0 +1,22 @@
+{
+  "format": "breditor/captured-clipboard",
+  "formatVersion": 1,
+  "producer": {
+    "application": "google-sheets",
+    "version": "web",
+    "platform": "macos",
+    "os": "macOS 26.6.2",
+    "method": "Google Sheets in Google Chrome 159.0.8154.113 (signed-in owner account): a new throwaway spreadsheet \"Breditor fixture - Sheets clipboard capture (throwaway)\" filled through the Sheets API (merged bold centered header, shaded bold header row, currency and percent formats, an empty cell, a wrapped two-line cell, a SUM formula, a HYPERLINK formula, a mixed-bold rich-text run, red strikethrough text, solid borders); range A1:C7 selected by the name box and copied with Cmd+C; pasteboard HTML and text flavors (spreadsheet trashed after capture)"
+  },
+  "source": "throwaway Google Sheet (trashed after capture)",
+  "capturedAt": "2026-12-24",
+  "types": [
+    "HTML",
+    "utf8",
+    "ut16",
+    "string",
+    "Unicode text"
+  ],
+  "html": "<meta charset='utf-8'><google-sheets-html-origin><style type=\"text/css\"><!--td {border: 1px solid #cccccc;overflow: hidden;padding: 2px 3px 2px 3px;vertical-align: bottom;}br {mso-data-placement:same-cell;}--></style><table xmlns=\"http://www.w3.org/1999/xhtml\" cellspacing=\"0\" cellpadding=\"0\" dir=\"ltr\" border=\"1\" style=\"table-layout:fixed;font-size:10pt;font-family:Arial;width:0px;border-collapse:collapse;border:none\" data-sheets-root=\"1\" data-sheets-baot=\"1\"><colgroup><col width=\"100\"/><col width=\"100\"/><col width=\"100\"/></colgroup><tbody><tr><td style=\"border-bottom:1px solid #000000;font-size:14pt;font-weight:bold;text-align:center;\" rowspan=\"1\" colspan=\"3\">Breditor fixture report</td></tr><tr><td style=\"border-right:1px solid #000000;border-bottom:1px solid #000000;border-left:1px solid #000000;background-color:#d8eaff;font-weight:bold;\">Item</td><td style=\"border-right:1px solid #000000;border-bottom:1px solid #000000;background-color:#d8eaff;font-weight:bold;\">Count</td><td style=\"border-right:1px solid #000000;border-bottom:1px solid #000000;background-color:#d8eaff;font-weight:bold;\">Price</td></tr><tr><td style=\"border-right:1px solid #000000;border-bottom:1px solid #000000;border-left:1px solid #000000;\">Apples</td><td style=\"border-right:1px solid #000000;border-bottom:1px solid #000000;text-align:right;\">12</td><td style=\"border-right:1px solid #000000;border-bottom:1px solid #000000;text-align:right;\">$1.50</td></tr><tr><td style=\"border-right:1px solid #000000;border-bottom:1px solid #000000;border-left:1px solid #000000;\">Pears</td><td style=\"border-right:1px solid #000000;border-bottom:1px solid #000000;\"></td><td style=\"border-right:1px solid #000000;border-bottom:1px solid #000000;text-align:right;\">$2.25</td></tr><tr><td style=\"border-right:1px solid #000000;border-bottom:1px solid #000000;border-left:1px solid #000000;wrap-strategy:4;white-space:normal;word-wrap:break-word;\">Two-line<br/>cell text</td><td style=\"border-right:1px solid #000000;border-bottom:1px solid #000000;text-align:right;\">3</td><td style=\"border-right:1px solid #000000;border-bottom:1px solid #000000;text-align:right;\">$0.75</td></tr><tr><td style=\"border-right:1px solid #000000;border-bottom:1px solid #000000;border-left:1px solid #000000;font-style:italic;\">Total</td><td style=\"border-right:1px solid #000000;border-bottom:1px solid #000000;font-weight:bold;text-align:right;\">15</td><td style=\"border-right:1px solid #000000;border-bottom:1px solid #000000;text-align:right;\">12.5%</td></tr><tr><td style=\"border-right:1px solid #000000;border-bottom:1px solid #000000;border-left:1px solid #000000;text-decoration:underline;color:#1155cc;\"><a class=\"in-cell-link\" href=\"https://example.com\" target=\"_blank\">Example site</a></td><td style=\"border-right:1px solid #000000;border-bottom:1px solid #000000;\"><span style=\"font-size:10pt;font-family:Arial;font-style:normal;\">mixed </span><span style=\"font-size:10pt;font-family:Arial;font-weight:bold;font-style:normal;\">bold</span></td><td style=\"border-right:1px solid #000000;border-bottom:1px solid #000000;text-decoration:line-through;color:#cc0000;\">red text</td></tr></tbody></table>",
+  "text": "Breditor fixture report\t\t\rItem\tCount\tPrice\rApples\t12\t$1.50\rPears\t\t$2.25\r\"Two-line\rcell text\"\t3\t$0.75\rTotal\t15\t12.5%\rExample site\tmixed bold\tred text"
+}
