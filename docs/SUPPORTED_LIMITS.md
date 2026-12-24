@@ -9,6 +9,13 @@ configurable, and V1 does not raise any default.
 This page states limits and refusals only. It makes no performance claim at
 the limits; measured latency and memory live in [SIZE_BUDGETS.md](SIZE_BUDGETS.md).
 
+Pass criteria at a supported limit (owner decision, 2026-12-23): the editor
+works correctly at the limit, refuses one past it with its named error,
+changes nothing on refusal, and reopens intact. Timings at the limits are
+evidence and are not judged; the approved budgets in
+[SIZE_BUDGETS.md](SIZE_BUDGETS.md#approved-v1-performance-budgets) remain the
+bar for ordinary documents.
+
 "Where" uses these entry points:
 
 - **load**: `createEditor` (local) and opening a shared owner from a document.

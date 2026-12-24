@@ -1389,7 +1389,7 @@
   {
    "area": "relay",
    "limit": "Retained log per segment",
-   "value": "200,000 accepted groups or 400 MiB (supported); 64 generations (262,144 records) or 512 MiB WAL (hard)",
+   "value": "200,000 accepted groups or 400 MiB (supported); 64 generation files including the seed file (258,049 records with small records) or 512 MiB WAL (hard)",
    "kind": "native",
    "sources": [
     {
@@ -1404,7 +1404,7 @@
      "result": "258,049 records filled in 29.0 minutes: per-window append p50 3.77–7.32 ms, p95 4.93–12.7 ms, slowest 431.697 ms; 50 group admissions p95 15.844 ms at record 53 and 15.256 ms at record 199,999 (58,100 records reported remaining at 199,949); cold reopen of the full segment 294.1 s; one past: physical rotation generation or capacity for both an owner role change and a group admission at record 258,049, exactly the retained allowance the room reported at record 53; nothing appended, and the reopened segment matched descriptor, catch-up and capacity"
     }
    },
-   "note": "Finding (PR #868): a generation-log room keeps its seed in its own first generation file, so the hard bound was reached at 258,049 records (1 + 63 x 4,096), not 262,144, and refused with physical rotation generation or capacity, not physical log retained lifetime budget. The 400 MiB and 512 MiB byte bounds were not reached; the full fill ran once.",
+   "note": "Measured in PR #868: a generation-log room keeps its seed in its own first generation file, so the hard bound is 258,049 records (1 + 63 x 4,096) and is refused with physical rotation generation or capacity; SUPPORTED_HISTORY_LIMITS.md states this bound (owner approved 2026-12-23). The 400 MiB and 512 MiB byte bounds were not reached; the full fill ran once.",
    "gap": null
   },
   {

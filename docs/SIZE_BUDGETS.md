@@ -21,6 +21,12 @@ approval. A V1 candidate must stay within every budget on the named reference
 hardware. A regression past a budget blocks the release candidate unless a
 later approval changes it.
 
+At the supported limits themselves (owner decision, 2026-12-23), a run passes
+when the editor works correctly at the limit, refuses one past it with its
+named error, changes nothing on refusal and reopens intact. Timings recorded
+at the limits are evidence and are not judged against these budgets, which
+remain the bar for ordinary documents.
+
 Reference hardware and browsers:
 
 - **Desktop:** Apple M1 Pro, Chromium 151 / Chrome 158, Firefox 153 and
