@@ -57,6 +57,10 @@ test("injected selection rejection reaches the boundary recorder without touchin
       after: read().projection.events, queue: read().events,
       phase: window.__breditorHarness!.snapshot().status.phase };
   }, url);
+  // The view/generation guard is the module's first selection failure. Earlier sites are the experimental
+  // block-profile throws, which an ordinary build never reaches.
+  const guard = (map.modules.wasm_selection_adapter.sites as { stage: string }[]).find(site => /:failure:\d+$/u.test(site.stage));
+  expect(guard).toBeDefined();
   expect(result).toEqual({ before: [], ok: false, code: "selection.invalid_wasm_view", accesses: 0,
-    after: [map.modules.wasm_selection_adapter.sites[0].stage], queue: [], phase: "live" });
+    after: [guard!.stage], queue: [], phase: "live" });
 });

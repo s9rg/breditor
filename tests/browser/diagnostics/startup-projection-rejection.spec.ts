@@ -34,18 +34,22 @@ for (const control of ["nodeCount", "snapshotRevision"] as const) {
       body: JSON.stringify(result.diagnostic, null, 2), contentType: "application/json",
     });
 
+    // Bootstrap retries once on this rejection (docs/WEBKIT_FAULT_RECOVERY.md). The forced value persists, so
+    // both attempts read it and record the same rejection, and the original rejection is returned.
     expect(result.rejection).toEqual({
-      error: "engine_bootstrap.invalid_initial_projection", reads: 1, original: control === "nodeCount" ? 3 : "0",
+      error: "engine_bootstrap.invalid_initial_projection", reads: 2, original: control === "nodeCount" ? 3 : "0",
     });
     expect(result.diagnostic).toMatchObject({ format: "breditor/startup-rejections", version: 1, omitted: 0 });
+    const attempts = 2;
     if (control === "nodeCount") {
       const [shape, boundary] = result.diagnostic.events;
-      expect(result.diagnostic.events).toHaveLength(2);
+      expect(result.diagnostic.events).toHaveLength(2 * attempts);
       expect(adapter.find(site => site.stage === shape?.stage)?.function).toBe("readSemanticProjection");
       expect(shape?.counters).toEqual({ nodeCount: "1", rootIndex: "0" });
       expect(boundary).toEqual({ stage: bootstrap[0]!.stage, counters: {} });
+      expect(result.diagnostic.events.slice(2)).toEqual([shape, boundary]);
     } else {
-      expect(result.diagnostic.events).toEqual([{ stage: bootstrap[1]!.stage, counters: {} }]);
+      expect(result.diagnostic.events).toEqual(Array(attempts).fill({ stage: bootstrap[1]!.stage, counters: {} }));
     }
     const afterControl = await page.evaluate(async () => {
       const fixture = window as unknown as DiagnosticPage;
