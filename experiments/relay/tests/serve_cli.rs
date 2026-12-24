@@ -724,3 +724,54 @@ fn sandboxed_raster_worker_admits_uploads_and_bad_opt_ins_are_refused() -> Resul
     assert!(stderr.contains(WORKER_SANDBOX_ENV) && stderr.contains("--public"), "{stderr}");
     Ok(())
 }
+
+#[test]
+fn trusted_proxies_and_their_header_are_explicit_host_settings() -> Result {
+    let fixture = fixture()?;
+    let base = ["serve", fixture.log.as_str(), fixture.auth.as_str(), "127.0.0.1:0"];
+    // Startup refusals: an invalid header name, a malformed network, and a setting given both as
+    // a flag and in the environment.
+    for (flags, environment, message) in [
+        (vec!["--trusted-proxy-header", "x-real-ip"], vec![], "forwarded or x-forwarded-for"),
+        (vec!["--trusted-proxies", "10.0.0.0/33"], vec![], "prefix length is out of range"),
+        (
+            vec![],
+            vec![("BREDITOR_RELAY_TRUSTED_PROXY_HEADER", "both")],
+            "forwarded or x-forwarded-for",
+        ),
+        (
+            vec!["--trusted-proxies", "127.0.0.1"],
+            vec![("BREDITOR_RELAY_TRUSTED_PROXIES", "10.0.0.0/8")],
+            "not both",
+        ),
+        (
+            vec!["--trusted-proxy-header", "forwarded"],
+            vec![("BREDITOR_RELAY_TRUSTED_PROXY_HEADER", "forwarded")],
+            "not both",
+        ),
+    ] {
+        let refused = relay()
+            .args(base)
+            .args(&flags)
+            .envs(environment.iter().copied())
+            .stdin(Stdio::null())
+            .output()?;
+        let stderr = String::from_utf8_lossy(&refused.stderr);
+        assert!(!refused.status.success(), "{flags:?} {environment:?} must refuse");
+        assert!(stderr.contains(message), "{flags:?}: expected {message:?} in {stderr}");
+    }
+    // Accepted: the listening event names the network count and the header read.
+    let listening = serve(
+        &fixture,
+        &["--trusted-proxies", "127.0.0.1/32,::1/128", "--trusted-proxy-header", "Forwarded"],
+    )?;
+    assert_eq!(listening["trustedProxies"], json!(2), "{listening}");
+    assert_eq!(listening["trustedProxyHeader"], json!("forwarded"), "{listening}");
+    let listening = serve(&fixture, &["--trusted-proxies", "127.0.0.1"])?;
+    assert_eq!(listening["trustedProxyHeader"], json!("x-forwarded-for"), "{listening}");
+    // Without trusted proxies the listening event is unchanged.
+    let listening = serve(&fixture, &[])?;
+    assert!(listening.get("trustedProxies").is_none(), "{listening}");
+    assert!(listening.get("trustedProxyHeader").is_none(), "{listening}");
+    Ok(())
+}

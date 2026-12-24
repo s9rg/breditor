@@ -85,6 +85,123 @@ the relay and the identity provider restart independently:
   `cacheSeconds`. Past that, requests get `503 identity_unavailable`, never a
   false `401`, and nothing is written.
 
+## Behind a reverse proxy
+
+By default the relay limits every connection by its TCP peer, so behind a
+reverse proxy all clients share the proxy's address and its per-address
+limits. To give each client its own limits, list the proxy's addresses with
+`--trusted-proxies` (on `serve` and `serve-documents`) or the
+`BREDITOR_RELAY_TRUSTED_PROXIES` environment variable (not both): a
+comma-separated list of at most 64 CIDRs or bare addresses, for example
+`127.0.0.1/32,::1/128` or `10.0.0.0/24`. Empty or unset reads no header,
+exactly as before. Choose the one header the relay reads with
+`--trusted-proxy-header` or `BREDITOR_RELAY_TRUSTED_PROXY_HEADER` (not both):
+`x-forwarded-for` (the default) or `forwarded`; any other value stops the
+relay at start-up (owner decision, 2026-12-24). The PROXY protocol is not
+supported.
+
+- **Only trusted peers' headers are read, and only the selected one.** For a
+  request whose TCP peer is inside a listed network, the client is taken from
+  the selected header: `X-Forwarded-For`, or `Forwarded: for=` (RFC 7239).
+  The other header is ignored entirely, whatever it says and whether or not
+  the selected one is present; there is no fallback between them. Several
+  instances of the selected header are one list, in order.
+  The list is walked from the right, skipping hops that are themselves
+  trusted proxies; the first other hop is the client (all hops trusted: the
+  leftmost). Values a client prepends are never examined. Any other peer's
+  headers are ignored.
+- **Fallback to the proxy's address.** The proxy's own address is used when
+  the header is absent, over 8 KiB (all instances together) or 32 hops, not
+  visible ASCII, or (`Forwarded`) not a list of `name=value` pairs; and when
+  the walk reaches `unknown`, an obfuscated `_name`, a `Forwarded` element
+  without `for`, or a value that is not an address (zone identifiers such as
+  `%eth0` included). Ports are accepted and ignored.
+- **What the derived client gets.** Every per-address control: the
+  `connectionsPerAddress` cap, the failed-authentication budget, and the
+  grouping of IPv6 clients by `ipv6PrefixLength`, IPv4-mapped and NAT64
+  `64:ff9b::/96` clients as their IPv4 address. Link-local clients forwarded
+  in a header have no interface scope, so at the default /64 they share one
+  group. Per-socket byte and ping rates are per socket either way.
+- **Connections from a trusted proxy take no slot of their own** (nor a TLS
+  handshake slot). Instead each request takes one of its client's
+  `connectionsPerAddress` slots until its response body has been sent, and a
+  WebSocket upgrade keeps it until the socket closes. A request over the
+  client's cap gets `429 rate_limited` with `quota: "connectionsPerAddress"`
+  and `Retry-After: 1` instead of a closed connection, so the proxy's other
+  clients are unaffected. The proxy must bound its own upstream connections;
+  the request-head deadline still applies to each of them.
+- **Observability.** The address report (`addresses` in
+  `GET /documents/v1/tenants/usage`, `serve`'s `address-limits` event) gains
+  a `trustedProxies` section with the network count and counters of
+  `forwardedRequests` and `fallbackRequests` and the `header` read; the
+  `listening` event gains `trustedProxies` (the network count) and
+  `trustedProxyHeader`. Both appear only when proxies are configured. No
+  address is logged.
+
+Select the header your proxy sets. The edge proxy must replace (or append to)
+the selected header, never pass a client's copy through unchanged: a
+client-supplied value is only harmless left of the hop the proxy appends.
+Because the unselected header is never read, stripping it is no longer
+required; the examples below still remove `Forwarded` as defence in depth.
+Never list a network that clients can connect from directly: any host inside
+a trusted network can claim any client address.
+
+nginx in front of a relay on the same host, which listens in plaintext on
+loopback (no `--public` needed):
+
+```nginx
+map $http_upgrade $connection_upgrade { default upgrade; "" close; }
+server {
+  listen 443 ssl;
+  server_name relay.example.com;
+  ssl_certificate     /etc/breditor/tls/chain.pem;
+  ssl_certificate_key /etc/breditor/tls/key.pem;
+  location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    # nginx is the edge: overwrite whatever the client sent. The relay reads only
+    # X-Forwarded-For (its default); dropping Forwarded is defence in depth.
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header Forwarded "";
+    proxy_read_timeout 1h;
+  }
+}
+```
+
+The same with Caddy, which by default replaces an untrusted client's
+`X-Forwarded-For` with the client's address but passes `Forwarded` through
+(unread by the relay; removed here as defence in depth):
+
+```caddyfile
+relay.example.com {
+  reverse_proxy 127.0.0.1:8080 {
+    header_up -Forwarded
+  }
+}
+```
+
+```sh
+breditor-collab-relay serve-documents /var/lib/breditor/rooms \
+  /etc/breditor/auth.json /etc/breditor/api.json 127.0.0.1:8080 \
+  --identity /etc/breditor/identity.json \
+  --operations /etc/breditor/operations.json \
+  --trusted-proxies 127.0.0.1/32,::1/128 --trusted-proxy-header x-forwarded-for
+```
+
+A proxy that sets RFC 7239 `Forwarded` instead needs
+`--trusted-proxy-header forwarded`; the relay then ignores
+`X-Forwarded-For`.
+
+A proxy on another host reaches the relay over TLS (`--tls-cert`,
+`--tls-key`, `--public` and a non-loopback address, with `proxy_pass https://`
+or `reverse_proxy https://`), and `--trusted-proxies` lists only that proxy's
+addresses, for example `10.0.0.4/32`. A chain of proxies works when each one
+appends to `X-Forwarded-For` (`$proxy_add_x_forwarded_for` on inner nginx
+proxies) and every one of them is listed.
+
 ## Host confinement
 
 **Supported platform (owner decision 2026-12-23).** Public serving is
@@ -133,10 +250,11 @@ Notes for both:
 - Keep `tls/key.pem` readable by the relay's group only (for example 0640
   `root:breditor`); the relay refuses a world-readable key.
 - Per-address limits need the clients' real addresses. A container port
-  published through Docker's userland proxy, or any reverse proxy, shows one
-  address for every client; the relay does not read proxy headers or the PROXY
-  protocol. Publish the port without the userland proxy (or use host
-  networking) so the relay sees real peers.
+  published through Docker's userland proxy shows one address for every
+  client and adds no header; the relay does not read the PROXY protocol.
+  Publish the port without the userland proxy (or use host networking) so the
+  relay sees real peers. Behind an HTTP reverse proxy, list it with
+  `--trusted-proxies` (see [Behind a reverse proxy](#behind-a-reverse-proxy)).
 
 `scripts/relay-deploy-examples.test.mjs` (run by the PR readiness check) checks
 these files statically: the hardening directives, that the unit and the image

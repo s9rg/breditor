@@ -524,9 +524,22 @@ The limits are always on, with the defaults below, but only when the router is s
 this for both plaintext and TLS listeners. An embedder serving
 `DocumentServer::router()` some other way gets none of them (except the
 per-socket byte and ping buckets, which act whatever listener serves the
-router). Behind a reverse proxy every client shares the proxy's address, so the
-proxy must apply its own per-client limits; forwarded-address headers are not
-trusted.
+router). Behind a reverse proxy every client shares the proxy's address, and
+forwarded-address headers are not read, unless the host lists the proxy with
+`--trusted-proxies` or `BREDITOR_RELAY_TRUSTED_PROXIES` (embedders:
+`DocumentServer::set_trusted_proxies` or `ConnectionGuard::set_trusted_proxies`
+with a `TrustedProxies` list). Then, only for requests whose TCP peer is a
+trusted proxy, every limit below keys on the client named by the rightmost
+untrusted hop of the one selected header (`--trusted-proxy-header` or
+`BREDITOR_RELAY_TRUSTED_PROXY_HEADER`: `x-forwarded-for` by default, or
+`forwarded` for `Forwarded: for=`; the other header is never read);
+connections from the proxy take no slot on accept, and each request (or
+upgraded socket) holds one of its client's `connectionsPerAddress` slots
+instead, refused with `429 rate_limited`, `quota: "connectionsPerAddress"`,
+`retryAfter: 1`. Absent, oversize (8 KiB or 32 hops), malformed or
+obfuscated values fall back to the proxy's address. The PROXY protocol is not
+supported. See
+[Behind a reverse proxy](PRIVATE_RELAY_DEPLOYMENT.md#behind-a-reverse-proxy).
 
 The single-room `serve` CLI applies the same limits, with the same keys,
 defaults, ranges and refusal shapes, from the `limits` object of its
@@ -539,7 +552,7 @@ its limits come from the document API configuration.
 
 | Limit | Default | Range | Enforced at |
 |---|---|---|---|
-| `connectionsPerAddress` | 256 | 1–4096 | accept: a connection beyond the address group's open connections (HTTP and upgraded WebSockets alike; with TLS, pending handshakes count too and the refusal comes before any handshake work) is closed without a response |
+| `connectionsPerAddress` | 256 | 1–4096 | accept: a connection beyond the address group's open connections (HTTP and upgraded WebSockets alike; with TLS, pending handshakes count too and the refusal comes before any handshake work) is closed without a response. For a client behind a trusted proxy, its requests in progress and open sockets count instead, and one past the cap gets `429 rate_limited`, `quota: "connectionsPerAddress"` |
 | `ipv6PrefixLength` | 64 | 32–128 | IPv6 peers sharing this many leading bits are one address group for every limit in this table and for `authFailures`; `128` keeps exact addresses. IPv4 peers are always exact |
 | `tlsHandshakesPerAddress` | 16 | 1–4096 | `guarded_tls_listener` accept: a connection beyond the address group's TLS handshakes in progress is closed before any handshake work |
 | `tlsHandshakeTimeoutMillis` | 10000 | 1000–60000 | `guarded_tls_listener`: a handshake not finished within this time is closed, releasing its slots |
@@ -618,8 +631,8 @@ address. A 6to4 site (one IPv4 address, a /48) gets one budget per /64 like a
 native /48; Teredo clients of one Teredo server share its /64. NAT64 prefixes
 other than the well-known `64:ff9b::/96` (such as `64:ff9b:1::/48` or a
 network-specific prefix) group by prefix: behind such a translator every
-translated IPv4 client shares one group unless `ipv6PrefixLength` is `128`. Proxy client headers (`X-Forwarded-For`, `Forwarded`) and the PROXY
-protocol are not read. An authenticated socket that stays idle holds its
+translated IPv4 client shares one group unless `ipv6PrefixLength` is `128`. Proxy client headers (`X-Forwarded-For`, `Forwarded`) are read only
+from trusted proxies (see above), and the PROXY protocol is not read. An authenticated socket that stays idle holds its
 slot until it closes; it is bounded by `connectionsPerAddress`,
 `socketsPerRoom`, `concurrentSockets` and the tenant `maxConnections`. The
 single-room `serve` command uses these limits (from its operations file's

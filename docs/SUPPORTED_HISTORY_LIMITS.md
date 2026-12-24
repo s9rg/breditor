@@ -135,3 +135,7 @@ limit, so the hard bound is never part of normal operation.
   linearly, because each group re-validates the whole document and each
   receipt hashes the author's whole history. The 294 s figure above predates
   both changes and was not re-measured at the full segment.
+  Owner decision 2026-12-24: writer receipts keep the current V1/V2 lineage
+  digests for V1; no chained prefix-digest transport version. Cold restart of
+  rooms with very long writer-group histories stays super-linear and is
+  accepted.

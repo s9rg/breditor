@@ -3,7 +3,8 @@
 //! requires the planned resource-limited import worker, TLS and deployment qualification.
 mod abuse;
 pub use abuse::{
-    ConnectionGuard, ConnectionLimits, GuardedConnection, GuardedListener, PeerAddress,
+    ConnectionGuard, ConnectionLimits, ForwardedHeader, GuardedConnection, GuardedListener,
+    MAX_TRUSTED_PROXY_NETWORKS, PeerAddress, TrustedProxies,
 };
 mod asset_retention;
 mod assets;
@@ -553,22 +554,22 @@ fn routes(host: Host) -> Router {
         .with_state(host)
 }
 /// The single-room `/ws` route: behind a [`ConnectionGuard`] (as `serve` attaches one), the socket
-/// is metered and its refused credentials are charged to the peer's address, as on the document
-/// server.
+/// is metered and its refused credentials are charged to the client's address (the peer, or the
+/// client a trusted proxy forwarded, whose connection slot the socket then holds), as on the
+/// document server.
 async fn guarded_upgrade(
     State(mut host): State<Host>,
     headers: HeaderMap,
     drain: Option<Extension<WebSocketDrain>>,
     guard: Option<Extension<ConnectionGuard>>,
-    peer: Option<Extension<axum::extract::ConnectInfo<PeerAddress>>>,
+    client: Option<Extension<abuse::ClientAddress>>,
     ws: WebSocketUpgrade,
 ) -> Response {
     let Some(Extension(guard)) = guard else {
         return upgrade(State(host), &headers, drain, ws);
     };
     if host.quota.is_none() {
-        let ip = peer.map(|Extension(axum::extract::ConnectInfo(peer))| peer.0);
-        host.quota = Some(guard.quota(ip));
+        host.quota = Some(guard.quota(client.map(|Extension(client)| client)));
     }
     let response = upgrade(State(host), &headers, drain, ws);
     if response.status() == StatusCode::SERVICE_UNAVAILABLE {

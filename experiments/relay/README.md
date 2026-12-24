@@ -316,6 +316,19 @@ room keeps its 64-socket budget). `serve` reports the aggregate counters in an
 `address-limits` event when it stops. See
 [Connection and address limits](../../docs/DOCUMENT_SERVER_API.md#connection-and-address-limits).
 
+Behind a reverse proxy, `serve` and `serve-documents` take
+`--trusted-proxies CIDR[,CIDR...]` (or `BREDITOR_RELAY_TRUSTED_PROXIES`; at
+most 64 networks; empty or unset reads no header) and
+`--trusted-proxy-header x-forwarded-for|forwarded` (or
+`BREDITOR_RELAY_TRUSTED_PROXY_HEADER`; default `x-forwarded-for`). Only for
+requests whose TCP peer is in a listed network, the client is read from that
+one header (the other is never read), walking from the right past trusted
+hops, and every
+per-address limit keys on it; unusable values fall back to the proxy's address.
+See [Behind a reverse proxy](../../docs/PRIVATE_RELAY_DEPLOYMENT.md#behind-a-reverse-proxy)
+for the rules and nginx and Caddy examples. The PROXY protocol is not
+supported.
+
 Clients may negotiate `capabilities: ["assets"]` during socket authentication.
 Only opted-in sessions receive coalesced `assetsChanged` hints after durable
 publication. The hint carries no document action or asset list. Current account

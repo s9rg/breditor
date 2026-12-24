@@ -33,14 +33,28 @@
 //!
 //! The address limits act only when the router is served through a [`GuardedListener`] with
 //! `into_make_service_with_connect_info::<PeerAddress>()`, as `serve-documents` and `serve` do;
-//! behind a reverse proxy every client shares the proxy's address.
+//! behind a reverse proxy every client shares the proxy's address unless the host lists the proxy
+//! in [`TrustedProxies`] (opt-in, empty by default).
+//!
+//! With trusted proxies, a connection whose TCP peer is inside a trusted network takes no address
+//! slot on accept (nor TLS handshake slot). Instead [`guard_requests`] derives each request's
+//! client from the proxy's configured `X-Forwarded-For` or `Forwarded` header (see [`TrustedProxies`];
+//! unusable headers fall back to the proxy's own address) and holds one of the client's
+//! `connectionsPerAddress` slots until the response body has been sent, or, for a WebSocket
+//! upgrade, until the socket closes. A request over the client's cap is answered
+//! `429 rate_limited`, `"quota": "connectionsPerAddress"` (closing the connection would drop the
+//! proxy's other clients). The failed-authentication budget and the rooms' socket quotas charge
+//! the derived client. An untrusted peer's headers are never read.
+mod forwarded;
 use axum::{
     extract::{ConnectInfo, Request, State, connect_info::Connected},
-    http::{HeaderValue, StatusCode},
+    http::{HeaderMap, HeaderValue, StatusCode},
     middleware::Next,
     response::{IntoResponse, Response},
     serve::{IncomingStream, Listener},
 };
+use forwarded::Client;
+pub use forwarded::{ForwardedHeader, MAX_TRUSTED_PROXY_NETWORKS, TrustedProxies};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -235,6 +249,10 @@ struct Counters {
     socket_pings_refused: u64,
     sockets_closed_for_pings: u64,
     socket_read_pauses: u64,
+    /// Requests from a trusted proxy limited as the client it forwarded.
+    forwarded_requests: u64,
+    /// Requests from a trusted proxy limited as the proxy (no usable forwarded client).
+    proxy_fallbacks: u64,
 }
 #[derive(Default)]
 struct AddressState {
@@ -255,13 +273,51 @@ pub(super) struct AddressGuard {
     limits: AddressLimits,
     clock: Mutex<GuardClock>,
     state: Mutex<AddressState>,
+    /// Reverse proxies whose forwarded headers name the client (empty: none read).
+    trusted: Mutex<Arc<TrustedProxies>>,
 }
 impl AddressGuard {
     pub(super) fn new(limits: AddressLimits) -> Self {
         let start = std::time::Instant::now();
         let clock: GuardClock =
             Arc::new(move || u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX));
-        Self { limits, clock: Mutex::new(clock), state: Mutex::default() }
+        Self {
+            limits,
+            clock: Mutex::new(clock),
+            state: Mutex::default(),
+            trusted: Mutex::default(),
+        }
+    }
+    pub(super) fn set_trusted_proxies(&self, proxies: TrustedProxies) {
+        *self.trusted.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(proxies);
+    }
+    fn trusted(&self) -> Arc<TrustedProxies> {
+        self.trusted.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+    /// `peer` is a trusted proxy: its connections take no address slot on accept, and its
+    /// requests take their client's slot in [`guard_requests`].
+    fn trusted_peer(&self, peer: SocketAddr) -> bool {
+        self.trusted().contains(peer.ip())
+    }
+    /// The address one request from `peer` is limited as, with the client's connection slot when
+    /// `peer` is a trusted proxy; `None` (the refusal counted) when that client is at its cap.
+    fn client(self: &Arc<Self>, peer: SocketAddr, headers: &HeaderMap) -> Option<ClientAddress> {
+        let address = match self.trusted().client(peer, headers) {
+            Client::Direct => return Some(ClientAddress { address: peer, slot: None }),
+            Client::Forwarded(client) => {
+                let mut state = self.state();
+                state.counters.forwarded_requests =
+                    state.counters.forwarded_requests.saturating_add(1);
+                client
+            }
+            Client::Fallback(_) => {
+                let mut state = self.state();
+                state.counters.proxy_fallbacks = state.counters.proxy_fallbacks.saturating_add(1);
+                peer
+            }
+        };
+        let slot = self.enter(address)?;
+        Some(ClientAddress { address, slot: Some(Arc::new(slot)) })
     }
     fn state(&self) -> MutexGuard<'_, AddressState> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
@@ -347,11 +403,15 @@ impl AddressGuard {
         Some(AddressSlot { guard: self.clone(), ip })
     }
     /// Before a TLS handshake: one connection slot and one handshake slot for `peer`'s address
-    /// group, or the refusal counted (`connectionsPerAddress` or `tlsHandshakesPerAddress`).
+    /// group, or the refusal counted (`connectionsPerAddress` or `tlsHandshakesPerAddress`). A
+    /// trusted proxy takes neither: its requests take their clients' slots.
     pub(super) fn enter_handshake(
         self: &Arc<Self>,
         peer: SocketAddr,
-    ) -> Option<(AddressSlot, HandshakeSlot)> {
+    ) -> Option<(Option<AddressSlot>, Option<HandshakeSlot>)> {
+        if self.trusted_peer(peer) {
+            return Some((None, None));
+        }
         let group = self.limits.group(peer);
         {
             let mut state = self.state();
@@ -366,7 +426,7 @@ impl AddressGuard {
         let slot = self.enter(peer)?;
         let mut state = self.state();
         *state.handshaking.entry(group).or_default() += 1;
-        Some((slot, HandshakeSlot { guard: self.clone(), ip: group }))
+        Some((Some(slot), Some(HandshakeSlot { guard: self.clone(), ip: group })))
     }
     /// A TLS handshake missed `tlsHandshakeTimeoutMillis`.
     pub(super) fn handshake_timed_out(&self) {
@@ -400,7 +460,8 @@ impl AddressGuard {
             .filter(|ip| self.units(&state, **ip, now) < UNITS_PER_FAILURE)
             .count();
         let c = state.counters;
-        json!({"limits":self.limits.json(),
+        let trusted = self.trusted();
+        let mut report = json!({"limits":self.limits.json(),
             "usage":{"addresses":state.open.len(),
                 "connections":state.open.values().sum::<usize>(),"blockedAddresses":blocked,
                 "tlsHandshakes":state.handshaking.values().sum::<usize>()},
@@ -415,7 +476,14 @@ impl AddressGuard {
                 "socketsClosedForBytes":c.sockets_closed_for_bytes,
                 "socketPings":c.socket_pings_refused,
                 "socketsClosedForPings":c.sockets_closed_for_pings,
-                "socketReadPauses":c.socket_read_pauses}})
+                "socketReadPauses":c.socket_read_pauses}});
+        // Only when configured, so a relay without trusted proxies reports exactly as before.
+        if !trusted.is_empty() {
+            report["trustedProxies"] = json!({"networks":trusted.len(),
+                "header":trusted.header().name(),
+                "forwardedRequests":c.forwarded_requests,"fallbackRequests":c.proxy_fallbacks});
+        }
+        report
     }
     /// A fresh inbound byte meter for one room socket.
     pub(super) fn byte_meter(self: &Arc<Self>) -> SocketBytes {
@@ -610,34 +678,86 @@ impl Drop for HandshakeSlot {
     }
 }
 
-/// Refuse requests from an address that spent its failed-authentication budget, and charge
-/// responses marked [`AuthenticationRefused`]. Without [`PeerAddress`] connect info, a no-op.
+/// The address a request is limited as (see [`guard_requests`]): the TCP peer, or the client a
+/// trusted proxy forwarded, which then holds one of that client's connection slots for as long as
+/// any clone lives (the response body, or the upgraded socket's quota). Never reported or logged.
+#[derive(Clone)]
+pub(super) struct ClientAddress {
+    pub(super) address: SocketAddr,
+    slot: Option<Arc<AddressSlot>>,
+}
+impl std::fmt::Debug for ClientAddress {
+    // No address in debug output.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ClientAddress")
+    }
+}
+
+fn rate_limited(quota: &str, retry_after: u64) -> Response {
+    let body = json!({"kind":"error","code":"rate_limited","quota":quota,"retryAfter":retry_after});
+    let mut response = (
+        StatusCode::TOO_MANY_REQUESTS,
+        [("content-type", "application/json"), ("cache-control", "no-store")],
+        body.to_string(),
+    )
+        .into_response();
+    response.headers_mut().insert("retry-after", HeaderValue::from(retry_after));
+    response
+}
+
+/// Derive the request's client (the peer, or what a trusted proxy forwarded, taking its
+/// connection slot) and record it as a [`ClientAddress`] extension; refuse requests from an
+/// address that spent its failed-authentication budget, and charge responses marked
+/// [`AuthenticationRefused`]. Without [`PeerAddress`] connect info, a no-op.
 pub(super) async fn guard_requests(
     State(guard): State<Arc<AddressGuard>>,
-    request: Request,
+    mut request: Request,
     next: Next,
 ) -> Response {
-    let Some(ip) = request.extensions().get::<ConnectInfo<PeerAddress>>().map(|info| info.0.0)
+    let Some(peer) = request.extensions().get::<ConnectInfo<PeerAddress>>().map(|info| info.0.0)
     else {
         return next.run(request).await;
     };
-    if let Err(retry_after) = guard.admit(ip) {
-        let body = json!({"kind":"error","code":"rate_limited","quota":"authFailures",
-            "retryAfter":retry_after});
-        let mut response = (
-            StatusCode::TOO_MANY_REQUESTS,
-            [("content-type", "application/json"), ("cache-control", "no-store")],
-            body.to_string(),
-        )
-            .into_response();
-        response.headers_mut().insert("retry-after", HeaderValue::from(retry_after));
-        return response;
+    let Some(client) = guard.client(peer, request.headers()) else {
+        return rate_limited("connectionsPerAddress", 1);
+    };
+    let address = client.address;
+    if let Err(retry_after) = guard.admit(address) {
+        return rate_limited("authFailures", retry_after);
     }
+    let slot = client.slot.clone();
+    request.extensions_mut().insert(client);
     let response = next.run(request).await;
     if response.extensions().get::<AuthenticationRefused>().is_some() {
-        guard.authentication_failed(ip);
+        guard.authentication_failed(address);
     }
-    response
+    match slot {
+        // The proxied client's slot stays taken until its response body is sent.
+        Some(slot) => response.map(|body| axum::body::Body::new(SlotBody { body, _slot: slot })),
+        None => response,
+    }
+}
+
+/// A response body holding a proxied client's connection slot until it is dropped.
+struct SlotBody {
+    body: axum::body::Body,
+    _slot: Arc<AddressSlot>,
+}
+impl http_body::Body for SlotBody {
+    type Data = axum::body::Bytes;
+    type Error = axum::Error;
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<http_body::Frame<Self::Data>, Self::Error>>> {
+        Pin::new(&mut self.body).poll_frame(cx)
+    }
+    fn is_end_stream(&self) -> bool {
+        self.body.is_end_stream()
+    }
+    fn size_hint(&self) -> http_body::SizeHint {
+        self.body.size_hint()
+    }
 }
 
 /// Validated per-address and per-socket limits for the single-room relay (`serve`): the `limits`
@@ -716,8 +836,13 @@ impl ConnectionGuard {
     pub fn set_clock(&self, clock: Arc<dyn Fn() -> u64 + Send + Sync>) {
         self.guard.set_clock(clock);
     }
-    pub(super) fn quota(&self, peer: Option<SocketAddr>) -> Arc<dyn super::RoomQuota> {
-        Arc::new(AddressQuota { guard: self.guard.clone(), ip: peer })
+    /// Read the client address from requests whose TCP peer is one of `proxies` (see
+    /// [`TrustedProxies`]); the default, empty, reads no header.
+    pub fn set_trusted_proxies(&self, proxies: TrustedProxies) {
+        self.guard.set_trusted_proxies(proxies);
+    }
+    pub(super) fn quota(&self, client: Option<ClientAddress>) -> Arc<dyn super::RoomQuota> {
+        Arc::new(AddressQuota { guard: self.guard.clone(), client })
     }
     pub(super) fn socket_refused(&self) {
         self.guard.socket_refused();
@@ -725,10 +850,11 @@ impl ConnectionGuard {
 }
 
 /// A single-room socket's view of a [`ConnectionGuard`]: no tenant quotas, only the per-socket
-/// meter and the peer's failed-authentication budget.
+/// meter and the client's failed-authentication budget (and, for a proxied client, its
+/// connection slot, held while the socket lives).
 struct AddressQuota {
     guard: Arc<AddressGuard>,
-    ip: Option<SocketAddr>,
+    client: Option<ClientAddress>,
 }
 impl super::RoomQuota for AddressQuota {
     fn open_socket(&self, _principal: &str) -> Result<Box<dyn Send + Sync>, Value> {
@@ -748,8 +874,8 @@ impl super::RoomQuota for AddressQuota {
         Some(self.guard.byte_meter())
     }
     fn authentication_failed(&self) {
-        if let Some(ip) = self.ip {
-            self.guard.authentication_failed(ip);
+        if let Some(client) = &self.client {
+            self.guard.authentication_failed(client.address);
         }
     }
 }
@@ -782,7 +908,7 @@ where
     async fn accept(&mut self) -> (Self::Io, Self::Addr) {
         loop {
             let (io, address) = self.inner.accept().await;
-            let slot = if self.admitted {
+            let slot = if self.admitted || self.guard.trusted_peer(address) {
                 None
             } else {
                 let Some(slot) = self.guard.enter(address) else {
@@ -1507,5 +1633,72 @@ mod tests {
         drop((established, slot));
         assert_eq!(guard.report()["usage"]["connections"], json!(0));
         assert_eq!(guard.report()["usage"]["tlsHandshakes"], json!(0));
+    }
+
+    fn forwarded_for(value: &str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "x-forwarded-for",
+            HeaderValue::from_str(value).unwrap_or_else(|_| unreachable!()),
+        );
+        headers
+    }
+
+    #[test]
+    fn trusted_proxies_key_every_limit_on_the_forwarded_client_group() {
+        let guard = guard(2, 1);
+        let proxy = ip("10.0.0.1");
+        let none = HeaderMap::new();
+        // Without trusted proxies the header is ignored: the proxy is the client.
+        let direct = guard.client(proxy, &forwarded_for("203.0.113.1"));
+        assert_eq!(direct.as_ref().map(|c| (c.address, c.slot.is_some())), Some((proxy, false)));
+        assert!(guard.report().get("trustedProxies").is_none(), "unchanged report when unset");
+        guard.set_trusted_proxies(TrustedProxies::parse("10.0.0.0/8").unwrap_or_default());
+        // Connections and TLS handshakes from the proxy take no slot of their own.
+        assert!(guard.trusted_peer(proxy));
+        assert!(!guard.trusted_peer(ip("203.0.113.1")));
+        assert!(matches!(guard.enter_handshake(proxy), Some((None, None))));
+        assert_eq!(guard.report()["usage"]["connections"], json!(0));
+        // Two clients behind the proxy have separate caps (2 each).
+        let a: Vec<_> =
+            (0..2).filter_map(|_| guard.client(proxy, &forwarded_for("203.0.113.1"))).collect();
+        let b: Vec<_> =
+            (0..2).filter_map(|_| guard.client(proxy, &forwarded_for("203.0.113.2"))).collect();
+        assert_eq!((a.len(), b.len()), (2, 2));
+        assert!(guard.client(proxy, &forwarded_for("203.0.113.1")).is_none(), "one past the cap");
+        // The forwarded client's group: NAT64 and IPv4-mapped forms are its IPv4 address, and
+        // IPv6 clients share their /64.
+        assert!(guard.client(proxy, &forwarded_for("64:ff9b::cb00:7101")).is_none());
+        assert!(guard.client(proxy, &forwarded_for("::ffff:203.0.113.2")).is_none());
+        let v6: Vec<_> = ["2001:db8:1:2::a", "2001:db8:1:2::b"]
+            .iter()
+            .filter_map(|client| guard.client(proxy, &forwarded_for(client)))
+            .collect();
+        assert_eq!(v6.len(), 2);
+        assert!(guard.client(proxy, &forwarded_for("2001:db8:1:2::c")).is_none());
+        assert!(guard.client(proxy, &forwarded_for("2001:db8:1:3::c")).is_some());
+        // Unusable headers fall back to the proxy's own group.
+        let fallback: Vec<_> = (0..2).filter_map(|_| guard.client(proxy, &none)).collect();
+        assert_eq!(fallback.len(), 2);
+        assert!(guard.client(proxy, &forwarded_for("unknown")).is_none());
+        // Recovery: dropping every clone of a client releases its slot.
+        drop(a);
+        assert!(guard.client(proxy, &forwarded_for("203.0.113.1")).is_some());
+        // The failed-authentication budget follows the forwarded client.
+        let Some(client) = guard.client(proxy, &forwarded_for("198.51.100.9")) else {
+            unreachable!()
+        };
+        guard.authentication_failed(client.address);
+        assert!(guard.admit(client.address).is_err());
+        assert!(guard.admit(ip("198.51.100.10")).is_ok());
+        assert!(guard.admit(proxy).is_ok());
+        let report = guard.report();
+        assert_eq!(report["trustedProxies"]["networks"], json!(1), "{report}");
+        assert_eq!(report["trustedProxies"]["header"], json!("x-forwarded-for"), "{report}");
+        assert_eq!(report["trustedProxies"]["fallbackRequests"], json!(3), "{report}");
+        assert_eq!(report["trustedProxies"]["forwardedRequests"], json!(13), "{report}");
+        assert_eq!(report["refusals"]["connectionsPerAddress"], json!(5), "{report}");
+        drop((b, v6, fallback, client));
+        assert_eq!(guard.report()["usage"]["connections"], json!(0));
     }
 }

@@ -54,6 +54,10 @@ struct ServeFlags<'a> {
     isolated_edits: bool,
     /// `serve --edit-deadline-millis`: the mirror's per-request deadline (100 ms–10 s).
     edit_deadline: Option<std::time::Duration>,
+    /// `--trusted-proxies CIDR[,CIDR...]`: reverse proxies whose forwarded headers name the client.
+    trusted_proxies: Option<&'a str>,
+    /// `--trusted-proxy-header forwarded|x-forwarded-for`: the one header read from them.
+    trusted_proxy_header: Option<&'a str>,
 }
 
 fn serve_flags<'a>(
@@ -105,6 +109,16 @@ fn serve_flags<'a>(
                 parsed.edit_deadline = Some(std::time::Duration::from_millis(millis));
                 rest = tail;
             }
+            ["--trusted-proxies", list, tail @ ..] if parsed.trusted_proxies.is_none() => {
+                parsed.trusted_proxies = Some(*list);
+                rest = tail;
+            }
+            ["--trusted-proxy-header", header, tail @ ..]
+                if parsed.trusted_proxy_header.is_none() =>
+            {
+                parsed.trusted_proxy_header = Some(*header);
+                rest = tail;
+            }
             _ => return Err(format!("unsupported {command} flag").into()),
         }
     }
@@ -115,6 +129,53 @@ fn serve_flags<'a>(
         return Err("--edit-deadline-millis requires --isolated-edits".into());
     }
     Ok(parsed)
+}
+
+/// The host's environment variable equivalent of `--trusted-proxies`.
+const TRUSTED_PROXIES_ENV: &str = "BREDITOR_RELAY_TRUSTED_PROXIES";
+/// The host's environment variable equivalent of `--trusted-proxy-header`.
+const TRUSTED_PROXY_HEADER_ENV: &str = "BREDITOR_RELAY_TRUSTED_PROXY_HEADER";
+
+/// `flag`, or else the non-empty environment variable `name`; both given is an error.
+fn flag_or_env(
+    flag: Option<&str>,
+    name: &str,
+    flag_name: &str,
+) -> Result<Option<String>, Box<dyn std::error::Error>> {
+    let environment = std::env::var_os(name).filter(|value| !value.is_empty());
+    match (flag, environment) {
+        (Some(_), Some(_)) => Err(format!("give {flag_name} or {name}, not both").into()),
+        (Some(value), None) => Ok(Some(value.to_owned())),
+        (None, Some(value)) => {
+            Ok(Some(value.into_string().map_err(|_| format!("{name} is not UTF-8"))?))
+        }
+        (None, None) => Ok(None),
+    }
+}
+
+/// The trusted reverse proxies: `--trusted-proxies` or `BREDITOR_RELAY_TRUSTED_PROXIES` (not
+/// both; unset or empty trusts none, and no forwarded header is read), and the one header read
+/// from them: `--trusted-proxy-header` or `BREDITOR_RELAY_TRUSTED_PROXY_HEADER` (not both;
+/// `x-forwarded-for` by default, or `forwarded`; any other value refuses to start).
+fn trusted_proxies(
+    flag: Option<&str>,
+    header: Option<&str>,
+) -> Result<server::TrustedProxies, Box<dyn std::error::Error>> {
+    let list = flag_or_env(flag, TRUSTED_PROXIES_ENV, "--trusted-proxies")?.unwrap_or_default();
+    let header = match flag_or_env(header, TRUSTED_PROXY_HEADER_ENV, "--trusted-proxy-header")? {
+        Some(header) => server::ForwardedHeader::parse(&header)?,
+        None => server::ForwardedHeader::default(),
+    };
+    Ok(server::TrustedProxies::parse(&list)?.with_header(header))
+}
+
+/// `listening` with the trusted proxy network count, only when some are trusted.
+fn with_trusted_proxies(mut listening: Value, proxies: &server::TrustedProxies) -> Value {
+    if !proxies.is_empty() {
+        listening["trustedProxies"] = json!(proxies.len());
+        listening["trustedProxyHeader"] = json!(proxies.header().name());
+    }
+    listening
 }
 
 /// SIGHUP, registered before the relay reports `listening` so an early signal never kills it.
@@ -333,6 +394,7 @@ async fn serve_documents(
     }
     let address: SocketAddr = bind.parse()?;
     server::check_bind(address, flags.tls_certificate.is_some(), flags.public)?;
+    let proxies = trusted_proxies(flags.trusted_proxies, flags.trusted_proxy_header)?;
     let certificates = match (flags.tls_certificate, flags.tls_key) {
         (Some(certificate), Some(key)) => Some(server::TlsCertificates::load(certificate, key)?),
         _ => None,
@@ -371,10 +433,14 @@ async fn serve_documents(
     let signal =
         if certificates.is_some() || revocations.is_some() { Some(hangup()?) } else { None };
     let shutdown = shutdown_signal()?;
-    events.listening(&json!({"kind":"listening","address":listener.local_addr()?.to_string(),
+    events.listening(&with_trusted_proxies(
+        json!({"kind":"listening","address":listener.local_addr()?.to_string(),
         "rooms":documents.rooms(),"tls":certificates.is_some(),"public":flags.public,
         "identity":identity_event.as_ref().map(|e| e["kind"].clone()),
-        "issuer":identity_event.as_ref().map(|e| e["issuer"].clone())}));
+        "issuer":identity_event.as_ref().map(|e| e["issuer"].clone())}),
+        &proxies,
+    ));
+    documents.set_trusted_proxies(proxies);
     let sockets = server::WebSocketDrain::default();
     let shutdown = stop_websockets_on_signal(shutdown, sockets.clone());
     let router = sockets.attach(documents.router());
@@ -560,6 +626,7 @@ async fn serve(
     let (isolated, operations) = (flags.isolated, flags.operations);
     let address: SocketAddr = bind.parse()?;
     server::check_bind(address, flags.tls_certificate.is_some(), flags.public)?;
+    let proxies = trusted_proxies(flags.trusted_proxies, flags.trusted_proxy_header)?;
     let certificates = match (flags.tls_certificate, flags.tls_key) {
         (Some(certificate), Some(key)) => Some(server::TlsCertificates::load(certificate, key)?),
         _ => None,
@@ -603,10 +670,11 @@ async fn serve(
     let listener = tokio::net::TcpListener::bind(address).await?;
     let signal = if certificates.is_some() { Some(hangup()?) } else { None };
     let shutdown = shutdown_signal()?;
-    events.listening(
-        &json!({"kind":"listening","address":listener.local_addr()?.to_string(),"recovery":recovery,
+    events.listening(&with_trusted_proxies(
+        json!({"kind":"listening","address":listener.local_addr()?.to_string(),"recovery":recovery,
         "tls":certificates.is_some(),"public":flags.public}),
-    );
+        &proxies,
+    ));
     let sockets = server::WebSocketDrain::default();
     let shutdown = stop_websockets_on_signal(shutdown, sockets.clone());
     let router = sockets.attach(router);
@@ -615,6 +683,7 @@ async fn serve(
     // The same per-address connection caps, request-head deadlines, TLS handshake caps,
     // failed-authentication budgets and per-socket byte and ping rates as `serve-documents`.
     let guard = server::ConnectionGuard::new(operations.limits);
+    guard.set_trusted_proxies(proxies);
     let service = guard.attach(router).into_make_service_with_connect_info::<server::PeerAddress>();
     let served = if let Some(certificates) = certificates {
         let signal = signal.ok_or("TLS reload signal was not registered")?;
@@ -815,7 +884,7 @@ async fn run_reference_cli(args: &[&str]) -> Result<(), Box<dyn std::error::Erro
                 selection_sha256, Path::new(output),
             ).await?;
         }
-        _ => return Err("usage: breditor-collab-relay token | init|init-v2|init-standard-v2|init-v3|init-standard-v3 LOG PROFILE_JSON DOCUMENT_JSON OWNER | serve LOG AUTH_JSON ADDRESS [--tls-cert CHAIN_PEM --tls-key KEY_PEM] [--public] [--isolated-raster] [--isolated-edits [--edit-deadline-millis MILLIS]] [--operations OPERATIONS_JSON] | asset-retention-report LOG [OPERATIONS_JSON] | serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON ADDRESS [--tls-cert CHAIN_PEM --tls-key KEY_PEM] [--public] [--identity IDENTITY_JSON] [--isolated-raster] [--operations OPERATIONS_JSON] | inspect-sealed-room REQUEST_JSON AUTH_JSON NEW_EVIDENCE_DIR | repair-sealed-room REQUEST_JSON AUTH_JSON EVIDENCE_DIR SELECTION_SHA256 NEW_EVIDENCE_DIR".into()),
+        _ => return Err("usage: breditor-collab-relay token | init|init-v2|init-standard-v2|init-v3|init-standard-v3 LOG PROFILE_JSON DOCUMENT_JSON OWNER | serve LOG AUTH_JSON ADDRESS [--tls-cert CHAIN_PEM --tls-key KEY_PEM] [--public] [--isolated-raster] [--isolated-edits [--edit-deadline-millis MILLIS]] [--operations OPERATIONS_JSON] [--trusted-proxies CIDRS] [--trusted-proxy-header HEADER] | asset-retention-report LOG [OPERATIONS_JSON] | serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON ADDRESS [--tls-cert CHAIN_PEM --tls-key KEY_PEM] [--public] [--identity IDENTITY_JSON] [--isolated-raster] [--operations OPERATIONS_JSON] [--trusted-proxies CIDRS] [--trusted-proxy-header HEADER] | inspect-sealed-room REQUEST_JSON AUTH_JSON NEW_EVIDENCE_DIR | repair-sealed-room REQUEST_JSON AUTH_JSON EVIDENCE_DIR SELECTION_SHA256 NEW_EVIDENCE_DIR".into()),
     }
     Ok(())
 }

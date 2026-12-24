@@ -654,6 +654,12 @@ impl DocumentServer {
     pub fn address_report(&self) -> Value {
         self.inner.address.report()
     }
+    /// Read the client address from requests whose TCP peer is one of `proxies` (see
+    /// [`super::TrustedProxies`]); the default, empty, reads no header. Every per-address limit
+    /// then keys on the forwarded client.
+    pub fn set_trusted_proxies(&self, proxies: super::TrustedProxies) {
+        self.inner.address.set_trusted_proxies(proxies);
+    }
     /// Wrap a listener with this server's per-address limits: at most
     /// `limits.connectionsPerAddress` open connections per peer address and a
     /// `limits.requestHeadTimeoutMillis` deadline for every HTTP/1 request head. Serve
@@ -845,12 +851,13 @@ impl DocumentServer {
 }
 
 /// A room's tenant quotas plus the socket's per-socket byte meter and, when the router is served
-/// with peer connect info, its peer address, so a refused first-message authentication is
+/// with peer connect info, its client address (the peer, or the client a trusted proxy forwarded,
+/// whose connection slot the socket then holds), so a refused first-message authentication is
 /// charged to that address.
 struct PeerRoomQuota {
     room: Arc<dyn super::RoomQuota>,
     address: Arc<super::abuse::AddressGuard>,
-    ip: Option<std::net::SocketAddr>,
+    client: Option<super::abuse::ClientAddress>,
 }
 impl super::RoomQuota for PeerRoomQuota {
     fn open_socket(&self, principal: &str) -> std::result::Result<Box<dyn Send + Sync>, Value> {
@@ -878,8 +885,8 @@ impl super::RoomQuota for PeerRoomQuota {
         self.room.admit_worker(principal)
     }
     fn authentication_failed(&self) {
-        if let Some(ip) = self.ip {
-            self.address.authentication_failed(ip);
+        if let Some(client) = &self.client {
+            self.address.authentication_failed(client.address);
         }
     }
 }
@@ -888,7 +895,7 @@ async fn room_socket(
     Path(room): Path<String>,
     headers: HeaderMap,
     drain: Option<axum::Extension<super::WebSocketDrain>>,
-    peer: Option<axum::Extension<axum::extract::ConnectInfo<super::PeerAddress>>>,
+    client: Option<axum::Extension<super::abuse::ClientAddress>>,
     ws: WebSocketUpgrade,
 ) -> Response {
     let Some(entry) = server.entry(&room) else {
@@ -899,7 +906,7 @@ async fn room_socket(
         host.quota = Some(Arc::new(PeerRoomQuota {
             room: quota,
             address: server.inner.address.clone(),
-            ip: peer.map(|axum::Extension(axum::extract::ConnectInfo(peer))| peer.0),
+            client: client.map(|axum::Extension(client)| client),
         }));
     }
     let response = super::upgrade(State(host), &headers, drain, ws);
