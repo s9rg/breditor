@@ -1609,7 +1609,15 @@ async fn forwarded_rooms(
     let mut response = Vec::new();
     tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut response)).await??;
     let text = String::from_utf8_lossy(&response).into_owned();
-    let status = text.split_whitespace().nth(1).ok_or("status")?.parse()?;
+    // A connection closed on accept (an address group past `connectionsPerAddress`) has no
+    // response at all: name the request instead of failing to parse it.
+    let status =
+        text.split_whitespace().nth(1).and_then(|status| status.parse().ok()).ok_or_else(|| {
+            format!(
+                "{principal} as {client}: no HTTP status in {} response bytes: {text:?}",
+                response.len()
+            )
+        })?;
     let body = text.split_once("\r\n\r\n").map_or("", |(_, body)| body);
     Ok((status, serde_json::from_str(body).unwrap_or(Value::Null)))
 }
@@ -1624,12 +1632,20 @@ async fn open_forwarded_socket(address: SocketAddr, room: &str, client: &str) ->
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn document_clients_behind_a_trusted_proxy_have_their_own_limits_and_share_an_untrusted_one()
 -> Result {
-    let limits = json!({"connectionsPerAddress":1,"authFailureBurst":1,"authFailuresPerMinute":60});
     let zeros = "0".repeat(64);
     for trusted in [true, false] {
         let directory = Directory::new()?;
         let accounts = Accounts::new()?;
         let proxies = if trusted { "127.0.0.0/8" } else { "10.0.0.0/8" };
+        // Behind a trusted proxy a proxied client's slot is released before its response ends, so
+        // one slot per client is deterministic. An untrusted proxy's slots are TCP connections,
+        // released only when the server drops a closed connection, which can be after the client
+        // read EOF (see `settled` above): a cap of 1 would refuse the next back-to-back request
+        // on accept. That case checks the shared failure budget, so it keeps the default cap;
+        // `serve_abuse_controls` checks the shared connection cap itself.
+        let connections = if trusted { 1 } else { 256 };
+        let limits = json!({"connectionsPerAddress":connections,"authFailureBurst":1,
+            "authFailuresPerMinute":60});
         let (server, address, _) = serve_behind(
             &directory,
             &accounts,
