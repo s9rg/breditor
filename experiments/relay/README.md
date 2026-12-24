@@ -230,16 +230,21 @@ publication follows a separate permission check. Public deployment still
 requires host-wide quotas, filesystem and network containment, and isolation for
 the other native import paths.
 
-Start the relay with `BREDITOR_RELAY_WORKER_SANDBOX=1` to opt every built-in
-decode and mirror worker into the operating system's process sandbox; it is
-off by default. On macOS each worker then enters a deny-all Seatbelt profile
-(`worker-sandbox/`, the crate's other unsafe code) before it reads untrusted
-bytes, so it cannot open files, use the network or start processes. On Linux
-the always-on seccomp filter already denies those, so the variable changes
-nothing there. Other platforms and any other value are refused at startup.
-Seatbelt does not restrict I/O on descriptors the worker already holds or
-which system calls it makes. See
-[Worker sandbox opt-in](../../docs/DOCUMENT_SERVER_API.md#worker-sandbox-opt-in).
+Worker confinement is on by default on Linux (owner decision 2026-12-23):
+every built-in decode and mirror worker installs the seccomp filter before it
+reads untrusted bytes, so it cannot open files, use the network or start
+processes, and a worker that cannot install it refuses its job (exit status
+78) instead of running unconfined. Public serving is supported on Linux only.
+macOS is for development: start the relay with
+`BREDITOR_RELAY_WORKER_SANDBOX=1` to put each worker in a deny-all Seatbelt
+profile (`worker-sandbox/`, the crate's other unsafe code); without it macOS
+workers are unconfined. Other platforms are unsupported for public serving
+and refuse `1`. `BREDITOR_RELAY_WORKER_SANDBOX=0` is a development opt-out
+that leaves workers unconfined on every platform; `serve` and
+`serve-documents` warn when it is set and refuse to start with `--public`.
+Any other value is refused at startup. Seatbelt does not restrict I/O on
+descriptors the worker already holds or which system calls it makes. See
+[Worker sandbox](../../docs/DOCUMENT_SERVER_API.md#worker-sandbox).
 The `Relay worker sandbox (macOS)` workflow runs the sandbox, supervisor,
 recovered-discussion mirror and opt-in raster worker tests on a macOS runner
 with the opt-in set nightly and on manual dispatch; it is not a pull request

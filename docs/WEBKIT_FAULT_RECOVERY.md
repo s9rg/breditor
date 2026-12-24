@@ -56,8 +56,9 @@ It also yields to a 4 ms timer every ten iterations.
   of 10,000-iteration cases failed. At load 30–50, about 1% failed.
 
 Breditor's code is not the cause. The remaining fix belongs upstream. The
-self-contained file is ready for a WebKit bug report, which the owner has not
-yet filed.
+self-contained file could serve as a WebKit bug report, but the owner decided
+on 2026-12-23 not to file one. The mitigation below stays in place as the
+supported workaround.
 
 ### Mitigation
 

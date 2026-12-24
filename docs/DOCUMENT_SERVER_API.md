@@ -1255,7 +1255,9 @@ stdin. The filter allows standard-stream I/O, anonymous memory and limited
 process-local operations. It denies filesystem access, network and process
 creation, and I/O or file-backed mappings through other inherited descriptors.
 An unsupported Linux architecture or failure to install the limits or
-filter stops the built-in worker before it reads the request.
+filter stops the built-in worker before it reads the request; only the
+development opt-out `BREDITOR_RELAY_WORKER_SANDBOX=0` skips the filter (see
+[Worker sandbox](#worker-sandbox)).
 
 On every Unix the built-in workers also enable the relay binary's capped
 global allocator before reading the request: Rust heap growth past 768 MiB
@@ -1268,27 +1270,48 @@ the workers are single-threaded. On Linux it is a second bound under
 `RLIMIT_AS`.
 
 On macOS the built-in workers use the same supervisor, CPU, descriptor,
-core, file-size and heap limits. Without the opt-in below, filesystem and
-network containment on macOS are host responsibilities.
+core, file-size and heap limits. Without the opt-in below (see
+[Worker sandbox](#worker-sandbox)), filesystem and network containment on
+macOS are host responsibilities.
 
-### Worker sandbox opt-in
+### Worker sandbox
 
-Start the relay (`serve` or `serve-documents`, or a host process that embeds
-the library) with the environment variable `BREDITOR_RELAY_WORKER_SANDBOX=1`
-to put every built-in decode and mirror worker in the operating system's
-process sandbox. It is **off by default**; turning it on by default is an
-owner decision that has not been made. The relay clears each worker's
-environment except for this one variable, which it passes through unchanged.
+Owner decision 2026-12-23: worker confinement is **on by default on Linux**,
+the only platform supported for public serving. macOS is a development
+platform, where the sandbox stays opt-in; other operating systems are
+unsupported for public serving. The environment variable
+`BREDITOR_RELAY_WORKER_SANDBOX`, read by `serve`, `serve-documents` and any
+host process that embeds the library, selects the sandbox of every built-in
+decode and mirror worker. The relay clears each worker's environment except
+for this one variable, which it passes through unchanged.
 
-| Platform | With `BREDITOR_RELAY_WORKER_SANDBOX=1` |
-|---|---|
-| macOS | Before reading stdin the worker calls `sandbox_init` with a deny-all Seatbelt profile (`(version 1)(deny default)`, in the in-tree `worker-sandbox/` crate). The sandbox denies opening, creating, listing or inspecting files, sockets and all other network use, `fork` and `exec`, Mach and XPC service lookups, IPC and signals to other processes. It cannot be lifted and is inherited by any child. |
-| Linux | No change: the seccomp filter above is always installed on little-endian x86-64 and AArch64 and already denies every file open, socket and process creation, which is stricter than a Landlock filesystem rule set. The kernel accepts an unprivileged seccomp filter only after `PR_SET_NO_NEW_PRIVS`, which `seccompiler` sets first, so the worker also cannot gain privileges through `exec`. |
-| Other Unix, Windows | Unsupported. The CLI refuses to start with the variable set. |
+| Platform | Unset (default) | `1` | `0` (development opt-out) |
+|---|---|---|---|
+| Linux | Confined: the seccomp filter above, on little-endian x86-64 and AArch64. | Same as unset. | Unconfined (limits and heap cap only). |
+| macOS | Unconfined (limits and heap cap only). | Confined: before reading stdin the worker calls `sandbox_init` with a deny-all Seatbelt profile (`(version 1)(deny default)`, in the in-tree `worker-sandbox/` crate). | Unconfined. |
+| Other Unix, Windows | Unconfined. | Refused: the CLI does not start. | Unconfined. |
 
-Any value other than `1` is refused: the CLI exits at startup, and a worker
-started with it exits before reading its request, so that request is refused
-as a failed worker. A worker that cannot enter the sandbox fails the same way.
+On Linux the filter denies every file open, socket and process creation,
+which is stricter than a Landlock filesystem rule set. The kernel accepts an
+unprivileged seccomp filter only after `PR_SET_NO_NEW_PRIVS`, which
+`seccompiler` sets first, so the worker also cannot gain privileges through
+`exec`. On macOS with `1` the Seatbelt sandbox denies opening, creating,
+listing or inspecting files, sockets and all other network use, `fork` and
+`exec`, Mach and XPC service lookups, IPC and signals to other processes. It
+cannot be lifted and is inherited by any child.
+
+A worker that should be confined but cannot establish its sandbox (an
+unsupported Linux architecture, a kernel or container that refuses the
+filter, or a refused Seatbelt profile) refuses its job: it exits with status
+78 (`EX_CONFIG`) and the message `worker refused its job: the worker sandbox
+could not be established` before reading its request, so that request is
+refused as a failed worker. There is no unconfined fallback. Any value other
+than unset, `0` or `1` is refused the same way, and the CLI exits at startup.
+
+`0` is for development only. `serve` and `serve-documents` print a warning
+to stderr at startup when it is set, and refuse to start when it is combined
+with `--public`. `--public` on a platform other than Linux starts with a
+warning that public serving is supported on Linux only.
 
 Limits: Seatbelt mediates opening and naming resources, not I/O on descriptors
 a process already holds. A sandboxed macOS worker can therefore still read and
@@ -1585,15 +1608,19 @@ retry on the same server succeeds once its trusted worker is available.
 `serve-documents` with `isolation.decode`, so the binary re-executes itself as
 the worker for an admitted and a refused creation. The separate built-in
 worker limit test checks the heap cap on every Unix, and the Linux
-address-space cap and process confinement. With
-`BREDITOR_RELAY_WORKER_SANDBOX=1` a worker-limit test checks on macOS and Linux
-that the confined worker cannot open, create or list files, connect to or bind
-sockets, or start a process, and that any other value is refused. A
-`tests/serve_cli.rs` test runs the real `raster-worker-v1` under the opt-in,
-and a supervisor unit test checks that the variable is the only one a worker
-inherits. The relay's worker, isolation, upload and abuse suites also pass on
+address-space cap and process confinement. A worker-limit test runs a
+child per setting (unset, `1`, `0`, and two invalid values) and checks on macOS
+and Linux that a confined worker (Linux unset or `1`, macOS `1`) cannot open,
+create or list files, connect to or bind sockets, or start a process, that `0`
+(and macOS unset) leaves the worker unconfined, and that any other value is
+refused. Unit tests check the default per platform, that an injected sandbox
+failure is refused with exit status 78 and never falls back to running
+unconfined, and the `--public` policy. A `tests/serve_cli.rs` test runs the
+real `raster-worker-v1` unset, with `1` and with `0`, checks the 78 refusal for
+invalid values and that `serve --public` refuses `0`, and a supervisor unit
+test checks that the variable is the only one a worker inherits. The relay's worker, isolation, upload and abuse suites also pass on
 macOS with the opt-in set. Linux PR CI runs them with the seccomp filter,
-which is always on; the `relay-macos-sandbox.yml` workflow runs the worker-limit,
+which is on by default (the variable unset); the `relay-macos-sandbox.yml` workflow runs the worker-limit,
 supervisor, recovered-discussion mirror, sandboxed raster-worker and real-IPv6
 tests on a macOS runner with `BREDITOR_RELAY_WORKER_SANDBOX=1` nightly and on
 manual dispatch. It is not a pull request check, because hosted macOS runner

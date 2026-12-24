@@ -18,6 +18,23 @@ its durable formats and Wasm transport.
   pasted, restored and re-exported through the native Wasm owner in Chromium,
   Firefox and WebKit. It replaces the reconstructed Sheets fixture as the
   Sheets evidence; import behaviour is unchanged.
+- **Relay worker sandbox on by default; public relay on Linux only.**
+  Default behaviour change, approved by the owner on 2026-12-23.
+  - On Linux every built-in decode and mirror worker (`raster-worker-v1`,
+    `document-worker-v1`, `room-mirror-v1`) is confined by default with the
+    seccomp filter. A worker that cannot establish its sandbox now refuses
+    its job with a typed error and exit status 78 (`EX_CONFIG`) before
+    reading its request; it never falls back to running unconfined.
+  - `BREDITOR_RELAY_WORKER_SANDBOX=0` is a new development opt-out that
+    leaves workers unconfined. `serve` and `serve-documents` print a warning
+    when it is set and refuse to start when it is combined with `--public`.
+    `0` was previously refused at startup.
+  - Public serving is supported on Linux only. macOS is a development
+    platform where the Seatbelt sandbox stays opt-in (`=1`); other platforms
+    are unsupported for public serving. `--public` off Linux starts with a
+    warning.
+  - Values other than unset, `0` and `1` are still refused. See
+    [Worker sandbox](docs/DOCUMENT_SERVER_API.md#worker-sandbox).
 
 - **Email tables at phone width and `border="0"` re-import.**
   - Cells of a fluid email table (one wider than the content column) now
@@ -77,6 +94,19 @@ its durable formats and Wasm transport.
     [TOOLBAR_LAYOUT.md](docs/TOOLBAR_LAYOUT.md#compact-phone-toolbar).
 
 ### Other changes
+
+- Release records (owner decisions 2026-12-23): the Windows IME composition
+  check is waived for V1. V1 relies on the automated composition-event tests
+  in Chromium, Firefox and WebKit, and Windows IME on real hardware is
+  documented as unverified. `npm run rc:device-check:record` now marks the
+  `os-input-windows-ime` item "waived" with that reason unless a Windows
+  result is submitted, and `scripts/check-v1-readiness.mjs` requires the
+  `final-rc` acceptance to state the waiver instead of naming Windows IME as a
+  required manual check. The JavaScriptCore idle `Object.is` defect will not
+  be filed upstream; the workarounds stay. The V1 relay deployment target
+  (one Linux x64 VM with the reference systemd unit, rooms on local SSD,
+  backups to S3-compatible object storage) is recorded in
+  docs/V1_RELEASE_PLAN.md and docs/STORAGE_RESTORE_REHEARSAL.md.
 
 - Repository tooling: two new opt-in installed workloads time history at its
   limits and one past. `BREDITOR_INPUT_LATENCY_WORKLOAD=undo-capacity` covers
@@ -496,19 +526,21 @@ its durable formats and Wasm transport.
 - Relay worker sandbox opt-in. Starting the reference relay with
   `BREDITOR_RELAY_WORKER_SANDBOX=1` puts every built-in decode and edit-mirror
   worker (`raster-worker-v1`, `document-worker-v1`, `room-mirror-v1`) in the
-  operating system's process sandbox before it reads untrusted bytes. It is
-  off by default; making it the default needs owner approval. On macOS the
+  operating system's process sandbox before it reads untrusted bytes. (Since
+  2026-12-23 confinement is the default on Linux; see "Relay worker sandbox
+  on by default" under Changed.) On macOS the
   worker enters a deny-all Seatbelt profile through `sandbox_init` (new
   in-tree, dependency-free crate `experiments/relay/worker-sandbox`), so it
   cannot open, create or list files, use sockets or start processes. On Linux
   the existing seccomp filter is always on and already denies these, so the
   variable changes nothing there. The relay passes this one variable through
-  to workers whose environment is otherwise cleared. Any other value, or the
+  to workers whose environment is otherwise cleared. Any other value (other
+  than the later development opt-out `0`), or the
   variable on a platform other than Linux and macOS, makes the CLI refuse to
   start and a worker refuse its request. Seatbelt does not limit I/O on
   descriptors the worker already holds or which system calls it makes, and the
   relay parent is not sandboxed. See
-  [Worker sandbox opt-in](docs/DOCUMENT_SERVER_API.md#worker-sandbox-opt-in).
+  [Worker sandbox](docs/DOCUMENT_SERVER_API.md#worker-sandbox).
 - `@breditor/interchange/docx` now packages identical image bytes as one
   media part. A picture placed twice (for example an imported DOCX image
   pasted into the editor, where each placement gets its own asset

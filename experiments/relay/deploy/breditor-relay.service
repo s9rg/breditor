@@ -66,7 +66,9 @@ RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 
 # System calls: the service set. Decode and mirror workers (the same binary re-executed)
 # lower their own rlimits (setrlimit, in @resources) and install their own stricter seccomp
-# filter (prctl and seccomp), so those stay allowed here.
+# filter (prctl and seccomp), so those stay allowed here. Worker confinement is on by default
+# on Linux, and a worker that cannot install its filter refuses its job. Do not set
+# BREDITOR_RELAY_WORKER_SANDBOX=0 here: it is a development opt-out and --public refuses it.
 SystemCallArchitectures=native
 SystemCallFilter=@system-service seccomp
 SystemCallFilter=~@privileged @mount @debug @cpu-emulation @obsolete

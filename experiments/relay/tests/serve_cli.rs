@@ -669,9 +669,10 @@ fn serve_documents_isolated_decode_reexecutes_the_relay_as_its_worker() -> Resul
     Ok(())
 }
 
-/// The real `raster-worker-v1` worker admits an upload under the operator's sandbox opt-in
-/// (Seatbelt on macOS, the mandatory seccomp filter on Linux), a worker given any other value
-/// refuses to run, and the CLI refuses such a value at startup.
+/// The real `raster-worker-v1` worker admits an upload by default (the seccomp filter on Linux),
+/// under the sandbox opt-in (Seatbelt on macOS) and under the development opt-out `0`. A worker
+/// given any other value refuses its job with the sandbox exit status, and the CLI refuses such a
+/// value at startup. `serve --public` refuses the opt-out.
 #[test]
 fn sandboxed_raster_worker_admits_uploads_and_bad_opt_ins_are_refused() -> Result {
     use breditor_collab_relay::{assets::asset_id, server::WORKER_SANDBOX_ENV};
@@ -679,30 +680,47 @@ fn sandboxed_raster_worker_admits_uploads_and_bad_opt_ins_are_refused() -> Resul
     image::DynamicImage::new_rgb8(2, 3).write_to(&mut png, image::ImageFormat::Png)?;
     let png = png.into_inner();
     let asset = asset_id(&png);
-    let worker = |value: &str| -> Result<Output> {
-        let mut child = relay()
-            .args(["raster-worker-v1", &asset, "image/png"])
-            .env_clear()
-            .env(WORKER_SANDBOX_ENV, value)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()?;
+    let worker = |value: Option<&str>| -> Result<Output> {
+        let mut command = relay();
+        command.args(["raster-worker-v1", &asset, "image/png"]).env_clear();
+        if let Some(value) = value {
+            command.env(WORKER_SANDBOX_ENV, value);
+        }
+        let mut child =
+            command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
         // A refusing worker exits before reading, so its closed pipe may refuse the write.
         let _ = child.stdin.take().ok_or("stdin")?.write_all(&png);
         Ok(child.wait_with_output()?)
     };
-    let admitted = worker("1")?;
-    assert!(admitted.status.success(), "{}", String::from_utf8_lossy(&admitted.stderr));
-    let reply: Value = serde_json::from_slice(&admitted.stdout)?;
-    assert_eq!(reply["status"], "admitted", "{reply}");
-    for value in ["0", "on", ""] {
-        let refused = worker(value)?;
-        assert!(!refused.status.success() && refused.stdout.is_empty(), "{value:?}");
+    for value in [None, Some("1"), Some("0")] {
+        let admitted = worker(value)?;
+        assert!(
+            admitted.status.success(),
+            "{value:?}: {}",
+            String::from_utf8_lossy(&admitted.stderr)
+        );
+        let reply: Value = serde_json::from_slice(&admitted.stdout)?;
+        assert_eq!(reply["status"], "admitted", "{value:?}: {reply}");
+    }
+    for value in ["on", ""] {
+        let refused = worker(Some(value))?;
+        assert!(refused.stdout.is_empty(), "{value:?}");
+        // EX_CONFIG: the typed sandbox refusal, not a crash.
+        assert_eq!(refused.status.code(), Some(78), "{value:?}");
+        assert!(String::from_utf8_lossy(&refused.stderr).contains("refused its job"));
         let startup = relay().arg("token").env(WORKER_SANDBOX_ENV, value).output()?;
         assert!(!startup.status.success() && startup.stdout.is_empty(), "{value:?}");
         assert!(String::from_utf8_lossy(&startup.stderr).contains(WORKER_SANDBOX_ENV));
     }
-    assert!(relay().arg("token").env(WORKER_SANDBOX_ENV, "1").output()?.status.success());
+    for value in ["1", "0"] {
+        assert!(relay().arg("token").env(WORKER_SANDBOX_ENV, value).output()?.status.success());
+    }
+    let public = relay()
+        .args(["serve", "unused.log", "unused.json", "0.0.0.0:0", "--public"])
+        .env(WORKER_SANDBOX_ENV, "0")
+        .output()?;
+    let stderr = String::from_utf8_lossy(&public.stderr);
+    assert!(!public.status.success() && public.stdout.is_empty(), "{stderr}");
+    assert!(stderr.contains(WORKER_SANDBOX_ENV) && stderr.contains("--public"), "{stderr}");
     Ok(())
 }

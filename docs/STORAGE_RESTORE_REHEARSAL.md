@@ -145,6 +145,22 @@ Run the driver **on the relay host** as the relay's service account, from a
 checkout of the release candidate. It reads and writes the rooms directory
 directly and controls the relay through your service manager.
 
+### The V1 target (owner decision 2026-12-23)
+
+The final `--remote` rehearsal runs on the V1 deployment target: one Linux
+x64 VM running the reference systemd unit
+(`experiments/relay/deploy/breditor-relay.service`, stop and start through
+`systemctl`), with the rooms directory (`/var/lib/breditor/rooms`) on local
+SSD formatted ext4 or xfs, and backups in S3-compatible object storage.
+Object storage is not a mounted directory, so rehearse the real backup path
+with `BREDITOR_REHEARSAL_BACKUP_COMMAND` and
+`BREDITOR_REHEARSAL_RESTORE_COMMAND` (below), for example a restic repository
+on the S3-compatible bucket. `BREDITOR_REHEARSAL_BACKUP_DIR` still holds
+each run's backup-time manifest and the per-run
+`BREDITOR_REHEARSAL_BACKUP_TARGET` directory the commands receive; keep it off
+the rooms filesystem. Name the filesystem and the object store in
+`BREDITOR_REHEARSAL_TARGET_LABEL`. This run has not happened yet.
+
 ### Prerequisites
 
 1. **A target you can wipe.** The rehearsal deletes every file in the rooms
