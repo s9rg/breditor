@@ -189,7 +189,7 @@ async function main(args){
   candidate:{type:"string"},"receipt-sha256":{type:"string"},rounds:{type:"string",default:"3"},
   record:{type:"string"},scope:{type:"string"},"timeout-ms":{type:"string",default:"20000"},
  }});
- assert.ok(receipt&&!extra.length,"Usage: node scripts/qualify-native-safari-webdriver.mjs <installed-receipt.json> [output-parent] [--candidate <commit> --receipt-sha256 <sha256>] [--rounds 3] [--record docs/qualification/<date>-....json --scope <text>]");
+ assert.ok(receipt&&!extra.length,"Usage: node scripts/qualify-native-safari-webdriver.mjs <installed-receipt.json> [output-parent] [--candidate <commit> --receipt-sha256 <sha256>] [--rounds 3] [--record docs/archive/qualification/<date>-....json --scope <text>]");
  const {candidate,"receipt-sha256":receiptSha256}=values;
  assert.equal(candidate===undefined,receiptSha256===undefined,"Use --candidate and --receipt-sha256 together");
  assert.equal(values.record===undefined,values.scope===undefined,"Use --record and --scope together");
