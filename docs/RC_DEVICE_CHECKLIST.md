@@ -12,7 +12,7 @@ steps and how long they take. The
 | Soft keyboard replaces a selected image and types at a gap | the same two phones | `image-replace`, `image-undo`, `gap-typing` |
 | macOS dictation replaces a selected image and types at a gap | a Mac | `image-replace`, `image-undo`, `gap-typing` |
 | Windows IME (Japanese or Chinese) replaces a selected image and types at a gap | **waived for V1** (owner decision 2026-12-23); optional on a Windows PC or VM | `image-replace`, `image-undo`, `gap-typing` |
-| Native Safari clipboard and two-tab autosave | the Mac, in Safari | separate: `scripts/qualify-native-safari.mjs` ([manual clipboard qualification](MANUAL_CLIPBOARD_QUALIFICATION.md)) |
+| Native Safari clipboard and two-tab autosave | the Mac, in Safari | separate: `scripts/qualify-native-safari.mjs`, or automated with `scripts/qualify-native-safari-webdriver.mjs` ([manual clipboard qualification](MANUAL_CLIPBOARD_QUALIFICATION.md#run-the-safari-trials-automatically)) |
 
 The phone profiles also walk through caret placement, selection handles, autocorrect and predictive
 text, dictation, Japanese, Chinese and Korean IMEs, paste, the toolbar, Undo/Redo, zoom and scroll,

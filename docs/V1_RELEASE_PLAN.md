@@ -152,10 +152,18 @@ Owner decision 2026-12-12:
 Native Safari (`browser-reliability`):
 
 - **Native Safari check (release checklist item).** Trusted clipboard input
-  needs real gestures, so CI cannot run it. On the RC build, a person runs the
-  three native Safari clipboard trials and the two-tab autosave trial
-  ([manual clipboard qualification](MANUAL_CLIPBOARD_QUALIFICATION.md#qualify-a-new-release-candidate-in-safari))
-  and records the report in the `final-rc` row.
+  needs installed Safari on a Mac, so hosted CI cannot run it. On the RC build
+  the three native Safari clipboard trials and the two-tab autosave trial run
+  on the Mac
+  ([manual clipboard qualification](MANUAL_CLIPBOARD_QUALIFICATION.md#qualify-a-new-release-candidate-in-safari)).
+  A person can run them, or `scripts/qualify-native-safari-webdriver.mjs`
+  can drive them through `safaridriver` in repeated sessions
+  ([automated run](MANUAL_CLIPBOARD_QUALIFICATION.md#run-the-safari-trials-automatically)),
+  and the report is recorded in the `final-rc` row. The automated run is
+  re-runnable on the frozen pre-tag commit. Some steps stay manual:
+  enabling remote automation, handoff in a person's own standard window
+  with persistent website data, clipboard exchange with other applications
+  and mouse or context-menu clipboard commands.
 
 The `final-rc` row's acceptance names all of these checks and states the
 Windows IME waiver, and `scripts/check-v1-readiness.mjs` refuses a ledger

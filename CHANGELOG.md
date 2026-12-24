@@ -146,6 +146,52 @@ its durable formats and Wasm transport.
 
 ### Other changes
 
+- **Native Safari qualification can run automated through safaridriver.**
+  `scripts/qualify-native-safari-webdriver.mjs` drives the existing
+  native-safari clipboard and two-tab autosave fixtures in installed Safari
+  with the plain W3C WebDriver HTTP API and no new dependencies. It accepts
+  the same installed candidate (`--candidate` and `--receipt-sha256`) or
+  archived trial receipt as `scripts/qualify-native-safari.mjs` and uses the
+  same validators. It starts `safaridriver` on a free loopback port, deletes
+  every WebDriver session it creates and stops only the `safaridriver` pid it
+  started. It changes no Safari or system settings. Each round is a new
+  session with three tabs on fresh loopback origins:
+  - a clipboard trial: native Command-C, Command-V and Command-X through
+    Safari's responder chain, a Command-V of the cut text into a separate
+    field, save and reload, then two Undos and two Redos;
+  - an autosave trial: trusted typing, writer exclusion in a competing tab the
+    writer opens, closing the writer, draft takeover, Undo/Redo and a second
+    reload.
+
+  The run replaces the macOS general pasteboard. After each clipboard trial it
+  checks that the pasteboard holds the cut text, and at the end it restores
+  only the plain text that was there before. A pre-qualification run on main
+  on 2026-12-24 passed 10 of 10 trials in 5 sessions with Safari 26.6.2 on
+  macOS 26.6.2
+  ([record](docs/archive/qualification/2026-12-24-native-safari-webdriver-prequalification.json)).
+  It used the clean main build a736c54c as the installed candidate, which is
+  12 commits before main 1fe37c54; no fresh build was made because the host
+  had less than 15 GB of free disk. This is not the frozen-commit run.
+  Some steps stay manual or are not covered:
+  - the owner enables "Allow remote automation";
+  - cross-tab handoff in a person's own standard window with persistent
+    website data (each automation session gets a fresh data store that is
+    discarded when the session ends);
+  - clipboard exchange with other applications;
+  - Safari's Paste permission callout (the fixtures never trigger it);
+  - mouse and context-menu Copy, Cut and Paste.
+
+  Safari drops input sent to an automation window that another window has
+  hidden. The runner therefore brings its own window back to the front before
+  each click and key chord. It counts those reactivations and any repeated
+  clicks in the report. Before that fix, 4 of 6 local runs lost a click. After
+  it, 8 of 10 runs passed. One run failed the fixture's "Final reload used
+  different Wasm" check, which now reports the Wasm it observed. In the other,
+  Safari did not bring the window to the front within 20 s while another app
+  was frontmost. Each fixture instruction now carries a step number, so the
+  driver can tell repeated instructions apart. The browser-reliability and
+  final-rc gates stay open, and the final run uses the frozen pre-tag commit.
+
 - **The documented nginx configuration for the relay now accepts assets over
   1 MiB.** The nginx block in
   [Behind a reverse proxy](docs/PRIVATE_RELAY_DEPLOYMENT.md#behind-a-reverse-proxy)
