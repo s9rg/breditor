@@ -5,13 +5,14 @@
 //! and after recovery.
 #![cfg(feature = "server")]
 #![allow(clippy::too_many_lines)]
+mod metrics_exposition;
 mod tls_fixtures;
 use breditor_collab_feasibility::rich_replica::SharedRichProfile;
 use breditor_collab_relay::{
     Role,
     server::{
         Authentication, DocumentServer, DocumentServerConfiguration, ForwardedHeader, PeerAddress,
-        TrustedProxies,
+        RelayMetrics, TrustedProxies,
     },
 };
 use futures_util::{SinkExt, StreamExt};
@@ -867,8 +868,16 @@ async fn repeated_worker_failures_pause_a_tenants_decode_work_until_refilled() -
     )?;
     room.grant("alice", "service:documents", Some(Role::Editor))?;
     drop(room);
-    let (_server, address, now) =
+    let (server, address, now) =
         serve(&directory, &accounts, &config, Some(crashing_worker(&stubs)?)).await?;
+    let metrics = RelayMetrics::new(0).with_documents(&server);
+    let scraped = metrics_exposition::parse(&metrics.render())?;
+    let failed = [("kind", "create"), ("outcome", "failed")];
+    let charged = "breditor_relay_worker_failures_charged_total";
+    let paused_quota = [("quota", "worker_failures")];
+    assert_eq!(scraped.value("breditor_relay_decode_worker_outcomes_total", &failed), Some(0.0));
+    assert_eq!(scraped.value(charged, &[]), Some(0.0));
+    assert_eq!(scraped.value("breditor_relay_quota_refusals_total", &paused_quota), Some(0.0));
     let unavailable = (503, json!({"kind":"error","code":"decode_unavailable"}));
     // At the limit: two crashing inputs (creation, then injection) are each answered `503`.
     assert_eq!(
@@ -914,6 +923,20 @@ async fn repeated_worker_failures_pause_a_tenants_decode_work_until_refilled() -
     let counted = usage(address, &accounts, "alice").await?;
     assert_eq!(counted["abuse"]["refusals"]["workerFailures"], json!(2), "{counted}");
     assert_eq!(counted["abuse"]["failedWorkers"], json!(3), "{counted}");
+    // The operator metrics count the same failures and refusals server-wide, naming no tenant,
+    // principal or room. Bob's crashing creation is charged too.
+    let text = metrics.render();
+    let scraped = metrics_exposition::parse(&text)?;
+    let series = "breditor_relay_decode_worker_outcomes_total";
+    assert_eq!(scraped.value(series, &failed), Some(3.0), "{text}");
+    assert_eq!(scraped.value(series, &[("kind", "inject"), ("outcome", "failed")]), Some(1.0));
+    assert_eq!(scraped.value(charged, &[]), Some(4.0), "{text}");
+    assert_eq!(scraped.value("breditor_relay_quota_refusals_total", &paused_quota), Some(2.0));
+    assert_eq!(scraped.value("breditor_relay_rooms_loaded", &[]), Some(1.0));
+    assert_eq!(scraped.value("breditor_relay_rooms_max", &[]), Some(8.0));
+    for forbidden in ["alice", "bob", "admin", "notes", "service:documents", "principal:"] {
+        assert!(!text.contains(forbidden), "{forbidden}: {text}");
+    }
     Ok(())
 }
 

@@ -461,6 +461,7 @@ impl Log {
             bytes: 0,
             poisoned: false,
             generations: None,
+            usage: crate::log::LogUsageHandle::default(),
             #[cfg(test)]
             read_only_after_append: None,
         })

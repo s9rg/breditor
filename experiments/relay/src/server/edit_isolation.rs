@@ -735,6 +735,11 @@ impl IsolatedEdits {
         self.mirror.stats()
     }
 
+    /// The shared mirror, for [`super::RelayMetrics::with_edits`].
+    pub(super) fn mirror(&self) -> Arc<EditIsolation> {
+        self.mirror.clone()
+    }
+
     /// Route `host`'s rehearsals through this mirror. Refuses another room's host.
     pub(super) fn attach(&self, host: &mut super::Host) -> Result<()> {
         if host.room.lock().map_err(|_| Error::NeedsRecovery)?.asset_binding() != self.binding {

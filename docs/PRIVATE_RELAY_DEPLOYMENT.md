@@ -228,6 +228,130 @@ Caddy containers, and the cross-host TLS form with both headers, in a private
 Docker network; see
 [the 2026-12-24 record](archive/qualification/2026-12-24-relay-proxy-deploy-dry-run.json).
 
+## Monitoring
+
+The relay can expose operator metrics in the Prometheus text format
+(exposition format 0.0.4) on a separate listener (owner decision 2026-12-24).
+It is **off by default**: without `--metrics-listen` no metrics listener is
+opened and the `listening` event has no `metrics` field. There is no
+OpenTelemetry exporter and no extra dependency; the relay writes the text
+format itself.
+
+```sh
+breditor-collab-relay serve-documents ... --metrics-listen 127.0.0.1:9464
+```
+
+- `--metrics-listen ADDRESS` works on `serve` and `serve-documents`. It
+  answers only `GET /metrics` (`Content-Type: text/plain; version=0.0.4;
+  charset=utf-8`, `Cache-Control: no-store`); every other path is `404`. The
+  client listener never serves `/metrics`.
+- The metrics address must be loopback unless `--metrics-public` is also
+  given, the same shape as `--public` for the client listener:
+  `--metrics-public` on a loopback address, or without `--metrics-listen`,
+  stops the relay at start-up. The metrics listener is plain HTTP with no
+  authentication, so bind a non-loopback metrics address only to a private
+  interface that your firewall limits to the Prometheus server. The
+  `listening` event reports the bound address as `metrics`.
+- The metrics listener has the client listeners' default per-address
+  connection cap and request-head deadline. A scrape reads counters the relay
+  already keeps, takes the same short locks as the JSON administrator reports
+  and never takes a room's own lock.
+- No label carries a room name, principal, tenant, address or document
+  content. Rooms are aggregated (count, sum, largest, smallest), so the series
+  set is fixed by which features are configured, never by how many rooms,
+  tenants or clients there are.
+
+Every series starts with `breditor_relay_`. Counters reset when the relay
+restarts; use `rate()` or `increase()`.
+
+| Series | Type | Labels | Commands |
+| --- | --- | --- | --- |
+| `build_info` | gauge (always 1) | `version` | both |
+| `process_start_time_seconds` | gauge | | both |
+| `rooms_loaded`, `rooms_max` | gauge | | both (`serve`: 1 and 1; `serve-documents`: `limits.maxRooms`) |
+| `room_log_retained_bytes` | gauge | | both: bytes of every served room log and its retained generations |
+| `room_log_retained_bytes_max` | gauge | | both: the largest single room |
+| `room_log_records_retained_max` | gauge | | both: records held against the record bound by the fullest room |
+| `room_log_records_remaining_min` | gauge | | both: records left before the bound, for the room closest to it |
+| `room_log_record_budget_used_ratio_max` | gauge (0 to 1) | | both: the fullest room's share of its record bound |
+| `websockets_open` | gauge | | both |
+| `websockets_admitted_total` | counter | | both |
+| `connections_open`, `tls_handshakes_in_progress`, `blocked_addresses` | gauge | | both |
+| `address_refusals_total` | counter | `reason`: `connections_per_address`, `idle_connections_closed`, `slow_request_heads_closed`, `authentication_failures`, `blocked_requests`, `sockets_refused`, `tls_handshakes_per_address`, `tls_handshakes_timed_out`, `socket_bytes`, `sockets_closed_for_bytes`, `socket_pings`, `sockets_closed_for_pings`, `socket_read_pauses` | both |
+| `quota_refusals_total` | counter | `quota`: `rooms`, `bytes`, `connections`, `requests`, `messages`, `message_bytes`, `room_creations`, `worker_failures` | `serve-documents` |
+| `worker_failures_charged_total` | counter | | `serve-documents`: worker crashes and timeouts charged to a tenant |
+| `tenant_stored_bytes`, `tenant_connections`, `tenants_tracked` | gauge | | `serve-documents` |
+| `edit_mirror_outcomes_total` | counter | `outcome`: `rehearsed`, `seeded`, `timed_out`, `failed` | with edit isolation (`serve --isolated-edits`, `isolation.edits`; summed over loaded rooms) |
+| `decode_worker_outcomes_total` | counter | `kind`: `create`, `inject`; `outcome`: `admitted`, `refused`, `timed_out`, `failed` | `serve-documents` with `isolation.decode` |
+| `raster_worker_outcomes_total` | counter | `outcome`: `admitted`, `rejected`, `timed_out`, `failed` | with supervised raster workers (`--isolated-raster`, `isolation.decode`) |
+| `raster_transfers_in_progress`, `raster_transfer_slots` | gauge | | `serve-documents` |
+| `automatic_snapshots_total` | counter | `outcome`: `published`, `identical`, `refused` | `serve-documents` |
+
+The `address_refusals_total` and `quota_refusals_total` counters are the same
+counters as the `addresses` and tenant `refusals` sections of
+`GET /documents/v1/tenants/usage`, summed over the whole server; the worker
+counters match `GET /documents/v1/workers`. `edit_mirror_outcomes_total` sums
+the currently loaded rooms, so it drops when a room is archived. The room log
+figures are those of each log's last operation (every append and read
+refreshes them), read without the room lock.
+
+The record bound of a generation-log room is 258,049 records (64 generation
+files including the seed file) and the supported limit is 200,000 accepted
+groups or 400 MiB per segment
+([Supported history limits](SUPPORTED_HISTORY_LIMITS.md)); an original
+single-file room log holds 4,096 records. `room_log_record_budget_used_ratio_max`
+compares each room with its own bound.
+
+Example alert rules (Prometheus rule file; tune thresholds and durations to
+your traffic):
+
+```yaml
+groups:
+  - name: breditor-relay
+    rules:
+      - alert: BreditorRelayWorkerFailuresRising
+        expr: |
+          sum by (instance) (increase({__name__=~"breditor_relay_(edit_mirror|decode_worker|raster_worker)_outcomes_total",
+            outcome=~"failed|timed_out"}[15m])) > 5
+        for: 5m
+        annotations:
+          summary: Supervised decode, raster or mirror workers keep crashing or timing out.
+      - alert: BreditorRelayRefusalsSpike
+        expr: |
+          sum by (instance) (rate({__name__=~"breditor_relay_(address|quota)_refusals_total",
+            reason!~"idle_connections_closed|socket_read_pauses"}[5m])) > 1
+        for: 10m
+        annotations:
+          summary: Clients are being refused at more than one request per second.
+      - alert: BreditorRelayRoomLogNearBound
+        expr: breditor_relay_room_log_record_budget_used_ratio_max > 0.9 or breditor_relay_room_log_records_retained_max > 200000
+        annotations:
+          summary: >-
+            A room log is within 10% of its record bound (258,049 records for a generation log)
+            or past the supported 200,000 groups; run the segment handover before appends are refused.
+      - alert: BreditorRelayRoomLogBytesNearLimit
+        expr: breditor_relay_room_log_retained_bytes_max > 400 * 1024 * 1024
+        annotations:
+          summary: A room log is past the supported 400 MiB per segment.
+      - alert: BreditorRelayRoomsNearCapacity
+        expr: breditor_relay_rooms_loaded / breditor_relay_rooms_max > 0.9
+        for: 15m
+        annotations:
+          summary: The relay serves more than 90% of its room budget (limits.maxRooms).
+      - alert: BreditorRelayRestarted
+        expr: changes(breditor_relay_process_start_time_seconds[15m]) > 0
+        annotations:
+          summary: The relay process restarted in the last 15 minutes.
+      - alert: BreditorRelayDown
+        expr: up{job="breditor-relay"} == 0
+        for: 2m
+        annotations:
+          summary: Prometheus cannot scrape the relay's metrics listener.
+```
+
+`BreditorRelayDown` assumes the scrape job is named `breditor-relay`; the
+other rules need no job name.
+
 ## Host confinement
 
 **Supported platform (owner decision 2026-12-23).** Public serving is

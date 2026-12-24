@@ -6,6 +6,24 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+### Added
+
+- **Opt-in Prometheus metrics for the relay.** `serve` and `serve-documents`
+  take `--metrics-listen ADDRESS` to serve `GET /metrics` in the Prometheus
+  text exposition format 0.0.4 on a separate listener. It is off by default;
+  the address must be loopback unless `--metrics-public` is also given, and
+  the listener is plain HTTP without authentication. The `breditor_relay_*`
+  series aggregate counters the relay already keeps: rooms loaded and the room
+  budget, room log bytes and record headroom, open and admitted WebSockets,
+  open connections, per-address refusals by reason, tenant quota refusals by
+  quota, charged worker failures, mirror, decode and raster worker outcomes,
+  raster transfer slots, automatic snapshots, the process start time and a
+  `build_info` version gauge. No label names a room, principal, tenant or
+  address. The library exposes the same output as `server::RelayMetrics` and
+  each room log's size through `Room::log_usage`. No new dependency. See
+  [Monitoring](docs/PRIVATE_RELAY_DEPLOYMENT.md#monitoring) for the series list
+  and example alert rules.
+
 ### Changed
 
 - **A room mirror that fails to start is no longer charged to the caller.**

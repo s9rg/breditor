@@ -775,6 +775,13 @@ impl Room {
         &self.asset_binding
     }
 
+    /// A lock-free reader of this room log's retained size, for operator monitoring. Take it
+    /// before the room moves into a router; it stays live for the room's lifetime.
+    #[must_use]
+    pub fn log_usage(&self) -> crate::LogUsageHandle {
+        self.log.usage()
+    }
+
     /// Immutable seed owner, for host-only operations that run without an account request.
     #[cfg(feature = "server")]
     pub(crate) fn owner_principal(&self) -> &str {

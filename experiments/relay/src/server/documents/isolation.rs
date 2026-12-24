@@ -339,6 +339,11 @@ impl Isolation {
     fn snapshot(stats: &Mutex<DecodeWorkerStats>) -> DecodeWorkerStats {
         *stats.lock().unwrap_or_else(PoisonError::into_inner)
     }
+    /// `(create, inject)` counters for the operator metrics (raster outcomes are read from the
+    /// shared raster worker's monitor).
+    pub(super) fn counters(&self) -> (DecodeWorkerStats, DecodeWorkerStats) {
+        (Self::snapshot(&self.create), Self::snapshot(&self.inject))
+    }
     /// Wait for queued and running workers to be reaped and counted after ingress stops.
     pub(super) async fn wait_for_idle(&self) {
         self.completions.wait_for_idle().await;

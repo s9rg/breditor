@@ -58,6 +58,9 @@ struct ServeFlags<'a> {
     trusted_proxies: Option<&'a str>,
     /// `--trusted-proxy-header forwarded|x-forwarded-for`: the one header read from them.
     trusted_proxy_header: Option<&'a str>,
+    /// `--metrics-listen ADDRESS` (loopback, or any address with `--metrics-public`): serve
+    /// Prometheus metrics on this separate listener.
+    metrics: Option<SocketAddr>,
 }
 
 fn serve_flags<'a>(
@@ -65,6 +68,7 @@ fn serve_flags<'a>(
     flags: &[&'a str],
 ) -> Result<ServeFlags<'a>, Box<dyn std::error::Error>> {
     let (mut parsed, mut rest) = (ServeFlags::default(), flags);
+    let (mut metrics, mut metrics_public) = (None, false);
     loop {
         match rest {
             [] => break,
@@ -119,6 +123,14 @@ fn serve_flags<'a>(
                 parsed.trusted_proxy_header = Some(*header);
                 rest = tail;
             }
+            ["--metrics-listen", address, tail @ ..] if metrics.is_none() => {
+                metrics = Some(*address);
+                rest = tail;
+            }
+            ["--metrics-public", tail @ ..] if !metrics_public => {
+                metrics_public = true;
+                rest = tail;
+            }
             _ => return Err(format!("unsupported {command} flag").into()),
         }
     }
@@ -128,7 +140,89 @@ fn serve_flags<'a>(
     if parsed.edit_deadline.is_some() && !parsed.isolated_edits {
         return Err("--edit-deadline-millis requires --isolated-edits".into());
     }
+    parsed.metrics = metrics_address(metrics, metrics_public)?;
     Ok(parsed)
+}
+
+/// The opt-in metrics address: loopback, or any address with `--metrics-public` (the same
+/// shape as `--public`). The metrics listener is plain HTTP without authentication
+/// (`docs/PRIVATE_RELAY_DEPLOYMENT.md`).
+fn metrics_address(
+    address: Option<&str>,
+    public: bool,
+) -> Result<Option<SocketAddr>, Box<dyn std::error::Error>> {
+    let Some(address) = address else {
+        return if public {
+            Err("--metrics-public requires --metrics-listen".into())
+        } else {
+            Ok(None)
+        };
+    };
+    let address: SocketAddr = address.parse()?;
+    match (address.ip().is_loopback(), public) {
+        (true, false) | (false, true) => Ok(Some(address)),
+        (true, true) => Err("--metrics-public is only for non-loopback metrics addresses".into()),
+        (false, false) => {
+            Err("--metrics-listen on a non-loopback address requires --metrics-public".into())
+        }
+    }
+}
+
+/// Process start time in Unix seconds, recorded first thing in `main`.
+static STARTED: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+
+/// Bind the metrics listener before `listening` is reported, so a bind failure stops startup.
+async fn bind_metrics(
+    address: Option<SocketAddr>,
+) -> Result<Option<tokio::net::TcpListener>, Box<dyn std::error::Error>> {
+    Ok(match address {
+        Some(address) => Some(tokio::net::TcpListener::bind(address).await?),
+        None => None,
+    })
+}
+
+/// The metrics server task; dropping it stops the metrics listener.
+struct MetricsTask(tokio::task::JoinHandle<()>);
+impl Drop for MetricsTask {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+/// Metrics with the process series; the `with_*` sources follow.
+fn relay_metrics() -> server::RelayMetrics {
+    server::RelayMetrics::new(STARTED.get().copied().unwrap_or(0))
+}
+
+/// Serve `GET /metrics` from `metrics` until the task is dropped, behind the default
+/// per-address connection cap and request-head deadline (the client listeners' guard, with its
+/// default limits).
+fn spawn_metrics(
+    listener: Option<tokio::net::TcpListener>,
+    metrics: &server::RelayMetrics,
+) -> Option<MetricsTask> {
+    let (listener, router) = (listener?, metrics.router());
+    Some(MetricsTask(tokio::spawn(async move {
+        let guard = server::ConnectionGuard::new(server::ConnectionLimits::default());
+        let _ = axum::serve(guard.guarded_listener(listener), router).await;
+    })))
+}
+
+/// The single served room's own metrics sources: its log, raster worker and mirror.
+fn room_metrics(
+    log: breditor_collab_relay::LogUsageHandle,
+    raster: Option<&server::RasterWorkerMonitor>,
+    edits: Option<&server::IsolatedEdits>,
+) -> server::RelayMetrics {
+    let metrics = relay_metrics().with_room_log(log);
+    let metrics = match raster {
+        Some(monitor) => metrics.with_raster(monitor),
+        None => metrics,
+    };
+    match edits {
+        Some(edits) => metrics.with_edits(edits),
+        None => metrics,
+    }
 }
 
 /// The host's environment variable equivalent of `--trusted-proxies`.
@@ -169,13 +263,21 @@ fn trusted_proxies(
     Ok(server::TrustedProxies::parse(&list)?.with_header(header))
 }
 
-/// `listening` with the trusted proxy network count, only when some are trusted.
-fn with_trusted_proxies(mut listening: Value, proxies: &server::TrustedProxies) -> Value {
+/// `listening` with the trusted proxy network count, only when some are trusted, and the metrics
+/// address, only when metrics are enabled.
+fn listening_event(
+    mut listening: Value,
+    proxies: &server::TrustedProxies,
+    metrics: Option<&tokio::net::TcpListener>,
+) -> Result<Value, Box<dyn std::error::Error>> {
     if !proxies.is_empty() {
         listening["trustedProxies"] = json!(proxies.len());
         listening["trustedProxyHeader"] = json!(proxies.header().name());
     }
-    listening
+    if let Some(listener) = metrics {
+        listening["metrics"] = json!(listener.local_addr()?.to_string());
+    }
+    Ok(listening)
 }
 
 /// SIGHUP, registered before the relay reports `listening` so an early signal never kills it.
@@ -430,18 +532,22 @@ async fn serve_documents(
     let (documents, raster_monitor, revocations, identity_event) =
         open_documents(directory, auth, api, flags.isolated, record, identity)?;
     let listener = tokio::net::TcpListener::bind(address).await?;
+    let metrics = bind_metrics(flags.metrics).await?;
     let signal =
         if certificates.is_some() || revocations.is_some() { Some(hangup()?) } else { None };
     let shutdown = shutdown_signal()?;
-    events.listening(&with_trusted_proxies(
+    events.listening(&listening_event(
         json!({"kind":"listening","address":listener.local_addr()?.to_string(),
         "rooms":documents.rooms(),"tls":certificates.is_some(),"public":flags.public,
         "identity":identity_event.as_ref().map(|e| e["kind"].clone()),
         "issuer":identity_event.as_ref().map(|e| e["issuer"].clone())}),
         &proxies,
-    ));
+        metrics.as_ref(),
+    )?);
     documents.set_trusted_proxies(proxies);
     let sockets = server::WebSocketDrain::default();
+    let metrics =
+        spawn_metrics(metrics, &relay_metrics().with_sockets(&sockets).with_documents(&documents));
     let shutdown = stop_websockets_on_signal(shutdown, sockets.clone());
     let router = sockets.attach(documents.router());
     let reloads = signal.map(|signal| {
@@ -471,6 +577,7 @@ async fn serve_documents(
     if let Some(sweeps) = sweeps {
         sweeps.abort();
     }
+    drop(metrics);
     let sockets_closed = sockets.close().await;
     if let Some(stats) = documents.wait_for_decode_workers().await {
         events.emit(&json!({"kind":"document-worker-stats","stats":stats}));
@@ -644,6 +751,7 @@ async fn serve(
         (room, recovery, None)
     };
     let assets = AssetStore::open(Path::new(&format!("{log}.assets")), room.asset_binding())?;
+    let log_usage = room.log_usage();
     let executable = if isolated { Some(std::env::current_exe()?) } else { None };
     let (router, raster_monitor, retention) = match (operations.asset_retention, executable) {
         (Some(retention), executable) => {
@@ -667,14 +775,17 @@ async fn serve(
         }
         (None, None) => (server::router_with_assets(room, auth, assets)?, None, None),
     };
+    let sources = room_metrics(log_usage, raster_monitor.as_ref(), edits.as_ref());
     let listener = tokio::net::TcpListener::bind(address).await?;
+    let metrics = bind_metrics(flags.metrics).await?;
     let signal = if certificates.is_some() { Some(hangup()?) } else { None };
     let shutdown = shutdown_signal()?;
-    events.listening(&with_trusted_proxies(
+    events.listening(&listening_event(
         json!({"kind":"listening","address":listener.local_addr()?.to_string(),"recovery":recovery,
         "tls":certificates.is_some(),"public":flags.public}),
         &proxies,
-    ));
+        metrics.as_ref(),
+    )?);
     let sockets = server::WebSocketDrain::default();
     let shutdown = stop_websockets_on_signal(shutdown, sockets.clone());
     let router = sockets.attach(router);
@@ -684,6 +795,8 @@ async fn serve(
     // failed-authentication budgets and per-socket byte and ping rates as `serve-documents`.
     let guard = server::ConnectionGuard::new(operations.limits);
     guard.set_trusted_proxies(proxies);
+    let sources = sources.with_sockets(&sockets).with_connection_guard(&guard);
+    let metrics = spawn_metrics(metrics, &sources);
     let service = guard.attach(router).into_make_service_with_connect_info::<server::PeerAddress>();
     let served = if let Some(certificates) = certificates {
         let signal = signal.ok_or("TLS reload signal was not registered")?;
@@ -702,6 +815,7 @@ async fn serve(
     if let Some(sweeps) = sweeps {
         sweeps.abort();
     }
+    drop(metrics);
     let sockets_closed = sockets.close().await;
     if let Some(monitor) = raster_monitor {
         monitor.wait_for_idle().await;
@@ -777,6 +891,7 @@ fn check_worker_confinement(public: bool) -> Result<(), Box<dyn std::error::Erro
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let _ = STARTED.set(system_millis() / 1000);
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     // One-shot supervised workers run before (and without) the Tokio runtime, under lowered
@@ -884,7 +999,7 @@ async fn run_reference_cli(args: &[&str]) -> Result<(), Box<dyn std::error::Erro
                 selection_sha256, Path::new(output),
             ).await?;
         }
-        _ => return Err("usage: breditor-collab-relay token | init|init-v2|init-standard-v2|init-v3|init-standard-v3 LOG PROFILE_JSON DOCUMENT_JSON OWNER | serve LOG AUTH_JSON ADDRESS [--tls-cert CHAIN_PEM --tls-key KEY_PEM] [--public] [--isolated-raster] [--isolated-edits [--edit-deadline-millis MILLIS]] [--operations OPERATIONS_JSON] [--trusted-proxies CIDRS] [--trusted-proxy-header HEADER] | asset-retention-report LOG [OPERATIONS_JSON] | serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON ADDRESS [--tls-cert CHAIN_PEM --tls-key KEY_PEM] [--public] [--identity IDENTITY_JSON] [--isolated-raster] [--operations OPERATIONS_JSON] [--trusted-proxies CIDRS] [--trusted-proxy-header HEADER] | inspect-sealed-room REQUEST_JSON AUTH_JSON NEW_EVIDENCE_DIR | repair-sealed-room REQUEST_JSON AUTH_JSON EVIDENCE_DIR SELECTION_SHA256 NEW_EVIDENCE_DIR".into()),
+        _ => return Err("usage: breditor-collab-relay token | init|init-v2|init-standard-v2|init-v3|init-standard-v3 LOG PROFILE_JSON DOCUMENT_JSON OWNER | serve LOG AUTH_JSON ADDRESS [--tls-cert CHAIN_PEM --tls-key KEY_PEM] [--public] [--isolated-raster] [--isolated-edits [--edit-deadline-millis MILLIS]] [--operations OPERATIONS_JSON] [--trusted-proxies CIDRS] [--trusted-proxy-header HEADER] [--metrics-listen ADDRESS [--metrics-public]] | asset-retention-report LOG [OPERATIONS_JSON] | serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON ADDRESS [--tls-cert CHAIN_PEM --tls-key KEY_PEM] [--public] [--identity IDENTITY_JSON] [--isolated-raster] [--operations OPERATIONS_JSON] [--trusted-proxies CIDRS] [--trusted-proxy-header HEADER] [--metrics-listen ADDRESS [--metrics-public]] | inspect-sealed-room REQUEST_JSON AUTH_JSON NEW_EVIDENCE_DIR | repair-sealed-room REQUEST_JSON AUTH_JSON EVIDENCE_DIR SELECTION_SHA256 NEW_EVIDENCE_DIR".into()),
     }
     Ok(())
 }

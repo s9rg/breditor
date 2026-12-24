@@ -24,7 +24,10 @@ pub use log::generations::{
     ServerLogGenerationDescriptor, ServerLogGenerationOptions, ServerLogGenerationReceipt,
     ServerSealedWalArchive, ServerSealedWalPacking, ServerSealedWalPruning,
 };
-pub use log::{ServerLogAllowance, ServerLogRotationCapacity, ServerLogStorageCapacity};
+pub use log::{
+    LogUsage, LogUsageHandle, ServerLogAllowance, ServerLogRotationCapacity,
+    ServerLogStorageCapacity,
+};
 pub use presence::PresencePeer;
 pub use protocol::{Admission, DurableReceipt, Lease, Receipt, Recovery, Registration};
 pub use room::AtomicTransportProfile;
