@@ -227,4 +227,13 @@ test("the nightly browser suites run on a schedule, never block a PR, and pin th
    if (step.run) assert.doesNotMatch(step.run, /--retries|--grep-invert|\|\| true/u, `${name}: ${step.name}`);
   }
  }
+ // The rich and shared runtime builders run cargo --offline, so both locked workspaces are fetched first.
+ for (const name of ["rc-device-check-emulation", "installed-editor-limits", "installed-editor-memory"]) {
+  const steps = workflow.jobs[name].steps;
+  const fetch = steps.findIndex(step => step.run?.startsWith("cargo fetch --locked"));
+  const build = steps.findIndex(step => /rc:device-check:build|check-editor-package\.mjs/u.test(step.run ?? ""));
+  assert.ok(fetch >= 0 && fetch < build, name);
+  assert.match(steps[fetch].run, /--manifest-path Cargo\.toml\n/u, name);
+  assert.match(steps[fetch].run, /--manifest-path crates\/breditor-collaboration\/Cargo\.toml/u, name);
+ }
 });

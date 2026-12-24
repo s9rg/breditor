@@ -155,6 +155,10 @@
           "run": "npm ci --ignore-scripts --no-audit --no-fund"
         },
         {
+          "name": "Fetch the locked root and shared-runtime crates the offline Wasm builds read (scripts/build-rich-runtime.mjs, scripts/compile-collaboration-wasm.mjs)",
+          "run": "cargo fetch --locked --manifest-path Cargo.toml\ncargo fetch --locked --manifest-path crates/breditor-collaboration/Cargo.toml"
+        },
+        {
           "name": "Build the RC device check page (npm run rc:device-check:build)",
           "run": "npm run rc:device-check:build"
         },
@@ -378,6 +382,10 @@
           "run": "npm ci --ignore-scripts --no-audit --no-fund"
         },
         {
+          "name": "Fetch the locked root and shared-runtime crates the offline Wasm builds read (scripts/build-rich-runtime.mjs, scripts/compile-collaboration-wasm.mjs)",
+          "run": "cargo fetch --locked --manifest-path Cargo.toml\ncargo fetch --locked --manifest-path crates/breditor-collaboration/Cargo.toml"
+        },
+        {
           "name": "Build and verify the installed editor consumer with the rollover and paired-memory pages (scripts/check-editor-package.mjs)",
           "env": {
             "BREDITOR_EDITOR_ROLLOVER": "1",
@@ -483,6 +491,10 @@
         {
           "name": "Install workspace dependencies",
           "run": "npm ci --ignore-scripts --no-audit --no-fund"
+        },
+        {
+          "name": "Fetch the locked root and shared-runtime crates the offline Wasm builds read (scripts/build-rich-runtime.mjs, scripts/compile-collaboration-wasm.mjs)",
+          "run": "cargo fetch --locked --manifest-path Cargo.toml\ncargo fetch --locked --manifest-path crates/breditor-collaboration/Cargo.toml"
         },
         {
           "name": "Build and verify the installed editor consumer with the rollover and paired-memory pages (scripts/check-editor-package.mjs)",
