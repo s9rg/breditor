@@ -1,6 +1,7 @@
 //! Run the actual relay binary: original `serve` arguments, the optional operations file, flag
 //! order, refusals, and the offline `asset-retention-report` dry run.
 #![cfg(all(feature = "server", unix))]
+mod metrics_exposition;
 mod tls_fixtures;
 use breditor_collab_feasibility::rich_replica::SharedRichProfile;
 use breditor_collab_relay::server::Authentication;
@@ -773,5 +774,140 @@ fn trusted_proxies_and_their_header_are_explicit_host_settings() -> Result {
     let listening = serve(&fixture, &[])?;
     assert!(listening.get("trustedProxies").is_none(), "{listening}");
     assert!(listening.get("trustedProxyHeader").is_none(), "{listening}");
+    Ok(())
+}
+
+/// `GET path` over plain HTTP/1.1: `(head, body)`.
+fn http_get(address: &str, path: &str) -> Result<(String, String)> {
+    let mut stream = TcpStream::connect(address)?;
+    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+    write!(stream, "GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")?;
+    let mut response = String::new();
+    stream.read_to_string(&mut response)?;
+    let (head, body) = response.split_once("\r\n\r\n").ok_or("response head")?;
+    Ok((head.to_owned(), body.to_owned()))
+}
+
+/// Start `args`, scrape `/metrics` from the reported metrics address, then stop it with SIGINT.
+fn scrape(args: &[&str]) -> Result<(Value, String, String)> {
+    let mut child = relay()
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let mut stdout = BufReader::new(child.stdout.take().ok_or("stdout")?);
+    let mut line = String::new();
+    stdout.read_line(&mut line)?;
+    let listening: Value = serde_json::from_str(&line)?;
+    let metrics = listening["metrics"].as_str().ok_or("metrics address")?.to_owned();
+    let (head, body) = http_get(&metrics, "/metrics")?;
+    let (missing, _) = http_get(&metrics, "/health")?;
+    assert!(missing.starts_with("HTTP/1.1 404"), "{missing}");
+    // The client listener does not serve metrics.
+    let (client, _) = http_get(listening["address"].as_str().ok_or("address")?, "/metrics")?;
+    assert!(client.starts_with("HTTP/1.1 404"), "{client}");
+    assert!(Command::new("kill").args(["-INT", &child.id().to_string()]).status()?.success());
+    let mut rest = String::new();
+    stdout.read_to_string(&mut rest)?;
+    assert!(child.wait()?.success());
+    Ok((listening, head, body))
+}
+
+fn check_metrics_response(head: &str, body: &str) -> Result<metrics_exposition::Exposition> {
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    let lower = head.to_ascii_lowercase();
+    assert!(lower.contains("content-type: text/plain; version=0.0.4; charset=utf-8"), "{head}");
+    assert!(lower.contains("cache-control: no-store"), "{head}");
+    let parsed = metrics_exposition::parse(body)?;
+    assert!(parsed.samples.iter().all(|s| s.name.starts_with("breditor_relay_")), "{body}");
+    // Principals, room names and file paths never appear, as labels or anywhere else.
+    for value in parsed.label_values() {
+        assert!(!["owner", "room"].contains(&value.as_str()), "{value}: {body}");
+        assert!(!value.contains('/') && !value.contains("127.0.0.1"), "{value}: {body}");
+    }
+    for line in body.lines().filter(|line| !line.starts_with('#')) {
+        assert!(!line.contains("owner") && !line.contains("room.log"), "{line}");
+    }
+    Ok(parsed)
+}
+
+#[test]
+fn metrics_are_off_by_default_and_opt_in_on_their_own_loopback_listener() -> Result {
+    let fixture = fixture()?;
+    // Off by default: no metrics address and no metrics listener.
+    let listening = serve(&fixture, &[])?;
+    assert!(listening.get("metrics").is_none(), "{listening}");
+
+    let (listening, head, body) = scrape(&[
+        "serve",
+        &fixture.log,
+        &fixture.auth,
+        "127.0.0.1:0",
+        "--metrics-listen",
+        "127.0.0.1:0",
+    ])?;
+    assert_ne!(listening["metrics"], listening["address"]);
+    let parsed = check_metrics_response(&head, &body)?;
+    let version = env!("CARGO_PKG_VERSION");
+    assert_eq!(parsed.value("breditor_relay_build_info", &[("version", version)]), Some(1.0));
+    assert!(parsed.value("breditor_relay_process_start_time_seconds", &[]) > Some(1.6e9));
+    assert_eq!(parsed.value("breditor_relay_rooms_loaded", &[]), Some(1.0));
+    assert_eq!(parsed.value("breditor_relay_rooms_max", &[]), Some(1.0));
+    // The fixture room is an original single-file log of at most 4,096 records.
+    let remaining = parsed.value("breditor_relay_room_log_records_remaining_min", &[]);
+    assert!(remaining.is_some_and(|left| left > 4000.0 && left < 4096.0), "{body}");
+    let bytes = f64::from(u32::try_from(fs::metadata(&fixture.log)?.len())?);
+    assert_eq!(parsed.value("breditor_relay_room_log_retained_bytes", &[]), Some(bytes));
+    assert_eq!(parsed.value("breditor_relay_room_log_retained_bytes_max", &[]), Some(bytes));
+    assert_eq!(parsed.value("breditor_relay_websockets_open", &[]), Some(0.0));
+    assert!(parsed.value("breditor_relay_connections_open", &[]).is_some());
+    for reason in ["connections_per_address", "authentication_failures", "socket_bytes"] {
+        assert_eq!(
+            parsed.value("breditor_relay_address_refusals_total", &[("reason", reason)]),
+            Some(0.0),
+            "{reason}: {body}"
+        );
+    }
+    assert_eq!(parsed.types["breditor_relay_address_refusals_total"], "counter");
+    assert!(parsed.value("breditor_relay_quota_refusals_total", &[("quota", "rooms")]).is_none());
+
+    // The document server reports its rooms and tenant quota counters.
+    let rooms = fixture.directory.0.join("rooms");
+    fs::create_dir(&rooms)?;
+    fs::copy(&fixture.log, rooms.join("room.log"))?;
+    let api = fixture.directory.0.join("api.json");
+    fs::write(&api, json!({"format":"breditor/relay-document-api","formatVersion":1}).to_string())?;
+    let (_, head, body) = scrape(&[
+        "serve-documents",
+        rooms.to_str().ok_or("rooms path")?,
+        &fixture.auth,
+        api.to_str().ok_or("API path")?,
+        "127.0.0.1:0",
+        "--metrics-listen",
+        "127.0.0.1:0",
+    ])?;
+    let parsed = check_metrics_response(&head, &body)?;
+    assert_eq!(parsed.value("breditor_relay_rooms_loaded", &[]), Some(1.0));
+    assert_eq!(parsed.value("breditor_relay_rooms_max", &[]), Some(64.0), "{body}");
+    assert_eq!(
+        parsed.value("breditor_relay_quota_refusals_total", &[("quota", "worker_failures")]),
+        Some(0.0)
+    );
+    assert_eq!(parsed.value("breditor_relay_worker_failures_charged_total", &[]), Some(0.0));
+
+    // A non-loopback metrics address needs its own explicit opt-in; the opt-in needs an address.
+    for (flags, message) in [
+        (vec!["--metrics-listen", "0.0.0.0:0"], "requires --metrics-public"),
+        (vec!["--metrics-listen", "127.0.0.1:0", "--metrics-public"], "only for non-loopback"),
+        (vec!["--metrics-public"], "requires --metrics-listen"),
+    ] {
+        let mut args = vec!["serve", fixture.log.as_str(), fixture.auth.as_str(), "127.0.0.1:0"];
+        args.extend(flags.iter().copied());
+        let refused = output(&args)?;
+        let stderr = String::from_utf8_lossy(&refused.stderr);
+        assert!(!refused.status.success(), "{flags:?} must refuse");
+        assert!(stderr.contains(message), "{flags:?}: expected {message:?} in {stderr}");
+    }
     Ok(())
 }

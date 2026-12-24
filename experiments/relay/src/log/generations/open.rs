@@ -124,6 +124,7 @@ impl Log {
         Self::open_generation_directory(directory, ".ready.json", Some(custody))
     }
 
+    #[allow(clippy::too_many_lines)]
     fn open_generation_directory(
         directory: Directory,
         ready_name: &'static str,
@@ -220,6 +221,7 @@ impl Log {
                 #[cfg(test)]
                 stop_ready_after_link: false,
             }),
+            usage: crate::log::LogUsageHandle::default(),
             #[cfg(test)]
             read_only_after_append: None,
         };

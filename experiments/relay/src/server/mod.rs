@@ -37,6 +37,7 @@ mod generation_backup;
 mod generation_recovery;
 mod http;
 mod identity;
+mod metrics;
 mod operations_configuration;
 mod publication_connections;
 mod recovered_discussions;
@@ -146,13 +147,14 @@ pub use identity::{
     OidcJwtConfiguration, OidcProviderMetadata, RevocationCheck, RevocationList, StaticJwks,
     TokenIntrospectionAdapter, discover, discovery_url, read_client_secret,
 };
+#[doc(hidden)]
+pub use metrics::{METRICS_CONTENT_TYPE, RelayMetrics};
 pub use operations_configuration::{
     AssetRetentionConfiguration, DEFAULT_ASSET_RETENTION_INTERVAL_SECONDS,
     DEFAULT_EVENT_LOG_FILE_BYTES, DEFAULT_EVENT_LOG_FILES, EventLogConfiguration,
     MIN_ASSET_RETENTION_GRACE_SECONDS, MIN_ASSET_RETENTION_INTERVAL_SECONDS,
     RelayOperationsConfiguration,
 };
-#[doc(hidden)]
 pub use publication_connections::WebSocketDrain;
 pub(crate) use segment_handover::router_with_recovered_segment;
 pub use segment_handover::{

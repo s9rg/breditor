@@ -21,10 +21,12 @@ mod scan;
 mod scan_tests;
 mod snapshot;
 mod storage_capacity;
+mod usage;
 pub(crate) use snapshot::LogSnapshot;
 pub use storage_capacity::{
     ServerLogAllowance, ServerLogRotationCapacity, ServerLogStorageCapacity,
 };
+pub use usage::{LogUsage, LogUsageHandle};
 
 const MAX_RECORD: u64 = 20 * 1024 * 1024;
 pub(crate) const MAX_LOG: u64 = 256 * 1024 * 1024;
@@ -249,6 +251,8 @@ pub(crate) struct Log {
     bytes: u64,
     poisoned: bool,
     generations: Option<generations::Generations>,
+    /// Retained size published for operator monitoring ([`LogUsageHandle`]).
+    usage: LogUsageHandle,
     #[cfg(test)]
     read_only_after_append: Option<std::path::PathBuf>,
 }
@@ -284,6 +288,7 @@ impl Log {
             bytes: 0,
             poisoned: false,
             generations: None,
+            usage: LogUsageHandle::default(),
             #[cfg(test)]
             read_only_after_append: None,
         };
@@ -306,6 +311,7 @@ impl Log {
             bytes: 0,
             poisoned: false,
             generations: None,
+            usage: LogUsageHandle::default(),
             #[cfg(test)]
             read_only_after_append: None,
         }
@@ -326,6 +332,7 @@ impl Log {
                 bytes,
                 poisoned: false,
                 generations: None,
+                usage: LogUsageHandle::default(),
                 #[cfg(test)]
                 read_only_after_append: None,
             },
@@ -345,6 +352,7 @@ impl Log {
             state.refresh_active(&self.file)?;
         }
         self.file.seek(SeekFrom::Start(self.bytes))?;
+        self.publish_usage();
         Ok(())
     }
     pub fn ready(&self) -> Result<()> {
@@ -357,6 +365,7 @@ impl Log {
             }
             state.guard(&self.file, self.bytes)?;
         }
+        self.publish_usage();
         Ok(())
     }
     pub fn invalidate(&mut self) {
@@ -447,6 +456,7 @@ impl Log {
             state.guard(&self.file, self.bytes)?;
         }
         self.poisoned = false;
+        self.publish_usage();
         #[cfg(test)]
         if let Some(path) = self.read_only_after_append.take() {
             self.file = File::open(path)?.into();

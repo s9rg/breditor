@@ -265,6 +265,16 @@ struct AddressState {
     counters: Counters,
 }
 
+/// [`AddressGuard::metrics`]: open connections and refusal counters, never an address.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct AddressMetrics {
+    pub connections: u64,
+    pub tls_handshakes: u64,
+    pub blocked_addresses: u64,
+    /// Cumulative counters under a closed set of reason names, in a fixed order.
+    pub refusals: [(&'static str, u64); 13],
+}
+
 /// Monotonic milliseconds (injectable under test, shared with the tenant quotas).
 pub(super) type GuardClock = Arc<dyn Fn() -> u64 + Send + Sync>;
 
@@ -484,6 +494,39 @@ impl AddressGuard {
                 "forwardedRequests":c.forwarded_requests,"fallbackRequests":c.proxy_fallbacks});
         }
         report
+    }
+    /// The operator metrics view of [`Self::report`]: the same aggregates (no address), with the
+    /// refusal counters under fixed `snake_case` names.
+    pub(super) fn metrics(&self) -> AddressMetrics {
+        let now = self.now();
+        let state = self.state();
+        let blocked = state
+            .failures
+            .keys()
+            .filter(|ip| self.units(&state, **ip, now) < UNITS_PER_FAILURE)
+            .count();
+        let c = state.counters;
+        let count = |value: usize| u64::try_from(value).unwrap_or(u64::MAX);
+        AddressMetrics {
+            connections: count(state.open.values().sum::<usize>()),
+            tls_handshakes: count(state.handshaking.values().sum::<usize>()),
+            blocked_addresses: count(blocked),
+            refusals: [
+                ("connections_per_address", c.connections_refused),
+                ("idle_connections_closed", c.idle_connections_closed),
+                ("slow_request_heads_closed", c.slow_request_heads_closed),
+                ("authentication_failures", c.authentication_failures),
+                ("blocked_requests", c.blocked_requests),
+                ("sockets_refused", c.sockets_refused),
+                ("tls_handshakes_per_address", c.handshakes_refused),
+                ("tls_handshakes_timed_out", c.handshakes_timed_out),
+                ("socket_bytes", c.socket_bytes_refused),
+                ("sockets_closed_for_bytes", c.sockets_closed_for_bytes),
+                ("socket_pings", c.socket_pings_refused),
+                ("sockets_closed_for_pings", c.sockets_closed_for_pings),
+                ("socket_read_pauses", c.socket_read_pauses),
+            ],
+        }
     }
     /// A fresh inbound byte meter for one room socket.
     pub(super) fn byte_meter(self: &Arc<Self>) -> SocketBytes {
@@ -846,6 +889,9 @@ impl ConnectionGuard {
     }
     pub(super) fn socket_refused(&self) {
         self.guard.socket_refused();
+    }
+    pub(super) fn metrics(&self) -> AddressMetrics {
+        self.guard.metrics()
     }
 }
 

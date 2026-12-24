@@ -39,12 +39,21 @@ impl WebSocketDrain {
     pub(super) fn connections(&self) -> &Arc<Connections> {
         &self.0
     }
+
+    /// `(open, admitted)`: upgraded sockets not yet cleaned up, and every upgrade admitted
+    /// since this drain was created (operator metrics). `None` if the tracker is poisoned.
+    pub(super) fn counts(&self) -> Option<(u64, u64)> {
+        let held = self.0.state.lock().ok()?;
+        Some((u64::try_from(held.connections).unwrap_or(u64::MAX), held.admitted))
+    }
 }
 
 #[derive(Default)]
 struct State {
     stopped: bool,
     connections: usize,
+    /// Upgrades admitted so far (monotonic).
+    admitted: u64,
     failed: bool,
 }
 pub(super) struct Connections {
@@ -66,6 +75,7 @@ impl Connections {
             return Err(Error::NeedsRecovery);
         }
         held.connections = held.connections.checked_add(1).ok_or(Error::NeedsRecovery)?;
+        held.admitted = held.admitted.saturating_add(1);
         Ok(Connection { owner: self.clone(), started: false, finished: false })
     }
     pub fn stop(&self) -> Result<()> {

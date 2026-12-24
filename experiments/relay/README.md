@@ -447,6 +447,25 @@ bytes, room creations and crashing or hanging decode-worker and edit-mirror
 inputs. The administrator tenant report counts every refusal.
 See [DOCUMENT_SERVER_API.md](../../docs/DOCUMENT_SERVER_API.md).
 
+## Opt-in operator metrics
+
+`--metrics-listen ADDRESS` (on `serve` and `serve-documents`) serves
+`GET /metrics` in the Prometheus text exposition format 0.0.4 on its own
+listener; without it no metrics listener exists. The address must be loopback
+unless `--metrics-public` is also given. The listener is plain HTTP without
+authentication, behind the default per-address connection cap and request-head
+deadline. `server::RelayMetrics` renders the same output in an embedding.
+Every `breditor_relay_*` series is an aggregate of counters the relay already
+keeps: rooms loaded and the room budget, room log bytes and record headroom
+(largest and closest-to-bound room, read from each log's lock-free
+`Room::log_usage` handle), open and admitted WebSockets, open connections,
+per-address refusals by reason, tenant quota refusals by quota, charged worker
+failures, mirror, decode and raster worker outcomes, raster transfer slots,
+automatic snapshots, the process start time and a `build_info` version gauge.
+Label values come from closed sets only: no room name, principal, tenant,
+address or content. The series list and example alert rules are in
+[Private relay deployment](../../docs/PRIVATE_RELAY_DEPLOYMENT.md#monitoring).
+
 ## Room and account authority
 
 `Room::create` admits the configured initial Document V2 and creates a new log

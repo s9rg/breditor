@@ -17,6 +17,7 @@ mod injection;
 mod isolation;
 mod outbox;
 mod quotas;
+pub(in crate::server) use quotas::QuotaMetrics;
 mod retention;
 mod snapshots;
 mod watch;
@@ -56,6 +57,8 @@ pub use webhooks::{WEBHOOK_SIGNATURE_HEADER, sign_webhook, verify_webhook_signat
 #[derive(Clone)]
 struct Entry {
     host: Host,
+    /// The room log's retained size, read without the room lock (operator metrics).
+    log: crate::LogUsageHandle,
     service: Option<Arc<Mutex<injection::ServiceWriter>>>,
     stop: Arc<tokio::sync::watch::Sender<bool>>,
 }
@@ -377,6 +380,42 @@ impl DocumentServer {
         report
     }
 
+    /// Aggregates for the operator metrics ([`super::RelayMetrics`]): no room name, tenant,
+    /// principal or address. One pass over the loaded rooms (at most `limits.maxRooms`) under
+    /// the room map's read lock; no room's own lock is taken.
+    pub(in crate::server) fn metrics(&self) -> super::metrics::DocumentMetrics {
+        let mut logs = Vec::new();
+        let mut edits = self.inner.config.isolation.edits.then(super::EditWorkerStats::default);
+        if let Ok(rooms) = self.inner.rooms.read() {
+            for entry in rooms.values().filter(|entry| entry.serving()) {
+                logs.push(entry.log.read());
+                if let (Some(sum), Some(mirror)) = (edits.as_mut(), entry.host.edits.as_ref()) {
+                    sum.add(mirror.stats());
+                }
+            }
+        }
+        let transfers = &self.inner.traffic.asset_transfers;
+        let capacity = self.inner.config.limits.concurrent_asset_transfers;
+        let free = u64::try_from(transfers.available_permits()).unwrap_or(u64::MAX);
+        super::metrics::DocumentMetrics {
+            max_rooms: u64::try_from(self.inner.config.limits.max_rooms).unwrap_or(u64::MAX),
+            logs,
+            address: self.inner.address.metrics(),
+            quotas: self.inner.quotas.metrics().ok(),
+            decode: self.inner.isolation.as_ref().map(|isolation| {
+                let (create, inject) = isolation.counters();
+                let row = |s: isolation::DecodeWorkerStats| {
+                    [s.admitted, s.refused, s.timed_out, s.failed]
+                };
+                [("create", row(create)), ("inject", row(inject))]
+            }),
+            raster: self.inner.raster_worker.as_ref().map(|worker| worker.monitor().snapshot()),
+            edits,
+            snapshots: self.inner.snapshots.read(),
+            raster_transfers: (u64::from(capacity).saturating_sub(free), u64::from(capacity)),
+        }
+    }
+
     fn observe_raster_worker(&self) -> Result<RasterWorkerMonitor> {
         let worker = self.inner.raster_worker.as_ref().ok_or(Error::NeedsRecovery)?;
         Ok(worker.monitor().with_transfer_slots(
@@ -543,6 +582,7 @@ impl DocumentServer {
             assets.record_admissions();
         }
         let owner = room.owner().to_owned();
+        let log = room.log_usage();
         let mut host = create_shared_host(
             room,
             self.inner.authentication.clone(),
@@ -589,7 +629,7 @@ impl DocumentServer {
                 stopped,
             );
         }
-        rooms.insert(name.into(), Entry { host, service, stop: Arc::new(stop) });
+        rooms.insert(name.into(), Entry { host, log, service, stop: Arc::new(stop) });
         Ok(())
     }
     fn entry(&self, name: &str) -> Option<Entry> {

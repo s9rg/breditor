@@ -423,6 +423,9 @@ struct RoomUsage {
 struct State {
     rooms: BTreeMap<String, RoomUsage>,
     tenants: BTreeMap<String, TenantState>,
+    /// Every tenant's refusals and charged worker failures since the server opened. Unlike a
+    /// tenant record these are never evicted, so they only grow (operator metrics).
+    totals: Refusals,
     tick: u64,
     generation: u64,
 }
@@ -522,6 +525,7 @@ impl Quotas {
     }
     fn refuse(state: &mut State, tenant: &str, quota: Quota, retry_after: u64) -> Refusal {
         state.tenant(tenant).refusals.count(quota);
+        state.totals.count(quota);
         Refusal { quota, retry_after }
     }
     /// One token from `principal`'s tenant bucket (authenticated REST calls and socket opens).
@@ -753,7 +757,33 @@ impl Quotas {
             let record = state.tenant(&tenant);
             record.worker_failures.charge(shape, now, enforced);
             record.refusals.failed_workers = record.refusals.failed_workers.saturating_add(1);
+            state.totals.failed_workers = state.totals.failed_workers.saturating_add(1);
         }
+    }
+    /// Server-wide aggregates for the operator metrics: no tenant, principal or room is named.
+    pub(super) fn metrics(&self) -> Result<QuotaMetrics> {
+        let state = self.state()?;
+        let t = state.totals;
+        Ok(QuotaMetrics {
+            refusals: [
+                ("rooms", t.rooms),
+                ("bytes", t.bytes),
+                ("connections", t.connections),
+                ("requests", t.requests),
+                ("messages", t.messages),
+                ("message_bytes", t.message_bytes),
+                ("room_creations", t.room_creations),
+                ("worker_failures", t.worker_failures),
+            ],
+            failed_workers: t.failed_workers,
+            stored_bytes: state.rooms.values().fold(0_u64, |sum, r| {
+                sum.saturating_add(r.log_bytes).saturating_add(r.asset_bytes)
+            }),
+            tenant_connections: state.tenants.values().fold(0_u64, |sum, r| {
+                sum.saturating_add(u64::try_from(r.connections).unwrap_or(u64::MAX))
+            }),
+            tracked_tenants: u64::try_from(state.tenants.len()).unwrap_or(u64::MAX),
+        })
     }
     fn usage_of(&self, state: &State, tenant: &str, now: u64) -> Value {
         let record = state.tenants.get(tenant);
@@ -792,6 +822,21 @@ impl Quotas {
             ids.into_iter().map(|id| self.usage_of(&state, id, now)).collect();
         Ok(json!({"kind":"tenantUsage","tenants":tenants}))
     }
+}
+
+/// [`Quotas::metrics`]: refusal totals by quota (a closed set of names) and usage aggregates.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::server) struct QuotaMetrics {
+    /// Refusals per quota since the server opened, in a fixed order.
+    pub refusals: [(&'static str, u64); 8],
+    /// Supervised worker failures charged to a tenant since the server opened.
+    pub failed_workers: u64,
+    /// Room logs plus raster stores, as charged to tenants.
+    pub stored_bytes: u64,
+    /// Room sockets held by tenants.
+    pub tenant_connections: u64,
+    /// Tenant records currently tracked (bounded by the eviction limit).
+    pub tracked_tenants: u64,
 }
 
 /// Sum of regular-file sizes below `path`, without following links.

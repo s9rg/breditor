@@ -277,6 +277,15 @@ fn remaining_file_slots_reach_zero_without_resetting_the_active_wal_budget() -> 
     let (files, mut room, _) = setup()?;
     let assets = AssetStore::open(&files.recovery(), room.asset_binding())?;
     let initial = room.storage_capacity(&assets, "owner")?;
+    // The lock-free operator view agrees with the owner's capacity report at each cut.
+    let usage = room.log_usage();
+    let agrees = |capacity: &crate::room::ServerRoomStorageCapacity| -> TestResult {
+        let read = usage.read();
+        assert_eq!(read.records_remaining, capacity.log.retained.records_remaining);
+        assert_eq!(read.records_retained, capacity.log.next_sequence.parse::<u64>()?);
+        Ok(())
+    };
+    agrees(&initial)?;
     let slots = initial.log.rotation.ok_or("generation rotation")?.continuation_files_remaining;
     for number in 0..slots {
         room.grant("owner", "reader", Some(Role::Reader))?;
@@ -289,8 +298,13 @@ fn remaining_file_slots_reach_zero_without_resetting_the_active_wal_budget() -> 
     assert!(rotation.staging_available);
     assert!(final_file.log.active.records_remaining > 0);
     assert_eq!(final_file.log.retained.records_remaining, final_file.log.active.records_remaining);
+    agrees(&final_file)?;
     room.grant("owner", "reader", Some(Role::Reader))?;
+    // An append publishes on its own, before any capacity report.
+    let appended = usage.read().records_remaining + 1;
+    assert_eq!(appended, final_file.log.retained.records_remaining);
     let next = room.storage_capacity(&assets, "owner")?;
+    agrees(&next)?;
     assert_eq!(next.log.active.records_remaining + 1, final_file.log.active.records_remaining);
     assert_eq!(next.log.retained.records_remaining, next.log.active.records_remaining);
     assert_eq!(next.log.retained.framed_bytes_remaining, next.log.active.framed_bytes_remaining);

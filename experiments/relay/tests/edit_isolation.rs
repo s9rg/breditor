@@ -4,6 +4,7 @@
 //! the in-process relay, and a mirror that fails to start, crashes or hangs refuses the open or the
 //! request without changing the room or its log.
 #![cfg(feature = "server")]
+mod metrics_exposition;
 use breditor_collab_feasibility::{
     review::{
         ReviewAccess, ReviewActorId, ReviewActorPolicy, ReviewOutcome, ReviewPrincipalId,
@@ -17,7 +18,9 @@ use breditor_collab_feasibility::{
 use breditor_collab_relay::{
     AtomicTransportProfile, Room,
     assets::AssetStore,
-    server::{Authentication, IsolatedEdits, router_with_assets, router_with_isolated_edits},
+    server::{
+        Authentication, IsolatedEdits, RelayMetrics, router_with_assets, router_with_isolated_edits,
+    },
 };
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -686,6 +689,12 @@ async fn a_crashed_or_stopped_mirror_refuses_each_rehearsed_request_without_chan
     // Long enough for a fresh debug-build worker to start and replay; a stopped one is killed
     // at this deadline.
     let (router, edits) = isolated_router(&files, &prepared, wrapper, Duration::from_secs(4))?;
+    let metrics = RelayMetrics::new(0).with_edits(&edits);
+    let mirror = |outcome: &str| -> Result<Option<f64>> {
+        let scraped = metrics_exposition::parse(&metrics.render())?;
+        Ok(scraped.value("breditor_relay_edit_mirror_outcomes_total", &[("outcome", outcome)]))
+    };
+    assert_eq!((mirror("failed")?, mirror("timed_out")?), (Some(0.0), Some(0.0)));
     let served = Served::start(router).await?;
     let mut socket = connect(served.address, &prepared).await?;
     let published =
@@ -751,6 +760,10 @@ async fn a_crashed_or_stopped_mirror_refuses_each_rehearsed_request_without_chan
     let reply = requests[5].send(&mut socket, served.address, &prepared, "version").await?;
     assert_eq!(reply, json!([200, "durable", false, null]));
     assert!(edits.stats().seeded >= 14, "{:?}", edits.stats());
+    // The operator metrics moved with each crash and timeout.
+    let stats = edits.stats();
+    assert_eq!((mirror("failed")?, mirror("timed_out")?), (Some(7.0), Some(7.0)));
+    assert_eq!(mirror("seeded")?, Some(f64::from(u32::try_from(stats.seeded)?)));
     drop(socket);
     served.finish().await?;
     Ok(())
