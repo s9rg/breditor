@@ -293,6 +293,39 @@ export function threadSummary(threads) {
   }));
 }
 
+/** The plain text of the block with `id` (its text descendants, concatenated), or null. */
+export function blockText(document, id) {
+  const find = node => {
+    if (node?.properties?.["breditor/block-id"] === id) return node;
+    for (const child of node?.children ?? []) {
+      const found = find(child);
+      if (found) return found;
+    }
+    return null;
+  };
+  const collect = node => node.kind === "text" ? node.text : (node.children ?? []).map(collect).join("");
+  const block = find(document?.root);
+  return block ? collect(block) : null;
+}
+
+/**
+ * The current text a resolved native review anchor covers: a text range's UTF-16 slice (one block)
+ * or a node's whole text; null for a document anchor or an unresolved one.
+ */
+export function anchorText(document, resolution) {
+  if (resolution?.kind !== "resolved" || resolution.target?.kind !== "selection") return null;
+  const selection = resolution.target.selection;
+  if (selection.kind === "node") return blockText(document, selection.block);
+  if (selection.kind !== "text" || selection.anchor.block !== selection.focus.block) return null;
+  const [from, to] = [Number(selection.anchor.offset), Number(selection.focus.offset)].sort((a, b) => a - b);
+  return blockText(document, selection.anchor.block)?.slice(from, to) ?? null;
+}
+
+/** Attach each anchor's current covered text to the native `anchorRead` answers. */
+export function withAnchorText(document, read) {
+  return read.map(entry => ({ ...entry, text: anchorText(document, entry.resolution) }));
+}
+
 /**
  * Recovery objectives from the run's marks.
  * - RPO: wall time between the consistent backup cut and the loss. Acknowledged server writes in

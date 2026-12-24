@@ -10,7 +10,10 @@
 //! Review (comment) sessions ride on a joined replica: `reviewSession` creates one for a registered
 //! review actor, `reviewAct` authors a thread, reply or resolution, `reviewFrame` exports the
 //! actor's events after an acknowledged counter and `reviewReceive` imports catchup batches under
-//! the relay-verified source each batch carries.
+//! the relay-verified source each batch carries. A thread's `target` is a native
+//! `ReviewAnchorTarget` (the whole document when absent), captured with the same guarded API the
+//! editor uses. `anchorRead` resolves opaque anchors against a replica's current document and reads
+//! each anchor's original quote.
 use breditor_collab_feasibility::{
     review::{
         ReviewAccess, ReviewActorId, ReviewActorPolicy, ReviewImportOutcome, ReviewOutcome,
@@ -77,6 +80,14 @@ fn review<'a>(
     Ok((replica, session))
 }
 
+/// The thread's target: the whole document when absent, else a native `ReviewAnchorTarget`.
+fn anchor_target(value: &Value) -> Result<ReviewAnchorTarget, Failure> {
+    if value.is_null() {
+        return Ok(ReviewAnchorTarget::Document);
+    }
+    Ok(serde_json::from_value(value.clone())?)
+}
+
 fn handle_review(
     clients: &BTreeMap<String, RichReplica>,
     reviews: &mut Reviews,
@@ -113,7 +124,7 @@ fn handle_review(
                 "create" => ReviewAction::CreateThread(CreateReviewThread {
                     anchor_json: replica.capture_review_anchor_guarded(
                         &replica.observe()?,
-                        &ReviewAnchorTarget::Document,
+                        &anchor_target(&action["target"])?,
                     )?,
                     body: text(action, "body")?.to_owned(),
                 }),
@@ -222,6 +233,19 @@ fn handle(
             Ok(serde_json::from_str(&batch)?)
         }
         "state" => state(client(clients, request)?),
+        "anchorRead" => {
+            let replica = client(clients, request)?;
+            let anchors = request["anchors"].as_array().ok_or("missing anchors")?;
+            let mut read = Vec::with_capacity(anchors.len());
+            for anchor in anchors {
+                let anchor = anchor.as_str().ok_or("anchor is not a string")?;
+                read.push(json!({
+                    "resolution": replica.resolve_review_anchor(anchor)?,
+                    "quote": replica.read_review_quote(anchor)?,
+                }));
+            }
+            Ok(Value::Array(read))
+        }
         _ => handle_review(clients, reviews, request),
     }
 }

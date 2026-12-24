@@ -205,6 +205,14 @@ its durable formats and Wasm transport.
     `DocumentServer::set_trusted_proxies` or
     `ConnectionGuard::set_trusted_proxies`. See
     [Behind a reverse proxy](docs/PRIVATE_RELAY_DEPLOYMENT.md#behind-a-reverse-proxy).
+  It also seeds a thread anchored to a block and one anchored to a text range
+  whose text is then edited before and inside the range. After restore, every
+  anchor must resolve to the same block, range offsets, original quote and
+  covered text on the relay (a replica joined from its catchup) and in both
+  authors' replicas. A post-backup range-anchored thread must be absent, and
+  a new range-anchored thread after resume must resolve the same everywhere.
+  The native rehearsal client's `reviewAct` accepts a native review anchor
+  target, and its new `anchorRead` op resolves anchors and reads their quotes.
 - **Relay address groups for special IPv6 ranges.** The per-address limits of
   `serve` and `serve-documents` (connection cap, TLS handshake caps,
   failed-authentication budget) no longer put every link-local peer into one
