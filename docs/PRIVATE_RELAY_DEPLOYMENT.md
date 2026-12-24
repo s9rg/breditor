@@ -156,6 +156,9 @@ server {
   server_name relay.example.com;
   ssl_certificate     /etc/breditor/tls/chain.pem;
   ssl_certificate_key /etc/breditor/tls/key.pem;
+  # nginx refuses bodies over 1 MiB by default; the relay accepts assets up to
+  # 10 MiB and checks every other body against maxRequestBytes itself.
+  client_max_body_size 10m;
   location / {
     proxy_pass http://127.0.0.1:8080;
     proxy_http_version 1.1;
@@ -166,6 +169,8 @@ server {
     # X-Forwarded-For (its default); dropping Forwarded is defence in depth.
     proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header Forwarded "";
+    # The relay does not ping idle sockets: at nginx's 60 s default an idle
+    # editor's socket is cut without a close frame.
     proxy_read_timeout 1h;
   }
 }
@@ -173,7 +178,8 @@ server {
 
 The same with Caddy, which by default replaces an untrusted client's
 `X-Forwarded-For` with the client's address but passes `Forwarded` through
-(unread by the relay; removed here as defence in depth):
+(unread by the relay; removed here as defence in depth). Caddy sets no body
+size limit or idle timeout by default, so the relay's own limits apply:
 
 ```caddyfile
 relay.example.com {
@@ -201,6 +207,26 @@ or `reverse_proxy https://`), and `--trusted-proxies` lists only that proxy's
 addresses, for example `10.0.0.4/32`. A chain of proxies works when each one
 appends to `X-Forwarded-For` (`$proxy_add_x_forwarded_for` on inner nginx
 proxies) and every one of them is listed.
+
+What clients see at the limits behind a proxy:
+
+- A client over its `connectionsPerAddress` cap behind a trusted proxy gets
+  the relay's `429 rate_limited` (`quota: "connectionsPerAddress"`,
+  `Retry-After: 1`) for REST calls and socket upgrades alike, passed through
+  by the proxy. Behind an untrusted proxy the relay closes the proxy's
+  connection at accept and the client gets the proxy's `502`.
+- Bodies over `maxRequestBytes` (and assets over 10 MiB) get the relay's
+  `413`; with the nginx block above an asset over 10 MiB gets nginx's own
+  `413` first.
+- During a graceful shutdown the proxied socket receives the relay's close
+  code `1001`; while the relay is down the proxy answers `502` (or `504` once
+  its connect timeout passes, if the relay host itself is unreachable).
+
+`scripts/relay-proxy-dry-run.mjs` checks the nginx and Caddy blocks and the
+command above as written (Caddy given a local certificate) with real nginx and
+Caddy containers, and the cross-host TLS form with both headers, in a private
+Docker network; see
+[the 2026-12-24 record](archive/qualification/2026-12-24-relay-proxy-deploy-dry-run.json).
 
 ## Host confinement
 
@@ -264,6 +290,23 @@ need. Where `systemd-analyze` is installed it also runs `verify` and
 `security --offline` on the unit and requires an exposure level below 3.0. No
 CI job builds the image or boots the unit on a real host; that remains part of
 the public deployment qualification.
+
+`scripts/relay-deploy-dry-run.mjs` is a local Docker dry run of both (see
+`experiments/relay/deploy/test/README`): it runs the Compose service from the
+image (with a Debian runtime stage in place of distroless) and boots the unit
+under systemd in a privileged Debian container, then checks TLS, `--public`
+and JWT identity, the confined decode workers, a two-writer session, restart
+after SIGKILL, SIGHUP reload, graceful stop, directory ownership and modes,
+and that a worker denied `seccomp` refuses with status 78. A container on
+Docker Desktop is not the target VM:
+[the 2026-12-24 record](archive/qualification/2026-12-24-relay-proxy-deploy-dry-run.json)
+lists what it does not show. Two things it found:
+
+- `ExecReload` runs `/bin/kill` (procps), present on standard Debian and
+  Ubuntu server installs but not in minimal images.
+- With `Restart=on-failure`, a start-up refusal (for example
+  `BREDITOR_RELAY_WORKER_SANDBOX=0` with `--public`) is retried every 2
+  seconds; read the reason with `journalctl -u breditor-relay`.
 
 ## Denials clients observe
 

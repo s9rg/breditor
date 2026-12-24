@@ -1,0 +1,1149 @@
+{
+ "format": "breditor/relay-proxy-deploy-dry-run",
+ "formatVersion": 1,
+ "measuredAt": "2026-12-24T18:53:31.161Z",
+ "scope": [
+  "Local Docker dry run of the reference relay deployment (owner approval 2026-12-24): serve-documents behind real nginx and Caddy, the reference Compose service, and the reference systemd unit booted in a container. Not a public deployment: ports were published on 127.0.0.1 only and every container, volume and network created was removed afterwards.",
+  "Part A (scripts/relay-proxy-dry-run.mjs) reads the nginx and Caddy blocks and the relay command from docs/PRIVATE_RELAY_DEPLOYMENT.md 'Behind a reverse proxy' and runs them as written in a private Docker network (proxy and relay share one network namespace, relay on 127.0.0.1:8080). The only test change is a `tls` line giving Caddy the run's certificate instead of ACME. The cross-host form (proxy reaches the relay over TLS, --public, only the proxy's /32 trusted) ran with nginx appending X-Forwarded-For and with Caddy setting Forwarded and --trusted-proxy-header forwarded. Each simulated client is its own small nginx `stream` (TCP) forwarder container with its own address; forwarders add no header. Relay limits for the run: connectionsPerAddress 3, maxRequestBytes 262144, isolation.decode on. Authentication: static accounts.",
+  "Part B (scripts/relay-deploy-dry-run.mjs) runs experiments/relay/deploy/compose.yaml unchanged except for a test override (the locally built image, a config volume instead of ./config, the port on 127.0.0.1 with an ephemeral host port), and boots experiments/relay/deploy/breditor-relay.service under systemd 252 in a privileged debian:bookworm-slim container, installed as its header describes with 10.0.0.5:8443 replaced by the container's address. Both run the reference command unchanged (--identity with a local jwksFile, ES256 JWTs signed by the script; TLS; --public; --operations).",
+  "Client sessions are real: two writers per room register, author edits with the native replica (experiments/relay/examples/rehearsal_native_client), submit them over the WebSocket and converge; the REST snapshot is read back."
+ ],
+ "approvals": {
+  "images": "Pulled only Docker Hub official images: nginx:stable, caddy:2, debian:bookworm-slim, and rust:1.98.0-slim-bookworm (the Dockerfile's build stage).",
+  "notPulled": "gcr.io/distroless/cc-debian12:nonroot (the Dockerfile's runtime stage) is not a Docker Hub official image and was not pulled; the image was built with --build-arg RUNTIME_IMAGE=docker.io/library/debian:bookworm-slim. Binary, uid 65532, directory steps, entrypoint and command are otherwise the Dockerfile's.",
+  "otherDownloads": "The image build fetched the crates pinned in Cargo.lock (as any build of the Dockerfile does). The systemd host image (experiments/relay/deploy/test/systemd.Dockerfile) installed systemd, systemd-sysv and procps from the Debian archive, because no official Debian or Ubuntu image ships systemd. No registry login, no push."
+ },
+ "source": {
+  "scripts": {
+   "commit": "b972ac0f8fc1e99b85570fa25310ba776e24bbc3",
+   "dirty": false,
+   "note": "b972ac0f8 is the scripts commit before it was rebased onto origin/main as ef15c7012; scripts/relay-*-dry-run*, experiments/relay/deploy and docs/PRIVATE_RELAY_DEPLOYMENT.md are byte-identical between the two."
+  },
+  "relayBuild": {
+   "commit": "a736c54c134f19f08348729ea75b001229807b9e",
+   "dirty": false,
+   "trees": {
+    "experiments/relay": "68047e8d7842014ebb575f1c133f067faabf2f0f",
+    "crates/breditor-collaboration": "db4a624ead1e41ca00c1770b6f54b977b8dc4a9d",
+    "experiments/relay/Cargo.lock": "d8a6a877086321156bd174f799d81255bd2f6de9",
+    "experiments/relay/deploy": "04d8d914b5a7bfc695ee6a1bb172072f3a35fcdd"
+   },
+   "relayImage": "sha256:2c3d6646500ff94fa4cf9671dc67143a1736573426f813af998e13b3e18369f3",
+   "relayBinarySha256": "356611aba2a5c3ec0b9ca61cd5120aa7a8cb2f6cbf747aab25de1c0b8eff4781",
+   "note": "This change touches no relay source. Between the relay build commit (a736c54c1) and the rebased branch, upstream changed only experiments/relay/README.md and added a test-only `checked` Cargo profile; the release binary the image builds is unaffected."
+  }
+ },
+ "environment": {
+  "host": "macOS on Apple silicon, Docker Desktop",
+  "docker": "29.9.2 linux/arm64",
+  "kernel": "Linux 7.0.14-linuxkit aarch64",
+  "architecture": "aarch64 (Linux AArch64 containers). linux/amd64 emulation was not used: building the relay under emulation was not attempted, so the Linux x64 target remains untested here.",
+  "images": {
+   "relay": "sha256:2c3d6646500ff94fa4cf9671dc67143a1736573426f813af998e13b3e18369f3",
+   "nginx": "nginx@sha256:3365b0811db5367912f2591c660ec6b4ec3795f3a9e02f675104d1bd25bbb652",
+   "caddy": "caddy@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7",
+   "debian": "debian@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c",
+   "systemdHost": "sha256:4c5d1e7f9d82bb66a6bfd342d7e641ea18ce4f77fa5f5ba67f98f5ce651a4c31"
+  },
+  "nginx": "nginx version: nginx/1.30.9",
+  "caddy": "v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE=",
+  "systemd": "systemd 252 (252.39-1~deb12u2)"
+ },
+ "proxies": {
+  "passed": true,
+  "counts": {
+   "checks": 56,
+   "passed": 56
+  },
+  "startedAt": "2026-12-24T18:47:57.103Z",
+  "finishedAt": "2026-12-24T18:53:31.161Z",
+  "relayLimits": {
+   "connectionsPerAddress": 3,
+   "maxRequestBytes": 262144,
+   "assetBytes": 10485760,
+   "isolationDecode": true
+  },
+  "checks": [
+   {
+    "scenario": "nginx-same-host",
+    "name": "relay listening event reports the documented trusted-proxy settings",
+    "passed": true,
+    "listening": {
+     "address": "127.0.0.1:8080",
+     "identity": null,
+     "issuer": null,
+     "kind": "listening",
+     "public": false,
+     "rooms": [],
+     "tls": false,
+     "trustedProxies": 2,
+     "trustedProxyHeader": "x-forwarded-for"
+    }
+   },
+   {
+    "scenario": "nginx-same-host",
+    "name": "WebSocket upgrade and a two-writer collaborative session through the proxy converge",
+    "passed": true,
+    "alice": "Alice: Shared through a proxy. Bob was here.",
+    "bob": "Alice: Shared through a proxy. Bob was here.",
+    "aliceGroups": 1,
+    "bobGroups": 1
+   },
+   {
+    "scenario": "nginx-same-host",
+    "name": "document REST read through the proxy returns the collaborative edits",
+    "passed": true,
+    "restText": "Alice: Shared through a proxy. Bob was here."
+   },
+   {
+    "scenario": "nginx-same-host",
+    "name": "client A's socket past connectionsPerAddress (3) gets 429 connectionsPerAddress through the proxy",
+    "passed": true,
+    "status": 429,
+    "body": {
+     "code": "rate_limited",
+     "kind": "error",
+     "quota": "connectionsPerAddress",
+     "retryAfter": 1
+    },
+    "retryAfter": "1"
+   },
+   {
+    "scenario": "nginx-same-host",
+    "name": "client A's REST call at its cap is refused the same way, whatever X-Forwarded-For it sends",
+    "passed": true,
+    "status": 429,
+    "body": {
+     "code": "rate_limited",
+     "kind": "error",
+     "quota": "connectionsPerAddress",
+     "retryAfter": 1
+    }
+   },
+   {
+    "scenario": "nginx-same-host",
+    "name": "client B (another address behind the same proxy) is unaffected",
+    "passed": true,
+    "restB": 200,
+    "socketB": 101
+   },
+   {
+    "scenario": "nginx-same-host",
+    "name": "client A recovers once its sockets close",
+    "passed": true,
+    "status": 200
+   },
+   {
+    "scenario": "nginx-same-host",
+    "name": "the administrator address report shows the trusted proxy, the header read and forwarded requests",
+    "passed": true,
+    "trustedProxies": {
+     "fallbackRequests": 0,
+     "forwardedRequests": 16,
+     "header": "x-forwarded-for",
+     "networks": 2
+    },
+    "refusals": 2
+   },
+   {
+    "scenario": "nginx-same-host",
+    "name": "a JSON body over the relay's maxRequestBytes (262144) gets the relay's 413 through the proxy",
+    "passed": true,
+    "status": 413,
+    "server": "nginx/1.30.9"
+   },
+   {
+    "scenario": "nginx-same-host",
+    "name": "a 2.0 MiB PNG asset (relay limit 10 MiB) is accepted through the proxy",
+    "passed": true,
+    "status": 200,
+    "bytes": 2102927,
+    "body": "{\"asset\":\"sha256:967d1f8622c9b4a74b0a50efc1eff6afddb01200dbd4c6b77708c82ed982fa6b\",\"bytes\":2102927,\"duplicate\":false,\"format\":\"breditor/relay-asset-receipt\",\"fo"
+   },
+   {
+    "scenario": "nginx-same-host",
+    "name": "an asset one byte over 10 MiB is refused with a clean 413 (by the proxy or the relay)",
+    "passed": true,
+    "status": 413,
+    "server": "nginx/1.30.9",
+    "body": "<html>\r\n<head><title>413 Request Entity Too Large</title></head>\r\n<body>\r\n<cente"
+   },
+   {
+    "scenario": "nginx-same-host",
+    "name": "an idle room socket stays open after 75 s through the proxy",
+    "passed": true,
+    "alive": true,
+    "closed": null,
+    "relayPingsReceived": 0
+   },
+   {
+    "scenario": "caddy-same-host",
+    "name": "relay listening event reports the documented trusted-proxy settings",
+    "passed": true,
+    "listening": {
+     "address": "127.0.0.1:8080",
+     "identity": null,
+     "issuer": null,
+     "kind": "listening",
+     "public": false,
+     "rooms": [],
+     "tls": false,
+     "trustedProxies": 2,
+     "trustedProxyHeader": "x-forwarded-for"
+    }
+   },
+   {
+    "scenario": "caddy-same-host",
+    "name": "WebSocket upgrade and a two-writer collaborative session through the proxy converge",
+    "passed": true,
+    "alice": "Alice: Shared through a proxy. Bob was here.",
+    "bob": "Alice: Shared through a proxy. Bob was here.",
+    "aliceGroups": 1,
+    "bobGroups": 1
+   },
+   {
+    "scenario": "caddy-same-host",
+    "name": "document REST read through the proxy returns the collaborative edits",
+    "passed": true,
+    "restText": "Alice: Shared through a proxy. Bob was here."
+   },
+   {
+    "scenario": "caddy-same-host",
+    "name": "client A's socket past connectionsPerAddress (3) gets 429 connectionsPerAddress through the proxy",
+    "passed": true,
+    "status": 429,
+    "body": {
+     "code": "rate_limited",
+     "kind": "error",
+     "quota": "connectionsPerAddress",
+     "retryAfter": 1
+    },
+    "retryAfter": "1"
+   },
+   {
+    "scenario": "caddy-same-host",
+    "name": "client A's REST call at its cap is refused the same way, whatever X-Forwarded-For it sends",
+    "passed": true,
+    "status": 429,
+    "body": {
+     "code": "rate_limited",
+     "kind": "error",
+     "quota": "connectionsPerAddress",
+     "retryAfter": 1
+    }
+   },
+   {
+    "scenario": "caddy-same-host",
+    "name": "client B (another address behind the same proxy) is unaffected",
+    "passed": true,
+    "restB": 200,
+    "socketB": 101
+   },
+   {
+    "scenario": "caddy-same-host",
+    "name": "client A recovers once its sockets close",
+    "passed": true,
+    "status": 200
+   },
+   {
+    "scenario": "caddy-same-host",
+    "name": "the administrator address report shows the trusted proxy, the header read and forwarded requests",
+    "passed": true,
+    "trustedProxies": {
+     "fallbackRequests": 0,
+     "forwardedRequests": 16,
+     "header": "x-forwarded-for",
+     "networks": 2
+    },
+    "refusals": 2
+   },
+   {
+    "scenario": "caddy-same-host",
+    "name": "a JSON body over the relay's maxRequestBytes (262144) gets the relay's 413 through the proxy",
+    "passed": true,
+    "status": 413,
+    "server": null
+   },
+   {
+    "scenario": "caddy-same-host",
+    "name": "a 2.0 MiB PNG asset (relay limit 10 MiB) is accepted through the proxy",
+    "passed": true,
+    "status": 200,
+    "bytes": 2102927,
+    "body": "{\"asset\":\"sha256:967d1f8622c9b4a74b0a50efc1eff6afddb01200dbd4c6b77708c82ed982fa6b\",\"bytes\":2102927,\"duplicate\":false,\"format\":\"breditor/relay-asset-receipt\",\"fo"
+   },
+   {
+    "scenario": "caddy-same-host",
+    "name": "an asset one byte over 10 MiB is refused with a clean 413 (by the proxy or the relay)",
+    "passed": true,
+    "status": 413,
+    "server": null,
+    "body": ""
+   },
+   {
+    "scenario": "caddy-same-host",
+    "name": "an idle room socket stays open after 75 s through the proxy",
+    "passed": true,
+    "alive": true,
+    "closed": null,
+    "relayPingsReceived": 0
+   },
+   {
+    "scenario": "nginx-untrusted",
+    "name": "relay listening event reports the documented trusted-proxy settings",
+    "passed": true,
+    "listening": {
+     "address": "127.0.0.1:8080",
+     "identity": null,
+     "issuer": null,
+     "kind": "listening",
+     "public": false,
+     "rooms": [],
+     "tls": false
+    }
+   },
+   {
+    "scenario": "nginx-untrusted",
+    "name": "without --trusted-proxies, clients A and B share the proxy's cap: B's next request fails once A and B hold 3",
+    "passed": true,
+    "restB": 502,
+    "restBody": "<html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body>\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>ngin",
+    "socketB": 502
+   },
+   {
+    "scenario": "nginx-untrusted",
+    "name": "the address report has no trustedProxies section and counts accept refusals",
+    "passed": true,
+    "trustedProxies": null,
+    "refusals": 2
+   },
+   {
+    "scenario": "nginx-cross-host-tls",
+    "name": "relay listening event: TLS, --public, one trusted network and the selected header",
+    "passed": true,
+    "listening": {
+     "address": "0.0.0.0:8443",
+     "identity": null,
+     "issuer": null,
+     "kind": "listening",
+     "public": true,
+     "rooms": [],
+     "tls": true,
+     "trustedProxies": 1,
+     "trustedProxyHeader": "x-forwarded-for"
+    }
+   },
+   {
+    "scenario": "nginx-cross-host-tls",
+    "name": "WebSocket upgrade and a two-writer collaborative session through the proxy converge",
+    "passed": true,
+    "alice": "Alice: Shared through a proxy. Bob was here.",
+    "bob": "Alice: Shared through a proxy. Bob was here.",
+    "aliceGroups": 1,
+    "bobGroups": 1
+   },
+   {
+    "scenario": "nginx-cross-host-tls",
+    "name": "document REST read through the proxy returns the collaborative edits",
+    "passed": true,
+    "restText": "Alice: Shared through a proxy. Bob was here."
+   },
+   {
+    "scenario": "nginx-cross-host-tls",
+    "name": "client A's socket past connectionsPerAddress (3) gets 429 connectionsPerAddress through the proxy",
+    "passed": true,
+    "status": 429,
+    "body": {
+     "code": "rate_limited",
+     "kind": "error",
+     "quota": "connectionsPerAddress",
+     "retryAfter": 1
+    },
+    "retryAfter": "1"
+   },
+   {
+    "scenario": "nginx-cross-host-tls",
+    "name": "client A's REST call at its cap is refused the same way, whatever X-Forwarded-For it sends",
+    "passed": true,
+    "status": 429,
+    "body": {
+     "code": "rate_limited",
+     "kind": "error",
+     "quota": "connectionsPerAddress",
+     "retryAfter": 1
+    }
+   },
+   {
+    "scenario": "nginx-cross-host-tls",
+    "name": "client B (another address behind the same proxy) is unaffected",
+    "passed": true,
+    "restB": 200,
+    "socketB": 101
+   },
+   {
+    "scenario": "nginx-cross-host-tls",
+    "name": "client A recovers once its sockets close",
+    "passed": true,
+    "status": 200
+   },
+   {
+    "scenario": "nginx-cross-host-tls",
+    "name": "the administrator address report shows the trusted proxy, the header read and forwarded requests",
+    "passed": true,
+    "trustedProxies": {
+     "fallbackRequests": 0,
+     "forwardedRequests": 16,
+     "header": "x-forwarded-for",
+     "networks": 1
+    },
+    "refusals": 2
+   },
+   {
+    "scenario": "nginx-cross-host-tls",
+    "name": "a direct peer outside --trusted-proxies sending a fresh forged address per connection still hits its own cap (closed at accept)",
+    "passed": true,
+    "status": 0,
+    "error": "ECONNRESET"
+   },
+   {
+    "scenario": "nginx-cross-host-tls",
+    "name": "the trusted proxy's clients are unaffected meanwhile",
+    "passed": true,
+    "status": 200
+   },
+   {
+    "scenario": "nginx-cross-host-tls",
+    "name": "the forged headers were never read: forwarded and fallback counters moved only for proxied requests",
+    "passed": true,
+    "before": {
+     "fallbackRequests": 0,
+     "forwardedRequests": 17,
+     "header": "x-forwarded-for",
+     "networks": 1
+    },
+    "after": {
+     "fallbackRequests": 0,
+     "forwardedRequests": 19,
+     "header": "x-forwarded-for",
+     "networks": 1
+    }
+   },
+   {
+    "scenario": "nginx-cross-host-tls",
+    "name": "SIGTERM drain: the proxied socket receives close 1001 and the relay exits 0",
+    "passed": true,
+    "closeCode": 1001,
+    "exit": "0",
+    "stopSeconds": 1.47
+   },
+   {
+    "scenario": "nginx-cross-host-tls",
+    "name": "while the relay is down the proxy answers a clean 502/503/504",
+    "passed": true,
+    "status": 504,
+    "seconds": 60.066,
+    "server": "nginx/1.30.9"
+   },
+   {
+    "scenario": "nginx-cross-host-tls",
+    "name": "after restart the room reads back through the same proxy",
+    "passed": true,
+    "status": 200,
+    "text": "Alice: Shared through a proxy. Bob was here."
+   },
+   {
+    "scenario": "caddy-cross-host-forwarded",
+    "name": "relay listening event: TLS, --public, one trusted network and the selected header",
+    "passed": true,
+    "listening": {
+     "address": "0.0.0.0:8443",
+     "identity": null,
+     "issuer": null,
+     "kind": "listening",
+     "public": true,
+     "rooms": [],
+     "tls": true,
+     "trustedProxies": 1,
+     "trustedProxyHeader": "forwarded"
+    }
+   },
+   {
+    "scenario": "caddy-cross-host-forwarded",
+    "name": "WebSocket upgrade and a two-writer collaborative session through the proxy converge",
+    "passed": true,
+    "alice": "Alice: Shared through a proxy. Bob was here.",
+    "bob": "Alice: Shared through a proxy. Bob was here.",
+    "aliceGroups": 1,
+    "bobGroups": 1
+   },
+   {
+    "scenario": "caddy-cross-host-forwarded",
+    "name": "document REST read through the proxy returns the collaborative edits",
+    "passed": true,
+    "restText": "Alice: Shared through a proxy. Bob was here."
+   },
+   {
+    "scenario": "caddy-cross-host-forwarded",
+    "name": "client A's socket past connectionsPerAddress (3) gets 429 connectionsPerAddress through the proxy",
+    "passed": true,
+    "status": 429,
+    "body": {
+     "code": "rate_limited",
+     "kind": "error",
+     "quota": "connectionsPerAddress",
+     "retryAfter": 1
+    },
+    "retryAfter": "1"
+   },
+   {
+    "scenario": "caddy-cross-host-forwarded",
+    "name": "client A's REST call at its cap is refused the same way, whatever X-Forwarded-For it sends",
+    "passed": true,
+    "status": 429,
+    "body": {
+     "code": "rate_limited",
+     "kind": "error",
+     "quota": "connectionsPerAddress",
+     "retryAfter": 1
+    }
+   },
+   {
+    "scenario": "caddy-cross-host-forwarded",
+    "name": "client B (another address behind the same proxy) is unaffected",
+    "passed": true,
+    "restB": 200,
+    "socketB": 101
+   },
+   {
+    "scenario": "caddy-cross-host-forwarded",
+    "name": "client A recovers once its sockets close",
+    "passed": true,
+    "status": 200
+   },
+   {
+    "scenario": "caddy-cross-host-forwarded",
+    "name": "the administrator address report shows the trusted proxy, the header read and forwarded requests",
+    "passed": true,
+    "trustedProxies": {
+     "fallbackRequests": 0,
+     "forwardedRequests": 16,
+     "header": "forwarded",
+     "networks": 1
+    },
+    "refusals": 2
+   },
+   {
+    "scenario": "caddy-cross-host-forwarded",
+    "name": "a direct peer outside --trusted-proxies sending a fresh forged address per connection still hits its own cap (closed at accept)",
+    "passed": true,
+    "status": 0,
+    "error": "ECONNRESET"
+   },
+   {
+    "scenario": "caddy-cross-host-forwarded",
+    "name": "the trusted proxy's clients are unaffected meanwhile",
+    "passed": true,
+    "status": 200
+   },
+   {
+    "scenario": "caddy-cross-host-forwarded",
+    "name": "the forged headers were never read: forwarded and fallback counters moved only for proxied requests",
+    "passed": true,
+    "before": {
+     "fallbackRequests": 0,
+     "forwardedRequests": 17,
+     "header": "forwarded",
+     "networks": 1
+    },
+    "after": {
+     "fallbackRequests": 0,
+     "forwardedRequests": 19,
+     "header": "forwarded",
+     "networks": 1
+    }
+   },
+   {
+    "scenario": "caddy-cross-host-forwarded",
+    "name": "SIGTERM drain: the proxied socket receives close 1001 and the relay exits 0",
+    "passed": true,
+    "closeCode": 1001,
+    "exit": "0",
+    "stopSeconds": 1.244
+   },
+   {
+    "scenario": "caddy-cross-host-forwarded",
+    "name": "while the relay is down the proxy answers a clean 502/503/504",
+    "passed": true,
+    "status": 502,
+    "seconds": 3.021,
+    "server": "Caddy"
+   },
+   {
+    "scenario": "caddy-cross-host-forwarded",
+    "name": "after restart the room reads back through the same proxy",
+    "passed": true,
+    "status": 200,
+    "text": "Alice: Shared through a proxy. Bob was here."
+   },
+   {
+    "scenario": "nginx-default-read-timeout",
+    "name": "an idle room socket is closed by the proxy after 75 s through the proxy",
+    "passed": true,
+    "alive": false,
+    "closed": {
+     "code": null,
+     "seconds": 60.043
+    },
+    "relayPingsReceived": 0
+   }
+  ],
+  "observations": [
+   {
+    "scenario": "nginx-untrusted",
+    "name": "what a client sees when the relay refuses the proxy's connection at accept",
+    "proxy": "nginx",
+    "rest": 502,
+    "upgrade": 502
+   },
+   {
+    "scenario": "nginx-cross-host-tls",
+    "name": "relay shutdown output (last lines)",
+    "tail": [
+     "{\"address\":\"0.0.0.0:8443\",\"identity\":null,\"issuer\":null,\"kind\":\"listening\",\"public\":true,\"rooms\":[],\"tls\":true,\"trustedProxies\":1,\"trustedProxyHeader\":\"x-forwarded-for\"}"
+    ]
+   },
+   {
+    "scenario": "caddy-cross-host-forwarded",
+    "name": "relay shutdown output (last lines)",
+    "tail": [
+     "{\"address\":\"0.0.0.0:8443\",\"identity\":null,\"issuer\":null,\"kind\":\"listening\",\"public\":true,\"rooms\":[],\"tls\":true,\"trustedProxies\":1,\"trustedProxyHeader\":\"forwarded\"}"
+    ]
+   }
+  ]
+ },
+ "deployment": {
+  "passed": true,
+  "counts": {
+   "checks": 25,
+   "passed": 25
+  },
+  "startedAt": "2026-12-24T18:47:00.301Z",
+  "finishedAt": "2026-12-24T18:47:49.131Z",
+  "checks": [
+   {
+    "scenario": "compose",
+    "name": "the Compose service starts the reference command: TLS, --public, JWT identity",
+    "passed": true,
+    "listening": {
+     "address": "[::]:8443",
+     "identity": "jwt",
+     "issuer": "https://login.example.test/",
+     "kind": "listening",
+     "public": true,
+     "rooms": [],
+     "tls": true
+    }
+   },
+   {
+    "scenario": "compose",
+    "name": "it runs as 65532 with a read-only root, no capabilities, no-new-privileges and restart on-failure",
+    "passed": true,
+    "user": "65532:65532",
+    "readOnly": true,
+    "capDrop": [
+     "ALL"
+    ],
+    "securityOpt": [
+     "no-new-privileges:true"
+    ],
+    "restart": {
+     "Name": "on-failure",
+     "MaximumRetryCount": 0
+    }
+   },
+   {
+    "scenario": "compose",
+    "name": "no worker-sandbox opt-out warning at startup",
+    "passed": true,
+    "stderr": []
+   },
+   {
+    "scenario": "compose",
+    "name": "isolated decode workers (room creation, raster upload) succeed with the worker sandbox on by default",
+    "passed": true,
+    "create": 201,
+    "upload": 200,
+    "workers": {
+     "create": {
+      "admitted": 1,
+      "failed": 0,
+      "refused": 0,
+      "timedOut": 0
+     },
+     "inject": {
+      "admitted": 0,
+      "failed": 0,
+      "refused": 0,
+      "timedOut": 0
+     },
+     "isolation": {
+      "deadlineMillis": 10000,
+      "decode": true
+     },
+     "kind": "workers",
+     "raster": {
+      "admitted": 1,
+      "failed": 0,
+      "refused": 0,
+      "timedOut": 0
+     }
+    }
+   },
+   {
+    "scenario": "compose",
+    "name": "two JWT-authenticated writers edit over WSS and converge",
+    "passed": true,
+    "alice": "Alice: Deployed. Bob.",
+    "bob": "Alice: Deployed. Bob."
+   },
+   {
+    "scenario": "compose",
+    "name": "the rooms directory in the rooms volume is owned by 65532 with mode 0700",
+    "passed": true,
+    "modes": [
+     "/var/lib/breditor 65532:65532 755",
+     "/var/lib/breditor/rooms 65532:65532 700",
+     "/var/log/breditor 65532:65532 755",
+     "/var/log/breditor/events.jsonl 65532:65532 600",
+     "/var/lib/breditor/rooms/compose-room.log 65532:65532 600",
+     "/var/lib/breditor/rooms/compose-room.log.assets 65532:65532 700"
+    ]
+   },
+   {
+    "scenario": "compose",
+    "name": "restart policy on-failure restarts the killed relay and the room survives",
+    "passed": true,
+    "before": 0,
+    "after": 1,
+    "read": 200
+   },
+   {
+    "scenario": "compose",
+    "name": "docker compose stop drains: close 1001 to the open socket, exit 0",
+    "passed": true,
+    "closeCode": 1001,
+    "exit": "0",
+    "seconds": 1.619
+   },
+   {
+    "scenario": "compose-seccomp-denied",
+    "name": "with the seccomp system call denied, the worker refuses its job: 503 decode_unavailable, counted as failed (no unconfined fallback)",
+    "passed": true,
+    "create": 503,
+    "body": {
+     "code": "decode_unavailable",
+     "kind": "error"
+    },
+    "workers": {
+     "create": {
+      "admitted": 0,
+      "failed": 1,
+      "refused": 0,
+      "timedOut": 0
+     },
+     "inject": {
+      "admitted": 0,
+      "failed": 0,
+      "refused": 0,
+      "timedOut": 0
+     },
+     "isolation": {
+      "deadlineMillis": 10000,
+      "decode": true
+     },
+     "kind": "workers",
+     "raster": {
+      "admitted": 0,
+      "failed": 0,
+      "refused": 0,
+      "timedOut": 0
+     }
+    }
+   },
+   {
+    "scenario": "compose-seccomp-denied",
+    "name": "a worker that cannot install its seccomp filter exits 78 before reading; under Docker's default profile it installs the filter and reads the request",
+    "passed": true,
+    "denied": {
+     "exit": 78,
+     "stderr": "breditor-collab-relay worker refused its job: the worker sandbox could not be established: Error calling `seccomp`: Operation not permitted (os error 1)"
+    },
+    "dockerDefault": {
+     "exit": 1,
+     "stderr": "Error: Json(Error(\"missing field `owner`\", line: 1, column: 2))"
+    }
+   },
+   {
+    "scenario": "compose-opt-out",
+    "name": "--public with BREDITOR_RELAY_WORKER_SANDBOX=0 refuses to start",
+    "passed": true,
+    "exit": 1,
+    "stderr": [
+     "Error: \"BREDITOR_RELAY_WORKER_SANDBOX=0 is a development opt-out and is refused with --public; unset it to confine workers\""
+    ]
+   },
+   {
+    "scenario": "systemd",
+    "name": "systemd-analyze verify accepts the unit",
+    "passed": true,
+    "output": [
+     ""
+    ]
+   },
+   {
+    "scenario": "systemd",
+    "name": "the unit starts serve-documents with --public, TLS and JWT identity; its stdout reaches journald",
+    "passed": true,
+    "enable": [
+     "Created symlink /etc/systemd/system/multi-user.target.wants/breditor-relay.service \u2192 /etc/systemd/system/breditor-relay.service."
+    ],
+    "shown": {
+     "MainPID": "149",
+     "Result": "success",
+     "NRestarts": "0",
+     "ExecMainStatus": "0",
+     "User": "breditor",
+     "ActiveState": "active",
+     "SubState": "running"
+    },
+    "listening": {
+     "address": "172.17.0.2:8443",
+     "identity": "jwt",
+     "issuer": "https://login.example.test/",
+     "kind": "listening",
+     "public": true,
+     "rooms": [],
+     "tls": true
+    }
+   },
+   {
+    "scenario": "systemd",
+    "name": "the relay runs as the breditor user",
+    "passed": true,
+    "user": "breditor"
+   },
+   {
+    "scenario": "systemd",
+    "name": "StateDirectory/LogsDirectory: rooms and log directories owned by breditor, mode 0700",
+    "passed": true,
+    "modes": [
+     "/var/lib/breditor breditor:breditor 700",
+     "/var/lib/breditor/rooms breditor:breditor 700",
+     "/var/log/breditor breditor:breditor 700",
+     "/etc/breditor root:breditor 750",
+     "/etc/breditor/tls/key.pem root:breditor 640"
+    ]
+   },
+   {
+    "scenario": "systemd",
+    "name": "health over TLS from the host",
+    "passed": true
+   },
+   {
+    "scenario": "systemd",
+    "name": "isolated decode workers (room creation, raster upload) succeed with the worker sandbox on by default",
+    "passed": true,
+    "create": 201,
+    "upload": 200,
+    "workers": {
+     "create": {
+      "admitted": 1,
+      "failed": 0,
+      "refused": 0,
+      "timedOut": 0
+     },
+     "inject": {
+      "admitted": 0,
+      "failed": 0,
+      "refused": 0,
+      "timedOut": 0
+     },
+     "isolation": {
+      "deadlineMillis": 10000,
+      "decode": true
+     },
+     "kind": "workers",
+     "raster": {
+      "admitted": 1,
+      "failed": 0,
+      "refused": 0,
+      "timedOut": 0
+     }
+    }
+   },
+   {
+    "scenario": "systemd",
+    "name": "two JWT-authenticated writers edit over WSS and converge",
+    "passed": true,
+    "alice": "Alice: Deployed. Bob.",
+    "bob": "Alice: Deployed. Bob."
+   },
+   {
+    "scenario": "systemd",
+    "name": "operations event log written under LogsDirectory",
+    "passed": true,
+    "stat": "breditor 600 141"
+   },
+   {
+    "scenario": "systemd",
+    "name": "systemctl reload (SIGHUP) keeps the same process serving",
+    "passed": true,
+    "mainPid": "149"
+   },
+   {
+    "scenario": "systemd",
+    "name": "Restart=on-failure restarts the relay after SIGKILL",
+    "passed": true,
+    "afterKill": {
+     "MainPID": "250",
+     "Result": "success",
+     "NRestarts": "1",
+     "ExecMainStatus": "0",
+     "User": "breditor",
+     "ActiveState": "active",
+     "SubState": "running"
+    }
+   },
+   {
+    "scenario": "systemd",
+    "name": "the room survives the kill and restart",
+    "passed": true,
+    "status": 200
+   },
+   {
+    "scenario": "systemd-seccomp-denied",
+    "name": "with the seccomp system call denied, the worker refuses its job: 503 decode_unavailable, counted as failed (no unconfined fallback)",
+    "passed": true,
+    "create": 503,
+    "body": {
+     "code": "decode_unavailable",
+     "kind": "error"
+    },
+    "workers": {
+     "create": {
+      "admitted": 0,
+      "failed": 1,
+      "refused": 0,
+      "timedOut": 0
+     },
+     "inject": {
+      "admitted": 0,
+      "failed": 0,
+      "refused": 0,
+      "timedOut": 0
+     },
+     "isolation": {
+      "deadlineMillis": 10000,
+      "decode": true
+     },
+     "kind": "workers",
+     "raster": {
+      "admitted": 0,
+      "failed": 0,
+      "refused": 0,
+      "timedOut": 0
+     }
+    }
+   },
+   {
+    "scenario": "systemd-opt-out",
+    "name": "with BREDITOR_RELAY_WORKER_SANDBOX=0 the unit's --public relay refuses to start",
+    "passed": true,
+    "shown": {
+     "MainPID": "0",
+     "Result": "exit-code",
+     "NRestarts": "1",
+     "ExecMainStatus": "1",
+     "User": "breditor",
+     "ActiveState": "activating",
+     "SubState": "auto-restart"
+    },
+    "journal": [
+     "Error: \"BREDITOR_RELAY_WORKER_SANDBOX=0 is a development opt-out and is refused with --public; unset it to confine workers\"",
+     "Error: \"BREDITOR_RELAY_WORKER_SANDBOX=0 is a development opt-out and is refused with --public; unset it to confine workers\""
+    ]
+   },
+   {
+    "scenario": "systemd",
+    "name": "systemctl stop drains: the open socket gets close 1001, the service exits 0 (Result=success)",
+    "passed": true,
+    "closeCode": 1001,
+    "stopped": {
+     "MainPID": "0",
+     "Result": "success",
+     "NRestarts": "0",
+     "ExecMainStatus": "0",
+     "User": "breditor",
+     "ActiveState": "inactive",
+     "SubState": "dead"
+    },
+    "seconds": 1.24
+   }
+  ],
+  "observations": [
+   {
+    "scenario": "systemd",
+    "name": "systemd boot state in the container",
+    "state": "running",
+    "failedUnits": ""
+   },
+   {
+    "scenario": "systemd",
+    "name": "systemd-analyze security (loaded unit)",
+    "summary": "\u2192 Overall exposure level for breditor-relay.service: 1.4 OK :-)"
+   },
+   {
+    "scenario": "systemd",
+    "name": "relay process confinement as seen in /proc",
+    "status": [
+     "CapEff:\t0000000000000000",
+     "CapBnd:\t0000000000000000",
+     "NoNewPrivs:\t1",
+     "Seccomp:\t2",
+     "Seccomp_filters:\t24"
+    ]
+   },
+   {
+    "scenario": "systemd",
+    "name": "worker report after confined jobs",
+    "workers": {
+     "create": {
+      "admitted": 1,
+      "failed": 0,
+      "refused": 0,
+      "timedOut": 0
+     },
+     "inject": {
+      "admitted": 0,
+      "failed": 0,
+      "refused": 0,
+      "timedOut": 0
+     },
+     "isolation": {
+      "deadlineMillis": 10000,
+      "decode": true
+     },
+     "kind": "workers",
+     "raster": {
+      "admitted": 1,
+      "failed": 0,
+      "refused": 0,
+      "timedOut": 0
+     }
+    }
+   },
+   {
+    "scenario": "systemd-seccomp-denied",
+    "name": "worker report with seccomp denied",
+    "workers": {
+     "create": {
+      "admitted": 0,
+      "failed": 1,
+      "refused": 0,
+      "timedOut": 0
+     },
+     "inject": {
+      "admitted": 0,
+      "failed": 0,
+      "refused": 0,
+      "timedOut": 0
+     },
+     "isolation": {
+      "deadlineMillis": 10000,
+      "decode": true
+     },
+     "kind": "workers",
+     "raster": {
+      "admitted": 0,
+      "failed": 0,
+      "refused": 0,
+      "timedOut": 0
+     }
+    }
+   },
+   {
+    "scenario": "systemd",
+    "name": "last journal lines",
+    "tail": [
+     "{\"address\":\"172.17.0.2:8443\",\"identity\":\"jwt\",\"issuer\":\"https://login.example.test/\",\"kind\":\"listening\",\"public\":true,\"rooms\":[\"unit-room\"],\"tls\":true}",
+     "Stopping breditor-relay.service - Breditor reference document relay...",
+     "breditor-relay.service: Deactivated successfully.",
+     "Stopped breditor-relay.service - Breditor reference document relay."
+    ]
+   }
+  ]
+ },
+ "findings": [
+  {
+   "id": "nginx-body-limit",
+   "kind": "documentation bug",
+   "status": "fixed in this change",
+   "detail": "The documented nginx block had no client_max_body_size, so nginx's 1 MiB default refused every asset over 1 MiB with its own HTML 413 (the relay accepts assets up to 10 MiB). The block now sets client_max_body_size 10m; the final run accepts a 2.0 MiB PNG through nginx and refuses 10 MiB + 1 byte with nginx's 413.",
+   "beforeFix": {
+    "commit": "a736c54c134f19f08348729ea75b001229807b9e",
+    "check": {
+     "scenario": "nginx-same-host",
+     "name": "a 2.0 MiB PNG asset (relay limit 10 MiB) is accepted through the proxy",
+     "passed": false,
+     "status": 413,
+     "bytes": 2102927,
+     "body": "<html>\r\n<head><title>413 Request Entity Too Large</title></head>\r\n<body>\r\n<center><h1>413 Request Entity Too Large</h1></center>\r\n<hr><center>nginx/1.30.9</cent"
+    }
+   }
+  },
+  {
+   "id": "no-relay-pings",
+   "kind": "documentation note",
+   "status": "documented",
+   "detail": "The relay sends no WebSocket pings to idle sockets. Without the documented proxy_read_timeout 1h, nginx cut an idle authenticated socket after 60 s with no close frame (scenario nginx-default-read-timeout). Caddy sets no idle timeout by default. With 1h an idle socket is still cut after an hour; client reconnection was not exercised here."
+  },
+  {
+   "id": "execreload-needs-procps",
+   "kind": "documentation note",
+   "status": "documented",
+   "detail": "systemd-analyze verify failed on a debian:bookworm-slim host without procps: 'Command /bin/kill is not executable'. Standard Debian and Ubuntu server installs include procps; the test image now installs it."
+  },
+  {
+   "id": "startup-refusal-restart-loop",
+   "kind": "documentation note",
+   "status": "documented",
+   "detail": "With Restart=on-failure and RestartSec=2s, the --public refusal of BREDITOR_RELAY_WORKER_SANDBOX=0 (exit status 1) is retried every 2 s (SubState auto-restart); the reason is in the journal. Unit behaviour unchanged."
+  },
+  {
+   "id": "image-parent-directory-modes",
+   "kind": "observation",
+   "status": "not changed",
+   "detail": "In the image, /var/lib/breditor and /var/log/breditor are 0755 (COPY of a directory copies its contents, not the directory's own mode); rooms/ is 0700 and every file the relay wrote was 0600. Named volumes inherit the 0755 roots. The systemd unit's StateDirectory/LogsDirectory are 0700."
+  },
+  {
+   "id": "proxy-when-relay-down",
+   "kind": "observation",
+   "status": "container artifact",
+   "detail": "While the relay container was stopped, its address stopped answering, so nginx waited out proxy_connect_timeout (60 s) and answered 504; Caddy's 3 s dial timeout gave 502. A stopped process on a live host is refused at once (502)."
+  },
+  {
+   "id": "docker-kill-restart-policy",
+   "kind": "test note",
+   "status": "worked around",
+   "detail": "docker kill counts as a manual stop, which Docker restart policies ignore; the Compose restart check kills the relay's process from the Docker host's PID namespace instead, and the policy restarted it."
+  }
+ ],
+ "notShownHere": [
+  "Linux x64: every container ran on Linux AArch64 (Docker Desktop's LinuxKit kernel 7.0.14). The x86-64 worker seccomp filter and SystemCallArchitectures=native on x64 were not exercised.",
+  "A real VM: the systemd host was a privileged container, so Docker's seccomp profile and capability drop did not apply inside it. The unit's own sandbox did (relay process: Seccomp 2 with 24 filters, NoNewPrivs 1, CapEff and CapBnd 0). Whether every hardening directive behaves the same on the VM's kernel and filesystem (ext4/xfs on SSD) remains for the VM.",
+  "The worker's own filter was shown by construction: decode jobs succeed only when the worker installs its filter (no unconfined fallback), the workers counted 0 failures, and denying `seccomp` (Docker profile; unit drop-in SystemCallFilter=~seccomp) made the same job fail with 503 decode_unavailable. In the image, the worker run directly exited 78 with the documented message. A transient worker's /proc status was not captured.",
+  "The distroless runtime image itself (not pulled).",
+  "A real identity provider (OIDC discovery, JWKS over HTTPS, introspection), ACME certificates, a certificate actually rotated on SIGHUP (reload was checked to keep serving only), real clients on the internet, Docker's userland proxy with many real client addresses, long-running load, backups to S3-compatible storage, and the restore rehearsal on the VM."
+ ],
+ "passed": true
+}

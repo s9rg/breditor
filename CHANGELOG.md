@@ -146,6 +146,21 @@ its durable formats and Wasm transport.
 
 ### Other changes
 
+- **The documented nginx configuration for the relay now accepts assets over
+  1 MiB.** The nginx block in
+  [Behind a reverse proxy](docs/PRIVATE_RELAY_DEPLOYMENT.md#behind-a-reverse-proxy)
+  had no `client_max_body_size`, so nginx's 1 MiB default refused every
+  larger asset upload (the relay accepts up to 10 MiB) with its own `413`.
+  It now sets `client_max_body_size 10m`. A local Docker dry run with real
+  nginx 1.30 and Caddy 2.11 found this. The same run also checked WebSocket
+  sessions, document REST, per-client `connectionsPerAddress` attribution,
+  spoofed headers and graceful drain through both proxies. A second dry run
+  booted the reference Compose service and systemd unit. New scripts
+  `scripts/relay-proxy-dry-run.mjs` and `scripts/relay-deploy-dry-run.mjs`
+  repeat both runs. The deployment guide also notes what clients see at the
+  limits behind a proxy, and that the relay sends no pings, so nginx's
+  `proxy_read_timeout 1h` is needed for idle sockets.
+
 - Release records (owner decisions 2026-12-23): the Windows IME composition
   check is waived for V1. V1 relies on the automated composition-event tests
   in Chromium, Firefox and WebKit, and Windows IME on real hardware is

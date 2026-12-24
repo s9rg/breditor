@@ -1,0 +1,37 @@
+Deployment dry runs for experiments/relay/deploy (local Docker; nothing is published beyond
+127.0.0.1, and the scripts remove every container, volume and network they create).
+
+Images (official Docker Hub images only; the scripts never pull):
+  rust:1.98.0-slim-bookworm  build stage of ../Dockerfile
+  debian:bookworm-slim       runtime stage substitute (see below), config volume setup, systemd host base
+  nginx:stable, caddy:2      the reverse proxies, and nginx `stream` TCP forwarders that give each
+                             simulated client its own address
+
+The reference Dockerfile's runtime stage is gcr.io/distroless/cc-debian12:nonroot, which is not a
+Docker Hub official image; these dry runs build it with RUNTIME_IMAGE=debian:bookworm-slim instead.
+Everything else in the image (binary, uid 65532, directory modes, entrypoint, command) is unchanged.
+
+Preparation (from the repository root):
+  docker build -f experiments/relay/deploy/Dockerfile \
+    --build-arg RUNTIME_IMAGE=docker.io/library/debian:bookworm-slim -t breditor-relay:dry-run .
+  # The clients' native replicas run on this host (they never touch the network):
+  CARGO_TARGET_DIR=target/dry-run-native cargo build --locked --features server \
+    --manifest-path experiments/relay/Cargo.toml --example rehearsal_native_client
+  # The systemd host (installs systemd from the Debian archive):
+  docker build -f experiments/relay/deploy/test/systemd.Dockerfile -t breditor-relay-systemd:dry-run \
+    experiments/relay/deploy/test
+
+Runs:
+  node scripts/relay-proxy-dry-run.mjs  --relay-image breditor-relay:dry-run \
+    --native-client target/dry-run-native/debug/examples/rehearsal_native_client --out proxy.json
+  node scripts/relay-deploy-dry-run.mjs --relay-image breditor-relay:dry-run \
+    --systemd-image breditor-relay-systemd:dry-run \
+    --native-client target/dry-run-native/debug/examples/rehearsal_native_client --out deploy.json
+
+The proxy run reads the nginx and Caddy blocks and the relay command from
+docs/PRIVATE_RELAY_DEPLOYMENT.md ("Behind a reverse proxy"), so it checks the documented
+configuration. The only test change to them is a `tls` line giving Caddy the run's certificate.
+
+Limits of a container: the systemd host runs --privileged (Docker's seccomp profile and
+capability drop do not apply inside it; the unit's own sandboxing does), on Docker Desktop's
+LinuxKit kernel, and on the Docker host's architecture. It is not the owner's Linux x64 VM.
