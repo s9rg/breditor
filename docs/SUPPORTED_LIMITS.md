@@ -265,7 +265,7 @@ chosen by the limit name (`sharedNativeErrorCode` in `@breditor/collaboration`):
 | `breditor_shared.document_limit` | Every document limit in the tables above at shared open, restore, join or authoring (`rich document limit`), and the shared owner's own node, depth, run, annotation, text and inserted-block bounds | the local `document_limit` text |
 | `breditor_shared.table_limit` | Table rows, columns, base cells and merges (`rich table limit`), and the shared column, cell and merge bounds | the local `table_limit` text |
 | `breditor_shared.image_limit` | The 1,024-image growth limit (`rich document image count`) | the local `image_limit` text |
-| `breditor_shared.history_limit` | Journal entries and bytes, Undo items, typing and review checkpoints, segmented history and document versions | a history text |
+| `breditor_shared.history_limit` | Journal entries and bytes, Undo items, typing and review checkpoints (including the 8,192 comment events, `review resource limit: events`), segmented history and document versions | a history text |
 | `breditor_shared.payload_limit` | One request, update, frame, presence message or command expansion that is too large | the local `command_limit` text |
 | `breditor_shared.limit` | Any other internal work budget (causal clocks, contributions, witnesses) | the generic size text |
 

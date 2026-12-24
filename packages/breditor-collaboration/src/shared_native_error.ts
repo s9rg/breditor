@@ -59,12 +59,29 @@ const limitRules:readonly (readonly [RegExp,SharedNativeErrorCode])[]=Object.fre
  [/^rich document limit$|depth$|(?:text|formatted) runs$|annotations$|annotation bytes$|list structure$|flow blocks$|wrapped (?:list|task) items$|(?:typing|inserted text|alt text|range) bytes$|whiteboard objects$|view bytes$|node metadata$|structural nodes$|text-flow nodes$|insertion$|per block$|editing regions$|^writing /,"breditor_shared.document_limit"],
 ] as const);
 
+const reviewLimitPrefix="review resource limit: ";
+/**
+ * Comment (review) limits, by the payload-free name after `review resource limit: `
+ * (`breditor_core::rich_content::review::ReviewError::Limit`): the retained event count and the checkpoint, generation
+ * and archive sizes are history limits, one message, anchor, frame or branch input is a payload limit, and the rest
+ * are internal work budgets. Every name is pinned by `reviewLimits` in the shared error fixture.
+ */
+const reviewLimitRules:readonly (readonly [RegExp,SharedNativeErrorCode])[]=Object.freeze([
+ [/^(?:events|checkpoint bytes|retained review events|review generation (?:bytes|events)|review history (?:archive bytes|generations))$/,"breditor_shared.history_limit"],
+ [/^(?:message bytes|anchor bytes|event frame bytes|frame bytes|frame events|review retained branch input bytes)$/,"breditor_shared.payload_limit"],
+] as const);
+
 /** The stable code for a shared native display string; unknown strings are `breditor_shared.refused`. */
 export function sharedNativeErrorCode(message:string):SharedNativeErrorCode{
  if(Object.prototype.hasOwnProperty.call(exact,message))return exact[message]!;
  if(message.startsWith(limitPrefix)){
   const limit=message.slice(limitPrefix.length);
   for(const [pattern,code] of limitRules)if(pattern.test(limit))return code;
+  return "breditor_shared.limit";
+ }
+ if(message.startsWith(reviewLimitPrefix)){
+  const limit=message.slice(reviewLimitPrefix.length);
+  for(const [pattern,code] of reviewLimitRules)if(pattern.test(limit))return code;
   return "breditor_shared.limit";
  }
  for(const [prefix,code] of prefixes)if(message.startsWith(prefix))return code;

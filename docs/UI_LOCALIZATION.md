@@ -391,6 +391,11 @@ exported from `@breditor/collaboration` with `sharedNativeErrorCodes`):
 Codes are chosen by exact message or fixed prefix, never from payload text. A
 limit message (`feasibility budget exceeded: <limit name>`) gets its typed limit
 code from the fixed limit name ([SUPPORTED_LIMITS.md](SUPPORTED_LIMITS.md#shared-owner-refusals)).
+A comment limit message (`review resource limit: <limit name>`) is coded the same
+way: the 8,192-event and 16 MiB checkpoint comment limits (and the segmented
+comment history limits) are `breditor_shared.history_limit`, one comment,
+anchor or frame that is too large is `breditor_shared.payload_limit`, and the
+rest are `breditor_shared.limit`.
 A catalog that only maps `breditor_shared.limit` also describes the typed
 limit codes with that text, so catalogs written before they were typed keep working. The
 messages are pinned by `crates/breditor-collaboration/tests/fixtures/shared-error-messages.json`,
