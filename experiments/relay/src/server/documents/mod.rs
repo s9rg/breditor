@@ -524,7 +524,8 @@ impl DocumentServer {
             .clone()
             .ok_or(Error::Contract("edit isolation requires an absolute worker executable"))?;
         // A mirror crash, heap-cap kill or timeout is charged to the tenant of the principal
-        // whose request it was rehearsing, as for the one-shot decode workers.
+        // whose request it was rehearsing, as for the one-shot decode workers. A mirror that
+        // cannot start, or fails while it is seeded with the room's replica, is only counted.
         let quotas = self.inner.quotas.clone();
         Ok(Some(Arc::new(
             super::edit_isolation::EditIsolation::new(executable, isolation.deadline)?

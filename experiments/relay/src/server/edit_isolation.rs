@@ -377,7 +377,8 @@ impl Drop for Mirror {
 mod tests;
 
 /// Charges one mirror crash, heap-cap kill or deadline kill to the principal whose request
-/// the mirror was rehearsing (the document server's tenant `workerFailures` bucket).
+/// the mirror was rehearsing (the document server's tenant `workerFailures` bucket). Only the
+/// exchange carrying that request is charged: starting and seeding a mirror are not.
 pub(super) type FailureCharge = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// One room's mirror worker and its counters.
@@ -404,7 +405,9 @@ impl EditIsolation {
     }
 
     /// Charge each rehearsal's crash or timeout to its principal through `charge`. Load replays
-    /// (no principal) and workers that cannot start (the host's fault) are only counted.
+    /// (no principal) and workers that cannot start (the host's fault) are only counted. A
+    /// worker cannot start when it fails to spawn, or crashes or misses the deadline while it is
+    /// seeded with the room's already admitted replica, before it sees the principal's request.
     pub(super) fn with_failure_charge(mut self, charge: FailureCharge) -> Self {
         self.charge = Some(charge);
         self
@@ -426,7 +429,7 @@ impl EditIsolation {
     }
 
     /// Count a mirror that crashed, was killed at its heap cap or missed the deadline while
-    /// rehearsing `principal`'s request, and charge it.
+    /// rehearsing `principal`'s own request, and charge it.
     fn rehearsal_failed(&self, failure: &Failure, principal: &str) {
         self.count_failure(failure);
         if let Some(charge) = &self.charge {
@@ -647,11 +650,8 @@ impl EditIsolation {
         operation: impl FnOnce(&mut Room) -> T,
     ) -> Result<T> {
         let mut slot = self.mirror.lock().unwrap_or_else(PoisonError::into_inner);
-        let rehearsed = self.in_step(&mut slot, room, principal)?.exchange_with(
-            request,
-            attachment,
-            self.deadline,
-        );
+        let rehearsed =
+            self.in_step(&mut slot, room)?.exchange_with(request, attachment, self.deadline);
         let reported = match rehearsed {
             Ok(reply) => reply.version,
             Err(failure) => {
@@ -669,12 +669,12 @@ impl EditIsolation {
     }
 
     /// A live mirror holding exactly `room`'s replica, reseeded from it when needed.
-    fn in_step<'a>(
-        &self,
-        slot: &'a mut Option<Mirror>,
-        room: &Room,
-        principal: &str,
-    ) -> Result<&'a mut Mirror> {
+    ///
+    /// Failures here are counted, never charged. The seed replays room state the relay already
+    /// admitted, not the caller's request, so a fresh worker that crashes or misses the deadline
+    /// on it failed to start (the host's or engine's fault), and a reused out-of-step mirror that
+    /// fails on it fails on state every principal shares.
+    fn in_step<'a>(&self, slot: &'a mut Option<Mirror>, room: &Room) -> Result<&'a mut Mirror> {
         let current = room.mirror_version();
         if slot.as_ref().is_some_and(|mirror| mirror.synced.as_deref() == Some(current.as_str())) {
             return slot.as_mut().ok_or(Error::NeedsRecovery);
@@ -694,7 +694,7 @@ impl EditIsolation {
                 return Err(Error::NeedsRecovery);
             }
             Err(failure) => {
-                self.rehearsal_failed(&failure, principal);
+                self.count_failure(&failure);
                 return Err(Error::NeedsRecovery);
             }
         }

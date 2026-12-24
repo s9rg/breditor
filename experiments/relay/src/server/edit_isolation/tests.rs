@@ -1,9 +1,11 @@
 //! A recovered-discussion publication's archive comparison in the confined mirror: the relay sends
 //! the retained original's exact bytes as a second frame, the real `room-mirror-v1` worker reads
 //! them without opening a file, and a mirror killed or stopped mid-session refuses the publication
-//! before the relay compares anything. Recovered segment routers attach this isolation; their
-//! fixtures need client-produced participant archives, so the relay side is driven here directly
-//! on a log-generation room with the same rehearsal entry point the HTTP handler calls.
+//! before the relay compares anything. A mirror that fails while it is seeded (a fresh worker's
+//! first exchange, or a reseed) is counted but not charged to the requesting principal.
+//! Recovered segment routers attach this isolation; their fixtures need client-produced
+//! participant archives, so the relay side is driven here directly on a log-generation room with
+//! the same rehearsal entry point the HTTP handler calls.
 use super::{EditIsolation, EditWorkerStats, MAX_MIRRORED_ARCHIVE_BYTES};
 use crate::{
     Error, RelaySegmentClientJournalPin, RelaySegmentJournalOwner, Room,
@@ -27,8 +29,8 @@ type TestResult<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 /// executable can take seconds (macOS scans it before its first exec, longer for a large debug
 /// build), so a tight deadline here would refuse the seed rather than the request under test.
 const GUARD_DEADLINE: Duration = Duration::from_secs(60);
-/// The deadline a stopped mirror is killed at; only the exchange with a seeded, stopped mirror uses
-/// it, and that exchange starts no process.
+/// The deadline a stopped or silent mirror is killed at. Only exchanges that start no real relay
+/// use it: one with a seeded, stopped mirror, or the seed of a scripted worker that never answers.
 const STOPPED_DEADLINE: Duration = Duration::from_secs(1);
 
 /// The relay executable Cargo builds next to this test binary (`target/<profile>/deps/`).
@@ -140,20 +142,36 @@ mod tempdir {
     }
 }
 
+/// A worker that records its process ID and then runs `body` instead of the relay's mirror.
+fn scripted_mirror(directory: &Path, body: &str) -> TestResult<PathBuf> {
+    let path = directory.join("mirror");
+    let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o700).open(&path)?;
+    file.write_all(format!("#!/bin/sh\necho $$ >> \"$0.pids\"\n{body}\n").as_bytes())?;
+    Ok(path)
+}
+
 impl Fixture {
     fn new(deadline: Duration) -> TestResult<Self> {
+        Self::with_mirror(deadline, recording_mirror)
+    }
+
+    fn with_mirror(
+        deadline: Duration,
+        mirror: impl FnOnce(&Path) -> TestResult<PathBuf>,
+    ) -> TestResult<Self> {
         let (files, room, _) = segment_handover_test_source(3, true, true)?;
         let inventory = room.recovered_discussion_source("owner")?.inventory().clone();
         let workers = tempdir::Directory::new()?;
         let charged = Arc::new(Mutex::new(Vec::new()));
         let recorder = charged.clone();
-        let isolation = EditIsolation::new(recording_mirror(&workers.0)?, deadline)?
-            .with_failure_charge(Arc::new(move |principal: &str| {
+        let isolation = EditIsolation::new(mirror(&workers.0)?, deadline)?.with_failure_charge(
+            Arc::new(move |principal: &str| {
                 recorder
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .push(principal.into());
-            }));
+            }),
+        );
         Ok(Self { _files: files, workers, room, inventory, charged, isolation })
     }
 
@@ -253,6 +271,90 @@ fn a_killed_or_stopped_mirror_refuses_the_comparison_and_charges_the_principal()
     expected.seeded += 1;
     assert_eq!(fixture.isolation.stats(), expected);
     assert_eq!(mirrors_started(&fixture.workers.0)?, 3);
+    Ok(())
+}
+
+#[test]
+fn a_fresh_mirror_that_misses_its_seed_deadline_or_crashes_is_counted_but_not_charged() -> TestResult
+{
+    // A worker that never answers: the seed exchange, its first, is killed at the deadline.
+    // No real relay starts, so the short deadline is all the test waits.
+    let mut fixture =
+        Fixture::with_mirror(STOPPED_DEADLINE, |dir| scripted_mirror(dir, "exec sleep 600"))?;
+    let archive = b"retained original".repeat(1024);
+    let pin = pin_of(&archive);
+    let version = fixture.room.mirror_version();
+    let mut compared = false;
+    let started = Instant::now();
+    let refused = fixture.compare(&pin, &archive, |_| compared = true)?;
+    assert!(started.elapsed() >= STOPPED_DEADLINE, "{:?}", started.elapsed());
+    assert!(matches!(refused, Err(Error::NeedsRecovery)), "{refused:?}");
+    assert!(!compared);
+    assert_eq!(fixture.room.mirror_version(), version);
+    assert_eq!(
+        fixture.isolation.stats(),
+        EditWorkerStats { timed_out: 1, ..EditWorkerStats::default() }
+    );
+    assert!(fixture.charged().is_empty(), "{:?}", fixture.charged());
+    // The next request starts another fresh worker, which misses its seed deadline again.
+    let refused = fixture.compare(&pin, &archive, |_| compared = true)?;
+    assert!(matches!(refused, Err(Error::NeedsRecovery)), "{refused:?}");
+    assert_eq!(
+        fixture.isolation.stats(),
+        EditWorkerStats { timed_out: 2, ..EditWorkerStats::default() }
+    );
+    assert_eq!(mirrors_started(&fixture.workers.0)?, 2);
+    assert!(fixture.charged().is_empty(), "{:?}", fixture.charged());
+
+    // A worker that exits as it starts fails its seed exchange: counted as failed, not charged.
+    let mut fixture = Fixture::with_mirror(GUARD_DEADLINE, |dir| scripted_mirror(dir, "exit 3"))?;
+    let refused = fixture.compare(&pin, &archive, |_| compared = true)?;
+    assert!(matches!(refused, Err(Error::NeedsRecovery)), "{refused:?}");
+    assert!(!compared);
+    assert_eq!(
+        fixture.isolation.stats(),
+        EditWorkerStats { failed: 1, ..EditWorkerStats::default() }
+    );
+    assert!(fixture.charged().is_empty(), "{:?}", fixture.charged());
+    Ok(())
+}
+
+#[test]
+fn an_out_of_step_mirror_that_misses_its_reseed_deadline_is_counted_but_not_charged() -> TestResult
+{
+    let mut fixture = Fixture::new(GUARD_DEADLINE)?;
+    let archive = b"retained original".repeat(1024);
+    let pin = pin_of(&archive);
+    fixture.compare(&pin, &archive, |_| ())??;
+    let mut expected = EditWorkerStats { rehearsed: 1, seeded: 1, ..EditWorkerStats::default() };
+    assert_eq!(fixture.isolation.stats(), expected);
+    // The kept mirror falls out of step (as after a rehearsal whose version the room did not
+    // adopt) and stops: the next request reseeds it, and the reseed misses the deadline.
+    fixture
+        .isolation
+        .mirror
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_mut()
+        .ok_or("kept mirror")?
+        .synced = None;
+    signal_mirror(&fixture.workers.0, "-STOP")?;
+    fixture.isolation.deadline = STOPPED_DEADLINE;
+    let mut compared = false;
+    let refused = fixture.compare(&pin, &archive, |_| compared = true)?;
+    assert!(matches!(refused, Err(Error::NeedsRecovery)), "{refused:?}");
+    assert!(!compared);
+    expected.timed_out += 1;
+    assert_eq!(fixture.isolation.stats(), expected);
+    assert!(fixture.charged().is_empty(), "{:?}", fixture.charged());
+    // The stopped mirror is gone; the next request seeds a fresh one and rehearses.
+    fixture.isolation.deadline = GUARD_DEADLINE;
+    assert_eq!(fixture.compare(&pin, &archive, |_| 11)??, 11);
+    expected.rehearsed += 1;
+    expected.seeded += 1;
+    assert_eq!(fixture.isolation.stats(), expected);
+    assert_eq!(mirrors_started(&fixture.workers.0)?, 2);
+    assert!(fixture.charged().is_empty(), "{:?}", fixture.charged());
     Ok(())
 }
 

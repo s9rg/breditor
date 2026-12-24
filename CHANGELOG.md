@@ -8,6 +8,18 @@ its durable formats and Wasm transport.
 
 ### Changed
 
+- **A room mirror that fails to start is no longer charged to the caller.**
+  With document-server edit isolation, a mirror that crashed or missed the
+  deadline while being seeded with the room's replica (a fresh worker's first
+  exchange, or a reseed of an out-of-step mirror) spent a token from the
+  requesting principal's tenant `workerFailures` bucket. Seeding replays room
+  state the relay already admitted, not the caller's request, so it is now
+  only counted in the workers report (`edits.timedOut` / `edits.failed`); the
+  request is still refused as before. A mirror that crashes, is killed at its
+  heap cap or misses the deadline while rehearsing the caller's own request is
+  still charged. See
+  [Isolated decode](docs/DOCUMENT_SERVER_API.md#isolated-decode).
+
 - **Comment and version limit refusals carry their typed codes.**
   - A comment refused at the 8,192-event or 16 MiB checkpoint limit
     (`review resource limit: events` / `checkpoint bytes`) was coded
