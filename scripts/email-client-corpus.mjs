@@ -92,8 +92,9 @@ export const corpusDocuments=Object.freeze([
    '<table><tbody><tr><th><p>עמודה א</p></th><th><p>עמודה ב</p></th></tr><tr><td><p>1</p></td><td><p>2</p></td></tr></tbody></table>',
   lookFor:["Hebrew text is right-aligned and reads right to left","List bullets and numbers are on the right side","The English paragraph reads left to right, with its full stop at the right end","The Arabic paragraph renders joined Arabic letters, right-aligned","Table column order is mirrored (column A on the right)"]},
  {id:"08-layout-preset",title:"Narrow fixed-width layout",language:"en",direction:"ltr",preset:{width:420,background:"#1f2937",contentBackground:"#fffbeb",preheader:"Dark page, cream column, 420 px wide"},
-  html:`<h2>Narrow column</h2><p>${lorem}</p><p>${lorem}</p>`,
-  lookFor:["A dark page background fills the whole message area","The cream content column is centered and about 420 px wide on desktop","On a phone the column shrinks to the screen width without horizontal scrolling","Inbox preview line reads \"Dark page, cream column, 420 px wide\"","Dark mode: note how the client inverts colors (record it; inversion alone is not a failure if text stays readable)"]},
+  html:`<h2>Narrow column</h2><p>${lorem}</p><p>${lorem}</p>`+
+   '<table role="presentation"><colgroup><col width="180"><col width="180"></colgroup><tbody><tr><td><p>Left column</p></td><td><p>Right column</p></td></tr></tbody></table>',
+  lookFor:["A dark page background fills the whole message area","The cream content column is centered and about 420 px wide on desktop","On a phone the column shrinks to the screen width without horizontal scrolling","Inbox preview line reads \"Dark page, cream column, 420 px wide\"","The layout table shows \"Left column\" and \"Right column\" side by side with no grid lines","Dark mode: note how the client inverts colors (record it; inversion alone is not a failure if text stays readable)"]},
  {id:"09-no-preset",title:"Page without a layout preset",language:"en",direction:"ltr",
   html:`<h2>No preset</h2><p>${lorem}</p><ul><li><p>The content root is the page body.</p></li></ul>`,
   lookFor:["Content starts at the client's default margin with no colored background or centered column","Text, heading and list render as in the other messages"]},

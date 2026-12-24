@@ -40,7 +40,7 @@ export function corpusImageBytes(){
  return corpusImages.map(image=>Object.freeze({...image,bytes:bytes[image.id]}));
 }
 
-async function loadRuntime(){
+export async function loadRuntime(){
  const wasmJs=resolve(richPackage,"dist/breditor_wasm.js"),wasmBinary=resolve(richPackage,"dist/breditor_wasm_bg.wasm"),compiled=resolve(richPackage,"dist/browser");
  if(!existsSync(wasmJs)||!existsSync(wasmBinary)||!existsSync(compiled)){
   throw new Error("The rich runtime is not built. Run: node scripts/build-rich-runtime.mjs && npx tsc -p packages/breditor-browser/tsconfig.json && npx tsc -p packages/breditor-experimental-rich-content/tsconfig.json");
@@ -80,6 +80,35 @@ export async function exportCorpus({wasm,rich,interchange},images){
     const email=exportEmailHtml(owner,imported.value.structuredJson,{exportImage,page,...(document.preset?{preset:document.preset}:{})});
     if(!email.ok)throw new Error(`${document.id}: exportEmailHtml failed (${email.error})`);
     results.push({document,html:email.value,text:imported.value.plainText,importLosses:imported.losses,exportLosses:email.losses});
+   }finally{owner.dispose();}
+  }
+ }finally{profile.dispose();}
+ return results;
+}
+
+/**
+ * Re-import each exported page with `importHtmlPage` through a fresh native V6 owner (the same Rust
+ * admission as the export) and export it again with the returned page metadata and preset. Returns per
+ * document the re-import notices and whether the second export is byte-identical to the first.
+ */
+export function reimportCorpus({wasm,rich,interchange},images,exported){
+ const {exportEmailHtml,importHtmlPage}=interchange;
+ const profile=rich.compileStandardRichProfileV6(wasm,JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:11,schema:{name:"example/email-client-corpus",version:1},extensions:[]}));
+ const {schema,schemaFingerprint}=profile.descriptor();
+ const bindings=new Map(images.map(image=>[imageAsset(image.bytes),image]));
+ const resolveImage=({src})=>{const image=images.find(entry=>src===`https://images.example.com/breditor-email-corpus/${entry.file}`);return image?{asset:imageAsset(image.bytes),generation:"1"}:undefined;};
+ const exportImage=({asset})=>{const image=bindings.get(asset);return image?`https://images.example.com/breditor-email-corpus/${image.file}`:undefined;};
+ const results=[];
+ try{
+  for(const {document,html} of exported){
+   const root={kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":document.id},children:[{kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":"original"},children:[]}]};
+   const owner=profile.createDocumentEditor(JSON.stringify({format:"breditor/document",formatVersion:2,schema,schemaFingerprint,root}));
+   try{
+    const imported=importHtmlPage(owner,html,{resolveImage});
+    if(!imported.ok){results.push({id:document.id,error:imported.error,losses:imported.losses.map(loss=>loss.code)});continue;}
+    const {body,metadata,email}=imported.value;
+    const again=exportEmailHtml(owner,body.structuredJson,{exportImage,page:metadata,...(email?{preset:email}:{})});
+    results.push({id:document.id,losses:imported.losses.map(loss=>loss.code),same:again.ok&&again.value===html});
    }finally{owner.dispose();}
   }
  }finally{profile.dispose();}

@@ -8,6 +8,24 @@ its durable formats and Wasm transport.
 
 ### Changed
 
+- **Email tables at phone width and `border="0"` re-import.**
+  - Cells of a fluid email table (one wider than the content column) now
+    also shrink their padding and text with a narrow viewport:
+    `padding:clamp(2px,1vw,6px) clamp(2px,1vw,8px);font-size:clamp(12px,3.4vw,16px)`
+    after the ordinary decoration. On a 360–400 px phone an 8-column table
+    gets about 4 px padding and 12–14 px text, so day names and short values
+    stay on one line and no cell overflows (Chromium, Firefox and WebKit). From
+    a 600 px viewport up, and in clients without `clamp()`, cells look as
+    before. Real-client rendering is unverified (corpus `10-wide-table`).
+  - `importHtml` and `importHtmlPage` now remove the exported
+    `border="0" cellpadding="6" cellspacing="0"` of an email layout table
+    (`role="presentation"`) like a data table's `border="1"` ones, so
+    exported layout tables re-import without an `unsupported-attribute`
+    notice. A `border` on any imported `<table>` that parses as zero under
+    HTML's rules (`0`, `00`, ` 0`, `0px`) draws no border, as if absent, and
+    is accepted silently; a non-zero, empty or unparsable `border` is still
+    reported. Corpus `08-layout-preset` gains a two-column layout table.
+
 - **The compact phone toolbar is now the default** (owner decision,
   2026-12-23). The rich and shared coordinators, and the `@breditor/editor`
   local and shared factories, use the compact toolbar layout unless the host

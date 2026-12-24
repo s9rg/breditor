@@ -751,7 +751,8 @@ followed by the same semantic declarations that `exportHtml` writes. Margins,
 borders, code panels and caption colors are decoration. Alignment, colors,
 sizes, fonts, indent and list markers are semantic. On import, an exact
 `data-breditor-email="content"` root has its fixed prefixes and table
-attributes removed before ordinary conversion, so the output re-imports through
+attributes (`border="1"`, or `border="0"` on a `role="presentation"` layout
+table, with `cellpadding="6" cellspacing="0"`) removed before ordinary conversion, so the output re-imports through
 `importHtml` or `importHtmlPage` with the same semantics and no notices.
 `importHtmlPage` also returns the preset geometry and preheader as
 `value.email`. Inexact markup is left to ordinary conversion and its notices.
@@ -774,7 +775,12 @@ shrinks with the column instead of making the message scroll sideways:
 table decoration, each `<col>` keeps its pixel `width` attribute and adds
 `style="width:<share>%"` (its share of the total, at most four decimals), and
 its cells use a decoration variant that adds
-`word-break:break-word;overflow-wrap:anywhere`. Tables that fit are unchanged.
+`word-break:break-word;overflow-wrap:anywhere;padding:clamp(2px,1vw,6px) clamp(2px,1vw,8px);font-size:clamp(12px,3.4vw,16px)`.
+On a 360–400 px phone that shrinks cell padding to about 4 px and text to
+12–14 px, so an 8-column table keeps short words on one line; from a 600 px
+viewport up, and in clients that drop `clamp()` or `vw` (the earlier
+`padding:6px 8px` and the inherited 16 px then apply), cells look as before.
+No `<style>`, media query or scroll container is used. Tables that fit are unchanged.
 The importer removes the fluid form only when it is exact: one attribute-free
 `<colgroup>` of `<col>` elements with only `width` and `style`, a `max-width`
 equal to their sum, and each share recomputed from its width. Otherwise the
