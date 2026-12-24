@@ -81,8 +81,12 @@ test("measure installed local Undo capacity and checkpoint history at their limi
    editor.surface.addEventListener(event,begin,true);
    observer.observe(editor.surface,{subtree:true,childList:true,characterData:true});
   });
-  // Undo (or Redo) `count` times through execute; check the ordinal every 250 steps and time the walk.
-  const walk=(editor,kind,count,first,step)=>{
+  // Long command runs yield to the event loop every 50 steps, as a user's inputs would, so the page's own
+  // mutation observers and rendering keep up. Without it, one synchronous run queues a MutationRecord for every
+  // re-render and WebKit then spends minutes wrapping them for JavaScript after the run.
+  const settle=()=>new Promise(resolve=>setTimeout(resolve,0));
+  // Undo (or Redo) `count` times through execute; check the ordinal every 250 steps and time the walk, yields included.
+  const walk=async(editor,kind,count,first,step)=>{
    const started=performance.now();
    for(let index=1;index<=count;index++){
     editor.execute({kind},false);
@@ -90,7 +94,9 @@ test("measure installed local Undo capacity and checkpoint history at their limi
      const expected=ordinal(first+step*index);
      if(textAt(editor)!==expected)throw Error(`${kind} ${index}: expected ${expected}, found ${textAt(editor)}`);
     }
+    if(index%50===0)await settle();
    }
+   await settle();
    return performance.now()-started;
   };
   // One more Undo (or Redo) past the end of history: the outcome and whether anything changed.
@@ -100,7 +106,7 @@ test("measure installed local Undo capacity and checkpoint history at their limi
    try{outcome=editor.execute({kind},false);}catch(error){code=error.code??String(error);}
    return {outcome:typeof outcome==="string"?outcome:outcome===undefined?null:JSON.stringify(outcome),code,unchanged:editor.view().documentJson===before};
   };
-  window.undoCapacity={sdk,ordinal,shown,wasmBytes,heapBytes,edit,textAt,arm,walk,pastEnd,errors:[]};
+  window.undoCapacity={sdk,settle,ordinal,shown,wasmBytes,heapBytes,edit,textAt,arm,walk,pastEnd,errors:[]};
  },{block:undoCapacityBlock});
 
  // Trusted keyboard Undo then Redo at full depth; each sample returns to the same document and depth.
@@ -170,6 +176,7 @@ test("measure installed local Undo capacity and checkpoint history at their limi
    const openMs=performance.now()-started,original=editor.view().documentJson,edits=[];
    for(let value=1;value<=capacity;value++){
     const at=performance.now();timing.edit(editor,value);edits.push(performance.now()-at);
+    if(value%50===0)await timing.settle();
     if(value===1)timing.defaultFirst=editor.view().documentJson;
    }
    timing.defaultOriginal=original;timing.defaultTop=editor.view().documentJson;
@@ -178,25 +185,25 @@ test("measure installed local Undo capacity and checkpoint history at their limi
   },{documentJson:fixture.documentJson,capacity:undoCapacityDimensions.defaultCapacity});
   expect(setup).toMatchObject({historyCapacity:100,undoDepth:100,redoDepth:0});
   const keyboard=await keyboardUndoRedo("defaultEditor",100);
-  const atLimit=await page.evaluate(()=>{
+  const atLimit=await page.evaluate(async()=>{
    const timing=window.undoCapacity,editor=timing.defaultEditor;
-   const undoWalkMs=timing.walk(editor,"undo",100,100,-1);
+   const undoWalkMs=await timing.walk(editor,"undo",100,100,-1);
    const exactOriginal=editor.view().documentJson===timing.defaultOriginal,depths=[editor.view().undoDepth,editor.view().redoDepth];
    const beyond=timing.pastEnd(editor,"undo");
-   const redoWalkMs=timing.walk(editor,"redo",100,0,1);
+   const redoWalkMs=await timing.walk(editor,"redo",100,0,1);
    return {undoWalkMs,redoWalkMs,exactOriginal,depthsAtOriginal:depths,undoPastOriginal:beyond,
     exactTop:editor.view().documentJson===timing.defaultTop};
   });
   expect(atLimit).toMatchObject({exactOriginal:true,depthsAtOriginal:[0,100],exactTop:true});
   expect(atLimit.undoPastOriginal.unchanged).toBe(true);
-  const onePast=await page.evaluate(()=>{
+  const onePast=await page.evaluate(async()=>{
    const timing=window.undoCapacity,editor=timing.defaultEditor;
    const at=performance.now();timing.edit(editor,101);const editMs=performance.now()-at;
    const top=editor.view().documentJson,afterEdit=[editor.view().undoDepth,editor.view().redoDepth];
-   const undoWalkMs=timing.walk(editor,"undo",100,101,-1);
+   const undoWalkMs=await timing.walk(editor,"undo",100,101,-1);
    const exactFirstEdit=editor.view().documentJson===timing.defaultFirst,depths=[editor.view().undoDepth,editor.view().redoDepth];
    const beyond=timing.pastEnd(editor,"undo");
-   const redoWalkMs=timing.walk(editor,"redo",100,1,1);
+   const redoWalkMs=await timing.walk(editor,"redo",100,1,1);
    return {editMs,depthsAfterEdit:afterEdit,undoWalkMs,redoWalkMs,exactFirstEdit,depthsAtOldest:depths,
     undoPastOldest:beyond,exactTop:editor.view().documentJson===top};
   });
@@ -225,6 +232,7 @@ test("measure installed local Undo capacity and checkpoint history at their limi
    const edits=[];
    for(let value=1;value<=entries;value++){
     const at=performance.now();timing.edit(editor,value);edits.push(performance.now()-at);
+    if(value%50===0)await timing.settle();
     if(value===1)timing.maximumFirst=editor.view().documentJson;
    }
    // Export and a mounted restore at exactly 1,000 retained entries.
@@ -239,7 +247,7 @@ test("measure installed local Undo capacity and checkpoint history at their limi
     const restoreMs=performance.now()-started;
     const exactCheckpoint=restored.checkpointJson()===checkpoint,exactDocument=restored.view().documentJson===editor.view().documentJson;
     const restoredDepths=[restored.view().historyCapacity,restored.view().undoDepth,restored.view().redoDepth];
-    const restoredUndoWalkMs=timing.walk(restored,"undo",entries,entries,-1);
+    const restoredUndoWalkMs=await timing.walk(restored,"undo",entries,entries,-1);
     const restoredExactOriginal=restored.view().documentJson===original;
     checkpointAtLimit={entries,exportMs,checkpointBytes,restoreMs,exactCheckpoint,exactDocument,restoredDepths,restoredUndoWalkMs,restoredExactOriginal};
    }finally{restored?.dispose();restoreHost.remove();}
@@ -251,6 +259,7 @@ test("measure installed local Undo capacity and checkpoint history at their limi
    const checkpointOnePast={entries:entries+1,code:checkpointCode,viewUnchanged:JSON.stringify(editor.view())===before};
    for(let value=entries+2;value<=capacity;value++){
     const at=performance.now();timing.edit(editor,value);edits.push(performance.now()-at);
+    if(value%50===0)await timing.settle();
    }
    timing.maximumTop=editor.view().documentJson;
    const {historyCapacity,undoDepth,redoDepth}=editor.view();
@@ -265,27 +274,27 @@ test("measure installed local Undo capacity and checkpoint history at their limi
    checkpointAtLimit:{exactCheckpoint:true,exactDocument:true,restoredDepths:[10_000,1_000,0],restoredExactOriginal:true},
    checkpointOnePast:{code:"breditor_rich.checkpoint_read",viewUnchanged:true}});
   const keyboard=await keyboardUndoRedo("maximumEditor",10_000);
-  const atLimit=await page.evaluate(()=>{
+  const atLimit=await page.evaluate(async()=>{
    const timing=window.undoCapacity,editor=timing.maximumEditor;
    let code=null;
    try{editor.checkpointJson();}catch(error){code=error.code??String(error);}
-   const undoWalkMs=timing.walk(editor,"undo",10_000,10_000,-1);
+   const undoWalkMs=await timing.walk(editor,"undo",10_000,10_000,-1);
    const exactOriginal=editor.view().documentJson===timing.maximumOriginal,depths=[editor.view().undoDepth,editor.view().redoDepth];
    const beyond=timing.pastEnd(editor,"undo");
-   const redoWalkMs=timing.walk(editor,"redo",10_000,0,1);
+   const redoWalkMs=await timing.walk(editor,"redo",10_000,0,1);
    return {checkpointExportCode:code,undoWalkMs,redoWalkMs,exactOriginal,depthsAtOriginal:depths,undoPastOriginal:beyond,
     exactTop:editor.view().documentJson===timing.maximumTop,wasmBytesAfterWalks:timing.wasmBytes()};
   });
   expect(atLimit).toMatchObject({checkpointExportCode:"breditor_rich.checkpoint_read",exactOriginal:true,depthsAtOriginal:[0,10_000],exactTop:true});
   expect(atLimit.undoPastOriginal.unchanged).toBe(true);
-  const onePast=await page.evaluate(()=>{
+  const onePast=await page.evaluate(async()=>{
    const timing=window.undoCapacity,editor=timing.maximumEditor;
    const at=performance.now();timing.edit(editor,10_001);const editMs=performance.now()-at;
    const top=editor.view().documentJson,afterEdit=[editor.view().undoDepth,editor.view().redoDepth];
-   const undoWalkMs=timing.walk(editor,"undo",10_000,10_001,-1);
+   const undoWalkMs=await timing.walk(editor,"undo",10_000,10_001,-1);
    const exactFirstEdit=editor.view().documentJson===timing.maximumFirst,depths=[editor.view().undoDepth,editor.view().redoDepth];
    const beyond=timing.pastEnd(editor,"undo");
-   const redoWalkMs=timing.walk(editor,"redo",10_000,1,1);
+   const redoWalkMs=await timing.walk(editor,"redo",10_000,1,1);
    return {editMs,depthsAfterEdit:afterEdit,undoWalkMs,redoWalkMs,exactFirstEdit,depthsAtOldest:depths,undoPastOldest:beyond,
     exactTop:editor.view().documentJson===top,wasmBytesAfter:timing.wasmBytes(),heapBytesAfter:timing.heapBytes()};
   });
