@@ -109,6 +109,20 @@ async function waitPage(session,predicate,description,timeoutMs){
  }
 }
 
+/** Bring the automation window back to the front when another window occluded it; Safari drops input to hidden pages. */
+async function ensureFocused(session,handle,counters,timeoutMs){
+ const focused=()=>session.execute("return document.visibilityState===\"visible\"&&document.hasFocus()");
+ if(await focused())return;
+ counters.reactivations++;
+ const deadline=Date.now()+timeoutMs;
+ for(;;){
+  await session.switchTo(handle);
+  if(await focused())return;
+  if(Date.now()>deadline)throw Error("Safari did not bring the automation window to the front");
+  await new Promise(resolve=>setTimeout(resolve,100));
+ }
+}
+
 async function runSteps(session,steps,{timeoutMs,opener,counters,clickSettleMs=3000}){
  const seen=new Map();
  let handle=await session.current();
@@ -121,6 +135,7 @@ async function runSteps(session,steps,{timeoutMs,opener,counters,clickSettleMs=3
    const before=await waitPage(session,({button})=>button===step.click,`the "${step.click}" control`,timeoutMs);
    const element=await session.find("#controls button");
    for(let attempt=0;;attempt++){
+    await ensureFocused(session,handle,counters,timeoutMs);
     try{await session.click(element);}
     catch(error){
      // The fixture replaced the control after an earlier click took effect.
@@ -132,10 +147,14 @@ async function runSteps(session,steps,{timeoutMs,opener,counters,clickSettleMs=3
     if(changed)break;
     // A click into a just-opened automation window can be dropped before Safari makes it key.
     // Repeating it on the same element is harmless: the fixture ignores clicks while an action runs.
-    assert.ok(attempt<2,`The "${step.click}" control did not respond to three clicks`);
+    if(attempt>=2){
+     const focus=await session.execute("return {visibility:document.visibilityState,focused:document.hasFocus()}");
+     throw Error(`The "${step.click}" control did not respond to three clicks (${JSON.stringify(focus)})`);
+    }
     counters.clickRetries++;
    }
   }else if("press" in step){
+   await ensureFocused(session,handle,counters,timeoutMs);
    await session.press(step.press,step.modifiers);
   }else if(step.switchTo==="opened"){
    const deadline=Date.now()+timeoutMs;
@@ -198,7 +217,7 @@ async function main(args){
  let driver,session;
  const servers=[];
  let pasteboardHeldCutText=0;
- const counters={clickRetries:0};
+ const counters={clickRetries:0,reactivations:0};
  try{
   driver=await startSafaridriver();
   const client=createClient(driver.origin);
@@ -253,7 +272,7 @@ async function main(args){
  const clipboardTrials=plans.filter(({kind})=>kind==="clipboard").length;
  assert.equal(pasteboardHeldCutText,clipboardTrials,"Expected the macOS general pasteboard to hold the cut text after each clipboard trial");
  const automation={driver:"safaridriver",protocol:"W3C WebDriver HTTP",driverVersion:driver.version,runner,sessions,
-  clickRetries:counters.clickRetries,
+  clickRetries:counters.clickRetries,windowReactivations:counters.reactivations,
   generalPasteboard:{heldCutTextAfterEachClipboardTrial:true,clipboardTrials,
    restoredAfterRun:"plain text only; other pasteboard types present before the run are not restored"}};
  const scope=values.scope??"Local automated native Safari run; not by itself a release-candidate qualification.";
