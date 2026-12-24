@@ -31,8 +31,9 @@ test("measure shared editor memory across edit, peer sync, Undo, and exact recov
   await page.goto(`/shared-session.html?ranges=${rangeEditing}`);
   await expect(page.locator("#ready")).toHaveText("Ready");
   const navigationToReadyMs=performance.now()-navigating;
-  const browserWasm=await (await response).body();
-  expect(sha256(browserWasm)).toBe(sha256(wasm));
+  // The loopback server derives this ETag from the response bytes. The inspector evicts bodies of the
+  // 17 MB shared Wasm from its cache, so the response body is not readable here.
+  expect((await response).headers().etag,"Installed fixture must serve the packed shared Wasm").toBe(`"sha256-${sha256(wasm)}"`);
   expect(await page.evaluate(()=>[window.durableSdk.a.rangePolicy(),window.durableSdk.b.rangePolicy()]))
     .toEqual([rangeEditing,rangeEditing]);
   const original=await page.evaluate(()=>window.durableSdk.a.view().documentJson);
@@ -101,7 +102,7 @@ test("measure shared editor memory across edit, peer sync, Undo, and exact recov
     format:"breditor/installed-shared-memory",formatVersion:3,rangeEditing,
     chromeVersion:browser.version(),platform:process.platform,arch:process.arch,
     host:{cpu:cpus()[0]?.model,osRelease:release(),osVersion:version()},
-    fixture,archives,wasm:{sha256:sha256(browserWasm),bytes:browserWasm.length},navigationToReadyMs,latency,
+    fixture,archives,wasm:{sha256:sha256(wasm),bytes:wasm.length},navigationToReadyMs,latency,
     peers:2,editUndoRounds:completed,samples,checkpointCodeUnits,releasedBackingStorage,
     exactReopenedCheckpoints:reopened.checkpoints.length,
   };
