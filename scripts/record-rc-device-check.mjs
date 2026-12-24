@@ -1,7 +1,9 @@
 // Turn RC device check results (from scripts/rc-device-check.mjs) into one dated qualification record:
 //
 //   node scripts/record-rc-device-check.mjs target/rc-device-check/results
-//   node scripts/record-rc-device-check.mjs a.json b.json --date 2027-01-05 --waive os-input-windows-ime="Owner waiver 2027-01-04: no Windows machine"
+//   node scripts/record-rc-device-check.mjs a.json b.json --date 2027-01-05 --waive os-input-ios-keyboard="Owner waiver 2027-01-04: reason"
+//
+// The Windows IME item carries a standing owner waiver (2026-12-23, `windowsImeWaiver` in steps.mjs).
 //
 // The record goes to docs/archive/qualification/<date>-rc-device-check.json. The tester's outcome is
 // the result of each step. The editor check is recomputed here from the recorded editor state with the
@@ -72,7 +74,9 @@ function checklistStatus(item,devices,waivers){
  const out={id:item.id,title:item.title,profile:item.profile,steps:item.steps};
  if(failedBy.length)return {...out,status:"failed",failedBy,passedBy};
  if(passedBy.length)return {...out,status:"passed",passedBy};
- if(waivers.has(item.id))return {...out,status:"waived",waiver:waivers.get(item.id)};
+ // An explicit --waive reason wins over the item's standing owner waiver.
+ const waiver=waivers.get(item.id)??item.waiver;
+ if(waiver)return {...out,status:"waived",waiver};
  return {...out,status:"open",reason:relevant.length?"No device passed every step (see notes, skips and missing steps)":"No device of this kind was checked"};
 }
 

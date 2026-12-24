@@ -8,7 +8,7 @@ import {test} from "node:test";
 import {buildRecord,resultFiles} from "./record-rc-device-check.mjs";
 import {createHandler,buildInfo,readPage} from "./rc-device-check.mjs";
 import {
- profileSteps,seedBlocks,seedText,runCheck,stepIds,releaseChecklist,validateResult,repeatedRun,guessProfile,resultFormat,
+ profileSteps,seedBlocks,seedText,runCheck,stepIds,releaseChecklist,windowsImeWaiver,validateResult,repeatedRun,guessProfile,resultFormat,
 } from "../experiments/rc-device-check/steps.mjs";
 import {createServer} from "node:http";
 
@@ -151,9 +151,19 @@ test("failures, notes, disagreements, missing devices, waivers and mixed builds 
  const failed=record.devices.find(device=>device.profile==="ios").steps.find(step=>step.id==="block-drag");
  assert.ok(failed.after.document,"a failed step keeps its whole document for triage");
 
- const open=buildRecord([result("ios"),result("android"),result("macos")],{date:"2027-01-05"});
+ // Owner decision 2026-12-23: without a Windows result the Windows IME item is waived for V1.
+ const noWindows=buildRecord([result("ios"),result("android"),result("macos")],{date:"2027-01-05"});
+ assert.equal(noWindows.verdict,"passed");
+ const windowsItem=noWindows.checklist.find(item=>item.id==="os-input-windows-ime");
+ assert.equal(windowsItem.status,"waived");
+ assert.equal(windowsItem.waiver,windowsImeWaiver);
+ assert.match(windowsImeWaiver,/2026-12-23.*unverified/u);
+ const failedWindows=buildRecord([...all().slice(0,3),result("windows",{outcome:id=>id==="gap-typing"?"fail":"pass"})],{date:"2027-01-05"});
+ assert.equal(failedWindows.checklist.find(item=>item.id==="os-input-windows-ime").status,"failed","a Windows result is still recorded");
+ const open=buildRecord([result("ios"),result("android")],{date:"2027-01-05"});
  assert.equal(open.verdict,"open");
- assert.equal(open.checklist.find(item=>item.id==="os-input-windows-ime").status,"open");
+ assert.equal(open.checklist.find(item=>item.id==="os-input-macos-dictation").status,"open");
+ assert.equal(releaseChecklist.filter(item=>item.waiver).map(item=>item.id).join(),"os-input-windows-ime","only the Windows IME item is waived");
  const dirty=buildRecord([...all().slice(0,3),result("windows",{dirty:true})],{date:"2027-01-05"});
  assert.equal(dirty.verdict,"open","a dirty build cannot pass");
  assert.ok(dirty.issues.some(issue=>/uncommitted/.test(issue)));

@@ -11,7 +11,7 @@ steps and how long they take. The
 | Long-press block drag | one physical iPhone or iPad, one physical Android phone | `block-drag`, `block-drag-undo` |
 | Soft keyboard replaces a selected image and types at a gap | the same two phones | `image-replace`, `image-undo`, `gap-typing` |
 | macOS dictation replaces a selected image and types at a gap | a Mac | `image-replace`, `image-undo`, `gap-typing` |
-| Windows IME (Japanese or Chinese) replaces a selected image and types at a gap | a Windows PC or VM, **or an owner waiver** | `image-replace`, `image-undo`, `gap-typing` |
+| Windows IME (Japanese or Chinese) replaces a selected image and types at a gap | **waived for V1** (owner decision 2026-12-23); optional on a Windows PC or VM | `image-replace`, `image-undo`, `gap-typing` |
 | Native Safari clipboard and two-tab autosave | the Mac, in Safari | separate: `scripts/qualify-native-safari.mjs` ([manual clipboard qualification](MANUAL_CLIPBOARD_QUALIFICATION.md)) |
 
 The phone profiles also walk through caret placement, selection handles, autocorrect and predictive
@@ -134,8 +134,11 @@ Undo restores the image; an IME commit at the gap; Undo and Redo. The release ch
 Japanese or Chinese for the image and gap steps; Korean is optional, so Skip it with a note if the
 Korean IME is not installed.
 
-**If no Windows machine is available**, the owner decides whether to waive this item for the RC.
-Record the decision with the waiver option below; the record then says "waived", with the reason.
+**Waived for V1 (owner decision 2026-12-23).** V1 relies on the automated composition-event tests
+in Chromium, Firefox and WebKit; Windows IME composition on real hardware is documented as
+unverified. The record marks this item "waived" with that reason unless a Windows result is
+submitted, in which case it records that result (a failure is still triaged). Running this profile is
+optional.
 
 ## Record the results (about 2 minutes)
 
@@ -143,9 +146,9 @@ On the check computer, after every device has sent its result:
 
 ```sh
 npm run rc:device-check:record -- target/rc-device-check/results
-# with an owner waiver for Windows:
+# with an owner waiver for another item (the Windows IME item is already waived):
 npm run rc:device-check:record -- target/rc-device-check/results \
-  --waive os-input-windows-ime="Owner decision 2027-01-04: no Windows machine for this RC"
+  --waive os-input-android-keyboard="Owner decision YYYY-MM-DD: reason"
 ```
 
 The script validates each result. It re-runs the editor checks on the recorded state, then writes
@@ -172,11 +175,11 @@ commit. Triage every issue before the RC is tagged.
 | Owner | iPhone or iPad | 20, plus 5 to add keyboards the first time |
 | Owner | Android phone | 20, plus 5 to add keyboards the first time |
 | Owner | Mac dictation | 8 |
-| Owner | Windows IME | 10, if a Windows machine is available |
+| Owner | Windows IME (optional; waived for V1) | 10, if a Windows machine is available |
 | Owner | Native Safari trials (separate script) | 15 |
 | Agent or owner | Record and commit | 5 |
 
-About 75 minutes of owner time in all, or about 65 without Windows.
+About 65 minutes of owner time in all, or about 75 with the optional Windows check.
 
 ## What emulation does and does not show
 

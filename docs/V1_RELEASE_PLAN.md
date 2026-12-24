@@ -46,11 +46,14 @@ maps to at least one case.
     Runs at the remaining supported limits and the final candidate
     measurements remain.
   - `public-relay-hardening`: TLS, identity and tenant integration, quotas,
-    containment and deployment tests for a public relay.
+    containment and deployment tests for a public relay. The deployment
+    target is one Linux x64 VM running the reference systemd unit, rooms on
+    local SSD (ext4 or xfs), backups to S3-compatible object storage (owner
+    decision 2026-12-23).
   - `storage-lifecycle`: a supported document lifetime, log rotation, asset
     retention and coordinated restore drills.
   - `final-rc`: waits on every other gate and on the manual physical-device,
-    OS-input and native Safari checks listed under
+    OS-input and native Safari checks (Windows IME waived on 2026-12-23) listed under
     [Known risks and manual checks](#known-risks-and-manual-checks).
 
 Each ledger row's `current` field says what holds now and its `acceptance`
@@ -133,7 +136,11 @@ Owner decision 2026-12-12:
   result in the `final-rc` row:
   - macOS dictation replacing a selected image and typing at a gap;
   - a mobile soft keyboard (one iOS and one Android device) doing the same;
-  - Windows IME composition (Japanese or Chinese) doing the same.
+  - Windows IME composition (Japanese or Chinese) doing the same. **Waived
+    for V1 (owner decision 2026-12-23):** V1 relies on the automated
+    composition-event tests in Chromium, Firefox and WebKit, and Windows IME
+    composition on real hardware is documented as unverified. The RC device
+    record marks this item "waived" unless a Windows result is submitted.
 
   A failure is triaged like any other release-candidate finding.
 
@@ -150,9 +157,25 @@ Native Safari (`browser-reliability`):
   ([manual clipboard qualification](MANUAL_CLIPBOARD_QUALIFICATION.md#qualify-a-new-release-candidate-in-safari))
   and records the report in the `final-rc` row.
 
-The `final-rc` row's acceptance names all of these checks, and
-`scripts/check-v1-readiness.mjs` refuses a ledger whose `final-rc` acceptance
-drops one.
+The `final-rc` row's acceptance names all of these checks and states the
+Windows IME waiver, and `scripts/check-v1-readiness.mjs` refuses a ledger
+whose `final-rc` acceptance drops a required check or the waiver.
+
+Owner decisions 2026-12-23:
+
+- **Windows IME waived (known risk).** See the OS input item above.
+- **WebKit `Object.is` defect not filed upstream.** The owner decided not to
+  file the JavaScriptCore idle `Object.is` defect with WebKit. The startup
+  retry and editing repair workarounds stay
+  ([WebKit fault recovery](WEBKIT_FAULT_RECOVERY.md)).
+- **Public relay deployment target.** One Linux x64 VM running the reference
+  systemd unit (`experiments/relay/deploy/breditor-relay.service`), with the
+  rooms directory on local SSD (ext4 or xfs) and room backups sent to
+  S3-compatible object storage. It is the target of the final `--remote`
+  restore rehearsal ([storage restore rehearsal](STORAGE_RESTORE_REHEARSAL.md)).
+  Public serving is supported on Linux only, and relay worker confinement is
+  on by default there; macOS is a development platform
+  ([private relay deployment](PRIVATE_RELAY_DEPLOYMENT.md#host-confinement)).
 
 ## How evidence is recorded
 

@@ -4,7 +4,7 @@ import {cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, r
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import test from "node:test";
-import {auditPath, catalogPath, finalRcManualChecks, main, readCatalogs, repository, summarizeAudit, summarizeUpstreamCatalog, upstreamCatalogPath, validateAudit, validateCatalogCases} from "./check-v1-readiness.mjs";
+import {auditPath, catalogPath, finalRcManualChecks, finalRcWaivedChecks, main, readCatalogs, repository, summarizeAudit, summarizeUpstreamCatalog, upstreamCatalogPath, validateAudit, validateCatalogCases} from "./check-v1-readiness.mjs";
 
 const load = () => JSON.parse(readFileSync(auditPath, "utf8"));
 const loadCatalog = () => JSON.parse(readFileSync(catalogPath, "utf8"));
@@ -203,6 +203,17 @@ test("final-rc acceptance keeps naming the manual device, OS-input and native Sa
     assert.ok(finalRc.acceptance.includes(check), `checked-in final-rc acceptance names ${check}`);
     finalRc.acceptance = finalRc.acceptance.replaceAll(check, "a device");
     assert.throws(() => validateAudit(audit), new RegExp(`final-rc acceptance must name the manual release check: ${check}$`));
+  }
+});
+
+test("final-rc acceptance states the owner's Windows IME waiver (2026-12-23)", () => {
+  assert.ok(!finalRcManualChecks.includes("Windows IME"), "Windows IME is waived, not a required manual check");
+  for (const waiver of finalRcWaivedChecks) {
+    const audit = load();
+    const finalRc = audit.gates.find(row => row.id === "final-rc");
+    assert.ok(finalRc.acceptance.includes(waiver), `checked-in final-rc acceptance states ${waiver}`);
+    finalRc.acceptance = finalRc.acceptance.replaceAll(waiver, "Windows IME composition is required");
+    assert.throws(() => validateAudit(audit), new RegExp(`final-rc acceptance must state the owner waiver: ${waiver}$`));
   }
 });
 
