@@ -108,8 +108,10 @@ and declaration hashes differ from the original pins. Twelve two-writer
 trials exercised rich languages 1–3 with explicit and grouped typing history.
 The installed candidate SDK drove both Wasm modules. The writers exchanged
 frames, reopened their own saved journals byte-for-byte, and replayed selective
-Undo and Redo. Qualification against the exact original shared reader
-closures with input-rule history remains open.
+Undo and Redo. The exact original October 18 shared reader closures cannot be
+recovered (see below), so on 2026-12-18 the owner accepted the original hosted
+f715175 reader in their place; its input-rule history qualification is under
+[Pinned f715175 shared input-rule reader](#pinned-f715175-shared-input-rule-reader).
 [Input-rule reader evidence](archive/qualification/2026-12-04-integrated-input-rule-reader-evidence.json)
 
 The original shared readers came from two October 18 local builds. The
