@@ -20,7 +20,10 @@ const font="font-family:Arial,Helvetica,sans-serif";
 const monospace="font-family:Consolas,'Courier New',monospace";
 const muted="color:#57606a",rule="#d0d7de",panel="background-color:#f6f8fa";
 const headingSizes=[32,26,22,18,16,14] as const;
-const wrap="word-break:break-word;overflow-wrap:anywhere";
+// A fluid cell wraps long words instead of widening its column. On a narrow screen its padding and text
+// shrink with the viewport (`clamp` of `vw`) down to 2 px and 12 px, reaching the ordinary 6 px 8px and the
+// inherited 16 px at a 600 px viewport and up; a client without `clamp` keeps the earlier `padding` and 16 px.
+const wrap="word-break:break-word;overflow-wrap:anywhere;padding:clamp(2px,1vw,6px) clamp(2px,1vw,8px);font-size:clamp(12px,3.4vw,16px)";
 const cell=`border:1px solid ${rule};padding:6px 8px;vertical-align:top;text-align:left`;
 
 /**

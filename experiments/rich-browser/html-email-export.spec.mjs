@@ -2,6 +2,7 @@ import {test,expect} from "@playwright/test";
 import {fileURLToPath} from "node:url";
 import {rolldown} from "rolldown";
 import {makeTestPng} from "../../scripts/test-raster.mjs";
+import {corpusDocuments} from "../../scripts/email-client-corpus.mjs";
 
 async function loadEmailModules(page){
  const bundle=await rolldown({input:fileURLToPath(new URL("../../packages/breditor-interchange/src/index.ts",import.meta.url)),platform:"browser",logLevel:"silent"});
@@ -164,4 +165,83 @@ test("a table wider than the column shrinks with it at 375 and 800 px without pa
  });
  // The 1600 px table fills the 303 px phone content box (375 less 2 x 12 px page margin and 2 x 24 px padding) and the 552 px desktop one.
  expect(result).toEqual({phone:{scroll:true,column:351,table:303,inside:true},desktop:{scroll:true,column:600,table:552,inside:true},fluid:2,losses:[],same:true,stable:true});
+});
+
+test("the eight-column corpus table stays legible at 360 to 400 px and unchanged on desktop",async({page})=>{
+ await loadEmailModules(page);
+ const corpus=corpusDocuments.find(document=>document.id==="10-wide-table");
+ const result=await page.evaluate(async corpus=>{
+  const [api,{createRichInterchange,exportEmailHtml,importHtmlPage}]=window.emailModules;
+  const profile=api.compileStandardRichProfileV6(window.rich.wasm,JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:11,schema:{name:"example/email-phone-table",version:1},extensions:[]}));
+  const {schema,schemaFingerprint}=profile.descriptor();
+  const root={kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children:[{kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":"original"},children:[]}]};
+  const owner=profile.createDocumentEditor(JSON.stringify({format:"breditor/document",formatVersion:2,schema,schemaFingerprint,root}));
+  const value=result=>{if(!result.ok)throw Error(result.error);return result.value;};
+  try{
+   const adapter=createRichInterchange(owner),source=value(adapter.importHtml(corpus.html,{kind:"flow"}));
+   const pageMetadata={title:corpus.title,language:corpus.language,direction:corpus.direction};
+   const html=value(exportEmailHtml(owner,source.structuredJson,{page:pageMetadata,preset:corpus.preset}));
+   const render=async width=>{
+    const frame=document.createElement("iframe");frame.setAttribute("sandbox","allow-same-origin");frame.style.width=`${width}px`;frame.style.height="1200px";frame.style.border="0";
+    const loaded=new Promise(resolve=>frame.addEventListener("load",resolve,{once:true}));frame.srcdoc=html;document.body.append(frame);await loaded;
+    const doc=frame.contentDocument,view=frame.contentWindow,outer=doc.querySelector('[data-breditor-email="content"] > table');
+    const cells=[...doc.querySelectorAll('[data-breditor-email="content"] table :is(td,th)')],box=outer.getBoundingClientRect();
+    // Lines of a cell's own paragraph: its height over its line height.
+    const lines=cell=>{const p=cell.querySelector(":scope > p");const style=view.getComputedStyle(p);return Math.round(p.getBoundingClientRect().height/parseFloat(style.lineHeight));};
+    const short=cells.filter(cell=>/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun|Off|\d-\d\d)$/u.test(cell.textContent.trim()));
+    const first=view.getComputedStyle(cells[0]);
+    const out={scroll:doc.documentElement.scrollWidth<=width,table:Math.round(box.width),
+     // No cell's content is wider than the cell (nothing clipped or spilling into the next column), and every cell is inside the table.
+     overflowing:cells.filter(cell=>cell.scrollWidth>cell.clientWidth+1).length,
+     outside:cells.filter(cell=>{const r=cell.getBoundingClientRect();return r.left<box.left-0.5||r.right>box.right+0.5;}).length,
+     shortCells:short.length,brokenShort:short.filter(cell=>lines(cell)!==1).map(cell=>cell.textContent.trim()),
+     font:parseFloat(first.fontSize),padding:[parseFloat(first.paddingTop),parseFloat(first.paddingLeft)]};
+    frame.remove();return out;
+   };
+   const imported=importHtmlPage(owner,html);
+   const widths={};for(const width of [360,375,400,800])widths[width]=await render(width);
+   return {widths,losses:imported.losses.map(notice=>notice.code),
+    stable:value(exportEmailHtml(owner,value(imported).body.structuredJson,{page:value(imported).metadata,preset:value(imported).email}))===html};
+  }finally{owner.dispose();profile.dispose();}
+ },corpus);
+ // 8 three-letter day and hour cells per body row plus seven day headers: 17 short cells, none broken across lines.
+ for(const width of [360,375,400]){
+  const at=result.widths[width];
+  expect(at,`${width}`).toMatchObject({scroll:true,table:width-72,overflowing:0,outside:0,shortCells:17,brokenShort:[]});
+  // Text and padding shrink with the viewport but text stays at least 12 px.
+  expect(at.font,`${width}`).toBeGreaterThanOrEqual(12);
+  expect(at.font,`${width}`).toBeLessThan(16);
+  expect(at.padding[1],`${width}`).toBeLessThan(8);
+ }
+ // Desktop: the same 16 px text and 6 px / 8 px cell padding as an ordinary table.
+ expect(result.widths[800]).toEqual({scroll:true,table:552,overflowing:0,outside:0,shortCells:17,brokenShort:[],font:16,padding:[6,8]});
+ expect(result).toMatchObject({losses:[],stable:true});
+});
+
+test("layout tables keep border=\"0\", data tables border=\"1\", and both re-import through native admission without notices",async({page})=>{
+ await loadEmailModules(page);
+ const result=await page.evaluate(()=>{
+  const [api,{createRichInterchange,exportEmailHtml,importHtmlPage}]=window.emailModules;
+  const profile=api.compileStandardRichProfileV6(window.rich.wasm,JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:11,schema:{name:"example/email-borders",version:1},extensions:[]}));
+  const {schema,schemaFingerprint}=profile.descriptor();
+  const root={kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children:[{kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":"original"},children:[]}]};
+  const owner=profile.createDocumentEditor(JSON.stringify({format:"breditor/document",formatVersion:2,schema,schemaFingerprint,root}));
+  const value=result=>{if(!result.ok)throw Error(result.error);return result.value;};
+  const roles=json=>{const found=[];const walk=node=>{if(node.type==="breditor/table")found.push(node.properties["breditor/table-role"]??1);(node.children??[]).forEach(walk);};walk(JSON.parse(json).document.root);return found;};
+  try{
+   const adapter=createRichInterchange(owner);
+   const table=(attributes,text,widths=[120,200])=>`<table${attributes}><colgroup>${widths.map(w=>`<col width="${w}">`).join("")}</colgroup><tbody><tr>${widths.map((_,c)=>`<td><p>${text} ${c}</p></td>`).join("")}</tr></tbody></table>`;
+   const source=value(adapter.importHtml(table(' role="presentation"',"Layout")+table("","Data")+table(' role="presentation"',"Wide layout",[400,400]),{kind:"flow"})).structuredJson;
+   const html=value(exportEmailHtml(owner,source,{page:{title:"Borders"},preset:{}})),fragment=value(exportEmailHtml(owner,source));
+   const page=importHtmlPage(owner,html),again=adapter.importHtml(fragment),canonical=json=>value(adapter.exportHtml(json));
+   // A received message: the same tables with no border attribute, and with border="0".
+   const received=["",' border="0"'].map(border=>adapter.importHtml(table(border,"Received")+table(`${border} role="presentation"`,"Received layout")));
+   return {legacy:[...html.matchAll(/<table( role="presentation")? border="(\d)" cellpadding="6" cellspacing="0"/gu)].map(m=>`${m[1]?"layout":"data"}:${m[2]}`),
+    losses:[page.losses.map(n=>n.code),again.losses.map(n=>n.code),...received.map(r=>r.losses.map(n=>n.code))],
+    roles:[roles(source),roles(value(page).body.structuredJson),roles(value(again).structuredJson),...received.map(r=>roles(value(r).structuredJson))],
+    same:[canonical(value(page).body.structuredJson)===canonical(source),canonical(value(again).structuredJson)===canonical(source)],
+    stable:value(exportEmailHtml(owner,value(page).body.structuredJson,{page:value(page).metadata,preset:value(page).email}))===html};
+  }finally{owner.dispose();profile.dispose();}
+ });
+ expect(result).toEqual({legacy:["layout:0","data:1","layout:0"],losses:[[],[],[],[]],roles:[[2,1,2],[2,1,2],[2,1,2],[1,2],[1,2]],same:[true,true],stable:true});
 });

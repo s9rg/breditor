@@ -135,3 +135,12 @@ test("the corpus builds deterministically and losslessly from the built runtime"
  }
  assert.equal(manifests[0],manifests[1]);
 });
+
+test("every corpus message re-imports through the native owner with no notices and re-exports byte-identically",{skip:runtimeBuilt?false:"the rich runtime is not built"},async()=>{
+ const {corpusImageBytes,exportCorpus,loadRuntime,reimportCorpus}=await import("./build-email-client-corpus.mjs");
+ const runtime=await loadRuntime(),images=corpusImageBytes(),exported=await exportCorpus(runtime,images);
+ // Layout tables (`role="presentation"`) carry `border="0"`, data tables `border="1"`; neither is a notice.
+ assert.ok(exported.find(({document})=>document.id==="08-layout-preset").html.includes('<table role="presentation" border="0" cellpadding="6" cellspacing="0"'));
+ assert.ok(exported.some(({html})=>html.includes('<table border="1"')));
+ assert.deepEqual(reimportCorpus(runtime,images,exported),corpusDocuments.map(document=>({id:document.id,losses:[],same:true})));
+});

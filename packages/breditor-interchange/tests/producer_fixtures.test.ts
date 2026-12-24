@@ -185,7 +185,8 @@ describe("reconstructed producer clipboard corpus",()=>{
     expect(paragraphWith(root,"Pipeline ‘FY24’").properties["breditor/block-align"]).toBe(2);
     expect(paragraphWith(root,"$1,234.50").properties["breditor/block-align"]).toBe(6);
     expect(JSON.stringify(root)).not.toMatch(/=B2\*2|45231|Short Date/);
-    expect(notices).toEqual(losses({"style-approximation":18,"table-cell-style":7,"table-width":1,"unsupported-attribute":10,"unsupported-style":83}));
+    // The table's `border="0"` draws nothing and is accepted silently; its cellpadding/cellspacing are still reported.
+    expect(notices).toEqual(losses({"style-approximation":18,"table-cell-style":7,"table-width":1,"unsupported-attribute":9,"unsupported-style":83}));
   });
   it("LibreOffice Writer: element/class rules, nested ol, relative widths and a temporary file image",()=>{
     const images=registry(),{root,losses:notices}=load("libreoffice-writer.html",{resolveImage:images.resolveImage});

@@ -89,7 +89,8 @@ function content(root:HtmlElement):void {
     if(attribute(node,emailMarker)!==undefined)continue;
     if(node.tagName!=="table"||!fluidTable(node))strip(node);
     ownStart(node);
-    if(node.tagName==="table"&&emailTableAttributes.every(([name,value])=>attribute(node,name)===value))removeAttributes(node,emailTableAttributes.map(([name])=>name));
+    // A layout table (`role="presentation"`) is written with `border="0"`: it draws no grid.
+    if(node.tagName==="table"&&emailTableAttributes.every(([name,value])=>attribute(node,name)===(name==="border"&&attribute(node,"role")==="presentation"?"0":value)))removeAttributes(node,emailTableAttributes.map(([name])=>name));
   }
 }
 function isContentRoot(node:HtmlElement):boolean {

@@ -188,7 +188,12 @@ Preset: 420 px column, page #1f2937, column #fffbeb, preheader. Direction: ltr.
 - [ ] The cream content column is centered and about 420 px wide on desktop
 - [ ] On a phone the column shrinks to the screen width without horizontal scrolling
 - [ ] Inbox preview line reads "Dark page, cream column, 420 px wide"
+- [ ] The layout table shows "Left column" and "Right column" side by side with no grid lines
 - [ ] Dark mode: note how the client inverts colors (record it; inversion alone is not a failure if text stays readable)
+
+The two-column table is a layout table (`role="presentation"`), written with
+`border="0"` so clients that ignore CSS borders draw no grid either; the
+importer accepts that `border="0"` without a notice.
 
 The preset column is fluid: `width:100%` up to `max-width:420px` (600 or
 640 px in the other preset messages), so in the Chromium reference at 375 CSS
@@ -219,12 +224,16 @@ The authored columns add up to 1,600 px, more than the 552 px content box, so
 the export writes the table fluid: `width:100%;max-width:1600px;table-layout:fixed`,
 each `<col>` keeps its `width="200"` attribute and repeats it as
 `style="width:12.5%"`, and every cell adds
-`word-break:break-word;overflow-wrap:anywhere`. Tables nested in a fluid table
+`word-break:break-word;overflow-wrap:anywhere` and a padding and text size
+that shrink with a narrow viewport (`clamp()` of `vw`: about 4 px and 12–14 px
+on a 360–400 px phone, the ordinary 6 px / 8 px and 16 px from 600 px up).
+A client without `clamp()` keeps the ordinary padding and size, so its
+columns are tighter; record which you see. Tables nested in a fluid table
 are fluid too. Tables that fit the content box are written exactly as before.
 Classic Outlook (Word engine) ignores `table-layout` and `max-width`; there the
 table sits in the fixed 600 px MSO column, so note whether it stays inside it
 or is cut off, and record what you see. Columns as narrow as about 38 px on a
-375 px phone are expected; a sideways scroll of the whole message is a `fail`.
+360–400 px phone are expected; a sideways scroll of the whole message is a `fail`.
 
 ## 4. Record the results (owner, then agent)
 

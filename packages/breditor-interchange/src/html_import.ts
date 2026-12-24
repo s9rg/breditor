@@ -579,6 +579,8 @@ export class HtmlConversion {
     if(knownAttributes.has(name)||interpreted?.has(name))return true;
     if(this.#references&&name===headingMarker&&/^h[1-6]$/u.test(node.tagName)&&validHeadingId(value))return true;
     if(this.#references&&name===captionMarker&&(node.tagName==="table"||node.tagName==="figure")&&validHeadingId(value))return true;
+    // A table `border` that parses as zero (HTML's non-negative integer rules) draws no border, as without it.
+    if(name==="border"&&node.tagName==="table"&&/^[\t\n\f\r ]*\+?0+(?!\d)/u.test(value))return true;
     // Interpreted (and reported as `table-cell-style` unless kept) by `styleFor`.
     if((name==="valign"||name==="bgcolor")&&tableStructure.has(node.tagName))return true;
     // Legacy `<font color face size>` (LibreOffice's HTML writer, Gmail and other mail clients): read by `declarations`.

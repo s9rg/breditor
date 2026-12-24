@@ -364,7 +364,7 @@ describe("email HTML wide tables",()=>{
   const row=(cells:number,text:(c:number)=>string)=>`<tr>${Array.from({length:cells},(_,c)=>`<td><p>${text(c)}</p></td>`).join("")}</tr>`;
   const wide=`<table>${cols(Array(8).fill(200))}<tbody><tr>${Array.from({length:8},(_,c)=>`<th><p>H${c}</p></th>`).join("")}</tr>${row(8,c=>`Cell ${c}`)}</tbody></table>`;
   const fluidTable=(total:number,semantic="")=>`<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px;width:100%;table-layout:fixed;max-width:${total}px${semantic}">`;
-  const cell=`border:1px solid #d0d7de;padding:6px 8px;vertical-align:top;text-align:left`,wrap="word-break:break-word;overflow-wrap:anywhere";
+  const cell=`border:1px solid #d0d7de;padding:6px 8px;vertical-align:top;text-align:left`,wrap="word-break:break-word;overflow-wrap:anywhere;padding:clamp(2px,1vw,6px) clamp(2px,1vw,8px);font-size:clamp(12px,3.4vw,16px)";
   /** Export, re-import (fragment and page) and re-export: exact both ways, without notices. */
   function roundTrip(html:string,preset:Record<string,unknown>={}){
     // Nested tables need the V6 layout-table capability.
@@ -435,12 +435,42 @@ describe("email HTML wide tables",()=>{
     const source=value(adapter.importHtml(`<table style="width:100%;background-color:#dbe8fb">${cols([400,400])}<tbody>${row(2,c=>`${c}`)}</tbody></table>`,{kind:"flow"})).structuredJson;
     const html=value(exportEmailHtml(editor,source));
     expect(html).toContain(fluidTable(800,";background-color:#dbe8fb;width:100%"));
-    // A wide layout table is fluid too (its `border="0"` keeps the legacy attributes for ordinary conversion, as before).
+    // A wide layout table is fluid too, with `border="0"`.
     const layout=value(adapter.importHtml(`<table role="presentation">${cols([400,400])}<tbody>${row(2,c=>`L${c}`)}</tbody></table>`,{kind:"flow"})).structuredJson;
     expect(value(exportEmailHtml(editor,layout))).toContain('<table role="presentation" border="0" cellpadding="6" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px;width:100%;table-layout:fixed;max-width:800px">');
     const again=adapter.importHtml(html,{kind:"flow"});
     expect(again.losses).toEqual([]);
     expect(value(adapter.exportHtml(value(again).structuredJson))).toBe(value(adapter.exportHtml(source)));
+  });
+
+  it("round-trips a layout table's border=\"0\" and a data table's border=\"1\" without notices",()=>{
+    const layout=`<table role="presentation">${cols([120,200])}<tbody>${row(2,c=>`L${c}`)}</tbody></table>`;
+    const data=`<table>${cols([120,200])}<tbody>${row(2,c=>`D${c}`)}</tbody></table>`;
+    // Narrow and wide (fluid), as fragment and preset page; `roundTrip` asserts no notices and exact re-export.
+    for(const [html,legacy] of [[layout,'<table role="presentation" border="0" cellpadding="6" cellspacing="0" style="'],[data,'<table border="1" cellpadding="6" cellspacing="0" style="']] as const){
+      for(const source of [html,html.replace(cols([120,200]),cols([400,400]))]){
+        const {fragment,page}=roundTrip(source);
+        expect(fragment).toContain(legacy);expect(page).toContain(legacy);
+      }
+    }
+    const {owner}=staging(),editor={...owner,supportsLayoutTables:()=>true},adapter=createRichInterchange(editor);
+    const transfer=value(adapter.importHtml(layout,{kind:"flow"})).structuredJson,email=value(exportEmailHtml(editor,transfer));
+    const back=adapter.importHtml(email);
+    expect(back.losses).toEqual([]);
+    expect(JSON.parse(value(back).structuredJson).document.root.children[0].properties["breditor/table-role"]).toBe(2);
+    // A layout table edited to draw a grid is not this library's form: ordinary conversion reports the legacy attributes.
+    const edited=adapter.importHtml(email.replace('role="presentation" border="0"','role="presentation" border="1"'));
+    expect(edited.losses.map(notice=>notice.code)).toContain("unsupported-attribute");
+  });
+
+  it("accepts a received table border that parses as zero silently, as if it were absent",()=>{
+    const {adapter}=staging(),codes=(html:string)=>{const result=adapter.importHtml(html);expect(result.ok).toBe(true);return result.losses.map(notice=>notice.code);};
+    const table=(attributes:string)=>`<table${attributes}><tbody><tr><td><p>x</p></td></tr></tbody></table>`;
+    for(const zero of [""," border=\"0\""," border=\" 0\""," border=\"00\""," border=\"+0\""," border=\"0px\""," border=0"])expect(codes(table(zero)),zero).toEqual([]);
+    // A visible border (HTML draws 1 px for an empty or unparsable value) is still reported.
+    for(const visible of [" border=\"1\""," border=\"01\""," border=\"2\""," border=\"\""," border"," border=\"none\""])expect(codes(table(visible)),visible).toEqual(["unsupported-attribute"]);
+    // Only on a table: a zero border on an image is still an unsupported attribute.
+    expect(codes('<p><img src="https://cdn.example.test/hero" alt="Hero" border="0"></p>')).toContain("unsupported-attribute");
   });
 
   it("imports an edited fluid table as ordinary HTML with notices",()=>{
