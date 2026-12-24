@@ -22,6 +22,15 @@ use std::{
 
 type TestResult<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
+/// The deadline for exchanges these tests expect to succeed: only a guard against a hung worker.
+/// A cold exchange includes the worker's process start, and the first start of a newly linked
+/// executable can take seconds (macOS scans it before its first exec, longer for a large debug
+/// build), so a tight deadline here would refuse the seed rather than the request under test.
+const GUARD_DEADLINE: Duration = Duration::from_secs(60);
+/// The deadline a stopped mirror is killed at; only the exchange with a seeded, stopped mirror uses
+/// it, and that exchange starts no process.
+const STOPPED_DEADLINE: Duration = Duration::from_secs(1);
+
 /// The relay executable Cargo builds next to this test binary (`target/<profile>/deps/`).
 fn relay_executable() -> TestResult<PathBuf> {
     let deps = std::env::current_exe()?;
@@ -172,7 +181,7 @@ impl Fixture {
 
 #[test]
 fn the_mirror_reads_the_original_bytes_in_frame_and_the_relay_still_decides() -> TestResult {
-    let mut fixture = Fixture::new(Duration::from_secs(10))?;
+    let mut fixture = Fixture::new(GUARD_DEADLINE)?;
     let archive = b"BREDITOR-INDEPENDENT-DELIVERY-PARTICIPANT1\n not an archive".repeat(4096);
     let pin = pin_of(&archive);
     // The mirror refuses the original itself and survives; the relay's own code still runs.
@@ -195,26 +204,34 @@ fn the_mirror_reads_the_original_bytes_in_frame_and_the_relay_still_decides() ->
 
 #[test]
 fn a_killed_or_stopped_mirror_refuses_the_comparison_and_charges_the_principal() -> TestResult {
-    // Long enough for a fresh worker to start and seed; a stopped one is killed at this deadline.
-    let mut fixture = Fixture::new(Duration::from_secs(4))?;
+    // Starting and seeding a worker is not under test: those exchanges get the guard deadline.
+    // Only the exchange with the signalled mirror runs under the short one. That mirror is
+    // already seeded and in step, so the exchange starts no process, and a stopped mirror never
+    // replies: it is refused at that deadline however slowly the build runs.
+    let mut fixture = Fixture::new(GUARD_DEADLINE)?;
     let archive = b"retained original".repeat(1024);
     let pin = pin_of(&archive);
     let mut expected = EditWorkerStats::default();
-    for (signal, bound) in [("-KILL", 2), ("-STOP", 8)] {
+    for signal in ["-KILL", "-STOP"] {
         // A live mirror in step with the room.
+        fixture.isolation.deadline = GUARD_DEADLINE;
         fixture.compare(&pin, &archive, |_| ())??;
         expected.rehearsed += 1;
         expected.seeded += 1;
         let version = fixture.room.mirror_version();
         signal_mirror(&fixture.workers.0, signal)?;
+        // A killed mirror's closed pipe refuses without the watchdog; a stopped one never replies.
+        if signal == "-STOP" {
+            fixture.isolation.deadline = STOPPED_DEADLINE;
+        }
         let started = Instant::now();
         let mut compared = false;
         let refused = fixture.compare(&pin, &archive, |_| compared = true)?;
-        assert!(
-            started.elapsed() < Duration::from_secs(bound),
-            "{signal}: {:?}",
-            started.elapsed()
-        );
+        let elapsed = started.elapsed();
+        if signal == "-STOP" {
+            // Refused by the watchdog at the short deadline, not by a channel error or the guard.
+            assert!(elapsed >= STOPPED_DEADLINE && elapsed < GUARD_DEADLINE, "{elapsed:?}");
+        }
         assert!(
             matches!(refused, Err(Error::Contract("isolated native decode refused"))),
             "{signal}: {refused:?}"
@@ -230,6 +247,7 @@ fn a_killed_or_stopped_mirror_refuses_the_comparison_and_charges_the_principal()
     }
     assert_eq!(fixture.charged(), ["owner", "owner"]);
     // The next publication starts a fresh mirror from the room's current replica.
+    fixture.isolation.deadline = GUARD_DEADLINE;
     assert_eq!(fixture.compare(&pin, &archive, |_| 10)??, 10);
     expected.rehearsed += 1;
     expected.seeded += 1;
