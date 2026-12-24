@@ -293,29 +293,47 @@ export function threadSummary(threads) {
   }));
 }
 
+/** The first element under `node` (depth first) that satisfies `match`, or null. */
+function findElement(node, match) {
+  if (node?.kind === "element" && match(node)) return node;
+  for (const child of node?.children ?? []) {
+    const found = findElement(child, match);
+    if (found) return found;
+  }
+  return null;
+}
+const collectText = node => node.kind === "text" ? node.text : (node.children ?? []).map(collectText).join("");
+
 /** The plain text of the block with `id` (its text descendants, concatenated), or null. */
 export function blockText(document, id) {
-  const find = node => {
-    if (node?.properties?.["breditor/block-id"] === id) return node;
-    for (const child of node?.children ?? []) {
-      const found = find(child);
-      if (found) return found;
-    }
-    return null;
-  };
-  const collect = node => node.kind === "text" ? node.text : (node.children ?? []).map(collect).join("");
-  const block = find(document?.root);
-  return block ? collect(block) : null;
+  const block = findElement(document?.root, node => node.properties?.["breditor/block-id"] === id);
+  return block ? collectText(block) : null;
 }
 
 /**
- * The current text a resolved native review anchor covers: a text range's UTF-16 slice (one block)
- * or a node's whole text; null for a document anchor or an unresolved one.
+ * The plain text of one table cell, addressed like a native grid `CellTarget` by its table's entity
+ * ID, its logical row ID and its logical column ID; null when the table, row or cell is absent.
+ */
+export function cellText(document, { table, row, column }) {
+  const grid = findElement(document?.root, node => node.type === "breditor/table" && node.properties?.["breditor/table-id"] === table);
+  const line = (grid?.children ?? []).find(node => node.type === "breditor/table-row" && node.properties?.["breditor/row-id"] === row);
+  const cell = (line?.children ?? []).find(node => node.type === "breditor/table-cell" && node.properties?.["breditor/column-id"] === column);
+  return cell ? collectText(cell) : null;
+}
+
+/**
+ * The current text a resolved native review anchor covers: a text range's UTF-16 slice (one block),
+ * a node's whole text or a single-cell grid's cell text; null for a document anchor, a multi-cell
+ * grid (its merged closure is the core's to compute) or an unresolved anchor.
  */
 export function anchorText(document, resolution) {
   if (resolution?.kind !== "resolved" || resolution.target?.kind !== "selection") return null;
   const selection = resolution.target.selection;
   if (selection.kind === "node") return blockText(document, selection.block);
+  if (selection.kind === "grid") {
+    const same = ["table", "row", "column"].every(key => selection.anchor?.[key] === selection.focus?.[key]);
+    return same ? cellText(document, selection.anchor) : null;
+  }
   if (selection.kind !== "text" || selection.anchor.block !== selection.focus.block) return null;
   const [from, to] = [Number(selection.anchor.offset), Number(selection.focus.offset)].sort((a, b) => a - b);
   return blockText(document, selection.anchor.block)?.slice(from, to) ?? null;
@@ -324,6 +342,35 @@ export function anchorText(document, resolution) {
 /** Attach each anchor's current covered text to the native `anchorRead` answers. */
 export function withAnchorText(document, read) {
   return read.map(entry => ({ ...entry, text: anchorText(document, entry.resolution) }));
+}
+
+/**
+ * Each thread's single anchor read (`anchorRead` plus covered text, keyed by thread identity) that
+ * differs from `expected` (keyed the same way). An expectation is one of:
+ * - `{ block, from, to, quote, text }`: a resolved text range in one block at exact UTF-16 offsets;
+ * - `{ block, quote, text }`: a resolved node;
+ * - `{ grid: { anchor, focus }, quote, text }`: a resolved grid with exact cell coordinates;
+ * - `{ orphaned: reason, quote }`: an orphaned anchor that still reads its original quote and covers
+ *   no current text (the product retains it and never attaches it elsewhere);
+ * - absent: a document-wide anchor.
+ */
+export function anchorMismatches(anchors, expected) {
+  const sameCell = (left, right) => ["table", "row", "column"].every(key => left?.[key] === right?.[key]);
+  const matches = (entry, want) => {
+    const resolution = entry?.resolution;
+    const target = resolution?.target;
+    const selection = target?.selection;
+    if (!want) return resolution?.kind === "resolved" && target?.kind === "document" && entry.quote?.kind === "document" && entry.text === null;
+    if (entry.quote?.kind !== "quoted" || entry.quote.plainText !== want.quote) return false;
+    if (want.orphaned !== undefined) return resolution?.kind === "orphaned" && resolution.reason === want.orphaned && entry.text === null;
+    if (resolution?.kind !== "resolved" || target?.kind !== "selection" || entry.text !== want.text) return false;
+    if (want.grid) return selection.kind === "grid" && sameCell(selection.anchor, want.grid.anchor) && sameCell(selection.focus, want.grid.focus);
+    if (want.from === undefined) return selection.kind === "node" && selection.block === want.block;
+    return selection.kind === "text" && selection.anchor.block === want.block && selection.focus.block === want.block &&
+      Number(selection.anchor.offset) === want.from && Number(selection.focus.offset) === want.to;
+  };
+  return Object.entries(anchors).flatMap(([thread, read]) =>
+    read.length === 1 && matches(read[0], expected[thread]) ? [] : [{ thread, read, expected: expected[thread] ?? "document" }]);
 }
 
 /**

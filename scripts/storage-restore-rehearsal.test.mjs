@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
-  anchorText, blockText, buildRecord, compareManifests, DEFAULT_JOURNAL_ENTRIES, DOCUMENT_HISTORY_ENTRIES, jsonDifferences, parseArguments, parseTokens,
+  anchorMismatches, anchorText, blockText, buildRecord, cellText, compareManifests, DEFAULT_JOURNAL_ENTRIES, DOCUMENT_HISTORY_ENTRIES, jsonDifferences, parseArguments, parseTokens,
   recoveryObjectives, remoteConfiguration, roomNames, runIdentity, summaryLines, threadSummary, Timeline, treeManifest, withAnchorText,
 } from "./storage-restore-rehearsal/lib.mjs";
 import { backupStorage, copyTree, wipeDirectory } from "./storage-restore-rehearsal/target.mjs";
@@ -324,4 +324,63 @@ test("anchor text reads a resolved range's UTF-16 slice or a node's text, never 
   const reviewer = new Reviewer({ name: "r", native, room: "r", role: "acmeOwner", rest: {}, writer: "1" });
   assert.equal((await reviewer.anchors(["opaque"]))[0].text, "twenty");
   assert.deepEqual(requests, ["state", "anchorRead"]);
+});
+
+test("anchor text reads a single-cell grid's cell by table entity, row and column IDs, never a neighbour", () => {
+  const cell = (column, value) => ({
+    kind: "element", type: "breditor/table-cell", properties: { "breditor/block-id": `cell-${column}`, "breditor/column-id": column },
+    children: [{ kind: "element", type: "breditor/paragraph", properties: { "breditor/block-id": `p-${column}` }, children: [{ kind: "text", text: value, formats: [] }] }],
+  });
+  const document = {
+    root: {
+      kind: "element", type: "breditor/document", properties: {}, children: [{
+        kind: "element", type: "breditor/table", properties: { "breditor/block-id": "tb", "breditor/table-id": "t" }, children: [
+          { kind: "element", type: "breditor/table-row", properties: { "breditor/block-id": "rb", "breditor/row-id": "r" }, children: [cell("a", "Sick leave"), cell("b", "Ten days")] },
+        ],
+      }],
+    },
+  };
+  const at = (row, column, table = "t") => ({ table, row, column });
+  assert.equal(cellText(document, at("r", "b")), "Ten days");
+  assert.equal(cellText(document, at("r", "missing")), null, "a deleted column is not read from a neighbour");
+  assert.equal(cellText(document, at("gone", "b")), null, "a deleted row is not read from a neighbour");
+  assert.equal(cellText(document, at("r", "b", "tb")), null, "cells are addressed by table entity ID, not block ID");
+  const grid = (anchor, focus = anchor) => ({ kind: "resolved", target: { kind: "selection", selection: { kind: "grid", anchor, focus } } });
+  assert.equal(anchorText(document, grid(at("r", "a"))), "Sick leave");
+  assert.equal(anchorText(document, grid(at("r", "a"), at("r", "b"))), null, "a multi-cell rectangle is not guessed");
+});
+
+test("anchor mismatches accept exact ranges, nodes, grids, documents and retained orphans only", () => {
+  const point = (block, offset) => ({ block, offset: String(offset), affinity: "after" });
+  const resolved = selection => ({ kind: "resolved", target: { kind: "selection", selection } });
+  const quoted = plainText => ({ kind: "quoted", plainText });
+  const cell = { table: "t", row: "r", column: "c" };
+  const reads = {
+    range: [{ resolution: resolved({ kind: "text", anchor: point("p", 13), focus: point("p", 25) }), quote: quoted("working days"), text: "working days" }],
+    node: [{ resolution: resolved({ kind: "node", block: "h" }), quote: quoted("Benefits"), text: "Benefits" }],
+    grid: [{ resolution: resolved({ kind: "grid", anchor: cell, focus: cell }), quote: quoted("Ten days"), text: "Ten days" }],
+    collapsed: [{ resolution: { kind: "orphaned", reason: "range_collapsed" }, quote: quoted("three months"), text: null }],
+    deleted: [{ resolution: { kind: "orphaned", reason: "target_deleted" }, quote: quoted("Pending"), text: null }],
+    document: [{ resolution: { kind: "resolved", target: { kind: "document" } }, quote: { kind: "document" }, text: null }],
+  };
+  const expected = {
+    range: { block: "p", from: 13, to: 25, quote: "working days", text: "working days" },
+    node: { block: "h", quote: "Benefits", text: "Benefits" },
+    grid: { grid: { anchor: cell, focus: cell }, quote: "Ten days", text: "Ten days" },
+    collapsed: { orphaned: "range_collapsed", quote: "three months" },
+    deleted: { orphaned: "target_deleted", quote: "Pending" },
+  };
+  assert.deepEqual(anchorMismatches(reads, expected), []);
+  const wrong = (key, change) => anchorMismatches({ [key]: [change(structuredClone(reads[key][0]))] }, expected).length;
+  assert.equal(wrong("range", entry => { entry.resolution.target.selection.focus.offset = "24"; return entry; }), 1, "a shifted range endpoint");
+  assert.equal(wrong("node", entry => { entry.resolution.target.selection.block = "intro"; return entry; }), 1, "another node");
+  assert.equal(wrong("grid", entry => { entry.resolution.target.selection.focus = { ...cell, column: "d" }; return entry; }), 1, "a neighbouring cell");
+  assert.equal(wrong("grid", entry => { entry.text = "Five days"; return entry; }), 1, "other covered cell text");
+  assert.equal(wrong("collapsed", entry => { entry.resolution.reason = "target_deleted"; return entry; }), 1, "another orphan reason");
+  assert.equal(wrong("collapsed", entry => { entry.quote = quoted("three"); return entry; }), 1, "a lost original quote");
+  assert.equal(wrong("deleted", () => reads.grid[0]), 1, "an orphan reattached to another target");
+  assert.equal(wrong("deleted", entry => { entry.text = "Pending"; return entry; }), 1, "an orphan that claims current text");
+  assert.equal(wrong("document", entry => { entry.resolution = { kind: "orphaned", reason: "target_deleted" }; return entry; }), 1, "an orphaned document thread");
+  assert.equal(anchorMismatches({ range: [...reads.range, ...reads.range] }, expected).length, 1, "a thread with two anchors");
+  assert.equal(anchorMismatches({ range: [{ resolution: { kind: "pending" }, quote: { kind: "pending" }, text: null }] }, expected).length, 1, "a pending anchor");
 });

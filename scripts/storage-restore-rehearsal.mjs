@@ -20,7 +20,7 @@ import { saveEvidence, sourceEvidence } from "./candidate-release/evidence.mjs";
 import { NativeClients, Rest, RoomSocket } from "./storage-restore-rehearsal/clients.mjs";
 import {
   buildRecord, compareManifests, jsonDifferences, parseArguments, parseTokens, recoveryObjectives,
-  blockText, DOCUMENT_HISTORY_ENTRIES, remoteConfiguration, ROOM_LOG_RECORDS, roomNames, runIdentity, sha256, summaryLines, threadSummary, Timeline, treeManifest,
+  anchorMismatches, blockText, DOCUMENT_HISTORY_ENTRIES, remoteConfiguration, ROOM_LOG_RECORDS, roomNames, runIdentity, sha256, summaryLines, threadSummary, Timeline, treeManifest,
   withAnchorText,
 } from "./storage-restore-rehearsal/lib.mjs";
 import { backupStorage, filesystem, LocalTarget, RemoteTarget, wipeDirectory } from "./storage-restore-rehearsal/target.mjs";
@@ -61,6 +61,25 @@ const textRangeTarget = (block, from, to) => ({
   selection: { kind: "text", anchor: { block, offset: String(from), affinity: "after" }, focus: { block, offset: String(to), affinity: "before" } },
 });
 const nodeTarget = block => ({ kind: "selection", selection: { kind: "node", block } });
+/** A native grid `ReviewAnchorTarget`: a directional rectangle between two base cells. */
+const gridTarget = (anchor, focus = anchor) => ({ kind: "selection", selection: { kind: "grid", anchor, focus } });
+/** A table whose rows each hold one paragraph per column; `rows` is `[rowId, [cellText...]]`. */
+const table = (id, tableId, columns, rows) => ({
+  kind: "element", type: "breditor/table", entityId: null,
+  properties: {
+    "breditor/block-id": id, "breditor/table-id": tableId,
+    "breditor/columns": columns.map(column => ({ id: column, width: 160 })), "breditor/merges": [], "breditor/retracted-merges": [],
+  },
+  children: rows.map(([row, values]) => ({
+    kind: "element", type: "breditor/table-row", entityId: null,
+    properties: { "breditor/block-id": `${id}-${row}`, "breditor/row-id": row },
+    children: values.map((value, index) => ({
+      kind: "element", type: "breditor/table-cell", entityId: null,
+      properties: { "breditor/block-id": `${id}-${row}-${columns[index]}`, "breditor/column-id": columns[index], "breditor/header": false },
+      children: [text("paragraph", `${id}-${row}-${columns[index]}-text`, value)],
+    })),
+  })),
+});
 /** Each thread's anchors read through `read` (resolution, original quote, covered text), keyed by thread identity. */
 async function anchorsOf(threads, read) {
   const out = {};
@@ -372,12 +391,27 @@ async function main() {
     calendar: "Should the handbook list the holiday calendar?", nextQuarter: "Yes, next quarter.",
     days: "Is twenty days right for part-time staff?", proRata: "Part-time staff get it pro rata.",
     pension: "This section needs the pension details.",
+    probation: "Is three months the same for contractors?", probationReply: "Contractors have no probation.",
+    annualDays: "Say working days or calendar days?", carer: "Is carer's leave paid?", carerReply: "Unpaid for now.",
+    relocation: "Do we still offer relocation support?", relocationReply: "No, we are dropping this section.",
+    sick: "Ten days per year or per absence?", sickReply: "Per year.", pending: "Who signs this off?",
+    afterRestore: "Still tracked after restore.",
   };
   // Anchored threads: a text range inside the leave paragraph (whose text is then edited around and
   // inside the range) and the benefits heading as a block. The leave paragraph and the heading are
   // not edited after the backup, so their anchors must resolve to the same positions throughout.
   const leaveBlock = "leave-policy";
   const leaveText = { seeded: "Leave policy: twenty days per year.", prefix: "Annual ", inside: "working " };
+  // Orphaned anchors: a range whose text is then deleted (the product orphans a formerly nonempty
+  // range that collapses) and a block node that is then deleted. Table anchors: a text range inside
+  // one cell (its cell text is then edited before the range), a single-cell grid, a row grid whose
+  // row is then deleted and a range inside a cell whose column is then deleted. Each orphaned thread
+  // is retained with its original anchor and quote, never attached to a neighbouring target.
+  const orphanText = { probation: "Probation lasts three months for new staff.", relocation: "Relocation support is reviewed yearly." };
+  const grid = { block: "leave-table", table: "leave-grid", columns: ["c-type", "c-days", "c-notes"] };
+  const cellOf = (row, column) => ({ table: grid.table, row, column });
+  const cellBlock = (row, column) => `${grid.block}-${row}-${column}-text`;
+  const cellPrefix = "About ";
   // The relay materializes messages in native event-identity order (actor, then counter), not in
   // arrival order: alice's actor sorts before bob's.
   const expectedThreads = [
@@ -397,6 +431,24 @@ async function main() {
       ],
     },
     {
+      author: alicePrincipal, state: "open", hidden: false, anchors: 1,
+      messages: [
+        { author: alicePrincipal, text: [comment.probation] },
+        { author: bobPrincipal, text: [comment.probationReply] },
+      ],
+    },
+    {
+      author: alicePrincipal, state: "open", hidden: false, anchors: 1,
+      messages: [{ author: alicePrincipal, text: [comment.annualDays] }],
+    },
+    {
+      author: alicePrincipal, state: "open", hidden: false, anchors: 1,
+      messages: [
+        { author: alicePrincipal, text: [comment.carer] },
+        { author: bobPrincipal, text: [comment.carerReply] },
+      ],
+    },
+    {
       author: bobPrincipal, state: "open", hidden: false, anchors: 1,
       messages: [
         { author: alicePrincipal, text: [comment.nextQuarter] },
@@ -407,7 +459,27 @@ async function main() {
       author: bobPrincipal, state: "open", hidden: false, anchors: 1,
       messages: [{ author: bobPrincipal, text: [comment.pension] }],
     },
+    {
+      author: bobPrincipal, state: "resolved", hidden: false, anchors: 1,
+      messages: [
+        { author: alicePrincipal, text: [comment.relocationReply] },
+        { author: bobPrincipal, text: [comment.relocation] },
+      ],
+    },
+    {
+      author: bobPrincipal, state: "open", hidden: false, anchors: 1,
+      messages: [
+        { author: alicePrincipal, text: [comment.sickReply] },
+        { author: bobPrincipal, text: [comment.sick] },
+      ],
+    },
+    {
+      author: bobPrincipal, state: "resolved", hidden: false, anchors: 1,
+      messages: [{ author: bobPrincipal, text: [comment.pending] }],
+    },
   ];
+  // The orphaned and table-cell threads, by name, in the order their expectations appear above.
+  const extraThreads = { collapsed: 2, cellRange: 3, row: 4, relocation: 7, cell: 8, column: 9 };
   const blocks = {};
   const dataSet = { rooms, tenants: { acme: ["acmeOwner", "acmeEditor"], globex: ["globexOwner"] } };
 
@@ -515,6 +587,51 @@ async function main() {
     await bobReview.act({ kind: "reply", thread: threads.days, body: comment.proRata });
     lastBobReview = await bobReview.deliver();
     await aliceReview.sync();
+
+    // Orphaned and table-cell threads. Alice adds two paragraphs and a three-column leave table.
+    await alice.edit([{ kind: "insert_blocks", data: { parent: null, before: null, nodes: [
+      text("paragraph", "probation", orphanText.probation), text("paragraph", "relocation", orphanText.relocation),
+      table(grid.block, grid.table, grid.columns, [
+        ["r-annual", ["Annual leave", "Twenty working days", "Pro rata for part-time staff"]],
+        ["r-sick", ["Sick leave", "Ten days", "Pending HR review"]],
+        ["r-carer", ["Carer's leave", "Five days", "Unpaid"]],
+      ]),
+    ] } }]);
+    await alice.deliver();
+    await aliceReview.syncDocument();
+    await bobReview.syncDocument();
+    const months = { from: orphanText.probation.indexOf("three months") };
+    months.to = months.from + "three months".length;
+    const working = { from: "Twenty working days".indexOf("working days") };
+    working.to = working.from + "working days".length;
+    threads.collapsed = await aliceReview.act({ kind: "create", body: comment.probation, target: textRangeTarget("probation", months.from, months.to) });
+    threads.cellRange = await aliceReview.act({ kind: "create", body: comment.annualDays, target: textRangeTarget(cellBlock("r-annual", "c-days"), working.from, working.to) });
+    threads.row = await aliceReview.act({ kind: "create", body: comment.carer, target: gridTarget(cellOf("r-carer", "c-type"), cellOf("r-carer", "c-days")) });
+    await aliceReview.deliver();
+    await bobReview.sync();
+    threads.relocation = await bobReview.act({ kind: "create", body: comment.relocation, target: nodeTarget("relocation") });
+    threads.cell = await bobReview.act({ kind: "create", body: comment.sick, target: gridTarget(cellOf("r-sick", "c-days")) });
+    threads.column = await bobReview.act({ kind: "create", body: comment.pending, target: textRangeTarget(cellBlock("r-sick", "c-notes"), 0, "Pending".length) });
+    await bobReview.act({ kind: "reply", thread: threads.collapsed, body: comment.probationReply });
+    await bobReview.act({ kind: "reply", thread: threads.row, body: comment.carerReply });
+    lastBobReview = await bobReview.deliver();
+    await aliceReview.sync();
+    await aliceReview.act({ kind: "reply", thread: threads.relocation, body: comment.relocationReply });
+    await aliceReview.act({ kind: "resolve", thread: threads.relocation });
+    await aliceReview.act({ kind: "reply", thread: threads.cell, body: comment.sickReply });
+    await aliceReview.act({ kind: "resolve", thread: threads.column });
+    await aliceReview.deliver();
+    await bobReview.sync();
+    // Then the document edits: delete the commented range's text and the commented paragraph, edit
+    // the commented cell before its range, delete the commented row and the commented column.
+    await alice.edit([{ kind: "delete_text", data: { block: "probation", offset: months.from, length: months.to - months.from } }]);
+    await alice.edit([{ kind: "delete_block", data: { block: "relocation" } }]);
+    await alice.edit([insertText(cellBlock("r-annual", "c-days"), 0, cellPrefix)]);
+    await alice.edit([{ kind: "delete_block", data: { block: `${grid.block}-r-carer` } }]);
+    await alice.edit([{ kind: "delete_column", data: { block: grid.block, column: "c-notes" } }]);
+    await alice.deliver();
+    await aliceReview.syncDocument();
+    await bobReview.syncDocument();
     const edited = leaveText.prefix + leaveText.seeded.replace("days", `${leaveText.inside}days`);
     const expectedAnchors = {
       [JSON.stringify(threads.days)]: {
@@ -522,9 +639,33 @@ async function main() {
         quote: "twenty days", text: "twenty working days",
       },
       [JSON.stringify(threads.pension)]: { block: blocks.benefits, quote: "Benefits overview", text: "Benefits overview" },
+      [JSON.stringify(threads.collapsed)]: { orphaned: "range_collapsed", quote: "three months" },
+      [JSON.stringify(threads.relocation)]: { orphaned: "target_deleted", quote: orphanText.relocation },
+      [JSON.stringify(threads.cellRange)]: {
+        block: cellBlock("r-annual", "c-days"), from: working.from + cellPrefix.length, to: working.to + cellPrefix.length,
+        quote: "working days", text: "working days",
+      },
+      [JSON.stringify(threads.cell)]: { grid: { anchor: cellOf("r-sick", "c-days"), focus: cellOf("r-sick", "c-days") }, quote: "Ten days", text: "Ten days" },
+      [JSON.stringify(threads.row)]: { orphaned: "target_deleted", quote: "Carer's leave\tFive days" },
+      [JSON.stringify(threads.column)]: { orphaned: "target_deleted", quote: "Pending" },
     };
-    require("the edited leave paragraph reads as expected", blockText((await alice.sync()).document, leaveBlock) === edited, { edited });
+    const seededDocument = (await alice.sync()).document;
+    require("the edited leave paragraph reads as expected", blockText(seededDocument, leaveBlock) === edited, { edited });
+    const probationEdited = orphanText.probation.replace("three months", "");
+    const tableLeft = {
+      probation: blockText(seededDocument, "probation"), relocation: blockText(seededDocument, "relocation"),
+      annualDays: blockText(seededDocument, cellBlock("r-annual", "c-days")),
+      carerRow: blockText(seededDocument, `${grid.block}-r-carer`), notesColumn: blockText(seededDocument, cellBlock("r-sick", "c-notes")),
+    };
+    require("the orphaning and table edits leave the expected document",
+      tableLeft.probation === probationEdited && tableLeft.relocation === null && tableLeft.annualDays === `${cellPrefix}Twenty working days` &&
+      tableLeft.carerRow === null && tableLeft.notesColumn === null, { tableLeft });
     dataSet.anchoredComments = { leaveBlock, benefitsBlock: blocks.benefits, seeded: leaveText.seeded, edited, expected: expectedAnchors };
+    dataSet.orphanedAndTableComments = {
+      threads: Object.fromEntries(Object.keys(extraThreads).map(name => [name, threads[name]])),
+      paragraphs: { seeded: orphanText, probationEdited },
+      table: { block: grid.block, table: grid.table, columns: grid.columns, deletedRow: "r-carer", deletedColumn: "c-notes" },
+    };
     const seeded = (await rest.expect("acmeOwner", "GET", `/documents/v1/rooms/${rooms.handbook}/threads`, 200)).json;
     require("the relay materializes the seeded comment threads, replies and resolution", jsonDifferences(expectedThreads, threadSummary(seeded.threads)).length === 0,
       { differences: jsonDifferences(expectedThreads, threadSummary(seeded.threads)) });
@@ -585,20 +726,7 @@ async function main() {
   const before = await timeline.phase("capture-before-backup", () => capture(rest, writers, assets, serviceWriters, reviewers));
   // Every thread's anchors as each comment author's own replica resolves them.
   const clientAnchors = async author => anchorsOf(await author.view(), anchors => author.anchors(anchors));
-  const anchorMismatches = (anchors, expected) => Object.entries(anchors).flatMap(([thread, read]) => {
-    const want = expected[thread];
-    const entry = read[0];
-    const target = entry?.resolution?.target;
-    const ok = read.length === 1 && entry.resolution.kind === "resolved" && (want
-      ? target?.kind === "selection" && entry.quote?.kind === "quoted" && entry.quote.plainText === want.quote && entry.text === want.text &&
-        (want.from === undefined
-          ? target.selection.kind === "node" && target.selection.block === want.block
-          : target.selection.kind === "text" && target.selection.anchor.block === want.block && target.selection.focus.block === want.block &&
-            Number(target.selection.anchor.offset) === want.from && Number(target.selection.focus.offset) === want.to)
-      : target?.kind === "document" && entry.quote?.kind === "document" && entry.text === null);
-    return ok ? [] : [{ thread, read, expected: want ?? "document" }];
-  });
-  check("before the backup the relay's anchors resolve to the commented block, the tracked range and the document threads",
+  check("before the backup the relay's anchors resolve to the commented block, the tracked ranges, the table cell and the document threads, and the orphaned anchors are retained with their reasons and quotes",
     Object.keys(before.anchors).length === expectedThreads.length && anchorMismatches(before.anchors, dataSet.anchoredComments.expected).length === 0,
     { mismatches: anchorMismatches(before.anchors, dataSet.anchoredComments.expected) });
   // The resolutions (not the opaque packets) go into the record as evidence.
@@ -823,6 +951,18 @@ async function main() {
     await aliceReview.sync();
     await aliceReview.act({ kind: "reopen", thread: threads.leave });
     check("alice reopens the restored resolved thread", (await aliceReview.deliver())?.duplicate === false);
+    // The orphaned and table-cell threads still take a reply and a resolution after restore: alice
+    // reopens the resolved ones, bob replies on all six, then alice resolves all six.
+    for (const name of Object.keys(extraThreads)) {
+      if (expectedThreads[extraThreads[name]].state === "resolved") await aliceReview.act({ kind: "reopen", thread: threads[name] });
+    }
+    check("alice reopens the restored resolved orphaned and table-cell threads", (await aliceReview.deliver())?.duplicate === false);
+    await bobReview.sync();
+    for (const name of Object.keys(extraThreads)) await bobReview.act({ kind: "reply", thread: threads[name], body: comment.afterRestore });
+    check("bob replies on every restored orphaned and table-cell thread", (await bobReview.deliver())?.duplicate === false);
+    await aliceReview.sync();
+    for (const name of Object.keys(extraThreads)) await aliceReview.act({ kind: "resolve", thread: threads[name] });
+    check("alice resolves every restored orphaned and table-cell thread", (await aliceReview.deliver())?.duplicate === false);
     const relayThreads = (await rest.expect("acmeOwner", "GET", `/documents/v1/rooms/${rooms.handbook}/threads`, 200)).json.threads;
     await bobReview.sync();
     const aliceView = await aliceReview.view();
@@ -833,6 +973,17 @@ async function main() {
     const byId = thread => relayThreads.find(item => JSON.stringify(item.id) === JSON.stringify(thread));
     check("after restore the reopened thread is open with the new reply on the other",
       byId(threads.leave)?.state === "open" && byId(threads.calendar)?.messages.length === expectedThreads.find(item => item.messages.some(m => m.text[0] === comment.calendar)).messages.length + 1);
+    const extraAfter = Object.fromEntries(Object.entries(extraThreads).map(([name, index]) => {
+      const thread = byId(threads[name]);
+      const added = thread?.messages.filter(message => !expectedThreads[index].messages.some(seeded => seeded.text[0] === message.versions[0]?.text));
+      return [name, {
+        state: thread?.state, messages: thread?.messages.length, expected: expectedThreads[index].messages.length + 1,
+        added: added?.map(message => ({ author: message.author, text: message.versions.map(version => version.text) })),
+      }];
+    }));
+    check("after restore every orphaned and table-cell thread keeps its seeded messages, takes bob's reply and is resolved",
+      Object.values(extraAfter).every(entry => entry.state === "resolved" && entry.messages === entry.expected &&
+        jsonDifferences([{ author: bobPrincipal, text: [comment.afterRestore] }], entry.added).length === 0), { extraAfter });
     // The new anchored thread resolves identically on the relay (a replica joined from its catchup)
     // and in both authors' replicas, and every older anchor still resolves as before the backup.
     const catchup = await bobReview.socket.request({ kind: "sync" });
