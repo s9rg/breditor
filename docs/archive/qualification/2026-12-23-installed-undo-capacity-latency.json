@@ -1,0 +1,3587 @@
+{
+ "format": "breditor/installed-undo-capacity-latency",
+ "formatVersion": 1,
+ "measuredAt": "2026-12-23",
+ "scope": [
+  "Local editor history (SUPPORTED_LIMITS.md, History: live local undo capacity 100 by default and 10,000 at most; local checkpoint history 1,000 entries) at its limit and one past, in an installed SDK consumer in Chromium, Firefox and WebKit. Three passing runs per engine, each in a fresh Playwright-managed browser, serialized under the shared measurement lock.",
+  "Default capacity: a mounted openLocalEditor on a 129-paragraph document (128 filler paragraphs plus a measured paragraph whose first five characters are a five-digit edit ordinal). Each edit replaces that ordinal through execute(). After 100 edits, keyboard Undo and Redo (Meta+z, Meta+Shift+z) are timed at full depth (1 warm-up, 12 samples, ended at the matching DOM mutation); 100 Undo steps must reach the exact original document and one more Undo must leave it unchanged; 100 Redo steps return. The 101st edit (one past) evicts the oldest entry: 100 Undo steps must then land exactly on the document after edit 1. Typing a letter by trusted keyboard input at full history and its keyboard Undo are timed.",
+  "Maximum capacity: the editor is mounted from a capacity-10000 checkpoint. A capacity of 10,001 must be refused with breditor_rich.capacity_rejected. Edits are timed per 1,000-entry window. At 1,000 entries the checkpoint export and restore are timed, the restored owner must undo 1,000 steps to the exact original, and at 1,001 entries export must be refused with breditor_rich.checkpoint_read with the view unchanged. At 10,000 entries: keyboard Undo/Redo timed, export refused (checkpoint_read), 10,000 Undo steps exact to the original, one more Undo unchanged, 10,000 Redo back. The 10,001st edit evicts the oldest entry and 10,000 Undo steps must land exactly on the document after edit 1. Long execute() runs yield to the event loop every 50 steps; walk times include the yields.",
+  "Wasm linear memory is read from the instantiated module's memory buffers. performance.memory is coarse and not compared."
+ ],
+ "measurementSource": {
+  "commit": "7f2d519e1",
+  "note": "Workload files at commit 7f2d519e1 on branch claude/limit-coverage-refresh (stacked on PR #868). The installed SDK under test was built before the last two spec-only commits; neither changes SDK code."
+ },
+ "sdk": {
+  "source": {
+   "commit": "05032a16a35c2aa9b790d2e8f83a22fabb898d85",
+   "dirty": true,
+   "sha256": "d4cae19115f6f10e05627e7d0a899dbd1fc1feeb3d1dec5cc431056a130bfbd2",
+   "files": 11072,
+   "bytes": 105226791
+  },
+  "sourceNote": "Built locally with BREDITOR_EDITOR_ROLLOVER=1 node scripts/check-editor-package.mjs from 05032a16 (the workload commit before its rebase onto PR #868, identical workload files as 89d91359); dirty only by the untracked coverage map and checker, which are not part of the SDK.",
+  "installed": {
+   "receiptSha256": "16b9dabe26358835e05ed1b7897e3342f5753a918a4503e1c5ed1d648f5de895",
+   "archives": [
+    {
+     "name": "@breditor/browser",
+     "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+     "sha256": "17056ca0d4c7e1ea8ebab289af5f439c8edf94d7f82354a67c7cb181dcd99843"
+    },
+    {
+     "name": "@breditor/experimental-rich-content",
+     "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+     "sha256": "105e6b0e12740bc695bd01f8432265955fd15eaccaa3343cd4cea1aa6123919d"
+    },
+    {
+     "name": "@breditor/collaboration",
+     "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+     "sha256": "eecb567d3d9977c4cf27fcc1f998f868fab55ab9e0e120460d7cd37fa723c232"
+    },
+    {
+     "name": "@breditor/editor",
+     "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+     "sha256": "dc163b00754eee5d790de4f4b26be53bd03117069307d418dcc37d973b95644b"
+    }
+   ],
+   "localWasmSha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94",
+   "productionBundleSha256": "3cac4e8ab43844a31803afc007b927321f798d488a3ac684778c65dc5f79e36f"
+  }
+ },
+ "host": {
+  "platform": "darwin",
+  "architecture": "arm64",
+  "cpu": "Apple M1 Pro",
+  "logicalCpus": 10,
+  "memoryBytes": 34359738368,
+  "osProduct": "macOS 26.6.2 (25G83)",
+  "osRelease": "25.6.0",
+  "sharedHost": "Other agents' builds and browser runs shared this host. Each run held the shared measurement lock (no other agent's timing run) but no build slot, so other agents' cargo builds could still run; load averages are kept per engine."
+ },
+ "browsers": "Playwright-managed engines pinned by node_modules/playwright-core/browsers.json (Playwright 1.62.1), fresh contexts, no user profile",
+ "fixture": {
+  "paragraphs": 129,
+  "defaultCapacity": 100,
+  "maximumCapacity": 10000,
+  "checkpointEntries": 1000,
+  "keyboardWarmup": 1,
+  "keyboardSamples": 12,
+  "spec": "experiments/editor-browser-latency/undo-capacity.spec.mjs",
+  "workload": "BREDITOR_INPUT_LATENCY_WORKLOAD=undo-capacity"
+ },
+ "summaryByEngine": {
+  "chromium": {
+   "runs": 3,
+   "browser": "151.0.7922.34",
+   "default": {
+    "editP95Ms": "2-2.4",
+    "keyboardUndoP95Ms": "4.7-4.8",
+    "keyboardRedoP95Ms": "4.6-4.7",
+    "undoWalk100Ms": "357-395",
+    "onePastEditMs": "3.9-4.3",
+    "typingAtFullHistoryP95Ms": "4-4.4",
+    "undoAfterTypingP95Ms": "4.1-4.5"
+   },
+   "maximum": {
+    "editP95Ms": "1-1.1",
+    "editMaxMs": "4.9-5.5",
+    "editP95FirstWindowMs": "1.2-1.3",
+    "editP95LastWindowMs": "1",
+    "keyboardUndoP95Ms": "4.4-4.5",
+    "keyboardRedoP95Ms": "4.1-4.3",
+    "undoWalk10000Ms": "34,778-36,250",
+    "redoWalk10000Ms": "34,636-36,465",
+    "onePastEditMs": "4.1-5.3",
+    "typingAtFullHistoryP95Ms": "4.2-4.6",
+    "undoAfterTypingP95Ms": "4.3-4.6",
+    "wasmMiB": {
+     "before": "2",
+     "atLimit": "8.3",
+     "afterWalks": "10.2"
+    }
+   },
+   "checkpoint": {
+    "exportMs": "27.6-28",
+    "bytes": "1,373,189",
+    "restoreMs": "28.8-30",
+    "restoredUndoWalk1000Ms": "954-990",
+    "onePastCode": [
+     "breditor_rich.checkpoint_read"
+    ]
+   },
+   "refusals": {
+    "capacity10001": [
+     "breditor_rich.capacity_rejected"
+    ],
+    "exportAt10000": [
+     "breditor_rich.checkpoint_read"
+    ]
+   },
+   "exact": true,
+   "pastEnd": [
+    "{\"outcome\": \"unchanged\", \"code\": null, \"unchanged\": true}"
+   ]
+  },
+  "firefox": {
+   "runs": 3,
+   "browser": "153.0",
+   "default": {
+    "editP95Ms": "3-7",
+    "keyboardUndoP95Ms": "3-9",
+    "keyboardRedoP95Ms": "4-6",
+    "undoWalk100Ms": "218-282",
+    "onePastEditMs": "3-4",
+    "typingAtFullHistoryP95Ms": "4-9",
+    "undoAfterTypingP95Ms": "4"
+   },
+   "maximum": {
+    "editP95Ms": "3",
+    "editMaxMs": "14-68",
+    "editP95FirstWindowMs": "3-5",
+    "editP95LastWindowMs": "3-4",
+    "keyboardUndoP95Ms": "12-23",
+    "keyboardRedoP95Ms": "4-12",
+    "undoWalk10000Ms": "23,019-25,806",
+    "redoWalk10000Ms": "23,217-25,792",
+    "onePastEditMs": "4-5",
+    "typingAtFullHistoryP95Ms": "5-17",
+    "undoAfterTypingP95Ms": "8-89",
+    "wasmMiB": {
+     "before": "2",
+     "atLimit": "8.3",
+     "afterWalks": "10.2"
+    }
+   },
+   "checkpoint": {
+    "exportMs": "194-212",
+    "bytes": "1,373,189",
+    "restoreMs": "144-152",
+    "restoredUndoWalk1000Ms": "2,085-2,259",
+    "onePastCode": [
+     "breditor_rich.checkpoint_read"
+    ]
+   },
+   "refusals": {
+    "capacity10001": [
+     "breditor_rich.capacity_rejected"
+    ],
+    "exportAt10000": [
+     "breditor_rich.checkpoint_read"
+    ]
+   },
+   "exact": true,
+   "pastEnd": [
+    "{\"outcome\": \"unchanged\", \"code\": null, \"unchanged\": true}"
+   ]
+  },
+  "webkit": {
+   "runs": 3,
+   "browser": "26.5",
+   "default": {
+    "editP95Ms": "2",
+    "keyboardUndoP95Ms": "4",
+    "keyboardRedoP95Ms": "4",
+    "undoWalk100Ms": "279-293",
+    "onePastEditMs": "3-4",
+    "typingAtFullHistoryP95Ms": "4",
+    "undoAfterTypingP95Ms": "4"
+   },
+   "maximum": {
+    "editP95Ms": "1",
+    "editMaxMs": "2-16",
+    "editP95FirstWindowMs": "1-2",
+    "editP95LastWindowMs": "1",
+    "keyboardUndoP95Ms": "3-4",
+    "keyboardRedoP95Ms": "3-4",
+    "undoWalk10000Ms": "26,011-26,474",
+    "redoWalk10000Ms": "25,732-26,488",
+    "onePastEditMs": "3-5",
+    "typingAtFullHistoryP95Ms": "3-5",
+    "undoAfterTypingP95Ms": "3-4",
+    "wasmMiB": {
+     "before": "2",
+     "atLimit": "8.3",
+     "afterWalks": "10.2"
+    }
+   },
+   "checkpoint": {
+    "exportMs": "27-28",
+    "bytes": "1,373,189",
+    "restoreMs": "29-30",
+    "restoredUndoWalk1000Ms": "986-1,117",
+    "onePastCode": [
+     "breditor_rich.checkpoint_read"
+    ]
+   },
+   "refusals": {
+    "capacity10001": [
+     "breditor_rich.capacity_rejected"
+    ],
+    "exportAt10000": [
+     "breditor_rich.checkpoint_read"
+    ]
+   },
+   "exact": true,
+   "pastEnd": [
+    "{\"outcome\": \"unchanged\", \"code\": null, \"unchanged\": true}"
+   ]
+  }
+ },
+ "observations": [
+  {
+   "run": "y1-undo",
+   "engine": "chromium",
+   "exit": 0,
+   "logSha256": "2c608f1e7da94dd2ba5e0039b35ae4de24198da1bda359dd4cb12818e29badc0",
+   "result": {
+    "format": "breditor/installed-undo-capacity-latency",
+    "formatVersion": 1,
+    "engine": "chromium",
+    "browser": "151.0.7922.34",
+    "platform": "darwin",
+    "arch": "arm64",
+    "host": {
+     "cpu": "Apple M1 Pro",
+     "logicalCpus": 10,
+     "memoryBytes": 34359738368,
+     "osRelease": "25.6.0",
+     "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000",
+     "loadAverageBeforeAndAfter": [
+      "6.11 9.13 9.58",
+      "8.38 8.40 9.16"
+     ]
+    },
+    "fixture": {
+     "paragraphs": 129,
+     "topLevelBlocks": 129,
+     "documentBytes": 54140,
+     "documentSha256": "8ebbcd4e21e6b66858bc7c72138ea21ffe1ad96aa0a1c2cdf6b8a0310367c418",
+     "measuredBlock": "undo-capacity",
+     "warmupPerAction": 1,
+     "samplesPerAction": 12
+    },
+    "served": [
+     {
+      "path": "/",
+      "sha256": "aa52939ae1a76cfbe0f1c5f2e866dea2efdded37e3a8489715f84bd3ca4f3277"
+     },
+     {
+      "path": "/assets/local-DKmrO-Wp.js",
+      "sha256": "641409666625b5f528ea9a4df9868430668b43c512bc83133a12fe231fb66c3f"
+     },
+     {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+     },
+     {
+      "path": "/assets/store-hlWKSkIU.js",
+      "sha256": "2768854e990b3a27ac432affed5c29e06c27e386cfeaa9948be0113aed92389e"
+     },
+     {
+      "path": "/assets/inspect_raster-CK68MIiZ.js",
+      "sha256": "f5d84a589827535a0ea96fc5f23753e54f298d0b338e7a01501eb251a2e96ae4"
+     },
+     {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+     },
+     {
+      "path": "/assets/local_document-DgiDW7t0.js",
+      "sha256": "d594d4c55c17b5a10b65f905bd2799203d523fbd2e0aa2bfbd0f6967a528670b"
+     },
+     {
+      "path": "/assets/local-Cwwd8L4W.js",
+      "sha256": "b6e20c1c63d3fcfd957e17479b9cd140262c6a64a26539583a2a1adfdfefba5c"
+     },
+     {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+     },
+     {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+     },
+     {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+     },
+     {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+     },
+     {
+      "path": "/assets/consumer-DT01-q08.js",
+      "sha256": "aff17960af82ffccd07caba11261aacb26bf05c1d6ba329363d9d7280672c55f"
+     },
+     {
+      "path": "/assets/crash_watch-D1AdFalY.js",
+      "sha256": "3f15e3f92643ab22c686ff7e76055a755289e7e1399adf8878b3a813ea9bf9bb"
+     },
+     {
+      "path": "/assets/shared_session-BPHOQgvd.js",
+      "sha256": "e0ff057bb1c47c26c1c8bedc3a9e55b0a3ebfad7b8bd197ca45bf5837f16629a"
+     },
+     {
+      "path": "/assets/collaboration-DN0clCc1.js",
+      "sha256": "8990dbed9d563ada17f91f13c5884a08f2d4092daf77fce32256a71d5314be81"
+     },
+     {
+      "path": "/assets/breditor_wasm-BctF4XYx.js",
+      "sha256": "2ead2e6806d2b74c3fca9232b39cebf696a7ee752c8cebee40de3a9261967b6c"
+     },
+     {
+      "path": "/assets/breditor_wasm-CzVmjkKW.js",
+      "sha256": "d29da39d41214722be579d10e9bb7d63f487fd9840356344a2c8f52adf05e212"
+     },
+     {
+      "path": "/assets/breditor_wasm_bg-RYZpd4uC.wasm",
+      "sha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94"
+     }
+    ],
+    "defaultCapacity": {
+     "openMs": 11,
+     "historyCapacity": 100,
+     "undoDepth": 100,
+     "redoDepth": 0,
+     "documentBytes": 54140,
+     "edit": {
+      "samples": 100,
+      "p50": 1.2,
+      "p95": 2.4,
+      "max": 8.8
+     },
+     "keyboardAtFullDepth": {
+      "undo": {
+       "samples": 12,
+       "p50": 4.3,
+       "p95": 4.7,
+       "max": 4.7
+      },
+      "redo": {
+       "samples": 12,
+       "p50": 4.2,
+       "p95": 4.7,
+       "max": 4.7
+      }
+     },
+     "atLimit": {
+      "undoWalkMs": 394.80000019073486,
+      "redoWalkMs": 365.5,
+      "exactOriginal": true,
+      "depthsAtOriginal": [
+       0,
+       100
+      ],
+      "undoPastOriginal": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true
+     },
+     "onePast": {
+      "editMs": 4.199999809265137,
+      "depthsAfterEdit": [
+       100,
+       0
+      ],
+      "undoWalkMs": 357.19999980926514,
+      "redoWalkMs": 344.80000019073486,
+      "exactFirstEdit": true,
+      "depthsAtOldest": [
+       0,
+       100
+      ],
+      "undoPastOldest": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true
+     },
+     "typingAtFullHistory": {
+      "typing": {
+       "samples": 12,
+       "p50": 3.8,
+       "p95": 4,
+       "max": 4
+      },
+      "undo": {
+       "samples": 12,
+       "p50": 3.9,
+       "p95": 4.1,
+       "max": 4.1
+      }
+     }
+    },
+    "maximumCapacity": {
+     "refusedCapacity": {
+      "capacity": 10001,
+      "code": "breditor_rich.capacity_rejected"
+     },
+     "openMs": 7.299999713897705,
+     "historyCapacity": 10000,
+     "undoDepth": 10000,
+     "redoDepth": 0,
+     "wasmBytesBefore": 2097152,
+     "wasmBytesAtLimit": 8716288,
+     "heapBytesBefore": 15200000,
+     "heapBytesAtLimit": 15200000,
+     "checkpointAtLimit": {
+      "entries": 1000,
+      "exportMs": 27.700000286102295,
+      "checkpointBytes": 1373189,
+      "restoreMs": 29.199999809265137,
+      "exactCheckpoint": true,
+      "exactDocument": true,
+      "restoredDepths": [
+       10000,
+       1000,
+       0
+      ],
+      "restoredUndoWalkMs": 954.3000001907349,
+      "restoredExactOriginal": true
+     },
+     "checkpointOnePast": {
+      "entries": 1001,
+      "code": "breditor_rich.checkpoint_read",
+      "viewUnchanged": true
+     },
+     "edit": {
+      "samples": 9999,
+      "p50": 0.8,
+      "p95": 1,
+      "max": 5.5
+     },
+     "editByRetainedEntries": [
+      {
+       "entries": "1-1000",
+       "samples": 1000,
+       "p50": 0.9,
+       "p95": 1.2,
+       "max": 4.2
+      },
+      {
+       "entries": "1001-2000",
+       "samples": 1000,
+       "p50": 0.8,
+       "p95": 1,
+       "max": 5.5
+      },
+      {
+       "entries": "2001-3000",
+       "samples": 1000,
+       "p50": 0.8,
+       "p95": 1,
+       "max": 4
+      },
+      {
+       "entries": "3001-4000",
+       "samples": 1000,
+       "p50": 0.8,
+       "p95": 1.1,
+       "max": 4.2
+      },
+      {
+       "entries": "4001-5000",
+       "samples": 1000,
+       "p50": 0.8,
+       "p95": 1,
+       "max": 4.1
+      },
+      {
+       "entries": "5001-6000",
+       "samples": 1000,
+       "p50": 0.8,
+       "p95": 1,
+       "max": 3.9
+      },
+      {
+       "entries": "6001-7000",
+       "samples": 1000,
+       "p50": 0.8,
+       "p95": 0.9,
+       "max": 4.3
+      },
+      {
+       "entries": "7001-8000",
+       "samples": 1000,
+       "p50": 0.8,
+       "p95": 1,
+       "max": 3.9
+      },
+      {
+       "entries": "8001-9000",
+       "samples": 1000,
+       "p50": 0.8,
+       "p95": 0.9,
+       "max": 3.8
+      },
+      {
+       "entries": "9001-9999",
+       "samples": 999,
+       "p50": 0.8,
+       "p95": 1,
+       "max": 3.8
+      }
+     ],
+     "keyboardAtFullDepth": {
+      "undo": {
+       "samples": 12,
+       "p50": 3.9,
+       "p95": 4.5,
+       "max": 4.5
+      },
+      "redo": {
+       "samples": 12,
+       "p50": 3.9,
+       "p95": 4.1,
+       "max": 4.1
+      }
+     },
+     "atLimit": {
+      "checkpointExportCode": "breditor_rich.checkpoint_read",
+      "undoWalkMs": 34777.7999997139,
+      "redoWalkMs": 35348.800000190735,
+      "exactOriginal": true,
+      "depthsAtOriginal": [
+       0,
+       10000
+      ],
+      "undoPastOriginal": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true,
+      "wasmBytesAfterWalks": 10682368
+     },
+     "onePast": {
+      "editMs": 4.700000286102295,
+      "depthsAfterEdit": [
+       10000,
+       0
+      ],
+      "undoWalkMs": 36250.199999809265,
+      "redoWalkMs": 36195.5,
+      "exactFirstEdit": true,
+      "depthsAtOldest": [
+       0,
+       10000
+      ],
+      "undoPastOldest": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true,
+      "wasmBytesAfter": 10682368,
+      "heapBytesAfter": 15200000
+     },
+     "typingAtFullHistory": {
+      "typing": {
+       "samples": 12,
+       "p50": 4.4,
+       "p95": 4.6,
+       "max": 4.6
+      },
+      "undo": {
+       "samples": 12,
+       "p50": 4.4,
+       "p95": 4.4,
+       "max": 4.4
+      }
+     }
+    }
+   }
+  },
+  {
+   "run": "y1-undo",
+   "engine": "firefox",
+   "exit": 0,
+   "logSha256": "e885d765de12eea4305c6e744c514241b07cda176389ed6e8db90844217ea910",
+   "result": {
+    "format": "breditor/installed-undo-capacity-latency",
+    "formatVersion": 1,
+    "engine": "firefox",
+    "browser": "153.0",
+    "platform": "darwin",
+    "arch": "arm64",
+    "host": {
+     "cpu": "Apple M1 Pro",
+     "logicalCpus": 10,
+     "memoryBytes": 34359738368,
+     "osRelease": "25.6.0",
+     "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000",
+     "loadAverageBeforeAndAfter": [
+      "8.27 8.37 9.15",
+      "9.26 8.68 9.12"
+     ]
+    },
+    "fixture": {
+     "paragraphs": 129,
+     "topLevelBlocks": 129,
+     "documentBytes": 54140,
+     "documentSha256": "8ebbcd4e21e6b66858bc7c72138ea21ffe1ad96aa0a1c2cdf6b8a0310367c418",
+     "measuredBlock": "undo-capacity",
+     "warmupPerAction": 1,
+     "samplesPerAction": 12
+    },
+    "served": [
+     {
+      "path": "/",
+      "sha256": "aa52939ae1a76cfbe0f1c5f2e866dea2efdded37e3a8489715f84bd3ca4f3277"
+     },
+     {
+      "path": "/assets/local-DKmrO-Wp.js",
+      "sha256": "641409666625b5f528ea9a4df9868430668b43c512bc83133a12fe231fb66c3f"
+     },
+     {
+      "path": "/assets/collaboration-DN0clCc1.js",
+      "sha256": "8990dbed9d563ada17f91f13c5884a08f2d4092daf77fce32256a71d5314be81"
+     },
+     {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+     },
+     {
+      "path": "/assets/store-hlWKSkIU.js",
+      "sha256": "2768854e990b3a27ac432affed5c29e06c27e386cfeaa9948be0113aed92389e"
+     },
+     {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+     },
+     {
+      "path": "/assets/inspect_raster-CK68MIiZ.js",
+      "sha256": "f5d84a589827535a0ea96fc5f23753e54f298d0b338e7a01501eb251a2e96ae4"
+     },
+     {
+      "path": "/assets/crash_watch-D1AdFalY.js",
+      "sha256": "3f15e3f92643ab22c686ff7e76055a755289e7e1399adf8878b3a813ea9bf9bb"
+     },
+     {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+     },
+     {
+      "path": "/assets/local-Cwwd8L4W.js",
+      "sha256": "b6e20c1c63d3fcfd957e17479b9cd140262c6a64a26539583a2a1adfdfefba5c"
+     },
+     {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+     },
+     {
+      "path": "/assets/shared_session-BPHOQgvd.js",
+      "sha256": "e0ff057bb1c47c26c1c8bedc3a9e55b0a3ebfad7b8bd197ca45bf5837f16629a"
+     },
+     {
+      "path": "/assets/local_document-DgiDW7t0.js",
+      "sha256": "d594d4c55c17b5a10b65f905bd2799203d523fbd2e0aa2bfbd0f6967a528670b"
+     },
+     {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+     },
+     {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+     },
+     {
+      "path": "/assets/consumer-DT01-q08.js",
+      "sha256": "aff17960af82ffccd07caba11261aacb26bf05c1d6ba329363d9d7280672c55f"
+     },
+     {
+      "path": "/assets/breditor_wasm-BctF4XYx.js",
+      "sha256": "2ead2e6806d2b74c3fca9232b39cebf696a7ee752c8cebee40de3a9261967b6c"
+     },
+     {
+      "path": "/assets/breditor_wasm-CzVmjkKW.js",
+      "sha256": "d29da39d41214722be579d10e9bb7d63f487fd9840356344a2c8f52adf05e212"
+     },
+     {
+      "path": "/assets/breditor_wasm_bg-RYZpd4uC.wasm",
+      "sha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94"
+     }
+    ],
+    "defaultCapacity": {
+     "openMs": 18,
+     "historyCapacity": 100,
+     "undoDepth": 100,
+     "redoDepth": 0,
+     "documentBytes": 54140,
+     "edit": {
+      "samples": 100,
+      "p50": 3,
+      "p95": 5,
+      "max": 6
+     },
+     "keyboardAtFullDepth": {
+      "undo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 6,
+       "max": 6
+      },
+      "redo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      }
+     },
+     "atLimit": {
+      "undoWalkMs": 231,
+      "redoWalkMs": 241,
+      "exactOriginal": true,
+      "depthsAtOriginal": [
+       0,
+       100
+      ],
+      "undoPastOriginal": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true
+     },
+     "onePast": {
+      "editMs": 3,
+      "depthsAfterEdit": [
+       100,
+       0
+      ],
+      "undoWalkMs": 231,
+      "redoWalkMs": 249,
+      "exactFirstEdit": true,
+      "depthsAtOldest": [
+       0,
+       100
+      ],
+      "undoPastOldest": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true
+     },
+     "typingAtFullHistory": {
+      "typing": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      },
+      "undo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      }
+     }
+    },
+    "maximumCapacity": {
+     "refusedCapacity": {
+      "capacity": 10001,
+      "code": "breditor_rich.capacity_rejected"
+     },
+     "openMs": 13,
+     "historyCapacity": 10000,
+     "undoDepth": 10000,
+     "redoDepth": 0,
+     "wasmBytesBefore": 2097152,
+     "wasmBytesAtLimit": 8716288,
+     "heapBytesBefore": null,
+     "heapBytesAtLimit": null,
+     "checkpointAtLimit": {
+      "entries": 1000,
+      "exportMs": 203,
+      "checkpointBytes": 1373189,
+      "restoreMs": 149,
+      "exactCheckpoint": true,
+      "exactDocument": true,
+      "restoredDepths": [
+       10000,
+       1000,
+       0
+      ],
+      "restoredUndoWalkMs": 2166,
+      "restoredExactOriginal": true
+     },
+     "checkpointOnePast": {
+      "entries": 1001,
+      "code": "breditor_rich.checkpoint_read",
+      "viewUnchanged": true
+     },
+     "edit": {
+      "samples": 9999,
+      "p50": 2,
+      "p95": 3,
+      "max": 35
+     },
+     "editByRetainedEntries": [
+      {
+       "entries": "1-1000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 17
+      },
+      {
+       "entries": "1001-2000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 11
+      },
+      {
+       "entries": "2001-3000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 13
+      },
+      {
+       "entries": "3001-4000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 14
+      },
+      {
+       "entries": "4001-5000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 22
+      },
+      {
+       "entries": "5001-6000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 19
+      },
+      {
+       "entries": "6001-7000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 12
+      },
+      {
+       "entries": "7001-8000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 11
+      },
+      {
+       "entries": "8001-9000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 11
+      },
+      {
+       "entries": "9001-9999",
+       "samples": 999,
+       "p50": 2,
+       "p95": 4,
+       "max": 35
+      }
+     ],
+     "keyboardAtFullDepth": {
+      "undo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 23,
+       "max": 23
+      },
+      "redo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 12,
+       "max": 12
+      }
+     },
+     "atLimit": {
+      "checkpointExportCode": "breditor_rich.checkpoint_read",
+      "undoWalkMs": 23306,
+      "redoWalkMs": 23363,
+      "exactOriginal": true,
+      "depthsAtOriginal": [
+       0,
+       10000
+      ],
+      "undoPastOriginal": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true,
+      "wasmBytesAfterWalks": 10682368
+     },
+     "onePast": {
+      "editMs": 5,
+      "depthsAfterEdit": [
+       10000,
+       0
+      ],
+      "undoWalkMs": 24068,
+      "redoWalkMs": 23905,
+      "exactFirstEdit": true,
+      "depthsAtOldest": [
+       0,
+       10000
+      ],
+      "undoPastOldest": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true,
+      "wasmBytesAfter": 10682368,
+      "heapBytesAfter": null
+     },
+     "typingAtFullHistory": {
+      "typing": {
+       "samples": 12,
+       "p50": 4,
+       "p95": 17,
+       "max": 17
+      },
+      "undo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 89,
+       "max": 89
+      }
+     }
+    }
+   }
+  },
+  {
+   "run": "y1-undo",
+   "engine": "webkit",
+   "exit": 0,
+   "logSha256": "f1ba1d224fb0919dbb66db110c1c6b61bba5aa832648cbf0867976f405c59e81",
+   "result": {
+    "format": "breditor/installed-undo-capacity-latency",
+    "formatVersion": 1,
+    "engine": "webkit",
+    "browser": "26.5",
+    "platform": "darwin",
+    "arch": "arm64",
+    "host": {
+     "cpu": "Apple M1 Pro",
+     "logicalCpus": 10,
+     "memoryBytes": 34359738368,
+     "osRelease": "25.6.0",
+     "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000",
+     "loadAverageBeforeAndAfter": [
+      "9.26 8.68 9.12",
+      "8.70 8.71 9.08"
+     ]
+    },
+    "fixture": {
+     "paragraphs": 129,
+     "topLevelBlocks": 129,
+     "documentBytes": 54140,
+     "documentSha256": "8ebbcd4e21e6b66858bc7c72138ea21ffe1ad96aa0a1c2cdf6b8a0310367c418",
+     "measuredBlock": "undo-capacity",
+     "warmupPerAction": 1,
+     "samplesPerAction": 12
+    },
+    "served": [
+     {
+      "path": "/",
+      "sha256": "aa52939ae1a76cfbe0f1c5f2e866dea2efdded37e3a8489715f84bd3ca4f3277"
+     },
+     {
+      "path": "/assets/local-DKmrO-Wp.js",
+      "sha256": "641409666625b5f528ea9a4df9868430668b43c512bc83133a12fe231fb66c3f"
+     },
+     {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+     },
+     {
+      "path": "/assets/store-hlWKSkIU.js",
+      "sha256": "2768854e990b3a27ac432affed5c29e06c27e386cfeaa9948be0113aed92389e"
+     },
+     {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+     },
+     {
+      "path": "/assets/local-Cwwd8L4W.js",
+      "sha256": "b6e20c1c63d3fcfd957e17479b9cd140262c6a64a26539583a2a1adfdfefba5c"
+     },
+     {
+      "path": "/assets/crash_watch-D1AdFalY.js",
+      "sha256": "3f15e3f92643ab22c686ff7e76055a755289e7e1399adf8878b3a813ea9bf9bb"
+     },
+     {
+      "path": "/assets/local_document-DgiDW7t0.js",
+      "sha256": "d594d4c55c17b5a10b65f905bd2799203d523fbd2e0aa2bfbd0f6967a528670b"
+     },
+     {
+      "path": "/assets/inspect_raster-CK68MIiZ.js",
+      "sha256": "f5d84a589827535a0ea96fc5f23753e54f298d0b338e7a01501eb251a2e96ae4"
+     },
+     {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+     },
+     {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+     },
+     {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+     },
+     {
+      "path": "/assets/shared_session-BPHOQgvd.js",
+      "sha256": "e0ff057bb1c47c26c1c8bedc3a9e55b0a3ebfad7b8bd197ca45bf5837f16629a"
+     },
+     {
+      "path": "/assets/collaboration-DN0clCc1.js",
+      "sha256": "8990dbed9d563ada17f91f13c5884a08f2d4092daf77fce32256a71d5314be81"
+     },
+     {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+     },
+     {
+      "path": "/assets/consumer-DT01-q08.js",
+      "sha256": "aff17960af82ffccd07caba11261aacb26bf05c1d6ba329363d9d7280672c55f"
+     },
+     {
+      "path": "/assets/breditor_wasm-BctF4XYx.js",
+      "sha256": "2ead2e6806d2b74c3fca9232b39cebf696a7ee752c8cebee40de3a9261967b6c"
+     },
+     {
+      "path": "/assets/breditor_wasm-CzVmjkKW.js",
+      "sha256": "d29da39d41214722be579d10e9bb7d63f487fd9840356344a2c8f52adf05e212"
+     },
+     {
+      "path": "/assets/breditor_wasm_bg-RYZpd4uC.wasm",
+      "sha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94"
+     }
+    ],
+    "defaultCapacity": {
+     "openMs": 15,
+     "historyCapacity": 100,
+     "undoDepth": 100,
+     "redoDepth": 0,
+     "documentBytes": 54140,
+     "edit": {
+      "samples": 100,
+      "p50": 1,
+      "p95": 2,
+      "max": 20
+     },
+     "keyboardAtFullDepth": {
+      "undo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      },
+      "redo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      }
+     },
+     "atLimit": {
+      "undoWalkMs": 279,
+      "redoWalkMs": 287,
+      "exactOriginal": true,
+      "depthsAtOriginal": [
+       0,
+       100
+      ],
+      "undoPastOriginal": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true
+     },
+     "onePast": {
+      "editMs": 4,
+      "depthsAfterEdit": [
+       100,
+       0
+      ],
+      "undoWalkMs": 288,
+      "redoWalkMs": 294,
+      "exactFirstEdit": true,
+      "depthsAtOldest": [
+       0,
+       100
+      ],
+      "undoPastOldest": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true
+     },
+     "typingAtFullHistory": {
+      "typing": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      },
+      "undo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      }
+     }
+    },
+    "maximumCapacity": {
+     "refusedCapacity": {
+      "capacity": 10001,
+      "code": "breditor_rich.capacity_rejected"
+     },
+     "openMs": 9,
+     "historyCapacity": 10000,
+     "undoDepth": 10000,
+     "redoDepth": 0,
+     "wasmBytesBefore": 2097152,
+     "wasmBytesAtLimit": 8716288,
+     "heapBytesBefore": null,
+     "heapBytesAtLimit": null,
+     "checkpointAtLimit": {
+      "entries": 1000,
+      "exportMs": 27,
+      "checkpointBytes": 1373189,
+      "restoreMs": 29,
+      "exactCheckpoint": true,
+      "exactDocument": true,
+      "restoredDepths": [
+       10000,
+       1000,
+       0
+      ],
+      "restoredUndoWalkMs": 986,
+      "restoredExactOriginal": true
+     },
+     "checkpointOnePast": {
+      "entries": 1001,
+      "code": "breditor_rich.checkpoint_read",
+      "viewUnchanged": true
+     },
+     "edit": {
+      "samples": 9999,
+      "p50": 1,
+      "p95": 1,
+      "max": 13
+     },
+     "editByRetainedEntries": [
+      {
+       "entries": "1-1000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 2,
+       "max": 13
+      },
+      {
+       "entries": "1001-2000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "2001-3000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "3001-4000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 3
+      },
+      {
+       "entries": "4001-5000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "5001-6000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "6001-7000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "7001-8000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "8001-9000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "9001-9999",
+       "samples": 999,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      }
+     ],
+     "keyboardAtFullDepth": {
+      "undo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 3,
+       "max": 3
+      },
+      "redo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 3,
+       "max": 3
+      }
+     },
+     "atLimit": {
+      "checkpointExportCode": "breditor_rich.checkpoint_read",
+      "undoWalkMs": 26187,
+      "redoWalkMs": 25979,
+      "exactOriginal": true,
+      "depthsAtOriginal": [
+       0,
+       10000
+      ],
+      "undoPastOriginal": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true,
+      "wasmBytesAfterWalks": 10682368
+     },
+     "onePast": {
+      "editMs": 5,
+      "depthsAfterEdit": [
+       10000,
+       0
+      ],
+      "undoWalkMs": 26011,
+      "redoWalkMs": 26175,
+      "exactFirstEdit": true,
+      "depthsAtOldest": [
+       0,
+       10000
+      ],
+      "undoPastOldest": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true,
+      "wasmBytesAfter": 10682368,
+      "heapBytesAfter": null
+     },
+     "typingAtFullHistory": {
+      "typing": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 3,
+       "max": 3
+      },
+      "undo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 3,
+       "max": 3
+      }
+     }
+    }
+   }
+  },
+  {
+   "run": "y2-undo",
+   "engine": "firefox",
+   "exit": 0,
+   "logSha256": "26f9a8ee51d50998a18ace9c186d627d1f81231566528e91377e8f413fc45a57",
+   "result": {
+    "format": "breditor/installed-undo-capacity-latency",
+    "formatVersion": 1,
+    "engine": "firefox",
+    "browser": "153.0",
+    "platform": "darwin",
+    "arch": "arm64",
+    "host": {
+     "cpu": "Apple M1 Pro",
+     "logicalCpus": 10,
+     "memoryBytes": 34359738368,
+     "osRelease": "25.6.0",
+     "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000",
+     "loadAverageBeforeAndAfter": [
+      "15.14 10.58 9.74",
+      "9.43 10.11 9.70"
+     ]
+    },
+    "fixture": {
+     "paragraphs": 129,
+     "topLevelBlocks": 129,
+     "documentBytes": 54140,
+     "documentSha256": "8ebbcd4e21e6b66858bc7c72138ea21ffe1ad96aa0a1c2cdf6b8a0310367c418",
+     "measuredBlock": "undo-capacity",
+     "warmupPerAction": 1,
+     "samplesPerAction": 12
+    },
+    "served": [
+     {
+      "path": "/",
+      "sha256": "aa52939ae1a76cfbe0f1c5f2e866dea2efdded37e3a8489715f84bd3ca4f3277"
+     },
+     {
+      "path": "/assets/local-DKmrO-Wp.js",
+      "sha256": "641409666625b5f528ea9a4df9868430668b43c512bc83133a12fe231fb66c3f"
+     },
+     {
+      "path": "/assets/collaboration-DN0clCc1.js",
+      "sha256": "8990dbed9d563ada17f91f13c5884a08f2d4092daf77fce32256a71d5314be81"
+     },
+     {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+     },
+     {
+      "path": "/assets/inspect_raster-CK68MIiZ.js",
+      "sha256": "f5d84a589827535a0ea96fc5f23753e54f298d0b338e7a01501eb251a2e96ae4"
+     },
+     {
+      "path": "/assets/store-hlWKSkIU.js",
+      "sha256": "2768854e990b3a27ac432affed5c29e06c27e386cfeaa9948be0113aed92389e"
+     },
+     {
+      "path": "/assets/local-Cwwd8L4W.js",
+      "sha256": "b6e20c1c63d3fcfd957e17479b9cd140262c6a64a26539583a2a1adfdfefba5c"
+     },
+     {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+     },
+     {
+      "path": "/assets/crash_watch-D1AdFalY.js",
+      "sha256": "3f15e3f92643ab22c686ff7e76055a755289e7e1399adf8878b3a813ea9bf9bb"
+     },
+     {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+     },
+     {
+      "path": "/assets/shared_session-BPHOQgvd.js",
+      "sha256": "e0ff057bb1c47c26c1c8bedc3a9e55b0a3ebfad7b8bd197ca45bf5837f16629a"
+     },
+     {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+     },
+     {
+      "path": "/assets/local_document-DgiDW7t0.js",
+      "sha256": "d594d4c55c17b5a10b65f905bd2799203d523fbd2e0aa2bfbd0f6967a528670b"
+     },
+     {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+     },
+     {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+     },
+     {
+      "path": "/assets/consumer-DT01-q08.js",
+      "sha256": "aff17960af82ffccd07caba11261aacb26bf05c1d6ba329363d9d7280672c55f"
+     },
+     {
+      "path": "/assets/breditor_wasm-CzVmjkKW.js",
+      "sha256": "d29da39d41214722be579d10e9bb7d63f487fd9840356344a2c8f52adf05e212"
+     },
+     {
+      "path": "/assets/breditor_wasm-BctF4XYx.js",
+      "sha256": "2ead2e6806d2b74c3fca9232b39cebf696a7ee752c8cebee40de3a9261967b6c"
+     },
+     {
+      "path": "/assets/breditor_wasm_bg-RYZpd4uC.wasm",
+      "sha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94"
+     }
+    ],
+    "defaultCapacity": {
+     "openMs": 29,
+     "historyCapacity": 100,
+     "undoDepth": 100,
+     "redoDepth": 0,
+     "documentBytes": 54140,
+     "edit": {
+      "samples": 100,
+      "p50": 3,
+      "p95": 7,
+      "max": 14
+     },
+     "keyboardAtFullDepth": {
+      "undo": {
+       "samples": 12,
+       "p50": 4,
+       "p95": 9,
+       "max": 9
+      },
+      "redo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 6,
+       "max": 6
+      }
+     },
+     "atLimit": {
+      "undoWalkMs": 282,
+      "redoWalkMs": 246,
+      "exactOriginal": true,
+      "depthsAtOriginal": [
+       0,
+       100
+      ],
+      "undoPastOriginal": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true
+     },
+     "onePast": {
+      "editMs": 4,
+      "depthsAfterEdit": [
+       100,
+       0
+      ],
+      "undoWalkMs": 246,
+      "redoWalkMs": 266,
+      "exactFirstEdit": true,
+      "depthsAtOldest": [
+       0,
+       100
+      ],
+      "undoPastOldest": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true
+     },
+     "typingAtFullHistory": {
+      "typing": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 9,
+       "max": 9
+      },
+      "undo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      }
+     }
+    },
+    "maximumCapacity": {
+     "refusedCapacity": {
+      "capacity": 10001,
+      "code": "breditor_rich.capacity_rejected"
+     },
+     "openMs": 18,
+     "historyCapacity": 10000,
+     "undoDepth": 10000,
+     "redoDepth": 0,
+     "wasmBytesBefore": 2097152,
+     "wasmBytesAtLimit": 8716288,
+     "heapBytesBefore": null,
+     "heapBytesAtLimit": null,
+     "checkpointAtLimit": {
+      "entries": 1000,
+      "exportMs": 212,
+      "checkpointBytes": 1373189,
+      "restoreMs": 152,
+      "exactCheckpoint": true,
+      "exactDocument": true,
+      "restoredDepths": [
+       10000,
+       1000,
+       0
+      ],
+      "restoredUndoWalkMs": 2259,
+      "restoredExactOriginal": true
+     },
+     "checkpointOnePast": {
+      "entries": 1001,
+      "code": "breditor_rich.checkpoint_read",
+      "viewUnchanged": true
+     },
+     "edit": {
+      "samples": 9999,
+      "p50": 2,
+      "p95": 3,
+      "max": 68
+     },
+     "editByRetainedEntries": [
+      {
+       "entries": "1-1000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 5,
+       "max": 68
+      },
+      {
+       "entries": "1001-2000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 12
+      },
+      {
+       "entries": "2001-3000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 15
+      },
+      {
+       "entries": "3001-4000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 12
+      },
+      {
+       "entries": "4001-5000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 14
+      },
+      {
+       "entries": "5001-6000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 21
+      },
+      {
+       "entries": "6001-7000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 4,
+       "max": 29
+      },
+      {
+       "entries": "7001-8000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 5,
+       "max": 24
+      },
+      {
+       "entries": "8001-9000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 14
+      },
+      {
+       "entries": "9001-9999",
+       "samples": 999,
+       "p50": 2,
+       "p95": 3,
+       "max": 13
+      }
+     ],
+     "keyboardAtFullDepth": {
+      "undo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 13,
+       "max": 13
+      },
+      "redo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 6,
+       "max": 6
+      }
+     },
+     "atLimit": {
+      "checkpointExportCode": "breditor_rich.checkpoint_read",
+      "undoWalkMs": 25806,
+      "redoWalkMs": 23782,
+      "exactOriginal": true,
+      "depthsAtOriginal": [
+       0,
+       10000
+      ],
+      "undoPastOriginal": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true,
+      "wasmBytesAfterWalks": 10682368
+     },
+     "onePast": {
+      "editMs": 4,
+      "depthsAfterEdit": [
+       10000,
+       0
+      ],
+      "undoWalkMs": 23514,
+      "redoWalkMs": 23565,
+      "exactFirstEdit": true,
+      "depthsAtOldest": [
+       0,
+       10000
+      ],
+      "undoPastOldest": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true,
+      "wasmBytesAfter": 10682368,
+      "heapBytesAfter": null
+     },
+     "typingAtFullHistory": {
+      "typing": {
+       "samples": 12,
+       "p50": 4,
+       "p95": 8,
+       "max": 8
+      },
+      "undo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 8,
+       "max": 8
+      }
+     }
+    }
+   }
+  },
+  {
+   "run": "y2-undo",
+   "engine": "webkit",
+   "exit": 0,
+   "logSha256": "5999775e8f82e5b0753bc294b0ee9923078d6ff6bbaeb7469746bcb83faadd98",
+   "result": {
+    "format": "breditor/installed-undo-capacity-latency",
+    "formatVersion": 1,
+    "engine": "webkit",
+    "browser": "26.5",
+    "platform": "darwin",
+    "arch": "arm64",
+    "host": {
+     "cpu": "Apple M1 Pro",
+     "logicalCpus": 10,
+     "memoryBytes": 34359738368,
+     "osRelease": "25.6.0",
+     "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000",
+     "loadAverageBeforeAndAfter": [
+      "9.40 10.09 9.69",
+      "8.34 9.60 9.56"
+     ]
+    },
+    "fixture": {
+     "paragraphs": 129,
+     "topLevelBlocks": 129,
+     "documentBytes": 54140,
+     "documentSha256": "8ebbcd4e21e6b66858bc7c72138ea21ffe1ad96aa0a1c2cdf6b8a0310367c418",
+     "measuredBlock": "undo-capacity",
+     "warmupPerAction": 1,
+     "samplesPerAction": 12
+    },
+    "served": [
+     {
+      "path": "/",
+      "sha256": "aa52939ae1a76cfbe0f1c5f2e866dea2efdded37e3a8489715f84bd3ca4f3277"
+     },
+     {
+      "path": "/assets/local-DKmrO-Wp.js",
+      "sha256": "641409666625b5f528ea9a4df9868430668b43c512bc83133a12fe231fb66c3f"
+     },
+     {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+     },
+     {
+      "path": "/assets/collaboration-DN0clCc1.js",
+      "sha256": "8990dbed9d563ada17f91f13c5884a08f2d4092daf77fce32256a71d5314be81"
+     },
+     {
+      "path": "/assets/store-hlWKSkIU.js",
+      "sha256": "2768854e990b3a27ac432affed5c29e06c27e386cfeaa9948be0113aed92389e"
+     },
+     {
+      "path": "/assets/inspect_raster-CK68MIiZ.js",
+      "sha256": "f5d84a589827535a0ea96fc5f23753e54f298d0b338e7a01501eb251a2e96ae4"
+     },
+     {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+     },
+     {
+      "path": "/assets/shared_session-BPHOQgvd.js",
+      "sha256": "e0ff057bb1c47c26c1c8bedc3a9e55b0a3ebfad7b8bd197ca45bf5837f16629a"
+     },
+     {
+      "path": "/assets/crash_watch-D1AdFalY.js",
+      "sha256": "3f15e3f92643ab22c686ff7e76055a755289e7e1399adf8878b3a813ea9bf9bb"
+     },
+     {
+      "path": "/assets/local_document-DgiDW7t0.js",
+      "sha256": "d594d4c55c17b5a10b65f905bd2799203d523fbd2e0aa2bfbd0f6967a528670b"
+     },
+     {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+     },
+     {
+      "path": "/assets/local-Cwwd8L4W.js",
+      "sha256": "b6e20c1c63d3fcfd957e17479b9cd140262c6a64a26539583a2a1adfdfefba5c"
+     },
+     {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+     },
+     {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+     },
+     {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+     },
+     {
+      "path": "/assets/consumer-DT01-q08.js",
+      "sha256": "aff17960af82ffccd07caba11261aacb26bf05c1d6ba329363d9d7280672c55f"
+     },
+     {
+      "path": "/assets/breditor_wasm-BctF4XYx.js",
+      "sha256": "2ead2e6806d2b74c3fca9232b39cebf696a7ee752c8cebee40de3a9261967b6c"
+     },
+     {
+      "path": "/assets/breditor_wasm-CzVmjkKW.js",
+      "sha256": "d29da39d41214722be579d10e9bb7d63f487fd9840356344a2c8f52adf05e212"
+     },
+     {
+      "path": "/assets/breditor_wasm_bg-RYZpd4uC.wasm",
+      "sha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94"
+     }
+    ],
+    "defaultCapacity": {
+     "openMs": 15,
+     "historyCapacity": 100,
+     "undoDepth": 100,
+     "redoDepth": 0,
+     "documentBytes": 54140,
+     "edit": {
+      "samples": 100,
+      "p50": 1,
+      "p95": 2,
+      "max": 6
+     },
+     "keyboardAtFullDepth": {
+      "undo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      },
+      "redo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      }
+     },
+     "atLimit": {
+      "undoWalkMs": 287,
+      "redoWalkMs": 287,
+      "exactOriginal": true,
+      "depthsAtOriginal": [
+       0,
+       100
+      ],
+      "undoPastOriginal": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true
+     },
+     "onePast": {
+      "editMs": 3,
+      "depthsAfterEdit": [
+       100,
+       0
+      ],
+      "undoWalkMs": 293,
+      "redoWalkMs": 304,
+      "exactFirstEdit": true,
+      "depthsAtOldest": [
+       0,
+       100
+      ],
+      "undoPastOldest": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true
+     },
+     "typingAtFullHistory": {
+      "typing": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      },
+      "undo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      }
+     }
+    },
+    "maximumCapacity": {
+     "refusedCapacity": {
+      "capacity": 10001,
+      "code": "breditor_rich.capacity_rejected"
+     },
+     "openMs": 9,
+     "historyCapacity": 10000,
+     "undoDepth": 10000,
+     "redoDepth": 0,
+     "wasmBytesBefore": 2097152,
+     "wasmBytesAtLimit": 8716288,
+     "heapBytesBefore": null,
+     "heapBytesAtLimit": null,
+     "checkpointAtLimit": {
+      "entries": 1000,
+      "exportMs": 27,
+      "checkpointBytes": 1373189,
+      "restoreMs": 29,
+      "exactCheckpoint": true,
+      "exactDocument": true,
+      "restoredDepths": [
+       10000,
+       1000,
+       0
+      ],
+      "restoredUndoWalkMs": 1010,
+      "restoredExactOriginal": true
+     },
+     "checkpointOnePast": {
+      "entries": 1001,
+      "code": "breditor_rich.checkpoint_read",
+      "viewUnchanged": true
+     },
+     "edit": {
+      "samples": 9999,
+      "p50": 1,
+      "p95": 1,
+      "max": 2
+     },
+     "editByRetainedEntries": [
+      {
+       "entries": "1-1000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "1001-2000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "2001-3000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "3001-4000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "4001-5000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "5001-6000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "6001-7000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "7001-8000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "8001-9000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "9001-9999",
+       "samples": 999,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      }
+     ],
+     "keyboardAtFullDepth": {
+      "undo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 3,
+       "max": 3
+      },
+      "redo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      }
+     },
+     "atLimit": {
+      "checkpointExportCode": "breditor_rich.checkpoint_read",
+      "undoWalkMs": 26171,
+      "redoWalkMs": 25968,
+      "exactOriginal": true,
+      "depthsAtOriginal": [
+       0,
+       10000
+      ],
+      "undoPastOriginal": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true,
+      "wasmBytesAfterWalks": 10682368
+     },
+     "onePast": {
+      "editMs": 3,
+      "depthsAfterEdit": [
+       10000,
+       0
+      ],
+      "undoWalkMs": 26221,
+      "redoWalkMs": 25732,
+      "exactFirstEdit": true,
+      "depthsAtOldest": [
+       0,
+       10000
+      ],
+      "undoPastOldest": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true,
+      "wasmBytesAfter": 10682368,
+      "heapBytesAfter": null
+     },
+     "typingAtFullHistory": {
+      "typing": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 5,
+       "max": 5
+      },
+      "undo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      }
+     }
+    }
+   }
+  },
+  {
+   "run": "y3-undo",
+   "engine": "chromium",
+   "exit": 0,
+   "logSha256": "2ab48e65f7c157e5df4dee38d3143031aa19205e6e553a58bf4be4758f6c1eac",
+   "result": {
+    "format": "breditor/installed-undo-capacity-latency",
+    "formatVersion": 1,
+    "engine": "chromium",
+    "browser": "151.0.7922.34",
+    "platform": "darwin",
+    "arch": "arm64",
+    "host": {
+     "cpu": "Apple M1 Pro",
+     "logicalCpus": 10,
+     "memoryBytes": 34359738368,
+     "osRelease": "25.6.0",
+     "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000",
+     "loadAverageBeforeAndAfter": [
+      "8.34 9.60 9.56",
+      "4.99 7.85 8.85"
+     ]
+    },
+    "fixture": {
+     "paragraphs": 129,
+     "topLevelBlocks": 129,
+     "documentBytes": 54140,
+     "documentSha256": "8ebbcd4e21e6b66858bc7c72138ea21ffe1ad96aa0a1c2cdf6b8a0310367c418",
+     "measuredBlock": "undo-capacity",
+     "warmupPerAction": 1,
+     "samplesPerAction": 12
+    },
+    "served": [
+     {
+      "path": "/",
+      "sha256": "aa52939ae1a76cfbe0f1c5f2e866dea2efdded37e3a8489715f84bd3ca4f3277"
+     },
+     {
+      "path": "/assets/local-DKmrO-Wp.js",
+      "sha256": "641409666625b5f528ea9a4df9868430668b43c512bc83133a12fe231fb66c3f"
+     },
+     {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+     },
+     {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+     },
+     {
+      "path": "/assets/store-hlWKSkIU.js",
+      "sha256": "2768854e990b3a27ac432affed5c29e06c27e386cfeaa9948be0113aed92389e"
+     },
+     {
+      "path": "/assets/inspect_raster-CK68MIiZ.js",
+      "sha256": "f5d84a589827535a0ea96fc5f23753e54f298d0b338e7a01501eb251a2e96ae4"
+     },
+     {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+     },
+     {
+      "path": "/assets/local-Cwwd8L4W.js",
+      "sha256": "b6e20c1c63d3fcfd957e17479b9cd140262c6a64a26539583a2a1adfdfefba5c"
+     },
+     {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+     },
+     {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+     },
+     {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+     },
+     {
+      "path": "/assets/local_document-DgiDW7t0.js",
+      "sha256": "d594d4c55c17b5a10b65f905bd2799203d523fbd2e0aa2bfbd0f6967a528670b"
+     },
+     {
+      "path": "/assets/consumer-DT01-q08.js",
+      "sha256": "aff17960af82ffccd07caba11261aacb26bf05c1d6ba329363d9d7280672c55f"
+     },
+     {
+      "path": "/assets/crash_watch-D1AdFalY.js",
+      "sha256": "3f15e3f92643ab22c686ff7e76055a755289e7e1399adf8878b3a813ea9bf9bb"
+     },
+     {
+      "path": "/assets/shared_session-BPHOQgvd.js",
+      "sha256": "e0ff057bb1c47c26c1c8bedc3a9e55b0a3ebfad7b8bd197ca45bf5837f16629a"
+     },
+     {
+      "path": "/assets/collaboration-DN0clCc1.js",
+      "sha256": "8990dbed9d563ada17f91f13c5884a08f2d4092daf77fce32256a71d5314be81"
+     },
+     {
+      "path": "/assets/breditor_wasm-BctF4XYx.js",
+      "sha256": "2ead2e6806d2b74c3fca9232b39cebf696a7ee752c8cebee40de3a9261967b6c"
+     },
+     {
+      "path": "/assets/breditor_wasm-CzVmjkKW.js",
+      "sha256": "d29da39d41214722be579d10e9bb7d63f487fd9840356344a2c8f52adf05e212"
+     },
+     {
+      "path": "/assets/breditor_wasm_bg-RYZpd4uC.wasm",
+      "sha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94"
+     }
+    ],
+    "defaultCapacity": {
+     "openMs": 10.700000286102295,
+     "historyCapacity": 100,
+     "undoDepth": 100,
+     "redoDepth": 0,
+     "documentBytes": 54140,
+     "edit": {
+      "samples": 100,
+      "p50": 1.2,
+      "p95": 2.1,
+      "max": 11.5
+     },
+     "keyboardAtFullDepth": {
+      "undo": {
+       "samples": 12,
+       "p50": 4.5,
+       "p95": 4.7,
+       "max": 4.7
+      },
+      "redo": {
+       "samples": 12,
+       "p50": 4.5,
+       "p95": 4.6,
+       "max": 4.6
+      }
+     },
+     "atLimit": {
+      "undoWalkMs": 372.7000002861023,
+      "redoWalkMs": 368.19999980926514,
+      "exactOriginal": true,
+      "depthsAtOriginal": [
+       0,
+       100
+      ],
+      "undoPastOriginal": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true
+     },
+     "onePast": {
+      "editMs": 3.9000000953674316,
+      "depthsAfterEdit": [
+       100,
+       0
+      ],
+      "undoWalkMs": 362.19999980926514,
+      "redoWalkMs": 356.8999996185303,
+      "exactFirstEdit": true,
+      "depthsAtOldest": [
+       0,
+       100
+      ],
+      "undoPastOldest": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true
+     },
+     "typingAtFullHistory": {
+      "typing": {
+       "samples": 12,
+       "p50": 4.3,
+       "p95": 4.4,
+       "max": 4.4
+      },
+      "undo": {
+       "samples": 12,
+       "p50": 4.2,
+       "p95": 4.3,
+       "max": 4.3
+      }
+     }
+    },
+    "maximumCapacity": {
+     "refusedCapacity": {
+      "capacity": 10001,
+      "code": "breditor_rich.capacity_rejected"
+     },
+     "openMs": 7.800000190734863,
+     "historyCapacity": 10000,
+     "undoDepth": 10000,
+     "redoDepth": 0,
+     "wasmBytesBefore": 2097152,
+     "wasmBytesAtLimit": 8716288,
+     "heapBytesBefore": 15200000,
+     "heapBytesAtLimit": 15200000,
+     "checkpointAtLimit": {
+      "entries": 1000,
+      "exportMs": 28,
+      "checkpointBytes": 1373189,
+      "restoreMs": 30,
+      "exactCheckpoint": true,
+      "exactDocument": true,
+      "restoredDepths": [
+       10000,
+       1000,
+       0
+      ],
+      "restoredUndoWalkMs": 990.0999999046326,
+      "restoredExactOriginal": true
+     },
+     "checkpointOnePast": {
+      "entries": 1001,
+      "code": "breditor_rich.checkpoint_read",
+      "viewUnchanged": true
+     },
+     "edit": {
+      "samples": 9999,
+      "p50": 0.8,
+      "p95": 1,
+      "max": 5.1
+     },
+     "editByRetainedEntries": [
+      {
+       "entries": "1-1000",
+       "samples": 1000,
+       "p50": 0.9,
+       "p95": 1.2,
+       "max": 3.6
+      },
+      {
+       "entries": "1001-2000",
+       "samples": 1000,
+       "p50": 0.8,
+       "p95": 1,
+       "max": 4.2
+      },
+      {
+       "entries": "2001-3000",
+       "samples": 1000,
+       "p50": 0.9,
+       "p95": 1,
+       "max": 3.9
+      },
+      {
+       "entries": "3001-4000",
+       "samples": 1000,
+       "p50": 0.8,
+       "p95": 1,
+       "max": 4.5
+      },
+      {
+       "entries": "4001-5000",
+       "samples": 1000,
+       "p50": 0.8,
+       "p95": 1,
+       "max": 4
+      },
+      {
+       "entries": "5001-6000",
+       "samples": 1000,
+       "p50": 0.8,
+       "p95": 1,
+       "max": 3.9
+      },
+      {
+       "entries": "6001-7000",
+       "samples": 1000,
+       "p50": 0.8,
+       "p95": 1,
+       "max": 4.6
+      },
+      {
+       "entries": "7001-8000",
+       "samples": 1000,
+       "p50": 0.8,
+       "p95": 1,
+       "max": 4.3
+      },
+      {
+       "entries": "8001-9000",
+       "samples": 1000,
+       "p50": 0.8,
+       "p95": 1,
+       "max": 5.1
+      },
+      {
+       "entries": "9001-9999",
+       "samples": 999,
+       "p50": 0.8,
+       "p95": 1,
+       "max": 3.7
+      }
+     ],
+     "keyboardAtFullDepth": {
+      "undo": {
+       "samples": 12,
+       "p50": 4,
+       "p95": 4.4,
+       "max": 4.4
+      },
+      "redo": {
+       "samples": 12,
+       "p50": 4.1,
+       "p95": 4.3,
+       "max": 4.3
+      }
+     },
+     "atLimit": {
+      "checkpointExportCode": "breditor_rich.checkpoint_read",
+      "undoWalkMs": 35834.90000009537,
+      "redoWalkMs": 35889.199999809265,
+      "exactOriginal": true,
+      "depthsAtOriginal": [
+       0,
+       10000
+      ],
+      "undoPastOriginal": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true,
+      "wasmBytesAfterWalks": 10682368
+     },
+     "onePast": {
+      "editMs": 5.299999713897705,
+      "depthsAfterEdit": [
+       10000,
+       0
+      ],
+      "undoWalkMs": 35177.7000002861,
+      "redoWalkMs": 34635.7999997139,
+      "exactFirstEdit": true,
+      "depthsAtOldest": [
+       0,
+       10000
+      ],
+      "undoPastOldest": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true,
+      "wasmBytesAfter": 10682368,
+      "heapBytesAfter": 15200000
+     },
+     "typingAtFullHistory": {
+      "typing": {
+       "samples": 12,
+       "p50": 3.8,
+       "p95": 4.2,
+       "max": 4.2
+      },
+      "undo": {
+       "samples": 12,
+       "p50": 3.9,
+       "p95": 4.3,
+       "max": 4.3
+      }
+     }
+    }
+   }
+  },
+  {
+   "run": "y3-undo",
+   "engine": "firefox",
+   "exit": 0,
+   "logSha256": "087caa2cdf1b0e2015287094dd9ae01ecf3d671175800a034a3d4fbf83a8ae75",
+   "result": {
+    "format": "breditor/installed-undo-capacity-latency",
+    "formatVersion": 1,
+    "engine": "firefox",
+    "browser": "153.0",
+    "platform": "darwin",
+    "arch": "arm64",
+    "host": {
+     "cpu": "Apple M1 Pro",
+     "logicalCpus": 10,
+     "memoryBytes": 34359738368,
+     "osRelease": "25.6.0",
+     "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000",
+     "loadAverageBeforeAndAfter": [
+      "4.75 7.75 8.81",
+      "11.16 8.67 8.96"
+     ]
+    },
+    "fixture": {
+     "paragraphs": 129,
+     "topLevelBlocks": 129,
+     "documentBytes": 54140,
+     "documentSha256": "8ebbcd4e21e6b66858bc7c72138ea21ffe1ad96aa0a1c2cdf6b8a0310367c418",
+     "measuredBlock": "undo-capacity",
+     "warmupPerAction": 1,
+     "samplesPerAction": 12
+    },
+    "served": [
+     {
+      "path": "/",
+      "sha256": "aa52939ae1a76cfbe0f1c5f2e866dea2efdded37e3a8489715f84bd3ca4f3277"
+     },
+     {
+      "path": "/assets/local-DKmrO-Wp.js",
+      "sha256": "641409666625b5f528ea9a4df9868430668b43c512bc83133a12fe231fb66c3f"
+     },
+     {
+      "path": "/assets/collaboration-DN0clCc1.js",
+      "sha256": "8990dbed9d563ada17f91f13c5884a08f2d4092daf77fce32256a71d5314be81"
+     },
+     {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+     },
+     {
+      "path": "/assets/store-hlWKSkIU.js",
+      "sha256": "2768854e990b3a27ac432affed5c29e06c27e386cfeaa9948be0113aed92389e"
+     },
+     {
+      "path": "/assets/crash_watch-D1AdFalY.js",
+      "sha256": "3f15e3f92643ab22c686ff7e76055a755289e7e1399adf8878b3a813ea9bf9bb"
+     },
+     {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+     },
+     {
+      "path": "/assets/local-Cwwd8L4W.js",
+      "sha256": "b6e20c1c63d3fcfd957e17479b9cd140262c6a64a26539583a2a1adfdfefba5c"
+     },
+     {
+      "path": "/assets/inspect_raster-CK68MIiZ.js",
+      "sha256": "f5d84a589827535a0ea96fc5f23753e54f298d0b338e7a01501eb251a2e96ae4"
+     },
+     {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+     },
+     {
+      "path": "/assets/shared_session-BPHOQgvd.js",
+      "sha256": "e0ff057bb1c47c26c1c8bedc3a9e55b0a3ebfad7b8bd197ca45bf5837f16629a"
+     },
+     {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+     },
+     {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+     },
+     {
+      "path": "/assets/local_document-DgiDW7t0.js",
+      "sha256": "d594d4c55c17b5a10b65f905bd2799203d523fbd2e0aa2bfbd0f6967a528670b"
+     },
+     {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+     },
+     {
+      "path": "/assets/consumer-DT01-q08.js",
+      "sha256": "aff17960af82ffccd07caba11261aacb26bf05c1d6ba329363d9d7280672c55f"
+     },
+     {
+      "path": "/assets/breditor_wasm-BctF4XYx.js",
+      "sha256": "2ead2e6806d2b74c3fca9232b39cebf696a7ee752c8cebee40de3a9261967b6c"
+     },
+     {
+      "path": "/assets/breditor_wasm-CzVmjkKW.js",
+      "sha256": "d29da39d41214722be579d10e9bb7d63f487fd9840356344a2c8f52adf05e212"
+     },
+     {
+      "path": "/assets/breditor_wasm_bg-RYZpd4uC.wasm",
+      "sha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94"
+     }
+    ],
+    "defaultCapacity": {
+     "openMs": 17,
+     "historyCapacity": 100,
+     "undoDepth": 100,
+     "redoDepth": 0,
+     "documentBytes": 54140,
+     "edit": {
+      "samples": 100,
+      "p50": 2,
+      "p95": 3,
+      "max": 7
+     },
+     "keyboardAtFullDepth": {
+      "undo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 3,
+       "max": 3
+      },
+      "redo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      }
+     },
+     "atLimit": {
+      "undoWalkMs": 227,
+      "redoWalkMs": 227,
+      "exactOriginal": true,
+      "depthsAtOriginal": [
+       0,
+       100
+      ],
+      "undoPastOriginal": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true
+     },
+     "onePast": {
+      "editMs": 3,
+      "depthsAfterEdit": [
+       100,
+       0
+      ],
+      "undoWalkMs": 218,
+      "redoWalkMs": 241,
+      "exactFirstEdit": true,
+      "depthsAtOldest": [
+       0,
+       100
+      ],
+      "undoPastOldest": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true
+     },
+     "typingAtFullHistory": {
+      "typing": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      },
+      "undo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      }
+     }
+    },
+    "maximumCapacity": {
+     "refusedCapacity": {
+      "capacity": 10001,
+      "code": "breditor_rich.capacity_rejected"
+     },
+     "openMs": 16,
+     "historyCapacity": 10000,
+     "undoDepth": 10000,
+     "redoDepth": 0,
+     "wasmBytesBefore": 2097152,
+     "wasmBytesAtLimit": 8716288,
+     "heapBytesBefore": null,
+     "heapBytesAtLimit": null,
+     "checkpointAtLimit": {
+      "entries": 1000,
+      "exportMs": 194,
+      "checkpointBytes": 1373189,
+      "restoreMs": 144,
+      "exactCheckpoint": true,
+      "exactDocument": true,
+      "restoredDepths": [
+       10000,
+       1000,
+       0
+      ],
+      "restoredUndoWalkMs": 2085,
+      "restoredExactOriginal": true
+     },
+     "checkpointOnePast": {
+      "entries": 1001,
+      "code": "breditor_rich.checkpoint_read",
+      "viewUnchanged": true
+     },
+     "edit": {
+      "samples": 9999,
+      "p50": 2,
+      "p95": 3,
+      "max": 14
+     },
+     "editByRetainedEntries": [
+      {
+       "entries": "1-1000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 9
+      },
+      {
+       "entries": "1001-2000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 10
+      },
+      {
+       "entries": "2001-3000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 8
+      },
+      {
+       "entries": "3001-4000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 8
+      },
+      {
+       "entries": "4001-5000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 8
+      },
+      {
+       "entries": "5001-6000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 9
+      },
+      {
+       "entries": "6001-7000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 8
+      },
+      {
+       "entries": "7001-8000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 12
+      },
+      {
+       "entries": "8001-9000",
+       "samples": 1000,
+       "p50": 2,
+       "p95": 3,
+       "max": 12
+      },
+      {
+       "entries": "9001-9999",
+       "samples": 999,
+       "p50": 2,
+       "p95": 4,
+       "max": 14
+      }
+     ],
+     "keyboardAtFullDepth": {
+      "undo": {
+       "samples": 12,
+       "p50": 4,
+       "p95": 12,
+       "max": 12
+      },
+      "redo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      }
+     },
+     "atLimit": {
+      "checkpointExportCode": "breditor_rich.checkpoint_read",
+      "undoWalkMs": 23019,
+      "redoWalkMs": 23217,
+      "exactOriginal": true,
+      "depthsAtOriginal": [
+       0,
+       10000
+      ],
+      "undoPastOriginal": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true,
+      "wasmBytesAfterWalks": 10682368
+     },
+     "onePast": {
+      "editMs": 4,
+      "depthsAfterEdit": [
+       10000,
+       0
+      ],
+      "undoWalkMs": 24786,
+      "redoWalkMs": 25792,
+      "exactFirstEdit": true,
+      "depthsAtOldest": [
+       0,
+       10000
+      ],
+      "undoPastOldest": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true,
+      "wasmBytesAfter": 10682368,
+      "heapBytesAfter": null
+     },
+     "typingAtFullHistory": {
+      "typing": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 5,
+       "max": 5
+      },
+      "undo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 18,
+       "max": 18
+      }
+     }
+    }
+   }
+  },
+  {
+   "run": "y3-undo",
+   "engine": "webkit",
+   "exit": 0,
+   "logSha256": "4011053af4f4d786f1916e037a414502f559e0a0412b619216aae53b0c58965a",
+   "result": {
+    "format": "breditor/installed-undo-capacity-latency",
+    "formatVersion": 1,
+    "engine": "webkit",
+    "browser": "26.5",
+    "platform": "darwin",
+    "arch": "arm64",
+    "host": {
+     "cpu": "Apple M1 Pro",
+     "logicalCpus": 10,
+     "memoryBytes": 34359738368,
+     "osRelease": "25.6.0",
+     "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000",
+     "loadAverageBeforeAndAfter": [
+      "12.51 8.99 9.07",
+      "10.61 9.70 9.36"
+     ]
+    },
+    "fixture": {
+     "paragraphs": 129,
+     "topLevelBlocks": 129,
+     "documentBytes": 54140,
+     "documentSha256": "8ebbcd4e21e6b66858bc7c72138ea21ffe1ad96aa0a1c2cdf6b8a0310367c418",
+     "measuredBlock": "undo-capacity",
+     "warmupPerAction": 1,
+     "samplesPerAction": 12
+    },
+    "served": [
+     {
+      "path": "/",
+      "sha256": "aa52939ae1a76cfbe0f1c5f2e866dea2efdded37e3a8489715f84bd3ca4f3277"
+     },
+     {
+      "path": "/assets/local-DKmrO-Wp.js",
+      "sha256": "641409666625b5f528ea9a4df9868430668b43c512bc83133a12fe231fb66c3f"
+     },
+     {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+     },
+     {
+      "path": "/assets/store-hlWKSkIU.js",
+      "sha256": "2768854e990b3a27ac432affed5c29e06c27e386cfeaa9948be0113aed92389e"
+     },
+     {
+      "path": "/assets/collaboration-DN0clCc1.js",
+      "sha256": "8990dbed9d563ada17f91f13c5884a08f2d4092daf77fce32256a71d5314be81"
+     },
+     {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+     },
+     {
+      "path": "/assets/inspect_raster-CK68MIiZ.js",
+      "sha256": "f5d84a589827535a0ea96fc5f23753e54f298d0b338e7a01501eb251a2e96ae4"
+     },
+     {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+     },
+     {
+      "path": "/assets/local-Cwwd8L4W.js",
+      "sha256": "b6e20c1c63d3fcfd957e17479b9cd140262c6a64a26539583a2a1adfdfefba5c"
+     },
+     {
+      "path": "/assets/shared_session-BPHOQgvd.js",
+      "sha256": "e0ff057bb1c47c26c1c8bedc3a9e55b0a3ebfad7b8bd197ca45bf5837f16629a"
+     },
+     {
+      "path": "/assets/local_document-DgiDW7t0.js",
+      "sha256": "d594d4c55c17b5a10b65f905bd2799203d523fbd2e0aa2bfbd0f6967a528670b"
+     },
+     {
+      "path": "/assets/crash_watch-D1AdFalY.js",
+      "sha256": "3f15e3f92643ab22c686ff7e76055a755289e7e1399adf8878b3a813ea9bf9bb"
+     },
+     {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+     },
+     {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+     },
+     {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+     },
+     {
+      "path": "/assets/consumer-DT01-q08.js",
+      "sha256": "aff17960af82ffccd07caba11261aacb26bf05c1d6ba329363d9d7280672c55f"
+     },
+     {
+      "path": "/assets/breditor_wasm-BctF4XYx.js",
+      "sha256": "2ead2e6806d2b74c3fca9232b39cebf696a7ee752c8cebee40de3a9261967b6c"
+     },
+     {
+      "path": "/assets/breditor_wasm-CzVmjkKW.js",
+      "sha256": "d29da39d41214722be579d10e9bb7d63f487fd9840356344a2c8f52adf05e212"
+     },
+     {
+      "path": "/assets/breditor_wasm_bg-RYZpd4uC.wasm",
+      "sha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94"
+     }
+    ],
+    "defaultCapacity": {
+     "openMs": 15,
+     "historyCapacity": 100,
+     "undoDepth": 100,
+     "redoDepth": 0,
+     "documentBytes": 54140,
+     "edit": {
+      "samples": 100,
+      "p50": 1,
+      "p95": 2,
+      "max": 7
+     },
+     "keyboardAtFullDepth": {
+      "undo": {
+       "samples": 12,
+       "p50": 4,
+       "p95": 4,
+       "max": 4
+      },
+      "redo": {
+       "samples": 12,
+       "p50": 4,
+       "p95": 4,
+       "max": 4
+      }
+     },
+     "atLimit": {
+      "undoWalkMs": 289,
+      "redoWalkMs": 595,
+      "exactOriginal": true,
+      "depthsAtOriginal": [
+       0,
+       100
+      ],
+      "undoPastOriginal": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true
+     },
+     "onePast": {
+      "editMs": 4,
+      "depthsAfterEdit": [
+       100,
+       0
+      ],
+      "undoWalkMs": 290,
+      "redoWalkMs": 281,
+      "exactFirstEdit": true,
+      "depthsAtOldest": [
+       0,
+       100
+      ],
+      "undoPastOldest": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true
+     },
+     "typingAtFullHistory": {
+      "typing": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      },
+      "undo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      }
+     }
+    },
+    "maximumCapacity": {
+     "refusedCapacity": {
+      "capacity": 10001,
+      "code": "breditor_rich.capacity_rejected"
+     },
+     "openMs": 10,
+     "historyCapacity": 10000,
+     "undoDepth": 10000,
+     "redoDepth": 0,
+     "wasmBytesBefore": 2097152,
+     "wasmBytesAtLimit": 8716288,
+     "heapBytesBefore": null,
+     "heapBytesAtLimit": null,
+     "checkpointAtLimit": {
+      "entries": 1000,
+      "exportMs": 28,
+      "checkpointBytes": 1373189,
+      "restoreMs": 30,
+      "exactCheckpoint": true,
+      "exactDocument": true,
+      "restoredDepths": [
+       10000,
+       1000,
+       0
+      ],
+      "restoredUndoWalkMs": 1117,
+      "restoredExactOriginal": true
+     },
+     "checkpointOnePast": {
+      "entries": 1001,
+      "code": "breditor_rich.checkpoint_read",
+      "viewUnchanged": true
+     },
+     "edit": {
+      "samples": 9999,
+      "p50": 1,
+      "p95": 1,
+      "max": 16
+     },
+     "editByRetainedEntries": [
+      {
+       "entries": "1-1000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 2,
+       "max": 16
+      },
+      {
+       "entries": "1001-2000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "2001-3000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "3001-4000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "4001-5000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "5001-6000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "6001-7000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "7001-8000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "8001-9000",
+       "samples": 1000,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      },
+      {
+       "entries": "9001-9999",
+       "samples": 999,
+       "p50": 1,
+       "p95": 1,
+       "max": 2
+      }
+     ],
+     "keyboardAtFullDepth": {
+      "undo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      },
+      "redo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 3,
+       "max": 3
+      }
+     },
+     "atLimit": {
+      "checkpointExportCode": "breditor_rich.checkpoint_read",
+      "undoWalkMs": 26474,
+      "redoWalkMs": 25979,
+      "exactOriginal": true,
+      "depthsAtOriginal": [
+       0,
+       10000
+      ],
+      "undoPastOriginal": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true,
+      "wasmBytesAfterWalks": 10682368
+     },
+     "onePast": {
+      "editMs": 3,
+      "depthsAfterEdit": [
+       10000,
+       0
+      ],
+      "undoWalkMs": 26140,
+      "redoWalkMs": 26488,
+      "exactFirstEdit": true,
+      "depthsAtOldest": [
+       0,
+       10000
+      ],
+      "undoPastOldest": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true,
+      "wasmBytesAfter": 10682368,
+      "heapBytesAfter": null
+     },
+     "typingAtFullHistory": {
+      "typing": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      },
+      "undo": {
+       "samples": 12,
+       "p50": 3,
+       "p95": 4,
+       "max": 4
+      }
+     }
+    }
+   }
+  },
+  {
+   "run": "y4-undo",
+   "engine": "chromium",
+   "exit": 0,
+   "logSha256": "6c74227c620b5bb1ea6303fc0478e32e03b930dc2bc86c0e7b74c30e532ae80c",
+   "result": {
+    "format": "breditor/installed-undo-capacity-latency",
+    "formatVersion": 1,
+    "engine": "chromium",
+    "browser": "151.0.7922.34",
+    "platform": "darwin",
+    "arch": "arm64",
+    "host": {
+     "cpu": "Apple M1 Pro",
+     "logicalCpus": 10,
+     "memoryBytes": 34359738368,
+     "osRelease": "25.6.0",
+     "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000",
+     "loadAverageBeforeAndAfter": [
+      "11.09 13.28 12.24",
+      "7.24 10.44 11.23"
+     ]
+    },
+    "fixture": {
+     "paragraphs": 129,
+     "topLevelBlocks": 129,
+     "documentBytes": 54140,
+     "documentSha256": "8ebbcd4e21e6b66858bc7c72138ea21ffe1ad96aa0a1c2cdf6b8a0310367c418",
+     "measuredBlock": "undo-capacity",
+     "warmupPerAction": 1,
+     "samplesPerAction": 12
+    },
+    "served": [
+     {
+      "path": "/",
+      "sha256": "aa52939ae1a76cfbe0f1c5f2e866dea2efdded37e3a8489715f84bd3ca4f3277"
+     },
+     {
+      "path": "/assets/local-DKmrO-Wp.js",
+      "sha256": "641409666625b5f528ea9a4df9868430668b43c512bc83133a12fe231fb66c3f"
+     },
+     {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+     },
+     {
+      "path": "/assets/store-hlWKSkIU.js",
+      "sha256": "2768854e990b3a27ac432affed5c29e06c27e386cfeaa9948be0113aed92389e"
+     },
+     {
+      "path": "/assets/inspect_raster-CK68MIiZ.js",
+      "sha256": "f5d84a589827535a0ea96fc5f23753e54f298d0b338e7a01501eb251a2e96ae4"
+     },
+     {
+      "path": "/assets/local-Cwwd8L4W.js",
+      "sha256": "b6e20c1c63d3fcfd957e17479b9cd140262c6a64a26539583a2a1adfdfefba5c"
+     },
+     {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+     },
+     {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+     },
+     {
+      "path": "/assets/local_document-DgiDW7t0.js",
+      "sha256": "d594d4c55c17b5a10b65f905bd2799203d523fbd2e0aa2bfbd0f6967a528670b"
+     },
+     {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+     },
+     {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+     },
+     {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+     },
+     {
+      "path": "/assets/crash_watch-D1AdFalY.js",
+      "sha256": "3f15e3f92643ab22c686ff7e76055a755289e7e1399adf8878b3a813ea9bf9bb"
+     },
+     {
+      "path": "/assets/consumer-DT01-q08.js",
+      "sha256": "aff17960af82ffccd07caba11261aacb26bf05c1d6ba329363d9d7280672c55f"
+     },
+     {
+      "path": "/assets/shared_session-BPHOQgvd.js",
+      "sha256": "e0ff057bb1c47c26c1c8bedc3a9e55b0a3ebfad7b8bd197ca45bf5837f16629a"
+     },
+     {
+      "path": "/assets/collaboration-DN0clCc1.js",
+      "sha256": "8990dbed9d563ada17f91f13c5884a08f2d4092daf77fce32256a71d5314be81"
+     },
+     {
+      "path": "/assets/breditor_wasm-BctF4XYx.js",
+      "sha256": "2ead2e6806d2b74c3fca9232b39cebf696a7ee752c8cebee40de3a9261967b6c"
+     },
+     {
+      "path": "/assets/breditor_wasm-CzVmjkKW.js",
+      "sha256": "d29da39d41214722be579d10e9bb7d63f487fd9840356344a2c8f52adf05e212"
+     },
+     {
+      "path": "/assets/breditor_wasm_bg-RYZpd4uC.wasm",
+      "sha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94"
+     }
+    ],
+    "defaultCapacity": {
+     "openMs": 10.699999809265137,
+     "historyCapacity": 100,
+     "undoDepth": 100,
+     "redoDepth": 0,
+     "documentBytes": 54140,
+     "edit": {
+      "samples": 100,
+      "p50": 1.2,
+      "p95": 2,
+      "max": 8.1
+     },
+     "keyboardAtFullDepth": {
+      "undo": {
+       "samples": 12,
+       "p50": 4.4,
+       "p95": 4.8,
+       "max": 4.8
+      },
+      "redo": {
+       "samples": 12,
+       "p50": 4.5,
+       "p95": 4.7,
+       "max": 4.7
+      }
+     },
+     "atLimit": {
+      "undoWalkMs": 377.40000009536743,
+      "redoWalkMs": 373.3999996185303,
+      "exactOriginal": true,
+      "depthsAtOriginal": [
+       0,
+       100
+      ],
+      "undoPastOriginal": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true
+     },
+     "onePast": {
+      "editMs": 4.300000190734863,
+      "depthsAfterEdit": [
+       100,
+       0
+      ],
+      "undoWalkMs": 384.19999980926514,
+      "redoWalkMs": 369.40000009536743,
+      "exactFirstEdit": true,
+      "depthsAtOldest": [
+       0,
+       100
+      ],
+      "undoPastOldest": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true
+     },
+     "typingAtFullHistory": {
+      "typing": {
+       "samples": 12,
+       "p50": 4.1,
+       "p95": 4.3,
+       "max": 4.3
+      },
+      "undo": {
+       "samples": 12,
+       "p50": 4.2,
+       "p95": 4.5,
+       "max": 4.5
+      }
+     }
+    },
+    "maximumCapacity": {
+     "refusedCapacity": {
+      "capacity": 10001,
+      "code": "breditor_rich.capacity_rejected"
+     },
+     "openMs": 8.099999904632568,
+     "historyCapacity": 10000,
+     "undoDepth": 10000,
+     "redoDepth": 0,
+     "wasmBytesBefore": 2097152,
+     "wasmBytesAtLimit": 8716288,
+     "heapBytesBefore": 16100000,
+     "heapBytesAtLimit": 16100000,
+     "checkpointAtLimit": {
+      "entries": 1000,
+      "exportMs": 27.59999990463257,
+      "checkpointBytes": 1373189,
+      "restoreMs": 28.800000190734863,
+      "exactCheckpoint": true,
+      "exactDocument": true,
+      "restoredDepths": [
+       10000,
+       1000,
+       0
+      ],
+      "restoredUndoWalkMs": 964.8000001907349,
+      "restoredExactOriginal": true
+     },
+     "checkpointOnePast": {
+      "entries": 1001,
+      "code": "breditor_rich.checkpoint_read",
+      "viewUnchanged": true
+     },
+     "edit": {
+      "samples": 9999,
+      "p50": 0.8,
+      "p95": 1.1,
+      "max": 4.9
+     },
+     "editByRetainedEntries": [
+      {
+       "entries": "1-1000",
+       "samples": 1000,
+       "p50": 0.9,
+       "p95": 1.3,
+       "max": 4.9
+      },
+      {
+       "entries": "1001-2000",
+       "samples": 1000,
+       "p50": 0.9,
+       "p95": 1.1,
+       "max": 4
+      },
+      {
+       "entries": "2001-3000",
+       "samples": 1000,
+       "p50": 0.8,
+       "p95": 1.1,
+       "max": 4.6
+      },
+      {
+       "entries": "3001-4000",
+       "samples": 1000,
+       "p50": 0.9,
+       "p95": 1.1,
+       "max": 4.2
+      },
+      {
+       "entries": "4001-5000",
+       "samples": 1000,
+       "p50": 0.8,
+       "p95": 1.1,
+       "max": 4.4
+      },
+      {
+       "entries": "5001-6000",
+       "samples": 1000,
+       "p50": 0.8,
+       "p95": 1.1,
+       "max": 4.3
+      },
+      {
+       "entries": "6001-7000",
+       "samples": 1000,
+       "p50": 0.8,
+       "p95": 1.1,
+       "max": 4.1
+      },
+      {
+       "entries": "7001-8000",
+       "samples": 1000,
+       "p50": 0.8,
+       "p95": 1.1,
+       "max": 4
+      },
+      {
+       "entries": "8001-9000",
+       "samples": 1000,
+       "p50": 0.8,
+       "p95": 1.1,
+       "max": 3.9
+      },
+      {
+       "entries": "9001-9999",
+       "samples": 999,
+       "p50": 0.8,
+       "p95": 1,
+       "max": 3.9
+      }
+     ],
+     "keyboardAtFullDepth": {
+      "undo": {
+       "samples": 12,
+       "p50": 4.1,
+       "p95": 4.4,
+       "max": 4.4
+      },
+      "redo": {
+       "samples": 12,
+       "p50": 4.1,
+       "p95": 4.2,
+       "max": 4.2
+      }
+     },
+     "atLimit": {
+      "checkpointExportCode": "breditor_rich.checkpoint_read",
+      "undoWalkMs": 35999.300000190735,
+      "redoWalkMs": 35641.800000190735,
+      "exactOriginal": true,
+      "depthsAtOriginal": [
+       0,
+       10000
+      ],
+      "undoPastOriginal": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true,
+      "wasmBytesAfterWalks": 10682368
+     },
+     "onePast": {
+      "editMs": 4.099999904632568,
+      "depthsAfterEdit": [
+       10000,
+       0
+      ],
+      "undoWalkMs": 34881.800000190735,
+      "redoWalkMs": 36465.09999990463,
+      "exactFirstEdit": true,
+      "depthsAtOldest": [
+       0,
+       10000
+      ],
+      "undoPastOldest": {
+       "outcome": "unchanged",
+       "code": null,
+       "unchanged": true
+      },
+      "exactTop": true,
+      "wasmBytesAfter": 10682368,
+      "heapBytesAfter": 16100000
+     },
+     "typingAtFullHistory": {
+      "typing": {
+       "samples": 12,
+       "p50": 4.1,
+       "p95": 4.3,
+       "max": 4.3
+      },
+      "undo": {
+       "samples": 12,
+       "p50": 4.1,
+       "p95": 4.6,
+       "max": 4.6
+      }
+     }
+    }
+   }
+  }
+ ],
+ "failedRuns": [
+  {
+   "run": "y2-undo",
+   "engine": "chromium",
+   "exit": 1,
+   "logSha256": "9652dbbfeafbd1e4101a0654062bda69e70b38cbcc03dfeb31c8e84ed9f2bbe6",
+   "failure": "page.evaluate: Target crashed"
+  }
+ ],
+ "findings": [
+  "Every passing run (three per engine) met the limits exactly. At 100 and at 10,000 entries, Undo walked back to the exact original document, one more Undo left it unchanged without an error, and Redo walked back to the top. One past each limit (edit 101 and edit 10,001) the oldest entry was evicted, which is the documented non-refusal, and a full Undo walk landed exactly on the document after edit 1. A history capacity of 10,001 was refused with breditor_rich.capacity_rejected. The 1,000-entry checkpoint (1,373,189 bytes) exported and restored exactly, and the restored owner undid 1,000 steps to the original. Export at 1,001 and at 10,000 entries was refused with breditor_rich.checkpoint_read and the view was unchanged.",
+  "Keyboard Undo and Redo at full depth stayed at or below 4.8 ms p95 in Chromium and WebKit and 23 ms in Firefox, at both 100 and 10,000 entries. Edits at the 10,000 limit cost no more than the first 1,000 (p95 1-1.3 ms in Chromium, 3-5 ms in Firefox, 1-2 ms in WebKit). Typing a letter at full history and undoing it stayed within 5 ms p95 in Chromium and WebKit. In Firefox, Undo after typing at 10,000 entries measured 89 ms p95 in one run and 8 and 18 ms in the others.",
+  "Wasm linear memory grew from 2 MiB to 8.3 MiB at 10,000 retained entries and 10.2 MiB after the 10,000-step walks, in every engine. A 10,000-step execute() walk took 35-36 s in Chromium, 23-26 s in Firefox and 26 s in WebKit (about 2.3-3.6 ms per step, including re-rendering and the yields).",
+  "One more Chromium run (y2) failed: the renderer crashed (chrome-headless-shell EXC_BREAKPOINT, crash report SHA-256 f15c91d5c9b7d6ffb3d39d1a3779f6592f4d76a3706fb77c97fdae7f18faacec) as the one-past phase at maximum capacity began, after the two 10,000-step walks. Six other Chromium runs of the same workload passed (three before the yield change, three after). The cause was not traced, so this is an open finding, not a pass.",
+  "Two harness defects were found and fixed before the recorded runs. First, a Firefox run timed keyboard Undo before the typed letter had committed, so the Undo mutation never came (fixed in 708672f57). Second, without yields one synchronous 10,000-step run in WebKit left the WebContent process at 100% CPU for over 28 minutes. Sampling showed MutationObserver delivery wrapping a MutationRecord for every re-render, and the run was cancelled (fixed in 7f2d519e1, which yields every 50 steps). Ordinary input yields between keystrokes, so this is not an editing path users reach."
+ ],
+ "budgetComparison": {
+  "applicableApprovedBudget": "none: the approved paragraph latency budget covers documents up to 64 KB of ordinary editing; no latency or memory budget is approved at the history limits",
+  "referenceBudget": "informative only: the 50 ms paragraph-document budget",
+  "withinReference": {
+   "keyboardUndoRedoAtFullDepth": true,
+   "undoAfterTypingAtFullHistory": "Chromium and WebKit yes; Firefox no in one of three runs (89 ms)"
+  }
+ },
+ "earlierRuns": [
+  {
+   "run": "trial-undo",
+   "engines": [
+    "chromium"
+   ],
+   "result": "passed (before the yield change)"
+  },
+  {
+   "run": "run1-undo",
+   "engines": [
+    "chromium",
+    "firefox",
+    "webkit"
+   ],
+   "result": "chromium and webkit passed (WebKit's 10,000-step walk once took 127 s); firefox failed on the uncommitted typed letter; before the yield change"
+  },
+  {
+   "run": "run2-undo",
+   "engines": [
+    "chromium",
+    "firefox",
+    "webkit"
+   ],
+   "result": "chromium and firefox passed; the WebKit run stalled in MutationObserver delivery and was cancelled; before the yield change"
+  }
+ ]
+}

@@ -173,6 +173,15 @@ It verifies exact reopen at 1,000 entries and live traversal after reaching
 10,000.
 [Installed browser case](../experiments/editor-browser/local-typing-history.spec.mjs) [Qualification receipt](archive/qualification/2026-12-05-installed-local-history-limits.json)
 
+The opt-in installed workload `undo-capacity`
+([spec](../experiments/editor-browser-latency/undo-capacity.spec.mjs)) times
+these limits at the limit and one past in Chromium, Firefox and WebKit: the
+default 100 and maximum 10,000 entries with exact Undo walks and eviction of
+the oldest entry, a refused capacity of 10,001, and the 1,000-entry checkpoint
+with a refused export at 1,001
+([record](archive/qualification/2026-12-23-installed-undo-capacity-latency.json),
+[summary](SIZE_BUDGETS.md#local-undo-capacity-and-shared-undo-window)).
+
 When full branch records would exceed the checkpoint byte budget, the local
 writer can encode the exact history as compact V2 branch changes. The V2
 reader checks a separate 128 MiB default replay budget for the base document

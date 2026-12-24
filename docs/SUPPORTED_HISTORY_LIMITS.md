@@ -55,6 +55,12 @@ limit, so the hard bound is never part of normal operation.
 
 - `docs/archive/qualification/2026-11-23-installed-chrome-shared-journal-boundary.json`:
   original journal refusal at round 109 (16 MiB).
+- [`2026-12-23-installed-shared-undo-window.json`](archive/qualification/2026-12-23-installed-shared-undo-window.json):
+  Undo and Redo of a peer's edit timed in the current generation, one seal
+  back and after a cold reopen, and one more seal back (outside the supported
+  window), in Chromium, Firefox and WebKit
+  ([spec](../experiments/editor-browser-rollover/undo-window-limits.spec.mjs),
+  [summary](SIZE_BUDGETS.md#local-undo-capacity-and-shared-undo-window)).
 - `docs/archive/qualification/2026-11-23-installed-chrome-shared-journal-rollover.json`
   and `-journal-two-seals.json`: Undo/Redo and an offline edit across two
   seals.
