@@ -23,7 +23,7 @@ test("the fast PR check uses the proposed merge with read-only permissions", () 
  // The candidate jobs add an npm cache; the readiness check needs none.
  assert.deepEqual(node.with, {"node-version": candidateNode.with["node-version"], "package-manager-cache": false});
  assert.equal(job.steps.length, 3);
- assert.equal(contracts.run, "node --test scripts/check-v1-readiness.test.mjs scripts/candidate-ci.test.mjs scripts/verify-candidate.test.mjs scripts/activation-qualification.test.mjs scripts/pr-readiness-ci.test.mjs scripts/rust-commit-checks.test.mjs scripts/rust-test-coverage.test.mjs scripts/collaboration-promotion.test.mjs scripts/editor-browser-fixture.test.mjs scripts/candidate-plan-snapshot.test.mjs scripts/candidate-tiers.test.mjs scripts/target-storage-rehearsal.test.mjs scripts/storage-restore-rehearsal.test.mjs scripts/relay-deploy-examples.test.mjs scripts/candidate-dependencies.test.mjs scripts/check-supported-limit-coverage.test.mjs scripts/*-candidate-harness.test.mjs");
+ assert.equal(contracts.run, "node --test scripts/check-v1-readiness.test.mjs scripts/candidate-ci.test.mjs scripts/verify-candidate.test.mjs scripts/activation-qualification.test.mjs scripts/pr-readiness-ci.test.mjs scripts/rust-commit-checks.test.mjs scripts/rust-test-coverage.test.mjs scripts/collaboration-promotion.test.mjs scripts/editor-browser-fixture.test.mjs scripts/candidate-plan-snapshot.test.mjs scripts/candidate-tiers.test.mjs scripts/target-storage-rehearsal.test.mjs scripts/storage-restore-rehearsal.test.mjs scripts/relay-deploy-examples.test.mjs scripts/candidate-dependencies.test.mjs scripts/check-supported-limit-coverage.test.mjs scripts/suite-coverage.test.mjs scripts/*-candidate-harness.test.mjs");
  assert.equal(contracts.if, undefined);
  assert.equal(contracts["continue-on-error"], undefined);
 });
@@ -173,4 +173,26 @@ test("the relay worker sandbox runs nightly on macOS with the opt-in set, never 
  assert.equal(ula.if, "${{ matrix.workspace == 'relay' }}");
  assert.deepEqual(rust.steps.find(step => step.run?.startsWith("node scripts/rust-commit-checks.mjs")).env,
   {BREDITOR_REQUIRE_IPV6_PEERS: "${{ matrix.workspace == 'relay' && 'prefix' || '' }}"});
+});
+
+test("the nightly browser suites run on a schedule, never block a PR, and pin their actions", () => {
+ const workflow = load("nightly-browser-suites.yml");
+ assert.deepEqual(Object.keys(workflow.on).sort(), ["schedule", "workflow_dispatch"]);
+ assert.equal(workflow.on.schedule.length, 1);
+ assert.match(workflow.on.schedule[0].cron, /^\d+ \d+ \* \* \*$/u);
+ assert.deepEqual(workflow.permissions, {contents: "read"});
+ assert.deepEqual(Object.keys(workflow.jobs), ["list-demo-suites", "rc-device-check-emulation", "collaboration-browser-contracts",
+  "webkit-diagnostics", "installed-editor-limits", "installed-editor-memory"]);
+ const checkout = load("pr-checks.yml").jobs["rust-checks"].steps[0];
+ for (const [name, job] of Object.entries(workflow.jobs)) {
+  assert.equal(job["runs-on"], "ubuntu-24.04", name);
+  assert.ok(job["timeout-minutes"] <= 150, name);
+  assert.equal(job.steps[0].uses, checkout.uses, name);
+  assert.deepEqual(job.steps[0].with, {"persist-credentials": false, "fetch-depth": 1}, name);
+  for (const step of job.steps) {
+   assert.equal(step["continue-on-error"], undefined, `${name}: ${step.name}`);
+   if (step.uses) assert.match(step.uses, /@[0-9a-f]{40}$/u, `${name}: ${step.name} pins a commit`);
+   if (step.run) assert.doesNotMatch(step.run, /--retries|--grep-invert|\|\| true/u, `${name}: ${step.name}`);
+  }
+ }
 });

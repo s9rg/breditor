@@ -5,8 +5,9 @@
  *   node scripts/run-browser-diagnostics.mjs [--list] [--projects=chromium,firefox,webkit] [config-name ...]
  *
  * Requires `npm run build` and `bash scripts/build-selection-input-diagnostic.sh`. Each run first builds the
- * fixture its host serves, then runs the config with its documented environment in every engine, except the
- * JavaScriptCore fault reproductions below. Assertions, timeouts, repeat counts and retries are
+ * fixture its host serves, then runs the config with its documented environment in WebKit, the engine these
+ * diagnostics were written for, except the JavaScriptCore fault reproductions below. Each engine is a separate
+ * Playwright run, so a config's global timeout covers one engine as it does in the documented commands. Assertions, timeouts, repeat counts and retries are
  * the configs' own. Diagnostics that record timing have no pass threshold; their attachments stay in target/.
  */
 import {spawnSync} from "node:child_process";
@@ -48,9 +49,11 @@ export const diagnosticRuns = Object.freeze([
   {config: "playwright.selection-u32-cost.config.ts"},
   {config: "playwright.boundary-cost.config.ts", prepare: [viteBuild("vite.boundary-cost.config.ts")]},
   {config: "playwright.number-transport.config.ts", projects: engineFaultReproductions, prepare: [viteBuild("vite.number-transport.config.ts")]},
-  {config: "playwright.property-isolation.config.ts", projects: engineFaultReproductions, prepare: [viteBuild("vite.property-isolation.config.ts")]},
+  // Sixty validator cases at repeat 20 take about 5.6 minutes in Chromium; Firefox does not finish them inside
+  // the inherited 8-minute global timeout.
+  {config: "playwright.property-isolation.config.ts", projects: ["chromium"], prepare: [viteBuild("vite.property-isolation.config.ts")]},
   {config: "playwright.startup-projection-control.config.ts", prepare: [viteBuild("vite.startup-diagnostics.config.ts")]},
-].map(run => Object.freeze({projects: ["chromium", "firefox", "webkit"], env: {}, prepare: [], ...run})));
+].map(run => Object.freeze({projects: ["webkit"], env: {}, prepare: [], ...run})));
 
 function run(command, args, env) {
   console.log(`$ ${command === process.execPath ? "node" : command} ${args.join(" ")}`);
@@ -75,11 +78,16 @@ function main(argv) {
   const failed = [];
   const playwright = resolve(root, "node_modules/@playwright/test/cli.js");
   for (const {config, projects, env, prepare} of selected) {
-    const ok = prepare.every(([tool, ...args]) => run(resolve(root, "node_modules/.bin", tool), args, env)) &&
-      run(process.execPath, [playwright, "test", "-c", config, ...projects.map(project => `--project=${project}`)], env);
-    if (!ok) failed.push(config);
+    if (!prepare.every(([tool, ...args]) => run(resolve(root, "node_modules/.bin", tool), args, env))) {
+      failed.push(config);
+      continue;
+    }
+    for (const project of projects) {
+      if (!run(process.execPath, [playwright, "test", "-c", config, `--project=${project}`], env)) failed.push(`${config} (${project})`);
+    }
   }
-  console.log(`${selected.length - failed.length} of ${selected.length} diagnostic configs passed`);
+  const runs = selected.reduce((count, {projects}) => count + projects.length, 0);
+  console.log(`${runs - failed.length} of ${runs} diagnostic config runs passed`);
   for (const config of failed) console.error(`FAILED ${config}`);
   return failed.length ? 1 : 0;
 }
