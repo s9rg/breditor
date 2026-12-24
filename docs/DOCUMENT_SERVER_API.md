@@ -524,9 +524,20 @@ The limits are always on, with the defaults below, but only when the router is s
 this for both plaintext and TLS listeners. An embedder serving
 `DocumentServer::router()` some other way gets none of them (except the
 per-socket byte and ping buckets, which act whatever listener serves the
-router). Behind a reverse proxy every client shares the proxy's address, so the
-proxy must apply its own per-client limits; forwarded-address headers are not
-trusted.
+router). Behind a reverse proxy every client shares the proxy's address, and
+forwarded-address headers are not read, unless the host lists the proxy with
+`--trusted-proxies` or `BREDITOR_RELAY_TRUSTED_PROXIES` (embedders:
+`DocumentServer::set_trusted_proxies` or `ConnectionGuard::set_trusted_proxies`
+with a `TrustedProxies` list). Then, only for requests whose TCP peer is a
+trusted proxy, every limit below keys on the client named by the rightmost
+untrusted hop of `Forwarded: for=` or, without `Forwarded`, `X-Forwarded-For`;
+connections from the proxy take no slot on accept, and each request (or
+upgraded socket) holds one of its client's `connectionsPerAddress` slots
+instead, refused with `429 rate_limited`, `quota: "connectionsPerAddress"`,
+`retryAfter: 1`. Absent, oversize (8 KiB or 32 hops), malformed or
+obfuscated values fall back to the proxy's address. The PROXY protocol is not
+supported. See
+[Behind a reverse proxy](PRIVATE_RELAY_DEPLOYMENT.md#behind-a-reverse-proxy).
 
 The single-room `serve` CLI applies the same limits, with the same keys,
 defaults, ranges and refusal shapes, from the `limits` object of its
@@ -539,7 +550,7 @@ its limits come from the document API configuration.
 
 | Limit | Default | Range | Enforced at |
 |---|---|---|---|
-| `connectionsPerAddress` | 256 | 1–4096 | accept: a connection beyond the address group's open connections (HTTP and upgraded WebSockets alike; with TLS, pending handshakes count too and the refusal comes before any handshake work) is closed without a response |
+| `connectionsPerAddress` | 256 | 1–4096 | accept: a connection beyond the address group's open connections (HTTP and upgraded WebSockets alike; with TLS, pending handshakes count too and the refusal comes before any handshake work) is closed without a response. For a client behind a trusted proxy, its requests in progress and open sockets count instead, and one past the cap gets `429 rate_limited`, `quota: "connectionsPerAddress"` |
 | `ipv6PrefixLength` | 64 | 32–128 | IPv6 peers sharing this many leading bits are one address group for every limit in this table and for `authFailures`; `128` keeps exact addresses. IPv4 peers are always exact |
 | `tlsHandshakesPerAddress` | 16 | 1–4096 | `guarded_tls_listener` accept: a connection beyond the address group's TLS handshakes in progress is closed before any handshake work |
 | `tlsHandshakeTimeoutMillis` | 10000 | 1000–60000 | `guarded_tls_listener`: a handshake not finished within this time is closed, releasing its slots |

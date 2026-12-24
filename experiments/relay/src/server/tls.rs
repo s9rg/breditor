@@ -314,7 +314,8 @@ impl TlsListener {
                 // Per-address limits before any handshake work: refused clients are closed now.
                 let (address, handshake) = match &guard {
                     Some(guard) => match guard.enter_handshake(peer) {
-                        Some((address, handshake)) => (Some(address), Some(handshake)),
+                        // A trusted proxy takes neither slot (its requests take their clients').
+                        Some((address, handshake)) => (address, handshake),
                         None => continue,
                     },
                     None => (None, None),

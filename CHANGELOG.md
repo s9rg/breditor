@@ -176,6 +176,29 @@ its durable formats and Wasm transport.
   authors resume with their pre-backup review credentials, an exact frame
   retry returns its original sequence, and new comments are admitted. The
   native rehearsal client gains review-session operations.
+    turn the lane off. Comment roles are still granted by the host or over the
+    socket. See [the review lane](docs/DOCUMENT_SERVER_API.md#review-lane).
+- **Relay trusted reverse proxies (opt-in).** `serve` and `serve-documents`
+  take `--trusted-proxies CIDR[,CIDR...]` or `BREDITOR_RELAY_TRUSTED_PROXIES`
+  (owner decision, 2026-12-23). Unset or empty, nothing changes: forwarded
+  headers are ignored and every limit keys on the TCP peer.
+  - **Client address.** Only for a request whose TCP peer is in a listed
+    network, the client is read from `Forwarded: for=` (RFC 7239, quoted IPv6
+    and ports included) or, without `Forwarded`, from `X-Forwarded-For`. The
+    list is walked from the right past trusted hops. Absent, oversize (over
+    8 KiB or 32 hops), malformed, `unknown` and obfuscated values fall back
+    to the proxy's address. Other peers' headers are never read.
+  - **Limits.** The connection cap, failed-authentication budget and IPv6
+    /64, NAT64 and IPv4-mapped grouping key on that client. Connections from
+    a trusted proxy take no slot on accept. Each request or upgraded socket
+    holds one of its client's slots instead, and one past the cap gets
+    `429 rate_limited`, `quota: "connectionsPerAddress"`.
+  - **Reports.** The address report and the `listening` event gain a
+    `trustedProxies` section only when proxies are configured. The PROXY
+    protocol is not supported. Embedders use `TrustedProxies` with
+    `DocumentServer::set_trusted_proxies` or
+    `ConnectionGuard::set_trusted_proxies`. See
+    [Behind a reverse proxy](docs/PRIVATE_RELAY_DEPLOYMENT.md#behind-a-reverse-proxy).
 - **Relay address groups for special IPv6 ranges.** The per-address limits of
   `serve` and `serve-documents` (connection cap, TLS handshake caps,
   failed-authentication budget) no longer put every link-local peer into one

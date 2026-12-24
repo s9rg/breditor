@@ -9,7 +9,9 @@ mod tls_fixtures;
 use breditor_collab_feasibility::rich_replica::SharedRichProfile;
 use breditor_collab_relay::{
     Role,
-    server::{Authentication, DocumentServer, DocumentServerConfiguration, PeerAddress},
+    server::{
+        Authentication, DocumentServer, DocumentServerConfiguration, PeerAddress, TrustedProxies,
+    },
 };
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -108,6 +110,18 @@ async fn serve_on(
     worker: Option<PathBuf>,
     bind: &str,
 ) -> Result<(DocumentServer, SocketAddr, Arc<AtomicU64>)> {
+    serve_behind(directory, accounts, config, worker, bind, "").await
+}
+
+/// [`serve_on`] with `--trusted-proxies proxies`.
+async fn serve_behind(
+    directory: &Directory,
+    accounts: &Accounts,
+    config: &Value,
+    worker: Option<PathBuf>,
+    bind: &str,
+    proxies: &str,
+) -> Result<(DocumentServer, SocketAddr, Arc<AtomicU64>)> {
     let mut configuration = DocumentServerConfiguration::from_json(&config.to_string())?;
     if let Some(worker) = worker {
         configuration = configuration.with_decode_worker(worker)?;
@@ -120,6 +134,7 @@ async fn serve_on(
     let now = Arc::new(AtomicU64::new(0));
     let clock = now.clone();
     server.set_quota_clock(Arc::new(move || clock.load(Ordering::Relaxed)));
+    server.set_trusted_proxies(TrustedProxies::parse(proxies)?);
     let listener = TcpListener::bind(bind).await?;
     let address = listener.local_addr()?;
     let listener = server.guarded_listener(listener);
@@ -1571,5 +1586,113 @@ async fn limit_costs_sockets_per_room() -> Result {
             "refusal":{"65th upgrade":refusal,"ms":refusal_ms,"socketsRefused":refused_count},
             "openSocketsStillServe":true,"releasedSlotReopenMs":release_ms})
     );
+    Ok(())
+}
+
+/// `GET /documents/v1/rooms` as `principal` (with `token`) through a proxy that forwarded
+/// `client`: the status and body.
+async fn forwarded_rooms(
+    address: SocketAddr,
+    client: &str,
+    principal: &str,
+    token: &str,
+) -> Result<(u16, Value)> {
+    let mut stream = TcpStream::connect(address).await?;
+    let head = format!(
+        "GET /documents/v1/rooms HTTP/1.1\r\nhost: 127.0.0.1\r\nconnection: close\r\nforwarded: for=\"{client}\";proto=https\r\nauthorization: Bearer {token}\r\nx-breditor-principal: {principal}\r\n\r\n"
+    );
+    stream.write_all(head.as_bytes()).await?;
+    let mut response = Vec::new();
+    tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut response)).await??;
+    let text = String::from_utf8_lossy(&response).into_owned();
+    let status = text.split_whitespace().nth(1).ok_or("status")?.parse()?;
+    let body = text.split_once("\r\n\r\n").map_or("", |(_, body)| body);
+    Ok((status, serde_json::from_str(body).unwrap_or(Value::Null)))
+}
+/// A room socket opened through a proxy that forwarded `client`.
+async fn open_forwarded_socket(address: SocketAddr, room: &str, client: &str) -> Result<Socket> {
+    let mut request = format!("ws://{address}/rooms/{room}/ws").into_client_request()?;
+    request.headers_mut().insert("origin", ORIGIN.parse()?);
+    request.headers_mut().insert("forwarded", format!("for=\"{client}\"").parse()?);
+    Ok(tokio_tungstenite::connect_async(request).await?.0)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn document_clients_behind_a_trusted_proxy_have_their_own_limits_and_share_an_untrusted_one()
+-> Result {
+    let limits = json!({"connectionsPerAddress":1,"authFailureBurst":1,"authFailuresPerMinute":60});
+    let zeros = "0".repeat(64);
+    for trusted in [true, false] {
+        let directory = Directory::new()?;
+        let accounts = Accounts::new()?;
+        let proxies = if trusted { "127.0.0.0/8" } else { "10.0.0.0/8" };
+        let (server, address, _) = serve_behind(
+            &directory,
+            &accounts,
+            &config(&limits, None),
+            None,
+            "127.0.0.1:0",
+            proxies,
+        )
+        .await?;
+        let bob = accounts.token("bob");
+        if !trusted {
+            // Behind an untrusted proxy every client is the proxy: one refused credential from
+            // one forwarded client blocks every other.
+            let (status, _) = forwarded_rooms(address, "203.0.113.1", "alice", &zeros).await?;
+            assert_eq!(status, 403);
+            let (status, body) = forwarded_rooms(address, "[2001:db8::2]:443", "bob", bob).await?;
+            assert_eq!((status, body["quota"].as_str()), (429, Some("authFailures")), "{body}");
+            let report = server.address_report();
+            assert_eq!(report["trustedProxies"]["forwardedRequests"], json!(0), "{report}");
+            continue;
+        }
+        assert_eq!(
+            as_user(
+                address,
+                &accounts,
+                "alice",
+                "POST",
+                "/documents/v1/rooms",
+                &create_body("notes")?
+            )
+            .await?
+            .0,
+            201
+        );
+        // A socket from one forwarded client holds that client's only slot.
+        let mut socket = open_forwarded_socket(address, "notes", "203.0.113.1").await?;
+        let (status, body) = forwarded_rooms(address, "203.0.113.1", "bob", bob).await?;
+        assert_eq!(
+            (status, body["quota"].as_str()),
+            (429, Some("connectionsPerAddress")),
+            "{body}"
+        );
+        assert_eq!(forwarded_rooms(address, "[2001:db8::2]:443", "bob", bob).await?.0, 200);
+        // A refused credential blocks its own client only: the IPv6 client's /64, not the
+        // IPv4 client or another /64.
+        assert_eq!(forwarded_rooms(address, "[2001:db8::2]:443", "alice", &zeros).await?.0, 403);
+        let (status, body) = forwarded_rooms(address, "[2001:db8::3]", "bob", bob).await?;
+        assert_eq!((status, body["quota"].as_str()), (429, Some("authFailures")), "{body}");
+        assert_eq!(forwarded_rooms(address, "[2001:db8:0:1::3]", "bob", bob).await?.0, 200);
+        let reply = authenticate(&mut socket, "alice", accounts.token("alice")).await?;
+        assert_eq!(reply["kind"], "authenticated", "{reply}");
+        // Recovery: closing the socket frees the first client's slot.
+        drop(socket);
+        let mut status = 0;
+        for _ in 0..250 {
+            status = forwarded_rooms(address, "203.0.113.1", "bob", bob).await?.0;
+            if status == 200 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(status, 200);
+        let report = admin_report(address, &accounts).await?;
+        let section = &report["addresses"]["trustedProxies"];
+        assert_eq!(section["networks"], json!(1), "{report}");
+        assert!(section["forwardedRequests"].as_u64().is_some_and(|n| n >= 6), "{report}");
+        assert!(section["fallbackRequests"].as_u64().is_some_and(|n| n >= 2), "{report}");
+    }
     Ok(())
 }
