@@ -1,7 +1,7 @@
 {
   "format": "breditor/shared-error-messages",
   "formatVersion": 1,
-  "note": "Exact display strings the shared Rust owner throws across the Wasm boundary and the stable code @breditor/collaboration gives each (sharedNativeErrorCode). The Rust test checks every message; the JavaScript test checks every code. `limits` names every Error::Limit the Rust source can report (the Rust test scans the source for it) and the typed limit code each one gets: document, table, image, history or payload, else the generic breditor_shared.limit for internal work budgets.",
+  "note": "Exact display strings the shared Rust owner throws across the Wasm boundary and the stable code @breditor/collaboration gives each (sharedNativeErrorCode). The Rust test checks every message; the JavaScript test checks every code. `limits` names every Error::Limit the Rust source can report (the Rust test scans the source for it) and the typed limit code each one gets: document, table, image, history or payload, else the generic breditor_shared.limit for internal work budgets. `reviewLimits` names every ReviewError::Limit the native comment (review) owner can report, thrown as `review resource limit: {name}`, and its code: the retained event count and the checkpoint, generation and archive sizes are history limits, one message, anchor, frame or branch input is a payload limit, and the rest are internal work budgets.",
   "messages": [
     {"variant": "ReadOnly", "message": "shared editor is read-only", "code": "breditor_shared.read_only"},
     {"variant": "Restricted", "message": "shared change touches content outside the editable regions", "code": "breditor_shared.restricted"},
@@ -237,5 +237,24 @@
     "writer lineage record": "breditor_shared.limit",
     "writing read document or encoded bytes": "breditor_shared.document_limit",
     "writing tools document budget": "breditor_shared.document_limit"
+  },
+  "reviewLimits": {
+    "anchor bytes": "breditor_shared.payload_limit",
+    "causal actors": "breditor_shared.limit",
+    "checkpoint bytes": "breditor_shared.history_limit",
+    "counter": "breditor_shared.limit",
+    "event frame bytes": "breditor_shared.payload_limit",
+    "events": "breditor_shared.history_limit",
+    "frame bytes": "breditor_shared.payload_limit",
+    "frame events": "breditor_shared.payload_limit",
+    "message bytes": "breditor_shared.payload_limit",
+    "retained review events": "breditor_shared.history_limit",
+    "review generation bytes": "breditor_shared.history_limit",
+    "review generation events": "breditor_shared.history_limit",
+    "review history archive bytes": "breditor_shared.history_limit",
+    "review history generations": "breditor_shared.history_limit",
+    "review retained branch input bytes": "breditor_shared.payload_limit",
+    "review thread history event bytes": "breditor_shared.limit",
+    "review thread history length": "breditor_shared.limit"
   }
 }

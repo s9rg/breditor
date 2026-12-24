@@ -8,6 +8,21 @@ its durable formats and Wasm transport.
 
 ### Changed
 
+- **Comment and version limit refusals carry their typed codes.**
+  - A comment refused at the 8,192-event or 16 MiB checkpoint limit
+    (`review resource limit: events` / `checkpoint bytes`) was coded
+    `breditor_shared.refused`. It is now `breditor_shared.history_limit`, as
+    [Shared owner refusals](docs/SUPPORTED_LIMITS.md#shared-owner-refusals)
+    states. Every other `review resource limit: …` name now gets a typed
+    code too (history, payload or the generic limit), pinned by
+    `reviewLimits` in `crates/breditor-collaboration/tests/fixtures/shared-error-messages.json`.
+  - `SharedRichEditor.captureVersion`, `readVersion` and
+    `verifyVersionSource` threw the native refusal string itself, without a
+    code (for example a packet past 4 MiB, `feasibility budget exceeded:
+    document version bytes`). They now throw a `SharedEditorError` with the
+    same message and its `breditor_shared.*` code, like every other shared
+    owner refusal. Messages are unchanged.
+
 - **A captured Google Sheets (web) clipboard joins the office-paste corpus.**
   `packages/breditor-interchange/tests/fixtures/captured/google-sheets-web.json`
   is Sheets' own HTML and text clipboard for a throwaway spreadsheet (merged

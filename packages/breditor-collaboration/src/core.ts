@@ -42,6 +42,8 @@ import {registerCoreReadState,type CoreReadState} from './core_read_state.js';
 import type {SharedReviewHistoryPolicy} from "./review_generations.js";
 import {SharedEditorError} from './shared_editor_error.js';
 import {sharedNativeError} from './shared_native_error.js';
+/** Run a native read outside `#run`; a thrown native refusal string becomes a coded SharedEditorError. */
+const coded=<T>(work:()=>T):T=>{try{return work();}catch(error){throw sharedNativeError(error);}};
 import {claimSharedRustOwner} from './raw_owner_lifetime.js';
 import type {NativeRecoveryReservation} from './native_recovery/contract.js';
 import {nativeRecoveryFailure} from './native_recovery/policy.js';
@@ -525,11 +527,11 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  supportsDocumentVersions():boolean{const raw=this.#live();return raw.document_versions_version?.()==="1"&&[raw.capture_document_version,raw.read_document_version,raw.compare_document_version,raw.prepare_document_version_restore,raw.apply_document_version_restore].every(f=>typeof f==="function");}
  #versionOwner():SharedRustOwner{if(!this.supportsDocumentVersions())throw new SharedEditorError("versions_unavailable","Use complete matching native document versions");return this.#live();}
  /** Persist the immutable returned packet separately. Host author/time claims are not authentication. */
- captureVersion(name:string,author:string,createdAtMs:string,revision?:string):string{this.#check(revision);return this.#versionOwner().capture_document_version!(this.#observation,JSON.stringify({name,author,createdAtMs}));}
- readVersion(packet:string):SharedDocumentVersionInfo{return JSON.parse(this.#versionOwner().read_document_version!(packet)) as SharedDocumentVersionInfo;}
+ captureVersion(name:string,author:string,createdAtMs:string,revision?:string):string{this.#check(revision);const owner=this.#versionOwner();return coded(()=>owner.capture_document_version!(this.#observation,JSON.stringify({name,author,createdAtMs})));}
+ readVersion(packet:string):SharedDocumentVersionInfo{const owner=this.#versionOwner();return JSON.parse(coded(()=>owner.read_document_version!(packet))) as SharedDocumentVersionInfo;}
  supportsVersionSourceProofs():boolean{const r=this.#live();return this.supportsDocumentVersions()&&r.document_version_source_version?.()==="1"&&typeof r.verify_document_version_source==="function";}
  /** Prove source content without granting author rights or treating this read as server acceptance. */
- verifyVersionSource(packet:string):SharedDocumentVersionSource{if(!this.supportsVersionSourceProofs())throw new SharedEditorError("version_source_unavailable","Use matching native historical version proofs");return JSON.parse(this.#live().verify_document_version_source!(packet)) as SharedDocumentVersionSource;}
+ verifyVersionSource(packet:string):SharedDocumentVersionSource{if(!this.supportsVersionSourceProofs())throw new SharedEditorError("version_source_unavailable","Use matching native historical version proofs");const owner=this.#live();return JSON.parse(coded(()=>owner.verify_document_version_source!(packet))) as SharedDocumentVersionSource;}
  compareVersion(packet:string,revision?:string):SharedVersionComparison{this.#check(revision);return JSON.parse(this.#versionOwner().compare_document_version!(this.#observation,packet)) as SharedVersionComparison;}
  /** Prefix is consumed even if preparation fails or its preview is never applied. No accepted state changes. */
  prepareVersionRestore(packet:string,prefix:string,revision?:string):SharedDocumentVersionRestorePlan{this.#check(revision);if(this.#retired||this.#publishing)throw new SharedEditorError("version_preview_unavailable","Cannot prepare a restore while retired or publishing");const raw=this.#versionOwner().prepare_document_version_restore!(this.#observation,packet,prefix);let plan:SharedDocumentVersionRestorePlan;plan=new SharedDocumentVersionRestorePlan(this,raw,()=>this.#versionPlans.delete(plan));this.#versionPlans.add(plan);return plan;}

@@ -60,6 +60,11 @@ fn limit_names() -> Result<BTreeSet<String>> {
         .into_iter()
         .find(|path| path.join("lib.rs").is_file())
         .ok_or("shared source directory")?;
+    names_in(source)
+}
+
+/// Every `Limit("…")` name in the Rust files under `source`.
+fn names_in(source: std::path::PathBuf) -> Result<BTreeSet<String>> {
     let mut names = BTreeSet::new();
     let mut pending = vec![source];
     while let Some(directory) = pending.pop() {
@@ -103,6 +108,41 @@ fn every_shared_limit_has_a_pinned_typed_code() -> Result {
         assert_eq!(
             Error::Limit(leaked).to_string(),
             format!("feasibility budget exceeded: {name}")
+        );
+    }
+    Ok(())
+}
+
+/// Comment refusals cross the boundary as `review resource limit: {name}`
+/// (`ReviewError::Limit`); each name the native review owner can report has a pinned code.
+#[test]
+fn every_review_limit_has_a_pinned_typed_code() -> Result {
+    let fixture: Value = serde_json::from_str(include_str!("fixtures/shared-error-messages.json"))?;
+    let limits = fixture["reviewLimits"].as_object().ok_or("reviewLimits")?;
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let review = [
+        manifest.join("../breditor-core/src/rich_content/review"),
+        manifest.join("../../crates/breditor-core/src/rich_content/review"),
+    ]
+    .into_iter()
+    .find(|path| path.is_dir())
+    .ok_or("review source directory")?;
+    assert_eq!(names_in(review)?, limits.keys().cloned().collect::<BTreeSet<_>>());
+    for (name, code) in limits {
+        let code = code.as_str().ok_or("code")?;
+        assert!(
+            [
+                "breditor_shared.history_limit",
+                "breditor_shared.payload_limit",
+                "breditor_shared.limit"
+            ]
+            .contains(&code),
+            "{name}: {code}"
+        );
+        let leaked: &'static str = Box::leak(name.clone().into_boxed_str());
+        assert_eq!(
+            Error::Review(ReviewError::Limit(leaked)).to_string(),
+            format!("review resource limit: {name}")
         );
     }
     Ok(())

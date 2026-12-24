@@ -12,7 +12,7 @@ import uiDe from "../src/locales/de.js";
 import uiAr from "../src/locales/ar.js";
 
 type Entry={variant:string;message:string;code:string};
-const fixture=JSON.parse(readFileSync(join(process.cwd(),"../../crates/breditor-collaboration/tests/fixtures/shared-error-messages.json"),"utf8")) as {messages:Entry[];limits:Record<string,string>};
+const fixture=JSON.parse(readFileSync(join(process.cwd(),"../../crates/breditor-collaboration/tests/fixtures/shared-error-messages.json"),"utf8")) as {messages:Entry[];limits:Record<string,string>;reviewLimits:Record<string,string>};
 
 function owner(failure:unknown){
  let revision=1;
@@ -40,6 +40,27 @@ describe("sharedNativeErrorCode",()=>{
   expect(fixture.limits["rich journal bytes"]).toBe("breditor_shared.history_limit");
   expect(fixture.limits["rich action JSON bytes"]).toBe("breditor_shared.payload_limit");
   expect(fixture.limits["causal clock"]).toBe("breditor_shared.limit");
+ });
+ it("gives every comment (review) limit its pinned code",()=>{
+  const entries=Object.entries(fixture.reviewLimits);expect(entries.length).toBeGreaterThan(10);
+  for(const [limit,code] of entries)expect(sharedNativeErrorCode(`review resource limit: ${limit}`),limit).toBe(code);
+  // The supported comment limits (docs/SUPPORTED_HISTORY_LIMITS.md): 8,192 review events and a 16 MiB checkpoint.
+  expect(fixture.reviewLimits["events"]).toBe("breditor_shared.history_limit");
+  expect(fixture.reviewLimits["checkpoint bytes"]).toBe("breditor_shared.history_limit");
+  expect(fixture.reviewLimits["message bytes"]).toBe("breditor_shared.payload_limit");
+  expect(sharedNativeErrorCode("review resource limit: anything")).toBe("breditor_shared.limit");
+ });
+ it("codes a native refusal from reading or capturing a document version",()=>{
+  const versions={document_versions_version:()=>"1",capture_document_version:vi.fn(()=>{throw "feasibility budget exceeded: document version bytes";}),
+   read_document_version:vi.fn(()=>{throw "feasibility budget exceeded: document version bytes";}),compare_document_version:vi.fn(),
+   prepare_document_version_restore:vi.fn(),apply_document_version_restore:vi.fn()};
+  const {raw,core}=owner(undefined);Object.assign(raw,versions);
+  for(const action of [()=>core.readVersion("x".repeat(16)),()=>core.captureVersion("Name","author","1")]){
+   let thrown:unknown;try{action();}catch(error){thrown=error;}
+   expect(thrown).toBeInstanceOf(SharedEditorError);
+   expect(thrown).toMatchObject({code:"breditor_shared.history_limit",message:"feasibility budget exceeded: document version bytes"});
+  }
+  core.dispose();
  });
  it("keeps payloads out of the code: variable details and unknown strings fall back by prefix",()=>{
   expect(sharedNativeErrorCode("move_block rejected (item_lead): item `x` would no longer start with a paragraph or heading")).toBe("breditor_shared.move_block");
