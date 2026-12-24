@@ -180,11 +180,16 @@ its durable formats and Wasm transport.
     socket. See [the review lane](docs/DOCUMENT_SERVER_API.md#review-lane).
 - **Relay trusted reverse proxies (opt-in).** `serve` and `serve-documents`
   take `--trusted-proxies CIDR[,CIDR...]` or `BREDITOR_RELAY_TRUSTED_PROXIES`
-  (owner decision, 2026-12-23). Unset or empty, nothing changes: forwarded
-  headers are ignored and every limit keys on the TCP peer.
+  (owner decision, 2026-12-23), and `--trusted-proxy-header
+  x-forwarded-for|forwarded` or `BREDITOR_RELAY_TRUSTED_PROXY_HEADER`
+  (default `x-forwarded-for`; an invalid value stops start-up; owner
+  decision, 2026-12-24). Unset or empty, nothing changes: forwarded headers
+  are ignored and every limit keys on the TCP peer.
   - **Client address.** Only for a request whose TCP peer is in a listed
-    network, the client is read from `Forwarded: for=` (RFC 7239, quoted IPv6
-    and ports included) or, without `Forwarded`, from `X-Forwarded-For`. The
+    network, the client is read from the selected header only:
+    `X-Forwarded-For`, or `Forwarded: for=` (RFC 7239, quoted IPv6 and ports
+    included). The other header is never read, with no fallback between
+    them, so a client's copy passed through by the proxy does not count. The
     list is walked from the right past trusted hops. Absent, oversize (over
     8 KiB or 32 hops), malformed, `unknown` and obfuscated values fall back
     to the proxy's address. Other peers' headers are never read.
@@ -194,8 +199,9 @@ its durable formats and Wasm transport.
     holds one of its client's slots instead, and one past the cap gets
     `429 rate_limited`, `quota: "connectionsPerAddress"`.
   - **Reports.** The address report and the `listening` event gain a
-    `trustedProxies` section only when proxies are configured. The PROXY
-    protocol is not supported. Embedders use `TrustedProxies` with
+    `trustedProxies` section (with the header read) only when proxies are
+    configured. The PROXY protocol is not supported. Embedders use
+    `TrustedProxies` (and `with_header(ForwardedHeader::Forwarded)`) with
     `DocumentServer::set_trusted_proxies` or
     `ConnectionGuard::set_trusted_proxies`. See
     [Behind a reverse proxy](docs/PRIVATE_RELAY_DEPLOYMENT.md#behind-a-reverse-proxy).

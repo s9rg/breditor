@@ -10,7 +10,8 @@ use breditor_collab_feasibility::rich_replica::SharedRichProfile;
 use breditor_collab_relay::{
     Role,
     server::{
-        Authentication, DocumentServer, DocumentServerConfiguration, PeerAddress, TrustedProxies,
+        Authentication, DocumentServer, DocumentServerConfiguration, ForwardedHeader, PeerAddress,
+        TrustedProxies,
     },
 };
 use futures_util::{SinkExt, StreamExt};
@@ -134,7 +135,10 @@ async fn serve_behind(
     let now = Arc::new(AtomicU64::new(0));
     let clock = now.clone();
     server.set_quota_clock(Arc::new(move || clock.load(Ordering::Relaxed)));
-    server.set_trusted_proxies(TrustedProxies::parse(proxies)?);
+    // These tests forward clients with `Forwarded`; the default header is `X-Forwarded-For`.
+    server.set_trusted_proxies(
+        TrustedProxies::parse(proxies)?.with_header(ForwardedHeader::Forwarded),
+    );
     let listener = TcpListener::bind(bind).await?;
     let address = listener.local_addr()?;
     let listener = server.guarded_listener(listener);
@@ -1669,6 +1673,19 @@ async fn document_clients_behind_a_trusted_proxy_have_their_own_limits_and_share
             "{body}"
         );
         assert_eq!(forwarded_rooms(address, "[2001:db8::2]:443", "bob", bob).await?.0, 200);
+        // With `Forwarded` selected, a client-supplied `X-Forwarded-For` alone is not read: the
+        // request is limited as the proxy (whose slot is free), not as the client at its cap.
+        let mut stream = TcpStream::connect(address).await?;
+        stream
+            .write_all(
+                format!("GET /documents/v1/rooms HTTP/1.1\r\nhost: 127.0.0.1\r\nconnection: close\r\nx-forwarded-for: 203.0.113.1\r\nauthorization: Bearer {bob}\r\nx-breditor-principal: bob\r\n\r\n")
+                    .as_bytes(),
+            )
+            .await?;
+        let mut reply = Vec::new();
+        tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut reply)).await??;
+        let reply = String::from_utf8_lossy(&reply);
+        assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
         // A refused credential blocks its own client only: the IPv6 client's /64, not the
         // IPv4 client or another /64.
         assert_eq!(forwarded_rooms(address, "[2001:db8::2]:443", "alice", &zeros).await?.0, 403);
@@ -1692,7 +1709,8 @@ async fn document_clients_behind_a_trusted_proxy_have_their_own_limits_and_share
         let section = &report["addresses"]["trustedProxies"];
         assert_eq!(section["networks"], json!(1), "{report}");
         assert!(section["forwardedRequests"].as_u64().is_some_and(|n| n >= 6), "{report}");
-        assert!(section["fallbackRequests"].as_u64().is_some_and(|n| n >= 2), "{report}");
+        assert!(section["fallbackRequests"].as_u64().is_some_and(|n| n >= 3), "{report}");
+        assert_eq!(section["header"], json!("forwarded"), "{report}");
     }
     Ok(())
 }

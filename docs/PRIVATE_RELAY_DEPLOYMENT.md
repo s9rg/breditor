@@ -94,12 +94,18 @@ limits. To give each client its own limits, list the proxy's addresses with
 `BREDITOR_RELAY_TRUSTED_PROXIES` environment variable (not both): a
 comma-separated list of at most 64 CIDRs or bare addresses, for example
 `127.0.0.1/32,::1/128` or `10.0.0.0/24`. Empty or unset reads no header,
-exactly as before. The PROXY protocol is not supported.
+exactly as before. Choose the one header the relay reads with
+`--trusted-proxy-header` or `BREDITOR_RELAY_TRUSTED_PROXY_HEADER` (not both):
+`x-forwarded-for` (the default) or `forwarded`; any other value stops the
+relay at start-up (owner decision, 2026-12-24). The PROXY protocol is not
+supported.
 
-- **Only trusted peers' headers are read.** For a request whose TCP peer is
-  inside a listed network, the client is taken from `Forwarded: for=`
-  (RFC 7239) when any `Forwarded` header is present, otherwise from
-  `X-Forwarded-For`. Several instances of the header are one list, in order.
+- **Only trusted peers' headers are read, and only the selected one.** For a
+  request whose TCP peer is inside a listed network, the client is taken from
+  the selected header: `X-Forwarded-For`, or `Forwarded: for=` (RFC 7239).
+  The other header is ignored entirely, whatever it says and whether or not
+  the selected one is present; there is no fallback between them. Several
+  instances of the selected header are one list, in order.
   The list is walked from the right, skipping hops that are themselves
   trusted proxies; the first other hop is the client (all hops trusted: the
   leftmost). Values a client prepends are never examined. Any other peer's
@@ -127,15 +133,18 @@ exactly as before. The PROXY protocol is not supported.
 - **Observability.** The address report (`addresses` in
   `GET /documents/v1/tenants/usage`, `serve`'s `address-limits` event) gains
   a `trustedProxies` section with the network count and counters of
-  `forwardedRequests` and `fallbackRequests`; the `listening` event gains
-  `trustedProxies` (the network count). Both appear only when proxies are
-  configured. No address is logged.
+  `forwardedRequests` and `fallbackRequests` and the `header` read; the
+  `listening` event gains `trustedProxies` (the network count) and
+  `trustedProxyHeader`. Both appear only when proxies are configured. No
+  address is logged.
 
-The proxy must replace, not pass through, the header the relay reads. A
-client can send its own `Forwarded` header, and the relay prefers `Forwarded`
-whenever one is present, so a proxy that sets only `X-Forwarded-For` must
-remove `Forwarded`. Never list a network that clients can connect from
-directly: any host inside a trusted network can claim any client address.
+Select the header your proxy sets. The edge proxy must replace (or append to)
+the selected header, never pass a client's copy through unchanged: a
+client-supplied value is only harmless left of the hop the proxy appends.
+Because the unselected header is never read, stripping it is no longer
+required; the examples below still remove `Forwarded` as defence in depth.
+Never list a network that clients can connect from directly: any host inside
+a trusted network can claim any client address.
 
 nginx in front of a relay on the same host, which listens in plaintext on
 loopback (no `--public` needed):
@@ -153,7 +162,8 @@ server {
     proxy_set_header Host $host;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection $connection_upgrade;
-    # nginx is the edge: overwrite whatever the client sent, and drop Forwarded.
+    # nginx is the edge: overwrite whatever the client sent. The relay reads only
+    # X-Forwarded-For (its default); dropping Forwarded is defence in depth.
     proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header Forwarded "";
     proxy_read_timeout 1h;
@@ -162,7 +172,8 @@ server {
 ```
 
 The same with Caddy, which by default replaces an untrusted client's
-`X-Forwarded-For` with the client's address but passes `Forwarded` through:
+`X-Forwarded-For` with the client's address but passes `Forwarded` through
+(unread by the relay; removed here as defence in depth):
 
 ```caddyfile
 relay.example.com {
@@ -177,8 +188,12 @@ breditor-collab-relay serve-documents /var/lib/breditor/rooms \
   /etc/breditor/auth.json /etc/breditor/api.json 127.0.0.1:8080 \
   --identity /etc/breditor/identity.json \
   --operations /etc/breditor/operations.json \
-  --trusted-proxies 127.0.0.1/32,::1/128
+  --trusted-proxies 127.0.0.1/32,::1/128 --trusted-proxy-header x-forwarded-for
 ```
+
+A proxy that sets RFC 7239 `Forwarded` instead needs
+`--trusted-proxy-header forwarded`; the relay then ignores
+`X-Forwarded-For`.
 
 A proxy on another host reaches the relay over TLS (`--tls-cert`,
 `--tls-key`, `--public` and a non-loopback address, with `proxy_pass https://`

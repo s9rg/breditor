@@ -446,6 +446,15 @@ async fn clients_behind_a_trusted_proxy_have_their_own_connection_caps_and_failu
     assert!(forwarded_health(address, None).await?.starts_with("HTTP/1.1 200"));
     settles(address, Some("unknown"), "HTTP/1.1 200").await?;
     assert!(forwarded_health(address, Some("203.0.113.3")).await?.starts_with("HTTP/1.1 200"));
+    // Only `X-Forwarded-For` (the default header) is read: a client-supplied `Forwarded` naming
+    // the capped client, passed through by the proxy, is ignored.
+    let mut stream = TcpStream::connect(address).await?;
+    stream
+        .write_all(b"GET /health HTTP/1.1\r\nhost: 127.0.0.1\r\nconnection: close\r\nforwarded: for=203.0.113.1\r\nx-forwarded-for: 203.0.113.5\r\n\r\n")
+        .await?;
+    let mut reply = Vec::new();
+    tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut reply)).await??;
+    assert!(String::from_utf8_lossy(&reply).starts_with("HTTP/1.1 200"));
     // The second client's refused credentials spend its own budget only.
     let refused = authenticate(&mut second, &"0".repeat(64)).await?;
     assert_eq!(refused["kind"], "error", "{refused}");
@@ -463,6 +472,7 @@ async fn clients_behind_a_trusted_proxy_have_their_own_connection_caps_and_failu
     settles(address, Some("203.0.113.2"), "HTTP/1.1 200").await?;
     let report = guard.report();
     assert_eq!(report["trustedProxies"]["networks"], json!(2), "{report}");
+    assert_eq!(report["trustedProxies"]["header"], json!("x-forwarded-for"), "{report}");
     assert!(report["trustedProxies"]["forwardedRequests"].as_u64().is_some_and(|n| n >= 8));
     assert!(report["trustedProxies"]["fallbackRequests"].as_u64().is_some_and(|n| n >= 2));
     assert!(report["refusals"]["connectionsPerAddress"].as_u64().is_some_and(|n| n >= 2));

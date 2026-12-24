@@ -3,7 +3,7 @@
 //! requires the planned resource-limited import worker, TLS and deployment qualification.
 mod abuse;
 pub use abuse::{
-    ConnectionGuard, ConnectionLimits, GuardedConnection, GuardedListener,
+    ConnectionGuard, ConnectionLimits, ForwardedHeader, GuardedConnection, GuardedListener,
     MAX_TRUSTED_PROXY_NETWORKS, PeerAddress, TrustedProxies,
 };
 mod asset_retention;

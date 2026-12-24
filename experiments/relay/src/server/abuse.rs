@@ -38,7 +38,7 @@
 //!
 //! With trusted proxies, a connection whose TCP peer is inside a trusted network takes no address
 //! slot on accept (nor TLS handshake slot). Instead [`guard_requests`] derives each request's
-//! client from the proxy's `Forwarded` or `X-Forwarded-For` header (see [`TrustedProxies`];
+//! client from the proxy's configured `X-Forwarded-For` or `Forwarded` header (see [`TrustedProxies`];
 //! unusable headers fall back to the proxy's own address) and holds one of the client's
 //! `connectionsPerAddress` slots until the response body has been sent, or, for a WebSocket
 //! upgrade, until the socket closes. A request over the client's cap is answered
@@ -54,7 +54,7 @@ use axum::{
     serve::{IncomingStream, Listener},
 };
 use forwarded::Client;
-pub use forwarded::{MAX_TRUSTED_PROXY_NETWORKS, TrustedProxies};
+pub use forwarded::{ForwardedHeader, MAX_TRUSTED_PROXY_NETWORKS, TrustedProxies};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -480,6 +480,7 @@ impl AddressGuard {
         // Only when configured, so a relay without trusted proxies reports exactly as before.
         if !trusted.is_empty() {
             report["trustedProxies"] = json!({"networks":trusted.len(),
+                "header":trusted.header().name(),
                 "forwardedRequests":c.forwarded_requests,"fallbackRequests":c.proxy_fallbacks});
         }
         report
@@ -1693,6 +1694,7 @@ mod tests {
         assert!(guard.admit(proxy).is_ok());
         let report = guard.report();
         assert_eq!(report["trustedProxies"]["networks"], json!(1), "{report}");
+        assert_eq!(report["trustedProxies"]["header"], json!("x-forwarded-for"), "{report}");
         assert_eq!(report["trustedProxies"]["fallbackRequests"], json!(3), "{report}");
         assert_eq!(report["trustedProxies"]["forwardedRequests"], json!(13), "{report}");
         assert_eq!(report["refusals"]["connectionsPerAddress"], json!(5), "{report}");

@@ -20,6 +20,10 @@ fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
 fn trusted(list: &str) -> TrustedProxies {
     TrustedProxies::parse(list).unwrap()
 }
+/// [`trusted`], reading `Forwarded` instead of the default `X-Forwarded-For`.
+fn trusted_forwarded(list: &str) -> TrustedProxies {
+    trusted(list).with_header(ForwardedHeader::Forwarded)
+}
 fn forwarded(address: &str, port: u16) -> Client {
     Client::Forwarded(at(address, port))
 }
@@ -122,8 +126,8 @@ fn x_forwarded_for_is_walked_from_the_right_past_trusted_proxies() {
 }
 
 #[test]
-fn forwarded_is_preferred_and_takes_rfc_7239_node_names() {
-    let proxies = trusted("10.0.0.0/8");
+fn forwarded_takes_rfc_7239_node_names_when_selected() {
+    let proxies = trusted_forwarded("10.0.0.0/8");
     let client = |value: &str| proxies.client(peer("10.0.0.1"), &headers(&[("forwarded", value)]));
     assert_eq!(client("for=192.0.2.60;proto=http;by=203.0.113.43"), forwarded("192.0.2.60", 0));
     assert_eq!(client("For=\"[2001:db8:cafe::17]:4711\""), forwarded("2001:db8:cafe::17", 4711));
@@ -145,7 +149,7 @@ fn forwarded_is_preferred_and_takes_rfc_7239_node_names() {
     // Escapes in quoted strings, and other parameters' quoted commas, are honoured.
     assert_eq!(client("for=\"\\192.0.2.60\""), forwarded("192.0.2.60", 0));
     assert_eq!(client("ext=\"a,b;c\";for=192.0.2.60"), forwarded("192.0.2.60", 0));
-    // Several instances are one list; Forwarded wins over X-Forwarded-For.
+    // Several instances are one list.
     let both = headers(&[
         ("forwarded", "for=192.0.2.43"),
         ("x-forwarded-for", "198.51.100.1"),
@@ -157,12 +161,43 @@ fn forwarded_is_preferred_and_takes_rfc_7239_node_names() {
 }
 
 #[test]
+fn only_the_selected_header_is_read_and_the_other_never_counts() {
+    assert_eq!(ForwardedHeader::default(), ForwardedHeader::XForwardedFor);
+    assert_eq!(ForwardedHeader::parse("X-Forwarded-For").unwrap(), ForwardedHeader::XForwardedFor);
+    assert_eq!(ForwardedHeader::parse(" forwarded ").unwrap(), ForwardedHeader::Forwarded);
+    for refused in ["", "x-real-ip", "forwarded-for", "xff", "forwarded,x-forwarded-for"] {
+        assert!(ForwardedHeader::parse(refused).is_err(), "{refused}");
+    }
+    let xff = trusted("10.0.0.0/8");
+    let fwd = trusted_forwarded("10.0.0.0/8");
+    assert_eq!(xff.header(), ForwardedHeader::XForwardedFor);
+    // A client-supplied Forwarded passed through by a proxy that sets X-Forwarded-For.
+    let spoofed_forwarded =
+        headers(&[("forwarded", "for=198.51.100.66"), ("x-forwarded-for", "203.0.113.7")]);
+    assert_eq!(xff.client(peer("10.0.0.1"), &spoofed_forwarded), forwarded("203.0.113.7", 0));
+    // And the reverse: a client-supplied X-Forwarded-For passed through with Forwarded set.
+    let spoofed_xff =
+        headers(&[("x-forwarded-for", "198.51.100.66"), ("forwarded", "for=203.0.113.7")]);
+    assert_eq!(fwd.client(peer("10.0.0.1"), &spoofed_xff), forwarded("203.0.113.7", 0));
+    // No fallback between them: the selected header absent is the peer, whatever the other says.
+    let only_forwarded = headers(&[("forwarded", "for=198.51.100.66")]);
+    assert_eq!(xff.client(peer("10.0.0.1"), &only_forwarded), Client::Fallback(Fallback::Absent));
+    let only_xff = headers(&[("x-forwarded-for", "198.51.100.66")]);
+    assert_eq!(fwd.client(peer("10.0.0.1"), &only_xff), Client::Fallback(Fallback::Absent));
+    // A malformed other header does not disturb the selected one.
+    let junk = headers(&[("forwarded", "\"unterminated"), ("x-forwarded-for", "203.0.113.7")]);
+    assert_eq!(xff.client(peer("10.0.0.1"), &junk), forwarded("203.0.113.7", 0));
+}
+
+#[test]
 fn obfuscated_malformed_absent_and_oversize_values_fall_back_to_the_peer() {
     use Fallback::{Absent, Malformed, Obfuscated, Oversize};
     let proxies = trusted("10.0.0.0/8");
+    let forwarded_proxies = trusted_forwarded("10.0.0.0/8");
     let with = |pairs: &[(&str, &str)]| proxies.client(peer("10.0.0.1"), &headers(pairs));
     let xff = |value: &str| with(&[("x-forwarded-for", value)]);
-    let fwd = |value: &str| with(&[("forwarded", value)]);
+    let fwd =
+        |value: &str| forwarded_proxies.client(peer("10.0.0.1"), &headers(&[("forwarded", value)]));
     assert_eq!(with(&[]), Client::Fallback(Absent));
     assert_eq!(xff("unknown"), Client::Fallback(Obfuscated));
     assert_eq!(xff("UNKNOWN, 10.0.0.2"), Client::Fallback(Obfuscated));
@@ -244,7 +279,8 @@ impl Rng {
 
 #[test]
 fn random_prefixes_never_panic_and_never_move_the_client_a_trusted_proxy_appended() {
-    let proxies = trusted("10.0.0.0/8,::1/128");
+    let xff_proxies = trusted("10.0.0.0/8,::1/128");
+    let forwarded_proxies = trusted_forwarded("10.0.0.0/8,::1/128");
     let alphabet: &[u8] = b"0123456789abcdef:.[]_,;=\" \t\\forFORunknwx%-ff9b";
     let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
     for round in 0..20_000 {
@@ -257,6 +293,7 @@ fn random_prefixes_never_panic_and_never_move_the_client_a_trusted_proxy_appende
         } else {
             ("x-forwarded-for", format!("{prefix}, 2001:db8::7, 10.0.0.2"))
         };
+        let proxies = if forwarded_header { &forwarded_proxies } else { &xff_proxies };
         let map = headers(&[(name, &appended)]);
         // Untrusted peers: never read.
         assert_eq!(proxies.client(peer("203.0.113.1"), &map), Client::Direct);

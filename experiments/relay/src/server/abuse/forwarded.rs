@@ -4,8 +4,9 @@
 //! With no trusted networks (the default) nothing here reads a header. Otherwise, only when the
 //! TCP peer itself is inside a trusted network:
 //!
-//! - `Forwarded` is used when any instance of it is present; otherwise `X-Forwarded-For`. Several
-//!   instances of the chosen header are one list, joined in order.
+//! - Only the configured header ([`ForwardedHeader`]: `X-Forwarded-For` by default, or
+//!   `Forwarded`) is read; the other is ignored entirely, with no fallback between them. Several
+//!   instances of the header are one list, joined in order.
 //! - The hops are walked from the **right** (the hop the trusted peer appended), skipping hops that
 //!   are themselves trusted proxies. The first other hop is the client. When every hop is trusted,
 //!   the leftmost is the client.
@@ -55,7 +56,43 @@ impl Network {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TrustedProxies {
     networks: Vec<Network>,
+    header: ForwardedHeader,
 }
+
+/// The one header a relay reads from trusted proxies (`--trusted-proxy-header` or
+/// `BREDITOR_RELAY_TRUSTED_PROXY_HEADER`; default `x-forwarded-for`). The other header is ignored
+/// entirely, so a client-supplied copy of it that a proxy passes through never counts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ForwardedHeader {
+    /// `X-Forwarded-For` (the default).
+    #[default]
+    XForwardedFor,
+    /// `Forwarded` (RFC 7239), its `for` parameters.
+    Forwarded,
+}
+impl ForwardedHeader {
+    /// `forwarded` or `x-forwarded-for` (ASCII case-insensitive).
+    /// # Errors
+    /// Any other value.
+    pub fn parse(value: &str) -> crate::Result<Self> {
+        match value.trim() {
+            v if v.eq_ignore_ascii_case("x-forwarded-for") => Ok(Self::XForwardedFor),
+            v if v.eq_ignore_ascii_case("forwarded") => Ok(Self::Forwarded),
+            _ => Err(crate::Error::Contract(
+                "trusted proxy header must be forwarded or x-forwarded-for",
+            )),
+        }
+    }
+    /// The header's lower-case name.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::XForwardedFor => "x-forwarded-for",
+            Self::Forwarded => "forwarded",
+        }
+    }
+}
+
 impl TrustedProxies {
     /// Parse a comma-separated list of CIDRs (`10.0.0.0/8,::1/128`); a bare address is a /32 or
     /// /128 network, host bits are cleared, and IPv4-mapped peers match IPv4 networks. An empty
@@ -102,7 +139,18 @@ impl TrustedProxies {
                 }
             });
         }
-        Ok(Self { networks })
+        Ok(Self { networks, header: ForwardedHeader::default() })
+    }
+    /// Read `header` (and only it) from trusted proxies.
+    #[must_use]
+    pub fn with_header(mut self, header: ForwardedHeader) -> Self {
+        self.header = header;
+        self
+    }
+    /// The header read from trusted proxies.
+    #[must_use]
+    pub fn header(&self) -> ForwardedHeader {
+        self.header
     }
     /// No proxy is trusted.
     #[must_use]
@@ -125,14 +173,16 @@ impl TrustedProxies {
         if !self.contains(peer.ip()) {
             return Client::Direct;
         }
-        let hops = if headers.contains_key("forwarded") {
+        let forwarded = self.header == ForwardedHeader::Forwarded;
+        if !headers.contains_key(self.header.name()) {
+            return Client::Fallback(Fallback::Absent);
+        }
+        let hops = if forwarded {
             joined(headers, "forwarded").and_then(|value| forwarded_hops(&value))
-        } else if headers.contains_key("x-forwarded-for") {
+        } else {
             joined(headers, "x-forwarded-for").map(|value| {
                 value.split(',').map(|hop| Hop::Value(hop.to_owned())).collect::<Vec<_>>()
             })
-        } else {
-            return Client::Fallback(Fallback::Absent);
         };
         let hops = match hops {
             Ok(hops) if hops.len() > MAX_FORWARDED_HOPS => {
@@ -141,7 +191,6 @@ impl TrustedProxies {
             Ok(hops) => hops,
             Err(fallback) => return Client::Fallback(fallback),
         };
-        let forwarded = headers.contains_key("forwarded");
         let mut leftmost = None;
         for hop in hops.iter().rev() {
             let address = match hop {

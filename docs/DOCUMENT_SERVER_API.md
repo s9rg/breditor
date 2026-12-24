@@ -530,7 +530,9 @@ forwarded-address headers are not read, unless the host lists the proxy with
 `DocumentServer::set_trusted_proxies` or `ConnectionGuard::set_trusted_proxies`
 with a `TrustedProxies` list). Then, only for requests whose TCP peer is a
 trusted proxy, every limit below keys on the client named by the rightmost
-untrusted hop of `Forwarded: for=` or, without `Forwarded`, `X-Forwarded-For`;
+untrusted hop of the one selected header (`--trusted-proxy-header` or
+`BREDITOR_RELAY_TRUSTED_PROXY_HEADER`: `x-forwarded-for` by default, or
+`forwarded` for `Forwarded: for=`; the other header is never read);
 connections from the proxy take no slot on accept, and each request (or
 upgraded socket) holds one of its client's `connectionsPerAddress` slots
 instead, refused with `429 rate_limited`, `quota: "connectionsPerAddress"`,
@@ -629,8 +631,8 @@ address. A 6to4 site (one IPv4 address, a /48) gets one budget per /64 like a
 native /48; Teredo clients of one Teredo server share its /64. NAT64 prefixes
 other than the well-known `64:ff9b::/96` (such as `64:ff9b:1::/48` or a
 network-specific prefix) group by prefix: behind such a translator every
-translated IPv4 client shares one group unless `ipv6PrefixLength` is `128`. Proxy client headers (`X-Forwarded-For`, `Forwarded`) and the PROXY
-protocol are not read. An authenticated socket that stays idle holds its
+translated IPv4 client shares one group unless `ipv6PrefixLength` is `128`. Proxy client headers (`X-Forwarded-For`, `Forwarded`) are read only
+from trusted proxies (see above), and the PROXY protocol is not read. An authenticated socket that stays idle holds its
 slot until it closes; it is bounded by `connectionsPerAddress`,
 `socketsPerRoom`, `concurrentSockets` and the tenant `maxConnections`. The
 single-room `serve` command uses these limits (from its operations file's
