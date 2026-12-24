@@ -22,6 +22,18 @@ functional examples. The native tests use the same rich owner
 and single-writer admission used by the Wasm/browser checkpoint; no second CRDT
 or simplified document model is substituted.
 
+PR CI runs the server-feature tests with `--release`, which turns off overflow
+checks and `debug_assert!`. The test-only `checked` profile in `Cargo.toml`
+inherits `release` and turns both back on for the relay and every crate it
+builds (including `breditor-collaboration`, `breditor-core` and the vendored
+Loro). Nothing shipped is built with it.
+[`nightly-relay-checked.yml`](../../.github/workflows/nightly-relay-checked.yml)
+runs it daily at 06:55 UTC and never blocks a PR. To run it locally:
+
+```sh
+cargo test --manifest-path experiments/relay/Cargo.toml --features server --profile checked -- --skip capacity::
+```
+
 Numerical integration checkpoints below are historical evidence, not the current
 suite totals. Current frozen checks and remaining release gates are recorded in
 the [V1 release plan](../../docs/V1_RELEASE_PLAN.md).
