@@ -10,6 +10,9 @@
 //! cargo test --release --lib limit_costs -- --ignored --nocapture --test-threads=1
 //! ```
 //!
+//! The version catalog workloads live in `limit_costs_tests/versions.rs` and run with the same
+//! filter.
+//!
 //! `BREDITOR_RELAY_LIMIT_RECORDS` lowers the retained-log target for a quick trial; a record
 //! made with it does not reach the hard bound and says so.
 use super::log_generations::tests::setup_profile;
@@ -25,6 +28,7 @@ use std::{
     time::{Duration, Instant},
 };
 type TestResult<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
+mod versions;
 
 const WRITERS: usize = 1024;
 const WRITERS_PER_PRINCIPAL: usize = 32;

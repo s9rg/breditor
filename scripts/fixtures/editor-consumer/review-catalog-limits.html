@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Installed comment and version catalog limits</title>
+<pre id="result">Starting</pre>
+<script type="module">
+import {verifyReviewCatalogLimits} from "./review-catalog-limits.mjs";
+
+const output=document.querySelector("#result"),only=new URLSearchParams(location.search).get("only")??undefined;
+const result=await verifyReviewCatalogLimits(phase=>{output.textContent=phase;console.info("breditor-review-catalog "+phase);},only)
+ .catch(error=>({passed:false,reason:`${output.textContent}: ${error}`}));
+output.textContent=JSON.stringify(result);
+</script>
+</html>
