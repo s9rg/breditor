@@ -1,0 +1,2432 @@
+{
+ "format": "breditor/installed-review-catalog-limits-record",
+ "formatVersion": 1,
+ "date": "2026-12-24",
+ "scope": "Comment (review) and local version catalog limits of a SharedReviewPersistentSession (docs/SUPPORTED_HISTORY_LIMITS.md, Client (shared sessions)) in an installed SDK consumer: 8,192 review events, a 16 MiB review checkpoint, 32 named versions, the 32 MiB paired record and the 4 MiB version packet. Pass rule (owner, 2026-12-23): works at the limit, refuses one past it with its named error, changes nothing on refusal and reopens intact; timings are evidence only.",
+ "spec": "experiments/editor-browser-rollover/review-catalog-limits.spec.mjs",
+ "fixture": "scripts/fixtures/editor-consumer/review-catalog-limits.mjs",
+ "host": {
+  "cpu": "Apple M1 Pro",
+  "os": "macOS 26.6.2 (Darwin 25.6.0)",
+  "note": "Each run held the measurement lock; other agents' builds shared the host (load averages per run).",
+  "engines": {
+   "chromium": "151.0.7922.34",
+   "firefox": "153.0",
+   "webkit": "26.5"
+  }
+ },
+ "package": {
+  "commit": "4d69dc613ea6fc405a908eda57348c2ed70cd867",
+  "dirty": false,
+  "sha256": "fd4535889f15a54074de05ed9cb969a2cbdd2ab30fe1c031851e28f42c7a00c3",
+  "note": "Installed SDK built locally (npm run build; BREDITOR_EDITOR_ROLLOVER=1 node scripts/check-editor-package.mjs). Built from local commit 4d69dc613 (on origin/main 67a5736c9) before the branch was rebased; the collaboration fix and fixture are byte-identical in the pushed commits."
+ },
+ "engines": {
+  "chromium": {
+   "scenarios": "bytes,versions,record,packet",
+   "runs": [
+    {
+     "run": 1,
+     "start": "2026-12-24T08:12:13Z",
+     "loadAtStart": 5.17,
+     "exit": 0,
+     "end": "2026-12-24T08:14:45Z",
+     "loadAtEnd": 11.02,
+     "playwright": {
+      "passed": 1,
+      "failed": 0
+     },
+     "reports": [
+      {
+       "format": "breditor/installed-review-catalog-limits",
+       "formatVersion": 1,
+       "engine": "chromium",
+       "browser": "151.0.7922.34",
+       "progress": [
+        "Loading the installed Wasm profile",
+        "Local version catalog: 32 named versions",
+        "Local version catalog: 32 MiB paired record",
+        "Local version catalog: 4 MiB packet"
+       ],
+       "passed": true,
+       "limits": {
+        "events": 8192,
+        "reviewCheckpointBytes": 16777216,
+        "messageBytes": 16384,
+        "versions": 32,
+        "packetBytes": 4194304,
+        "recordBytes": 33554432
+       },
+       "scenarios": {
+        "bytes": {
+         "limit": 16777216,
+         "comments": 983,
+         "fullComments": 981,
+         "events": 983,
+         "reviewCheckpointBytes": 16777216,
+         "bytesRemaining": 0,
+         "perCommentOverheadBytes": 691,
+         "fill": [
+          {
+           "length": 16384,
+           "admitted": true
+          },
+          {
+           "length": 8961,
+           "admitted": true
+          }
+         ],
+         "dispatch": {
+          "samples": 983,
+          "p50Ms": 103.2,
+          "p95Ms": 211,
+          "maxMs": 290.2,
+          "totalMs": 105399
+         },
+         "dispatchLast64": {
+          "samples": 64,
+          "p50Ms": 210.9,
+          "p95Ms": 243.7,
+          "maxMs": 264.6,
+          "totalMs": 13716
+         },
+         "outcome": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: checkpoint bytes"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 313.5,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: checkpoint bytes"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 16914078,
+         "recordDigest": "7ada2fa4a85ec24189dd11bca39b315d3293591115284ae58a4db6a3eaaf2c37"
+        },
+        "versions": {
+         "limit": 32,
+         "versions": 32,
+         "save": {
+          "samples": 32,
+          "p50Ms": 4.2,
+          "p95Ms": 7.1,
+          "maxMs": 7.3,
+          "totalMs": 138
+         },
+         "flush": {
+          "samples": 32,
+          "p50Ms": 0.3,
+          "p95Ms": 0.8,
+          "maxMs": 1.1,
+          "totalMs": 13
+         },
+         "outcome": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 35.6,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 432663,
+         "recordDigest": "847c101f247f47bd9dde08b4b40c40eb588f3727d7b9bf0d45d1dbe8a0340c3b"
+        },
+        "record": {
+         "limit": 33554432,
+         "versions": 30,
+         "packetBytes": 1059303,
+         "recordBytes": 32927645,
+         "bytesRemaining": 626787,
+         "firstRefusal": {
+          "admitted": false,
+          "code": "review_record_budget",
+          "message": "Paired recovery/version catalog exceeds its closed storage budget"
+         },
+         "save": {
+          "samples": 31,
+          "p50Ms": 261.7,
+          "p95Ms": 464.6,
+          "maxMs": 570.2,
+          "totalMs": 8323
+         },
+         "flush": {
+          "samples": 30,
+          "p50Ms": 1,
+          "p95Ms": 10,
+          "maxMs": 10.2,
+          "totalMs": 69
+         },
+         "outcome": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 855.2,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordDigest": "64c5916bc95eeedc7c69969ea8cb0bc5e04a28068b6e50f66a9d37901a308368",
+         "commentsOnFullRecord": {
+          "commentsSaved": 36,
+          "refusal": {
+           "stage": "save",
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget",
+           "status": "failed"
+          },
+          "reopenedAtLastSavedRecord": true,
+          "lastSavedRecordBytes": 33546937
+         }
+        },
+        "packet": {
+         "limit": 4194304,
+         "documentBytes": 4109841,
+         "packetBytes": 4112032,
+         "bytesBelowLimit": 82272,
+         "search": [
+          {
+           "textBytes": 4150000,
+           "open": {
+            "code": null,
+            "message": "feasibility budget exceeded: rich causal view bytes"
+           }
+          },
+          {
+           "textBytes": 4125000,
+           "open": {
+            "code": null,
+            "message": "feasibility budget exceeded: rich causal view bytes"
+           }
+          },
+          {
+           "textBytes": 4100000,
+           "documentBytes": 4109841,
+           "version": "admitted"
+          }
+         ],
+         "outcome": {
+          "packet": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "feasibility budget exceeded: document version bytes"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 319.9,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "packet": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "feasibility budget exceeded: document version bytes"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 8230746,
+         "recordDigest": "72a61eb8c9ba99b4f85522af4a582ca1fa8217567f98100d04d5c9701132129f"
+        }
+       },
+       "elapsedMs": 150687
+      }
+     ]
+    },
+    {
+     "run": 2,
+     "start": "2026-12-24T08:14:50Z",
+     "loadAtStart": 10.7,
+     "exit": 0,
+     "end": "2026-12-24T08:17:31Z",
+     "loadAtEnd": 19.94,
+     "playwright": {
+      "passed": 1,
+      "failed": 0
+     },
+     "reports": [
+      {
+       "format": "breditor/installed-review-catalog-limits",
+       "formatVersion": 1,
+       "engine": "chromium",
+       "browser": "151.0.7922.34",
+       "progress": [
+        "Loading the installed Wasm profile",
+        "Local version catalog: 32 named versions",
+        "Local version catalog: 32 MiB paired record",
+        "Local version catalog: 4 MiB packet"
+       ],
+       "passed": true,
+       "limits": {
+        "events": 8192,
+        "reviewCheckpointBytes": 16777216,
+        "messageBytes": 16384,
+        "versions": 32,
+        "packetBytes": 4194304,
+        "recordBytes": 33554432
+       },
+       "scenarios": {
+        "bytes": {
+         "limit": 16777216,
+         "comments": 983,
+         "fullComments": 981,
+         "events": 983,
+         "reviewCheckpointBytes": 16777216,
+         "bytesRemaining": 0,
+         "perCommentOverheadBytes": 691,
+         "fill": [
+          {
+           "length": 16384,
+           "admitted": true
+          },
+          {
+           "length": 8961,
+           "admitted": true
+          }
+         ],
+         "dispatch": {
+          "samples": 983,
+          "p50Ms": 107.6,
+          "p95Ms": 222,
+          "maxMs": 352.7,
+          "totalMs": 109586
+         },
+         "dispatchLast64": {
+          "samples": 64,
+          "p50Ms": 220.9,
+          "p95Ms": 246.8,
+          "maxMs": 283.7,
+          "totalMs": 14363
+         },
+         "outcome": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: checkpoint bytes"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 355.8,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: checkpoint bytes"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 16914078,
+         "recordDigest": "7ada2fa4a85ec24189dd11bca39b315d3293591115284ae58a4db6a3eaaf2c37"
+        },
+        "versions": {
+         "limit": 32,
+         "versions": 32,
+         "save": {
+          "samples": 32,
+          "p50Ms": 3.9,
+          "p95Ms": 14.6,
+          "maxMs": 43,
+          "totalMs": 182
+         },
+         "flush": {
+          "samples": 32,
+          "p50Ms": 0.3,
+          "p95Ms": 1,
+          "maxMs": 1.7,
+          "totalMs": 12
+         },
+         "outcome": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 34.4,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 432663,
+         "recordDigest": "847c101f247f47bd9dde08b4b40c40eb588f3727d7b9bf0d45d1dbe8a0340c3b"
+        },
+        "record": {
+         "limit": 33554432,
+         "versions": 30,
+         "packetBytes": 1059303,
+         "recordBytes": 32927645,
+         "bytesRemaining": 626787,
+         "firstRefusal": {
+          "admitted": false,
+          "code": "review_record_budget",
+          "message": "Paired recovery/version catalog exceeds its closed storage budget"
+         },
+         "save": {
+          "samples": 31,
+          "p50Ms": 298.4,
+          "p95Ms": 501,
+          "maxMs": 517.8,
+          "totalMs": 8924
+         },
+         "flush": {
+          "samples": 30,
+          "p50Ms": 1,
+          "p95Ms": 4.5,
+          "maxMs": 16.6,
+          "totalMs": 49
+         },
+         "outcome": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 1481.2,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordDigest": "64c5916bc95eeedc7c69969ea8cb0bc5e04a28068b6e50f66a9d37901a308368",
+         "commentsOnFullRecord": {
+          "commentsSaved": 36,
+          "refusal": {
+           "stage": "save",
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget",
+           "status": "failed"
+          },
+          "reopenedAtLastSavedRecord": true,
+          "lastSavedRecordBytes": 33546937
+         }
+        },
+        "packet": {
+         "limit": 4194304,
+         "documentBytes": 4109841,
+         "packetBytes": 4112032,
+         "bytesBelowLimit": 82272,
+         "search": [
+          {
+           "textBytes": 4150000,
+           "open": {
+            "code": null,
+            "message": "feasibility budget exceeded: rich causal view bytes"
+           }
+          },
+          {
+           "textBytes": 4125000,
+           "open": {
+            "code": null,
+            "message": "feasibility budget exceeded: rich causal view bytes"
+           }
+          },
+          {
+           "textBytes": 4100000,
+           "documentBytes": 4109841,
+           "version": "admitted"
+          }
+         ],
+         "outcome": {
+          "packet": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "feasibility budget exceeded: document version bytes"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 332.6,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "packet": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "feasibility budget exceeded: document version bytes"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 8230746,
+         "recordDigest": "72a61eb8c9ba99b4f85522af4a582ca1fa8217567f98100d04d5c9701132129f"
+        }
+       },
+       "elapsedMs": 158957
+      }
+     ]
+    },
+    {
+     "run": 3,
+     "start": "2026-12-24T08:38:07Z",
+     "loadAtStart": 2.4,
+     "exit": 0,
+     "end": "2026-12-24T08:40:30Z",
+     "loadAtEnd": 2.57,
+     "playwright": {
+      "passed": 1,
+      "failed": 0
+     },
+     "reports": [
+      {
+       "format": "breditor/installed-review-catalog-limits",
+       "formatVersion": 1,
+       "engine": "chromium",
+       "browser": "151.0.7922.34",
+       "progress": [
+        "Loading the installed Wasm profile",
+        "Local version catalog: 32 named versions",
+        "Local version catalog: 32 MiB paired record",
+        "Local version catalog: 4 MiB packet"
+       ],
+       "passed": true,
+       "limits": {
+        "events": 8192,
+        "reviewCheckpointBytes": 16777216,
+        "messageBytes": 16384,
+        "versions": 32,
+        "packetBytes": 4194304,
+        "recordBytes": 33554432
+       },
+       "scenarios": {
+        "bytes": {
+         "limit": 16777216,
+         "comments": 983,
+         "fullComments": 981,
+         "events": 983,
+         "reviewCheckpointBytes": 16777216,
+         "bytesRemaining": 0,
+         "perCommentOverheadBytes": 691,
+         "fill": [
+          {
+           "length": 16384,
+           "admitted": true
+          },
+          {
+           "length": 8961,
+           "admitted": true
+          }
+         ],
+         "dispatch": {
+          "samples": 983,
+          "p50Ms": 100,
+          "p95Ms": 194.7,
+          "maxMs": 217,
+          "totalMs": 99403
+         },
+         "dispatchLast64": {
+          "samples": 64,
+          "p50Ms": 199.7,
+          "p95Ms": 210.6,
+          "maxMs": 217,
+          "totalMs": 12798
+         },
+         "outcome": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: checkpoint bytes"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 292.9,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: checkpoint bytes"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 16914078,
+         "recordDigest": "7ada2fa4a85ec24189dd11bca39b315d3293591115284ae58a4db6a3eaaf2c37"
+        },
+        "versions": {
+         "limit": 32,
+         "versions": 32,
+         "save": {
+          "samples": 32,
+          "p50Ms": 3.2,
+          "p95Ms": 8.2,
+          "maxMs": 8.5,
+          "totalMs": 118
+         },
+         "flush": {
+          "samples": 32,
+          "p50Ms": 0.2,
+          "p95Ms": 0.6,
+          "maxMs": 3.1,
+          "totalMs": 10
+         },
+         "outcome": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 33.5,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 432663,
+         "recordDigest": "847c101f247f47bd9dde08b4b40c40eb588f3727d7b9bf0d45d1dbe8a0340c3b"
+        },
+        "record": {
+         "limit": 33554432,
+         "versions": 30,
+         "packetBytes": 1059303,
+         "recordBytes": 32927645,
+         "bytesRemaining": 626787,
+         "firstRefusal": {
+          "admitted": false,
+          "code": "review_record_budget",
+          "message": "Paired recovery/version catalog exceeds its closed storage budget"
+         },
+         "save": {
+          "samples": 31,
+          "p50Ms": 231.1,
+          "p95Ms": 453.5,
+          "maxMs": 453.9,
+          "totalMs": 7570
+         },
+         "flush": {
+          "samples": 30,
+          "p50Ms": 0.8,
+          "p95Ms": 12.3,
+          "maxMs": 12.6,
+          "totalMs": 76
+         },
+         "outcome": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 760.2,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordDigest": "64c5916bc95eeedc7c69969ea8cb0bc5e04a28068b6e50f66a9d37901a308368",
+         "commentsOnFullRecord": {
+          "commentsSaved": 36,
+          "refusal": {
+           "stage": "save",
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget",
+           "status": "failed"
+          },
+          "reopenedAtLastSavedRecord": true,
+          "lastSavedRecordBytes": 33546937
+         }
+        },
+        "packet": {
+         "limit": 4194304,
+         "documentBytes": 4109841,
+         "packetBytes": 4112032,
+         "bytesBelowLimit": 82272,
+         "search": [
+          {
+           "textBytes": 4150000,
+           "open": {
+            "code": null,
+            "message": "feasibility budget exceeded: rich causal view bytes"
+           }
+          },
+          {
+           "textBytes": 4125000,
+           "open": {
+            "code": null,
+            "message": "feasibility budget exceeded: rich causal view bytes"
+           }
+          },
+          {
+           "textBytes": 4100000,
+           "documentBytes": 4109841,
+           "version": "admitted"
+          }
+         ],
+         "outcome": {
+          "packet": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "feasibility budget exceeded: document version bytes"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 296.8,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "packet": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "feasibility budget exceeded: document version bytes"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 8230746,
+         "recordDigest": "72a61eb8c9ba99b4f85522af4a582ca1fa8217567f98100d04d5c9701132129f"
+        }
+       },
+       "elapsedMs": 140786
+      }
+     ]
+    }
+   ],
+   "eventsScenario": [
+    {
+     "run": 1,
+     "start": "2026-12-24T10:13:18Z",
+     "loadAtStart": 2.16,
+     "exit": 0,
+     "end": "2026-12-24T11:02:29Z",
+     "loadAtEnd": 6.81,
+     "playwright": {
+      "passed": 1,
+      "failed": 0
+     },
+     "reports": [
+      {
+       "format": "breditor/installed-review-catalog-limits",
+       "formatVersion": 1,
+       "engine": "chromium",
+       "browser": "151.0.7922.34",
+       "progress": [
+        "Loading the installed Wasm profile"
+       ],
+       "passed": true,
+       "limits": {
+        "events": 8192,
+        "reviewCheckpointBytes": 16777216,
+        "messageBytes": 16384,
+        "versions": 32,
+        "packetBytes": 4194304,
+        "recordBytes": 33554432
+       },
+       "scenarios": {
+        "events": {
+         "limit": 8192,
+         "events": 8192,
+         "reviewCheckpointBytes": 5803935,
+         "dispatch": {
+          "samples": 8192,
+          "p50Ms": 300.2,
+          "p95Ms": 898.8,
+          "maxMs": 1103.4,
+          "totalMs": 2947674
+         },
+         "dispatchFirst256": {
+          "samples": 256,
+          "p50Ms": 4.5,
+          "p95Ms": 8,
+          "maxMs": 13.9,
+          "totalMs": 1158
+         },
+         "dispatchLast256": {
+          "samples": 256,
+          "p50Ms": 931.7,
+          "p95Ms": 1024.2,
+          "maxMs": 1103.4,
+          "totalMs": 240705
+         },
+         "flushPer256": {
+          "samples": 32,
+          "p50Ms": 3.6,
+          "p95Ms": 9,
+          "maxMs": 10,
+          "totalMs": 142
+         },
+         "outcome": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: events"
+          },
+          "undo": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: events"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 290.4,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: events"
+          },
+          "undo": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: events"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 6849132,
+         "recordDigest": "a82f1c36b0fcac2518a73b864304dbf445048cb1e6b16625e4e1ea6e30204285"
+        }
+       },
+       "elapsedMs": 2948782
+      }
+     ]
+    }
+   ]
+  },
+  "firefox": {
+   "scenarios": "bytes,versions,record,packet",
+   "runs": [
+    {
+     "run": 1,
+     "start": "2026-12-24T08:47:10Z",
+     "loadAtStart": 2.54,
+     "exit": 0,
+     "end": "2026-12-24T08:59:52Z",
+     "loadAtEnd": 1.53,
+     "playwright": {
+      "passed": 1,
+      "failed": 0
+     },
+     "reports": [
+      {
+       "format": "breditor/installed-review-catalog-limits",
+       "formatVersion": 1,
+       "engine": "firefox",
+       "browser": "153.0",
+       "progress": [
+        "Loading the installed Wasm profile",
+        "Local version catalog: 32 named versions",
+        "Local version catalog: 32 MiB paired record",
+        "Local version catalog: 4 MiB packet"
+       ],
+       "passed": true,
+       "limits": {
+        "events": 8192,
+        "reviewCheckpointBytes": 16777216,
+        "messageBytes": 16384,
+        "versions": 32,
+        "packetBytes": 4194304,
+        "recordBytes": 33554432
+       },
+       "scenarios": {
+        "bytes": {
+         "limit": 16777216,
+         "comments": 983,
+         "fullComments": 981,
+         "events": 983,
+         "reviewCheckpointBytes": 16777216,
+         "bytesRemaining": 0,
+         "perCommentOverheadBytes": 691,
+         "fill": [
+          {
+           "length": 16384,
+           "admitted": true
+          },
+          {
+           "length": 8961,
+           "admitted": true
+          }
+         ],
+         "dispatch": {
+          "samples": 983,
+          "p50Ms": 640,
+          "p95Ms": 1267,
+          "maxMs": 1385,
+          "totalMs": 636924
+         },
+         "dispatchLast64": {
+          "samples": 64,
+          "p50Ms": 1289,
+          "p95Ms": 1356,
+          "maxMs": 1385,
+          "totalMs": 82664
+         },
+         "outcome": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: checkpoint bytes"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 1567,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: checkpoint bytes"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 16914078,
+         "recordDigest": "7ada2fa4a85ec24189dd11bca39b315d3293591115284ae58a4db6a3eaaf2c37"
+        },
+        "versions": {
+         "limit": 32,
+         "versions": 32,
+         "save": {
+          "samples": 32,
+          "p50Ms": 5,
+          "p95Ms": 6,
+          "maxMs": 7,
+          "totalMs": 152
+         },
+         "flush": {
+          "samples": 32,
+          "p50Ms": 0,
+          "p95Ms": 2,
+          "maxMs": 2,
+          "totalMs": 18
+         },
+         "outcome": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 151,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 432663,
+         "recordDigest": "847c101f247f47bd9dde08b4b40c40eb588f3727d7b9bf0d45d1dbe8a0340c3b"
+        },
+        "record": {
+         "limit": 33554432,
+         "versions": 30,
+         "packetBytes": 1059303,
+         "recordBytes": 32927645,
+         "bytesRemaining": 626787,
+         "firstRefusal": {
+          "admitted": false,
+          "code": "review_record_budget",
+          "message": "Paired recovery/version catalog exceeds its closed storage budget"
+         },
+         "save": {
+          "samples": 31,
+          "p50Ms": 286,
+          "p95Ms": 403,
+          "maxMs": 420,
+          "totalMs": 8902
+         },
+         "flush": {
+          "samples": 30,
+          "p50Ms": 104,
+          "p95Ms": 197,
+          "maxMs": 203,
+          "totalMs": 3249
+         },
+         "outcome": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 3407,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordDigest": "64c5916bc95eeedc7c69969ea8cb0bc5e04a28068b6e50f66a9d37901a308368",
+         "commentsOnFullRecord": {
+          "commentsSaved": 36,
+          "refusal": {
+           "stage": "save",
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget",
+           "status": "failed"
+          },
+          "reopenedAtLastSavedRecord": true,
+          "lastSavedRecordBytes": 33546937
+         }
+        },
+        "packet": {
+         "limit": 4194304,
+         "documentBytes": 4109841,
+         "packetBytes": 4112032,
+         "bytesBelowLimit": 82272,
+         "search": [
+          {
+           "textBytes": 4150000,
+           "open": {
+            "code": null,
+            "message": "feasibility budget exceeded: rich causal view bytes"
+           }
+          },
+          {
+           "textBytes": 4125000,
+           "open": {
+            "code": null,
+            "message": "feasibility budget exceeded: rich causal view bytes"
+           }
+          },
+          {
+           "textBytes": 4100000,
+           "documentBytes": 4109841,
+           "version": "admitted"
+          }
+         ],
+         "outcome": {
+          "packet": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "feasibility budget exceeded: document version bytes"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 1377,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "packet": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "feasibility budget exceeded: document version bytes"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 8230746,
+         "recordDigest": "72a61eb8c9ba99b4f85522af4a582ca1fa8217567f98100d04d5c9701132129f"
+        }
+       },
+       "elapsedMs": 758513
+      }
+     ]
+    },
+    {
+     "run": 2,
+     "start": "2026-12-24T08:59:57Z",
+     "loadAtStart": 1.56,
+     "exit": 0,
+     "end": "2026-12-24T09:12:40Z",
+     "loadAtEnd": 2.98,
+     "playwright": {
+      "passed": 1,
+      "failed": 0
+     },
+     "reports": [
+      {
+       "format": "breditor/installed-review-catalog-limits",
+       "formatVersion": 1,
+       "engine": "firefox",
+       "browser": "153.0",
+       "progress": [
+        "Loading the installed Wasm profile",
+        "Local version catalog: 32 named versions",
+        "Local version catalog: 32 MiB paired record",
+        "Local version catalog: 4 MiB packet"
+       ],
+       "passed": true,
+       "limits": {
+        "events": 8192,
+        "reviewCheckpointBytes": 16777216,
+        "messageBytes": 16384,
+        "versions": 32,
+        "packetBytes": 4194304,
+        "recordBytes": 33554432
+       },
+       "scenarios": {
+        "bytes": {
+         "limit": 16777216,
+         "comments": 983,
+         "fullComments": 981,
+         "events": 983,
+         "reviewCheckpointBytes": 16777216,
+         "bytesRemaining": 0,
+         "perCommentOverheadBytes": 691,
+         "fill": [
+          {
+           "length": 16384,
+           "admitted": true
+          },
+          {
+           "length": 8961,
+           "admitted": true
+          }
+         ],
+         "dispatch": {
+          "samples": 983,
+          "p50Ms": 635,
+          "p95Ms": 1265,
+          "maxMs": 1373,
+          "totalMs": 637151
+         },
+         "dispatchLast64": {
+          "samples": 64,
+          "p50Ms": 1292,
+          "p95Ms": 1335,
+          "maxMs": 1373,
+          "totalMs": 82679
+         },
+         "outcome": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: checkpoint bytes"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 1580,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: checkpoint bytes"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 16914078,
+         "recordDigest": "7ada2fa4a85ec24189dd11bca39b315d3293591115284ae58a4db6a3eaaf2c37"
+        },
+        "versions": {
+         "limit": 32,
+         "versions": 32,
+         "save": {
+          "samples": 32,
+          "p50Ms": 5,
+          "p95Ms": 6,
+          "maxMs": 6,
+          "totalMs": 150
+         },
+         "flush": {
+          "samples": 32,
+          "p50Ms": 0,
+          "p95Ms": 1,
+          "maxMs": 1,
+          "totalMs": 10
+         },
+         "outcome": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 154,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 432663,
+         "recordDigest": "847c101f247f47bd9dde08b4b40c40eb588f3727d7b9bf0d45d1dbe8a0340c3b"
+        },
+        "record": {
+         "limit": 33554432,
+         "versions": 30,
+         "packetBytes": 1059303,
+         "recordBytes": 32927645,
+         "bytesRemaining": 626787,
+         "firstRefusal": {
+          "admitted": false,
+          "code": "review_record_budget",
+          "message": "Paired recovery/version catalog exceeds its closed storage budget"
+         },
+         "save": {
+          "samples": 31,
+          "p50Ms": 280,
+          "p95Ms": 406,
+          "maxMs": 461,
+          "totalMs": 8922
+         },
+         "flush": {
+          "samples": 30,
+          "p50Ms": 102,
+          "p95Ms": 196,
+          "maxMs": 203,
+          "totalMs": 3256
+         },
+         "outcome": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 3461,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordDigest": "64c5916bc95eeedc7c69969ea8cb0bc5e04a28068b6e50f66a9d37901a308368",
+         "commentsOnFullRecord": {
+          "commentsSaved": 36,
+          "refusal": {
+           "stage": "save",
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget",
+           "status": "failed"
+          },
+          "reopenedAtLastSavedRecord": true,
+          "lastSavedRecordBytes": 33546937
+         }
+        },
+        "packet": {
+         "limit": 4194304,
+         "documentBytes": 4109841,
+         "packetBytes": 4112032,
+         "bytesBelowLimit": 82272,
+         "search": [
+          {
+           "textBytes": 4150000,
+           "open": {
+            "code": null,
+            "message": "feasibility budget exceeded: rich causal view bytes"
+           }
+          },
+          {
+           "textBytes": 4125000,
+           "open": {
+            "code": null,
+            "message": "feasibility budget exceeded: rich causal view bytes"
+           }
+          },
+          {
+           "textBytes": 4100000,
+           "documentBytes": 4109841,
+           "version": "admitted"
+          }
+         ],
+         "outcome": {
+          "packet": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "feasibility budget exceeded: document version bytes"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 1375,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "packet": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "feasibility budget exceeded: document version bytes"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 8230746,
+         "recordDigest": "72a61eb8c9ba99b4f85522af4a582ca1fa8217567f98100d04d5c9701132129f"
+        }
+       },
+       "elapsedMs": 759299
+      }
+     ]
+    },
+    {
+     "run": 3,
+     "start": "2026-12-24T09:15:15Z",
+     "loadAtStart": 2.08,
+     "exit": 0,
+     "end": "2026-12-24T09:27:58Z",
+     "loadAtEnd": 1.61,
+     "playwright": {
+      "passed": 1,
+      "failed": 0
+     },
+     "reports": [
+      {
+       "format": "breditor/installed-review-catalog-limits",
+       "formatVersion": 1,
+       "engine": "firefox",
+       "browser": "153.0",
+       "progress": [
+        "Loading the installed Wasm profile",
+        "Local version catalog: 32 named versions",
+        "Local version catalog: 32 MiB paired record",
+        "Local version catalog: 4 MiB packet"
+       ],
+       "passed": true,
+       "limits": {
+        "events": 8192,
+        "reviewCheckpointBytes": 16777216,
+        "messageBytes": 16384,
+        "versions": 32,
+        "packetBytes": 4194304,
+        "recordBytes": 33554432
+       },
+       "scenarios": {
+        "bytes": {
+         "limit": 16777216,
+         "comments": 983,
+         "fullComments": 981,
+         "events": 983,
+         "reviewCheckpointBytes": 16777216,
+         "bytesRemaining": 0,
+         "perCommentOverheadBytes": 691,
+         "fill": [
+          {
+           "length": 16384,
+           "admitted": true
+          },
+          {
+           "length": 8961,
+           "admitted": true
+          }
+         ],
+         "dispatch": {
+          "samples": 983,
+          "p50Ms": 637,
+          "p95Ms": 1267,
+          "maxMs": 1367,
+          "totalMs": 637527
+         },
+         "dispatchLast64": {
+          "samples": 64,
+          "p50Ms": 1288,
+          "p95Ms": 1349,
+          "maxMs": 1367,
+          "totalMs": 82732
+         },
+         "outcome": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: checkpoint bytes"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 1576,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: checkpoint bytes"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 16914078,
+         "recordDigest": "7ada2fa4a85ec24189dd11bca39b315d3293591115284ae58a4db6a3eaaf2c37"
+        },
+        "versions": {
+         "limit": 32,
+         "versions": 32,
+         "save": {
+          "samples": 32,
+          "p50Ms": 5,
+          "p95Ms": 6,
+          "maxMs": 6,
+          "totalMs": 147
+         },
+         "flush": {
+          "samples": 32,
+          "p50Ms": 0,
+          "p95Ms": 2,
+          "maxMs": 2,
+          "totalMs": 17
+         },
+         "outcome": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 151,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 432663,
+         "recordDigest": "847c101f247f47bd9dde08b4b40c40eb588f3727d7b9bf0d45d1dbe8a0340c3b"
+        },
+        "record": {
+         "limit": 33554432,
+         "versions": 30,
+         "packetBytes": 1059303,
+         "recordBytes": 32927645,
+         "bytesRemaining": 626787,
+         "firstRefusal": {
+          "admitted": false,
+          "code": "review_record_budget",
+          "message": "Paired recovery/version catalog exceeds its closed storage budget"
+         },
+         "save": {
+          "samples": 31,
+          "p50Ms": 291,
+          "p95Ms": 411,
+          "maxMs": 413,
+          "totalMs": 8985
+         },
+         "flush": {
+          "samples": 30,
+          "p50Ms": 104,
+          "p95Ms": 198,
+          "maxMs": 262,
+          "totalMs": 3385
+         },
+         "outcome": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 3420,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordDigest": "64c5916bc95eeedc7c69969ea8cb0bc5e04a28068b6e50f66a9d37901a308368",
+         "commentsOnFullRecord": {
+          "commentsSaved": 36,
+          "refusal": {
+           "stage": "save",
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget",
+           "status": "failed"
+          },
+          "reopenedAtLastSavedRecord": true,
+          "lastSavedRecordBytes": 33546937
+         }
+        },
+        "packet": {
+         "limit": 4194304,
+         "documentBytes": 4109841,
+         "packetBytes": 4112032,
+         "bytesBelowLimit": 82272,
+         "search": [
+          {
+           "textBytes": 4150000,
+           "open": {
+            "code": null,
+            "message": "feasibility budget exceeded: rich causal view bytes"
+           }
+          },
+          {
+           "textBytes": 4125000,
+           "open": {
+            "code": null,
+            "message": "feasibility budget exceeded: rich causal view bytes"
+           }
+          },
+          {
+           "textBytes": 4100000,
+           "documentBytes": 4109841,
+           "version": "admitted"
+          }
+         ],
+         "outcome": {
+          "packet": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "feasibility budget exceeded: document version bytes"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 1391,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "packet": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "feasibility budget exceeded: document version bytes"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 8230746,
+         "recordDigest": "72a61eb8c9ba99b4f85522af4a582ca1fa8217567f98100d04d5c9701132129f"
+        }
+       },
+       "elapsedMs": 759653
+      }
+     ]
+    }
+   ],
+   "eventsScenario": [
+    {
+     "run": 1,
+     "start": "2026-12-24T11:53:03Z",
+     "loadAtStart": 1.98,
+     "exit": 143,
+     "end": "2026-12-24T16:30:52Z",
+     "loadAtEnd": 16.34,
+     "playwright": {
+      "passed": 0,
+      "failed": 0
+     },
+     "reports": [],
+     "measurementLock": false,
+     "completed": false,
+     "progress": "5,632 of 8,192 comment events admitted (progress lines every 256: 1,024 at about 12:03Z, 2,048 by 12:10Z, 4,096, 5,120, 5,632 by 15:59Z); no refusal or unexpected error before the run was stopped",
+     "stopped": "Stopped by this agent at 16:30Z after 4 h 37 min. Each comment's cost grows with the number of retained events (Chromium and WebKit: about 5 ms for the first 256, about 0.94 s for the last 256), so the remaining 2,560 events were projected to need about 5 more hours. Run without the measurement lock so as not to block other agents for that long."
+    }
+   ]
+  },
+  "webkit": {
+   "scenarios": "bytes,versions,record,packet",
+   "runs": [
+    {
+     "run": 1,
+     "start": "2026-12-24T08:40:35Z",
+     "loadAtStart": 2.52,
+     "exit": 0,
+     "end": "2026-12-24T08:42:44Z",
+     "loadAtEnd": 2.68,
+     "playwright": {
+      "passed": 1,
+      "failed": 0
+     },
+     "reports": [
+      {
+       "format": "breditor/installed-review-catalog-limits",
+       "formatVersion": 1,
+       "engine": "webkit",
+       "browser": "26.5",
+       "progress": [
+        "Loading the installed Wasm profile",
+        "Local version catalog: 32 named versions",
+        "Local version catalog: 32 MiB paired record",
+        "Local version catalog: 4 MiB packet"
+       ],
+       "passed": true,
+       "limits": {
+        "events": 8192,
+        "reviewCheckpointBytes": 16777216,
+        "messageBytes": 16384,
+        "versions": 32,
+        "packetBytes": 4194304,
+        "recordBytes": 33554432
+       },
+       "scenarios": {
+        "bytes": {
+         "limit": 16777216,
+         "comments": 983,
+         "fullComments": 981,
+         "events": 983,
+         "reviewCheckpointBytes": 16777216,
+         "bytesRemaining": 0,
+         "perCommentOverheadBytes": 691,
+         "fill": [
+          {
+           "length": 16384,
+           "admitted": true
+          },
+          {
+           "length": 8961,
+           "admitted": true
+          }
+         ],
+         "dispatch": {
+          "samples": 983,
+          "p50Ms": 93,
+          "p95Ms": 181,
+          "maxMs": 260,
+          "totalMs": 92555
+         },
+         "dispatchLast64": {
+          "samples": 64,
+          "p50Ms": 186,
+          "p95Ms": 199,
+          "maxMs": 260,
+          "totalMs": 11987
+         },
+         "outcome": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: checkpoint bytes"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 263,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: checkpoint bytes"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 16914078,
+         "recordDigest": "7ada2fa4a85ec24189dd11bca39b315d3293591115284ae58a4db6a3eaaf2c37"
+        },
+        "versions": {
+         "limit": 32,
+         "versions": 32,
+         "save": {
+          "samples": 32,
+          "p50Ms": 3,
+          "p95Ms": 5,
+          "maxMs": 5,
+          "totalMs": 96
+         },
+         "flush": {
+          "samples": 32,
+          "p50Ms": 1,
+          "p95Ms": 1,
+          "maxMs": 3,
+          "totalMs": 19
+         },
+         "outcome": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 34,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 432663,
+         "recordDigest": "847c101f247f47bd9dde08b4b40c40eb588f3727d7b9bf0d45d1dbe8a0340c3b"
+        },
+        "record": {
+         "limit": 33554432,
+         "versions": 30,
+         "packetBytes": 1059303,
+         "recordBytes": 32927645,
+         "bytesRemaining": 626787,
+         "firstRefusal": {
+          "admitted": false,
+          "code": "review_record_budget",
+          "message": "Paired recovery/version catalog exceeds its closed storage budget"
+         },
+         "save": {
+          "samples": 31,
+          "p50Ms": 164,
+          "p95Ms": 280,
+          "maxMs": 286,
+          "totalMs": 5219
+         },
+         "flush": {
+          "samples": 30,
+          "p50Ms": 39,
+          "p95Ms": 74,
+          "maxMs": 86,
+          "totalMs": 1234
+         },
+         "outcome": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 780,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordDigest": "64c5916bc95eeedc7c69969ea8cb0bc5e04a28068b6e50f66a9d37901a308368",
+         "commentsOnFullRecord": {
+          "commentsSaved": 36,
+          "refusal": {
+           "stage": "save",
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget",
+           "status": "failed"
+          },
+          "reopenedAtLastSavedRecord": true,
+          "lastSavedRecordBytes": 33546937
+         }
+        },
+        "packet": {
+         "limit": 4194304,
+         "documentBytes": 4109841,
+         "packetBytes": 4112032,
+         "bytesBelowLimit": 82272,
+         "search": [
+          {
+           "textBytes": 4150000,
+           "open": {
+            "code": null,
+            "message": "feasibility budget exceeded: rich causal view bytes"
+           }
+          },
+          {
+           "textBytes": 4125000,
+           "open": {
+            "code": null,
+            "message": "feasibility budget exceeded: rich causal view bytes"
+           }
+          },
+          {
+           "textBytes": 4100000,
+           "documentBytes": 4109841,
+           "version": "admitted"
+          }
+         ],
+         "outcome": {
+          "packet": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "feasibility budget exceeded: document version bytes"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 324,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "packet": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "feasibility budget exceeded: document version bytes"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 8230746,
+         "recordDigest": "72a61eb8c9ba99b4f85522af4a582ca1fa8217567f98100d04d5c9701132129f"
+        }
+       },
+       "elapsedMs": 125124
+      }
+     ]
+    },
+    {
+     "run": 2,
+     "start": "2026-12-24T08:42:49Z",
+     "loadAtStart": 2.68,
+     "exit": 0,
+     "end": "2026-12-24T08:44:54Z",
+     "loadAtEnd": 7.4,
+     "playwright": {
+      "passed": 1,
+      "failed": 0
+     },
+     "reports": [
+      {
+       "format": "breditor/installed-review-catalog-limits",
+       "formatVersion": 1,
+       "engine": "webkit",
+       "browser": "26.5",
+       "progress": [
+        "Loading the installed Wasm profile",
+        "Local version catalog: 32 named versions",
+        "Local version catalog: 32 MiB paired record",
+        "Local version catalog: 4 MiB packet"
+       ],
+       "passed": true,
+       "limits": {
+        "events": 8192,
+        "reviewCheckpointBytes": 16777216,
+        "messageBytes": 16384,
+        "versions": 32,
+        "packetBytes": 4194304,
+        "recordBytes": 33554432
+       },
+       "scenarios": {
+        "bytes": {
+         "limit": 16777216,
+         "comments": 983,
+         "fullComments": 981,
+         "events": 983,
+         "reviewCheckpointBytes": 16777216,
+         "bytesRemaining": 0,
+         "perCommentOverheadBytes": 691,
+         "fill": [
+          {
+           "length": 16384,
+           "admitted": true
+          },
+          {
+           "length": 8961,
+           "admitted": true
+          }
+         ],
+         "dispatch": {
+          "samples": 983,
+          "p50Ms": 92,
+          "p95Ms": 181,
+          "maxMs": 195,
+          "totalMs": 91962
+         },
+         "dispatchLast64": {
+          "samples": 64,
+          "p50Ms": 184,
+          "p95Ms": 194,
+          "maxMs": 195,
+          "totalMs": 11763
+         },
+         "outcome": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: checkpoint bytes"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 264,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: checkpoint bytes"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 16914078,
+         "recordDigest": "7ada2fa4a85ec24189dd11bca39b315d3293591115284ae58a4db6a3eaaf2c37"
+        },
+        "versions": {
+         "limit": 32,
+         "versions": 32,
+         "save": {
+          "samples": 32,
+          "p50Ms": 3,
+          "p95Ms": 5,
+          "maxMs": 6,
+          "totalMs": 90
+         },
+         "flush": {
+          "samples": 32,
+          "p50Ms": 1,
+          "p95Ms": 1,
+          "maxMs": 2,
+          "totalMs": 23
+         },
+         "outcome": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 31,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 432663,
+         "recordDigest": "847c101f247f47bd9dde08b4b40c40eb588f3727d7b9bf0d45d1dbe8a0340c3b"
+        },
+        "record": {
+         "limit": 33554432,
+         "versions": 30,
+         "packetBytes": 1059303,
+         "recordBytes": 32927645,
+         "bytesRemaining": 626787,
+         "firstRefusal": {
+          "admitted": false,
+          "code": "review_record_budget",
+          "message": "Paired recovery/version catalog exceeds its closed storage budget"
+         },
+         "save": {
+          "samples": 31,
+          "p50Ms": 160,
+          "p95Ms": 281,
+          "maxMs": 292,
+          "totalMs": 5259
+         },
+         "flush": {
+          "samples": 30,
+          "p50Ms": 39,
+          "p95Ms": 53,
+          "maxMs": 120,
+          "totalMs": 1078
+         },
+         "outcome": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 792,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordDigest": "64c5916bc95eeedc7c69969ea8cb0bc5e04a28068b6e50f66a9d37901a308368",
+         "commentsOnFullRecord": {
+          "commentsSaved": 36,
+          "refusal": {
+           "stage": "save",
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget",
+           "status": "failed"
+          },
+          "reopenedAtLastSavedRecord": true,
+          "lastSavedRecordBytes": 33546937
+         }
+        },
+        "packet": {
+         "limit": 4194304,
+         "documentBytes": 4109841,
+         "packetBytes": 4112032,
+         "bytesBelowLimit": 82272,
+         "search": [
+          {
+           "textBytes": 4150000,
+           "open": {
+            "code": null,
+            "message": "feasibility budget exceeded: rich causal view bytes"
+           }
+          },
+          {
+           "textBytes": 4125000,
+           "open": {
+            "code": null,
+            "message": "feasibility budget exceeded: rich causal view bytes"
+           }
+          },
+          {
+           "textBytes": 4100000,
+           "documentBytes": 4109841,
+           "version": "admitted"
+          }
+         ],
+         "outcome": {
+          "packet": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "feasibility budget exceeded: document version bytes"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 318,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "packet": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "feasibility budget exceeded: document version bytes"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 8230746,
+         "recordDigest": "72a61eb8c9ba99b4f85522af4a582ca1fa8217567f98100d04d5c9701132129f"
+        }
+       },
+       "elapsedMs": 123732
+      }
+     ]
+    },
+    {
+     "run": 3,
+     "start": "2026-12-24T08:44:59Z",
+     "loadAtStart": 6.97,
+     "exit": 0,
+     "end": "2026-12-24T08:47:05Z",
+     "loadAtEnd": 2.68,
+     "playwright": {
+      "passed": 1,
+      "failed": 0
+     },
+     "reports": [
+      {
+       "format": "breditor/installed-review-catalog-limits",
+       "formatVersion": 1,
+       "engine": "webkit",
+       "browser": "26.5",
+       "progress": [
+        "Loading the installed Wasm profile",
+        "Local version catalog: 32 named versions",
+        "Local version catalog: 32 MiB paired record",
+        "Local version catalog: 4 MiB packet"
+       ],
+       "passed": true,
+       "limits": {
+        "events": 8192,
+        "reviewCheckpointBytes": 16777216,
+        "messageBytes": 16384,
+        "versions": 32,
+        "packetBytes": 4194304,
+        "recordBytes": 33554432
+       },
+       "scenarios": {
+        "bytes": {
+         "limit": 16777216,
+         "comments": 983,
+         "fullComments": 981,
+         "events": 983,
+         "reviewCheckpointBytes": 16777216,
+         "bytesRemaining": 0,
+         "perCommentOverheadBytes": 691,
+         "fill": [
+          {
+           "length": 16384,
+           "admitted": true
+          },
+          {
+           "length": 8961,
+           "admitted": true
+          }
+         ],
+         "dispatch": {
+          "samples": 983,
+          "p50Ms": 92,
+          "p95Ms": 181,
+          "maxMs": 208,
+          "totalMs": 92259
+         },
+         "dispatchLast64": {
+          "samples": 64,
+          "p50Ms": 184,
+          "p95Ms": 196,
+          "maxMs": 208,
+          "totalMs": 11854
+         },
+         "outcome": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: checkpoint bytes"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 261,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: checkpoint bytes"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 16914078,
+         "recordDigest": "7ada2fa4a85ec24189dd11bca39b315d3293591115284ae58a4db6a3eaaf2c37"
+        },
+        "versions": {
+         "limit": 32,
+         "versions": 32,
+         "save": {
+          "samples": 32,
+          "p50Ms": 3,
+          "p95Ms": 4,
+          "maxMs": 5,
+          "totalMs": 94
+         },
+         "flush": {
+          "samples": 32,
+          "p50Ms": 1,
+          "p95Ms": 1,
+          "maxMs": 3,
+          "totalMs": 26
+         },
+         "outcome": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 33,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 432663,
+         "recordDigest": "847c101f247f47bd9dde08b4b40c40eb588f3727d7b9bf0d45d1dbe8a0340c3b"
+        },
+        "record": {
+         "limit": 33554432,
+         "versions": 30,
+         "packetBytes": 1059303,
+         "recordBytes": 32927645,
+         "bytesRemaining": 626787,
+         "firstRefusal": {
+          "admitted": false,
+          "code": "review_record_budget",
+          "message": "Paired recovery/version catalog exceeds its closed storage budget"
+         },
+         "save": {
+          "samples": 31,
+          "p50Ms": 167,
+          "p95Ms": 286,
+          "maxMs": 290,
+          "totalMs": 5257
+         },
+         "flush": {
+          "samples": 30,
+          "p50Ms": 44,
+          "p95Ms": 59,
+          "maxMs": 70,
+          "totalMs": 1113
+         },
+         "outcome": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 827,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "version": {
+           "admitted": false,
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordDigest": "64c5916bc95eeedc7c69969ea8cb0bc5e04a28068b6e50f66a9d37901a308368",
+         "commentsOnFullRecord": {
+          "commentsSaved": 36,
+          "refusal": {
+           "stage": "save",
+           "code": "review_record_budget",
+           "message": "Paired recovery/version catalog exceeds its closed storage budget",
+           "status": "failed"
+          },
+          "reopenedAtLastSavedRecord": true,
+          "lastSavedRecordBytes": 33546937
+         }
+        },
+        "packet": {
+         "limit": 4194304,
+         "documentBytes": 4109841,
+         "packetBytes": 4112032,
+         "bytesBelowLimit": 82272,
+         "search": [
+          {
+           "textBytes": 4150000,
+           "open": {
+            "code": null,
+            "message": "feasibility budget exceeded: rich causal view bytes"
+           }
+          },
+          {
+           "textBytes": 4125000,
+           "open": {
+            "code": null,
+            "message": "feasibility budget exceeded: rich causal view bytes"
+           }
+          },
+          {
+           "textBytes": 4100000,
+           "documentBytes": 4109841,
+           "version": "admitted"
+          }
+         ],
+         "outcome": {
+          "packet": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "feasibility budget exceeded: document version bytes"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 330,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "packet": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "feasibility budget exceeded: document version bytes"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 8230746,
+         "recordDigest": "72a61eb8c9ba99b4f85522af4a582ca1fa8217567f98100d04d5c9701132129f"
+        }
+       },
+       "elapsedMs": 124128
+      }
+     ]
+    }
+   ],
+   "eventsScenario": [
+    {
+     "run": 1,
+     "start": "2026-12-24T11:02:34Z",
+     "loadAtStart": 6.83,
+     "exit": 0,
+     "end": "2026-12-24T11:52:18Z",
+     "loadAtEnd": 2.55,
+     "playwright": {
+      "passed": 1,
+      "failed": 0
+     },
+     "reports": [
+      {
+       "format": "breditor/installed-review-catalog-limits",
+       "formatVersion": 1,
+       "engine": "webkit",
+       "browser": "26.5",
+       "progress": [
+        "Loading the installed Wasm profile"
+       ],
+       "passed": true,
+       "limits": {
+        "events": 8192,
+        "reviewCheckpointBytes": 16777216,
+        "messageBytes": 16384,
+        "versions": 32,
+        "packetBytes": 4194304,
+        "recordBytes": 33554432
+       },
+       "scenarios": {
+        "events": {
+         "limit": 8192,
+         "events": 8192,
+         "reviewCheckpointBytes": 5803935,
+         "dispatch": {
+          "samples": 8192,
+          "p50Ms": 310,
+          "p95Ms": 881,
+          "maxMs": 1024,
+          "totalMs": 2978828
+         },
+         "dispatchFirst256": {
+          "samples": 256,
+          "p50Ms": 5,
+          "p95Ms": 9,
+          "maxMs": 13,
+          "totalMs": 1317
+         },
+         "dispatchLast256": {
+          "samples": 256,
+          "p50Ms": 941,
+          "p95Ms": 977,
+          "maxMs": 1024,
+          "totalMs": 241320
+         },
+         "flushPer256": {
+          "samples": 32,
+          "p50Ms": 26,
+          "p95Ms": 42,
+          "maxMs": 43,
+          "totalMs": 846
+         },
+         "outcome": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: events"
+          },
+          "undo": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: events"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 219,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: events"
+          },
+          "undo": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: events"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 6849132,
+         "recordDigest": "a82f1c36b0fcac2518a73b864304dbf445048cb1e6b16625e4e1ea6e30204285"
+        }
+       },
+       "elapsedMs": 2980582
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "results": {
+  "events": "Chromium and WebKit, one run each (49.2 and 49.7 min): 8,192 create_thread comments admitted (review checkpoint 5,803,935 bytes; comment p50 300/310 ms, p95 899/881 ms over all, about 5 ms for the first 256 and 932/941 ms p50 for the last 256). The next comment and an Undo of a comment were both refused with review resource limit: events (breditor_shared.history_limit), the live session unchanged; flushed as saved, reopened exactly in 290/219 ms and refused again after reopen. Firefox: not completed (see engines.firefox.eventsScenario).",
+  "checkpointBytes": "All engines, three runs: 983 comments filled the review checkpoint to exactly 16,777,216 bytes; the next comment was refused with review resource limit: checkpoint bytes (breditor_shared.history_limit); unchanged, flushed as saved, exact reopen, refused again.",
+  "versions": "All engines, three runs: 32 named versions saved; the 33rd refused with review_record_budget; unchanged, exact reopen.",
+  "record": "All engines, three runs: 30 versions of 1,059,303-byte packets made a 32,927,645-byte paired record; the 31st refused with review_record_budget; unchanged, exact reopen. On that full record comments autosaved until the 37th, whose save was refused with review_record_budget and status failed; the session reopened exactly at its last saved record (the documented refusal).",
+  "packet": "All engines, three runs: the largest packet a shared owner could capture was 4,112,032 bytes (document 4,109,841 bytes), because a document of 4,125,000 text bytes or more is refused at open with feasibility budget exceeded: rich causal view bytes (4 MiB causal view bound). A packet padded to 4 MiB + 1 byte was refused with feasibility budget exceeded: document version bytes (breditor_shared.history_limit); unchanged, exact reopen.",
+  "finding": "The causal-view refusal at SharedReviewPersistentSession.open carried no code (error.code undefined): open-time native refusals are not passed through sharedNativeError. Not changed here."
+ }
+}

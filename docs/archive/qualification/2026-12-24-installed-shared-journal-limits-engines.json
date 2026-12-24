@@ -1,0 +1,2188 @@
+{
+ "format": "breditor/installed-shared-journal-limits-engines",
+ "formatVersion": 1,
+ "date": "2026-12-24",
+ "scope": "Original single shared journal (SharedPersistentSession, not a supported long-lived configuration): the 16 MiB journal bytes bound in the two-peer edit/Undo boundary workload and the 1,000-entry bound by a single owner's Undo/Redo, per Playwright engine. Pass rule (owner, 2026-12-23): works at the limit, refuses one past it with its named error, changes nothing on refusal and reopens intact.",
+ "spec": "experiments/editor-browser-memory/shared-journal-boundary.spec.mjs",
+ "earlier": "docs/archive/qualification/2026-11-23-installed-chrome-shared-journal-boundary.json",
+ "host": {
+  "cpu": "Apple M1 Pro",
+  "os": "macOS 26.6.2 (Darwin 25.6.0)",
+  "note": "Each run held the measurement lock; other agents' builds shared the host (load averages per run).",
+  "engines": {
+   "chromium": "151.0.7922.34",
+   "firefox": "153.0",
+   "webkit": "26.5"
+  }
+ },
+ "package": {
+  "commit": "4d69dc613ea6fc405a908eda57348c2ed70cd867",
+  "dirty": false,
+  "sha256": "fd4535889f15a54074de05ed9cb969a2cbdd2ab30fe1c031851e28f42c7a00c3",
+  "note": "Installed SDK built locally (npm run build; BREDITOR_EDITOR_ROLLOVER=1 node scripts/check-editor-package.mjs). Built from local commit 4d69dc613 (on origin/main 67a5736c9) before the branch was rebased; the spec and fixture are byte-identical in the pushed commits."
+ },
+ "engines": {
+  "chromium": {
+   "runs": [
+    {
+     "run": 1,
+     "start": "2026-12-24T09:28:03Z",
+     "loadAtStart": 1.56,
+     "exit": 0,
+     "end": "2026-12-24T09:30:03Z",
+     "loadAtEnd": 2.4,
+     "playwright": {
+      "passed": 2,
+      "failed": 0
+     },
+     "reports": [
+      {
+       "format": "breditor/installed-shared-journal-boundary",
+       "formatVersion": 2,
+       "engine": "chromium",
+       "browserVersion": "151.0.7922.34",
+       "platform": "darwin",
+       "arch": "arm64",
+       "samples": [
+        {
+         "round": 1,
+         "checkpointBytes": [
+          139687,
+          195026
+         ],
+         "backingStorageSize": 3429826
+        },
+        {
+         "round": 25,
+         "checkpointBytes": [
+          3491413,
+          3419570
+         ],
+         "backingStorageSize": 10005910
+        },
+        {
+         "round": 50,
+         "checkpointBytes": [
+          7194939,
+          6990647
+         ],
+         "backingStorageSize": 17280315
+        },
+        {
+         "round": 75,
+         "checkpointBytes": [
+          11116296,
+          10779565
+         ],
+         "backingStorageSize": 24990390
+        },
+        {
+         "round": 100,
+         "checkpointBytes": [
+          15255369,
+          14786188
+         ],
+         "backingStorageSize": 33135886
+        },
+        {
+         "round": 101,
+         "checkpointBytes": [
+          15425458,
+          14950978
+         ],
+         "backingStorageSize": 33470757
+        },
+        {
+         "round": 102,
+         "checkpointBytes": [
+          15595893,
+          15116115
+         ],
+         "backingStorageSize": 33806321
+        },
+        {
+         "round": 103,
+         "checkpointBytes": [
+          15766676,
+          15281599
+         ],
+         "backingStorageSize": 34142580
+        },
+        {
+         "round": 104,
+         "checkpointBytes": [
+          15937804,
+          15447429
+         ],
+         "backingStorageSize": 34479530
+        },
+        {
+         "round": 105,
+         "checkpointBytes": [
+          16109284,
+          15613612
+         ],
+         "backingStorageSize": 34817185
+        },
+        {
+         "round": 106,
+         "checkpointBytes": [
+          16281111,
+          15780140
+         ],
+         "backingStorageSize": 35155532
+        },
+        {
+         "round": 107,
+         "checkpointBytes": [
+          16453287,
+          15947019
+         ],
+         "backingStorageSize": 35494579
+        },
+        {
+         "round": 108,
+         "checkpointBytes": [
+          16625810,
+          16114242
+         ],
+         "backingStorageSize": 35834317
+        }
+       ],
+       "firstFailure": {
+        "round": 109,
+        "step": "sync after undo",
+        "failure": "feasibility budget exceeded: rich journal bytes",
+        "code": "breditor_shared.history_limit",
+        "states": [
+         "saved",
+         "saved"
+        ],
+        "flushed": [
+         "saved",
+         "saved"
+        ],
+        "unchangedByRefusal": [
+         true,
+         true
+        ]
+       },
+       "perJournalLimitBytes": 16777216,
+       "reopen": {
+        "recovered": [
+         true,
+         true
+        ],
+        "checkpointBytes": [
+         16714896,
+         16198027
+        ],
+        "checkpointsMatchLastCompleteRound": [
+         false,
+         false
+        ],
+        "checkpointsMatchSavedAfterRefusal": [
+         true,
+         true
+        ],
+        "documentsMatchOriginal": [
+         true,
+         false
+        ],
+        "documentsMatchCompletedEdit": [
+         false,
+         true
+        ],
+        "peersConverged": false
+       },
+       "elapsedMs": 88260
+      },
+      {
+       "format": "breditor/installed-shared-journal-entries",
+       "formatVersion": 1,
+       "engine": "chromium",
+       "browserVersion": "151.0.7922.34",
+       "platform": "darwin",
+       "arch": "arm64",
+       "steps": [
+        {
+         "entries": 100,
+         "checkpointBytes": 234310
+        },
+        {
+         "entries": 200,
+         "checkpointBytes": 466960
+        },
+        {
+         "entries": 300,
+         "checkpointBytes": 699610
+        },
+        {
+         "entries": 400,
+         "checkpointBytes": 932260
+        },
+        {
+         "entries": 500,
+         "checkpointBytes": 1165008
+        },
+        {
+         "entries": 600,
+         "checkpointBytes": 1398308
+        },
+        {
+         "entries": 700,
+         "checkpointBytes": 1631608
+        },
+        {
+         "entries": 800,
+         "checkpointBytes": 1864908
+        },
+        {
+         "entries": 900,
+         "checkpointBytes": 2098208
+        },
+        {
+         "entries": 1000,
+         "checkpointBytes": 2331509
+        }
+       ],
+       "refusal": {
+        "entries": 1000,
+        "action": "redo",
+        "failure": "feasibility budget exceeded: rich journal entries",
+        "code": "breditor_shared.history_limit",
+        "checkpointUnchanged": true,
+        "documentUnchanged": true,
+        "checkpointBytes": 2331509
+       },
+       "flushAfterRefusal": "saved",
+       "statusAfterRefusal": "saved",
+       "reopenMs": 2961.4,
+       "reopen": {
+        "recovered": true,
+        "exact": true,
+        "refusalAfterReopen": {
+         "failure": "feasibility budget exceeded: rich journal entries",
+         "code": "breditor_shared.history_limit"
+        },
+        "unchangedAfterSecondRefusal": true
+       },
+       "elapsedMs": 30273
+      }
+     ]
+    },
+    {
+     "run": 2,
+     "start": "2026-12-24T09:30:08Z",
+     "loadAtStart": 2.37,
+     "exit": 0,
+     "end": "2026-12-24T09:32:08Z",
+     "loadAtEnd": 1.97,
+     "playwright": {
+      "passed": 2,
+      "failed": 0
+     },
+     "reports": [
+      {
+       "format": "breditor/installed-shared-journal-boundary",
+       "formatVersion": 2,
+       "engine": "chromium",
+       "browserVersion": "151.0.7922.34",
+       "platform": "darwin",
+       "arch": "arm64",
+       "samples": [
+        {
+         "round": 1,
+         "checkpointBytes": [
+          139687,
+          195026
+         ],
+         "backingStorageSize": 3429826
+        },
+        {
+         "round": 25,
+         "checkpointBytes": [
+          3491413,
+          3419570
+         ],
+         "backingStorageSize": 10005910
+        },
+        {
+         "round": 50,
+         "checkpointBytes": [
+          7194939,
+          6990647
+         ],
+         "backingStorageSize": 17280315
+        },
+        {
+         "round": 75,
+         "checkpointBytes": [
+          11116296,
+          10779565
+         ],
+         "backingStorageSize": 24990390
+        },
+        {
+         "round": 100,
+         "checkpointBytes": [
+          15255369,
+          14786188
+         ],
+         "backingStorageSize": 33135886
+        },
+        {
+         "round": 101,
+         "checkpointBytes": [
+          15425458,
+          14950978
+         ],
+         "backingStorageSize": 33470757
+        },
+        {
+         "round": 102,
+         "checkpointBytes": [
+          15595893,
+          15116115
+         ],
+         "backingStorageSize": 33806321
+        },
+        {
+         "round": 103,
+         "checkpointBytes": [
+          15766676,
+          15281599
+         ],
+         "backingStorageSize": 34142580
+        },
+        {
+         "round": 104,
+         "checkpointBytes": [
+          15937804,
+          15447429
+         ],
+         "backingStorageSize": 34479530
+        },
+        {
+         "round": 105,
+         "checkpointBytes": [
+          16109284,
+          15613612
+         ],
+         "backingStorageSize": 34817185
+        },
+        {
+         "round": 106,
+         "checkpointBytes": [
+          16281111,
+          15780140
+         ],
+         "backingStorageSize": 35155532
+        },
+        {
+         "round": 107,
+         "checkpointBytes": [
+          16453287,
+          15947019
+         ],
+         "backingStorageSize": 35494579
+        },
+        {
+         "round": 108,
+         "checkpointBytes": [
+          16625810,
+          16114242
+         ],
+         "backingStorageSize": 35834317
+        }
+       ],
+       "firstFailure": {
+        "round": 109,
+        "step": "sync after undo",
+        "failure": "feasibility budget exceeded: rich journal bytes",
+        "code": "breditor_shared.history_limit",
+        "states": [
+         "saved",
+         "saved"
+        ],
+        "flushed": [
+         "saved",
+         "saved"
+        ],
+        "unchangedByRefusal": [
+         true,
+         true
+        ]
+       },
+       "perJournalLimitBytes": 16777216,
+       "reopen": {
+        "recovered": [
+         true,
+         true
+        ],
+        "checkpointBytes": [
+         16714896,
+         16198027
+        ],
+        "checkpointsMatchLastCompleteRound": [
+         false,
+         false
+        ],
+        "checkpointsMatchSavedAfterRefusal": [
+         true,
+         true
+        ],
+        "documentsMatchOriginal": [
+         true,
+         false
+        ],
+        "documentsMatchCompletedEdit": [
+         false,
+         true
+        ],
+        "peersConverged": false
+       },
+       "elapsedMs": 87926
+      },
+      {
+       "format": "breditor/installed-shared-journal-entries",
+       "formatVersion": 1,
+       "engine": "chromium",
+       "browserVersion": "151.0.7922.34",
+       "platform": "darwin",
+       "arch": "arm64",
+       "steps": [
+        {
+         "entries": 100,
+         "checkpointBytes": 234310
+        },
+        {
+         "entries": 200,
+         "checkpointBytes": 466960
+        },
+        {
+         "entries": 300,
+         "checkpointBytes": 699610
+        },
+        {
+         "entries": 400,
+         "checkpointBytes": 932260
+        },
+        {
+         "entries": 500,
+         "checkpointBytes": 1165008
+        },
+        {
+         "entries": 600,
+         "checkpointBytes": 1398308
+        },
+        {
+         "entries": 700,
+         "checkpointBytes": 1631608
+        },
+        {
+         "entries": 800,
+         "checkpointBytes": 1864908
+        },
+        {
+         "entries": 900,
+         "checkpointBytes": 2098208
+        },
+        {
+         "entries": 1000,
+         "checkpointBytes": 2331509
+        }
+       ],
+       "refusal": {
+        "entries": 1000,
+        "action": "redo",
+        "failure": "feasibility budget exceeded: rich journal entries",
+        "code": "breditor_shared.history_limit",
+        "checkpointUnchanged": true,
+        "documentUnchanged": true,
+        "checkpointBytes": 2331509
+       },
+       "flushAfterRefusal": "saved",
+       "statusAfterRefusal": "saved",
+       "reopenMs": 2923.9,
+       "reopen": {
+        "recovered": true,
+        "exact": true,
+        "refusalAfterReopen": {
+         "failure": "feasibility budget exceeded: rich journal entries",
+         "code": "breditor_shared.history_limit"
+        },
+        "unchangedAfterSecondRefusal": true
+       },
+       "elapsedMs": 30005
+      }
+     ]
+    },
+    {
+     "run": 3,
+     "start": "2026-12-24T09:32:13Z",
+     "loadAtStart": 1.89,
+     "exit": 0,
+     "end": "2026-12-24T09:34:12Z",
+     "loadAtEnd": 2.47,
+     "playwright": {
+      "passed": 2,
+      "failed": 0
+     },
+     "reports": [
+      {
+       "format": "breditor/installed-shared-journal-boundary",
+       "formatVersion": 2,
+       "engine": "chromium",
+       "browserVersion": "151.0.7922.34",
+       "platform": "darwin",
+       "arch": "arm64",
+       "samples": [
+        {
+         "round": 1,
+         "checkpointBytes": [
+          139687,
+          195026
+         ],
+         "backingStorageSize": 3429826
+        },
+        {
+         "round": 25,
+         "checkpointBytes": [
+          3491413,
+          3419570
+         ],
+         "backingStorageSize": 10005910
+        },
+        {
+         "round": 50,
+         "checkpointBytes": [
+          7194939,
+          6990647
+         ],
+         "backingStorageSize": 17280315
+        },
+        {
+         "round": 75,
+         "checkpointBytes": [
+          11116296,
+          10779565
+         ],
+         "backingStorageSize": 24990390
+        },
+        {
+         "round": 100,
+         "checkpointBytes": [
+          15255369,
+          14786188
+         ],
+         "backingStorageSize": 33135886
+        },
+        {
+         "round": 101,
+         "checkpointBytes": [
+          15425458,
+          14950978
+         ],
+         "backingStorageSize": 33470757
+        },
+        {
+         "round": 102,
+         "checkpointBytes": [
+          15595893,
+          15116115
+         ],
+         "backingStorageSize": 33806321
+        },
+        {
+         "round": 103,
+         "checkpointBytes": [
+          15766676,
+          15281599
+         ],
+         "backingStorageSize": 34142580
+        },
+        {
+         "round": 104,
+         "checkpointBytes": [
+          15937804,
+          15447429
+         ],
+         "backingStorageSize": 34479530
+        },
+        {
+         "round": 105,
+         "checkpointBytes": [
+          16109284,
+          15613612
+         ],
+         "backingStorageSize": 34817185
+        },
+        {
+         "round": 106,
+         "checkpointBytes": [
+          16281111,
+          15780140
+         ],
+         "backingStorageSize": 35155532
+        },
+        {
+         "round": 107,
+         "checkpointBytes": [
+          16453287,
+          15947019
+         ],
+         "backingStorageSize": 35494579
+        },
+        {
+         "round": 108,
+         "checkpointBytes": [
+          16625810,
+          16114242
+         ],
+         "backingStorageSize": 35834317
+        }
+       ],
+       "firstFailure": {
+        "round": 109,
+        "step": "sync after undo",
+        "failure": "feasibility budget exceeded: rich journal bytes",
+        "code": "breditor_shared.history_limit",
+        "states": [
+         "saved",
+         "saved"
+        ],
+        "flushed": [
+         "saved",
+         "saved"
+        ],
+        "unchangedByRefusal": [
+         true,
+         true
+        ]
+       },
+       "perJournalLimitBytes": 16777216,
+       "reopen": {
+        "recovered": [
+         true,
+         true
+        ],
+        "checkpointBytes": [
+         16714896,
+         16198027
+        ],
+        "checkpointsMatchLastCompleteRound": [
+         false,
+         false
+        ],
+        "checkpointsMatchSavedAfterRefusal": [
+         true,
+         true
+        ],
+        "documentsMatchOriginal": [
+         true,
+         false
+        ],
+        "documentsMatchCompletedEdit": [
+         false,
+         true
+        ],
+        "peersConverged": false
+       },
+       "elapsedMs": 87922
+      },
+      {
+       "format": "breditor/installed-shared-journal-entries",
+       "formatVersion": 1,
+       "engine": "chromium",
+       "browserVersion": "151.0.7922.34",
+       "platform": "darwin",
+       "arch": "arm64",
+       "steps": [
+        {
+         "entries": 100,
+         "checkpointBytes": 234310
+        },
+        {
+         "entries": 200,
+         "checkpointBytes": 466960
+        },
+        {
+         "entries": 300,
+         "checkpointBytes": 699610
+        },
+        {
+         "entries": 400,
+         "checkpointBytes": 932260
+        },
+        {
+         "entries": 500,
+         "checkpointBytes": 1165008
+        },
+        {
+         "entries": 600,
+         "checkpointBytes": 1398308
+        },
+        {
+         "entries": 700,
+         "checkpointBytes": 1631608
+        },
+        {
+         "entries": 800,
+         "checkpointBytes": 1864908
+        },
+        {
+         "entries": 900,
+         "checkpointBytes": 2098208
+        },
+        {
+         "entries": 1000,
+         "checkpointBytes": 2331509
+        }
+       ],
+       "refusal": {
+        "entries": 1000,
+        "action": "redo",
+        "failure": "feasibility budget exceeded: rich journal entries",
+        "code": "breditor_shared.history_limit",
+        "checkpointUnchanged": true,
+        "documentUnchanged": true,
+        "checkpointBytes": 2331509
+       },
+       "flushAfterRefusal": "saved",
+       "statusAfterRefusal": "saved",
+       "reopenMs": 2929.9,
+       "reopen": {
+        "recovered": true,
+        "exact": true,
+        "refusalAfterReopen": {
+         "failure": "feasibility budget exceeded: rich journal entries",
+         "code": "breditor_shared.history_limit"
+        },
+        "unchangedAfterSecondRefusal": true
+       },
+       "elapsedMs": 30100
+      }
+     ]
+    }
+   ]
+  },
+  "firefox": {
+   "runs": [
+    {
+     "run": 1,
+     "start": "2026-12-24T09:45:35Z",
+     "loadAtStart": 4.13,
+     "exit": 0,
+     "end": "2026-12-24T09:54:44Z",
+     "loadAtEnd": 1.93,
+     "playwright": {
+      "passed": 2,
+      "failed": 0
+     },
+     "reports": [
+      {
+       "format": "breditor/installed-shared-journal-boundary",
+       "formatVersion": 2,
+       "engine": "firefox",
+       "browserVersion": "153.0",
+       "platform": "darwin",
+       "arch": "arm64",
+       "samples": [
+        {
+         "round": 1,
+         "checkpointBytes": [
+          139687,
+          195026
+         ]
+        },
+        {
+         "round": 25,
+         "checkpointBytes": [
+          3491413,
+          3419570
+         ]
+        },
+        {
+         "round": 50,
+         "checkpointBytes": [
+          7194939,
+          6990647
+         ]
+        },
+        {
+         "round": 75,
+         "checkpointBytes": [
+          11116296,
+          10779565
+         ]
+        },
+        {
+         "round": 100,
+         "checkpointBytes": [
+          15255369,
+          14786188
+         ]
+        },
+        {
+         "round": 101,
+         "checkpointBytes": [
+          15425458,
+          14950978
+         ]
+        },
+        {
+         "round": 102,
+         "checkpointBytes": [
+          15595893,
+          15116115
+         ]
+        },
+        {
+         "round": 103,
+         "checkpointBytes": [
+          15766676,
+          15281599
+         ]
+        },
+        {
+         "round": 104,
+         "checkpointBytes": [
+          15937804,
+          15447429
+         ]
+        },
+        {
+         "round": 105,
+         "checkpointBytes": [
+          16109284,
+          15613612
+         ]
+        },
+        {
+         "round": 106,
+         "checkpointBytes": [
+          16281111,
+          15780140
+         ]
+        },
+        {
+         "round": 107,
+         "checkpointBytes": [
+          16453287,
+          15947019
+         ]
+        },
+        {
+         "round": 108,
+         "checkpointBytes": [
+          16625810,
+          16114242
+         ]
+        }
+       ],
+       "firstFailure": {
+        "round": 109,
+        "step": "sync after undo",
+        "failure": "feasibility budget exceeded: rich journal bytes",
+        "code": "breditor_shared.history_limit",
+        "states": [
+         "saved",
+         "saved"
+        ],
+        "flushed": [
+         "saved",
+         "saved"
+        ],
+        "unchangedByRefusal": [
+         true,
+         true
+        ]
+       },
+       "perJournalLimitBytes": 16777216,
+       "reopen": {
+        "recovered": [
+         true,
+         true
+        ],
+        "checkpointBytes": [
+         16714896,
+         16198027
+        ],
+        "checkpointsMatchLastCompleteRound": [
+         false,
+         false
+        ],
+        "checkpointsMatchSavedAfterRefusal": [
+         true,
+         true
+        ],
+        "documentsMatchOriginal": [
+         true,
+         false
+        ],
+        "documentsMatchCompletedEdit": [
+         false,
+         true
+        ],
+        "peersConverged": false
+       },
+       "elapsedMs": 380534
+      },
+      {
+       "format": "breditor/installed-shared-journal-entries",
+       "formatVersion": 1,
+       "engine": "firefox",
+       "browserVersion": "153.0",
+       "platform": "darwin",
+       "arch": "arm64",
+       "steps": [
+        {
+         "entries": 100,
+         "checkpointBytes": 234310
+        },
+        {
+         "entries": 200,
+         "checkpointBytes": 466960
+        },
+        {
+         "entries": 300,
+         "checkpointBytes": 699610
+        },
+        {
+         "entries": 400,
+         "checkpointBytes": 932260
+        },
+        {
+         "entries": 500,
+         "checkpointBytes": 1165008
+        },
+        {
+         "entries": 600,
+         "checkpointBytes": 1398308
+        },
+        {
+         "entries": 700,
+         "checkpointBytes": 1631608
+        },
+        {
+         "entries": 800,
+         "checkpointBytes": 1864908
+        },
+        {
+         "entries": 900,
+         "checkpointBytes": 2098208
+        },
+        {
+         "entries": 1000,
+         "checkpointBytes": 2331509
+        }
+       ],
+       "refusal": {
+        "entries": 1000,
+        "action": "redo",
+        "failure": "feasibility budget exceeded: rich journal entries",
+        "code": "breditor_shared.history_limit",
+        "checkpointUnchanged": true,
+        "documentUnchanged": true,
+        "checkpointBytes": 2331509
+       },
+       "flushAfterRefusal": "saved",
+       "statusAfterRefusal": "saved",
+       "reopenMs": 20582,
+       "reopen": {
+        "recovered": true,
+        "exact": true,
+        "refusalAfterReopen": {
+         "failure": "feasibility budget exceeded: rich journal entries",
+         "code": "breditor_shared.history_limit"
+        },
+        "unchangedAfterSecondRefusal": true
+       },
+       "elapsedMs": 164551
+      }
+     ]
+    },
+    {
+     "run": 2,
+     "start": "2026-12-24T09:54:49Z",
+     "loadAtStart": 2.57,
+     "exit": 0,
+     "end": "2026-12-24T10:03:58Z",
+     "loadAtEnd": 1.96,
+     "playwright": {
+      "passed": 2,
+      "failed": 0
+     },
+     "reports": [
+      {
+       "format": "breditor/installed-shared-journal-boundary",
+       "formatVersion": 2,
+       "engine": "firefox",
+       "browserVersion": "153.0",
+       "platform": "darwin",
+       "arch": "arm64",
+       "samples": [
+        {
+         "round": 1,
+         "checkpointBytes": [
+          139687,
+          195026
+         ]
+        },
+        {
+         "round": 25,
+         "checkpointBytes": [
+          3491413,
+          3419570
+         ]
+        },
+        {
+         "round": 50,
+         "checkpointBytes": [
+          7194939,
+          6990647
+         ]
+        },
+        {
+         "round": 75,
+         "checkpointBytes": [
+          11116296,
+          10779565
+         ]
+        },
+        {
+         "round": 100,
+         "checkpointBytes": [
+          15255369,
+          14786188
+         ]
+        },
+        {
+         "round": 101,
+         "checkpointBytes": [
+          15425458,
+          14950978
+         ]
+        },
+        {
+         "round": 102,
+         "checkpointBytes": [
+          15595893,
+          15116115
+         ]
+        },
+        {
+         "round": 103,
+         "checkpointBytes": [
+          15766676,
+          15281599
+         ]
+        },
+        {
+         "round": 104,
+         "checkpointBytes": [
+          15937804,
+          15447429
+         ]
+        },
+        {
+         "round": 105,
+         "checkpointBytes": [
+          16109284,
+          15613612
+         ]
+        },
+        {
+         "round": 106,
+         "checkpointBytes": [
+          16281111,
+          15780140
+         ]
+        },
+        {
+         "round": 107,
+         "checkpointBytes": [
+          16453287,
+          15947019
+         ]
+        },
+        {
+         "round": 108,
+         "checkpointBytes": [
+          16625810,
+          16114242
+         ]
+        }
+       ],
+       "firstFailure": {
+        "round": 109,
+        "step": "sync after undo",
+        "failure": "feasibility budget exceeded: rich journal bytes",
+        "code": "breditor_shared.history_limit",
+        "states": [
+         "saved",
+         "saved"
+        ],
+        "flushed": [
+         "saved",
+         "saved"
+        ],
+        "unchangedByRefusal": [
+         true,
+         true
+        ]
+       },
+       "perJournalLimitBytes": 16777216,
+       "reopen": {
+        "recovered": [
+         true,
+         true
+        ],
+        "checkpointBytes": [
+         16714896,
+         16198027
+        ],
+        "checkpointsMatchLastCompleteRound": [
+         false,
+         false
+        ],
+        "checkpointsMatchSavedAfterRefusal": [
+         true,
+         true
+        ],
+        "documentsMatchOriginal": [
+         true,
+         false
+        ],
+        "documentsMatchCompletedEdit": [
+         false,
+         true
+        ],
+        "peersConverged": false
+       },
+       "elapsedMs": 380429
+      },
+      {
+       "format": "breditor/installed-shared-journal-entries",
+       "formatVersion": 1,
+       "engine": "firefox",
+       "browserVersion": "153.0",
+       "platform": "darwin",
+       "arch": "arm64",
+       "steps": [
+        {
+         "entries": 100,
+         "checkpointBytes": 234310
+        },
+        {
+         "entries": 200,
+         "checkpointBytes": 466960
+        },
+        {
+         "entries": 300,
+         "checkpointBytes": 699610
+        },
+        {
+         "entries": 400,
+         "checkpointBytes": 932260
+        },
+        {
+         "entries": 500,
+         "checkpointBytes": 1165008
+        },
+        {
+         "entries": 600,
+         "checkpointBytes": 1398308
+        },
+        {
+         "entries": 700,
+         "checkpointBytes": 1631608
+        },
+        {
+         "entries": 800,
+         "checkpointBytes": 1864908
+        },
+        {
+         "entries": 900,
+         "checkpointBytes": 2098208
+        },
+        {
+         "entries": 1000,
+         "checkpointBytes": 2331509
+        }
+       ],
+       "refusal": {
+        "entries": 1000,
+        "action": "redo",
+        "failure": "feasibility budget exceeded: rich journal entries",
+        "code": "breditor_shared.history_limit",
+        "checkpointUnchanged": true,
+        "documentUnchanged": true,
+        "checkpointBytes": 2331509
+       },
+       "flushAfterRefusal": "saved",
+       "statusAfterRefusal": "saved",
+       "reopenMs": 20469,
+       "reopen": {
+        "recovered": true,
+        "exact": true,
+        "refusalAfterReopen": {
+         "failure": "feasibility budget exceeded: rich journal entries",
+         "code": "breditor_shared.history_limit"
+        },
+        "unchangedAfterSecondRefusal": true
+       },
+       "elapsedMs": 164183
+      }
+     ]
+    },
+    {
+     "run": 3,
+     "start": "2026-12-24T10:04:03Z",
+     "loadAtStart": 1.81,
+     "exit": 0,
+     "end": "2026-12-24T10:13:13Z",
+     "loadAtEnd": 2.27,
+     "playwright": {
+      "passed": 2,
+      "failed": 0
+     },
+     "reports": [
+      {
+       "format": "breditor/installed-shared-journal-boundary",
+       "formatVersion": 2,
+       "engine": "firefox",
+       "browserVersion": "153.0",
+       "platform": "darwin",
+       "arch": "arm64",
+       "samples": [
+        {
+         "round": 1,
+         "checkpointBytes": [
+          139687,
+          195026
+         ]
+        },
+        {
+         "round": 25,
+         "checkpointBytes": [
+          3491413,
+          3419570
+         ]
+        },
+        {
+         "round": 50,
+         "checkpointBytes": [
+          7194939,
+          6990647
+         ]
+        },
+        {
+         "round": 75,
+         "checkpointBytes": [
+          11116296,
+          10779565
+         ]
+        },
+        {
+         "round": 100,
+         "checkpointBytes": [
+          15255369,
+          14786188
+         ]
+        },
+        {
+         "round": 101,
+         "checkpointBytes": [
+          15425458,
+          14950978
+         ]
+        },
+        {
+         "round": 102,
+         "checkpointBytes": [
+          15595893,
+          15116115
+         ]
+        },
+        {
+         "round": 103,
+         "checkpointBytes": [
+          15766676,
+          15281599
+         ]
+        },
+        {
+         "round": 104,
+         "checkpointBytes": [
+          15937804,
+          15447429
+         ]
+        },
+        {
+         "round": 105,
+         "checkpointBytes": [
+          16109284,
+          15613612
+         ]
+        },
+        {
+         "round": 106,
+         "checkpointBytes": [
+          16281111,
+          15780140
+         ]
+        },
+        {
+         "round": 107,
+         "checkpointBytes": [
+          16453287,
+          15947019
+         ]
+        },
+        {
+         "round": 108,
+         "checkpointBytes": [
+          16625810,
+          16114242
+         ]
+        }
+       ],
+       "firstFailure": {
+        "round": 109,
+        "step": "sync after undo",
+        "failure": "feasibility budget exceeded: rich journal bytes",
+        "code": "breditor_shared.history_limit",
+        "states": [
+         "saved",
+         "saved"
+        ],
+        "flushed": [
+         "saved",
+         "saved"
+        ],
+        "unchangedByRefusal": [
+         true,
+         true
+        ]
+       },
+       "perJournalLimitBytes": 16777216,
+       "reopen": {
+        "recovered": [
+         true,
+         true
+        ],
+        "checkpointBytes": [
+         16714896,
+         16198027
+        ],
+        "checkpointsMatchLastCompleteRound": [
+         false,
+         false
+        ],
+        "checkpointsMatchSavedAfterRefusal": [
+         true,
+         true
+        ],
+        "documentsMatchOriginal": [
+         true,
+         false
+        ],
+        "documentsMatchCompletedEdit": [
+         false,
+         true
+        ],
+        "peersConverged": false
+       },
+       "elapsedMs": 382839
+      },
+      {
+       "format": "breditor/installed-shared-journal-entries",
+       "formatVersion": 1,
+       "engine": "firefox",
+       "browserVersion": "153.0",
+       "platform": "darwin",
+       "arch": "arm64",
+       "steps": [
+        {
+         "entries": 100,
+         "checkpointBytes": 234310
+        },
+        {
+         "entries": 200,
+         "checkpointBytes": 466960
+        },
+        {
+         "entries": 300,
+         "checkpointBytes": 699610
+        },
+        {
+         "entries": 400,
+         "checkpointBytes": 932260
+        },
+        {
+         "entries": 500,
+         "checkpointBytes": 1165008
+        },
+        {
+         "entries": 600,
+         "checkpointBytes": 1398308
+        },
+        {
+         "entries": 700,
+         "checkpointBytes": 1631608
+        },
+        {
+         "entries": 800,
+         "checkpointBytes": 1864908
+        },
+        {
+         "entries": 900,
+         "checkpointBytes": 2098208
+        },
+        {
+         "entries": 1000,
+         "checkpointBytes": 2331509
+        }
+       ],
+       "refusal": {
+        "entries": 1000,
+        "action": "redo",
+        "failure": "feasibility budget exceeded: rich journal entries",
+        "code": "breditor_shared.history_limit",
+        "checkpointUnchanged": true,
+        "documentUnchanged": true,
+        "checkpointBytes": 2331509
+       },
+       "flushAfterRefusal": "saved",
+       "statusAfterRefusal": "saved",
+       "reopenMs": 20602,
+       "reopen": {
+        "recovered": true,
+        "exact": true,
+        "refusalAfterReopen": {
+         "failure": "feasibility budget exceeded: rich journal entries",
+         "code": "breditor_shared.history_limit"
+        },
+        "unchangedAfterSecondRefusal": true
+       },
+       "elapsedMs": 163887
+      }
+     ]
+    }
+   ]
+  },
+  "webkit": {
+   "runs": [
+    {
+     "run": 1,
+     "start": "2026-12-24T09:34:18Z",
+     "loadAtStart": 2.27,
+     "exit": 0,
+     "end": "2026-12-24T09:36:18Z",
+     "loadAtEnd": 2.57,
+     "playwright": {
+      "passed": 2,
+      "failed": 0
+     },
+     "reports": [
+      {
+       "format": "breditor/installed-shared-journal-boundary",
+       "formatVersion": 2,
+       "engine": "webkit",
+       "browserVersion": "26.5",
+       "platform": "darwin",
+       "arch": "arm64",
+       "samples": [
+        {
+         "round": 1,
+         "checkpointBytes": [
+          139687,
+          195026
+         ]
+        },
+        {
+         "round": 25,
+         "checkpointBytes": [
+          3491413,
+          3419570
+         ]
+        },
+        {
+         "round": 50,
+         "checkpointBytes": [
+          7194939,
+          6990647
+         ]
+        },
+        {
+         "round": 75,
+         "checkpointBytes": [
+          11116296,
+          10779565
+         ]
+        },
+        {
+         "round": 100,
+         "checkpointBytes": [
+          15255369,
+          14786188
+         ]
+        },
+        {
+         "round": 101,
+         "checkpointBytes": [
+          15425458,
+          14950978
+         ]
+        },
+        {
+         "round": 102,
+         "checkpointBytes": [
+          15595893,
+          15116115
+         ]
+        },
+        {
+         "round": 103,
+         "checkpointBytes": [
+          15766676,
+          15281599
+         ]
+        },
+        {
+         "round": 104,
+         "checkpointBytes": [
+          15937804,
+          15447429
+         ]
+        },
+        {
+         "round": 105,
+         "checkpointBytes": [
+          16109284,
+          15613612
+         ]
+        },
+        {
+         "round": 106,
+         "checkpointBytes": [
+          16281111,
+          15780140
+         ]
+        },
+        {
+         "round": 107,
+         "checkpointBytes": [
+          16453287,
+          15947019
+         ]
+        },
+        {
+         "round": 108,
+         "checkpointBytes": [
+          16625810,
+          16114242
+         ]
+        }
+       ],
+       "firstFailure": {
+        "round": 109,
+        "step": "sync after undo",
+        "failure": "feasibility budget exceeded: rich journal bytes",
+        "code": "breditor_shared.history_limit",
+        "states": [
+         "saved",
+         "saved"
+        ],
+        "flushed": [
+         "saved",
+         "saved"
+        ],
+        "unchangedByRefusal": [
+         true,
+         true
+        ]
+       },
+       "perJournalLimitBytes": 16777216,
+       "reopen": {
+        "recovered": [
+         true,
+         true
+        ],
+        "checkpointBytes": [
+         16714896,
+         16198027
+        ],
+        "checkpointsMatchLastCompleteRound": [
+         false,
+         false
+        ],
+        "checkpointsMatchSavedAfterRefusal": [
+         true,
+         true
+        ],
+        "documentsMatchOriginal": [
+         true,
+         false
+        ],
+        "documentsMatchCompletedEdit": [
+         false,
+         true
+        ],
+        "peersConverged": false
+       },
+       "elapsedMs": 90120
+      },
+      {
+       "format": "breditor/installed-shared-journal-entries",
+       "formatVersion": 1,
+       "engine": "webkit",
+       "browserVersion": "26.5",
+       "platform": "darwin",
+       "arch": "arm64",
+       "steps": [
+        {
+         "entries": 100,
+         "checkpointBytes": 234310
+        },
+        {
+         "entries": 200,
+         "checkpointBytes": 466960
+        },
+        {
+         "entries": 300,
+         "checkpointBytes": 699610
+        },
+        {
+         "entries": 400,
+         "checkpointBytes": 932260
+        },
+        {
+         "entries": 500,
+         "checkpointBytes": 1165008
+        },
+        {
+         "entries": 600,
+         "checkpointBytes": 1398308
+        },
+        {
+         "entries": 700,
+         "checkpointBytes": 1631608
+        },
+        {
+         "entries": 800,
+         "checkpointBytes": 1864908
+        },
+        {
+         "entries": 900,
+         "checkpointBytes": 2098208
+        },
+        {
+         "entries": 1000,
+         "checkpointBytes": 2331509
+        }
+       ],
+       "refusal": {
+        "entries": 1000,
+        "action": "redo",
+        "failure": "feasibility budget exceeded: rich journal entries",
+        "code": "breditor_shared.history_limit",
+        "checkpointUnchanged": true,
+        "documentUnchanged": true,
+        "checkpointBytes": 2331509
+       },
+       "flushAfterRefusal": "saved",
+       "statusAfterRefusal": "saved",
+       "reopenMs": 2433,
+       "reopen": {
+        "recovered": true,
+        "exact": true,
+        "refusalAfterReopen": {
+         "failure": "feasibility budget exceeded: rich journal entries",
+         "code": "breditor_shared.history_limit"
+        },
+        "unchangedAfterSecondRefusal": true
+       },
+       "elapsedMs": 27074
+      }
+     ]
+    },
+    {
+     "run": 2,
+     "start": "2026-12-24T09:38:53Z",
+     "loadAtStart": 2.24,
+     "exit": 0,
+     "end": "2026-12-24T09:40:54Z",
+     "loadAtEnd": 2.92,
+     "playwright": {
+      "passed": 2,
+      "failed": 0
+     },
+     "reports": [
+      {
+       "format": "breditor/installed-shared-journal-boundary",
+       "formatVersion": 2,
+       "engine": "webkit",
+       "browserVersion": "26.5",
+       "platform": "darwin",
+       "arch": "arm64",
+       "samples": [
+        {
+         "round": 1,
+         "checkpointBytes": [
+          139687,
+          195026
+         ]
+        },
+        {
+         "round": 25,
+         "checkpointBytes": [
+          3491413,
+          3419570
+         ]
+        },
+        {
+         "round": 50,
+         "checkpointBytes": [
+          7194939,
+          6990647
+         ]
+        },
+        {
+         "round": 75,
+         "checkpointBytes": [
+          11116296,
+          10779565
+         ]
+        },
+        {
+         "round": 100,
+         "checkpointBytes": [
+          15255369,
+          14786188
+         ]
+        },
+        {
+         "round": 101,
+         "checkpointBytes": [
+          15425458,
+          14950978
+         ]
+        },
+        {
+         "round": 102,
+         "checkpointBytes": [
+          15595893,
+          15116115
+         ]
+        },
+        {
+         "round": 103,
+         "checkpointBytes": [
+          15766676,
+          15281599
+         ]
+        },
+        {
+         "round": 104,
+         "checkpointBytes": [
+          15937804,
+          15447429
+         ]
+        },
+        {
+         "round": 105,
+         "checkpointBytes": [
+          16109284,
+          15613612
+         ]
+        },
+        {
+         "round": 106,
+         "checkpointBytes": [
+          16281111,
+          15780140
+         ]
+        },
+        {
+         "round": 107,
+         "checkpointBytes": [
+          16453287,
+          15947019
+         ]
+        },
+        {
+         "round": 108,
+         "checkpointBytes": [
+          16625810,
+          16114242
+         ]
+        }
+       ],
+       "firstFailure": {
+        "round": 109,
+        "step": "sync after undo",
+        "failure": "feasibility budget exceeded: rich journal bytes",
+        "code": "breditor_shared.history_limit",
+        "states": [
+         "saved",
+         "saved"
+        ],
+        "flushed": [
+         "saved",
+         "saved"
+        ],
+        "unchangedByRefusal": [
+         true,
+         true
+        ]
+       },
+       "perJournalLimitBytes": 16777216,
+       "reopen": {
+        "recovered": [
+         true,
+         true
+        ],
+        "checkpointBytes": [
+         16714896,
+         16198027
+        ],
+        "checkpointsMatchLastCompleteRound": [
+         false,
+         false
+        ],
+        "checkpointsMatchSavedAfterRefusal": [
+         true,
+         true
+        ],
+        "documentsMatchOriginal": [
+         true,
+         false
+        ],
+        "documentsMatchCompletedEdit": [
+         false,
+         true
+        ],
+        "peersConverged": false
+       },
+       "elapsedMs": 91113
+      },
+      {
+       "format": "breditor/installed-shared-journal-entries",
+       "formatVersion": 1,
+       "engine": "webkit",
+       "browserVersion": "26.5",
+       "platform": "darwin",
+       "arch": "arm64",
+       "steps": [
+        {
+         "entries": 100,
+         "checkpointBytes": 234310
+        },
+        {
+         "entries": 200,
+         "checkpointBytes": 466960
+        },
+        {
+         "entries": 300,
+         "checkpointBytes": 699610
+        },
+        {
+         "entries": 400,
+         "checkpointBytes": 932260
+        },
+        {
+         "entries": 500,
+         "checkpointBytes": 1165008
+        },
+        {
+         "entries": 600,
+         "checkpointBytes": 1398308
+        },
+        {
+         "entries": 700,
+         "checkpointBytes": 1631608
+        },
+        {
+         "entries": 800,
+         "checkpointBytes": 1864908
+        },
+        {
+         "entries": 900,
+         "checkpointBytes": 2098208
+        },
+        {
+         "entries": 1000,
+         "checkpointBytes": 2331509
+        }
+       ],
+       "refusal": {
+        "entries": 1000,
+        "action": "redo",
+        "failure": "feasibility budget exceeded: rich journal entries",
+        "code": "breditor_shared.history_limit",
+        "checkpointUnchanged": true,
+        "documentUnchanged": true,
+        "checkpointBytes": 2331509
+       },
+       "flushAfterRefusal": "saved",
+       "statusAfterRefusal": "saved",
+       "reopenMs": 2391,
+       "reopen": {
+        "recovered": true,
+        "exact": true,
+        "refusalAfterReopen": {
+         "failure": "feasibility budget exceeded: rich journal entries",
+         "code": "breditor_shared.history_limit"
+        },
+        "unchangedAfterSecondRefusal": true
+       },
+       "elapsedMs": 26955
+      }
+     ]
+    },
+    {
+     "run": 3,
+     "start": "2026-12-24T09:40:59Z",
+     "loadAtStart": 2.84,
+     "exit": 0,
+     "end": "2026-12-24T09:43:00Z",
+     "loadAtEnd": 2.96,
+     "playwright": {
+      "passed": 2,
+      "failed": 0
+     },
+     "reports": [
+      {
+       "format": "breditor/installed-shared-journal-boundary",
+       "formatVersion": 2,
+       "engine": "webkit",
+       "browserVersion": "26.5",
+       "platform": "darwin",
+       "arch": "arm64",
+       "samples": [
+        {
+         "round": 1,
+         "checkpointBytes": [
+          139687,
+          195026
+         ]
+        },
+        {
+         "round": 25,
+         "checkpointBytes": [
+          3491413,
+          3419570
+         ]
+        },
+        {
+         "round": 50,
+         "checkpointBytes": [
+          7194939,
+          6990647
+         ]
+        },
+        {
+         "round": 75,
+         "checkpointBytes": [
+          11116296,
+          10779565
+         ]
+        },
+        {
+         "round": 100,
+         "checkpointBytes": [
+          15255369,
+          14786188
+         ]
+        },
+        {
+         "round": 101,
+         "checkpointBytes": [
+          15425458,
+          14950978
+         ]
+        },
+        {
+         "round": 102,
+         "checkpointBytes": [
+          15595893,
+          15116115
+         ]
+        },
+        {
+         "round": 103,
+         "checkpointBytes": [
+          15766676,
+          15281599
+         ]
+        },
+        {
+         "round": 104,
+         "checkpointBytes": [
+          15937804,
+          15447429
+         ]
+        },
+        {
+         "round": 105,
+         "checkpointBytes": [
+          16109284,
+          15613612
+         ]
+        },
+        {
+         "round": 106,
+         "checkpointBytes": [
+          16281111,
+          15780140
+         ]
+        },
+        {
+         "round": 107,
+         "checkpointBytes": [
+          16453287,
+          15947019
+         ]
+        },
+        {
+         "round": 108,
+         "checkpointBytes": [
+          16625810,
+          16114242
+         ]
+        }
+       ],
+       "firstFailure": {
+        "round": 109,
+        "step": "sync after undo",
+        "failure": "feasibility budget exceeded: rich journal bytes",
+        "code": "breditor_shared.history_limit",
+        "states": [
+         "saved",
+         "saved"
+        ],
+        "flushed": [
+         "saved",
+         "saved"
+        ],
+        "unchangedByRefusal": [
+         true,
+         true
+        ]
+       },
+       "perJournalLimitBytes": 16777216,
+       "reopen": {
+        "recovered": [
+         true,
+         true
+        ],
+        "checkpointBytes": [
+         16714896,
+         16198027
+        ],
+        "checkpointsMatchLastCompleteRound": [
+         false,
+         false
+        ],
+        "checkpointsMatchSavedAfterRefusal": [
+         true,
+         true
+        ],
+        "documentsMatchOriginal": [
+         true,
+         false
+        ],
+        "documentsMatchCompletedEdit": [
+         false,
+         true
+        ],
+        "peersConverged": false
+       },
+       "elapsedMs": 90841
+      },
+      {
+       "format": "breditor/installed-shared-journal-entries",
+       "formatVersion": 1,
+       "engine": "webkit",
+       "browserVersion": "26.5",
+       "platform": "darwin",
+       "arch": "arm64",
+       "steps": [
+        {
+         "entries": 100,
+         "checkpointBytes": 234310
+        },
+        {
+         "entries": 200,
+         "checkpointBytes": 466960
+        },
+        {
+         "entries": 300,
+         "checkpointBytes": 699610
+        },
+        {
+         "entries": 400,
+         "checkpointBytes": 932260
+        },
+        {
+         "entries": 500,
+         "checkpointBytes": 1165008
+        },
+        {
+         "entries": 600,
+         "checkpointBytes": 1398308
+        },
+        {
+         "entries": 700,
+         "checkpointBytes": 1631608
+        },
+        {
+         "entries": 800,
+         "checkpointBytes": 1864908
+        },
+        {
+         "entries": 900,
+         "checkpointBytes": 2098208
+        },
+        {
+         "entries": 1000,
+         "checkpointBytes": 2331509
+        }
+       ],
+       "refusal": {
+        "entries": 1000,
+        "action": "redo",
+        "failure": "feasibility budget exceeded: rich journal entries",
+        "code": "breditor_shared.history_limit",
+        "checkpointUnchanged": true,
+        "documentUnchanged": true,
+        "checkpointBytes": 2331509
+       },
+       "flushAfterRefusal": "saved",
+       "statusAfterRefusal": "saved",
+       "reopenMs": 2458,
+       "reopen": {
+        "recovered": true,
+        "exact": true,
+        "refusalAfterReopen": {
+         "failure": "feasibility budget exceeded: rich journal entries",
+         "code": "breditor_shared.history_limit"
+        },
+        "unchangedAfterSecondRefusal": true
+       },
+       "elapsedMs": 26978
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "results": {
+  "journalBytes": "In every engine and all nine runs, the two-peer edit/Undo workload was refused at round 109 (sync after undo) with feasibility budget exceeded: rich journal bytes and code breditor_shared.history_limit, the same round as the 2026-11-23 desktop Chrome record. The refusal left both owners' checkpoints unchanged, both flushed as saved, and both reopened exactly at their saved cut. The peers do not converge after the refusal: the refusing journal cannot admit the other writer's newer history.",
+  "journalEntries": "A single owner reached exactly 1,000 entries (2,331,509-byte checkpoint) by alternating Undo and Redo; the next Redo was refused with feasibility budget exceeded: rich journal entries (breditor_shared.history_limit), leaving checkpoint and document unchanged. The session flushed as saved, reopened exactly and refused again after reopen.",
+  "timings": "Bytes workload 87.9-88.3 s (Chromium), 380-383 s (Firefox), 90.1-91.1 s (WebKit). Reopen at 1,000 entries 2.92-2.96 s, 20.5-20.6 s and 2.39-2.46 s."
+ }
+}

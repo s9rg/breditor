@@ -62,6 +62,32 @@ limit, so the hard bound is never part of normal operation.
 
 - `docs/archive/qualification/2026-11-23-installed-chrome-shared-journal-boundary.json`:
   original journal refusal at round 109 (16 MiB).
+- [`2026-12-24-installed-shared-journal-limits-engines.json`](archive/qualification/2026-12-24-installed-shared-journal-limits-engines.json):
+  the same original-journal workload in Chromium, Firefox and WebKit, three
+  runs each: refused at round 109 with `rich journal bytes`, both owners
+  unchanged and reopened exactly at their saved cuts; and the 1,000-entry
+  bound reached by one owner's Undo/Redo, the next Redo refused with
+  `rich journal entries`
+  ([spec](../experiments/editor-browser-memory/shared-journal-boundary.spec.mjs)).
+- [`2026-12-24-installed-review-catalog-limits.json`](archive/qualification/2026-12-24-installed-review-catalog-limits.json):
+  comments and the local version catalog at their limits in Chromium,
+  Firefox and WebKit: a review checkpoint of exactly 16 MiB, 32 named
+  versions and a 32,927,645-byte paired record, each refused one past with
+  its named error, unchanged and reopened exactly. 8,192 comment events were
+  reached and the next refused in Chromium and WebKit (about 50 minutes
+  each, because each comment's cost grows with the retained events); the
+  Firefox run was stopped at 5,632 events. The largest
+  packet a shared owner can capture is 4,112,032 bytes because its causal
+  view is bounded at 4 MiB; a padded packet past 4 MiB is refused
+  ([spec](../experiments/editor-browser-rollover/review-catalog-limits.spec.mjs),
+  [summary](SIZE_BUDGETS.md#comment-version-catalog-and-original-journal-limits)).
+- [`2026-12-24-native-relay-version-catalog-limits.json`](archive/qualification/2026-12-24-native-relay-version-catalog-limits.json):
+  1,024 relay versions and 69 packets of 962,544 bytes (66,415,536 bytes),
+  the next refused with `version catalog budget` and a padded packet past
+  4 MiB with `version packet byte budget`, nothing appended and an exact
+  reopen (`experiments/relay/src/room/limit_costs_tests/versions.rs`). A relay
+  room cannot produce a real packet near 4 MiB, because each reader joins
+  through one catch-up frame with at most 1 MiB of engine payload.
 - [`2026-12-23-installed-shared-undo-window.json`](archive/qualification/2026-12-23-installed-shared-undo-window.json):
   Undo and Redo of a peer's edit timed in the current generation, one seal
   back and after a cold reopen, and one more seal back (outside the supported

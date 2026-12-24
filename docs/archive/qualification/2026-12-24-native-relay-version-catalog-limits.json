@@ -1,0 +1,326 @@
+{
+ "format": "breditor/native-relay-limit-costs",
+ "formatVersion": 1,
+ "measuredAt": "2026-12-24T08:37:54Z",
+ "scope": [
+  "Opt-in native timing workloads at the relay version catalog limit in docs/SUPPORTED_HISTORY_LIMITS.md (Relay, Version catalog: 1,024 versions or 64 MiB, 4 MiB per packet): limit_costs_version_catalog_count and limit_costs_version_catalog_bytes in experiments/relay/src/room/limit_costs_tests/versions.rs, ignored in-crate tests on the production generation-log Room.",
+  "Pass rule (owner, 2026-12-23): a run at a limit passes when it works correctly at the limit, refuses one past it with its named error, changes nothing on refusal and reopens intact. Timings are evidence, not judged; no budget applies to the relay.",
+  "Run: cd experiments/relay && cargo test --release --features server --lib limit_costs_version -- --ignored --nocapture --test-threads=1"
+ ],
+ "measurementSource": {
+  "commit": "62144f5f07b9f1f7b576ae7501b8399dce4152df",
+  "dirty": false,
+  "tree": "6c0a102dd0c13066f629a398b0cfaa38e4978777",
+  "experimentsRelayTree": "719cf4817e198ad2da5ca5c04cb1d16c7e085bf4",
+  "profile": "release (CARGO_INCREMENTAL=0)",
+  "note": "Measured on local commit 62144f5f0 (on origin/main 67a5736c9) before this branch was rebased onto newer main; limit_costs_tests.rs and limit_costs_tests/versions.rs are byte-identical in the pushed commit.",
+  "base": "67a5736c9e0e601a6e451f0ee54e61825aa1dd98"
+ },
+ "host": {
+  "platform": "darwin",
+  "architecture": "arm64",
+  "cpu": "Apple M1 Pro",
+  "logicalCpus": 10,
+  "memoryBytes": 34359738368,
+  "osProduct": "macOS 26.6.2 (25G83)",
+  "osRelease": "25.6.0",
+  "storage": "internal APFS SSD (system temporary directory)",
+  "sharedHost": "This agent held the shared measurement lock and a build slot during every run; other agents' processes shared the host (load averages per run)."
+ },
+ "runs": [
+  {
+   "run": 1,
+   "startedAt": "2026-12-24T08:37:10Z",
+   "finishedAt": "2026-12-24T08:37:22Z",
+   "loadAverageBeforeAndAfter": [
+    "3.51 4.98 8.17",
+    "3.28 4.89 8.09"
+   ],
+   "testsPassed": 2,
+   "workloads": {
+    "version-catalog-bytes": {
+     "catalogBytesRemaining": 693328,
+     "catalogEntries": 69,
+     "catalogPacketBytes": 66415536,
+     "catchupFrameBytes": 3396332,
+     "limits": {
+      "catalogBytes": 67108864,
+      "packetBytes": 4194304,
+      "versions": 1024
+     },
+     "packetBytes": 962544,
+     "publishToLimit": {
+      "maxMs": 22.792,
+      "p50Ms": 18.986,
+      "p95Ms": 20.14,
+      "samples": 69,
+      "totalMs": 1313.431
+     },
+     "refusals": {
+      "packet past 4 MiB": "version packet byte budget",
+      "version past 64 MiB": "version catalog budget"
+     },
+     "refusalsAppendedNothing": true,
+     "reopen": {
+      "refusalsAfterReopen": {
+       "packet past 4 MiB": "version packet byte budget",
+       "version past 64 MiB": "version catalog budget"
+      },
+      "refusalsAfterReopenAppendedNothing": true,
+      "reopenedAtLastDurableCut": true
+     },
+     "reopenMs": 993.903,
+     "seedTextBytes": 960000
+    },
+    "version-catalog-count": {
+     "catalogEntries": 1024,
+     "catalogPacketBytes": 2409472,
+     "exactRetryOfAcceptedVersionAdmitted": true,
+     "limits": {
+      "catalogBytes": 67108864,
+      "versions": 1024
+     },
+     "packetBytes": 2353,
+     "publishFirst64": {
+      "maxMs": 19.85,
+      "p50Ms": 13.225,
+      "p95Ms": 18.35,
+      "samples": 64,
+      "totalMs": 834.019
+     },
+     "publishLast64": {
+      "maxMs": 11.806,
+      "p50Ms": 7.97,
+      "p95Ms": 9.03,
+      "samples": 64,
+      "totalMs": 507.868
+     },
+     "publishToLimit": {
+      "maxMs": 20.62,
+      "p50Ms": 7.816,
+      "p95Ms": 12.261,
+      "samples": 1024,
+      "totalMs": 8129.043
+     },
+     "refusals": {
+      "1,025th version": "version catalog budget"
+     },
+     "refusalsAppendedNothing": true,
+     "reopen": {
+      "refusalsAfterReopen": {
+       "1,025th version": "version catalog budget"
+      },
+      "refusalsAfterReopenAppendedNothing": true,
+      "reopenedAtLastDurableCut": true
+     },
+     "reopenMs": 727.778
+    }
+   }
+  },
+  {
+   "run": 2,
+   "startedAt": "2026-12-24T08:37:27Z",
+   "finishedAt": "2026-12-24T08:37:38Z",
+   "loadAverageBeforeAndAfter": [
+    "3.10 4.82 8.05",
+    "2.84 4.68 7.95"
+   ],
+   "testsPassed": 2,
+   "workloads": {
+    "version-catalog-bytes": {
+     "catalogBytesRemaining": 693328,
+     "catalogEntries": 69,
+     "catalogPacketBytes": 66415536,
+     "catchupFrameBytes": 3396332,
+     "limits": {
+      "catalogBytes": 67108864,
+      "packetBytes": 4194304,
+      "versions": 1024
+     },
+     "packetBytes": 962544,
+     "publishToLimit": {
+      "maxMs": 26.585,
+      "p50Ms": 19.0,
+      "p95Ms": 20.98,
+      "samples": 69,
+      "totalMs": 1319.396
+     },
+     "refusals": {
+      "packet past 4 MiB": "version packet byte budget",
+      "version past 64 MiB": "version catalog budget"
+     },
+     "refusalsAppendedNothing": true,
+     "reopen": {
+      "refusalsAfterReopen": {
+       "packet past 4 MiB": "version packet byte budget",
+       "version past 64 MiB": "version catalog budget"
+      },
+      "refusalsAfterReopenAppendedNothing": true,
+      "reopenedAtLastDurableCut": true
+     },
+     "reopenMs": 979.636,
+     "seedTextBytes": 960000
+    },
+    "version-catalog-count": {
+     "catalogEntries": 1024,
+     "catalogPacketBytes": 2409472,
+     "exactRetryOfAcceptedVersionAdmitted": true,
+     "limits": {
+      "catalogBytes": 67108864,
+      "versions": 1024
+     },
+     "packetBytes": 2353,
+     "publishFirst64": {
+      "maxMs": 8.954,
+      "p50Ms": 5.99,
+      "p95Ms": 7.147,
+      "samples": 64,
+      "totalMs": 392.312
+     },
+     "publishLast64": {
+      "maxMs": 9.675,
+      "p50Ms": 7.135,
+      "p95Ms": 8.993,
+      "samples": 64,
+      "totalMs": 472.944
+     },
+     "publishToLimit": {
+      "maxMs": 21.007,
+      "p50Ms": 7.076,
+      "p95Ms": 9.184,
+      "samples": 1024,
+      "totalMs": 7546.01
+     },
+     "refusals": {
+      "1,025th version": "version catalog budget"
+     },
+     "refusalsAppendedNothing": true,
+     "reopen": {
+      "refusalsAfterReopen": {
+       "1,025th version": "version catalog budget"
+      },
+      "refusalsAfterReopenAppendedNothing": true,
+      "reopenedAtLastDurableCut": true
+     },
+     "reopenMs": 756.273
+    }
+   }
+  },
+  {
+   "run": 3,
+   "startedAt": "2026-12-24T08:37:43Z",
+   "finishedAt": "2026-12-24T08:37:54Z",
+   "loadAverageBeforeAndAfter": [
+    "2.85 4.65 7.92",
+    "2.65 4.55 7.84"
+   ],
+   "testsPassed": 2,
+   "workloads": {
+    "version-catalog-bytes": {
+     "catalogBytesRemaining": 693328,
+     "catalogEntries": 69,
+     "catalogPacketBytes": 66415536,
+     "catchupFrameBytes": 3396332,
+     "limits": {
+      "catalogBytes": 67108864,
+      "packetBytes": 4194304,
+      "versions": 1024
+     },
+     "packetBytes": 962544,
+     "publishToLimit": {
+      "maxMs": 23.053,
+      "p50Ms": 18.984,
+      "p95Ms": 20.992,
+      "samples": 69,
+      "totalMs": 1311.651
+     },
+     "refusals": {
+      "packet past 4 MiB": "version packet byte budget",
+      "version past 64 MiB": "version catalog budget"
+     },
+     "refusalsAppendedNothing": true,
+     "reopen": {
+      "refusalsAfterReopen": {
+       "packet past 4 MiB": "version packet byte budget",
+       "version past 64 MiB": "version catalog budget"
+      },
+      "refusalsAfterReopenAppendedNothing": true,
+      "reopenedAtLastDurableCut": true
+     },
+     "reopenMs": 994.793,
+     "seedTextBytes": 960000
+    },
+    "version-catalog-count": {
+     "catalogEntries": 1024,
+     "catalogPacketBytes": 2409472,
+     "exactRetryOfAcceptedVersionAdmitted": true,
+     "limits": {
+      "catalogBytes": 67108864,
+      "versions": 1024
+     },
+     "packetBytes": 2353,
+     "publishFirst64": {
+      "maxMs": 11.067,
+      "p50Ms": 7.008,
+      "p95Ms": 9.06,
+      "samples": 64,
+      "totalMs": 462.081
+     },
+     "publishLast64": {
+      "maxMs": 12.161,
+      "p50Ms": 7.806,
+      "p95Ms": 8.997,
+      "samples": 64,
+      "totalMs": 492.575
+     },
+     "publishToLimit": {
+      "maxMs": 19.449,
+      "p50Ms": 7.091,
+      "p95Ms": 9.003,
+      "samples": 1024,
+      "totalMs": 7637.538
+     },
+     "refusals": {
+      "1,025th version": "version catalog budget"
+     },
+     "refusalsAppendedNothing": true,
+     "reopen": {
+      "refusalsAfterReopen": {
+       "1,025th version": "version catalog budget"
+      },
+      "refusalsAfterReopenAppendedNothing": true,
+      "reopenedAtLastDurableCut": true
+     },
+     "reopenMs": 734.317
+    }
+   }
+  }
+ ],
+ "results": [
+  {
+   "limit": "Relay version catalog: versions",
+   "value": 1024,
+   "atLimit": "1,024 publications of 2,353-byte packets (one durable log append each): p50 7.1–7.8 ms, p95 9.0–12.3 ms; the last 64 p95 9.0 ms",
+   "onePast": "the 1,025th version is refused with version catalog budget and appends nothing; an exact retry of an accepted version is still admitted as a duplicate",
+   "reopen": "reopened at the last durable cut in 728–756 ms with the catalog unchanged; the refusal repeats after reopen and appends nothing"
+  },
+  {
+   "limit": "Relay version catalog: bytes",
+   "value": 67108864,
+   "atLimit": "69 publications of 962,544-byte packets (66,415,536 bytes, 693,328 below 64 MiB): p50 19.0 ms, p95 20.1–21.0 ms",
+   "onePast": "the 70th version is refused with version catalog budget; a packet padded to 4 MiB + 1 byte is refused with version packet byte budget; neither appends anything",
+   "reopen": "reopened at the last durable cut in 980–995 ms with the catalog unchanged; both refusals repeat after reopen"
+  }
+ ],
+ "findings": [
+  "A relay room document cannot produce a real version packet near 4 MiB: every reader joins through one full-state catch-up frame whose engine payload is bounded at 1 MiB (rich engine frame bytes), and Room::admit refuses a group whose resulting state could no longer be exported that way. The byte workload therefore seeds one 960,000-byte paragraph (catch-up frame 3,396,332 bytes) and checks the 4 MiB packet bound with a padded packet; the 64 MiB catalog bound is reached with 69 real packets."
+ ],
+ "notReached": [
+  "a real (unpadded) version packet at 4 MiB: unreachable in a relay room (see findings)"
+ ],
+ "retainedLogs": {
+  "relay-1.log": "ec79d9b8683b696868b13607cc2788ad98c20d984713f60a36147f9fddc2766d",
+  "relay-2.log": "e4904638fced8204ccd54323646563d1204ccd9a8b25c92a16ec71882e4e8ef9",
+  "relay-3.log": "ae8f05789335bd84d3cf998b4b48f0b5ff738b802fec83f78314e43e935d74ba"
+ }
+}
