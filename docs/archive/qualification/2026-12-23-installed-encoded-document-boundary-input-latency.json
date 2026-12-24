@@ -9,8 +9,8 @@
  ],
  "supersedes": "/Users/s/code/breditor/.claude/worktrees/agent-a9d54b12fd6796192/docs/archive/qualification/2026-12-22-installed-encoded-document-boundary-input-latency.json",
  "measurementSource": {
-  "commit": "7f2d519e1",
-  "note": "Workload files at commit 7f2d519e1 on branch claude/limit-coverage-refresh (stacked on PR #868). The installed SDK under test was built before the last two spec-only commits; neither changes SDK code."
+  "commit": "be6531918",
+  "note": "Workload files at commit be6531918 on branch claude/limit-coverage-refresh (based on main after PR #868). The installed SDK under test was built before the last two spec-only commits; neither changes SDK code."
  },
  "sdk": {
   "source": {
