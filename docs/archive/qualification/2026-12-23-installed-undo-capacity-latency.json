@@ -3539,14 +3539,15 @@
    "engine": "chromium",
    "exit": 1,
    "logSha256": "9652dbbfeafbd1e4101a0654062bda69e70b38cbcc03dfeb31c8e84ed9f2bbe6",
-   "failure": "page.evaluate: Target crashed"
+   "failure": "page.evaluate: Target crashed",
+   "cause": "V8 background compiler check failure, not editor memory or Wasm; see crashInvestigation"
   }
  ],
  "findings": [
   "Every passing run (three per engine) met the limits exactly. At 100 and at 10,000 entries, Undo walked back to the exact original document, one more Undo left it unchanged without an error, and Redo walked back to the top. One past each limit (edit 101 and edit 10,001) the oldest entry was evicted, which is the documented non-refusal, and a full Undo walk landed exactly on the document after edit 1. A history capacity of 10,001 was refused with breditor_rich.capacity_rejected. The 1,000-entry checkpoint (1,373,189 bytes) exported and restored exactly, and the restored owner undid 1,000 steps to the original. Export at 1,001 and at 10,000 entries was refused with breditor_rich.checkpoint_read and the view was unchanged.",
   "Keyboard Undo and Redo at full depth stayed at or below 4.8 ms p95 in Chromium and WebKit and 23 ms in Firefox, at both 100 and 10,000 entries. Edits at the 10,000 limit cost no more than the first 1,000 (p95 1-1.3 ms in Chromium, 3-5 ms in Firefox, 1-2 ms in WebKit). Typing a letter at full history and undoing it stayed within 5 ms p95 in Chromium and WebKit. In Firefox, Undo after typing at 10,000 entries measured 89 ms p95 in one run and 8 and 18 ms in the others.",
   "Wasm linear memory grew from 2 MiB to 8.3 MiB at 10,000 retained entries and 10.2 MiB after the 10,000-step walks, in every engine. A 10,000-step execute() walk took 35-36 s in Chromium, 23-26 s in Firefox and 26 s in WebKit (about 2.3-3.6 ms per step, including re-rendering and the yields).",
-  "One more Chromium run (y2) failed: the renderer crashed (chrome-headless-shell EXC_BREAKPOINT, crash report SHA-256 f15c91d5c9b7d6ffb3d39d1a3779f6592f4d76a3706fb77c97fdae7f18faacec) as the one-past phase at maximum capacity began, after the two 10,000-step walks. Six other Chromium runs of the same workload passed (three before the yield change, three after). The cause was not traced, so this is an open finding, not a pass.",
+  "One more Chromium run (y2) failed: the renderer crashed (chrome-headless-shell EXC_BREAKPOINT, crash report SHA-256 f15c91d5c9b7d6ffb3d39d1a3779f6592f4d76a3706fb77c97fdae7f18faacec) as the one-past phase at maximum capacity began, after the two 10,000-step walks. Six other Chromium runs of the same workload passed (three before the yield change, three after). Traced on 2026-12-24 (crashInvestigation): the fault was a failed V8 compiler number-type check on a background worker thread, which that function's earlier branch rules out for every input, during host memory pressure; no out-of-memory handler, Wasm trap or editor code was on its stack. 23 later Chromium runs passed without a crash, and retained memory did not grow past the limit.",
   "Two harness defects were found and fixed before the recorded runs. First, a Firefox run timed keyboard Undo before the typed letter had committed, so the Undo mutation never came (fixed in 1479777b6). Second, without yields one synchronous 10,000-step run in WebKit left the WebContent process at 100% CPU for over 28 minutes. Sampling showed MutationObserver delivery wrapping a MutationRecord for every re-render, and the run was cancelled (fixed in be6531918, which yields every 50 steps). Ordinary input yields between keystrokes, so this is not an editing path users reach."
  ],
  "budgetComparison": {
@@ -3583,5 +3584,836 @@
    ],
    "result": "chromium and firefox passed; the WebKit run stalled in MutationObserver delivery and was cancelled; before the yield change"
   }
- ]
+ ],
+ "crashInvestigation": {
+  "investigatedAt": "2026-12-24",
+  "failedRun": "y2-undo (chromium)",
+  "crashReport": {
+   "sha256": "f15c91d5c9b7d6ffb3d39d1a3779f6592f4d76a3706fb77c97fdae7f18faacec",
+   "process": "Chromium renderer (chrome-headless-shell 151.0.7922.34, binary UUID 4C4C444C-5555-3144-A15A-729DD5BF04C7; its threads include CrRendererMain and Compositor)",
+   "faultingThread": "ThreadPoolForegroundWorker (a V8/Blink background worker), not CrRendererMain, where the editor and its Wasm run",
+   "exception": "EXC_BREAKPOINT / SIGTRAP at brk #0 followed by hlt #0, the IMMEDIATE_CRASH sequence of a failed release CHECK",
+   "faultingFunction": "Disassembly of the matching Playwright binary at offset 0x25bcd4: a function that takes a double, tests it for an integer (frinti), classifies integers against -2^31, -2^30, 0, 2^30, 2^31 and 2^32 into tagged bitsets, returns 0x801 for -0 and 0x1001 for NaN, and zone-allocates a 32-byte range or a 16-byte number constant. These are V8's compiler number types (Type::Constant(double) building a Range or an OtherNumberConstant); the failed check is the OtherNumberConstant non-integer check.",
+   "reachability": "The function reaches that check only after its first branch found the value non-integer, and it compares the same two saved registers again; for every input the check holds. It can only fail if the thread's floating-point or register state changed between the two compares, so the fault is in the engine or host, not in a value the page supplied.",
+   "notOnStack": "no partition-alloc or V8 out-of-memory handler, no Wasm trap handler, no editor code"
+  },
+  "hostAtCrash": "The macOS unified log shows system memory pressure at the warning level from 19:55:41 to at least 19:56:12 (crash captured at 19:56:16), with idle-exit memory reclaim in the minutes before; other agents' builds shared the host and no build slot was held.",
+  "reruns": {
+   "sdk": "Installed SDK built locally from 67a5736c (main after PR #875) with BREDITOR_EDITOR_ROLLOVER=1 node scripts/check-editor-package.mjs; same pinned Playwright Chromium 151.0.7922.34 on the same Apple M1 Pro host, each run in a fresh browser under the measurement lock.",
+   "instrumented": {
+    "runs": 18,
+    "passed": 18,
+    "rendererCrashes": 0,
+    "method": "A copy of the spec with page crash and console listeners, Chromium launched with --enable-logging=stderr, and every 2 s the renderer RSS (CDP SystemInfo.getProcessInfo plus ps) and CDP Performance metrics (JS heap, DOM nodes).",
+    "rendererRssMiBPeakPerRun": "364.4-446.0",
+    "rendererRssMiBAtEndPerRun": "330.2-393.9",
+    "sampledJsHeapUsedMiBPeakPerRun": "25.8-38.3",
+    "note": "Renderer RSS at the end of each run was no higher than when the 10,000-entry walks began (within sampling noise); the sampled heap and DOM counts oscillate with garbage collection and fall back after each walk.",
+    "perRun": [
+     {
+      "run": 1,
+      "passed": true,
+      "crash": false,
+      "samples": 77,
+      "rendererRssMiB": {
+       "max": 409.6,
+       "last": 344.0
+      },
+      "jsHeapUsedMiB": {
+       "max": 30.8,
+       "last": 19.6
+      },
+      "domNodes": {
+       "max": 114343,
+       "last": 27713
+      },
+      "logSha256": "2bb070a4a1975565cfe67d3d850f40a676679cfd6bc3f9f0b6419321af2ebfc3"
+     },
+     {
+      "run": 2,
+      "passed": true,
+      "crash": false,
+      "samples": 82,
+      "rendererRssMiB": {
+       "max": 415.4,
+       "last": 333.4
+      },
+      "jsHeapUsedMiB": {
+       "max": 30.3,
+       "last": 15.7
+      },
+      "domNodes": {
+       "max": 79124,
+       "last": 21153
+      },
+      "logSha256": "af11f9171bb6148e747135063d0c951503c7d012d7dfa67c7a53a34a5d0affb6"
+     },
+     {
+      "run": 3,
+      "passed": true,
+      "crash": false,
+      "samples": 81,
+      "rendererRssMiB": {
+       "max": 401.8,
+       "last": 353.8
+      },
+      "jsHeapUsedMiB": {
+       "max": 38.0,
+       "last": 24.8
+      },
+      "domNodes": {
+       "max": 97200,
+       "last": 9326
+      },
+      "logSha256": "f21e472663eae5341fb068426f0b1be3cf227a4bd24aad67c3ec04e0ac800740"
+     },
+     {
+      "run": 4,
+      "passed": true,
+      "crash": false,
+      "samples": 86,
+      "rendererRssMiB": {
+       "max": 364.4,
+       "last": 330.2
+      },
+      "jsHeapUsedMiB": {
+       "max": 32.5,
+       "last": 7.3
+      },
+      "domNodes": {
+       "max": 74756,
+       "last": 4804
+      },
+      "logSha256": "01bae1fffab25b8832ce6e3ea516452aa8a08e77c89a23109deed4c554ef4a62"
+     },
+     {
+      "run": 5,
+      "passed": true,
+      "crash": false,
+      "samples": 83,
+      "rendererRssMiB": {
+       "max": 371.9,
+       "last": 340.4
+      },
+      "jsHeapUsedMiB": {
+       "max": 32.3,
+       "last": 8.8
+      },
+      "domNodes": {
+       "max": 93200,
+       "last": 17877
+      },
+      "logSha256": "6959284dd2e03a0f38d3b8b6018b7524cfce6a89a6ab65137c42e8fe13aebdd0"
+     },
+     {
+      "run": 6,
+      "passed": true,
+      "crash": false,
+      "samples": 80,
+      "rendererRssMiB": {
+       "max": 411.8,
+       "last": 342.2
+      },
+      "jsHeapUsedMiB": {
+       "max": 31.2,
+       "last": 15.7
+      },
+      "domNodes": {
+       "max": 109049,
+       "last": 24561
+      },
+      "logSha256": "5ac0d509c5fbd0253e02a6f5e53eb06d1c20e60d0d7695d668bd9456332f41bb"
+     },
+     {
+      "run": 7,
+      "passed": true,
+      "crash": false,
+      "samples": 85,
+      "rendererRssMiB": {
+       "max": 414.0,
+       "last": 355.5
+      },
+      "jsHeapUsedMiB": {
+       "max": 35.9,
+       "last": 13.8
+      },
+      "domNodes": {
+       "max": 94264,
+       "last": 6393
+      },
+      "logSha256": "1a6054a0bfa4795f020433af8515d3de8b50abcfb76d6f692108cd6ba8deb4f1"
+     },
+     {
+      "run": 8,
+      "passed": true,
+      "crash": false,
+      "samples": 85,
+      "rendererRssMiB": {
+       "max": 392.4,
+       "last": 334.0
+      },
+      "jsHeapUsedMiB": {
+       "max": 37.2,
+       "last": 10.4
+      },
+      "domNodes": {
+       "max": 114547,
+       "last": 34365
+      },
+      "logSha256": "eb9b8688c01e3ffdcab7c4e58abbeae64068ea5ee2dcfcad301ead2ecb859f2f"
+     },
+     {
+      "run": 9,
+      "passed": true,
+      "crash": false,
+      "samples": 78,
+      "rendererRssMiB": {
+       "max": 428.5,
+       "last": 373.2
+      },
+      "jsHeapUsedMiB": {
+       "max": 33.9,
+       "last": 17.8
+      },
+      "domNodes": {
+       "max": 104638,
+       "last": 26119
+      },
+      "logSha256": "c2ad0ca67a3833ff277a08840306a3c24e0e0b2c7215b904a71415e000c08e37"
+     },
+     {
+      "run": 10,
+      "passed": true,
+      "crash": false,
+      "samples": 85,
+      "rendererRssMiB": {
+       "max": 381.9,
+       "last": 349.3
+      },
+      "jsHeapUsedMiB": {
+       "max": 31.6,
+       "last": 19.1
+      },
+      "domNodes": {
+       "max": 114644,
+       "last": 26413
+      },
+      "logSha256": "6d2fe4e8dc770a92ed1fd2040940619e2a231242b37b83dc4ef3947f16ff5d43"
+     },
+     {
+      "run": 11,
+      "passed": true,
+      "crash": false,
+      "samples": 77,
+      "rendererRssMiB": {
+       "max": 432.6,
+       "last": 337.8
+      },
+      "jsHeapUsedMiB": {
+       "max": 29.0,
+       "last": 7.4
+      },
+      "domNodes": {
+       "max": 89653,
+       "last": 17029
+      },
+      "logSha256": "cfecf30b88ef707e679c39d067b92f3789d5d77909c989414cf901f13db2b402"
+     },
+     {
+      "run": 12,
+      "passed": true,
+      "crash": false,
+      "samples": 78,
+      "rendererRssMiB": {
+       "max": 446.0,
+       "last": 359.4
+      },
+      "jsHeapUsedMiB": {
+       "max": 25.8,
+       "last": 23.5
+      },
+      "domNodes": {
+       "max": 102941,
+       "last": 29040
+      },
+      "logSha256": "62a8dff0f71c262433b7924e3fc4fbc1e661f13efe53b3d0c009ef44efdca755"
+     },
+     {
+      "run": 13,
+      "passed": true,
+      "crash": false,
+      "samples": 78,
+      "rendererRssMiB": {
+       "max": 400.1,
+       "last": 347.2
+      },
+      "jsHeapUsedMiB": {
+       "max": 38.3,
+       "last": 9.2
+      },
+      "domNodes": {
+       "max": 114242,
+       "last": 18139
+      },
+      "logSha256": "fae903ad630a916a7222708a1941984a3ce8a909b804eebfb8593b7658dc062f"
+     },
+     {
+      "run": 14,
+      "passed": true,
+      "crash": false,
+      "samples": 77,
+      "rendererRssMiB": {
+       "max": 399.2,
+       "last": 343.4
+      },
+      "jsHeapUsedMiB": {
+       "max": 31.5,
+       "last": 12.2
+      },
+      "domNodes": {
+       "max": 79637,
+       "last": 20770
+      },
+      "logSha256": "557e9c8bd1043263efaa9b6e00042904e8c570e033bd22fd77b597590378ba62"
+     },
+     {
+      "run": 15,
+      "passed": true,
+      "crash": false,
+      "samples": 76,
+      "rendererRssMiB": {
+       "max": 400.4,
+       "last": 341.8
+      },
+      "jsHeapUsedMiB": {
+       "max": 35.7,
+       "last": 14.7
+      },
+      "domNodes": {
+       "max": 98495,
+       "last": 23193
+      },
+      "logSha256": "5244aa2f3d8ef3b66ae76d24547a62f1bb51c1826f94760c251ebe3c2baab5a1"
+     },
+     {
+      "run": 16,
+      "passed": true,
+      "crash": false,
+      "samples": 76,
+      "rendererRssMiB": {
+       "max": 414.9,
+       "last": 344.0
+      },
+      "jsHeapUsedMiB": {
+       "max": 27.0,
+       "last": 7.3
+      },
+      "domNodes": {
+       "max": 97144,
+       "last": 16770
+      },
+      "logSha256": "f77bf62cc77720b94ac670a9cb65fe7648a9dc59a2ac47c76fd8fbcd48a9973f"
+     },
+     {
+      "run": 17,
+      "passed": true,
+      "crash": false,
+      "samples": 73,
+      "rendererRssMiB": {
+       "max": 417.2,
+       "last": 388.0
+      },
+      "jsHeapUsedMiB": {
+       "max": 37.4,
+       "last": 15.4
+      },
+      "domNodes": {
+       "max": 101170,
+       "last": 20107
+      },
+      "logSha256": "56b413182d225f67c94d0a05c2251b059c0a7ec87e4d5896711105e360cd78fe"
+     },
+     {
+      "run": 18,
+      "passed": true,
+      "crash": false,
+      "samples": 74,
+      "rendererRssMiB": {
+       "max": 439.4,
+       "last": 393.9
+      },
+      "jsHeapUsedMiB": {
+       "max": 29.2,
+       "last": 10.2
+      },
+      "domNodes": {
+       "max": 63873,
+       "last": 5598
+      },
+      "logSha256": "d475142f27df9aab1977c0d1b6fb936844661596c9e916fa5ce7ccb7e7f855cc"
+     }
+    ]
+   },
+   "committedSpec": {
+    "runs": 5,
+    "passed": 5,
+    "rendererCrashes": 0,
+    "method": "The updated spec: forced garbage collection (CDP HeapProfiler.collectGarbage) then Runtime.getHeapUsage, Memory.getDOMCounters and Wasm memory at each phase boundary.",
+    "pastLimit": [
+     {
+      "run": "after-1",
+      "jsHeapGrowthPastLimitBytes": 216461,
+      "domNodesAtLimit": 4272,
+      "domNodesAtEnd": 4271,
+      "wasmBytesAtLimit": 8716288,
+      "wasmBytesAfterWalks": 10682368,
+      "wasmBytesAtEnd": 10682368
+     },
+     {
+      "run": "after2-1",
+      "jsHeapGrowthPastLimitBytes": 216169,
+      "domNodesAtLimit": 4272,
+      "domNodesAtEnd": 4271,
+      "wasmBytesAtLimit": 8716288,
+      "wasmBytesAfterWalks": 10682368,
+      "wasmBytesAtEnd": 10682368
+     },
+     {
+      "run": "after2-2",
+      "jsHeapGrowthPastLimitBytes": 218409,
+      "domNodesAtLimit": 4272,
+      "domNodesAtEnd": 4271,
+      "wasmBytesAtLimit": 8716288,
+      "wasmBytesAfterWalks": 10682368,
+      "wasmBytesAtEnd": 10682368
+     },
+     {
+      "run": "after2-3",
+      "jsHeapGrowthPastLimitBytes": 214397,
+      "domNodesAtLimit": 4272,
+      "domNodesAtEnd": 4271,
+      "wasmBytesAtLimit": 8716288,
+      "wasmBytesAfterWalks": 10682368,
+      "wasmBytesAtEnd": 10682368
+     },
+     {
+      "run": "after2-4",
+      "jsHeapGrowthPastLimitBytes": 219133,
+      "domNodesAtLimit": 4272,
+      "domNodesAtEnd": 4271,
+      "wasmBytesAtLimit": 8716288,
+      "wasmBytesAfterWalks": 10682368,
+      "wasmBytesAtEnd": 10682368
+     }
+    ],
+    "perRun": [
+     {
+      "run": "after-1",
+      "passed": true,
+      "crash": false,
+      "logSha256": "b819025f65c647102c37815948eb0c57c237d2262bd6530ac0edc3abc252661f",
+      "retainedMemoryAfterGc": [
+       {
+        "label": "default: 100 entries",
+        "jsHeapBytes": 8837314,
+        "domNodes": 2755,
+        "jsEventListeners": 364,
+        "wasmBytes": 2097152
+       },
+       {
+        "label": "default: after one past and typing",
+        "jsHeapBytes": 9272189,
+        "domNodes": 2754,
+        "jsEventListeners": 364,
+        "wasmBytes": 2097152
+       },
+       {
+        "label": "maximum: 10,000 entries",
+        "jsHeapBytes": 9887510,
+        "domNodes": 4272,
+        "jsEventListeners": 364,
+        "wasmBytes": 8716288
+       },
+       {
+        "label": "maximum: after the 10,000-step walks",
+        "jsHeapBytes": 10051603,
+        "domNodes": 4272,
+        "jsEventListeners": 364,
+        "wasmBytes": 10682368
+       },
+       {
+        "label": "maximum: after one past",
+        "jsHeapBytes": 10073663,
+        "domNodes": 4272,
+        "jsEventListeners": 364,
+        "wasmBytes": 10682368
+       },
+       {
+        "label": "maximum: after typing at full history",
+        "jsHeapBytes": 10103971,
+        "domNodes": 4271,
+        "jsEventListeners": 364,
+        "wasmBytes": 10682368
+       }
+      ],
+      "maximum": {
+       "keyboardUndoP95": 4.5,
+       "keyboardRedoP95": 4.4,
+       "undoWalkMs": 33640,
+       "redoWalkMs": 33610,
+       "editP95": 1,
+       "wasmBytesAtLimit": 8716288,
+       "wasmBytesAfterWalks": 10682368,
+       "wasmBytesAfterOnePast": 10682368
+      },
+      "browser": "151.0.7922.34",
+      "load": [
+       "2.96 2.64 2.46",
+       "4.32 3.05 2.64"
+      ]
+     },
+     {
+      "run": "after2-1",
+      "passed": true,
+      "crash": false,
+      "logSha256": "553456cc28b940d0f554ef4735d3d8bd22632b60a27f67956879748aea8e5cb2",
+      "retainedMemoryAfterGc": [
+       {
+        "label": "default: 100 entries",
+        "jsHeapBytes": 8815938,
+        "domNodes": 2755,
+        "jsEventListeners": 364,
+        "wasmBytes": 2097152
+       },
+       {
+        "label": "default: after one past and typing",
+        "jsHeapBytes": 9269789,
+        "domNodes": 2754,
+        "jsEventListeners": 364,
+        "wasmBytes": 2097152
+       },
+       {
+        "label": "maximum: 10,000 entries",
+        "jsHeapBytes": 9885158,
+        "domNodes": 4272,
+        "jsEventListeners": 364,
+        "wasmBytes": 8716288
+       },
+       {
+        "label": "maximum: after the 10,000-step walks",
+        "jsHeapBytes": 10050615,
+        "domNodes": 4272,
+        "jsEventListeners": 364,
+        "wasmBytes": 10682368
+       },
+       {
+        "label": "maximum: after one past",
+        "jsHeapBytes": 10072615,
+        "domNodes": 4272,
+        "jsEventListeners": 364,
+        "wasmBytes": 10682368
+       },
+       {
+        "label": "maximum: after typing at full history",
+        "jsHeapBytes": 10101327,
+        "domNodes": 4271,
+        "jsEventListeners": 364,
+        "wasmBytes": 10682368
+       }
+      ],
+      "maximum": {
+       "keyboardUndoP95": 4.6,
+       "keyboardRedoP95": 4.3,
+       "undoWalkMs": 34154,
+       "redoWalkMs": 34392,
+       "editP95": 1,
+       "wasmBytesAtLimit": 8716288,
+       "wasmBytesAfterWalks": 10682368,
+       "wasmBytesAfterOnePast": 10682368
+      },
+      "browser": "151.0.7922.34",
+      "load": [
+       "2.55 2.23 2.33",
+       "3.03 2.50 2.41"
+      ]
+     },
+     {
+      "run": "after2-2",
+      "passed": true,
+      "crash": false,
+      "logSha256": "c7b10cc2f953aa104bc17ebda303bc8db6e4c6c1217f60a0a7fa47cc71077c85",
+      "retainedMemoryAfterGc": [
+       {
+        "label": "default: 100 entries",
+        "jsHeapBytes": 8833882,
+        "domNodes": 2755,
+        "jsEventListeners": 364,
+        "wasmBytes": 2097152
+       },
+       {
+        "label": "default: after one past and typing",
+        "jsHeapBytes": 9270949,
+        "domNodes": 2754,
+        "jsEventListeners": 364,
+        "wasmBytes": 2097152
+       },
+       {
+        "label": "maximum: 10,000 entries",
+        "jsHeapBytes": 9881390,
+        "domNodes": 4272,
+        "jsEventListeners": 364,
+        "wasmBytes": 8716288
+       },
+       {
+        "label": "maximum: after the 10,000-step walks",
+        "jsHeapBytes": 10047859,
+        "domNodes": 4272,
+        "jsEventListeners": 364,
+        "wasmBytes": 10682368
+       },
+       {
+        "label": "maximum: after one past",
+        "jsHeapBytes": 10071323,
+        "domNodes": 4272,
+        "jsEventListeners": 364,
+        "wasmBytes": 10682368
+       },
+       {
+        "label": "maximum: after typing at full history",
+        "jsHeapBytes": 10099799,
+        "domNodes": 4271,
+        "jsEventListeners": 364,
+        "wasmBytes": 10682368
+       }
+      ],
+      "maximum": {
+       "keyboardUndoP95": 4.3,
+       "keyboardRedoP95": 4.4,
+       "undoWalkMs": 34276,
+       "redoWalkMs": 34410,
+       "editP95": 1.1,
+       "wasmBytesAtLimit": 8716288,
+       "wasmBytesAfterWalks": 10682368,
+       "wasmBytesAfterOnePast": 10682368
+      },
+      "browser": "151.0.7922.34",
+      "load": [
+       "2.95 2.49 2.41",
+       "2.94 2.73 2.52"
+      ]
+     },
+     {
+      "run": "after2-3",
+      "passed": true,
+      "crash": false,
+      "logSha256": "959fa83d175f149d1d2b8ac576af5adb00855b06338bf71dec7e2059daa98407",
+      "retainedMemoryAfterGc": [
+       {
+        "label": "default: 100 entries",
+        "jsHeapBytes": 8833178,
+        "domNodes": 2755,
+        "jsEventListeners": 364,
+        "wasmBytes": 2097152
+       },
+       {
+        "label": "default: after one past and typing",
+        "jsHeapBytes": 9271461,
+        "domNodes": 2754,
+        "jsEventListeners": 364,
+        "wasmBytes": 2097152
+       },
+       {
+        "label": "maximum: 10,000 entries",
+        "jsHeapBytes": 9886886,
+        "domNodes": 4272,
+        "jsEventListeners": 364,
+        "wasmBytes": 8716288
+       },
+       {
+        "label": "maximum: after the 10,000-step walks",
+        "jsHeapBytes": 10051475,
+        "domNodes": 4272,
+        "jsEventListeners": 364,
+        "wasmBytes": 10682368
+       },
+       {
+        "label": "maximum: after one past",
+        "jsHeapBytes": 10076359,
+        "domNodes": 4272,
+        "jsEventListeners": 364,
+        "wasmBytes": 10682368
+       },
+       {
+        "label": "maximum: after typing at full history",
+        "jsHeapBytes": 10101283,
+        "domNodes": 4271,
+        "jsEventListeners": 364,
+        "wasmBytes": 10682368
+       }
+      ],
+      "maximum": {
+       "keyboardUndoP95": 4.5,
+       "keyboardRedoP95": 6.6,
+       "undoWalkMs": 34332,
+       "redoWalkMs": 34173,
+       "editP95": 1,
+       "wasmBytesAtLimit": 8716288,
+       "wasmBytesAfterWalks": 10682368,
+       "wasmBytesAfterOnePast": 10682368
+      },
+      "browser": "151.0.7922.34",
+      "load": [
+       "2.94 2.73 2.52",
+       "2.89 2.87 2.61"
+      ]
+     },
+     {
+      "run": "after2-4",
+      "passed": true,
+      "crash": false,
+      "logSha256": "b60df74106c87a99dde4217b473a54177ebd1435ab815aef2e9b4d8798205ed0",
+      "retainedMemoryAfterGc": [
+       {
+        "label": "default: 100 entries",
+        "jsHeapBytes": 8837814,
+        "domNodes": 2755,
+        "jsEventListeners": 364,
+        "wasmBytes": 2097152
+       },
+       {
+        "label": "default: after one past and typing",
+        "jsHeapBytes": 9272145,
+        "domNodes": 2754,
+        "jsEventListeners": 364,
+        "wasmBytes": 2097152
+       },
+       {
+        "label": "maximum: 10,000 entries",
+        "jsHeapBytes": 9886010,
+        "domNodes": 4272,
+        "jsEventListeners": 364,
+        "wasmBytes": 8716288
+       },
+       {
+        "label": "maximum: after the 10,000-step walks",
+        "jsHeapBytes": 10051891,
+        "domNodes": 4272,
+        "jsEventListeners": 364,
+        "wasmBytes": 10682368
+       },
+       {
+        "label": "maximum: after one past",
+        "jsHeapBytes": 10076463,
+        "domNodes": 4272,
+        "jsEventListeners": 364,
+        "wasmBytes": 10682368
+       },
+       {
+        "label": "maximum: after typing at full history",
+        "jsHeapBytes": 10105143,
+        "domNodes": 4271,
+        "jsEventListeners": 364,
+        "wasmBytes": 10682368
+       }
+      ],
+      "maximum": {
+       "keyboardUndoP95": 4.4,
+       "keyboardRedoP95": 4.3,
+       "undoWalkMs": 34485,
+       "redoWalkMs": 34532,
+       "editP95": 1,
+       "wasmBytesAtLimit": 8716288,
+       "wasmBytesAfterWalks": 10682368,
+       "wasmBytesAfterOnePast": 10682368
+      },
+      "browser": "151.0.7922.34",
+      "load": [
+       "3.32 2.96 2.65",
+       "3.53 3.26 2.82"
+      ]
+     }
+    ],
+    "served": [
+     {
+      "path": "/",
+      "sha256": "229ae836b69b8798822bcbac100962ebf88bb8e783713b77c65bc97f80db758a"
+     },
+     {
+      "path": "/assets/local-CkuQLW97.js",
+      "sha256": "0686c45699e22ce5a854db80d4712312424bcf597bf187f1f70be6ae31c626cf"
+     },
+     {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+     },
+     {
+      "path": "/assets/store-CddogDtL.js",
+      "sha256": "152a996a4e9469871ce05bde8edd97f85b5035676999dfbedaa0b05e7bb91eec"
+     },
+     {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+     },
+     {
+      "path": "/assets/inspect_raster-CfOws_FH.js",
+      "sha256": "e04ce5a8f6800f3299d718035c0687d4e96948e46a1dfb592b12f40d7b521b0c"
+     },
+     {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+     },
+     {
+      "path": "/assets/local_document-C4BMi_h7.js",
+      "sha256": "6a219e837023eef1c5b07e61406e864cbe3cd6fef3fc8e8b3e32a0fcadc2c49f"
+     },
+     {
+      "path": "/assets/local-PDiKNLwU.js",
+      "sha256": "b54bbca1c81a8246b0e940da130a33c1f7bc7204c891b3befabfcc6346db798c"
+     },
+     {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+     },
+     {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+     },
+     {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+     },
+     {
+      "path": "/assets/consumer-bpNLrhdn.js",
+      "sha256": "e4b58cd63891e27be324cf9e929fc94ce1f03c3d43526465501f0943011f03a7"
+     },
+     {
+      "path": "/assets/shared_session-DLzbQhmp.js",
+      "sha256": "1127012aa4243bd12ec559f631c5847da674236093e4d700ac06afd520d78f37"
+     },
+     {
+      "path": "/assets/crash_watch-7jKfYDcL.js",
+      "sha256": "8a3992bc8fd13aa8fb6e79fbed3a626b62671326b19e889915888800b97d67ce"
+     },
+     {
+      "path": "/assets/collaboration--lr3JakP.js",
+      "sha256": "c329406243a865dc25b5419da4c9e29f9ff0bd52097107d2b387761f75ea856c"
+     },
+     {
+      "path": "/assets/breditor_wasm-BctF4XYx.js",
+      "sha256": "2ead2e6806d2b74c3fca9232b39cebf696a7ee752c8cebee40de3a9261967b6c"
+     },
+     {
+      "path": "/assets/breditor_wasm-CzVmjkKW.js",
+      "sha256": "d29da39d41214722be579d10e9bb7d63f487fd9840356344a2c8f52adf05e212"
+     },
+     {
+      "path": "/assets/breditor_wasm_bg-RYZpd4uC.wasm",
+      "sha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94"
+     }
+    ],
+    "servedNote": "Served file hashes from the first committed-spec run; every run served the same files."
+   }
+  },
+  "conclusion": "The crash was not an editor memory spike or a Wasm trap: retained memory is bounded at the 10,000-entry limit, and the failure was a V8 compiler check on a background thread that the function's own logic rules out, during host memory pressure. It did not recur in the later runs. The workload's 10,000 back-to-back commands yield every 50 steps and did not cause it. No product change follows; the spec now records retained memory, fails on growth past the limit and labels a crash with its phase."
+ }
 }
