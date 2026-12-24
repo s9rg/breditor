@@ -1477,13 +1477,17 @@ With `edits` the workers report adds `"edits": true` to `isolation` and an
 `edits` object summed over the loaded rooms:
 `{ "rehearsed": N, "seeded": N, "timedOut": N, "failed": N }`. A mirror that
 crashes, is killed at its heap cap or misses the deadline while rehearsing a
-request (or reseeding for it) is also charged to the requesting principal's
-tenant `workerFailures` bucket, like the one-shot creation and injection
-workers. Once the bucket is empty, every rehearsed request of that tenant is
-refused before any mirror work (see [Tenant quotas](#tenant-quotas)); other
-requests, and other tenants, are unaffected. A mirror that cannot start and
-a failed load replay at `DocumentServer::open` are counted only: the first is
-the host's failure, and the second has no requesting principal. The tenant
+request is also charged to the requesting principal's tenant `workerFailures`
+bucket, like the one-shot creation and injection workers. Once the bucket is
+empty, every rehearsed request of that tenant is refused before any mirror
+work (see [Tenant quotas](#tenant-quotas)); other requests, and other tenants,
+are unaffected. A mirror that cannot start, a mirror that crashes or misses
+the deadline while it is seeded with the room's replica (a fresh worker's
+first exchange, or a reseed of an out-of-step one), and a failed load replay
+at `DocumentServer::open` are counted only, and the request is refused as
+before: the first two are the host's or engine's failure on room state the
+relay already admitted, not on the caller's request, and the third has no
+requesting principal. The tenant
 message rate still applies to every rehearsed WebSocket request, because it
 is checked before dispatch.
 
