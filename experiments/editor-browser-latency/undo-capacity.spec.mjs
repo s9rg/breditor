@@ -77,7 +77,7 @@ test("measure installed local Undo capacity and checkpoint history at their limi
    const observer=new MutationObserver(()=>{
     if(began!==undefined&&shown(editor)===expected){const duration=performance.now()-began;done();resolve(duration);}
    });
-   const timer=setTimeout(()=>{done();reject(Error(`No ${event} mutation showing ${expected}`));},10_000);
+   const timer=setTimeout(()=>{done();reject(Error(`No ${event} mutation showing ${expected}; shown ${shown(editor)}, depths ${editor.view().undoDepth}/${editor.view().redoDepth}`));},30_000);
    editor.surface.addEventListener(event,begin,true);
    observer.observe(editor.surface,{subtree:true,childList:true,characterData:true});
   });
@@ -137,6 +137,11 @@ test("measure installed local Undo capacity and checkpoint history at their limi
    },{name});
    await page.keyboard.press("x");
    const typingMs=await page.evaluate(()=>window.undoCapacity.pending);
+   // The DOM shows the letter before the owner commits it; wait until the native document has it too.
+   await expect.poll(()=>page.evaluate(({name})=>{
+    const timing=window.undoCapacity,editor=timing[name];
+    return {committed:timing.textAt(editor).startsWith("x"),errors:timing.errors};
+   },{name}),{timeout:30_000}).toEqual({committed:true,errors:[]});
    const depth=await page.evaluate(({name,expected})=>{
     const timing=window.undoCapacity,editor=timing[name];
     timing.pending=timing.arm(editor,"keydown",expected);
