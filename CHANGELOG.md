@@ -170,7 +170,7 @@ its durable formats and Wasm transport.
   macOS 26.6.2
   ([record](docs/archive/qualification/2026-12-24-native-safari-webdriver-prequalification.json)).
   It used the clean main build a736c54c as the installed candidate, which is
-  12 commits before main 1fe37c54; no fresh build was made because the host
+  14 commits before main 1a911800; no fresh build was made because the host
   had less than 15 GB of free disk. This is not the frozen-commit run.
   Some steps stay manual or are not covered:
   - the owner enables "Allow remote automation";
@@ -185,7 +185,7 @@ its durable formats and Wasm transport.
   hidden. The runner therefore brings its own window back to the front before
   each click and key chord. It counts those reactivations and any repeated
   clicks in the report. Before that fix, 4 of 6 local runs lost a click. After
-  it, 8 of 10 runs passed. One run failed the fixture's "Final reload used
+  it, 9 of 11 runs passed. One run failed the fixture's "Final reload used
   different Wasm" check, which now reports the Wasm it observed. In the other,
   Safari did not bring the window to the front within 20 s while another app
   was frontmost. Each fixture instruction now carries a step number, so the
