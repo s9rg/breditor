@@ -207,8 +207,24 @@ its durable formats and Wasm transport.
   authors resume with their pre-backup review credentials, an exact frame
   retry returns its original sequence, and new comments are admitted. The
   native rehearsal client gains review-session operations.
-    turn the lane off. Comment roles are still granted by the host or over the
-    socket. See [the review lane](docs/DOCUMENT_SERVER_API.md#review-lane).
+  It also seeds a thread anchored to a block and one anchored to a text range
+  whose text is then edited before and inside the range. After restore, every
+  anchor must resolve to the same block, range offsets, original quote and
+  covered text on the relay (a replica joined from its catchup) and in both
+  authors' replicas. A post-backup range-anchored thread must be absent, and
+  a new range-anchored thread after resume must resolve the same everywhere.
+  The native rehearsal client's `reviewAct` accepts a native review anchor
+  target, and its new `anchorRead` op resolves anchors and reads their quotes.
+  It also seeds six orphaned and table-cell threads before the backup: a
+  range whose text is then deleted (orphaned, `range_collapsed`), a
+  paragraph node that is then deleted, a row grid whose row is then deleted
+  and a range in a cell whose column is then deleted (all orphaned,
+  `target_deleted`), a range inside one cell edited before it, and a
+  single-cell grid. Before the backup, after restore and after resume each
+  must resolve exactly as recorded: orphans keep their reason and original
+  quote and are never attached to another target, and the table anchors
+  keep their cell, offsets and covered text. After restore each of the six
+  takes a reply and a resolution.
 - **Relay trusted reverse proxies (opt-in).** `serve` and `serve-documents`
   take `--trusted-proxies CIDR[,CIDR...]` or `BREDITOR_RELAY_TRUSTED_PROXIES`
   (owner decision, 2026-12-23), and `--trusted-proxy-header
@@ -236,14 +252,6 @@ its durable formats and Wasm transport.
     `DocumentServer::set_trusted_proxies` or
     `ConnectionGuard::set_trusted_proxies`. See
     [Behind a reverse proxy](docs/PRIVATE_RELAY_DEPLOYMENT.md#behind-a-reverse-proxy).
-  It also seeds a thread anchored to a block and one anchored to a text range
-  whose text is then edited before and inside the range. After restore, every
-  anchor must resolve to the same block, range offsets, original quote and
-  covered text on the relay (a replica joined from its catchup) and in both
-  authors' replicas. A post-backup range-anchored thread must be absent, and
-  a new range-anchored thread after resume must resolve the same everywhere.
-  The native rehearsal client's `reviewAct` accepts a native review anchor
-  target, and its new `anchorRead` op resolves anchors and reads their quotes.
 - **Relay address groups for special IPv6 ranges.** The per-address limits of
   `serve` and `serve-documents` (connection cap, TLS handshake caps,
   failed-authentication budget) no longer put every link-local peer into one

@@ -43,8 +43,29 @@ Native client: [`experiments/relay/examples/rehearsal_native_client.rs`](../expe
      anchor). The owner then edits the commented paragraph before and inside
      the range ("Annual Leave policy: twenty working days per year."), so the
      range anchor has to track both edits, and the editor replies on the
-     range thread. The relay must materialize exactly the four threads before
-     the backup.
+     range thread.
+     Then come six **orphaned and table-cell** threads. The owner adds two
+     paragraphs and a three-column leave table (table entity `leave-grid`,
+     rows `r-annual`, `r-sick` and `r-carer`, columns `c-type`, `c-days` and
+     `c-notes`). The owner comments on the range "three months" in the
+     probation paragraph, on the range "working days" inside the cell
+     (`r-annual`, `c-days`), and on the `r-carer` row as a grid
+     (`c-type` to `c-days`). The editor comments on the relocation paragraph
+     as a block, on the single cell (`r-sick`, `c-days`) as a grid, and on
+     the range "Pending" inside the cell (`r-sick`, `c-notes`). The editor
+     replies on two of them. The owner replies on two, resolves the
+     relocation thread and resolves the "Pending" thread. Then the owner
+     deletes the text "three months", deletes the relocation paragraph,
+     inserts "About " at the start of the commented cell, deletes the
+     `r-carer` row and deletes the `c-notes` column. The product's orphan
+     rules ([Rich review](RICH_REVIEW.md), `resolve_review_anchor`) then say:
+     the probation range is orphaned as `range_collapsed`; the relocation
+     node, the carer row grid and the "Pending" range are orphaned as
+     `target_deleted`; the cell range tracks the cell edit; the single-cell
+     grid still resolves to its cell. Orphaned threads are retained with
+     their original anchor and quote and are never attached to a
+     neighbouring target. The relay must materialize exactly the ten
+     threads before the backup.
    - `acme-journal` (tenant A): writer sessions fill the room's original
      document history to 950 entries by default (`--journal-entries N`),
      against its 1,000-entry limit. That limit is the first one an editing
@@ -71,8 +92,14 @@ Native client: [`experiments/relay/examples/rehearsal_native_client.rs`](../expe
    and the text the anchor now covers. Before the backup the range must
    resolve to "twenty working days" at its shifted offsets, with the quote
    "twenty days"; the block to the heading; the two document threads to the
-   document. Both comment authors' own replicas must resolve every anchor
-   exactly as the relay does.
+   document. The cell range must resolve to the cell paragraph at its
+   shifted offsets, covering "working days" with that quote. The single-cell
+   grid must resolve to (`r-sick`, `c-days`), covering "Ten days". The four
+   orphaned anchors must be orphaned with the reasons above, cover no
+   current text, and still read their original quotes ("three months", the
+   whole relocation sentence, "Carer's leave" and "Five days" joined by a
+   tab, and "Pending"). Both comment authors' own replicas must resolve every
+   anchor exactly as the relay does.
 4. **Backup.** Stop the relay, then prove the fence: the process has exited
    and `/health` is refused. This is the **backup cut**. Inventory the rooms
    directory (path, kind, mode, owner, size and SHA-256 of every file). Copy
@@ -97,7 +124,8 @@ Native client: [`experiments/relay/examples/rehearsal_native_client.rs`](../expe
    again be exactly the seeded ones: authors, message texts, the resolved
    thread resolved and the others open. Every anchor must resolve against the
    restored relay's catchup to exactly the pre-backup block, offsets, quote
-   and covered text.
+   and covered text, so the orphaned anchors are still orphaned with the
+   same reasons and quotes and the table anchors resolve to the same cells.
 9. **Clients resume.**
    - The writer with the lost acknowledged edit resumes with its pre-backup
      credential. Its clock equals the pre-backup clock. Resending its last
@@ -120,8 +148,13 @@ Native client: [`experiments/relay/examples/rehearsal_native_client.rs`](../expe
      backup. The editor creates a new thread anchored to the range "per
      year". It resolves to that range and quote on the relay (a replica
      joined from its catchup) and in both authors' replicas, and the older
-     anchors are unchanged. Both authors' native review sessions and the
-     relay then materialize identical threads.
+     anchors are unchanged. On the six orphaned and table-cell threads the
+     owner reopens the two resolved ones, the editor replies on all six and
+     the owner resolves all six: each keeps its seeded messages, gains the
+     editor's reply and ends resolved, and every anchor still resolves
+     exactly as before the backup (orphans stay orphaned, never reattached).
+     Both authors' native review sessions and the relay then materialize
+     identical threads.
    - The other tenant's writer resumes and matches its room.
 
 **RPO** is the wall time from the backup cut to the loss, with the number of
@@ -131,10 +164,12 @@ the end of server-state verification.
 
 ## What it does not cover
 
-- **Orphaned and table anchors.** Every anchored thread's target survives,
-  so orphaning (a deleted or collapsed target) after restore and grid (table
-  cell) anchors are not exercised; the review-anchor contract tests cover
-  them without a restore.
+- **Orphaning or reattachment after restore.** Every orphaned anchor was
+  orphaned before the backup, and nothing deletes or restores a commented
+  target after the restore. Explicit reanchoring, a hidden table
+  (`hidden_table`), a changed target kind (`target_kind_changed`), merged
+  cells and multi-row rectangles are not exercised; the review-anchor
+  contract tests cover them without a restore.
 - **Anchor resolution on the relay itself.** The relay stores anchors as
   opaque packets and never resolves them. "On the relay" means a native
   replica joined from the relay's catchup resolves the relay's stored
@@ -326,4 +361,7 @@ listed.
 - [Local rehearsal record](archive/qualification/2026-12-23-local-storage-restore-rehearsal.json)
 - [Local rehearsal record with comment threads](archive/qualification/2026-12-24-local-storage-restore-rehearsal-comment-threads.json)
 - [Local rehearsal record with block- and range-anchored comment threads](archive/qualification/2026-12-24-local-storage-restore-rehearsal-anchored-comments.json)
+- [Local rehearsal record with orphaned and table-cell comment threads](archive/qualification/2026-12-24-local-storage-restore-rehearsal-orphaned-table-comments.json)
+  (123/123 checks on e31a31a7, clean tree; 18.0 s loss-to-verified RTO at a
+  host load average of about 90 to 98)
 - Unit tests for the driver logic: `node --test scripts/storage-restore-rehearsal.test.mjs`
